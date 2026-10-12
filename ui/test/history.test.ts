@@ -127,6 +127,25 @@ describe('ChatHistory live events', () => {
         expect(ts(history)).toEqual([100, 200, 300, 400, 500]);
     });
 
+    it('takes a <New> in a thread with no root here onto the timeline, and leaves one in a rooted thread to its pane', async () => {
+        const { transport, history } = await opened(true);
+        // Cheogram's reply in a room: a thread of a new id, which no row here is the root of.
+        transport.event('message', 'New', {
+            acc: ACC,
+            jid: CHAT,
+            timestamp: 400,
+            message: row(400, { thread: '8c1f-uuid', reply_id: 'S-OURS', reply_to_ts: 300 }) as unknown as JsonValue,
+        });
+        // A reply in a thread opened here, from the row at 300.
+        transport.event('message', 'New', {
+            acc: ACC,
+            jid: CHAT,
+            timestamp: 500,
+            message: row(500, { thread: 'S-OURS', thread_root_ts: 300 }) as unknown as JsonValue,
+        });
+        expect(ts(history)).toEqual([100, 200, 300, 400]);
+    });
+
     it('holds the peer\'s ticks through a catch-up and draws them in one go when it is done; a server status is shown at once', async () => {
         const { transport, history } = await opened(false, [row(100, { is_outgoing: true }), row(200, { is_outgoing: true }), row(300)]);
         const redraws = vi.fn();
