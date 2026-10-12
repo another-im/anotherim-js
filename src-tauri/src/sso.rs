@@ -1,4 +1,4 @@
-//! The shell's half of a state sign-in (the Estonian edition), behind
+//! The shell's half of a state sign-in, behind
 //! `loopbackHost` in ui/src/state/sso.ts. The page does the protocol -- PKCE,
 //! `state`, the authorize URL, reading the broker's answer -- and asks this
 //! process for the two things a page cannot do:

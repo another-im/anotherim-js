@@ -74,7 +74,6 @@ pub fn may_name_a_shell_token(frame: &str) -> bool {
 
 /// The shell's requests in flight: a token for each, and the channel its
 /// reply frame goes to.
-#[derive(Default)]
 pub struct Pending {
     next: AtomicU64,
     waiting: Mutex<BTreeMap<String, Sender<String>>>,

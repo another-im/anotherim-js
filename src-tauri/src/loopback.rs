@@ -119,10 +119,6 @@ impl Loopback {
         Ok(Self { listener, port })
     }
 
-    pub fn port(&self) -> u16 {
-        self.port
-    }
-
     /// The `redirect_uri` the broker is told: `http://127.0.0.1:<port>/callback`.
     pub fn redirect_uri(&self) -> String {
         format!("http://127.0.0.1:{}/callback", self.port)
@@ -234,7 +230,7 @@ mod tests {
     #[test]
     fn a_stray_hit_is_answered_and_the_callback_ends_it() {
         let lb = Loopback::bind().unwrap();
-        let port = lb.port();
+        let port = lb.port;
         assert_eq!(lb.redirect_uri(), format!("http://127.0.0.1:{port}/callback"));
         let cancel = Arc::new(AtomicBool::new(false));
         let c = cancel.clone();
