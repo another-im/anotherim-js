@@ -383,7 +383,7 @@ test-ui: $(UI_MODULES)
 COV_DIR := build/coverage
 LLVM_PROFDATA ?= $(shell command -v llvm-profdata || command -v llvm-profdata-19)
 LLVM_COV ?= $(shell command -v llvm-cov || command -v llvm-cov-19)
-SHELL_TEST_MODULES := loopback args open links deep_link shell_frames call_events outbox push_notice notify_icon push_mutes ipc_body media_permission tray_logic console_windows launcher clipboard_pick frame_logic
+SHELL_TEST_MODULES := loopback args open links deep_link shell_frames call_events outbox push_notice notify_icon push_mutes ipc_body media_permission tray_logic console_windows launcher clipboard_pick frame_logic id_migrate
 
 ## coverage: coverage-ui and coverage-shell
 coverage: coverage-ui coverage-shell
@@ -454,6 +454,8 @@ test-shell:
 	$(TAURI)/target/console-windows-test
 	rustc --edition 2024 --test $(TAURI)/src/launcher.rs -o $(TAURI)/target/launcher-test
 	$(TAURI)/target/launcher-test
+	rustc --edition 2024 --test $(TAURI)/src/id_migrate.rs -o $(TAURI)/target/id-migrate-test
+	$(TAURI)/target/id-migrate-test
 	rustc --edition 2024 --test $(TAURI)/src/frame_logic.rs -o $(TAURI)/target/frame-logic-test
 	$(TAURI)/target/frame-logic-test
 	rustc --edition 2024 --test $(TAURI)/src/clipboard_pick.rs -o $(TAURI)/target/clipboard-pick-test

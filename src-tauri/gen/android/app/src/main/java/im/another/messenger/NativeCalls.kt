@@ -1,0 +1,68 @@
+package im.another.messenger
+
+import android.os.Handler
+import android.os.Looper
+import android.util.Log
+
+/**
+ * The Rust side of the native call surface (src-tauri/src/native_calls.rs):
+ * the backend's call events arrive at [onCallEvent], and [request] sends the
+ * backend a frame of the shell's own -- `calls accept`, `reject`, `hangup`,
+ * `conn network_changed`, and NetworkWatch's `conn set_online` -- past the
+ * page, which may be asleep.
+ *
+ * [attach] is called once the activity has loaded the library, so Rust holds
+ * the VM, this class and onCallEvent's method id; before that the events go
+ * nowhere, which is right, since there is no backend before the activity
+ * either.
+ *
+ * The shape matters to the Rust side and NativeCallsTest pins it: [attach]
+ * and [request] are *instance* methods of this object (`external fun`, no
+ * `@JvmStatic`), so JNI hands Rust the singleton as their second argument
+ * and Rust takes the class from it; [onCallEvent] is `@JvmStatic`, a true
+ * static method with the descriptor `(Ljava/lang/String;Ljava/lang/String;)V`,
+ * which is what Rust resolves and calls from the backend thread.
+ */
+object NativeCalls {
+  init {
+    // The activity's process has the library already (Rust.kt loads it for
+    // the Tauri app); on the JVM of src/test there is none, and nothing
+    // here but the two externals needs it.
+    try {
+      System.loadLibrary("anotherim_tacky")
+    } catch (e: UnsatisfiedLinkError) {
+      Log.w(TAG, "anotherim_tacky not loadable here: ${e.message}")
+    }
+  }
+
+  /** Keep the VM, this class and onCallEvent's id on the Rust side. */
+  external fun attach()
+
+  /**
+   * `module method args` to the backend; the reply JSON, `{"ok":…}` or
+   * `{"error":"…"}`. Blocks until the backend answers (at most 30 s), so it
+   * is never called on the main thread.
+   */
+  external fun request(module: String, method: String, args: String): String
+
+  /**
+   * Called from Rust on the backend thread with one of call_events::WANTED
+   * and the event's arguments. Posted to the main thread and nothing more:
+   * the backend's emit callback must not block or re-enter the backend, and
+   * answering a call here would do both.
+   */
+  @JvmStatic
+  fun onCallEvent(name: String, json: String) {
+    Handler(Looper.getMainLooper()).post {
+      val shell = CallsShell.current() ?: return@post
+      val event = CallEvent.parse(name, json)
+      if (event == null) {
+        Log.w(TAG, "call event $name not understood")
+        return@post
+      }
+      event.applyTo(shell.coordinator)
+    }
+  }
+
+  const val TAG = "anotherim-calls"
+}

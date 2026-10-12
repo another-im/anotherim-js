@@ -1,0 +1,70 @@
+package im.another.messenger
+
+import android.content.Context
+import android.os.Handler
+import android.os.Looper
+import android.util.Log
+import org.json.JSONObject
+import java.util.concurrent.Executors
+
+/**
+ * The native call surface assembled for the app (docs/android-calls.md): one
+ * [CallCoordinator] over the notifications ([CallNotifier]), the backend over
+ * JNI ([NativeCalls]) and the main looper, plus the call's audio
+ * ([CallAudio]). One per process, made by whichever entry runs first -- the
+ * activity, the push service, a notification's button -- since each of them
+ * may be the first thing the system starts.
+ */
+class CallsShell private constructor(context: Context) {
+  val app: Context = context.applicationContext
+  val audio = CallAudio(app)
+  private val main = Handler(Looper.getMainLooper())
+  private val requests = Executors.newSingleThreadExecutor { r -> Thread(r, "anotherim-calls") }
+
+  val coordinator = CallCoordinator(
+    CallNotifier(app),
+    object : CallBackend {
+      override fun accept(acc: String, sid: String) = send("calls", "accept", JSONObject().put("acc", acc).put("sid", sid))
+      override fun reject(acc: String, sid: String) = send("calls", "reject", JSONObject().put("acc", acc).put("sid", sid))
+      override fun hangup(acc: String, sid: String) = send("calls", "hangup", JSONObject().put("acc", acc).put("sid", sid))
+      override fun poke() = send("conn", "network_changed", JSONObject())
+    },
+    { ms, run ->
+      val r = Runnable { run() }
+      main.postDelayed(r, ms)
+      ({ main.removeCallbacks(r) })
+    },
+  )
+
+  /**
+   * A request to the backend, off the main thread; the answer is logged and
+   * nothing more. The call's state follows from the backend's events, which
+   * reach the coordinator whatever the request answered.
+   */
+  private fun send(module: String, method: String, args: JSONObject) {
+    requests.execute {
+      val reply = try {
+        NativeCalls.request(module, method, args.toString())
+      } catch (e: Throwable) {
+        "{\"error\":${JSONObject.quote(e.message ?: e.javaClass.simpleName)}}"
+      }
+      if (reply.contains("\"error\"")) Log.w(NativeCalls.TAG, "$module $method: $reply")
+    }
+  }
+
+  /** Run on the main thread: now when on it, else posted. */
+  fun onMain(run: () -> Unit) {
+    if (Looper.myLooper() == Looper.getMainLooper()) run() else main.post { run() }
+  }
+
+  companion object {
+    @Volatile
+    private var instance: CallsShell? = null
+
+    fun get(context: Context): CallsShell =
+      instance ?: synchronized(this) { instance ?: CallsShell(context).also { instance = it } }
+
+    /** The shell if an entry has made it; the backend's events before that have no app to go to. */
+    fun current(): CallsShell? = instance
+  }
+}

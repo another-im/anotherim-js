@@ -91,8 +91,8 @@ registers exactly like a browser -- only the subscription is the shell's:
   through the same notice code as live messages. Skipped while the window
   is in front: the live session already said it.
 - While the app is closed the distributor starts it through the D-Bus service
-  file the `.deb` (`dbus/im.another.desktop.service`) and the Flatpak
-  (`flatpak/im.another.desktop.service`, with the sandboxed exec line)
+  file the `.deb` (`dbus/im.another.messenger.service`) and the Flatpak
+  (`flatpak/im.another.messenger.service`, with the sandboxed exec line)
   install, with `--unifiedpush`: no window, and gone after 90 s unless a
   notice is clicked.
 - **Muted chats stay quiet**, by the Android shell's rule (below): the page
@@ -247,11 +247,11 @@ one `<Item>` per contact that changed, each delivered in its own task.
   the Flatpak runtime do not have, and only names `<productName>.desktop`.
   A dock lights the launcher whose desktop file ID the signal names
   (`src-tauri/src/launcher.rs`):
-  - Flatpak: `im.another.desktop.desktop` (`$FLATPAK_ID`). A broadcast
+  - Flatpak: `im.another.messenger.desktop` (`$FLATPAK_ID`). A broadcast
     signal needs no `--talk-name`: the proxy filters calls and the
     broadcasts an app receives, not the ones it sends.
   - .deb: `another.im.desktop` (tauri-bundler's `<productName>.desktop`).
-  - AppImage: `im.another.desktop.desktop` as it ships, plus whatever an
+  - AppImage: `im.another.messenger.desktop` as it ships, plus whatever an
     integrator installed for this file (AppImageLauncher and appimaged:
     `appimagekit_<md5>-…desktop`; Gear Lever: `gearlever_…desktop`), found
     once per run in the XDG `applications/` directories by an `Exec=` that

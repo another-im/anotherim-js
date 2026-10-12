@@ -1,0 +1,368 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>im.another.messenger</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>GPL-3.0-or-later</project_license>
+  <name>another.im</name>
+  <summary>An XMPP chat client</summary>
+
+  <description>
+    <p>
+      A desktop chat client for XMPP, with OMEMO encryption, group chats,
+      file sharing and calls. The user interface is the same one the browser
+      client runs; the protocol work is Tacky's, linked in as a library, so
+      one process is the whole application.
+    </p>
+  </description>
+
+  <launchable type="desktop-id">im.another.messenger.desktop</launchable>
+
+  <!-- The ID of 0.4.5 and earlier. -->
+  <replaces>
+    <id>im.another.desktop</id>
+  </replaces>
+
+  <url type="homepage">https://another.im</url>
+
+  <keywords>
+    <keyword>XMPP</keyword>
+    <keyword>Jabber</keyword>
+    <keyword>chat</keyword>
+    <keyword>messaging</keyword>
+    <keyword>OMEMO</keyword>
+  </keywords>
+
+  <content_rating type="oars-1.1">
+    <content_attribute id="social-chat">intense</content_attribute>
+    <content_attribute id="social-audio">intense</content_attribute>
+  </content_rating>
+
+  <developer id="im.another">
+    <name>another.im</name>
+  </developer>
+
+  <releases>
+    <release version="0.4.5" date="2026-10-12">
+      <description>
+        <p>
+          Built on libtacky 1.0.0-beta5, with the fixes of a security audit
+          of its native parts: standard channel binding at sign-in, no data
+          channel in calls, synced encryption choices and keys taken only
+          from your verified devices, and hardening against malformed
+          input. The "New messages" line sits exactly at the first unread
+          message, About shows the commits, and every string is translated.
+        </p>
+      </description>
+    </release>
+    <release version="0.4.4" date="2026-10-12">
+      <description>
+        <p>
+          Built on libtacky 1.0.0-beta4. The padlock offers the encryption
+          modes (Prefer OMEMO 2, Require OMEMO 2, OMEMO 0.3 only, No
+          encryption) and warns in the chat when a device is reached with
+          the older OMEMO 0.3. Encryption choices and trusted keys follow
+          you to your other devices, messages from untrusted devices are
+          shown with a warning, files from chosen servers download by
+          themselves, and a "New messages" line marks the unread.
+        </p>
+      </description>
+    </release>
+    <release version="0.4.3" date="2026-10-12">
+      <description>
+        <p>
+          Built on libtacky 1.0.0-beta3. A contact's device that comes back
+          with a new key after a reinstall keeps working under blind trust;
+          otherwise its new key can be accepted from Encryption
+          information. The "Review encryption keys" bar goes once the
+          contact's keys are decided, and on a phone a tap on empty space
+          no longer takes the cursor out of the message field.
+        </p>
+      </description>
+    </release>
+    <release version="0.4.2" date="2026-10-12">
+      <description>
+        <p>
+          Built on libtacky 1.0.0-beta2. Contacts whose clients sign their
+          OMEMO 2 keys the older libsignal way are reached with OMEMO 2
+          again, and a device whose keys are refused is named in the log
+          once instead of at every fetch.
+        </p>
+      </description>
+    </release>
+    <release version="0.4.1" date="2026-10-11">
+      <description>
+        <p>
+          Built on libtacky 1.0.0-beta1 with one fix on top. Clicking the
+          chat that is already open in the list no longer takes the cursor
+          out of the message field, and the Windows app starts again.
+        </p>
+      </description>
+    </release>
+    <release version="0.4.0" date="2026-10-10">
+      <description>
+        <p>
+          Built on libtacky 1.0.0-beta1. A new
+          look: outline icons throughout, the settings in seven
+          categories with no page of a single row, and an About page that
+          says exactly which build you run. On Linux the app draws its own
+          title bar, with rounded corners and a shadow like other GNOME apps.
+          On macOS the window buttons sit inside the app's header, the chat
+          list's header has just search and a pencil for new chats, rooms and
+          saved messages, a picture in the viewer can be copied (Copy button,
+          Command-C or right-click), and the app has a proper Dock icon.
+        </p>
+        <p>
+          The padlock says which OMEMO version a chat uses, and OMEMO 2
+          messages carry a small mark. Messages this device cannot read no
+          longer fill a chat: a day's worth becomes one line, and in a room
+          that hides its members they are told apart. Typing shows as a faint
+          message at the end of the chat. A room without encryption no
+          longer warns about it over the composer. Push notifications now
+          speak the server's push service (mod_apush and apushd), so
+          notifications and calls reach the web, desktop and Android apps. Long history pages from slow servers are waited for instead
+          of given up after 30 seconds.
+                  Contact requests show up as a normal chat with a small Accept and
+          Decline bar instead of a card at the top of the list, a message sent
+          just before closing the app is no longer sent twice, and pinned chats
+          are the same on all your devices.
+        </p>
+      </description>
+    </release>
+    <release version="0.3.8" date="2026-10-10">
+      <description>
+        <p>
+          Built on libtacky 1.0.0-alpha11. OMEMO 2 is spoken beside OMEMO 0.3
+          under one identity: each device of a contact gets the newest version
+          it lists, and a chat or room mixing both sends one message both can
+          read, so contacts on OMEMO 2 alone, such as Kaidan's users, now get
+          encrypted messages (before, they received them unencrypted). A
+          device seen speaking OMEMO 2 is never silently written to in 0.3.
+          When a contact or your own account gets a new device, you are asked
+          whether to trust it, trust it blindly or decline it.
+        </p>
+        <p>
+          A room's private messages open as chats of their own, named after
+          the person and the room, started from the room's member list;
+          clicking someone's picture in a room shows who they are. A chat is
+          marked read the first time you open it. Replies that arrived while
+          you were away show in their place instead of above your own later
+          messages, and keep the time they were sent. Catching up after an
+          absence is two to four times faster, a connection the system
+          interrupts is retried instead of dropped, and after a reconnect the
+          server again holds presences while the app is in the background.
+          Messages you sent now carry the server's id, so replies and read
+          markers from other clients find them, and your other devices see a
+          chat as read even when your reply is the last message.
+        </p>
+        <p>
+          The 0.3.7 Android app carried an older libtacky by mistake; this
+          release carries the current one, and the Android app starts even
+          when its call engine cannot be loaded, with calls shown as
+          unavailable. The account menu no longer offers keeping the last 300
+          stanzas in memory.
+        </p>
+      </description>
+    </release>
+    <release version="0.3.7" date="2026-10-09">
+      <description>
+        <p>
+          Built on libtacky 1.0.0-alpha10. Signing up finds the server the way
+          signing in does, through its DNS records, so a server on another
+          port or behind direct TLS can be registered at. The chat on screen
+          is read as far as you have scrolled: messages below the fold stay
+          unread until you reach them, a chat behind another window, in the
+          background or under the lock is not read, and the chat you are
+          looking at raises no notification, on Android too.
+        </p>
+        <p>
+          A room's Encryption information shows how many keys each member has
+          and how many are trusted, puts first the members who need attention
+          and says why: a compromised key, no usable key, or undecided keys a
+          message is not encrypted to. A call the other side ends because its
+          connection failed shows as failed on both sides instead of as hung
+          up or unanswered. Messages without stream management are confirmed
+          as sent, a sign-up survives the server closing an idle connection,
+          and corrections, reactions and replies in rooms land on the right
+          message.
+        </p>
+      </description>
+    </release>
+    <release version="0.3.6" date="2026-10-08">
+      <description>
+        <p>
+          Built on libtacky 1.0.0-alpha7. Saving a file on the desktop asks
+          where with the system's save dialog, and the notice says where it
+          went. OMEMO now runs on libtacky's own implementation: an install
+          upgraded from an earlier version comes up with a new OMEMO identity
+          and device, so contacts see a new device to trust, and the old one
+          can be removed under Encryption information. A profile opened by
+          this version cannot be opened by 0.3.5 again. A message too large
+          for the server is refused before it is sent instead of dropping the
+          connection.
+        </p>
+        <p>
+          A contact typing shows as a small pill at the bottom of the chat
+          instead of in the header, and a contact away for less than a day
+          reads "Last seen 3 hours ago". The time and padlock of a received
+          message sit at the left of its bubble. A transport that floods the
+          account with thousands of presences no longer stalls the app: the
+          chat list takes a burst of changes in one update, and the desktop
+          and browser tell the server when they are in the background. The
+          XML console can keep the last stanzas before it was opened, and a
+          device linked by QR code whose token was refused offers to be
+          linked again.
+        </p>
+      </description>
+    </release>
+    <release version="0.3.5" date="2026-10-05">
+      <description>
+        <p>
+          The chat list's search is hidden until the magnifying glass in its
+          header opens it; New chat leaves the menu for the compose button
+          beside it, and the menu starts with Saved messages and ends with
+          Notifications and Preferences. A voice note's play glyph is blue
+          on its disc in your own bubbles. On Linux, pictures paste from the
+          clipboard under Wayland again, the launcher's unread count comes
+          back after the screen unlocks, the tray's dot sits at the bottom
+          right, and an unread chat opened in a window is marked read even
+          when WebKit says the window has no focus.
+        </p>
+      </description>
+    </release>
+    <release version="0.3.4" date="2026-10-05">
+      <description>
+        <p>
+          Desktop notifications as Gajim and Dino show them: the chat's
+          picture, its name and the message, and none while the window has
+          the focus, on Linux, Windows and macOS. A contact's status follows
+          their last interaction, read from the device they used last: online
+          while active in the last five minutes, typing or in the chat;
+          "Away since" a time after that; "Last seen" a date after a day, in
+          red; and "Last seen recently" when their client says nothing of it.
+        </p>
+      </description>
+    </release>
+    <release version="0.3.3" date="2026-10-05">
+      <description>
+        <p>
+          Several accounts work as in Telegram: the chat list shows the
+          account in front, the account menu lists every account with its
+          picture and unread count and switches between them, and messages
+          of every account still notify. The window is laid out as Telegram
+          for the Mac, with Preferences as a list of categories and the
+          conversation's details in a window or a side panel. The chat
+          list's header has a burger, a compose button and a sort button
+          beside the search field. The OMEMO keys window is reworked, with
+          our own keys under "My OMEMO keys"; messages can be pinned;
+          several files go as one album; a selection forwards every message
+          picked; xmpp: links work, and a web link asks before opening. The
+          pin and shield icons are monochrome. A burst of pushes for one
+          chat rings once. Fixes: the link warning and other dialogs keep a
+          long address inside them, the chat list no longer shows typing,
+          a chat with unread messages shows its message rather than a
+          draft, the "not encrypted" line sits under the chat's header, a
+          touchpad pinch no longer zooms the window on Linux, and on Android
+          declining a second call no longer ends the screen and sound of
+          the call in progress. Built on libtacky 1.0.0-alpha3.
+        </p>
+      </description>
+    </release>
+    <release version="0.3.2" date="2026-10-05">
+      <description>
+        <p>
+          Typing notifications both ways, with a setting to stop sending
+          ours. A contact's dot and the line under their name follow when
+          they were last active (XEP-0319): online only while they used
+          their device in the last five minutes, away after that, extended
+          away after a day, and "Last seen" when they set no status.
+          Encrypted rooms have the padlock, the Encryption information
+          window and the switch to turn OMEMO off. Delivered messages show
+          two grey ticks, read ones two coloured ticks. A reply no longer
+          shows the quoted text under it. The tray icon is a plain glyph
+          with a red dot for unread messages. Fixes: Android no longer says
+          "No network" while it has one, a draft no longer hides a newer
+          message in the chat list, and pasting a picture copied from the
+          media viewer pastes the picture.
+        </p>
+      </description>
+    </release>
+    <release version="0.3.1" date="2026-10-02">
+      <description>
+        <p>
+          A system tray icon on the desktop, with the unread count, a
+          status menu and an option to close to the tray. Chats can be
+          closed (Ctrl+W) and come back with their next message. Contact
+          info lists each of a contact's devices on a line of its own, and
+          the subscription can be asked for, withdrawn or revoked in either
+          direction. Pictures are drawn from kept thumbnails, so a chat
+          opened again shows them without decoding or downloading the
+          originals, and a file loaded by hand stays loaded. On Android the
+          app follows the network from the system and tells the server
+          when it is in the background, so it no longer retries a
+          connection it cannot have. Fixes: a picture pasted in Chrome is
+          attached once, threads find the message they answer, the caret
+          comes back to the message field after Alt+Tab and after the
+          media viewer, and the remove-device button sits beside the key.
+        </p>
+      </description>
+    </release>
+    <release version="0.3.0" date="2026-10-02">
+      <description>
+        <p>
+          Voice and video messages: the record button stands in for Send
+          while the message field is empty, a tap switches between voice
+          and a round video message, and holding records. Connection info
+          and an XML console in the account menu. An Encryption
+          information window for each chat, with their devices and yours,
+          fingerprints, trust and when each was last seen; OMEMO is off by
+          default for contacts without OMEMO. Muted chats no longer send
+          push notifications (with mod_another_fpush 0.6.0 on the server).
+          Pictures open with one tap, Saved messages stays on top of the
+          chat list, and every dialog can be closed without doing
+          anything. Voice and video playback fixed on Linux. The bundled
+          PT Sans faces are gone again: the app draws in the system's
+          font. OTR secret chats are removed.
+        </p>
+      </description>
+    </release>
+    <release version="0.2.2" date="2026-10-01">
+      <description>
+        <p>
+          Native calls on Android: a system call screen with Answer and
+          Decline, over the lock screen, and an ongoing-call notification.
+          The call view is a sheet like the other dialogs and can be
+          minimized to a strip above the chats. A media viewer for
+          pictures, video and sound; "View log" in Diagnostics; failed
+          uploads stay in the chat with Retry; a first-run check of whether
+          messages can reach this device. Received encrypted media stays
+          encrypted on disk unless "Keep attachments decrypted" is on.
+          Pictures from your own server, its gateways and your contacts in
+          group chats load automatically. PT Sans and PT Sans Narrow
+          throughout, 125% interface scale by default on Android, the
+          keyboard stays up after sending, and a chat with yourself loads
+          its whole history.
+        </p>
+      </description>
+    </release>
+    <release version="0.2.0" date="2026-10-01">
+      <description>
+        <p>
+          The client runs on libtacky 0.9.9-alpha2 and later: OMEMO 0.3
+          alone for one-to-one chats, rooms, private messages, carbons and
+          the archive, every backend call by its new snake_case name, files
+          received with their checksums verified, and the backend's calls
+          to list and wipe this account's own published OMEMO identities.
+          The client follows the new backend throughout: the device and
+          fingerprint arrive when the identity is ready, undecryptable and
+          unencryptable messages say why, reactions are single emoji, and
+          a profile picture is published with a PNG.
+        </p>
+      </description>
+    </release>
+    <release version="0.1.0" date="2026-09-23">
+      <description>
+        <p>The first packaged build of the desktop shell.</p>
+      </description>
+    </release>
+  </releases>
+</component>

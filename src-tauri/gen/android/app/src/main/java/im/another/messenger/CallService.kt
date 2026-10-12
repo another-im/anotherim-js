@@ -1,0 +1,108 @@
+package im.another.messenger
+
+import android.Manifest
+import android.app.Service
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.content.pm.ServiceInfo
+import android.os.IBinder
+import android.util.Log
+import androidx.core.app.NotificationManagerCompat
+import androidx.core.app.ServiceCompat
+import androidx.core.content.ContextCompat
+
+/**
+ * The call while it is up: a foreground service of type `phoneCall` (with
+ * `microphone`, and `camera` for a video call, where those permissions are
+ * granted), so the call outlives the app going to the background and the
+ * microphone keeps working there; its notification is CallNotifier's
+ * ongoing one. Started and updated by [CallNotifier.showOngoing] with the
+ * call's state in the intent, stopped by [CallNotifier.hideOngoing] when the
+ * call ends. While it lives the call's audio is set up ([CallAudio]): audio
+ * focus held, the communication mode on.
+ *
+ * `phoneCall` is allowed by MANAGE_OWN_CALLS alone (the manifest declares
+ * it); a self-managed ConnectionService is not required for it, and is a
+ * follow-up (docs/android-calls.md).
+ */
+class CallService : Service() {
+  override fun onCreate() {
+    super.onCreate()
+    running = true
+    CallsShell.get(this).audio.begin()
+  }
+
+  override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+    val call = intent?.let { ongoingFrom(it) }
+    if (call == null) {
+      // Restarted by the system with no intent: the call it was for is
+      // not known any more.
+      stopSelf()
+      return START_NOT_STICKY
+    }
+    val n = CallNotifier(this).ongoingNotification(call)
+    var types = ServiceInfo.FOREGROUND_SERVICE_TYPE_PHONE_CALL
+    if (granted(Manifest.permission.RECORD_AUDIO)) types = types or ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE
+    if (call.video && granted(Manifest.permission.CAMERA)) types = types or ServiceInfo.FOREGROUND_SERVICE_TYPE_CAMERA
+    try {
+      ServiceCompat.startForeground(this, CallNotifier.ONGOING_ID, n, types)
+    } catch (e: Exception) {
+      Log.w(NativeCalls.TAG, "startForeground($types) refused: ${e.message}")
+      try {
+        ServiceCompat.startForeground(this, CallNotifier.ONGOING_ID, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_PHONE_CALL)
+      } catch (e2: Exception) {
+        Log.w(NativeCalls.TAG, "startForeground(phoneCall) refused too: ${e2.message}")
+        NotificationManagerCompat.from(this).notify(CallNotifier.ONGOING_ID, n)
+      }
+    }
+    return START_NOT_STICKY
+  }
+
+  private fun granted(permission: String): Boolean =
+    ContextCompat.checkSelfPermission(this, permission) == PackageManager.PERMISSION_GRANTED
+
+  override fun onDestroy() {
+    running = false
+    ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
+    CallsShell.get(this).audio.end()
+    super.onDestroy()
+  }
+
+  override fun onBind(intent: Intent?): IBinder? = null
+
+  companion object {
+    const val ACTION_SHOW = "im.another.messenger.SHOW_CALL"
+    private const val EXTRA_INCOMING = "incoming"
+    private const val EXTRA_CONNECTED = "connected"
+    private const val EXTRA_STARTED = "started"
+
+    /** Whether the service is up, so an update is a plain start rather than a foreground one. */
+    @Volatile
+    var running = false
+
+    fun intent(context: Context, call: CallCoordinator.Ongoing): Intent =
+      Intent(context, CallService::class.java)
+        .setAction(ACTION_SHOW)
+        .putExtra(CallNotifier.EXTRA_SID, call.sid)
+        .putExtra(CallNotifier.EXTRA_ACC, call.acc)
+        .putExtra(CallNotifier.EXTRA_PEER, call.peer)
+        .putExtra(CallNotifier.EXTRA_VIDEO, call.video)
+        .putExtra(EXTRA_INCOMING, call.incoming)
+        .putExtra(EXTRA_CONNECTED, call.connected)
+        .putExtra(EXTRA_STARTED, call.startedAt)
+
+    fun ongoingFrom(intent: Intent): CallCoordinator.Ongoing? {
+      if (intent.action != ACTION_SHOW) return null
+      return CallCoordinator.Ongoing(
+        intent.getStringExtra(CallNotifier.EXTRA_SID) ?: "",
+        intent.getStringExtra(CallNotifier.EXTRA_ACC) ?: "",
+        intent.getStringExtra(CallNotifier.EXTRA_PEER) ?: "",
+        intent.getBooleanExtra(CallNotifier.EXTRA_VIDEO, false),
+        intent.getBooleanExtra(EXTRA_INCOMING, false),
+        intent.getBooleanExtra(EXTRA_CONNECTED, false),
+        intent.getLongExtra(EXTRA_STARTED, 0L),
+      )
+    }
+  }
+}

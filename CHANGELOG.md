@@ -4,6 +4,15 @@ What changed in another.im, newest first, in plain words. Each version
 names the libtacky it is built on: that is the library underneath that
 talks to the server.
 
+## Unreleased
+
+- The app's ID is now `im.another.messenger` everywhere (it was
+  `im.another.desktop`). On Linux, Windows and macOS this changes nothing
+  you see: the first start moves your settings, unsent files and, in the
+  Flatpak, your messages to the new name. On Android it is a new app: it
+  does not update the old one, so install it beside the old app and log in
+  again, then remove the old one.
+
 ## 0.4.5 — 2026-10-12
 
 Built on libtacky 1.0.0-beta5, for Linux, Android and Windows (macOS stays

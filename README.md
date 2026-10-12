@@ -192,6 +192,21 @@ anyway, for a machine set up to build without containers.
 The apk is signed when `ANOTHER_QT_ANDROID_KEYSTORE`,
 `ANOTHER_QT_ANDROID_KEY_ALIAS` and `ANOTHER_QT_ANDROID_KEYSTORE_PASS` are set,
 unsigned otherwise; `ANOTHER_IM_ANDROID_DEBUG=1` makes gradle's debug apk.
+
+The app's ID is `im.another.messenger` on every platform; up to 0.4.5 it
+was `im.another.desktop`. On the desktop nothing is lost: the first start
+of a newer build moves the old ID's directories to the new names before it
+opens anything (`src-tauri/src/id_migrate.rs`: the XDG data, config and
+cache directories and the autostart entry on Linux, the whole old sandbox
+in the Flatpak, `%APPDATA%` and `%LOCALAPPDATA%` on Windows, Application
+Support, Caches and WebKit on macOS), and a directory already there under
+the new name is left as it is. The Flatpak installs as a new app beside
+the old one, which is then empty and can be uninstalled. On Android the ID is the package name, and
+Android has no way to rename a package: the new apk is a **new app** that
+does not upgrade the old one. Testers install it beside the old app, log
+in again (the old app's store, accounts and keys stay in the old app), and
+uninstall the old one when they no longer need it; `adb` commands name the
+new package (`adb logcat --pid=$(adb shell pidof im.another.messenger)`).
 `JOBS=<n>` caps the parallelism. `make docker-shell` (`PROFILE=android` or
 `PROFILE=windows` for those images) is a shell where each target below runs
 as it is:

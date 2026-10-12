@@ -64,6 +64,10 @@ pub mod console_windows;
 mod badge;
 #[cfg(all(feature = "desktop", unix, not(target_os = "macos"), not(target_os = "android")))]
 mod launcher;
+// The old app ID's directories moved to the new one's at start: plain std
+// (`make test-shell`).
+#[cfg(all(feature = "desktop", not(target_os = "android")))]
+mod id_migrate;
 #[cfg(all(feature = "desktop", target_os = "android"))]
 mod push_android;
 // The backend a push starts while no activity is up, driven from Kotlin

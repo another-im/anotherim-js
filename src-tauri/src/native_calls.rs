@@ -57,7 +57,7 @@ pub const ON_CALL_EVENT_SIG: &str = "(Ljava/lang/String;Ljava/lang/String;)V";
 /// What `attach` resolves on the Java thread for the backend thread to use.
 struct Bridge {
     vm: JavaVM,
-    /// `im.another.desktop.NativeCalls`, held for the life of the process.
+    /// `im.another.messenger.NativeCalls`, held for the life of the process.
     class: GlobalRef,
     on_call_event: JStaticMethodID,
 }
@@ -75,7 +75,7 @@ fn ret(env: &JNIEnv, s: String) -> jstring {
 /// Resolve the VM, the class and `onCallEvent` once, from the object's own
 /// thread. `this` is the Kotlin singleton; its class is what is kept.
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_im_another_desktop_NativeCalls_attach(mut env: JNIEnv, this: JObject) {
+pub extern "system" fn Java_im_another_messenger_NativeCalls_attach(mut env: JNIEnv, this: JObject) {
     if BRIDGE.get().is_some() {
         return;
     }
@@ -98,7 +98,7 @@ pub extern "system" fn Java_im_another_desktop_NativeCalls_attach(mut env: JNIEn
 /// reply as JSON: `{"ok": <result>}` or `{"error": "<why>"}`. `this` is the
 /// Kotlin singleton (an instance method), unused.
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_im_another_desktop_NativeCalls_request(
+pub extern "system" fn Java_im_another_messenger_NativeCalls_request(
     mut env: JNIEnv,
     _this: JObject,
     module: JString,

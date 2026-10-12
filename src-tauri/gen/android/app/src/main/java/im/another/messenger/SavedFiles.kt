@@ -1,0 +1,106 @@
+package im.another.messenger
+
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.ContentValues
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.os.Environment
+import android.provider.MediaStore
+import androidx.core.app.NotificationCompat
+import androidx.core.app.NotificationManagerCompat
+import java.io.File
+import java.io.IOException
+
+/**
+ * Save as a mail app saves an attachment (the user: "android save - just as
+ * in email"): into the public Downloads folder through MediaStore.Downloads,
+ * which needs no permission from API 29 on (the app's minSdk is 30), under
+ * the sender's name with " (1)" before the extension when Downloads already
+ * has one, typed by its MIME, and announced by a notice that opens it.
+ *
+ * The file written is the plaintext: Save is the reader's own act, and
+ * shared storage is where they asked it to go.
+ */
+object SavedFiles {
+  const val CHANNEL = "files"
+
+  /** Copy `src` into Downloads as `name` (`mime`); the content URI and the name Downloads gave it. */
+  fun toDownloads(context: Context, src: File, name: String, mime: String): Pair<Uri, String> {
+    val resolver = context.contentResolver
+    val collection = MediaStore.Downloads.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
+    val dir = Environment.DIRECTORY_DOWNLOADS + "/"
+    val unique = FileHandout.dedupe(name) { taken(context, collection, dir, it) }
+    val values = ContentValues().apply {
+      put(MediaStore.MediaColumns.DISPLAY_NAME, unique)
+      put(MediaStore.MediaColumns.MIME_TYPE, mime)
+      put(MediaStore.MediaColumns.RELATIVE_PATH, dir)
+      put(MediaStore.MediaColumns.IS_PENDING, 1)
+    }
+    val uri = resolver.insert(collection, values) ?: throw IOException("Downloads refused the file")
+    try {
+      resolver.openOutputStream(uri)?.use { out -> src.inputStream().use { it.copyTo(out) } }
+        ?: throw IOException("cannot write to Downloads")
+      resolver.update(uri, ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) }, null, null)
+    } catch (e: Exception) {
+      resolver.delete(uri, null, null)
+      throw e
+    }
+    // MediaProvider may still have renamed it (a file of another app's by
+    // that name, which this app cannot see): the name it kept.
+    val kept = resolver.query(uri, arrayOf(MediaStore.MediaColumns.DISPLAY_NAME), null, null, null)?.use { c ->
+      if (c.moveToFirst()) c.getString(0) else null
+    } ?: unique
+    return uri to kept
+  }
+
+  /** Whether Downloads has a file of this name that the app can see (its own; others' are MediaProvider's to avoid). */
+  private fun taken(context: Context, collection: Uri, dir: String, name: String): Boolean =
+    context.contentResolver.query(
+      collection,
+      arrayOf(MediaStore.MediaColumns._ID),
+      "${MediaStore.MediaColumns.DISPLAY_NAME} = ? AND ${MediaStore.MediaColumns.RELATIVE_PATH} = ?",
+      arrayOf(name, dir),
+      null,
+    )?.use { it.count > 0 } ?: false
+
+  /**
+   * "Saved to Downloads", the file's name under it, a tap opening it with
+   * whatever views its type. Only where notices are allowed; the page says
+   * the same in a toast either way.
+   */
+  fun announce(context: Context, uri: Uri, name: String, mime: String, title: String) {
+    if (!ShellNotifications.allowed(context)) return
+    val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+    if (nm.getNotificationChannel(CHANNEL) == null) {
+      nm.createNotificationChannel(
+        NotificationChannel(CHANNEL, "Saved files", NotificationManager.IMPORTANCE_LOW).apply {
+          description = "Files saved to Downloads"
+        },
+      )
+    }
+    val view = Intent(Intent.ACTION_VIEW)
+      .setDataAndType(uri, mime)
+      .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+    val id = uri.toString().hashCode()
+    val tap = PendingIntent.getActivity(
+      context, id, view,
+      PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+    )
+    val n = NotificationCompat.Builder(context, CHANNEL)
+      .setSmallIcon(R.mipmap.ic_launcher_foreground)
+      .setContentTitle(title)
+      .setContentText(name)
+      .setPriority(NotificationCompat.PRIORITY_LOW)
+      .setAutoCancel(true)
+      .setContentIntent(tap)
+      .build()
+    try {
+      NotificationManagerCompat.from(context).notify(id, n)
+    } catch (_: SecurityException) {
+      // The permission went between the check and the notice.
+    }
+  }
+}

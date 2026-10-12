@@ -140,7 +140,7 @@ fn flag(b: bool) -> jboolean {
 /// Start the backend over the app's data and cache directories
 /// (`Context.dataDir`, `cacheDir`): "" when it started, else why not.
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_im_another_desktop_HeadlessBackend_start(mut env: JNIEnv, _this: JObject, data: JString, cache: JString) -> jstring {
+pub extern "system" fn Java_im_another_messenger_HeadlessBackend_start(mut env: JNIEnv, _this: JObject, data: JString, cache: JString) -> jstring {
     let (data, cache) = (string(&mut env, &data), string(&mut env, &cache));
     let out = match start(PathBuf::from(data), PathBuf::from(cache)) {
         Ok(()) => String::new(),
@@ -152,7 +152,7 @@ pub extern "system" fn Java_im_another_desktop_HeadlessBackend_start(mut env: JN
 /// One frame to the headless backend; false when none runs or the frame
 /// holds a NUL.
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_im_another_desktop_HeadlessBackend_send(mut env: JNIEnv, _this: JObject, frame: JString) -> jboolean {
+pub extern "system" fn Java_im_another_messenger_HeadlessBackend_send(mut env: JNIEnv, _this: JObject, frame: JString) -> jboolean {
     let frame = string(&mut env, &frame);
     flag(matches!(send(&frame), Some(Ok(()))))
 }
@@ -160,7 +160,7 @@ pub extern "system" fn Java_im_another_desktop_HeadlessBackend_send(mut env: JNI
 /// The next frame, waiting up to `timeout_ms`; null when none came or the
 /// app has adopted the backend.
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_im_another_desktop_HeadlessBackend_poll(env: JNIEnv, _this: JObject, timeout_ms: jlong) -> jstring {
+pub extern "system" fn Java_im_another_messenger_HeadlessBackend_poll(env: JNIEnv, _this: JObject, timeout_ms: jlong) -> jstring {
     match poll(Duration::from_millis(timeout_ms.max(0) as u64)) {
         Some(frame) => ret(&env, frame),
         None => std::ptr::null_mut(),
@@ -169,13 +169,13 @@ pub extern "system" fn Java_im_another_desktop_HeadlessBackend_poll(env: JNIEnv,
 
 /// Whether the app has taken the backend over.
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_im_another_desktop_HeadlessBackend_adopted(_env: JNIEnv, _this: JObject) -> jboolean {
+pub extern "system" fn Java_im_another_messenger_HeadlessBackend_adopted(_env: JNIEnv, _this: JObject) -> jboolean {
     flag(ADOPTED.load(Ordering::SeqCst))
 }
 
 /// Whether the Tauri app (and so its backend) runs in this process.
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_im_another_desktop_HeadlessBackend_appUp(_env: JNIEnv, _this: JObject) -> jboolean {
+pub extern "system" fn Java_im_another_messenger_HeadlessBackend_appUp(_env: JNIEnv, _this: JObject) -> jboolean {
     flag(ADOPTED.load(Ordering::SeqCst) || crate::app::app_up())
 }
 
@@ -183,6 +183,6 @@ pub extern "system" fn Java_im_another_desktop_HeadlessBackend_appUp(_env: JNIEn
 /// the streams and the stores closed, as the app's exit does. Blocks for
 /// the destroy, so Kotlin calls it off the main thread.
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_im_another_desktop_HeadlessBackend_stop(_env: JNIEnv, _this: JObject) {
+pub extern "system" fn Java_im_another_messenger_HeadlessBackend_stop(_env: JNIEnv, _this: JObject) {
     stop();
 }

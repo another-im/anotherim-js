@@ -146,7 +146,7 @@ in the app's config directory, two settings behind `background_status` and
   plugin turns into a show of the one window. No tray icon: none was in the
   shell, and the two ways back cover what a tray's "show" would.
 - `autostart`: an XDG autostart entry, `~/.config/autostart/
-  im.another.desktop.desktop`, `Exec=<this executable> --background`; read
+  im.another.messenger.desktop`, `Exec=<this executable> --background`; read
   back from the file system, so an entry removed by hand reads as off.
   Linux only -- Windows and macOS report `autostart_available: false` and
   the sheet says to add it by hand -- and not in a Flatpak, whose home is

@@ -18,10 +18,10 @@ android {
     // Named, because the Android Gradle plugin's default (35.0.0) is not in
     // the build image, whose read-only SDK it would then try to write.
     buildToolsVersion = "36.0.0"
-    namespace = "im.another.desktop"
+    namespace = "im.another.messenger"
     defaultConfig {
         manifestPlaceholders["usesCleartextTraffic"] = "false"
-        applicationId = "im.another.desktop"
+        applicationId = "im.another.messenger"
         minSdk = 30
         targetSdk = 36
         versionCode = tauriProperties.getProperty("tauri.android.versionCode", "1").toInt()

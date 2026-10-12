@@ -201,7 +201,7 @@ mod platform {
     pub fn show(previous: Option<u32>, title: &str, body: &str, silent: bool, image: Option<&str>) -> Result<Option<u32>, String> {
         let conn = session()?;
         let mut hints: HashMap<&str, Value<'_>> = HashMap::new();
-        hints.insert("desktop-entry", Value::from("im.another.desktop"));
+        hints.insert("desktop-entry", Value::from("im.another.messenger"));
         hints.insert("category", Value::from("im.received"));
         // The chat's picture, where Gajim and Dino put the avatar: the
         // spec's image-path, a file the server reads.
@@ -226,7 +226,7 @@ mod platform {
                 &(
                     "another.im",
                     previous.unwrap_or(0),
-                    "im.another.desktop",
+                    "im.another.messenger",
                     title,
                     super::escape(body),
                     &actions[..],

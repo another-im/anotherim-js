@@ -487,6 +487,13 @@ fn started_for_a_push() -> bool {
 /// The application. On Android this is what the activity calls.
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    // The directories of the app's old ID (im.another.desktop, up to 0.4.5)
+    // under the new one's names, before the window or the backend opens
+    // anything there (id_migrate.rs).
+    #[cfg(not(target_os = "android"))]
+    for said in crate::id_migrate::at_start() {
+        eprintln!("anotherim: {said}");
+    }
     // On macOS and Linux the main window is made in setup rather than from
     // the config: with the overlay title bar or not, with an alpha channel
     // (window_frame.rs).

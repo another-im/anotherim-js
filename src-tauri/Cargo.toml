@@ -41,7 +41,7 @@ desktop = ["dep:tauri", "dep:tauri-build", "dep:tauri-plugin-single-instance", "
 [dependencies]
 # tray-icon: the system tray (src/tray.rs), desktop only inside tauri itself;
 # on Linux it loads libayatana-appindicator3 at run time, which the AppImage
-# and the Flatpak bring (docker/appimage.sh, flatpak/im.another.desktop.yml).
+# and the Flatpak bring (docker/appimage.sh, flatpak/im.another.messenger.yml).
 tauri = { version = "2", optional = true, features = ["tray-icon"] }
 serde = { version = "1", optional = true, features = ["derive"] }
 serde_json = { version = "1", optional = true }

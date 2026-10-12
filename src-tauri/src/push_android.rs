@@ -49,7 +49,7 @@ fn ret(env: &JNIEnv, s: String) -> jstring {
 /// `apushEncryptionPublicKey` for the registration: the X25519 public key,
 /// standard base64; made on first use and kept.
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_im_another_desktop_PushCrypto_envelopeKey(mut env: JNIEnv, _this: JObject, path: JString) -> jstring {
+pub extern "system" fn Java_im_another_messenger_PushCrypto_envelopeKey(mut env: JNIEnv, _this: JObject, path: JString) -> jstring {
     let path = PathBuf::from(string(&mut env, &path));
     let keys = load(&path);
     save(&path, &keys);
@@ -59,7 +59,7 @@ pub extern "system" fn Java_im_another_desktop_PushCrypto_envelopeKey(mut env: J
 
 /// Which account a tag is (`unifiedpush_map`).
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_im_another_desktop_PushCrypto_map(mut env: JNIEnv, _this: JObject, path: JString, tag: JString, acc: JString) {
+pub extern "system" fn Java_im_another_messenger_PushCrypto_map(mut env: JNIEnv, _this: JObject, path: JString, tag: JString, acc: JString) {
     let path = PathBuf::from(string(&mut env, &path));
     let (tag, acc) = (string(&mut env, &tag), string(&mut env, &acc));
     let mut keys = load(&path);
@@ -71,7 +71,7 @@ pub extern "system" fn Java_im_another_desktop_PushCrypto_map(mut env: JNIEnv, _
 /// becomes, as JSON `{"acc","jid","kind","title","body","count"}`, or `{"error"}`:
 /// `body` is push_notice.rs's "3 new messages", never a message's text.
 #[unsafe(no_mangle)]
-pub extern "system" fn Java_im_another_desktop_PushCrypto_open(mut env: JNIEnv, _this: JObject, path: JString, content: JByteArray) -> jstring {
+pub extern "system" fn Java_im_another_messenger_PushCrypto_open(mut env: JNIEnv, _this: JObject, path: JString, content: JByteArray) -> jstring {
     let path = PathBuf::from(string(&mut env, &path));
     let bytes = env.convert_byte_array(&content).unwrap_or_default();
     let out = match serde_json::from_slice::<PushBody>(&bytes) {

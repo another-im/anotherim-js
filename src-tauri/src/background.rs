@@ -141,7 +141,7 @@ pub fn autostart_entry(exec: &Path) -> String {
          Name=another.im\n\
          Comment=Started with the session so messages arrive while the window is closed\n\
          Exec={quoted} {BACKGROUND_FLAG}\n\
-         Icon=im.another.desktop\n\
+         Icon=im.another.messenger\n\
          Terminal=false\n\
          X-GNOME-Autostart-enabled=true\n"
     )
@@ -169,7 +169,7 @@ mod autostart {
 
     /// Whether the entry is there: the setting read back from the file system, not from memory.
     pub fn enabled() -> bool {
-        file("im.another.desktop").map(|f| f.exists()).unwrap_or(false)
+        file("im.another.messenger").map(|f| f.exists()).unwrap_or(false)
     }
 
     pub fn set(id: &str, exec: &Path, on: bool) -> Result<(), String> {

@@ -26,8 +26,8 @@ here=$(cd "$(dirname "$0")" && pwd)
 project=$(cd "$here/.." && pwd)
 cd "$project"
 
-manifest=flatpak/im.another.desktop.yml
-app_id=im.another.desktop
+manifest=flatpak/im.another.messenger.yml
+app_id=im.another.messenger
 
 keep_repo=0
 while [ "$#" -gt 0 ]; do
