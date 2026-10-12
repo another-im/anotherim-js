@@ -244,7 +244,7 @@ UI_MODULES := $(UI)/node_modules/.installed
 
 .PHONY: help all deps tacky-checkout backend libtacky webrtc backend-wasm \
         appimage docker-build docker-shell docker-image docker-android \
-        libtacky-android webrtc-android apk apk-gms ui-install dev build check i18n-extract i18n-check \
+        libtacky-android webrtc-android apk apk-gms ui-install dev build build-mock check i18n-extract i18n-check \
         test test-ui test-shell test-embed test-embed-if-built test-worker \
         worker worker-host worker-serve web web-serve serve web-image web-up web-down systemd-unit web-smoke bench-store webkit-smoke media-smoke scale-smoke web-clean web-tar \
         app app-release bundle bundle-appimage bundle-flatpak bundle-android bundle-android-gms bundle-windows bundle-macos icon-macos clean distclean \
@@ -352,6 +352,15 @@ dev: $(UI_MODULES) $(if $(filter worker,$(DEV_BACKEND)),worker-host)
 ## build: type-check and build the UI into ui/dist
 build: $(UI_MODULES)
 	cd $(UI) && $(UIENV) $(NPM) run build -- --outDir $(UIDIST_NAME)
+
+# The same UI with the in-page mock backend in it (VITE_MOCK=1, ui/src/boot.ts),
+# for the smoke checks that drive screens with no backend behind them. Never
+# ui/dist: that is what the shells bundle, and a release carries no mock.
+MOCKDIST := build/ui-mock
+
+## build-mock: the UI with the mock backend in it, into build/ui-mock (what the smokes load)
+build-mock: $(UI_MODULES)
+	cd $(UI) && $(UIENV) VITE_MOCK=1 $(NPM) run build -- --outDir $(abspath $(MOCKDIST)) --emptyOutDir
 
 ## check: tsc --noEmit over the UI, then the language catalogues (i18n-check)
 check: i18n-check $(UI_MODULES)
@@ -586,18 +595,18 @@ bench-store: web
 	@test -f build/bench-seed/manifest.json || { $(WORKER_MAKE) boot && $(NODE) tools/bench-store-seed.mjs build/bench-seed; }
 	CHROME=$(CHROME) $(NODE) tools/bench-store.mjs $(WEBDIST) build/bench-seed --boots 3 --load 60 --rate 20
 
-## webkit-smoke: render ui/dist in WebKitGTK (the Tauri engine) and check the layout (SMOKE_LANG=uk: in that language pack)
-webkit-smoke: build
-	$(PYTHON) tools/smoke-webkit.py $(if $(SHOTS),--shots $(SHOTS)) $(if $(SMOKE_LANG),--lang $(SMOKE_LANG)) $(UIDIST)
+## webkit-smoke: render the UI in WebKitGTK (the Tauri engine) on the mock and check the layout (SMOKE_LANG=uk: in that language pack)
+webkit-smoke: build-mock
+	$(PYTHON) tools/smoke-webkit.py $(if $(SHOTS),--shots $(SHOTS)) $(if $(SMOKE_LANG),--lang $(SMOKE_LANG)) $(MOCKDIST)
 
 ## media-smoke: record a voice message and play tools/media-samples in WebKitGTK
 ##   (GST_PLUGINS=<dir>: only that plugin set, e.g. an extracted AppImage's usr/lib/gstreamer-1.0)
 media-smoke:
 	$(PYTHON) tools/smoke-media-webkit.py $(if $(GST_PLUGINS),--plugins $(GST_PLUGINS)) --play tools/media-samples
 
-## scale-smoke: the interface scale's 75-150% in Chromium over ui/dist (CHROME=..., chromium in the image)
-scale-smoke: build
-	CHROME=$(CHROME) $(NODE) tools/smoke-scale.mjs $(UIDIST)
+## scale-smoke: the interface scale's 75-150% in Chromium on the mock (CHROME=..., chromium in the image)
+scale-smoke: build-mock
+	CHROME=$(CHROME) $(NODE) tools/smoke-scale.mjs $(MOCKDIST)
 
 ## web-clean: drop dist/web
 web-clean:

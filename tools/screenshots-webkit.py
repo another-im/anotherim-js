@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
 """Screenshots of the browser client for the website, rendered in WebKitGTK.
 
-The same arrangement as smoke-webkit.py -- ui/dist served over http against
+The same arrangement as smoke-webkit.py -- the mock build (build/ui-mock) served over http against
 the mock backend, GTK's broadway backend as a display with no screen, the
 resolution pinned to 96 dpi -- but instead of asserting on the layout it
 saves one PNG per screen for another-website's slideshows:
 
-    python3 tools/screenshots-webkit.py OUTDIR [ui/dist]
+    python3 tools/screenshots-webkit.py OUTDIR [build/ui-mock]
 
     tauri-linux-chat.png      1280x800, a private chat open, the desktop shell
     tauri-linux-channel.png   1280x800, the channel, its badge and notices
@@ -37,7 +37,7 @@ if not args:
     sys.exit(__doc__)
 out = pathlib.Path(args[0]).resolve()
 out.mkdir(parents=True, exist_ok=True)
-root = pathlib.Path(args[1] if len(args) > 1 else 'ui/dist').resolve()
+root = pathlib.Path(args[1] if len(args) > 1 else 'build/ui-mock').resolve()
 if not (root / 'index.html').exists():
     sys.exit(f'{root}/index.html is missing; run `make build` first')
 

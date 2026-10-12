@@ -1,6 +1,5 @@
 import { Backend } from './protocol/backend.js';
 import { routeHttpThroughBackend } from './protocol/http.js';
-import { MockTransport } from './protocol/mock/mock-transport.js';
 import { TauriTransport } from './protocol/tauri-transport.js';
 import { WorkerTransport } from './protocol/worker-transport.js';
 import type { Transport } from './protocol/transport.js';
@@ -44,31 +43,33 @@ import { installOsLinks, tauriOsLinks } from './state/os-links.js';
  * - **mock** -- an in-page stand-in, which is what a plain `npm run dev` gets.
  *
  * `?backend=` overrides, so the mock can be used inside the desktop app while
- * the UI is being worked on.
+ * the UI is being worked on. The mock is in a build only where it is wanted
+ * -- the dev server, and the smoke checks' build (`VITE_MOCK=1`, `make
+ * build-mock`) -- and never in a release: there `?backend=mock` is the
+ * worker, and the mock's code is not in the bundle at all.
  */
-function pickTransport(): Transport {
-    const asked = new URLSearchParams(location.search).get('backend') ?? import.meta.env.VITE_BACKEND ?? '';
-    const wanted = asked || (TauriTransport.available() ? 'tauri' : 'mock');
-    switch (wanted) {
-        case 'tauri':
-            return new TauriTransport();
-        case 'worker':
-            // Under dist/web/tacky/, so the Emscripten output beside it keeps
-            // its own names and stays a sibling; see worker/web/tacky-worker.js.
-            return new WorkerTransport(new URL(`${import.meta.env.BASE_URL}tacky/tacky-worker.js`, location.href));
-        default:
-            // `?storage=locked` (or `pending-encrypt`, `pending-decrypt`)
-            // starts the mock behind the storage gate, to work on it;
-            // `?fresh` starts it with no account, for the welcome screen;
-            // `?quiet` turns its timed script off (the message that arrives
-            // at 6 s, the call at 20 s), for screens that must not change
-            // under a check.
-            return new MockTransport({
-                storageStatus: new URLSearchParams(location.search).get('storage') ?? undefined,
-                accounts: new URLSearchParams(location.search).has('fresh') ? [] : undefined,
-                autoScript: !new URLSearchParams(location.search).has('quiet'),
-            });
+async function pickTransport(params: URLSearchParams): Promise<Transport> {
+    const mockable = import.meta.env.DEV || import.meta.env.VITE_MOCK === '1';
+    const asked = params.get('backend') ?? import.meta.env.VITE_BACKEND ?? '';
+    const wanted = asked || (TauriTransport.available() ? 'tauri' : mockable ? 'mock' : 'worker');
+    if (wanted === 'tauri') return new TauriTransport();
+    if (mockable && wanted !== 'worker') {
+        // `?storage=locked` (or `pending-encrypt`, `pending-decrypt`)
+        // starts the mock behind the storage gate, to work on it;
+        // `?fresh` starts it with no account, for the welcome screen;
+        // `?quiet` turns its timed script off (the message that arrives
+        // at 6 s, the call at 20 s), for screens that must not change
+        // under a check.
+        const { MockTransport } = await import('./protocol/mock/mock-transport.js');
+        return new MockTransport({
+            storageStatus: params.get('storage') ?? undefined,
+            accounts: params.has('fresh') ? [] : undefined,
+            autoScript: !params.has('quiet'),
+        });
     }
+    // Under dist/web/tacky/, so the Emscripten output beside it keeps
+    // its own names and stays a sibling; see worker/web/tacky-worker.js.
+    return new WorkerTransport(new URL(`${import.meta.env.BASE_URL}tacky/tacky-worker.js`, location.href));
 }
 
 /**
@@ -88,7 +89,8 @@ export function stopOnPageHide(win: Pick<Window, 'addEventListener'>, backend: P
 }
 
 export async function main(): Promise<void> {
-    const transport = pickTransport();
+    const params = new URLSearchParams(location.search);
+    const transport = await pickTransport(params);
     const backend = new Backend(transport);
     stopOnPageHide(window, backend);
     const store = new Store(backend);
@@ -155,7 +157,7 @@ export async function main(): Promise<void> {
         const env = await shellEnv();
         push = store.feature('push', (st) => new Push(st, env));
     } else {
-        registerServiceWorker(activate);
+        registerServiceWorker(activate, params);
         push = pushOf(store);
     }
     // Whether a message will reach this device while the app is closed
@@ -204,7 +206,7 @@ export async function main(): Promise<void> {
      *     anotherim.log('debug', 'taco.client')  // one subtree
      *     anotherim.log('warning')               // back to quiet
      */
-    const asked = new URLSearchParams(location.search).get('log');
+    const asked = params.get('log');
     if (asked) store.api.logSetLevel(asked);
 
     /*
@@ -220,7 +222,7 @@ export async function main(): Promise<void> {
      * one flag is the whole point.
      */
     traceSink((level, text, obj) => store.api.logWrite(level, text, obj));
-    const traceAsked = new URLSearchParams(location.search).get('trace');
+    const traceAsked = params.get('trace');
     if (traceAsked !== null) {
         traceTopics(traceAsked);
     } else {
@@ -248,8 +250,7 @@ export async function main(): Promise<void> {
 
     // Opened from a notification with no window left to raise: the service
     // worker names the chat in the URL (push/sw.ts, `focusChat`).
-    const q = new URLSearchParams(location.search);
-    if (q.get('chat')) activate(q.get('acc') ?? '', q.get('chat') ?? '');
+    if (params.get('chat')) activate(params.get('acc') ?? '', params.get('chat') ?? '');
 }
 
 /**
@@ -258,13 +259,13 @@ export async function main(): Promise<void> {
  * custom scheme WebKitGTK gives no workers -- and not the mock-backed dev
  * page unless asked, so `make dev` does not leave a worker caching it.
  */
-function registerServiceWorker(activate: (acc: string, jid: string) => void): void {
+function registerServiceWorker(activate: (acc: string, jid: string) => void, params: URLSearchParams): void {
     if (!('serviceWorker' in navigator) || !window.isSecureContext) return;
     navigator.serviceWorker.addEventListener('message', (e: MessageEvent) => {
         const d = e.data as { type?: string; acc?: string; jid?: string } | null;
         if (d?.type === 'anotherim:open-chat') activate(d.acc ?? '', d.jid ?? '');
     });
-    if (import.meta.env.DEV && !new URLSearchParams(location.search).has('sw')) return;
+    if (import.meta.env.DEV && !params.has('sw')) return;
     navigator.serviceWorker.register('./sw.js', { scope: './' }).catch((err: unknown) => {
         console.warn('anotherim: the service worker did not register', err);
     });

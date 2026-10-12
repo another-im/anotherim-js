@@ -8,7 +8,7 @@
  * composer went under its bottom edge (the user, 2026-10-01: "when selecting
  * 125% interface ui, the input bar is not visible"), where WebKitGTK, which
  * tools/smoke-webkit.py checks the same way, reads 100dvh as the window. So
- * each step, at a desktop and a phone width, over ui/dist on the mock:
+ * each step, at a desktop and a phone width, over the mock build (build/ui-mock):
  *
  * - the shell is the window, no taller and no wider, and the page does not
  *   scroll;
@@ -20,14 +20,14 @@
  * which is what the zoom draws to. Chromium over the DevTools protocol with
  * no library, as tools/smoke-web.mjs does.
  *
- *    CHROME=/path/to/chromium node tools/smoke-scale.mjs [ui/dist]
+ *    CHROME=/path/to/chromium node tools/smoke-scale.mjs [build/ui-mock]
  */
 import { spawn } from 'node:child_process';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-const root = process.argv[2] ?? 'ui/dist';
+const root = process.argv[2] ?? 'build/ui-mock';
 const chrome = process.env.CHROME ?? 'chromium';
 
 let failures = 0;

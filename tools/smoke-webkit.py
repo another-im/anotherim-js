@@ -6,7 +6,7 @@ Chromium is not the target that breaks. The desktop app draws with
 WebKitGTK, which disagrees with Chromium about enough small things (a <button>
 as a flex container, an inline <img> in a grid cell, what an emoji font
 covers) that "it looks right in `make dev`" says little about the window
-people use. So this loads `ui/dist` against the mock backend in WebKit2GTK
+people use. So this loads the mock build (`make build-mock`, build/ui-mock) against the mock backend in WebKit2GTK
 4.1 -- the exact library Tauri links -- walks a few screens, and asserts on
 the finished layout from inside the page:
 
@@ -21,7 +21,7 @@ screen. Broadway reports -1 DPI, which WebKit turns into a negative
 devicePixelRatio and every length into nonsense, so the resolution is pinned
 to 96 before the window exists.
 
-    python3 tools/smoke-webkit.py [--shots DIR] [ui/dist]
+    python3 tools/smoke-webkit.py [--shots DIR] [build/ui-mock]
 
 The screens below run on the one product; the Estonian edition's own screens
 went with the edition in 0.14 (docs/one-client.md).
@@ -56,7 +56,7 @@ if '--lang' in args:
     i = args.index('--lang')
     lang = args[i + 1]
     del args[i:i + 2]
-root = pathlib.Path(args[0] if args else 'ui/dist').resolve()
+root = pathlib.Path(args[0] if args else 'build/ui-mock').resolve()
 if not (root / 'index.html').exists():
     sys.exit(f'{root}/index.html is missing; run `make build` first')
 
