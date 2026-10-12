@@ -18,7 +18,7 @@ name = "anotherim_tacky"
 path = "src/lib.rs"
 # rlib for the binary and the tests, cdylib for Android, where the activity
 # loads the application as a shared library (`cargo tauri android`).
-crate-type = ["staticlib", "cdylib", "rlib"]
+crate-type = ["cdylib", "rlib"]
 
 [[bin]]
 name = "anotherim"
@@ -34,9 +34,6 @@ default = []
 ## on Debian) and its own dependencies; without it this crate is just the
 ## libtacky binding, which is what the tests exercise.
 desktop = ["dep:tauri", "dep:tauri-build", "dep:tauri-plugin-single-instance", "dep:tauri-plugin-dialog", "dep:serde", "dep:serde_json", "dep:notify-rust", "dep:zbus", "dep:gtk", "dep:webkit2gtk", "dep:tokio", "dep:web-push-native", "dep:p256", "dep:x25519-dalek", "dep:hkdf", "dep:sha2", "dep:aes-gcm", "dep:rand", "dep:base64", "dep:jni", "dep:objc2", "dep:objc2-app-kit", "dep:objc2-foundation", "dep:keyring"]
-# The same application on Android ("desktop" means the Tauri app; the name
-# predates the apk). Only what builds there: no single-instance plugin, no
-# notify-rust, no D-Bus.
 
 [dependencies]
 # tray-icon: the system tray (src/tray.rs), desktop only inside tauri itself;
@@ -45,11 +42,6 @@ desktop = ["dep:tauri", "dep:tauri-build", "dep:tauri-plugin-single-instance", "
 tauri = { version = "2", optional = true, features = ["tray-icon"] }
 serde = { version = "1", optional = true, features = ["derive"] }
 serde_json = { version = "1", optional = true }
-# Desktop notifications (src/notify.rs). The webview grants no Notification
-# permission, so the shell shows them: org.freedesktop.Notifications over
-# zbus on Linux, where a notice must be replaced, withdrawn and clicked;
-# notify-rust's show-only path elsewhere.
-
 # No HTTP client here: the page's uploads, downloads and the SSO token
 # exchange are Tacky's (`http upload` / `http download` / `http request`,
 # lib/tackyhttp over rustls inside libtacky.a, with the account's certificate
@@ -69,6 +61,10 @@ rand = { version = "0.8", optional = true }
 base64 = { version = "0.22", optional = true }
 
 [target.'cfg(all(unix, not(target_os = "macos"), not(target_os = "android")))'.dependencies]
+# Desktop notifications (src/notify.rs). The webview grants no Notification
+# permission, so the shell shows them: org.freedesktop.Notifications over
+# zbus on Linux, where a notice must be replaced, withdrawn and clicked;
+# notify-rust's show-only path elsewhere.
 zbus = { version = "5", optional = true, default-features = false, features = ["async-io", "blocking-api"] }
 # The GTK clipboard, for a pasted screenshot the webview handed over empty
 # (src/clipboard.rs); the gtk tauri itself links on Linux.

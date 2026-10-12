@@ -469,6 +469,8 @@ test-shell:
 	$(TAURI)/target/clipboard-pick-test
 	rustc --edition 2024 --test $(TAURI)/src/frame_batch.rs -o $(TAURI)/target/frame-batch-test
 	$(TAURI)/target/frame-batch-test
+	rustc --edition 2024 --test $(TAURI)/src/config_file.rs -o $(TAURI)/target/config-file-test
+	$(TAURI)/target/config-file-test
 
 ## test-embed: boot a real Tcl interpreter out of libtacky.a and speak to it (and the binding's own unit tests, which link it too)
 test-embed: $(LIBTACKY)

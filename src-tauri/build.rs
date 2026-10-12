@@ -24,6 +24,7 @@ const COMMANDS: &[&str] = &[
     "file_save",
     "file_open",
     "clipboard_image",
+    "clipboard_put_image",
     "notify_show",
     "notify_withdraw",
     "unifiedpush_status",

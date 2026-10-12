@@ -95,7 +95,7 @@ struct Built {
 
 impl Tray {
     fn load(app: &AppHandle) -> Self {
-        let path = app.path().app_config_dir().unwrap_or_else(|_| std::env::temp_dir()).join("tray.json");
+        let path = crate::config_file::path(app, "tray.json");
         let settings: Settings = std::fs::read(&path).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
         let hide_on_close = app.try_state::<crate::background::Background>().map(|b| b.legacy_hide_on_close()).unwrap_or(false);
         let stay = tray_logic::migrated_stay_connected(settings.stay_connected, settings.close_to_tray, hide_on_close);
@@ -112,16 +112,13 @@ impl Tray {
     }
 
     fn save(&self) {
-        if let Some(dir) = self.path.parent() {
-            let _ = std::fs::create_dir_all(dir);
-        }
         let s = Settings {
             show_icon: Some(self.show_icon.load(Ordering::SeqCst)),
             stay_connected: Some(self.stay_connected.load(Ordering::SeqCst)),
             close_to_tray: None,
         };
         if let Ok(text) = serde_json::to_vec_pretty(&s) {
-            let _ = std::fs::write(&self.path, text);
+            let _ = crate::config_file::save(&self.path, &text, false);
         }
     }
 
@@ -373,13 +370,11 @@ pub fn refresh(app: &AppHandle) {
     #[cfg(desktop)]
     {
         let Some(w) = app.get_webview_window(MAIN_WINDOW) else { return };
-        let visible = w.is_visible().unwrap_or(false);
-        let minimized = w.is_minimized().unwrap_or(false);
         let Some(tray) = app.try_state::<Tray>() else { return };
         let (item, word) = {
             let Ok(built) = tray.built.lock() else { return };
             let Some(b) = built.as_ref() else { return };
-            (b.toggle.clone(), tray_logic::menu_text(tray_logic::toggle_label(&b.labels, visible, minimized)))
+            (b.toggle.clone(), toggle_word(&b.labels, &w))
         };
         let _ = item.set_text(word);
     }
@@ -390,9 +385,7 @@ pub fn refresh(app: &AppHandle) {
 #[cfg(desktop)]
 fn show_main(app: &AppHandle) {
     if let Some(w) = app.get_webview_window(MAIN_WINDOW) {
-        let _ = w.unminimize();
-        let _ = w.show();
-        let _ = w.set_focus();
+        crate::app::bring_up(&w);
     }
     refresh(app);
 }
@@ -536,9 +529,13 @@ fn build(app: &AppHandle) -> Option<Built> {
 #[cfg(desktop)]
 fn refresh_with(app: &AppHandle, built: Option<&Built>) {
     let (Some(b), Some(w)) = (built, app.get_webview_window(MAIN_WINDOW)) else { return };
-    let visible = w.is_visible().unwrap_or(false);
-    let minimized = w.is_minimized().unwrap_or(false);
-    let _ = b.toggle.set_text(tray_logic::menu_text(tray_logic::toggle_label(&b.labels, visible, minimized)));
+    let _ = b.toggle.set_text(toggle_word(&b.labels, &w));
+}
+
+/// The Show / Hide item's word for the window as it is now.
+#[cfg(desktop)]
+fn toggle_word(labels: &Labels, w: &tauri::WebviewWindow) -> String {
+    tray_logic::menu_text(tray_logic::toggle_label(labels, w.is_visible().unwrap_or(false), w.is_minimized().unwrap_or(false)))
 }
 
 /// In a Flatpak the indicator hands the host the icon's file path, so the
