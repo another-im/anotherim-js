@@ -169,6 +169,8 @@ describe('<aim-message-row> for the chat page', () => {
         el.message = row({ timestamp: 13, is_outgoing: true, server_status: 'failed', fail_reason: 'encrypt' });
         await el.updateComplete;
         expect(el.shadowRoot!.querySelector('.failed-line .why')?.textContent).toBe('Could not encrypt');
+        // The mark in the meta line says the same, not the bare code.
+        expect(el.shadowRoot!.querySelector('span.failed')?.getAttribute('title')).toBe('Could not encrypt');
         el.message = row({ timestamp: 13, is_outgoing: true, server_status: '' });
         await el.updateComplete;
         expect(el.shadowRoot!.querySelector('.failed-line')).toBeNull();

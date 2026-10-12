@@ -1835,7 +1835,8 @@ export class AimMessageRow extends LitElement {
         const server = m.server_status ?? '';
         const remote = m.remote_status ?? '';
         if (server === 'failed') {
-            return html`<span class="failed" title=${m.fail_reason ?? t('Not sent')}>!</span>`;
+            // The same words as the failed line under the bubble, never a bare code.
+            return html`<span class="failed" title=${m.error || failReasonText(m.fail_reason)}>!</span>`;
         }
         if (server !== '') {
             return html`<span title=${server === 'uploading' ? t('Uploading') : t('Sending')}>···</span>`;
