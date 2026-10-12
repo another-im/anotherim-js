@@ -19,6 +19,7 @@ import { OAuthSignIn, loopbackOAuthHost, oauthSignIn, outOfBandHost, type OAuthH
 import { EncryptionOffer, dueAfterSignUp, encryptionOffer, hardwareKey, shouldOffer, type OfferEnv } from '../src/state/encryption-offer.js';
 import { DesktopKey, desktopKey } from '../src/state/desktop-key.js';
 import { ALPHABET, PHRASE_BITS, generatePhrase, isPhrase } from '../src/state/recovery-phrase.js';
+import { ownDevicesToReview } from '../src/state/own-review.js';
 import type { AndroidShell } from '../src/state/android-shell.js';
 import type { DataForm } from '../src/protocol/model.js';
 import type { AimSignInCard } from '../src/views/signin-card.js';
@@ -593,6 +594,60 @@ describe('the desktop’s kept device key at start', () => {
         expect(store.state.storageStatus).toBe('unlocked');
         // The store-open hooks finish before the backend goes.
         await settle(50);
+        await backend.stop();
+    });
+});
+
+describe('own devices after a QR verification', () => {
+    const row = (device: number, trust: string, verified = false, active = true) => ({
+        device,
+        trust,
+        verified,
+        active,
+        fingerprint: 'ab'.repeat(32),
+        label: device === 2 ? 'Laptop' : '',
+        profiles: ['v2'],
+        lastActive: 0,
+        newFingerprint: '',
+    });
+
+    it('blind trust covers undecided own devices until one is verified; then the active undecided ones are listed', () => {
+        const rows = [row(1, 'trusted', true), row(2, 'undecided'), row(3, 'untrusted'), row(4, 'undecided', false, false)];
+        expect(ownDevicesToReview({ rows: [row(1, 'trusted'), row(2, 'undecided')] })).toEqual([]);
+        expect(ownDevicesToReview({ rows }).map((d) => d.device)).toEqual([2]);
+    });
+
+    it('the review lists each with what it means, Trust and Verify', async () => {
+        const { fakeBackend, flush } = await import('./fake-transport.js');
+        const { transport, backend } = await fakeBackend();
+        const store = new Store(backend);
+        const acc = 'ann@another.im';
+        await import('../src/views/own-review.js');
+        const el = document.createElement('aim-own-review');
+        el.store = store;
+        el.acc = acc;
+        document.body.replaceChildren(el);
+        await el.updateComplete;
+        transport.event('omemo', 'BlindTrust', { acc, value: 1 });
+        transport.event('omemo', 'TrustList', {
+            acc,
+            jid: acc,
+            trustList: [
+                { device: 1, trust: 'trusted', verified: true, active: true, fingerprint: 'aa' },
+                { device: 2, trust: 'undecided', verified: false, active: true, fingerprint: 'bb', label: 'Laptop' },
+            ],
+        });
+        await flush();
+        await el.updateComplete;
+        const items = el.shadowRoot!.querySelectorAll('li.own-device');
+        expect(items).toHaveLength(1);
+        expect(items[0]!.textContent).toContain('Your device Laptop is not verified, so it no longer receives encrypted messages. Verify it or trust it.');
+        el.shadowRoot!.querySelector<HTMLButtonElement>('.trust')!.click();
+        expect(transport.calls('omemo', 'trust').map(([a]) => a)).toEqual([{ acc, jid: acc, device: 2, state: 'trusted' }]);
+        const opened: unknown[] = [];
+        vi.spyOn(store.ui, 'open').mockImplementation((...a: unknown[]) => void opened.push(a));
+        el.shadowRoot!.querySelector<HTMLButtonElement>('.verify')!.click();
+        expect(opened).toEqual([['verify-keys', { acc, jid: acc }]]);
         await backend.stop();
     });
 });

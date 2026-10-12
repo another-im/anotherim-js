@@ -10,6 +10,9 @@ import { backupControl, type BackupControl } from '../state/backup.js';
 import { InviteCode } from '../state/invite.js';
 import { watchLinkVerified } from '../state/device-link.js';
 import { encryptionOffer } from '../state/encryption-offer.js';
+import { omemoDevices } from '../state/omemo.js';
+import { ownDevicesToReview } from '../state/own-review.js';
+import './own-review.js';
 import './encryption-offer.js';
 import { chatActions } from '../state/chat-actions.js';
 import { drafts } from '../state/drafts.js';
@@ -256,13 +259,14 @@ export class AimAppShell extends LitElement {
         // encrypting the store (a registration link's sheet): asked now.
         this.addEventListener('signed-in', this.#onSignedIn);
         // Both sides of a QR link: the showing device and the scanning one.
-        this.#offLinkVerified = watchLinkVerified(this.store.backend, (verified) => {
+        this.#offLinkVerified = watchLinkVerified(this.store.backend, (verified, args) => {
             this.store.ui.toast(
                 verified
                     ? t('Your devices verified each other through the QR code.')
                     : t('Your devices could not verify each other through the QR code. Compare their keys in the account’s encryption settings.'),
                 5000,
             );
+            if (verified) void this.#reviewOwnDevices(String(args.acc ?? '') || this.store.state.activeAccount);
         });
     }
 
@@ -277,6 +281,31 @@ export class AimAppShell extends LitElement {
         this.#offConnected?.();
         this.#offLinkVerified?.();
         this.removeEventListener('signed-in', this.#onSignedIn);
+    }
+
+    /**
+     * Right after a QR link verified this device: blind trust no longer
+     * covers the account's other devices, so any left undecided stops
+     * receiving encrypted messages. Said once, with Trust and Verify
+     * (`own-review`), when the account's list, read again, names one.
+     */
+    async #reviewOwnDevices(acc: string) {
+        if (!acc) return;
+        const own = omemoDevices(this.store, acc, acc);
+        await new Promise<void>((resolve) => {
+            const timer = setTimeout(() => {
+                off();
+                resolve();
+            }, 4000);
+            const off = own.subscribe(() => {
+                if (!own.rows.length) return;
+                clearTimeout(timer);
+                off();
+                resolve();
+            });
+            own.refresh();
+        });
+        if (ownDevicesToReview(own).length) this.store.ui.open('own-review', { acc });
     }
 
     #onSignedIn = (e: Event) => {
