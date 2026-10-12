@@ -387,7 +387,7 @@ export class AimContactInfo extends LitElement {
                 white-space: nowrap;
             }
 
-            /* A fact: the value over its dim caption, a tool at the right. */
+            /* A fact: its dim caption over the value, a tool at the right. */
             .fact {
                 display: flex;
                 align-items: center;
@@ -958,12 +958,12 @@ export class AimContactInfo extends LitElement {
         });
     }
 
-    /** A value over its caption. */
+    /** A caption over its value. */
     #fact(value: unknown, caption: string, cls: string, tool: unknown = nothing) {
         return html`<div class="fact ${cls}">
             <span class="text">
-                <span class="value">${value}</span>
                 <span class="caption">${caption}</span>
+                <span class="value">${value}</span>
             </span>
             ${tool}
         </div>`;
@@ -1204,7 +1204,7 @@ export class AimContactInfo extends LitElement {
             rows.push(
                 b.isBlocked(this.acc, this.jid)
                     ? this.#glyphRow('block', t('Unblock'), 'unblock', () => b.unblock(this.acc, this.jid), false)
-                    : this.#glyphRow('block', t('Block…'), 'block', () => void confirmBlock(this.store, this.acc, this.jid, name), true),
+                    : this.#glyphRow('block', t('Block…'), 'block-contact', () => void confirmBlock(this.store, this.acc, this.jid, name), true),
             );
         }
         if (!rows.length) return nothing;

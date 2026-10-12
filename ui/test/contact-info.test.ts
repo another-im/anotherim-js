@@ -122,6 +122,8 @@ describe('<aim-contact-info> about a contact', () => {
         expect(tiles(qa)).toEqual(['message', 'call', 'encryption', 'more']);
         expect(q('.fact.address .jid')!.textContent!.trim()).toBe('reed@example.net');
         expect(q('.fact.address .caption')!.textContent).toBe('XMPP address');
+        // The caption is above the value.
+        expect(q('.fact.address .text')!.firstElementChild!.classList.contains('caption')).toBe(true);
         expect(q('.roster-name .value')!.textContent).toBe('Reed');
         expect(q('.card.sharing h3')!.textContent).toBe('In your contacts');
         expect(q('.card.sharing .desc')!.textContent).toBe('They see your status. You cannot see theirs.');
@@ -272,11 +274,13 @@ describe('<aim-contact-info> about a contact', () => {
     it('removes the contact after a confirm, and blocks in red after one; Unblock once blocked', async () => {
         const { transport, store, q, el, redraw } = await mounted(entry({}));
         // No Block where the server blocks nothing.
-        expect(q('.card.last .block')).toBeNull();
+        expect(q('.card.last .block-contact')).toBeNull();
         transport.event('blocking', 'Changed', { acc: ACC, list: [] });
         await redraw();
-        const block = q('.card.last .block')!;
+        const block = q('.card.last .block-contact')!;
         expect(block.classList.contains('danger')).toBe(true);
+        // Not settings-rows' `.row.block`, which stacks the glyph over the words.
+        expect(block.classList.contains('block')).toBe(false);
         transport.sent = [];
         q('.remove-contact')!.click();
         let d = store.ui.state.dialog;
