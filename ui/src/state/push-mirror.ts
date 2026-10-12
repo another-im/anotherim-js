@@ -1,5 +1,5 @@
 import type { Store } from './store.js';
-import { isMuted } from './mute.js';
+import { pushMute } from './mute.js';
 import { chatAcc } from '../protocol/model.js';
 
 /**
@@ -45,7 +45,11 @@ export class PushMirror {
             accounts.add(acc);
             const k = `${acc}\n${c.jid.replace(/\?join$/, '')}`;
             if (c.name && !seen.has(`${acc}\n${c.jid}`)) seen.set(k, c.name);
-            if (isMuted(c)) muted.set(k, c.muted_until || 'never');
+            // A room on mentions only is mirrored as muted: the worker
+            // cannot tell a mention from a push, so it is shown silent, as
+            // the shells show it (`pushMute`).
+            const m = pushMute(c);
+            if (m) muted.set(k, m.until);
         }
         for (const [k, name] of seen) {
             if (this.#names.get(k) === name) continue;

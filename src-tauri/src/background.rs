@@ -1,21 +1,27 @@
 //! The desktop's background path (the page's state/delivery.ts, docs/delivery.md).
 //!
 //! Without a UnifiedPush distributor on the bus nothing wakes a closed
-//! another.im for a message: it has to keep running. Two settings, kept in
-//! `background.json` beside `unifiedpush.json` in the app's config directory:
+//! another.im for a message: it has to keep running. Two settings:
 //!
-//! - `hide_on_close`: closing the window hides it instead of quitting. The
-//!   connection stays up and a message is announced through `notify.rs` as
-//!   while the window was open; the window comes back from a notice's click
-//!   (`notify::listen` shows it) or from launching the app again, which the
-//!   single-instance plugin turns into a show of this one (`app.rs`).
+//! - `hide_on_close`: closing the window hides it instead of quitting. This
+//!   is the tray's "Stay connected when closed" (`tray.rs`, kept in
+//!   `tray.json`) under its old name, read and set here for the delivery
+//!   sheet: it acts only while the tray icon is shown (the user,
+//!   2026-10-12), which `hide_on_close_available` says. The connection stays
+//!   up and a message is announced through `notify.rs` as while the window
+//!   was open; the window comes back from the tray, a notice's click
+//!   (`notify::listen` shows it) or launching the app again, which the
+//!   single-instance plugin turns into a show of this one (`app.rs`). Its
+//!   old value in `background.json` carries over once.
 //! - `autostart`: an XDG autostart entry (`~/.config/autostart/<id>.desktop`)
-//!   that starts the app hidden at login, `--background`. Linux only: on
-//!   Windows and macOS the setting reads as unavailable and the page says so.
+//!   that starts the app hidden at login, `--background`, kept in
+//!   `background.json` beside `unifiedpush.json`. Linux only: on Windows and
+//!   macOS the setting reads as unavailable and the page says so.
 //!
 //! `--background` (`started_in_background`) hides the window at start and
 //! otherwise changes nothing -- unlike `--unifiedpush`, which also leaves
-//! again after 90 s when no notice is clicked.
+//! again after 90 s when no notice is clicked; `tray.rs` shows it again
+//! unless closing would hide it too.
 
 #[cfg(any(all(unix, not(target_os = "macos"), not(target_os = "android")), test))]
 use std::path::Path;
@@ -59,7 +65,9 @@ impl Background {
         Self { path, settings: Mutex::new(settings) }
     }
 
-    pub fn hide_on_close(&self) -> bool {
+    /// "Keep running in the background" as stored before it became the
+    /// tray's "Stay connected when closed": read once, for the migration.
+    pub fn legacy_hide_on_close(&self) -> bool {
         self.settings.lock().map(|s| s.hide_on_close).unwrap_or(false)
     }
 
@@ -74,22 +82,30 @@ impl Background {
     }
 }
 
-/// What the page reads: the two settings, and whether autostart can be set here.
+/// What the page reads: the two settings, whether hiding on close acts now
+/// (the tray icon shown), and whether autostart can be set here.
 #[derive(Serialize)]
 pub struct Status {
     hide_on_close: bool,
+    hide_on_close_available: bool,
     autostart: bool,
     autostart_available: bool,
 }
 
-fn status(bg: &Background) -> Result<Status, String> {
+fn status(app: &AppHandle, bg: &Background) -> Result<Status, String> {
     let s = bg.settings.lock().map_err(|_| "lock")?;
-    Ok(Status { hide_on_close: s.hide_on_close, autostart: s.autostart && autostart::enabled(), autostart_available: autostart::available() })
+    let tray = app.try_state::<crate::tray::Tray>().map(|t| t.state());
+    Ok(Status {
+        hide_on_close: tray.map(|t| t.stay_connected).unwrap_or(false),
+        hide_on_close_available: tray.map(|t| t.stay_available()).unwrap_or(false),
+        autostart: s.autostart && autostart::enabled(),
+        autostart_available: autostart::available(),
+    })
 }
 
 #[tauri::command]
-pub fn background_status(bg: State<'_, Background>) -> Result<Status, String> {
-    status(&bg)
+pub fn background_status(app: AppHandle, bg: State<'_, Background>) -> Result<Status, String> {
+    status(&app, &bg)
 }
 
 /// Set either setting; `null` leaves one as it is. Autostart writes or removes the entry.
@@ -98,7 +114,9 @@ pub fn background_set(app: AppHandle, hide_on_close: Option<bool>, autostart: Op
     {
         let mut s = bg.settings.lock().map_err(|_| "lock")?;
         if let Some(on) = hide_on_close {
-            s.hide_on_close = on;
+            if let Some(tray) = app.try_state::<crate::tray::Tray>() {
+                tray.set_stay_connected(on);
+            }
         }
         if let Some(on) = autostart {
             if on && !autostart::available() {
@@ -110,18 +128,7 @@ pub fn background_set(app: AppHandle, hide_on_close: Option<bool>, autostart: Op
         }
     }
     bg.save();
-    status(&bg)
-}
-
-/// The window's close: hidden rather than closed when the setting says so.
-/// Returns whether the close was taken over.
-pub fn on_close_requested(app: &AppHandle, window: &tauri::WebviewWindow) -> bool {
-    let bg = app.state::<Background>();
-    if !bg.hide_on_close() {
-        return false;
-    }
-    let _ = window.hide();
-    true
+    status(&app, &bg)
 }
 
 /// The XDG autostart entry's text: the app, started hidden.

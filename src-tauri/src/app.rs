@@ -516,7 +516,7 @@ fn android_dirs(_app: &AppHandle, _args: &mut Vec<String>) -> Result<(), Box<dyn
 /// How the D-Bus service file (dbus/) starts the app for a push.
 const UNIFIEDPUSH_FLAG: &str = "--unifiedpush";
 
-fn started_for_a_push() -> bool {
+pub(crate) fn started_for_a_push() -> bool {
     std::env::args().skip(1).any(|a| a == UNIFIEDPUSH_FLAG)
 }
 
@@ -605,10 +605,13 @@ pub fn run() {
             app.manage(unifiedpush::load_mutes(app.handle()));
             unifiedpush::serve(app.handle().clone());
             app.manage(background::Background::load(app.handle()));
-            if background::started_in_background() && !started_for_a_push() {
+            let hidden_start = background::started_in_background() && !started_for_a_push();
+            if hidden_start {
                 // Autostarted with the session (background.rs): connected,
                 // announcing, no window until a notice is clicked or the app
-                // is launched again.
+                // is launched again -- as long as the tray icon is shown and
+                // "Stay connected when closed" is on; tray.rs shows the
+                // window otherwise, once it knows.
                 if let Some(w) = app.get_webview_window("main") {
                     let _ = w.hide();
                 }
@@ -631,7 +634,7 @@ pub fn run() {
             }
             // The tray icon and its host watch (tray.rs), after the hidden
             // starts above, so its Show / Hide item reads the window right.
-            tray::setup(app.handle());
+            tray::setup(app.handle(), hidden_start);
 
             // Before the backend, which may emit while it is made.
             let frames_app = app.handle().clone();
@@ -665,18 +668,17 @@ pub fn run() {
             *guard = Some(tacky);
             Ok(())
         })
-        // "Keep running in the background" (background.rs): the main
-        // window's close hides it instead, and the app goes on connected.
-        // Either way the XML console windows close with it; one of those
-        // closing turns its console off (console_window.rs).
+        // The main window's close (tray.rs): hidden to the tray with the
+        // icon shown and "Stay connected when closed" on, the app going on
+        // connected; else the app quits, whole. Either way the XML console
+        // windows close with it; one of those closing turns its console off
+        // (console_window.rs). Android's shell takes no part: its own
+        // background mode is the ConnectedService.
         .on_window_event(|window, event| match event {
             tauri::WindowEvent::CloseRequested { api, .. } if window.label() == MAIN_WINDOW => {
                 console_window::close_all(window.app_handle());
                 if let Some(w) = window.app_handle().get_webview_window(window.label()) {
-                    // To the tray when "Close to tray" is on and a tray shows
-                    // the icon (tray.rs), else as "Keep running in the
-                    // background" says.
-                    if tray::on_close_requested(window.app_handle(), &w) || background::on_close_requested(window.app_handle(), &w) {
+                    if tray::on_close_requested(window.app_handle(), &w) {
                         api.prevent_close();
                     }
                 }

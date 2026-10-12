@@ -14,6 +14,8 @@ import { dispatchShortcut } from '../src/views/shortcuts.js';
 import { clampListWidth } from '../src/views/pane-divider.js';
 import { fakeBackend } from './fake-transport.js';
 import { SECTION_ALIASES, aboutText, buildKindOf, describeLabel, sectionId } from '../src/views/preferences.js';
+import { callDevices } from '../src/state/call-devices.js';
+import { pushOf } from '../src/views/notifications-sheet.js';
 import '../src/views/overlays.js';
 import type { AimOverlays } from '../src/views/overlays.js';
 import type { AimThemePicker } from '../src/views/theme-picker.js';
@@ -41,6 +43,21 @@ async function sheet<T extends HTMLElement>(overlays: AimOverlays, tag: string):
 
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
+/**
+ * A phone-width window, where the sheet is the list of categories with Back
+ * on each page; happy-dom's window is 1024px wide, which is the dialog.
+ */
+function narrowWindow() {
+    vi.stubGlobal('matchMedia', (q: string) => ({
+        matches: q.includes('max-width'),
+        media: q,
+        addEventListener() {},
+        removeEventListener() {},
+    }));
+}
+
+afterEach(() => vi.unstubAllGlobals());
+
 type Prefs = HTMLElement & { updateComplete: Promise<unknown> };
 
 /** The category page `id` in front: from the list, or from another page by way of Back. */
@@ -48,7 +65,7 @@ async function go(el: Prefs, id: string) {
     const root = el.shadowRoot!;
     root.querySelector<HTMLButtonElement>('.back')?.click();
     await el.updateComplete;
-    root.querySelector<HTMLButtonElement>(`.category[data-section="${id}"]`)!.click();
+    root.querySelector<HTMLButtonElement>(`.category[data-section="${sectionId(id)}"]`)!.click();
     await el.updateComplete;
 }
 
@@ -151,6 +168,7 @@ describe('the preferences sheet', () => {
     });
 
     it('hides what a browser has no use for: the log file, native loggers; and offers no media backend choice', async () => {
+        narrowWindow();
         const { backend, store, overlays } = await opened();
         await wait(30);
         store.ui.open('preferences');
@@ -177,9 +195,9 @@ describe('the preferences sheet', () => {
         root.querySelector<HTMLButtonElement>('.back')!.click();
         await el.updateComplete;
         expect([...root.querySelectorAll('.category .title')].map((c) => c.textContent?.trim())).toEqual([
+            'Chats and appearance',
+            'Calls',
             'Notifications',
-            'Chats',
-            'Appearance',
             'Privacy and security',
             'Data and storage',
             'Advanced',
@@ -189,9 +207,9 @@ describe('the preferences sheet', () => {
         await go(el, 'notifications');
         expect(labels()).toEqual(['Notifications']);
         await go(el, 'chats');
-        expect(labels()).toEqual(['Chats']);
-        await go(el, 'appearance');
-        expect(labels()).toEqual(['Appearance']);
+        expect(labels()).toEqual(['Appearance', 'Chats']);
+        await go(el, 'calls');
+        expect(labels()).toEqual(['Devices', 'Test your devices']);
         await go(el, 'privacy');
         expect(labels()).toEqual(['Privacy', 'Lock and encryption']);
         await go(el, 'storage');
@@ -204,6 +222,7 @@ describe('the preferences sheet', () => {
     });
 
     it('lists the categories with their glyphs, opens one under its own heading with Back to the list, and opens straight on a page given a section', async () => {
+        narrowWindow();
         const { backend, store, overlays } = await opened();
         store.ui.open('preferences');
         const el = await sheet<Prefs>(overlays, 'aim-preferences');
@@ -236,61 +255,156 @@ describe('the preferences sheet', () => {
         await backend.stop();
     });
 
-    it('picks a theme by hand: Night by default, Day pressed and in force; the switch goes back to the system', async () => {
+    it('is a dialog on a desktop window: the categories down the left, the first in front, its page beside them, with no list and no Back', async () => {
+        const { backend, store, overlays } = await opened();
+        store.ui.open('preferences');
+        const el = await sheet<Prefs>(overlays, 'aim-preferences');
+        const root = el.shadowRoot!;
+        const frame = root.querySelector('aim-sheet')!;
+        expect(frame.hasAttribute('bare')).toBe(true);
+        expect(root.querySelector('.side-title')?.textContent?.trim()).toBe('Preferences');
+        const nav = [...root.querySelectorAll<HTMLButtonElement>('.side .nav-item')];
+        expect(nav.map((b) => b.querySelector('.label')?.textContent?.trim())).toEqual([
+            'Chats and appearance',
+            'Calls',
+            'Notifications',
+            'Privacy and security',
+            'Data and storage',
+            'Advanced',
+            'About',
+        ]);
+        for (const b of nav) expect(b.querySelector('.glyph svg')).toBeTruthy();
+        // No account in it: the settings are the app's.
+        expect(root.querySelector('aim-avatar')).toBeNull();
+        // The first category is in front, marked, titled, its two cards in the paned column.
+        const current = () => [...root.querySelectorAll('.nav-item[aria-current="page"]')].map((b) => (b as HTMLElement).dataset.section);
+        expect(current()).toEqual(['chats']);
+        expect(root.querySelector('.page-title')?.textContent?.trim()).toBe('Chats and appearance');
+        expect(root.querySelector('.settings.paned .card.appearance')).toBeTruthy();
+        expect(root.querySelector('.settings.paned .card.chats')).toBeTruthy();
+        expect(root.querySelector('.back')).toBeNull();
+        expect(root.querySelector('.categories')).toBeNull();
+        // Another category: marked, titled; the pane starts at its top.
+        const pane = root.querySelector<HTMLElement>('.pane')!;
+        pane.scrollTop = 200;
+        nav.find((b) => b.dataset.section === 'privacy')!.click();
+        await wait(0);
+        await el.updateComplete;
+        expect(current()).toEqual(['privacy']);
+        expect(root.querySelector('.page-title')?.textContent?.trim()).toBe('Privacy and security');
+        expect(root.querySelector('.card.privacy .contacts-first')).toBeTruthy();
+        expect(root.querySelector<HTMLElement>('.pane')!.scrollTop).toBe(0);
+        // The step back (Esc, the back gesture) closes the dialog: there is no list behind it.
+        expect(store.ui.back()).toBe(true);
+        expect(store.ui.state.sheets).toEqual([]);
+        // An old page id opens the dialog on the page that holds its rows.
+        store.ui.open('preferences', { section: 'appearance' });
+        const again = await sheet<Prefs>(overlays, 'aim-preferences');
+        expect(again.shadowRoot!.querySelector('.nav-item[aria-current="page"]')?.getAttribute('data-section')).toBe('chats');
+        await backend.stop();
+    });
+
+    it('offers "Filter muted chats on the server" on the Privacy page, off by default, a flip registering push again', async () => {
+        const { backend, store, overlays } = await opened();
+        store.ui.open('preferences', { section: 'privacy' });
+        const el = await sheet<Prefs>(overlays, 'aim-preferences');
+        await wait(30);
+        await el.updateComplete;
+        const sw = () => el.shadowRoot!.querySelector<HTMLButtonElement>('.privacy .server-mute-lists')!;
+        expect(sw().getAttribute('aria-checked')).toBe('false');
+        expect(el.shadowRoot!.querySelector('.privacy')!.textContent).toContain('sent to your own server');
+        const flip = vi.spyOn(pushOf(store), 'setServerMuteLists');
+        sw().click();
+        await wait(20);
+        await el.updateComplete;
+        expect(flip).toHaveBeenCalledWith(true);
+        expect(store.settings.get('push_server_mute_lists')).toBe('1');
+        expect(sw().getAttribute('aria-checked')).toBe('true');
+        await backend.stop();
+    });
+
+    it('offers the call devices with a check of each on the Calls page, a pick going to every call', async () => {
+        const { backend, store, overlays } = await opened();
+        await wait(30);
+        store.ui.open('preferences', { section: 'calls' });
+        const el = await sheet<Prefs>(overlays, 'aim-preferences');
+        await wait(30);
+        await el.updateComplete;
+        const root = el.shadowRoot!;
+        const card = root.querySelector('.card.call-devices')!;
+        expect(card.getAttribute('aria-label')).toBe('Devices');
+        const mic = root.querySelector<HTMLSelectElement>('select[data-group="call-microphone"]')!;
+        expect(mic).toBeTruthy();
+        const options = [...mic.querySelectorAll('option')];
+        expect(options[0]!.textContent?.trim()).toBe('System default');
+        expect(options[0]!.getAttribute('value')).toBe('');
+        // A pick is the call devices' own: the next call (and a live one) takes it.
+        const devices = callDevices(store);
+        const pick = vi.spyOn(devices, 'setDevice');
+        if (options.length > 1) {
+            mic.value = options[1]!.getAttribute('value')!;
+            mic.dispatchEvent(new Event('change'));
+            expect(pick).toHaveBeenCalledWith('capture', options[1]!.getAttribute('value'));
+        }
+        // The two checks, each closed until Start.
+        const tests = [...root.querySelectorAll('aim-device-test')] as Array<HTMLElement & { kind: string; updateComplete: Promise<unknown> }>;
+        expect(tests.map((x) => x.kind)).toEqual(['microphone', 'camera']);
+        await tests[0]!.updateComplete;
+        expect(tests[0]!.shadowRoot!.querySelector('.start')?.textContent?.trim()).toBe('Start');
+        expect(tests[0]!.shadowRoot!.querySelector('.meter')).toBeNull();
+        expect(tests[1]!.shadowRoot!.querySelector('video')).toBeNull();
+        await backend.stop();
+    });
+
+    it('sets the theme with two switches: Follow the system on at first and Night mode greyed under it; off, Night mode picks Night or Day', async () => {
         const { backend, store, overlays } = await opened();
         store.ui.open('preferences');
         const el = await sheet<HTMLElement & { updateComplete: Promise<unknown> }>(overlays, 'aim-preferences');
         const root = el.shadowRoot!;
-        await go(el, 'appearance');
+        await go(el, 'chats');
+        const follow = () => root.querySelector<HTMLButtonElement>('.follow-system')!;
+        const night = () => root.querySelector<HTMLButtonElement>('.night-mode')!;
+        // No theme cards any more: the picker is the accents and the preview.
         const picker = root.querySelector<AimThemePicker>('aim-theme-picker')!;
         await picker.updateComplete;
-        const pr = picker.shadowRoot!;
-        const pressed = () => [...pr.querySelectorAll('.theme[aria-pressed="true"]')].map((b) => b.getAttribute('data-pick'));
-        const follow = () => root.querySelector<HTMLButtonElement>('.follow-system')!;
-
-        // Two cards, Night first, each a named button whose miniature is drawn in its own theme.
-        const cards = pr.querySelectorAll<HTMLButtonElement>('.theme');
-        expect([...cards].map((b) => b.getAttribute('data-pick'))).toEqual(['night', 'day']);
-        for (const b of cards) {
-            expect(b.tagName).toBe('BUTTON');
-            expect(b.querySelector('.mini')?.getAttribute('data-theme')).toBe(b.getAttribute('data-pick'));
-            // The miniature has the list and the chat side by side.
-            expect(b.querySelector('.mini .list')).toBeTruthy();
-            expect(b.querySelector('.mini .chat')).toBeTruthy();
-        }
-        expect(pr.querySelector('.theme[data-pick="night"]')?.getAttribute('aria-label')).toBe('Night');
-        expect(pr.querySelector('.theme[data-pick="day"]')?.getAttribute('aria-label')).toBe('Day');
-        // Nothing picked: Night is the pressed one, and the switch is off.
-        expect(followsSystem()).toBe(false);
-        expect(pressed()).toEqual(['night']);
-        expect(follow().getAttribute('aria-checked')).toBe('false');
-        expect(follow().closest('.row')?.textContent).toContain('Night until Day is picked below');
-
-        pr.querySelector<HTMLButtonElement>('.theme[data-pick="day"]')!.click();
-        await el.updateComplete;
-        await picker.updateComplete;
-        expect(document.documentElement.dataset.theme).toBe('day');
-        expect(currentTheme()).toBe('day');
-        expect(localStorage.getItem('anotherim.theme')).toBe('day');
-        expect(pressed()).toEqual(['day']);
-        // The card's own label names it; the line under the cards is for following the system.
-        expect(pr.querySelector('.name')).toBeNull();
-        expect(pr.querySelector('.preview-frame')?.getAttribute('data-theme')).toBe('day');
-        expect(follow().getAttribute('aria-checked')).toBe('false');
-
-        // The switch turns following the system on, and the pressed card is the system's.
-        follow().click();
-        await el.updateComplete;
-        await picker.updateComplete;
+        expect(picker.shadowRoot!.querySelector('.theme')).toBeNull();
+        expect(picker.shadowRoot!.querySelector('.preview-frame')).toBeTruthy();
+        // Nothing picked: the system is followed, and Night mode shows what it says, greyed.
         expect(followsSystem()).toBe(true);
-        expect(pressed()).toEqual([systemTheme()]);
         expect(follow().getAttribute('aria-checked')).toBe('true');
-        expect(pr.querySelector('.name')?.textContent).toContain('the theme the system asks for');
-        // And off again keeps the theme in force, by hand.
+        expect(night().disabled).toBe(true);
+        expect(night().closest('.row')?.classList.contains('disabled')).toBe(true);
+        expect(night().getAttribute('aria-checked')).toBe(systemTheme() === 'night' ? 'true' : 'false');
+
+        // Following off keeps the theme in force, by hand, and Night mode can be flipped.
         follow().click();
         await el.updateComplete;
         expect(followsSystem()).toBe(false);
         expect(currentTheme()).toBe(systemTheme());
+        expect(night().disabled).toBe(false);
+        expect(follow().closest('.row')?.textContent).toContain('Night mode below decides.');
+        if (currentTheme() === 'night') {
+            night().click();
+            await el.updateComplete;
+        }
+        expect(currentTheme()).toBe('day');
+        night().click();
+        await el.updateComplete;
+        expect(document.documentElement.dataset.theme).toBe('night');
+        expect(localStorage.getItem('anotherim.theme')).toBe('night');
+        expect(night().getAttribute('aria-checked')).toBe('true');
+        expect(picker.shadowRoot!.querySelector('.preview-frame')?.getAttribute('data-theme')).toBe('night');
+        night().click();
+        await el.updateComplete;
+        expect(currentTheme()).toBe('day');
+        expect(localStorage.getItem('anotherim.theme')).toBe('day');
+
+        // And following on again: the system's theme, Night mode greyed.
+        follow().click();
+        await el.updateComplete;
+        expect(followsSystem()).toBe(true);
+        expect(localStorage.getItem('anotherim.theme')).toBe('system');
+        expect(night().disabled).toBe(true);
         await backend.stop();
     });
 
@@ -325,12 +439,12 @@ describe('the preferences sheet', () => {
             expect(accentPick()).toBe('purple');
             expect(localStorage.getItem(ACCENT_KEY)).toBe('purple');
             expect(pressed()).toEqual(['purple']);
-            // Night is in force: the accent and its chat-side twin, the same.
+            // The accent written, its chat-side twin the same, made readable for the theme in force.
             const accent = html.style.getPropertyValue('--accent');
             expect(accent).toMatch(/^#[0-9a-f]{6}$/);
             expect(html.style.getPropertyValue('--chat-accent')).toBe(accent);
-            // The miniatures are drawn in it too.
-            expect((pr.querySelector('.theme[data-pick="day"] .mini') as HTMLElement).style.getPropertyValue('--accent')).toMatch(/^#/);
+            // The preview is drawn in it too.
+            expect((pr.querySelector('.preview-frame') as HTMLElement).style.getPropertyValue('--accent')).toBe(accent);
             expect(pr.querySelector('.note')?.textContent).toContain('Purple');
 
             // Auto with no picture: the theme's own colour, and words saying so.
@@ -554,7 +668,7 @@ describe('the settings categories', () => {
                 rows: [...root.querySelectorAll('.card .row')],
             });
         }
-        root.querySelector<HTMLButtonElement>('.back')!.click();
+        root.querySelector<HTMLButtonElement>('.back')?.click();
         await el.updateComplete;
         return out;
     }
@@ -566,20 +680,24 @@ describe('the settings categories', () => {
         await wait(30);
         await el.updateComplete;
         const all = await pages(el);
-        expect(all.map((p) => p.id)).toEqual(['notifications', 'chats', 'appearance', 'privacy', 'storage', 'advanced', 'about']);
+        expect(all.map((p) => p.id)).toEqual(['chats', 'calls', 'notifications', 'privacy', 'storage', 'advanced', 'about']);
         for (const p of all) expect(p.rows.length, p.id).toBeGreaterThanOrEqual(2);
         // Each old row by its class (or its control's group), and the page it lives on now.
         const where: Record<string, string> = {
-            'follow-system': 'appearance',
-            theme: 'appearance',
-            '[data-group="scale"]': 'appearance',
-            '[data-group="wallpaper"]': 'appearance',
-            'wallpaper-picture': 'appearance',
-            '[data-group="language"]': 'appearance',
+            'follow-system': 'chats',
+            theme: 'chats',
+            '[data-group="scale"]': 'chats',
+            '[data-group="wallpaper"]': 'chats',
+            'wallpaper-picture': 'chats',
+            '[data-group="language"]': 'chats',
             'message-styling': 'chats',
             'chat-avatars': 'chats',
             '[data-group="details-pane"]': 'chats',
-            'contacts-first': 'chats',
+            'contacts-first': 'privacy',
+            'server-mute-lists': 'privacy',
+            '[data-group="call-microphone"]': 'calls',
+            'mic-test': 'calls',
+            'camera-test': 'calls',
             notifications: 'notifications',
             delivery: 'notifications',
             '[data-group="autofetch"]': 'storage',
@@ -613,6 +731,7 @@ describe('the settings categories', () => {
     });
 
     it('names in each subtitle what its page holds', async () => {
+        narrowWindow();
         const { backend, store, overlays } = await opened();
         store.ui.open('preferences');
         const el = await sheet<Prefs>(overlays, 'aim-preferences');
@@ -620,7 +739,11 @@ describe('the settings categories', () => {
         await el.updateComplete;
         const sub = (id: string) => el.shadowRoot!.querySelector(`.category[data-section="${id}"] .sub`)?.textContent?.trim();
         // A browser tab: no tray, no sent-file copies.
+        expect(sub('chats')).toBe('Theme, scale, wallpaper, language, avatars, message styling, details');
         expect(sub('notifications')).toBe('Alerts, delivery');
+        // The mock's engine is native, which picks its own speaker.
+        expect(sub('calls')).toBe('Microphone, speaker, camera, test');
+        expect(sub('privacy')).toBe('Strangers, contact requests, typing, last active, blocked, PIN, encryption');
         expect(sub('storage')).toBe('Auto-download, media on disk, backup');
         expect(sub('advanced')).toBe('Log, certificates');
         // happy-dom has no RTCPeerConnection, so the mock says `native`: the engine is on About.
@@ -629,17 +752,18 @@ describe('the settings categories', () => {
     });
 
     it('opens an old page id on the page that holds its rows now, and the back step still returns to the list', async () => {
-        expect(SECTION_ALIASES).toEqual({ calls: 'about', security: 'privacy' });
+        expect(SECTION_ALIASES).toEqual({ security: 'privacy', appearance: 'chats' });
         expect(sectionId('security')).toBe('privacy');
-        expect(sectionId('calls')).toBe('about');
-        for (const id of ['notifications', 'chats', 'appearance', 'privacy', 'storage', 'advanced', 'about']) expect(sectionId(id)).toBe(id);
+        expect(sectionId('appearance')).toBe('chats');
+        for (const id of ['chats', 'calls', 'notifications', 'privacy', 'storage', 'advanced', 'about']) expect(sectionId(id)).toBe(id);
+        narrowWindow();
         const { backend, store, overlays } = await opened();
         const heading = (el: Prefs) => el.shadowRoot!.querySelector('aim-sheet')?.getAttribute('heading');
         const cases: Array<[string, string, string]> = [
             ['security', 'Privacy and security', '.lock.storage'],
-            ['calls', 'About', '.media-fixed'],
-            ['chats', 'Chats', '.chat-avatars'],
-            ['appearance', 'Appearance', '.follow-system'],
+            ['calls', 'Calls', '.call-devices'],
+            ['chats', 'Chats and appearance', '.chat-avatars'],
+            ['appearance', 'Chats and appearance', '.follow-system'],
             ['storage', 'Data and storage', '.backup'],
             ['advanced', 'Advanced', '.app-certificates'],
             ['about', 'About', '.version'],
@@ -785,7 +909,7 @@ describe('the settings categories', () => {
         store.ui.open('preferences');
         const el = await sheet<Prefs>(overlays, 'aim-preferences');
         const glyphs = [...el.shadowRoot!.querySelectorAll('.category .glyph svg')];
-        expect(glyphs.map((g) => g.getAttribute('data-icon'))).toEqual(['notifications', 'chatBubble', 'palette', 'shield', 'hardDrive', 'wrench', 'info']);
+        expect(glyphs.map((g) => g.getAttribute('data-icon'))).toEqual(['palette', 'call', 'notifications', 'shield', 'hardDrive', 'wrench', 'info']);
         for (const g of glyphs) {
             expect(g.getAttribute('fill')).toBe('none');
             expect(g.getAttribute('stroke')).toBe('currentColor');

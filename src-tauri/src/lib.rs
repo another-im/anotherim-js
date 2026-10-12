@@ -115,7 +115,7 @@ mod sso;
 // The system tray (desktop only), over `tray_logic` below.
 #[cfg(feature = "desktop")]
 mod tray;
-// The tray's badge, its close-to-tray decision and its menu's words: plain
+// The tray's badge, what closing the window does (hide or quit) and its menu's words: plain
 // `std`, tested alone under `make test-shell` like the above.
 pub mod tray_logic;
 // The main window's title bar: its own on Linux, macOS's overlay on macOS

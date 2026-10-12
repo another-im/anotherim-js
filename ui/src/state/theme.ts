@@ -1,8 +1,12 @@
 /**
  * The theme: Night or Day (the user, 2026-10-12: "Let's keep two themes:
- * day and night ... Night theme is good as default one"), or following the
- * system's light or dark choice (Day by day, Night by night), a switch in
- * the Appearance card, off by default. Night until one is picked by hand.
+ * day and night"), or following the system's light or dark choice (Day by
+ * day, Night by night). Two switches in Preferences, Chats and appearance
+ * (the user, later on 2026-10-12): "Follow the system", on by default, and
+ * "Night mode", which picks by hand once following is off. Nothing stored
+ * follows the system; a theme stored by hand -- Night or Day, or an old
+ * palette mapped to one -- is following off with that theme, so a pick
+ * made before the switches keeps its theme.
  * They replace the ten palettes of 2026-09-28 (five light, five dark): Night
  * is the one that was `twilight`, Day the old `day` for the window and
  * `ocean` for the chat side (`styles/theme.css`). The accent colour drawn
@@ -21,7 +25,7 @@ export const THEMES = ['night', 'day'] as const;
 
 export type Theme = (typeof THEMES)[number];
 
-/** The theme in force until one is picked or the system is followed. */
+/** The theme where the system says nothing of light or dark (no `prefers-color-scheme`). */
 export const DEFAULT_THEME: Theme = 'night';
 
 /** What following the system means. */
@@ -98,7 +102,10 @@ function pick(): Pick | null {
 }
 
 function systemDark(): boolean {
-    return typeof matchMedia === 'function' && matchMedia('(prefers-color-scheme: dark)').matches;
+    if (typeof matchMedia !== 'function') return DEFAULT_THEME === 'night';
+    if (matchMedia('(prefers-color-scheme: dark)').matches) return true;
+    if (matchMedia('(prefers-color-scheme: light)').matches) return false;
+    return DEFAULT_THEME === 'night';
 }
 
 /** The theme the system's preference asks for. */
@@ -106,16 +113,17 @@ export function systemTheme(): Theme {
     return systemDark() ? SYSTEM_DARK : SYSTEM_LIGHT;
 }
 
-/** True while the switch to follow the system is on. */
+/** True while the switch to follow the system is on: the default, with nothing picked. */
 export function followsSystem(): boolean {
-    return pick() === SYSTEM;
+    const p = pick();
+    return p === SYSTEM || p === null;
 }
 
 /** The theme in force. */
 export function currentTheme(): Theme {
     const p = pick();
-    if (p === SYSTEM) return systemTheme();
-    return p ?? DEFAULT_THEME;
+    if (p === SYSTEM || p === null) return systemTheme();
+    return p;
 }
 
 /** Put the theme in force on <html>; the accent follows (`state/accent.ts` listens). */
@@ -152,7 +160,7 @@ export function followSystem(): void {
     applyTheme();
 }
 
-/** Forget any pick: the default theme, the switch off. */
+/** Forget any pick: the system followed, as at first. */
 export function forgetTheme(): void {
     chosen = null;
     loaded = true;

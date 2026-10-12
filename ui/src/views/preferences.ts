@@ -35,7 +35,7 @@ import {
 } from '../state/wallpaper.js';
 import { LANGUAGE_NAMES, SUPPORTED, chooseLanguage, storedLanguage, systemLanguage, t, type Language } from '../i18n/index.js';
 import { deliveryOf } from '../state/delivery.js';
-import { deliveryLine } from './delivery-sheet.js';
+import { deliveryLine, stayConnectedRow } from './delivery-sheet.js';
 import { androidShell } from '../state/android-shell.js';
 import { TauriTransport } from '../protocol/tauri-transport.js';
 import { contribute } from './menus.js';
@@ -48,13 +48,17 @@ import { modules } from '../edition.js';
 import { CONTACTS_FIRST, contactsFirst } from '../state/presence-gate.js';
 import { SEND_CHAT_STATES } from '../state/typing.js';
 import { SEND_IDLE } from '../state/idle.js';
+import { SERVER_MUTE_LISTS, serverMuteLists } from '../state/push.js';
+import { pushOf } from './notifications-sheet.js';
 import { certificates, certificatesByBrowser } from '../state/certificates.js';
 import type { CertificateTrust, MediaStatus } from '../protocol/generated/api.js';
 import { certificateSummary } from './certificate-prompt.js';
 import { sharedStyles } from './shared-styles.js';
 import { actionRow, blockRow, card, chevron, choiceRow, infoRow, noteRow, settingsStyles, toggleRow } from './settings-rows.js';
 import { icon, type IconName } from './icon.js';
+import { callDevices, type DevicesState } from '../state/call-devices.js';
 import './theme-picker.js';
+import './device-test.js';
 import './sheet.js';
 import './sheets/log-view.js';
 
@@ -74,9 +78,9 @@ onStoreOpen((store) => void preferences(store).refresh());
 // at start and after each upload that succeeds; a no-op in a browser tab.
 onStoreOpen((store) => outbox(store).start());
 
-// Quit, in the desktop shell (the tray's Quit does the same): with "Close to
-// tray" on, closing the window no longer ends the app, so the key is how
-// to. Not ours in a browser or on Android, where there is no tray.
+// Quit, in the desktop shell (the tray's Quit does the same): with "Stay
+// connected when closed" on, closing the window no longer ends the app, so
+// the key is how to. Not ours in a browser or on Android, where there is no tray.
 shortcut('Ctrl+Q', (_e, store) => {
     const tray = trayOf(store);
     if (!tray) return false;
@@ -167,11 +171,23 @@ const LEVEL_OPTIONS = [
 
 /**
  * The preferences that belong to the app rather than to an account:
- * `AppSettingsPage.qml`, as the `preferences` sheet. A list of categories,
- * each a page of cards (`settings-rows.ts`): Notifications, Chats,
- * Appearance, Privacy and security (the privacy rules, then the app lock's
- * PIN beside the storage passphrase), Data and storage (auto-download, sent
+ * `AppSettingsPage.qml`, as the `preferences` sheet. Categories, each a
+ * page of cards (`settings-rows.ts`): Chats and appearance, Calls (the
+ * devices, and a check of each), Notifications, Privacy and security (the
+ * privacy rules with the contacts-first switch, then the app lock's PIN
+ * beside the storage passphrase), Data and storage (auto-download, sent
  * files, backup), Advanced (the log, the app's certificates), About.
+ *
+ * Two layouts of the same pages (the user, 2026-10-12: "quickly rework
+ * settings UI", after a reference picture): on a desktop window a large
+ * dialog, the categories down a column on the left, each an outline glyph
+ * and its name, the one in front filled and edged in the accent, its page
+ * on the right under a title in the accent, a card a section under a small
+ * upper-case heading (`.settings.paned`); at phone width and in the Android
+ * app the list of categories, each opening its page with Back, as before.
+ * The split is the shell's own 720px (`app-shell.ts`), and the Android app
+ * is always the list. The settings are the app's, not an account's, so the
+ * dialog has no account in it.
  * Certificates is the app's own list (CERTPIN, `setting certificates`): what
  * the user accepted for the requests that belong to no account -- the
  * sign-in broker, the directory lookup -- beside each account's own in its
@@ -180,8 +196,8 @@ const LEVEL_OPTIONS = [
  * lands leaves the row where it was.
  *
  * What does not apply in a browser is left out rather than shown dead: the
- * log file only in the desktop shell, the tray only where a tray host shows
- * it, the native WebRTC loggers only where the backend has them, the media
+ * log file only in the desktop shell, the tray icon's switch only where
+ * the system can show one, the native WebRTC loggers only where the backend has them, the media
  * engine only where the backend does a call's media itself.
  */
 @customElement('aim-preferences')
@@ -236,6 +252,107 @@ export class AimPreferences extends LitElement {
             .back {
                 margin-right: 4px;
             }
+
+            /* The desktop dialog: a large card, the categories on the left. */
+            aim-sheet.dialog {
+                --sheet-width: 1180px;
+                --sheet-height: min(860px, 100%);
+                --sheet-body: var(--surface);
+            }
+
+            .dlg {
+                display: flex;
+                flex: 1 1 auto;
+                min-height: 0;
+            }
+
+            .side {
+                flex: 0 0 280px;
+                display: flex;
+                flex-direction: column;
+                gap: 4px;
+                padding: 28px 16px;
+                border-right: var(--hairline-width) solid var(--hairline);
+                overflow-y: auto;
+            }
+
+            .side-title {
+                margin: 0 14px 16px;
+                font-size: var(--font-size-large);
+                font-weight: 600;
+            }
+
+            .nav-item {
+                display: flex;
+                align-items: center;
+                gap: 14px;
+                width: 100%;
+                min-height: 44px;
+                padding: 10px 14px;
+                border-radius: var(--radius-control);
+                text-align: left;
+                font-size: 15px;
+                line-height: 1.3;
+            }
+
+            .nav-item:hover:not([aria-current]) {
+                background: var(--menu-hover);
+            }
+
+            /* A bare outline, not the list's square behind it. */
+            .nav-item .glyph {
+                flex: 0 0 auto;
+                display: grid;
+                place-items: center;
+                width: auto;
+                height: auto;
+                background: none;
+                color: var(--text-dim);
+            }
+
+            .nav-item .label {
+                min-width: 0;
+                overflow-wrap: anywhere;
+            }
+
+            /* The page in front: filled, its left edge and its words in the accent. */
+            .nav-item[aria-current] {
+                background: color-mix(in srgb, var(--accent) 14%, transparent);
+                box-shadow: inset 3px 0 0 var(--accent);
+                color: var(--accent);
+            }
+
+            .nav-item[aria-current] .glyph {
+                color: var(--accent);
+            }
+
+            .pane {
+                flex: 1 1 auto;
+                min-width: 0;
+                overflow-y: auto;
+                padding: 32px 48px 48px;
+            }
+
+            /* Clear of the floating close button. */
+            .page-title {
+                margin: 4px 64px 28px 0;
+                font-size: 26px;
+                font-weight: 700;
+                line-height: 1.2;
+                color: var(--accent);
+            }
+
+            /* A window just over phone width: a narrower list, less margin. */
+            @media (max-width: 960px) {
+                .side {
+                    flex-basis: 220px;
+                    padding: 24px 10px;
+                }
+
+                .pane {
+                    padding: 24px;
+                }
+            }
         `,
     ];
 
@@ -256,6 +373,10 @@ export class AimPreferences extends LitElement {
     @state() private mediaStatus: MediaStatus | 'error' | null = null;
     /** Which build of the app this is (`buildKindOf`), '' until known and in a browser. */
     @state() private buildKind = '';
+    /** The dialog (a desktop window) rather than the list (phone width, Android). */
+    @state() private wide = dialogLayout();
+    /** The call devices as `state/call-devices.ts` has them, for the Calls page. */
+    @state() private devices: DevicesState | null = null;
 
     #prefs: Preferences | null = null;
     #storage: StorageControl | null = null;
@@ -288,7 +409,9 @@ export class AimPreferences extends LitElement {
                 drawn = now;
                 bump();
             }),
-            this.store.settings.subscribe((key) => (key === CONTACTS_FIRST || key === SEND_CHAT_STATES || key === SEND_IDLE) && bump()),
+            this.store.settings.subscribe(
+                (key) => (key === CONTACTS_FIRST || key === SEND_CHAT_STATES || key === SEND_IDLE || key === SERVER_MUTE_LISTS) && bump(),
+            ),
             deliveryOf(this.store).subscribe(bump),
             trayOf(this.store)?.subscribe(bump) ?? (() => undefined),
             onThemeChange(bump),
@@ -301,12 +424,26 @@ export class AimPreferences extends LitElement {
         if (this.sheetId) {
             this.#off.push(
                 this.store.ui.onBack(this.sheetId, () => {
-                    if (!this.section) return false;
+                    if (!this.section || this.wide) return false;
                     this.section = '';
                     return true;
                 }),
             );
         }
+        const narrow = typeof matchMedia === 'function' ? matchMedia(NARROW) : null;
+        if (narrow?.addEventListener) {
+            const follow = () => (this.wide = dialogLayout());
+            narrow.addEventListener('change', follow);
+            this.#off.push(() => narrow.removeEventListener('change', follow));
+        }
+        if (modules.calls) {
+            const d = callDevices(this.store);
+            this.devices = d.state;
+            this.#off.push(d.subscribe((st) => (this.devices = st)));
+            // A browser names its devices only once one was granted.
+            void d.refresh();
+        }
+        void this.store.settings.read(SERVER_MUTE_LISTS).catch(() => '');
         const install = installPrompt();
         if (install) this.#off.push(install.subscribe(bump));
         if (this.#outbox.available) void this.#outbox.refreshUsage();
@@ -354,10 +491,11 @@ export class AimPreferences extends LitElement {
     /**
      * The pages, in the order the list shows them: most often wanted first,
      * About last (the user, 2026-10-05: "Settings categories, like in
-     * Telegram"; 2026-10-10: "it should be logical and intuitive" -- no page
-     * of one row, as Calls was with its media engine alone). Each subtitle
-     * names what that page holds on this host. A page whose cards all come
-     * out empty here is left out of the list.
+     * Telegram"; 2026-10-10: "it should be logical and intuitive"; 2026-10-12:
+     * Chats and Appearance one page and the first, then Calls with its
+     * devices, then Notifications). Each subtitle names what that page
+     * holds on this host. A page whose cards all come out empty here is
+     * left out of the list.
      */
     #sections(p: Preferences): Section[] {
         const tray = !!trayOf(this.store)?.available;
@@ -366,6 +504,20 @@ export class AimPreferences extends LitElement {
         const install = !!installPrompt()?.available;
         return [
             {
+                id: 'chats',
+                title: t('Chats and appearance'),
+                subtitle: t('Theme, scale, wallpaper, language, avatars, message styling, details'),
+                icon: 'palette',
+                cards: () => [this.#appearance(), this.#chats(p)],
+            },
+            {
+                id: 'calls',
+                title: t('Calls'),
+                subtitle: this.#speakerPickable() ? t('Microphone, speaker, camera, test') : t('Microphone, camera, test'),
+                icon: 'call',
+                cards: () => [this.#callDevices(), this.#callTests()],
+            },
+            {
                 id: 'notifications',
                 title: t('Notifications'),
                 subtitle: tray ? t('Alerts, delivery, close to tray') : t('Alerts, delivery'),
@@ -373,25 +525,11 @@ export class AimPreferences extends LitElement {
                 cards: () => [this.#notifications()],
             },
             {
-                id: 'chats',
-                title: t('Chats'),
-                subtitle: t('Avatars, message styling, details, contact requests'),
-                icon: 'chatBubble',
-                cards: () => [this.#chats(p)],
-            },
-            {
-                id: 'appearance',
-                title: t('Appearance'),
-                subtitle: t('Theme, scale, wallpaper, language'),
-                icon: 'palette',
-                cards: () => [this.#appearance()],
-            },
-            {
                 id: 'privacy',
                 title: t('Privacy and security'),
                 subtitle: modules.lock
-                    ? t('Strangers, typing, last active, blocked, PIN, encryption')
-                    : t('Strangers, typing, last active, blocked, encryption'),
+                    ? t('Strangers, contact requests, typing, last active, blocked, PIN, encryption')
+                    : t('Strangers, contact requests, typing, last active, blocked, encryption'),
                 icon: 'shield',
                 cards: () => [this.#privacy(p), this.#lockAndEncryption()],
             },
@@ -435,6 +573,7 @@ export class AimPreferences extends LitElement {
         if (!p) return nothing;
         const sections = this.#sections(p).filter((s) => s.cards().some((c) => c !== nothing));
         const want = sectionId(this.section);
+        if (this.wide) return this.#dialog(sections, sections.find((s) => s.id === want) ?? sections[0]!);
         const open = sections.find((s) => s.id === want);
         if (!open) {
             return html`<aim-sheet heading=${t('Preferences')}>
@@ -464,16 +603,56 @@ export class AimPreferences extends LitElement {
         </aim-sheet>`;
     }
 
+    /**
+     * The desktop dialog: the categories down the left, the one in front
+     * marked; its page on the right, which scrolls on its own and starts at
+     * the top again when another category is picked.
+     */
+    #dialog(sections: Section[], open: Section) {
+        return html`<aim-sheet bare class="dialog" heading=${open.title}>
+            <div class="dlg">
+                <nav class="side" aria-label=${t('Categories')}>
+                    <h2 class="side-title">${t('Preferences')}</h2>
+                    ${sections.map(
+                        (s) => html`<button
+                            type="button"
+                            class="category nav-item"
+                            data-section=${s.id}
+                            aria-current=${s.id === open.id ? 'page' : nothing}
+                            @click=${() => this.#pick(s.id)}
+                        >
+                            <span class="glyph">${icon(s.icon, 20)}</span>
+                            <span class="label">${s.title}</span>
+                        </button>`,
+                    )}
+                </nav>
+                <div class="pane">
+                    <h1 class="page-title">${open.title}</h1>
+                    <div class="settings paned">${open.cards()}</div>
+                </div>
+            </div>
+        </aim-sheet>`;
+    }
+
+    async #pick(id: string) {
+        if (sectionId(this.section) === id) return;
+        this.section = id;
+        await this.updateComplete;
+        const pane = this.renderRoot.querySelector<HTMLElement>('.pane');
+        if (pane) pane.scrollTop = 0;
+    }
+
     /*
-     * The switch and the picker share one state: following the system is
-     * the stored pick `system` in `state/theme.ts`, and picking a theme is
-     * what ends it; with nothing picked the theme is Night (the user,
-     * 2026-10-12: "Night theme is good as default one"). Turning the switch
-     * off keeps the theme in force by hand, so the pick that follows is the
-     * reader's, not the clock's. The accent is the picker's own row.
+     * Two switches over one state (`state/theme.ts`; the user, 2026-10-12):
+     * "Follow the system", on by default, and "Night mode", greyed while
+     * the system decides and showing what it decided; once following is
+     * off, Night mode picks Night (on) or Day (off). Turning following off
+     * keeps the theme in force, so nothing changes until Night mode is
+     * flipped. The accent is the picker's own row.
      */
     #appearance() {
         const follow = followsSystem();
+        const night = currentTheme() === 'night';
         return card(
             {
                 title: t('Appearance'),
@@ -485,10 +664,18 @@ export class AimPreferences extends LitElement {
                     title: t('Follow the system'),
                     subtitle: follow
                         ? t('Day or Night, as the system asks for light or dark.')
-                        : t('Night until Day is picked below; turn this on for Day or Night as the system asks for light or dark.'),
+                        : t('Night mode below decides.'),
                     checked: follow,
                     cls: 'follow-system',
                     onChange: (on) => (on ? followSystem() : chooseTheme(currentTheme())),
+                }),
+                toggleRow({
+                    title: t('Night mode'),
+                    subtitle: follow ? t('Set by the system while it is followed.') : t('Dark colours when on, light ones when off.'),
+                    checked: night,
+                    disabled: follow,
+                    cls: 'night-mode',
+                    onChange: (on) => chooseTheme(on ? 'night' : 'day'),
                 }),
                 blockRow(html`<aim-theme-picker></aim-theme-picker>`, 'theme'),
                 choiceRow({
@@ -501,6 +688,7 @@ export class AimPreferences extends LitElement {
                 }),
                 ...this.#wallpaper(),
                 ...windowFrameRows(() => this.rev++),
+                this.#trayIconRow(),
                 choiceRow({
                     title: t('Language'),
                     subtitle: t('System default is {language}. The page reloads to change.', {
@@ -600,7 +788,7 @@ export class AimPreferences extends LitElement {
         location.reload();
     }
 
-    /** How a conversation looks and behaves: the pictures in it, its marks, its details, who may be written to. */
+    /** How a conversation looks and behaves: the pictures in it, its marks, its details. */
     #chats(p: Preferences) {
         return card({ title: t('Chats'), cls: 'chats' }, [
             toggleRow({
@@ -633,25 +821,86 @@ export class AimPreferences extends LitElement {
                 value: p.get(DETAILS_PANE),
                 onPick: (v) => p.set(DETAILS_PANE, v),
             }),
-            // The contacts-first switch, `AppSettingsPage.qml`'s `contactsFirstBox`:
-            // what `presence-gate.ts` reads; unset, the deployment's default.
-            toggleRow({
-                title: t('Ask to be a contact before messaging'),
-                subtitle: t(
-                    'A chat with someone who has not accepted you shows a contact request instead of a message box. Servers that refuse messages from strangers make this the only way anyway.',
-                ),
-                checked: contactsFirst(this.store),
-                cls: 'contacts-first',
-                onChange: (on) => this.store.settings.set(CONTACTS_FIRST, on ? '1' : '0'),
-            }),
+        ]);
+    }
+
+    /** Whether a speaker can be picked here: the native engine's, or a browser with `setSinkId`. */
+    #speakerPickable(): boolean {
+        return !androidShell() && (this.devices?.playback.pickable ?? false);
+    }
+
+    /*
+     * The devices every call uses (`state/call-devices.ts`, the same picks
+     * the call window's rows make): with the native engine kept in tacky's
+     * settings for the whole machine, with the browser's in this browser.
+     * The speaker only where one can be chosen (WebKitGTK's page has no
+     * `setSinkId`; the desktop app's native engine has its own). In the
+     * Android app the sound goes where the call's speaker button sends it
+     * (earpiece or loudspeaker, `CallAudio`), so there is no microphone or
+     * speaker to pick, only the camera when there is more than one.
+     */
+    #callDevices() {
+        const d = this.devices;
+        if (!modules.calls || !d) return nothing;
+        const devices = callDevices(this.store);
+        const android = !!androidShell();
+        const pickRow = (kind: 'capture' | 'playback' | 'camera', title: string, name: string) =>
+            choiceRow({
+                title,
+                name,
+                options: [{ label: t('System default'), value: '' }, ...d[kind].devices.map((x) => ({ label: x.name, value: x.id }))],
+                value: d[kind].id,
+                control: 'select',
+                onPick: (v) => devices.setDevice(kind, v),
+            });
+        const camera = d.camera.devices.length > 0 || d.engine === 'remote';
+        return card(
+            {
+                title: t('Devices'),
+                cls: 'call-devices',
+                desc: t('Used for every call, on every account.'),
+            },
+            [
+                android ? nothing : pickRow('capture', t('Microphone'), 'call-microphone'),
+                this.#speakerPickable() ? pickRow('playback', t('Speaker'), 'call-speaker') : nothing,
+                camera ? pickRow('camera', t('Camera'), 'call-camera') : nothing,
+                android
+                    ? noteRow(t('During a call, the speaker button switches between the earpiece and the loudspeaker.'), {
+                          cls: 'call-route-note',
+                      })
+                    : nothing,
+            ],
+        );
+    }
+
+    /** A check of the microphone and the camera picked above, on this device only (`device-test.ts`). */
+    #callTests() {
+        const d = this.devices;
+        if (!modules.calls || !d) return nothing;
+        const name = (kind: 'capture' | 'camera') => d[kind].devices.find((x) => x.id === d[kind].id)?.name ?? '';
+        return card({ title: t('Test your devices'), cls: 'call-tests' }, [
+            blockRow(
+                html`<aim-device-test
+                    kind="microphone"
+                    .engine=${d.engine}
+                    .deviceId=${androidShell() ? '' : d.capture.id}
+                    .deviceName=${name('capture')}
+                ></aim-device-test>`,
+                'mic-test',
+            ),
+            blockRow(
+                html`<aim-device-test kind="camera" .engine=${d.engine} .deviceId=${d.camera.id} .deviceName=${name('camera')}></aim-device-test>`,
+                'camera-test',
+            ),
         ]);
     }
 
     /*
      * What is said and how it gets here: the notifications sheet (what this
      * device may show, push), the delivery check with its Fix, and in the
-     * desktop shell "Close to tray", which is what keeps the app running,
-     * connected and announcing messages, once the window is closed.
+     * desktop shell "Stay connected when closed", which is what keeps the
+     * app running, connected and announcing messages, once the window is
+     * closed.
      */
     #notifications() {
         return card({ title: t('Notifications'), cls: 'alerts' }, [
@@ -812,6 +1061,24 @@ export class AimPreferences extends LitElement {
         });
     }
 
+    /*
+     * Whether push registrations carry the mute lists (`state/push.ts`
+     * SERVER_MUTE_LISTS; the user, 2026-10-12: off by default). Off, the
+     * device keeps a muted chat's push quiet; on, the server drops it, and
+     * learns whom you muted. A flip registers every account again.
+     */
+    #serverMutesRow() {
+        return toggleRow({
+            title: t('Filter muted chats on the server'),
+            subtitle: t(
+                'On: your muted chats and the rooms that alert only on mentions are sent to your own server, which then holds back their push notifications. Off: they stay on this device, which keeps those notifications quiet itself.',
+            ),
+            checked: serverMuteLists(this.store),
+            cls: 'server-mute-lists',
+            onChange: (on) => void pushOf(this.store).setServerMuteLists(on),
+        });
+    }
+
     #keepDecrypted(p: Preferences) {
         return toggleRow({
             title: t('Keep attachments decrypted on disk'),
@@ -825,30 +1092,62 @@ export class AimPreferences extends LitElement {
     }
 
     /*
-     * The desktop shell's tray (`state/tray.ts`): "Close to tray", drawn
-     * only while the shell says a tray host shows the icon -- on a desktop
-     * with none (GNOME without the AppIndicator extension) a window hidden
-     * on close could not be got back. Off by default.
+     * The desktop shell's tray icon (`state/tray.ts`; the user, 2026-10-12):
+     * "Show icon in the tray", on by default, beside the title bar's switch,
+     * drawn only where the system can show an icon -- Windows, macOS, and a
+     * Linux desktop with a StatusNotifier host (not GNOME without the
+     * AppIndicator extension). A flip shows or hides the icon at once.
+     */
+    #trayIconRow() {
+        const tray = trayOf(this.store);
+        if (!tray?.supported) return nothing;
+        return toggleRow({
+            title: t('Show icon in the tray'),
+            subtitle: t('The another.im icon beside the clock, with a dot for unread messages; its menu shows the window, sets your status and quits.'),
+            checked: tray.showIcon,
+            cls: 'tray-icon',
+            onChange: (on) => void tray.setShowIcon(on).catch(() => this.rev++),
+        });
+    }
+
+    /*
+     * "Stay connected when closed" (`state/tray.ts`): with it on, closing the
+     * window hides it in the tray and the app goes on connected; off, or
+     * with no icon to bring the window back, closing quits the app. It can
+     * be turned on only while the tray icon is shown, and says why not
+     * otherwise. Desktop shell only.
      */
     #trayRow() {
         const tray = trayOf(this.store);
-        if (!tray?.available) return nothing;
+        if (!tray?.known) return nothing;
+        return stayConnectedRow(tray.available, tray.supported, tray.staysConnected, (on) => void tray.setStayConnected(on).catch(() => this.rev++));
+    }
+
+    /*
+     * The contacts-first switch, `AppSettingsPage.qml`'s `contactsFirstBox`:
+     * what `presence-gate.ts` reads; unset, the deployment's default. Beside
+     * the strangers rule since 2026-10-12 (the user: "Ask to be a contact"
+     * moves to Privacy), as both say who gets a message through.
+     */
+    #contactsFirst() {
         return toggleRow({
-            title: t('Close to tray'),
+            title: t('Ask to be a contact before messaging'),
             subtitle: t(
-                'Closing the window hides it in the tray, and another.im keeps running: connected, announcing messages. Quit from the tray’s menu or with Ctrl+Q.',
+                'A chat with someone who has not accepted you shows a contact request instead of a message box. Servers that refuse messages from strangers make this the only way anyway.',
             ),
-            checked: tray.closeToTray,
-            cls: 'close-to-tray',
-            onChange: (on) => void tray.setCloseToTray(on).catch(() => this.rev++),
+            checked: contactsFirst(this.store),
+            cls: 'contacts-first',
+            onChange: (on) => this.store.settings.set(CONTACTS_FIRST, on ? '1' : '0'),
         });
     }
 
     #privacy(p: Preferences) {
         return card({ title: t('Privacy'), cls: 'privacy' }, [
             this.#strangers(p),
+            this.#contactsFirst(),
             this.#typingRow(),
             this.#idleRow(),
+            this.#serverMutesRow(),
             this.#blocked(),
         ]);
     }
@@ -1352,13 +1651,23 @@ export function aboutText(lines: readonly AboutLine[]): string {
 }
 
 /**
- * The page ids the sheet had before 2026-10-10, to the page that holds their
- * rows now: Calls' one row (the media engine) is on About, Security's lock
- * and encryption under Privacy and security (its app certificates went to
- * Advanced). A `section` from anywhere goes through this, so a shortcut
- * written for the old pages still lands.
+ * The page ids the sheet had before, to the page that holds their rows now:
+ * Security's lock and encryption under Privacy and security (its app
+ * certificates went to Advanced, 2026-10-10), Appearance's rows on Chats and
+ * appearance (2026-10-12). A `section` from anywhere goes through this, so a
+ * shortcut written for the old pages still lands. `calls` is a page again
+ * (its devices) since 2026-10-12; the media engine stays on About.
  */
-export const SECTION_ALIASES: Readonly<Record<string, string>> = { calls: 'about', security: 'privacy' };
+export const SECTION_ALIASES: Readonly<Record<string, string>> = { security: 'privacy', appearance: 'chats' };
+
+/** The shell's phone width (`app-shell.ts`), under which the list is drawn instead of the dialog. */
+const NARROW = '(max-width: 720px)';
+
+/** The dialog on a desktop window; the list at phone width and always in the Android app. */
+export function dialogLayout(): boolean {
+    if (androidShell()) return false;
+    return !(typeof matchMedia === 'function' && matchMedia(NARROW).matches);
+}
 
 /** The page `id` names now: itself, or where an old id's rows went. */
 export function sectionId(id: string): string {

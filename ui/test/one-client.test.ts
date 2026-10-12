@@ -272,8 +272,9 @@ describe('the contacts-first gate, a preference in every build', () => {
     it('is a switch in every Preferences, off to begin with', async () => {
         build();
         const { backend, store, shell } = await freshShell();
-        // One page per category since 2026-10-05: straight to the one this looks at.
-        store.ui.open('preferences', { section: 'chats' });
+        // One page per category since 2026-10-05: straight to the one this
+        // looks at, Privacy and security's since 2026-10-12.
+        store.ui.open('preferences', { section: 'privacy' });
         await settle();
         const overlays = shell.shadowRoot!.querySelector('aim-overlays')!;
         await overlays.updateComplete;

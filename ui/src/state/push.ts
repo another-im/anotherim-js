@@ -64,6 +64,21 @@ export type PushStatus =
     | 'on'
     | 'error';
 
+/**
+ * "Filter muted chats on the server" (Preferences, Privacy): `1` lets
+ * libtacky put the account's mute lists (apushMuted, apushMentionsOnly) on
+ * every push registration, so the server drops a muted chat's push; unset
+ * or `0`, the default, keeps them off (`push set_target` `muteLists`), the
+ * user's own server never learns whom they muted, and the device filters
+ * (`shell-mutes.ts`, `push-mirror.ts`).
+ */
+export const SERVER_MUTE_LISTS = 'push_server_mute_lists';
+
+/** Whether the registrations carry the mute lists. */
+export function serverMuteLists(store: Store): boolean {
+    return store.settings.get(SERVER_MUTE_LISTS, '0') === '1';
+}
+
 export interface AccountPush {
     status: PushStatus;
     detail: string;
@@ -133,6 +148,10 @@ export class Push {
             if (this.#state.enabled && this.#env.permission() === 'granted') void this.register(acc);
         });
         env.onSubscriptionChange?.(() => void this.reregister());
+        // Read once, early, where push is on: the first registration waits
+        // for a connect, by which time the answer is in; unread, it reads as
+        // off, the default.
+        if (this.#state.enabled) void store.settings.read(SERVER_MUTE_LISTS).catch(() => '');
         if (env.mirror) this.#mirror = new PushMirror(store, env.mirror);
     }
 
@@ -151,6 +170,16 @@ export class Push {
         if (!this.#state.enabled || this.#env.permission() !== 'granted') return;
         const recs = await this.#env.keystore.all().catch(() => [] as PushRecord[]);
         await Promise.all(recs.filter((r) => r.node).map((r) => this.register(r.acc)));
+    }
+
+    /**
+     * The server filter turned on or off: kept, then every account that is
+     * registered goes again, so each registration carries the lists or
+     * stops carrying them at once.
+     */
+    async setServerMuteLists(on: boolean): Promise<void> {
+        await this.#store.settings.set(SERVER_MUTE_LISTS, on ? '1' : '0');
+        await this.reregister();
     }
 
     get state(): PushState {
@@ -173,6 +202,7 @@ export class Push {
         if (permission !== 'granted') return;
         this.#env.enabled.set(true);
         this.#patch({ enabled: true });
+        if (!this.#store.settings.has(SERVER_MUTE_LISTS)) void this.#store.settings.read(SERVER_MUTE_LISTS).catch(() => '');
         await Promise.all(accounts.map((acc) => this.register(acc)));
     }
 
@@ -258,7 +288,8 @@ export class Push {
             // Web Push, UnifiedPush or FCM registration; without it, messages only.
             const options: Record<string, JsonValue> = { pushModule: module, apushCalls: 'also' };
             if (rec.publicKey) options.apushEncryptionPublicKey = rec.publicKey;
-            await this.#store.backend.request('push', 'set_target', { acc, serviceJid: service, node, options });
+            const muteLists = serverMuteLists(this.#store);
+            await this.#store.backend.request('push', 'set_target', { acc, serviceJid: service, node, options, muteLists });
             await this.#env.keystore.put({ ...rec, node, service, stale: false });
             this.#account(acc, 'on', rec.publicKey ? '' : t('This browser cannot open sealed summaries; notifications will not say who wrote.'), service);
         } catch (err) {
