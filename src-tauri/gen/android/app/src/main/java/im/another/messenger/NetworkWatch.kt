@@ -50,9 +50,6 @@ object NetworkWatch {
   var watching: Boolean = false
     private set
 
-  /** Online as far as the callbacks have said. */
-  val online: Boolean get() = state.online
-
   private val callback = object : ConnectivityManager.NetworkCallback() {
     override fun onAvailable(network: Network) = take(state.available(network.networkHandle), "available", network)
 

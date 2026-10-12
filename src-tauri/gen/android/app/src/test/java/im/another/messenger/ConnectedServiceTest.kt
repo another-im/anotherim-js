@@ -74,7 +74,7 @@ class ConnectedServiceTest {
 
   @Test fun aStickyRestartWithNoIntentStopsAndIsNotRunning() {
     // START_STICKY after the process died: no activity, no backend, so no
-    // connection to announce (Background.keepAfterRestart).
+    // connection to announce (ConnectedService.onStartCommand).
     val s = ConnectedService()
     assertEquals(Service.START_NOT_STICKY, s.onStartCommand(null, 0, 1))
     assertFalse(ConnectedService.running)

@@ -21,8 +21,7 @@
     <uses-permission android:name="android.permission.VIBRATE" />
     <!-- The ongoing call's foreground service (CallService): phoneCall, which
          MANAGE_OWN_CALLS allows, plus the microphone and the camera while
-         they are granted. -->
-    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+         they are granted (FOREGROUND_SERVICE is asked for above). -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_PHONE_CALL" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CAMERA" />
@@ -114,7 +113,7 @@
             </intent-filter>
         </service>
 
-        <!-- "Stay connected in the background": the foreground service and why it is a special use (Background.SPECIAL_USE_SUBTYPE). -->
+        <!-- "Stay connected in the background": the foreground service and why it is a special use (Background.SERVICE_TYPE_SPECIAL_USE). -->
         <service
             android:name=".ConnectedService"
             android:exported="false"

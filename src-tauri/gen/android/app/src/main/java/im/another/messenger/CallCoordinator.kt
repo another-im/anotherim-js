@@ -259,9 +259,6 @@ class CallCoordinator(
     calls.values.filter { it.incoming && it.phase == Phase.RINGING }.map { ringingOf(it) } +
       expected.filter { !it.value.answered && !it.value.declined }.map { (k, e) -> Ringing(k, e.acc, e.peer, false, "") }
 
-  /** The call that is up or being set up, if one is. */
-  fun ongoing(): Ongoing? = ongoingCall()?.let { ongoingOf(it) }
-
   /** Whether anything is ringing, up, or expected. */
   fun hasCalls(): Boolean = calls.isNotEmpty() || expected.isNotEmpty()
 

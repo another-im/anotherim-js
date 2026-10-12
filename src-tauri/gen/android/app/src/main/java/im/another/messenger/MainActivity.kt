@@ -487,11 +487,12 @@ class MainActivity : TauriActivity() {
      * leave for). Nothing is faked: the answer is whatever the user tells the
      * system, read back on resume and sent as `__anotherBackgroundChanged`.
      * A device without the dialog (some vendors' builds) gets the battery
-     * settings page instead, where the same choice is made by hand.
+     * settings page instead, where the same choice is made by hand. Not
+     * while the app is exempt already: the dialog would only confuse.
      */
     @JavascriptInterface
     fun requestBatteryExemption() {
-      if (!Background.askExemption(ConnectedService.exempt(this@MainActivity), Build.VERSION.SDK_INT)) return
+      if (ConnectedService.exempt(this@MainActivity)) return
       runOnUiThread {
         val ask = Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS).setData(Uri.parse("package:$packageName"))
         try {
