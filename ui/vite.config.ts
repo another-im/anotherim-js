@@ -370,10 +370,13 @@ export default defineConfig({
     },
     build: {
         target: 'es2022',
-        // The Tcl-under-Emscripten worker (plan stage 5) is loaded with
-        // `new Worker(url, {type: 'module'})`, so worker chunks must stay ESM.
-        sourcemap: true,
+        // Maps beside the chunks, to read a reported stack trace against,
+        // but no sourceMappingURL in them: the webview and a visitor's
+        // browser never fetch them.
+        sourcemap: 'hidden',
     },
+    // The Tcl-under-Emscripten worker is loaded with
+    // `new Worker(url, {type: 'module'})`, so worker chunks must stay ESM.
     worker: {
         format: 'es',
     },

@@ -264,8 +264,9 @@ export class Push {
             let auth: string;
             let token = '';
             if (this.#env.shell) {
-                // The desktop: the shell's UnifiedPush connector holds the
-                // subscription and the envelope key (src-tauri/src/unifiedpush.rs).
+                // A shell: its UnifiedPush connector (or, on Android, FCM)
+                // holds the subscription and the envelope key
+                // (src-tauri/src/unifiedpush.rs, push_android.rs).
                 const sub = await this.#env.shell.subscribe(key);
                 ({ endpoint, p256dh, auth } = sub);
                 token = sub.token ?? '';
