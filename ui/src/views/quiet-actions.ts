@@ -91,21 +91,25 @@ registerComposerGate(({ store, acc, chat }) => {
 
 @customElement('aim-blocked-gate')
 export class AimBlockedGate extends LitElement {
-    static override styles = css`
-        :host {
-            display: flex;
-            align-items: center;
-            justify-content: space-between;
-            gap: 12px;
-            padding: 12px 16px;
-            border-top: var(--hairline-width, 1px) solid var(--hairline);
-            color: var(--text-dim);
-            font-size: var(--font-size-small);
-        }
-        .btn {
-            flex: 0 0 auto;
-        }
-    `;
+    // sharedStyles carries .btn: the shadow root sees no other.
+    static override styles = [
+        sharedStyles,
+        css`
+            :host {
+                display: flex;
+                align-items: center;
+                justify-content: space-between;
+                gap: 12px;
+                padding: 12px 16px;
+                border-top: var(--hairline-width, 1px) solid var(--hairline);
+                color: var(--text-dim);
+                font-size: var(--font-size-small);
+            }
+            .btn {
+                flex: 0 0 auto;
+            }
+        `,
+    ];
     @property({ attribute: false }) store?: Store;
     @property() acc = '';
     @property() jid = '';
