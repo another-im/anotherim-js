@@ -46,8 +46,27 @@ on 0.4.0).
   without video; your camera in a corner; a clear timer; switching the
   microphone, speaker and camera during the call; a window with the
   connection's details; and the seven-emoji security code to compare.
+- Calls show in the chat as bubbles, as in Telegram: on the side of
+  whoever called, "Outgoing call", "Missed call" and so on, a green or
+  red arrow with the time and length, and a button to call back.
+
+**Encryption**
+- Each encrypted message carries a small shield instead of the padlock.
+  Its mark is the trust: a check for a verified key, "!" for a key
+  trusted without checking, "x" for a key you refused. Its fill is the
+  version: solid for OMEMO 2, outline for 0.3, half for both. The chat
+  header shows the same shield for the whole chat.
+- A message from a key you refused is red, and says so. So is a message
+  sent without encryption in a chat that is encrypted.
+- "Review encryption keys" is a small card over the top of the chat that
+  says what is waiting ("2 new devices of hx26 to review"), with one
+  Review button. It no longer moves the chat.
 
 **Also**
+- Who is typing reads "··· typing", with small dots, in the chat header
+  and the chat list.
+- "New messages" in a chat looks like the other system lines. In Night,
+  incoming bubbles and the message field are a little darker.
 - Every select is readable in Night.
 - libtacky 1.0.0-beta8 brings user mood and location (the app's screens
   for them come next), names OMEMO 2 keys published in an old format by

@@ -47,8 +47,11 @@
         <p>
           Built on libtacky 1.0.0-beta8. A new account menu and contact
           info, Accounts in Settings, more than one window, video calls and
-          a new call screen, chat list sorting and filters, a notification
-          sound and throttling, and readable selects in Night.
+          a new call screen and calls as bubbles in the chat, encryption
+          shields that show trust and OMEMO version, red bubbles for refused
+          keys and unencrypted messages, a lighter keys-to-review card, a
+          Telegram-style typing line, chat list sorting and filters, a
+          notification sound and throttling, and a darker Night.
         </p>
       </description>
     </release>
