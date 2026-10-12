@@ -1,5 +1,6 @@
 import { LitElement, css, html, nothing } from 'lit';
 import { customElement, property, query } from 'lit/decorators.js';
+import { guard } from 'lit/directives/guard.js';
 import { repeat } from 'lit/directives/repeat.js';
 import type { Store } from '../../state/store.js';
 import { XmlConsole, type ConsoleEntry, type ConsoleSource, type DirFilter } from '../../state/xml-console.js';
@@ -352,7 +353,8 @@ export class AimXmlConsole extends LitElement {
                 ${c.error ? html`<p class="error">${c.error}</p>` : nothing}
                 <div class="log">
                     ${rows.length
-                        ? repeat(rows, (e) => e.id, (e) => this.#entry(e))
+                        ? // A row never changes once drawn: only the new ones are built.
+                          repeat(rows, (e) => e.id, (e) => guard([e], () => this.#entry(e)))
                         : html`<p class="empty">${c.entries.length ? t('Nothing matches the filter.') : t('Waiting for traffic…')}</p>`}
                 </div>
             </div>`;

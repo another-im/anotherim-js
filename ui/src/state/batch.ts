@@ -39,6 +39,58 @@ export const frameTimer: Schedule = (run) => {
     setTimeout(run, BATCH_MS);
 };
 
+/** How far apart the runs of a steady stream's batches are kept (`steadyTimer`). */
+export const STEADY_MS = 250;
+
+/**
+ * `frameTimer` for a burst that comes after a quiet spell, and no more than
+ * one run every `gapMs` while the events keep coming: a catch-up that
+ * arrives slower than one event a frame -- the phone's 4,242 stanzas in five
+ * minutes, one every 70 ms -- had a batch of its own for every message, and
+ * every message redrew the chat list and everything else that listens to
+ * the store (the user, 2026-10-12). A message after a quiet spell still
+ * lands within a frame.
+ *
+ * One lane for everything scheduled on it: what is waiting runs together,
+ * in the order it was asked for, in one task -- the chat list's rows, the
+ * unread recount and the console's traffic then make one redraw between
+ * them, where timers of their own made one each. Each call makes a lane
+ * with its own clock.
+ */
+export function steadyTimer(gapMs = STEADY_MS): Schedule {
+    let last = -Infinity;
+    let waiting: Array<() => void> = [];
+    return (run) => {
+        waiting.push(run);
+        if (waiting.length > 1) return;
+        setTimeout(() => {
+            last = Date.now();
+            const runs = waiting;
+            waiting = [];
+            for (const r of runs) {
+                try {
+                    r();
+                } catch (err) {
+                    console.error('anotherim: a batch threw', err);
+                }
+            }
+        }, Math.max(BATCH_MS, last + gapMs - Date.now()));
+    };
+}
+
+let steadyLane: Schedule | null = null;
+
+/**
+ * The app's one `steadyTimer` lane where batches run on `frameTimer`
+ * (production), else the schedule in force (a test's microtask, or its
+ * own).
+ */
+export function steadySchedule(): Schedule {
+    if (current !== frameTimer) return current;
+    steadyLane ??= steadyTimer();
+    return steadyLane;
+}
+
 /** At the end of the current task: the default under test. */
 export const microtask: Schedule = (run) => queueMicrotask(run);
 
@@ -53,6 +105,8 @@ export function batchSchedule(): Schedule {
 export function setBatchSchedule(s: Schedule): Schedule {
     const was = current;
     current = s;
+    // Batches made from now on get a lane of their own (`steadySchedule`).
+    steadyLane = null;
     return was;
 }
 

@@ -4,7 +4,7 @@ import { chatAcc, type ChatEntry } from '../protocol/model.js';
 import { APP_NAME } from '../edition.js';
 import { isMuted } from './mute.js';
 import { Observable } from './observable.js';
-import { Coalesced } from './batch.js';
+import { Coalesced, steadySchedule } from './batch.js';
 import type { AppState, Store } from './store.js';
 
 /**
@@ -48,8 +48,11 @@ export class UnreadTotal extends Observable {
     #accounts: readonly string[] | null = null;
     #chats: readonly ChatEntry[] | null = null;
     #expiry: ReturnType<typeof setTimeout> | null = null;
-    /** A row noted or gone: the recount (every row's) runs once per burst (`batch.ts`). */
-    #recountSoon = new Coalesced(() => this.#recount());
+    /**
+     * A row noted or gone: the recount (every row's) runs once per burst,
+     * and a steady stream's at most every `STEADY_MS` (`batch.ts`).
+     */
+    #recountSoon = new Coalesced(() => this.#recount(), steadySchedule());
 
     constructor(src: UnreadSource) {
         super();
