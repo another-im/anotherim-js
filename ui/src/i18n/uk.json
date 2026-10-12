@@ -956,7 +956,7 @@
     "Sign this account in on another device without typing the password there.": "Увійти цим обліковим записом на іншому пристрої, не вводячи там пароль.",
     "Sign-in broker": "Брокер входу",
     "Sign-in failed": "Не вдалося увійти",
-    "Signing in via SSO needs a secure page (https).": "Для входу через SSO потрібна захищена сторінка (https).",
+    "Signing in through your organisation needs a secure page (https).": "Для входу через свою організацію потрібна захищена сторінка (https).",
     "Signing in…": "Вхід…",
     "Signing up at {acc} could not connect securely to {host}.": "Під час реєстрації на {acc} не вдалося безпечно підключитися до {host}.",
     "Software": "Програма",

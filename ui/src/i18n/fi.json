@@ -938,7 +938,7 @@
     "Sign this account in on another device without typing the password there.": "Kirjaa tämän tilin sisään toisella laitteella kirjoittamatta salasanaa siellä.",
     "Sign-in broker": "Kirjautumisvälittäjä",
     "Sign-in failed": "Kirjautuminen epäonnistui",
-    "Signing in via SSO needs a secure page (https).": "SSO-kirjautuminen vaatii suojatun sivun (https).",
+    "Signing in through your organisation needs a secure page (https).": "Organisaatiosi kautta kirjautuminen vaatii suojatun sivun (https).",
     "Signing in…": "Kirjaudutaan…",
     "Signing up at {acc} could not connect securely to {host}.": "Rekisteröityminen palveluun {acc} ei voinut muodostaa suojattua yhteyttä palvelimeen {host}.",
     "Software": "Ohjelmisto",

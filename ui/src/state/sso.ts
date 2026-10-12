@@ -482,7 +482,7 @@ export class SsoLogin extends Observable {
         // WebCrypto exists only in a secure context; over plain http there is
         // no SHA-256 to make the challenge with, so say so rather than fail later.
         if (!globalThis.crypto?.subtle) {
-            this.#fail(t('Signing in via SSO needs a secure page (https).'));
+            this.#fail(t('Signing in through your organisation needs a secure page (https).'));
             return;
         }
         // A broker in force from the build or an older setting never went

@@ -946,7 +946,7 @@
     "Sign this account in on another device without typing the password there.": "Pierakstīt šo kontu citā ierīcē, tur neievadot paroli.",
     "Sign-in broker": "Pieteikšanās starpnieks",
     "Sign-in failed": "Pierakstīšanās neizdevās",
-    "Signing in via SSO needs a secure page (https).": "Pierakstīšanās ar SSO prasa drošu lapu (https).",
+    "Signing in through your organisation needs a secure page (https).": "Pieteikšanās ar savas organizācijas kontu prasa drošu lapu (https).",
     "Signing in…": "Piesakās…",
     "Signing up at {acc} could not connect securely to {host}.": "Reģistrējoties {acc}, nevarēja droši izveidot savienojumu ar {host}.",
     "Software": "Programmatūra",
