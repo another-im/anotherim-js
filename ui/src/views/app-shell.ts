@@ -9,6 +9,8 @@ import { noticeFor } from '../state/calls.js';
 import { backupControl, type BackupControl } from '../state/backup.js';
 import { InviteCode } from '../state/invite.js';
 import { watchLinkVerified } from '../state/device-link.js';
+import { encryptionOffer } from '../state/encryption-offer.js';
+import './encryption-offer.js';
 import { chatActions } from '../state/chat-actions.js';
 import { drafts } from '../state/drafts.js';
 import { withSelfRow } from '../state/self-chat.js';
@@ -250,15 +252,18 @@ export class AimAppShell extends LitElement {
             this.#followDeepLink(acc);
         });
         this.#deepLink = takeDeepLink();
+        // A new account made by a sign-up that never met the question about
+        // encrypting the store (a registration link's sheet): asked now.
+        this.addEventListener('signed-in', this.#onSignedIn);
         // Both sides of a QR link: the showing device and the scanning one.
-        this.#offLinkVerified = watchLinkVerified(this.store.backend, (verified) =>
+        this.#offLinkVerified = watchLinkVerified(this.store.backend, (verified) => {
             this.store.ui.toast(
                 verified
                     ? t('Your devices verified each other through the QR code.')
                     : t('Your devices could not verify each other through the QR code. Compare their keys in the account’s encryption settings.'),
                 5000,
-            ),
-        );
+            );
+        });
     }
 
     override disconnectedCallback() {
@@ -271,7 +276,13 @@ export class AimAppShell extends LitElement {
         this.#offBackup?.();
         this.#offConnected?.();
         this.#offLinkVerified?.();
+        this.removeEventListener('signed-in', this.#onSignedIn);
     }
+
+    #onSignedIn = (e: Event) => {
+        const detail = (e as CustomEvent<{ acc: string; signedUp?: boolean }>).detail;
+        if (detail?.signedUp && encryptionOffer(this.store).dueAfterSignUp) this.store.ui.open('encrypt-storage', {});
+    };
 
     override render() {
         const s = this.snapshot;

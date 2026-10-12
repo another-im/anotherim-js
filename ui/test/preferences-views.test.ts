@@ -4,6 +4,7 @@ import { Backend } from '../src/protocol/backend.js';
 import { MockTransport } from '../src/protocol/mock/mock-transport.js';
 import { Store } from '../src/state/store.js';
 import { preferences } from '../src/state/preferences.js';
+import { encryptionOffer } from '../src/state/encryption-offer.js';
 import { currentTheme, followsSystem, followSystem, forgetTheme, systemTheme } from '../src/state/theme.js';
 import { ACCENT_AUTO_KEY, ACCENT_KEY, accentPick, chooseAccent, setPixelSampler, startAccent } from '../src/state/accent.js';
 import { clearWallpaperImage, setWallpaperKind, wallpaperImage, wallpaperKind } from '../src/state/wallpaper.js';
@@ -15,6 +16,7 @@ import { clampListWidth } from '../src/views/pane-divider.js';
 import { fakeBackend } from './fake-transport.js';
 import { SECTION_ALIASES, aboutText, describeLabel, sectionId } from '../src/views/preferences.js';
 import '../src/views/overlays.js';
+import '../src/views/encryption-offer.js';
 import type { AimOverlays } from '../src/views/overlays.js';
 import type { AimThemePicker } from '../src/views/theme-picker.js';
 
@@ -527,6 +529,32 @@ describe('the preferences sheet', () => {
         action().click();
         await wait(50);
         expect(store.state.storageStatus).toBe('plaintext');
+        await backend.stop();
+    });
+
+    it('with a key this device keeps in hardware, encrypts now and shows the recovery phrase', async () => {
+        const { backend, store, overlays } = await opened();
+        // A phone with feat/device-unlock's bridge: the Keystore keeps the key.
+        encryptionOffer(store, {
+            android: { deviceUnlockSaved: () => false, deviceUnlock: () => setTimeout(() => (globalThis as unknown as { __anotherDeviceUnlock: (e: string) => void }).__anotherDeviceUnlock(''), 1) } as never,
+            desktop: false,
+            desktopKeyring: false,
+        });
+        store.ui.open('preferences');
+        const el = await sheet<HTMLElement & { updateComplete: Promise<unknown> }>(overlays, 'aim-preferences');
+        const root = el.shadowRoot!;
+        await go(el, 'privacy');
+        expect(root.querySelector('.storage-status')!.closest('.row')!.textContent).toContain('recovery phrase you write down');
+        root.querySelector<HTMLButtonElement>('.storage-action')!.click();
+        const d = store.ui.state.dialog!;
+        expect(d.type === 'confirm' && d.text).toContain('recovery phrase');
+        if (d.type === 'confirm') d.resolve(true);
+        await wait(80);
+        const run = await sheet<HTMLElement & { updateComplete: Promise<unknown> }>(overlays, 'aim-encryption-offer');
+        await wait(50);
+        await run.updateComplete;
+        expect(run.shadowRoot!.querySelector('h2')!.textContent!.trim()).toBe('Write down your recovery phrase');
+        expect(store.state.storageStatus).not.toBe('pending-encrypt');
         await backend.stop();
     });
 });

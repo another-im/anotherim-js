@@ -213,8 +213,11 @@ export class MockTransport implements Transport {
             accounts?: string[];
             fastTokens?: boolean;
             hostUploads?: boolean;
+            /** A locked store's device slot (base64), for the desktop keyring's unlock. */
+            deviceKey?: string;
         } = {},
     ) {
+        this.#deviceKey = options.deviceKey ?? '';
         this.hostUploads = options.hostUploads ?? false;
         this.#latencyMs = options.latencyMs ?? 0;
         this.#autoScript = options.autoScript ?? true;
@@ -384,6 +387,9 @@ export class MockTransport implements Transport {
      * OAuthGranted does.
      */
     #oauth = new Map<string, string>();
+    /** The store's device slot (base64) and the passphrase its encrypt was given, for unlock. */
+    #deviceKey = '';
+    #passphrase = '';
 
     #oauthBegin(args: Args): JsonValue {
         const acc = String(args.acc ?? '');
@@ -559,7 +565,13 @@ export class MockTransport implements Transport {
                 return this.#storageStatus;
             case 'storage.unlock':
                 if (this.#storageStatus !== 'locked') throw new Error('storage is not locked');
-                if (String(args.passphrase ?? '') !== 'hunter2') throw new Error('incorrect passphrase');
+                if ('key' in args) {
+                    // The device slot, as storage.tcl's: 32 bytes, and only the one set.
+                    if (!this.#deviceKey) throw new Error('storage has no key slot');
+                    if (String(args.key) !== this.#deviceKey) throw new Error('incorrect key');
+                } else if (String(args.passphrase ?? '') !== 'hunter2' && String(args.passphrase ?? '') !== this.#passphrase) {
+                    throw new Error('incorrect passphrase');
+                }
                 this.#storageStatus = 'unlocked';
                 this.#emit('storage', 'Unlocked', {});
                 return null;
@@ -584,11 +596,20 @@ export class MockTransport implements Transport {
                 else if (this.#storageStatus === 'pending-decrypt') this.#storageStatus = 'unlocked';
                 else throw new Error('nothing is pending');
                 return null;
+            case 'storage.set_device_key':
+                if (this.#storageStatus !== 'unlocked') throw new Error('storage is not unlocked');
+                if (atob(String(args.key ?? '')).length !== 32) throw new Error('key must be exactly 32 bytes');
+                this.#deviceKey = String(args.key);
+                return null;
+            case 'storage.clear_device_key':
+                this.#deviceKey = '';
+                return null;
             case 'storage.encrypt':
                 // As storage.tcl: from a plaintext store, marked for it or not
                 // (the marker is only what a restart would act on).
                 if (this.#storageStatus !== 'pending-encrypt' && this.#storageStatus !== 'plaintext') throw new Error('storage is not plaintext');
                 if (!String(args.passphrase ?? '')) throw new Error('a passphrase is required');
+                this.#passphrase = String(args.passphrase);
                 for (let done = 1; done <= 3; done++) this.#emit('storage', 'MigrateProgress', { done, total: 3 });
                 this.#storageStatus = 'unlocked';
                 this.#emit('storage', 'Unlocked', {});

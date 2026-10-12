@@ -1,17 +1,26 @@
 import { LitElement, css, html, nothing } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
-import type { EncryptionOffer } from '../state/encryption-offer.js';
+import { encryptionOffer, type EncryptionOffer } from '../state/encryption-offer.js';
+import { copyText } from '../state/clipboard.js';
+import { registerSheet } from './sheets/registry.js';
 import { sharedStyles } from './shared-styles.js';
 import { formStyles } from './form-styles.js';
 import { icon } from './icon.js';
 import { t } from '../i18n/index.js';
+import './sheet.js';
 
 /**
- * The first start's "Protect your messages" card (`state/encryption-offer.ts`
- * has the rule): Enable (recommended) or Not now, then a passphrase to keep
- * as the way back, and the store is encrypted with its key held by this
- * device's hardware. Drawn by the welcome screen in place of the sign-in
- * card while it is up.
+ * "Protect your messages on this device" (`state/encryption-offer.ts` has
+ * the rule): Enable (recommended) or Not now; then the store is encrypted
+ * with a recovery phrase the app draws and this device's key beside it, and
+ * the phrase is shown once -- "Write down your recovery phrase", Copy, and
+ * "I have written it down" before Continue.
+ *
+ * Drawn by the welcome screen in place of the sign-in card on a first start,
+ * and as the `encrypt-storage` sheet: from Preferences ("Encrypt local
+ * storage…", `now`: the run starts at once, the question having been asked
+ * there) and after a sign-up that never met the question. Fires `done` when
+ * the phrase has been written down, or Not now was chosen.
  */
 @customElement('aim-encryption-offer')
 export class AimEncryptionOffer extends LitElement {
@@ -61,13 +70,45 @@ export class AimEncryptionOffer extends LitElement {
                 text-align: center;
             }
 
-            form {
+            /* Three groups a line, two lines: easy to copy out by hand. */
+            .phrase {
                 display: grid;
-                gap: 12px;
+                grid-template-columns: repeat(3, auto);
+                justify-content: center;
+                gap: 6px 14px;
+                margin: 0;
+                padding: 14px 12px;
+                border-radius: var(--radius-control);
+                border: var(--hairline-width) solid var(--hairline);
+                background: var(--field);
+                color: var(--text-primary);
+                font-family: var(--font-mono);
+                font-size: 17px;
+                letter-spacing: 1px;
+                user-select: all;
             }
 
-            .field {
+            .copy {
+                justify-self: center;
+                display: inline-flex;
+                align-items: center;
+                gap: 6px;
+            }
+
+            .check {
+                display: flex;
+                align-items: center;
+                gap: 8px;
+                color: var(--text-primary);
+                font-size: var(--font-size);
+                cursor: pointer;
+            }
+
+            .check input {
+                width: 18px;
+                height: 18px;
                 margin: 0;
+                accent-color: var(--accent);
             }
 
             .go {
@@ -84,22 +125,35 @@ export class AimEncryptionOffer extends LitElement {
                 border-radius: var(--radius-card);
             }
 
-            .error {
+            .error,
+            .warn {
                 margin: 0;
                 text-align: center;
+            }
+
+            .warn {
+                color: var(--warning);
+                font-size: var(--font-size-small);
             }
         `,
     ];
 
     @property({ attribute: false }) offer: EncryptionOffer | null = null;
+    /** Start the run at once (Preferences asked already). */
+    @property({ type: Boolean }) now = false;
 
-    @state() private passphrase = '';
-    @state() private repeat = '';
+    @state() private written = false;
+    @state() private copied = false;
 
     #off: (() => void) | undefined;
+    #started = false;
 
     override willUpdate() {
         if (this.offer && !this.#off) this.#off = this.offer.subscribe(() => this.requestUpdate());
+        if (this.offer && this.now && !this.#started) {
+            this.#started = true;
+            void this.offer.enable();
+        }
     }
 
     override disconnectedCallback() {
@@ -111,60 +165,93 @@ export class AimEncryptionOffer extends LitElement {
     override render() {
         const o = this.offer;
         if (!o) return nothing;
+        if (o.stage === 'phrase') return this.#phrase(o);
+        if (o.stage === 'enabling') {
+            return html`<div class="badge" aria-hidden="true">${icon('lock', 24)}</div>
+                <h2>${t('Encrypting…')}</h2>
+                <p role="status">${t('Everything stored on this device is being rewritten, encrypted. It can take a while.')}</p>`;
+        }
         const where =
             o.key === 'os-keyring'
                 ? t('Your messages are kept encrypted on this computer, with the key held by the system’s keyring.')
                 : t('Your messages are kept encrypted on this device, with the key held by its secure hardware. It opens by itself; nobody who copies the files can read them.');
-        if (o.stage === 'ask') {
-            return html`<div class="badge" aria-hidden="true">${icon('shieldCheck', 26)}</div>
-                <h2>${t('Protect your messages on this device')}</h2>
-                <span class="tag">${t('Recommended')}</span>
-                <p>${where}</p>
-                <button type="button" class="btn go enable" @click=${() => o.choose()}>${t('Enable')}</button>
-                <button type="button" class="btn btn--quiet later" @click=${() => o.later()}>${t('Not now')}</button>
-                <p class="small">${t('You can change this later in Preferences.')}</p>`;
-        }
-        const busy = o.stage === 'enabling';
-        const mismatch = this.repeat !== '' && this.repeat !== this.passphrase;
-        const ready = !busy && this.passphrase.length > 0 && this.repeat === this.passphrase;
+        return html`<div class="badge" aria-hidden="true">${icon('shieldCheck', 26)}</div>
+            <h2>${t('Protect your messages on this device')}</h2>
+            <span class="tag">${t('Recommended')}</span>
+            <p>${where}</p>
+            ${o.error ? html`<p class="error" role="alert">${o.error}</p>` : nothing}
+            <button type="button" class="btn go enable" @click=${() => void o.enable()}>${t('Enable')}</button>
+            ${this.now
+                ? nothing
+                : html`<button
+                          type="button"
+                          class="btn btn--quiet later"
+                          @click=${() => {
+                              o.later();
+                              this.#done();
+                          }}
+                      >
+                          ${t('Not now')}
+                      </button>
+                      <p class="small">${t('You can change this later in Preferences.')}</p>`}`;
+    }
+
+    #phrase(o: EncryptionOffer) {
+        const groups = o.phrase.split('-');
         return html`<div class="badge" aria-hidden="true">${icon('lock', 24)}</div>
-            <h2>${t('Choose a recovery passphrase')}</h2>
-            <p>${t('This device opens your messages by itself. Keep this passphrase for the day it cannot, after a reset or on a new device.')}</p>
-            <form
-                @submit=${(e: Event) => {
-                    e.preventDefault();
-                    if (ready) void o.enable(this.passphrase);
+            <h2>${t('Write down your recovery phrase')}</h2>
+            <p>
+                ${t('It opens your messages if this device’s key is lost: after a reset, on a new device, or when the system forgets the key. It is shown only now.')}
+            </p>
+            <p class="phrase" aria-label=${t('Recovery phrase')}>${groups.map((g) => html`<span>${g}</span>`)}</p>
+            <button
+                type="button"
+                class="btn btn--quiet copy"
+                @click=${async () => {
+                    this.copied = await copyText(o.phrase);
                 }}
             >
-                <div class="field">
-                    <label class="top" for="offer-pass">${t('Passphrase')}</label>
-                    <input
-                        id="offer-pass"
-                        type="password"
-                        autocomplete="new-password"
-                        ?disabled=${busy}
-                        .value=${this.passphrase}
-                        @input=${(e: Event) => (this.passphrase = (e.target as HTMLInputElement).value)}
-                    />
-                </div>
-                <div class="field">
-                    <label class="top" for="offer-repeat">${t('Repeat passphrase')}</label>
-                    <input
-                        id="offer-repeat"
-                        type="password"
-                        autocomplete="new-password"
-                        ?disabled=${busy}
-                        .value=${this.repeat}
-                        @input=${(e: Event) => (this.repeat = (e.target as HTMLInputElement).value)}
-                    />
-                </div>
-                ${mismatch ? html`<p class="error" role="alert">${t('The passphrases do not match.')}</p>` : nothing}
-                ${o.error ? html`<p class="error" role="alert">${o.error}</p>` : nothing}
-                <button type="submit" class="btn go encrypt" ?disabled=${!ready}>${busy ? t('Encrypting…') : t('Encrypt')}</button>
-            </form>
-            <button type="button" class="btn btn--quiet later back" ?disabled=${busy} @click=${() => o.back()}>${t('Back')}</button>`;
+                ${icon('contentCopy', 16)} ${this.copied ? t('Copied') : t('Copy')}
+            </button>
+            ${o.error ? html`<p class="warn" role="alert">${o.error}</p>` : nothing}
+            <label class="check">
+                <input
+                    type="checkbox"
+                    class="written"
+                    .checked=${this.written}
+                    @change=${(e: Event) => (this.written = (e.target as HTMLInputElement).checked)}
+                />
+                ${t('I have written it down')}
+            </label>
+            <button
+                type="button"
+                class="btn go phrase-done"
+                ?disabled=${!this.written}
+                @click=${() => {
+                    o.confirmPhrase();
+                    this.#done();
+                }}
+            >
+                ${t('Continue')}
+            </button>`;
+    }
+
+    #done() {
+        this.dispatchEvent(new CustomEvent('done', { bubbles: true, composed: true }));
     }
 }
+
+/**
+ * The run as a sheet: from Preferences (`now`) or after a sign-up. It closes
+ * itself when done; a run under way is not cut short by the scrim, as the
+ * phrase must be seen.
+ */
+registerSheet('encrypt-storage', (props, { store }) => {
+    const close = (e: Event) => e.target?.dispatchEvent(new CustomEvent('close', { bubbles: true, composed: true }));
+    return html`<aim-sheet heading=${t('Encrypt local storage')}>
+        <aim-encryption-offer .offer=${encryptionOffer(store)} ?now=${!!props.now} @done=${close}></aim-encryption-offer>
+    </aim-sheet>`;
+});
 
 declare global {
     interface HTMLElementTagNameMap {

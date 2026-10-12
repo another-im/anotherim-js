@@ -458,6 +458,8 @@ export class AimSignInCard extends LitElement {
     #reg: Registration | null = null;
     #offReg: (() => void) | undefined;
     #signedUp = false;
+    /** The account being watched is one this card's sign-up just made. */
+    #watchingSignUp = false;
 
     /** The server the chooser names: the default, or the one typed. */
     get chosenServer(): string {
@@ -1053,6 +1055,7 @@ export class AimSignInCard extends LitElement {
     /** Send the sign-in and watch what becomes of it. */
     #signIn(acc: string, password: string, websocketUrl: string, server: SignInServer = {}) {
         if (!this.store) return;
+        this.#watchingSignUp = false;
         this.error = '';
         this.pending = acc;
         this.store.signIn(acc, password, websocketUrl, server);
@@ -1071,7 +1074,10 @@ export class AimSignInCard extends LitElement {
         const state = accounts.connState(acc);
         if (state === 'connected') {
             this.pending = '';
-            this.#emit('signed-in', { acc });
+            // `signedUp`: a new account, for the shell's question about
+            // encrypting the store (state/encryption-offer.ts, dueAfterSignUp).
+            this.#emit('signed-in', this.#watchingSignUp ? { acc, signedUp: true } : { acc });
+            this.#watchingSignUp = false;
             return;
         }
         if (state === 'auth-error' || state === 'conn-error') {
@@ -1240,6 +1246,7 @@ export class AimSignInCard extends LitElement {
         // The password went in as an answer, so it is read back out of the
         // form rather than kept beside it; the new account signs in as any.
         this.#signIn(acc, reg.registeredPassword, reg.url);
+        this.#watchingSignUp = true;
     }
 
     #register() {

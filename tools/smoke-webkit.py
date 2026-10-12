@@ -938,8 +938,8 @@ CARD_SURFACE = ("(() => { const c = " + WELCOME + ".querySelector('.card'); cons
                 "return getComputedStyle(c).backgroundColor === rgb; })()")
 BROKER = "anotherim.store.settings.set('sso_broker_url', 'https://sso.example.org')"
 # A phone whose shell can keep the store's key in the Keystore (feat/device-unlock's bridge), for the first start's offer.
-FAKE_KEYSTORE = ("window.AndroidShell = { pushStatus: () => '{}', setSystemBars: () => {}, notificationsAllowed: () => true, "
-                 "deviceUnlockSaved: () => false, deviceUnlock: () => {} }")
+FAKE_KEYSTORE = ("localStorage.removeItem('anotherim.encryption-offer'); window.AndroidShell = { pushStatus: () => '{}', setSystemBars: () => {}, notificationsAllowed: () => true, "
+                 "deviceUnlockSaved: () => false, deviceUnlock: () => setTimeout(() => window.__anotherDeviceUnlock && window.__anotherDeviceUnlock(''), 10) }")
 REG_FORM = f"{CARD}.querySelector('aim-data-form').shadowRoot"
 
 
@@ -1031,6 +1031,25 @@ SCREENS += [
         "",
         ('a phone with a Keystore is asked first', f"!!{WELCOME}.querySelector('aim-encryption-offer') && !{WELCOME}.querySelector('aim-signin-card')"),
         ('Enable, recommended, and Not now', f"(() => {{ const o = {WELCOME}.querySelector('aim-encryption-offer').shadowRoot; return o.querySelector('.tag').textContent.trim() === 'Recommended' && !!o.querySelector('.enable') && !!o.querySelector('.later'); }})()"),
+    ]),
+    ('welcome recovery phrase', 380, 760, [
+        FAKE_KEYSTORE,
+        FORGET_ACCOUNT,
+        "",
+        f"{WELCOME}.querySelector('aim-encryption-offer').shadowRoot.querySelector('.enable').click()",
+        "",
+        ('the phrase is shown once, six groups', f"(() => {{ const o = {WELCOME}.querySelector('aim-encryption-offer').shadowRoot; return o.querySelector('h2').textContent.trim() === 'Write down your recovery phrase' && o.querySelectorAll('.phrase span').length === 6; }})()"),
+        ('Copy, and Continue waits for the checkbox', f"(() => {{ const o = {WELCOME}.querySelector('aim-encryption-offer').shadowRoot; return !!o.querySelector('.copy') && o.querySelector('.phrase-done').disabled; }})()"),
+        ('the phrase fits the width', f"(() => {{ const r = {WELCOME}.querySelector('aim-encryption-offer').shadowRoot.querySelector('.phrase').getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth; }})()"),
+    ]),
+    ('welcome recovery phrase desktop', 1100, 720, [
+        FAKE_KEYSTORE,
+        DAY,
+        FORGET_ACCOUNT,
+        "",
+        f"{WELCOME}.querySelector('aim-encryption-offer').shadowRoot.querySelector('.enable').click()",
+        "",
+        ('the phrase screen in Day', f"{WELCOME}.querySelector('aim-encryption-offer').shadowRoot.querySelectorAll('.phrase span').length === 6"),
     ]),
     ('registration', 1100, 720, [
         FORGET_ACCOUNT,

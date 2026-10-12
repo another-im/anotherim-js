@@ -16,11 +16,15 @@ import {
 } from '../src/state/signin-methods.js';
 import { Registration } from '../src/state/registration.js';
 import { OAuthSignIn, loopbackOAuthHost, oauthSignIn, outOfBandHost, type OAuthHost } from '../src/state/oauth-signin.js';
-import { EncryptionOffer, encryptionOffer, hardwareKey, shouldOffer, type OfferEnv } from '../src/state/encryption-offer.js';
+import { EncryptionOffer, dueAfterSignUp, encryptionOffer, hardwareKey, shouldOffer, type OfferEnv } from '../src/state/encryption-offer.js';
+import { DesktopKey, desktopKey } from '../src/state/desktop-key.js';
+import { ALPHABET, PHRASE_BITS, generatePhrase, isPhrase } from '../src/state/recovery-phrase.js';
 import type { AndroidShell } from '../src/state/android-shell.js';
 import type { DataForm } from '../src/protocol/model.js';
 import type { AimSignInCard } from '../src/views/signin-card.js';
 import '../src/views/welcome.js';
+// The shell's views at load, so their store-open hooks are there before any store opens.
+import { AimAppShell } from '../src/views/app-shell.js';
 import type { AimWelcome } from '../src/views/welcome.js';
 
 /*
@@ -237,6 +241,8 @@ describe('the OAuth sign-in', () => {
         expect(new URL(tabs[0]!).searchParams.get('redirect_uri')).toBe('urn:ietf:wg:oauth:2.0:oob');
         await o.submitCode(' pasted ');
         expect(o.stage).toBe('done');
+        // The mock connects the new account half a second later; let it, before the backend goes.
+        await settle(600);
         await backend.stop();
     });
 
@@ -381,18 +387,52 @@ describe('the encryption offer', () => {
         });
     }
 
-    it('Enable asks for a recovery passphrase, encrypts with it and hands the key to the Keystore', async () => {
+    it('Enable draws a recovery phrase, encrypts with it, hands the key to the Keystore and shows the phrase once', async () => {
         const { backend, store } = await freshStore();
+        const encrypt = vi.spyOn(store.api, 'storageEncrypt');
         const offer = new EncryptionOffer(store, env({ android: bridge() }));
         expect(offer.visible).toBe(true);
-        offer.choose();
-        expect(offer.stage).toBe('passphrase');
-        await offer.enable('correct horse');
+        await offer.enable();
+        expect(encrypt).toHaveBeenCalledTimes(1);
+        const phrase = encrypt.mock.calls[0]![0];
+        expect(isPhrase(phrase)).toBe(true);
         expect(actions).toEqual(['on']);
+        expect(offer.stage).toBe('phrase');
+        expect(offer.phrase).toBe(phrase);
+        expect(offer.visible).toBe(true);
+        offer.confirmPhrase();
         expect(offer.stage).toBe('done');
+        expect(offer.phrase).toBe('');
         await settle();
         expect(store.state.storageStatus).toBe('unlocked');
         expect(offer.visible).toBe(false);
+        await backend.stop();
+    });
+
+    it('the desktop keeps a new key in the credential store and gives it to the store as its device slot', async () => {
+        const { backend, store } = await freshStore();
+        const asked: string[] = [];
+        const KEY = btoa(String.fromCharCode(...new Uint8Array(32).fill(7)));
+        desktopKey(store, async () => (async (cmd: string) => (asked.push(cmd), cmd === 'device_key_create' ? KEY : null)) as never);
+        const setKey = vi.spyOn(store.api, 'storageSetDeviceKey');
+        const offer = new EncryptionOffer(store, env({ desktop: true, desktopKeyring: true }));
+        expect(offer.key).toBe('os-keyring');
+        await offer.enable();
+        expect(asked).toEqual(['device_key_create']);
+        expect(setKey).toHaveBeenCalledWith(KEY);
+        expect(offer.stage).toBe('phrase');
+        expect(offer.error).toBe('');
+        await backend.stop();
+    });
+
+    it('a device key that could not be kept still shows the phrase, saying so', async () => {
+        const { backend, store } = await freshStore();
+        desktopKey(store, async () => (async () => Promise.reject(new Error('locked collection'))) as never);
+        const offer = new EncryptionOffer(store, env({ desktop: true, desktopKeyring: true }));
+        await offer.enable();
+        expect(offer.stage).toBe('phrase');
+        expect(isPhrase(offer.phrase)).toBe(true);
+        expect(offer.error).toContain('recovery phrase');
         await backend.stop();
     });
 
@@ -404,6 +444,14 @@ describe('the encryption offer', () => {
         expect(new EncryptionOffer(store, env({ android: bridge() })).visible).toBe(false);
         expect(actions).toEqual([]);
         await backend.stop();
+    });
+
+    it('a sign-up that never met the question is asked after, until it is answered', () => {
+        const base = { key: 'os-keyring' as const, storageStatus: 'plaintext', answered: false };
+        expect(dueAfterSignUp(base)).toBe(true);
+        expect(dueAfterSignUp({ ...base, answered: true })).toBe(false);
+        expect(dueAfterSignUp({ ...base, key: null })).toBe(false);
+        expect(dueAfterSignUp({ ...base, storageStatus: 'unlocked' })).toBe(false);
     });
 
     async function welcome(store: Store) {
@@ -429,7 +477,7 @@ describe('the encryption offer', () => {
         expect(el.shadowRoot!.querySelector('aim-signin-card')).not.toBeNull();
         await backend.stop();
 
-        // A desktop without an OS keyring from libtacky, and a browser tab: never.
+        // A desktop whose shell found no credential store, and a browser tab: never.
         for (const e of [env({ desktop: true }), env({})]) {
             const fresh = await freshStore();
             encryptionOffer(fresh.store, e);
@@ -438,6 +486,114 @@ describe('the encryption offer', () => {
             expect(el.shadowRoot!.querySelector('aim-signin-card')).not.toBeNull();
             await fresh.backend.stop();
         }
+    });
+
+    it('the phrase screen: the phrase, Copy, and Continue only once it is written down', async () => {
+        const { backend, store } = await freshStore();
+        encryptionOffer(store, env({ android: bridge() }));
+        const el = await welcome(store);
+        const offer = el.shadowRoot!.querySelector('aim-encryption-offer')!;
+        await offer.updateComplete;
+        offer.shadowRoot!.querySelector<HTMLButtonElement>('.enable')!.click();
+        await settle(30);
+        await offer.updateComplete;
+        const sr = offer.shadowRoot!;
+        expect(sr.querySelector('h2')!.textContent!.trim()).toBe('Write down your recovery phrase');
+        expect(sr.textContent).toContain('device’s key is lost');
+        const shown = [...sr.querySelectorAll('.phrase span')].map((n) => n.textContent).join('-');
+        expect(isPhrase(shown)).toBe(true);
+        expect(sr.querySelector('.copy')).not.toBeNull();
+        const go = sr.querySelector<HTMLButtonElement>('.phrase-done')!;
+        expect(go.disabled).toBe(true);
+        const box = sr.querySelector<HTMLInputElement>('.written')!;
+        box.checked = true;
+        box.dispatchEvent(new Event('change'));
+        await offer.updateComplete;
+        expect(go.disabled).toBe(false);
+        go.click();
+        await settle();
+        await el.updateComplete;
+        expect(el.shadowRoot!.querySelector('aim-encryption-offer')).toBeNull();
+        expect(el.shadowRoot!.querySelector('aim-signin-card')).not.toBeNull();
+        await backend.stop();
+    });
+});
+
+describe('the recovery phrase', () => {
+    it('is six groups of five Crockford base32 characters, 150 bits from the CSPRNG', () => {
+        expect(PHRASE_BITS).toBeGreaterThanOrEqual(128);
+        const p = generatePhrase();
+        expect(p).toMatch(/^[0-9A-HJKMNP-TV-Z]{5}(-[0-9A-HJKMNP-TV-Z]{5}){5}$/);
+        expect(isPhrase(p)).toBe(true);
+        expect(generatePhrase()).not.toBe(p);
+        // Every byte's low five bits pick a symbol: all of the alphabet is reachable.
+        const all = generatePhrase((b) => b.map((_, i) => i));
+        expect(all.replace(/-/g, '')).toBe(ALPHABET.slice(0, 30));
+    });
+});
+
+describe('the desktop’s kept device key at start', () => {
+    async function lockedStore(deviceKey: string) {
+        const backend = new Backend(new MockTransport({ autoScript: false, accounts: [], storageStatus: 'locked', deviceKey }), { timeoutMs: 2000 });
+        const store = new Store(backend);
+        await backend.start();
+        await store.begin().catch(() => undefined);
+        return { backend, store };
+    }
+    const KEY = btoa(String.fromCharCode(...new Uint8Array(32).fill(9)));
+
+    it('opens a locked store with the key before the passphrase is asked for', async () => {
+        const { backend, store } = await lockedStore(KEY);
+        const dk = desktopKey(store, async () => (async (cmd: string) => (cmd === 'device_key_read' ? KEY : null)) as never);
+        const opened = dk.unlockOnce();
+        expect(dk.trying).toBe(true);
+        expect(await opened).toBe(true);
+        expect(store.state.storageStatus).toBe('unlocked');
+        // Once per start.
+        expect(await dk.unlockOnce()).toBe(false);
+        // The store-open hooks finish before the backend goes.
+        await settle(50);
+        await backend.stop();
+    });
+
+    it('a key the store refuses leaves the passphrase to the gate, saying why', async () => {
+        const { backend, store } = await lockedStore(KEY);
+        const other = btoa(String.fromCharCode(...new Uint8Array(32).fill(1)));
+        const dk = desktopKey(store, async () => (async () => other) as never);
+        expect(await dk.unlockOnce()).toBe(false);
+        expect(dk.error).toContain('Enter your passphrase');
+        expect(store.state.storageStatus).toBe('locked');
+        // The store-open hooks finish before the backend goes.
+        await settle(50);
+        await backend.stop();
+    });
+
+    it('nothing kept, or no desktop app: nothing tried', async () => {
+        const { backend, store } = await lockedStore(KEY);
+        expect(await desktopKey(store, null).unlockOnce()).toBe(false);
+        expect(await new DesktopKey(store, async () => (async () => null) as never).unlockOnce()).toBe(false);
+        expect(await new DesktopKey(store, null).probe()).toBe(false);
+        // The store-open hooks finish before the backend goes.
+        await settle(50);
+        await backend.stop();
+    });
+
+    it('the gate shows "Opening your message store…" while it tries, and the store opens without a passphrase', async () => {
+        const { backend, store } = await lockedStore(KEY);
+        desktopKey(store, async () => (async (cmd: string) => (cmd === 'device_key_read' ? KEY : null)) as never);
+        await import('../src/views/storage-gate.js');
+        const gate = document.createElement('aim-storage-gate');
+        gate.store = store;
+        gate.status = 'locked';
+        document.body.replaceChildren(gate);
+        await gate.updateComplete;
+        expect(gate.shadowRoot!.querySelector('.plain')?.textContent).toContain('Opening your message store');
+        expect(gate.shadowRoot!.querySelector('#pass')).toBeNull();
+        await settle(20);
+        expect(store.state.storageStatus).toBe('unlocked');
+        // The store-open hooks finish before the backend goes.
+        await settle(50);
+        await backend.stop();
     });
 });
 
@@ -481,6 +637,7 @@ describe('libtacky 1.0.0-beta7 words', () => {
         expect(u.searchParams.get('jid')).toBe('ann@ejabberd.example');
         expect(finish.mock.calls[0]![0]).toEqual({ acc: 'ann@ejabberd.example', url: expect.stringContaining('access_token=t0k') });
         expect(o.stage).toBe('done');
+        await settle(600);
         await backend.stop();
     });
 
@@ -534,5 +691,33 @@ describe('the Android app’s OAuth redirect', () => {
         const again = host.open('https://pond.example/authorize');
         host.cancel();
         expect(await again).toBeNull();
+    });
+});
+
+describe('after a sign-up that never met the question', () => {
+    it('the shell asks to encrypt the store, once the new account is in', async () => {
+        const backend = new Backend(new MockTransport({ autoScript: false }), { timeoutMs: 2000 });
+        const store = new Store(backend);
+        await backend.start();
+        await store.begin();
+        encryptionOffer(store, env({ desktop: true, desktopKeyring: true }));
+        const shell = new AimAppShell();
+        shell.store = store;
+        document.body.replaceChildren(shell);
+        await shell.updateComplete;
+        const opened: unknown[] = [];
+        vi.spyOn(store.ui, 'open').mockImplementation((...a: unknown[]) => void opened.push(a));
+        shell.dispatchEvent(new CustomEvent('signed-in', { detail: { acc: 'ann@another.im' } }));
+        expect(opened).toEqual([]);
+        shell.dispatchEvent(new CustomEvent('signed-in', { detail: { acc: 'ann@another.im', signedUp: true } }));
+        expect(opened).toEqual([['encrypt-storage', {}]]);
+        // Answered: not again.
+        encryptionOffer(store).later();
+        shell.dispatchEvent(new CustomEvent('signed-in', { detail: { acc: 'ann@another.im', signedUp: true } }));
+        expect(opened).toHaveLength(1);
+        // The shell's start finishes before the backend goes.
+        await settle(300);
+        document.body.replaceChildren();
+        await backend.stop();
     });
 });

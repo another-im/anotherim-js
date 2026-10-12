@@ -383,7 +383,7 @@ test-ui: $(UI_MODULES)
 COV_DIR := build/coverage
 LLVM_PROFDATA ?= $(shell command -v llvm-profdata || command -v llvm-profdata-19)
 LLVM_COV ?= $(shell command -v llvm-cov || command -v llvm-cov-19)
-SHELL_TEST_MODULES := loopback args open links deep_link shell_frames call_events outbox push_notice notify_icon push_mutes ipc_body media_permission tray_logic console_windows launcher clipboard_pick frame_logic
+SHELL_TEST_MODULES := loopback device_key args open links deep_link shell_frames call_events outbox push_notice notify_icon push_mutes ipc_body media_permission tray_logic console_windows launcher clipboard_pick frame_logic
 
 ## coverage: coverage-ui and coverage-shell
 coverage: coverage-ui coverage-shell
@@ -424,6 +424,8 @@ test-shell:
 	mkdir -p $(TAURI)/target
 	rustc --edition 2024 --test $(TAURI)/src/loopback.rs -o $(TAURI)/target/loopback-test
 	$(TAURI)/target/loopback-test
+	rustc --edition 2024 --test $(TAURI)/src/device_key.rs -o $(TAURI)/target/device-key-test
+	$(TAURI)/target/device-key-test
 	rustc --edition 2024 --test $(TAURI)/src/args.rs -o $(TAURI)/target/args-test
 	$(TAURI)/target/args-test
 	rustc --edition 2024 --test $(TAURI)/src/open.rs -o $(TAURI)/target/open-test

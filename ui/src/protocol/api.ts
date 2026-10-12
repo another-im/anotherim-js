@@ -287,6 +287,16 @@ export class TackyApi {
         return this.wire.storage.unlock({ passphrase });
     }
 
+    /** Open a locked store with its device key (base64, 32 bytes): the desktop keyring's (state/desktop-key.ts). */
+    storageUnlockWithKey(key: string): Promise<unknown> {
+        return this.wire.storage.unlock({ key });
+    }
+
+    /** Add or replace the store's `device` slot (base64, 32 bytes); the store must be unlocked. */
+    storageSetDeviceKey(key: string): Promise<unknown> {
+        return this.wire.storage.set_device_key({ key });
+    }
+
     /*
      * The migration controls. All requests, as `StorageController::act` sends
      * them, so an error comes back to the gate or the Preferences card rather

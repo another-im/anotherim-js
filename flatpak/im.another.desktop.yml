@@ -38,6 +38,9 @@ finish-args:
   - --device=all
   # Notifications go to the daemon, not the portal (src/notify.rs, zbus).
   - --talk-name=org.freedesktop.Notifications
+  # The message store's device key (src-tauri/src/device_keyring.rs): kept
+  # by the session's Secret Service (GNOME Keyring, KWallet, KeePassXC).
+  - --talk-name=org.freedesktop.secrets
   # The single-instance plugin and the UnifiedPush connector own the app's
   # name on the session bus (src-tauri/dbus/im.another.desktop.service).
   - --own-name=im.another.desktop

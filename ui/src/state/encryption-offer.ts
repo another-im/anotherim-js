@@ -1,41 +1,47 @@
 import type { Store } from './store.js';
 import { Observable, errorText } from './observable.js';
 import { androidShell, type AndroidShell } from './android-shell.js';
+import { desktopKey, inDesktopApp } from './desktop-key.js';
+import { generatePhrase } from './recovery-phrase.js';
+import { t } from '../i18n/index.js';
 
 /**
- * The first start's offer to encrypt the message store (the user,
- * 2026-10-12): where this device can hold the store's key in hardware, a
- * fresh install is asked once, before the first sign-in, with *Enable*
- * (recommended) and *Not now*. All of the rule is here, apart from the
- * drawing (`views/encryption-offer.ts`), so it is tested on its own.
+ * Encrypting the message store with a key this device's hardware holds (the
+ * user, 2026-10-12): offered once at first start where there is such a key,
+ * with *Enable* (recommended) and *Not now*, and the same run behind
+ * Preferences' "Encrypt local storage…" there. All of the rule is here,
+ * apart from the drawing (`views/encryption-offer.ts`), so it is tested on
+ * its own.
+ *
+ * *Enable* draws a recovery phrase (`state/recovery-phrase.ts`, 150 bits)
+ * rather than asking the person to invent a passphrase, encrypts the store
+ * with it as the passphrase slot (`storage encrypt -passphrase`, which every
+ * libtacky takes), adds this device's key as the `device` slot, and shows
+ * the phrase once ("Write down your recovery phrase", Copy, "I have written
+ * it down"): it opens the store if this device's key is lost. From then on
+ * the device opens the store by itself. The full recovery process comes
+ * later.
  *
  * Where the hardware key is:
  *
  * - **Android**: the Keystore, through "unlock with this device"
  *   (feat/device-unlock: DeviceUnlock.kt and the bridge's
  *   `deviceUnlockSaved` and `deviceUnlock(on|off|open)`, answered as
- *   `__anotherDeviceUnlock(error)`). Offered only when the shell has that
- *   bridge, and not when it reports no hardware key (`deviceKeyHardware`,
- *   optional: a shell without it has the Keystore, as every Android since 6
- *   does). libtacky 1.0.0-beta6 encrypts with a passphrase or PIN as the
- *   first slot, so *Enable* asks for a passphrase (the way back if the
- *   phone's key is ever lost), encrypts with it and then adds the device
- *   slot: from then on the phone opens the store by itself.
- *   From libtacky 1.0.0-beta7 `storage encrypt -key` makes a device key the
- *   first and only slot; a bridge action that encrypts with the Keystore's
- *   key alone would let *Enable* skip the passphrase, and is the shell's
- *   to add.
- * - **the desktop**: the OS keyring, only when libtacky exposes one
- *   (`desktopKeyring`). It does not, beta7 included: tacky-keyring is the
- *   `.keys` file vault, and keeping the 32 bytes in Secret Service,
- *   Keychain or Credential Manager is left to the host
- *   (/data/another-im/oauth-ejabberd-findings.md), so the desktop is not
- *   asked.
+ *   `__anotherDeviceUnlock(error)`), read when asked, so nothing is offered
+ *   before that bridge is there, nor when the optional `deviceKeyHardware`
+ *   says there is no hardware key. `deviceUnlock('on')` adds the slot.
+ * - **the desktop**: the platform's credential store, kept by the shell
+ *   (`state/desktop-key.ts` over src-tauri/src/device_keyring.rs: Secret
+ *   Service, the Keychain, the Credential Manager), offered when the shell's
+ *   probe finds one; `storage set_device_key` adds the slot, and the
+ *   storage gate opens the store with it at start.
  * - **a browser tab**: never; its storage is the browser's.
  *
- * Asked once: the answer is kept in this browser's storage (the app's
- * webview has its own), and an install that has accounts, or a store that
- * is not plaintext, is never asked.
+ * Asked once at first start: the answer is kept in this browser's storage
+ * (the app's webview has its own), and an install that has accounts, or a
+ * store that is not plaintext, is not asked there. A sign-up that got past
+ * the first screen without the question (a registration link opening the
+ * add-account sheet) is asked right after (`dueAfterSignUp`).
  */
 
 /** Where this device would keep the store's key. */
@@ -52,9 +58,9 @@ export interface DeviceUnlockBridge {
 export interface OfferEnv {
     /** The Android shell, or null elsewhere. */
     android: (AndroidShell & DeviceUnlockBridge) | null;
-    /** The desktop shell (Tauri, not Android). */
+    /** The desktop app (Tauri, not Android). */
     desktop: boolean;
-    /** Whether libtacky can keep the store's key in the OS keyring (none at beta6). */
+    /** Whether the desktop app's shell found a credential store to keep the key in (`device_key_probe`). */
     desktopKeyring: boolean;
 }
 
@@ -85,19 +91,9 @@ export function shouldOffer(i: OfferInput): boolean {
     return i.key !== null && i.storageStatus === 'plaintext' && i.accountsKnown && i.accounts === 0 && !i.answered;
 }
 
-/**
- * Whether libtacky keeps a store key in the OS keyring. It does not
- * (1.0.0-beta6, nor feat/oauth-ejabberd's beta7: the host would keep it);
- * should it, this is where it is read, and the desktop is offered the same
- * prompt.
- */
-export function desktopKeyring(): boolean {
-    return false;
-}
-
-export function defaultEnv(): OfferEnv {
-    const android = androidShell() as (AndroidShell & DeviceUnlockBridge) | null;
-    return { android, desktop: !android && '__TAURI_INTERNALS__' in globalThis, desktopKeyring: desktopKeyring() };
+/** Whether a sign-up that never met the question asks it now: a hardware key, still plaintext, never answered. */
+export function dueAfterSignUp(i: Omit<OfferInput, 'accounts' | 'accountsKnown'>): boolean {
+    return i.key !== null && i.storageStatus === 'plaintext' && !i.answered;
 }
 
 const KEY = 'anotherim.encryption-offer';
@@ -118,61 +114,72 @@ function writeAnswered(v: 'enabled' | 'later'): void {
     }
 }
 
-/** The offer's run: asked, the passphrase, enabling, done. */
-export type OfferStage = 'ask' | 'passphrase' | 'enabling' | 'done';
+/** The run: asked, enabling (encrypting and keeping the key), the phrase shown, done. */
+export type OfferStage = 'ask' | 'enabling' | 'phrase' | 'done';
 
 export class EncryptionOffer extends Observable {
     #store: Store;
-    /** The device as given (a test's), else read afresh each time it is asked: the shell's bridge may come after the page. */
+    /** The device as given (a test's), else read afresh each time: the shell's bridge may come after the page. */
     #env: OfferEnv | null;
-    #answered = readAnswered();
+    /** Answered here, this run (the storage may be blocked); the stored answer is read each time. */
+    #answered = false;
     #stage: OfferStage = 'ask';
     #error = '';
+    #phrase = '';
 
     constructor(store: Store, env: OfferEnv | null = null) {
         super();
         this.#store = store;
         this.#env = env;
+        if (!env && inDesktopApp()) {
+            // The credential store is asked once; the offer shows when it answers.
+            const key = desktopKey(store);
+            key.subscribe(() => this.changed());
+            void key.probe();
+        }
+    }
+
+    #envNow(): OfferEnv {
+        if (this.#env) return this.#env;
+        const android = androidShell() as (AndroidShell & DeviceUnlockBridge) | null;
+        const desktop = !android && inDesktopApp();
+        return { android, desktop, desktopKeyring: desktop && desktopKey(this.#store).available === true };
     }
 
     get key(): HardwareKey {
-        return hardwareKey(this.#env ?? defaultEnv());
+        return hardwareKey(this.#envNow());
     }
 
-    /** Whether the prompt is up now. */
+    /** Whether the first start's question is up now (or its run, once started). */
     get visible(): boolean {
+        if (this.#stage === 'enabling' || this.#stage === 'phrase') return true;
         const s = this.#store.state;
-        if (this.#stage === 'enabling') return true;
         return shouldOffer({
             key: this.key,
             storageStatus: s.storageStatus,
             accountsKnown: s.accountsKnown,
             accounts: s.accounts.length,
-            answered: this.#answered,
+            answered: this.#answered || readAnswered(),
         });
+    }
+
+    /** Whether a new account's sign-up should be followed by the question. */
+    get dueAfterSignUp(): boolean {
+        return dueAfterSignUp({ key: this.key, storageStatus: this.#store.state.storageStatus, answered: this.#answered || readAnswered() });
     }
 
     get stage(): OfferStage {
         return this.#stage;
     }
 
+    /** Why the last step did not go as asked, '' when it did. */
     get error(): string {
         return this.#error;
     }
 
-    /** "Enable": on to the passphrase. */
-    choose(): void {
-        this.#error = '';
-        this.#stage = 'passphrase';
-        this.changed();
-    }
-
-    /** Back from the passphrase to the question. */
-    back(): void {
-        if (this.#stage !== 'passphrase') return;
-        this.#stage = 'ask';
-        this.#error = '';
-        this.changed();
+    /** The recovery phrase while it is shown, '' otherwise. */
+    get phrase(): string {
+        return this.#phrase;
     }
 
     /** "Not now": not asked again. */
@@ -182,17 +189,24 @@ export class EncryptionOffer extends Observable {
         this.changed();
     }
 
-    /** Encrypt with the passphrase, then hand the key to the hardware. */
-    async enable(passphrase: string): Promise<void> {
-        if (this.#stage === 'enabling' || !passphrase) return;
+    /**
+     * "Enable": draw the recovery phrase, encrypt the store with it, add
+     * this device's key, then show the phrase. A store that would not
+     * encrypt goes back to the question with the reason; once it is
+     * encrypted the phrase is shown whatever the device key did, since it
+     * may be the only way in.
+     */
+    async enable(): Promise<void> {
+        if (this.#stage === 'enabling' || this.#stage === 'phrase') return;
+        const key = this.key;
         this.#stage = 'enabling';
         this.#error = '';
         this.changed();
+        const phrase = generatePhrase();
         try {
-            await this.#store.api.storageEncrypt(passphrase);
-            if (this.key === 'android-keystore') await this.#device('on');
+            await this.#store.api.storageEncrypt(phrase);
         } catch (err) {
-            this.#stage = 'passphrase';
+            this.#stage = 'ask';
             this.#error = errorText(err);
             this.changed();
             await this.#store.recheckStorage().catch(() => undefined);
@@ -200,14 +214,30 @@ export class EncryptionOffer extends Observable {
         }
         this.#answered = true;
         writeAnswered('enabled');
+        try {
+            if (key === 'android-keystore') await this.#device('on');
+            else if (key === 'os-keyring') await this.#store.api.storageSetDeviceKey(await desktopKey(this.#store).create());
+        } catch (err) {
+            console.warn('anotherim: the store is encrypted but the device key was not kept', errorText(err));
+            this.#error = t('The store is encrypted, but this device could not keep its key: it will ask for the recovery phrase when it starts.');
+        }
+        this.#phrase = phrase;
+        this.#stage = 'phrase';
+        this.changed();
+    }
+
+    /** "I have written it down", then Continue: the phrase is forgotten here. */
+    confirmPhrase(): void {
+        if (this.#stage !== 'phrase') return;
+        this.#phrase = '';
         this.#stage = 'done';
         this.changed();
-        await this.#store.recheckStorage().catch(() => undefined);
+        void this.#store.recheckStorage().catch(() => undefined);
     }
 
     /** One "unlock with this device" action through the Android bridge. */
     #device(action: 'on'): Promise<void> {
-        const shell = (this.#env ?? defaultEnv()).android!;
+        const shell = this.#envNow().android!;
         const callbacks = globalThis as unknown as { __anotherDeviceUnlock?: (error: string) => void };
         return new Promise<void>((resolve, reject) => {
             callbacks.__anotherDeviceUnlock = (error) => {

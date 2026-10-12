@@ -275,6 +275,8 @@ describe('<aim-signin-card>: the Create account button', () => {
             const { backend, store } = await freshStore();
             const signIn = vi.spyOn(store, 'signIn');
             const el = await mount(store, { sources: ['xmpp'], stage: 'register' });
+            const signedIn: unknown[] = [];
+            el.addEventListener('signed-in', (e) => signedIn.push((e as CustomEvent).detail));
             if (c.host !== 'another.im') {
                 const select = root(el).querySelector<HTMLSelectElement>('#server')!;
                 select.value = '*';
@@ -326,6 +328,9 @@ describe('<aim-signin-card>: the Create account button', () => {
             await el.updateComplete;
             expect(root(el).querySelector('.register-error')).toBeNull();
             expect(signIn.mock.calls[0]?.[0]).toBe(`newbie@${c.host}`);
+            // The mock connects half a second after enable; the event says the account is new.
+            await wait(600);
+            expect(signedIn).toEqual([{ acc: `newbie@${c.host}`, signedUp: true }]);
             await backend.stop();
         });
     }
