@@ -16,7 +16,8 @@ import android.webkit.WebView
 import android.webkit.WebViewClient
 
 /**
- * The page's renderer dying is not the app dying.
+ * The page's renderer dying is not the app dying; and the WebView never
+ * leaves the app's own page.
  *
  * A WebView whose renderer process is gone -- killed for memory, or
  * crashed -- takes the app with it unless its client answers
@@ -33,8 +34,18 @@ import android.webkit.WebViewClient
  * configuration change -- the same webview attributes, a new WebView, the
  * page loaded again -- while the process, the backend and the sessions go
  * on. [Policy] keeps that from becoming a loop.
+ *
+ * A navigation to anything but the app's own origin ([ownPage]) is refused
+ * here before wry is asked: the page's links go to the browser through the
+ * shell (Links, MainActivity.openLink), and a page from elsewhere in this
+ * WebView would have the shell's bridge (AndroidShell) in its window. The
+ * CSP's default-src 'self' keeps other origins out of frames too.
  */
-class RendererGuard(private val inner: WebViewClient, private val gone: (WebView, Boolean) -> Unit) : WebViewClient() {
+class RendererGuard(
+  private val inner: WebViewClient,
+  private val gone: (WebView, Boolean) -> Unit,
+  private val urlOf: (WebResourceRequest) -> String? = { it.url?.toString() },
+) : WebViewClient() {
   override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
     gone(view, detail.didCrash())
     return true
@@ -43,8 +54,14 @@ class RendererGuard(private val inner: WebViewClient, private val gone: (WebView
   override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? =
     inner.shouldInterceptRequest(view, request)
 
-  override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean =
-    inner.shouldOverrideUrlLoading(view, request)
+  override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
+    val url = urlOf(request)
+    if (!ownPage(url)) {
+      android.util.Log.w("anotherim-shell", "a navigation away from the app refused: $url")
+      return true
+    }
+    return inner.shouldOverrideUrlLoading(view, request)
+  }
 
   override fun onPageStarted(view: WebView, url: String, favicon: Bitmap?) = inner.onPageStarted(view, url, favicon)
 
@@ -113,6 +130,18 @@ class RendererGuard(private val inner: WebViewClient, private val gone: (WebView
   }
 
   companion object {
+    /** The app's own pages: Tauri's http(s)://tauri.localhost on Android, nothing else. */
+    fun ownPage(url: String?): Boolean {
+      val uri = try {
+        java.net.URI(url ?: return false)
+      } catch (_: java.net.URISyntaxException) {
+        return false
+      }
+      val scheme = uri.scheme?.lowercase() ?: return false
+      return (scheme == "http" || scheme == "https") && uri.host.equals("tauri.localhost", ignoreCase = true) &&
+        uri.rawUserInfo == null && (uri.port == -1)
+    }
+
     /**
      * Put a guard in front of [webView]'s client, once wry has set it: wry
      * calls setWebView (the activity's onWebViewCreate) before

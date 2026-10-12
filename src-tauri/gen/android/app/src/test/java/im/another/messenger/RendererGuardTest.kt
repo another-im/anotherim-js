@@ -116,7 +116,8 @@ class RendererGuardTest {
     override fun rendererPriorityAtExit(): Int = 0
   }
 
-  private val request = object : WebResourceRequest {
+  /** android.jar's Uri is a stub under test, so the URL rides beside it (RendererGuard's urlOf). */
+  private class Request(val href: String?) : WebResourceRequest {
     override fun getUrl(): Uri? = null
     override fun isForMainFrame(): Boolean = true
     override fun isRedirect(): Boolean = false
@@ -125,10 +126,12 @@ class RendererGuardTest {
     override fun getRequestHeaders(): MutableMap<String, String> = HashMap()
   }
 
+  private val request = Request("http://tauri.localhost/index.html#chat")
+
   private val view = WebView(FakeContext())
   private val inner = Inner()
   private val gone = ArrayList<Pair<WebView, Boolean>>()
-  private val guard = RendererGuard(inner) { v, crashed -> gone.add(v to crashed) }
+  private val guard = RendererGuard(inner, { v, crashed -> gone.add(v to crashed) }, { (it as Request).href })
 
   @Test fun theRenderersDeathIsHandledHereAndNeverReachesWry() {
     assertTrue("true keeps the app alive", guard.onRenderProcessGone(view, Detail(crashed = false)))
@@ -147,6 +150,31 @@ class RendererGuardTest {
     inner.response = r
     assertSame(r, guard.shouldInterceptRequest(view, request))
     assertEquals(listOf("override", "override", "intercept", "intercept"), inner.log)
+  }
+
+  @Test fun aNavigationAwayFromTheAppIsRefusedBeforeWryIsAsked() {
+    for (url in listOf("https://example.org/", "http://tauri.localhost.example.org/", "javascript:alert(1)", "file:///data/data/x")) {
+      assertTrue(url, guard.shouldOverrideUrlLoading(view, Request(url)))
+    }
+    assertTrue(guard.shouldOverrideUrlLoading(view, Request(null)))
+    assertTrue(inner.log.isEmpty())
+  }
+
+  @Test fun onlyTheAppsOwnOriginIsItsPage() {
+    assertTrue(RendererGuard.ownPage("http://tauri.localhost/"))
+    assertTrue(RendererGuard.ownPage("https://tauri.localhost/index.html?x=1#chat"))
+    assertTrue(RendererGuard.ownPage("HTTP://Tauri.Localhost/"))
+    assertFalse(RendererGuard.ownPage(null))
+    assertFalse(RendererGuard.ownPage(""))
+    assertFalse(RendererGuard.ownPage("https://example.org/"))
+    assertFalse(RendererGuard.ownPage("https://tauri.localhost.example.org/"))
+    assertFalse(RendererGuard.ownPage("https://tauri.localhost@example.org/"))
+    assertFalse(RendererGuard.ownPage("https://evil@tauri.localhost/"))
+    assertFalse(RendererGuard.ownPage("http://tauri.localhost:8080/"))
+    assertFalse(RendererGuard.ownPage("tauri://localhost/"))
+    assertFalse(RendererGuard.ownPage("intent://tauri.localhost/#Intent;end"))
+    assertFalse(RendererGuard.ownPage("javascript:alert(1)"))
+    assertFalse(RendererGuard.ownPage("http://exa mple/"))
   }
 
   @Test fun thePagesLifecycleCallbacksReachWryWithTheirArguments() {
