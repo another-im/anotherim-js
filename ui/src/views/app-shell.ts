@@ -385,7 +385,7 @@ export class AimAppShell extends LitElement {
                     .direct=${this.snapshot.direct}
                     .call=${here}
                     .callNotice=${noticeFor(s.callNotices, s.activeAccount, s.openChat)}
-                    ?videoCalls=${s.mediaEngine === 'remote'}
+                    ?videoCalls=${s.mediaEngine === 'remote' || s.mediaEngine === 'native'}
                     @dismiss-call-notice=${(e: CustomEvent<{ acc: string; jid: string }>) =>
                         this.store.dismissCallNotice(e.detail.acc, e.detail.jid)}
                     @show-details=${(e: CustomEvent<{ x: number; y: number }>) =>

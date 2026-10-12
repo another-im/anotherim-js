@@ -84,6 +84,9 @@ class FakePeerConnection {
         this.closed = true;
         this.log.push(['close', undefined]);
     }
+    async getStats() {
+        return new Map([['T', { id: 'T', type: 'transport', dtlsState: 'connected' }]]);
+    }
     /** The browser reporting a state. */
     state(s: RTCPeerConnectionState) {
         this.connectionState = s;
@@ -614,6 +617,85 @@ describe('the verification verdict', () => {
     });
 });
 
+describe('the call screen\'s inputs', () => {
+    it('keeps both DTLS fingerprints from <Security>, for the debug overlay', async () => {
+        const { transport, eng, calls } = await engine();
+        const sid = await eng.start(ACC, 'pavel@example.test');
+        expect(calls()[sid]).toMatchObject({ dtlsLocal: '', dtlsRemote: '' });
+        transport.emit('calls', 'Security', { acc: ACC, sid, encryption: 'none', dtls_local: 'AA:BB', dtls_remote: 'CC:DD', sas: [], sas_emoji: [], sas_names: [] });
+        expect(calls()[sid]).toMatchObject({ dtlsLocal: 'AA:BB', dtlsRemote: 'CC:DD' });
+        // A later verdict without them keeps what is known.
+        transport.emit('calls', 'Security', { acc: ACC, sid, encryption: 'omemo', trust: 'trusted', sas: [], sas_emoji: [], sas_names: [] });
+        expect(calls()[sid]).toMatchObject({ dtlsLocal: 'AA:BB', dtlsRemote: 'CC:DD', encryption: 'omemo' });
+    });
+
+    it('is reconnecting from the backend\'s "media path interrupted" until the next <Active>, not warned', async () => {
+        const { transport, eng, calls } = await engine();
+        const sid = await eng.start(ACC, 'pavel@example.test');
+        // Before the call is up there is nothing to reconnect.
+        transport.emit('calls', 'Warning', { acc: ACC, sid, reason: 'media path interrupted' });
+        expect(calls()[sid]).toMatchObject({ reconnecting: false, warning: '' });
+        transport.emit('calls', 'Active', { acc: ACC, sid });
+        const started = calls()[sid]!.startedAt;
+        transport.emit('calls', 'Warning', { acc: ACC, sid, reason: 'media path interrupted' });
+        expect(calls()[sid]).toMatchObject({ reconnecting: true, warning: '' });
+        transport.emit('calls', 'Active', { acc: ACC, sid });
+        expect(calls()[sid]).toMatchObject({ reconnecting: false, startedAt: started });
+        // Any other warning is still a warning.
+        transport.emit('calls', 'Warning', { acc: ACC, sid, reason: 'output device unavailable, using default' });
+        expect(calls()[sid]).toMatchObject({ reconnecting: false, warning: 'output device unavailable, using default' });
+    });
+
+    it('sees its own peer connection drop and come back where the page holds it', async () => {
+        const { transport, eng, calls } = await engine();
+        const sid = await eng.start(ACC, 'pavel@example.test');
+        transport.emit('calls', 'MediaOpen', { acc: ACC, sid, role: 'offer', video: false, ice_servers: [] });
+        await settle();
+        transport.emit('calls', 'Active', { acc: ACC, sid });
+        const pc = FakePeerConnection.made[0]!;
+        pc.state('disconnected');
+        expect(calls()[sid]!.reconnecting).toBe(true);
+        pc.state('connected');
+        expect(calls()[sid]!.reconnecting).toBe(false);
+    });
+
+    it("hands out its peer connection's statistics, and nothing for a call without one", async () => {
+        const { transport, eng } = await engine();
+        const sid = await eng.start(ACC, 'pavel@example.test');
+        expect(await eng.stats(sid)).toBeNull();
+        transport.emit('calls', 'MediaOpen', { acc: ACC, sid, role: 'offer', video: false, ice_servers: [] });
+        await settle();
+        const report = await eng.stats(sid);
+        expect([...report!.values()]).toEqual([{ id: 'T', type: 'transport', dtlsState: 'connected' }]);
+        expect(await eng.stats('nope')).toBeNull();
+    });
+});
+
+describe('the native engine\'s video', () => {
+    it('names the frame streams <VideoTrack> and <VideoPreview> carry, and forgets them when the video or the call ends', async () => {
+        const { transport, eng, calls } = await engine();
+        const sid = await eng.start(ACC, 'pavel@example.test', true);
+        expect(calls()[sid]).toMatchObject({ video: true, remoteVideoName: '', selfVideoName: '' });
+        transport.emit('calls', 'VideoPreview', { acc: ACC, sid, direction: 'preview', name: '/c/frames/tv-01.sock' });
+        transport.emit('calls', 'VideoTrack', { acc: ACC, sid, mid: 'video', direction: 'incoming', name: '/c/frames/tv-02.sock' });
+        expect(calls()[sid]).toMatchObject({ remoteVideoName: '/c/frames/tv-02.sock', selfVideoName: '/c/frames/tv-01.sock' });
+        // A host-rendered channel (no name) is not a stream the page can play.
+        transport.emit('calls', 'VideoTrack', { acc: ACC, sid, mid: 'video', direction: 'incoming', id: 'x' });
+        expect(calls()[sid]!.remoteVideoName).toBe('/c/frames/tv-02.sock');
+        transport.emit('calls', 'VideoEnded', { acc: ACC, sid, mid: 'video' });
+        expect(calls()[sid]).toMatchObject({ remoteVideoName: '', selfVideoName: '' });
+        transport.emit('calls', 'VideoTrack', { acc: ACC, sid, mid: 'video', direction: 'incoming', name: '/c/frames/tv-03.sock' });
+        transport.emit('calls', 'Ended', { acc: ACC, sid });
+        expect(calls()[sid]).toMatchObject({ state: 'ended', remoteVideoName: '' });
+    });
+
+    it('a video call to a peer of an incoming video call is a video call from the start', async () => {
+        const { transport, calls } = await engine();
+        transport.emit('calls', 'Incoming', { acc: ACC, sid: 'in', from: 'p@x', video: true });
+        expect(calls()['in']!.video).toBe(true);
+    });
+});
+
 describe('the store', () => {
     it('learns the engine, and offers video only with a remote one', async () => {
         const transport = new StubTransport();
@@ -627,7 +709,9 @@ describe('the store', () => {
         expect(transport.sent.find((f) => f[1] === 'start')?.[2]).toMatchObject({ video: 1 });
     });
 
-    it('with a native engine a video call is placed as audio', async () => {
+    // The backend's libwebrtc opens the camera and the shell serves its
+    // frames (protocol/video-frames.ts), so a video call is one there too.
+    it('with a native engine a video call is placed with video', async () => {
         const transport = new StubTransport();
         transport.engine = 'native';
         const backend = new Backend(transport, { timeoutMs: 1000 });
@@ -637,7 +721,7 @@ describe('the store', () => {
         expect(store.state.mediaEngine).toBe('native');
         store.startCall('pavel@example.test', true);
         await settle();
-        expect(transport.sent.find((f) => f[1] === 'start')?.[2]).toMatchObject({ video: 0 });
+        expect(transport.sent.find((f) => f[1] === 'start')?.[2]).toMatchObject({ video: 1 });
     });
 
     // A peer the list says cannot take a call is not rung, from either path:

@@ -8,7 +8,10 @@ import { Store } from '../src/state/store.js';
 import { callDevices } from '../src/state/call-devices.js';
 import { AimAudioLevelRow } from '../src/views/audio-level-row.js';
 import { AimCallNotice } from '../src/views/call-notice.js';
-import { callWindowStatus, type AimCallView } from '../src/views/call-view.js';
+import { AimCallView, callWindowStatus } from '../src/views/call-view.js';
+import { installNativeCalls } from '../src/state/native-calls.js';
+import { fakeAndroidShell } from './android-shell-fake.js';
+import { useFrameSource } from '../src/protocol/video-frames.js';
 import { AimCallDock, stripStatus } from '../src/views/call-dock.js';
 import { callSinks, sinkSids } from '../src/views/call-media.js';
 import type { AimOverlays } from '../src/views/overlays.js';
@@ -216,6 +219,12 @@ describe('the call sheet', () => {
         await w.settle();
         const el = w.view()!;
         await el.updateComplete;
+        // The devices are in the settings panel, behind the gear.
+        expect(el.shadowRoot!.querySelector('aim-audio-level-row')).toBeNull();
+        el.shadowRoot!.querySelector<HTMLButtonElement>('[data-action=settings]')!.click();
+        // Opening the panel reads the devices again (their names may be new).
+        await w.settle();
+        await el.updateComplete;
         const rows = [...el.shadowRoot!.querySelectorAll('aim-audio-level-row')];
         expect(rows.map((r) => r.label)).toEqual(['Microphone', 'Speaker', 'Camera']);
         expect(rows[0]!.devices).toEqual([{ id: 'hw:1', name: 'USB headset' }]);
@@ -298,7 +307,9 @@ describe('the call sheet', () => {
         await w.settle();
         const el = w.view()!;
         const actions = () => [...el.shadowRoot!.querySelectorAll<HTMLElement>('.cbtn')].map((b) => b.dataset.action);
-        expect(actions()).toEqual(['mute', 'hangup']);
+        expect(actions()).toEqual(['mute', 'settings', 'hangup']);
+        el.shadowRoot!.querySelector<HTMLButtonElement>('[data-action=settings]')!.click();
+        await el.updateComplete;
         el.shadowRoot!.querySelector<HTMLButtonElement>('[data-action=hangup]')!.click();
         expect(w.transport.calls('calls', 'hangup').map(([a]) => a)).toEqual([{ acc: ACC, sid: 's', reason: 'success' }]);
         await w.settle();
@@ -376,6 +387,8 @@ describe('the call sheet', () => {
         w.transport.event('calls', 'Outgoing', { acc: ACC, sid: 's', to: 'pavel@example.test' });
         await w.settle();
         expect(w.transport.calls('audio', 'enumerate_devices')).toEqual([]);
+        w.view()!.shadowRoot!.querySelector<HTMLButtonElement>('[data-action=settings]')!.click();
+        await w.view()!.updateComplete;
         const mic = w.view()!.shadowRoot!.querySelector('aim-audio-level-row')!;
         expect(mic.adjustable).toBe(false);
         vi.unstubAllGlobals();
@@ -406,7 +419,9 @@ describe('a call ringing at us', () => {
         await w.settle();
         const el = w.view()!;
         expect(w.sheet()!.getAttribute('heading')).toBe('Call — pavel@example.test');
-        expect(text(el)).toContain('Incoming video call from pavel@example.test');
+        // The name the list has for the peer, the JID on hover.
+        expect(text(el)).toContain('Incoming video call from Pavel');
+        expect(el.shadowRoot!.querySelector('.peer')!.getAttribute('title')).toBe('pavel@example.test');
         expect(text(el)).toContain(`to ${ACC}`);
         // Nothing to set up before answering: Answer and Decline alone, no device rows.
         expect([...el.shadowRoot!.querySelectorAll<HTMLElement>('.cbtn')].map((b) => b.dataset.action)).toEqual(['accept', 'reject']);
@@ -646,3 +661,268 @@ describe('<aim-call-notice>', () => {
         expect(store.state.callNotices).toEqual({});
     });
 });
+
+describe('the call screen', () => {
+    /** A stream with `n` video tracks, as far as the screen and the sinks look. */
+    const stream = (n: number) => {
+        const s = new MediaStream();
+        Object.defineProperty(s, 'getVideoTracks', { value: () => Array.from({ length: n }, () => ({})) });
+        return s;
+    };
+    const root = (w: Awaited<ReturnType<typeof window_>>) => w.view()!.shadowRoot!;
+
+    it('without video: the avatar large over its own blurred wash, the state in the band', async () => {
+        const w = await window_();
+        w.transport.event('calls', 'Outgoing', { acc: ACC, sid: 's', to: 'pavel@example.test' });
+        await w.settle();
+        const r = root(w);
+        expect(r.querySelector('.stage')!.classList.contains('stage--video')).toBe(false);
+        expect(r.querySelector('.center aim-avatar')).not.toBeNull();
+        expect(r.querySelector('.backdrop aim-avatar')).not.toBeNull();
+        expect(r.querySelector('.ring')!.classList.contains('ring--pulse')).toBe(true);
+        expect(r.querySelector('.band .peer')!.textContent).toBe('Pavel');
+        expect(r.querySelector('.band .status')!.textContent).toBe('Calling…');
+        expect(r.querySelector('.timer')).toBeNull();
+    });
+
+    it('once connected: the clock, large, ticking; no ripple', async () => {
+        const w = await window_();
+        vi.useFakeTimers();
+        w.transport.event('calls', 'Outgoing', { acc: ACC, sid: 's', to: 'pavel@example.test' });
+        w.transport.event('calls', 'Active', { acc: ACC, sid: 's' });
+        await w.settle();
+        const r = root(w);
+        expect(r.querySelector('.timer')!.textContent).toBe('0:00');
+        expect(r.querySelector('.timer')!.getAttribute('role')).toBe('timer');
+        expect(r.querySelector('.ring--pulse')).toBeNull();
+        await vi.advanceTimersByTimeAsync(3000);
+        await w.settle();
+        expect(root(w).querySelector('.timer')!.textContent).toBe('0:03');
+        // The native engine reports no statistics, so no bars are guessed.
+        expect(root(w).querySelector('.bars')).toBeNull();
+    });
+
+    it('says "Reconnecting…" while the media path is down, and the clock again once it is back', async () => {
+        const w = await window_();
+        w.transport.event('calls', 'Outgoing', { acc: ACC, sid: 's', to: 'pavel@example.test' });
+        w.transport.event('calls', 'Active', { acc: ACC, sid: 's' });
+        await w.settle();
+        w.transport.event('calls', 'Warning', { acc: ACC, sid: 's', reason: 'media path interrupted' });
+        await w.settle();
+        expect(root(w).querySelector('.band .status')!.textContent).toBe('Reconnecting…');
+        expect(root(w).querySelector('.why')).toBeNull();
+        expect(root(w).querySelector('.timer')).toBeNull();
+        w.transport.event('calls', 'Active', { acc: ACC, sid: 's' });
+        await w.settle();
+        expect(root(w).querySelector('.timer')).not.toBeNull();
+    });
+
+    it('shows tacky\'s seven-emoji code from <Security> in the band, and a tap explains it with the verdict', async () => {
+        const w = await window_();
+        w.transport.event('calls', 'Outgoing', { acc: ACC, sid: 's', to: 'pavel@example.test' });
+        w.transport.event('calls', 'Active', { acc: ACC, sid: 's' });
+        await w.settle();
+        expect(root(w).querySelector('.keys')).toBeNull();
+        w.transport.event('calls', 'Security', {
+            acc: ACC,
+            sid: 's',
+            encryption: 'omemo',
+            trust: 'trusted',
+            dtls_local: 'AB:CD:EF',
+            dtls_remote: '01:23:45',
+            sas_emoji: ['🐶', '🐱', '🦁', '🐎', '🦄', '🐷', '🐘'],
+            sas_names: ['Dog', 'Cat', 'Lion', 'Horse', 'Unicorn', 'Pig', 'Elephant'],
+        });
+        await w.settle();
+        const keys = root(w).querySelector<HTMLButtonElement>('.keys')!;
+        expect(keys.textContent!.trim()).toBe('🐶🐱🦁🐎🦄🐷🐘');
+        expect(keys.getAttribute('aria-label')).toBe('Security emoji: Dog, Cat, Lion, Horse, Unicorn, Pig, Elephant');
+        keys.click();
+        await w.view()!.updateComplete;
+        const panel = root(w).querySelector('.panel--keys')!;
+        expect(panel.textContent).toContain('If you both see the same seven emoji, this call is end-to-end encrypted between your two devices.');
+        expect([...panel.querySelectorAll('.sas small')].map((x) => x.textContent)).toEqual(['Dog', 'Cat', 'Lion', 'Horse', 'Unicorn', 'Pig', 'Elephant']);
+        expect(panel.textContent).toContain('Verified with a trusted OMEMO key');
+        expect(panel.querySelectorAll('.sas span')).toHaveLength(7);
+        panel.querySelector<HTMLButtonElement>('[data-action=close-panel]')!.click();
+        await w.view()!.updateComplete;
+        expect(root(w).querySelector('.panel')).toBeNull();
+    });
+
+    it('with video: the peer fills the stage, our tile in a corner, and the controls fade until the pointer moves', async () => {
+        const w = await window_();
+        vi.useFakeTimers();
+        w.transport.event('calls', 'Outgoing', { acc: ACC, sid: 's', to: 'pavel@example.test' });
+        w.transport.event('calls', 'Active', { acc: ACC, sid: 's' });
+        await w.settle();
+        w.store.callEngine.showStreams('s', stream(1), stream(1));
+        await w.settle();
+        const r = root(w);
+        const stage = r.querySelector('.stage')!;
+        expect(stage.classList.contains('stage--video')).toBe(true);
+        expect(r.querySelector('.center')).toBeNull();
+        expect(callSinks('s').remote.hidden).toBe(false);
+        expect(callSinks('s').self.hidden).toBe(false);
+        expect(stage.getAttribute('data-corner')).toBe('br');
+        // The camera's button is there for a video call, first in the row.
+        expect([...r.querySelectorAll<HTMLElement>('.cbtn')].map((b) => b.dataset.action)).toEqual(['camera', 'mute', 'settings', 'hangup']);
+        expect(stage.classList.contains('idle')).toBe(false);
+        await vi.advanceTimersByTimeAsync(AimCallView.IDLE_MS + 10);
+        await w.settle();
+        expect(root(w).querySelector('.stage')!.classList.contains('idle')).toBe(true);
+        w.view()!.dispatchEvent(new Event('pointermove'));
+        await w.settle();
+        expect(root(w).querySelector('.stage')!.classList.contains('idle')).toBe(false);
+        // A panel open keeps them up.
+        root(w).querySelector<HTMLButtonElement>('[data-action=settings]')!.click();
+        await vi.advanceTimersByTimeAsync(AimCallView.IDLE_MS * 2);
+        await w.settle();
+        expect(root(w).querySelector('.stage')!.classList.contains('idle')).toBe(false);
+        // The camera off: no tile, and the button shows it off.
+        root(w).querySelector<HTMLButtonElement>('[data-action=camera]')!.click();
+        await w.settle();
+        expect(callSinks('s').self.hidden).toBe(true);
+        expect(root(w).querySelector('[data-action=camera]')!.classList.contains('cbtn--off')).toBe(true);
+    });
+
+    it('never fades the controls without video', async () => {
+        const w = await window_();
+        vi.useFakeTimers();
+        w.transport.event('calls', 'Outgoing', { acc: ACC, sid: 's', to: 'pavel@example.test' });
+        w.transport.event('calls', 'Active', { acc: ACC, sid: 's' });
+        await w.settle();
+        await vi.advanceTimersByTimeAsync(AimCallView.IDLE_MS * 2);
+        await w.settle();
+        expect(root(w).querySelector('.stage')!.classList.contains('idle')).toBe(false);
+    });
+
+    it('the debug overlay: what the native engine says, what it does not, and Copy', async () => {
+        const w = await window_();
+        w.transport.event('calls', 'Outgoing', { acc: ACC, sid: 's', to: 'pavel@example.test' });
+        w.transport.event('calls', 'Active', { acc: ACC, sid: 's' });
+        await w.settle();
+        const button = root(w).querySelector<HTMLButtonElement>('.corner[data-action=stats]')!;
+        expect(button.title).toBe('Call statistics');
+        button.click();
+        await w.settle();
+        expect(w.transport.calls('calls', 'list').map(([a]) => a)).toContainEqual({ acc: ACC });
+        const panel = root(w).querySelector('.panel--stats')!;
+        const labels = [...panel.querySelectorAll('dt')].map((d) => d.textContent);
+        expect(labels.slice(0, 3)).toEqual(['Engine', 'Session', 'State']);
+        expect(panel.querySelector('.note')!.textContent).toMatch(/^The native engine reports no statistics/);
+        const writes: string[] = [];
+        vi.stubGlobal('navigator', { ...navigator, clipboard: { writeText: async (s: string) => void writes.push(s) } });
+        panel.querySelector<HTMLButtonElement>('[data-action=copy-stats]')!.click();
+        await w.settle();
+        expect(writes[0]).toContain('Session: s');
+        expect(writes[0]).toContain('The native engine reports no statistics');
+        vi.unstubAllGlobals();
+    });
+
+    it('the settings: a camera switch where the browser has more than one camera', async () => {
+        vi.stubGlobal('navigator', {
+            ...navigator,
+            mediaDevices: {
+                enumerateDevices: async () => [
+                    { kind: 'videoinput', deviceId: 'front', label: 'Front camera', groupId: '' },
+                    { kind: 'videoinput', deviceId: 'back', label: 'Back camera', groupId: '' },
+                ],
+                addEventListener: () => undefined,
+                removeEventListener: () => undefined,
+            },
+        });
+        const w = await window_('remote');
+        w.transport.event('calls', 'Outgoing', { acc: ACC, sid: 's', to: 'pavel@example.test' });
+        await w.settle();
+        w.store.callEngine.showStreams('s', null, stream(1));
+        await w.settle();
+        root(w).querySelector<HTMLButtonElement>('[data-action=settings]')!.click();
+        await w.settle();
+        await w.settle();
+        const sw = root(w).querySelector<HTMLButtonElement>('[data-action=switch-camera]')!;
+        expect(sw.textContent).toContain('Switch camera');
+        sw.click();
+        expect(callDevices(w.store).state.camera.id).toBe('front');
+        await w.settle();
+        root(w).querySelector<HTMLButtonElement>('[data-action=switch-camera]')!.click();
+        expect(callDevices(w.store).state.camera.id).toBe('back');
+        vi.unstubAllGlobals();
+    });
+
+    it('the settings on Android: where the sound goes, through the shell', async () => {
+        const calls: string[][] = [];
+        let route = 'earpiece';
+        const b = await booted();
+        installNativeCalls(
+            b.store,
+            fakeAndroidShell({
+                callAccepted: () => undefined,
+                callSpeaker: (on) => {
+                    calls.push(['callSpeaker', String(on)]);
+                    route = on ? 'speaker' : 'earpiece';
+                    return route;
+                },
+                callAudioRoute: () => route,
+                takeCallOpen: () => '',
+                requestCallPermissions: () => undefined,
+                callsFullScreenAllowed: () => true,
+                requestFullScreenCalls: () => true,
+            }),
+        );
+        const el = document.createElement('aim-call-view') as AimCallView;
+        el.store = b.store;
+        el.sid = 's';
+        b.transport.event('calls', 'Outgoing', { acc: ACC, sid: 's', to: 'pavel@example.test' });
+        await flush();
+        await mount(el);
+        expect([...el.shadowRoot!.querySelectorAll<HTMLElement>('.cbtn')].map((x) => x.dataset.action)).toEqual(['mute', 'speaker', 'settings', 'hangup']);
+        el.shadowRoot!.querySelector<HTMLButtonElement>('[data-action=settings]')!.click();
+        await el.updateComplete;
+        const seg = () => [...el.shadowRoot!.querySelectorAll<HTMLButtonElement>('.seg button')];
+        expect(seg().map((x) => [x.dataset.route, x.getAttribute('aria-pressed')])).toEqual([
+            ['earpiece', 'true'],
+            ['speaker', 'false'],
+        ]);
+        seg()[1]!.click();
+        await el.updateComplete;
+        expect(calls).toEqual([['callSpeaker', 'true']]);
+        expect(seg().map((x) => x.getAttribute('aria-pressed'))).toEqual(['false', 'true']);
+    });
+
+    it('the native engine\'s video: frame streams on canvases where the videos would be, and the camera through the backend', async () => {
+        const restore = useFrameSource(async () => null);
+        const w = await window_('native');
+        w.transport.event('calls', 'Outgoing', { acc: ACC, sid: 's', to: 'pavel@example.test' });
+        w.transport.event('calls', 'Active', { acc: ACC, sid: 's' });
+        w.transport.event('calls', 'VideoPreview', { acc: ACC, sid: 's', direction: 'preview', name: '/c/tv-01.sock' });
+        w.transport.event('calls', 'VideoTrack', { acc: ACC, sid: 's', direction: 'incoming', mid: 'video', name: '/c/tv-02.sock' });
+        await w.settle();
+        const r = root(w);
+        const sinks = callSinks('s');
+        expect(r.querySelector('.stage')!.classList.contains('stage--video')).toBe(true);
+        expect(r.querySelector('.center')).toBeNull();
+        expect(sinks.remoteNative.canvas.parentNode).toBe(r.querySelector('.sinks'));
+        expect([sinks.remote.hidden, sinks.remoteNative.canvas.hidden, sinks.self.hidden, sinks.selfNative.canvas.hidden]).toEqual([true, false, true, false]);
+        expect([sinks.remoteNative.name, sinks.selfNative.name]).toEqual(['/c/tv-02.sock', '/c/tv-01.sock']);
+        expect([...r.querySelectorAll<HTMLElement>('.cbtn')].map((b) => b.dataset.action)).toEqual(['camera', 'mute', 'settings', 'hangup']);
+        w.transport.sent = [];
+        r.querySelector<HTMLButtonElement>('[data-action=camera]')!.click();
+        await w.settle();
+        expect(w.transport.sent.filter((f) => f[0] === 'calls')).toEqual([['calls', 'set_video', { acc: ACC, sid: 's', on: 0 }, expect.any(Number)]]);
+        expect(sinks.selfNative.canvas.hidden).toBe(true);
+        expect(sinks.selfNative.name).toBe('');
+        w.transport.event('calls', 'Ended', { acc: ACC, sid: 's' });
+        await w.settle();
+        expect(sinks.remoteNative.name).toBe('');
+        useFrameSource(restore);
+    });
+
+    it('places a video call with the native engine', async () => {
+        const w = await window_('native');
+        w.store.startCall('pavel@example.test', true);
+        await w.settle();
+        expect(w.transport.calls('calls', 'start').map(([a]) => a)).toEqual([{ acc: ACC, to: 'pavel@example.test', video: 1 }]);
+        expect(w.store.videoCalls).toBe(true);
+    });
+});
+

@@ -1078,7 +1078,17 @@ export class Store {
             return;
         }
         const remote = this.#state.mediaEngine === 'remote';
-        detach(this.#calls.place(acc, jid, video && remote, remote), 'calls.start');
+        detach(this.#calls.place(acc, jid, video && this.videoCalls, remote), 'calls.start');
+    }
+
+    /**
+     * Whether a call may be placed with video: where the page holds the
+     * media (the browser's WebRTC), and where the backend's libwebrtc does
+     * (the desktop and Android apps, whose camera it opens itself and whose
+     * frames the shell serves the page, protocol/video-frames.ts).
+     */
+    get videoCalls(): boolean {
+        return this.#state.mediaEngine === 'remote' || this.#state.mediaEngine === 'native';
     }
 
     /** Take a chat's call notice down (tapped, as `ChatPage.qml`'s TapHandler). */
@@ -1103,7 +1113,7 @@ export class Store {
                     this.#calls.notice(call.acc, call.peer, CANNOT_CALL);
                     return;
                 }
-                detach(this.#calls.again(sid, remote, remote), 'calls.start');
+                detach(this.#calls.again(sid, remote, this.videoCalls), 'calls.start');
                 return;
             case 'expand':
                 this.ui.open('call', { sid });
@@ -1124,6 +1134,9 @@ export class Store {
                 else this.#calls.setMuted(sid, !call.muted);
                 return;
             case 'camera':
+                // Where the backend holds the camera it is `calls set_video`,
+                // which also tells the peer; the page's own track otherwise.
+                if (this.#state.mediaEngine === 'native') detach(this.api.callsSetVideo(call.acc, sid, call.cameraOff), 'calls.set_video');
                 this.#calls.setCameraOff(sid, !call.cameraOff);
                 return;
             case 'dismiss':

@@ -1,6 +1,9 @@
 import type { Args, JsonValue } from '../frames.js';
 import { ACCOUNT } from './fixtures.js';
 import { mockHandler, type MockContext } from './handlers.js';
+import { mockSecurity } from './call-security.js';
+import { mockFrames } from './video-frames.js';
+import { useFrameSource } from '../video-frames.js';
 
 /*
  * The rest of `audio.tcl` and `video.tcl` for the dev server: the prefs are
@@ -90,6 +93,26 @@ mockHandler('mock.callActive', (args: Args, ctx: MockContext) => {
         fingerprint: '0f1e2d3c4b5a69788796a5b4c3d2e1f00f1e2d3c4b5a69788796a5b4c3d2e1f0',
         trust: 'undecided',
     });
+    ctx.emit('calls', 'Security', mockSecurity(acc, sid));
     ctx.emit('calls', 'Active', { acc, sid });
     return sid;
 });
+
+/*
+ * Nor this one: the native engine's video for a connected call, as the
+ * desktop and Android apps get it -- `<VideoTrack>` and `<VideoPreview>`
+ * naming frame streams, whose frames come from the mock's own source
+ * below instead of the shell (protocol/video-frames.ts).
+ *
+ *     anotherim.backend.notify('mock', 'nativeVideo', { sid })
+ */
+mockHandler('mock.nativeVideo', (args: Args, ctx: MockContext) => {
+    const sid = String(args.sid ?? '');
+    const acc = String(args.acc ?? ACCOUNT);
+    if (!sid) throw new Error('mock.nativeVideo: sid missing');
+    ctx.emit('calls', 'VideoPreview', { acc, sid, direction: 'preview', name: `mock-self-${sid}` });
+    ctx.emit('calls', 'VideoTrack', { acc, sid, mid: 'video', direction: 'incoming', name: `mock-remote-${sid}` });
+    return sid;
+});
+
+useFrameSource(mockFrames);

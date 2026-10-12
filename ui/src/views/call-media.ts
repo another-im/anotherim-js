@@ -1,3 +1,5 @@
+import { NativeVideo } from './native-video.js';
+
 /**
  * Where a call is heard and seen: one set of media elements per call, made
  * once when the call appears and kept until it is dismissed, whichever view
@@ -32,6 +34,13 @@ export interface CallSinks {
     remote: HTMLVideoElement;
     /** Our own camera for the self-view, muted; mirrored by the view's CSS. */
     self: HTMLVideoElement;
+    /**
+     * The same two pictures from the native engine's frame streams
+     * (native-video.ts): canvases that move with the videos and wear the
+     * same classes, drawn only while the call names a stream.
+     */
+    remoteNative: NativeVideo;
+    selfNative: NativeVideo;
 }
 
 const sinks = new Map<string, CallSinks>();
@@ -49,6 +58,7 @@ export function mediaHome(el: HTMLElement | null): void {
         if (!s.audio.parentNode) home.append(s.audio);
         if (!s.remote.parentNode) home.append(s.remote);
         if (!s.self.parentNode) home.append(s.self);
+        for (const c of [s.remoteNative.canvas, s.selfNative.canvas]) if (!c.parentNode) home.append(c);
     }
 }
 
@@ -60,9 +70,11 @@ export function callSinks(sid: string): CallSinks {
     audio.autoplay = true;
     const remote = video('remote');
     const self = video('self');
-    s = { sid, audio, remote, self };
+    const remoteNative = new NativeVideo(canvas('remote'));
+    const selfNative = new NativeVideo(canvas('self'));
+    s = { sid, audio, remote, self, remoteNative, selfNative };
     sinks.set(sid, s);
-    home?.append(audio, remote, self);
+    home?.append(audio, remote, self, remoteNative.canvas, selfNative.canvas);
     return s;
 }
 
@@ -77,6 +89,20 @@ function video(cls: string): HTMLVideoElement {
     return v;
 }
 
+function canvas(cls: string): HTMLCanvasElement {
+    const c = document.createElement('canvas');
+    c.className = `${cls} native`;
+    c.hidden = true;
+    return c;
+}
+
+/** The native engine's frame streams onto the canvases ('' stops one). */
+export function feedNative(sid: string, remote: string, self: string): void {
+    const s = callSinks(sid);
+    s.remoteNative.play(remote);
+    s.selfNative.play(self);
+}
+
 /** The streams onto the sinks, only where they changed: setting `srcObject` again restarts playback. */
 export function feedSinks(sid: string, remote: MediaStream | null, local: MediaStream | null): void {
     const s = callSinks(sid);
@@ -88,8 +114,9 @@ export function feedSinks(sid: string, remote: MediaStream | null, local: MediaS
 /** The two videos into a view's own container (the sheet's stage). */
 export function adoptVideo(sid: string, container: HTMLElement): CallSinks {
     const s = callSinks(sid);
-    if (s.remote.parentNode !== container) container.append(s.remote);
-    if (s.self.parentNode !== container) container.append(s.self);
+    for (const el of [s.remote, s.remoteNative.canvas, s.self, s.selfNative.canvas]) {
+        if (el.parentNode !== container) container.append(el);
+    }
     return s;
 }
 
@@ -97,12 +124,9 @@ export function adoptVideo(sid: string, container: HTMLElement): CallSinks {
 export function parkVideo(sid: string): void {
     const s = sinks.get(sid);
     if (!s) return;
-    if (home) {
-        if (s.remote.parentNode !== home) home.append(s.remote);
-        if (s.self.parentNode !== home) home.append(s.self);
-    } else {
-        s.remote.remove();
-        s.self.remove();
+    for (const el of [s.remote, s.self, s.remoteNative.canvas, s.selfNative.canvas]) {
+        if (!home) el.remove();
+        else if (el.parentNode !== home) home.append(el);
     }
 }
 
@@ -115,6 +139,10 @@ export function releaseSinks(sid: string): void {
         el.srcObject = null;
         el.remove();
     }
+    s.remoteNative.stop();
+    s.selfNative.stop();
+    s.remoteNative.canvas.remove();
+    s.selfNative.canvas.remove();
 }
 
 /** For a test: every call that has sinks. */

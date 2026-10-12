@@ -10,7 +10,7 @@ import { duration, shortJid } from './format.js';
 import { sharedStyles } from './shared-styles.js';
 import { icon } from './icon.js';
 import type { IconName } from './icon.js';
-import { applyPlayback, feedSinks, mediaHome, releaseSinks } from './call-media.js';
+import { applyPlayback, feedNative, feedSinks, mediaHome, releaseSinks } from './call-media.js';
 import './avatar.js';
 
 /**
@@ -221,6 +221,7 @@ export class AimCallDock extends LitElement {
         const live = new Set(Object.keys(s.calls));
         for (const c of Object.values(s.calls)) {
             feedSinks(c.sid, c.remoteStream, c.localStream);
+            feedNative(c.sid, c.remoteVideoName, c.cameraOff ? '' : c.selfVideoName);
             if (!this.#opened.has(c.sid)) {
                 this.#opened.add(c.sid);
                 this.store.ui.open('call', { sid: c.sid });

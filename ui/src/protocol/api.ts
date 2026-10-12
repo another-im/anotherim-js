@@ -1218,6 +1218,11 @@ export class TackyApi {
         this.wire.tell.calls.hangup({ acc, sid, reason });
     }
 
+    /** The camera on or off on a live video call, where the backend owns it; the peer is told (a Jingle <mute/>). */
+    callsSetVideo(acc: string, sid: string, on: boolean): Promise<string> {
+        return this.wire.calls.set_video<string>({ acc, sid, on: on ? 1 : 0 });
+    }
+
     /** Every call in flight for an account: what a page that reloaded has to ask. */
     callsList(acc: string): Promise<CallRow[]> {
         return this.wire.calls.list<CallRow[]>({ acc });

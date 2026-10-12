@@ -84,6 +84,25 @@ export interface Call {
      * Empty until then.
      */
     sas: SasEmoji[];
+    /** Our DTLS fingerprint and the peer's, as `<Security>` carries them; '' until then. */
+    dtlsLocal: string;
+    dtlsRemote: string;
+    /**
+     * The media path dropped while the call was up and has not come back
+     * yet: the backend's "media path interrupted" warning (or, where the
+     * page holds the peer connection, its own `disconnected`), cleared by
+     * the next `<Active>`.
+     */
+    reconnecting: boolean;
+    /**
+     * With the native engine, the frame streams the backend publishes the
+     * peer's video and our own camera on (`<VideoTrack>`, `<VideoPreview>`
+     * `-name`), which the shell serves to the page
+     * (protocol/video-frames.ts); '' while there is none, and always with
+     * the remote engine, whose video is the streams below.
+     */
+    remoteVideoName: string;
+    selfVideoName: string;
     /** What the peer sends; null until the first track. */
     remoteStream: MediaStream | null;
     /** Our own camera, for the self-view; null for an audio call. */
@@ -282,7 +301,9 @@ export class Calls {
 
     #endLocally(sid: string): void {
         this.#close(sid);
-        this.#update(sid, (c) => (c.state === 'ended' || c.state === 'failed' ? c : { ...c, state: 'ended' }));
+        this.#update(sid, (c) =>
+            c.state === 'ended' || c.state === 'failed' ? c : { ...c, state: 'ended', remoteVideoName: '', selfVideoName: '' },
+        );
     }
 
     /**
@@ -366,6 +387,31 @@ export class Calls {
         return { audio, video: video ? cam : false };
     }
 
+    /**
+     * The peer connection's `getStats()` for a call, where the page holds
+     * it (the remote engine); null with the native engine, for a call with
+     * no pc (yet, or any more), and where the browser refuses.
+     */
+    async stats(sid: string): Promise<RTCStatsReport | null> {
+        const peer = this.#peers.get(sid);
+        if (!peer || peer.closed || peer.channel || typeof peer.pc.getStats !== 'function') return null;
+        try {
+            return await peer.pc.getStats();
+        } catch {
+            return null;
+        }
+    }
+
+    /**
+     * Streams no peer connection made, onto a call's card: a canvas
+     * standing in for both cameras on the WebKit smoke's video call screen
+     * (`tools/smoke-webkit.py`), which runs on the mock backend with no
+     * WebRTC to connect a call with. Neither engine calls it.
+     */
+    showStreams(sid: string, remote: MediaStream | null, local: MediaStream | null): void {
+        this.#update(sid, (c) => ({ ...c, video: true, remoteStream: remote, localStream: local }));
+    }
+
     /** Take an ended or failed card down. */
     dismiss(sid: string): void {
         const c = this.#calls[sid];
@@ -433,17 +479,23 @@ export class Calls {
                 this.#update(sid, (c) => ({ ...c, state: 'ringing' }));
                 return;
             case 'Active':
-                this.#update(sid, (c) => ({ ...c, state: 'active', startedAt: c.startedAt || Date.now() }));
+                this.#update(sid, (c) => ({ ...c, state: 'active', reconnecting: false, startedAt: c.startedAt || Date.now() }));
                 return;
             case 'Ended':
                 this.#close(sid);
-                this.#update(sid, (c) => (c.state === 'failed' ? c : { ...c, state: 'ended' }));
+                this.#update(sid, (c) => (c.state === 'failed' ? c : { ...c, state: 'ended', remoteVideoName: '', selfVideoName: '' }));
                 return;
             case 'Failed':
                 this.#close(sid);
-                this.#update(sid, (c) => ({ ...c, state: 'failed', endedReason: str(args.reason) }));
+                this.#update(sid, (c) => ({ ...c, state: 'failed', endedReason: str(args.reason), remoteVideoName: '', selfVideoName: '' }));
                 return;
             case 'Warning':
+                // The path dropping is a state the screen shows ("Reconnecting…"),
+                // not a warning line under it.
+                if (str(args.reason) === INTERRUPTED) {
+                    this.#update(sid, (c) => (c.state === 'active' ? { ...c, reconnecting: true } : c));
+                    return;
+                }
                 this.#update(sid, (c) => ({ ...c, warning: str(args.reason) }));
                 return;
             case 'Encryption':
@@ -456,12 +508,30 @@ export class Calls {
             case 'Security':
                 // Both fingerprints known: the emoji, with the verdict as it
                 // stands (`none` for a fingerprint that came in the clear).
-                this.#update(sid, (c) => ({
-                    ...c,
-                    encryption: str(args.encryption) === 'omemo' ? 'omemo' : 'none',
-                    trust: str(args.encryption) === 'omemo' ? str(args.trust) : '',
-                    sas: sasOf(args.sas_emoji as unknown, args.sas_names as unknown),
-                }));
+                this.#update(sid, (c) => {
+                    const dtlsLocal = str(args.dtls_local) || c.dtlsLocal;
+                    const dtlsRemote = str(args.dtls_remote) || c.dtlsRemote;
+                    return {
+                        ...c,
+                        encryption: str(args.encryption) === 'omemo' ? 'omemo' : 'none',
+                        trust: str(args.encryption) === 'omemo' ? str(args.trust) : '',
+                        sas: sasOf(args.sas_emoji as unknown, args.sas_names as unknown),
+                        dtlsLocal,
+                        dtlsRemote,
+                    };
+                });
+                return;
+            case 'VideoTrack':
+                // The native engine's peer video, on a frame stream.
+                if (!str(args.name)) return;
+                this.#update(sid, (c) => ({ ...c, video: true, remoteVideoName: str(args.name) }));
+                return;
+            case 'VideoPreview':
+                if (!str(args.name)) return;
+                this.#update(sid, (c) => ({ ...c, video: true, selfVideoName: str(args.name) }));
+                return;
+            case 'VideoEnded':
+                this.#update(sid, (c) => (c.remoteVideoName || c.selfVideoName ? { ...c, remoteVideoName: '', selfVideoName: '' } : c));
                 return;
             case 'MediaOpen':
                 // A pc opened for a file (JINGLE-FT.md §2.3): no card, no
@@ -668,7 +738,11 @@ export class Calls {
             this.api.callsLocalCandidate(acc, sid, e.candidate.candidate, e.candidate.sdpMid ?? '');
         };
         pc.onconnectionstatechange = () => {
-            if (!peer.closed) this.api.callsMediaState(acc, sid, pc.connectionState);
+            if (peer.closed) return;
+            this.api.callsMediaState(acc, sid, pc.connectionState);
+            // Seen here first; the backend's warning follows after its grace.
+            if (pc.connectionState === 'disconnected') this.#update(sid, (c) => (c.state === 'active' && !c.reconnecting ? { ...c, reconnecting: true } : c));
+            if (pc.connectionState === 'connected') this.#update(sid, (c) => (c.reconnecting ? { ...c, reconnecting: false } : c));
         };
         pc.ontrack = (e) => {
             remote.addTrack(e.track);
@@ -850,10 +924,18 @@ function blank(sid: string, acc: string): Call {
         encryption: 'none',
         trust: '',
         sas: [],
+        dtlsLocal: '',
+        dtlsRemote: '',
+        reconnecting: false,
+        remoteVideoName: '',
+        selfVideoName: '',
         remoteStream: null,
         localStream: null,
     };
 }
+
+/** The backend's warning for a media path that dropped while up (calls.tcl `WarnInterrupted`). */
+const INTERRUPTED = 'media path interrupted';
 
 /** `RTCIceServer`s from the backend's rows, credentials only where there are some. */
 function servers(v: JsonValue | undefined): RTCIceServer[] {
