@@ -345,6 +345,18 @@ describe('<aim-chat-list> with a store', () => {
         button.click();
         expect(opened).toBe(1);
 
+        // A long press that no click ended (Android sends none once the
+        // finger is held) does not eat the next tap's click.
+        store.ui.closeMenu();
+        button.dispatchEvent(new PointerEvent('pointerdown', { pointerType: 'touch', clientX: 10, clientY: 10 }));
+        vi.advanceTimersByTime(600);
+        button.dispatchEvent(new PointerEvent('pointerup', { pointerType: 'touch' }));
+        store.ui.closeMenu();
+        button.dispatchEvent(new PointerEvent('pointerdown', { pointerType: 'touch', clientX: 10, clientY: 10 }));
+        button.dispatchEvent(new PointerEvent('pointerup', { pointerType: 'touch' }));
+        button.click();
+        expect(opened).toBe(2);
+
         // A finger that moves is scrolling, not holding.
         store.ui.closeMenu();
         button.dispatchEvent(new PointerEvent('pointerdown', { pointerType: 'touch', clientX: 10, clientY: 10 }));

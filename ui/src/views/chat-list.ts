@@ -51,7 +51,7 @@ export function rowStamp(ts: number, now = Date.now()): string {
     if (age >= 0 && age < 60_000) return t('just now');
     if (age >= 0 && age < 3_600_000) {
         const mins = Math.floor(age / 60_000);
-        return mins === 1 ? t('1 min ago') : t('{n} mins ago', { n: mins });
+        return tn('{n} min ago', '{n} mins ago', mins);
     }
     const ref = new Date(now);
     if (then.toDateString() === ref.toDateString()) return clock(ts);
@@ -305,13 +305,6 @@ export class AimChatList extends LitElement {
                 min-width: 0;
             }
 
-            .heading .presence {
-                min-width: 0;
-                overflow: hidden;
-                text-overflow: ellipsis;
-                white-space: nowrap;
-            }
-
             /* The archive catch-up on connect (LIVENESS.md §4): a small ring
                right of the presence while the walk runs (the user,
                2026-09-28: "like a loading circle"). */
@@ -333,6 +326,7 @@ export class AimChatList extends LitElement {
             }
 
             .heading .presence {
+                min-width: 0;
                 color: var(--text-dim);
                 font-size: var(--font-size-tiny);
                 line-height: 1.3;
@@ -1083,6 +1077,9 @@ export class AimChatList extends LitElement {
      */
     #pressStart(c: ChatEntry, e: PointerEvent) {
         this.#cancelPress();
+        // A long press whose menu came up may have had no click after it
+        // (Android sends none once the finger is held): this press is new.
+        this.#swallowClick = false;
         if (e.pointerType !== 'touch') return;
         const { clientX: x, clientY: y } = e;
         const timer = setTimeout(() => {
