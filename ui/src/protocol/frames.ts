@@ -52,7 +52,11 @@ export function isEvent(f: InboundFrame): f is EventFrame {
  * layers up in a view.
  */
 export function parseInbound(text: string): InboundFrame {
-    const parsed: unknown = JSON.parse(text);
+    return checkInbound(JSON.parse(text));
+}
+
+/** `parseInbound` for a frame already parsed (the Tauri shell sends runs of them as JSON). */
+export function checkInbound(parsed: unknown): InboundFrame {
     if (!Array.isArray(parsed)) throw new TypeError('frame is not an array');
     const [kind] = parsed;
     if (kind === 'result' || kind === 'error') {

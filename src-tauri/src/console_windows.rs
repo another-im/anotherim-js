@@ -4,7 +4,7 @@
 //! On the desktop the console is not a sheet over the chat but a second
 //! window, `xml-console-<hash of the account>`, loading the same page as
 //! `index.html?view=xml-console&acc=...`, which draws the console and nothing
-//! else. That window gets no backend of its own and no `tacky://frame`
+//! else. That window gets no backend of its own and no `tacky://frames`
 //! events: its capability (`capabilities/xml-console.json`) allows it two
 //! commands, `xml_console_attach` and `xml_console_detach`, and nothing of
 //! the core's, so it cannot listen to the main window's frames or send the

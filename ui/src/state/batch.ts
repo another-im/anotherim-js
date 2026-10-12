@@ -8,12 +8,12 @@
  * store update). Here the events only note what changed, and the expensive
  * part runs once for all of them.
  *
- * **When the batch runs.** Every transport hands the page one frame per
- * task: the worker posts each frame on its own (`tacky_post` in
- * worker/src/tacky.c, one `postMessage` per frame) and the desktop shell
- * emits each on its own (`emit_to` per frame, src-tauri/src/app.rs). A
- * microtask would therefore run after every single event and batch
- * nothing. `frameTimer` waits `BATCH_MS`, one frame at 60 Hz, from the
+ * **When the batch runs.** A transport hands the page a frame or a short
+ * run of them per task: the worker posts each frame on its own
+ * (`tacky_post` in worker/src/tacky.c, one `postMessage` per frame) and
+ * the Tauri shell the frames that came within 4 ms of each other
+ * (src-tauri/src/frame_batch.rs), a stanza's few. A microtask would
+ * therefore run after every stanza and batch little. `frameTimer` waits `BATCH_MS`, one frame at 60 Hz, from the
  * first event of a burst -- a deadline, not a debounce, so a steady stream
  * is still published every frame. A timer rather than
  * `requestAnimationFrame` because the counts must move while no frame is
