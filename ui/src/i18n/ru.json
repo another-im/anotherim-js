@@ -476,6 +476,26 @@
     "Kick…": "Исключить…",
     "Language": "Язык",
     "Largest image fetched": "Макс. размер загружаемого изображения",
+    "Last reply just now": "Последний ответ только что",
+    "Last reply on {date}": "Последний ответ {date}",
+    "Last reply {n} day ago": {
+        "one": "Последний ответ {n} день назад",
+        "few": "Последний ответ {n} дня назад",
+        "many": "Последний ответ {n} дней назад",
+        "other": "Последний ответ {n} дня назад"
+    },
+    "Last reply {n} hour ago": {
+        "one": "Последний ответ {n} час назад",
+        "few": "Последний ответ {n} часа назад",
+        "many": "Последний ответ {n} часов назад",
+        "other": "Последний ответ {n} часа назад"
+    },
+    "Last reply {n} minute ago": {
+        "one": "Последний ответ {n} минуту назад",
+        "few": "Последний ответ {n} минуты назад",
+        "many": "Последний ответ {n} минут назад",
+        "other": "Последний ответ {n} минуты назад"
+    },
     "Last seen on {date}": "В последний раз в сети {date}",
     "Last seen within the hour": "В последний раз в сети в течение часа",
     "Last seen {n} day ago": {
@@ -823,6 +843,7 @@
     "Render message styling": "Показывать оформление сообщений",
     "Repeat password": "Повторите пароль",
     "Repeat the passphrase": "Повторите парольную фразу",
+    "Replies in a thread opened under a message stay in that thread, behind a line under the message. Off shows every message in the chat.": "Ответы в ветке, открытой под сообщением, остаются в ней, за строкой под сообщением. Если выключено, в чате видны все сообщения.",
     "Reply": "Ответить",
     "Reply in thread": "Ответить в ветке",
     "Reply to {who}": "Ответ {who}",
@@ -1197,6 +1218,7 @@
     "Use": "Использовать",
     "Use the system title bar": "Использовать системный заголовок окна",
     "Use this provider": "Использовать этого провайдера",
+    "Use threads": "Использовать ветки",
     "Username": "Имя пользователя",
     "Valid": "Действителен",
     "Verbose": "Подробный",
@@ -1445,6 +1467,12 @@
         "few": "{n} человека печатают…",
         "many": "{n} человек печатают…",
         "other": "{n} человека печатают…"
+    },
+    "{n} reply": {
+        "one": "{n} ответ",
+        "few": "{n} ответа",
+        "many": "{n} ответов",
+        "other": "{n} ответа"
     },
     "{n} reply in thread": {
         "one": "{n} ответ в ветке",

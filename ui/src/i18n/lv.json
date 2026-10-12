@@ -473,6 +473,23 @@
     "Kick…": "Izraidīt…",
     "Language": "Valoda",
     "Largest image fetched": "Lielākais ielādējamais attēls",
+    "Last reply just now": "Pēdējā atbilde tikko",
+    "Last reply on {date}": "Pēdējā atbilde {date}",
+    "Last reply {n} day ago": {
+        "zero": "Pēdējā atbilde pirms {n} dienām",
+        "one": "Pēdējā atbilde pirms {n} dienas",
+        "other": "Pēdējā atbilde pirms {n} dienām"
+    },
+    "Last reply {n} hour ago": {
+        "zero": "Pēdējā atbilde pirms {n} stundām",
+        "one": "Pēdējā atbilde pirms {n} stundas",
+        "other": "Pēdējā atbilde pirms {n} stundām"
+    },
+    "Last reply {n} minute ago": {
+        "zero": "Pēdējā atbilde pirms {n} minūtēm",
+        "one": "Pēdējā atbilde pirms {n} minūtes",
+        "other": "Pēdējā atbilde pirms {n} minūtēm"
+    },
     "Last seen on {date}": "Pēdējo reizi redzēts {date}",
     "Last seen within the hour": "Pēdējo reizi redzēts pēdējās stundas laikā",
     "Last seen {n} day ago": {
@@ -816,6 +833,7 @@
     "Render message styling": "Rādīt ziņu formatējumu",
     "Repeat password": "Atkārtojiet paroli",
     "Repeat the passphrase": "Atkārtojiet paroles frāzi",
+    "Replies in a thread opened under a message stay in that thread, behind a line under the message. Off shows every message in the chat.": "Zem ziņas atvērta pavediena atbildes paliek pavedienā, aiz rindas zem ziņas. Izslēgts rāda visas tērzēšanas ziņas.",
     "Reply": "Atbildēt",
     "Reply in thread": "Atbildēt pavedienā",
     "Reply to {who}": "Atbilde: {who}",
@@ -1184,6 +1202,7 @@
     "Use": "Izmantot",
     "Use the system title bar": "Izmantot sistēmas virsrakstjoslu",
     "Use this provider": "Izmantot šo pakalpojumu sniedzēju",
+    "Use threads": "Izmantot pavedienus",
     "Username": "Lietotājvārds",
     "Valid": "Derīgs",
     "Verbose": "Izvērsti",
@@ -1419,6 +1438,11 @@
         "zero": "{n} cilvēku raksta…",
         "one": "{n} cilvēks raksta…",
         "other": "{n} cilvēki raksta…"
+    },
+    "{n} reply": {
+        "zero": "{n} atbilžu",
+        "one": "{n} atbilde",
+        "other": "{n} atbildes"
     },
     "{n} reply in thread": {
         "zero": "{n} atbilžu pavedienā",

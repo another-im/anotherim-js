@@ -470,6 +470,20 @@
     "Kick…": "Viska välja…",
     "Language": "Keel",
     "Largest image fetched": "Suurim laaditav pilt",
+    "Last reply just now": "Viimane vastus just praegu",
+    "Last reply on {date}": "Viimane vastus {date}",
+    "Last reply {n} day ago": {
+        "one": "Viimane vastus {n} päev tagasi",
+        "other": "Viimane vastus {n} päeva tagasi"
+    },
+    "Last reply {n} hour ago": {
+        "one": "Viimane vastus {n} tund tagasi",
+        "other": "Viimane vastus {n} tundi tagasi"
+    },
+    "Last reply {n} minute ago": {
+        "one": "Viimane vastus {n} minut tagasi",
+        "other": "Viimane vastus {n} minutit tagasi"
+    },
     "Last seen on {date}": "Viimati nähtud {date}",
     "Last seen within the hour": "Viimati nähtud viimase tunni jooksul",
     "Last seen {n} day ago": {
@@ -811,6 +825,7 @@
     "Render message styling": "Kuva sõnumite vormindus",
     "Repeat password": "Korda parooli",
     "Repeat the passphrase": "Korrake paroolifraasi",
+    "Replies in a thread opened under a message stay in that thread, behind a line under the message. Off shows every message in the chat.": "Sõnumi alla avatud lõime vastused jäävad lõime, sõnumi all oleva rea taha. Väljas näitab vestluses kõiki sõnumeid.",
     "Reply": "Vasta",
     "Reply in thread": "Vasta lõimes",
     "Reply to {who}": "Vastus kasutajale {who}",
@@ -1178,6 +1193,7 @@
     "Use": "Kasuta",
     "Use the system title bar": "Kasuta süsteemi tiitliriba",
     "Use this provider": "Kasuta seda teenusepakkujat",
+    "Use threads": "Kasuta lõimi",
     "Username": "Kasutajanimi",
     "Valid": "Kehtib",
     "Verbose": "Üksikasjalik",
@@ -1400,6 +1416,10 @@
     "{n} person is typing…": {
         "one": "{n} inimene kirjutab…",
         "other": "{n} inimest kirjutavad…"
+    },
+    "{n} reply": {
+        "one": "{n} vastus",
+        "other": "{n} vastust"
     },
     "{n} reply in thread": {
         "one": "{n} vastus lõimes",

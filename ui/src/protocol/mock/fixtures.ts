@@ -350,6 +350,7 @@ export const HISTORY: Record<string, Message[]> = {
             nick: 'Mira',
             from_jid: 'mira@example.org',
             thread: 'oid-mallard',
+            thread_root_ts: NOW - 25 * HOUR,
             reply_to_ts: NOW - 25 * HOUR,
             reply_body: 'Lovely. Is that the mallard?',
             reply_author_jid: '',
@@ -363,6 +364,7 @@ export const HISTORY: Record<string, Message[]> = {
             server_status: '',
             own_id: 'oid-tomorrow',
             thread: 'oid-mallard',
+            thread_root_ts: NOW - 25 * HOUR,
             reply_to_ts: NOW - 25 * HOUR,
             reply_body: 'Lovely. Is that the mallard?',
             reply_author_jid: '',
@@ -377,8 +379,37 @@ export const HISTORY: Record<string, Message[]> = {
             is_outgoing: false,
             nick: 'reed',
             from_jid: 'tacky@conference.another.im/reed',
+            server_id: 'sid-tcl9',
             content: text('Anyone got Tcl 9 running under Emscripten yet?'),
         }),
+        /*
+         * A thread opened under reed's question by its stanza-id, with three
+         * who replied in it: the faces a root's footer stacks ("Use threads"
+         * on), and rows among the rest of the room's with it off.
+         */
+        ...(
+            [
+                [NOW - 4 * HOUR - 40 * MINUTE, 'pavel', 'Not yet. The build goes through, the event loop does not.'],
+                [NOW - 4 * HOUR - 30 * MINUTE, 'ann', 'I have a branch with a polling notifier, if anyone wants to try it.'],
+                [NOW - 4 * HOUR - 10 * MINUTE, 'mira', 'Me. Push it and I will run the test suite on it tonight.'],
+            ] as const
+        ).map(([timestamp, nick, body]) =>
+            msg({
+                timestamp,
+                is_outgoing: nick === 'ann',
+                ...(nick === 'ann' ? { server_status: '' } : {}),
+                nick,
+                from_jid: `tacky@conference.another.im/${nick}`,
+                thread: 'sid-tcl9',
+                thread_root_ts: NOW - 5 * HOUR,
+                reply_to_ts: NOW - 5 * HOUR,
+                reply_body: 'Anyone got Tcl 9 running under Emscripten yet?',
+                reply_author_jid: 'tacky@conference.another.im/reed',
+                reply_id: 'sid-tcl9',
+                reply_to: 'tacky@conference.another.im/reed',
+                content: text(body),
+            }),
+        ),
         msg({
             timestamp: NOW - 4 * HOUR,
             is_outgoing: false,

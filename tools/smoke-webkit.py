@@ -508,11 +508,15 @@ SCREENS = [
         ('the action button spans the bottom', f"(() => {{ const b = {sheet('aim-chat-picker')}.querySelector('.picker-action').getBoundingClientRect(); return b.width > innerWidth - 60 && b.bottom <= innerHeight && b.bottom > innerHeight - 80; }})()"),
     ]),
     ('threads sheet', 1100, 720, [
+        # Threads drawn apart only with "Use threads" on (off by default).
+        "anotherim.store.settings.set('use_threads', '1')",
         "anotherim.store.openChat('mira@example.org')",
         "anotherim.store.ui.open('threads', { acc: 'ann@another.im', chat: 'mira@example.org' })",
         ('the thread of the mallard is listed with its count', f"(() => {{ const s = {OVERLAYS}.querySelector('aim-threads-sheet'); return !!s && s.shadowRoot.querySelectorAll('li').length === 1 && s.shadowRoot.querySelector('.count').textContent.includes('2 replies in thread'); }})()"),
     ]),
     ('thread pane', 1100, 720, [
+        # Threads drawn apart only with "Use threads" on (off by default).
+        "anotherim.store.settings.set('use_threads', '1')",
         "anotherim.store.openChat('mira@example.org')",
         "anotherim.store.feature('threads').openPane('oid-mallard', '', anotherim.store.state.messages.find((m) => m.own_id === 'oid-mallard'))",
         ('the pane sits over the chat with the root pinned', f"(() => {{ const p = {CHAT}.querySelector('aim-thread-pane'); return !!p && p.shadowRoot.querySelector('.root .body').textContent.startsWith('Lovely'); }})()"),
@@ -983,6 +987,29 @@ SCREENS += [
         ('the presence line comes back', f"!{TYPING_LINE} && !!{CHAT}.querySelector('header .subject.presence')"),
     ]),
 ]
+
+# A thread's root with "Use threads" on (the user, 2026-10-12: "the threads
+# should be displayed like /tmp/mm.png (but to match our style)"): under
+# reed's question in the room, the faces of the three who replied, stacked,
+# the reply glyph and "3 replies" in the accent, a hairline, and when the last
+# reply came, dim; in Night and in Day.
+THREAD_ROOT = f"{ROWS}.find((r) => r.message && r.message.server_id === 'sid-tcl9')"
+FOOTER = f"{THREAD_ROOT}.shadowRoot.querySelector('button.thread')"
+def thread_footer_screen(theme):
+    return (f'thread footer {theme}', 1100, 720, [
+        "anotherim.store.settings.set('use_threads', '1')",
+        OPEN_ROOM,
+        f"{THREAD_ROOT}.scrollIntoView({{ block: 'center' }})",
+        ('the root wears the footer', f"!!{FOOTER}"),
+        ('the replies are not on the timeline', f"!{ROWS}.some((r) => r.message && r.message.thread === 'sid-tcl9')"),
+        ('three faces, each over the one before', f"(() => {{ const a = [...{FOOTER}.querySelectorAll('.faces aim-avatar')].map((x) => x.getBoundingClientRect()); return a.length === 3 && a.every((r, i) => r.width >= 18 && (i === 0 || r.left < a[i - 1].right)); }})()"),
+        ('the reply glyph and "3 replies"', f"!!{FOOTER}.querySelector('.replies svg') && {FOOTER}.querySelector('.replies').textContent.trim() === '3 replies'"),
+        ('in the accent colour', ACCENT_OF.format(el=f"{FOOTER}.querySelector('.replies')")),
+        ('then when the last reply came', f"{FOOTER}.querySelector('.last').textContent.startsWith('Last reply ')"),
+        ('on one line', f"{FOOTER}.getBoundingClientRect().height < 30"),
+        ('in the theme picked', f"document.documentElement.dataset.theme === '{theme}'"),
+    ], '', None, theme)
+SCREENS += [thread_footer_screen('night'), thread_footer_screen('day')]
 
 # The one client's sign-in screens (docs/one-client.md). The mock always has
 # an account, so the welcome screen is reached the way a fresh install is:

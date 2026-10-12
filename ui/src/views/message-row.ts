@@ -7,7 +7,7 @@ import './voice-note.js';
 import './video-note.js';
 import type { LocalShot, PendingUpload } from '../state/uploads.js';
 import type { DirectTransfer } from '../state/direct-transfers.js';
-import { clock, duration, stamp } from './format.js';
+import { clock, duration, lastReply, stamp } from './format.js';
 import { nickOf, tintOfNick, unwatchTints, watchTints } from './tint.js';
 import { t, tn } from '../i18n/index.js';
 import { markup, markupStyles } from './markup.js';
@@ -74,6 +74,13 @@ function tapElsewhere(e: Event): void {
     if (!i) return;
     const here = e.composedPath().some((n) => n instanceof AimMessageRow && n.quotes(i.url));
     if (!here) giveUp();
+}
+
+/** What `<aim-message-row>`'s thread footer draws: the count, the newest reply's stamp, who replied. */
+export interface ThreadFooter {
+    count: number;
+    lastTs: number;
+    repliers: Array<{ jid: string; name: string }>;
 }
 
 /**
@@ -759,18 +766,58 @@ export class AimMessageRow extends LitElement {
                 font-size: var(--font-size-small);
             }
 
-            /* The line into the thread this message roots. */
+            /* The footer into the thread this message roots: faces, count, last reply. */
             .thread {
-                display: block;
-                color: var(--accent);
-                font-size: var(--font-size-small);
-                font-weight: 600;
-                text-align: left;
+                display: flex;
+                flex-wrap: wrap;
+                align-items: center;
+                gap: 4px 8px;
+                margin-top: 4px;
                 padding: 2px 0;
+                font-size: var(--font-size-small);
+                text-align: left;
             }
 
-            .thread:hover,
-            .thread:focus-visible {
+            .thread .faces {
+                display: inline-flex;
+                --size: 20px;
+            }
+
+            /* Stacked, each over the one before it, ringed in the bubble's colour. */
+            .thread .faces aim-avatar {
+                border-radius: 50%;
+                box-shadow: 0 0 0 1.5px var(--bubble-in);
+            }
+
+            .row--own .thread .faces aim-avatar {
+                box-shadow: 0 0 0 1.5px var(--bubble-out);
+            }
+
+            .thread .faces aim-avatar + aim-avatar {
+                margin-left: -6px;
+            }
+
+            .thread .replies {
+                display: inline-flex;
+                align-items: center;
+                gap: 4px;
+                color: var(--accent);
+                font-weight: 600;
+            }
+
+            .thread .sep {
+                align-self: stretch;
+                width: var(--hairline-width);
+                margin: 2px 0;
+                background: var(--hairline);
+            }
+
+            .thread .last {
+                color: var(--text-dim);
+            }
+
+            .thread:hover .replies,
+            .thread:focus-visible .replies {
                 text-decoration: underline;
             }
         `,
@@ -843,11 +890,13 @@ export class AimMessageRow extends LitElement {
     @property({ attribute: false }) transfers: Record<string, Transfer> = {};
 
     /**
-     * XEP-0201 (THREADS.md §4): how many messages the thread opened from this
-     * one holds, 0 when it roots none. Drawn as a line that opens the thread;
-     * the timeline hands it in, a thread pane's rows never carry one.
+     * XEP-0201 (THREADS.md §4), with "Use threads" on: the thread opened
+     * under this message, null when it roots none. Drawn as a footer under
+     * the reactions -- the repliers' faces, "3 replies", "Last reply 2 hours
+     * ago" -- that opens the thread; the timeline hands it in, a thread
+     * pane's rows never carry one.
      */
-    @property({ type: Number }) threadReplies = 0;
+    @property({ attribute: false }) threadFooter: ThreadFooter | null = null;
 
     /**
      * A file on its way up, drawn instead of a message.
@@ -1037,11 +1086,7 @@ export class AimMessageRow extends LitElement {
                     : messageAttachments(m).map((a, i) => this.#attachment(a, i))}
                 ${isAlbum(m) && !m.retracted ? this.#body(m) : nothing}
                 ${this.#reactions()}
-                ${modules.threads && this.threadReplies > 0 && !m.retracted
-                    ? html`<button class="thread" @click=${this.#openThread}>
-                          ${tn('{n} reply in thread', '{n} replies in thread', this.threadReplies)}
-                      </button>`
-                    : nothing}
+                ${modules.threads && this.threadFooter && this.threadFooter.count > 0 && !m.retracted ? this.#threadFooter(this.threadFooter) : nothing}
                 <div class="meta">
                     ${m.encryption === 'omemo'
                         ? this.#omemoMark(m)
@@ -1247,6 +1292,32 @@ export class AimMessageRow extends LitElement {
         e.stopPropagation();
         this.#fire('open-encryption', { ts: this.message.timestamp });
     };
+
+    /**
+     * The footer of a thread's root, as Mattermost draws one (the user,
+     * 2026-10-12: "the threads should be displayed like /tmp/mm.png (but to
+     * match our style)"): the faces of up to three who replied, the reply
+     * glyph and the count in the accent, a hairline, and when the last reply
+     * came, dim. One button: all of it opens the thread.
+     */
+    #threadFooter(f: ThreadFooter) {
+        return html`<button class="thread" @click=${this.#openThread}>
+            ${f.repliers.length
+                ? html`<span class="faces">
+                      ${f.repliers.map(
+                          (r) => html`<aim-avatar
+                              .acc=${this.avatarAcc}
+                              .jid=${r.jid}
+                              .nick=${this.showNick ? nickOf(r.jid) : ''}
+                              .name=${r.name}
+                          ></aim-avatar>`,
+                      )}
+                  </span>`
+                : nothing}
+            <span class="replies">${icon('reply', 14)}${tn('{n} reply', '{n} replies', f.count)}</span>
+            ${f.lastTs ? html`<span class="sep" aria-hidden="true"></span><span class="last">${lastReply(f.lastTs)}</span>` : nothing}
+        </button>`;
+    }
 
     #openThread(e: Event) {
         if (this.selecting || !this.message) return;

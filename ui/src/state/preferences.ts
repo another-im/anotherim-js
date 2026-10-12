@@ -45,6 +45,14 @@ export const SENT_FILES_CAP_DEFAULT = String(512 * 1024 * 1024);
  * (`state/details.ts`).
  */
 export const DETAILS_PANE = 'details_pane';
+/**
+ * XEP-0201 threads drawn apart (THREADS.md §4): `1` keeps a thread opened
+ * under a message off the chat's timeline, behind a footer on its root that
+ * opens the thread pane; `0` (the default) shows every message on the
+ * timeline in time order, with no thread view. Read by the store, which
+ * pages the timeline in the scope this picks, and by `state/threads.ts`.
+ */
+export const USE_THREADS = 'use_threads';
 export const LOG_TO_FILE = 'log_to_file';
 export const LOG_LEVEL = 'log_level';
 export const LOG_NATIVE = 'log_native';
@@ -60,6 +68,7 @@ export const DEFAULTS: Readonly<Record<string, string>> = {
     [MESSAGE_STYLING]: '1',
     [SENT_FILES_CAP]: SENT_FILES_CAP_DEFAULT,
     [DETAILS_PANE]: 'modal',
+    [USE_THREADS]: '0',
     [LOG_TO_FILE]: '0',
     [LOG_LEVEL]: 'warning',
     [LOG_NATIVE]: '0',

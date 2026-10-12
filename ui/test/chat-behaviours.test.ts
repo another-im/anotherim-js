@@ -189,7 +189,7 @@ describe('pinned chats', () => {
         const header = menuItems('chat-header', { acc: ACC, chat: pavel }, store);
         expect(header.map((i) => i.label)).toEqual([
             'Search this chat',
-            'Threads…',
+            // "Threads…" only with "Use threads" on.
             'Details…',
             'Pin chat',
             'Mute…',

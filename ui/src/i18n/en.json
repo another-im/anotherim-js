@@ -500,6 +500,20 @@
   "Kick…": "",
   "Language": "",
   "Largest image fetched": "",
+  "Last reply just now": "",
+  "Last reply on {date}": "",
+  "Last reply {n} day ago": {
+    "one": "Last reply {n} day ago",
+    "other": "Last reply {n} days ago"
+  },
+  "Last reply {n} hour ago": {
+    "one": "Last reply {n} hour ago",
+    "other": "Last reply {n} hours ago"
+  },
+  "Last reply {n} minute ago": {
+    "one": "Last reply {n} minute ago",
+    "other": "Last reply {n} minutes ago"
+  },
   "Last seen on {date}": "",
   "Last seen recently": "",
   "Last seen within the hour": "",
@@ -862,6 +876,7 @@
   "Render message styling": "",
   "Repeat password": "",
   "Repeat the passphrase": "",
+  "Replies in a thread opened under a message stay in that thread, behind a line under the message. Off shows every message in the chat.": "",
   "Reply": "",
   "Reply in thread": "",
   "Reply to {who}": "",
@@ -1258,6 +1273,7 @@
   "Use": "",
   "Use the system title bar": "",
   "Use this provider": "",
+  "Use threads": "",
   "Used for every call, on every account.": "",
   "Username": "",
   "Valid": "",
@@ -1488,6 +1504,10 @@
   "{n} person is typing…": {
     "one": "{n} person is typing…",
     "other": "{n} people are typing…"
+  },
+  "{n} reply": {
+    "one": "{n} reply",
+    "other": "{n} replies"
   },
   "{n} reply in thread": {
     "one": "{n} reply in thread",

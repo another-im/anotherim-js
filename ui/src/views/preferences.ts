@@ -14,6 +14,7 @@ import {
     LOG_NATIVE,
     LOG_TO_FILE,
     MESSAGE_STYLING,
+    USE_THREADS,
     preferences,
     type Preferences,
 } from '../state/preferences.js';
@@ -810,6 +811,20 @@ export class AimPreferences extends LitElement {
                 cls: 'message-styling',
                 onChange: (on) => p.set(MESSAGE_STYLING, on ? '1' : '0'),
             }),
+            // XEP-0201 threads drawn apart (state/threads.ts), off by default
+            // (the user, 2026-10-12: "there should be a setting in the
+            // Appearance - Use threads yes/no, by default its no").
+            modules.threads
+                ? toggleRow({
+                      title: t('Use threads'),
+                      subtitle: t(
+                          'Replies in a thread opened under a message stay in that thread, behind a line under the message. Off shows every message in the chat.',
+                      ),
+                      checked: p.get(USE_THREADS) === '1',
+                      cls: 'use-threads',
+                      onChange: (on) => p.set(USE_THREADS, on ? '1' : '0'),
+                  })
+                : nothing,
             // Where the contact's or room's page opens (state/details.ts);
             // a phone-width window has no room beside the chat and takes the
             // sheet whatever this says.

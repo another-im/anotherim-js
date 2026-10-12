@@ -6,16 +6,24 @@ import { chatScreen } from './chat-screen.js';
 import type { ReplyTarget } from './drafts.js';
 import { label } from './drafts.js';
 import type { Store } from './store.js';
+import { USE_THREADS } from './preferences.js';
 import { t } from '../i18n/index.js';
 
 /**
  * XEP-0201 threads (THREADS.md §4): the open chat's list of threads, and the
- * one pane a thread is read and written in.
+ * one pane a thread is read and written in -- while "Use threads" is on
+ * (Preferences, `use_threads`; off by default, and then every message is on
+ * the timeline and there is no list, no pane and no footer).
  *
  * The timeline (`store.history`) pages the chat without its threads' rows;
  * this keeps what it needs about them: `message threads`, asked for when a
  * chat opens and again whenever a `<New>` lands in a thread of that chat --
- * a root's count moved -- so a root row can say "3 replies in thread". The
+ * a root's count moved -- so a root row can draw its footer: "3 replies",
+ * who replied, "Last reply 2 hours ago". The count and the last reply's
+ * stamp are the list's; who replied it does not say, so for each thread
+ * whose root is in the timeline's window one page of the thread's newest
+ * rows is read (`REPLIERS_PAGE`), again only when the list says the thread
+ * moved, and a live reply puts its author in front at once. The
  * pane is a second `ChatHistory`, scoped on the thread, with a composer state
  * of its own: what is typed into a thread is not the chat's draft, and a
  * reply picked inside it names one of its own rows. Sending puts the words
@@ -33,6 +41,22 @@ export interface ThreadPane {
     root: Message | null;
 }
 
+/** What a root row's footer says about the thread opened under it. */
+export interface ThreadSummary {
+    thread: string;
+    count: number;
+    /** The newest reply's stamp. */
+    lastTs: number;
+    /** Who replied, newest first, distinct, at most `REPLIERS_MAX`: a row's `from_jid`, our account for our own. */
+    repliers: string[];
+}
+
+/** The faces a footer shows. */
+export const REPLIERS_MAX = 3;
+
+/** How many of a thread's newest rows are read for who replied. */
+export const REPLIERS_PAGE = 20;
+
 type Listener = () => void;
 
 export class Threads {
@@ -44,6 +68,9 @@ export class Threads {
     #refreshing = false;
     #again = false;
     #pane: ThreadPane | null = null;
+    /** Who replied, by thread, and the thread's `last_ts` when that was read. */
+    #repliers = new Map<string, { last: number; jids: string[] }>();
+    #asking = new Set<string>();
     #text = '';
     #reply: ReplyTarget | null = null;
     readonly history: ChatHistory;
@@ -63,6 +90,17 @@ export class Threads {
             if (s.openChat === lastChat) return;
             lastChat = s.openChat;
             if (this.#pane && this.#pane.jid !== s.openChat) this.close();
+            this.#repliers.clear();
+            void this.refresh();
+        });
+        // A page of the timeline may bring a root in whose repliers are unread.
+        store.history.subscribe(() => this.#askRepliers());
+        // "Use threads" turned: off, the pane closes and the list goes; on,
+        // the list is asked for.
+        store.settings.subscribe((key) => {
+            if (key !== USE_THREADS) return;
+            if (!this.enabled) this.close();
+            this.#repliers.clear();
             void this.refresh();
         });
         store.onConnected(() => void this.refresh());
@@ -72,6 +110,11 @@ export class Threads {
     subscribe(fn: Listener): () => void {
         this.#listeners.add(fn);
         return () => this.#listeners.delete(fn);
+    }
+
+    /** "Use threads" is on: threads are drawn apart from the timeline. */
+    get enabled(): boolean {
+        return this.#store.settings.get(USE_THREADS, '0') === '1';
     }
 
     /** The open chat's threads, as last listed. */
@@ -97,19 +140,70 @@ export class Threads {
      * is one of the row's own ids (THREADS.md §2), else 0.
      */
     countFor(m: Message): number {
-        if (!this.#list.length) return 0;
+        return this.#rowOf(m)?.count ?? 0;
+    }
+
+    /** What the footer under `m` says, or null when it roots no thread (or threads are off). */
+    summaryFor(m: Message): ThreadSummary | null {
+        const row = this.#rowOf(m);
+        if (!row || row.count <= 0) return null;
+        return { thread: row.thread, count: row.count, lastTs: row.last_ts, repliers: this.#repliers.get(row.thread)?.jids ?? [] };
+    }
+
+    #rowOf(m: Message): ThreadRow | undefined {
+        if (!this.#list.length || !this.enabled) return undefined;
         for (const id of [m.server_id, m.origin_id, m.own_id]) {
             if (!id) continue;
             const t = this.#list.find((x) => x.thread === id);
-            if (t) return t.count;
+            if (t) return t;
         }
-        return 0;
+        return undefined;
+    }
+
+    /**
+     * Read who replied in each listed thread whose root is in the timeline's
+     * window, unless what was read is as new as the list's `last_ts`. One
+     * request per thread, one out at a time per thread.
+     */
+    #askRepliers(): void {
+        const { activeAccount: acc, openChat: jid } = this.#store.state;
+        if (!acc || !jid || !this.enabled || !this.#list.length) return;
+        const shown = new Set(this.#store.history.state.messages.map((m) => m.timestamp));
+        for (const row of this.#list) {
+            if (!row.root_ts || !shown.has(row.root_ts) || this.#asking.has(row.thread)) continue;
+            const have = this.#repliers.get(row.thread);
+            if (have && have.last >= row.last_ts) continue;
+            void this.#readRepliers(acc, jid, row);
+        }
+    }
+
+    async #readRepliers(acc: string, jid: string, row: ThreadRow): Promise<void> {
+        this.#asking.add(row.thread);
+        let rows: Message[] = [];
+        try {
+            const page = await this.#store.api.messageHistory(acc, jid, { thread: row.thread, limit: REPLIERS_PAGE });
+            rows = Array.isArray(page) ? page : [];
+        } catch (err) {
+            // Kept as read, faceless: asked again only when the thread moves.
+            console.warn('anotherim: message history (thread repliers) failed:', err instanceof Error ? err.message : String(err));
+        } finally {
+            this.#asking.delete(row.thread);
+        }
+        const s = this.#store.state;
+        if (s.activeAccount !== acc || s.openChat !== jid) return;
+        const jids: string[] = [];
+        for (let i = rows.length - 1; i >= 0 && jids.length < REPLIERS_MAX; i--) {
+            const who = replier(rows[i]!, acc);
+            if (who && !jids.includes(who)) jids.push(who);
+        }
+        this.#repliers.set(row.thread, { last: row.last_ts, jids });
+        this.#notify();
     }
 
     /** Ask `message threads` for the open chat; one request out at a time. */
     async refresh(): Promise<void> {
         const { activeAccount: acc, openChat: jid } = this.#store.state;
-        if (!acc || !jid) {
+        if (!acc || !jid || !this.enabled) {
             if (this.#list.length) {
                 this.#list = [];
                 this.#notify();
@@ -130,6 +224,7 @@ export class Threads {
             this.#refreshing = false;
         }
         this.#notify();
+        this.#askRepliers();
         if (this.#again) {
             this.#again = false;
             void this.refresh();
@@ -232,12 +327,25 @@ export class Threads {
         const { activeAccount: acc, openChat: jid } = this.#store.state;
         if (!acc || String(args.acc ?? '') !== acc || String(args.jid ?? '') !== jid) return;
         const m = args.message as unknown as Message | undefined;
-        if (m?.thread) void this.refresh();
+        if (!m?.thread || !this.enabled) return;
+        // Its author is the newest replier now; the count comes with the list.
+        const have = this.#repliers.get(m.thread);
+        const who = replier(m, acc);
+        if (have && who) {
+            const jids = [who, ...have.jids.filter((j) => j !== who)].slice(0, REPLIERS_MAX);
+            this.#repliers.set(m.thread, { last: Math.max(have.last, m.timestamp), jids });
+        }
+        void this.refresh();
     }
 
     #notify(): void {
         for (const fn of [...this.#listeners]) fn();
     }
+}
+
+/** Who wrote a row, as a footer's face names them: the sender's JID (a room's occupant JID), our account for our own. */
+function replier(m: Message, acc: string): string {
+    return m.from_jid || (m.is_outgoing ? acc : m.nick || '');
 }
 
 /** The store's one `Threads`. */
