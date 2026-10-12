@@ -14,7 +14,8 @@
                 "height": 720,
                 "minWidth": 360,
                 "minHeight": 480,
-                "label": "main"
+                "label": "main",
+                "dragDropEnabled": false
             }
         ],
         "security": {
