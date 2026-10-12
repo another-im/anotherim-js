@@ -134,11 +134,16 @@ pub fn unifiedpush_register(app: AppHandle, vapid: String, up: State<'_, Unified
     Ok(())
 }
 
-/// Which account a tag is, so a push can be announced for it.
+/// Which account a tag is, so a push can be announced for it; an empty
+/// `acc` forgets the tag, for an account that was removed.
 #[tauri::command]
 pub fn unifiedpush_map(tag: String, acc: String, up: State<'_, UnifiedPush>) {
     up.with(|k| {
-        k.tags.insert(tag, acc);
+        if acc.is_empty() {
+            k.tags.remove(&tag);
+        } else {
+            k.tags.insert(tag, acc);
+        }
     });
 }
 

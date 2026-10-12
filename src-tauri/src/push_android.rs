@@ -62,13 +62,17 @@ pub extern "system" fn Java_im_another_messenger_PushCrypto_envelopeKey(mut env:
     ret(&env, key)
 }
 
-/// Which account a tag is (`unifiedpush_map`).
+/// Which account a tag is (`unifiedpush_map`); an empty `acc` forgets the tag.
 #[unsafe(no_mangle)]
 pub extern "system" fn Java_im_another_messenger_PushCrypto_map(mut env: JNIEnv, _this: JObject, path: JString, tag: JString, acc: JString) {
     let path = PathBuf::from(string(&mut env, &path));
     let (tag, acc) = (string(&mut env, &tag), string(&mut env, &acc));
     let mut keys = load(&path);
-    keys.tags.insert(tag, acc);
+    if acc.is_empty() {
+        keys.tags.remove(&tag);
+    } else {
+        keys.tags.insert(tag, acc);
+    }
     save(&path, &keys);
 }
 

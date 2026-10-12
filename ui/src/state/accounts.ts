@@ -1,4 +1,5 @@
 import type { Store } from './store.js';
+import type { Push } from './push.js';
 import { Observable } from './observable.js';
 import { t } from '../i18n/index.js';
 
@@ -106,9 +107,19 @@ export class AccountsState extends Observable {
         this.#store.api.accountDisable(acc);
     }
 
-    /** Drops the account and its local cache; the rail follows `account <Removed>`. */
+    /**
+     * Drops the account and its local cache; the rail follows `account <Removed>`.
+     * Its push registration is withdrawn first, while the session can still
+     * send the disable, so the server stops pushing for an account this
+     * device no longer has.
+     */
     remove(acc: string): void {
-        this.#store.api.accountRemove(acc);
+        const push = this.#store.peekFeature<Push>('push');
+        if (!push) {
+            this.#store.api.accountRemove(acc);
+            return;
+        }
+        void push.forget(acc).finally(() => this.#store.api.accountRemove(acc));
     }
 
     #pull(acc: string): void {

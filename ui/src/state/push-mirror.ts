@@ -1,6 +1,6 @@
 import type { Store } from './store.js';
 import { isMuted } from './mute.js';
-import { chatAcc } from '../protocol/model.js';
+import { chatAcc, roomOf } from '../protocol/model.js';
 
 /**
  * What the page mirrors into IndexedDB for the service worker (push.md
@@ -14,13 +14,19 @@ export interface MirrorStore {
     unname(acc: string, jid: string): Promise<unknown>;
     mute(acc: string, jid: string, until: string): Promise<unknown>;
     unmute(acc: string, jid: string): Promise<unknown>;
+    /** Every row of an account that was removed. */
+    forget(acc: string): Promise<unknown>;
 }
 
 export class PushMirror {
     #store: Store;
     #into: MirrorStore;
     #names = new Map<string, string>();
+    /** The names that came from a roster: kept while their account is not in front. */
+    #rosterNames = new Set<string>();
     #mutes = new Map<string, string>();
+    /** The accounts the store listed last, once it had listed them. */
+    #held: Set<string> | null = null;
 
     constructor(store: Store, into: MirrorStore) {
         this.#store = store;
@@ -31,27 +37,53 @@ export class PushMirror {
 
     /** Write what changed since the last pass; returns the number of writes. */
     sync(): number {
-        const front = this.#store.state.activeAccount;
+        const { activeAccount: front, accounts: list, accountsKnown } = this.#store.state;
         let writes = 0;
+        // An account gone from the store's list was removed: its rows go too.
+        if (accountsKnown) {
+            const held = new Set(list);
+            for (const acc of this.#held ?? []) if (!held.has(acc)) writes += this.#forget(acc);
+            this.#held = held;
+        }
+        const gone = (acc: string) => this.#held !== null && !this.#held.has(acc);
         // Keyed `acc\njid`: the roster is the account in front's, the chat
         // rows every account's, each under its own.
         const seen = new Map<string, string>();
-        if (front) for (const r of this.#store.state.roster) if (r.name) seen.set(`${front}\n${r.jid}`, r.name);
+        const fromRoster = new Set<string>();
+        if (front && !gone(front)) {
+            for (const r of this.#store.state.roster) {
+                if (!r.name) continue;
+                seen.set(`${front}\n${r.jid}`, r.name);
+                fromRoster.add(`${front}\n${r.jid}`);
+            }
+        }
         const muted = new Map<string, string>();
         const accounts = new Set<string>(front ? [front] : []);
         for (const c of this.#store.state.chats) {
             const acc = chatAcc(c, front);
-            if (!acc) continue;
+            if (!acc || gone(acc)) continue;
             accounts.add(acc);
-            const k = `${acc}\n${c.jid.replace(/\?join$/, '')}`;
-            if (c.name && !seen.has(`${acc}\n${c.jid}`)) seen.set(k, c.name);
+            const k = `${acc}\n${roomOf(c.jid)}`;
+            if (c.name && !seen.has(k)) seen.set(k, c.name);
             if (isMuted(c)) muted.set(k, c.muted_until || 'never');
         }
         for (const [k, name] of seen) {
+            if (fromRoster.has(k)) this.#rosterNames.add(k);
+            else this.#rosterNames.delete(k);
             if (this.#names.get(k) === name) continue;
             this.#names.set(k, name);
             const [acc, jid] = k.split('\n') as [string, string];
             void this.#into.name(acc, jid, name).catch(() => undefined);
+            writes++;
+        }
+        // Unnamed: a name its account no longer gives -- the front's roster
+        // and chats both known here, another account's chats alone.
+        for (const k of [...this.#names.keys()]) {
+            const [acc, jid] = k.split('\n') as [string, string];
+            if (!accounts.has(acc) || seen.has(k) || (acc !== front && this.#rosterNames.has(k))) continue;
+            this.#names.delete(k);
+            this.#rosterNames.delete(k);
+            void this.#into.unname(acc, jid).catch(() => undefined);
             writes++;
         }
         for (const [k, until] of muted) {
@@ -70,5 +102,14 @@ export class PushMirror {
             writes++;
         }
         return writes;
+    }
+
+    #forget(acc: string): number {
+        const mine = (k: string) => k.startsWith(`${acc}\n`);
+        for (const k of [...this.#names.keys()]) if (mine(k)) this.#names.delete(k);
+        for (const k of [...this.#rosterNames]) if (mine(k)) this.#rosterNames.delete(k);
+        for (const k of [...this.#mutes.keys()]) if (mine(k)) this.#mutes.delete(k);
+        void this.#into.forget(acc).catch(() => undefined);
+        return 1;
     }
 }

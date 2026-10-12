@@ -105,6 +105,7 @@ export interface ShellPush {
     subscribe(vapid: string): Promise<{ endpoint: string; p256dh: string; auth: string; envelope_key: string; token?: string }>;
     /** `fcm` where the Android shell pushes through FCM (no VAPID key, the token as the node); else UnifiedPush. */
     via?(): string;
+    /** Which account a tag is; an empty `acc` forgets the tag. */
     map(tag: string, acc: string): Promise<void>;
     unsubscribe(): Promise<void>;
 }
@@ -117,6 +118,8 @@ export class Push {
     #state: PushState;
     #listeners = new Set<Listener>();
     #inflight = new Map<string, Promise<void>>();
+    /** Bumped by `forget`, so a registration still running for that account stops short. */
+    #epoch = new Map<string, number>();
 
     constructor(store: Store, env: PushEnv = browserEnv()) {
         this.#store = store;
@@ -196,6 +199,32 @@ export class Push {
         await sub?.unsubscribe();
     }
 
+    /**
+     * Withdraw an account's registration and drop what this device keeps
+     * for it: the record with its tag and key, the shell's tag, the status.
+     * Run before the account is removed (`AccountsState.remove`), while its
+     * session can still send the disable; the mirror's rows go when the
+     * account leaves the store's list (`PushMirror`).
+     */
+    async forget(acc: string): Promise<void> {
+        this.#epoch.set(acc, (this.#epoch.get(acc) ?? 0) + 1);
+        const rec = await this.#env.keystore.get(acc).catch(() => undefined);
+        if (rec?.node && rec.service) {
+            this.#store.backend.notify('push', 'remove_target', { acc, serviceJid: rec.service, node: rec.node });
+        }
+        if (rec) await this.#drop(rec);
+        if (acc in this.#state.accounts) {
+            const accounts = { ...this.#state.accounts };
+            delete accounts[acc];
+            this.#patch({ accounts });
+        }
+    }
+
+    async #drop(rec: PushRecord): Promise<void> {
+        await this.#env.keystore.remove(rec.acc).catch(() => undefined);
+        await this.#env.shell?.map(rec.tag, '').catch(() => undefined);
+    }
+
     /** Register one account; joins a registration already in flight for it. */
     register(acc: string): Promise<void> {
         const running = this.#inflight.get(acc);
@@ -206,7 +235,13 @@ export class Push {
     }
 
     async #register(acc: string): Promise<void> {
-        this.#account(acc, 'working', t('Looking for a push service…'));
+        const epoch = this.#epoch.get(acc) ?? 0;
+        const forgotten = () => (this.#epoch.get(acc) ?? 0) !== epoch;
+        // A removed account gets no status back from a run that outlived it.
+        const say = (status: PushStatus, detail: string, service?: string) => {
+            if (!forgotten()) this.#account(acc, status, detail, service);
+        };
+        say('working', t('Looking for a push service…'));
         try {
             // Over FCM the token is the node and needs no VAPID key, only
             // apushd's FCM module, which its disco names.
@@ -214,15 +249,14 @@ export class Push {
             const service = await this.#findService(acc, fcm ? FCM_NS : WEBPUSH_NS);
             const fcmModule = fcm && service ? await this.#fcmModule(acc, service) : '';
             if (!service || (fcm && !fcmModule)) {
-                this.#account(
-                    acc,
+                say(
                     'no-service',
                     fcm ? t('This server offers no push service for this phone.') : t('This server offers no web push service.'),
                     '',
                 );
                 return;
             }
-            this.#account(acc, 'working', t('Registering with {service}…', { service }), service);
+            say('working', t('Registering with {service}…', { service }), service);
             const { key, module } = fcm ? { key: '', module: fcmModule } : await this.#vapidKey(acc, service);
             let rec = await this.#record(acc);
             let endpoint: string;
@@ -246,6 +280,11 @@ export class Push {
                 auth = json.keys?.auth ?? '';
             }
             if (fcm ? !token : !(endpoint && p256dh && auth)) throw new Error('the push subscription is incomplete');
+            // The account was removed meanwhile: nothing to declare, nothing to keep.
+            if (forgotten()) {
+                await this.#drop(rec);
+                return;
+            }
 
             // FCM's token as it is (apushd's push/fcm), a subscription as Web Push's node.
             const node = fcm ? token : encodeNode(endpoint, p256dh, auth, rec.tag);
@@ -259,10 +298,17 @@ export class Push {
             const options: Record<string, JsonValue> = { pushModule: module, apushCalls: 'also' };
             if (rec.publicKey) options.apushEncryptionPublicKey = rec.publicKey;
             await this.#store.backend.request('push', 'set_target', { acc, serviceJid: service, node, options });
+            if (forgotten()) {
+                this.#store.backend.notify('push', 'remove_target', { acc, serviceJid: service, node });
+                await this.#drop(rec);
+                return;
+            }
             await this.#env.keystore.put({ ...rec, node, service, stale: false });
-            this.#account(acc, 'on', rec.publicKey ? '' : t('This browser cannot open sealed summaries; notifications will not say who wrote.'), service);
+            say('on', rec.publicKey ? '' : t('This browser cannot open sealed summaries; notifications will not say who wrote.'), service);
         } catch (err) {
-            this.#account(acc, 'error', err instanceof Error ? err.message : String(err));
+            // Removed meanwhile: whatever this run kept goes the way of the rest.
+            if (forgotten()) await this.forget(acc);
+            else this.#account(acc, 'error', err instanceof Error ? err.message : String(err));
         }
     }
 
@@ -276,20 +322,33 @@ export class Push {
         if (cached) return cached;
         // The sweep runs once per session and may not have finished, or may
         // predate the service; ask for a fresh one and wait for its report.
+        let stop = () => {};
         const fresh = new Promise<string>((resolve) => {
             const off = this.#store.backend.on('search', 'Services', (args) => {
                 if (args.acc !== undefined && args.acc !== acc) return;
-                off();
-                clearTimeout(timer);
+                stop();
                 resolve(pick(args.services));
             });
             const timer = setTimeout(() => {
-                off();
+                stop();
                 resolve('');
             }, 15_000);
+            stop = () => {
+                off();
+                clearTimeout(timer);
+            };
         });
-        const now = pick(await this.#store.backend.request('search', 'services', { acc, refresh: 1 }));
-        return now || fresh;
+        try {
+            const now = pick(await this.#store.backend.request('search', 'services', { acc, refresh: 1 }));
+            if (now) {
+                stop();
+                return now;
+            }
+        } catch (err) {
+            stop();
+            throw err;
+        }
+        return fresh;
     }
 
     /**
@@ -592,6 +651,7 @@ export function browserEnv(): PushEnv {
             unname: (acc, jid) => idbNames.remove(acc, jid),
             mute: (acc, jid, until) => idbMutes.put(acc, jid, until),
             unmute: (acc, jid) => idbMutes.remove(acc, jid),
+            forget: (acc) => Promise.all([idbNames.forget(acc), idbMutes.forget(acc)]),
         },
     };
 }

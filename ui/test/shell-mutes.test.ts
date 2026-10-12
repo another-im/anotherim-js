@@ -190,4 +190,28 @@ describe('the mute list for the shell', () => {
         // nothing of it was sent as the active account's
         expect(sent.filter(([a]) => a === ACC)).toEqual([[ACC, []]]);
     });
+    it("empties a removed account's list, once", async () => {
+        const { transport, store } = await seeded([chat({ jid: REED })], [ACC, OTHER]);
+        const { shell, sent } = fakeShell();
+        shellMuteSync(store, shell);
+        transport.event('conn', 'State', { acc: OTHER, state: 'connected' });
+        await flush();
+        const ask = transport.calls('chatlist', 'get').filter(([a]) => a.acc === OTHER).at(-1)!;
+        transport.deliver(['result', ask[1]!, [chat({ jid: TEAM, groupchat: true, muted: 1, muted_until: 'never', notify: 'none' })] as never]);
+        await flush();
+        expect(sent.at(-1)).toEqual([OTHER, [{ jid: TEAM, until: 'never', mentions: false }]]);
+        transport.event('account', 'Removed', { acc: OTHER });
+        await flush();
+        // The attachment policy is read again first.
+        for (const [, token] of transport.calls('setting', 'get')) transport.deliver(['result', token!, '']);
+        await flush();
+        transport.answer('account', 'list', [ACC]);
+        await flush();
+        expect(sent.at(-1)).toEqual([OTHER, []]);
+        const count = sent.length;
+        item(transport, ACC, chat({ jid: REED, unread: 1 }));
+        await flush();
+        expect(sent.filter(([a]) => a === OTHER)).toHaveLength(2);
+        expect(sent).toHaveLength(count);
+    });
 });
