@@ -35,6 +35,11 @@ on 0.4.0).
   connected when closed", which replaces "Close to tray" and "Keep running
   in the background". Without a tray icon, closing the window quits the
   app.
+- Day's chat is white with a pale pattern again, keeping the Ocean
+  bubbles, and the message field is lighter.
+- "Use threads", off by default. Off, every reply shows in the chat, also
+  those made in a thread. On, a message with replies in a thread shows
+  who replied, how many and when, and opens the thread.
 
 **Notifications**
 - Registering for push no longer sends your list of chats to the server.
