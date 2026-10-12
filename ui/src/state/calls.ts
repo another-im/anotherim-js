@@ -5,7 +5,6 @@ import type { JsonValue } from '../protocol/frames.js';
 import type { CallRow, IceServer, SasEmoji } from '../protocol/model.js';
 import { t } from '../i18n/index.js';
 import { mediaErrorText } from './media-errors.js';
-import { keyEmoji } from './call-emoji.js';
 
 export { mediaErrorText };
 
@@ -88,11 +87,6 @@ export interface Call {
     /** Our DTLS fingerprint and the peer's, as `<Security>` carries them; '' until then. */
     dtlsLocal: string;
     dtlsRemote: string;
-    /**
-     * The call's key as four emoji (`call-emoji.ts`), derived from the two
-     * fingerprints the same way on both ends; empty until both are known.
-     */
-    keyEmoji: string[];
     /**
      * The media path dropped while the call was up and has not come back
      * yet: the backend's "media path interrupted" warning (or, where the
@@ -513,7 +507,6 @@ export class Calls {
                         sas: sasOf(args.sas_emoji as unknown, args.sas_names as unknown),
                         dtlsLocal,
                         dtlsRemote,
-                        keyEmoji: keyEmoji(dtlsLocal, dtlsRemote),
                     };
                 });
                 return;
@@ -910,7 +903,6 @@ function blank(sid: string, acc: string): Call {
         sas: [],
         dtlsLocal: '',
         dtlsRemote: '',
-        keyEmoji: [],
         reconnecting: false,
         remoteStream: null,
         localStream: null,

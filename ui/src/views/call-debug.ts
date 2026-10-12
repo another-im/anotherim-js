@@ -82,7 +82,6 @@ export function debugRows(input: DebugInput): DebugView {
         t('Fingerprint sealed'),
         c.encryption === 'omemo' ? t('with OMEMO ({trust})', { trust: c.trust || t('of unknown trust') }) : t('no, sent in the clear'),
     );
-    add(t('Key emoji'), c.keyEmoji.join(' '));
     add(t('Security emoji'), c.sas.map((e) => e.emoji).join(' '));
 
     if (row) {

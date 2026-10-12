@@ -9,7 +9,6 @@ import { callDevices } from '../src/state/call-devices.js';
 import { AimAudioLevelRow } from '../src/views/audio-level-row.js';
 import { AimCallNotice } from '../src/views/call-notice.js';
 import { AimCallView, callWindowStatus } from '../src/views/call-view.js';
-import { keyEmoji } from '../src/state/call-emoji.js';
 import { installNativeCalls } from '../src/state/native-calls.js';
 import { fakeAndroidShell } from './android-shell-fake.js';
 import { AimCallDock, stripStatus } from '../src/views/call-dock.js';
@@ -717,7 +716,7 @@ describe('the call screen', () => {
         expect(root(w).querySelector('.timer')).not.toBeNull();
     });
 
-    it('shows the key as four emoji once both fingerprints are known, and a tap explains them', async () => {
+    it('shows tacky\'s seven-emoji code from <Security> in the band, and a tap explains it with the verdict', async () => {
         const w = await window_();
         w.transport.event('calls', 'Outgoing', { acc: ACC, sid: 's', to: 'pavel@example.test' });
         w.transport.event('calls', 'Active', { acc: ACC, sid: 's' });
@@ -734,14 +733,14 @@ describe('the call screen', () => {
             sas_names: ['Dog', 'Cat', 'Lion', 'Horse', 'Unicorn', 'Pig', 'Elephant'],
         });
         await w.settle();
-        const c = w.store.state.calls['s']!;
-        expect(c.keyEmoji).toEqual(keyEmoji('01:23:45', 'AB:CD:EF'));
         const keys = root(w).querySelector<HTMLButtonElement>('.keys')!;
-        expect(keys.textContent!.trim()).toBe(c.keyEmoji.join(''));
+        expect(keys.textContent!.trim()).toBe('🐶🐱🦁🐎🦄🐷🐘');
+        expect(keys.getAttribute('aria-label')).toBe('Security emoji: Dog, Cat, Lion, Horse, Unicorn, Pig, Elephant');
         keys.click();
         await w.view()!.updateComplete;
         const panel = root(w).querySelector('.panel--keys')!;
-        expect(panel.textContent).toContain('If you both see the same four emojis, this call is end-to-end encrypted between your two devices.');
+        expect(panel.textContent).toContain('If you both see the same seven emoji, this call is end-to-end encrypted between your two devices.');
+        expect([...panel.querySelectorAll('.sas small')].map((x) => x.textContent)).toEqual(['Dog', 'Cat', 'Lion', 'Horse', 'Unicorn', 'Pig', 'Elephant']);
         expect(panel.textContent).toContain('Verified with a trusted OMEMO key');
         expect(panel.querySelectorAll('.sas span')).toHaveLength(7);
         panel.querySelector<HTMLButtonElement>('[data-action=close-panel]')!.click();

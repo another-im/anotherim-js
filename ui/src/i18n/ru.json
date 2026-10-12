@@ -1614,17 +1614,12 @@
     "Connection quality: {quality}": "Качество связи: {quality}",
     "DTLS": "DTLS",
     "Direct (peer to peer)": "Напрямую (P2P)",
-    "Encryption key": "Ключ шифрования",
-    "Encryption key: {emoji}": "Ключ шифрования: {emoji}",
     "Engine": "Движок",
     "Fingerprint sealed": "Отпечаток запечатан",
-    "If you both see the same four emojis, this call is end-to-end encrypted between your two devices.": "Если вы оба видите одинаковые четыре эмодзи, звонок зашифрован сквозным шифрованием между вашими двумя устройствами.",
-    "Key emoji": "Эмодзи ключа",
     "Local candidate": "Локальный кандидат",
     "No statistics yet: they come once the media is connected.": "Статистики пока нет: она появится, когда медиа соединится.",
     "Not available with this app's call engine yet.": "С движком звонков этого приложения пока недоступно.",
     "On hold": "На удержании",
-    "Other apps show the call's seven-emoji code instead:": "Другие приложения показывают вместо этого семь эмодзи звонка:",
     "Our DTLS fingerprint": "Наш отпечаток DTLS",
     "Packet loss": "Потеря пакетов",
     "Path": "Маршрут",
@@ -1665,5 +1660,6 @@
     "reconnecting": "переподключение",
     "video": "видео",
     "with OMEMO ({trust})": "с OMEMO ({trust})",
-    "yes": "да"
+    "yes": "да",
+    "If you both see the same seven emoji, this call is end-to-end encrypted between your two devices.": "Если вы оба видите одинаковые семь эмодзи, звонок зашифрован сквозным шифрованием между вашими двумя устройствами."
 }

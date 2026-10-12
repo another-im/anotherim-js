@@ -5,7 +5,6 @@ import type { InboundFrame, JsonValue, OutboundFrame } from '../src/protocol/fra
 import type { Transport } from '../src/protocol/transport.js';
 import { Calls, type Call } from '../src/state/calls.js';
 import { CANNOT_CALL, Store } from '../src/state/store.js';
-import { keyEmoji } from '../src/state/call-emoji.js';
 
 /*
  * The page's half of a call, without a browser: a fake `RTCPeerConnection`
@@ -619,16 +618,15 @@ describe('the verification verdict', () => {
 });
 
 describe('the call screen\'s inputs', () => {
-    it('keeps both DTLS fingerprints from <Security> and derives the key emoji from them', async () => {
+    it('keeps both DTLS fingerprints from <Security>, for the debug overlay', async () => {
         const { transport, eng, calls } = await engine();
         const sid = await eng.start(ACC, 'pavel@example.test');
-        expect(calls()[sid]).toMatchObject({ dtlsLocal: '', dtlsRemote: '', keyEmoji: [] });
+        expect(calls()[sid]).toMatchObject({ dtlsLocal: '', dtlsRemote: '' });
         transport.emit('calls', 'Security', { acc: ACC, sid, encryption: 'none', dtls_local: 'AA:BB', dtls_remote: 'CC:DD', sas: [], sas_emoji: [], sas_names: [] });
-        expect(calls()[sid]).toMatchObject({ dtlsLocal: 'AA:BB', dtlsRemote: 'CC:DD', keyEmoji: keyEmoji('CC:DD', 'AA:BB') });
-        expect(calls()[sid]!.keyEmoji).toHaveLength(4);
+        expect(calls()[sid]).toMatchObject({ dtlsLocal: 'AA:BB', dtlsRemote: 'CC:DD' });
         // A later verdict without them keeps what is known.
         transport.emit('calls', 'Security', { acc: ACC, sid, encryption: 'omemo', trust: 'trusted', sas: [], sas_emoji: [], sas_names: [] });
-        expect(calls()[sid]).toMatchObject({ dtlsLocal: 'AA:BB', keyEmoji: keyEmoji('AA:BB', 'CC:DD'), encryption: 'omemo' });
+        expect(calls()[sid]).toMatchObject({ dtlsLocal: 'AA:BB', dtlsRemote: 'CC:DD', encryption: 'omemo' });
     });
 
     it('is reconnecting from the backend\'s "media path interrupted" until the next <Active>, not warned', async () => {

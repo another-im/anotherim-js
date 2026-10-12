@@ -1544,17 +1544,12 @@
     "Connection quality: {quality}": "Ühenduse kvaliteet: {quality}",
     "DTLS": "DTLS",
     "Direct (peer to peer)": "Otse (P2P)",
-    "Encryption key": "Krüptimisvõti",
-    "Encryption key: {emoji}": "Krüptimisvõti: {emoji}",
     "Engine": "Mootor",
     "Fingerprint sealed": "Sõrmejälg pitseeritud",
-    "If you both see the same four emojis, this call is end-to-end encrypted between your two devices.": "Kui te mõlemad näete samu nelja emojit, on see kõne teie kahe seadme vahel otspunktkrüptitud.",
-    "Key emoji": "Võtme emojid",
     "Local candidate": "Kohalik kandidaat",
     "No statistics yet: they come once the media is connected.": "Statistikat veel pole: see tuleb, kui meedia on ühendatud.",
     "Not available with this app's call engine yet.": "Selle rakenduse kõnemootoriga pole veel saadaval.",
     "On hold": "Ootel",
-    "Other apps show the call's seven-emoji code instead:": "Teised rakendused näitavad selle asemel kõne seitsme emoji koodi:",
     "Our DTLS fingerprint": "Meie DTLS-sõrmejälg",
     "Packet loss": "Pakettide kadu",
     "Path": "Teekond",
@@ -1595,5 +1590,6 @@
     "reconnecting": "taasühendamine",
     "video": "video",
     "with OMEMO ({trust})": "OMEMO-ga ({trust})",
-    "yes": "jah"
+    "yes": "jah",
+    "If you both see the same seven emoji, this call is end-to-end encrypted between your two devices.": "Kui te mõlemad näete samu seitset emojit, on see kõne teie kahe seadme vahel otspunktkrüptitud."
 }

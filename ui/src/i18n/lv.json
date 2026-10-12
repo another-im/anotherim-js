@@ -1579,17 +1579,12 @@
     "Connection quality: {quality}": "Savienojuma kvalitāte: {quality}",
     "DTLS": "DTLS",
     "Direct (peer to peer)": "Tieši (P2P)",
-    "Encryption key": "Šifrēšanas atslēga",
-    "Encryption key: {emoji}": "Šifrēšanas atslēga: {emoji}",
     "Engine": "Dzinējs",
     "Fingerprint sealed": "Pirkstu nospiedums aizzīmogots",
-    "If you both see the same four emojis, this call is end-to-end encrypted between your two devices.": "Ja jūs abi redzat tās pašas četras emocijzīmes, šis zvans ir pilnīgi šifrēts starp jūsu divām ierīcēm.",
-    "Key emoji": "Atslēgas emocijzīmes",
     "Local candidate": "Vietējais kandidāts",
     "No statistics yet: they come once the media is connected.": "Statistikas vēl nav: tā parādīsies, kad multivide būs savienota.",
     "Not available with this app's call engine yet.": "Ar šīs lietotnes zvanu dzinēju vēl nav pieejams.",
     "On hold": "Aizturēts",
-    "Other apps show the call's seven-emoji code instead:": "Citas lietotnes tā vietā rāda zvana septiņu emocijzīmju kodu:",
     "Our DTLS fingerprint": "Mūsu DTLS pirkstu nospiedums",
     "Packet loss": "Pakešu zudums",
     "Path": "Ceļš",
@@ -1630,5 +1625,6 @@
     "reconnecting": "atkārtota savienošana",
     "video": "video",
     "with OMEMO ({trust})": "ar OMEMO ({trust})",
-    "yes": "jā"
+    "yes": "jā",
+    "If you both see the same seven emoji, this call is end-to-end encrypted between your two devices.": "Ja jūs abi redzat tās pašas septiņas emocijzīmes, šis zvans ir pilnīgi šifrēts starp jūsu divām ierīcēm."
 }

@@ -1614,17 +1614,12 @@
     "Connection quality: {quality}": "Ryšio kokybė: {quality}",
     "DTLS": "DTLS",
     "Direct (peer to peer)": "Tiesiogiai (P2P)",
-    "Encryption key": "Šifravimo raktas",
-    "Encryption key: {emoji}": "Šifravimo raktas: {emoji}",
     "Engine": "Variklis",
     "Fingerprint sealed": "Kontrolinis kodas užantspauduotas",
-    "If you both see the same four emojis, this call is end-to-end encrypted between your two devices.": "Jei abu matote tuos pačius keturis jaustukus, šis skambutis yra visapusiškai šifruojamas tarp jūsų dviejų įrenginių.",
-    "Key emoji": "Rakto jaustukai",
     "Local candidate": "Vietinis kandidatas",
     "No statistics yet: they come once the media is connected.": "Statistikos dar nėra: ji atsiras, kai medija prisijungs.",
     "Not available with this app's call engine yet.": "Su šios programos skambučių varikliu kol kas negalima.",
     "On hold": "Sulaikytas",
-    "Other apps show the call's seven-emoji code instead:": "Kitos programos vietoj to rodo septynių skambučio jaustukų kodą:",
     "Our DTLS fingerprint": "Mūsų DTLS kontrolinis kodas",
     "Packet loss": "Paketų praradimas",
     "Path": "Kelias",
@@ -1665,5 +1660,6 @@
     "reconnecting": "jungiamasi iš naujo",
     "video": "vaizdas",
     "with OMEMO ({trust})": "su OMEMO ({trust})",
-    "yes": "taip"
+    "yes": "taip",
+    "If you both see the same seven emoji, this call is end-to-end encrypted between your two devices.": "Jei abu matote tuos pačius septynis jaustukus, šis skambutis yra visapusiškai šifruojamas tarp jūsų dviejų įrenginių."
 }

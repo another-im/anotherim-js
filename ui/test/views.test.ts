@@ -739,7 +739,6 @@ describe('calls in the chat view', () => {
         sas: [],
         dtlsLocal: '',
         dtlsRemote: '',
-        keyEmoji: [],
         reconnecting: false,
         startedAt: 0,
         endedReason: '',

@@ -1544,17 +1544,12 @@
     "Connection quality: {quality}": "Yhteyden laatu: {quality}",
     "DTLS": "DTLS",
     "Direct (peer to peer)": "Suoraan (P2P)",
-    "Encryption key": "Salausavain",
-    "Encryption key: {emoji}": "Salausavain: {emoji}",
     "Engine": "Moottori",
     "Fingerprint sealed": "Sormenjälki sinetöity",
-    "If you both see the same four emojis, this call is end-to-end encrypted between your two devices.": "Jos näette molemmat samat neljä emojia, tämä puhelu on päästä päähän salattu kahden laitteenne välillä.",
-    "Key emoji": "Avaimen emojit",
     "Local candidate": "Paikallinen ehdokas",
     "No statistics yet: they come once the media is connected.": "Tilastoja ei vielä ole: ne tulevat, kun media on yhdistetty.",
     "Not available with this app's call engine yet.": "Ei vielä saatavilla tämän sovelluksen puhelumoottorilla.",
     "On hold": "Pidossa",
-    "Other apps show the call's seven-emoji code instead:": "Muut sovellukset näyttävät sen sijaan puhelun seitsemän emojin koodin:",
     "Our DTLS fingerprint": "Oma DTLS-sormenjälki",
     "Packet loss": "Pakettihäviö",
     "Path": "Reitti",
@@ -1595,5 +1590,6 @@
     "reconnecting": "yhdistetään uudelleen",
     "video": "video",
     "with OMEMO ({trust})": "OMEMOlla ({trust})",
-    "yes": "kyllä"
+    "yes": "kyllä",
+    "If you both see the same seven emoji, this call is end-to-end encrypted between your two devices.": "Jos näette molemmat samat seitsemän emojia, tämä puhelu on päästä päähän salattu kahden laitteenne välillä."
 }

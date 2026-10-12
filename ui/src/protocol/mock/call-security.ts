@@ -2,8 +2,8 @@ import type { JsonValue } from '../frames.js';
 
 /**
  * What a real backend's `<Security>` carries once both DTLS fingerprints are
- * known: the two fingerprints (from which the page derives the key emoji,
- * state/call-emoji.ts), tacky's seven-emoji SAS and the OMEMO verdict.
+ * known: the two fingerprints, tacky's seven-emoji SAS derived from them
+ * (which the call screen's band shows) and the OMEMO verdict.
  */
 export function mockSecurity(acc: string, sid: string): Record<string, JsonValue> {
     return {

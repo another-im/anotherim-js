@@ -1310,7 +1310,7 @@ CALL_CONNECTED = [
 CALL_CHECKS = [
     ('the stage fills the card', f"(() => {{ const a = {STAGE}.getBoundingClientRect(); const c = {CALLCARD}.getBoundingClientRect(); return a.width > 0 && Math.abs(a.width - c.width) < 3 && a.height > 300; }})()"),
     ('the clock is large and in tabular figures', f"/^\\d+:\\d\\d$/.test({TIMER}.textContent) && parseFloat(getComputedStyle({TIMER}).fontSize) >= 24 && getComputedStyle({TIMER}).fontVariantNumeric.includes('tabular-nums')"),
-    ('the key is four emoji in the band', f"[...{CALLVIEW}.querySelector('.keys').textContent.trim()].length === 4"),
+    ('the band has the seven-emoji security code', f"[...{CALLVIEW}.querySelector('.keys').textContent.trim()].length === 7"),
     ('the round buttons are 56px, inside the stage', f"[...{CALLVIEW}.querySelectorAll('.controls .disc')].every((d) => d.getBoundingClientRect().width === 56) && {inside(STAGE, '.controls .cbtn')}"),
     ('the band keeps the name inside the stage', inside(STAGE, '.band .peer')),
 ]

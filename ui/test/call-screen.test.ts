@@ -1,5 +1,4 @@
 import { describe, expect, it } from 'vitest';
-import { keyEmoji } from '../src/state/call-emoji.js';
 import { mapStats, type StatsEntry } from '../src/state/call-stats.js';
 import { debugRows, debugText } from '../src/views/call-debug.js';
 import { nearestCorner, nextCamera, remoteVideo, selfView } from '../src/views/call-view.js';
@@ -45,7 +44,6 @@ const call = (over: Partial<Call> = {}): Call => ({
     sas: [{ emoji: '🐶', name: 'Dog' }],
     dtlsLocal: A,
     dtlsRemote: B,
-    keyEmoji: keyEmoji(A, B),
     reconnecting: false,
     startedAt: 1,
     endedReason: '',
@@ -70,7 +68,7 @@ describe('the debug overlay', () => {
         expect(get('SRTP')).toBe('AES_CM_128_HMAC_SHA1_80');
         expect(get('Our DTLS fingerprint')).toBe(A);
         expect(get('Fingerprint sealed')).toBe('with OMEMO (trusted)');
-        expect(get('Key emoji')).toBe(keyEmoji(A, B).join(' '));
+        expect(get('Security emoji')).toBe('🐶');
         expect(view.missing).toBe('');
     });
 

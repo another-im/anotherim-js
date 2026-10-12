@@ -1,55 +1,10 @@
-import { createHash } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
-import { KEY_EMOJI, keyEmoji, normaliseFingerprint, sha256 } from '../src/state/call-emoji.js';
 import { mapStats, qualityBars, type StatsEntry } from '../src/state/call-stats.js';
 
 /*
- * A call's key as four emoji (call-emoji.ts) and the statistics a peer
- * connection's report maps to (call-stats.ts).
+ * The statistics a peer connection's report maps to (call-stats.ts).
  */
 
-const A = 'sha-256 AB:CD:EF:01:23:45:67:89:AB:CD:EF:01:23:45:67:89:AB:CD:EF:01:23:45:67:89:AB:CD:EF:01:23:45:67:89';
-const B = '0F:1E:2D:3C:4B:5A:69:78:87:96:A5:B4:C3:D2:E1:F0:0F:1E:2D:3C:4B:5A:69:78:87:96:A5:B4:C3:D2:E1:F0';
-
-describe('the key emoji', () => {
-    it('is a fixed list of 256 distinct emoji, each one code point', () => {
-        expect(KEY_EMOJI).toHaveLength(256);
-        expect(new Set(KEY_EMOJI).size).toBe(256);
-        for (const e of KEY_EMOJI) expect([...e]).toHaveLength(1);
-    });
-
-    it('hashes with SHA-256 as node does', () => {
-        for (const text of ['', 'abc', 'x'.repeat(55), 'y'.repeat(56), 'z'.repeat(64), 'w'.repeat(1000)]) {
-            const ours = Buffer.from(sha256(new TextEncoder().encode(text))).toString('hex');
-            expect(ours).toBe(createHash('sha256').update(text).digest('hex'));
-        }
-    });
-
-    it('is four emoji, the same whichever end is local', () => {
-        const one = keyEmoji(A, B);
-        expect(one).toHaveLength(4);
-        expect(keyEmoji(B, A)).toEqual(one);
-        expect(keyEmoji(A, B)).toEqual(one);
-    });
-
-    it('reads a fingerprint as tacky\'s SAS does: hex digits, any case, any separators', () => {
-        expect(normaliseFingerprint('ab:cd ef')).toBe('ABCDEF');
-        expect(keyEmoji(B.toLowerCase(), A)).toEqual(keyEmoji(B.replace(/:/g, ''), A));
-    });
-
-    it('is the digest\'s first four bytes as indices (a known vector)', () => {
-        const joined = [normaliseFingerprint(A), normaliseFingerprint(B)].sort().join('');
-        const digest = createHash('sha256').update(joined).digest();
-        expect(keyEmoji(A, B)).toEqual([...digest.subarray(0, 4)].map((i) => KEY_EMOJI[i]));
-        expect(keyEmoji(A, B)).toEqual(['🎷', '🧤', '🐪', '🥥']);
-    });
-
-    it('is nothing while either fingerprint is unknown, and differs for another key', () => {
-        expect(keyEmoji('', B)).toEqual([]);
-        expect(keyEmoji(A, '')).toEqual([]);
-        expect(keyEmoji(A, B.replace('0F', '1F'))).not.toEqual(keyEmoji(A, B));
-    });
-});
 
 /** A peer connection's report, as a browser's `getStats()` gives it, cut to what the mapping reads. */
 function report(over: { bytesIn?: number; bytesOut?: number; relay?: boolean } = {}): StatsEntry[] {

@@ -35,8 +35,9 @@ import './avatar.js';
  *  - a band along the top: the name, the state ("Calling…", "Ringing…",
  *    "Connecting…", "Reconnecting…") and, once connected, the clock, large
  *    and in tabular figures, with the connection's quality as bars beside it
- *    and the call's key as four emoji under it (`call-emoji.ts`), which a
- *    tap explains;
+ *    and the call's security code under it -- tacky's seven emoji, from
+ *    both DTLS fingerprints, the same other tacky apps show -- which a tap
+ *    explains with the OMEMO verdict;
  *  - a row of round buttons along the bottom: camera, microphone, the
  *    Android app's speaker, settings, and the red hang-up. During video the
  *    band and the row fade after a few seconds without the pointer moving,
@@ -620,11 +621,6 @@ export class AimCallView extends LitElement {
                 justify-self: start;
             }
 
-            .big-keys {
-                font-size: 40px;
-                letter-spacing: 0.1em;
-                line-height: 1.2;
-            }
 
             .verdict {
                 display: inline-flex;
@@ -974,7 +970,7 @@ export class AimCallView extends LitElement {
                 <span class="peer" title=${c.peer}>${name}</span>
                 ${this.several ? html`<span class="to">${t('to {account}', { account: c.acc })}</span>` : nothing}
                 ${ringingIn ? nothing : html`<div class="statusline">${this.#status(c)}</div>`}
-                ${c.state === 'active' && c.keyEmoji.length ? this.#keys(c) : nothing}
+                ${c.state === 'active' && c.sas.length ? this.#keys(c) : nothing}
                 ${why ? html`<div class="why ${c.state === 'failed' ? 'why--failed' : ''}">${why}</div>` : nothing}
             </div>
             <div class="controls">${this.#buttons(c, terminal, ringingIn)}</div>
@@ -1008,17 +1004,17 @@ export class AimCallView extends LitElement {
         return html`<span class="status ${c.state === 'failed' ? 'status--failed' : ''}" role="status">${callWindowStatus(c)}</span>`;
     }
 
-    /** The call's key as four emoji, which a tap explains. */
+    /** The call's security code, libtacky's seven emoji (`<Security>`), which a tap explains. */
     #keys(c: Call) {
         return html`<button
             class="keys"
             data-action="keys"
-            title=${t('Encryption key')}
-            aria-label=${t('Encryption key: {emoji}', { emoji: c.keyEmoji.join(' ') })}
+            title=${t('Security emoji')}
+            aria-label=${t('Security emoji: {names}', { names: c.sas.map((e) => e.name).join(', ') })}
             aria-pressed=${this.panel === 'keys' ? 'true' : 'false'}
             @click=${() => this.#toggle('keys')}
         >
-            ${c.keyEmoji.join('')}
+            ${c.sas.map((e) => e.emoji).join('')}
         </button>`;
     }
 
@@ -1217,9 +1213,9 @@ export class AimCallView extends LitElement {
     }
 
     /**
-     * The key emoji, explained: what seeing the same four means, how the
-     * peer's fingerprint reached us (sealed with OMEMO or not), and tacky's
-     * seven-emoji code, which other tacky apps show.
+     * The security code, explained: what seeing the same seven emoji means,
+     * with their names to read aloud, and how the peer's fingerprint reached
+     * us (sealed with OMEMO or not).
      */
     #keysPanel(c: Call) {
         const verdict =
@@ -1230,19 +1226,15 @@ export class AimCallView extends LitElement {
                   : c.trust === 'undecided'
                     ? html`<div class="verdict verdict--unverified">${icon('lock', 14)} ${t('Encrypted; the OMEMO key is not verified yet')}</div>`
                     : html`<div class="verdict verdict--untrusted">${icon('lock', 14)} ${t('Encrypted; the OMEMO key is {trust}', { trust: c.trust || t('of unknown trust') })}</div>`;
-        return html`<section class="panel panel--keys" role="dialog" aria-label=${t('Encryption key')}>
-            ${this.#panelHead(t('Encryption key'))}
+        return html`<section class="panel panel--keys" role="dialog" aria-label=${t('Security emoji')}>
+            ${this.#panelHead(t('Security emoji'))}
             <div class="content">
-                <div class="big-keys" aria-hidden="true">${c.keyEmoji.join('')}</div>
-                <p>${t('If you both see the same four emojis, this call is end-to-end encrypted between your two devices.')}</p>
+                <div class="sas" role="img" aria-label=${t('Security emoji: {names}', { names: c.sas.map((e) => e.name).join(', ') })}>
+                    ${c.sas.map((e) => html`<span>${e.emoji}<small>${e.name}</small></span>`)}
+                </div>
+                <p>${t('If you both see the same seven emoji, this call is end-to-end encrypted between your two devices.')}</p>
+                <div class="compare">${t('Compare these with {peer}. If they differ, someone is between you.', { peer: shortJid(c.peer) })}</div>
                 ${verdict}
-                ${c.sas.length
-                    ? html`<div class="compare">${t('Other apps show the call\'s seven-emoji code instead:')}</div>
-                          <div class="sas" role="img" aria-label=${t('Security emoji: {names}', { names: c.sas.map((e) => e.name).join(', ') })}>
-                              ${c.sas.map((e) => html`<span>${e.emoji}<small>${e.name}</small></span>`)}
-                          </div>
-                          <div class="compare">${t('Compare these with {peer}. If they differ, someone is between you.', { peer: shortJid(c.peer) })}</div>`
-                    : nothing}
             </div>
         </section>`;
     }
