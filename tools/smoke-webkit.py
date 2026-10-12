@@ -737,6 +737,26 @@ SCREENS = [
         ('the field shows no placeholder, and keeps its name for a screen reader', f"(() => {{ const a = {CHAT}.querySelector('aim-composer').shadowRoot.querySelector('textarea'); return a.placeholder === '' && a.getAttribute('aria-label') === 'Message Pavel'; }})()"),
         ('the day heading is 12px, a point over the tiny size', f"getComputedStyle({CHAT}.querySelector('.daybreak span')).fontSize === '12px'"),
     ]),
+    # "not encrypted" as a card over the feed in the keys-to-review card's
+    # style, closed for the chat on this device (the user, 2026-10-13).
+    ('not encrypted card up', 1100, 720, [
+        "localStorage.removeItem('anotherim.plainNotice.closed'); anotherim.store.openChat('pavel@another.im')",
+        "void 0",
+        "anotherim.store.api.omemoSetEnabled('ann@another.im', 'pavel@another.im', false)",
+        "",
+        ('the card is up, with its close', f"!!{CHAT}.querySelector('.feed > .plain-card .close')"),
+    ]),
+    ('not encrypted card', 1100, 720, [
+        "localStorage.removeItem('anotherim.plainNotice.closed'); anotherim.store.openChat('pavel@another.im')",
+        "void 0",
+        "anotherim.store.api.omemoSetEnabled('ann@another.im', 'pavel@another.im', false)",
+        "",
+        ('the card floats over the top of the feed, in the system pill', f"(() => {{ const c = {CHAT}.querySelector('.feed > .plain-card'); if (!c) return false; const b = c.querySelector('.bar').getBoundingClientRect(), f = {CHAT}.querySelector('.feed').getBoundingClientRect(); return getComputedStyle(c).position === 'absolute' && b.top - f.top < 16 && b.width < f.width - 20 && !c.querySelector('.link'); }})()"),
+        ('the keys-to-review card sits under it, not over it', f"(() => {{ const r = {CHAT}.querySelector('aim-key-review-bar'); if (!r || r.hidden) return true; const a = {CHAT}.querySelector('.plain-card .bar').getBoundingClientRect(), b = r.shadowRoot.querySelector('.bar').getBoundingClientRect(); return b.top >= a.bottom; }})()"),
+        f"{CHAT}.querySelector('.plain-card .close').click()",
+        "",
+        ('closed, it stays closed for the chat', f"!{CHAT}.querySelector('.plain-card') && localStorage.getItem('anotherim.plainNotice.closed').includes('pavel@another.im')"),
+    ]),
     ('contact encryption tile', 1100, 720, [
         "anotherim.store.ui.open('contact-info', { acc: 'ann@another.im', jid: 'pavel@another.im' })",
         ('contact info has the Encryption tile and no key list', f"!!{CI}.querySelector('.tile.encryption') && !{CI}.querySelector('aim-trust-list')"),
@@ -749,7 +769,7 @@ SCREENS = [
     ('room padlock', 1100, 720, [
         OPEN_ROOM,
         ('the header draws the padlock, closed', f"!!{LOCK} && !{LOCK}.classList.contains('lock--off')"),
-        ('no "not encrypted" line', f"!{CHAT}.querySelector('.plain-notice')"),
+        ('no "not encrypted" line', f"!{CHAT}.querySelector('.plain-notice, .plain-card')"),
     ]),
     ('room encryption info', 1100, 720, [
         OPEN_ROOM,
@@ -771,7 +791,7 @@ SCREENS = [
         ('the padlock is open', f"!!{LOCK}?.classList.contains('lock--off')"),
         # A room in the clear says nothing more (the user: no "not
         # encrypted" in rooms): the open padlock is the whole of it.
-        ('and no "not encrypted" line', f"!{CHAT}.querySelector('.plain-notice')"),
+        ('and no "not encrypted" line', f"!{CHAT}.querySelector('.plain-notice, .plain-card')"),
     ]),
     ('open room encryption info', 1100, 720, [
         "anotherim.backend.notify('bookmarks', 'item', { acc: 'ann@another.im', jid: 'lobby@conference.another.im', name: 'Lobby', autojoin: 1 })",

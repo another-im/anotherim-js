@@ -730,25 +730,38 @@ describe('<aim-chat-view> with the store', () => {
         await done();
     });
 
-    it('says "Messages in this chat are not encrypted" over the composer only while the chat is not encrypted, with the way to Encryption information', async () => {
+    // The user, 2026-10-13: "Message in this chat are not encrypted" should be the same style as keys
+    // review - but Encryption information ... its useless here. maybe even allow to close it and
+    // remember it locally".
+    it('says "Messages in this chat are not encrypted" in a card over the feed while the chat is not encrypted, closed for the chat on this device', async () => {
+        localStorage.removeItem('anotherim.plainNotice.closed');
         const { store, view, done } = await page();
         await settle();
         await view.updateComplete;
-        // Pavel announces OMEMO devices in the mock: encrypted, no line.
-        expect(view.shadowRoot!.querySelector('.plain-notice')).toBeNull();
+        const card = () => view.shadowRoot!.querySelector<HTMLElement>('.feed > .plain-card');
+        // Pavel announces OMEMO devices in the mock: encrypted, no card.
+        expect(card()).toBeNull();
         store.api.omemoSetEnabled(ACC, PAVEL, false);
         await settle();
         await view.updateComplete;
-        const line = view.shadowRoot!.querySelector<HTMLElement>('.plain-notice')!;
-        expect(line).not.toBeNull();
-        expect(line.textContent).toContain('Messages in this chat are not encrypted');
-        line.querySelector<HTMLButtonElement>('button.link')!.click();
-        expect(store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'encryption-info', props: { acc: ACC, jid: PAVEL } });
+        expect(card()!.textContent).toContain('Messages in this chat are not encrypted');
+        // No way to Encryption information here: the padlock has it.
+        expect(card()!.querySelector('button.link')).toBeNull();
         expect(view.shadowRoot!.querySelector('header .lock')!.classList.contains('lock--off')).toBe(true);
+        // Laid over the feed, as the keys-to-review card: it moves nothing.
+        expect(getComputedStyle(card()!).position).toBe('absolute');
+        card()!.querySelector<HTMLButtonElement>('.close')!.click();
+        await view.updateComplete;
+        expect(card()).toBeNull();
+        expect(JSON.parse(localStorage.getItem('anotherim.plainNotice.closed')!)).toEqual([`${ACC} ${PAVEL}`]);
+        // Encrypted and back in the clear: still closed for this chat.
         store.api.omemoSetEnabled(ACC, PAVEL, true);
         await settle();
+        store.api.omemoSetEnabled(ACC, PAVEL, false);
+        await settle();
         await view.updateComplete;
-        expect(view.shadowRoot!.querySelector('.plain-notice')).toBeNull();
+        expect(card()).toBeNull();
+        localStorage.removeItem('anotherim.plainNotice.closed');
         await done();
     });
 
@@ -758,7 +771,7 @@ describe('<aim-chat-view> with the store', () => {
         await view.updateComplete;
         // The mock's room is members-only and non-anonymous: encrypted by default.
         expect(view.shadowRoot!.querySelector('header .lock')!.classList.contains('lock--off')).toBe(false);
-        expect(view.shadowRoot!.querySelector('.plain-notice')).toBeNull();
+        expect(view.shadowRoot!.querySelector('.plain-notice, .plain-card')).toBeNull();
         await done();
     });
 

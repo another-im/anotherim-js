@@ -101,6 +101,32 @@ import { details } from '../state/details.js';
  * of older rows landing above, a newer page below, a jump to a reply --
  * keeps the row at the top of the viewport where it was, and counts nothing.
  */
+/** The chats whose "not encrypted" card was closed on this device, as `acc jid`; kept here only. */
+const PLAIN_CLOSED_KEY = 'anotherim.plainNotice.closed';
+
+function plainClosed(): string[] {
+    try {
+        const v = JSON.parse(localStorage.getItem(PLAIN_CLOSED_KEY) ?? '[]') as unknown;
+        return Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : [];
+    } catch {
+        return [];
+    }
+}
+
+export function plainCardClosed(acc: string, jid: string): boolean {
+    return plainClosed().includes(`${acc} ${jid}`);
+}
+
+export function closePlainCard(acc: string, jid: string): void {
+    const all = plainClosed();
+    if (all.includes(`${acc} ${jid}`)) return;
+    try {
+        localStorage.setItem(PLAIN_CLOSED_KEY, JSON.stringify([...all, `${acc} ${jid}`]));
+    } catch {
+        // Not kept: the card comes back with the next start.
+    }
+}
+
 @customElement('aim-chat-view')
 export class AimChatView extends LitElement {
     /*
@@ -195,6 +221,64 @@ export class AimChatView extends LitElement {
             .plain-notice.unreachable span {
                 min-width: 0;
                 overflow-wrap: anywhere;
+            }
+
+            /* "Messages in this chat are not encrypted" as the keys-to-review
+               card is (the user, 2026-10-13): floating over the top of the
+               feed in the system lines' pill, so it moves nothing, with a
+               close that this device remembers for the chat. */
+            .plain-card {
+                position: absolute;
+                top: 8px;
+                left: var(--gutter);
+                right: var(--gutter);
+                z-index: 4;
+                display: flex;
+                justify-content: center;
+                pointer-events: none;
+            }
+
+            .plain-card .bar {
+                pointer-events: auto;
+                display: flex;
+                align-items: center;
+                gap: 8px;
+                min-width: 0;
+                max-width: 100%;
+                padding: 3px 4px 3px 10px;
+                border-radius: var(--radius-control);
+                font-size: var(--font-size-small);
+                color: var(--text-primary);
+                background: var(--surface);
+                box-shadow: 0 1px 0 rgb(0 0 0 / 10%);
+            }
+
+            .plain-card .bar > svg {
+                flex: none;
+                color: var(--warning);
+            }
+
+            .plain-card .text {
+                min-width: 0;
+                white-space: nowrap;
+                overflow: hidden;
+                text-overflow: ellipsis;
+            }
+
+            .plain-card .close {
+                flex: none;
+                display: inline-grid;
+                place-items: center;
+                width: 24px;
+                height: 24px;
+                padding: 0;
+                border-radius: calc(var(--radius-control) - 2px);
+                color: var(--text-dim);
+            }
+
+            .plain-card .close:hover {
+                background: var(--menu-hover);
+                color: var(--text-primary);
             }
 
             /*
@@ -1434,6 +1518,7 @@ export class AimChatView extends LitElement {
                 @click=${this.#sweep.click}
                 @selectstart=${this.#sweep.selectstart}
             >
+                ${this.#plainCard()}
                 ${this.store && !self && !isPm(this.chat)
                     ? html`<aim-key-review-bar
                           .store=${this.store}
@@ -1441,6 +1526,7 @@ export class AimChatView extends LitElement {
                           .jid=${this.chat.jid}
                           .name=${name}
                           ?room=${!!this.chat.groupchat}
+                          ?below=${this.#plainCardShown()}
                       ></aim-key-review-bar>`
                     : nothing}
                 <div
@@ -2320,14 +2406,46 @@ export class AimChatView extends LitElement {
             // A room in the clear says nothing (the user: no "not encrypted"
             // in rooms): most rooms are, and the banner was only noise there.
             return nothing;
-        } else {
-            const s = omemoChats(store).get(this.acc, chat.jid);
-            if (!s.known || s.enabled) return nothing;
         }
-        return html`<div class="plain-notice" role="status">
-            ${icon('lockOpen', 16)}
-            <span>${t('Messages in this chat are not encrypted')}</span>
-            ${link}
+        return nothing;
+    }
+
+    /** Whether the "not encrypted" card is up: a 1:1 known to be in the clear, its card not closed here. */
+    #plainCardShown(): boolean {
+        const store = this.store;
+        const chat = this.chat;
+        if (!store || !chat || chat.groupchat || isSelfChat(chat, this.acc) || isPm(chat)) return false;
+        const s = omemoChats(store).get(this.acc, chat.jid);
+        return s.known && !s.enabled && !plainCardClosed(this.acc, chat.jid);
+    }
+
+    /**
+     * "Messages in this chat are not encrypted", as a card over the top of
+     * the feed in the keys-to-review card's style, without the way to
+     * Encryption information (the user, 2026-10-13: "its useless here") and
+     * with a close this device remembers for the chat ("allow to close it
+     * and remember it locally"). The padlock still says it, and still opens
+     * the choice.
+     */
+    #plainCard() {
+        const chat = this.chat;
+        if (!chat || !this.#plainCardShown()) return nothing;
+        return html`<div class="plain-card">
+            <div class="bar" role="status">
+                ${icon('lockOpen', 16)}
+                <span class="text">${t('Messages in this chat are not encrypted')}</span>
+                <button
+                    type="button"
+                    class="close"
+                    title=${t('Close')}
+                    @click=${() => {
+                        closePlainCard(this.acc, chat.jid);
+                        this.requestUpdate();
+                    }}
+                >
+                    ${icon('close', 16)}<span class="sr-only">${t('Close')}</span>
+                </button>
+            </div>
         </div>`;
     }
 

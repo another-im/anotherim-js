@@ -140,7 +140,7 @@ describe('the header of a private message', () => {
         // No presence line or devices popover, no calls, no OMEMO line or padlock.
         expect(root.querySelector('.presence-pop')).toBeNull();
         expect(root.querySelector('.tools [title="Call"]')).toBeNull();
-        expect(root.querySelector('.plain-notice')).toBeNull();
+        expect(root.querySelector('.plain-notice, .plain-card')).toBeNull();
         expect(root.querySelector('header .lock')).toBeNull();
         root.querySelector<HTMLElement>('.room-link')!.click();
         await settle();

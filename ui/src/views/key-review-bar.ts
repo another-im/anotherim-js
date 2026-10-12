@@ -76,6 +76,11 @@ export class AimKeyReviewBar extends LitElement {
                 display: none;
             }
 
+            /* Under the "not encrypted" card when that is up too (chat-view.ts). */
+            :host([below]) {
+                top: 44px;
+            }
+
             .bar {
                 pointer-events: auto;
                 display: flex;
