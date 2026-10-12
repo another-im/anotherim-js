@@ -846,6 +846,11 @@ export function chatAcc(c: Pick<ChatEntry, 'acc'>, fallback: string): string {
     return c.acc || fallback;
 }
 
+/** The room a chat JID names: `?join` is the chat list's mark for a room, not part of it. */
+export function roomOf(jid: string): string {
+    return jid.replace(/\?join$/, '');
+}
+
 /**
  * Whether `c` is the chat (`acc`, `jid`). A row with no account of its own
  * (see `ChatEntry.acc`) matches on its JID alone.

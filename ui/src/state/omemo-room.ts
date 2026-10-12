@@ -1,6 +1,6 @@
 import type { JsonValue } from '../protocol/frames.js';
 import type { OmemoMemberKeys, OmemoUnreachableMember } from '../protocol/generated/api.js';
-import { roomOf } from './chat-actions.js';
+import { roomOf } from '../protocol/model.js';
 import type { Store } from './store.js';
 import { t } from '../i18n/index.js';
 
