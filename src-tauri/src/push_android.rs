@@ -14,7 +14,7 @@
 //! Every entry takes that path and works on the file, so it is right whether
 //! the app is up or the distributor started the process for one push; one at
 //! a time (`KEYS`), and the file is written only when it changes, whole
-//! (key_file.rs). Keys are made only when there is no file: one that is
+//! (config_file.rs). Keys are made only when there is no file: one that is
 //! there and does not read is left alone and no envelope key is given out
 //! (the page then registers nothing), since new keys would silently end
 //! every push registered with the old ones (unifiedpush.rs `load_keys`).
@@ -29,6 +29,7 @@ use jni::objects::{JByteArray, JObject, JString};
 use jni::sys::jstring;
 use jni::JNIEnv;
 
+use crate::jni_util::{ret, string};
 use crate::push_crypto::{notice, open_envelope, summary_of, Keys, PushBody};
 use crate::push_notice::account_for;
 
@@ -46,7 +47,7 @@ fn load(path: &Path) -> Result<Option<Keys>, String> {
 
 fn save(path: &Path, keys: &Keys) -> Result<(), String> {
     let text = serde_json::to_vec_pretty(keys).map_err(|e| e.to_string())?;
-    crate::key_file::write_private(path, &text).map_err(|e| format!("{}: {e}", path.display()))
+    crate::config_file::save(path, &text, true).map_err(|e| format!("{}: {e}", path.display()))
 }
 
 /// The keys, made and saved when there is no file yet.
@@ -59,14 +60,6 @@ fn load_or_make(path: &Path) -> Result<Keys, String> {
             Ok(keys)
         }
     }
-}
-
-fn string(env: &mut JNIEnv, s: &JString) -> String {
-    env.get_string(s).map(|s| s.into()).unwrap_or_default()
-}
-
-fn ret(env: &JNIEnv, s: String) -> jstring {
-    env.new_string(s).map(|s| s.into_raw()).unwrap_or(std::ptr::null_mut())
 }
 
 /// `apushEncryptionPublicKey` for the registration: the X25519 public key,

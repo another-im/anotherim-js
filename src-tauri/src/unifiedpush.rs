@@ -85,7 +85,7 @@ impl UnifiedPush {
         }
         let Ok(keys) = self.keys.lock() else { return };
         if let Ok(text) = serde_json::to_vec_pretty(&*keys) {
-            if let Err(e) = crate::key_file::write_private(&self.path, &text) {
+            if let Err(e) = crate::config_file::save(&self.path, &text, true) {
                 eprintln!("anotherim: unifiedpush: {}: {e}", self.path.display());
             }
         }
@@ -108,8 +108,10 @@ impl UnifiedPush {
 /// push_android.rs, whose file has the same shape.
 pub(crate) fn load_keys(path: &Path, valid: impl Fn(&Keys) -> bool) -> Result<Option<Keys>, String> {
     let unusable = |why: String| format!("{} {why}; it is left as it is and pushes stay off until it is moved away", path.display());
-    let Some(bytes) = crate::key_file::read(path).map_err(|e| unusable(format!("cannot be read ({e})")))? else {
-        return Ok(None);
+    let bytes = match std::fs::read(path) {
+        Ok(bytes) => bytes,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+        Err(e) => return Err(unusable(format!("cannot be read ({e})"))),
     };
     let keys = serde_json::from_slice::<Keys>(&bytes).map_err(|e| unusable(format!("does not read as push keys ({e})")))?;
     if !valid(&keys) {
@@ -290,12 +292,18 @@ fn on_endpoint(app: &AppHandle, token: &str, endpoint: &str) {
 #[cfg(all(unix, not(target_os = "macos"), not(target_os = "android")))]
 fn on_unregistered(app: &AppHandle, token: &str) {
     let up = app.state::<UnifiedPush>();
-    up.with(|k| {
-        if k.token == token {
-            k.endpoint.clear();
+    // Another registration's word (a token not ours) changes nothing here and
+    // tells the page nothing.
+    let matched = up.with(|k| {
+        if k.token != token {
+            return false;
         }
+        k.endpoint.clear();
+        true
     });
-    let _ = app.emit(ENDPOINT_EVENT, serde_json::json!({ "endpoint": "" }));
+    if matched {
+        let _ = app.emit(ENDPOINT_EVENT, serde_json::json!({ "endpoint": "" }));
+    }
 }
 
 #[cfg(all(unix, not(target_os = "macos"), not(target_os = "android")))]
