@@ -1083,6 +1083,18 @@ SCREENS += [
     ]),
 ]
 
+# The sort button's menu (the user, 2026-10-12: "Sort by activity; Sort by
+# name; delimeter; Show dialogs; Show MUCs; delimeter; Show offline").
+SCREENS += [
+    ('sort menu', 1100, 720, [
+        f"{LIST}.querySelector('.title .find').click()",
+        f"{LIST}.querySelector('.search-row .sort').click()",
+        ('two choices, then the switches as checkboxes, all on', f"(() => {{ const b = [...{OVERLAYS}.querySelectorAll('.menu button.item')]; return b.map((x) => x.textContent.trim()).join('|') === 'Sort by activity|Sort by name|Show dialogs|Show rooms|Show offline' && b.slice(2).every((x) => x.getAttribute('role') === 'menuitemcheckbox' && x.getAttribute('aria-checked') === 'true') && {OVERLAYS}.querySelectorAll('.menu .sep').length === 2; }})()"),
+        f"[...{OVERLAYS}.querySelectorAll('.menu button.item')][3].click()",
+        ('Show rooms off hides the rooms', f"{LIST}.querySelectorAll('li .room-glyph').length === 0"),
+    ]),
+]
+
 # Contact info in both themes, as a dialog and beside the chat (the user,
 # 2026-10-12: "We will use telegram modal as a reference: /tmp/tg.png (and
 # tg2.png as a modal) ... But please use our style"): Pavel, then ourselves;

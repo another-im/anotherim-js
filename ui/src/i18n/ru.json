@@ -1629,5 +1629,8 @@
     "Turn on notifications in Settings, Notifications, to be told while it is closed.": "Включите уведомления в разделе Настройки, Уведомления, чтобы узнавать о сообщениях и при закрытом приложении.",
     "While the window is closed": "Когда окно закрыто",
     "Show status dots": "Показывать точки статуса",
-    "A dot on a contact's picture in the chat list, the pickers and a room's members says whether they are online.": "Точка на аватаре контакта в списке чатов, в окнах выбора и среди участников комнаты показывает, в сети ли он."
+    "A dot on a contact's picture in the chat list, the pickers and a room's members says whether they are online.": "Точка на аватаре контакта в списке чатов, в окнах выбора и среди участников комнаты показывает, в сети ли он.",
+    "Show dialogs": "Показывать диалоги",
+    "Show rooms": "Показывать комнаты",
+    "Show offline": "Показывать не в сети"
 }

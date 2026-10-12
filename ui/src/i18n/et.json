@@ -1551,5 +1551,8 @@
     "Turn on notifications in Settings, Notifications, to be told while it is closed.": "Lülita teavitused sisse jaotises Seaded, Teavitused, et saada teada ka siis, kui see on suletud.",
     "While the window is closed": "Kui aken on suletud",
     "Show status dots": "Näita olekutäppe",
-    "A dot on a contact's picture in the chat list, the pickers and a room's members says whether they are online.": "Täpp kontakti pildil vestlusloendis, valijates ja ruumi liikmete seas näitab, kas ta on võrgus."
+    "A dot on a contact's picture in the chat list, the pickers and a room's members says whether they are online.": "Täpp kontakti pildil vestlusloendis, valijates ja ruumi liikmete seas näitab, kas ta on võrgus.",
+    "Show dialogs": "Näita vestlusi",
+    "Show rooms": "Näita ruume",
+    "Show offline": "Näita võrguühenduseta"
 }

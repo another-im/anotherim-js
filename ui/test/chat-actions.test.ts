@@ -260,7 +260,7 @@ describe('the sort button', () => {
             el.shadowRoot!.querySelector<HTMLButtonElement>('.search-row .sort')!.click();
             return store.ui.state.menu!.items;
         };
-        expect(open().map((i) => [i.label, i.checked])).toEqual([
+        expect(open().slice(0, 2).map((i) => [i.label, i.checked])).toEqual([
             ['Sort by activity', true],
             ['Sort by name', false],
         ]);
@@ -268,7 +268,7 @@ describe('the sort button', () => {
             .find((i) => i.label === 'Sort by name')!
             .run();
         expect(chatActions(store).sort).toBe('name');
-        expect(open().map((i) => [i.label, i.checked])).toEqual([
+        expect(open().slice(0, 2).map((i) => [i.label, i.checked])).toEqual([
             ['Sort by activity', false],
             ['Sort by name', true],
         ]);
@@ -1140,6 +1140,59 @@ describe('Show status dots', () => {
         expect(sw.getAttribute('aria-checked')).toBe('true');
         sw.click();
         expect(store.settings.get(STATUS_DOTS, '1')).toBe('0');
+        el.remove();
+    });
+});
+
+// -- the sort button's menu: order and what is shown (the user, 2026-10-12) -----
+
+describe('the sort and show menu', () => {
+    const rows = () => [
+        chat({ jid: 'pin@x', name: 'Pinned', last_activity: 1, pinned: 1, presence: 'offline' }),
+        chat({ jid: 'on@x', name: 'Zed online', last_activity: 50, presence: 'available' }),
+        chat({ jid: 'off@x', name: 'Off', last_activity: 40, presence: 'offline' }),
+        chat({ jid: 'r@conf?join', name: 'Room', groupchat: true, last_activity: 30 }),
+        chat({ jid: ACC, self: 1, last_activity: 20 }),
+    ];
+
+    it('defaults to activity with dialogs, rooms and offline all shown', async () => {
+        const { store } = await seeded(rows());
+        const a = chatActions(store);
+        expect(a.sort).toBe('activity');
+        expect(a.shown).toEqual({ dialogs: true, rooms: true, offline: true });
+        expect(a.visible(store.state.chats).map((c) => c.jid)).toEqual(['pin@x', 'on@x', 'off@x', 'r@conf?join', ACC]);
+    });
+
+    it('keeps the sort and the switches as settings, the pins on top in each', async () => {
+        const { store, transport } = await seeded(rows());
+        const a = chatActions(store);
+        transport.sent = [];
+        a.setSort('name');
+        expect(transport.sent).toContainEqual(['setting', 'set', { key: 'chatlist_sort', value: 'name' }]);
+        expect(a.visible(store.state.chats).map((c) => c.jid)).toEqual(['pin@x', ACC, 'off@x', 'r@conf?join', 'on@x']);
+        a.setShown('rooms', false);
+        expect(a.visible(store.state.chats).map((c) => c.jid)).not.toContain('r@conf?join');
+        a.setShown('rooms', true);
+        a.setShown('dialogs', false);
+        expect(a.visible(store.state.chats).map((c) => c.jid)).toEqual(['r@conf?join']);
+        a.setShown('dialogs', true);
+        a.setShown('offline', false);
+        // Offline contacts go, a pinned one too; Saved messages and rooms stay.
+        expect(a.visible(store.state.chats).map((c) => c.jid)).toEqual([ACC, 'r@conf?join', 'on@x']);
+        expect(store.settings.get('chatlist_show_offline', '1')).toBe('0');
+    });
+
+    it('draws the menu: two choices, then the three switches as checkboxes', async () => {
+        const { el, store } = await list(rows());
+        el.shadowRoot!.querySelector<HTMLButtonElement>('.search-row .sort')!.click();
+        const items = store.ui.state.menu!.items;
+        expect(items.map((i) => i.label)).toEqual(['Sort by activity', 'Sort by name', 'Show dialogs', 'Show rooms', 'Show offline']);
+        expect(items.slice(0, 2).map((i) => [i.checked, i.toggle ?? false])).toEqual([[true, false], [false, false]]);
+        expect(items.slice(2).every((i) => i.toggle && i.checked)).toBe(true);
+        expect([items[2]!.separator, items[4]!.separator]).toEqual([true, true]);
+        items[4]!.run();
+        await el.updateComplete;
+        expect(names(el)).not.toContain('Off');
         el.remove();
     });
 });

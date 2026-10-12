@@ -36,6 +36,8 @@ export interface MenuItem {
      * for a plain command.
      */
     checked?: boolean;
+    /** `checked` is a switch of its own (a menuitemcheckbox), not one of a set of choices. */
+    toggle?: boolean;
     /**
      * Drawn in the icon's place, larger: an account's picture, as the
      * account menu lists the accounts Telegram's way.

@@ -1629,5 +1629,8 @@
     "Turn on notifications in Settings, Notifications, to be told while it is closed.": "Įjunkite pranešimus skiltyje Nustatymai, Pranešimai, kad sužinotumėte ir kai programa uždaryta.",
     "While the window is closed": "Kai langas uždarytas",
     "Show status dots": "Rodyti būsenos taškus",
-    "A dot on a contact's picture in the chat list, the pickers and a room's members says whether they are online.": "Taškas ant kontakto nuotraukos pokalbių sąraše, parinkikliuose ir kambario narių sąraše rodo, ar jis prisijungęs."
+    "A dot on a contact's picture in the chat list, the pickers and a room's members says whether they are online.": "Taškas ant kontakto nuotraukos pokalbių sąraše, parinkikliuose ir kambario narių sąraše rodo, ar jis prisijungęs.",
+    "Show dialogs": "Rodyti pokalbius",
+    "Show rooms": "Rodyti kambarius",
+    "Show offline": "Rodyti neprisijungusius"
 }

@@ -473,7 +473,7 @@ export class AimOverlays extends LitElement {
                     (i, n) => html`${i.separator && n > 0 ? html`<div class="sep"></div>` : nothing}
                         <button
                             class="item ${i.danger ? 'danger' : ''}"
-                            role=${i.checked === undefined ? 'menuitem' : 'menuitemradio'}
+                            role=${i.checked === undefined ? 'menuitem' : i.toggle ? 'menuitemcheckbox' : 'menuitemradio'}
                             aria-checked=${i.checked === undefined ? nothing : i.checked ? 'true' : 'false'}
                             ?disabled=${i.disabled}
                             @click=${() => {

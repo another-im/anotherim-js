@@ -749,6 +749,10 @@ export class AimChatList extends LitElement {
             items: [
                 { label: t('Sort by activity'), checked: actions.sort === 'activity', run: () => actions.setSort('activity') },
                 { label: t('Sort by name'), checked: actions.sort === 'name', run: () => actions.setSort('name') },
+                // Switches rather than a choice: each one shows or hides its kind.
+                { label: t('Show dialogs'), toggle: true, checked: actions.shown.dialogs, separator: true, run: () => actions.setShown('dialogs', !actions.shown.dialogs) },
+                { label: t('Show rooms'), toggle: true, checked: actions.shown.rooms, run: () => actions.setShown('rooms', !actions.shown.rooms) },
+                { label: t('Show offline'), toggle: true, checked: actions.shown.offline, separator: true, run: () => actions.setShown('offline', !actions.shown.offline) },
             ],
         });
     };
