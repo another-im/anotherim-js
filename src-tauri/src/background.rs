@@ -105,7 +105,7 @@ pub fn background_status(app: AppHandle, bg: State<'_, Background>) -> Result<St
 
 /// Set either setting; `null` leaves one as it is. Autostart writes or removes the entry.
 #[tauri::command]
-pub fn background_set(hide_on_close: Option<bool>, autostart: Option<bool>, bg: State<'_, Background>) -> Result<Status, String> {
+pub fn background_set(app: AppHandle, hide_on_close: Option<bool>, autostart: Option<bool>, bg: State<'_, Background>) -> Result<Status, String> {
     {
         let mut s = bg.settings.lock().map_err(|_| "lock")?;
         if let Some(on) = hide_on_close {
