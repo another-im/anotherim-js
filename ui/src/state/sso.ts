@@ -1,6 +1,7 @@
 import type { Store } from './store.js';
 import type { TackyApi } from '../protocol/api.js';
 import { Observable } from './observable.js';
+import { androidShell } from './android-shell.js';
 import { edition } from '../edition.js';
 import { t } from '../i18n/index.js';
 
@@ -68,11 +69,17 @@ export interface SsoHost {
      */
     prepare(state: string, broker: string): Promise<string>;
     /**
+     * The state, for a host that was prepared before it was known: an OAuth
+     * sign-in (`state/oauth-signin.ts`) listens with "" because libtacky
+     * makes the state and wants the redirect first.
+     */
+    expect?(state: string): Promise<void>;
+    /**
      * Send the person to `url`. Resolves with the URL the browser came back
      * to, or null when the answer will arrive some other way -- the redirect
      * host navigates away and finishes in `SsoLogin.resume` on the next load.
      */
-    open(url: string, pending: PendingSignIn): Promise<string | null>;
+    open(url: string, pending?: PendingSignIn): Promise<string | null>;
     /**
      * Open the same page again, for a browser that never opened or opened
      * somewhere else. Only where the page stays behind: the loopback host.
@@ -243,9 +250,10 @@ async function tauriInvoke(): Promise<Invoke> {
 }
 
 /**
- * The desktop shell's loopback redirect (`src-tauri/src/sso.rs`): the shell
- * binds 127.0.0.1 on a port of the system's choosing, opens the system
- * browser and answers the one request that carries our state. The token is
+ * The app's loopback redirect (`src-tauri/src/sso.rs`), for the broker and
+ * for OAuth: the shell binds 127.0.0.1 on a port of the system's choosing
+ * and answers the one request that carries our state; the page opens in the
+ * system browser (`sso_open`, or the Android shell's `openLink`). The token is
  * fetched by the backend (`http request`, Tacky's client over rustls with the
  * installation's certificate answers; https, or http to this machine only):
  * from `tauri://localhost` the page's own POST would be a cross-origin
@@ -254,22 +262,28 @@ async function tauriInvoke(): Promise<Invoke> {
 export function loopbackHost(
     http: Pick<TackyApi, 'httpRequest'>,
     load: () => Promise<Invoke> = tauriInvoke,
+    openLink: ((url: string) => string) | undefined = androidShell()?.openLink?.bind(androidShell()),
 ): SsoHost {
     // Imported on first use, so a browser build never loads Tauri's API.
     let loaded: Promise<Invoke> | null = null;
     const invoke = () => (loaded ??= load());
+    const show = async (url: string) => {
+        const answer = openLink?.(url);
+        if (answer === undefined) await (await invoke())('sso_open', { url });
+        else if (answer.startsWith('error:')) throw new Error(answer.slice(6) || 'no browser');
+    };
     return {
         async prepare(state) {
             return (await invoke())<string>('sso_listen', { state });
         },
+        async expect(state) {
+            await (await invoke())('sso_expect', { state });
+        },
         async open(url) {
-            const i = await invoke();
-            await i('sso_open', { url });
-            return i<string>('sso_wait');
+            await show(url);
+            return (await invoke())<string>('sso_wait');
         },
-        async show(url) {
-            await (await invoke())('sso_open', { url });
-        },
+        show,
         cancel() {
             void invoke()
                 .then((i) => i('sso_cancel'))

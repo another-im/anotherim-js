@@ -12,6 +12,8 @@ import { mockHandler, type MockContext } from './handlers.js';
 
 interface SignUp {
     host: string;
+    /** The challenge answered where both are offered: `pow` (tacky's default) or `captcha`. */
+    challenge: string;
 }
 
 function signUps(ctx: MockContext): Map<string, SignUp> {
@@ -28,71 +30,62 @@ function session(ctx: MockContext, token: string): SignUp {
 }
 
 /*
- * `connect` is a notify whose answer is an event: `<Form>` once the server
- * has sent its questions, then one `<MediaReady>` per CAPTCHA -- in that
- * order, so a client has the form before it is asked to fetch a picture for
- * it. Which form a host hands out, by name:
- * - `closed.example`: none (no in-band registration);
- * - `legacy.example`: the pre-XEP-0004 fields alone (`<username/>`,
- *   `<password/>`, `<email/>`), as register.tcl turns them into a form;
- * - `plain.example`: a XEP-0077 data form with no challenge;
- * - `captcha.example`: a data form with an image CAPTCHA (XEP-0158 `ocr`);
- * - `pow.example`: a data form with the proof of work alone (`captcha_pow`
- *   without `captcha_cmd`);
- * - every other: the proof of work beside the picture (ejabberd's
- *   `captcha_pow` with `captcha_cmd`, another.im's), the hashcash field
- *   hidden as tacky hands it out.
+ * `connect` is a notify whose answer is an event: `<Form>` (with the
+ * challenges offered and the one answered, as libtacky 1.0.0-beta7 says
+ * them) once the server has sent its questions, then a `<MediaReady>` for a
+ * CAPTCHA. Which challenges a host asks, by name: `closed.example` hands out
+ * no accounts, `legacy.example` the pre-XEP-0004 fields alone,
+ * `plain.example` no challenge, `captcha.example` a picture, `pow.example`
+ * a proof of work, every other both (ejabberd's captcha_pow with
+ * captcha_cmd, another.im's).
  */
+function offered(host: string): string[] {
+    if (host === 'legacy.example' || host === 'plain.example') return [];
+    if (host === 'captcha.example') return ['captcha'];
+    if (host === 'pow.example') return ['pow'];
+    return ['pow', 'captcha'];
+}
+
+function answered(s: SignUp): string {
+    const o = offered(s.host);
+    return o.length === 2 ? s.challenge : (o[0] ?? '');
+}
+
+function sendForm(ctx: MockContext, token: string, s: SignUp) {
+    ctx.emit('register', 'Form', { token, challenges: offered(s.host), challenge: answered(s) });
+    if (answered(s) === 'captcha') ctx.later(() => ctx.emit('register', 'MediaReady', { token, var: 'ocr' }), 20);
+}
+
 mockHandler('register.connect', (args, ctx) => {
     const token = String(args.token ?? '');
     // `domain` since libtacky 1.0.0-alpha9; `host` alone is its old spelling.
-    const host = String(args.domain ?? args.host ?? '');
-    signUps(ctx).set(token, { host });
+    const s = { host: String(args.domain ?? args.host ?? ''), challenge: String(args.challenge ?? 'pow') };
+    signUps(ctx).set(token, s);
     ctx.later(() => {
         if (!signUps(ctx).has(token)) return;
-        if (host === 'closed.example') {
+        if (s.host === 'closed.example') {
             ctx.emit('register', 'Error', { token, message: 'Server does not support in-band registration' });
             return;
         }
-        ctx.emit('register', 'Form', { token });
-        if (hasCaptcha(host)) ctx.later(() => ctx.emit('register', 'MediaReady', { token, var: 'ocr' }), 20);
+        sendForm(ctx, token, s);
     }, 250);
 });
 
-function formFor(host: string): DataForm {
-    switch (host) {
-        case 'legacy.example':
-            return LEGACY_FORM;
-        case 'plain.example':
-            return withoutCaptcha(REGISTER_FORM);
-        case 'captcha.example':
-            return REGISTER_FORM;
-        case 'pow.example':
-            return withPow(withoutCaptcha(REGISTER_FORM));
-        default:
-            return withPow(REGISTER_FORM);
-    }
-}
-
-const hasPow = (host: string) => formFor(host).fields.some((f) => f.var === 'SHA-256');
-const hasCaptcha = (host: string) => formFor(host).fields.some((f) => f.var === 'ocr');
-
-mockHandler('register.form', (args, ctx) => {
-    const s = session(ctx, String(args.token ?? ''));
-    return formFor(s.host) as unknown as JsonValue;
+mockHandler('register.set_challenge', (args, ctx) => {
+    const token = String(args.token ?? '');
+    const s = session(ctx, token);
+    if (!offered(s.host).includes(String(args.challenge))) throw new Error(`the form offers no ${String(args.challenge)} challenge`);
+    s.challenge = String(args.challenge);
+    ctx.later(() => sendForm(ctx, token, s));
 });
 
-function withoutCaptcha(form: DataForm): DataForm {
-    return { ...form, fields: form.fields.filter((f) => f.var !== 'ocr') };
-}
-
-/** The form with tacky's hidden hashcash field in it (register.tcl hides `SHA-256` and solves it on submit). */
-function withPow(form: DataForm): DataForm {
-    return {
-        ...form,
-        fields: [...form.fields, { var: 'SHA-256', type: 'hidden', label: '0000', required: false, value: [], options: [] }],
-    };
-}
+/** The form as tacky hands it out: the challenge not answered left out, a proof of work's field never shown. */
+mockHandler('register.form', (args, ctx) => {
+    const s = session(ctx, String(args.token ?? ''));
+    if (s.host === 'legacy.example') return LEGACY_FORM as unknown as JsonValue;
+    const picture = answered(s) === 'captcha';
+    return { ...REGISTER_FORM, fields: REGISTER_FORM.fields.filter((f) => picture || f.var !== 'ocr') } as unknown as JsonValue;
+});
 
 mockHandler('register.media', (args, ctx) => {
     session(ctx, String(args.token ?? ''));
@@ -107,14 +100,11 @@ mockHandler('register.submit', (args, ctx) => {
     const token = String(args.token ?? '');
     const s = session(ctx, token);
     const values = (args.values ?? {}) as Record<string, JsonValue>;
-    // tacky solves the proof of work unless the answers carry the field (an
-    // empty one: the person read the picture instead).
-    const pow = hasPow(s.host) && !('SHA-256' in values);
-    if (pow) ctx.emit('register', 'Progress', { token, message: "Solving the server's proof of work" });
+    if (answered(s) === 'pow') ctx.emit('register', 'Progress', { token, message: "Solving the server's proof of work" });
     ctx.later(() => {
         if (values.username === 'taken') {
             ctx.emit('register', 'Error', { token, message: 'The requested username already exists' });
-        } else if (!pow && hasCaptcha(s.host) && values.ocr !== 'quack') {
+        } else if (answered(s) === 'captcha' && values.ocr !== 'quack') {
             ctx.emit('register', 'Error', { token, message: 'The CAPTCHA verification has failed' });
         } else {
             ctx.emit('register', 'Success', { token });

@@ -4,24 +4,13 @@ import { androidShell } from './android-shell.js';
 import { t } from '../i18n/index.js';
 
 /**
- * The message store's device key on the desktop (the user, 2026-10-12): 32
- * bytes the shell keeps in the platform's credential store (Secret Service,
- * the Keychain, the Credential Manager: src-tauri/src/device_keyring.rs)
- * and libtacky takes as the store's `device` slot. libtacky keeps no OS
- * keyring of its own, so the key passes through the page: the shell answers
- * it, the page hands it to `storage set_device_key` or `storage unlock -key`
- * and keeps no copy.
- *
- * - `available` (`device_key_probe`): whether there is a credential store,
- *   which decides whether the first start offers to encrypt the store;
- * - `create` (`device_key_create`): a new key, kept and answered;
- * - `unlockOnce`: at start, a locked store with a kept key is opened with
- *   it before the passphrase is asked for; a key the store refuses leaves
- *   the gate to ask, saying why;
- * - `forget` (`device_key_delete`).
- *
- * Only in the desktop app: the Android app keeps its key behind the
- * Keystore (DeviceUnlock.kt), and a browser has no credential store.
+ * The message store's device key in the desktop app: 32 bytes the shell keeps
+ * in the platform's credential store (src-tauri/src/device_keyring.rs),
+ * handed to `storage set_device_key` when the store is encrypted and to
+ * `storage unlock -key` at start, before the passphrase is asked for.
+ * libtacky keeps no OS keyring, so the key passes through the page, which
+ * keeps no copy. The Android app's key is DeviceUnlock.kt's; a browser has
+ * none.
  */
 
 type Invoke = <T>(cmd: string, args?: Record<string, unknown>) => Promise<T>;

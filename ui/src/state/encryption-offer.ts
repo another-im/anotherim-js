@@ -1,63 +1,30 @@
 import type { Store } from './store.js';
 import { Observable, errorText } from './observable.js';
-import { androidShell, type AndroidShell } from './android-shell.js';
+import { androidCallbacks, androidShell, type AndroidShell } from './android-shell.js';
 import { desktopKey, inDesktopApp } from './desktop-key.js';
 import { generatePhrase } from './recovery-phrase.js';
 import { t } from '../i18n/index.js';
 
 /**
- * Encrypting the message store with a key this device's hardware holds (the
- * user, 2026-10-12): offered once at first start where there is such a key,
- * with *Enable* (recommended) and *Not now*, and the same run behind
- * Preferences' "Encrypt local storage…" there. All of the rule is here,
- * apart from the drawing (`views/encryption-offer.ts`), so it is tested on
- * its own.
- *
- * *Enable* draws a recovery phrase (`state/recovery-phrase.ts`, 150 bits)
- * rather than asking the person to invent a passphrase, encrypts the store
- * with it as the passphrase slot (`storage encrypt -passphrase`, which every
- * libtacky takes), adds this device's key as the `device` slot, and shows
- * the phrase once ("Write down your recovery phrase", Copy, "I have written
- * it down"): it opens the store if this device's key is lost. From then on
- * the device opens the store by itself. The full recovery process comes
- * later.
- *
- * Where the hardware key is:
- *
- * - **Android**: the Keystore, through "unlock with this device"
- *   (feat/device-unlock: DeviceUnlock.kt and the bridge's
- *   `deviceUnlockSaved` and `deviceUnlock(on|off|open)`, answered as
- *   `__anotherDeviceUnlock(error)`), read when asked, so nothing is offered
- *   before that bridge is there, nor when the optional `deviceKeyHardware`
- *   says there is no hardware key. `deviceUnlock('on')` adds the slot.
- * - **the desktop**: the platform's credential store, kept by the shell
- *   (`state/desktop-key.ts` over src-tauri/src/device_keyring.rs: Secret
- *   Service, the Keychain, the Credential Manager), offered when the shell's
- *   probe finds one; `storage set_device_key` adds the slot, and the
- *   storage gate opens the store with it at start.
- * - **a browser tab**: never; its storage is the browser's.
- *
- * Asked once at first start: the answer is kept in this browser's storage
- * (the app's webview has its own), and an install that has accounts, or a
- * store that is not plaintext, is not asked there. A sign-up that got past
- * the first screen without the question (a registration link opening the
- * add-account sheet) is asked right after (`dueAfterSignUp`).
+ * Encrypting the message store with a key this device holds in hardware (the
+ * user, 2026-10-12): offered once at first start (Enable, recommended, or Not
+ * now), after a sign-up that never met the question, and behind Preferences'
+ * "Encrypt local storage…". Enable draws a recovery phrase
+ * (`state/recovery-phrase.ts`), encrypts with it as the passphrase slot, adds
+ * this device's key as the device slot -- Android's Keystore through
+ * feat/device-unlock's `deviceUnlock('on')`, the desktop's credential store
+ * (`state/desktop-key.ts`) -- and shows the phrase once. Never in a browser.
  */
 
 /** Where this device would keep the store's key. */
 export type HardwareKey = 'android-keystore' | 'os-keyring' | null;
 
-/** The bridge methods of "unlock with this device" (feat/device-unlock), and the optional hardware probe. */
-export interface DeviceUnlockBridge {
-    deviceUnlockSaved?(): boolean;
-    deviceUnlock?(action: 'on' | 'off' | 'open'): void;
-    /** False when the phone has no hardware-backed Keystore. Optional: absent means it has one. */
-    deviceKeyHardware?(): boolean;
-}
+/** feat/device-unlock's bridge, and an optional probe: false when the phone has no hardware-backed Keystore. */
+export type DeviceUnlockBridge = AndroidShell & { deviceKeyHardware?(): boolean };
 
 export interface OfferEnv {
     /** The Android shell, or null elsewhere. */
-    android: (AndroidShell & DeviceUnlockBridge) | null;
+    android: DeviceUnlockBridge | null;
     /** The desktop app (Tauri, not Android). */
     desktop: boolean;
     /** Whether the desktop app's shell found a credential store to keep the key in (`device_key_probe`). */
@@ -141,7 +108,7 @@ export class EncryptionOffer extends Observable {
 
     #envNow(): OfferEnv {
         if (this.#env) return this.#env;
-        const android = androidShell() as (AndroidShell & DeviceUnlockBridge) | null;
+        const android = androidShell() as DeviceUnlockBridge | null;
         const desktop = !android && inDesktopApp();
         return { android, desktop, desktopKeyring: desktop && desktopKey(this.#store).available === true };
     }
@@ -238,10 +205,9 @@ export class EncryptionOffer extends Observable {
     /** One "unlock with this device" action through the Android bridge. */
     #device(action: 'on'): Promise<void> {
         const shell = this.#envNow().android!;
-        const callbacks = globalThis as unknown as { __anotherDeviceUnlock?: (error: string) => void };
         return new Promise<void>((resolve, reject) => {
-            callbacks.__anotherDeviceUnlock = (error) => {
-                delete callbacks.__anotherDeviceUnlock;
+            androidCallbacks().__anotherDeviceUnlock = (error) => {
+                delete androidCallbacks().__anotherDeviceUnlock;
                 if (error) reject(new Error(error));
                 else resolve();
             };

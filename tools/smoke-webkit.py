@@ -982,24 +982,15 @@ SCREENS += [
         f"(() => {{ const i = {CARD}.querySelector('#address'); i.value = 'ann'; i.dispatchEvent(new Event('input')); }})()",
         f"{CARD}.querySelector('form.oauth-form').requestSubmit()",
         "",
-        ('the sign-in screen names the account', f"{CARD}.querySelector('.who').textContent.trim() === 'ann@another.im'"),
-        # A dist build in a page has no loopback: the out-of-band code, pasted back.
-        ('it waits for the code the server\'s page shows', f"!!{CARD}.querySelector('#oauth-code')"),
-    ]),
-    ('welcome oauth unsupported', 1100, 720, [
-        FORGET_ACCOUNT,
-        f"(() => {{ const i = {CARD}.querySelector('#address'); i.value = 'ann@nooauth.example'; i.dispatchEvent(new Event('input')); }})()",
-        f"{CARD}.querySelector('form.oauth-form').requestSubmit()",
-        "",
-        ('a server without OAuth says so', f"{CARD}.querySelector('.unsupported').textContent.includes('nooauth.example')"),
-        ('and offers the password', f"!!{CARD}.querySelector('.to-password')"),
+        # A page has no way back from the server's page: the password, the name carried over.
+        ('a browser tab signs in with the password', f"{CARD}.querySelector('h2').textContent.trim() === 'Sign in with options' && {CARD}.querySelector('#username').value === 'ann'"),
     ]),
     ('welcome provider', 1100, 720, [
         FORGET_ACCOUNT,
         f"{CARD}.querySelector('.change-provider').click()",
-        ('Change provider: another.im chosen, recommended', f"{CARD}.querySelector('h2').textContent.trim() === 'Change provider' && {CARD}.querySelector('input[value=default]').checked"),
-        f"(() => {{ const r = {CARD}.querySelector('input[value=other]'); r.checked = true; r.dispatchEvent(new Event('change')); }})()",
-        ('another provider reveals the field', f"!!{CARD}.querySelector('#provider-name')"),
+        ('Change provider: another.im chosen', f"{CARD}.querySelector('h2').textContent.trim() === 'Change provider' && {CARD}.querySelector('#server').value === 'another.im'"),
+        f"(() => {{ const c = {CARD}.querySelector('#server'); c.value = '*'; c.dispatchEvent(new Event('change')); }})()",
+        ('another server reveals the field', f"!!{CARD}.querySelector('#server-name')"),
     ]),
     ('welcome qr', 1100, 720, [
         FORGET_ACCOUNT,

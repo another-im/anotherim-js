@@ -88,6 +88,15 @@ export interface AndroidShell {
     requestBatteryExemption?(): void;
     /** Keep the foreground "connected" service running (and start it now), or stop it. */
     setConnectedService?(on: boolean): void;
+    // -- unlock with this device (state/storage.ts, DeviceUnlock.kt) --
+    /** Whether the shell keeps a sealed store key. Optional, as openLog. */
+    deviceUnlockSaved?(): boolean;
+    /**
+     * `on` (a new key as the store's device slot), `off` (the slot and the
+     * key gone) or `open` (unlock the store with it); the shell sends the
+     * request itself and answers through `__anotherDeviceUnlock(error)`.
+     */
+    deviceUnlock?(action: 'on' | 'off' | 'open'): void;
 }
 
 /** The call half of the shell, present only where every one of its methods is. */
@@ -108,6 +117,8 @@ export interface AndroidCallbacks {
     __anotherCallPermission?: (granted: boolean) => void;
     /** The background status changed (the activity resumed after the exemption dialog). */
     __anotherBackgroundChanged?: (status: { exempt?: boolean; service?: boolean }) => void;
+    /** A `deviceUnlock` action done: "" when it was, else why not. */
+    __anotherDeviceUnlock?: (error: string) => void;
 }
 
 /**

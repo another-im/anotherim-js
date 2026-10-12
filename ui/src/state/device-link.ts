@@ -67,16 +67,10 @@ export class DeviceLinkCode {
 }
 
 /**
- * A device linked by QR code and this one verifying each other's OMEMO
- * identities (the user, 2026-10-12: the QR already proves both sides, so the
- * two own devices trust each other, and the per-chat encryption choices and
- * trust decisions they sync are accepted). From libtacky's
- * feat/oauth-ejabberd on the link carries the showing device's identity and
- * a one-time secret (`;omemo=;ofp=;osec=`), and libtacky says how it went:
- * `omemo <LinkVerified>` `{device, fingerprint, role}` or
- * `<LinkVerifyFailed>`. Neither side does anything here but pass the link as
- * it came (`account add_from_uri` takes the text whole; the code shown is
- * `link_device`'s `uri`), so with an older libtacky nothing is said.
+ * A QR link verifying the two devices' OMEMO identities for each other (the
+ * link carries the showing device's identity and a one-time secret; the
+ * scanning side passes it to `account add_from_uri` as it came): libtacky's
+ * `omemo <LinkVerified>` or `<LinkVerifyFailed>`, said on either side.
  */
 export function watchLinkVerified(
     backend: Pick<Backend, 'on'>,

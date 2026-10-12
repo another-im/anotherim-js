@@ -6,7 +6,7 @@ import { accountsState, stateText } from '../state/accounts.js';
 import { ssoLogin, type SsoLogin } from '../state/sso.js';
 import { Registration } from '../state/registration.js';
 import { oauthSignIn, type OAuthSignIn } from '../state/oauth-signin.js';
-import { addressTarget, oauthReady, signInMethods, type SignInMethod } from '../state/signin-methods.js';
+import { addressTarget, signInMethods, type SignInMethod } from '../state/signin-methods.js';
 import type { AimDataForm } from './data-form.js';
 import { validJid, validServer } from '../state/signin-methods.js';
 import { sharedStyles } from './shared-styles.js';
@@ -49,43 +49,20 @@ export function jidOf(username: string, server: string): string {
 export { validJid, validServer } from '../state/signin-methods.js';
 
 /**
- * The one sign-in flow (README.md "Build-time knobs"), reworked on
- * 2026-10-12 ("rework our login screen"). The menu leads with the person's
- * address and *Continue*, which signs in on the server's own page (OAuth,
- * XEP-0493, `state/oauth-signin.ts`): the default way in. The provider the
- * address falls back to is named under it with *Change*. Then the other ways
- * in as buttons (`state/signin-methods.ts` decides which and in what order),
- * each a process screen in the same card with a Back arrow and a title:
+ * The one sign-in flow (README.md "Build-time knobs", reworked 2026-10-12):
+ * the menu leads with the address and *Continue* (OAuth, `state/oauth-signin.ts`,
+ * the default), the provider with *Change*, then the other ways in
+ * (`state/signin-methods.ts`), each a screen of the card with a Back arrow:
+ * the QR code and the restore (a fresh install's), the organisation's broker
+ * (`state/sso.ts`), *Sign in with options* (`jabber`: the password with the
+ * server by hand, `Store.signIn`, watched here until `connected`, or undone on
+ * `auth-error`/`conn-error` so the same form corrects it), the provider, and
+ * *Create an account* (XEP-0077, `state/registration.ts`).
  *
- * - **Sign in** (OAuth): the progress while the browser has the person, the
- *   code to paste where the page shows one (a browser tab), and, when the
- *   server offers no OAuth, a way to the password sign-in.
- * - **Sign in with a QR code** (`<aim-signin-qr>`) and **Restore a backup**
- *   (`<aim-signin-restore>`): a fresh install's only, not the sheet's.
- * - **Sign in through your organisation**: the broker (`state/sso.ts`),
- *   drawn only where one is configured (`SsoLogin.configured`).
- * - **Sign in with options** (`jabber`): the server chooser, the username
- *   with the server as its suffix, the password, the folds for a custom
- *   host, port, TLS and a WebSocket URL: the plain password sign-in, for
- *   legacy servers. The sign-in is `Store.signIn`; the outcome is watched
- *   here -- the connection's states while it runs, the banner on
- *   `auth-error` or `conn-error` (the account is removed again, so the same
- *   form corrects the password), `signed-in` on `connected`.
- * - **Change provider**: the server for sign-in and sign-up, another.im by
- *   default.
- * - **Create an account**: the server chooser, then the server's own
- *   registration form (XEP-0077, `state/registration.ts`) with a *Repeat
- *   password* check under it; a proof of work answers for the picture where
- *   the server offers both, unless the person asks for the picture.
- *
- * Events, bubbling and composed: `stage-change {stage}` whenever the screen
- * changes, `sign-in-pending {acc}` when a sign-in has been sent and is being
- * watched (the welcome screen stays up for it), `signed-in {acc}` when the
- * account connected, `sign-in-failed {acc, error}` when it did not, `back`
- * from the menu (only with `closable`, the add-account sheet's Back),
- * `sso-started` when a broker sign-in left for the browser, and the QR and
- * restore screens' `qr-login`, `invite` and `restore-backup`. The card owns
- * no accounts: the shell and the sheet decide what to do with the events.
+ * Events, bubbling and composed: `stage-change {stage}`, `sign-in-pending
+ * {acc}`, `signed-in {acc, signedUp?}`, `sign-in-failed {acc, error}`, `back`
+ * (the sheet's menu), `sso-started`, and the QR and restore screens'
+ * `qr-login`, `invite`, `restore-backup`. The card owns no accounts.
  */
 @customElement('aim-signin-card')
 export class AimSignInCard extends LitElement {
@@ -301,7 +278,6 @@ export class AimSignInCard extends LitElement {
             }
 
             .oauth-form,
-            .oauth-code,
             .provider {
                 display: grid;
                 gap: 10px;
@@ -362,43 +338,6 @@ export class AimSignInCard extends LitElement {
                 text-align: center;
             }
 
-            .choices {
-                display: grid;
-                gap: 8px;
-            }
-
-            .choice {
-                display: flex;
-                align-items: center;
-                gap: 10px;
-                padding: 10px 12px;
-                border: var(--hairline-width) solid var(--hairline);
-                border-radius: var(--radius-control);
-                background: var(--field);
-                cursor: pointer;
-            }
-
-            .choice:has(input:checked) {
-                border-color: var(--accent);
-            }
-
-            .choice input {
-                width: auto;
-                margin: 0;
-                padding: 0;
-                accent-color: var(--accent);
-            }
-
-            .choice span {
-                display: grid;
-                gap: 2px;
-            }
-
-            .choice small {
-                color: var(--text-dim);
-                font-size: var(--font-size-small);
-            }
-
             .pow-note {
                 text-align: start;
                 line-height: 1.4;
@@ -427,8 +366,6 @@ export class AimSignInCard extends LitElement {
     /** The menu's address field: an address, a name at the provider, or a server. */
     @state() private address = '';
     @state() private addressProblem = '';
-    /** The code a server's page showed, for the out-of-band OAuth redirect. */
-    @state() private oauthCode = '';
     @state() private server = DEFAULT_SERVER;
     @state() private otherServer = false;
     @state() private serverText = '';
@@ -689,17 +626,20 @@ export class AimSignInCard extends LitElement {
         if (!o) return;
         const provider = this.chosenServer || DEFAULT_SERVER;
         const target = addressTarget(this.address, provider);
-        if (target.kind === 'none') {
-            this.addressProblem = t('That is not an address. It looks like name@{server}.', { server: provider });
+        if (target.kind !== 'account') {
+            // oauth_begin takes an account, so a server alone wants the name.
+            this.addressProblem =
+                target.kind === 'server'
+                    ? t('Add your name to the address: name@{server}.', { server: target.domain })
+                    : t('That is not an address. It looks like name@{server}.', { server: provider });
             return;
         }
-        if (!oauthReady(target)) {
-            this.addressProblem = t('Add your name to the address: name@{server}.', { server: target.domain });
-            return;
-        }
-        if (target.kind !== 'account') return;
         this.addressProblem = '';
-        this.oauthCode = '';
+        // A browser tab has no way back from the server's page: the password.
+        if (!o.available) {
+            this.#openOptions();
+            return;
+        }
         this.open('oauth');
         void o.start(target.jid);
     };
@@ -736,28 +676,6 @@ export class AimSignInCard extends LitElement {
                         <button type="button" class="btn btn--quiet oauth-cancel" @click=${() => this.#back()}>${t('Cancel')}</button>
                     </div>`;
                 break;
-            case 'code':
-                body = html`<p class="status">${t('Sign in on the page that opened, then paste the code it shows.')}</p>
-                    <form class="oauth-code" @submit=${(e: Event) => {
-                        e.preventDefault();
-                        void o.submitCode(this.oauthCode);
-                    }}>
-                        <div class="field">
-                            <label class="top" for="oauth-code">${t('Code')}</label>
-                            <input
-                                id="oauth-code"
-                                type="text"
-                                autocomplete="one-time-code"
-                                autocapitalize="off"
-                                spellcheck="false"
-                                .value=${this.oauthCode}
-                                @input=${(e: Event) => (this.oauthCode = (e.target as HTMLInputElement).value)}
-                            />
-                        </div>
-                        <button type="submit" class="btn go code-go" ?disabled=${!this.oauthCode.trim()}>${t('Sign in')}</button>
-                    </form>
-                    <div class="link-row">${again}</div>`;
-                break;
             case 'finishing':
             case 'done':
                 body = html`<p class="status" role="status">${t('Signing in…')}</p>`;
@@ -785,58 +703,18 @@ export class AimSignInCard extends LitElement {
 
     // ---- Change provider ----------------------------------------------------
 
+    /** The provider for sign-in and sign-up: the Jabber screen's server chooser, on its own. */
     #providerScreen() {
         const ok = !this.otherServer || validServer(this.serverText);
-        return html`<form class="card provider" @submit=${(e: Event) => {
-            e.preventDefault();
-            if (ok) this.open('menu');
-        }}>
+        return html`<form
+            class="card provider"
+            @submit=${(e: Event) => {
+                e.preventDefault();
+                if (ok) this.open('menu');
+            }}
+        >
             <p class="hint">${t('Your provider is the server your account lives on. Signing in and new accounts go to it.')}</p>
-            <div class="choices" role="radiogroup" aria-label=${t('Provider')}>
-                <label class="choice">
-                    <input
-                        type="radio"
-                        name="provider"
-                        value="default"
-                        .checked=${!this.otherServer}
-                        @change=${() => {
-                            this.otherServer = false;
-                            this.server = DEFAULT_SERVER;
-                        }}
-                    />
-                    <span><b>${DEFAULT_SERVER}</b><small>${t('Recommended')}</small></span>
-                </label>
-                <label class="choice">
-                    <input
-                        type="radio"
-                        name="provider"
-                        value="other"
-                        .checked=${this.otherServer}
-                        @change=${() => {
-                            this.otherServer = true;
-                            void this.updateComplete.then(() => this.renderRoot.querySelector<HTMLInputElement>('#provider-name')?.focus());
-                        }}
-                    />
-                    <span><b>${t('Another provider')}</b><small>${t('Any XMPP server')}</small></span>
-                </label>
-            </div>
-            ${this.otherServer
-                ? html`<div class="field">
-                      <label class="top" for="provider-name">${t('Server name')}</label>
-                      <input
-                          id="provider-name"
-                          type="text"
-                          inputmode="url"
-                          autocomplete="off"
-                          autocapitalize="off"
-                          spellcheck="false"
-                          placeholder="example.org"
-                          aria-invalid=${this.serverText.trim() && !validServer(this.serverText) ? 'true' : 'false'}
-                          .value=${this.serverText}
-                          @input=${(e: Event) => (this.serverText = (e.target as HTMLInputElement).value)}
-                      />
-                  </div>`
-                : nothing}
+            ${this.#serverChooser()}
             <button type="submit" class="btn go provider-go" ?disabled=${!ok}>${t('Use this provider')}</button>
         </form>`;
     }
@@ -1331,30 +1209,20 @@ export class AimSignInCard extends LitElement {
         </div>`;
     }
 
-    /**
-     * What proves the person is one: the proof of work the device solves
-     * (preferred when the server offers it), or the picture, with the way
-     * to switch where the server offers both.
-     */
+    /** The proof of work tacky answers, and the switch to the picture and back where the server offers both. */
     #challengeNote(reg: Registration) {
-        const c = reg.challenge;
-        if (!c.pow) return nothing;
-        const by = reg.answeredBy;
-        return html`${by === 'pow'
+        if (!reg.challenges.includes('pow')) return nothing;
+        const pow = reg.challenge === 'pow';
+        return html`${pow
                 ? html`<p class="status pow-note">
                       ${reg.state === 'submitting'
                           ? t('Your device is solving the server’s proof of work…')
                           : t('Your device proves you are not a robot with a short calculation when you create the account; there is nothing to read or type.')}
                   </p>`
                 : nothing}
-            ${c.captcha
-                ? html`<button
-                      type="button"
-                      class="disclosure ${by === 'pow' ? 'use-picture' : 'use-pow'}"
-                      ?disabled=${reg.busy}
-                      @click=${() => reg.usePicture(by === 'pow')}
-                  >
-                      ${by === 'pow' ? t('Read a picture instead') : t('Let the device prove it instead')}
+            ${reg.challenges.includes('captcha')
+                ? html`<button type="button" class="disclosure ${pow ? 'use-picture' : 'use-pow'}" ?disabled=${reg.busy} @click=${() => reg.usePicture(pow)}>
+                      ${pow ? t('Read a picture instead') : t('Let the device prove it instead')}
                   </button>`
                 : nothing}`;
     }

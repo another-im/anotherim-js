@@ -1,14 +1,8 @@
 /**
- * The recovery phrase (the user, 2026-10-12): when the store is encrypted
- * with a key this device's hardware holds, the passphrase slot beside it is
- * not one the person invents but one the app draws and shows once, to be
- * written down. It opens the store if this device's key is ever lost (a
- * reset, a new device, a keyring wiped); the full recovery process comes
- * later.
- *
- * Six groups of five characters of Crockford's base32 (no I, L, O or U, so
- * nothing reads as another letter): 30 characters of 5 bits, 150 bits drawn
- * from the platform's CSPRNG, past the 128 asked for.
+ * The recovery phrase: the passphrase slot beside a hardware-held key, drawn
+ * by the app and shown once, to open the store if the device's key is lost.
+ * Six groups of five Crockford base32 characters (no I, L, O, U): 150 bits
+ * from the platform's CSPRNG.
  */
 
 /** Crockford's base32 alphabet. */

@@ -4,24 +4,15 @@ import { Backend } from '../src/protocol/backend.js';
 import { MockTransport } from '../src/protocol/mock/mock-transport.js';
 import { Store } from '../src/state/store.js';
 import { edition } from '../src/edition.js';
-import {
-    DEFAULT_METHOD,
-    addressTarget,
-    oauthReady,
-    oauthUnsupported,
-    preferredChallenge,
-    registrationChallenge,
-    signInMethods,
-    type MethodsInput,
-} from '../src/state/signin-methods.js';
+import { DEFAULT_METHOD, addressTarget, oauthUnsupported, signInMethods, type MethodsInput } from '../src/state/signin-methods.js';
 import { Registration } from '../src/state/registration.js';
-import { OAuthSignIn, loopbackOAuthHost, oauthSignIn, outOfBandHost, type OAuthHost } from '../src/state/oauth-signin.js';
+import { OAuthSignIn, oauthSignIn, type OAuthHost } from '../src/state/oauth-signin.js';
+import { loopbackHost } from '../src/state/sso.js';
 import { EncryptionOffer, dueAfterSignUp, encryptionOffer, hardwareKey, shouldOffer, type OfferEnv } from '../src/state/encryption-offer.js';
 import { DesktopKey, desktopKey } from '../src/state/desktop-key.js';
 import { ALPHABET, PHRASE_BITS, generatePhrase, isPhrase } from '../src/state/recovery-phrase.js';
 import { ownDevicesToReview } from '../src/state/own-review.js';
 import type { AndroidShell } from '../src/state/android-shell.js';
-import type { DataForm } from '../src/protocol/model.js';
 import type { AimSignInCard } from '../src/views/signin-card.js';
 import '../src/views/welcome.js';
 // The shell's views at load, so their store-open hooks are there before any store opens.
@@ -88,14 +79,9 @@ describe('the address field', () => {
         expect(addressTarget('ann@', 'another.im')).toEqual({ kind: 'none' });
     });
 
-    it('starts OAuth with an account; a server alone waits for libtacky to take one', () => {
-        expect(oauthReady(addressTarget('ann', 'another.im'))).toBe(true);
-        expect(oauthReady(addressTarget('pond.example', 'another.im'))).toBe(false);
-        expect(oauthReady({ kind: 'none' })).toBe(false);
-    });
-
     it('tells a server without OAuth from one that could not be reached', () => {
-        expect(oauthUnsupported('the server offers no OAuth sign-in (XEP-0493 OAUTHBEARER): not-authorized')).toBe(true);
+        expect(oauthUnsupported('the server offers neither OAUTHBEARER nor X-OAUTH2')).toBe(true);
+        expect(oauthUnsupported("ejabberd's page was not found")).toBe(true);
         expect(oauthUnsupported('the authorization server registers no clients (RFC 7591) and none is known for it')).toBe(true);
         expect(oauthUnsupported('timed out waiting for the server')).toBe(false);
     });
@@ -103,24 +89,7 @@ describe('the address field', () => {
 
 // -- registration: the proof of work first ---------------------------------------
 
-const FORM = (fields: DataForm['fields']): DataForm => ({ title: '', instructions: '', fields });
-const OCR = { var: 'ocr', type: 'text-single', label: 'Type the word', required: true, value: [], options: [], media: { cid: 'c', type: 'image/png' } };
-const POW = { var: 'SHA-256', type: 'hidden', label: '0000', required: false, value: [], options: [] };
-const USER = { var: 'username', type: 'text-single', label: 'Username', required: true, value: [], options: [] };
-
 describe('the registration challenge', () => {
-    it('prefers the proof of work when the server offers both, the picture on request', () => {
-        const both = registrationChallenge(FORM([USER, OCR, POW] as DataForm['fields']));
-        expect(both).toEqual({ pow: true, captcha: true });
-        expect(preferredChallenge(both)).toBe('pow');
-        expect(preferredChallenge(both, true)).toBe('captcha');
-        const pow = registrationChallenge(FORM([USER, POW] as DataForm['fields']));
-        expect(preferredChallenge(pow, true)).toBe('pow');
-        const pic = registrationChallenge(FORM([USER, OCR] as DataForm['fields']));
-        expect(preferredChallenge(pic)).toBe('captcha');
-        expect(preferredChallenge(registrationChallenge(FORM([USER] as DataForm['fields'])))).toBe('none');
-    });
-
     async function askedForm(host: string) {
         const { backend, store } = await freshStore();
         const submits: Array<Record<string, unknown>> = [];
@@ -135,30 +104,25 @@ describe('the registration challenge', () => {
         return { backend, reg, submits };
     }
 
-    it('leaves the picture out while the device answers, and sends no proof for tacky to skip', async () => {
+    it('follows <Form>: the proof of work answers where both are offered, the picture’s fields left out', async () => {
         const { backend, reg, submits } = await askedForm('another.im');
-        expect(reg.challenge).toEqual({ pow: true, captcha: true });
-        expect(reg.answeredBy).toBe('pow');
+        expect(reg.challenges).toEqual(['pow', 'captcha']);
+        expect(reg.challenge).toBe('pow');
         expect(reg.form!.fields.some((f) => f.var === 'ocr')).toBe(false);
         reg.submit({ username: ['newbie'], password: ['pw'], tos: ['1'] });
-        await settle(10);
-        expect(submits[0]).not.toHaveProperty('ocr');
-        expect(submits[0]).not.toHaveProperty('SHA-256');
-        expect(reg.progress).toContain('proof of work');
         await settle(350);
+        expect(submits[0]).not.toHaveProperty('ocr');
         expect(reg.state).toBe('registered');
         await backend.stop();
     });
 
-    it('brings the picture back on request and tells tacky not to solve the proof', async () => {
-        const { backend, reg, submits } = await askedForm('another.im');
+    it('switches to the picture with register set_challenge and gets the new form', async () => {
+        const { backend, reg } = await askedForm('another.im');
         reg.usePicture(true);
-        expect(reg.answeredBy).toBe('captcha');
+        await settle(50);
+        expect(reg.challenge).toBe('captcha');
         expect(reg.form!.fields.some((f) => f.var === 'ocr')).toBe(true);
         reg.submit({ username: ['newbie'], password: ['pw'], ocr: ['quack'], tos: ['1'] });
-        await settle(10);
-        expect(submits[0]!['SHA-256']).toBe('');
-        expect(submits[0]!.ocr).toBe('quack');
         await settle(350);
         expect(reg.state).toBe('registered');
         await backend.stop();
@@ -166,8 +130,7 @@ describe('the registration challenge', () => {
 
     it('a server with the picture alone keeps it', async () => {
         const { backend, reg } = await askedForm('captcha.example');
-        expect(reg.challenge).toEqual({ pow: false, captcha: true });
-        expect(reg.answeredBy).toBe('captcha');
+        expect(reg.challenges).toEqual(['captcha']);
         expect(reg.form!.fields.some((f) => f.var === 'ocr')).toBe(true);
         await backend.stop();
     });
@@ -191,8 +154,9 @@ function fakeHost(back: (url: string) => string | null): OAuthHost & { calls: st
 const stateOf = (url: string) => new URL(url).searchParams.get('state') ?? '';
 
 describe('the OAuth sign-in', () => {
-    it('asks libtacky for the page with the loopback redirect, and finishes with the code the browser brought back', async () => {
+    it('asks libtacky with the loopback redirect, names the state to it, and finishes with the URL the browser came back to', async () => {
         const { backend, store } = await freshStore();
+        const finish = vi.spyOn(store.api, 'accountOauthFinish');
         let opened = '';
         const host = fakeHost((url) => ((opened = url), `http://127.0.0.1:4711/callback?code=c0de&state=${stateOf(url)}`));
         const o = new OAuthSignIn(store.api, host);
@@ -200,8 +164,8 @@ describe('the OAuth sign-in', () => {
         o.onSignedIn((jid) => done.push(jid));
         await o.start('ann@pond.example');
         expect(new URL(opened).searchParams.get('redirect_uri')).toBe('http://127.0.0.1:4711/callback');
-        // The loopback learns the state libtacky made before the browser is sent.
         expect(host.calls.slice(0, 3)).toEqual(['cancel', 'prepare', `expect ${stateOf(opened)}`]);
+        expect(finish.mock.calls[0]![0]).toEqual({ acc: 'ann@pond.example', url: expect.stringContaining('code=c0de') });
         expect(o.stage).toBe('done');
         expect(done).toEqual(['ann@pond.example']);
         await settle(600);
@@ -210,40 +174,33 @@ describe('the OAuth sign-in', () => {
         await backend.stop();
     });
 
+    it('ejabberd: its own page, the client id its guard allows, the token in the redirect', async () => {
+        const { backend, store } = await freshStore();
+        let opened = '';
+        const o = new OAuthSignIn(
+            store.api,
+            fakeHost((url) => ((opened = url), `http://127.0.0.1:4711/callback?access_token=t0k&token_type=bearer&state=${stateOf(url)}`)),
+        );
+        await o.start('ann@ejabberd.example');
+        const u = new URL(opened);
+        expect(u.pathname).toBe('/oauth/authorization_token');
+        expect(u.searchParams.get('client_id')).toBe('anotherim');
+        expect(u.searchParams.get('jid')).toBe('ann@ejabberd.example');
+        expect(o.stage).toBe('done');
+        await settle(600);
+        await backend.stop();
+    });
+
     it('says so when the server offers no OAuth, so the screen can offer the password', async () => {
         const { backend, store } = await freshStore();
         const o = new OAuthSignIn(store.api, fakeHost(() => null));
         await o.start('ann@nooauth.example');
         expect(o.stage).toBe('unsupported');
-        expect(o.error).toContain('offers no OAuth');
         await o.start('ann@down.example');
         expect(o.stage).toBe('error');
-        await backend.stop();
-    });
-
-    it('ignores a stray hit and refuses an error the server sent back', async () => {
-        const { backend, store } = await freshStore();
-        const o = new OAuthSignIn(store.api, fakeHost(() => 'http://127.0.0.1:4711/callback?code=x&state=theirs'));
-        await o.start('ann@pond.example');
-        expect(o.stage).toBe('browser');
-        const o2 = new OAuthSignIn(store.api, fakeHost((url) => `http://127.0.0.1:4711/callback?error=access_denied&error_description=No&state=${stateOf(url)}`));
-        await o2.start('ann@pond.example');
-        expect(o2.stage).toBe('error');
-        expect(o2.error).toBe('No');
-        await backend.stop();
-    });
-
-    it('a browser tab takes the out-of-band redirect and the code pasted back', async () => {
-        const { backend, store } = await freshStore();
-        const tabs: string[] = [];
-        const o = new OAuthSignIn(store.api, outOfBandHost({ open: (url: string) => (tabs.push(String(url)), null) } as unknown as Window));
-        await o.start('ann@pond.example');
-        expect(o.stage).toBe('code');
-        expect(new URL(tabs[0]!).searchParams.get('redirect_uri')).toBe('urn:ietf:wg:oauth:2.0:oob');
-        await o.submitCode(' pasted ');
-        expect(o.stage).toBe('done');
-        // The mock connects the new account half a second later; let it, before the backend goes.
-        await settle(600);
+        // No way back from the browser (a browser tab): nothing to start.
+        const tab = new OAuthSignIn(store.api, null);
+        expect(tab.available).toBe(false);
         await backend.stop();
     });
 
@@ -254,9 +211,9 @@ describe('the OAuth sign-in', () => {
             return (cmd === 'sso_listen' ? 'http://127.0.0.1:9/callback' : cmd === 'sso_wait' ? 'http://127.0.0.1:9/callback?code=1&state=s' : undefined) as T;
         };
         const links: string[] = [];
-        const host = loopbackOAuthHost(async () => invoke, (url) => (links.push(url), 'view'));
-        expect(await host.prepare()).toBe('http://127.0.0.1:9/callback');
-        await host.expect('s');
+        const host = loopbackHost({ httpRequest: async () => ({ status: 200, body: '' }) } as never, async () => invoke, (url: string) => (links.push(url), 'view'));
+        expect(await host.prepare('', '')).toBe('http://127.0.0.1:9/callback');
+        await host.expect!('s');
         expect(await host.open('https://pond.example/authorize')).toBe('http://127.0.0.1:9/callback?code=1&state=s');
         expect(links).toEqual(['https://pond.example/authorize']);
         expect(invoked.map(([c]) => c)).toEqual(['sso_listen', 'sso_expect', 'sso_wait']);
@@ -316,6 +273,16 @@ describe('the sign-in card: OAuth by default', () => {
         await backend.stop();
     });
 
+    it('in a browser tab, with no way back from the server’s page, Continue is the password sign-in', async () => {
+        const { backend, store } = await freshStore();
+        oauthSignIn(store, null);
+        const el = await card(store);
+        await continueWith(el, 'owl');
+        expect(el.stage).toBe('jabber');
+        expect(el.shadowRoot!.querySelector<HTMLInputElement>('#username')!.value).toBe('owl');
+        await backend.stop();
+    });
+
     it('a server alone asks for the name, and Change provider moves the default', async () => {
         const { backend, store } = await freshStore();
         oauthSignIn(store, fakeHost(() => null));
@@ -326,11 +293,11 @@ describe('the sign-in card: OAuth by default', () => {
         el.shadowRoot!.querySelector<HTMLButtonElement>('.change-provider')!.click();
         await el.updateComplete;
         expect(el.stage).toBe('provider');
-        const other = el.shadowRoot!.querySelector<HTMLInputElement>('input[value=other]')!;
-        other.checked = true;
-        other.dispatchEvent(new Event('change'));
+        const choice = el.shadowRoot!.querySelector<HTMLSelectElement>('#server')!;
+        choice.value = '*';
+        choice.dispatchEvent(new Event('change'));
         await el.updateComplete;
-        const name = el.shadowRoot!.querySelector<HTMLInputElement>('#provider-name')!;
+        const name = el.shadowRoot!.querySelector<HTMLInputElement>('#server-name')!;
         name.value = 'pond.example';
         name.dispatchEvent(new Event('input'));
         await el.updateComplete;
@@ -652,59 +619,6 @@ describe('own devices after a QR verification', () => {
     });
 });
 
-describe('libtacky 1.0.0-beta7 words', () => {
-    it('a registration follows <Form>’s challenges and switches with register set_challenge', async () => {
-        const { fakeBackend, flush } = await import('./fake-transport.js');
-        const { transport, backend } = await fakeBackend();
-        const store = new Store(backend);
-        const reg = new Registration(store);
-        reg.start('another.im');
-        transport.event('register', 'Form', { token: reg.token, challenges: ['pow', 'captcha'], challenge: 'pow' });
-        await flush();
-        transport.answer('register', 'form', FORM([USER, OCR] as DataForm['fields']) as never);
-        await flush();
-        expect(reg.challenge).toEqual({ pow: true, captcha: true });
-        expect(reg.answeredBy).toBe('pow');
-        // The form is tacky's as it came: it already left out what is not answered.
-        expect(reg.form!.fields.map((f) => f.var)).toEqual(['username', 'ocr']);
-        reg.usePicture(true);
-        expect(transport.calls('register', 'set_challenge').map(([a]) => a)).toEqual([{ token: reg.token, challenge: 'captcha' }]);
-        transport.event('register', 'Form', { token: reg.token, challenges: 'pow captcha', challenge: 'captcha' });
-        await flush();
-        transport.answer('register', 'form', FORM([USER, OCR] as DataForm['fields']) as never);
-        await flush();
-        expect(reg.answeredBy).toBe('captcha');
-        reg.submit({ username: ['a'], ocr: ['quack'] });
-        expect(transport.calls('register', 'submit').at(-1)![0]).toEqual({ token: reg.token, values: { username: 'a', ocr: 'quack' } });
-        await backend.stop();
-    });
-
-    it('ejabberd’s implicit grant: the URL the loopback caught goes to oauth_finish whole', async () => {
-        const { backend, store } = await freshStore();
-        const finish = vi.spyOn(store.api, 'accountOauthFinish');
-        let opened = '';
-        const host = fakeHost((url) => ((opened = url), `http://127.0.0.1:4711/callback?access_token=t0k&token_type=bearer&scope=sasl_auth&state=${stateOf(url)}`));
-        const o = new OAuthSignIn(store.api, host);
-        await o.start('ann@ejabberd.example');
-        const u = new URL(opened);
-        expect(u.pathname).toBe('/oauth/authorization_token');
-        expect(u.searchParams.get('client_id')).toBe('anotherim');
-        expect(u.searchParams.get('jid')).toBe('ann@ejabberd.example');
-        expect(finish.mock.calls[0]![0]).toEqual({ acc: 'ann@ejabberd.example', url: expect.stringContaining('access_token=t0k') });
-        expect(o.stage).toBe('done');
-        await settle(600);
-        await backend.stop();
-    });
-
-    it('a browser tab cannot catch ejabberd’s redirect, and says so', async () => {
-        const { backend, store } = await freshStore();
-        const o = new OAuthSignIn(store.api, outOfBandHost({ open: () => null } as unknown as Window));
-        await o.start('ann@ejabberd.example');
-        expect(o.stage).toBe('unsupported');
-        await backend.stop();
-    });
-});
-
 describe('a QR link that verified both devices', () => {
     it('is said on either side once libtacky says so, and not before', async () => {
         const { watchLinkVerified } = await import('../src/state/device-link.js');
@@ -734,7 +648,7 @@ describe('the Android app’s OAuth redirect', () => {
         let pending = '';
         const shell = { openLink: (url: string) => (links.push(url), 'view'), takeOAuthRedirect: () => ((pending = pending), pending) };
         const host = androidSchemeHost(shell);
-        expect(await host.prepare()).toBe(ANDROID_REDIRECT);
+        expect(await host.prepare('', '')).toBe(ANDROID_REDIRECT);
         expect(ANDROID_REDIRECT).toBe('im.another.messenger:/oauth');
         const back = host.open('https://pond.example/authorize');
         await settle(1);

@@ -12,10 +12,9 @@ import './sheet.js';
 
 /**
  * The account's own devices that no longer receive encrypted messages
- * (`state/own-review.ts`): each with what that means and a one-tap Trust and
- * Verify (the QR code check, `verify-keys` on the account's own JID). In the
- * chat's Encryption information, and as the `own-review` sheet right after a
- * QR link verified this device. Draws nothing when none is left.
+ * (`state/own-review.ts`), each with Verify (the QR check on our own JID) and
+ * Trust: in Encryption information, and the `own-review` sheet after a QR
+ * link. Draws nothing when none is left.
  */
 @customElement('aim-own-review')
 export class AimOwnReview extends LitElement {

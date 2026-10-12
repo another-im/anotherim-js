@@ -10,17 +10,11 @@ import { t } from '../i18n/index.js';
 import './sheet.js';
 
 /**
- * "Protect your messages on this device" (`state/encryption-offer.ts` has
- * the rule): Enable (recommended) or Not now; then the store is encrypted
- * with a recovery phrase the app draws and this device's key beside it, and
- * the phrase is shown once -- "Write down your recovery phrase", Copy, and
- * "I have written it down" before Continue.
- *
- * Drawn by the welcome screen in place of the sign-in card on a first start,
- * and as the `encrypt-storage` sheet: from Preferences ("Encrypt local
- * storage…", `now`: the run starts at once, the question having been asked
- * there) and after a sign-up that never met the question. Fires `done` when
- * the phrase has been written down, or Not now was chosen.
+ * "Protect your messages on this device" (`state/encryption-offer.ts`), then
+ * "Write down your recovery phrase" with Copy and "I have written it down".
+ * The welcome screen's in place of the sign-in card on a first start, and the
+ * `encrypt-storage` sheet (`now`: from Preferences, which asked already).
+ * Fires `done`.
  */
 @customElement('aim-encryption-offer')
 export class AimEncryptionOffer extends LitElement {
