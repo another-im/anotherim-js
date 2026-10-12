@@ -356,61 +356,55 @@ describe('the preferences sheet', () => {
         await backend.stop();
     });
 
-    it('picks a theme by hand: Night by default, Day pressed and in force; the switch goes back to the system', async () => {
+    it('sets the theme with two switches: Follow the system on at first and Night mode greyed under it; off, Night mode picks Night or Day', async () => {
         const { backend, store, overlays } = await opened();
         store.ui.open('preferences');
         const el = await sheet<HTMLElement & { updateComplete: Promise<unknown> }>(overlays, 'aim-preferences');
         const root = el.shadowRoot!;
-        await go(el, 'appearance');
+        await go(el, 'chats');
+        const follow = () => root.querySelector<HTMLButtonElement>('.follow-system')!;
+        const night = () => root.querySelector<HTMLButtonElement>('.night-mode')!;
+        // No theme cards any more: the picker is the accents and the preview.
         const picker = root.querySelector<AimThemePicker>('aim-theme-picker')!;
         await picker.updateComplete;
-        const pr = picker.shadowRoot!;
-        const pressed = () => [...pr.querySelectorAll('.theme[aria-pressed="true"]')].map((b) => b.getAttribute('data-pick'));
-        const follow = () => root.querySelector<HTMLButtonElement>('.follow-system')!;
-
-        // Two cards, Night first, each a named button whose miniature is drawn in its own theme.
-        const cards = pr.querySelectorAll<HTMLButtonElement>('.theme');
-        expect([...cards].map((b) => b.getAttribute('data-pick'))).toEqual(['night', 'day']);
-        for (const b of cards) {
-            expect(b.tagName).toBe('BUTTON');
-            expect(b.querySelector('.mini')?.getAttribute('data-theme')).toBe(b.getAttribute('data-pick'));
-            // The miniature has the list and the chat side by side.
-            expect(b.querySelector('.mini .list')).toBeTruthy();
-            expect(b.querySelector('.mini .chat')).toBeTruthy();
-        }
-        expect(pr.querySelector('.theme[data-pick="night"]')?.getAttribute('aria-label')).toBe('Night');
-        expect(pr.querySelector('.theme[data-pick="day"]')?.getAttribute('aria-label')).toBe('Day');
-        // Nothing picked: Night is the pressed one, and the switch is off.
-        expect(followsSystem()).toBe(false);
-        expect(pressed()).toEqual(['night']);
-        expect(follow().getAttribute('aria-checked')).toBe('false');
-        expect(follow().closest('.row')?.textContent).toContain('Night until Day is picked below');
-
-        pr.querySelector<HTMLButtonElement>('.theme[data-pick="day"]')!.click();
-        await el.updateComplete;
-        await picker.updateComplete;
-        expect(document.documentElement.dataset.theme).toBe('day');
-        expect(currentTheme()).toBe('day');
-        expect(localStorage.getItem('anotherim.theme')).toBe('day');
-        expect(pressed()).toEqual(['day']);
-        // The card's own label names it; the line under the cards is for following the system.
-        expect(pr.querySelector('.name')).toBeNull();
-        expect(pr.querySelector('.preview-frame')?.getAttribute('data-theme')).toBe('day');
-        expect(follow().getAttribute('aria-checked')).toBe('false');
-
-        // The switch turns following the system on, and the pressed card is the system's.
-        follow().click();
-        await el.updateComplete;
-        await picker.updateComplete;
+        expect(picker.shadowRoot!.querySelector('.theme')).toBeNull();
+        expect(picker.shadowRoot!.querySelector('.preview-frame')).toBeTruthy();
+        // Nothing picked: the system is followed, and Night mode shows what it says, greyed.
         expect(followsSystem()).toBe(true);
-        expect(pressed()).toEqual([systemTheme()]);
         expect(follow().getAttribute('aria-checked')).toBe('true');
-        expect(pr.querySelector('.name')?.textContent).toContain('the theme the system asks for');
-        // And off again keeps the theme in force, by hand.
+        expect(night().disabled).toBe(true);
+        expect(night().closest('.row')?.classList.contains('disabled')).toBe(true);
+        expect(night().getAttribute('aria-checked')).toBe(systemTheme() === 'night' ? 'true' : 'false');
+
+        // Following off keeps the theme in force, by hand, and Night mode can be flipped.
         follow().click();
         await el.updateComplete;
         expect(followsSystem()).toBe(false);
         expect(currentTheme()).toBe(systemTheme());
+        expect(night().disabled).toBe(false);
+        expect(follow().closest('.row')?.textContent).toContain('Night mode below decides.');
+        if (currentTheme() === 'night') {
+            night().click();
+            await el.updateComplete;
+        }
+        expect(currentTheme()).toBe('day');
+        night().click();
+        await el.updateComplete;
+        expect(document.documentElement.dataset.theme).toBe('night');
+        expect(localStorage.getItem('anotherim.theme')).toBe('night');
+        expect(night().getAttribute('aria-checked')).toBe('true');
+        expect(picker.shadowRoot!.querySelector('.preview-frame')?.getAttribute('data-theme')).toBe('night');
+        night().click();
+        await el.updateComplete;
+        expect(currentTheme()).toBe('day');
+        expect(localStorage.getItem('anotherim.theme')).toBe('day');
+
+        // And following on again: the system's theme, Night mode greyed.
+        follow().click();
+        await el.updateComplete;
+        expect(followsSystem()).toBe(true);
+        expect(localStorage.getItem('anotherim.theme')).toBe('system');
+        expect(night().disabled).toBe(true);
         await backend.stop();
     });
 
@@ -445,12 +439,12 @@ describe('the preferences sheet', () => {
             expect(accentPick()).toBe('purple');
             expect(localStorage.getItem(ACCENT_KEY)).toBe('purple');
             expect(pressed()).toEqual(['purple']);
-            // Night is in force: the accent and its chat-side twin, the same.
+            // The accent written, its chat-side twin the same, made readable for the theme in force.
             const accent = html.style.getPropertyValue('--accent');
             expect(accent).toMatch(/^#[0-9a-f]{6}$/);
             expect(html.style.getPropertyValue('--chat-accent')).toBe(accent);
-            // The miniatures are drawn in it too.
-            expect((pr.querySelector('.theme[data-pick="day"] .mini') as HTMLElement).style.getPropertyValue('--accent')).toMatch(/^#/);
+            // The preview is drawn in it too.
+            expect((pr.querySelector('.preview-frame') as HTMLElement).style.getPropertyValue('--accent')).toBe(accent);
             expect(pr.querySelector('.note')?.textContent).toContain('Purple');
 
             // Auto with no picture: the theme's own colour, and words saying so.

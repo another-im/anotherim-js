@@ -1532,5 +1532,9 @@
     "no such device was found": "такое устройство не найдено",
     "access to it was refused": "доступ к нему запрещён",
     "Filter muted chats on the server": "Фильтровать заглушённые чаты на сервере",
-    "On: your muted chats and the rooms that alert only on mentions are sent to your own server, which then holds back their push notifications. Off: they stay on this device, which keeps those notifications quiet itself.": "Вкл.: ваши заглушённые чаты и комнаты, уведомляющие только об упоминаниях, отправляются на ваш сервер, и он сам придерживает их push-уведомления. Выкл.: они остаются на этом устройстве, которое само делает эти уведомления беззвучными."
+    "On: your muted chats and the rooms that alert only on mentions are sent to your own server, which then holds back their push notifications. Off: they stay on this device, which keeps those notifications quiet itself.": "Вкл.: ваши заглушённые чаты и комнаты, уведомляющие только об упоминаниях, отправляются на ваш сервер, и он сам придерживает их push-уведомления. Выкл.: они остаются на этом устройстве, которое само делает эти уведомления беззвучными.",
+    "Dark colours when on, light ones when off.": "Включён — тёмные цвета, выключен — светлые.",
+    "Night mode": "Ночной режим",
+    "Night mode below decides.": "Решает ночной режим ниже.",
+    "Set by the system while it is followed.": "Задаётся системой, пока она учитывается."
 }

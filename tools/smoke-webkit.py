@@ -765,13 +765,13 @@ SCREENS = [
     # down its left side; at phone width the list (the next screen).
     ('preferences', 1100, 720, [
         "anotherim.store.ui.open('preferences', { section: 'chats' })",
-        ('two theme cards, Night and Day, one pressed', f"[...{PICKER}.querySelectorAll('.theme')].map((b) => b.dataset.pick).join() === 'night,day' && {PICKER}.querySelectorAll('.theme[aria-pressed=\"true\"]').length === 1"),
-        ('each card in its own colours', f"getComputedStyle({PICKER}.querySelector('.theme[data-pick=\"night\"] .mini .list')).backgroundColor !== getComputedStyle({PICKER}.querySelector('.theme[data-pick=\"day\"] .mini .list')).backgroundColor"),
-        ("Day's card splits: day's white list, ocean's blue-grey chat", f"getComputedStyle({PICKER}.querySelector('.theme[data-pick=\"day\"] .mini .list')).backgroundColor === 'rgb(255, 255, 255)' && getComputedStyle({PICKER}.querySelector('.theme[data-pick=\"day\"] .mini .chat i.in')).backgroundColor === 'rgb(255, 255, 255)' && getComputedStyle({PICKER}.querySelector('.theme[data-pick=\"day\"] .mini .chat i.out')).backgroundColor === 'rgb(215, 230, 251)'"),
+        ('the theme is two switches, Night mode on and open while the system is not followed', f"{PREFS}.querySelector('.follow-system').getAttribute('aria-checked') === 'false' && {PREFS}.querySelector('.night-mode').getAttribute('aria-checked') === 'true' && !{PREFS}.querySelector('.night-mode').disabled && !{PICKER}.querySelector('.theme')"),
         ('ten accent swatches, round 32px, one pressed', f"(() => {{ const a = {PICKER}.querySelectorAll('.accent'); const r = a[0].getBoundingClientRect(); return a.length === 10 && Math.round(r.width) === 32 && Math.round(r.height) === 32 && {PICKER}.querySelectorAll('.accent[aria-pressed=\"true\"]').length === 1; }})()"),
         ('the preview is drawn in the theme in force', f"{PICKER}.querySelector('.preview-frame').dataset.theme === document.documentElement.dataset.theme"),
         ('the cards sit in one column no wider than 760px', f"[...{PREFS}.querySelectorAll('.card')].every((c) => c.getBoundingClientRect().width <= 760)"),
-        ('the selected theme card wears a check', f"!!{PICKER}.querySelector('.theme[aria-pressed=\"true\"] .label svg') && !{PICKER}.querySelector('.theme[aria-pressed=\"false\"] .label svg')"),
+        f"{PREFS}.querySelector('.follow-system').click()",
+        ('following the system greys Night mode', f"{PREFS}.querySelector('.night-mode').disabled && {PREFS}.querySelector('.night-mode').closest('.row').classList.contains('disabled')"),
+        f"{PREFS}.querySelector('.follow-system').click()",
         "anotherim.store.ui.closeAll(); anotherim.store.ui.open('preferences', { section: 'storage' })",
         ('the chosen segment is pressed', f"{PREFS}.querySelector('.seg[data-group=\"autofetch\"] [aria-checked=\"true\"]').dataset.value === 'contacts'"),
         ('the rows are one height', f"(() => {{ const h = [...{PREFS}.querySelectorAll('.row.toggle')].map((r) => r.getBoundingClientRect().height); return h.length > 1 && h.every((x) => x >= 52); }})()"),
@@ -789,6 +789,7 @@ SCREENS = [
         ('a category opens its page beside the list, titled, with no Back', f"{PREFS}.querySelector('.page-title').textContent.trim() === 'Privacy and security' && !{PREFS}.querySelector('.back') && !!{PREFS}.querySelector('.lock.storage') && !!{PREFS}.querySelector('.privacy .contacts-first') && {PREFS}.querySelector('.nav-item[aria-current=\"page\"]').dataset.section === 'privacy'"),
         f"{PREFS}.querySelector('.nav-item[data-section=\"calls\"]').click()",
         ('Calls has the devices and a check of the microphone and the camera', f"!!{PREFS}.querySelector('.call-devices select[data-group=\"call-microphone\"]') && {PREFS}.querySelectorAll('aim-device-test').length === 2"),
+        ("the device selects are one width, their left edges in line", f"(() => {{ const r = [...{PREFS}.querySelectorAll('.call-devices select')].map((x) => x.getBoundingClientRect()); return r.length >= 2 && r.every((b) => Math.abs(b.left - r[0].left) < 1 && Math.abs(b.width - r[0].width) < 1); }})()"),
         f"{PREFS}.querySelector('aim-device-test[kind=\"camera\"]').shadowRoot.querySelector('.start').click()",
         "",
         ("the camera's Start opens it or says why not", f"(() => {{ const r = {PREFS}.querySelector('aim-device-test[kind=\"camera\"]').shadowRoot; return !!r.querySelector('video') || !!r.querySelector('.sub.error'); }})()"),
@@ -1417,11 +1418,13 @@ def run_screen(name, width, height, steps, query='', scale=None, theme=None):
         view.get_user_content_manager().add_script(WebKit2.UserScript(
             f"try {{ localStorage.setItem('anotherim.scale', '{scale}') }} catch (e) {{}}",
             WebKit2.UserContentInjectedFrames.TOP_FRAME, WebKit2.UserScriptInjectionTime.START, None, None))
-    # The theme the screen is drawn in: its own when it names one, else none
-    # picked (Night), so one screen's pick never carries into the next.
+    # The theme the screen is drawn in: its own when it names one, else
+    # Night picked by hand -- the screens were written for Night, the default
+    # until the app followed the system (2026-10-12) -- so no screen depends
+    # on the container's light or dark and one screen's pick never carries
+    # into the next.
     view.get_user_content_manager().add_script(WebKit2.UserScript(
-        (f"try {{ localStorage.setItem('anotherim.theme', '{theme}') }} catch (e) {{}}" if theme
-         else "try { localStorage.removeItem('anotherim.theme') } catch (e) {}"),
+        f"try {{ localStorage.setItem('anotherim.theme', '{theme or 'night'}') }} catch (e) {{}}",
         WebKit2.UserContentInjectedFrames.TOP_FRAME, WebKit2.UserScriptInjectionTime.START, None, None))
     win.add(view)
     win.show_all()

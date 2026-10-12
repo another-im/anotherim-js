@@ -1501,5 +1501,9 @@
     "no such device was found": "šāda ierīce netika atrasta",
     "access to it was refused": "piekļuve tai tika liegta",
     "Filter muted chats on the server": "Filtrēt apklusinātās tērzēšanas serverī",
-    "On: your muted chats and the rooms that alert only on mentions are sent to your own server, which then holds back their push notifications. Off: they stay on this device, which keeps those notifications quiet itself.": "Ieslēgts: jūsu apklusinātās tērzēšanas un istabas, kas paziņo tikai par pieminējumiem, tiek nosūtītas jūsu serverim, kas tad aiztur to push paziņojumus. Izslēgts: tās paliek šajā ierīcē, kas pati padara šos paziņojumus klusus."
+    "On: your muted chats and the rooms that alert only on mentions are sent to your own server, which then holds back their push notifications. Off: they stay on this device, which keeps those notifications quiet itself.": "Ieslēgts: jūsu apklusinātās tērzēšanas un istabas, kas paziņo tikai par pieminējumiem, tiek nosūtītas jūsu serverim, kas tad aiztur to push paziņojumus. Izslēgts: tās paliek šajā ierīcē, kas pati padara šos paziņojumus klusus.",
+    "Dark colours when on, light ones when off.": "Ieslēgts — tumšas krāsas, izslēgts — gaišas.",
+    "Night mode": "Nakts režīms",
+    "Night mode below decides.": "Izlemj zemāk esošais nakts režīms.",
+    "Set by the system while it is followed.": "Iestata sistēma, kamēr tai seko."
 }

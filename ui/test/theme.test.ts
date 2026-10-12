@@ -140,14 +140,15 @@ describe('theme', () => {
         expect(missing.map(([t, files]) => `${t} (used in ${files.join(', ')})`)).toEqual([]);
     });
 
-    it('starts on Night, and following the system means Day or Night', async () => {
+    it('follows the system at first, Night where the system says nothing, and following the system means Day or Night', async () => {
         const { DEFAULT_THEME, SYSTEM_DARK, SYSTEM_LIGHT, THEMES, currentTheme, followsSystem } = await import('../src/state/theme.js');
         expect([...THEMES]).toEqual([...palettes().keys()]);
         expect(DEFAULT_THEME).toBe('night');
         expect(SYSTEM_DARK).toBe('night');
         expect(SYSTEM_LIGHT).toBe('day');
-        // No storage and no pick here (a node environment): the default.
-        expect(followsSystem()).toBe(false);
+        // No storage and no pick here (a node environment, no matchMedia):
+        // the system followed, which says nothing, so Night.
+        expect(followsSystem()).toBe(true);
         expect(currentTheme()).toBe('night');
     });
 

@@ -1470,5 +1470,9 @@
     "no such device was found": "tällaista laitetta ei löytynyt",
     "access to it was refused": "pääsy siihen estettiin",
     "Filter muted chats on the server": "Suodata mykistetyt keskustelut palvelimella",
-    "On: your muted chats and the rooms that alert only on mentions are sent to your own server, which then holds back their push notifications. Off: they stay on this device, which keeps those notifications quiet itself.": "Päällä: mykistetyt keskustelusi ja vain maininnoista ilmoittavat huoneet lähetetään omalle palvelimellesi, joka sitten pidättää niiden push-ilmoitukset. Pois: ne pysyvät tällä laitteella, joka hiljentää nämä ilmoitukset itse."
+    "On: your muted chats and the rooms that alert only on mentions are sent to your own server, which then holds back their push notifications. Off: they stay on this device, which keeps those notifications quiet itself.": "Päällä: mykistetyt keskustelusi ja vain maininnoista ilmoittavat huoneet lähetetään omalle palvelimellesi, joka sitten pidättää niiden push-ilmoitukset. Pois: ne pysyvät tällä laitteella, joka hiljentää nämä ilmoitukset itse.",
+    "Dark colours when on, light ones when off.": "Päällä tummat värit, pois päältä vaaleat.",
+    "Night mode": "Yötila",
+    "Night mode below decides.": "Alla oleva yötila ratkaisee.",
+    "Set by the system while it is followed.": "Järjestelmä asettaa, kun sitä seurataan."
 }

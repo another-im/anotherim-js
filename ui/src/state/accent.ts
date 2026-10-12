@@ -22,16 +22,24 @@
 import { currentTheme, onThemeChange, type Theme } from './theme.js';
 import { onWallpaperChange, wallpaperImage, wallpaperKind } from './wallpaper.js';
 
-/** The presets, in the order the picker draws them. */
+/**
+ * The presets, in the order the picker draws them: pastels (the user,
+ * 2026-10-12), the theme's own Signal blue staying the default. Each is
+ * the colour as asked; `readableAccent` puts it in force per theme -- in
+ * Night most stay as they are with near-black words on them, in Day they
+ * are deepened until they stand 3:1 off the white ground with words 4.5:1
+ * off them -- so a pastel never gives white words on a pale button.
+ * accent-contrast.test.ts holds every one to that on every surface.
+ */
 export const ACCENT_PRESETS = {
-    blue: '#2c6bed',
-    teal: '#0e8a8a',
-    green: '#2e9d5b',
-    amber: '#e0a325',
-    orange: '#e8663d',
-    red: '#e5484d',
-    pink: '#d6409f',
-    purple: '#8e4ec6',
+    blue: '#8ab4f8',
+    teal: '#80cbc4',
+    green: '#a5d6a7',
+    amber: '#f6d58e',
+    orange: '#f9b88a',
+    red: '#f4a5a5',
+    pink: '#f5a9d0',
+    purple: '#c5aef5',
 } as const;
 
 export type AccentPreset = keyof typeof ACCENT_PRESETS;
@@ -120,7 +128,7 @@ export const TEXT_CONTRAST = 4.5;
 export const UI_CONTRAST = 3;
 
 /** What each theme puts an accent on: both of Day's sides, and Night's two greys. */
-const GROUNDS: Record<Theme, string[]> = {
+export const GROUNDS: Record<Theme, string[]> = {
     night: ['#121212', '#1b1b1b'],
     day: ['#ffffff', '#eef2f7'],
 };
@@ -143,14 +151,20 @@ const GROUNDS: Record<Theme, string[]> = {
  * Night (whose grounds are near-black too), and either works on Day
  * between its white ground and a mid-dark accent.
  */
+/** The most of the accent a wash under its own words holds (the preferences' picked segment, 18%). */
+export const WASH = 0.18;
+
 /** How much further white words may move the accent than dark ones and still win. */
 export const WHITE_BIAS = 0.1;
 
 export function readableAccent(hex: string, theme: Theme): { accent: string; onAccent: string } {
     const grounds = GROUNDS[theme];
     const [h, s, l] = toHsl(hex);
+    // The accent also stands on a wash of itself (a picked row or segment,
+    // up to `WASH` of it over the ground), where it is the words.
     const ok = (c: string, on: string) =>
-        contrast(c, on) >= TEXT_CONTRAST && grounds.every((g) => contrast(c, g) >= UI_CONTRAST);
+        contrast(c, on) >= TEXT_CONTRAST &&
+        grounds.every((g) => contrast(c, g) >= UI_CONTRAST && contrast(c, mix(c, g, WASH)) >= UI_CONTRAST);
     let best: { accent: string; onAccent: string; moved: number } | null = null;
     for (const on of [ON_LIGHT, ON_DARK]) {
         const bias = on === ON_LIGHT ? -WHITE_BIAS : 0;

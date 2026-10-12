@@ -2,7 +2,7 @@ import { LitElement, css, html, nothing, unsafeCSS } from 'lit';
 import { customElement, state } from 'lit/decorators.js';
 import { styleMap } from 'lit/directives/style-map.js';
 import themeCss from '../styles/theme.css?inline';
-import { THEMES, chooseTheme, currentTheme, followsSystem, onThemeChange, type Theme } from '../state/theme.js';
+import { currentTheme, onThemeChange, type Theme } from '../state/theme.js';
 import {
     ACCENT_PRESETS,
     accentColour,
@@ -45,141 +45,32 @@ export function accentName(p: AccentPick): string {
 }
 
 /**
- * The theme and accent chooser (the user, 2026-10-12: two themes, an
- * accent colour, Auto from the background).
+ * The accent chooser (the user, 2026-10-12: an accent colour, Auto from the
+ * background; the theme itself is two switches in Preferences since later
+ * that day, "Follow the system" and "Night mode").
  *
- * The two themes are two cards, each a small window drawn in its own
- * colours -- the list on the left, the chat on the right, so Day shows its
- * two halves (day's list, ocean's chat) -- and in the accent picked, the
- * one in force pressed, and while the system is followed a line saying
- * which theme it asks for. Under them the accents: the theme's own, the
- * presets, and Auto, each a round swatch of the colour it would give in
- * the theme in force (after `readableAccent`), Auto's the colour taken from
- * the wallpaper's picture or, with none, a ring; and a preview of a chat
- * in the theme and accent in force.
- *
- * Every swatch is a real button: reachable by Tab, `aria-label` its name,
- * `aria-pressed` where it is. Picking a theme is `chooseTheme`, which stops
- * the page following the system; the switch that turns following back on
- * is the Preferences row above this control, not this control's.
+ * The accents: the theme's own, the pastel presets, and Auto, each a round
+ * swatch of the colour it would give in the theme in force (after
+ * `readableAccent`), Auto's the colour taken from the wallpaper's picture
+ * or, with none, a ring; and a preview of a chat in the theme and accent
+ * in force. Every swatch is a real button: reachable by Tab, `aria-label`
+ * its name, `aria-pressed` where it is.
  */
 @customElement('aim-theme-picker')
 export class AimThemePicker extends LitElement {
     static override styles = [
         sharedStyles,
-        // The themes, so each card and the preview can be drawn in their own
-        // colours: the document's stylesheet does not reach a shadow root.
+        // The themes, so the preview can be drawn in its own colours: the
+        // document's stylesheet does not reach a shadow root.
         unsafeCSS(themeCss),
-        // The chat half of each card and the preview in the chat side's
-        // colours (Day: ocean's). Never on an element that carries
-        // data-theme itself, whose twins are read from its own tokens.
+        // The preview in the chat side's colours (Day: ocean's). Never on an
+        // element that carries data-theme itself, whose twins are read from
+        // its own tokens.
         chatSide('.chat'),
         css`
             :host {
                 display: grid;
                 gap: 12px;
-            }
-
-            .themes {
-                display: flex;
-                flex-wrap: wrap;
-                gap: 12px;
-            }
-
-            .theme {
-                display: grid;
-                gap: 6px;
-                justify-items: center;
-                padding: 0;
-            }
-
-            /* A window in miniature: the list, then the chat. */
-            .mini {
-                display: flex;
-                width: 132px;
-                height: 80px;
-                overflow: hidden;
-                border-radius: var(--radius-control);
-                border: var(--hairline-width) solid var(--hairline);
-                background: var(--background);
-            }
-
-            .mini .list {
-                display: grid;
-                align-content: start;
-                gap: 6px;
-                width: 44px;
-                padding: 8px 6px;
-                background: var(--background);
-                border-right: var(--hairline-width) solid var(--hairline);
-            }
-
-            .mini .list i {
-                display: block;
-                height: 6px;
-                border-radius: 3px;
-                background: var(--text-dim);
-                opacity: 0.5;
-            }
-
-            .mini .list i.on {
-                background: var(--accent);
-                opacity: 1;
-            }
-
-            .mini .chat {
-                flex: 1;
-                display: grid;
-                align-content: end;
-                gap: 5px;
-                padding: 8px;
-                background: linear-gradient(var(--background), var(--background2));
-            }
-
-            .mini .chat i {
-                display: block;
-                height: 12px;
-                border-radius: var(--radius-bubble);
-            }
-
-            .mini .chat i.in {
-                width: 60%;
-                background: var(--bubble-in);
-            }
-
-            .mini .chat i.out {
-                width: 55%;
-                justify-self: end;
-                background: var(--bubble-out);
-            }
-
-            .theme .label {
-                font-size: var(--font-size-small);
-            }
-
-            .theme[aria-pressed='true'] .mini,
-            .theme:focus-visible .mini {
-                outline: 2px solid var(--accent);
-                outline-offset: 2px;
-            }
-
-            .theme:focus-visible {
-                outline: none;
-            }
-
-            /* The theme in force says so with a check beside its name. */
-            .theme .label {
-                display: inline-flex;
-                align-items: center;
-                gap: 4px;
-            }
-
-            .theme .label svg {
-                color: var(--accent);
-            }
-
-            .theme[aria-pressed='true'] .label {
-                font-weight: 600;
             }
 
             .name,
@@ -310,27 +201,7 @@ export class AimThemePicker extends LitElement {
 
     override render() {
         const current = currentTheme();
-        const follow = followsSystem();
-        // The name is marked up inside the sentence: the placeholder is left
-        // unfilled and the translation split around it (docs/i18n.md).
-        const [beforeName, afterName] = t('{theme}, the theme the system asks for').split('{theme}');
-        const card = (p: Theme) => html`<button
-            type="button"
-            class="theme"
-            data-pick=${p}
-            aria-label=${themeName(p)}
-            aria-pressed=${p === current ? 'true' : 'false'}
-            @click=${() => this.#pickTheme(p)}
-        >
-            <span class="mini" data-theme=${p} style=${styleMap(this.#tokens(p))} aria-hidden="true">
-                <span class="list"><i class="on"></i><i></i><i></i><i></i></span>
-                <span class="chat"><i class="in"></i><i class="out"></i></span>
-            </span>
-            <span class="label">${themeName(p)}${p === current ? icon('check', 14) : nothing}</span>
-        </button>`;
-        return html`<div class="themes" role="group" aria-label=${t('Theme')}>${THEMES.map(card)}</div>
-            ${follow ? html`<p class="name">${beforeName}<b>${themeName(current)}</b>${afterName}</p>` : nothing}
-            ${this.#accents(current)}
+        return html`${this.#accents(current)}
             <div class="preview-frame" data-theme=${current} style=${styleMap(this.#tokens(current))} aria-hidden="true">
                 <div class="preview chat">
                     <span class="bubble in">${t('Are you coming tonight?')}</span>
@@ -376,11 +247,6 @@ export class AimThemePicker extends LitElement {
         else if (autoAccent()) why = t("Taken from the chat wallpaper's picture.");
         else why = t("The chat wallpaper's picture gives no clear colour, so the theme's own is used.");
         return html`${name} · ${why}`;
-    }
-
-    #pickTheme(p: Theme) {
-        chooseTheme(p);
-        this.dispatchEvent(new CustomEvent('pick', { detail: { theme: p }, bubbles: true, composed: true }));
     }
 }
 

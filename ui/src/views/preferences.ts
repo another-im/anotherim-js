@@ -634,15 +634,16 @@ export class AimPreferences extends LitElement {
     }
 
     /*
-     * The switch and the picker share one state: following the system is
-     * the stored pick `system` in `state/theme.ts`, and picking a theme is
-     * what ends it; with nothing picked the theme is Night (the user,
-     * 2026-10-12: "Night theme is good as default one"). Turning the switch
-     * off keeps the theme in force by hand, so the pick that follows is the
-     * reader's, not the clock's. The accent is the picker's own row.
+     * Two switches over one state (`state/theme.ts`; the user, 2026-10-12):
+     * "Follow the system", on by default, and "Night mode", greyed while
+     * the system decides and showing what it decided; once following is
+     * off, Night mode picks Night (on) or Day (off). Turning following off
+     * keeps the theme in force, so nothing changes until Night mode is
+     * flipped. The accent is the picker's own row.
      */
     #appearance() {
         const follow = followsSystem();
+        const night = currentTheme() === 'night';
         return card(
             {
                 title: t('Appearance'),
@@ -654,10 +655,18 @@ export class AimPreferences extends LitElement {
                     title: t('Follow the system'),
                     subtitle: follow
                         ? t('Day or Night, as the system asks for light or dark.')
-                        : t('Night until Day is picked below; turn this on for Day or Night as the system asks for light or dark.'),
+                        : t('Night mode below decides.'),
                     checked: follow,
                     cls: 'follow-system',
                     onChange: (on) => (on ? followSystem() : chooseTheme(currentTheme())),
+                }),
+                toggleRow({
+                    title: t('Night mode'),
+                    subtitle: follow ? t('Set by the system while it is followed.') : t('Dark colours when on, light ones when off.'),
+                    checked: night,
+                    disabled: follow,
+                    cls: 'night-mode',
+                    onChange: (on) => chooseTheme(on ? 'night' : 'day'),
                 }),
                 blockRow(html`<aim-theme-picker></aim-theme-picker>`, 'theme'),
                 choiceRow({

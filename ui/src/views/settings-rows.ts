@@ -220,6 +220,11 @@ export const settingsStyles = css`
         transform: translateX(16px);
     }
 
+    /* A switch that cannot be flipped now greys its words too. */
+    .row.toggle.disabled .title {
+        color: var(--text-dim);
+    }
+
     .switch:disabled {
         opacity: 0.5;
         cursor: default;
@@ -474,7 +479,7 @@ export interface ToggleRow {
 
 /** A switch on the right; the row's text is its label. */
 export function toggleRow(o: ToggleRow): TemplateResult {
-    return html`<div class="row toggle">
+    return html`<div class="row toggle ${o.disabled ? 'disabled' : ''}">
         ${text(o.title, o.subtitle)}
         <button
             type="button"

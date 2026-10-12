@@ -1532,5 +1532,9 @@
     "no such device was found": "такого пристрою не знайдено",
     "access to it was refused": "доступ до нього заборонено",
     "Filter muted chats on the server": "Фільтрувати вимкнені чати на сервері",
-    "On: your muted chats and the rooms that alert only on mentions are sent to your own server, which then holds back their push notifications. Off: they stay on this device, which keeps those notifications quiet itself.": "Увімк.: ваші вимкнені чати й кімнати, що сповіщають лише про згадки, надсилаються на ваш сервер, і він сам притримує їхні push-сповіщення. Вимк.: вони лишаються на цьому пристрої, який сам робить ці сповіщення беззвучними."
+    "On: your muted chats and the rooms that alert only on mentions are sent to your own server, which then holds back their push notifications. Off: they stay on this device, which keeps those notifications quiet itself.": "Увімк.: ваші вимкнені чати й кімнати, що сповіщають лише про згадки, надсилаються на ваш сервер, і він сам притримує їхні push-сповіщення. Вимк.: вони лишаються на цьому пристрої, який сам робить ці сповіщення беззвучними.",
+    "Dark colours when on, light ones when off.": "Увімкнено — темні кольори, вимкнено — світлі.",
+    "Night mode": "Нічний режим",
+    "Night mode below decides.": "Вирішує нічний режим нижче.",
+    "Set by the system while it is followed.": "Задається системою, поки її враховано."
 }
