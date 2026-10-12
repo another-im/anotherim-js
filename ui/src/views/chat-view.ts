@@ -50,7 +50,7 @@ import { menuItems } from './menus.js';
 import { sharedStyles } from './shared-styles.js';
 import { chatSide } from './chat-side.js';
 import { icon } from './icon.js';
-import type { MenuItem } from '../state/ui.js';
+import type { MenuItem, MenuSpec } from '../state/ui.js';
 import type { OmemoMode } from '../protocol/generated/api.js';
 import { reason } from '../state/reason.js';
 import { canRecord, canRecordVideo } from '../state/voice-recorder.js';
@@ -2470,27 +2470,38 @@ export class AimChatView extends LitElement {
     }
 
     /**
-     * Call buttons, for a contact only: a room has no one to ring, nor has a
-     * private message with one of its occupants, and nor
-     * has a contact whose online resources advertise no call features
+     * The call button, for a contact only: a room has no one to ring, nor
+     * has a private message with one of its occupants, and nor has a
+     * contact whose online resources advertise no call features
      * (`callable`) -- a call to them would ring out for a minute and end
      * unanswered, so none is offered. Disabled while a call with this
      * contact is up, since the backend would refuse a second one anyway.
-     * Video only where the engine can do it.
+     *
+     * One button and a menu, on the desktop as on a phone (the user,
+     * 2026-10-12: "no videocall button (neither no popup menu how do we
+     * call, audio or video)"): Audio call and Video call, the second greyed
+     * where the engine cannot do video (`callMenu`).
      */
     #callButtons() {
         // A build without the calls module has no call to start (MODULES=, edition.ts).
         if (!modules.calls) return nothing;
         if (!this.chat || this.chat.groupchat || isPm(this.chat) || !this.chat.callable) return nothing;
         const busy = this.#busy();
-        return html`<button class="tool" title=${t('Call')} ?disabled=${busy} @click=${() => this.#startCall(false)}>
-                ${icon('call', 18)}<span class="sr-only">${t('Call')}</span>
-            </button>
-            ${this.videoCalls
-                ? html`<button class="tool" title=${t('Video call')} ?disabled=${busy} @click=${() => this.#startCall(true)}>
-                      ${icon('videoCam', 18)}<span class="sr-only">${t('Video call')}</span>
-                  </button>`
-                : nothing}`;
+        return html`<button
+            class="tool call"
+            title=${t('Call')}
+            aria-haspopup="menu"
+            ?disabled=${busy}
+            @click=${(e: MouseEvent) => this.#callMenu(e.currentTarget as Element)}
+        >
+            ${icon('call', 18)}<span class="sr-only">${t('Call')}</span>
+        </button>`;
+    }
+
+    #callMenu(button: Element) {
+        if (!this.chat || !this.store) return;
+        const r = button.getBoundingClientRect();
+        this.store.ui.menu({ x: r.left, y: r.bottom + 4, ...callMenu(this.videoCalls, (video) => this.#startCall(video)) });
     }
 
     /** Whether a call with this contact is up, so that offering another would be refused. */
@@ -2504,6 +2515,20 @@ export class AimChatView extends LitElement {
             new CustomEvent('start-call', { detail: { jid: this.chat.jid, video }, bubbles: true, composed: true }),
         );
     }
+}
+
+/**
+ * The chat header's call menu: an audio call, and a video call -- with the
+ * camera on from the start -- where the engine can do video (the page holds
+ * the media). Where it cannot, Video call is there but greyed, and the
+ * menu's title says why, so the choice is not a mystery.
+ */
+export function callMenu(videoCalls: boolean, start: (video: boolean) => void): Pick<MenuSpec, 'items' | 'title' | 'subtitle'> {
+    const items: MenuItem[] = [
+        { label: t('Audio call'), icon: 'call', run: () => start(false) },
+        { label: t('Video call'), icon: 'videoCam', disabled: !videoCalls, run: () => start(true) },
+    ];
+    return videoCalls ? { items } : { items, title: t('Video call'), subtitle: t('Not available with this app\'s call engine yet.') };
 }
 
 /**

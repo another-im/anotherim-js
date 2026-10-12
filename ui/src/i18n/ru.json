@@ -1564,7 +1564,6 @@
     "Theme default": "Цвет темы",
     "Unlock with this device": "Разблокировать этим устройством",
     "The passphrase is not asked for when another.im starts, and new messages can be fetched when a push arrives. Anyone who can unlock this phone can read your chats. The passphrase still opens them.": "Парольная фраза не запрашивается при запуске another.im, а новые сообщения можно получить, когда приходит push-уведомление. Любой, кто может разблокировать этот телефон, может читать ваши чаты. Парольная фраза по-прежнему их открывает.",
-    "This device could not open the store. Enter your passphrase.": "Это устройство не смогло открыть хранилище. Введите парольную фразу.",
     "The Android app ({build})": "Приложение для Android ({build})",
     "The desktop app ({build})": "Настольное приложение ({build})",
     "free build": "свободная сборка",
@@ -1604,5 +1603,7 @@
     "Closing the window hides it in the tray; another.im stays connected and announces messages. Quit from the tray’s menu or with Ctrl+Q. Off, closing the window quits.": "Закрытое окно прячется в трей; another.im остаётся на связи и сообщает о сообщениях. Выйти можно из меню трея или по Ctrl+Q. Если выключено, закрытие окна завершает работу программы.",
     "Needs the tray icon: turn on “Show icon in the tray” in Chats and appearance. Until then, closing the window quits.": "Нужен значок в трее: включите «Показывать значок в трее» в разделе «Чаты и внешний вид». До тех пор закрытие окна завершает работу программы.",
     "Needs a tray icon, which this desktop cannot show. Closing the window quits.": "Нужен значок в трее, а эта рабочая среда не может его показать. Закрытие окна завершает работу программы.",
-    "Or keep another.im running: with the tray icon shown, closing the window hides it in the tray, the connection stays up, and a message is announced like any other.": "Или оставьте another.im работать: когда значок в трее показан, закрытое окно прячется в трей, соединение сохраняется, а о сообщении сообщается как обычно."
+    "Or keep another.im running: with the tray icon shown, closing the window hides it in the tray, the connection stays up, and a message is announced like any other.": "Или оставьте another.im работать: когда значок в трее показан, закрытое окно прячется в трей, соединение сохраняется, а о сообщении сообщается как обычно.",
+    "Audio call": "Аудиозвонок",
+    "Not available with this app's call engine yet.": "С движком звонков этого приложения пока недоступно."
 }

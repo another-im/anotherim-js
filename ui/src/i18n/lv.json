@@ -1529,7 +1529,6 @@
     "Theme default": "Tēmas noklusējums",
     "Unlock with this device": "Atbloķēt ar šo ierīci",
     "The passphrase is not asked for when another.im starts, and new messages can be fetched when a push arrives. Anyone who can unlock this phone can read your chats. The passphrase still opens them.": "Paroles frāze netiek prasīta, kad another.im startē, un jaunās ziņas var ielādēt, kad pienāk push paziņojums. Ikviens, kas var atbloķēt šo tālruni, var lasīt jūsu tērzēšanas. Paroles frāze tās joprojām atver.",
-    "This device could not open the store. Enter your passphrase.": "Šī ierīce nevarēja atvērt krātuvi. Ievadiet paroles frāzi.",
     "The Android app ({build})": "Android lietotne ({build})",
     "The desktop app ({build})": "Darbvirsmas lietotne ({build})",
     "free build": "brīvā versija",
@@ -1569,5 +1568,7 @@
     "Closing the window hides it in the tray; another.im stays connected and announces messages. Quit from the tray’s menu or with Ctrl+Q. Off, closing the window quits.": "Aizverot logu, tas tiek paslēpts paplātē; another.im paliek savienots un paziņo par ziņojumiem. Iziet var paplātes izvēlnē vai ar Ctrl+Q. Ja izslēgts, loga aizvēršana aizver lietotni.",
     "Needs the tray icon: turn on “Show icon in the tray” in Chats and appearance. Until then, closing the window quits.": "Nepieciešama paplātes ikona: sadaļā Tērzēšanas un izskats ieslēdziet “Rādīt ikonu paplātē”. Līdz tam loga aizvēršana aizver lietotni.",
     "Needs a tray icon, which this desktop cannot show. Closing the window quits.": "Nepieciešama paplātes ikona, ko šī darbvirsma nevar parādīt. Loga aizvēršana aizver lietotni.",
-    "Or keep another.im running: with the tray icon shown, closing the window hides it in the tray, the connection stays up, and a message is announced like any other.": "Vai arī atstājiet another.im darbojamies: kad paplātes ikona ir redzama, loga aizvēršana to paslēpj paplātē, savienojums saglabājas un par ziņojumu tiek paziņots kā parasti."
+    "Or keep another.im running: with the tray icon shown, closing the window hides it in the tray, the connection stays up, and a message is announced like any other.": "Vai arī atstājiet another.im darbojamies: kad paplātes ikona ir redzama, loga aizvēršana to paslēpj paplātē, savienojums saglabājas un par ziņojumu tiek paziņots kā parasti.",
+    "Audio call": "Balss zvans",
+    "Not available with this app's call engine yet.": "Ar šīs lietotnes zvanu dzinēju vēl nav pieejams."
 }

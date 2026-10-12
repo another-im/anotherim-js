@@ -1494,7 +1494,6 @@
     "Theme default": "Teeman oletus",
     "Unlock with this device": "Avaa tällä laitteella",
     "The passphrase is not asked for when another.im starts, and new messages can be fetched when a push arrives. Anyone who can unlock this phone can read your chats. The passphrase still opens them.": "Salalausetta ei kysytä, kun another.im käynnistyy, ja uudet viestit voidaan hakea, kun push-ilmoitus saapuu. Kuka tahansa, joka voi avata tämän puhelimen lukituksen, voi lukea keskustelusi. Salalause avaa ne edelleen.",
-    "This device could not open the store. Enter your passphrase.": "Tämä laite ei voinut avata varastoa. Anna salalause.",
     "The Android app ({build})": "Android-sovellus ({build})",
     "The desktop app ({build})": "Työpöytäsovellus ({build})",
     "free build": "vapaa versio",
@@ -1534,5 +1533,7 @@
     "Closing the window hides it in the tray; another.im stays connected and announces messages. Quit from the tray’s menu or with Ctrl+Q. Off, closing the window quits.": "Ikkunan sulkeminen piilottaa sen ilmoitusalueelle; another.im pysyy yhteydessä ja ilmoittaa viesteistä. Lopeta ilmoitusalueen valikosta tai näppäimillä Ctrl+Q. Pois päältä ikkunan sulkeminen lopettaa sovelluksen.",
     "Needs the tray icon: turn on “Show icon in the tray” in Chats and appearance. Until then, closing the window quits.": "Vaatii ilmoitusalueen kuvakkeen: ota ”Näytä kuvake ilmoitusalueella” käyttöön kohdassa Keskustelut ja ulkoasu. Siihen asti ikkunan sulkeminen lopettaa sovelluksen.",
     "Needs a tray icon, which this desktop cannot show. Closing the window quits.": "Vaatii ilmoitusalueen kuvakkeen, jota tämä työpöytä ei voi näyttää. Ikkunan sulkeminen lopettaa sovelluksen.",
-    "Or keep another.im running: with the tray icon shown, closing the window hides it in the tray, the connection stays up, and a message is announced like any other.": "Tai pidä another.im käynnissä: kun ilmoitusalueen kuvake näkyy, ikkunan sulkeminen piilottaa sen ilmoitusalueelle, yhteys pysyy auki ja viestistä ilmoitetaan tavalliseen tapaan."
+    "Or keep another.im running: with the tray icon shown, closing the window hides it in the tray, the connection stays up, and a message is announced like any other.": "Tai pidä another.im käynnissä: kun ilmoitusalueen kuvake näkyy, ikkunan sulkeminen piilottaa sen ilmoitusalueelle, yhteys pysyy auki ja viestistä ilmoitetaan tavalliseen tapaan.",
+    "Audio call": "Äänipuhelu",
+    "Not available with this app's call engine yet.": "Ei vielä saatavilla tämän sovelluksen puhelumoottorilla."
 }

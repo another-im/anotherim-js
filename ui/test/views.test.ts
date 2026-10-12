@@ -18,7 +18,8 @@ import { callLength, duration, shortJid, stamp } from '../src/views/format.js';
 import { rowStamp } from '../src/views/chat-list.js';
 import { callLogText } from '../src/views/call-log-row.js';
 import '../src/views/chat-list.js';
-import '../src/views/chat-view.js';
+import { callMenu } from '../src/views/chat-view.js';
+import type { MenuSpec } from '../src/state/ui.js';
 import '../src/views/message-row.js';
 import '../src/views/data-form.js';
 import '../src/views/add-account.js';
@@ -748,30 +749,60 @@ describe('calls in the chat view', () => {
         ...over,
     });
 
-    it('offers a call to a contact, and a video call only where the page owns the media', async () => {
+    /** A store over a fake backend, and the menus its ui is asked to open. */
+    const menuStore = async () => {
+        const { backend } = await fakeBackend();
+        const store = new Store(backend);
+        const opened: MenuSpec[] = [];
+        store.ui.subscribe((u) => {
+            if (u.menu && u.menu !== opened.at(-1)) opened.push(u.menu);
+        });
+        return { opened, store };
+    };
+
+    it('offers a call to a contact as one button, whose menu has an audio and a video call', async () => {
         const el = await mount(document.createElement('aim-chat-view'));
+        const { opened, store } = await menuStore();
+        el.store = store;
         el.chat = contact;
-        await el.updateComplete;
-        expect(el.shadowRoot!.querySelector('button[title="Call"]')).not.toBeNull();
-        expect(el.shadowRoot!.querySelector('button[title="Video call"]')).toBeNull();
         el.videoCalls = true;
         await el.updateComplete;
-        expect(el.shadowRoot!.querySelector('button[title="Video call"]')).not.toBeNull();
+        const button = el.shadowRoot!.querySelector<HTMLButtonElement>('button[title="Call"]')!;
+        expect(button.getAttribute('aria-haspopup')).toBe('menu');
+        expect(el.shadowRoot!.querySelector('button[title="Video call"]')).toBeNull();
+        button.click();
+        expect(opened).toHaveLength(1);
+        expect(opened[0]!.items.map((i) => [i.label, i.icon, !!i.disabled])).toEqual([
+            ['Audio call', 'call', false],
+            ['Video call', 'videoCam', false],
+        ]);
+        expect(opened[0]!.title).toBeUndefined();
     });
 
-    // The entry's `callable` follows the peer's presence: the buttons come and
-    // go with it, and an entry without the field (an older backend) offers none.
+    it('greys the video call where the engine cannot do video, and says why', () => {
+        const asked: boolean[] = [];
+        const m = callMenu(false, (v) => asked.push(v));
+        expect(m.items.map((i) => [i.label, !!i.disabled])).toEqual([
+            ['Audio call', false],
+            ['Video call', true],
+        ]);
+        expect(m.title).toBe('Video call');
+        expect(m.subtitle).toBe("Not available with this app's call engine yet.");
+        m.items[0]!.run();
+        expect(asked).toEqual([false]);
+    });
+
+    // The entry's `callable` follows the peer's presence: the button comes and
+    // goes with it, and an entry without the field (an older backend) offers none.
     it('offers a call only while the contact can take one', async () => {
         const el = await mount(document.createElement('aim-chat-view'));
         el.videoCalls = true;
         el.chat = { ...contact, callable: false };
         await el.updateComplete;
         expect(el.shadowRoot!.querySelector('button[title="Call"]')).toBeNull();
-        expect(el.shadowRoot!.querySelector('button[title="Video call"]')).toBeNull();
         el.chat = { ...contact, callable: true };
         await el.updateComplete;
         expect(el.shadowRoot!.querySelector('button[title="Call"]')).not.toBeNull();
-        expect(el.shadowRoot!.querySelector('button[title="Video call"]')).not.toBeNull();
         const { callable: _absent, ...older } = contact;
         el.chat = older;
         await el.updateComplete;
@@ -784,18 +815,20 @@ describe('calls in the chat view', () => {
         el.videoCalls = true;
         await el.updateComplete;
         expect(el.shadowRoot!.querySelector('button[title="Call"]')).toBeNull();
-        expect(el.shadowRoot!.querySelector('button[title="Video call"]')).toBeNull();
     });
 
-    it('a tap on the call button names the contact and whether video was asked', async () => {
+    it('the menu\'s entries name the contact and whether video was asked', async () => {
         const el = await mount(document.createElement('aim-chat-view'));
+        const { opened, store } = await menuStore();
+        el.store = store;
         el.chat = contact;
         el.videoCalls = true;
         await el.updateComplete;
         const asked: Array<{ jid: string; video: boolean }> = [];
         el.addEventListener('start-call', (e) => asked.push((e as CustomEvent<{ jid: string; video: boolean }>).detail));
-        el.shadowRoot!.querySelector<HTMLButtonElement>('button[title="Video call"]')!.click();
         el.shadowRoot!.querySelector<HTMLButtonElement>('button[title="Call"]')!.click();
+        opened[0]!.items[1]!.run();
+        opened[0]!.items[0]!.run();
         expect(asked).toEqual([
             { jid: contact.jid, video: true },
             { jid: contact.jid, video: false },
@@ -804,14 +837,13 @@ describe('calls in the chat view', () => {
 
     // The call itself is the sheet's and the dock's (call-dock.ts); the chat
     // only knows not to offer a second one.
-    it('disables the call buttons while a call with the contact is up, and draws no card of its own', async () => {
+    it('disables the call button while a call with the contact is up, and draws no card of its own', async () => {
         const el = await mount(document.createElement('aim-chat-view'));
         el.chat = contact;
         el.videoCalls = true;
         el.call = call();
         await el.updateComplete;
         expect(el.shadowRoot!.querySelector<HTMLButtonElement>('button[title="Call"]')!.disabled).toBe(true);
-        expect(el.shadowRoot!.querySelector<HTMLButtonElement>('button[title="Video call"]')!.disabled).toBe(true);
         expect(el.shadowRoot!.querySelector('aim-call-card')).toBeNull();
         el.call = call({ state: 'ended' });
         await el.updateComplete;

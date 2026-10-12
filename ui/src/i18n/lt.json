@@ -1564,7 +1564,6 @@
     "Theme default": "Temos numatytoji",
     "Unlock with this device": "Atrakinti šiuo įrenginiu",
     "The passphrase is not asked for when another.im starts, and new messages can be fetched when a push arrives. Anyone who can unlock this phone can read your chats. The passphrase still opens them.": "Paleidžiant another.im slaptafrazės neklausiama, o naujos žinutės gali būti atsiunčiamos gavus tiesioginį pranešimą. Bet kas, galintis atrakinti šį telefoną, gali skaityti jūsų pokalbius. Slaptafrazė juos vis tiek atveria.",
-    "This device could not open the store. Enter your passphrase.": "Šis įrenginys negalėjo atverti saugyklos. Įveskite slaptafrazę.",
     "The Android app ({build})": "„Android“ programa ({build})",
     "The desktop app ({build})": "Darbalaukio programa ({build})",
     "free build": "laisvoji versija",
@@ -1604,5 +1603,7 @@
     "Closing the window hides it in the tray; another.im stays connected and announces messages. Quit from the tray’s menu or with Ctrl+Q. Off, closing the window quits.": "Uždarius langą, jis paslepiamas dėkle; another.im lieka prisijungusi ir praneša apie žinutes. Išeikite per dėklo meniu arba su Ctrl+Q. Išjungus, uždarius langą programa baigia darbą.",
     "Needs the tray icon: turn on “Show icon in the tray” in Chats and appearance. Until then, closing the window quits.": "Reikia dėklo piktogramos: skiltyje Pokalbiai ir išvaizda įjunkite „Rodyti piktogramą dėkle“. Iki tol uždarius langą programa baigia darbą.",
     "Needs a tray icon, which this desktop cannot show. Closing the window quits.": "Reikia dėklo piktogramos, kurios šis darbalaukis negali rodyti. Uždarius langą programa baigia darbą.",
-    "Or keep another.im running: with the tray icon shown, closing the window hides it in the tray, the connection stays up, and a message is announced like any other.": "Arba palikite another.im veikti: kai rodoma dėklo piktograma, uždarius langą jis paslepiamas dėkle, ryšys išlieka, o apie žinutę pranešama kaip įprasta."
+    "Or keep another.im running: with the tray icon shown, closing the window hides it in the tray, the connection stays up, and a message is announced like any other.": "Arba palikite another.im veikti: kai rodoma dėklo piktograma, uždarius langą jis paslepiamas dėkle, ryšys išlieka, o apie žinutę pranešama kaip įprasta.",
+    "Audio call": "Balso skambutis",
+    "Not available with this app's call engine yet.": "Su šios programos skambučių varikliu kol kas negalima."
 }
