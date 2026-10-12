@@ -18,6 +18,9 @@ const OLD_KEYS = ['app_lock_pin', 'app_lock_biometrics', 'app_lock_failures', 'a
 
 export const DEFAULT_TIMEOUT = 300;
 
+/** Seconds after which a prompt that never answered is let go of when the page comes back. */
+const ABANDONED = 60;
+
 const now = () => Math.floor(Date.now() / 1000);
 
 /**
@@ -48,6 +51,8 @@ export class AppLock extends Observable {
     #startupDone = false;
     #hiddenAt = 0;
     #asking = false;
+    /** When the prompt went up (s), to let go of one that never answered. */
+    #askedAt = 0;
     /** The gate went down since the prompt was last put up by itself. */
     #promptDue = false;
 
@@ -74,7 +79,11 @@ export class AppLock extends Observable {
         return this.#system?.kind ?? null;
     }
 
-    /** Whether the device has a lock to ask for; null until it answered. */
+    /**
+     * Whether the device has a lock to ask for: false only when the system
+     * said none is set up; null until it answered, or when it could not be
+     * asked -- which is not "none", so a lock switched on stays on.
+     */
     get available(): boolean | null {
         return this.#available;
     }
@@ -84,9 +93,13 @@ export class AppLock extends Observable {
         return this.#on;
     }
 
-    /** The lock guards the app here: switched on, on a device that can ask. */
+    /**
+     * The lock guards the app here: switched on, on a device that has not
+     * said it has no lock. One that could not be asked keeps the gate down,
+     * with Unlock trying the prompt, rather than opening by an error.
+     */
     get active(): boolean {
-        return this.#on && this.#available === true;
+        return this.#on && this.#available !== false;
     }
 
     /** The gate is down. Only ever true while the lock is active. */
@@ -121,17 +134,30 @@ export class AppLock extends Observable {
         // Looked up again: the shell's bridge may come after the page, as
         // state/encryption-offer.ts reads it afresh for the same reason.
         if (!this.#given) this.#system = systemLock();
-        this.#available = this.#system ? await this.#system.available().catch(() => false) : false;
-        const hadPin = (old[0] ?? '') !== '';
-        OLD_KEYS.forEach((k, i) => {
-            if ((old[i] ?? '') !== '') this.#store.settings.set(k, '');
-        });
-        // Whoever had a PIN keeps a lock: the system's, where there is one.
-        if (hadPin && on !== '1' && this.#available) {
+        this.#available = this.#system
+            ? await this.#system.available().catch((err: unknown) => {
+                  console.warn('anotherim: the system lock could not be asked whether it is there', err);
+                  return null;
+              })
+            : false;
+        // Only a stored value counts: a text, not empty.
+        const stored = (v: unknown) => typeof v === 'string' && v !== '';
+        const hadPin = stored(old[0]);
+        // The old PIN goes once the system has answered either way; not on an
+        // error, which says nothing about what can take its place.
+        if (this.#available !== null) {
+            OLD_KEYS.forEach((k, i) => {
+                if (stored(old[i])) this.#store.settings.set(k, '');
+            });
+        }
+        if (hadPin && on !== '1' && this.#available === true) {
+            // Whoever had a PIN keeps a lock: the system's.
             this.#store.settings.set(ON_KEY, '1');
             this.#apply(ON_KEY, '1', true);
         } else {
             this.#apply(ON_KEY, on ?? '', true);
+            // No lock to put in its place: said once, not left to be found.
+            if (hadPin && this.#available === false) void this.#pinGone();
         }
         this.#apply(TIMEOUT_KEY, timeout ?? '', true);
         if (!this.#known) {
@@ -165,10 +191,12 @@ export class AppLock extends Observable {
     /** Switch the lock on or off; the system's prompt first, so a switch nobody can lift is never stored. */
     async setOn(on: boolean): Promise<boolean> {
         if (on === this.#on) return true;
-        if (on && !this.#available) return false;
-        if (this.#available) {
+        if (on && this.#available === false) return false;
+        if (this.#available !== false) {
             const ok = await this.#ask(on ? t('Turn on the app lock') : t('Turn off the app lock'));
             if (!ok) return false;
+            // It answered as the owner: there is a lock.
+            this.#available = true;
         }
         // The store echoes the write back as <Changed>; that echo is not a
         // startup, and must not lock the person standing in Preferences.
@@ -186,24 +214,53 @@ export class AppLock extends Observable {
         this.#setLocked(true);
     }
 
-    /** The page went out of sight. */
+    /**
+     * The page went out of sight. Counted even while a prompt is up (it may
+     * be the person leaving with it up), but no lock then: the prompt may be
+     * what hid the page, and its answer settles it (`#ask`).
+     */
     suspended(): void {
-        if (this.#asking) return;
         if (!this.#hiddenAt) this.#hiddenAt = now();
-        if (this.active && this.#timeout === 0) this.lock();
+        if (!this.#asking && this.active && this.#timeout === 0) this.lock();
     }
 
-    /** The page came back. */
+    /** The page came back: locked if it was away long enough, unless a prompt is still to answer for it. */
     resumed(): void {
+        if (this.#asking) {
+            // A prompt that never answered (a shell that lost it) is let go of,
+            // so Unlock can ask again; one still up is left to answer.
+            if (now() - this.#askedAt >= ABANDONED) this.#letGo();
+            else return;
+        }
+        this.#away();
+    }
+
+    /** Lock if the page was out of sight for the timeout, and start counting afresh. */
+    #away(): void {
         const since = this.#hiddenAt;
         this.#hiddenAt = 0;
-        if (this.#asking || !since || !this.active || this.#timeout < 0) return;
+        if (!since || !this.active || this.#timeout < 0) return;
         if (now() - since >= this.#timeout) this.lock();
+    }
+
+    #letGo(): void {
+        this.#asking = false;
+        this.changed();
+    }
+
+    /** The old PIN removed with nothing in its place: said once. */
+    async #pinGone(): Promise<void> {
+        await this.#store.ui.confirm({
+            title: t('Your PIN is gone'),
+            text: t("another.im no longer keeps a PIN of its own; the app lock is the device's lock, and this device has none another.im can ask for. Lock your device's screen instead."),
+            confirm: t('OK'),
+        });
     }
 
     async #ask(reason: string): Promise<boolean> {
         if (this.#asking || !this.#system) return false;
         this.#asking = true;
+        this.#askedAt = now();
         this.#setError('');
         this.changed();
         let answer: string;
@@ -213,11 +270,21 @@ export class AppLock extends Observable {
             answer = `error:${err instanceof Error ? err.message : String(err)}`;
         }
         this.#asking = false;
-        // Whatever hid the page while the prompt was up was the prompt.
-        this.#hiddenAt = 0;
         if (answer === '') {
+            // Whatever hid the page while the prompt was up was the prompt.
+            this.#hiddenAt = 0;
             this.changed();
             return true;
+        }
+        // Not the owner, and the page went away meanwhile: the person may
+        // have left with the prompt up, so the time away counts -- at once
+        // for "lock on leaving", else when the page is seen again.
+        if (this.#hiddenAt) {
+            if (typeof document !== 'undefined' && document.visibilityState === 'hidden') {
+                if (this.active && this.#timeout === 0) this.lock();
+            } else {
+                this.#away();
+            }
         }
         if (answer === 'cancelled' || answer === 'busy') this.changed();
         else this.#setError(answer.replace(/^error:/, '') || t('The system did not confirm it was you.'));

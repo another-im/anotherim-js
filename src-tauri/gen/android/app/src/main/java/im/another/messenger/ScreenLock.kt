@@ -49,26 +49,33 @@ object ScreenLock {
       return
     }
     asking = true
-    val prompt = BiometricPrompt.Builder(activity)
-      .setTitle(title)
-      .apply { if (subtitle.isNotEmpty()) setSubtitle(subtitle) }
-      .setAllowedAuthenticators(ALLOWED)
-      .build()
-    prompt.authenticate(CancellationSignal(), activity.mainExecutor, object : BiometricPrompt.AuthenticationCallback() {
-      override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) {
-        asking = false
-        done("")
-      }
+    // A prompt that cannot be built or shown answers at once, and lets go,
+    // rather than leaving every later ask `busy` for the life of the app.
+    try {
+      val prompt = BiometricPrompt.Builder(activity)
+        .setTitle(title)
+        .apply { if (subtitle.isNotEmpty()) setSubtitle(subtitle) }
+        .setAllowedAuthenticators(ALLOWED)
+        .build()
+      prompt.authenticate(CancellationSignal(), activity.mainExecutor, object : BiometricPrompt.AuthenticationCallback() {
+        override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) {
+          asking = false
+          done("")
+        }
 
-      override fun onAuthenticationError(code: Int, message: CharSequence) {
-        asking = false
-        done(
-          when (code) {
-            BiometricPrompt.BIOMETRIC_ERROR_USER_CANCELED, BiometricPrompt.BIOMETRIC_ERROR_CANCELED -> "cancelled"
-            else -> "error:$message"
-          }
-        )
-      }
-    })
+        override fun onAuthenticationError(code: Int, message: CharSequence) {
+          asking = false
+          done(
+            when (code) {
+              BiometricPrompt.BIOMETRIC_ERROR_USER_CANCELED, BiometricPrompt.BIOMETRIC_ERROR_CANCELED -> "cancelled"
+              else -> "error:$message"
+            }
+          )
+        }
+      })
+    } catch (e: RuntimeException) {
+      asking = false
+      done("error:${e.message ?: e.javaClass.simpleName}")
+    }
   }
 }

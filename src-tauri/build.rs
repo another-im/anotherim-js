@@ -43,6 +43,8 @@ const COMMANDS: &[&str] = &[
     "device_key_create",
     "device_key_read",
     "device_key_delete",
+    "system_lock_available",
+    "system_lock_ask",
     "xml_console_window",
     "xml_console_attach",
     "xml_console_detach",

@@ -43,6 +43,8 @@
         "allow-device-key-create",
         "allow-device-key-read",
         "allow-device-key-delete",
+        "allow-system-lock-available",
+        "allow-system-lock-ask",
         "allow-xml-console-window",
         "allow-tray-status",
         "allow-tray-set",

@@ -1698,5 +1698,7 @@
     "Set a screen lock on the phone first: the app lock is the phone's own.": "Sea esmalt telefonile ekraanilukk: rakenduse lukk on telefoni enda oma.",
     "Set up Windows Hello first: the app lock is the system's own.": "Seadista esmalt Windows Hello: rakenduse lukk on süsteemi enda oma.",
     "Set a password for your Mac account first: the app lock is the system's own.": "Sea esmalt oma Maci kontole parool: rakenduse lukk on süsteemi enda oma.",
-    "There is no app lock here: the system has none another.im can ask for. Lock the screen of your session instead.": "Siin pole rakenduse lukku: süsteemil pole lukku, mida another.im saaks küsida. Lukusta selle asemel oma seansi ekraan."
+    "There is no app lock here: the system has none another.im can ask for. Lock the screen of your session instead.": "Siin pole rakenduse lukku: süsteemil pole lukku, mida another.im saaks küsida. Lukusta selle asemel oma seansi ekraan.",
+    "Your PIN is gone": "Sinu PIN on eemaldatud",
+    "another.im no longer keeps a PIN of its own; the app lock is the device's lock, and this device has none another.im can ask for. Lock your device's screen instead.": "another.im ei hoia enam oma PIN-i: rakenduse lukk on seadme lukk ja sellel seadmel pole lukku, mida another.im saaks küsida. Lukusta selle asemel seadme ekraan."
 }

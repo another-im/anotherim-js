@@ -1790,5 +1790,7 @@
     "Set a screen lock on the phone first: the app lock is the phone's own.": "Спершу налаштуйте блокування екрана на телефоні: блокування застосунку — це блокування самого телефону.",
     "Set up Windows Hello first: the app lock is the system's own.": "Спершу налаштуйте Windows Hello: блокування застосунку — це блокування самої системи.",
     "Set a password for your Mac account first: the app lock is the system's own.": "Спершу задайте пароль облікового запису Mac: блокування застосунку — це блокування самої системи.",
-    "There is no app lock here: the system has none another.im can ask for. Lock the screen of your session instead.": "Тут немає блокування застосунку: система не надає його another.im. Блокуйте екран свого сеансу."
+    "There is no app lock here: the system has none another.im can ask for. Lock the screen of your session instead.": "Тут немає блокування застосунку: система не надає його another.im. Блокуйте екран свого сеансу.",
+    "Your PIN is gone": "PIN-код видалено",
+    "another.im no longer keeps a PIN of its own; the app lock is the device's lock, and this device has none another.im can ask for. Lock your device's screen instead.": "another.im більше не зберігає власний PIN-код: блокування застосунку — це блокування пристрою, а цей пристрій не має блокування, яке another.im міг би запитати. Блокуйте екран пристрою."
 }

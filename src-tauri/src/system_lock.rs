@@ -16,9 +16,12 @@
 //! `system_lock_ask` answers "" when the person proved it is them,
 //! `cancelled` when they backed out, or `error:<why>`.
 
+/// Whether there is a lock to ask for: `false` only when the system says none
+/// is set up; an error when it could not say (the page then keeps the lock
+/// as it was rather than taking it for "none").
 #[tauri::command]
-pub async fn system_lock_available() -> bool {
-    tauri::async_runtime::spawn_blocking(imp::available).await.unwrap_or(false)
+pub async fn system_lock_available() -> Result<bool, String> {
+    tauri::async_runtime::spawn_blocking(imp::available).await.map_err(|e| e.to_string())?
 }
 
 #[tauri::command]
@@ -43,11 +46,19 @@ mod imp {
     use windows::Win32::Foundation::HWND;
     use windows::Win32::System::WinRT::IUserConsentVerifierInterop;
 
-    pub fn available() -> bool {
-        UserConsentVerifier::CheckAvailabilityAsync()
+    /// Not set up, turned off by policy or no device: none. Busy or a
+    /// failure to ask: not known.
+    pub fn available() -> Result<bool, String> {
+        let a = UserConsentVerifier::CheckAvailabilityAsync()
             .and_then(|op| op.get())
-            .map(|a| a == UserConsentVerifierAvailability::Available)
-            .unwrap_or(false)
+            .map_err(|e| e.message().to_string())?;
+        if a == UserConsentVerifierAvailability::Available {
+            Ok(true)
+        } else if a == UserConsentVerifierAvailability::DeviceBusy {
+            Err("Windows Hello is busy".into())
+        } else {
+            Ok(false)
+        }
     }
 
     /// Windows Hello's prompt, owned by the app's window so it comes up in
@@ -80,9 +91,14 @@ mod imp {
     /// the system calls the device owner.
     const POLICY: LAPolicy = LAPolicy::DeviceOwnerAuthentication;
 
-    pub fn available() -> bool {
+    /// No passcode set: none. Any other refusal: not known.
+    pub fn available() -> Result<bool, String> {
         let context = unsafe { LAContext::new() };
-        unsafe { context.canEvaluatePolicy_error(POLICY) }.is_ok()
+        match unsafe { context.canEvaluatePolicy_error(POLICY) } {
+            Ok(()) => Ok(true),
+            Err(e) if e.code() == LAError::PasscodeNotSet.0 => Ok(false),
+            Err(e) => Err(e.localizedDescription().to_string()),
+        }
     }
 
     pub fn ask(_parent: isize, reason: &str) -> String {
@@ -110,8 +126,8 @@ mod imp {
 
 #[cfg(not(any(target_os = "windows", target_os = "macos")))]
 mod imp {
-    pub fn available() -> bool {
-        false
+    pub fn available() -> Result<bool, String> {
+        Ok(false)
     }
 
     pub fn ask(_parent: isize, _reason: &str) -> String {

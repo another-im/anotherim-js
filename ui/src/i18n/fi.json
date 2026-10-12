@@ -1698,5 +1698,7 @@
     "Set a screen lock on the phone first: the app lock is the phone's own.": "Aseta ensin puhelimeen näytön lukitus: sovelluksen lukitus on puhelimen oma.",
     "Set up Windows Hello first: the app lock is the system's own.": "Ota ensin Windows Hello käyttöön: sovelluksen lukitus on järjestelmän oma.",
     "Set a password for your Mac account first: the app lock is the system's own.": "Aseta ensin Mac-tilillesi salasana: sovelluksen lukitus on järjestelmän oma.",
-    "There is no app lock here: the system has none another.im can ask for. Lock the screen of your session instead.": "Täällä ei ole sovelluksen lukitusta: järjestelmällä ei ole lukitusta, jota another.im voisi pyytää. Lukitse sen sijaan istuntosi näyttö."
+    "There is no app lock here: the system has none another.im can ask for. Lock the screen of your session instead.": "Täällä ei ole sovelluksen lukitusta: järjestelmällä ei ole lukitusta, jota another.im voisi pyytää. Lukitse sen sijaan istuntosi näyttö.",
+    "Your PIN is gone": "PIN-koodisi on poistettu",
+    "another.im no longer keeps a PIN of its own; the app lock is the device's lock, and this device has none another.im can ask for. Lock your device's screen instead.": "another.im ei enää säilytä omaa PIN-koodia: sovelluksen lukitus on laitteen lukitus, eikä tällä laitteella ole lukitusta, jota another.im voisi pyytää. Lukitse sen sijaan laitteen näyttö."
 }

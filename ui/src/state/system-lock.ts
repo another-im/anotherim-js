@@ -23,7 +23,11 @@ export type SystemLockAnswer = string;
 
 export interface SystemLock {
     readonly kind: SystemLockKind;
-    /** Whether the system has a lock to ask for now (a phone with no screen lock has none). */
+    /**
+     * Whether the system has a lock to ask for now (a phone with no screen
+     * lock has none): false only when it says none is set up; rejected when
+     * it could not be asked, which is not the same.
+     */
     available(): Promise<boolean>;
     ask(reason: string): Promise<SystemLockAnswer>;
 }
@@ -42,13 +46,7 @@ function androidLock(): SystemLock | null {
     if (!shell?.screenLockAvailable || !shell.screenLockAsk) return null;
     return {
         kind: 'android',
-        available: async () => {
-            try {
-                return !!shell.screenLockAvailable!();
-            } catch {
-                return false;
-            }
-        },
+        available: async () => !!shell.screenLockAvailable!(),
         ask: (reason) =>
             new Promise<string>((resolve) => {
                 androidCallbacks().__anotherScreenLock = (answer) => {
@@ -70,7 +68,7 @@ function desktopLock(): SystemLock | null {
     };
     return {
         kind,
-        available: () => call<boolean>('system_lock_available').then((v) => !!v, () => false),
+        available: () => call<boolean>('system_lock_available').then((v) => !!v),
         ask: (reason) => call<string>('system_lock_ask', { reason }).catch((err) => `error:${String(err)}`),
     };
 }

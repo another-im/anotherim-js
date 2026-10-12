@@ -1744,5 +1744,7 @@
     "Set a screen lock on the phone first: the app lock is the phone's own.": "Vispirms iestatiet tālrunī ekrāna bloķēšanu: lietotnes bloķēšana ir paša tālruņa.",
     "Set up Windows Hello first: the app lock is the system's own.": "Vispirms iestatiet Windows Hello: lietotnes bloķēšana ir pašas sistēmas.",
     "Set a password for your Mac account first: the app lock is the system's own.": "Vispirms iestatiet Mac konta paroli: lietotnes bloķēšana ir pašas sistēmas.",
-    "There is no app lock here: the system has none another.im can ask for. Lock the screen of your session instead.": "Šeit nav lietotnes bloķēšanas: sistēmai nav bloķēšanas, ko another.im varētu pieprasīt. Tā vietā bloķējiet savas sesijas ekrānu."
+    "There is no app lock here: the system has none another.im can ask for. Lock the screen of your session instead.": "Šeit nav lietotnes bloķēšanas: sistēmai nav bloķēšanas, ko another.im varētu pieprasīt. Tā vietā bloķējiet savas sesijas ekrānu.",
+    "Your PIN is gone": "Jūsu PIN kods ir noņemts",
+    "another.im no longer keeps a PIN of its own; the app lock is the device's lock, and this device has none another.im can ask for. Lock your device's screen instead.": "another.im vairs neglabā savu PIN kodu: lietotnes bloķēšana ir ierīces bloķēšana, un šai ierīcei nav bloķēšanas, ko another.im varētu pieprasīt. Tā vietā bloķējiet ierīces ekrānu."
 }

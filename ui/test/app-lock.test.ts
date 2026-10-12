@@ -54,12 +54,28 @@ describe('AppLock', () => {
         expect(lock.locked).toBe(true);
     });
 
-    it('wipes an old PIN on a device with no lock, and has no gate there', async () => {
-        const { transport, lock } = await lockWith({ app_lock_pin: OLD_RECORD }, fakeSystem(false));
+    it('wipes an old PIN on a device with no lock, has no gate there, and says so once', async () => {
+        const { transport, store, lock } = await lockWith({ app_lock_pin: OLD_RECORD }, fakeSystem(false));
         expect(writes(transport)).toEqual(['app_lock_pin=']);
         expect(lock.available).toBe(false);
         expect(lock.on).toBe(false);
         expect(lock.locked).toBe(false);
+        const d = store.ui.state.dialog;
+        expect(d?.type === 'confirm' && d.title).toBe('Your PIN is gone');
+    });
+
+    it('keeps the old PIN and the switch when the system could not be asked, and stays locked: an error is not "no lock"', async () => {
+        const broken: SystemLock = { kind: 'windows', available: () => Promise.reject(new Error('command not allowed')), ask: async () => '' };
+        const pin = await lockWith({ app_lock_pin: OLD_RECORD }, broken);
+        expect(writes(pin.transport)).toEqual([]);
+        expect(pin.lock.available).toBeNull();
+        const on = await lockWith({ app_lock_system: '1' }, { ...broken });
+        expect(on.lock.available).toBeNull();
+        expect(on.lock.active).toBe(true);
+        expect(on.lock.locked).toBe(true);
+        // Unlock still tries the prompt, and the owner's answer opens it.
+        await expect(on.lock.unlock()).resolves.toBe(true);
+        expect(on.lock.locked).toBe(false);
     });
 
     it('puts the gate down at startup when the switch is on, and lifts it when the system says it was the owner', async () => {
@@ -170,6 +186,41 @@ describe('AppLock', () => {
         lock.resumed();
         expect(lock.locked).toBe(false);
         await flush();
+    });
+
+    it('locks on return when the person left with a prompt of the open app up and it was cancelled', async () => {
+        vi.useFakeTimers({ toFake: ['Date'] });
+        vi.setSystemTime(new Date('2026-09-23T12:00:00Z'));
+        let answer!: (a: string) => void;
+        const system: SystemLock = { kind: 'android', available: async () => true, ask: () => new Promise((r) => (answer = r)) };
+        const { lock } = await lockWith({ app_lock_system: '1', app_lock_timeout: '60' }, system);
+        const first = lock.unlock();
+        answer('');
+        await first;
+        // In Preferences: turning it off brings the prompt, then Home.
+        const off = lock.setOn(false);
+        lock.suspended();
+        expect(lock.locked).toBe(false);
+        vi.advanceTimersByTime(2 * 3_600_000);
+        answer('cancelled');
+        await off;
+        lock.resumed();
+        expect(lock.locked).toBe(true);
+    });
+
+    it('lets go of a prompt that never answered once the page comes back, so Unlock can ask again', async () => {
+        vi.useFakeTimers({ toFake: ['Date'] });
+        vi.setSystemTime(new Date('2026-09-23T12:00:00Z'));
+        const system: SystemLock = { kind: 'android', available: async () => true, ask: () => new Promise(() => {}) };
+        const { lock } = await lockWith({ app_lock_system: '1' }, system);
+        void lock.unlock();
+        expect(lock.asking).toBe(true);
+        lock.resumed();
+        expect(lock.asking).toBe(true);
+        vi.advanceTimersByTime(61_000);
+        lock.resumed();
+        expect(lock.asking).toBe(false);
+        expect(lock.locked).toBe(true);
     });
 
     it('does not count the prompt hiding the page as time away', async () => {
