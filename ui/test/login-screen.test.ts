@@ -312,7 +312,7 @@ describe('the sign-in card: OAuth by default', () => {
 
 // -- the first start's encryption offer -----------------------------------------------
 
-type Bridge = AndroidShell & { deviceUnlockSaved(): boolean; deviceUnlock(a: string): void; deviceKeyHardware?(): boolean };
+type Bridge = AndroidShell & { deviceUnlockSaved(): boolean; deviceUnlock(a: string): void };
 
 function android(over: Partial<Bridge> = {}): Bridge {
     return { deviceUnlockSaved: () => false, deviceUnlock: () => undefined, ...over } as Bridge;
@@ -323,7 +323,6 @@ const env = (e: Partial<OfferEnv>): OfferEnv => ({ android: null, desktop: false
 describe('the encryption offer', () => {
     it('is offered where the device holds a hardware key: the Android Keystore, the OS keyring once libtacky has one, never a browser', () => {
         expect(hardwareKey(env({ android: android() }))).toBe('android-keystore');
-        expect(hardwareKey(env({ android: android({ deviceKeyHardware: () => false }) }))).toBeNull();
         expect(hardwareKey(env({ desktop: true }))).toBeNull();
         expect(hardwareKey(env({ desktop: true, desktopKeyring: true }))).toBe('os-keyring');
         expect(hardwareKey(env({}))).toBeNull();

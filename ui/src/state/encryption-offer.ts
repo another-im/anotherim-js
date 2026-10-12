@@ -19,12 +19,9 @@ import { t } from '../i18n/index.js';
 /** Where this device would keep the store's key. */
 export type HardwareKey = 'android-keystore' | 'os-keyring' | null;
 
-/** feat/device-unlock's bridge, and an optional probe: false when the phone has no hardware-backed Keystore. */
-export type DeviceUnlockBridge = AndroidShell & { deviceKeyHardware?(): boolean };
-
 export interface OfferEnv {
     /** The Android shell, or null elsewhere. */
-    android: DeviceUnlockBridge | null;
+    android: AndroidShell | null;
     /** The desktop app (Tauri, not Android). */
     desktop: boolean;
     /** Whether the desktop app's shell found a credential store to keep the key in (`device_key_probe`). */
@@ -33,11 +30,7 @@ export interface OfferEnv {
 
 /** Where the key would live on this device, or null when there is no hardware key to offer. */
 export function hardwareKey(env: OfferEnv): HardwareKey {
-    const a = env.android;
-    if (a) {
-        if (typeof a.deviceKeyHardware === 'function' && !a.deviceKeyHardware()) return null;
-        return 'android-keystore';
-    }
+    if (env.android) return 'android-keystore';
     if (env.desktop && env.desktopKeyring) return 'os-keyring';
     return null;
 }
@@ -107,7 +100,7 @@ export class EncryptionOffer extends Observable {
 
     #envNow(): OfferEnv {
         if (this.#env) return this.#env;
-        const android = androidShell() as DeviceUnlockBridge | null;
+        const android = androidShell();
         const desktop = !android && inDesktopApp();
         return { android, desktop, desktopKeyring: desktop && desktopKey(this.#store).available === true };
     }
