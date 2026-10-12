@@ -83,6 +83,8 @@
 
 /* Night: Signal Desktop's dark palette (it was `twilight`, and `night` before that): near-black, a grey incoming bubble, ultramarine for our own. The default, and the system's dark. */
 [data-theme='night'] {
+    /* The engine's own controls (a select's list, scrollbars) in the theme's light or dark. */
+    color-scheme: dark;
     --background: #121212;
     --background2: #1b1b1b;
     --surface: #1b1b1b;
@@ -112,6 +114,8 @@
 
 /* Day, the window: Signal Desktop's light palette -- white, a grey incoming bubble, ultramarine for our own with white words on it. The system's light. */
 [data-theme='day'] {
+    /* The engine's own controls (a select's list, scrollbars) in the theme's light or dark. */
+    color-scheme: light;
     --background: #ffffff;
     --background2: #f6f6f6;
     --surface: #ffffff;

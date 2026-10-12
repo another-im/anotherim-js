@@ -33,6 +33,32 @@ export const sharedStyles = css`
         -webkit-touch-callout: default;
     }
 
+    /*
+     * Every select in the page's colours, not the toolkit's: WebKitGTK draws
+     * a native one in the GTK theme's, which left light words on a white box
+     * in Night (or the reverse under a dark GTK theme). Its own chevron, in
+     * a grey both themes read. Size and spacing stay the component's.
+     */
+    select {
+        -webkit-appearance: none;
+        appearance: none;
+        border: var(--hairline-width) solid var(--hairline);
+        border-radius: var(--radius-control);
+        background-color: var(--field);
+        color: var(--text-primary);
+        font: inherit;
+        padding-right: 30px;
+        background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%238a8a8a' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+        background-repeat: no-repeat;
+        background-position: right 8px center;
+        background-size: 16px;
+    }
+
+    select option {
+        background-color: var(--surface);
+        color: var(--text-primary);
+    }
+
     button {
         font: inherit;
         color: inherit;

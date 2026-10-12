@@ -87,10 +87,10 @@ export class AimAudioLevelRow extends LitElement {
                 width: 0;
                 min-width: 0;
                 max-width: 100%;
-                padding: 6px 8px;
+                padding: 6px 30px 6px 8px;
                 border: var(--hairline-width) solid var(--hairline);
                 border-radius: var(--radius-control);
-                background: var(--field);
+                background-color: var(--field);
                 color: var(--text-primary);
                 font: inherit;
                 font-size: var(--font-size-small);

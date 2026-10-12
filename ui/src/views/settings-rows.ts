@@ -331,9 +331,14 @@ export const settingsStyles = css`
         padding: 8px 10px;
         border: var(--hairline-width) solid var(--hairline);
         border-radius: var(--radius-control);
-        background: var(--field);
+        background-color: var(--field);
         color: var(--text-primary);
         font: inherit;
+    }
+
+    /* Room for the chevron shared-styles.ts draws. */
+    .row select {
+        padding-right: 30px;
     }
 
     .row input:focus-visible,
@@ -345,28 +350,9 @@ export const settingsStyles = css`
     .row .trail select {
         width: auto;
         max-width: 100%;
-        padding: 6px 10px;
+        padding: 6px 30px 6px 10px;
     }
 
-    /*
-     * A select in the page's colours, not the toolkit's: WebKitGTK draws a
-     * native one in the GTK theme's, which left light words on a white box
-     * in Night (or the reverse under a dark GTK theme). Its own chevron, in
-     * a grey both themes read.
-     */
-    .row select {
-        -webkit-appearance: none;
-        appearance: none;
-        padding-right: 30px;
-        background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%238a8a8a' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
-        background-repeat: no-repeat;
-        background-position: right 8px center;
-        background-size: 16px;
-    }
-
-    .row .trail select {
-        padding-right: 30px;
-    }
 
     /*
      * Every select at the end of a row is one width, so in a card of them

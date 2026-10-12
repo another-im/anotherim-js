@@ -106,10 +106,10 @@ export class AimXmlConsole extends LitElement {
             }
 
             .controls select {
-                padding: 6px;
+                padding: 6px 30px 6px 6px;
                 border-radius: var(--radius-control);
                 border: var(--hairline-width) solid var(--hairline);
-                background: var(--field);
+                background-color: var(--field);
                 color: inherit;
                 font: inherit;
             }

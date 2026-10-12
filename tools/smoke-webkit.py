@@ -878,6 +878,16 @@ def settings_shots(pages):
 
 SCREENS += settings_shots(['chats', 'calls', 'notifications', 'privacy', 'about'])
 
+# Every select is drawn in the page's colours, not the GTK theme's (which put
+# light words on a white box in Night): the Calls page holds several, some in
+# components of their own.
+for _theme in ('night', 'day'):
+    SCREENS.append((f'selects in the theme {_theme}', 1100, 720, [
+        "anotherim.store.ui.open('preferences', { section: 'calls' })",
+        ('every select is the page\'s, words apart from its box, with its chevron and room for it', "(() => { const all = []; const walk = (r) => { r.querySelectorAll('select').forEach((s) => all.push(s)); r.querySelectorAll('*').forEach((e) => e.shadowRoot && walk(e.shadowRoot)); }; walk(document); const field = getComputedStyle(document.documentElement).getPropertyValue('--field').trim(); return all.length > 0 && all.every((s) => { const cs = getComputedStyle(s); return (cs.webkitAppearance || cs.appearance) === 'none' && cs.color !== cs.backgroundColor && cs.backgroundImage.startsWith('url(') && parseFloat(cs.paddingRight) >= 24; }); })()"),
+        ('and the document says which scheme the engine draws its own parts in', f"getComputedStyle(document.documentElement).colorScheme === '{'dark' if _theme == 'night' else 'light'}'"),
+    ], '', None, _theme))
+
 # The tray's two settings (the user, 2026-10-12), over the mock's stand-in
 # tray: "Show icon in the tray" beside the title bar's switch where the
 # system can show one, on by default and gone where it cannot; "Stay

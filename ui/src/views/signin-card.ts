@@ -192,9 +192,14 @@ export class AimSignInCard extends LitElement {
                 padding: 10px 12px;
                 border: var(--hairline-width) solid var(--hairline);
                 border-radius: var(--radius-control);
-                background: var(--field);
+                background-color: var(--field);
                 color: var(--text-primary);
                 font: inherit;
+            }
+
+            /* Room for the chevron shared-styles.ts draws. */
+            select {
+                padding-right: 30px;
             }
 
             input[aria-invalid='true'] {

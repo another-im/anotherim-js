@@ -84,9 +84,14 @@ export class AimDataForm extends LitElement {
                 padding: 9px 10px;
                 border: var(--hairline-width) solid var(--hairline);
                 border-radius: var(--radius-control);
-                background: var(--field);
+                background-color: var(--field);
                 color: var(--text-primary);
                 font: inherit;
+            }
+
+            /* Room for the chevron shared-styles.ts draws. */
+            select {
+                padding-right: 30px;
             }
 
             input:focus-visible,
