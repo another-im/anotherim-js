@@ -64,6 +64,14 @@ pub fn reply_token(frame: &str) -> Option<&str> {
     token.starts_with(TOKEN_PREFIX).then_some(token)
 }
 
+/// Whether a page frame might name a token beginning [`TOKEN_PREFIX`], so is
+/// worth parsing to find out: the prefix as written, or any JSON escape,
+/// which can spell it another way (`"\u0073hell-1"` is `"shell-1"` to the
+/// backend). A frame with neither cannot.
+pub fn may_name_a_shell_token(frame: &str) -> bool {
+    frame.contains(TOKEN_PREFIX) || frame.contains('\\')
+}
+
 /// The shell's requests in flight: a token for each, and the channel its
 /// reply frame goes to.
 #[derive(Default)]
@@ -126,6 +134,14 @@ mod tests {
         assert_eq!(reply_token(r#"["event","shell-1","x",{}]"#), None);
         assert_eq!(reply_token("not a frame"), None);
         assert_eq!(reply_token(r#"["result","shell-"#), None);
+    }
+
+    #[test]
+    fn an_escaped_prefix_is_still_looked_at() {
+        assert!(may_name_a_shell_token(r#"["roster","get",{},"shell-1"]"#));
+        assert!(may_name_a_shell_token(r#"["roster","get",{},"\u0073hell-1"]"#));
+        assert!(may_name_a_shell_token(r#"["roster","get",{},"s\u0068ell-1"]"#));
+        assert!(!may_name_a_shell_token(r#"["roster","get",{},7]"#));
     }
 
     #[test]

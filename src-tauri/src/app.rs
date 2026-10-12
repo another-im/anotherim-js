@@ -124,7 +124,7 @@ const SHELL_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(30);
 /// page cannot have a reply to it taken for the shell's (or one of the
 /// shell's taken for its own).
 fn claims_a_shell_token(frame: &str) -> bool {
-    if !frame.contains(TOKEN_PREFIX) {
+    if !crate::shell_frames::may_name_a_shell_token(frame) {
         return false;
     }
     match serde_json::from_str::<serde_json::Value>(frame) {
