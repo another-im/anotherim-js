@@ -137,7 +137,9 @@ the pushes:
   distributor started the process for it; the sealed summary is opened in
   Rust over JNI (`PushCrypto.kt`) and shown by `ShellNotifications.kt`,
   one notice per chat, whose tap opens the activity on that chat. Skipped
-  while the activity is resumed: the live session already said it.
+  while the activity is resumed: the live session already said it. With
+  no activity and no backend up, a run connects for it first, and the
+  summary is only its fallback ("Connected by a push", below).
 - **Muted chats stay quiet.** A push names its chat only by the sealed
   summary's `last-message-sender`: the contact's bare JID, or the room's
   for a groupchat message (mod_another_fpush strips the nick). The page
@@ -155,6 +157,44 @@ the pushes:
 - The live session's notices go the same way (`AndroidNotifier`,
   `state/notifications.ts`), which is also what gave the apk foreground
   notices at all.
+- **Connected by a push.** When a push comes and there is no activity and
+  no backend in the process (`PushConnect.canTry`), the summary is not
+  shown at once. It is kept (`PushConnect.Pending`, the `push_connect`
+  preferences, one per chat) and an expedited WorkManager job,
+  `PushConnectWorker.kt`, starts the backend headless: the same libtacky
+  on the same store, with no WebView (`src/headless.rs`, driven over JNI
+  by `HeadlessBackend.kt`, the app's own arguments and directories).
+  libtacky connects every enabled account as at any start (stored
+  credentials, FAST, stream management, then the MAM catch-up) and
+  answers receipts itself. Each `notify <Notify>` becomes a notice with
+  the sender and the decrypted text, worded as the page words it
+  (`PushConnect.notice`: the chat's name, the nick leading a room's
+  words, our mute list applied as the page's `silences`). It goes under
+  the page's key, so the page later replaces or withdraws that same
+  notice. A catch-up burst rings once per chat (`PushNotices.alerts`).
+  `message <OwnRead>` withdraws a notice, and an account that connects
+  loses its senderless notice, as in the page. The run waits until every
+  enabled account has caught up (`message <CatchupDone>` for its archive,
+  or 10 s connected with no catch-up running, which is a resumed stream)
+  or failed (an `AuthError`, or not connected within 20 s). It also waits
+  for 4 s with no message event and no ringing call. Then it stops the
+  backend; it never runs more than 60 s in all. The kept summary is the
+  fallback. It shows when its account did not settle and no real notice
+  went up for its chat: no network, the store behind a passphrase, no
+  enabled account, a backend that would not start, the system stopping
+  the job, the budget used up. For a store behind a passphrase,
+  `PushConnect.unlock` is the place where a device-held key will open it
+  later; today it returns nothing. If the activity is created while the
+  job runs, the app's setup takes the running backend over
+  (`headless::adopt`) instead of starting a second one on the store
+  (libtacky's profile lock would refuse that). The page then boots
+  against sessions that are already up, and the job leaves without
+  stopping anything. A call's push keeps its own path (`pushRinging`).
+  The job is expedited, not a foreground service, because API 31+ does
+  not allow a foreground service to start from the background. An
+  expedited job may start there, has the network while it runs, and is
+  run again if the process dies. On API 30 WorkManager runs it as a
+  foreground service with a quiet "Checking for new messages" notice.
 - No distributor installed: the Notifications sheet says so, as on the
   desktop without one on the bus. A picker among several distributors is
   not offered yet; the first installed one is taken.

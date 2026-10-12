@@ -115,7 +115,8 @@ class ConnectedService : Service() {
       if (Background.startOnResume(wanted(context), running)) start(context)
     }
 
-    private fun channel(context: Context) {
+    /** The quiet "connection" channel, also PushConnectWorker's on API 30. */
+    fun channel(context: Context) {
       val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
       if (nm.getNotificationChannel(Background.CHANNEL) == null) {
         nm.createNotificationChannel(

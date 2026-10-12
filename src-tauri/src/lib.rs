@@ -66,6 +66,10 @@ mod badge;
 mod launcher;
 #[cfg(all(feature = "desktop", target_os = "android"))]
 mod push_android;
+// The backend a push starts while no activity is up, driven from Kotlin
+// (PushConnectWorker.kt) and adopted by the app if the activity starts.
+#[cfg(all(feature = "desktop", target_os = "android"))]
+mod headless;
 // The Android app's native call surface: Kotlin's Answer, Decline and Hang up
 // to the backend past a sleeping page, and the backend's call events to
 // Kotlin (docs/android-calls.md).

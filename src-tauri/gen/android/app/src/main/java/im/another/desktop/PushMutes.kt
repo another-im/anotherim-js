@@ -71,6 +71,22 @@ object PushMutes {
     return decide(rules, key.substring(at + 1), false, now) == Decision.DROP
   }
 
+  /**
+   * What the page's own mute cache says of a live notice (state/mute.ts
+   * `silences`), for the notices a push's backend posts with no page up
+   * (PushConnect.notice): quiet while the chat's mute holds, unless this is
+   * a mention and mentions get through. `jid` is the chat's own, a room's
+   * `room@service?join`, whose rule the page keeps under the bare JID.
+   */
+  fun silences(rules: Map<String, Rule>, jid: String, mention: Boolean, now: Long = System.currentTimeMillis()): Boolean {
+    val rule = rules[jid.removeSuffix("?join").lowercase()] ?: return false
+    if (!holds(rule.until, now)) return false
+    return !(mention && rule.mentions)
+  }
+
+  /** The page's list for `acc`, as last told. */
+  fun rules(context: Context, acc: String): Map<String, Rule> = parse(prefs(context).getString(acc, null))
+
   private fun prefs(context: Context) = context.getSharedPreferences("push_mutes", Context.MODE_PRIVATE)
 
   /** The page's list for `acc`, replacing the one before. */

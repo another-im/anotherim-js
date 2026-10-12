@@ -70,6 +70,15 @@ class PushServiceImpl : PushService() {
     // since the summary cannot say whether this is one.
     val decision = PushMutes.decide(this, acc, jid, push.call)
     if (decision == PushMutes.Decision.DROP) return
+    // No activity and no backend in this process: connect and fetch, and
+    // post the real notices (PushConnectWorker). The summary is kept and
+    // shown only if the run cannot do that (PushConnect.Run.fallback). A
+    // call's push without a caller is a summary, as before.
+    if (!push.call && PushConnect.canTry(MainActivity.page != null, HeadlessBackend.appUp())) {
+      PushConnect.remember(this, push, decision == PushMutes.Decision.SILENT, System.currentTimeMillis())
+      PushConnectWorker.enqueue(this)
+      return
+    }
     // A repeat inside the window (PushNotices.alerts) updates the notice
     // without a second sound: one message pushed three times alerts once.
     val repeat = !PushNotices.alerts(push.key, System.currentTimeMillis())

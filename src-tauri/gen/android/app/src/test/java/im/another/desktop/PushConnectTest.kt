@@ -1,0 +1,197 @@
+package im.another.desktop
+
+import org.json.JSONArray
+import org.json.JSONObject
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/*
+ * Connect-on-push's rules (PushConnect): when a push may start the backend,
+ * the summaries kept meanwhile, the backend's frames, what a `notify
+ * <Notify>` becomes (state/notifications.ts's words), and when a run is over
+ * and which summaries it leaves to show.
+ */
+class PushConnectTest {
+  private val ctx = FakeContext()
+  private val t0 = 1_790_000_000_000L
+
+  private fun push(acc: String, jid: String, count: Int = 1) =
+    PushNotices.Push(acc, jid, false, jid.substringBefore('@'), PushNotices.newMessages(count), count)
+
+  private fun pending(acc: String, jid: String, at: Long = t0) =
+    PushConnect.Pending("$acc\u001f$jid", acc, jid, jid, "1 new message", 1, false, at)
+
+  @Test fun onlyWithNoActivityAndNoBackendInTheProcess() {
+    assertTrue(PushConnect.canTry(activityUp = false, appUp = false))
+    assertFalse(PushConnect.canTry(activityUp = true, appUp = false))
+    // the activity gone, the Tauri app and its backend still in the process
+    assertFalse(PushConnect.canTry(activityUp = false, appUp = true))
+  }
+
+  @Test fun summariesAreKeptOnePerChatAndTakenByTime() {
+    PushConnect.remember(ctx, push("ann@example.org", "bob@example.org", 1), false, t0)
+    PushConnect.remember(ctx, push("ann@example.org", "bob@example.org", 3), false, t0 + 10)
+    PushConnect.remember(ctx, push("ann@example.org", "team@rooms.example.org"), true, t0 + 20)
+    val all = PushConnect.pending(ctx)
+    assertEquals(2, all.size)
+    assertEquals("3 new messages", all.first { it.jid == "bob@example.org" }.body)
+    assertTrue(all.first { it.jid == "team@rooms.example.org" }.quiet)
+    // a run decided at t0+15 takes what came before; the later one waits for the next run
+    val mine = PushConnect.take(ctx, t0 + 15)
+    assertEquals(listOf("bob@example.org"), mine.map { it.jid })
+    assertEquals(listOf("team@rooms.example.org"), PushConnect.pending(ctx).map { it.jid })
+    // kept in their own file, apart from push (an unregistration clears it) and the mutes
+    assertEquals(setOf("push_connect"), ctx.prefs.keys)
+  }
+
+  @Test fun theBackendsFramesAreReadAsTheWireWritesThem() {
+    assertEquals(PushConnect.Frame.Result("headless-status", "plaintext"), PushConnect.parse("""["result","headless-status","plaintext"]"""))
+    assertEquals(PushConnect.Frame.Error("headless-accounts", "no"), PushConnect.parse("""["error","headless-accounts","no"]"""))
+    val bare = PushConnect.parse("""["event","notify","Notify",{"acc":"a@x","jid":"b@x"}]""") as PushConnect.Frame.Event
+    val bracketed = PushConnect.parse("""["event","notify","<Notify>",{"acc":"a@x"}]""") as PushConnect.Frame.Event
+    assertEquals("Notify", bare.name)
+    assertEquals("b@x", bare.args.optString("jid"))
+    assertEquals("Notify", bracketed.name)
+    assertNull(PushConnect.parse("not json"))
+    assertNull(PushConnect.parse("""["nonsense"]"""))
+    assertEquals("""["storage","status",{},"headless-status"]""", PushConnect.request("storage", "status", JSONObject(), "headless-status"))
+    assertEquals("""["conn","set_active",{"active":0}]""", PushConnect.request("conn", "set_active", JSONObject().put("active", 0)))
+    assertTrue(PushConnect.gated("locked"))
+    assertTrue(PushConnect.gated("pending-encrypt"))
+    assertFalse(PushConnect.gated("plaintext"))
+    assertFalse(PushConnect.gated("unlocked"))
+  }
+
+  private fun notify(json: String) = JSONObject(json)
+
+  private val chats = PushConnect.chats(
+    JSONArray(
+      """[{"jid":"bob@example.org","name":"Bob","groupchat":false},
+          {"jid":"team@rooms.example.org?join","name":"Team","groupchat":true},
+          {"jid":"carol@example.org","groupchat":false}]"""
+    )
+  )
+
+  @Test fun aNoticeIsWordedAsThePageWordsIt() {
+    // a 1:1: the chat's name over the text
+    val n = PushConnect.notice(notify("""{"acc":"ann@example.org","jid":"bob@example.org","nick":"bob","body":"hi","mention":0}"""), chats, emptyMap(), t0)!!
+    assertEquals(PushConnect.Notice("ann@example.org\u001fbob@example.org", "Bob", "hi", "ann@example.org", "bob@example.org"), n)
+    // a 1:1 the list has no name for: the sender's name, then the JID
+    assertEquals("Carol C", PushConnect.notice(notify("""{"acc":"a","jid":"carol@example.org","nick":"Carol C","body":"x"}"""), chats, emptyMap(), t0)!!.title)
+    assertEquals("dan@example.org", PushConnect.notice(notify("""{"acc":"a","jid":"dan@example.org","body":"x"}"""), chats, emptyMap(), t0)!!.title)
+    // a room: its name, the nick leading the words, keyed by the room's chat JID
+    val room = PushConnect.notice(notify("""{"acc":"a","jid":"team@rooms.example.org?join","nick":"mira","body":"lunch?","mention":1}"""), chats, emptyMap(), t0)!!
+    assertEquals("Team", room.title)
+    assertEquals("mira: lunch?", room.body)
+    assertEquals("a\u001fteam@rooms.example.org?join", room.key)
+    // a room not in the list: no nick for a title, the JID instead
+    assertEquals("x@rooms.example.org?join", PushConnect.notice(notify("""{"acc":"a","jid":"x@rooms.example.org?join","nick":"mira","body":"b"}"""), emptyMap(), emptyMap(), t0)!!.title)
+    // nothing without an account or a chat
+    assertNull(PushConnect.notice(notify("""{"jid":"bob@example.org","body":"x"}"""), chats, emptyMap(), t0))
+    assertNull(PushConnect.notice(notify("""{"acc":"a","body":"x"}"""), chats, emptyMap(), t0))
+  }
+
+  @Test fun ourMuteListKeepsANoticeQuietAsThePageDoes() {
+    val rules = PushMutes.parse(
+      """[{"jid":"team@rooms.example.org","until":"","mentions":true},
+          {"jid":"lobby@rooms.example.org","until":"never","mentions":false},
+          {"jid":"bob@example.org","until":"2020-01-01T00:00:00Z","mentions":false}]"""
+    )
+    val team = """{"acc":"a","jid":"team@rooms.example.org?join","nick":"mira","body":"b","mention":%s}"""
+    // muted with mentions on: a plain message stays quiet, a mention shows
+    assertNull(PushConnect.notice(notify(team.format("0")), chats, rules, t0))
+    assertEquals("Team", PushConnect.notice(notify(team.format("true")), chats, rules, t0)!!.title)
+    assertEquals("Team", PushConnect.notice(notify(team.format("\"1\"")), chats, rules, t0)!!.title)
+    // muted outright: not even a mention
+    assertNull(PushConnect.notice(notify("""{"acc":"a","jid":"lobby@rooms.example.org?join","body":"b","mention":1}"""), chats, rules, t0))
+    // an expired mute is no mute
+    assertEquals("Bob", PushConnect.notice(notify("""{"acc":"a","jid":"bob@example.org","body":"b"}"""), chats, rules, t0)!!.title)
+  }
+
+  @Test fun aRunWaitsForEveryAccountToCatchUpAndForQuiet() {
+    val run = PushConnect.Run(t0)
+    assertNull(run.over(t0 + 1000, false))
+    run.expect(listOf("ann@example.org", "work@example.org"))
+    run.state("ann@example.org", "connected", t0 + 1000)
+    run.catchup("ann@example.org", false, t0 + 1100)
+    run.state("work@example.org", "connected", t0 + 1200)
+    run.catchup("work@example.org", false, t0 + 1300)
+    run.catchup("ann@example.org", true, t0 + 3000)
+    // ann is done; work is still catching up, long past SETTLE_MS
+    assertNull(run.over(t0 + 1300 + PushConnect.SETTLE_MS + 5000, false))
+    run.catchup("work@example.org", true, t0 + 20_000)
+    // both done, but a message came a moment ago
+    run.activity(t0 + 21_000)
+    assertNull(run.over(t0 + 21_000 + PushConnect.QUIET_MS - 1, false))
+    // a call ringing keeps it up
+    assertNull(run.over(t0 + 21_000 + PushConnect.QUIET_MS, true))
+    assertEquals("done", run.over(t0 + 21_000 + PushConnect.QUIET_MS, false))
+    assertTrue(run.succeeded("ann@example.org", t0 + 30_000))
+    assertTrue(run.succeeded("work@example.org", t0 + 30_000))
+  }
+
+  @Test fun aResumedStreamWithNoCatchupSettlesAfterAWhile() {
+    val run = PushConnect.Run(t0)
+    run.expect(listOf("ann@example.org"))
+    run.state("ann@example.org", "connected", t0 + 500)
+    assertFalse(run.settled("ann@example.org", t0 + 500 + PushConnect.SETTLE_MS - 1))
+    assertNull(run.over(t0 + 500 + PushConnect.SETTLE_MS - 1, false))
+    assertTrue(run.settled("ann@example.org", t0 + 500 + PushConnect.SETTLE_MS))
+    assertEquals("done", run.over(t0 + 500 + PushConnect.SETTLE_MS, false))
+  }
+
+  @Test fun theSummariesShowForWhatTheRunDidNotSettle() {
+    val run = PushConnect.Run(t0)
+    run.expect(listOf("ann@example.org", "work@example.org", "off@example.org"))
+    run.state("ann@example.org", "connected", t0 + 500)
+    run.catchup("ann@example.org", true, t0 + 2000)
+    // work connected but never finished its catch-up
+    run.state("work@example.org", "connected", t0 + 600)
+    run.catchup("work@example.org", false, t0 + 700)
+    // off never connected: failed at CONNECT_MS
+    assertNull(run.over(t0 + PushConnect.CONNECT_MS, false))
+    // a real notice went up for one of work's chats
+    run.shown.add(PushConnect.chatKey("work@example.org\u001fteam@rooms.example.org?join"))
+    val at = t0 + PushConnect.BUDGET_MS
+    assertEquals("budget", run.over(at, false))
+    val left = run.fallback(
+      listOf(
+        pending("ann@example.org", "bob@example.org"),
+        pending("work@example.org", "team@rooms.example.org"),
+        pending("work@example.org", "carol@example.org"),
+        pending("off@example.org", "dan@example.org"),
+        pending("gone@example.org", "eve@example.org"),
+      ),
+      at,
+    )
+    // ann settled: tacky said what alerts. work's room has its real notice.
+    // work's other chat, off's, and an account not enabled get their summaries.
+    assertEquals(listOf("carol@example.org", "dan@example.org", "eve@example.org"), left.map { it.jid })
+  }
+
+  @Test fun aFailedAccountDoesNotHoldTheRunAndABrokenRunShowsEverything() {
+    val run = PushConnect.Run(t0)
+    run.expect(listOf("ann@example.org", "bad@example.org"))
+    run.state("ann@example.org", "connected", t0 + 500)
+    run.catchup("ann@example.org", true, t0 + 1000)
+    run.fail("bad@example.org")
+    assertEquals("done", run.over(t0 + 1000 + PushConnect.QUIET_MS, false))
+    assertFalse(run.succeeded("bad@example.org", t0 + 6000))
+
+    val locked = PushConnect.Run(t0)
+    locked.broke("the store is locked (locked)")
+    assertEquals("the store is locked (locked)", locked.over(t0 + 10, false))
+    assertEquals(1, locked.fallback(listOf(pending("ann@example.org", "bob@example.org")), t0 + 10).size)
+
+    val none = PushConnect.Run(t0)
+    none.expect(emptyList())
+    assertEquals("no enabled account", none.over(t0 + 10, false))
+  }
+
+  @Test fun theUnlockSeamIsEmptyUntilTheDeviceCanOpenTheStore() {
+    assertNull(PushConnect.unlock(ctx))
+  }
+}

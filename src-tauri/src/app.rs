@@ -113,6 +113,24 @@ fn claims_a_shell_token(frame: &str) -> bool {
     }
 }
 
+/// Queue a frame of the shell's own on whichever backend is up: the app's,
+/// or on Android the one a push started with no activity (`headless.rs`),
+/// so the call buttons and the network watch reach a backend that runs
+/// without a page as well.
+fn backend_send(frame: &str) -> Result<(), String> {
+    if let Some(backend) = APP.get().and_then(|app| app.try_state::<Backend>()) {
+        let guard = backend.0.lock().map_err(|_| "backend lock poisoned".to_owned())?;
+        if let Some(tacky) = guard.as_ref() {
+            return if tacky.send(frame) { Ok(()) } else { Err("frame holds a NUL byte".to_owned()) };
+        }
+    }
+    #[cfg(target_os = "android")]
+    if let Some(sent) = crate::headless::send(frame) {
+        return sent;
+    }
+    Err("backend is not running".to_owned())
+}
+
 /// Send the backend a request of the shell's own and wait for its reply:
 /// the result's data, or the backend's error text. `args` is the argument
 /// object's JSON. On Android this is how the native call surface answers,
@@ -120,18 +138,14 @@ fn claims_a_shell_token(frame: &str) -> bool {
 /// the desktop it is how an XML console window's console is turned on and
 /// off (`console_window.rs`), that window having no backend of its own.
 pub(crate) fn shell_request(module: &str, method: &str, args: &str) -> Result<serde_json::Value, String> {
-    let app = APP.get().ok_or_else(|| "the app is not up".to_owned())?;
-    let backend = app.try_state::<Backend>().ok_or_else(|| "backend is not running".to_owned())?;
     // A method the backend never answers goes without a token and is not
     // waited for (shell_frames.rs, NOT_ANSWERED).
     if crate::shell_frames::not_answered(module, method) {
         let frame = format!("[{},{},{args}]", serde_json::Value::from(module), serde_json::Value::from(method));
-        let guard = backend.0.lock().map_err(|_| "backend lock poisoned".to_owned())?;
-        let tacky = guard.as_ref().ok_or_else(|| "backend is not running".to_owned())?;
         if tracing() {
             eprintln!("-> {frame} (the shell's own, unanswered)");
         }
-        return if tacky.send(&frame) { Ok(serde_json::Value::Null) } else { Err("frame holds a NUL byte".to_owned()) };
+        return backend_send(&frame).map(|()| serde_json::Value::Null);
     }
     let (token, rx) = SHELL_REQUESTS.begin();
     let frame = format!(
@@ -140,19 +154,12 @@ pub(crate) fn shell_request(module: &str, method: &str, args: &str) -> Result<se
         serde_json::Value::from(method),
         serde_json::Value::from(token.as_str())
     );
-    {
-        let guard = backend.0.lock().map_err(|_| "backend lock poisoned".to_owned())?;
-        let Some(tacky) = guard.as_ref() else {
-            SHELL_REQUESTS.cancel(&token);
-            return Err("backend is not running".to_owned());
-        };
-        if tracing() {
-            eprintln!("-> {frame} (the shell's own request)");
-        }
-        if !tacky.send(&frame) {
-            SHELL_REQUESTS.cancel(&token);
-            return Err("frame holds a NUL byte".to_owned());
-        }
+    if tracing() {
+        eprintln!("-> {frame} (the shell's own request)");
+    }
+    if let Err(err) = backend_send(&frame) {
+        SHELL_REQUESTS.cancel(&token);
+        return Err(err);
     }
     let reply = rx.recv_timeout(SHELL_TIMEOUT).map_err(|_| {
         SHELL_REQUESTS.cancel(&token);
@@ -163,6 +170,57 @@ pub(crate) fn shell_request(module: &str, method: &str, args: &str) -> Result<se
         Some("result") => Ok(v.get(2).cloned().unwrap_or(serde_json::Value::Null)),
         _ => Err(v.get(2).and_then(|m| m.as_str()).unwrap_or("the backend refused").to_owned()),
     }
+}
+
+/// A frame the shell takes before the page sees it: a reply to the shell's
+/// own request goes to it and never to the page (true). On the way past, on
+/// Android, the native call surface hears a call's life from here, since the
+/// page may be asleep (native_calls.rs). On the backend thread, for the
+/// app's backend and for the one a push started (headless.rs).
+pub(crate) fn shell_takes(frame: &str) -> bool {
+    if SHELL_REQUESTS.deliver(frame) {
+        if tracing() {
+            eprintln!("<- {frame} (a reply to the shell's own request)");
+        }
+        return true;
+    }
+    if tracing() {
+        eprintln!("<- {frame}");
+    }
+    #[cfg(target_os = "android")]
+    crate::native_calls::on_frame(frame);
+    false
+}
+
+/// A backend frame to the page's window.
+pub(crate) fn to_page(frame: &str) {
+    // An account's XML console events go to its console window once that
+    // window's page has attached (console_window.rs), and then not to the
+    // main window, which has no use for them. A channel's send queues like
+    // `emit`.
+    if let Some(sinks) = console_window::CONSOLES.route(frame) {
+        for sink in sinks {
+            let _ = sink.send(frame.to_owned());
+        }
+        return;
+    }
+    // On the backend thread. `Emitter::emit_to` is Send and queues, so it
+    // honours the header's "do not block, do not re-enter". To the main
+    // window by name: a console window has no business with the backend's
+    // frames (and no permission to listen for them).
+    if let Some(app) = APP.get() {
+        if let Err(err) = app.emit_to(MAIN_WINDOW, FRAME_EVENT, frame) {
+            eprintln!("anotherim: could not deliver a backend frame: {err}");
+        }
+    }
+}
+
+/// Whether the Tauri app runs in this process: set as its setup begins,
+/// and kept for the life of the process (the activity may come and go; the
+/// app and its backend stay).
+#[cfg(target_os = "android")]
+pub(crate) fn app_up() -> bool {
+    APP.get().is_some()
 }
 
 /// Answer once the backend exists.
@@ -340,7 +398,10 @@ const WEBRTC_LIB: &str = "libtackymedia_webrtc.so";
 /// it, the path beside the executable is passed anyway and tacky's "no
 /// library at ..." is the error the user sees.
 fn media_args(app: &AppHandle, args: &mut Vec<String>) {
-    let lib = webrtc_lib_path(app);
+    splice_media(args, webrtc_lib_path(app));
+}
+
+fn splice_media(args: &mut Vec<String>, lib: String) {
     args.splice(2..2, ["-media-backend".to_owned(), "webrtc".to_owned(), "-webrtc-lib".to_owned(), lib]);
 }
 
@@ -376,17 +437,39 @@ fn webrtc_lib_path(app: &AppHandle) -> String {
 /// Java side. Elsewhere nothing is added and `-app-name` decides.
 #[cfg(target_os = "android")]
 fn android_dirs(app: &AppHandle, args: &mut Vec<String>) -> Result<(), Box<dyn std::error::Error>> {
-    let data = app.path().app_data_dir()?.join(crate::args::PRODUCT_SEGMENT);
-    let cache = app.path().app_cache_dir()?.join(crate::args::PRODUCT_SEGMENT);
+    store_dirs(&app.path().app_data_dir()?, &app.path().app_cache_dir()?, args)?;
+    Ok(())
+}
+
+/// The three directories under the app's data and cache directories, which
+/// Tauri's `app_data_dir` and `app_cache_dir` are on Android: the
+/// Context's `dataDir` and `cacheDir`, which is what Kotlin names for the
+/// backend a push starts (headless.rs), so both open the one store.
+#[cfg(target_os = "android")]
+fn store_dirs(app_data: &std::path::Path, app_cache: &std::path::Path, args: &mut Vec<String>) -> std::io::Result<()> {
+    let data = app_data.join(crate::args::PRODUCT_SEGMENT);
+    let cache = app_cache.join(crate::args::PRODUCT_SEGMENT);
     for (flag, dir) in [("-config-dir", data.join("config")), ("-data-dir", data.join("data")), ("-cache-dir", cache)] {
         std::fs::create_dir_all(&dir)?;
         args.push(flag.to_owned());
         args.push(dir.to_string_lossy().into_owned());
     }
     // For whatever else in the backend reaches for a home.
-    // SAFETY: called from the setup closure before the backend thread exists.
+    // SAFETY: called before the backend thread exists (the app's setup, or
+    // the headless start, which the app's setup then adopts).
     unsafe { std::env::set_var("HOME", &data) };
     Ok(())
+}
+
+/// The backend's arguments for one a push starts with no activity
+/// (headless.rs): the app's own, as `run`'s setup builds them, so the
+/// backend the app may later adopt is the one it would have made.
+#[cfg(target_os = "android")]
+pub(crate) fn headless_args(app_data: &std::path::Path, app_cache: &std::path::Path) -> std::io::Result<Vec<String>> {
+    let mut args = backend_args();
+    splice_media(&mut args, WEBRTC_LIB.to_owned());
+    store_dirs(app_data, app_cache, &mut args)?;
+    Ok(args)
 }
 
 #[cfg(not(target_os = "android"))]
@@ -507,47 +590,28 @@ pub fn run() {
             // starts above, so its Show / Hide item reads the window right.
             tray::setup(app.handle());
 
-            let mut args = backend_args();
-            media_args(app.handle(), &mut args);
-            android_dirs(app.handle(), &mut args)?;
-            let argv: Vec<&str> = args.iter().map(String::as_str).collect();
-            let tacky = Tacky::new(&argv, |frame| {
-                // A reply to the shell's own request goes to it, never to
-                // the page.
-                if SHELL_REQUESTS.deliver(frame) {
-                    if tracing() {
-                        eprintln!("<- {frame} (a reply to the shell's own request)");
-                    }
-                    return;
+            // On Android a push may have started the backend already, with
+            // no activity (headless.rs): the app takes that one over, its
+            // sessions connected, rather than start a second on the same
+            // store, which the profile lock would refuse anyway.
+            #[cfg(target_os = "android")]
+            let adopted = crate::headless::adopt();
+            #[cfg(not(target_os = "android"))]
+            let adopted: Option<Tacky> = None;
+            let tacky = match adopted {
+                Some(tacky) => tacky,
+                None => {
+                    let mut args = backend_args();
+                    media_args(app.handle(), &mut args);
+                    android_dirs(app.handle(), &mut args)?;
+                    let argv: Vec<&str> = args.iter().map(String::as_str).collect();
+                    Tacky::new(&argv, |frame| {
+                        if !shell_takes(frame) {
+                            to_page(frame);
+                        }
+                    })?
                 }
-                if tracing() {
-                    eprintln!("<- {frame}");
-                }
-                // On Android the native call surface hears a call's life
-                // from here, since the page may be asleep (native_calls.rs).
-                #[cfg(target_os = "android")]
-                crate::native_calls::on_frame(frame);
-                // An account's XML console events go to its console window
-                // once that window's page has attached (console_window.rs),
-                // and then not to the main window, which has no use for
-                // them. A channel's send queues like `emit`.
-                if let Some(sinks) = console_window::CONSOLES.route(frame) {
-                    for sink in sinks {
-                        let _ = sink.send(frame.to_owned());
-                    }
-                    return;
-                }
-                // On the backend thread. `Emitter::emit_to` is Send and
-                // queues, so it honours the header's "do not block, do not
-                // re-enter". To the main window by name: a console window
-                // has no business with the backend's frames (and no
-                // permission to listen for them).
-                if let Some(app) = APP.get() {
-                    if let Err(err) = app.emit_to(MAIN_WINDOW, FRAME_EVENT, frame) {
-                        eprintln!("anotherim: could not deliver a backend frame: {err}");
-                    }
-                }
-            })?;
+            };
 
             let state = app.state::<Backend>();
             let mut guard = state.0.lock().expect("backend lock");
