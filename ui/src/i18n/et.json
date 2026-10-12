@@ -930,7 +930,7 @@
     "Sign this account in on another device without typing the password there.": "Logige see konto teises seadmes sisse, ilma et peaksite seal parooli sisestama.",
     "Sign-in broker": "Sisselogimise vahendaja",
     "Sign-in failed": "Sisselogimine nurjus",
-    "Signing in with Estonian ID needs a secure page (https).": "Eesti ID-ga sisselogimine vajab turvalist lehte (https).",
+    "Signing in via SSO needs a secure page (https).": "SSO kaudu sisselogimine vajab turvalist lehte (https).",
     "Signing up at {acc} could not connect securely to {host}.": "Registreerumine serveris {acc} ei saanud luua turvalist ühendust serveriga {host}.",
     "Software": "Tarkvara",
     "Someone": "Keegi",

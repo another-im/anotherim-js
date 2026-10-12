@@ -5,7 +5,7 @@ import { edition } from '../edition.js';
 import { t } from '../i18n/index.js';
 
 /**
- * Signing in with an Estonian identity: `backend/SsoLogin.{h,cpp}`.
+ * Signing in via the organisation's SSO broker: `backend/SsoLogin.{h,cpp}`.
  *
  * The page never speaks OpenID Connect to GovSSO. GovSSO registers
  * confidential clients, whose secret must sit on a server, so -- like the
@@ -460,7 +460,7 @@ export class SsoLogin extends Observable {
         // WebCrypto exists only in a secure context; over plain http there is
         // no SHA-256 to make the challenge with, so say so rather than fail later.
         if (!globalThis.crypto?.subtle) {
-            this.#fail(t('Signing in with Estonian ID needs a secure page (https).'));
+            this.#fail(t('Signing in via SSO needs a secure page (https).'));
             return;
         }
         // A broker in force from the build or an older setting never went

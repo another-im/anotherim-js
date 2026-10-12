@@ -948,7 +948,7 @@
     "Sign this account in on another device without typing the password there.": "Увійти цим обліковим записом на іншому пристрої, не вводячи там пароль.",
     "Sign-in broker": "Брокер входу",
     "Sign-in failed": "Не вдалося увійти",
-    "Signing in with Estonian ID needs a secure page (https).": "Для входу з естонським ID потрібна захищена сторінка (https).",
+    "Signing in via SSO needs a secure page (https).": "Для входу через SSO потрібна захищена сторінка (https).",
     "Signing up at {acc} could not connect securely to {host}.": "Під час реєстрації на {acc} не вдалося безпечно підключитися до {host}.",
     "Software": "Програма",
     "Someone": "Хтось",
