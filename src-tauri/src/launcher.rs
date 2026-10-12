@@ -9,10 +9,10 @@
 //! desktop file has that ID, so the ID must be the one the desktop knows the
 //! installed copy by -- which depends on how it was installed:
 //!
-//! - **Flatpak**: `$FLATPAK_ID.desktop` (`im.another.desktop.desktop`).
+//! - **Flatpak**: `$FLATPAK_ID.desktop` (`im.another.messenger.desktop`).
 //! - **.deb** (`cargo tauri bundle`): the bundler names the file after the
 //!   product, `another.im.desktop`.
-//! - **AppImage**: inside it `im.another.desktop.desktop` (docker/appimage.sh),
+//! - **AppImage**: inside it `im.another.messenger.desktop` (docker/appimage.sh),
 //!   but an AppImage run straight from a download has no installed desktop
 //!   file at all, and the integrators install theirs under names of their
 //!   own: AppImageLauncher and appimaged as `appimagekit_<md5>-<name>.desktop`,
@@ -30,7 +30,7 @@
 use std::path::{Path, PathBuf};
 
 /// The ID the Flatpak and the AppImage's own desktop file use.
-pub const APP_ID: &str = "im.another.desktop";
+pub const APP_ID: &str = "im.another.messenger";
 /// The .deb's desktop file: tauri-bundler names it `<productName>.desktop`.
 pub const DEB_DESKTOP: &str = "another.im.desktop";
 /// Any object path will do for a broadcast; libunity uses this prefix.
@@ -127,14 +127,14 @@ mod tests {
 
     #[test]
     fn a_flatpak_is_its_app_id_alone() {
-        let ids = desktop_ids(Some("im.another.desktop"), Some(Path::new("/x.AppImage")), &[]);
-        assert_eq!(ids, vec!["im.another.desktop.desktop"]);
+        let ids = desktop_ids(Some("im.another.messenger"), Some(Path::new("/x.AppImage")), &[]);
+        assert_eq!(ids, vec!["im.another.messenger.desktop"]);
     }
 
     #[test]
     fn otherwise_the_appimage_and_deb_ids() {
         let ids = desktop_ids(None, None, &[]);
-        assert_eq!(ids, vec!["im.another.desktop.desktop", "another.im.desktop"]);
+        assert_eq!(ids, vec!["im.another.messenger.desktop", "another.im.desktop"]);
         assert_eq!(desktop_ids(Some(""), None, &[]), ids);
     }
 
@@ -159,7 +159,7 @@ mod tests {
         assert_eq!(
             ids,
             vec![
-                "im.another.desktop.desktop",
+                "im.another.messenger.desktop",
                 "another.im.desktop",
                 "appimagekit_0a1b2c-another.im.desktop",
                 "gearlever_another.im_9f8e7d.desktop",
@@ -189,6 +189,6 @@ mod tests {
         assert_eq!(count_props(7), (7, true));
         assert_eq!(count_props(0), (0, false));
         assert_eq!(count_props(-3), (0, false));
-        assert_eq!(app_uri("im.another.desktop.desktop"), "application://im.another.desktop.desktop");
+        assert_eq!(app_uri("im.another.messenger.desktop"), "application://im.another.messenger.desktop");
     }
 }

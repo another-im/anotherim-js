@@ -1124,6 +1124,7 @@
     "This room does not show its members' addresses, so their keys cannot be found and its messages cannot be end-to-end encrypted. OMEMO needs a non-anonymous room.": "Šis kambarys nerodo savo narių adresų, todėl jų raktų rasti negalima ir jo žinučių negalima šifruoti ištisai. OMEMO reikia neanoniminio kambario.",
     "This server": "Šis serveris",
     "This server does not offer blocking (XEP-0191).": "Šis serveris nesiūlo blokavimo (XEP-0191).",
+    "This server offers no push service for this phone.": "Šis serveris nesiūlo push paslaugos šiam telefonui.",
     "This server offers no web push service.": "Šis serveris nesiūlo web push paslaugos.",
     "This server reaches no other network. Anyone with an XMPP address is one New chat away.": "Šis serveris nepasiekia jokio kito tinklo. Kiekvienas, turintis XMPP adresą, yra per vieną naują pokalbį.",
     "This service has no directory. Ask for an invitation, or type an address under New chat.": "Ši paslauga katalogo neturi. Paprašykite pakvietimo arba įveskite adresą skiltyje „Naujas pokalbis“.",
@@ -1507,5 +1508,12 @@
     "The chat wallpaper's picture gives no clear colour, so the theme's own is used.": "Pokalbio fono paveikslėlis neturi aiškios spalvos, todėl naudojama pačios temos spalva.",
     "Theme": "Tema",
     "Theme default": "Temos numatytoji",
-    "{theme}, the theme the system asks for": "{theme} – tema, kurios prašo sistema"
+    "{theme}, the theme the system asks for": "{theme} – tema, kurios prašo sistema",
+    "Unlock with this device": "Atrakinti šiuo įrenginiu",
+    "The passphrase is not asked for when another.im starts, and new messages can be fetched when a push arrives. Anyone who can unlock this phone can read your chats. The passphrase still opens them.": "Paleidžiant another.im slaptafrazės neklausiama, o naujos žinutės gali būti atsiunčiamos gavus tiesioginį pranešimą. Bet kas, galintis atrakinti šį telefoną, gali skaityti jūsų pokalbius. Slaptafrazė juos vis tiek atveria.",
+    "This device could not open the store. Enter your passphrase.": "Šis įrenginys negalėjo atverti saugyklos. Įveskite slaptafrazę.",
+    "The Android app ({build})": "„Android“ programa ({build})",
+    "The desktop app ({build})": "Darbalaukio programa ({build})",
+    "free build": "laisvoji versija",
+    "with Google Play services": "su „Google Play“ paslaugomis"
 }

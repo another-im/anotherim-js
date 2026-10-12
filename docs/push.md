@@ -6,6 +6,7 @@ Three situations, three mechanisms, one UI:
 |---|---|---|
 | browser tab / installed PWA | the live session's `notify <Notify>` → the service worker's `showNotification` | **Web Push**: server → apushd → the browser's push service → `sw.js` |
 | desktop (Tauri, Linux) | `notify <Notify>` → `notify_show` → `org.freedesktop.Notifications` | **UnifiedPush**: server → apushd → the distributor → the shell's connector, which the distributor starts |
+| Android app | `notify <Notify>` → the shell's notices | **UnifiedPush** as on the desktop; in the gms build with no distributor, **FCM**: server → apushd → Firebase → `FcmService` |
 
 Whether a message reaches a device at all while the app is closed -- push,
 a background mode, or neither -- is assessed on the first run and in
@@ -91,8 +92,8 @@ registers exactly like a browser -- only the subscription is the shell's:
   through the same notice code as live messages. Skipped while the window
   is in front: the live session already said it.
 - While the app is closed the distributor starts it through the D-Bus service
-  file the `.deb` (`dbus/im.another.desktop.service`) and the Flatpak
-  (`flatpak/im.another.desktop.service`, with the sandboxed exec line)
+  file the `.deb` (`dbus/im.another.messenger.service`) and the Flatpak
+  (`flatpak/im.another.messenger.service`, with the sandboxed exec line)
   install, with `--unifiedpush`: no window, and gone after 90 s unless a
   notice is clicked.
 - **Muted chats stay quiet**, by the Android shell's rule (below): the page
@@ -137,7 +138,9 @@ the pushes:
   distributor started the process for it; the sealed summary is opened in
   Rust over JNI (`PushCrypto.kt`) and shown by `ShellNotifications.kt`,
   one notice per chat, whose tap opens the activity on that chat. Skipped
-  while the activity is resumed: the live session already said it.
+  while the activity is resumed: the live session already said it. With
+  no activity and no backend up, a run connects for it first, and the
+  summary is only its fallback ("Connected by a push", below).
 - **Muted chats stay quiet.** A push names its chat only by the sealed
   summary's `last-message-sender`: the contact's bare JID, or the room's
   for a groupchat message (mod_another_fpush strips the nick). The page
@@ -155,9 +158,122 @@ the pushes:
 - The live session's notices go the same way (`AndroidNotifier`,
   `state/notifications.ts`), which is also what gave the apk foreground
   notices at all.
+- **Connected by a push.** When a push comes and there is no activity and
+  no backend in the process (`PushConnect.canTry`), the summary is not
+  shown at once. It is kept (`PushConnect.Pending`, the `push_connect`
+  preferences, one per chat) and an expedited WorkManager job,
+  `PushConnectWorker.kt`, starts the backend headless: the same libtacky
+  on the same store, with no WebView (`src/headless.rs`, driven over JNI
+  by `HeadlessBackend.kt`, the app's own arguments and directories).
+  libtacky connects every enabled account as at any start (stored
+  credentials, FAST, stream management, then the MAM catch-up) and
+  answers receipts itself. Each `notify <Notify>` becomes a notice with
+  the sender and the decrypted text, worded as the page words it
+  (`PushConnect.notice`: the chat's name, the nick leading a room's
+  words, our mute list applied as the page's `silences`). It goes under
+  the page's key, so the page later replaces or withdraws that same
+  notice. A catch-up burst rings once per chat (`PushNotices.alerts`).
+  `message <OwnRead>` withdraws a notice, and an account that connects
+  loses its senderless notice, as in the page. The run waits until every
+  enabled account has caught up (`message <CatchupDone>` for its archive,
+  or 10 s connected with no catch-up running, which is a resumed stream)
+  or failed (an `AuthError`, or not connected within 20 s). It also waits
+  for 4 s with no message event and no ringing call. Then it stops the
+  backend; it never runs more than 60 s in all. The kept summary is the
+  fallback. It shows when its account did not settle and no real notice
+  went up for its chat: no network, the store behind a passphrase, no
+  enabled account, a backend that would not start, the system stopping
+  the job, the budget used up. A locked store is opened with this
+  device's key where it keeps one (`PushConnect.unlock`, below); in
+  strict passphrase mode it stays shut and the summaries show. If the
+  activity is created while the job runs, the app's setup takes the
+  running backend over (`headless::adopt`) instead of starting a second one on the store
+  (libtacky's profile lock would refuse that). The page then boots
+  against sessions that are already up, and the job leaves without
+  stopping anything. A call's push keeps its own path (`pushRinging`).
+  The job is expedited, not a foreground service, because API 31+ does
+  not allow a foreground service to start from the background. An
+  expedited job may start there, has the network while it runs, and is
+  run again if the process dies. On API 30 WorkManager runs it as a
+  foreground service with a quiet "Checking for new messages" notice.
+- **Unlocked by this device.** An encrypted store may also be opened by
+  a key this phone keeps: Preferences, Lock and encryption, "Unlock with
+  this device" (Android only, on an encrypted store). It is libtacky's
+  `device` slot beside the passphrase slot, both wrapping the store's
+  random key, so turning it on or off rewrites the keyring and nothing
+  else, and the passphrase keeps working. The slot's 32 bytes are random,
+  made by `DeviceUnlock.kt` and sealed (AES-256-GCM) under an Android
+  Keystore key, StrongBox-backed where the phone has StrongBox, the TEE
+  otherwise, that asks for no user authentication: the user's ruling is
+  that the OS-encrypted phone is protection enough. The sealed key is in
+  `noBackupFilesDir`, out of auto-backup. Kotlin sends `storage
+  set_device_key`, `clear_device_key` and `unlock {key}` itself
+  (`NativeCalls.request`), so the key never enters the page. The storage
+  gate tries it once at start and asks for the passphrase only when it
+  fails (a wiped Keystore, a restored phone); the push job passes it as
+  `PushConnect.unlock`'s arguments, so a push on a locked store connects
+  as on a plaintext one. With the switch off (strict passphrase mode) a
+  push shows only the summary.
 - No distributor installed: the Notifications sheet says so, as on the
-  desktop without one on the bus. A picker among several distributors is
-  not offered yet; the first installed one is taken.
+  desktop without one on the bus (the gms build first tries FCM, below). A
+  picker among several distributors is not offered yet; the first installed
+  one is taken.
+
+## The Android app's gms build, through FCM
+
+The apk comes in two builds, a product flavor each
+(`src-tauri/gen/android/app/build.gradle.kts`, dimension `push`):
+**free** (`make apk`, `another-im-tauri-<version>.apk`), everything above
+and no Google code at all, which `docker/apk.sh` checks in the dex, and
+**gms** (`make apk-gms`, `another-im-tauri-<version>-gms.apk`), the same
+plus Firebase Cloud Messaging (`src/gms`: `Fcm.kt`, `FcmService.kt`). The
+gms build reads the Firebase project's `google-services.json` from the
+file `ANOTHER_IM_GOOGLE_SERVICES` names (copied into `gen/android/app`,
+git-ignored; the free build never needs it), and turns it into the strings
+Firebase starts from, without the google-services plugin.
+
+- **Which way** (`PushRoute.kt`, tested in `PushRouteTest`): a UnifiedPush
+  distributor whenever one is installed, in either build; else FCM, in the
+  gms build where Google Play services are there; else nothing wakes the
+  app and the delivery check offers the "connected" service
+  (docs/delivery.md). The shell tells the page as `via` (`unifiedpush`,
+  `fcm` or nothing) in `pushStatus`, and `available` is true for either.
+  Firebase's automatic token is off in the manifest, so a phone pushing
+  through a distributor never registers with Google; `Fcm.fetch` turns it
+  on when FCM is picked, `pushUnregister` off again and deletes the token.
+- **The registration** is the same `push set_target`, with Firebase's
+  token as the node, `apushCalls: also`, the shell's X25519 key
+  (`apushEncryptionPublicKey`) and as `pushModule` apushd's FCM module by
+  the name its disco gives: the service is found as for Web Push, from
+  tacky's `search services` sweep, but by the feature
+  `urn:another-im:fcm:0`, which apushd lists only when it has an FCM
+  module, and the name is `push-module` in the XEP-0128 form of that
+  `FORM_TYPE` in its disco#info (`disco info`; anotherim-server's
+  deployment calls it `anotherimAndroid`). No VAPID key is asked for. A
+  server whose apushd lists no FCM module, or names none, is `no-service`:
+  no token is fetched, nothing is registered, and the delivery check offers
+  the "connected" service, as where nothing pushes (docs/delivery.md). A new token (`FcmService.onNewToken`) is kept and, while the
+  page is up, makes it register every account again
+  (`__anotherPushChanged`), which withdraws the old node; with no page up
+  the next start's connects do it.
+- **A push** is apushd's high-priority data message, `apushEncrypted` and
+  `apushKind` (`voip` for a call, `wake` for the keepalive's wake-up).
+  `PushRoute.fcmBody` puts it in the body a UnifiedPush push decrypts to
+  (`{"v":2,"kind","t","enc"}`, with no tag: one token serves every
+  account), and from there it goes the UnifiedPush push's way
+  (`PushServiceImpl.deliver`): the summary opened in Rust with the same
+  key, the account read from the summary's `account` where no tag names it
+  (`push_android.rs`), a call rung (`pushRinging`), the connect-on-push job
+  or the summary. A wake-up has nothing to show and is dropped.
+- **Upper case.** mod_apush writes the account (and the sender) nodeprepped,
+  lower case, while the app names an account as it was typed. The account
+  a summary names is the app's that equals it but for case
+  (`push_notice.rs` `account_for`, over the accounts the page mapped), and
+  every notice key, the page's (`keyFor`), the worker's tag and the shells'
+  (`PushNotices.keyOf`, `notice_key`), is `acc\u001fjid` with the local
+  part and the domain lower-cased, a resource kept; the shells' mute lists
+  are kept by the account lower-cased, and a connect-on-push run compares
+  accounts that way.
 
 ## The unread count
 
@@ -189,11 +305,11 @@ one `<Item>` per contact that changed, each delivered in its own task.
   the Flatpak runtime do not have, and only names `<productName>.desktop`.
   A dock lights the launcher whose desktop file ID the signal names
   (`src-tauri/src/launcher.rs`):
-  - Flatpak: `im.another.desktop.desktop` (`$FLATPAK_ID`). A broadcast
+  - Flatpak: `im.another.messenger.desktop` (`$FLATPAK_ID`). A broadcast
     signal needs no `--talk-name`: the proxy filters calls and the
     broadcasts an app receives, not the ones it sends.
   - .deb: `another.im.desktop` (tauri-bundler's `<productName>.desktop`).
-  - AppImage: `im.another.desktop.desktop` as it ships, plus whatever an
+  - AppImage: `im.another.messenger.desktop` as it ships, plus whatever an
     integrator installed for this file (AppImageLauncher and appimaged:
     `appimagekit_<md5>-…desktop`; Gear Lever: `gearlever_…desktop`), found
     once per run in the XDG `applications/` directories by an `Exec=` that

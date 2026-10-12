@@ -1,0 +1,310 @@
+package im.another.messenger
+
+import android.content.Context
+import org.json.JSONArray
+import org.json.JSONException
+import org.json.JSONObject
+
+/**
+ * Connect-on-push, the rules (docs/push.md, "Connected by a push"): a push
+ * that wakes the app while no activity is up starts the backend headless
+ * (HeadlessBackend, PushConnectWorker), which connects, catches up and posts
+ * the real notices, sender and text, where the push alone could say only
+ * "who and how many". The push's summary is kept here meanwhile and shown
+ * only when the run cannot do its job: the fallback.
+ *
+ * Plain JVM apart from the preferences, so src/test runs it (PushConnectTest):
+ * what a frame is, what a `notify <Notify>` becomes, when a run is over, and
+ * which summaries it leaves to show.
+ */
+object PushConnect {
+  const val TAG = "anotherim-pushconnect"
+
+  /** The whole run, connect to stop: past it the summaries show for what is not done. */
+  const val BUDGET_MS = 60_000L
+
+  /** No `message` or `notify` event for this long, with every account settled: done. */
+  const val QUIET_MS = 4_000L
+
+  /** An account connected this long with no catch-up running is settled (a resumed stream has none). */
+  const val SETTLE_MS = 10_000L
+
+  /** An account not connected by then has failed for this run. */
+  const val CONNECT_MS = 20_000L
+
+  /** The quiet notice WorkManager shows on API 30, where an expedited job is a foreground service. */
+  const val NOTICE_ID = 0x7f0a0002
+
+  /** The tokens of the job's own requests; the backend answers them in order. */
+  const val TOKEN_PREFIX = "headless-"
+
+  /**
+   * Opening an encrypted store (the push plan's item 2, "unlock with this
+   * device"): `storage unlock`'s arguments for this device, the key
+   * DeviceUnlock keeps, or null when it keeps none (strict passphrase mode)
+   * or the Keystore will not open it. With null, the store stays shut and
+   * the run ends in the fallback.
+   */
+  @Volatile
+  var unlock: (Context) -> JSONObject? = { DeviceUnlock.args(it) }
+
+  /**
+   * Whether a push may start the headless backend: never while the
+   * activity exists (its page and backend announce for themselves, or the
+   * summary goes up as before) or while the Tauri app's backend runs in the
+   * process without it.
+   */
+  fun canTry(activityUp: Boolean, appUp: Boolean): Boolean = !activityUp && !appUp
+
+  /** A chat's notice key as a push and the page both name it: a room's `?join` dropped, the case as PushNotices.keyOf writes it. */
+  fun chatKey(key: String): String = PushNotices.normKey(key.removeSuffix("?join"))
+
+  // -- the summaries waiting on a run -----------------------------------------
+
+  /** A push's summary, kept until a run settles its account or shows it. `quiet`: PushMutes said SILENT. */
+  data class Pending(
+    val key: String, val acc: String, val jid: String, val title: String, val body: String,
+    val count: Int, val quiet: Boolean, val at: Long,
+  )
+
+  private fun prefs(context: Context) = context.getSharedPreferences("push_connect", Context.MODE_PRIVATE)
+
+  private fun read(context: Context): MutableList<Pending> {
+    val text = prefs(context).getString("pending", null) ?: return ArrayList()
+    val out = ArrayList<Pending>()
+    try {
+      val a = JSONArray(text)
+      for (i in 0 until a.length()) {
+        val o = a.optJSONObject(i) ?: continue
+        out.add(
+          Pending(
+            o.optString("key"), o.optString("acc"), o.optString("jid"), o.optString("title"), o.optString("body"),
+            o.optInt("count", 1), o.optBoolean("quiet"), o.optLong("at"),
+          )
+        )
+      }
+    } catch (_: JSONException) {
+      return ArrayList()
+    }
+    return out
+  }
+
+  private fun write(context: Context, all: List<Pending>) {
+    val a = JSONArray()
+    for (p in all) {
+      a.put(
+        JSONObject().put("key", p.key).put("acc", p.acc).put("jid", p.jid).put("title", p.title).put("body", p.body)
+          .put("count", p.count).put("quiet", p.quiet).put("at", p.at)
+      )
+    }
+    prefs(context).edit().putString("pending", a.toString()).commit()
+  }
+
+  /** Keep a push's summary for the run; a newer one for the same chat replaces the older, as its notice would. */
+  @Synchronized
+  fun remember(context: Context, push: PushNotices.Push, quiet: Boolean, now: Long) {
+    val all = read(context).filter { it.key != push.key } +
+      Pending(push.key, push.acc, push.jid, push.title, push.body, push.count, quiet, now)
+    write(context, all)
+  }
+
+  @Synchronized
+  fun pending(context: Context): List<Pending> = read(context)
+
+  /** Take out the summaries kept before `before` (ms); later ones stay for the run that follows. */
+  @Synchronized
+  fun take(context: Context, before: Long): List<Pending> {
+    val all = read(context)
+    val (mine, later) = all.partition { it.at < before }
+    if (mine.isNotEmpty()) write(context, later)
+    return mine
+  }
+
+  // -- the backend's frames ---------------------------------------------------
+
+  /** One frame from the backend (embed/tacky.h): a reply, an error, or an event. */
+  sealed class Frame {
+    data class Result(val token: String, val data: Any?) : Frame()
+    data class Error(val token: String, val message: String) : Frame()
+    /** `name` bare: the wire may bracket it (`<Notify>`), the page takes both. */
+    data class Event(val module: String, val name: String, val args: JSONObject) : Frame()
+  }
+
+  fun parse(text: String): Frame? = try {
+    val a = JSONArray(text)
+    when (a.optString(0)) {
+      "result" -> Frame.Result(a.optString(1), a.opt(2))
+      "error" -> Frame.Error(a.optString(1), a.optString(2))
+      "event" -> Frame.Event(a.optString(1), a.optString(2).removePrefix("<").removeSuffix(">"), a.optJSONObject(3) ?: JSONObject())
+      else -> null
+    }
+  } catch (_: JSONException) {
+    null
+  }
+
+  /** `["module","method",{args},token]`, or without the token for a method the backend never answers. */
+  fun request(module: String, method: String, args: JSONObject, token: String? = null): String {
+    val a = JSONArray().put(module).put(method).put(args)
+    if (token != null) a.put(token)
+    return a.toString()
+  }
+
+  /** What the storage status means for a run: a gated store has to be unlocked first (model.ts storageGating). */
+  fun gated(status: String): Boolean = status == "locked" || status == "pending-encrypt" || status == "pending-decrypt"
+
+  // -- notices ----------------------------------------------------------------
+
+  /** A chat as `chatlist get` lists it: its name and whether it is a room. */
+  data class Chat(val name: String, val groupchat: Boolean)
+
+  /** `chatlist get`'s answer, by chat JID. */
+  fun chats(data: Any?): Map<String, Chat> {
+    val a = data as? JSONArray ?: return emptyMap()
+    val out = HashMap<String, Chat>()
+    for (i in 0 until a.length()) {
+      val o = a.optJSONObject(i) ?: continue
+      val jid = o.optString("jid")
+      if (jid.isNotEmpty()) out[jid] = Chat(o.optString("name"), o.optBoolean("groupchat", false))
+    }
+    return out
+  }
+
+  /** A notice for ShellNotifications.show, keyed as the page keys it (state/notifications.ts keyFor). */
+  data class Notice(val key: String, val title: String, val body: String, val acc: String, val jid: String)
+
+  /**
+   * What a `notify <Notify>` becomes, as the page's handler words it
+   * (state/notifications.ts, Notifications): tacky has decided it alerts;
+   * our mute list as the page applies it (PushMutes.silences) may still
+   * keep it quiet; the title is the chat's name, else the sender's for a
+   * 1:1, else the JID; in a room the sender's nick leads the words. Null
+   * when nothing is to be shown. Android's notices follow the activity's
+   * rules, so there is no focus test here either.
+   */
+  fun notice(args: JSONObject, chats: Map<String, Chat>, rules: Map<String, PushMutes.Rule>, now: Long): Notice? {
+    val acc = args.optString("acc")
+    val jid = args.optString("jid")
+    if (acc.isEmpty() || jid.isEmpty()) return null
+    val mention = when (val m = args.opt("mention")) {
+      is Boolean -> m
+      is Number -> m.toInt() == 1
+      is String -> m == "1"
+      else -> false
+    }
+    if (PushMutes.silences(rules, jid, mention, now)) return null
+    val nick = args.optString("nick")
+    val row = chats[jid]
+    val room = row?.groupchat ?: jid.endsWith("?join")
+    val title = row?.name?.ifEmpty { null } ?: (if (room) "" else nick).ifEmpty { null } ?: jid
+    val body = args.optString("body")
+    return Notice(PushNotices.keyOf(acc, jid), title, if (room && nick.isNotEmpty()) "$nick: $body" else body, acc, jid)
+  }
+
+  // -- a run ------------------------------------------------------------------
+
+  /**
+   * One run of the headless backend, from its start: the accounts it waits
+   * for, how far each has come, and when it is over. Times are the caller's
+   * clock (ms), so the test drives it.
+   *
+   * An account is settled when its archive's catch-up is done (`message
+   * <CatchupDone>` for jid ""), or once it has been connected SETTLE_MS
+   * with no catch-up running, which is a resumed stream. It has failed on
+   * an `AuthError`, a final `Disconnected`, or when it is not connected
+   * CONNECT_MS into the run. The run is over when every account it waits
+   * for is settled or failed, nothing has come for QUIET_MS and no call
+   * rings; at BUDGET_MS whatever the state; at once when it is broken (the
+   * store shut, no account, the backend refusing).
+   */
+  class Run(private val start: Long) {
+    /** The enabled accounts, once `account list` has answered. */
+    var expected: Set<String>? = null
+      private set
+
+    /** Why the run cannot go on, if it cannot. */
+    var broken: String? = null
+      private set
+
+    private val connectedAt = HashMap<String, Long>()
+    private val catchingUp = HashSet<String>()
+    private val caughtUp = HashSet<String>()
+    private val failed = HashSet<String>()
+    private var lastActivity = start
+
+    /** The chats (chatKey) a real notice went up for in this run: their summaries are not shown over it. */
+    val shown = HashSet<String>()
+
+    /**
+     * The accounts are compared as PushNotices.noticeJid writes them: the
+     * backend names an account as it was typed, a push's summary as the
+     * server keeps it, lower-cased.
+     */
+    private fun k(acc: String) = PushNotices.noticeJid(acc)
+
+    fun expect(accounts: Collection<String>) {
+      expected = accounts.map(::k).toSet()
+    }
+
+    fun broke(why: String) {
+      if (broken == null) broken = why
+    }
+
+    fun activity(now: Long) {
+      lastActivity = now
+    }
+
+    /** `conn <State>`. */
+    fun state(acc: String, state: String, now: Long) {
+      if (state == "connected") connectedAt.putIfAbsent(k(acc), now)
+      activity(now)
+    }
+
+    /** `message <CatchupStarted>` / `<CatchupDone>` for the account's archive (jid ""). */
+    fun catchup(acc: String, done: Boolean, now: Long) {
+      if (done) {
+        catchingUp.remove(k(acc))
+        caughtUp.add(k(acc))
+      } else {
+        catchingUp.add(k(acc))
+      }
+      activity(now)
+    }
+
+    /** `conn <AuthError>`, or a final `conn <Disconnected>`. */
+    fun fail(acc: String) {
+      failed.add(k(acc))
+    }
+
+    fun settled(acc: String, now: Long): Boolean {
+      val a = k(acc)
+      if (a in caughtUp) return true
+      val at = connectedAt[a] ?: return false
+      return a !in catchingUp && now - at >= SETTLE_MS
+    }
+
+    /** Why the run is over, or null while it goes on. */
+    fun over(now: Long, ringing: Boolean): String? {
+      broken?.let { return it }
+      if (now - start >= BUDGET_MS) return "budget"
+      val exp = expected ?: return null
+      if (exp.isEmpty()) {
+        broke("no enabled account")
+        return broken
+      }
+      if (now - start >= CONNECT_MS) {
+        for (acc in exp) if (acc !in connectedAt) failed.add(acc)
+      }
+      if (exp.any { it !in failed && !settled(it, now) }) return null
+      if (ringing || now - lastActivity < QUIET_MS) return null
+      return "done"
+    }
+
+    /** Whether this run did the job for `acc`'s pushes: connected and settled, tacky then said what alerts. */
+    fun succeeded(acc: String, now: Long): Boolean =
+      broken == null && expected?.contains(k(acc)) == true && k(acc) !in failed && settled(acc, now)
+
+    /** The summaries to show at the end: those whose account the run did not settle, unless a real notice went up for the chat. */
+    fun fallback(pending: List<Pending>, now: Long): List<Pending> =
+      pending.filter { !succeeded(it.acc, now) && chatKey(it.key) !in shown }
+  }
+}

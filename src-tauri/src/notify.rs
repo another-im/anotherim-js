@@ -94,6 +94,8 @@ pub fn show_for(notices: &Notices, key: String, title: &str, body: &str, silent:
 
 /// `show_for` with a picture: the path of an image file, or None.
 fn show_with(notices: &Notices, key: String, title: &str, body: &str, silent: bool, image: Option<&str>) -> Result<(), String> {
+    // One spelling for the page's keys and a push's (push_notice.rs notice_key).
+    let key = crate::push_notice::norm_key(&key);
     let previous = notices.ids.lock().map_err(|_| "notices lock poisoned")?.get(&key).copied();
     let id = platform::show(previous, title, body, silent, image)?;
     if let Some(id) = id {
@@ -105,6 +107,7 @@ fn show_with(notices: &Notices, key: String, title: &str, body: &str, silent: bo
 /// Withdraw this chat's notice, if one is up.
 #[tauri::command]
 pub fn notify_withdraw(key: String, notices: State<'_, Notices>) -> Result<(), String> {
+    let key = crate::push_notice::norm_key(&key);
     let id = notices.ids.lock().map_err(|_| "notices lock poisoned")?.remove(&key);
     if let Some(id) = id {
         platform::close(id);
@@ -201,7 +204,7 @@ mod platform {
     pub fn show(previous: Option<u32>, title: &str, body: &str, silent: bool, image: Option<&str>) -> Result<Option<u32>, String> {
         let conn = session()?;
         let mut hints: HashMap<&str, Value<'_>> = HashMap::new();
-        hints.insert("desktop-entry", Value::from("im.another.desktop"));
+        hints.insert("desktop-entry", Value::from("im.another.messenger"));
         hints.insert("category", Value::from("im.received"));
         // The chat's picture, where Gajim and Dino put the avatar: the
         // spec's image-path, a file the server reads.
@@ -226,7 +229,7 @@ mod platform {
                 &(
                     "another.im",
                     previous.unwrap_or(0),
-                    "im.another.desktop",
+                    "im.another.messenger",
                     title,
                     super::escape(body),
                     &actions[..],

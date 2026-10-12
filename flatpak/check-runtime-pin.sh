@@ -24,7 +24,7 @@ pin=$root/flatpak/runtime.pin
 
 # From the manifest rather than a copy here, which could drift from it.
 branch=$(sed -n "s/^runtime-version: *'\{0,1\}\([^']*\)'\{0,1\}.*/\1/p" \
-    "$root/flatpak/im.another.desktop.yml")
+    "$root/flatpak/im.another.messenger.yml")
 [ -n "$branch" ] || { echo "check-runtime-pin: no runtime-version in the manifest" >&2; exit 1; }
 
 # The sdk builds the app and the platform ships under it, so both are recorded:

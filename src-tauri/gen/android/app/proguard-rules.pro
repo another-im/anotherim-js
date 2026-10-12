@@ -37,7 +37,7 @@
 
 # The page's bridge into the shell (MainActivity.ShellBridge): its methods
 # are called by name from JavaScript, so R8 must keep them as written.
--keepclassmembers class im.another.desktop.MainActivity$ShellBridge {
+-keepclassmembers class im.another.messenger.MainActivity$ShellBridge {
     @android.webkit.JavascriptInterface <methods>;
 }
 
@@ -45,5 +45,5 @@
 # static onCallEvent by name and descriptor (native_calls.rs) and the two
 # natives are bound by name, so the class, its INSTANCE and every member
 # stay as written.
--keep class im.another.desktop.NativeCalls { *; }
--keepclassmembers class im.another.desktop.NativeCalls { *; }
+-keep class im.another.messenger.NativeCalls { *; }
+-keepclassmembers class im.another.messenger.NativeCalls { *; }

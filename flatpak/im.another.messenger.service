@@ -1,0 +1,6 @@
+# The Flatpak spelling of src-tauri/dbus/im.another.messenger.service: a
+# UnifiedPush distributor starts the app for a push while it is not running;
+# inside the sandbox the executable is reached through flatpak run.
+[D-BUS Service]
+Name=im.another.messenger
+Exec=/usr/bin/flatpak run --command=anotherim im.another.messenger --unifiedpush

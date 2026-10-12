@@ -4,7 +4,7 @@
     tools/flatpak-sources.py [--check] [ROOT]
 
 flatpak-builder builds with no network, from what its manifest lists. The
-manifest (flatpak/im.another.desktop.yml) names three generated files beside
+manifest (flatpak/im.another.messenger.yml) names three generated files beside
 it, written here from this clone alone -- the nested backend libtacky/ and the
 pins in its makefiles -- so a clone of this repository builds its Flatpak
 without the superproject this script's namesake lived in:

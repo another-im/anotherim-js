@@ -21,6 +21,7 @@ import type {
     PinnedMessage,
     ServerInfo,
     StorageExportArgs,
+    StorageInfoReply,
     Tag,
     TagFilter,
     TagMatch,
@@ -262,6 +263,14 @@ export class TackyApi {
      */
     storageStatus(): Promise<StorageStatus> {
         return this.wire.storage.status<StorageStatus>({});
+    }
+
+    /**
+     * What the keyring says, in any state: which `slots` open the store
+     * (`passphrase`, `pin`, `device`), empty for a plaintext one.
+     */
+    storageInfo(): Promise<StorageInfoReply> {
+        return this.wire.storage.info<StorageInfoReply>({});
     }
 
     /** Open a locked store. Rejects with "incorrect passphrase" on a bad one. */

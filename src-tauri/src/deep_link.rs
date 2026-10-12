@@ -1,6 +1,6 @@
 //! An `xmpp:` URI the system handed the app: a link clicked in a browser or
 //! another program, which the desktop entry's `MimeType=x-scheme-handler/xmpp`
-//! sends here as `anotherim xmpp:...` (`flatpak/im.another.desktop.desktop`).
+//! sends here as `anotherim xmpp:...` (`flatpak/im.another.messenger.desktop`).
 //!
 //! The first instance finds it among its own arguments; a second launch
 //! finds the first one running, and the single-instance plugin hands that

@@ -471,6 +471,15 @@ export class MockTransport implements Transport {
                 // A bare string, as `storage.tcl` returns it: `plaintext`,
                 // `unlocked`, `locked`, `pending-encrypt`, `pending-decrypt`.
                 return this.#storageStatus;
+            case 'storage.info':
+                // No device slot here: that half is the Android shell's.
+                return {
+                    status: this.#storageStatus,
+                    slots: this.#storageStatus === 'plaintext' || this.#storageStatus === 'pending-encrypt' ? [] : ['passphrase'],
+                    hardware: [],
+                    autolock: 0,
+                    autolockVerified: true,
+                };
             case 'storage.unlock':
                 if (this.#storageStatus !== 'locked') throw new Error('storage is not locked');
                 if (String(args.passphrase ?? '') !== 'hunter2') throw new Error('incorrect passphrase');

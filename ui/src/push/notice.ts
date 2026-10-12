@@ -17,6 +17,25 @@ export interface NoticeContext {
     muted?: boolean;
 }
 
+/**
+ * A JID as notice keys compare it: the local part and the domain lower-cased,
+ * a resource (a room PM's nick) kept as it is. mod_apush writes the account
+ * and the sender nodeprepped, so a push for `Ann@Example.org` says
+ * `ann@example.org`; the page, the worker and the shells (PushNotices.kt,
+ * push_notice.rs) key by this form so that the push's notice and the page's
+ * own for the same chat replace each other, whatever case the account was
+ * typed in.
+ */
+export function noticeJid(jid: string): string {
+    const slash = jid.indexOf('/');
+    return slash < 0 ? jid.toLowerCase() : jid.slice(0, slash).toLowerCase() + jid.slice(slash);
+}
+
+/** A chat's notice key, `acc\u001fjid` with both sides as `noticeJid` writes them. A JID cannot contain a control character, so this cannot collide. */
+export function noticeKey(acc: string, jid: string): string {
+    return `${noticeJid(acc)}\u001f${noticeJid(jid)}`;
+}
+
 /** "1 new message", "3 new messages": what a push says came, never what it said. */
 export function newMessages(count: number): string {
     const n = Number.isFinite(count) && count >= 1 ? Math.floor(count) : 1;
@@ -60,7 +79,7 @@ export function notice(
             // page's own notice for the same chat once the session has opened the
             // message (state/notifications.ts keyFor, the same acc\u001fjid tag);
             // without a sender, one per account.
-            tag: `${acc}\u001f${sender || '*'}`,
+            tag: noticeKey(acc, sender || '*'),
             renotify: !ctx.muted,
             silent: !!ctx.muted,
             requireInteraction: call && !ctx.muted,

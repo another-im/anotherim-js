@@ -23,7 +23,7 @@ export FLATPAK_USER_DIR=$app/build/.flatpak
 mkdir -p "$FLATPAK_USER_DIR"
 export TZ=UTC LC_ALL=C.UTF-8
 
-manifest=flatpak/im.another.desktop.yml
+manifest=flatpak/im.another.messenger.yml
 branch=$(sed -n "s/^runtime-version: *'\{0,1\}\([^']*\)'\{0,1\}.*/\1/p" "$manifest")
 # The extensions' branch is the freedesktop sdk's the GNOME one is built on.
 ext_branch=${ANOTHER_IM_FLATPAK_EXT_BRANCH:-25.08}

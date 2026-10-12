@@ -1,6 +1,7 @@
 import type { Store } from './store.js';
 import { mutes } from './mute.js';
 import { sameChat } from '../protocol/model.js';
+import { noticeJid, noticeKey } from '../push/notice.js';
 import type { AndroidShell } from './android-shell.js';
 import { androidCallbacks } from './android-shell.js';
 
@@ -50,9 +51,13 @@ export interface Notifier {
     withdrawAll(): void;
 }
 
-/** A JID cannot contain a control character, so this cannot collide. */
+/**
+ * A chat's notice key: `acc\u001fjid`, both lower-cased but for a resource
+ * (push/notice.ts `noticeKey`), as the worker's and the shells' push notices
+ * are keyed from the server's nodeprepped account and sender.
+ */
 export function keyFor(acc: string, jid: string): string {
-    return `${acc}\u001f${jid}`;
+    return noticeKey(acc, jid);
 }
 
 export class Notifications {
@@ -121,9 +126,13 @@ export class Notifications {
      */
     activate(acc: string, jid: string): void {
         const { accounts, accountsKnown } = this.#store.state;
-        const known = !!acc && (!accountsKnown || accounts.includes(acc));
-        if (jid) void this.#store.openChat(jid, known ? acc : undefined);
-        else if (known && acc !== this.#store.state.activeAccount) this.#store.selectAccount(acc);
+        // A push's notice names the account as the server writes it, lower
+        // case (push/notice.ts noticeJid): the account is ours as typed.
+        const lower = noticeJid(acc);
+        const ours = accounts.find((a) => a === acc) ?? accounts.find((a) => noticeJid(a) === lower) ?? acc;
+        const known = !!acc && (!accountsKnown || accounts.includes(ours));
+        if (jid) void this.#store.openChat(jid, known ? ours : undefined);
+        else if (known && ours !== this.#store.state.activeAccount) this.#store.selectAccount(ours);
     }
 
     /** Nothing is coming to withdraw what is on screen. */

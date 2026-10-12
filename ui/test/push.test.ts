@@ -1,8 +1,9 @@
 // @vitest-environment happy-dom
 import { describe, expect, it, vi } from 'vitest';
 import { Store } from '../src/state/store.js';
-import { KEY_NODE, Push, WEBPUSH_NS, encodeNode, type PushEnv } from '../src/state/push.js';
+import { FCM_NS, KEY_NODE, Push, WEBPUSH_NS, encodeNode, type PushEnv } from '../src/state/push.js';
 import type { PushRecord } from '../src/push/keystore.js';
+import type { JsonValue } from '../src/protocol/frames.js';
 import { fromBase64 } from '../src/push/envelope.js';
 import { newMessages, notice } from '../src/push/notice.js';
 import type { Summary } from '../src/push/envelope.js';
@@ -213,6 +214,105 @@ describe('Push', () => {
         expect(shell.unsubscribe).toHaveBeenCalled();
     });
 
+    /** apushd's disco#info with its FCM form naming `module`. */
+    const fcmInfo = (module: string): JsonValue => ({
+        identities: [{ category: 'pubsub', type: 'push', name: 'apushd', lang: '' }],
+        features: [WEBPUSH_NS, FCM_NS],
+        forms: [
+            { type: 'result', fields: [{ var: 'FORM_TYPE', type: 'hidden', value: [WEBPUSH_NS] }, { var: 'push-module', type: 'text-single', value: ['anotherimWeb'] }] },
+            { type: 'result', fields: [{ var: 'FORM_TYPE', type: 'hidden', value: [FCM_NS] }, { var: 'push-module', type: 'text-single', value: [module] }] },
+        ],
+    });
+
+    function fcmShell() {
+        return {
+            subscribe: vi.fn(async () => ({ endpoint: '', p256dh: '', auth: '', envelope_key: 'X25519PUB=', token: 'fcm-token-1' })),
+            map: vi.fn(async () => {}),
+            unsubscribe: vi.fn(async () => {}),
+            via: () => 'fcm',
+        };
+    }
+
+    it('over FCM, a server whose apushd lists no FCM module is no service: nothing registers, and the delivery check falls back', async () => {
+        vi.useFakeTimers({ shouldAdvanceTime: true });
+        const shell = fcmShell();
+        const { transport, push } = await setup({ shell, x25519: async () => false, enabled: { get: () => true, set: () => {} } });
+        const done = push.register('ann@another.im');
+        await settle();
+        // apushd with its Web Push module only, before and after a fresh sweep
+        answerDiscovery(transport, [WEBPUSH_NS]);
+        await settle();
+        answerDiscovery(transport, [WEBPUSH_NS]);
+        await vi.advanceTimersByTimeAsync(16_000);
+        await done;
+        vi.useRealTimers();
+        expect(transport.calls('disco', 'info')).toHaveLength(0);
+        expect(shell.subscribe).not.toHaveBeenCalled();
+        expect(transport.calls('push', 'set_target')).toHaveLength(0);
+        expect(push.state.accounts['ann@another.im']?.status).toBe('no-service');
+    });
+
+    it('over FCM, the feature without a module named in its form is no service either', async () => {
+        const shell = fcmShell();
+        const { transport, push } = await setup({ shell, x25519: async () => false, enabled: { get: () => true, set: () => {} } });
+        const done = push.register('ann@another.im');
+        await settle();
+        answerDiscovery(transport, [WEBPUSH_NS, FCM_NS]);
+        await settle();
+        transport.answer('disco', 'info', { identities: [], features: [FCM_NS], forms: [] });
+        await done;
+        expect(shell.subscribe).not.toHaveBeenCalled();
+        expect(transport.calls('push', 'set_target')).toHaveLength(0);
+        expect(push.state.accounts['ann@another.im']?.status).toBe('no-service');
+    });
+
+    it("over FCM, declares Firebase's token as the node, with apushd's FCM module, and asks for no VAPID key", async () => {
+        let token = 'fcm-token-1';
+        const shell = {
+            subscribe: vi.fn(async () => ({ endpoint: '', p256dh: '', auth: '', envelope_key: 'X25519PUB=', token })),
+            map: vi.fn(async () => {}),
+            unsubscribe: vi.fn(async () => {}),
+            via: () => 'fcm',
+        };
+        let changed: (() => void) | undefined;
+        const { transport, push } = await setup({
+            shell,
+            x25519: async () => false,
+            enabled: { get: () => true, set: () => {} },
+            onSubscriptionChange: (cb) => (changed = cb),
+        });
+        const done = push.register('ann@another.im');
+        await settle();
+        answerDiscovery(transport, [WEBPUSH_NS, FCM_NS]);
+        await settle();
+        // The module is the one apushd's disco names, not a name the app assumes.
+        expect(transport.calls('disco', 'info').at(-1)?.[0]).toEqual({ acc: 'ann@another.im', jid: 'push.another.im' });
+        transport.answer('disco', 'info', fcmInfo('androidFromDisco'));
+        await settle();
+        expect(transport.calls('adhoc', 'execute')).toHaveLength(0);
+        expect(shell.subscribe).toHaveBeenCalledWith('');
+        const [args] = transport.calls('push', 'set_target').at(-1)!;
+        expect(args).toEqual({
+            acc: 'ann@another.im',
+            serviceJid: 'push.another.im',
+            node: 'fcm-token-1',
+            options: { pushModule: 'androidFromDisco', apushCalls: 'also', apushEncryptionPublicKey: 'X25519PUB=' },
+        });
+        transport.answer('push', 'set_target', '');
+        await done;
+        expect(push.state.accounts['ann@another.im']?.status).toBe('on');
+        // A new token: registered again, the old node withdrawn.
+        token = 'fcm-token-2';
+        changed!();
+        await settle();
+        answerDiscovery(transport, [WEBPUSH_NS, FCM_NS]);
+        await settle();
+        transport.answer('disco', 'info', fcmInfo('androidFromDisco'));
+        await settle();
+        expect(transport.calls('push', 'remove_target').at(-1)?.[0]).toEqual({ acc: 'ann@another.im', serviceJid: 'push.another.im', node: 'fcm-token-1' });
+        expect(transport.calls('push', 'set_target').at(-1)?.[0].node).toBe('fcm-token-2');
+    });
+
     it('encodes the node the way fpush-webpush decodes it', () => {
         const node = encodeNode('https://p.example/x', 'K', 'A', 'T');
         expect(node).not.toMatch(/[+/=]/);
@@ -239,6 +339,13 @@ describe('notice (the service worker)', () => {
         const n = notice({ kind: 'message' }, { acc: 'ann@another.im' }, old);
         expect(n.options.body).toBe('2 new messages');
         expect(JSON.stringify(n)).not.toContain('Tea');
+    });
+
+    it("tags an upper-case account's push as the page keys the chat", () => {
+        // the page's account as typed; the summary's sender as the server writes it
+        const n = notice({ kind: 'message', t: 'T' }, { acc: 'Ann@Another.IM' }, { sender: 'pavel@another.im', count: 1, kind: 'message' });
+        expect(n.options.tag).toBe('ann@another.im\u001fpavel@another.im');
+        expect(n.options.tag).toBe(keyFor('Ann@Another.IM', 'Pavel@Another.im'));
     });
 
     it('words the count', () => {

@@ -1,0 +1,14 @@
+[Desktop Entry]
+Type=Application
+Name=another.im
+GenericName=Chat
+Comment=An XMPP chat client
+Exec=anotherim %u
+MimeType=x-scheme-handler/xmpp;
+Icon=im.another.messenger
+Terminal=false
+Categories=Network;InstantMessaging;
+Keywords=XMPP;Jabber;chat;messaging;OMEMO;
+StartupWMClass=anotherim
+# The desktop file's name in 0.4.5 and earlier, so a launcher pinned then keeps working.
+X-Flatpak-RenamedFrom=im.another.desktop.desktop;

@@ -30,6 +30,55 @@ pub struct Summary {
     pub name: String,
     /// In a room, who wrote.
     pub nick: String,
+    /// The account the push is for (mod_apush's `account`): what names it
+    /// where the push carries no tag of ours, as over FCM.
+    pub account: String,
+}
+
+/// A JID as notice keys compare it: the local part and the domain
+/// lower-cased, a resource (a room PM's nick) kept as it is
+/// (ui/src/push/notice.ts `noticeJid`, PushNotices.kt `noticeJid`).
+/// mod_apush writes the account and the sender nodeprepped, so a push for an
+/// account typed `Ann@Example.org` says `ann@example.org`; the page and the
+/// shells key notices by this form so a push's notice and the page's own for
+/// the same chat replace each other.
+pub fn notice_jid(jid: &str) -> String {
+    match jid.find('/') {
+        Some(i) => format!("{}{}", jid[..i].to_lowercase(), &jid[i..]),
+        None => jid.to_lowercase(),
+    }
+}
+
+/// A chat's notice key: `acc\u{1f}jid`, both as `notice_jid` writes them.
+pub fn notice_key(acc: &str, jid: &str) -> String {
+    format!("{}\u{1f}{}", notice_jid(acc), notice_jid(jid))
+}
+
+/// A key as the page or an older shell spelled it, in `notice_key`'s form.
+pub fn norm_key(key: &str) -> String {
+    match key.split_once('\u{1f}') {
+        Some((acc, jid)) => notice_key(acc, jid),
+        None => notice_jid(key),
+    }
+}
+
+/// The app's account that the summary's `account` (the server's,
+/// lower-cased) is: the one of `ours` (as the page typed them) equal to it
+/// but for case, else the summary's as it is. Android's (push_android.rs),
+/// where an FCM push has no tag to name the account.
+#[cfg_attr(not(target_os = "android"), allow(dead_code))]
+pub fn account_for<'a>(summary: &str, ours: impl IntoIterator<Item = &'a str>) -> String {
+    let want = notice_jid(summary);
+    let mut found: Option<&str> = None;
+    for acc in ours {
+        if acc == summary {
+            return acc.to_owned();
+        }
+        if found.is_none() && notice_jid(acc) == want {
+            found = Some(acc);
+        }
+    }
+    found.unwrap_or(summary).to_owned()
 }
 
 /// "1 new message", "3 new messages".
@@ -79,6 +128,27 @@ pub fn rings_again(last: Option<i64>, showing: bool, now: i64) -> bool {
 
 #[cfg(test)]
 mod tests {
+
+    #[test]
+    fn keys_compare_an_upper_case_account_as_the_server_writes_it() {
+        assert_eq!(notice_jid("Ann@Another.IM"), "ann@another.im");
+        assert_eq!(notice_jid("Lobby@Rooms.Example.org/Mira K"), "lobby@rooms.example.org/Mira K");
+        assert_eq!(notice_key("Ann@Another.IM", "Bob@Example.org"), "ann@another.im\u{1f}bob@example.org");
+        // the page's key for the account as typed, and the push's from the summary, meet
+        assert_eq!(norm_key("Ann@Another.IM\u{1f}Bob@Example.org"), notice_key("ann@another.im", "bob@example.org"));
+        assert_eq!(norm_key("Ann@Another.IM\u{1f}"), "ann@another.im\u{1f}");
+    }
+
+    #[test]
+    fn the_summarys_account_is_ours_as_typed() {
+        let ours = ["pavel@another.im", "Ann@Another.IM"];
+        assert_eq!(account_for("ann@another.im", ours), "Ann@Another.IM");
+        assert_eq!(account_for("pavel@another.im", ours), "pavel@another.im");
+        // an account this phone does not have stays as the server wrote it
+        assert_eq!(account_for("mole@example.net", ours), "mole@example.net");
+        // the exact spelling wins over another that differs only in case
+        assert_eq!(account_for("ann@another.im", ["Ann@Another.IM", "ann@another.im"]), "ann@another.im");
+    }
 
     #[test]
     fn a_burst_for_one_chat_rings_once() {

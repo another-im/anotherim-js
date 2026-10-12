@@ -157,7 +157,7 @@ pub fn summary_of(json: &str) -> Summary {
     let v: serde_json::Value = serde_json::from_str(json).unwrap_or_default();
     let text = |k: &str| v.get(k).and_then(|x| x.as_str()).unwrap_or_default().to_owned();
     let count = v.get("count").and_then(|c| c.as_u64()).filter(|&c| c >= 1).map(|c| c.min(u32::MAX as u64) as u32).unwrap_or(1);
-    Summary { sender: text("chat"), count, call: text("kind") == "call", name: text("name"), nick: text("nick") }
+    Summary { sender: text("chat"), count, call: text("kind") == "call", name: text("name"), nick: text("nick"), account: text("account") }
 }
 
 fn hex(b: &[u8]) -> String {
@@ -202,6 +202,7 @@ mod tests {
     fn a_summary_that_is_not_json_says_nothing() {
         assert_eq!(summary_of("<x/>"), Summary { count: 1, ..Default::default() });
         assert_eq!(summary_of(r#"{"kind":"message","chat":"a@b","count":0}"#).count, 1);
+        assert_eq!(summary_of(r#"{"v":2,"kind":"message","account":"ann@example.org","chat":"a@b"}"#).account, "ann@example.org");
     }
 
     #[test]

@@ -13,7 +13,7 @@ import { menuItems } from '../src/views/menus.js';
 import { dispatchShortcut } from '../src/views/shortcuts.js';
 import { clampListWidth } from '../src/views/pane-divider.js';
 import { fakeBackend } from './fake-transport.js';
-import { SECTION_ALIASES, aboutText, describeLabel, sectionId } from '../src/views/preferences.js';
+import { SECTION_ALIASES, aboutText, buildKindOf, describeLabel, sectionId } from '../src/views/preferences.js';
 import '../src/views/overlays.js';
 import type { AimOverlays } from '../src/views/overlays.js';
 import type { AimThemePicker } from '../src/views/theme-picker.js';
@@ -712,6 +712,34 @@ describe('the settings categories', () => {
         await backend.stop();
     });
 
+    it("names the Android app's build on About, free or with Google Play services", async () => {
+        const g = globalThis as { AndroidShell?: unknown };
+        await expect(buildKindOf()).resolves.toBe('');
+        try {
+            for (const [kind, shown, plain] of [
+                ['gms', 'The Android app (with Google Play services)', 'Android app (gms)'],
+                ['free', 'The Android app (free build)', 'Android app (free)'],
+                ['', 'The Android app', 'Android app'],
+            ]) {
+                const { backend, store, overlays } = await opened();
+                g.AndroidShell = { pushStatus: () => '', buildKind: () => kind };
+                await expect(buildKindOf()).resolves.toBe(kind);
+                store.ui.open('preferences', { section: 'about' });
+                const el = await sheet<Prefs>(overlays, 'aim-preferences');
+                await wait(30);
+                await el.updateComplete;
+                expect(el.shadowRoot!.querySelector('.about .runs-in .value')?.textContent?.trim()).toBe(shown);
+                const copy = vi.spyOn(store.ui, 'copy').mockResolvedValue(undefined);
+                el.shadowRoot!.querySelector<HTMLButtonElement>('.copy-about')!.click();
+                expect(copy.mock.lastCall![0].split('\n').at(-1)).toBe(`Runs in: ${plain}`);
+                delete g.AndroidShell;
+                await backend.stop();
+            }
+        } finally {
+            delete g.AndroidShell;
+        }
+    });
+
     it("names the reason on About when the build's media backend would not open", async () => {
         const { backend, store, overlays } = await opened();
         vi.spyOn(store.api.wire.media, 'status').mockResolvedValue({
@@ -863,5 +891,78 @@ describe('the auto-download hosts', () => {
         expect(await store.api.autofetchHosts()).toEqual(['cdn.example.net']);
         expect(rows().map((r) => r.querySelector('.title')!.textContent!.trim())).toEqual(['cdn.example.net']);
         await backend.stop();
+    });
+});
+
+/*
+ * "Unlock with this device" in the encryption rows: the Android app only,
+ * and only on an encrypted store with nothing pending; the switch asks the
+ * shell, which keeps the key.
+ */
+describe('unlock with this device', () => {
+    const g = globalThis as { AndroidShell?: unknown; __anotherDeviceUnlock?: (error: string) => void };
+    afterEach(() => {
+        delete g.AndroidShell;
+        delete g.__anotherDeviceUnlock;
+    });
+
+    async function page(storageStatus: 'plaintext' | 'unlocked') {
+        const backend = new Backend(new MockTransport({ autoScript: false, storageStatus }), { timeoutMs: 2000 });
+        await backend.start();
+        const store = new Store(backend);
+        await store.begin();
+        const overlays = document.createElement('aim-overlays') as AimOverlays;
+        overlays.store = store;
+        document.body.replaceChildren(overlays);
+        await overlays.updateComplete;
+        store.ui.open('preferences');
+        const el = await sheet<Prefs>(overlays, 'aim-preferences');
+        await go(el, 'privacy');
+        await wait(20);
+        await el.updateComplete;
+        return { backend, el, root: el.shadowRoot! };
+    }
+
+    function shell() {
+        const s = {
+            actions: [] as string[],
+            pushStatus: () => '',
+            deviceUnlockSaved: () => false,
+            deviceUnlock: (action: string) => void s.actions.push(action),
+        };
+        g.AndroidShell = s;
+        return s;
+    }
+
+    it('is a switch after the passphrase on Android, off in strict passphrase mode, and asks the shell', async () => {
+        const s = shell();
+        const { backend, el, root } = await page('unlocked');
+        const sw = root.querySelector<HTMLButtonElement>('.device-unlock')!;
+        expect(sw.getAttribute('role')).toBe('switch');
+        expect(sw.getAttribute('aria-checked')).toBe('false');
+        const rows = [...root.querySelectorAll('.lock.storage .row')];
+        expect(rows.indexOf(sw.closest('.row')!)).toBeGreaterThan(rows.indexOf(root.querySelector('.storage-action')!.closest('.row')!));
+        sw.click();
+        expect(s.actions).toEqual(['on']);
+        await el.updateComplete;
+        expect(root.querySelector<HTMLButtonElement>('.device-unlock')!.disabled).toBe(true);
+        g.__anotherDeviceUnlock!('');
+        await wait(30);
+        await el.updateComplete;
+        expect(root.querySelector<HTMLButtonElement>('.device-unlock')!.disabled).toBe(false);
+        await backend.stop();
+    });
+
+    it('is not offered on a plaintext store, nor away from Android', async () => {
+        shell();
+        const plain = await page('plaintext');
+        expect(plain.root.querySelector('.device-unlock')).toBeNull();
+        await plain.backend.stop();
+
+        delete g.AndroidShell;
+        const desktop = await page('unlocked');
+        expect(desktop.root.querySelector('.storage-action')).not.toBeNull();
+        expect(desktop.root.querySelector('.device-unlock')).toBeNull();
+        await desktop.backend.stop();
     });
 });

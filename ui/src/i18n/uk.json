@@ -1124,6 +1124,7 @@
     "This room does not show its members' addresses, so their keys cannot be found and its messages cannot be end-to-end encrypted. OMEMO needs a non-anonymous room.": "Ця кімната не показує адрес учасників, тож їхні ключі не знайти, і її повідомлення не можна захистити наскрізним шифруванням. Для OMEMO потрібна неанонімна кімната.",
     "This server": "Цей сервер",
     "This server does not offer blocking (XEP-0191).": "Цей сервер не підтримує блокування (XEP-0191).",
+    "This server offers no push service for this phone.": "Цей сервер не пропонує push-служби для цього телефона.",
     "This server offers no web push service.": "Цей сервер не пропонує служби вебпуш.",
     "This server reaches no other network. Anyone with an XMPP address is one New chat away.": "Цей сервер не сягає інших мереж. До будь-кого з адресою XMPP — один «Новий чат».",
     "This service has no directory. Ask for an invitation, or type an address under New chat.": "Ця служба не має каталогу. Попросіть запрошення або введіть адресу в «Новий чат».",
@@ -1507,5 +1508,12 @@
     "The chat wallpaper's picture gives no clear colour, so the theme's own is used.": "У зображенні шпалер чату немає виразного кольору, тому використовується власний колір теми.",
     "Theme": "Тема",
     "Theme default": "Колір теми",
-    "{theme}, the theme the system asks for": "{theme} — тема, яку просить система"
+    "{theme}, the theme the system asks for": "{theme} — тема, яку просить система",
+    "Unlock with this device": "Розблоковувати цим пристроєм",
+    "The passphrase is not asked for when another.im starts, and new messages can be fetched when a push arrives. Anyone who can unlock this phone can read your chats. The passphrase still opens them.": "Парольна фраза не запитується під час запуску another.im, а нові повідомлення можна отримати, коли надходить push-сповіщення. Будь-хто, хто може розблокувати цей телефон, може читати ваші чати. Парольна фраза й далі їх відкриває.",
+    "This device could not open the store. Enter your passphrase.": "Цей пристрій не зміг відкрити сховище. Введіть парольну фразу.",
+    "The Android app ({build})": "Застосунок для Android ({build})",
+    "The desktop app ({build})": "Застосунок для комп’ютера ({build})",
+    "free build": "вільна збірка",
+    "with Google Play services": "із сервісами Google Play"
 }

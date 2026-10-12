@@ -18,7 +18,7 @@ src-tauri/gen/android/app/src/main/assets/
 # Written by every `cargo tauri android build`: the version from
 # tauri.conf.json, and wry's Kotlin glue for the webview.
 src-tauri/gen/android/app/tauri.properties
-src-tauri/gen/android/app/src/main/java/im/another/desktop/generated/
+src-tauri/gen/android/app/src/main/java/im/another/messenger/generated/
 # What gradle's JVM and the Kotlin daemon leave at the checkout's root in the
 # android image (docker/apk.sh): the container user has no passwd entry, so
 # Java's user.home is the working directory, not HOME.

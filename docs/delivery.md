@@ -27,8 +27,8 @@ paths.
 Per platform:
 
 - **Android** (`androidDeliveryEnv`): `push` when a UnifiedPush distributor
-  is installed (`pushStatus().available`, PushServiceImpl.kt) and every
-  account is `on`. Else `background` when the foreground "connected"
+  is installed, or in the gms build FCM can be used (`pushStatus().available`,
+  PushServiceImpl.kt, PushRoute.kt), and every account is `on`. Else `background` when the foreground "connected"
   service is wanted (`backgroundStatus().service`); the answer is *shaky*
   -- it warns -- while the app is not exempt from battery optimisation
   (`exempt`), since Doze then still cuts the socket. Else `none`.
@@ -146,7 +146,7 @@ in the app's config directory, two settings behind `background_status` and
   plugin turns into a show of the one window. No tray icon: none was in the
   shell, and the two ways back cover what a tray's "show" would.
 - `autostart`: an XDG autostart entry, `~/.config/autostart/
-  im.another.desktop.desktop`, `Exec=<this executable> --background`; read
+  im.another.messenger.desktop`, `Exec=<this executable> --background`; read
   back from the file system, so an entry removed by hand reads as off.
   Linux only -- Windows and macOS report `autostart_available: false` and
   the sheet says to add it by hand -- and not in a Flatpak, whose home is
