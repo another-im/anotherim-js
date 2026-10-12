@@ -46,7 +46,14 @@
     <!-- AndroidTV support -->
     <uses-feature android:name="android.software.leanback" android:required="false" />
 
+    <!-- No backup and no device-to-device transfer of anything the app keeps:
+         the store with its OMEMO identity, the push keys, the preferences
+         (res/xml/backup_rules.xml for Android 11 and older,
+         res/xml/data_extraction_rules.xml for 12 and later). -->
     <application
+        android:allowBackup="false"
+        android:fullBackupContent="@xml/backup_rules"
+        android:dataExtractionRules="@xml/data_extraction_rules"
         android:icon="@mipmap/ic_launcher"
         android:label="@string/app_name"
         android:theme="@style/Theme.anotherim_tauri"
@@ -116,16 +123,6 @@
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
                 android:value="Keeps the XMPP connection open so messages arrive without a push distributor" />
         </service>
-
-        <provider
-          android:name="androidx.core.content.FileProvider"
-          android:authorities="${applicationId}.fileprovider"
-          android:exported="false"
-          android:grantUriPermissions="true">
-          <meta-data
-            android:name="android.support.FILE_PROVIDER_PATHS"
-            android:resource="@xml/file_paths" />
-        </provider>
 
         <!-- The exported log, cache/logs only (LogFileProvider, res/xml/log_paths.xml). -->
         <provider
