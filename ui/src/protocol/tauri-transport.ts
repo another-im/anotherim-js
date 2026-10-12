@@ -1,5 +1,5 @@
 import type { InboundFrame, OutboundFrame } from './frames.js';
-import { parseInbound } from './frames.js';
+import { checkInbound, parseInbound } from './frames.js';
 import type { Transport, TransportFiles } from './transport.js';
 
 /** Tauri's `invoke`, narrowed to what this transport asks of it. */
@@ -20,8 +20,13 @@ type Invoke = (cmd: string, args?: Record<string, unknown>) => Promise<unknown>;
  *
  * - **send is a command**, `invoke('tacky_send', {frame})`, because
  *   `tacky_send` queues and returns and there is nothing to await;
- * - **receive is an event**, `listen('tacky://frame')`, because the backend
+ * - **receive is an event**, `listen('tacky://frames')`, because the backend
  *   emits on its own thread whenever it likes -- replies and broadcasts alike.
+ *   Each event is a run of frames, a JSON array of them as the backend wrote
+ *   them (`src-tauri/src/frame_batch.rs`): one evaluation in the webview for
+ *   a stanza's frames or a burst's rather than one for each, and the page's
+ *   work for the run in one task. A frame the shell found not to be JSON
+ *   comes as a string, and is reported here as before.
  *
  * Tauri's own API is imported lazily so a browser build never pulls it in.
  */
@@ -32,6 +37,33 @@ type Invoke = (cmd: string, args?: Record<string, unknown>) => Promise<unknown>;
  */
 export function bodyHeaders(name: string, bytes: Uint8Array): Record<string, string> {
     return { 'x-name': name, 'x-size': String(bytes.byteLength) };
+}
+
+/**
+ * One `tacky://frames` event: every frame of the run, in order. A frame
+ * the backend sent that we cannot read is a backend bug: reported, and the
+ * rest of the run read, rather than tearing the session down.
+ */
+export function takeRun(run: unknown, onFrame: (frame: InboundFrame) => void): void {
+    if (!Array.isArray(run)) {
+        console.error('anotherim: a run of frames from the shell that is not a list', run);
+        return;
+    }
+    for (const item of run) {
+        let frame: InboundFrame;
+        try {
+            frame = typeof item === 'string' ? parseInbound(item) : checkInbound(item);
+        } catch (err) {
+            console.error('anotherim: unparseable frame from the backend', item, err);
+            continue;
+        }
+        try {
+            onFrame(frame);
+        } catch (err) {
+            // The page's own fault; the frames after it are still the page's.
+            console.error('anotherim: a frame from the backend could not be handled', err);
+        }
+    }
 }
 
 export class TauriTransport implements Transport {
@@ -95,15 +127,7 @@ export class TauriTransport implements Transport {
             import('@tauri-apps/api/event'),
         ]);
         this.#invoke = invoke as Invoke;
-        this.#unlisten = await listen<string>('tacky://frame', (ev) => {
-            // A frame the backend sent that we cannot parse is a backend bug.
-            // Report it and carry on, rather than tearing the session down.
-            try {
-                onFrame(parseInbound(ev.payload));
-            } catch (err) {
-                console.error('anotherim: unparseable frame from the backend', ev.payload, err);
-            }
-        });
+        this.#unlisten = await listen<unknown>('tacky://frames', (ev) => takeRun(ev.payload, onFrame));
         // The backend boots asynchronously; the shell started it before the
         // window existed, so there is nothing further to wait for here.
         await invoke('tacky_ready');

@@ -28,7 +28,7 @@ import { shareExtras, uploadAndSend, uploadForRow, uploadOnly, type LocalShot, t
 import { thumbnail } from '../protocol/thumbs.js';
 import { noteExtension } from './voice-recorder.js';
 import { DirectTransfers, type DirectTransfer } from './direct-transfers.js';
-import { Batcher } from './batch.js';
+import { Batcher, steadySchedule } from './batch.js';
 
 /** Everything a view may read. Treated as immutable: replaced, never mutated. */
 export interface AppState {
@@ -196,8 +196,12 @@ export class Store {
     #calls: Calls;
     #direct: DirectTransfers;
     #listeners = new Set<Listener>();
-    /** `chatlist` rows arrived and not yet in `state.chats`, by account and JID (`#takeRows`). */
-    #rowsIn = new Batcher<string, IncomingRow>((batch) => this.#takeRows(batch));
+    /**
+     * `chatlist` rows arrived and not yet in `state.chats`, by account and
+     * JID (`#takeRows`): taken once per burst, and a steady stream's (a
+     * catch-up) at most every `STEADY_MS` (state/batch.ts).
+     */
+    #rowsIn = new Batcher<string, IncomingRow>((batch) => this.#takeRows(batch), steadySchedule());
     #connected = new Set<(acc: string) => void>();
     /** Ears for a message sent from this device (`onSent`). */
     #sent = new Set<(acc: string, jid: string) => void>();
@@ -385,6 +389,9 @@ export class Store {
      * (`chatlist close`) is reopened: back in the list.
      */
     async openChat(jid: string, acc?: string): Promise<void> {
+        // Rows still gathering (a catch-up's land every STEADY_MS) go in
+        // first: the chat is opened on the list as it now is.
+        this.#rowsIn.flush();
         const on = acc || this.#accountOf(jid);
         const was = this.#state.activeAccount;
         if (on && on !== was) this.#toFront(on);

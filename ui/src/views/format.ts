@@ -25,6 +25,7 @@ function dateFormat(shape: string, options: Intl.DateTimeFormatOptions): Intl.Da
 const time = () => dateFormat('time', { hour: '2-digit', minute: '2-digit' });
 const day = () => dateFormat('day', { weekday: 'short' });
 const date = () => dateFormat('date', { day: 'numeric', month: 'short' });
+const dateYear = () => dateFormat('date-year', { day: 'numeric', month: 'short', year: 'numeric' });
 const longDay = () => dateFormat('long-day', { weekday: 'long', day: 'numeric', month: 'long' });
 const monthYear = () => dateFormat('month-year', { month: 'long', year: 'numeric' });
 const fullDate = () => dateFormat('full-date', { day: 'numeric', month: 'long', year: 'numeric' });
@@ -42,6 +43,16 @@ const dayTime = () => dateFormat('day-time', { day: 'numeric', month: 'short', h
  */
 export function asDate(ts: number): Date {
     return new Date(ts / 1000);
+}
+
+/**
+ * `12 Mar`, or `12 Mar 2025` with the year: a chat-list row's corner for a
+ * day before today. From the kept formatters: making an
+ * `Intl.DateTimeFormat` costs far more than using one, and the list asked
+ * for a new one for every older row on every redraw.
+ */
+export function dayMonth(then: Date, withYear: boolean): string {
+    return (withYear ? dateYear() : date()).format(then);
 }
 
 /** `09:14` -- what a bubble's corner shows. */

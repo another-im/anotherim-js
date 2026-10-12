@@ -1,3 +1,4 @@
+import { Coalesced, steadySchedule } from './batch.js';
 import { Observable, errorText } from './observable.js';
 import type { AccountXmlConsoleEvent } from '../protocol/generated/api.js';
 import type { XmlConsoleBacklogEntry, XmlConsoleReply } from '../protocol/api.js';
@@ -95,6 +96,14 @@ function sameKey(e: { dir: string; xml: string; bytes: number; ts: number }): st
  *
  * Paused, the list stops taking new elements (the counters do not). The list
  * keeps the newest `cap` elements.
+ *
+ * The traffic is told to the listeners once per burst, and a steady stream's
+ * at most every `STEADY_MS` (state/batch.ts), not once per element: a catch-up is thousands of stanzas, each its own frame,
+ * and the sheet laid out its whole list for every one of them -- 19 ms an
+ * element in happy-dom, minutes on a phone (the user, 2026-10-12: 4,242
+ * stanzas in five minutes with the console open). The list and the counters
+ * themselves move at once; what the reader does (pause, filter, clear) is
+ * told at once too.
  */
 export class XmlConsole extends Observable {
     readonly acc: string;
@@ -106,6 +115,8 @@ export class XmlConsole extends Observable {
     /** While `open`'s call is out: the live elements taken meanwhile, by key, for the backlog's de-duplication. */
     #opening: Map<string, number> | null = null;
     #counters: ConsoleCounters = { bytesIn: 0, bytesOut: 0, stanzasIn: 0, stanzasOut: 0, since: 0 };
+    /** The listeners told of live traffic, once per burst (`steadySchedule`). */
+    #told = new Coalesced(() => this.changed(), steadySchedule());
 
     paused = false;
     autoScroll = true;
@@ -162,6 +173,7 @@ export class XmlConsole extends Observable {
 
     close(): void {
         if (!this.#off) return;
+        this.#told.cancel();
         this.#off();
         this.#off = null;
         this.#opening = null;
@@ -234,7 +246,7 @@ export class XmlConsole extends Observable {
             this.#entries.push({ id: this.#nextId++, ...entry });
             if (this.#entries.length > this.cap) this.#entries.splice(0, this.#entries.length - this.cap);
         }
-        this.changed();
+        this.#told.request();
     }
 
     /**

@@ -194,6 +194,31 @@ describe('the XML console', () => {
         expect(c.counters).toMatchObject({ bytesIn: 0, bytesOut: 0, stanzasIn: 0, stanzasOut: 0 });
     });
 
+    it('tells its listeners once per burst of traffic, the list and counters moving at once', async () => {
+        const { transport, c } = await console();
+        void c.open();
+        transport.answer('account', 'xml_console', { enabled: 1 });
+        await flush();
+        let told = 0;
+        c.subscribe(() => void told++);
+        // A catch-up: hundreds of stanzas, one event each.
+        for (let i = 0; i < 300; i++) transport.event('account', 'XmlConsole', { acc: ACC, dir: 'in', xml: `<m n='${i}'/>`, bytes: 9, ts: 0 });
+        expect(c.entries).toHaveLength(300);
+        expect(c.counters.stanzasIn).toBe(300);
+        expect(told).toBe(0);
+        await Promise.resolve();
+        expect(told).toBe(1);
+        // What the reader does is told at once.
+        c.setPaused(true);
+        expect(told).toBe(2);
+        // Closed with a burst still gathering: nobody is told after.
+        c.setPaused(false);
+        transport.event('account', 'XmlConsole', { acc: ACC, dir: 'in', xml: '<late/>', bytes: 7, ts: 0 });
+        c.close();
+        await Promise.resolve();
+        expect(told).toBe(3);
+    });
+
     it("puts the backend's backlog in front of what came live meanwhile, once each", async () => {
         const { transport, c } = await console();
         const now = Date.now();
@@ -296,6 +321,8 @@ describe('the XML console', () => {
             ts: Date.now() * 1000,
         });
         transport.event('account', 'XmlConsole', { acc: ACC, dir: 'out', xml: '<r/>', bytes: 4, ts: Date.now() * 1000 });
+        // Told once the burst is in (state/batch.ts).
+        await Promise.resolve();
         await el.updateComplete;
         const root = el.shadowRoot!;
         const entries = root.querySelectorAll('.entry');

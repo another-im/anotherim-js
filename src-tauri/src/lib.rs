@@ -125,6 +125,9 @@ mod window_frame;
 // Whether the app draws its title bar, the desktop's title-bar settings'
 // defaults and the setting's file: plain `std` (`make test-shell`).
 pub mod frame_logic;
+// The backend's frames gathered into runs on their way to the page
+// (`app.rs`): plain `std` (`make test-shell`).
+pub mod frame_batch;
 
 use std::ffi::{CString, c_char, c_void};
 use std::panic::{AssertUnwindSafe, catch_unwind};

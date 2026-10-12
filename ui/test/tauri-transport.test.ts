@@ -2,8 +2,65 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const invoke = vi.fn<(cmd: string, args?: unknown, options?: { headers?: Record<string, string> }) => Promise<unknown>>();
 vi.mock('@tauri-apps/api/core', () => ({ invoke }));
+const listeners = new Map<string, (ev: { payload: unknown }) => void>();
+vi.mock('@tauri-apps/api/event', () => ({
+    listen: async (name: string, fn: (ev: { payload: unknown }) => void) => {
+        listeners.set(name, fn);
+        return () => listeners.delete(name);
+    },
+}));
 
 const { TauriTransport, bodyHeaders } = await import('../src/protocol/tauri-transport.js');
+
+/*
+ * The shell hands the page a run of frames per event, a JSON array of them
+ * as the backend wrote them (src-tauri/src/frame_batch.rs): one evaluation
+ * in the webview per run rather than per frame, the user's catch-up of
+ * 4,242 stanzas being three or four frames each.
+ */
+describe('TauriTransport frames', () => {
+    it('takes a run of frames in order, a string frame parsed, a bad one reported and passed over', async () => {
+        invoke.mockReset();
+        invoke.mockResolvedValue(true);
+        const got: unknown[] = [];
+        const t = new TauriTransport();
+        await t.start((f) => got.push(f));
+        const emit = listeners.get('tacky://frames')!;
+        expect(emit).toBeTypeOf('function');
+        expect(listeners.has('tacky://frame')).toBe(false);
+        const errors = vi.spyOn(console, 'error').mockImplementation(() => {});
+        emit({
+            payload: [
+                ['event', 'message', 'New', { acc: 'a', jid: 'b' }],
+                '["result",1,"ok"]',
+                'not json',
+                ['bogus'],
+                ['event', 'chatlist', 'Item', { acc: 'a' }],
+            ],
+        });
+        expect(got).toEqual([
+            ['event', 'message', 'New', { acc: 'a', jid: 'b' }],
+            ['result', 1, 'ok'],
+            ['event', 'chatlist', 'Item', { acc: 'a' }],
+        ]);
+        expect(errors).toHaveBeenCalledTimes(2);
+        // A handler that throws does not lose the frames after it.
+        got.length = 0;
+        const t2 = new TauriTransport();
+        await t2.start((f) => {
+            if (f[0] === 'error') throw new Error('broken handler');
+            got.push(f);
+        });
+        listeners.get('tacky://frames')!({ payload: [['error', 1, 'x'], ['result', 2, null]] });
+        expect(got).toEqual([['result', 2, null]]);
+        // Not a list at all: reported, nothing taken.
+        listeners.get('tacky://frames')!({ payload: '["result",3,null]' });
+        expect(got).toHaveLength(1);
+        errors.mockRestore();
+        await t.stop();
+        await t2.stop();
+    });
+});
 
 /**
  * A file's bytes on their way to the shell's `files.rs`. The Android app's

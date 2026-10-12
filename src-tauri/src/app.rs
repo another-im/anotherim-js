@@ -8,7 +8,7 @@
 //!
 //! ```text
 //!  webview (ui/)  --invoke("tacky_send", frame)-->  this process
-//!                 <--emit("tacky://frame") -------
+//!                 <--emit("tacky://frames") ------   (a run of frames each)
 //!                                                  |
 //!                                   tacky_send / tacky_emit (embed/tacky.h)
 //!                                                  v
@@ -24,12 +24,32 @@
 use std::sync::{Mutex, OnceLock};
 
 use crate::Tacky;
+use crate::frame_batch::{self, FrameQueue};
 use crate::shell_frames::{Pending, TOKEN_PREFIX};
 use crate::{background, badge, clipboard, console_window, console_windows, files, notify, sso, tray, unifiedpush, window_frame};
 use tauri::{AppHandle, Emitter, Manager, State};
 
-/// The event every backend frame arrives on in the webview.
-const FRAME_EVENT: &str = "tacky://frame";
+/// The event the backend's frames arrive on in the webview, a run of them
+/// each time: a JSON array of frames (`frame_batch.rs`).
+const FRAMES_EVENT: &str = "tacky://frames";
+
+/// The frames on their way to the main window (`frame_batch.rs`).
+static FRAMES: FrameQueue = FrameQueue::new();
+
+/// Hand the main window the queued frames, a run per event, for as long as
+/// the app runs. On a thread of its own, so the backend's emit callback only
+/// queues. `Emitter::emit_str_to` takes the payload as JSON as it is.
+fn send_frames(app: AppHandle) {
+    loop {
+        let frames = FRAMES.take(frame_batch::GATHER);
+        let is_json = |f: &str| serde_json::from_str::<serde::de::IgnoredAny>(f).is_ok();
+        for event in frame_batch::events(frames, frame_batch::MAX_EVENT_BYTES, is_json) {
+            if let Err(err) = app.emit_str_to(MAIN_WINDOW, FRAMES_EVENT, event) {
+                eprintln!("anotherim: could not deliver the backend's frames: {err}");
+            }
+        }
+    }
+}
 
 /// The window the page and its backend live in (tauri.conf.json).
 const MAIN_WINDOW: &str = "main";
@@ -204,15 +224,12 @@ pub(crate) fn to_page(frame: &str) {
         }
         return;
     }
-    // On the backend thread. `Emitter::emit_to` is Send and queues, so it
-    // honours the header's "do not block, do not re-enter". To the main
-    // window by name: a console window has no business with the backend's
-    // frames (and no permission to listen for them).
-    if let Some(app) = APP.get() {
-        if let Err(err) = app.emit_to(MAIN_WINDOW, FRAME_EVENT, frame) {
-            eprintln!("anotherim: could not deliver a backend frame: {err}");
-        }
-    }
+    // On the backend thread, which only queues it, so the header's "do not
+    // block, do not re-enter" holds: `send_frames` hands the main window a
+    // run of frames at a time (`frame_batch.rs`). To the main window by
+    // name: a console window has no business with the backend's frames (and
+    // no permission to listen for them).
+    FRAMES.push(frame.to_owned());
 }
 
 /// Whether the Tauri app runs in this process: set as its setup begins,
@@ -615,6 +632,10 @@ pub fn run() {
             // The tray icon and its host watch (tray.rs), after the hidden
             // starts above, so its Show / Hide item reads the window right.
             tray::setup(app.handle());
+
+            // Before the backend, which may emit while it is made.
+            let frames_app = app.handle().clone();
+            std::thread::Builder::new().name("anotherim-frames".to_owned()).spawn(move || send_frames(frames_app))?;
 
             // On Android a push may have started the backend already, with
             // no activity (headless.rs): the app takes that one over, its
