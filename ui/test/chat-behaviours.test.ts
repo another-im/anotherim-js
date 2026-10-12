@@ -217,7 +217,7 @@ describe('pinned chats', () => {
         await mount(el);
         const items = [...el.shadowRoot!.querySelectorAll('li')];
         expect(items.map((li) => li.querySelector('.name')?.textContent?.trim())).toEqual(['Ann', 'Zed']);
-        expect(items[0]!.querySelector('.pin svg')?.getAttribute('data-icon')).toBe('star');
+        expect(items[0]!.querySelector('.pin svg')?.getAttribute('data-icon')).toBe('pushPin');
         expect(items[1]!.querySelector('.pin')).toBeNull();
         el.remove();
     });

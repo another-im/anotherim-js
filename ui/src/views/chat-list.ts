@@ -955,7 +955,7 @@ export class AimChatList extends LitElement {
                                   >`
                                 : nothing}
                             ${c.pinned
-                                ? html`<span class="state pin" title=${t('Pinned')}>${icon('star', 15)}</span>`
+                                ? html`<span class="state pin" title=${t('Pinned')}>${icon('pushPin', 15)}</span>`
                                 : muted
                                   ? mutedMark(c)
                                   : c.groupchat && c.notify === 'all'

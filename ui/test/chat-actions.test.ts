@@ -638,7 +638,7 @@ describe('the row indicators', () => {
         // Amy: read is the two ticks in the read tone; the star, never a bell beside it; "Me:" and the picture; away.
         expect(q(0, '.tick')!.classList.contains('tick--read')).toBe(true);
         expect(q(0, '.tick svg')!.getAttribute('data-icon')).toBe('doneAll');
-        expect(q(0, '.pin svg')!.getAttribute('data-icon')).toBe('star');
+        expect(q(0, '.pin svg')!.getAttribute('data-icon')).toBe('pushPin');
         expect(q(0, '.bell')).toBeNull();
         expect(q(0, '.preview .lead')!.textContent).toBe('Me:');
         expect(q(0, '.preview .media svg')!.getAttribute('data-icon')).toBe('image');
