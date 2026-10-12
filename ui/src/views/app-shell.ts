@@ -502,8 +502,12 @@ export class AimAppShell extends LitElement {
         }
         if (!s.accounts.length) {
             if (link.kind === 'login') {
+                // A link from a page or a message signs in only on yes: a
+                // code scanned on the welcome screen is the user's own act.
                 this.#deepLink = null;
-                void this.#signInFromCode({ ...link.login, uri: link.uri });
+                void this.#askDeepLink(link).then((yes) => {
+                    if (yes) void this.#signInFromCode({ ...link.login, uri: link.uri });
+                });
             } else if (link.kind === 'invite') {
                 this.#deepLink = null;
                 void this.#askDeepLink(link).then((yes) => {
@@ -615,6 +619,17 @@ export class AimAppShell extends LitElement {
                     { jid: link.jid },
                 ),
                 confirm: t('Verify'),
+            });
+        }
+        if (link.kind === 'login') {
+            const jid = link.login.jid.split('/')[0]!;
+            return this.store.ui.confirm({
+                title: t('Sign in as {jid}?', { jid }),
+                text: t(
+                    'A link asks this app to sign in as {jid}. Everything that account receives would then come to this device, and what you send would go out as it. Continue only if this is your own account.',
+                    { jid },
+                ),
+                confirm: t('Sign in'),
             });
         }
         if (link.kind === 'invite') {

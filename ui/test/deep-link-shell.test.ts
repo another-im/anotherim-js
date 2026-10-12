@@ -167,6 +167,23 @@ describe('a deep link that would act for the user', () => {
         await backend.stop();
     });
 
+    it('with no account yet, asks before signing in with a code a link carries, and signs in only on yes', async () => {
+        const uri = 'xmpp:eve%40evil.example?login;token=QQ;ua=u1;mech=HT-SHA-256-NONE';
+        for (const yes of [false, true]) {
+            const { backend, store, asked } = await boot(`#${uri}`, { accounts: [] });
+            await wait(30);
+            const signIns = () => asked.filter((f) => f[0] === 'account' && f[1] === 'add_from_uri');
+            expect(signIns()).toEqual([]);
+            const dialog = store.ui.state.dialog!;
+            expect(dialog.title).toBe('Sign in as eve@evil.example?');
+            if (dialog.type === 'confirm') dialog.resolve(yes);
+            await wait(50);
+            expect(signIns().length).toBe(yes ? 1 : 0);
+            await backend.stop();
+            document.body.replaceChildren();
+        }
+    });
+
     it('opens a chat with the body a link suggests in the field, sending nothing', async () => {
         const { backend, store, sent } = await boot('#xmpp:romeo@montague.net?message;body=Hello%20Romeo');
         await wait(60);
