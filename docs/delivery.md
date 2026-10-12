@@ -122,11 +122,11 @@ subtitle, red-marked while `warn` (`delivery--warn`), and a **Fix…** button.
   needs it; a messenger without push is the textbook case.
 - **Starting.** Only from the activity -- the user's tap, and each
   `onResume` while the choice is on and the service is not up
-  (`Background.startOnResume`) -- which is where Android allows a
+  (`ConnectedService.onResume`) -- which is where Android allows a
   foreground service to start. `START_STICKY`, but a restart with no intent
   after the process was killed finds no activity and no backend, so the
   service stops rather than announce a connection that is not there
-  (`Background.keepAfterRestart`); the next opening of the app starts it
+  (`ConnectedService.onStartCommand`); the next opening of the app starts it
   again. Nothing starts at boot for the same reason: without the activity
   there is no backend to keep alive. After a reboot, messages wait until
   the app is opened once.
