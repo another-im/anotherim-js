@@ -814,7 +814,7 @@ SCREENS = [
     ('preferences', 1100, 720, [
         "anotherim.store.ui.open('preferences', { section: 'chats' })",
         ('the theme is two switches, Night mode on and open while the system is not followed', f"{PREFS}.querySelector('.follow-system').getAttribute('aria-checked') === 'false' && {PREFS}.querySelector('.night-mode').getAttribute('aria-checked') === 'true' && !{PREFS}.querySelector('.night-mode').disabled && !{PICKER}.querySelector('.theme')"),
-        ('ten accent swatches, round 32px, one pressed', f"(() => {{ const a = {PICKER}.querySelectorAll('.accent'); const r = a[0].getBoundingClientRect(); return a.length === 10 && Math.round(r.width) === 32 && Math.round(r.height) === 32 && {PICKER}.querySelectorAll('.accent[aria-pressed=\"true\"]').length === 1; }})()"),
+        ('nine accent swatches, Auto first, round 32px, one pressed', f"(() => {{ const a = {PICKER}.querySelectorAll('.accent'); const r = a[0].getBoundingClientRect(); return a.length === 9 && a[0].dataset.accent === 'auto' && Math.round(r.width) === 32 && Math.round(r.height) === 32 && {PICKER}.querySelectorAll('.accent[aria-pressed=\"true\"]').length === 1; }})()"),
         ('the preview is drawn in the theme in force', f"{PICKER}.querySelector('.preview-frame').dataset.theme === document.documentElement.dataset.theme"),
         ('the cards sit in one column no wider than 760px', f"[...{PREFS}.querySelectorAll('.card')].every((c) => c.getBoundingClientRect().width <= 760)"),
         f"{PREFS}.querySelector('.follow-system').click()",
@@ -852,6 +852,7 @@ SCREENS = [
         "anotherim.store.ui.closeAll(); anotherim.store.ui.open('preferences', { section: 'chats' })",
         ('the sheet takes the whole window', f"(() => {{ const c = {OVERLAYS}.querySelector('aim-preferences').shadowRoot.querySelector('aim-sheet').shadowRoot.querySelector('.card').getBoundingClientRect(); return c.width >= innerWidth - 1; }})()"),
         ('the cards keep a 16px gutter', f"(() => {{ const c = {PREFS}.querySelector('.card').getBoundingClientRect(); return Math.round(c.left) === 16 && Math.round(innerWidth - c.right) === 16; }})()"),
+        ('the nine accents sit in one row', f"(() => {{ const a = [...{PICKER}.querySelectorAll('.accent')]; return a.length === 9 && new Set(a.map((x) => Math.round(x.getBoundingClientRect().top))).size === 1 && a.every((x) => {{ const r = x.getBoundingClientRect(); return Math.round(r.width) === Math.round(r.height) && r.width >= 24; }}); }})()"),
         ('the accents wrap without overflowing (the theme cards are gone, 1406eeaa)', f"(() => {{ return ['.accents'].every((s) => {{ const p = {PICKER}.querySelector(s); return p.scrollWidth <= p.clientWidth + 1; }}); }})()"),
     ]),
     ('pin setup', 1100, 720, [

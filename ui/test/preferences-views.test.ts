@@ -437,13 +437,13 @@ describe('the preferences sheet', () => {
         const pressed = () => [...pr.querySelectorAll('.accent[aria-pressed="true"]')].map((b) => b.getAttribute('data-accent'));
         const html = document.documentElement;
         try {
-            // The theme's own, eight presets, Auto; a labelled group of buttons.
+            // Auto, the theme's own, seven presets (no red); a labelled group of buttons.
             const swatches = [...pr.querySelectorAll<HTMLButtonElement>('.accent')];
             expect(swatches.map((b) => b.getAttribute('data-accent'))).toEqual([
-                'theme', 'blue', 'teal', 'green', 'amber', 'orange', 'red', 'pink', 'purple', 'auto',
+                'auto', 'theme', 'blue', 'teal', 'green', 'amber', 'orange', 'pink', 'purple',
             ]);
             expect(pr.querySelector('.accents')?.getAttribute('role')).toBe('group');
-            expect(pr.querySelector('.accent[data-accent="red"]')?.getAttribute('aria-label')).toBe('Red');
+            expect(pr.querySelector('.accent[data-accent="pink"]')?.getAttribute('aria-label')).toBe('Pink');
             expect(pressed()).toEqual(['theme']);
             expect(html.style.getPropertyValue('--accent')).toBe('');
 

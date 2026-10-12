@@ -37,7 +37,6 @@ export const ACCENT_PRESETS = {
     green: '#a5d6a7',
     amber: '#f6d58e',
     orange: '#f9b88a',
-    red: '#f4a5a5',
     pink: '#f5a9d0',
     purple: '#c5aef5',
 } as const;

@@ -37,7 +37,6 @@ export function accentName(p: AccentPick): string {
         green: () => t('Green'),
         amber: () => t('Amber'),
         orange: () => t('Orange'),
-        red: () => t('Red'),
         pink: () => t('Pink'),
         purple: () => t('Purple'),
     };
@@ -49,7 +48,8 @@ export function accentName(p: AccentPick): string {
  * background; the theme itself is two switches in Preferences since later
  * that day, "Follow the system" and "Night mode").
  *
- * The accents: the theme's own, the pastel presets, and Auto, each a round
+ * The accents: Auto first, the theme's own, the pastel presets (no red
+ * since 2026-10-12, so nine fit a phone's row, the user's Pixel 10), each a round
  * swatch of the colour it would give in the theme in force (after
  * `readableAccent`), Auto's the colour taken from the wallpaper's picture
  * or, with none, a ring; and a preview of a chat in the theme and accent
@@ -91,17 +91,20 @@ export class AimThemePicker extends LitElement {
                 font-weight: 600;
             }
 
+            /* One row of nine on a phone (the user's Pixel 10, 2026-10-12):
+               the gaps narrow first, then the swatches a little, never a
+               second row. */
             .accents {
-                display: flex;
-                flex-wrap: wrap;
-                gap: 10px;
+                display: grid;
+                grid-template-columns: repeat(9, minmax(0, 32px));
+                gap: min(10px, 2vw);
             }
 
             .accent {
                 display: grid;
                 place-items: center;
-                width: 32px;
-                height: 32px;
+                width: 100%;
+                aspect-ratio: 1;
                 padding: 0;
                 border-radius: 50%;
                 background: var(--swatch, var(--accent));
@@ -233,7 +236,7 @@ export class AimThemePicker extends LitElement {
         const presets = Object.entries(ACCENT_PRESETS) as [AccentPreset, string][];
         return html`<p class="heading" id="accent-heading">${t('Accent colour')}</p>
             <div class="accents" role="group" aria-labelledby="accent-heading">
-                ${swatch('theme', null)}${presets.map(([p, hex]) => swatch(p, hex))}${swatch('auto', autoAccent(), 'auto')}
+                ${swatch('auto', autoAccent(), 'auto')}${swatch('theme', null)}${presets.map(([p, hex]) => swatch(p, hex))}
             </div>
             <p class="note">${this.#note(picked)}</p>`;
     }

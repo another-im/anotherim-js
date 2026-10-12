@@ -210,12 +210,12 @@ describe('the accent in force', () => {
         accent.startAccent();
         const html = document.documentElement;
         expect(html.style.getPropertyValue('--accent')).toBe('');
-        accent.chooseAccent('red');
-        expect(localStorage.getItem('anotherim.accent')).toBe('red');
-        expect(html.style.getPropertyValue('--accent')).toBe(readableAccent(ACCENT_PRESETS.red, 'night').accent);
+        accent.chooseAccent('pink');
+        expect(localStorage.getItem('anotherim.accent')).toBe('pink');
+        expect(html.style.getPropertyValue('--accent')).toBe(readableAccent(ACCENT_PRESETS.pink, 'night').accent);
         // A theme change writes the accent again for the new theme.
         theme.chooseTheme('day');
-        expect(html.style.getPropertyValue('--accent')).toBe(readableAccent(ACCENT_PRESETS.red, 'day').accent);
+        expect(html.style.getPropertyValue('--accent')).toBe(readableAccent(ACCENT_PRESETS.pink, 'day').accent);
         expect(html.style.getPropertyValue('--chat-bubble-out')).not.toBe('');
         accent.chooseAccent('theme');
         expect(localStorage.getItem('anotherim.accent')).toBeNull();
