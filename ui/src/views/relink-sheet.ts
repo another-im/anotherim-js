@@ -6,6 +6,7 @@ import { deviceLoginFromUri } from '../protocol/xmpp-uri.js';
 import { registerSheet } from './sheets/registry.js';
 import { sharedStyles } from './shared-styles.js';
 import { formStyles } from './form-styles.js';
+import { QrScanner } from './qr-scanner.js';
 import { reason } from '../state/reason.js';
 import { t } from '../i18n/index.js';
 import './sheet.js';
@@ -78,16 +79,18 @@ export class AimRelinkSheet extends LitElement {
 
     @query('video') private video!: HTMLVideoElement | null;
 
-    #stream: MediaStream | null = null;
-    #detector: BarcodeDetectorLike | null = null;
-    #ticker: ReturnType<typeof setInterval> | undefined;
-    #cameraGen = 0;
     /** The code the server last refused: the camera, still on it, does not send it again. */
     #refused = '';
+    #scanner = new QrScanner(
+        (text) => {
+            if (!this.busy && text !== this.#refused) void this.use(text);
+        },
+        () => this.video,
+    );
 
     /** Whether this browser can read a QR code off a camera at all. */
     get canScan(): boolean {
-        return 'BarcodeDetector' in globalThis && !!navigator.mediaDevices?.getUserMedia;
+        return QrScanner.supported;
     }
 
     override connectedCallback() {
@@ -103,9 +106,10 @@ export class AimRelinkSheet extends LitElement {
 
     override updated() {
         const video = this.video;
-        if (video && this.#stream && video.srcObject !== this.#stream) {
+        const stream = this.#scanner.stream;
+        if (video && stream && video.srcObject !== stream) {
             try {
-                video.srcObject = this.#stream;
+                video.srcObject = stream;
                 void video.play()?.catch(() => undefined);
             } catch {
                 // A DOM without media playback (a test) has nothing to show it on.
@@ -181,61 +185,16 @@ export class AimRelinkSheet extends LitElement {
     }
 
     async #startCamera() {
-        if (!this.canScan || this.#stream) return;
-        const gen = ++this.#cameraGen;
-        try {
-            const Detector = (globalThis as unknown as { BarcodeDetector: BarcodeDetectorCtor }).BarcodeDetector;
-            this.#detector = new Detector({ formats: ['qr_code'] });
-            const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' }, audio: false });
-            if (gen !== this.#cameraGen || !this.isConnected) {
-                for (const tr of stream.getTracks()) tr.stop();
-                return;
-            }
-            this.#stream = stream;
-            this.cameraState = 'on';
-            this.#ticker = setInterval(() => void this.#tick(), 300);
-        } catch {
-            if (gen !== this.#cameraGen) return;
-            this.#detector = null;
-            this.cameraState = 'failed';
-        }
-    }
-
-    async #tick() {
-        const video = this.video;
-        const detector = this.#detector;
-        if (!video || !detector || video.readyState < 2 || this.busy) return;
-        try {
-            const codes = await detector.detect(video);
-            const text = codes.find((c) => c.rawValue)?.rawValue;
-            if (text && text !== this.#refused && this.#stream) void this.use(text);
-        } catch {
-            // A frame the detector would not take; the next one may do.
-        }
+        if (!this.canScan) return;
+        const got = await this.#scanner.start();
+        if (got !== 'stopped') this.cameraState = got;
     }
 
     #stopCamera() {
-        this.#cameraGen++;
-        if (this.#ticker !== undefined) clearInterval(this.#ticker);
-        this.#ticker = undefined;
-        if (this.#stream) for (const tr of this.#stream.getTracks()) tr.stop();
-        this.#stream = null;
-        this.#detector = null;
-        try {
-            if (this.video) this.video.srcObject = null;
-        } catch {
-            // As above.
-        }
+        this.#scanner.stop();
         if (this.cameraState === 'on') this.cameraState = 'off';
     }
 }
-
-/* The slice of the Shape Detection API used here (welcome.ts has the same). */
-interface BarcodeDetectorLike {
-    detect(source: HTMLVideoElement): Promise<Array<{ rawValue: string }>>;
-}
-
-type BarcodeDetectorCtor = new (options?: { formats?: string[] }) => BarcodeDetectorLike;
 
 registerSheet(
     'relink-device',

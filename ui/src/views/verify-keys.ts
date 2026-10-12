@@ -7,6 +7,7 @@ import { icon } from './icon.js';
 import { registerSheet } from './sheets/registry.js';
 import { sharedStyles } from './shared-styles.js';
 import { formStyles } from './form-styles.js';
+import { QrScanner } from './qr-scanner.js';
 import './qr-code.js';
 import './sheet.js';
 
@@ -155,14 +156,13 @@ export class AimVerifyKeys extends LitElement {
     #devices: OmemoDevices | null = null;
     #own: OmemoDevices | null = null;
     #off: Array<() => void> = [];
-    #stream: MediaStream | null = null;
-    #detector: BarcodeDetectorLike | null = null;
-    #ticker: ReturnType<typeof setInterval> | undefined;
-    /** Bumped by every start and stop of the camera, so an open that lost the race drops its stream. */
-    #cameraGen = 0;
+    #scanner = new QrScanner(
+        (text) => this.accept(text),
+        () => this.video,
+    );
 
     get canScan(): boolean {
-        return 'BarcodeDetector' in globalThis && !!navigator.mediaDevices?.getUserMedia;
+        return QrScanner.supported;
     }
 
     override connectedCallback() {
@@ -188,8 +188,9 @@ export class AimVerifyKeys extends LitElement {
 
     override updated() {
         const video = this.video;
-        if (video && this.#stream && video.srcObject !== this.#stream) {
-            video.srcObject = this.#stream;
+        const stream = this.#scanner.stream;
+        if (video && stream && video.srcObject !== stream) {
+            video.srcObject = stream;
             void video.play().catch(() => undefined);
         }
     }
@@ -255,52 +256,12 @@ export class AimVerifyKeys extends LitElement {
     }
 
     async #startCamera() {
-        const gen = ++this.#cameraGen;
-        try {
-            const Detector = (globalThis as unknown as { BarcodeDetector: BarcodeDetectorCtor }).BarcodeDetector;
-            this.#detector = new Detector({ formats: ['qr_code'] });
-            const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' }, audio: false });
-            // Stopped, or started again, while the camera was being opened:
-            // this stream is nobody's.
-            if (!this.isConnected || gen !== this.#cameraGen) {
-                for (const track of stream.getTracks()) track.stop();
-                return;
-            }
-            this.#stream = stream;
-            this.camera = 'on';
-            this.#ticker = setInterval(() => void this.#tick(), 300);
-        } catch {
-            if (gen !== this.#cameraGen) return;
-            this.#detector = null;
-            this.camera = 'failed';
-        }
-    }
-
-    async #tick() {
-        const video = this.video;
-        const detector = this.#detector;
-        if (!video || !detector || video.readyState < 2) return;
-        try {
-            const codes = await detector.detect(video);
-            const text = codes.find((c) => c.rawValue)?.rawValue;
-            if (text && this.#stream) this.accept(text);
-        } catch {
-            // A frame the detector would not take; the next one may do.
-        }
+        const got = await this.#scanner.start();
+        if (got !== 'stopped') this.camera = got;
     }
 
     #stopCamera() {
-        this.#cameraGen++;
-        if (this.#ticker !== undefined) clearInterval(this.#ticker);
-        this.#ticker = undefined;
-        if (this.#stream) for (const track of this.#stream.getTracks()) track.stop();
-        this.#stream = null;
-        this.#detector = null;
-        try {
-            if (this.video) this.video.srcObject = null;
-        } catch {
-            // A video that never had a stream.
-        }
+        this.#scanner.stop();
         if (this.camera === 'on') this.camera = 'off';
     }
 }
@@ -314,12 +275,6 @@ registerSheet('verify-keys', (props, { store }) => {
         .code=${String(props.code ?? '')}
     ></aim-verify-keys>`;
 });
-
-interface BarcodeDetectorLike {
-    detect(source: HTMLVideoElement): Promise<Array<{ rawValue: string }>>;
-}
-
-type BarcodeDetectorCtor = new (options?: { formats?: string[] }) => BarcodeDetectorLike;
 
 declare global {
     interface HTMLElementTagNameMap {
