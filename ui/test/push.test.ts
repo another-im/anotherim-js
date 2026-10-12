@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { describe, expect, it, vi } from 'vitest';
 import { Store } from '../src/state/store.js';
-import { KEY_NODE, Push, WEBPUSH_NS, encodeNode, type PushEnv } from '../src/state/push.js';
+import { FCM_MODULE, KEY_NODE, Push, WEBPUSH_NS, encodeNode, type PushEnv } from '../src/state/push.js';
 import type { PushRecord } from '../src/push/keystore.js';
 import { fromBase64 } from '../src/push/envelope.js';
 import { newMessages, notice } from '../src/push/notice.js';
@@ -211,6 +211,47 @@ describe('Push', () => {
         expect(push.state.accounts['ann@another.im']?.status).toBe('on');
         await push.disable();
         expect(shell.unsubscribe).toHaveBeenCalled();
+    });
+
+    it("over FCM, declares Firebase's token as the node, with apushd's FCM module, and asks for no VAPID key", async () => {
+        let token = 'fcm-token-1';
+        const shell = {
+            subscribe: vi.fn(async () => ({ endpoint: '', p256dh: '', auth: '', envelope_key: 'X25519PUB=', token })),
+            map: vi.fn(async () => {}),
+            unsubscribe: vi.fn(async () => {}),
+            via: () => 'fcm',
+        };
+        let changed: (() => void) | undefined;
+        const { transport, push } = await setup({
+            shell,
+            x25519: async () => false,
+            enabled: { get: () => true, set: () => {} },
+            onSubscriptionChange: (cb) => (changed = cb),
+        });
+        const done = push.register('ann@another.im');
+        await settle();
+        answerDiscovery(transport);
+        await settle();
+        expect(transport.calls('adhoc', 'execute')).toHaveLength(0);
+        expect(shell.subscribe).toHaveBeenCalledWith('');
+        const [args] = transport.calls('push', 'set_target').at(-1)!;
+        expect(args).toEqual({
+            acc: 'ann@another.im',
+            serviceJid: 'push.another.im',
+            node: 'fcm-token-1',
+            options: { pushModule: FCM_MODULE, apushCalls: 'also', apushEncryptionPublicKey: 'X25519PUB=' },
+        });
+        transport.answer('push', 'set_target', '');
+        await done;
+        expect(push.state.accounts['ann@another.im']?.status).toBe('on');
+        // A new token: registered again, the old node withdrawn.
+        token = 'fcm-token-2';
+        changed!();
+        await settle();
+        answerDiscovery(transport);
+        await settle();
+        expect(transport.calls('push', 'remove_target').at(-1)?.[0]).toEqual({ acc: 'ann@another.im', serviceJid: 'push.another.im', node: 'fcm-token-1' });
+        expect(transport.calls('push', 'set_target').at(-1)?.[0].node).toBe('fcm-token-2');
     });
 
     it('encodes the node the way fpush-webpush decodes it', () => {

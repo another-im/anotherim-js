@@ -145,7 +145,7 @@ Kotlin and the binding not measured. The test cases the tree defines:
 | Types and language catalogues | `make check` (tsc, then `make i18n-check`) | -- | -- | 2026-10-10, passed (on macOS) |
 | Tauri shell, plain-std modules | `make test-shell` | 17 | 93 | 2026-10-10, all passed |
 | Tauri shell, the whole crate against `libtacky.a` | `make test-embed`, after `make backend` | 22 | 107 | 2026-10-10 against libtacky v1.0.0-alpha11, all passed (80 built without the desktop feature: 74 in the crate, 6 in `tests/embed.rs`) |
-| Android, JVM unit tests | gradle `:app:testUniversalReleaseUnitTest` in the android image | 16 | 147 | 2026-10-05, all passed |
+| Android, JVM unit tests | gradle `:app:testUniversalFreeReleaseUnitTest` and `:app:testUniversalGmsReleaseUnitTest` in the android image (the same tests in each flavor) | 19 | 171 | 2026-10-12, all passed in both |
 | wasm worker, under node | `make test-worker` | 7 | 168 checks | 2026-10-09 against libtacky v1.0.0-alpha10: spike 8, boot 35, omemo 3, host 18, store 64 and page 40 passed; connect not ported (its fake peer was libtacky's tacky-xmpp crate, which libtacky removed), so `make test-worker` stops there |
 | WebKitGTK layout smoke | `make webkit-smoke` | 1 | 1,048 checks | 2026-10-10, all passed |
 | Chromium smoke of `dist/web` | `make web-smoke` | 1 | 1 | not run for this count |
@@ -186,7 +186,8 @@ anyway, for a machine set up to build without containers.
 | Linux AppImage | `make docker-build` or `make bundle-appimage` | `dist/another-im-tauri-<version>-x86_64.AppImage` | 🔵 MOSTLY |
 | Linux Flatpak | `make bundle-flatpak` (the flatpak image, run privileged; the GNOME 50 runtime) | `dist/another-im-tauri-<version>-x86_64.flatpak` | 🟡 WIP |
 | Windows | `make docker-windows` (with a smoke run under wine) or `make bundle-windows` | `dist/another-im-tauri-<version>-x86_64-setup.exe` (NSIS) | 🟡 WIP: cross-built and run under wine, never on Windows |
-| Android | `make docker-android` or `make bundle-android` | `dist/another-im-tauri-<version>[-unsigned].apk` (arm64-v8a, Android 11 and later) | 🟡 WIP: built, parts not yet tried on a phone |
+| Android | `make docker-android` or `make bundle-android` | `dist/another-im-tauri-<version>[-unsigned].apk` (arm64-v8a, Android 11 and later), the free build: UnifiedPush, no Google code | 🟡 WIP: built, parts not yet tried on a phone |
+| Android with FCM | `make bundle-android-gms ANOTHER_IM_GOOGLE_SERVICES=<google-services.json>` | `dist/another-im-tauri-<version>-gms[-unsigned].apk`, the gms build: FCM where no UnifiedPush distributor is installed ([docs/push.md](docs/push.md#the-android-apps-gms-build-through-fcm)) | 🟡 WIP: built, FCM not yet tried on a phone |
 | macOS | `make bundle-macos`, on a Mac only, see [docs/macos.md](docs/macos.md) | `src-tauri/target/aarch64-apple-darwin/release/bundle/`: `.app` and `.dmg` (unsigned) | 🟡 WIP: built on Apple silicon, the app starts; sign-in and calls not yet tried |
 
 The apk is signed when `ANOTHER_QT_ANDROID_KEYSTORE`,

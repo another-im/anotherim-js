@@ -3,7 +3,6 @@ import org.gradle.api.DefaultTask
 import org.gradle.api.Plugin
 import org.gradle.api.Project
 import org.gradle.kotlin.dsl.configure
-import org.gradle.kotlin.dsl.get
 
 const val TASK_GROUP = "rust"
 
@@ -57,7 +56,11 @@ open class RustPlugin : Plugin<Project> {
                     description = "Build dynamic library in $profile mode for all targets"
                 }
 
-                tasks["mergeUniversal${profileCapitalized}JniLibFolders"].dependsOn(buildTask)
+                // Each flavor of the app's own dimensions too (the push
+                // flavors, app/build.gradle.kts): merge<Abi>[<Flavor>]<Profile>JniLibFolders.
+                fun mergeTasks(abi: String) = Regex("merge$abi([A-Z][A-Za-z0-9]*)?${profileCapitalized}JniLibFolders")
+                    .let { re -> tasks.matching { re.matches(it.name) } }
+                mergeTasks("Universal").configureEach { dependsOn(buildTask) }
 
                 for (targetPair in targetsList.withIndex()) {
                     val targetName = targetPair.value
@@ -75,9 +78,7 @@ open class RustPlugin : Plugin<Project> {
                     }
 
                     buildTask.dependsOn(targetBuildTask)
-                    tasks["merge$targetArchCapitalized${profileCapitalized}JniLibFolders"].dependsOn(
-                        targetBuildTask
-                    )
+                    mergeTasks(targetArchCapitalized).configureEach { dependsOn(targetBuildTask) }
                 }
             }
         }

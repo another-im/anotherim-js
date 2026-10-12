@@ -30,6 +30,9 @@ pub struct Summary {
     pub name: String,
     /// In a room, who wrote.
     pub nick: String,
+    /// The account the push is for (mod_apush's `account`): what names it
+    /// where the push carries no tag of ours, as over FCM.
+    pub account: String,
 }
 
 /// "1 new message", "3 new messages".

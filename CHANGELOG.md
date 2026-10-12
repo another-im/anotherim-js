@@ -12,6 +12,13 @@ talks to the server.
   Flatpak, your messages to the new name. On Android it is a new app: it
   does not update the old one, so install it beside the old app and log in
   again, then remove the old one.
+- Android comes in two builds. The usual one is unchanged: notifications
+  through a UnifiedPush app such as ntfy, or the app staying connected,
+  and no Google code. The new "gms" build (its file name ends in -gms)
+  also uses Google's push service when no UnifiedPush app is installed
+  and the phone has Google Play services, so messages and calls arrive
+  without either. Both builds show who wrote and how many, never what:
+  the push is sealed for this phone alone.
 
 ## 0.4.5 — 2026-10-12
 

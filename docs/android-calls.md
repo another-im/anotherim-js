@@ -231,7 +231,7 @@ routing: `setCommunicationDevice` on Android 12+ for the speaker,
 - `make test-shell`: `shell_frames.rs` (tokens, delivery, a late reply
   kept from the page) and `call_events.rs` (the five events picked out,
   everything else left alone).
-- `./gradlew :app:testUniversalReleaseUnitTest` in the android image:
+- `./gradlew :app:testUniversalFreeReleaseUnitTest` (and `...GmsRelease...`, the same tests in the gms build) in the android image:
   `NativeCallsTest` -- the JNI contract above (the object initialises
   without the library or a Looper, `attach`/`request` instance methods,
   `onCallEvent` static with Rust's descriptor, an event with no shell

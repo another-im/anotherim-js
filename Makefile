@@ -28,10 +28,10 @@ NODE   ?= node
 # GitHub's public https, by the targets that need them (tacky-checkout)
 # and only when one is missing.
 HOST_GOALS    := help docker-build docker-shell docker-image \
-                 bundle-appimage bundle-flatpak docker-android bundle-android \
+                 bundle-appimage bundle-flatpak docker-android bundle-android bundle-android-gms \
                  docker-windows bundle-windows bundle-macos icon-macos \
                  web-image web-up web-down
-ANDROID_GOALS := libtacky-android webrtc-android apk
+ANDROID_GOALS := libtacky-android webrtc-android apk apk-gms
 WINDOWS_GOALS := libtacky-win webrtc-win windows-setup windows-smoke
 GOALS         := $(or $(MAKECMDGOALS),all)
 # macOS has no build image (a container engine there runs Linux), so a Mac
@@ -45,10 +45,15 @@ DELEGATE      := $(if $(ANOTHERIM_IN_CONTAINER)$(HOST),,$(filter-out $(HOST_GOAL
 
 # The android image with the release keystore, when one is named, mounted
 # read-only at /keystore, as the workspace's docker/android.sh mounts it for
-# the Qt apk; the variable is renamed to it.
+# the Qt apk; the variable is renamed to it. The gms apk's Firebase client
+# file (ANOTHER_IM_GOOGLE_SERVICES) the same way, at /google-services.json.
 ANDROID_RUN = if [ -n "$$ANOTHER_QT_ANDROID_KEYSTORE" ]; then \
 	    ks=$$(cd "$$(dirname "$$ANOTHER_QT_ANDROID_KEYSTORE")" && pwd)/$$(basename "$$ANOTHER_QT_ANDROID_KEYSTORE"); \
 	    export ANOTHER_IM_RUN_MOUNTS="$${ANOTHER_IM_RUN_MOUNTS-} $$ks:/keystore:ro" ANOTHER_QT_ANDROID_KEYSTORE=/keystore; \
+	fi; \
+	if [ -n "$$ANOTHER_IM_GOOGLE_SERVICES" ]; then \
+	    gs=$$(cd "$$(dirname "$$ANOTHER_IM_GOOGLE_SERVICES")" && pwd)/$$(basename "$$ANOTHER_IM_GOOGLE_SERVICES"); \
+	    export ANOTHER_IM_RUN_MOUNTS="$${ANOTHER_IM_RUN_MOUNTS-} $$gs:/google-services.json:ro" ANOTHER_IM_GOOGLE_SERVICES=/google-services.json; \
 	fi; docker/run.sh android
 
 ifneq ($(DELEGATE),)
@@ -239,10 +244,10 @@ UI_MODULES := $(UI)/node_modules/.installed
 
 .PHONY: help all deps tacky-checkout backend libtacky webrtc backend-wasm \
         appimage docker-build docker-shell docker-image docker-android \
-        libtacky-android webrtc-android apk ui-install dev build check i18n-extract i18n-check \
+        libtacky-android webrtc-android apk apk-gms ui-install dev build check i18n-extract i18n-check \
         test test-ui test-shell test-embed test-embed-if-built test-worker \
         worker worker-host worker-serve web web-serve serve web-image web-up web-down systemd-unit web-smoke bench-store webkit-smoke media-smoke scale-smoke web-clean web-tar \
-        app app-release bundle bundle-appimage bundle-flatpak bundle-android bundle-windows bundle-macos icon-macos clean distclean \
+        app app-release bundle bundle-appimage bundle-flatpak bundle-android bundle-android-gms bundle-windows bundle-macos icon-macos clean distclean \
         libtacky-win webrtc-win windows-setup windows-smoke docker-windows \
 
 
@@ -755,7 +760,7 @@ TACKY_MEDIA_MAKE = $(MAKE) -C $(TACKY_ABS)/tacky-media BUILD_DIR=$(BACKEND_ABS)/
     $(if $(JOBS),JOBS=$(JOBS))
 TACKY_MEDIA_WEBRTC_RELEASE = $(shell sed -n 's/^WEBRTC_RELEASE *?= *//p' $(TACKY_ABS)/tacky-media/webrtc.mk)
 
-libtacky-android webrtc-android apk: MAKEOVERRIDES :=
+libtacky-android webrtc-android apk apk-gms: MAKEOVERRIDES :=
 
 ## libtacky-android: build/backend/root/dist/libtacky-android.a through the
 ##   backend's platforms/android.mk (in the android image)
@@ -786,12 +791,19 @@ webrtc-android: tacky-checkout
 	cp -f $(BACKEND_ABS)/media/webrtc-android/out/webrtc.jar $(BACKEND_ROOT)/dist/webrtc-android.jar
 
 ## apk: the Tauri shell as dist/another-im-tauri-<version>[-unsigned].apk over
-##   this clone's Android backend (in the android image: docker/apk.sh). Signed
+##   this clone's Android backend (in the android image: docker/apk.sh), the
+##   free build: UnifiedPush, no Google code. Signed
 ##   when ANOTHER_QT_ANDROID_KEYSTORE / _KEY_ALIAS / _KEYSTORE_PASS are set
 ##   (anotherim-desktop's release.env has them), unsigned otherwise;
 ##   ANOTHER_IM_ANDROID_DEBUG=1 is gradle's debug apk (its debug key) instead
 apk: libtacky-android webrtc-android
-	TACKY_ROOT=$(BACKEND_ROOT) docker/apk.sh
+	ANOTHER_IM_ANDROID_PUSH=free TACKY_ROOT=$(BACKEND_ROOT) docker/apk.sh
+
+## apk-gms: the same as dist/another-im-tauri-<version>-gms[-unsigned].apk,
+##   the gms build: FCM where no UnifiedPush distributor is installed; needs
+##   ANOTHER_IM_GOOGLE_SERVICES, the Firebase project's google-services.json
+apk-gms: libtacky-android webrtc-android
+	ANOTHER_IM_ANDROID_PUSH=gms TACKY_ROOT=$(BACKEND_ROOT) docker/apk.sh
 
 # ANDROID_RUN, the android image with the keystore: "Where make runs" above.
 
@@ -803,6 +815,11 @@ docker-android:
 ## bundle-android: the same, from outside: `make apk` in the android image
 bundle-android:
 	@$(ANDROID_RUN) make apk
+
+## bundle-android-gms: `make apk-gms` in the android image, with the file
+##   ANOTHER_IM_GOOGLE_SERVICES names mounted there
+bundle-android-gms:
+	@$(ANDROID_RUN) make apk-gms
 
 # ---------------------------------------------------------------------------
 # Windows: the same app as an NSIS installer, x86_64, cross-built in the

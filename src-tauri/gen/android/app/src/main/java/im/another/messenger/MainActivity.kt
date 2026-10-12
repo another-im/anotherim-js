@@ -274,6 +274,11 @@ class MainActivity : TauriActivity() {
     page("window.__anotherPushEndpoint && window.__anotherPushEndpoint(" + status.toString() + ")")
   }
 
+  /** FCM gave a new token: the page registers its accounts again (state/push.ts, `__anotherPushChanged`). */
+  fun pushChanged() {
+    page("window.__anotherPushChanged && window.__anotherPushChanged()")
+  }
+
   // wry calls this before the page is loaded (setWebView, then loadUrl), so
   // the bridge is in the page's window from its first script on.
   override fun onWebViewCreate(webView: WebView) {
@@ -350,10 +355,10 @@ class MainActivity : TauriActivity() {
     fun pushStatus(): String = PushServiceImpl.status(this@MainActivity).toString()
 
     /**
-     * Register with the distributor; the endpoint comes as
-     * `__anotherPushEndpoint(status)`, an error the same way. On the push
-     * thread, never the main one: the connector asks the package manager
-     * and its database (PushRegistration).
+     * Register with the distributor, or with FCM (PushRoute); the endpoint
+     * or the token comes as `__anotherPushEndpoint(status)`, an error the
+     * same way. On the push thread, never the main one: the connector asks
+     * the package manager and its database (PushRegistration).
      */
     @JavascriptInterface
     fun pushRegister(vapid: String) {
@@ -365,7 +370,7 @@ class MainActivity : TauriActivity() {
           // Registered before: the distributor may say nothing new, so the
           // page hears what is known now and again if the endpoint changes.
           val known = PushServiceImpl.status(this@MainActivity)
-          if (known.optString("endpoint").isNotEmpty()) pushEndpoint(known)
+          if (known.optString("endpoint").isNotEmpty() || known.optString("token").isNotEmpty()) pushEndpoint(known)
         }
       }
     }

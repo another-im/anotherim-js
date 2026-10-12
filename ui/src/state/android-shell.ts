@@ -20,8 +20,13 @@ export interface AndroidShell {
     takeActivation(): string;
     /** The `xmpp:` URI the app was opened with, once, or ""; announced by `__anotherDeepLink`. Older shells have none. */
     takeDeepLink?(): string;
-    // -- push (the UnifiedPush connector) --
-    /** JSON: `available` (a distributor is installed), `distributor`, `endpoint`, `p256dh`, `auth`, `envelope_key`. */
+    // -- push (the UnifiedPush connector, or FCM in the gms build) --
+    /**
+     * JSON: `available` (a distributor is installed, or FCM can be used),
+     * `via` (`unifiedpush`, `fcm` or ''), `distributor`, `endpoint`,
+     * `p256dh`, `auth`, `token` (FCM's), `envelope_key`. An older shell has
+     * no `via`: UnifiedPush.
+     */
     pushStatus(): string;
     /** Answered through `__anotherPushEndpoint(status)`, an error as `{endpoint: '', error}`. */
     pushRegister(vapid: string): void;
@@ -103,7 +108,9 @@ export type AndroidCallShell = AndroidShell &
 
 export interface AndroidCallbacks {
     __anotherNotificationPermission?: (granted: boolean) => void;
-    __anotherPushEndpoint?: (status: { endpoint: string; p256dh?: string; auth?: string; envelope_key?: string; error?: string }) => void;
+    __anotherPushEndpoint?: (status: { endpoint: string; via?: string; p256dh?: string; auth?: string; token?: string; envelope_key?: string; error?: string }) => void;
+    /** FCM gave a new token: register again. */
+    __anotherPushChanged?: () => void;
     __anotherActivate?: (acc: string, jid: string) => void;
     __anotherDeepLink?: () => void;
     /** A call answered on the native surface: show it. */

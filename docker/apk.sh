@@ -15,6 +15,14 @@
 # ANOTHER_IM_ANDROID_DEBUG=1 gradle's debug build, signed with its debug key,
 # as dist/another-im-tauri-<version>-debug.apk.
 #
+# ANOTHER_IM_ANDROID_PUSH picks the push flavor (app/build.gradle.kts):
+# `free` (the default: UnifiedPush and the "connected" service, no Google
+# code, which is checked in the apk's dex below) or `gms` (the same plus
+# FCM), whose files are named another-im-tauri-<version>-gms[-unsigned|
+# -debug].apk. The gms build needs the Firebase project's client file,
+# google-services.json, named by ANOTHER_IM_GOOGLE_SERVICES (the Makefile
+# mounts it at /google-services.json) and copied into gen/android/app.
+#
 # The pieces, in order:
 #   1. the UI, npm ci and vite, into ui/dist (tauri.conf.json's frontendDist);
 #   2. the Android project under src-tauri/gen/android, generated once by
@@ -75,13 +83,27 @@ find gen/android/app/src/main/jniLibs -type f -name '*.so' -delete 2>/dev/null |
 install -Dm755 "$root/dist/libtackymedia_webrtc-android.so" gen/android/app/src/main/jniLibs/arm64-v8a/libtackymedia_webrtc.so
 install -Dm644 "$root/dist/webrtc-android.jar" gen/android/app/libs/webrtc.jar
 
+push=${ANOTHER_IM_ANDROID_PUSH:-free}
+case $push in
+    free) suffix= ; rm -f gen/android/app/google-services.json ;;
+    gms)
+        suffix=-gms
+        gs=${ANOTHER_IM_GOOGLE_SERVICES:?the gms build needs ANOTHER_IM_GOOGLE_SERVICES: the google-services.json of the Firebase project}
+        install -m644 "$gs" gen/android/app/google-services.json
+        ;;
+    *) echo "apk.sh: ANOTHER_IM_ANDROID_PUSH is free or gms, not $push" >&2; exit 1 ;;
+esac
+# The flavor's variants alone (app/build.gradle.kts), so cargo-mobile2's
+# assembleUniversal<Profile> builds this one.
+export ORG_GRADLE_PROJECT_anotherPush=$push
+
 mode=release
 debug_args=()
 if [ -n "${ANOTHER_IM_ANDROID_DEBUG-}" ]; then
     mode=debug
     debug_args=(--debug)
 fi
-echo "==> cargo tauri android build ($mode)"
+echo "==> cargo tauri android build ($push, $mode)"
 # The previous run's apk would satisfy the glob below if this one left none.
 rm -rf gen/android/app/build/outputs/apk
 cargo tauri android build --ci --apk true --aab false --target aarch64 --features desktop "${debug_args[@]}"
@@ -98,8 +120,20 @@ out=${apks[0]}
 echo "==> $out"
 mkdir -p "$app/dist"
 
+# The free build carries no Google code: no Firebase and no Play services
+# class in any dex (R8 renames classes, but not the ones a manifest names,
+# and the debug build keeps every name).
+if [ "$push" = free ]; then
+    google=$(unzip -p "$out" 'classes*.dex' | grep -a -o -E 'Lcom/google/(firebase|android/gms)/' | sort -u || true)
+    if [ -n "$google" ]; then
+        echo "apk.sh: the free apk has Google classes:" $google >&2
+        exit 1
+    fi
+    echo "==> no Google classes in the free apk"
+fi
+
 if [ "$mode" = debug ]; then
-    dest=$app/dist/$product-$version-debug.apk
+    dest=$app/dist/$product-$version$suffix-debug.apk
     cp -f "$out" "$dest"
     echo "==> done (debug, gradle's debug key):"
     sha256sum "$dest"; ls -l "$dest"
@@ -107,7 +141,7 @@ if [ "$mode" = debug ]; then
 fi
 
 if [ -z "${ANOTHER_QT_ANDROID_KEYSTORE-}" ]; then
-    dest=$app/dist/$product-$version-unsigned.apk
+    dest=$app/dist/$product-$version$suffix-unsigned.apk
     cp -f "$out" "$dest"
     echo "==> done (unsigned: name a keystore in ANOTHER_QT_ANDROID_KEYSTORE to sign):"
     sha256sum "$dest"; ls -l "$dest"
@@ -118,8 +152,8 @@ tools=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
 [ -x "$tools/apksigner" ] || { echo "apk.sh: no apksigner under $ANDROID_HOME/build-tools" >&2; exit 1; }
 : "${ANOTHER_QT_ANDROID_KEY_ALIAS:?ANOTHER_QT_ANDROID_KEYSTORE is set but ANOTHER_QT_ANDROID_KEY_ALIAS is not}"
 echo "==> signing"
-aligned=$CARGO_TARGET_DIR/$product-$version-aligned.apk
-signed=$app/dist/$product-$version.apk
+aligned=$CARGO_TARGET_DIR/$product-$version$suffix-aligned.apk
+signed=$app/dist/$product-$version$suffix.apk
 "$tools/zipalign" -p -f 4 "$out" "$aligned"
 pass_args=()
 if [ -n "${ANOTHER_QT_ANDROID_KEYSTORE_PASS-}" ]; then

@@ -13,6 +13,10 @@
 //!
 //! Every entry takes that path and works on the file, so it is right whether
 //! the app is up or the distributor started the process for one push.
+//!
+//! The gms build's FCM pushes come here too, sealed to the same key: the
+//! data message carries the envelope as it is (no RFC 8291 layer), and
+//! Kotlin hands it over in the Web Push body's shape (PushRoute.fcmBody).
 use std::path::{Path, PathBuf};
 
 use jni::objects::{JByteArray, JObject, JString};
@@ -67,8 +71,9 @@ pub extern "system" fn Java_im_another_messenger_PushCrypto_map(mut env: JNIEnv,
     save(&path, &keys);
 }
 
-/// A push the connector decrypted (apushd's JSON body): the notice it
-/// becomes, as JSON `{"acc","jid","kind","title","body","count"}`, or `{"error"}`:
+/// A push the connector decrypted (apushd's JSON body), or an FCM data
+/// message put in that shape (PushRoute.fcmBody): the notice it becomes,
+/// as JSON `{"acc","jid","kind","title","body","count"}`, or `{"error"}`:
 /// `body` is push_notice.rs's "3 new messages", never a message's text.
 #[unsafe(no_mangle)]
 pub extern "system" fn Java_im_another_messenger_PushCrypto_open(mut env: JNIEnv, _this: JObject, path: JString, content: JByteArray) -> jstring {
@@ -78,12 +83,20 @@ pub extern "system" fn Java_im_another_messenger_PushCrypto_open(mut env: JNIEnv
         Err(e) => serde_json::json!({ "error": format!("not an apushd body: {e}") }),
         Ok(body) => {
             let keys = load(&path);
-            let acc = keys.tags.get(&body.t).cloned().unwrap_or_default();
             let summary = body
                 .enc
                 .as_deref()
                 .and_then(|e| keys.x25519().ok().and_then(|s| open_envelope(e, &s).ok()))
                 .map(|json| summary_of(&json));
+            // The tag names the account over UnifiedPush; an FCM push has no
+            // tag (one token for every account), and the sealed summary's
+            // `account` says it instead.
+            let acc = keys
+                .tags
+                .get(&body.t)
+                .cloned()
+                .or_else(|| summary.as_ref().map(|s| s.account.clone()).filter(|a| !a.is_empty()))
+                .unwrap_or_default();
             // Who and how many, never what was said (push_notice.rs). A call
             // goes to Kotlin as `voip`, the word PushNotices.kt rings for.
             let (title, text) = notice(&body.kind, &acc, summary.as_ref());

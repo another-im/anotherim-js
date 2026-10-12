@@ -27,8 +27,8 @@ paths.
 Per platform:
 
 - **Android** (`androidDeliveryEnv`): `push` when a UnifiedPush distributor
-  is installed (`pushStatus().available`, PushServiceImpl.kt) and every
-  account is `on`. Else `background` when the foreground "connected"
+  is installed, or in the gms build FCM can be used (`pushStatus().available`,
+  PushServiceImpl.kt, PushRoute.kt), and every account is `on`. Else `background` when the foreground "connected"
   service is wanted (`backgroundStatus().service`); the answer is *shaky*
   -- it warns -- while the app is not exempt from battery optimisation
   (`exempt`), since Doze then still cuts the socket. Else `none`.

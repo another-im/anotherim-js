@@ -33,11 +33,20 @@ import { androidCallbacks, androidNotificationPermission, androidShell, type And
  * The desktop shell has no PushManager; there the subscription is the
  * shell's UnifiedPush connector's (`shellEnv`, src-tauri/src/unifiedpush.rs),
  * registered with a distributor on the session bus, and the shell opens the
- * envelope. Everything from the node on is the same.
+ * envelope. Everything from the node on is the same. The Android app's gms
+ * build may push through FCM instead, where no distributor is installed:
+ * then the node is Firebase's token and the module apushd's FCM one
+ * (`androidEnv`), and nothing else changes.
  */
 
 export const WEBPUSH_NS = 'urn:another-im:webpush:0';
 export const KEY_NODE = 'urn:another-im:webpush:0#key';
+/**
+ * apushd's FCM module, by the name anotherim-server's push/settings.sh gives
+ * it: apushd lists no module but its Web Push one, so the app names it, as
+ * the iOS app names its APNs modules.
+ */
+export const FCM_MODULE = 'anotherimAndroid';
 
 export type PushStatus =
     /** No PushManager, no service worker, or not a secure context. */
@@ -86,8 +95,13 @@ export interface PushEnv {
 
 /** The desktop shell's UnifiedPush connector, as the page drives it. */
 export interface ShellPush {
-    /** Register for this VAPID key; resolves with the endpoint once the distributor sends it. */
-    subscribe(vapid: string): Promise<{ endpoint: string; p256dh: string; auth: string; envelope_key: string }>;
+    /**
+     * Register for this VAPID key; resolves with the endpoint once the
+     * distributor sends it, or, over FCM, with Firebase's `token`.
+     */
+    subscribe(vapid: string): Promise<{ endpoint: string; p256dh: string; auth: string; envelope_key: string; token?: string }>;
+    /** `fcm` where the Android shell pushes through FCM (no VAPID key, the token as the node); else UnifiedPush. */
+    via?(): string;
     map(tag: string, acc: string): Promise<void>;
     unsubscribe(): Promise<void>;
 }
@@ -197,16 +211,20 @@ export class Push {
                 return;
             }
             this.#account(acc, 'working', t('Registering with {service}…', { service }), service);
-            const { key, module } = await this.#vapidKey(acc, service);
+            // Over FCM the token is the node and needs no VAPID key.
+            const fcm = this.#env.shell?.via?.() === 'fcm';
+            const { key, module } = fcm ? { key: '', module: FCM_MODULE } : await this.#vapidKey(acc, service);
             let rec = await this.#record(acc);
             let endpoint: string;
             let p256dh: string;
             let auth: string;
+            let token = '';
             if (this.#env.shell) {
                 // The desktop: the shell's UnifiedPush connector holds the
                 // subscription and the envelope key (src-tauri/src/unifiedpush.rs).
                 const sub = await this.#env.shell.subscribe(key);
                 ({ endpoint, p256dh, auth } = sub);
+                token = sub.token ?? '';
                 rec = { ...rec, publicKey: sub.envelope_key };
                 await this.#env.shell.map(rec.tag, acc);
             } else {
@@ -217,16 +235,17 @@ export class Push {
                 p256dh = json.keys?.p256dh ?? '';
                 auth = json.keys?.auth ?? '';
             }
-            if (!endpoint || !p256dh || !auth) throw new Error('the push subscription is incomplete');
+            if (fcm ? !token : !(endpoint && p256dh && auth)) throw new Error('the push subscription is incomplete');
 
-            const node = encodeNode(endpoint, p256dh, auth, rec.tag);
+            // FCM's token as it is (apushd's push/fcm), a subscription as Web Push's node.
+            const node = fcm ? token : encodeNode(endpoint, p256dh, auth, rec.tag);
             if (rec.node && (rec.node !== node || rec.service !== service)) {
                 // The browser rotated the subscription, or the service moved:
                 // the old registration would push into nothing.
                 this.#store.backend.notify('push', 'remove_target', { acc, serviceJid: rec.service, node: rec.node });
             }
             // `apushCalls: also`: messages and calls, as mod_apush gives a
-            // Web Push (and UnifiedPush) registration; without it, messages only.
+            // Web Push, UnifiedPush or FCM registration; without it, messages only.
             const options: Record<string, JsonValue> = { pushModule: module, apushCalls: 'also' };
             if (rec.publicKey) options.apushEncryptionPublicKey = rec.publicKey;
             await this.#store.backend.request('push', 'set_target', { acc, serviceJid: service, node, options });
@@ -394,10 +413,21 @@ export async function shellEnv(): Promise<PushEnv> {
  * distributor is installed; the permission is Android's POST_NOTIFICATIONS,
  * asked through the shell. The connector holds the RFC 8291 keys and hands
  * them over with the endpoint; the envelope key is the shell's
- * (push_android.rs), as on the desktop.
+ * (push_android.rs), as on the desktop. In the gms build with no distributor
+ * but Google Play services, the shell says `via: fcm` and answers with
+ * Firebase's token instead (PushRoute.kt); supported then too.
  */
 export function androidEnv(shell: AndroidShell): PushEnv {
-    type Status = { available?: boolean; endpoint?: string; p256dh?: string; auth?: string; envelope_key?: string; error?: string };
+    type Status = {
+        available?: boolean;
+        via?: string;
+        endpoint?: string;
+        p256dh?: string;
+        auth?: string;
+        token?: string;
+        envelope_key?: string;
+        error?: string;
+    };
     const status = (): Status => {
         try {
             return JSON.parse(shell.pushStatus()) as Status;
@@ -409,7 +439,7 @@ export function androidEnv(shell: AndroidShell): PushEnv {
     const web = browserEnv();
     let enabled: boolean | null = web.enabled.get();
     const { permission, request } = androidNotificationPermission(shell);
-    type Sub = { endpoint: string; p256dh: string; auth: string; envelope_key: string };
+    type Sub = { endpoint: string; p256dh: string; auth: string; envelope_key: string; token?: string };
     const inflight = new Map<string, Promise<Sub>>();
     const waiters = new Set<(s: Status) => void>();
     return {
@@ -453,6 +483,12 @@ export function androidEnv(shell: AndroidShell): PushEnv {
                             reject(new Error(s.error));
                             return;
                         }
+                        if (s.via === 'fcm') {
+                            if (!s.token || !s.envelope_key) return;
+                            done();
+                            resolve({ endpoint: '', p256dh: '', auth: '', envelope_key: s.envelope_key, token: s.token });
+                            return;
+                        }
                         if (!s.endpoint || !s.p256dh || !s.auth || !s.envelope_key) return;
                         done();
                         resolve({ endpoint: s.endpoint, p256dh: s.p256dh, auth: s.auth, envelope_key: s.envelope_key });
@@ -468,6 +504,11 @@ export function androidEnv(shell: AndroidShell): PushEnv {
             },
             map: async (tag, acc) => shell.pushMap(tag, acc),
             unsubscribe: async () => shell.pushUnregister(),
+            via: () => status().via ?? '',
+        },
+        // A new FCM token: every account registers again, the old node withdrawn.
+        onSubscriptionChange: (cb) => {
+            androidCallbacks().__anotherPushChanged = cb;
         },
     };
 }

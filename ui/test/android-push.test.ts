@@ -31,6 +31,7 @@ function fakeShell(status: Record<string, unknown> = { available: true }) {
 afterEach(() => {
     vi.useRealTimers();
     delete androidCallbacks().__anotherPushEndpoint;
+    delete androidCallbacks().__anotherPushChanged;
     delete androidCallbacks().__anotherNotificationPermission;
     delete androidCallbacks().__anotherActivate;
 });
@@ -73,6 +74,32 @@ describe('the Android push environment', () => {
             ['pushMap', 'tag1', 'ann@example.org'],
             ['pushUnregister'],
         ]);
+    });
+
+    it('over FCM (the gms build), is supported, says so, and resolves with the token', async () => {
+        const status: Record<string, unknown> = { available: true, via: 'fcm' };
+        const { shell, calls } = fakeShell(status);
+        const env = androidEnv(shell);
+        expect(env.supported()).toBe(true);
+        expect(env.shell!.via!()).toBe('fcm');
+        const sub = env.shell!.subscribe('');
+        expect(calls).toEqual([['pushRegister', '']]);
+        // No token yet is not an answer; an endpoint does not stand in for one.
+        androidCallbacks().__anotherPushEndpoint!({ endpoint: '', via: 'fcm', envelope_key: 'E' });
+        androidCallbacks().__anotherPushEndpoint!({ endpoint: '', via: 'fcm', token: 'T1', envelope_key: 'E' });
+        await expect(sub).resolves.toEqual({ endpoint: '', p256dh: '', auth: '', envelope_key: 'E', token: 'T1' });
+        // A distributor installed since: UnifiedPush from the next registration on.
+        status.via = 'unifiedpush';
+        expect(env.shell!.via!()).toBe('unifiedpush');
+        expect(androidEnv(fakeShell({ available: true }).shell).shell!.via!()).toBe('');
+    });
+
+    it('hears a new FCM token as the subscription changing', () => {
+        const env = androidEnv(fakeShell().shell);
+        const cb = vi.fn();
+        env.onSubscriptionChange!(cb);
+        androidCallbacks().__anotherPushChanged!();
+        expect(cb).toHaveBeenCalledOnce();
     });
 
     it('registers a key once for every account connecting at the same time, and none waits out the timeout', async () => {

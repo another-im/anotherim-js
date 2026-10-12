@@ -5,3 +5,4 @@
 /proguard-tauri.pro
 /tauri.properties
 /libs/webrtc.jar
+/google-services.json

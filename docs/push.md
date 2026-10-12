@@ -6,6 +6,7 @@ Three situations, three mechanisms, one UI:
 |---|---|---|
 | browser tab / installed PWA | the live session's `notify <Notify>` → the service worker's `showNotification` | **Web Push**: server → apushd → the browser's push service → `sw.js` |
 | desktop (Tauri, Linux) | `notify <Notify>` → `notify_show` → `org.freedesktop.Notifications` | **UnifiedPush**: server → apushd → the distributor → the shell's connector, which the distributor starts |
+| Android app | `notify <Notify>` → the shell's notices | **UnifiedPush** as on the desktop; in the gms build with no distributor, **FCM**: server → apushd → Firebase → `FcmService` |
 
 Whether a message reaches a device at all while the app is closed -- push,
 a background mode, or neither -- is assessed on the first run and in
@@ -214,8 +215,52 @@ the pushes:
   as on a plaintext one. With the switch off (strict passphrase mode) a
   push shows only the summary.
 - No distributor installed: the Notifications sheet says so, as on the
-  desktop without one on the bus. A picker among several distributors is
-  not offered yet; the first installed one is taken.
+  desktop without one on the bus (the gms build first tries FCM, below). A
+  picker among several distributors is not offered yet; the first installed
+  one is taken.
+
+## The Android app's gms build, through FCM
+
+The apk comes in two builds, a product flavor each
+(`src-tauri/gen/android/app/build.gradle.kts`, dimension `push`):
+**free** (`make apk`, `another-im-tauri-<version>.apk`), everything above
+and no Google code at all, which `docker/apk.sh` checks in the dex, and
+**gms** (`make apk-gms`, `another-im-tauri-<version>-gms.apk`), the same
+plus Firebase Cloud Messaging (`src/gms`: `Fcm.kt`, `FcmService.kt`). The
+gms build reads the Firebase project's `google-services.json` from the
+file `ANOTHER_IM_GOOGLE_SERVICES` names (copied into `gen/android/app`,
+git-ignored; the free build never needs it), and turns it into the strings
+Firebase starts from, without the google-services plugin.
+
+- **Which way** (`PushRoute.kt`, tested in `PushRouteTest`): a UnifiedPush
+  distributor whenever one is installed, in either build; else FCM, in the
+  gms build where Google Play services are there; else nothing wakes the
+  app and the delivery check offers the "connected" service
+  (docs/delivery.md). The shell tells the page as `via` (`unifiedpush`,
+  `fcm` or nothing) in `pushStatus`, and `available` is true for either.
+  Firebase's automatic token is off in the manifest, so a phone pushing
+  through a distributor never registers with Google; `Fcm.fetch` turns it
+  on when FCM is picked, `pushUnregister` off again and deletes the token.
+- **The registration** is the same `push set_target`, with Firebase's
+  token as the node, `pushModule: anotherimAndroid` (apushd's FCM module,
+  by the name anotherim-server's `push/settings.sh` gives it, since apushd
+  lists only its Web Push module over disco; the app names it as the iOS
+  app names its APNs modules), `apushCalls: also` and the shell's X25519
+  key (`apushEncryptionPublicKey`). The service is found as for Web Push
+  (apushd's `pubsub/push` with `urn:another-im:webpush:0`); no VAPID key is
+  asked for. A new token (`FcmService.onNewToken`) is kept and, while the
+  page is up, makes it register every account again
+  (`__anotherPushChanged`), which withdraws the old node; with no page up
+  the next start's connects do it.
+- **A push** is apushd's high-priority data message, `apushEncrypted` and
+  `apushKind` (`voip` for a call, `wake` for the keepalive's wake-up).
+  `PushRoute.fcmBody` puts it in the body a UnifiedPush push decrypts to
+  (`{"v":2,"kind","t","enc"}`, with no tag: one token serves every
+  account), and from there it goes the UnifiedPush push's way
+  (`PushServiceImpl.deliver`): the summary opened in Rust with the same
+  key, the account read from the summary's `account` where no tag names it
+  (`push_android.rs`), a call rung (`pushRinging`), the connect-on-push job
+  or the summary. A wake-up has nothing to show and is dropped.
 
 ## The unread count
 

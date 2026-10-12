@@ -1,0 +1,60 @@
+package im.another.messenger
+
+import org.json.JSONObject
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Test
+
+/*
+ * Which way pushes come (a distributor, else FCM where the build and the
+ * phone have it, else none), and an FCM data message as the body
+ * PushCrypto.open reads. Runs in both flavors: the free one never asks for
+ * FCM because its Fcm.available is false, which the last test holds.
+ */
+class PushRouteTest {
+  @Test fun aDistributorWinsOverFcm() {
+    assertEquals(PushRoute.Way.UNIFIEDPUSH, PushRoute.choose(listOf("io.heckel.ntfy"), playServices = true))
+    assertEquals(PushRoute.Way.UNIFIEDPUSH, PushRoute.choose(listOf("io.heckel.ntfy"), playServices = false))
+  }
+
+  @Test fun fcmWhereThereIsNoDistributorButPlayServices() {
+    assertEquals(PushRoute.Way.FCM, PushRoute.choose(emptyList(), playServices = true))
+    assertEquals("fcm", PushRoute.Way.FCM.word)
+  }
+
+  @Test fun neitherLeavesTheConnectedService() {
+    assertEquals(PushRoute.Way.NONE, PushRoute.choose(emptyList(), playServices = false))
+    assertEquals("", PushRoute.Way.NONE.word)
+  }
+
+  @Test fun aMessageIsTheWebPushBodyWithNoTag() {
+    val body = JSONObject(String(PushRoute.fcmBody(mapOf("apushEncrypted" to "AQID"))!!))
+    assertEquals(2, body.getInt("v"))
+    assertEquals("message", body.getString("kind"))
+    assertEquals("", body.getString("t"))
+    assertEquals("AQID", body.getString("enc"))
+  }
+
+  @Test fun aCallIsKindCall() {
+    val body = JSONObject(String(PushRoute.fcmBody(mapOf("apushEncrypted" to "AQID", "apushKind" to "voip"))!!))
+    assertEquals("call", body.getString("kind"))
+  }
+
+  @Test fun noEnvelopeIsABodyWithoutOneAndAWakeUpIsNothing() {
+    val body = JSONObject(String(PushRoute.fcmBody(emptyMap())!!))
+    assertFalse(body.has("enc"))
+    assertFalse(JSONObject(String(PushRoute.fcmBody(mapOf("apushEncrypted" to ""))!!)).has("enc"))
+    assertNull(PushRoute.fcmBody(mapOf("apushKind" to "wake")))
+  }
+
+  @Test fun theModuleIsTheServersName() {
+    assertEquals("anotherimAndroid", PushRoute.FCM_MODULE)
+  }
+
+  @Test fun fcmIsThereOnlyInTheGmsBuild() {
+    // Fcm.available asks Play services in the gms build, which a JVM has
+    // not; the free build has no Google code to ask.
+    if (BuildConfig.FLAVOR_push == "free") assertFalse(Fcm.available(FakeContext()))
+  }
+}
