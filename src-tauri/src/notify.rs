@@ -162,12 +162,7 @@ pub fn listen(app: AppHandle) {
             return;
         }
         if let Some(window) = app.get_webview_window("main") {
-            // Desktop windows have a minimised state; Android's activity
-            // has neither the state nor the method.
-            #[cfg(not(target_os = "android"))]
-            let _ = window.unminimize();
-            let _ = window.show();
-            let _ = window.set_focus();
+            crate::app::bring_up(&window);
         }
         let _ = app.emit(ACTIVATED_EVENT, serde_json::json!({ "key": key }));
     });

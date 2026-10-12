@@ -257,13 +257,11 @@ pub fn refresh(app: &AppHandle) {
     #[cfg(desktop)]
     {
         let Some(w) = app.get_webview_window(MAIN_WINDOW) else { return };
-        let visible = w.is_visible().unwrap_or(false);
-        let minimized = w.is_minimized().unwrap_or(false);
         let Some(tray) = app.try_state::<Tray>() else { return };
         let (item, word) = {
             let Ok(built) = tray.built.lock() else { return };
             let Some(b) = built.as_ref() else { return };
-            (b.toggle.clone(), tray_logic::menu_text(tray_logic::toggle_label(&b.labels, visible, minimized)))
+            (b.toggle.clone(), toggle_word(&b.labels, &w))
         };
         let _ = item.set_text(word);
     }
@@ -274,9 +272,7 @@ pub fn refresh(app: &AppHandle) {
 #[cfg(desktop)]
 fn show_main(app: &AppHandle) {
     if let Some(w) = app.get_webview_window(MAIN_WINDOW) {
-        let _ = w.unminimize();
-        let _ = w.show();
-        let _ = w.set_focus();
+        crate::app::bring_up(&w);
     }
     refresh(app);
 }
@@ -420,9 +416,13 @@ fn build(app: &AppHandle) -> Option<Built> {
 #[cfg(desktop)]
 fn refresh_with(app: &AppHandle, built: Option<&Built>) {
     let (Some(b), Some(w)) = (built, app.get_webview_window(MAIN_WINDOW)) else { return };
-    let visible = w.is_visible().unwrap_or(false);
-    let minimized = w.is_minimized().unwrap_or(false);
-    let _ = b.toggle.set_text(tray_logic::menu_text(tray_logic::toggle_label(&b.labels, visible, minimized)));
+    let _ = b.toggle.set_text(toggle_word(&b.labels, &w));
+}
+
+/// The Show / Hide item's word for the window as it is now.
+#[cfg(desktop)]
+fn toggle_word(labels: &Labels, w: &tauri::WebviewWindow) -> String {
+    tray_logic::menu_text(tray_logic::toggle_label(labels, w.is_visible().unwrap_or(false), w.is_minimized().unwrap_or(false)))
 }
 
 /// In a Flatpak the indicator hands the host the icon's file path, so the

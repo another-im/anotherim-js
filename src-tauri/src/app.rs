@@ -59,6 +59,15 @@ const MAIN_WINDOW: &str = "main";
 /// The webview's own console is inside the window and awkward to read while
 /// the backend is being brought up; this puts both halves of the conversation
 /// on the terminal, in order, which is how the protocol is actually debugged.
+/// Bring a window to the front: out of the dock or the taskbar, shown and
+/// focused. Android's activity has no minimised state, nor the method.
+pub(crate) fn bring_up(window: &tauri::WebviewWindow) {
+    #[cfg(not(target_os = "android"))]
+    let _ = window.unminimize();
+    let _ = window.show();
+    let _ = window.set_focus();
+}
+
 fn tracing() -> bool {
     static ON: OnceLock<bool> = OnceLock::new();
     *ON.get_or_init(|| std::env::var_os("ANOTHERIM_TRACE").is_some())
@@ -564,9 +573,7 @@ pub fn run() {
                 let _ = app.emit(crate::deep_link::DEEP_LINK_EVENT, ());
             }
             if let Some(window) = app.get_webview_window(MAIN_WINDOW) {
-                let _ = window.unminimize();
-                let _ = window.show();
-                let _ = window.set_focus();
+                bring_up(&window);
             }
         }))
         // The save dialog behind `file_save` (files.rs), used from Rust
