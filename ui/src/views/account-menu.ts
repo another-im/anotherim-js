@@ -8,6 +8,7 @@ import { unreadTotal } from '../state/unread.js';
 import { openSavedMessages } from '../state/self-chat.js';
 import { modules } from '../edition.js';
 import { canOpenWindows, openWindow } from '../state/windows.js';
+import { chooseTheme, currentTheme } from '../state/theme.js';
 import { shortJid } from './format.js';
 import { contribute, menuItems } from './menus.js';
 import './sheets/server-info.js';
@@ -31,6 +32,8 @@ import './sheets/disco-browser.js';
  *   Contacts (the new-chat picker on its Contacts tab), Settings.
  *   More ›: Connection info (with its XML console), Server commands, the
  *   transports, Service discovery -- a second menu in the first one's place
+ *   -- Night mode, a switch for the theme there and then, as Preferences'
+ *   (picking it stops following the system; the user, 2026-10-12)
  *   -- and, in the desktop app, New window: another window on the account
  *   in front (state/windows.ts; the user, 2026-10-12: 'in "More..."
  *   account menu add "New window" that opens new window with same db (i.e.
@@ -109,6 +112,7 @@ export function moreMenuItems(store: Store, acc: string, addAccount: () => void,
         { label: t('Server commands'), icon: 'terminal', run: () => store.ui.open('adhoc', { acc, jid: domain, name: domain }) },
         modules.transports && { label: t('Transports'), icon: 'openInNew', run: () => store.ui.open('transports', { acc }) },
         { label: t('Service discovery'), icon: 'search', run: () => store.ui.open('disco', { acc, jid: domain }) },
+        { label: t('Night mode'), icon: 'moon', toggle: true, checked: currentTheme() === 'night', separator: true, run: () => chooseTheme(currentTheme() === 'night' ? 'day' : 'night') },
         canOpenWindows() && { label: t('New window'), icon: 'openInNew', separator: true, run: () => openWindow(acc) },
     ];
     return items.filter((i): i is MenuItem => !!i);

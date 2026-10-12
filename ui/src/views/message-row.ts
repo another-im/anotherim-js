@@ -273,9 +273,13 @@ export class AimMessageRow extends LitElement {
                 font-style: italic;
             }
 
+            /* A wash of the bubble's own words, which reads on every bubble:
+               the menus' hover grey sat as a dark slab on our blue one (the
+               user, 2026-10-12). */
             .quote:hover,
             .forwarded.linked:hover {
-                background: var(--menu-hover);
+                background: color-mix(in srgb, currentColor 12%, transparent);
+                border-radius: 0 4px 4px 0;
             }
 
             .forwarded.linked {

@@ -8,6 +8,7 @@ import { accountsState } from '../src/state/accounts.js';
 import { deviceLoginFromUri } from '../src/protocol/xmpp-uri.js';
 import type { AimQrCode } from '../src/views/qr-code.js';
 import { accountMenuItems, moreMenuItems } from '../src/views/account-menu.js';
+import { currentTheme, forgetTheme } from '../src/state/theme.js';
 import '../src/views/features.js';
 import '../src/views/contact-info.js';
 import '../src/views/overlays.js';
@@ -101,7 +102,7 @@ describe('the account menu', () => {
         accountMenuItems(store, ACCOUNT, () => {}, at).at(-1)!.run();
         const more = store.ui.state.menu!;
         expect(more.title).toBe('More');
-        expect(more.items.map((i) => i.label)).toEqual(['Back', 'Connection info', 'Server commands', 'Transports', 'Service discovery']);
+        expect(more.items.map((i) => i.label)).toEqual(['Back', 'Connection info', 'Server commands', 'Transports', 'Service discovery', 'Night mode']);
         more.items[1]!.run();
         expect(store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'server-info', props: { acc: ACCOUNT } });
         more.items[2]!.run();
@@ -110,7 +111,17 @@ describe('the account menu', () => {
         expect(store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'disco', props: { acc: ACCOUNT, jid: 'another.im' } });
         more.items[0]!.run();
         expect(store.ui.state.menu!.items.map((i) => i.label)).toContain('My profile');
-        expect(moreMenuItems(store, ACCOUNT, () => {}, at)).toHaveLength(5);
+        // Night mode switches the theme there and then, and back.
+        const night = () => moreMenuItems(store, ACCOUNT, () => {}, at).at(-1)!;
+        const before = currentTheme();
+        expect(night()).toMatchObject({ label: 'Night mode', toggle: true, checked: before === 'night' });
+        night().run();
+        expect(document.documentElement.dataset.theme).toBe(before === 'night' ? 'day' : 'night');
+        expect(night().checked).toBe(before !== 'night');
+        night().run();
+        expect(document.documentElement.dataset.theme).toBe(before);
+        forgetTheme();
+        expect(moreMenuItems(store, ACCOUNT, () => {}, at)).toHaveLength(6);
         await backend.stop();
     });
 });
