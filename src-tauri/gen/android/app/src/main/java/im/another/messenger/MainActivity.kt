@@ -344,9 +344,6 @@ class MainActivity : TauriActivity() {
     @JavascriptInterface
     fun withdraw(key: String) = ShellNotifications.withdraw(this@MainActivity, key)
 
-    @JavascriptInterface
-    fun withdrawAll() = ShellNotifications.withdrawAll(this@MainActivity)
-
     /** The xmpp: URI the app was opened with, once, or "". */
     @JavascriptInterface
     fun takeDeepLink(): String {

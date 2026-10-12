@@ -342,7 +342,6 @@ describe('the Android environment', () => {
             requestNotifications: () => void calls.push('requestNotifications'),
             notify: () => {},
             withdraw: () => {},
-            withdrawAll: () => {},
             takeActivation: () => '',
             pushStatus: () => JSON.stringify(push),
             pushRegister: () => {},

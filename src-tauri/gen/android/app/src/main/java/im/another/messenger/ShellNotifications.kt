@@ -183,8 +183,4 @@ object ShellNotifications {
     }
     if (gone.isNotEmpty()) summarize(context, null, gone)
   }
-
-  fun withdrawAll(context: Context) {
-    NotificationManagerCompat.from(context).cancelAll()
-  }
 }
