@@ -4,6 +4,56 @@ What changed in another.im, newest first, in plain words. Each version
 names the libtacky it is built on: that is the library underneath that
 talks to the server.
 
+## 0.4.8 — 2026-10-12
+
+Built on libtacky 1.0.0-beta8, for Linux, Android and Windows (macOS stays
+on 0.4.0).
+
+**Accounts and menus**
+- The account row at the top of the chat list is one wide button. It opens
+  an account menu after Telegram's: every account with its status, Add an
+  account, Set status, My profile, Saved messages, Contacts and Settings,
+  and More with Connection info, Server commands, Transports, Service
+  discovery and New window.
+- New window opens another window of the app over the same messages, so
+  two accounts can be open side by side; right-click an account to open it
+  in a new window. Desktop only.
+- Connection info is one window with tabs: the connection, the server's
+  supported XEPs, the XML console (it keeps recording while closed) and
+  the notification delivery.
+- Service discovery browses your server's services, with their commands.
+- Settings starts with Accounts: add, edit and remove accounts, and each
+  account's push. Notifications holds only the notification settings, with
+  a soft notification sound and optional throttling (one notification and
+  a summary per window of 10 s to 5 min). "Chats and appearance" is now
+  Appearance, with a switch for the status dots on pictures.
+
+**Contacts and chats**
+- Contact info is one page for everyone, yourself included: Message,
+  Call, Encryption and More, the address and profile, who sees whose
+  status, the shared photos, videos, files, voice messages and links, and
+  De-authorize and Block.
+- Saved messages is an ordinary chat until you pin it; pinned, it is
+  always first. Pinned chats wear a pin instead of a star.
+- The chat list sorts by activity or by name and can hide dialogs, group
+  chats or offline contacts.
+- Text, pictures and files follow the same rule for the encryption mark.
+
+**Calls**
+- The call button offers Audio call and Video call, and video calls now
+  work in the desktop and Android apps.
+- A new call screen: the other side's video fills it, or their picture
+  without video; your camera in a corner; a clear timer; switching the
+  microphone, speaker and camera during the call; a window with the
+  connection's details; and the seven-emoji security code to compare.
+
+**Also**
+- Every select is readable in Night.
+- libtacky 1.0.0-beta8 brings user mood and location (the app's screens
+  for them come next), names OMEMO 2 keys published in an old format by
+  pre-October builds instead of calling their signature bad, and records
+  why an upload failed.
+
 ## 0.4.7 — 2026-10-12
 
 Built on libtacky 1.0.0-beta7, for Linux, Android and Windows (macOS stays

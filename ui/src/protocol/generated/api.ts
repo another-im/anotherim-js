@@ -684,6 +684,30 @@ export type LinkMetadata = {
     url: string;
 };
 
+/** The last XEP-0080 location a JID published that we may read, ours included (geoloc get, list, <Changed>). */
+export type Location = {
+    /** Horizontal accuracy in metres; absent when not given. */
+    accuracy?: number;
+    /** Whether a location is published; false (with the other fields empty) for none, or one stopped. */
+    active: boolean;
+    /** The country, '' for none. */
+    country?: string;
+    /** The publisher's bare JID. */
+    jid: Jid;
+    /** Latitude in decimal degrees, WGS84; absent when not active. */
+    lat?: number;
+    /** The town or city, '' for none. */
+    locality?: string;
+    /** Longitude in decimal degrees, WGS84; absent when not active. */
+    lon?: number;
+    /** When this device learnt it; 0 when not active. */
+    received?: TimestampUs;
+    /** The publisher's description of the place, '' for none. */
+    text?: string;
+    /** When the publisher says it was there (its own clock, unchecked); 0 when it did not say. */
+    timestamp?: TimestampUs;
+};
+
 /** The end of the log file (log read). */
 export type LogTail = {
     /** The file read; empty when there is no log file, and then `text` is empty too. */
@@ -756,6 +780,7 @@ export type Message = {
     error?: string;
     /** Reserved (XEP-0466 ephemeral messages, module `ephemeral`): when the row disappears, here and on the peer's side; unset today. At that time it is deleted and announced as `message <Expired>`. */
     expires_at?: TimestampUs;
+    /** On a `failed` row, why: `encrypt` (it could not be encrypted), `delivery` (the server or the peer's side bounced it, or it predates the archive's floor), `blocked` (we block the addressee), since 1.0.0-beta8 `upload` (its upload failed, or a restart cut it off; `retry_upload` runs it again and clears it), and a direct transfer's own reasons (`cancelled`, `expired`, ...); '' otherwise. */
     fail_reason?: string;
     /** A XEP-0297 forward, as `messagestore` flattens its header: who wrote the original, and when -- in seconds, unlike every other stamp here. */
     forward_author?: string;
@@ -822,13 +847,13 @@ export type Message = {
 
 /** What a row carries besides the text: a call record, a room invite, a group-call invite, search matches, attachments. Switch on `type` and tolerate kinds you do not know. Other fields may arrive, as strings. */
 export type MessageContent = {
-    /** `location` only (reserved, XEP-0080): horizontal accuracy in metres, absent when not known. */
+    /** `location` only (XEP-0080, since 1.0.0-beta8): horizontal accuracy in metres, absent when not known. */
     accuracy?: number;
     /** `call_invite`: whether we are in that call right now. */
     active?: boolean;
     /** `media` only. */
     attachments?: Attachment[];
-    /** `text`; on `unreadable` an English line saying how many messages cannot be read; since 1.0.0-beta4 on `omemo_session` an English line saying which device the OMEMO 0.3 session is with; and on `invite` and `call_invite` the text that reads as the invitation for anything not drawing it (the sender's body, or one tacky wrote for a bodyless invite). */
+    /** `text`; since 1.0.0-beta8 `location` (its geo: URI); on `unreadable` an English line saying how many messages cannot be read; since 1.0.0-beta4 on `omemo_session` an English line saying which device the OMEMO 0.3 session is with; and on `invite` and `call_invite` the text that reads as the invitation for anything not drawing it (the sender's body, or one tacky wrote for a bodyless invite). */
     body?: string;
     /** `media` only. */
     caption?: string;
@@ -852,11 +877,11 @@ export type MessageContent = {
     jid?: Jid;
     /** Since 1.0.0-beta2. `unreadable` only: the stamp of the newest message counted. */
     last_ts?: TimestampUs;
-    /** `location` only (reserved, XEP-0080): latitude in decimal degrees, WGS84. */
+    /** `location` only (XEP-0080, since 1.0.0-beta8): latitude in decimal degrees, WGS84. */
     lat?: number;
     /** `call_invite`: whether anyone is in the call, as its room last said (a hosted call's room is gone once empty). Only the chat's newest call invite is asked about, older ones read `false`; absent while the room has not answered, and the row comes again as `message <Edited>` once it has. */
     live?: boolean;
-    /** `location` only (reserved, XEP-0080): longitude in decimal degrees, WGS84. */
+    /** `location` only (XEP-0080, since 1.0.0-beta8): longitude in decimal degrees, WGS84. */
     lon?: number;
     /** Only on a search hit. */
     matches?: TextRange[];
@@ -876,9 +901,9 @@ export type MessageContent = {
     sid?: string;
     /** `call`: how it ended. `invite`: `pending`, `joined` (the room is bookmarked with autojoin, through this invite or not) or `declined`. `call_invite`: `pending`, `joined` (we went into the call, here or by this invite), `declined` (we turned it down, here or on another device of ours), `missed` (the inviter took it back before anyone answered), `elsewhere` (another device of ours answered it) or `ended` (the call was over when we tried to join). A change arrives as `message <Edited>` with the whole row. */
     state?: string;
-    /** `location` only (reserved, XEP-0080): a description of the place, '' for none. */
+    /** `location` only (XEP-0080, since 1.0.0-beta8): a description of the place, '' for none. */
     text?: string;
-    /** `text`; `media`; `call` for a one-to-one call that ended (see {@link messageCall}); `invite` for an invitation to a group chat (XEP-0045 mediated or XEP-0249 direct; `room`, `inviter`, `reason`, `state`, `body`), answered with `muc accept_invite` / `muc decline_invite`; `call_invite` for an invitation to a group call (XEP-0482 with XEP-0272 Muji; `room`, `id`, `inviter`, `video`, `state`, `active`, `live`, `body`), answered with `groupcall join` / `groupcall decline`. A `call_invite` is never a `call`: `call` stays the record of a finished one-to-one call. Reserved at 0.9.9-alpha6, sent and stored by nothing yet: `location` (XEP-0080; lat, lon, accuracy, text), `poll` (urn:tacky:poll:0; poll) and `contact` (urn:tacky:contact:0; jid, name). Since 1.0.0-beta2, `unreadable` for a chat's run row of one day (Message.unreadable `run`; `count`, `not_for_us`, `crypto`, `unknown_sender`, `first_ts`, `last_ts`, and a `body` in English for a host that draws no notice of its own). Since 1.0.0-beta4, `omemo_session`, a notice tacky writes into the chat (Message `from_jid` empty, never unread, notified, the chat's preview or backed up; `jid`, `device`, `profile`, `direction`, `body`): an OMEMO 0.3 session came into being with a device of the chat's recipients where there was none, while the chat's mode is `auto` -- a device written in OMEMO 0.3 where OMEMO 2 was possible (one that could speak OMEMO 2 now reached in 0.3, or a new 0.3-only device), worth showing so a downgrade is noticed. Once per session start, not per message; never under the modes `legacy` and `modern`, for an OMEMO 2 session, or for our own devices. A host shows an unknown type as its fallback body. */
+    /** `text`; `media`; `call` for a one-to-one call that ended (see {@link messageCall}); `invite` for an invitation to a group chat (XEP-0045 mediated or XEP-0249 direct; `room`, `inviter`, `reason`, `state`, `body`), answered with `muc accept_invite` / `muc decline_invite`; `call_invite` for an invitation to a group call (XEP-0482 with XEP-0272 Muji; `room`, `id`, `inviter`, `video`, `state`, `active`, `live`, `body`), answered with `groupcall join` / `groupcall decline`. A `call_invite` is never a `call`: `call` stays the record of a finished one-to-one call. Since 1.0.0-beta8, `location` for a shared place (XEP-0080 in the message, or a body that is only a geo: URI; lat, lon, accuracy, text, and the geo: URI as `body`), sent by `send_location`. Reserved at 0.9.9-alpha6, sent and stored by nothing yet: `poll` (urn:tacky:poll:0; poll) and `contact` (urn:tacky:contact:0; jid, name). Since 1.0.0-beta2, `unreadable` for a chat's run row of one day (Message.unreadable `run`; `count`, `not_for_us`, `crypto`, `unknown_sender`, `first_ts`, `last_ts`, and a `body` in English for a host that draws no notice of its own). Since 1.0.0-beta4, `omemo_session`, a notice tacky writes into the chat (Message `from_jid` empty, never unread, notified, the chat's preview or backed up; `jid`, `device`, `profile`, `direction`, `body`): an OMEMO 0.3 session came into being with a device of the chat's recipients where there was none, while the chat's mode is `auto` -- a device written in OMEMO 0.3 where OMEMO 2 was possible (one that could speak OMEMO 2 now reached in 0.3, or a new 0.3-only device), worth showing so a downgrade is noticed. Once per session start, not per message; never under the modes `legacy` and `modern`, for an OMEMO 2 session, or for our own devices. A host shows an unknown type as its fallback body. */
     type: string;
     /** Since 1.0.0-alpha12. `unreadable` only: how many of `count` came from senders the room did not name (a group chat's or a room private message's, read with no session since the room did not say who wrote it). A run stored by an older tacky reads 0. */
     unknown_sender?: number;
@@ -935,6 +960,22 @@ export type MicroblogPost = {
     /** The title or content as XHTML (type='xhtml'), '' when the entry has only text. */
     xhtml?: string;
 };
+
+/** The last XEP-0107 mood a JID published, ours included (mood get, list). */
+export type Mood = {
+    /** The publisher's bare JID. */
+    jid: Jid;
+    /** A MoodValue, or "" for no mood (none published, or cleared). A value outside the XEP's list arrives as `undefined`. */
+    mood: string;
+    /** When this device learnt it; 0 for no mood. */
+    received: TimestampUs;
+    /** The mood's free text, '' for none; at most 1024 characters. */
+    text: string;
+};
+
+/** A XEP-0107 (version 1.2) mood value. `undefined` is the XEP's value for a mood its list does not name, which a text alone goes out as. */
+export type MoodValue = 'afraid' | 'amazed' | 'amorous' | 'angry' | 'annoyed' | 'anxious' | 'aroused' | 'ashamed' | 'bored' | 'brave' | 'calm' | 'cautious' | 'cold' | 'confident' | 'confused' | 'contemplative' | 'contented' | 'cranky' | 'crazy' | 'creative' | 'curious' | 'dejected' | 'depressed' | 'disappointed' | 'disgusted' | 'dismayed' | 'distracted' | 'embarrassed' | 'envious' | 'excited' | 'flirtatious' | 'frustrated' | 'grateful' | 'grieving' | 'grumpy' | 'guilty' | 'happy' | 'hopeful' | 'hot' | 'humbled' | 'humiliated' | 'hungry' | 'hurt' | 'impressed' | 'in_awe' | 'in_love' | 'indignant' | 'interested' | 'intoxicated' | 'invincible' | 'jealous' | 'lonely' | 'lost' | 'lucky' | 'mean' | 'moody' | 'nervous' | 'neutral' | 'offended' | 'outraged' | 'playful' | 'proud' | 'relaxed' | 'relieved' | 'remorseful' | 'restless' | 'sad' | 'sarcastic' | 'satisfied' | 'serious' | 'shocked' | 'shy' | 'sick' | 'sleepy' | 'spontaneous' | 'stressed' | 'strong' | 'surprised' | 'thankful' | 'thirsty' | 'tired' | 'undefined' | 'weak' | 'worried';
+export const MoodValueValues = ['afraid', 'amazed', 'amorous', 'angry', 'annoyed', 'anxious', 'aroused', 'ashamed', 'bored', 'brave', 'calm', 'cautious', 'cold', 'confident', 'confused', 'contemplative', 'contented', 'cranky', 'crazy', 'creative', 'curious', 'dejected', 'depressed', 'disappointed', 'disgusted', 'dismayed', 'distracted', 'embarrassed', 'envious', 'excited', 'flirtatious', 'frustrated', 'grateful', 'grieving', 'grumpy', 'guilty', 'happy', 'hopeful', 'hot', 'humbled', 'humiliated', 'hungry', 'hurt', 'impressed', 'in_awe', 'in_love', 'indignant', 'interested', 'intoxicated', 'invincible', 'jealous', 'lonely', 'lost', 'lucky', 'mean', 'moody', 'nervous', 'neutral', 'offended', 'outraged', 'playful', 'proud', 'relaxed', 'relieved', 'remorseful', 'restless', 'sad', 'sarcastic', 'satisfied', 'serious', 'shocked', 'shy', 'sick', 'sleepy', 'spontaneous', 'stressed', 'strong', 'surprised', 'thankful', 'thirsty', 'tired', 'undefined', 'weak', 'worried'] as const;
 
 /** How much of a room's history to ask for on joining (XEP-0045 §7.2.13); every field is optional, and the room applies all that are given. */
 export type MucHistory = {
@@ -1415,9 +1456,15 @@ export type PresenceClient = {
 
 /** A reply or event object; fields not listed arrive as strings. Other fields may arrive, as strings. */
 export type PresenceOwnReply = {
+    /** Since 1.0.0-beta8. The explicit status text, sent when the status does not follow the mood. */
+    explicit_status?: string;
+    /** Since 1.0.0-beta8. Whether the status follows our mood. */
+    follow_mood?: boolean;
     /** Our XEP-0319 idle time, 0 when not idle. */
     idle_since?: TimestampUs;
     priority?: number;
+    /** The status our presence carries: the mood's text while it follows the mood, else the explicit one. */
+    status?: string;
 };
 
 /** The summary sealed in an apush envelope (`push decrypt_envelope`), as anotherim-server's mod_apush writes it. Other fields may arrive, as strings. */
@@ -3083,6 +3130,61 @@ export type GatewayTranslateArgs = {
     jid: Jid;
 };
 
+export type GeolocAllowedArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+};
+
+export type GeolocFetchArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+    /** A contact's bare JID. */
+    jid: Jid;
+};
+
+export type GeolocGetArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+    /** A bare JID. */
+    jid: Jid;
+};
+
+export type GeolocListArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+};
+
+export type GeolocPublishArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+    /** Horizontal accuracy in metres. */
+    accuracy?: number;
+    /** The country. */
+    country?: string;
+    /** Latitude in decimal degrees, WGS84, -90..90. */
+    lat: number;
+    /** The town or city. */
+    locality?: string;
+    /** Longitude in decimal degrees, WGS84, -180..180. */
+    lon: number;
+    /** A description of the place. */
+    text?: string;
+    /** When we were there; now when omitted (the wire carries whole seconds). */
+    timestamp?: TimestampUs;
+};
+
+export type GeolocSetAllowedArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+    /** Bare JIDs; [] for no one. Our own is left out. */
+    jids: Jid[];
+};
+
+export type GeolocStopArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+};
+
 export type GroupcallDeclineArgs = {
     /** The account's bare JID. */
     acc: Jid;
@@ -3863,6 +3965,32 @@ export type MicroblogUnsubscribeArgs = {
     acc: Jid;
     /** Whose microblog. */
     jid: Jid;
+};
+
+export type MoodClearArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+};
+
+export type MoodGetArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+    /** A bare JID. */
+    jid: Jid;
+};
+
+export type MoodListArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+};
+
+export type MoodSetArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+    /** One of the XEP-0107 values. */
+    mood?: MoodValue;
+    /** A free text, e.g. what a presence status said. */
+    text?: string;
 };
 
 export type MucAcceptInviteArgs = {
@@ -4759,11 +4887,13 @@ export type PresenceResourcesArgs = {
 export type PresenceSetArgs = {
     /** The account's bare JID. */
     acc: Jid;
+    /** Since 1.0.0-beta8. Whether the status follows our mood (XEP-0107, the default): while on, the status sent is the mood's text (or its value in words), empty without a mood, and moves with the mood set here or on another of our devices. Omitted, a `status` given turns it off (an explicit status) and otherwise it stays as it was. */
+    follow_mood?: boolean | 0 | 1;
     /** The priority. */
     priority?: number;
     /** available, chat, away, xa or dnd. */
     show: string;
-    /** The status text. */
+    /** The explicit status text; giving it stops the status following the mood unless `follow_mood` is given too. */
     status?: string;
 };
 
@@ -5943,6 +6073,32 @@ export type FileUpdateEvent = {
     verified?: boolean;
 };
 
+/** A JID's location changed, or stopped (`active` false): a contact's, or ours from this device or another of ours. */
+export type GeolocChangedEvent = {
+    /** The account the event is about. */
+    acc: Jid;
+    /** Horizontal accuracy in metres; absent when not given. */
+    accuracy?: number;
+    /** Whether a location is published; false (with the other fields empty) for none, or one stopped. */
+    active?: boolean;
+    /** The country, '' for none. */
+    country?: string;
+    /** The publisher's bare JID. */
+    jid?: Jid;
+    /** Latitude in decimal degrees, WGS84; absent when not active. */
+    lat?: number;
+    /** The town or city, '' for none. */
+    locality?: string;
+    /** Longitude in decimal degrees, WGS84; absent when not active. */
+    lon?: number;
+    /** When this device learnt it; 0 when not active. */
+    received?: TimestampUs;
+    /** The publisher's description of the place, '' for none. */
+    text?: string;
+    /** When the publisher says it was there (its own clock, unchecked); 0 when it did not say. */
+    timestamp?: TimestampUs;
+};
+
 /** A room's call changed: someone came, went or finished preparing. Room-level, for every room we are in, in the call or not: what a "call in progress, join" banner watches. */
 export type GroupcallChangedEvent = {
     /** The account the event is about. */
@@ -6234,6 +6390,7 @@ export type MessageStatusEvent = {
     /** The account the event is about. */
     acc: Jid;
     encryption?: string;
+    /** The row's new fail_reason (Message), when it changed: set when it fails, '' when an upload starts again. */
     fail_reason?: string;
     jid?: Jid;
     /** Since 1.0.0-beta2. The row's new `omemo_profiles` (Message), when a retry or a finished upload sent it in other OMEMO versions than were recorded. */
@@ -6292,6 +6449,20 @@ export type MicroblogRetractedEvent = {
     id: string;
     /** Whose post it was. */
     jid: Jid;
+};
+
+/** A JID's mood changed: a contact's, ours from this device or from another of our devices. Said once per change (our publish and the server's echo of it are one). */
+export type MoodChangedEvent = {
+    /** The account the event is about. */
+    acc: Jid;
+    /** Whose mood. */
+    jid?: Jid;
+    /** The MoodValue, "" when cleared. */
+    mood?: string;
+    /** When this device learnt it; 0 when cleared. */
+    received?: TimestampUs;
+    /** Its text, '' for none. */
+    text?: string;
 };
 
 /** An affiliation changed, as the room said in a message rather than a presence: ours while we were out of it (status 101), or, in a room we are in, someone's who is not in it (the room's notice from its bare JID). An occupant's own change comes as its <Presence>. */
@@ -6816,14 +6987,17 @@ export type PresenceChangedEvent = {
     status?: string;
 };
 
-/** Our own presence changed. */
+/** Our own presence changed, or the status following our mood moved. */
 export type PresenceOwnEvent = {
     /** The account the event is about. */
     acc: Jid;
+    /** Since 1.0.0-beta8. Whether the status follows our mood. */
+    follow_mood?: boolean;
     /** Our XEP-0319 idle time, 0 when not idle. */
     idle_since?: TimestampUs;
     priority?: number;
     show?: string;
+    /** The status our presence carries (the mood's text while it follows the mood). */
     status?: string;
 };
 
@@ -7035,6 +7209,7 @@ export interface TackyEvents {
     'file.Transfer': FileTransferEvent;
     'file.TransferCancel': FileTransferCancelEvent;
     'file.Update': FileUpdateEvent;
+    'geoloc.Changed': GeolocChangedEvent;
     'groupcall.Changed': GroupcallChangedEvent;
     'groupcall.Invited': GroupcallInvitedEvent;
     'groupcall.Joined': GroupcallJoinedEvent;
@@ -7068,6 +7243,7 @@ export interface TackyEvents {
     'microblog.Comment': MicroblogCommentEvent;
     'microblog.Post': MicroblogPostEvent;
     'microblog.Retracted': MicroblogRetractedEvent;
+    'mood.Changed': MoodChangedEvent;
     'muc.AffiliationChanged': MucAffiliationChangedEvent;
     'muc.Banned': MucBannedEvent;
     'muc.ConfigChanged': MucConfigChangedEvent;
@@ -8075,6 +8251,50 @@ export class GatewayWire {
     }
 }
 
+/** XEP-0080 User Location over PEP, shared only with an allowed list (the node's whitelist), and our contacts' locations. */
+export class GeolocWire {
+    readonly #backend: WireBackend;
+
+    constructor(backend: WireBackend) {
+        this.#backend = backend;
+    }
+
+    /** Who may read our location, as `set_allowed` last set it here. */
+    allowed<T = Jid[]>(args: GeolocAllowedArgs): Promise<T> {
+        return this.#backend.request<T>('geoloc', 'allowed', args);
+    }
+
+    /** Ask a contact's location node for its location now; the answer is kept and announced as a pushed one is. When the read is allowed, our bare JID is subscribed to the node, so the next change arrives on a server that tells a whitelist's readers by subscription alone (ejabberd 26.09; Prosody 13 notifies them through +notify too). A read refused means no location may be seen there now, and the one kept is forgotten (`active` false). A host calls it when it shows a contact's location (a profile, a map): on ejabberd nothing arrives live from a contact before it. */
+    fetch<T = Location>(args: GeolocFetchArgs): Promise<T> {
+        return this.#backend.request<T>('geoloc', 'fetch', args);
+    }
+
+    /** The last location a JID published that we may read, ours included, kept across restarts; `active` false for none. */
+    get<T = Location>(args: GeolocGetArgs): Promise<T> {
+        return this.#backend.request<T>('geoloc', 'get', args);
+    }
+
+    /** Every location kept: ours and our contacts', ordered by JID. */
+    list<T = Location[]>(args: GeolocListArgs): Promise<T> {
+        return this.#backend.request<T>('geoloc', 'list', args);
+    }
+
+    /** Publish where we are to the node http://jabber.org/protocol/geoloc, readable only by the JIDs of the allowed list (`set_allowed`): the node is kept at access model whitelist through publish-options, and the list's JIDs are made its members before the item goes out (a member no longer listed is taken off by deleting the node and publishing afresh). Refused, with nothing published, when the server has no PEP, does not advertise publish-options, cannot make the node a whitelist (precondition-not-met and a refused reconfiguration), cannot read or set the node's affiliations, or there is no stream. Answers "" once the server has it. An empty allowed list publishes to no one but our own devices. */
+    publish<T = string>(args: GeolocPublishArgs): Promise<T> {
+        return this.#backend.request<T>('geoloc', 'publish', args);
+    }
+
+    /** Set who may read our location: the bare JIDs are made the node's members. A member no longer listed is taken off by deleting the node and publishing the location afresh to the list (ejabberd 26.09 keeps delivering to a reader's own subscription after its affiliation is set to none or outcast), so its readers see it stop and the others get it again. Kept in the account's settings and applied at once on a live stream (answered once the server has it), otherwise at the next sign-in and before any publish. Someone added is sent the location we share now. */
+    set_allowed<T = string>(args: GeolocSetAllowedArgs): Promise<T> {
+        return this.#backend.request<T>('geoloc', 'set_allowed', args);
+    }
+
+    /** Stop sharing: publish an empty <geoloc/> (XEP-0080), under the same whitelist. Refused as `publish` is. Answers "" once the server has it. */
+    stop<T = string>(args: GeolocStopArgs): Promise<T> {
+        return this.#backend.request<T>('geoloc', 'stop', args);
+    }
+}
+
 /** Group calls (XEP-0272 Muji, XEP-0482 call invites): a call is a MUC room -- a room of its own for a call started here (hosted), or a group chat for one started in it (in-room) -- and every participant holds one Jingle session (a `calls` leg) with every other: a mesh. This module decides who calls whom and when; the media of each leg is the calls module's. */
 export class GroupcallWire {
     readonly #backend: WireBackend;
@@ -8477,8 +8697,8 @@ export class MessageWire {
         return this.#backend.request<T>('message', 'send_file', args);
     }
 
-    /** Share a location in a chat (XEP-0080 User Location): a <geoloc/> in the message with a geo: URI as the body, stored with content type `location`. Reserved at 0.9.9-alpha6: until it is implemented every call fails with the error "not implemented: message send_location (XEP-0080; reserved in the API at 0.9.9-alpha6)", sends nothing and changes nothing. It will answer the new row's id, as the message then goes the way `message send` does. */
-    send_location<T = string>(args: MessageSendLocationArgs): Promise<T> {
+    /** Share a location in a chat (XEP-0080 User Location): a <geoloc/> in the message (inside the OMEMO envelope in an encrypted chat) with a geo: URI (RFC 5870, `u=` the accuracy) as the body other clients show, stored with content type `location`. Answers the stored row's timestamp, as `send` does. A received message with a <geoloc/>, or whose body is only a geo: URI, is stored as `location` too. */
+    send_location<T = TimestampUs>(args: MessageSendLocationArgs): Promise<T> {
         return this.#backend.request<T>('message', 'send_location', args);
     }
 
@@ -8544,6 +8764,35 @@ export class MicroblogWire {
     /** Stop following a microblog subscribe followed. Reserved in the API at 0.9.9-alpha6 and not implemented: every call answers the error "not implemented: microblog unsubscribe (XEP-0277; reserved in the API at 0.9.9-alpha6)" and sends nothing. */
     unsubscribe<T = string>(args: MicroblogUnsubscribeArgs): Promise<T> {
         return this.#backend.request<T>('microblog', 'unsubscribe', args);
+    }
+}
+
+/** XEP-0107 User Mood over PEP: ours, account-wide, and our contacts'. Our presence status follows our mood unless an explicit status is set (presence set -follow_mood). */
+export class MoodWire {
+    readonly #backend: WireBackend;
+
+    constructor(backend: WireBackend) {
+        this.#backend = backend;
+    }
+
+    /** Take our mood back: publish an empty <mood/> (XEP-0107). A status following the mood empties too. Answers "" once the server has it. */
+    clear<T = string>(args: MoodClearArgs): Promise<T> {
+        return this.#backend.request<T>('mood', 'clear', args);
+    }
+
+    /** The last mood a JID published, ours included, kept across restarts; mood "" for none. */
+    get<T = Mood>(args: MoodGetArgs): Promise<T> {
+        return this.#backend.request<T>('mood', 'get', args);
+    }
+
+    /** Every mood kept: ours and our contacts', ordered by JID. */
+    list<T = Mood[]>(args: MoodListArgs): Promise<T> {
+        return this.#backend.request<T>('mood', 'list', args);
+    }
+
+    /** Publish our mood to the node http://jabber.org/protocol/mood (seen by whoever sees our presence). A text without a mood goes out as `undefined` with it. Our own presence status follows it unless an explicit one is set. Answers "" once the server has it; a refusal is an error with the server's text. One of mood and text is needed; to take the mood back use `clear`. */
+    set<T = string>(args: MoodSetArgs): Promise<T> {
+        return this.#backend.request<T>('mood', 'set', args);
     }
 }
 
@@ -9152,7 +9401,7 @@ export class PresenceWire {
         return this.#backend.request<T>('presence', 'is_online', args);
     }
 
-    /** Our own presence: show, status, priority and idle time. */
+    /** Our own presence: show, the status sent, priority, idle time, whether the status follows our mood, and the explicit status kept for when it does not. */
     own<T = PresenceOwnReply>(args: PresenceOwnArgs): Promise<T> {
         return this.#backend.request<T>('presence', 'own', args);
     }
@@ -10526,6 +10775,43 @@ export class GatewayTell {
     }
 }
 
+/** `geoloc` with every method sent as a notify (no token, no reply). */
+export class GeolocTell {
+    readonly #backend: WireBackend;
+
+    constructor(backend: WireBackend) {
+        this.#backend = backend;
+    }
+
+    allowed(args: GeolocAllowedArgs): void {
+        this.#backend.notify('geoloc', 'allowed', args);
+    }
+
+    fetch(args: GeolocFetchArgs): void {
+        this.#backend.notify('geoloc', 'fetch', args);
+    }
+
+    get(args: GeolocGetArgs): void {
+        this.#backend.notify('geoloc', 'get', args);
+    }
+
+    list(args: GeolocListArgs): void {
+        this.#backend.notify('geoloc', 'list', args);
+    }
+
+    publish(args: GeolocPublishArgs): void {
+        this.#backend.notify('geoloc', 'publish', args);
+    }
+
+    set_allowed(args: GeolocSetAllowedArgs): void {
+        this.#backend.notify('geoloc', 'set_allowed', args);
+    }
+
+    stop(args: GeolocStopArgs): void {
+        this.#backend.notify('geoloc', 'stop', args);
+    }
+}
+
 /** `groupcall` with every method sent as a notify (no token, no reply). */
 export class GroupcallTell {
     readonly #backend: WireBackend;
@@ -10915,6 +11201,31 @@ export class MicroblogTell {
 
     unsubscribe(args: MicroblogUnsubscribeArgs): void {
         this.#backend.notify('microblog', 'unsubscribe', args);
+    }
+}
+
+/** `mood` with every method sent as a notify (no token, no reply). */
+export class MoodTell {
+    readonly #backend: WireBackend;
+
+    constructor(backend: WireBackend) {
+        this.#backend = backend;
+    }
+
+    clear(args: MoodClearArgs): void {
+        this.#backend.notify('mood', 'clear', args);
+    }
+
+    get(args: MoodGetArgs): void {
+        this.#backend.notify('mood', 'get', args);
+    }
+
+    list(args: MoodListArgs): void {
+        this.#backend.notify('mood', 'list', args);
+    }
+
+    set(args: MoodSetArgs): void {
+        this.#backend.notify('mood', 'set', args);
     }
 }
 
@@ -11936,6 +12247,7 @@ export class TackyTell {
     readonly extdisco: ExtdiscoTell;
     readonly file: FileTell;
     readonly gateway: GatewayTell;
+    readonly geoloc: GeolocTell;
     readonly groupcall: GroupcallTell;
     readonly http: HttpTell;
     readonly jinglefile: JinglefileTell;
@@ -11944,6 +12256,7 @@ export class TackyTell {
     readonly media: MediaTell;
     readonly message: MessageTell;
     readonly microblog: MicroblogTell;
+    readonly mood: MoodTell;
     readonly muc: MucTell;
     readonly mucsub: MucsubTell;
     readonly nick: NickTell;
@@ -11990,6 +12303,7 @@ export class TackyTell {
         this.extdisco = new ExtdiscoTell(backend);
         this.file = new FileTell(backend);
         this.gateway = new GatewayTell(backend);
+        this.geoloc = new GeolocTell(backend);
         this.groupcall = new GroupcallTell(backend);
         this.http = new HttpTell(backend);
         this.jinglefile = new JinglefileTell(backend);
@@ -11998,6 +12312,7 @@ export class TackyTell {
         this.media = new MediaTell(backend);
         this.message = new MessageTell(backend);
         this.microblog = new MicroblogTell(backend);
+        this.mood = new MoodTell(backend);
         this.muc = new MucTell(backend);
         this.mucsub = new MucsubTell(backend);
         this.nick = new NickTell(backend);
@@ -12048,6 +12363,7 @@ export class TackyWire {
     readonly extdisco: ExtdiscoWire;
     readonly file: FileWire;
     readonly gateway: GatewayWire;
+    readonly geoloc: GeolocWire;
     readonly groupcall: GroupcallWire;
     readonly http: HttpWire;
     readonly jinglefile: JinglefileWire;
@@ -12056,6 +12372,7 @@ export class TackyWire {
     readonly media: MediaWire;
     readonly message: MessageWire;
     readonly microblog: MicroblogWire;
+    readonly mood: MoodWire;
     readonly muc: MucWire;
     readonly mucsub: MucsubWire;
     readonly nick: NickWire;
@@ -12103,6 +12420,7 @@ export class TackyWire {
         this.extdisco = new ExtdiscoWire(backend);
         this.file = new FileWire(backend);
         this.gateway = new GatewayWire(backend);
+        this.geoloc = new GeolocWire(backend);
         this.groupcall = new GroupcallWire(backend);
         this.http = new HttpWire(backend);
         this.jinglefile = new JinglefileWire(backend);
@@ -12111,6 +12429,7 @@ export class TackyWire {
         this.media = new MediaWire(backend);
         this.message = new MessageWire(backend);
         this.microblog = new MicroblogWire(backend);
+        this.mood = new MoodWire(backend);
         this.muc = new MucWire(backend);
         this.mucsub = new MucsubWire(backend);
         this.nick = new NickWire(backend);
@@ -12285,6 +12604,13 @@ export const METHOD_KINDS: Readonly<Record<string, 'notify' | 'request'>> = {
     'gateway.prompt': 'request',
     'gateway.resolve': 'request',
     'gateway.translate': 'request',
+    'geoloc.allowed': 'request',
+    'geoloc.fetch': 'request',
+    'geoloc.get': 'request',
+    'geoloc.list': 'request',
+    'geoloc.publish': 'request',
+    'geoloc.set_allowed': 'request',
+    'geoloc.stop': 'request',
     'groupcall.decline': 'request',
     'groupcall.in_call': 'request',
     'groupcall.invite': 'request',
@@ -12365,6 +12691,10 @@ export const METHOD_KINDS: Readonly<Record<string, 'notify' | 'request'>> = {
     'microblog.retract': 'request',
     'microblog.subscribe': 'request',
     'microblog.unsubscribe': 'request',
+    'mood.clear': 'request',
+    'mood.get': 'request',
+    'mood.list': 'request',
+    'mood.set': 'request',
     'muc.accept_invite': 'request',
     'muc.affiliation': 'request',
     'muc.answer_voice_request': 'notify',

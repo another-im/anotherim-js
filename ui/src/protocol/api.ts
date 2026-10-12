@@ -838,11 +838,12 @@ export class TackyApi {
 
     /**
      * Our own presence (presencemod.tcl's `set`): the show and the status
-     * text, sent now and kept for the next bind. The status may be '' to
-     * clear it; the priority is left alone.
+     * text, sent now and kept for the next bind; the priority is left alone.
+     * A typed status is ours; none lets the status follow the account's mood
+     * again, which a mood set on another device then shows.
      */
     presenceSet(acc: string, show: string, status: string): Promise<unknown> {
-        return this.wire.presence.set({ acc, show, status });
+        return this.wire.presence.set(status ? { acc, show, status } : { acc, show, follow_mood: true });
     }
 
     // -- MUC -----------------------------------------------------------

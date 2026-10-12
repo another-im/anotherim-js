@@ -92,6 +92,8 @@ describe('our own name and presence', () => {
 
         // A set that succeeds stays, confirmed or corrected by <Own> later.
         const ok = own.set(ACC, 'chat', '');
+        // No status typed: the status follows the account's mood again.
+        expect(transport.calls('presence', 'set').at(-1)![0]).toEqual({ acc: ACC, show: 'chat', follow_mood: true });
         transport.answer('presence', 'set', null);
         await ok;
         expect(own.line(ACC)).toBe('Free to chat');

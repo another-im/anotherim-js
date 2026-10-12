@@ -171,8 +171,8 @@ describe('the tray, the page side', () => {
         const sets = transport.calls('presence', 'set').map(([args]) => args);
         expect(sets).toEqual(
             expect.arrayContaining([
-                { acc: A, show: 'away', status: '' },
-                { acc: B, show: 'away', status: '' },
+                { acc: A, show: 'away', follow_mood: true },
+                { acc: B, show: 'away', follow_mood: true },
             ]),
         );
         // A status the tray does not offer is ignored.
