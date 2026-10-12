@@ -314,3 +314,28 @@ describe('the caret after a send, on the chat page', () => {
         await done();
     });
 });
+
+describe('a composer that cannot send, or that goes away', () => {
+    it('leaves a drop on a disabled field to the chat page, which keeps it in the draft', async () => {
+        const c = await composer({ disabled: true });
+        const attached: unknown[] = [];
+        c.addEventListener('attach', (e) => attached.push(e));
+        const e = new Event('drop', { bubbles: true, cancelable: true, composed: true });
+        Object.defineProperty(e, 'dataTransfer', { value: { files: [new File(['x'], 'a.txt')], types: ['Files'] } });
+        c.shadowRoot!.querySelector('form')!.dispatchEvent(e);
+        expect(e.defaultPrevented).toBe(false);
+        expect(attached).toEqual([]);
+        c.remove();
+    });
+
+    it('drops a recording in progress when it is taken off the page, bar and all', async () => {
+        const c = await composer();
+        (c as unknown as { rec: unknown }).rec = { since: Date.now(), level: 0, locked: true, lift: 0, kind: 'voice' };
+        await c.updateComplete;
+        c.remove();
+        document.body.appendChild(c);
+        await c.updateComplete;
+        expect((c as unknown as { rec: unknown }).rec).toBeNull();
+        c.remove();
+    });
+});

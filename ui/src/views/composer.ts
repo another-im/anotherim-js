@@ -643,9 +643,8 @@ export class AimComposer extends LitElement {
     override disconnectedCallback() {
         super.disconnectedCallback();
         this.#recorder?.cancel();
-        this.#recorder = null;
-        clearInterval(this.#tick);
-        clearTimeout(this.#holdTimer);
+        // The recording bar goes with the recorder, should the field come back.
+        this.#reset();
     }
 
     override updated(changed: PropertyValues<this>) {
@@ -1135,7 +1134,9 @@ export class AimComposer extends LitElement {
     #onDrop(e: DragEvent) {
         this.toggleAttribute('dragging', false);
         const files = e.dataTransfer?.files;
-        if (!files?.length) return;
+        // A disabled field takes nothing: the drop goes on to the chat page,
+        // which keeps the files in the chat's draft.
+        if (!files?.length || this.disabled) return;
         e.preventDefault();
         this.#attach(files);
     }
