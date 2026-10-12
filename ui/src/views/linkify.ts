@@ -54,18 +54,32 @@ const PAIRS: Record<string, string> = { ')': '(', ']': '[', '}': '{' };
 /** A letter or digit in any script, or a joiner that sits inside a word or an address. */
 const WORDISH = /[\p{L}\p{N}_@./-]/u;
 
+/**
+ * The longest address taken. A run of non-space characters longer than this
+ * is not linked at all: no address in prose is that long, and every look at
+ * a candidate costs its length, so this is what keeps a body built to stall
+ * the scanner (60 KB of `(www.`) a single pass.
+ */
+const MAX_LINK = 2048;
+
 /** Every address in `text`, in order and never overlapping. */
 export function linkRanges(text: string): LinkRange[] {
     const out: LinkRange[] = [];
     const start = new RegExp(START.source, START.flags);
+    // Where the current run of non-stop characters ends: every start inside
+    // one run shares it, so the text is walked once, not once per start.
+    let runEnd = -1;
     let m: RegExpExecArray | null;
     while ((m = start.exec(text))) {
         const from = m.index;
         // Inside a word or another address (`foohttp://`, `a.www.b`): not a start.
         if (from > 0 && WORDISH.test(text[from - 1]!)) continue;
-        let end = from + m[0].length;
-        while (end < text.length && !STOP.test(text[end]!)) end++;
-        end = trim(text, from, end);
+        if (runEnd < from + m[0].length) {
+            runEnd = from + m[0].length;
+            while (runEnd < text.length && !STOP.test(text[runEnd]!)) runEnd++;
+        }
+        if (runEnd - from > MAX_LINK) continue;
+        const end = trim(text, from, runEnd);
         const found = build(text.slice(from, end), m[0].toLowerCase());
         if (found) {
             out.push({ start: from, end, ...found });
@@ -77,6 +91,9 @@ export function linkRanges(text: string): LinkRange[] {
 
 /** Give trailing punctuation and unmatched closing brackets back to the sentence. */
 function trim(text: string, start: number, end: number): number {
+    // The brackets are counted once, the first time one ends the candidate,
+    // and the count kept as characters come off the end.
+    let counts: Record<string, number> | null = null;
     while (end > start) {
         const ch = text[end - 1]!;
         if (TRAILING.has(ch)) {
@@ -85,8 +102,9 @@ function trim(text: string, start: number, end: number): number {
         }
         const open = PAIRS[ch];
         if (open) {
-            const body = text.slice(start, end);
-            if (count(body, ch) > count(body, open)) {
+            counts ??= tally(text, start, end);
+            if (counts[ch]! > counts[open]!) {
+                counts[ch]!--;
                 end--;
                 continue;
             }
@@ -96,9 +114,13 @@ function trim(text: string, start: number, end: number): number {
     return end;
 }
 
-function count(s: string, ch: string): number {
-    let n = 0;
-    for (const c of s) if (c === ch) n++;
+/** How many of each bracket `text` has between `start` and `end`. */
+function tally(text: string, start: number, end: number): Record<string, number> {
+    const n: Record<string, number> = { '(': 0, ')': 0, '[': 0, ']': 0, '{': 0, '}': 0 };
+    for (let i = start; i < end; i++) {
+        const c = text[i]!;
+        if (c in n) n[c]!++;
+    }
     return n;
 }
 

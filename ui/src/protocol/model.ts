@@ -603,13 +603,24 @@ export function extractLinks(body: string, attachments: ReadonlyArray<Pick<Attac
  * match, so `(https://a/b(c))` keeps the one that is part of the address.
  */
 function trimLink(hit: string): string {
-    let url = hit;
-    for (;;) {
-        const last = url.at(-1) ?? '';
-        if ('.,;:!?\'"»]}'.includes(last) && last !== '') url = url.slice(0, -1);
-        else if (last === ')' && (url.match(/\(/g) ?? []).length < (url.match(/\)/g) ?? []).length) url = url.slice(0, -1);
-        else return url;
+    // The parentheses are counted once, and the count kept as the end comes
+    // off: a body of one long run of `)` stays one pass, not one per character.
+    let opens = 0;
+    let closes = 0;
+    for (const c of hit) {
+        if (c === '(') opens++;
+        else if (c === ')') closes++;
     }
+    let end = hit.length;
+    while (end > 0) {
+        const last = hit[end - 1]!;
+        if ('.,;:!?\'"»]}'.includes(last)) end--;
+        else if (last === ')' && opens < closes) {
+            closes--;
+            end--;
+        } else break;
+    }
+    return hit.slice(0, end);
 }
 
 /** The media kinds one message carries, as its `media` column would list them. */

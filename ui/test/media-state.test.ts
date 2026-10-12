@@ -44,6 +44,9 @@ describe('the media kinds (MEDIA.md §3)', () => {
         expect(extractLinks('(https://en.wikipedia.org/wiki/Duck_(bird))')).toEqual(['https://en.wikipedia.org/wiki/Duck_(bird)']);
         expect(extractLinks('nothing here')).toEqual([]);
         expect(extractLinks('')).toEqual([]);
+        const t0 = performance.now();
+        expect(extractLinks(`https://a.b/${')'.repeat(60_000)}`)).toEqual(['https://a.b/']);
+        expect(performance.now() - t0).toBeLessThan(1000);
     });
 
     it("leaves out the message's own attachment urls, in either form", () => {

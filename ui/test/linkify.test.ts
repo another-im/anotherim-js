@@ -97,6 +97,22 @@ describe('linkRanges', () => {
     it('leaves an aesgcm:// attachment alone: it is a file, not a link', () => {
         expect(linkRanges('aesgcm://upload.example.com/f/abc.jpg#0011aabb')).toEqual([]);
     });
+
+    it('reads a 60 KB message built to stall it in one pass', () => {
+        // Each of these took seconds when every start rescanned its run and
+        // every closing bracket recounted the candidate.
+        const bodies = [
+            `https://example.com/${')'.repeat(60_000)}`,
+            '(www.'.repeat(12_000),
+            `https://example.com/${'(a)'.repeat(20_000)}`,
+            `${'x '.repeat(10_000)}https://example.com/${'a'.repeat(40_000)}`,
+        ];
+        const t0 = performance.now();
+        for (const body of bodies) linkRanges(body);
+        expect(performance.now() - t0).toBeLessThan(1000);
+        expect(found(`(https://example.com/${')'.repeat(60_000)}`)).toEqual([]);
+        expect(found(`(https://example.com/${'a'.repeat(1000)})`)).toEqual([`https://example.com/${'a'.repeat(1000)}`]);
+    });
 });
 
 describe('linkify', () => {
