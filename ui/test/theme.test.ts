@@ -39,7 +39,6 @@ const OLD_DAY = { '--background': '#ffffff', '--surface': '#ffffff', '--hairline
 /** Ocean, as styles/theme.css had it at 133080f^: Day's chat side is it token for token (the user, 2026-10-12), but for the ground and the wallpaper, Day's very light ones (DAY_GROUND). */
 const OLD_OCEAN = {
     '--surface': '#ffffff',
-    '--field': '#e9eef5',
     '--hairline': '#d7e0ec',
     '--bubble-in': '#ffffff',
     '--bubble-out': '#d7e6fb',
@@ -60,8 +59,8 @@ const OLD_OCEAN = {
     '--selection': '#a9cdf2',
     '--menu-hover': '#e8f0f9',
 };
-/** Day's own ground and wallpaper, under the chat side's ocean bubbles. */
-const DAY_GROUND = { '--background': '#ffffff', '--background2': '#f6f6f6', '--wallpaper-fill': '#e8eefb', '--wallpaper-ink': '#2c6bed' };
+/** Day's own ground and wallpaper, and the lighter message field, under the chat side's ocean bubbles. */
+const DAY_GROUND = { '--background': '#ffffff', '--background2': '#f6f6f6', '--field': '#f4f7fb', '--wallpaper-fill': '#e8eefb', '--wallpaper-ink': '#2c6bed' };
 const OLD_TWILIGHT = { '--background': '#121212', '--bubble-in': '#343434', '--bubble-out': '#2c6bed', '--accent': '#5b8def', '--wallpaper-fill': '#242424' };
 
 /**

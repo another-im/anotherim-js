@@ -139,12 +139,12 @@
     --wallpaper-ink: #2c6bed;
 }
 
-/* Day, the chat side: Theme.qml's ocean -- white incoming bubbles, a pale blue tint for our own with dark words -- on Day's own very light ground and wallpaper, not ocean's blue (the user, 2026-10-12). */
+/* Day, the chat side: Theme.qml's ocean -- white incoming bubbles, a pale blue tint for our own with dark words -- on Day's own very light ground and wallpaper, not ocean's blue, and a lighter message field (the user, 2026-10-12). */
 [data-theme='day'] {
     --chat-background: #ffffff;
     --chat-background2: #f6f6f6;
     --chat-surface: #ffffff;
-    --chat-field: #e9eef5;
+    --chat-field: #f4f7fb;
     --chat-hairline: #d7e0ec;
     --chat-bubble-in: #ffffff;
     --chat-bubble-out: #d7e6fb;
