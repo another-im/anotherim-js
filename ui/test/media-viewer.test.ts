@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { traceSink } from '../src/trace.js';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Attachment, Message, Transfer } from '../src/protocol/model.js';
 import { HISTORY, attachment } from '../src/protocol/mock/fixtures.js';
@@ -343,6 +344,24 @@ describe('the media viewer: what it will not show', () => {
         expect(root.querySelector('video')).toBeNull();
         expect(root.querySelector('.unsupported')).not.toBeNull();
         expect(closed).toContain(src);
+    });
+
+    it("says and logs the engine's reason when a video will not play", async () => {
+        const { store } = fakeStore();
+        const lines: string[] = [];
+        traceSink((level, text) => void lines.push(`${level} ${text}`));
+        try {
+            const el = await mountViewer(store, viewerItemsOf([CLIP], CHAT), 0);
+            const root = el.shadowRoot!;
+            const video = root.querySelector('video.movie')!;
+            Object.defineProperty(video, 'error', { value: { code: 4, message: 'no decoder for video/x-h265' } });
+            video.dispatchEvent(new Event('error'));
+            await el.updateComplete;
+            expect(root.querySelector('.unsupported .why')!.textContent).toBe('unsupported: no decoder for video/x-h265');
+            expect(lines.some((l) => l.startsWith('warning') && l.includes('unsupported: no decoder for video/x-h265'))).toBe(true);
+        } finally {
+            traceSink(null);
+        }
     });
 
     it('offers Try again when the bytes could not be fetched', async () => {

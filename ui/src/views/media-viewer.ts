@@ -1,4 +1,5 @@
 import { LitElement, css, html, nothing, type PropertyValues } from 'lit';
+import { report } from '../trace.js';
 import { customElement, property, state } from 'lit/decorators.js';
 import { t } from '../i18n/index.js';
 import type { Attachment, Message } from '../protocol/model.js';
@@ -235,6 +236,14 @@ export class AimMediaViewer extends LitElement {
                 width: 100%;
             }
 
+            .notice .why {
+                max-width: 36em;
+                font-size: var(--font-size-small);
+                color: rgb(255 255 255 / 55%);
+                text-align: center;
+                overflow-wrap: anywhere;
+            }
+
             .notice {
                 display: flex;
                 flex-direction: column;
@@ -342,6 +351,8 @@ export class AimMediaViewer extends LitElement {
     @state() private srcs: Readonly<Record<string, string>> = {};
 
     @state() private failed: Readonly<Record<string, Failure>> = {};
+    /** Why the engine refused an item it was given, its MediaError's words, for the notice and the log. */
+    @state() private why: Readonly<Record<string, string>> = {};
 
     /** A sound's length read off its bytes, where the message did not say. */
     @state() private lengths: Readonly<Record<string, number>> = {};
@@ -453,7 +464,24 @@ export class AimMediaViewer extends LitElement {
     }
 
     /** The element could not decode it: say so rather than draw a broken one. */
-    #undecodable(item: ViewerItem) {
+    #undecodable(item: ViewerItem, e?: Event) {
+        // The engine's own reason (MediaError: the code and, where the
+        // engine gives one, its message -- WebKitGTK passes GStreamer's,
+        // such as a missing decoder), always written to the log: a video
+        // that would not play said nothing at all, in a release build
+        // with no devtools to look in (the user: "video player in linux
+        // shows preview but errors without any messages").
+        const el = e?.target as HTMLMediaElement | HTMLImageElement | undefined;
+        const err = el && 'error' in el ? el.error : null;
+        const codes = ['', 'aborted', 'network', 'decode', 'unsupported'];
+        const reason = err ? [codes[err.code] ?? `code ${err.code}`, err.message].filter(Boolean).join(': ') : '';
+        report('media', 'viewer: the engine could not show it', {
+            kind: item.kind,
+            mime: item.mime,
+            name: item.name,
+            reason: reason || 'no MediaError',
+        });
+        if (reason) this.why = { ...this.why, [item.key]: reason };
         const src = this.srcs[item.key];
         if (src) {
             this.store.closeAttachment(src);
@@ -791,6 +819,7 @@ export class AimMediaViewer extends LitElement {
             return html`<div class="notice unsupported" role="status">
                 ${icon('attachFile', 40)}
                 <span>${t('This file cannot be shown here.')}</span>
+                ${this.why[item.key] ? html`<span class="why">${this.why[item.key]}</span>` : nothing}
                 ${this.#canSave ? html`<button class="btn save" @click=${() => void this.#save(item)}>${t('Save')}</button>` : nothing}
                 ${this.#canShare ? html`<button class="btn share" @click=${() => void this.#share(item)}>${t('Share')}</button>` : nothing}
             </div>`;
@@ -815,7 +844,7 @@ export class AimMediaViewer extends LitElement {
                     draggable="false"
                     @contextmenu=${(e: MouseEvent) => this.#menu(e, item)}
                     style="transform: translate(${this.tx}px, ${this.ty}px) scale(${this.zoom})"
-                    @error=${() => this.#undecodable(item)}
+                    @error=${(e: Event) => this.#undecodable(item, e)}
                 />`;
             case 'video':
                 return html`<video
@@ -827,7 +856,7 @@ export class AimMediaViewer extends LitElement {
                     autoplay
                     preload="metadata"
                     controlslist=${androidShell() ? 'nofullscreen' : nothing}
-                    @error=${() => this.#undecodable(item)}
+                    @error=${(e: Event) => this.#undecodable(item, e)}
                 ></video>`;
             case 'audio': {
                 const length = item.duration || this.lengths[item.key] || 0;
@@ -844,7 +873,7 @@ export class AimMediaViewer extends LitElement {
                             const d = (e.target as HTMLAudioElement).duration;
                             if (Number.isFinite(d) && d > 0) this.lengths = { ...this.lengths, [item.key]: Math.round(d * 1000) };
                         }}
-                        @error=${() => this.#undecodable(item)}
+                        @error=${(e: Event) => this.#undecodable(item, e)}
                     ></audio>
                 </div>`;
             }
