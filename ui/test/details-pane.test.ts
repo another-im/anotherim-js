@@ -132,6 +132,50 @@ describe('the conversation details: sheet or side panel', () => {
         expect(store.ui.state.sheets).toEqual([]);
     });
 
+    it("puts a room's people beside the chat whatever the preference, the second tap putting them away", async () => {
+        const { store } = await seeded();
+        width(false);
+        expect(preferences(store).get(DETAILS_PANE)).toBe('modal');
+        const d = details(store);
+        d.togglePeople(ACC, 'tea@rooms.example.net');
+        expect(d.shown).toBe(true);
+        expect(d.panel).toBe('people');
+        expect(store.ui.state.sheets).toEqual([]);
+        d.togglePeople(ACC, 'tea@rooms.example.net');
+        expect(d.shown).toBe(false);
+        // The details' own preference does not take the people away.
+        d.togglePeople(ACC, 'tea@rooms.example.net');
+        store.settings.set(DETAILS_PANE, 'modal');
+        expect(d.shown).toBe(true);
+    });
+
+    it('swaps the column between the details and the people, one page at a time', async () => {
+        const { store } = await seeded();
+        width(false);
+        store.settings.set(DETAILS_PANE, 'sidebar');
+        const d = details(store);
+        d.open(ACC, 'tea@rooms.example.net', true);
+        expect(d.panel).toBe('info');
+        d.togglePeople(ACC, 'tea@rooms.example.net');
+        expect(d.shown).toBe(true);
+        expect(d.panel).toBe('people');
+        // The name's tap with the people up brings the details, rather than putting the column away.
+        d.toggle(ACC, 'tea@rooms.example.net', true);
+        expect(d.shown).toBe(true);
+        expect(d.panel).toBe('info');
+        d.toggle(ACC, 'tea@rooms.example.net', true);
+        expect(d.shown).toBe(false);
+    });
+
+    it("opens a room's people as a sheet at phone width", async () => {
+        const { store } = await seeded();
+        width(true);
+        const d = details(store);
+        d.togglePeople(ACC, 'tea@rooms.example.net');
+        expect(d.shown).toBe(false);
+        expect(kinds(store)).toEqual([['muc-people', { acc: ACC, jid: 'tea@rooms.example.net' }]]);
+    });
+
     it('at phone width falls back to the sheet whatever the preference', async () => {
         const { store } = await seeded();
         width(true);

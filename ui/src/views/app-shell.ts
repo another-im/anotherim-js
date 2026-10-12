@@ -423,7 +423,8 @@ export class AimAppShell extends LitElement {
     /**
      * The open chat's details beside it, while the panel is up
      * (`details(store).open`, under the `details_pane` preference): the
-     * contact's page or the room's, drawn inline. Keyed by the chat, since
+     * contact's page or the room's, or the room's people, drawn inline.
+     * Keyed by the chat and the page, since
      * either page reads its subject once, when it connects; the panel
      * follows the open chat and goes with it.
      */
@@ -431,10 +432,15 @@ export class AimAppShell extends LitElement {
         const d = details(this.store);
         if (!d.shown || !chat) return nothing;
         const acc = s.activeAccount;
+        // A room's people: no page for a chat that is not a room.
+        const people = d.panel === 'people';
+        if (people && !chat.groupchat) return nothing;
         return html`<aside class="details" @close=${() => d.close()}>
             ${keyed(
-                `${acc} ${chat.jid}`,
-                chat.groupchat
+                `${acc} ${chat.jid} ${d.panel}`,
+                people
+                    ? html`<aim-muc-details inline people .store=${this.store} .acc=${acc} .jid=${chat.jid}></aim-muc-details>`
+                    : chat.groupchat
                     ? html`<aim-muc-details inline .store=${this.store} .acc=${acc} .jid=${chat.jid}></aim-muc-details>`
                     : html`<aim-contact-info inline .store=${this.store} .acc=${acc} .jid=${chat.jid}></aim-contact-info>`,
             )}

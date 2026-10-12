@@ -9,6 +9,7 @@ import { noticeFor } from '../src/state/calls.js';
 import { drafts } from '../src/state/drafts.js';
 import { exportStamp, selection } from '../src/state/selection.js';
 import { Store } from '../src/state/store.js';
+import { details } from '../src/state/details.js';
 import { authors } from '../src/state/authors.js';
 import { counter } from '../src/views/chat-search-bar.js';
 import { markup, runs } from '../src/views/markup.js';
@@ -839,6 +840,28 @@ describe('<aim-chat-view> opening a chat', () => {
         who().click();
         expect(store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'muc-details', props: { acc: ACC, jid: ROOM } });
         // The room's history lands a moment later; let the view settle before the backend goes.
+        await settle();
+        await done();
+    });
+
+    it('has a People button for a room only, between the padlock and search, pressed while its people are up', async () => {
+        const { store, view, done } = await page();
+        const tools = () => [...view.shadowRoot!.querySelectorAll<HTMLButtonElement>('header .tools .tool')];
+        expect(view.shadowRoot!.querySelector('.tool.people')).toBeNull();
+        await store.openChat(ROOM);
+        await view.updateComplete;
+        const people = view.shadowRoot!.querySelector<HTMLButtonElement>('.tool.people')!;
+        expect(people.title).toBe('People');
+        const order = tools().map((b) => b.classList.contains('lock') ? 'lock' : b.classList.contains('people') ? 'people' : b.title);
+        expect(order.indexOf('people')).toBe(order.indexOf('lock') + 1);
+        expect(order.indexOf('people')).toBeLessThan(order.indexOf('Search this chat'));
+        expect(people.getAttribute('aria-pressed')).toBe('false');
+        people.click();
+        await view.updateComplete;
+        // Beside the chat on a wide window, or a sheet at phone width (happy-dom answers no media query).
+        const d = details(store);
+        expect(d.shown ? d.panel : store.ui.state.sheets.at(-1)?.kind).toBe(d.shown ? 'people' : 'muc-people');
+        if (d.shown) expect(view.shadowRoot!.querySelector('.tool.people')!.getAttribute('aria-pressed')).toBe('true');
         await settle();
         await done();
     });

@@ -301,6 +301,11 @@ export class AimChatView extends LitElement {
                 color: var(--warning);
             }
 
+            /* People, while the room's people are up beside the chat. */
+            .tool.people[aria-pressed='true'] {
+                color: var(--accent);
+            }
+
             /* The shield's marks are cut out of it in the bar's colour. */
             header {
                 --shield-cut: var(--surface);
@@ -928,6 +933,8 @@ export class AimChatView extends LitElement {
             authors(store).subscribe(bump),
             threads(store).subscribe(bump),
             pins(store).subscribe(bump),
+            // The People button shows whether the room's people are up.
+            details(store).subscribe(bump),
             // The chat on screen, as libtacky is told it: shown again (back
             // in front, unlocked), it hears how far down the feed is.
             chatScreen(store).attach(),
@@ -1462,7 +1469,7 @@ export class AimChatView extends LitElement {
                 ${plain ? nothing : this.#presencePop(chat)}
             </button>
             <span class="tools" data-window-drag>
-                ${this.#lockButton()} ${this.#callButtons()}
+                ${this.#lockButton()} ${chat.groupchat ? this.#peopleButton(chat) : nothing} ${this.#callButtons()}
                 ${store
                     ? html`<button class="tool" title=${t('Search this chat')} @click=${() => chatSearch(store).open()}>
                           ${icon('search', 18)}<span class="sr-only">${t('Search this chat')}</span>
@@ -2554,6 +2561,26 @@ export class AimChatView extends LitElement {
         e.preventDefault();
         drafts(this.store).attach(this.acc, this.chat.jid, [...files]);
     };
+
+    /**
+     * A room's people, beside the chat (`state/details.ts` togglePeople):
+     * between the padlock and search, as the user asked (2026-10-13), the
+     * second tap putting them away. Pressed while they are up.
+     */
+    #peopleButton(chat: ChatEntry) {
+        const store = this.store;
+        if (!store) return nothing;
+        const d = details(store);
+        const up = d.shown && d.panel === 'people';
+        return html`<button
+            class="tool people"
+            title=${t('People')}
+            aria-pressed=${up ? 'true' : 'false'}
+            @click=${() => d.togglePeople(this.acc, chat.jid)}
+        >
+            ${icon('group', 18)}<span class="sr-only">${t('People')}</span>
+        </button>`;
+    }
 
     #details(e: Event) {
         const r = (e.currentTarget as Element).getBoundingClientRect();

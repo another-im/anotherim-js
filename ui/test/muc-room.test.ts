@@ -196,9 +196,11 @@ describe('MucRoom', () => {
 });
 
 describe('<aim-muc-details>', () => {
-    async function mounted() {
+    /** The room's details page, or its people (`people`). */
+    async function mounted(people = false) {
         const { transport, store } = await setup();
         const el = document.createElement('aim-muc-details') as AimMucDetails;
+        el.people = people;
         el.store = store;
         el.acc = ACC;
         el.jid = `${ROOM}?join`;
@@ -209,14 +211,27 @@ describe('<aim-muc-details>', () => {
         return { transport, store, el, root: el.shadowRoot! };
     }
 
-    it('draws the room card, you, and the people grouped with their dots', async () => {
+    it('draws the room card and you on the details page, and no people there', async () => {
         const { el, root } = await mounted();
+        expect(root.querySelector('aim-sheet')!.getAttribute('heading')).toBe('Room details');
         expect(root.querySelector('.room-card .chip--count')!.textContent).toBe('4 people');
         expect(root.querySelector('.not-joined')).toBeNull();
         expect(root.querySelector('.subject')!.textContent).toBe('Stage 5');
         expect(root.querySelector('.my-nick')!.textContent).toBe('ann');
         expect(root.querySelector('.my-role')!.textContent).toBe('Moderator');
         expect(root.querySelector('.my-affiliation')!.textContent).toBe('Owner');
+        expect(root.querySelector('.occupant')).toBeNull();
+        expect(root.querySelector('.group')).toBeNull();
+        expect(root.querySelector('#occupant-filter')).toBeNull();
+        el.remove();
+    });
+
+    it('draws the people grouped with their dots on the people page, and no room cards', async () => {
+        const { el, root } = await mounted(true);
+        expect(root.querySelector('aim-sheet')!.getAttribute('heading')).toBe('People');
+        expect(root.querySelector('.room-card')).toBeNull();
+        expect(root.querySelector('.you-card')).toBeNull();
+        expect(root.querySelector('.filter .count')!.textContent).toBe('4');
         expect([...root.querySelectorAll('.group')].map((g) => g.textContent)).toEqual([
             'Moderators · 1',
             'Participants · 2',
@@ -257,10 +272,7 @@ describe('<aim-muc-details>', () => {
     });
 
     it('filters by nick or JID with a count, and Esc clears it', async () => {
-        const { el, root } = await mounted();
-        root.querySelector<HTMLButtonElement>('.find')!.click();
-        await el.updateComplete;
-        expect(root.querySelector('.room-card')).toBeNull();
+        const { el, root } = await mounted(true);
         const input = root.querySelector<HTMLInputElement>('#occupant-filter')!;
         input.value = 'X';
         input.dispatchEvent(new Event('input'));
@@ -273,13 +285,13 @@ describe('<aim-muc-details>', () => {
         expect(root.querySelector('.empty')!.textContent).toBe('Nobody in this room matches that.');
         input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
         await el.updateComplete;
-        expect(root.querySelector('.filter')).toBeNull();
+        expect(input.value).toBe('');
         expect(root.querySelectorAll('.occupant')).toHaveLength(4);
         el.remove();
     });
 
     it('gates the occupant menu by caps and the room menu by our standing', async () => {
-        const { transport, store, el, root } = await mounted();
+        const { transport, store, el, root } = await mounted(true);
         root.querySelector<HTMLButtonElement>('[data-nick=alice] .occupant-menu')!.click();
         expect(store.ui.state.menu!.title).toBe('alice');
         expect(store.ui.state.menu!.items.map((i) => i.label)).toEqual([
@@ -306,6 +318,9 @@ describe('<aim-muc-details>', () => {
             affiliation: 'outcast',
         });
 
+        // The room's verbs are on its details page.
+        el.people = false;
+        await el.updateComplete;
         root.querySelector<HTMLButtonElement>('.room-menu')!.click();
         expect(store.ui.state.menu!.items.map((i) => i.label)).toEqual([
             'Invite someone…',
@@ -325,15 +340,15 @@ describe('<aim-muc-details>', () => {
     });
 
     it('offers a private message to anyone but oneself, and opens it as room/nick', async () => {
-        const { store, el, root } = await mounted();
-        store.ui.open('muc-details', { acc: ACC, jid: `${ROOM}?join` });
+        const { store, el, root } = await mounted(true);
+        store.ui.open('muc-people', { acc: ACC, jid: `${ROOM}?join` });
         // Bob: no moderation for us to do to him, and still a private message.
         root.querySelector<HTMLButtonElement>('[data-nick=Bob] .occupant-menu')!.click();
         expect(store.ui.state.menu!.items.map((i) => i.label)).toEqual(['Private message', 'Copy address']);
         store.ui.state.menu!.items.find((i) => i.label === 'Private message')!.run();
         await flush();
         expect(store.state.openChat).toBe(`${ROOM}/Bob`);
-        expect(store.ui.state.sheets.some((s) => s.kind === 'muc-details')).toBe(false);
+        expect(store.ui.state.sheets.some((s) => s.kind === 'muc-people')).toBe(false);
         // Our own row has no menu, so no private message to ourselves.
         store.ui.closeMenu();
         root.querySelector<HTMLElement>('[data-nick=ann]')!.click();
@@ -358,6 +373,8 @@ describe('<aim-muc-details>', () => {
         expect(root.querySelector('.not-joined')).toBeTruthy();
         expect(root.querySelector('.no-subject')!.textContent!.trim()).toBe('Nothing is known about this room until you are in it.');
         expect(root.querySelector('.you-card')).toBeNull();
+        el.people = true;
+        await el.updateComplete;
         expect(root.querySelector('.empty')!.textContent).toContain('You are not in this room');
         root.querySelector<HTMLButtonElement>('.legend-toggle')!.click();
         await el.updateComplete;

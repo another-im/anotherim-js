@@ -85,13 +85,19 @@ export function showTone(show = ''): string {
 }
 
 /**
- * Everything one room is: `MucDetailsPage.qml`. Who is in it, grouped by
- * role, what it is about, where you stand, and what this account may do
- * about any of it -- each occupant's verbs gated by the caps tacky stamped
- * on their row, the room's by your own role and affiliation.
+ * One room, in two pages: `MucDetailsPage.qml` split as Telegram splits it
+ * (the user, 2026-10-13: "separate MUC members list from 'contact info' --
+ * it should be separate button in a headerbar ... people button that opens
+ * sidebar with MUC participants").
  *
- * The filter takes over the top of the page, and the cards about the room
- * stand down while it is up: what is being looked for is a person.
+ * The details (the header's name, or More): what the room is about, its
+ * media, where you stand, its encryption, and the room's verbs, gated by
+ * your own role and affiliation.
+ *
+ * The people (`people`, the header's People button): who is in it, grouped
+ * by role, with a field to find someone at the top, each occupant's verbs
+ * gated by the caps tacky stamped on their row, and the legend of the
+ * roles and the dots.
  *
  * Everything OMEMO about the room is one row, "Encryption information" with
  * the padlock and the room's state, as contact info has it; it opens that
@@ -146,6 +152,11 @@ export class AimMucDetails extends LitElement {
                 align-items: center;
                 gap: 8px;
                 margin-bottom: 12px;
+            }
+
+            .filter > .icon {
+                flex: 0 0 auto;
+                color: var(--text-dim);
             }
 
             .filter input {
@@ -434,9 +445,11 @@ export class AimMucDetails extends LitElement {
     /** The chat JID, `?join` and all; the controller cuts it down to the room. */
     @property({ type: String }) jid = '';
 
+    /** The people in the room, rather than the room's details. */
+    @property({ type: Boolean, reflect: true }) people = false;
+
     @state() private room!: RoomState;
 
-    @state() private filterMode = false;
 
     @state() private filter = '';
 
@@ -486,35 +499,34 @@ export class AimMucDetails extends LitElement {
     override render() {
         const muc = this.#muc!;
         const r = this.room;
-        const filter = this.filterMode ? this.filter.trim() : '';
-        const shown = r.occupants.filter((o) => occupantMatches(o, filter));
+        if (this.people) return this.#peoplePage(muc, r);
         return html`<aim-sheet heading=${t('Room details')} ?inline=${this.inline}>
-            <button slot="header" class="head-button find" title=${t('Find someone')} @click=${this.#openFilter}>
-                ${icon('search')}<span class="sr-only">${t('Find someone')}</span>
-            </button>
             <button slot="header" class="head-button room-menu" title=${t('Room actions')} @click=${this.#roomMenu}>
                 ${icon('moreHoriz')}<span class="sr-only">${t('Room actions')}</span>
             </button>
+            ${this.#roomCard(muc, r)} ${this.#youCard(muc, r)}
+            <section class="card encryption">${this.#encryptionRow()}</section>
+        </aim-sheet>`;
+    }
 
-            ${this.filterMode
-                ? html`<div class="filter">
-                      <button class="head-button" title=${t('Clear filter')} @click=${this.#closeFilter}>${icon('close')}</button>
-                      <label class="sr-only" for="occupant-filter">${t('Find someone in this room')}</label>
-                      <input
-                          id="occupant-filter"
-                          type="search"
-                          placeholder=${t('Find someone in this room')}
-                          .value=${this.filter}
-                          @input=${(e: Event) => (this.filter = (e.target as HTMLInputElement).value)}
-                          @keydown=${this.#filterKey}
-                      />
-                      <span class="count">${t('{n} of {total}', { n: shown.length, total: r.occupants.length })}</span>
-                  </div>`
-                : html`${this.#roomCard(muc, r)} ${this.#youCard(muc, r)}
-                  <section class="card encryption">${this.#encryptionRow()}</section>`}
-            ${r.occupants.length
-                ? html`<div class="section">${filter ? t('People matching “{filter}”', { filter }) : t('People')}</div>`
-                : nothing}
+    /** Who is in the room: the field to find someone, the groups by role, the legend. */
+    #peoplePage(muc: MucRoom, r: RoomState) {
+        const filter = this.filter.trim();
+        const shown = r.occupants.filter((o) => occupantMatches(o, filter));
+        return html`<aim-sheet heading=${t('People')} ?inline=${this.inline}>
+            <div class="filter">
+                ${icon('search', 18)}
+                <label class="sr-only" for="occupant-filter">${t('Find someone in this room')}</label>
+                <input
+                    id="occupant-filter"
+                    type="search"
+                    placeholder=${t('Find someone in this room')}
+                    .value=${this.filter}
+                    @input=${(e: Event) => (this.filter = (e.target as HTMLInputElement).value)}
+                    @keydown=${this.#filterKey}
+                />
+                <span class="count">${filter ? t('{n} of {total}', { n: shown.length, total: r.occupants.length }) : r.occupants.length}</span>
+            </div>
             ${this.#groups(muc, shown)}
             ${shown.length ? nothing : html`<p class="caption empty">${this.#emptyText(r)}</p>`}
             ${this.#legend()}
@@ -745,22 +757,13 @@ export class AimMucDetails extends LitElement {
         </section>`;
     }
 
-    #openFilter = () => {
-        this.filterMode = true;
-        void this.updateComplete.then(() => this.renderRoot.querySelector<HTMLInputElement>('#occupant-filter')?.focus());
-    };
-
-    #closeFilter = () => {
-        this.filterMode = false;
-        this.filter = '';
-    };
-
     /** Esc clears the filter before it closes anything. */
     #filterKey = (e: KeyboardEvent) => {
         if (e.key !== 'Escape') return;
+        if (!this.filter) return;
         e.stopPropagation();
         e.preventDefault();
-        this.#closeFilter();
+        this.filter = '';
     };
 
     /*
@@ -860,7 +863,7 @@ export class AimMucDetails extends LitElement {
                 icon: 'chatBubble',
                 run: () => {
                     // Off to the chat, as a search hit is: the page goes.
-                    this.store.ui.closeKind('muc-details');
+                    this.store.ui.closeKind('muc-people');
                     void openPm(this.store, this.acc, muc.room, o.nick);
                 },
             },
@@ -937,6 +940,12 @@ export class AimMucDetails extends LitElement {
 registerSheet('muc-details', (props, { store }) => {
     const acc = String(props.acc ?? store.state.activeAccount);
     return html`<aim-muc-details .store=${store} .acc=${acc} .jid=${String(props.jid ?? '')}></aim-muc-details>`;
+});
+
+/** The room's people as a sheet: the People button where there is no room beside the chat (a phone). */
+registerSheet('muc-people', (props, { store }) => {
+    const acc = String(props.acc ?? store.state.activeAccount);
+    return html`<aim-muc-details people .store=${store} .acc=${acc} .jid=${String(props.jid ?? '')}></aim-muc-details>`;
 });
 
 declare global {
