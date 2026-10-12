@@ -12,6 +12,12 @@ After=network-online.target
 Image=localhost/@IMAGE@:latest
 ContainerName=@NAME@
 PublishPort=@BIND@:@PORT@:@CONTAINER_PORT@
+# nginx as the image's own user on a high port needs no capability and writes
+# only under /tmp (docker/web-image.nginx.conf): the rest is read-only.
+ReadOnly=true
+ReadOnlyTmpfs=true
+DropCapability=all
+NoNewPrivileges=true
 
 [Service]
 Restart=always

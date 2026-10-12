@@ -54,11 +54,15 @@ ENV PATH=/opt/node/bin:$PATH
 # beside its own directory; docker/tauri-windows.sh puts a wrapper first on
 # PATH that names the directory again.
 ARG SCONS_VERSION=4.9.1
+# PyPI's sha256 of its wheel and of its sdist: pip takes the one whose hash matches.
+ARG SCONS_WHL_SHA256=d2db1a22eb6039e97cbbb0106f18f435af033d0aad190299c9688378e2810a5e
+ARG SCONS_SDIST_SHA256=bacac880ba2e86d6a156c116e2f8f2bfa82b257046f3ac2666c85c53c615c338
 ARG NSIS_VERSION=3.11
 ARG NSIS_SRC_SHA256=19e72062676ebdc67c11dc032ba80b979cdbffd3886c60b04bb442cdd401ff4b
 ARG NSIS_BIN_SHA256=c7d27f780ddb6cffb4730138cd1591e841f4b7edb155856901cdf5f214394fa1
 RUN python3 -m venv /opt/scons \
-    && /opt/scons/bin/pip install --no-cache-dir scons==${SCONS_VERSION} \
+    && printf 'scons==%s --hash=sha256:%s --hash=sha256:%s\n' "${SCONS_VERSION}" "${SCONS_WHL_SHA256}" "${SCONS_SDIST_SHA256}" > /tmp/scons.txt \
+    && /opt/scons/bin/pip install --no-cache-dir --require-hashes -r /tmp/scons.txt \
     && base=https://downloads.sourceforge.net/project/nsis/NSIS%203/${NSIS_VERSION} \
     && curl -fsSL -o /tmp/nsis-src.tar.bz2 "$base/nsis-${NSIS_VERSION}-src.tar.bz2" \
     && curl -fsSL -o /tmp/nsis-bin.zip "$base/nsis-${NSIS_VERSION}.zip" \

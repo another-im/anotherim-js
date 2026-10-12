@@ -551,6 +551,7 @@ endif
 web-up: web-image
 	-$(ENGINE) rm -f $(WEB_NAME) >/dev/null 2>&1
 	$(ENGINE) run -d --name $(WEB_NAME) --restart=unless-stopped \
+	    --read-only --tmpfs /tmp --cap-drop=ALL --security-opt=no-new-privileges \
 	    -p $(WEB_BIND):$(WEB_PORT):$(WEB_CONTAINER_PORT) $(WEB_IMAGE):latest
 	@echo "web client on http://$(WEB_BIND):$(WEB_PORT)/ (proxy web.another.im here)"
 

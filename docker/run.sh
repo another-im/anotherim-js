@@ -215,8 +215,22 @@ for a in "$@"; do
     case $a in app|app-release) gui=1 ;; esac
 done
 if [ -n "$gui" ]; then
+    # The runtime directory is the container's own, empty, with only the
+    # sockets the window needs bound into it (the display, the session bus,
+    # the sound server): the host's has every other service's socket too,
+    # podman's and the keyring's among them.
     rt=${XDG_RUNTIME_DIR:-/run/user/$(id -u)}
-    run_args+=(-v "$rt:$rt" -e "XDG_RUNTIME_DIR=$rt")
+    if [ "$engine_kind" = podman ]; then
+        run_args+=(--tmpfs "$rt:rw,mode=0700,U")
+    else
+        run_args+=(--tmpfs "$rt:rw,mode=1777")
+    fi
+    run_args+=(-e "XDG_RUNTIME_DIR=$rt")
+    for sock in "${WAYLAND_DISPLAY:-}" bus pipewire-0 pulse/native; do
+        [ -n "$sock" ] || continue
+        case $sock in /*) src=$sock ;; *) src=$rt/$sock ;; esac
+        [ -S "$src" ] && run_args+=(-v "$src:$src")
+    done
     [ -n "${WAYLAND_DISPLAY-}" ] && run_args+=(-e WAYLAND_DISPLAY)
     if [ -n "${DISPLAY-}" ]; then
         run_args+=(-e DISPLAY -v /tmp/.X11-unix:/tmp/.X11-unix:ro)

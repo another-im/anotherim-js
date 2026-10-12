@@ -11,7 +11,7 @@ After=network-online.target docker.service
 
 [Service]
 ExecStartPre=-@ENGINE@ rm -f @NAME@
-ExecStart=@ENGINE@ run --rm --name @NAME@ -p @BIND@:@PORT@:@CONTAINER_PORT@ @IMAGE@:latest
+ExecStart=@ENGINE@ run --rm --name @NAME@ --read-only --tmpfs /tmp --cap-drop=ALL --security-opt=no-new-privileges -p @BIND@:@PORT@:@CONTAINER_PORT@ @IMAGE@:latest
 ExecStop=@ENGINE@ stop @NAME@
 Restart=always
 
