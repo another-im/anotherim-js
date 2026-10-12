@@ -486,26 +486,13 @@ export class AimChatView extends LitElement {
                 -webkit-overflow-scrolling: touch;
             }
 
+            /* The "New messages" divider is drawn as the other system lines
+               are: the day heading's pill, dim words, no rule or accent. */
             .daybreak,
             .newmark {
                 display: flex;
                 justify-content: center;
                 margin: 10px 0 6px;
-            }
-
-            /* The "New messages" divider: the day heading's pill on a
-               hairline across the feed, its words in the accent. */
-            .newmark {
-                align-items: center;
-                gap: 8px;
-                padding: 0 var(--gutter);
-            }
-
-            .newmark::before,
-            .newmark::after {
-                content: '';
-                flex: 1;
-                border-top: var(--hairline-width, 1px) solid var(--hairline);
             }
 
             .daybreak span,
@@ -517,10 +504,6 @@ export class AimChatView extends LitElement {
                 font-size: var(--font-size-tiny);
                 /* No blur: see the paint note above the styles. */
                 box-shadow: 0 1px 0 rgb(0 0 0 / 10%);
-            }
-
-            .newmark span {
-                color: var(--accent-deep);
             }
 
             .blank {

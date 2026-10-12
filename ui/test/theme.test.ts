@@ -61,7 +61,8 @@ const OLD_OCEAN = {
 };
 /** Day's own ground and wallpaper, and the lighter message field, under the chat side's ocean bubbles. */
 const DAY_GROUND = { '--background': '#ffffff', '--background2': '#f6f6f6', '--field': '#f4f7fb', '--wallpaper-fill': '#e8eefb', '--wallpaper-ink': '#2c6bed' };
-const OLD_TWILIGHT = { '--background': '#121212', '--bubble-in': '#343434', '--bubble-out': '#2c6bed', '--accent': '#5b8def', '--wallpaper-fill': '#242424' };
+/** Twilight's, but for the incoming bubble and the message field a step darker (the user, 2026-10-12: "inputbar and inbound bubble should be A BIT darker"). */
+const OLD_TWILIGHT = { '--background': '#121212', '--bubble-in': '#2c2c2c', '--field': '#272727', '--bubble-out': '#2c6bed', '--accent': '#5b8def', '--wallpaper-fill': '#242424' };
 
 /**
  * Every `--token:` declared anywhere -- the stylesheets, and the components

@@ -1390,6 +1390,9 @@ def typing_screens(theme):
             *[(f'in the list: {k}', v) for k, v in small_dots(f"{ROW_TYPING}[0]")],
             ('in the accent colour too', ACCENT_OF.format(el=f"{ROW_TYPING}[0]")),
             ('no phantom row in the feed', f"!{CHAT}.querySelector('.phantom')"),
+            # The user, 2026-10-12: "the 'new messages' should be as other system messages".
+            ('"New messages" is a system pill, as the day heading', f"(() => {{ const n = {CHAT}.querySelector('.newmark span'), d = {CHAT}.querySelector('.daybreak span'); if (!n || !d) return false; const a = getComputedStyle(n), b = getComputedStyle(d); return a.color === b.color && a.backgroundColor === b.backgroundColor && a.fontSize === b.fontSize; }})()"),
+            ('with no rule across the feed', f"getComputedStyle({CHAT}.querySelector('.newmark'), '::before').content === 'none'"),
         ], '', None, theme),
         (f'typing phone{sfx}', 380, 720, [
             OPEN_PAVEL,
