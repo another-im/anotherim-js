@@ -315,7 +315,9 @@ describe('uploading a file', () => {
      * The one thing that must never go wrong: an OMEMO chat's file reaching
      * the server readable. The decision is the backend's (`encrypt`), and what
      * is checked here is that it is obeyed -- the bytes on the wire are not the
-     * file, the type says nothing about it, and the url carries the key.
+     * file, and the url carries the key. The type is the file's, as the slot
+     * was asked for it and as Gajim needs to preview an aesgcm:// picture;
+     * the name in the url says as much.
      */
     it('encrypts when the backend says the chat is encrypted', async () => {
         const transport = new StubTransport();
@@ -324,7 +326,7 @@ describe('uploading a file', () => {
         await uploadAndSend(api, 'me@h', 'bob@h', file('pic.png', 'image/png'));
 
         const put = calls[0]!;
-        expect(put.headers['Content-Type']).toBe('application/octet-stream');
+        expect(put.headers['Content-Type']).toBe('image/png');
         const ciphertext = new Uint8Array(put.body as ArrayBuffer);
         expect(ciphertext).not.toEqual(new TextEncoder().encode('hello there'));
         expect(ciphertext.byteLength).toBe(11 + 16);

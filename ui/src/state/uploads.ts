@@ -220,9 +220,14 @@ export async function uploadOnly(
         // ours to state either way.
         headers: {
             ...slotHeaders(slot),
-            // XEP-0454: what goes up is opaque, and saying so keeps a server
-            // from trying to serve ciphertext as an image.
-            'Content-Type': slot.encrypt ? 'application/octet-stream' : mime,
+            // The file's own type, encrypted or not, as libtacky asks the
+            // slot for it (beta6, `message upload_slot`) -- a server may
+            // refuse a PUT whose type is not the slot's -- and as Gajim and
+            // Conversations upload theirs: a server serves back the type it
+            // was told, and Gajim previews an aesgcm:// picture only when
+            // that is an image type (it offered ours, octet-stream, as a
+            // download). The name in the url says the kind anyway.
+            'Content-Type': mime,
         },
         onProgress: hooks.onProgress,
         signal: hooks.signal,
