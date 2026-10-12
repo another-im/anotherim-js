@@ -75,14 +75,15 @@ describe('the helpers', () => {
 });
 
 describe('<aim-signin-card>: the menu', () => {
-    it('leads with the address and Continue (OAuth), then the other ways in, and the sign-up link', async () => {
+    it('leads with the provider and the address, then the other ways in, and the sign-up link', async () => {
         edition.auth = { ...edition.auth, password: true, modern: true, sso: true };
         edition.brokerNamed = true;
         const el = await mount(null, { sources: ['xmpp', 'sso'] });
         expect(title(el)).toBe('Sign in');
+        expect(root(el).querySelector('.provider-name')!.textContent).toBe('another.im');
         expect(root(el).querySelector('form.oauth-form #address')).not.toBeNull();
-        expect(root(el).querySelector('.oauth-go')!.textContent!.trim()).toBe('Continue');
-        expect(labels(el)).toEqual(['Sign in with a QR code', 'Restore a backup', 'Sign in through your organisation', 'Sign in with options']);
+        expect(root(el).querySelector('.suffix')!.textContent).toBe('@another.im');
+        expect(labels(el)).toEqual(['Sign in with a QR code', 'Restore a backup', 'Sign in through your organisation']);
         expect(root(el).querySelector('.register')!.textContent!.trim()).toBe('Create an account');
         expect(root(el).querySelector('.back')).toBeNull();
     });
@@ -92,13 +93,13 @@ describe('<aim-signin-card>: the menu', () => {
         edition.brokerNamed = false;
         const el = await mount(null, { sources: ['xmpp', 'sso'] });
         expect(root(el).querySelector('.sso')).toBeNull();
-        expect(labels(el)).toEqual(['Sign in with a QR code', 'Restore a backup', 'Sign in with options']);
+        expect(labels(el)).toEqual(['Sign in with a QR code', 'Restore a backup']);
     });
 
     it('in the add-account sheet, no QR code and no restore: those are for a fresh install', async () => {
         edition.brokerNamed = false;
         const el = await mount(null, { sources: ['xmpp'], closable: true });
-        expect(labels(el)).toEqual(['Sign in with options']);
+        expect(labels(el)).toEqual([]);
         expect(root(el).querySelector('#address')).not.toBeNull();
     });
 
@@ -128,43 +129,45 @@ describe('<aim-signin-card>: the menu', () => {
     });
 });
 
-describe('<aim-signin-card>: Sign in with options', () => {
-    it('opens as a process screen with Back, the server chooser, the username with the server as its suffix', async () => {
+describe('<aim-signin-card>: the provider and the password', () => {
+    it('Change opens Provider: another.im chosen, any server typed, the connection by hand; Use comes back to the menu', async () => {
         const el = await mount(null, { sources: ['xmpp'] });
         const stages: string[] = [];
         el.addEventListener('stage-change', (e) => stages.push((e as CustomEvent<{ stage: string }>).detail.stage));
-        root(el).querySelector<HTMLButtonElement>('.jabber')!.click();
+        root(el).querySelector<HTMLButtonElement>('.change-provider')!.click();
         await el.updateComplete;
-        expect(stages).toEqual(['jabber']);
-        expect(title(el)).toBe('Sign in with options');
-        expect(root(el).querySelector<HTMLSelectElement>('#server')!.value).toBe('another.im');
-        expect(root(el).querySelector('.suffix')!.textContent).toBe('@another.im');
-        expect(root(el).querySelector('#server-name')).toBeNull();
-        // Another server reveals the field, and the suffix follows it.
-        const select = root(el).querySelector<HTMLSelectElement>('#server')!;
-        select.value = '*';
-        select.dispatchEvent(new Event('change'));
+        expect(stages).toEqual(['provider']);
+        expect(title(el)).toBe('Provider');
+        expect(root(el).querySelector<HTMLInputElement>('.pick-default')!.checked).toBe(true);
+        expect(root(el).querySelector('#server-host')).not.toBeNull();
+        expect(root(el).querySelector<HTMLInputElement>('#server-port')!.placeholder).toBe('5222');
+        root(el).querySelector<HTMLButtonElement>('.tls-direct')!.click();
         await el.updateComplete;
+        expect(root(el).querySelector<HTMLInputElement>('#server-port')!.placeholder).toBe('5223');
+        // Typing a server picks it, and the button names it.
         await type(el, '#server-name', 'Pond.Example');
-        expect(root(el).querySelector('.suffix')!.textContent).toBe('@pond.example');
-        // Back returns to the menu.
-        root(el).querySelector<HTMLButtonElement>('.back')!.click();
+        expect(root(el).querySelector<HTMLInputElement>('.pick-other')!.checked).toBe(true);
+        expect(root(el).querySelector('.provider-go')!.textContent!.trim()).toBe('Use pond.example');
+        root(el).querySelector<HTMLFormElement>('form.provider')!.dispatchEvent(new Event('submit', { cancelable: true }));
         await el.updateComplete;
-        expect(stages).toEqual(['jabber', 'menu']);
-        expect(labels(el)).toContain('Sign in with options');
+        expect(stages).toEqual(['provider', 'menu']);
+        expect(root(el).querySelector('.provider-name')!.textContent).toBe('pond.example');
+        expect(root(el).querySelector('.suffix')!.textContent).toBe('@pond.example');
     });
 
-    it('signs in through the store, shows the connection while it runs, and reports signed-in once connected', async () => {
+    it('signs in through the store with the connection set by hand, shows it while it runs, and reports signed-in once connected', async () => {
         const { backend, store } = await freshStore();
         const signIn = vi.spyOn(store, 'signIn');
-        const el = await mount(store, { sources: ['xmpp'], stage: 'jabber' });
+        const el = await mount(store, { sources: ['xmpp'] });
+        root(el).querySelector<HTMLButtonElement>('.use-password')?.click();
+        await el.updateComplete;
         const events: string[] = [];
         for (const name of ['sign-in-pending', 'signed-in', 'sign-in-failed']) el.addEventListener(name, () => events.push(name));
-        await type(el, '#username', 'owl');
+        await type(el, '#address', 'owl');
         await type(el, '#pw', 'hoot');
         const go = root(el).querySelector<HTMLButtonElement>('.login')!;
         expect(go.disabled).toBe(false);
-        root(el).querySelector<HTMLFormElement>('form.jabber')!.dispatchEvent(new Event('submit', { cancelable: true }));
+        root(el).querySelector<HTMLFormElement>('form.oauth-form')!.dispatchEvent(new Event('submit', { cancelable: true }));
         await el.updateComplete;
         expect(signIn).toHaveBeenCalledWith('owl@another.im', 'hoot', '', { host: '', port: 0, directTls: false });
         expect(events).toEqual(['sign-in-pending']);
@@ -181,12 +184,14 @@ describe('<aim-signin-card>: Sign in with options', () => {
     it('a refused password puts the banner up, removes the attempt and leaves the form to correct', async () => {
         const { transport, backend } = await fakeBackend();
         const store = new Store(backend);
-        const el = await mount(store, { sources: ['xmpp'], stage: 'jabber' });
+        const el = await mount(store, { sources: ['xmpp'] });
+        root(el).querySelector<HTMLButtonElement>('.use-password')?.click();
+        await el.updateComplete;
         const failed: Array<{ acc: string; error: string }> = [];
         el.addEventListener('sign-in-failed', (e) => failed.push((e as CustomEvent<{ acc: string; error: string }>).detail));
-        await type(el, '#username', 'owl');
+        await type(el, '#address', 'owl');
         await type(el, '#pw', 'wrong');
-        root(el).querySelector<HTMLFormElement>('form.jabber')!.dispatchEvent(new Event('submit', { cancelable: true }));
+        root(el).querySelector<HTMLFormElement>('form.oauth-form')!.dispatchEvent(new Event('submit', { cancelable: true }));
         await flush();
         await el.updateComplete;
         expect(transport.calls('account', 'add').map(([a]) => a)).toEqual([{ acc: 'owl@another.im', password: 'wrong' }]);
@@ -210,8 +215,7 @@ describe('<aim-signin-card>: Create an account', () => {
         root(el).querySelector<HTMLElement>('.register')!.click();
         await el.updateComplete;
         expect(title(el)).toBe('Create an account');
-        root(el).querySelector<HTMLFormElement>('form.register-server')!.dispatchEvent(new Event('submit', { cancelable: true }));
-        // The mock's server answers a quarter of a second later.
+        // Asked at once; the mock's server answers a quarter of a second later.
         await wait(400);
         await el.updateComplete;
         const form = root(el).querySelector('aim-data-form')!;
@@ -274,17 +278,19 @@ describe('<aim-signin-card>: the Create account button', () => {
         it(`ends a ${c.legacy ? 'legacy' : c.captcha ? 'CAPTCHA' : c.pow ? 'proof-of-work' : 'plain data'} form (${c.host}) in a working button`, async () => {
             const { backend, store } = await freshStore();
             const signIn = vi.spyOn(store, 'signIn');
-            const el = await mount(store, { sources: ['xmpp'], stage: 'register' });
+            const el = await mount(store, { sources: ['xmpp'] });
             const signedIn: unknown[] = [];
             el.addEventListener('signed-in', (e) => signedIn.push((e as CustomEvent).detail));
             if (c.host !== 'another.im') {
-                const select = root(el).querySelector<HTMLSelectElement>('#server')!;
-                select.value = '*';
-                select.dispatchEvent(new Event('change'));
+                root(el).querySelector<HTMLButtonElement>('.change-provider')!.click();
                 await el.updateComplete;
                 await type(el, '#server-name', c.host);
+                root(el).querySelector<HTMLFormElement>('form.provider')!.dispatchEvent(new Event('submit', { cancelable: true }));
+                await el.updateComplete;
             }
-            root(el).querySelector<HTMLFormElement>('form.register-server')!.dispatchEvent(new Event('submit', { cancelable: true }));
+            // Create an account asks the provider at once.
+            root(el).querySelector<HTMLElement>('.register')!.click();
+            await el.updateComplete;
             await wait(400);
             await el.updateComplete;
             const form = root(el).querySelector('aim-data-form')!;

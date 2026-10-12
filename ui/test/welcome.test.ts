@@ -24,8 +24,12 @@ function collect<T>(el: HTMLElement, name: string): T[] {
     return got;
 }
 
-/** The welcome screen's sign-in card, rendered. */
-async function cardOf(el: AimWelcome): Promise<AimSignInCard> {
+/** The welcome screen's sign-in card, rendered: through I have an account when the welcome is up. */
+async function cardOf(el: AimWelcome, button = '.have'): Promise<AimSignInCard> {
+    if (!root(el).querySelector('aim-signin-card')) {
+        root(el).querySelector<HTMLButtonElement>(button)!.click();
+        await el.updateComplete;
+    }
     const card = root(el).querySelector('aim-signin-card')!;
     await card.updateComplete;
     return card;
@@ -42,7 +46,13 @@ async function openWay<T extends HTMLElement>(el: AimWelcome, button: string, ta
 }
 
 const openScan = (el: AimWelcome) => openWay<AimSignInQr>(el, 'button.qr', 'aim-signin-qr');
-const openRestore = (el: AimWelcome) => openWay<AimSignInRestore>(el, 'button.restore', 'aim-signin-restore');
+/** Restore a backup is the welcome's own quiet button, opening the card on the restore. */
+async function openRestore(el: AimWelcome): Promise<AimSignInRestore> {
+    const card = await cardOf(el, '.restore');
+    const screen = card.shadowRoot!.querySelector('aim-signin-restore')!;
+    await screen.updateComplete;
+    return screen;
+}
 
 /** Open the QR screen and paste `value`, submitting the form. */
 async function paste(el: AimWelcome, value: string): Promise<AimSignInQr> {
@@ -65,27 +75,37 @@ afterEach(() => {
 const words = (n: Element) => n.textContent!.replace(/\s+/g, ' ').trim();
 
 describe('<aim-welcome>', () => {
-    it('shows the brand, the tagline and the sign-in card: the address first, then the other ways', async () => {
+    it('shows the logo, the name, the slogan and three ways in: I have an account, Create an account, Restore a backup', async () => {
         const el = await mount();
         expect(text(el)).toContain('another.im');
-        expect(text(el)).toContain('Messaging with the people you know, on servers no one owns.');
+        expect(words(root(el).querySelector('.slogan')!)).toMatch(/^Nobody runs this network\.\s?Everybody does\.$/);
+        expect(root(el).querySelector('aim-signin-card')).toBeNull();
+        expect(words(root(el).querySelector('.have')!)).toBe('I have an account');
+        expect(words(root(el).querySelector('.create')!)).toBe('Create an account');
+        expect(words(root(el).querySelector('.restore')!)).toBe('Restore a backup');
+        expect(words(root(el).querySelector('footer .source')!)).toBe('Don’t trust the words, read the code');
+        expect(root(el).querySelector('footer .version')!.textContent!.replace(/\s+/g, ' ').trim()).toMatch(/^another\.im \S+$/);
+    });
+
+    it('I have an account opens Sign in: the provider, the address, Continue, the QR code', async () => {
+        const el = await mount();
         const card = await cardOf(el);
         const sr = card.shadowRoot!;
         expect(words(sr.querySelector('h2')!)).toBe('Sign in');
-        expect(sr.querySelector('#address')).not.toBeNull();
-        expect(words(sr.querySelector('.oauth-go')!)).toBe('Continue');
         expect(words(sr.querySelector('.provider-name')!)).toBe('another.im');
+        expect(sr.querySelector('#address')).not.toBeNull();
         const ways = [...sr.querySelectorAll<HTMLButtonElement>('button.way')].map(words);
         // The SSO broker is the dev server's in a test build (edition.brokerNamed); without one it is hidden.
-        expect(ways.filter((w) => w !== 'Sign in through your organisation')).toEqual([
-            'Sign in with a QR code',
-            'Restore a backup',
-            'Sign in with options',
-        ]);
-        expect(sr.querySelector('.register')!.textContent!.trim()).toBe('Create an account');
-        // The footer's three pages, and the version line under them, as WelcomeScreen.qml has it.
-        expect([...root(el).querySelectorAll('footer nav a')].map((a) => a.textContent!.trim())).toEqual(['About', 'Source code', 'Privacy policy']);
-        expect(root(el).querySelector('footer .version')!.textContent!.replace(/\s+/g, ' ').trim()).toMatch(/^another\.im \S+ · another\.im$/);
+        expect(ways.filter((w) => w !== 'Sign in through your organisation')).toEqual(['Sign in with a QR code']);
+        // The restore and the sign-up are the welcome's buttons.
+        expect(sr.querySelector('.register')).toBeNull();
+    });
+
+    it('Create an account opens the card on the sign-up', async () => {
+        const el = await mount();
+        const card = await cardOf(el, '.create');
+        expect(card.stage).toBe('register');
+        expect(words(card.shadowRoot!.querySelector('h2')!)).toBe('Create an account');
     });
 
     it('draws in the theme in force: no colour of its own, the logo on an accent tile', async () => {
@@ -98,16 +118,34 @@ describe('<aim-welcome>', () => {
         expect(root(el).querySelector('.tile img')).not.toBeNull();
     });
 
-    it('opens a way in as a process screen inside the card, with Back to the menu', async () => {
+    it('opens a way in inside the card, Back to Sign in, and Back again to the welcome', async () => {
         const el = await mount();
         const card = await cardOf(el);
         const stages = collect<{ stage: string }>(el, 'stage-change');
-        card.shadowRoot!.querySelector<HTMLButtonElement>('.jabber')!.click();
+        card.shadowRoot!.querySelector<HTMLButtonElement>('.change-provider')!.click();
         await card.updateComplete;
-        expect(card.shadowRoot!.querySelector('h2')!.textContent!.trim()).toBe('Sign in with options');
+        expect(card.shadowRoot!.querySelector('h2')!.textContent!.trim()).toBe('Provider');
         card.shadowRoot!.querySelector<HTMLButtonElement>('.back')!.click();
         await card.updateComplete;
-        expect(stages).toEqual([{ stage: 'jabber' }, { stage: 'menu' }]);
+        expect(stages).toEqual([{ stage: 'provider' }, { stage: 'menu' }]);
+        card.shadowRoot!.querySelector<HTMLButtonElement>('.back')!.click();
+        await el.updateComplete;
+        expect(root(el).querySelector('aim-signin-card')).toBeNull();
+        expect(root(el).querySelector('.have')).not.toBeNull();
+    });
+
+    it('the back gesture walks the same way: the card’s screen, then the welcome, then nothing', async () => {
+        const el = await mount();
+        const card = await cardOf(el);
+        card.shadowRoot!.querySelector<HTMLButtonElement>('.change-provider')!.click();
+        await card.updateComplete;
+        expect(el.back()).toBe(true);
+        await card.updateComplete;
+        expect(card.stage).toBe('menu');
+        expect(el.back()).toBe(true);
+        await el.updateComplete;
+        expect(root(el).querySelector('.have')).not.toBeNull();
+        expect(el.back()).toBe(false);
     });
 
     it('shows the brand alone while booting', async () => {
@@ -116,15 +154,16 @@ describe('<aim-welcome>', () => {
         document.body.replaceChildren(el);
         await el.updateComplete;
         expect(root(el).querySelector('aim-signin-card')).toBeNull();
-        expect(root(el).querySelector('.brand')).not.toBeNull();
+        expect(root(el).querySelector('.have')).toBeNull();
+        expect(root(el).querySelector('.tile img')).not.toBeNull();
     });
 
     it('bubbles the card’s events out through both shadow roots', async () => {
         const el = await mount();
         const card = await cardOf(el);
         const seen = collect<{ stage: string }>(document.body, 'stage-change');
-        card.shadowRoot!.querySelector<HTMLButtonElement>('.jabber')!.click();
-        expect(seen).toEqual([{ stage: 'jabber' }]);
+        card.shadowRoot!.querySelector<HTMLButtonElement>('.change-provider')!.click();
+        expect(seen).toEqual([{ stage: 'provider' }]);
     });
 
     describe('the QR code screen', () => {

@@ -43,6 +43,9 @@ const settle = () => new Promise((r) => setTimeout(r, 20));
 async function cardOf(shell: AimAppShell): Promise<AimSignInCard> {
     const welcome = shell.shadowRoot!.querySelector('aim-welcome')!;
     await welcome.updateComplete;
+    // I have an account opens the card.
+    welcome.shadowRoot!.querySelector<HTMLButtonElement>('.have')?.click();
+    await welcome.updateComplete;
     const card = welcome.shadowRoot!.querySelector('aim-signin-card')!;
     await card.updateComplete;
     return card;
@@ -117,10 +120,12 @@ describe('the organisation way in', () => {
         const welcome = shell.shadowRoot!.querySelector('aim-welcome')!;
         expect(welcome.hasAttribute('eesti')).toBe(false);
         expect(welcome.shadowRoot!.querySelector('.wordmark')!.textContent).toBe('another.im');
+        // The restore and the sign-up are the welcome's own buttons.
+        expect(welcome.shadowRoot!.querySelector('.create')).not.toBeNull();
+        expect(welcome.shadowRoot!.querySelector('.restore')).not.toBeNull();
         const card = await cardOf(shell);
-        expect(ways(card)).toEqual(['qr', 'restore', 'sso', 'jabber']);
+        expect(ways(card)).toEqual(['qr', 'sso']);
         expect(card.shadowRoot!.querySelector('.sso')!.textContent!.trim()).toBe('Sign in through your organisation');
-        expect(card.shadowRoot!.querySelector('.register')).not.toBeNull();
         // The broker screen: the chooser names the build's broker while its address stands.
         card.shadowRoot!.querySelector<HTMLButtonElement>('.sso')!.click();
         await card.updateComplete;
@@ -139,13 +144,13 @@ describe('the organisation way in', () => {
         const { backend, store, shell } = await freshShell();
         const card = await cardOf(shell);
         expect(card.shadowRoot!.querySelector('.sso')).toBeNull();
-        expect(ways(card)).toEqual(['qr', 'restore', 'jabber']);
+        expect(ways(card)).toEqual(['qr']);
         expect(ssoLogin(store).configured).toBe(false);
         store.settings.set('sso_broker_url', 'https://sso.example.org');
         await settle();
         await card.updateComplete;
         expect(ssoLogin(store).configured).toBe(true);
-        expect(ways(card)).toEqual(['qr', 'restore', 'sso', 'jabber']);
+        expect(ways(card)).toEqual(['qr', 'sso']);
         await backend.stop();
     });
 
@@ -153,10 +158,14 @@ describe('the organisation way in', () => {
         build(['sso']);
         edition.brokerNamed = true;
         const { backend, shell } = await freshShell();
+        const welcome = shell.shadowRoot!.querySelector('aim-welcome')!;
+        await welcome.updateComplete;
+        // The restore of a backup is not a sign-in: a fresh install keeps it, as the welcome's button.
+        expect(welcome.shadowRoot!.querySelector('.restore')).not.toBeNull();
+        expect(welcome.shadowRoot!.querySelector('.create')).toBeNull();
         const card = await cardOf(shell);
-        // The restore of a backup is not a sign-in: a fresh install keeps it.
-        expect(ways(card)).toEqual(['restore', 'sso']);
-        expect(card.shadowRoot!.querySelector('.jabber')).toBeNull();
+        expect(ways(card)).toEqual(['sso']);
+        expect(card.shadowRoot!.querySelector('#address')).toBeNull();
         expect(card.shadowRoot!.querySelector('.register')).toBeNull();
         const sheet = await sheetCardOf(shell);
         expect(sheet.closable).toBe(true);
@@ -212,13 +221,13 @@ describe('the organisation way in', () => {
         await backend.stop();
     });
 
-    it('a build without the sso source leads with Jabber and never asks for the broker', async () => {
+    it('a build without the sso source leads with the address and never asks for the broker', async () => {
         build(['xmpp']);
         const { backend, store, shell } = await freshShell();
         const card = await cardOf(shell);
         expect(card.shadowRoot!.querySelector('.sso')).toBeNull();
         expect(card.shadowRoot!.textContent).not.toContain('organisation');
-        expect(card.shadowRoot!.querySelector('.jabber')!.textContent!.trim()).toBe('Sign in with options');
+        expect(card.shadowRoot!.querySelector('#address')).not.toBeNull();
         expect(store.settings.has('sso_broker_url')).toBe(false);
         await backend.stop();
     });

@@ -676,9 +676,10 @@ export class AimSignInCard extends LitElement {
         // The restore and the sign-up are the welcome's own buttons; the password is the form's.
         const others = ways.filter((m) => m === 'qr' || m === 'sso' || (m === 'restore' && !this.intro));
         const provider = this.chosenServer || DEFAULT_SERVER;
-        const withPassword = this.#withPassword(provider);
         const busy = !!this.pending;
         const target = addressTarget(this.address, provider);
+        // The server the address names, which may not be the provider's.
+        const withPassword = this.#withPassword(target.kind === 'none' ? provider : target.domain);
         return html`<div class="card menu" role="group" aria-label=${t('Ways in')}>
             ${this.#head(this.closable ? t('Add an account') : t('Sign in'), this.closable || this.intro)}
             ${this.error ? html`<p class="banner" role="alert">${this.error}</p>` : nothing}
@@ -751,9 +752,9 @@ export class AimSignInCard extends LitElement {
         </div>`;
     }
 
-    /** The password instead of Continue: asked for, a provider with no page of its own, or no way back from one here. */
-    #withPassword(provider: string): boolean {
-        return this.passwordMode || this.#noPage.has(provider) || !this.#oauth?.available;
+    /** The password instead of Continue: asked for, a server with no page of its own, or no way back from one here. */
+    #withPassword(server: string): boolean {
+        return this.passwordMode || this.#noPage.has(server) || !this.#oauth?.available;
     }
 
     /** One of the ways in beside the address, as a button; the first is filled when there is no address field. */

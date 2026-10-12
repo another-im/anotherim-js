@@ -657,7 +657,7 @@ describe('the preferences sheet', () => {
         await backend.stop();
     });
 
-    it('with a key this device keeps in hardware, encrypts now and shows the recovery phrase', async () => {
+    it('with a key this device keeps in hardware, encrypts now and shows the recovery key', async () => {
         const { backend, store, overlays } = await opened();
         // A phone with feat/device-unlock's bridge: the Keystore keeps the key.
         encryptionOffer(store, {
@@ -678,7 +678,7 @@ describe('the preferences sheet', () => {
         const run = await sheet<HTMLElement & { updateComplete: Promise<unknown> }>(overlays, 'aim-encryption-offer');
         await wait(50);
         await run.updateComplete;
-        expect(run.shadowRoot!.querySelector('h2')!.textContent!.trim()).toBe('Write down your recovery phrase');
+        expect(run.shadowRoot!.querySelector('h1')!.textContent!.trim()).toBe('Save your recovery key');
         expect(store.state.storageStatus).not.toBe('pending-encrypt');
         await backend.stop();
     });

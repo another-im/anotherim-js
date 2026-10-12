@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { appLock } from '../src/state/app-lock.js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Backend } from '../src/protocol/backend.js';
 import { MockTransport } from '../src/protocol/mock/mock-transport.js';
@@ -257,29 +258,41 @@ describe('the sign-in card: OAuth by default', () => {
         await backend.stop();
     });
 
-    it('a server without OAuth leads to the password sign-in, the name carried over', async () => {
+    it('a server without OAuth brings the password field into the menu, the address kept', async () => {
         const { backend, store } = await freshStore();
         oauthSignIn(store, fakeHost(() => null));
         const el = await card(store);
         await continueWith(el, 'owl@nooauth.example');
         await settle();
         await el.updateComplete;
-        expect(el.shadowRoot!.querySelector('.unsupported')!.textContent).toContain('nooauth.example');
-        el.shadowRoot!.querySelector<HTMLButtonElement>('.to-password')!.click();
         await el.updateComplete;
-        expect(el.stage).toBe('jabber');
-        expect(el.shadowRoot!.querySelector<HTMLInputElement>('#username')!.value).toBe('owl');
-        expect(el.shadowRoot!.querySelector<HTMLInputElement>('#server-name')!.value).toBe('nooauth.example');
+        expect(el.stage).toBe('menu');
+        expect(el.shadowRoot!.querySelector('.notice-line')!.textContent).toContain('nooauth.example');
+        expect(el.shadowRoot!.querySelector<HTMLInputElement>('#address')!.value).toBe('owl@nooauth.example');
+        expect(el.shadowRoot!.querySelector('#pw')).not.toBeNull();
+        expect(el.shadowRoot!.querySelector('.login')).not.toBeNull();
+        expect(el.shadowRoot!.querySelector('.oauth-go')).toBeNull();
         await backend.stop();
     });
 
-    it('in a browser tab, with no way back from the server’s page, Continue is the password sign-in', async () => {
+    it('in a browser tab, with no way back from the server’s page, the menu asks for the password', async () => {
         const { backend, store } = await freshStore();
         oauthSignIn(store, null);
         const el = await card(store);
-        await continueWith(el, 'owl');
-        expect(el.stage).toBe('jabber');
-        expect(el.shadowRoot!.querySelector<HTMLInputElement>('#username')!.value).toBe('owl');
+        expect(el.shadowRoot!.querySelector('#pw')).not.toBeNull();
+        expect(el.shadowRoot!.querySelector('.oauth-go')).toBeNull();
+        await backend.stop();
+    });
+
+    it('Use address and password brings the password field in place of Continue', async () => {
+        const { backend, store } = await freshStore();
+        oauthSignIn(store, fakeHost(() => null));
+        const el = await card(store);
+        expect(el.shadowRoot!.querySelector('.oauth-go')!.textContent).toContain('Continue on another.im');
+        el.shadowRoot!.querySelector<HTMLButtonElement>('.use-password')!.click();
+        await el.updateComplete;
+        expect(el.shadowRoot!.querySelector('#pw')).not.toBeNull();
+        expect(el.shadowRoot!.querySelector('.oauth-go')).toBeNull();
         await backend.stop();
     });
 
@@ -293,10 +306,7 @@ describe('the sign-in card: OAuth by default', () => {
         el.shadowRoot!.querySelector<HTMLButtonElement>('.change-provider')!.click();
         await el.updateComplete;
         expect(el.stage).toBe('provider');
-        const choice = el.shadowRoot!.querySelector<HTMLSelectElement>('#server')!;
-        choice.value = '*';
-        choice.dispatchEvent(new Event('change'));
-        await el.updateComplete;
+        expect(el.shadowRoot!.querySelector<HTMLInputElement>('.pick-default')!.checked).toBe(true);
         const name = el.shadowRoot!.querySelector<HTMLInputElement>('#server-name')!;
         name.value = 'pond.example';
         name.dispatchEvent(new Event('input'));
@@ -305,7 +315,7 @@ describe('the sign-in card: OAuth by default', () => {
         await el.updateComplete;
         expect(el.stage).toBe('menu');
         expect(el.shadowRoot!.querySelector('.provider-name')!.textContent).toBe('pond.example');
-        expect(el.shadowRoot!.querySelector<HTMLInputElement>('#address')!.placeholder).toBe('name@pond.example');
+        expect(el.shadowRoot!.querySelector('.suffix')!.textContent).toBe('@pond.example');
         await backend.stop();
     });
 });
@@ -397,7 +407,7 @@ describe('the encryption offer', () => {
         await offer.enable();
         expect(offer.stage).toBe('phrase');
         expect(isPhrase(offer.phrase)).toBe(true);
-        expect(offer.error).toContain('recovery phrase');
+        expect(offer.error).toContain('recovery key');
         await backend.stop();
     });
 
@@ -435,11 +445,11 @@ describe('the encryption offer', () => {
         expect(offer).not.toBeNull();
         expect(el.shadowRoot!.querySelector('aim-signin-card')).toBeNull();
         await offer.updateComplete;
-        expect(offer.shadowRoot!.textContent).toContain('Recommended');
+        expect(offer.shadowRoot!.querySelector('h1')!.textContent!.trim()).toBe('Encrypt your data');
         offer.shadowRoot!.querySelector<HTMLButtonElement>('.later')!.click();
         await el.updateComplete;
         expect(el.shadowRoot!.querySelector('aim-encryption-offer')).toBeNull();
-        expect(el.shadowRoot!.querySelector('aim-signin-card')).not.toBeNull();
+        expect(el.shadowRoot!.querySelector('.have')).not.toBeNull();
         await backend.stop();
 
         // A desktop whose shell found no credential store, and a browser tab: never.
@@ -448,26 +458,43 @@ describe('the encryption offer', () => {
             encryptionOffer(fresh.store, e);
             el = await welcome(fresh.store);
             expect(el.shadowRoot!.querySelector('aim-encryption-offer')).toBeNull();
-            expect(el.shadowRoot!.querySelector('aim-signin-card')).not.toBeNull();
+            expect(el.shadowRoot!.querySelector('.have')).not.toBeNull();
             await fresh.backend.stop();
         }
     });
 
-    it('the phrase screen: the phrase, Copy, and Continue only once it is written down', async () => {
+    it('a PIN twice, then the key screen: the key, Copy, Save as file, and Continue only once it is saved', async () => {
         const { backend, store } = await freshStore();
         encryptionOffer(store, env({ android: bridge() }));
         const el = await welcome(store);
         const offer = el.shadowRoot!.querySelector('aim-encryption-offer')!;
         await offer.updateComplete;
-        offer.shadowRoot!.querySelector<HTMLButtonElement>('.enable')!.click();
-        await settle(30);
-        await offer.updateComplete;
         const sr = offer.shadowRoot!;
-        expect(sr.querySelector('h2')!.textContent!.trim()).toBe('Write down your recovery phrase');
-        expect(sr.textContent).toContain('device’s key is lost');
+        sr.querySelector<HTMLButtonElement>('.enable')!.click();
+        await offer.updateComplete;
+        expect(sr.querySelector('h1')!.textContent!.trim()).toBe('Choose a PIN');
+        const type = async (pin: string) => {
+            const pad = sr.querySelector('aim-pin-pad')!;
+            for (const d of pin) pad.push(d);
+            await offer.updateComplete;
+        };
+        // Two codes that differ start the choice again.
+        await type('274915');
+        expect(sr.querySelector('h1')!.textContent!.trim()).toBe('Enter the PIN again');
+        await type('274916');
+        expect(sr.querySelector('h1')!.textContent!.trim()).toBe('Choose a PIN');
+        expect(sr.querySelector('.problem')!.textContent).toContain('do not match');
+        await type('274915');
+        await type('274915');
+        await settle(60);
+        await offer.updateComplete;
+        expect(sr.querySelector('h1')!.textContent!.trim()).toBe('Save your recovery key');
+        expect(sr.textContent).toContain('loses its key');
+        expect(appLock(store).pinSet).toBe(true);
         const shown = [...sr.querySelectorAll('.phrase span')].map((n) => n.textContent).join('-');
         expect(isPhrase(shown)).toBe(true);
         expect(sr.querySelector('.copy')).not.toBeNull();
+        expect(sr.querySelector('.save-file')).not.toBeNull();
         const go = sr.querySelector<HTMLButtonElement>('.phrase-done')!;
         expect(go.disabled).toBe(true);
         const box = sr.querySelector<HTMLInputElement>('.written')!;
@@ -479,7 +506,7 @@ describe('the encryption offer', () => {
         await settle();
         await el.updateComplete;
         expect(el.shadowRoot!.querySelector('aim-encryption-offer')).toBeNull();
-        expect(el.shadowRoot!.querySelector('aim-signin-card')).not.toBeNull();
+        expect(el.shadowRoot!.querySelector('.have')).not.toBeNull();
         await backend.stop();
     });
 });

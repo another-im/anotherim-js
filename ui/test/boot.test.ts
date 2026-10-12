@@ -152,17 +152,17 @@ describe('boot', () => {
         await sheet.updateComplete;
         const card = sheet.shadowRoot!.querySelector('aim-signin-card')!;
         await card.updateComplete;
-        card.shadowRoot!.querySelector<HTMLButtonElement>('.jabber')!.click();
+        card.shadowRoot!.querySelector<HTMLButtonElement>('.use-password')?.click();
         await card.updateComplete;
         const root = card.shadowRoot!;
-        const jid = root.querySelector<HTMLInputElement>('#username')!;
+        const jid = root.querySelector<HTMLInputElement>('#address')!;
         jid.value = 'new@example.org';
         jid.dispatchEvent(new Event('input'));
         const pw = root.querySelector<HTMLInputElement>('#pw')!;
         pw.value = 'hunter2';
         pw.dispatchEvent(new Event('input'));
         await card.updateComplete;
-        root.querySelector('form.jabber')!.dispatchEvent(new Event('submit', { cancelable: true }));
+        root.querySelector('form.oauth-form')!.dispatchEvent(new Event('submit', { cancelable: true }));
         await new Promise((r) => setTimeout(r, 40));
         await shell.updateComplete;
 
@@ -182,9 +182,9 @@ describe('boot', () => {
         await card.updateComplete;
         const escape = () => document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, composed: true, cancelable: true }));
 
-        card.shadowRoot!.querySelector<HTMLButtonElement>('.jabber')!.click();
+        card.shadowRoot!.querySelector<HTMLButtonElement>('.change-provider')!.click();
         await card.updateComplete;
-        expect(card.stage).toBe('jabber');
+        expect(card.stage).toBe('provider');
         expect(dismissTopLayer(store)).toBe(true);
         await shell.updateComplete;
         expect(sheet()).toBeTruthy();
@@ -222,9 +222,8 @@ describe('boot', () => {
         card.shadowRoot!.querySelector<HTMLElement>('.register')!.click();
         await card.updateComplete;
 
-        // The default server is the one to sign up with.
-        expect(card.shadowRoot!.querySelector<HTMLSelectElement>('#server')!.value).toBe('another.im');
-        card.shadowRoot!.querySelector('form.register-server')!.dispatchEvent(new Event('submit', { cancelable: true }));
+        // The default provider is the one to sign up with, asked at once.
+        expect(card.shadowRoot!.querySelector('.provider-name')!.textContent).toBe('another.im');
         await card.updateComplete;
         expect(card.shadowRoot!.textContent).toContain('Asking another.im what it needs');
         // The mock's server answers `connect` with <Form> a moment later.

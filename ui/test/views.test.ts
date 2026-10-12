@@ -943,7 +943,7 @@ describe('calls in the chat view', () => {
 });
 
 describe('<aim-add-account>', () => {
-    /** The sheet's card on the Jabber screen, with a store whose sign-in is a spy. */
+    /** The sheet's card on its menu with the password field, with a store whose sign-in is a spy. */
     async function jabber() {
         const { backend } = await fakeBackend();
         const store = new Store(backend);
@@ -955,13 +955,24 @@ describe('<aim-add-account>', () => {
         const card = el.shadowRoot!.querySelector('aim-signin-card')!;
         await card.updateComplete;
         const root = card.shadowRoot!;
+        root.querySelector<HTMLButtonElement>('.use-password')?.click();
+        await card.updateComplete;
         const type = (id: string, value: string) => {
             const input = root.querySelector(id) as HTMLInputElement;
             input.value = value;
             input.dispatchEvent(new Event('input'));
         };
-        const submit = () => root.querySelector('form.jabber')!.dispatchEvent(new Event('submit', { cancelable: true }));
-        return { el, card, root, store, type, submit };
+        const submit = () => root.querySelector('form.oauth-form')!.dispatchEvent(new Event('submit', { cancelable: true }));
+        /** Provider, then back to the menu with what was set there. */
+        const provider = async (set: () => Promise<void> | void) => {
+            root.querySelector<HTMLButtonElement>('.change-provider')!.click();
+            await card.updateComplete;
+            await set();
+            await card.updateComplete;
+            root.querySelector('form.provider')!.dispatchEvent(new Event('submit', { cancelable: true }));
+            await card.updateComplete;
+        };
+        return { el, card, root, store, type, submit, provider };
     }
 
     it('is the sign-in card in a sheet, with a Back that closes it', async () => {
@@ -975,17 +986,16 @@ describe('<aim-add-account>', () => {
         expect(closed).toHaveLength(1);
     });
 
-    it('folds the WebSocket URL under the connection settings and sends it with the sign-in', async () => {
-        const { el, card, root, store, type, submit } = await jabber();
+    it('takes the WebSocket URL on the provider screen and sends it with the sign-in', async () => {
+        const { el, card, root, store, type, submit, provider } = await jabber();
         expect(root.querySelector('#ws')).toBeNull();
-        (root.querySelector('.custom-server') as HTMLButtonElement).click();
-        await card.updateComplete;
-        const ws = root.querySelector('#ws') as HTMLInputElement;
-        expect(ws).not.toBeNull();
-        expect(ws.placeholder).toBe('wss://example.org/xmpp-websocket');
-        type('#username', 'me@another.im ');
+        await provider(() => {
+            const ws = root.querySelector('#ws') as HTMLInputElement;
+            expect(ws).not.toBeNull();
+            type('#ws', ' wss://another.im/xmpp-websocket ');
+        });
+        type('#address', 'me@another.im ');
         type('#pw', 'hunter2');
-        type('#ws', ' wss://another.im/xmpp-websocket ');
         await card.updateComplete;
         submit();
         expect(store.signIn).toHaveBeenCalledWith('me@another.im', 'hunter2', 'wss://another.im/xmpp-websocket', {
@@ -993,15 +1003,15 @@ describe('<aim-add-account>', () => {
             port: 0,
             directTls: false,
         });
-        expect(el.stage).toBe('jabber');
+        expect(el.stage).toBe('menu');
     });
 
-    it('sends the chosen server as the JID’s domain, an empty URL and no host when the fold was not opened', async () => {
+    it('sends the provider as the JID’s domain, an empty URL and no host when the connection was not set', async () => {
         const { card, root, store, type, submit } = await jabber();
         submit();
         // Nothing typed: nothing sent.
         expect(store.signIn).not.toHaveBeenCalled();
-        type('#username', 'me');
+        type('#address', 'me');
         type('#pw', 'hunter2');
         await card.updateComplete;
         submit();
@@ -1009,22 +1019,20 @@ describe('<aim-add-account>', () => {
         expect(root.querySelector('.suffix')!.textContent).toBe('@another.im');
     });
 
-    it('folds the custom server: host, port and encryption ride with the sign-in, the port placeholder follows the mode', async () => {
-        const { card, root, store, type, submit } = await jabber();
+    it('the connection by hand: host, port and encryption ride with the sign-in, the port placeholder follows the mode', async () => {
+        const { card, root, store, type, submit, provider } = await jabber();
         expect(root.querySelector('#server-host')).toBeNull();
-        (root.querySelector('.custom-server') as HTMLButtonElement).click();
-        await card.updateComplete;
-        const port = root.querySelector('#server-port') as HTMLInputElement;
-        expect(port.placeholder).toBe('5222');
-        const tls = root.querySelector('#server-tls') as HTMLSelectElement;
-        tls.value = 'direct';
-        tls.dispatchEvent(new Event('change'));
-        await card.updateComplete;
-        expect(port.placeholder).toBe('5223');
-        type('#username', 'me@another.im');
+        await provider(async () => {
+            const port = root.querySelector('#server-port') as HTMLInputElement;
+            expect(port.placeholder).toBe('5222');
+            root.querySelector<HTMLButtonElement>('.tls-direct')!.click();
+            await card.updateComplete;
+            expect((root.querySelector('#server-port') as HTMLInputElement).placeholder).toBe('5223');
+            type('#server-host', ' xmpp.another.im ');
+            type('#server-port', '15223');
+        });
+        type('#address', 'me@another.im');
         type('#pw', 'hunter2');
-        type('#server-host', ' xmpp.another.im ');
-        type('#server-port', '15223');
         await card.updateComplete;
         submit();
         expect(store.signIn).toHaveBeenCalledWith('me@another.im', 'hunter2', '', {

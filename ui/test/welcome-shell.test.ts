@@ -77,12 +77,14 @@ describe('the welcome screen in the shell', () => {
     it('opens a way in inside the card, and the list header opens the same card as a sheet', async () => {
         const { shell, backend } = await boot({ accounts: [] });
         const welcome = welcomeOf(shell)!;
+        welcome.shadowRoot!.querySelector<HTMLButtonElement>('.have')!.click();
+        await welcome.updateComplete;
         const card = welcome.shadowRoot!.querySelector('aim-signin-card')!;
         await card.updateComplete;
-        card.shadowRoot!.querySelector<HTMLButtonElement>('.jabber')!.click();
+        card.shadowRoot!.querySelector<HTMLButtonElement>('.change-provider')!.click();
         await card.updateComplete;
-        expect(card.stage).toBe('jabber');
-        expect(card.shadowRoot!.querySelector('#username')).not.toBeNull();
+        expect(card.stage).toBe('provider');
+        expect(card.shadowRoot!.querySelector('#server-name')).not.toBeNull();
         expect(sheetOf(shell)).toBeNull();
         card.shadowRoot!.querySelector<HTMLButtonElement>('.back')!.click();
         await card.updateComplete;
@@ -104,9 +106,12 @@ describe('the welcome screen in the shell', () => {
 
     it('stays up while a sign-in the card sent is being watched, and goes once it connected', async () => {
         const { shell, store, backend } = await boot({ accounts: [] });
-        const card = welcomeOf(shell)!.shadowRoot!.querySelector('aim-signin-card')!;
+        const welcome = welcomeOf(shell)!;
+        welcome.shadowRoot!.querySelector<HTMLButtonElement>('.have')!.click();
+        await welcome.updateComplete;
+        const card = welcome.shadowRoot!.querySelector('aim-signin-card')!;
         await card.updateComplete;
-        card.shadowRoot!.querySelector<HTMLButtonElement>('.jabber')!.click();
+        card.shadowRoot!.querySelector<HTMLButtonElement>('.use-password')?.click();
         await card.updateComplete;
         const set = async (sel: string, value: string) => {
             const input = card.shadowRoot!.querySelector<HTMLInputElement>(sel)!;
@@ -114,9 +119,9 @@ describe('the welcome screen in the shell', () => {
             input.dispatchEvent(new Event('input'));
             await card.updateComplete;
         };
-        await set('#username', 'me');
+        await set('#address', 'me');
         await set('#pw', 'pw');
-        card.shadowRoot!.querySelector<HTMLFormElement>('form.jabber')!.dispatchEvent(new Event('submit', { cancelable: true }));
+        card.shadowRoot!.querySelector<HTMLFormElement>('form.oauth-form')!.dispatchEvent(new Event('submit', { cancelable: true }));
         await shell.updateComplete;
         // The sign-in is on its way and the screen waits for the outcome
         // (the mock answers the first pull with `connected`, so the wait is
