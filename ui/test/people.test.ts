@@ -693,6 +693,14 @@ describe('<aim-command-sheet>', () => {
         expect(root.querySelector('.note--error')!.textContent).toBe('Wrong code.');
         expect(root.querySelector('.dismiss')!.textContent!.trim()).toBe('Cancel');
 
+        // Enter in the form with the code blank says what is missing too.
+        const form = root.querySelector<AimDataForm>('aim-data-form')!;
+        await form.updateComplete;
+        form.shadowRoot!.querySelector('form')!.dispatchEvent(new Event('submit', { cancelable: true }));
+        await el.updateComplete;
+        expect(root.querySelector('.error')!.textContent).toContain('required');
+        expect(transport.calls('adhoc', 'execute')).toHaveLength(1);
+
         // Finishing wants the code; Back does not.
         root.querySelector<HTMLButtonElement>('[data-action=complete]')!.click();
         await el.updateComplete;

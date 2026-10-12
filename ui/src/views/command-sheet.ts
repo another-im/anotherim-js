@@ -122,6 +122,7 @@ export class AimCommandSheet extends LitElement {
                             .form=${form}
                             .media=${media}
                             @submit-form=${() => executing && c.defaultAction && this.#act(c.defaultAction)}
+                            @incomplete=${() => (this.incomplete = true)}
                         ></aim-data-form>`
                       : nothing}
                   ${c.notes.map((n) => html`<p class="note note--${n.type}">${n.body}</p>`)}
