@@ -230,16 +230,31 @@ describe('the request bar in the chat', () => {
         transport.event('roster', 'Subscribe', knock({ nick: 'Lena', status: 'from the meetup' }));
         await draw();
         expect(v.shadowRoot!.querySelector('header')!.nextElementSibling!.tagName).toBe('AIM-REQUEST-BAR');
-        expect(bar()!.querySelector('.line')!.textContent).toBe('Lena wants to be your contact');
+        expect(bar()!.querySelector('.line')!.textContent).toBe('Lena · lena@example.org wants to be your contact');
         expect(bar()!.querySelector('.status')!.textContent).toBe('from the meetup');
         transport.sent = [];
         bar()!.querySelector<HTMLButtonElement>('.accept')!.click();
         await draw();
         expect(transport.sent).toEqual([
             ['roster', 'approve', { acc: ACC, jid: 'lena@example.org' }],
-            ['roster', 'add', { acc: ACC, jid: 'lena@example.org', name: 'Lena' }],
+            ['roster', 'add', { acc: ACC, jid: 'lena@example.org' }],
         ]);
         expect(bar()).toBeNull();
+        v.remove();
+    });
+
+    it('names an asker who calls themselves by a contact\'s name by their address too, and saves no name for them', async () => {
+        const { transport, v, bar, draw } = await view();
+        v.chat = chat({ jid: 'eve@evil.example', name: 'Mom' });
+        transport.event('roster', 'Subscribe', knock({ jid: 'eve@evil.example', nick: 'Mom' }));
+        await draw();
+        expect(bar()!.querySelector('.line')!.textContent).toBe('Mom · eve@evil.example wants to be your contact');
+        transport.sent = [];
+        bar()!.querySelector<HTMLButtonElement>('.accept')!.click();
+        expect(transport.sent).toEqual([
+            ['roster', 'approve', { acc: ACC, jid: 'eve@evil.example' }],
+            ['roster', 'add', { acc: ACC, jid: 'eve@evil.example' }],
+        ]);
         v.remove();
     });
 
@@ -248,7 +263,7 @@ describe('the request bar in the chat', () => {
         transport.event('roster', 'Subscribe', knock({ nick: '' }));
         await draw();
         // A request that names nobody goes by what the header calls them.
-        expect(bar()!.querySelector('.line')!.textContent).toBe('Lena Kask wants to be your contact');
+        expect(bar()!.querySelector('.line')!.textContent).toBe('Lena Kask · lena@example.org wants to be your contact');
         transport.sent = [];
         bar()!.querySelector<HTMLButtonElement>('.decline')!.click();
         await draw();

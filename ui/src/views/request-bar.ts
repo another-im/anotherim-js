@@ -19,6 +19,10 @@ import { sharedStyles } from './shared-styles.js';
  * A gateway the domain lists knocks too, once linked: then it says it is
  * the gateway you linked rather than a stranger.
  *
+ * A stranger's own name for themselves is shown beside their address and
+ * never saved: Accept adds them with no roster name, so the chat goes by
+ * the nickname they publish until the user names them.
+ *
  * Draws nothing while `jid` is not asking.
  */
 @customElement('aim-request-bar')
@@ -121,10 +125,14 @@ export class AimRequestBar extends LitElement {
         const requests = subscriptionRequests(this.store);
         const gateway = gateways(this.store).find(this.acc, r.jid);
         const network = gateway ? networkName(gateway.kind) : '';
-        const title = gateway ? gateway.name || network : r.name || this.name || r.jid;
+        const gatewayName = gateway ? gateway.name || network : '';
+        // The name is whatever the asker chose to call themselves, so their
+        // address always stands beside it: "Mom" alone could be anybody.
+        const claimed = r.name || this.name;
+        const who = claimed && claimed !== r.jid ? `${claimed} · ${r.jid}` : r.jid;
         const line = gateway
             ? t('The {network} gateway you linked asks to see your status.', { network })
-            : t('{name} wants to be your contact', { name: title });
+            : t('{name} wants to be your contact', { name: who });
         return html`<div class="bar" role="status" data-jid=${r.jid} data-kind=${gateway?.kind ?? nothing}>
             <span class="what">
                 <span class="line">${line}</span>
@@ -132,7 +140,7 @@ export class AimRequestBar extends LitElement {
             </span>
             <span class="buttons">
                 <button class="btn btn--quiet decline" @click=${() => this.#decline(r.jid)}>${t('Decline')}</button>
-                <button class="btn accept" @click=${() => requests.accept(this.acc, r.jid, gateway ? title : r.name)}>${t('Accept')}</button>
+                <button class="btn accept" @click=${() => requests.accept(this.acc, r.jid, gatewayName)}>${t('Accept')}</button>
             </span>
         </div>`;
     }
