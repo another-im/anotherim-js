@@ -1649,7 +1649,8 @@ SCREENS.append(('media bubbles', 1100, 720, [
     ('the name and the length sit inside the tile', f"(() => {{ for (const i of [3, 4]) {{ const s = {MEDIA}[i].shadowRoot; const t = s.querySelector('.clip').getBoundingClientRect(); for (const q of ['.clip-name', '.clip-meta']) {{ const r = s.querySelector(q).getBoundingClientRect(); if (r.left < t.left || r.right > t.right + 0.5 || r.top < t.top || r.bottom > t.bottom) return false; }} }} return true; }})()"),
     ('the time is under the tile, not over it', f"(() => {{ for (const i of [3, 4]) {{ const s = {MEDIA}[i].shadowRoot; if (s.querySelector('.meta').getBoundingClientRect().top < s.querySelector('.clip').getBoundingClientRect().bottom) return false; }} return true; }})()"),
     ('an upright clip is upright', f"(() => {{ const t = {MEDIA}[4].shadowRoot.querySelector('.clip').getBoundingClientRect(); return t.height > t.width && t.width >= 160; }})()"),
-    ('a clip in the clear wears the open padlock', f"(() => {{ const l = {MEDIA}[3].shadowRoot.querySelector('.meta .plain svg'); return !!l && l.getBoundingClientRect().width >= 10; }})()"),
+    # One mark rule for every message: a lock when encrypted, nothing in the clear (the user, 2026-10-12).
+    ('a clip in the clear wears no padlock, as text in the clear does', f"!{MEDIA}[3].shadowRoot.querySelector('.meta .plain, .meta .omemo')"),
 ]))
 
 # The XML console's own window (`?view=xml-console`, console-window.ts):

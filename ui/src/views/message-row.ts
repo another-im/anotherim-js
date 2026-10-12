@@ -293,7 +293,7 @@ export class AimMessageRow extends LitElement {
                 justify-content: flex-start;
             }
 
-            /* The marks in the meta line -- not encrypted, the sender's key
+            /* The marks in the meta line -- the sender's key
                (#omemoMark) and pinned -- are monochrome, in the meta line's
                own colour like every other icon (the user, 2026-10-05: "The
                pin icon, the shield icon, they are colored. We need it to be
@@ -301,7 +301,6 @@ export class AimMessageRow extends LitElement {
                its padlock takes the palette's \`--positive\` (the user,
                2026-10-10: "Keep only locks as 'encrypted' (blind trust and
                verified -- different things)"). */
-            .meta .plain,
             .meta .omemo,
             .meta .pinned {
                 display: inline-flex;
@@ -1088,11 +1087,7 @@ export class AimMessageRow extends LitElement {
                 ${this.#reactions()}
                 ${modules.threads && this.threadFooter && this.threadFooter.count > 0 && !m.retracted ? this.#threadFooter(this.threadFooter) : nothing}
                 <div class="meta">
-                    ${m.encryption === 'omemo'
-                        ? this.#omemoMark(m)
-                        : plainFile(m)
-                          ? html`<span class="plain" title=${t('Not encrypted')}>${icon('lockOpen', 12)}</span>`
-                          : nothing}
+                    ${m.encryption === 'omemo' ? this.#omemoMark(m) : nothing}
                     ${this.pinned ? html`<span class="pinned" title=${t('Pinned')}>${icon('pushPin', 12)}</span>` : nothing}
                     ${m.edited ? html`<span title=${t('Edited')}>${t('edited')}</span>` : nothing}
                     <span>${clock(m.newtimestamp || m.timestamp)}</span>
@@ -1824,6 +1819,14 @@ export class AimMessageRow extends LitElement {
     }
 
     /**
+     * One rule for every message, text, picture, file, sound or clip alike
+     * (the user, 2026-10-12: "when we sending an image - it shows
+     * "unencrypted" icon, but if only text - does not show this icon.
+     * inconsistent"), the one 0.4.0 gave: a lock when it is encrypted,
+     * nothing when it is not -- the chat's padlock and its notice say how a
+     * chat goes. Before, a file in the clear wore an open padlock and text
+     * nothing.
+     *
      * The OMEMO mark in the meta line, by the sender's key: a padlock for
      * every encrypted row (the user, 2026-10-10: "remove the OMEMO 2
      * indicator as just ^2, and remove shields too. Keep only locks as
@@ -2000,16 +2003,6 @@ export function clipBox(width: number, height: number): string {
     const r = width && height ? Math.min(2, Math.max(0.5, width / height)) : 16 / 9;
     const w = r >= 1 ? THUMB_MAX : Math.round(THUMB_MAX * r);
     return `width: ${w}px; aspect-ratio: ${Math.round(r * 1000) / 1000}`;
-}
-
-/**
- * A message whose file travelled in the clear: not OMEMO, and an attachment
- * at an address anyone who learns it can fetch (not `aesgcm://`, not a
- * direct one). The meta line marks it, whatever kind of file it is.
- */
-export function plainFile(m: Message): boolean {
-    if (m.encryption === 'omemo' || m.retracted) return false;
-    return messageAttachments(m).some((a) => /^https?:/i.test(a.url) && !(a.p2p === true || a.p2p === 1));
 }
 
 /** How far along, for a bar that has no total yet to sit beside. */
