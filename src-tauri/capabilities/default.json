@@ -33,6 +33,7 @@
         "allow-background-status",
         "allow-background-set",
         "allow-sso-listen",
+        "allow-sso-expect",
         "allow-sso-wait",
         "allow-sso-cancel",
         "allow-sso-open",

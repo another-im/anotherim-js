@@ -34,6 +34,7 @@ const COMMANDS: &[&str] = &[
     "background_status",
     "background_set",
     "sso_listen",
+    "sso_expect",
     "sso_wait",
     "sso_cancel",
     "sso_open",

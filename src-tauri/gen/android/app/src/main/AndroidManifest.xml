@@ -71,6 +71,14 @@
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="xmpp" />
             </intent-filter>
+            <!-- The OAuth sign-in coming back from the server's page in the
+                 browser (MainActivity.OAUTH_REDIRECT, ui/src/state/oauth-signin.ts). -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="im.another.messenger" android:path="/oauth" />
+            </intent-filter>
         </activity>
 
         <!-- The incoming call over a locked or dark screen: the ringing
