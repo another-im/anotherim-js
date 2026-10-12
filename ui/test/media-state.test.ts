@@ -6,7 +6,7 @@ import { matchesMediaKind, messageMediaKinds } from '../src/protocol/mock/media.
 import { HISTORY, attachment } from '../src/protocol/mock/fixtures.js';
 import { findMockHandler, type MockContext } from '../src/protocol/mock/handlers.js';
 import '../src/protocol/mock/features.js';
-import { MediaCountsCache, MediaList, PAGE, groupByMonth, itemsOf, totalMedia } from '../src/state/media.js';
+import { MediaCountsCache, MediaList, PAGE, groupByMonth, itemsOf } from '../src/state/media.js';
 import { Store } from '../src/state/store.js';
 import { monthKey } from '../src/views/format.js';
 import { fakeBackend, flush } from './fake-transport.js';
@@ -180,8 +180,6 @@ describe('MediaCountsCache', () => {
         await flush();
         expect(changes).toBe(1);
         expect(cache.get(ACC, CHAT)).toEqual({ media: 3, image: 2, video: 1, file: 4, link: 1 });
-        expect(totalMedia(cache.get(ACC, CHAT))).toBe(8);
-        expect(totalMedia(undefined)).toBe(0);
         cache.refresh(ACC, CHAT);
         expect(cache.get(ACC, CHAT)).toBeUndefined();
         expect(transport.calls('message', 'media_counts')).toHaveLength(2);

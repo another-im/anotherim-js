@@ -1,6 +1,8 @@
 import type { Args } from '../protocol/frames.js';
 import { chatAcc, roomOf, sameChat, type ChatEntry } from '../protocol/model.js';
 import type { Store } from './store.js';
+import { CHATLIST_DIALOGS, CHATLIST_OFFLINE, CHATLIST_ROOMS, CHATLIST_SORT } from './preferences.js';
+import { isPm } from './muc-pm.js';
 import type { MenuItem } from './ui.js';
 import { t } from '../i18n/index.js';
 import { isSelfChat } from './self-chat.js';
@@ -21,27 +23,43 @@ export type ChatSort = 'activity' | 'name';
  * request would sit in flight for good (`ChatListModel::sendEdit`). What
  * happened arrives as a `chatlist <Item>` or `<Remove>` instead.
  *
- * The sort is this page's, not the profile's: the Qt client keeps it per
- * window and never saves it, and so does this.
+ * The sort and what the list shows (one-to-one chats, rooms, offline
+ * contacts) are kept like the other preferences (`chatlist_*`,
+ * state/preferences.ts) since 2026-10-12, read from the settings each time
+ * so a write from elsewhere moves the list too.
  */
 export class ChatActions {
     #store: Store;
-    #sort: ChatSort = 'activity';
     #filter = '';
     #listeners = new Set<() => void>();
 
     constructor(store: Store) {
         this.#store = store;
+        store.settings.subscribe((key) => {
+            if (key === CHATLIST_SORT || key === CHATLIST_DIALOGS || key === CHATLIST_ROOMS || key === CHATLIST_OFFLINE) {
+                for (const fn of [...this.#listeners]) fn();
+            }
+        });
     }
 
     get sort(): ChatSort {
-        return this.#sort;
+        return this.#store.settings.get(CHATLIST_SORT, 'activity') === 'name' ? 'name' : 'activity';
     }
 
     setSort(sort: ChatSort): void {
-        if (sort === this.#sort) return;
-        this.#sort = sort;
-        for (const fn of [...this.#listeners]) fn();
+        if (sort === this.sort) return;
+        this.#store.settings.set(CHATLIST_SORT, sort);
+    }
+
+    /** What the list shows: one-to-one chats, rooms, contacts who are offline. */
+    get shown(): ChatShown {
+        const on = (key: string) => this.#store.settings.get(key, '1') !== '0';
+        return { dialogs: on(CHATLIST_DIALOGS), rooms: on(CHATLIST_ROOMS), offline: on(CHATLIST_OFFLINE) };
+    }
+
+    setShown(what: keyof ChatShown, on: boolean): void {
+        const key = what === 'dialogs' ? CHATLIST_DIALOGS : what === 'rooms' ? CHATLIST_ROOMS : CHATLIST_OFFLINE;
+        this.#store.settings.set(key, on ? '1' : '0');
     }
 
     /**
@@ -206,17 +224,17 @@ export class ChatActions {
     }
 
     /**
-     * `rows` in the order the list draws them: Saved messages first, always,
-     * above the pins, whatever the sort and however long it has been quiet --
-     * the one chat every account has, where the reader keeps things to find
-     * again; then the pinned run, in pin order, under either sort -- a pin is
+     * `rows` in the order the list draws them: Saved messages first once it
+     * is pinned, above the other pins, whatever the sort (unpinned it is any
+     * chat, in its place); then the pinned run, in pin order, under either
+     * sort -- a pin is
      * where the reader put the chat, not a sort key -- then by activity (the
      * backend's own order, kept by a stable sort) or by name. Each row is
      * judged by its own account; `acc` stands in for a row that carries
      * none (`ChatEntry.acc`), the account in front unless told.
      */
     ordered(rows: readonly ChatEntry[], acc = this.#store.state.activeAccount): ChatEntry[] {
-        const under = this.#sort === 'activity' ? () => 0 : byName;
+        const under = this.sort === 'activity' ? () => 0 : byName;
         const self = selfFirst(acc);
         return [...rows].sort((a, b) => self(a, b) || byPin(a, b) || under(a, b));
     }
@@ -241,7 +259,8 @@ export class ChatActions {
      */
     visible(rows: readonly ChatEntry[], acc = this.#store.state.activeAccount): ChatEntry[] {
         const q = this.#filter.trim().toLowerCase();
-        const mine = this.active(rows, acc).filter((c) => chatAcc(c, acc) === acc);
+        const shown = this.shown;
+        const mine = this.active(rows, acc).filter((c) => chatAcc(c, acc) === acc && shownBy(c, shown, chatAcc(c, acc)));
         return q ? mine.filter((c) => matchesFilter(c, q, acc)) : mine;
     }
 
@@ -258,6 +277,30 @@ export class ChatActions {
  * joining, or set to autojoin; a bookmark we left is the address book), a
  * chat with a draft, or Saved messages (a row that exists to be opened).
  */
+/** What the list shows, from the sort button's menu. */
+export interface ChatShown {
+    dialogs: boolean;
+    rooms: boolean;
+    offline: boolean;
+}
+
+/**
+ * Whether the sort button's choices let `c` through: a room (a private
+ * message in one goes with the rooms) under "Show group chats", anything
+ * else under "Show dialogs" ("Show rooms" in the app's word for them); and with "Show offline" off, a one-to-one chat
+ * whose contact is offline (or never said) is left out -- not Saved
+ * messages, which has no presence.
+ */
+export function shownBy(c: ChatEntry, shown: ChatShown, acc: string): boolean {
+    const room = c.groupchat || isPm(c);
+    if (room ? !shown.rooms : !shown.dialogs) return false;
+    if (!shown.offline && !room && !isSelfChat(c, acc)) {
+        const p = c.presence ?? 'offline';
+        if (p === 'offline' || p === '') return false;
+    }
+    return true;
+}
+
 export function isActive(c: ChatEntry): boolean {
     if (c.last_activity > 0 || c.last_message) return true;
     if (c.groupchat) {
@@ -319,13 +362,18 @@ export function byName(a: ChatEntry, b: ChatEntry): number {
 
 /**
  * Saved messages -- any account's, each row judged by its own account --
- * before every other row, pinned or not; 0 between two rows neither of
- * which is it, or both. `acc` stands in for a row with no account.
+ * once pinned, before every other row, above the other pins whatever its
+ * place among them; unpinned it is an ordinary chat, 0 here, in its place
+ * by activity or name (the user, 2026-10-12: "Saved messages - not pinned
+ * by default; however if its pinned - it is *always* on top"). 0 between
+ * two rows neither of which is it, or both. `acc` stands in for a row with
+ * no account.
  */
 export function selfFirst(acc: string): (a: ChatEntry, b: ChatEntry) => number {
+    const pinnedSelf = (c: ChatEntry) => (c.pinned ?? 0) > 0 && isSelfChat(c, chatAcc(c, acc));
     return (a, b) => {
-        const sa = isSelfChat(a, chatAcc(a, acc));
-        return sa === isSelfChat(b, chatAcc(b, acc)) ? 0 : sa ? -1 : 1;
+        const sa = pinnedSelf(a);
+        return sa === pinnedSelf(b) ? 0 : sa ? -1 : 1;
     };
 }
 

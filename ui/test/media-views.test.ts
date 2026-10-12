@@ -6,7 +6,7 @@ import { Store } from '../src/state/store.js';
 import '../src/views/overlays.js';
 import '../src/views/media-browser.js';
 import type { AimOverlays } from '../src/views/overlays.js';
-import type { AimMediaBrowser, AimMediaEntry } from '../src/views/media-browser.js';
+import type { AimMediaBrowser, AimMediaRows } from '../src/views/media-browser.js';
 
 const ACC = 'ann@another.im';
 
@@ -62,25 +62,34 @@ async function browser(overlays: AimOverlays): Promise<AimMediaBrowser> {
     return el;
 }
 
-describe('<aim-media-entry>', () => {
-    it('says how much there is once the count arrives, and opens the browser on the chat', async () => {
-        const { backend, store } = await opened();
-        const el = document.createElement('aim-media-entry') as AimMediaEntry;
+describe('<aim-media-rows>', () => {
+    it('draws a row per kind there is once the counts arrive, each opening the browser on its tab', async () => {
+        const { backend, store, overlays } = await opened();
+        const el = document.createElement('aim-media-rows') as AimMediaRows;
         el.store = store;
         el.acc = ACC;
-        el.jid = 'pavel@another.im';
-        el.name = 'Pavel';
+        el.jid = 'mira@example.org';
+        el.name = 'Mira';
         document.body.appendChild(el);
         await el.updateComplete;
         await wait(30);
         await el.updateComplete;
-        const button = el.shadowRoot!.querySelector<HTMLButtonElement>('.media-entry')!;
-        expect(button.textContent).toContain('Media, files and links');
-        expect(el.shadowRoot!.querySelector('.count')!.textContent).toMatch(/\d+ items?/);
-        button.click();
+        const rows = [...el.shadowRoot!.querySelectorAll<HTMLButtonElement>('.media-row')];
+        expect(rows.length).toBeGreaterThan(0);
+        expect(el.hidden).toBe(false);
+        // Each its glyph and "N kind", no zero row.
+        expect(rows.every((r) => !!r.querySelector('.glyph svg') && /^\d+ /.test(r.textContent!.trim()) && !/^0 /.test(r.textContent!.trim()))).toBe(true);
+        rows[0]!.click();
+        const kind = rows[0]!.dataset.kind!;
+        const tab = kind === 'image' || kind === 'video' ? 'media' : kind;
         expect(store.ui.state.sheets.map((s) => [s.kind, s.props])).toEqual([
-            ['media-browser', { acc: ACC, jid: 'pavel@another.im', name: 'Pavel' }],
+            ['media-browser', { acc: ACC, jid: 'mira@example.org', name: 'Mira', tab }],
         ]);
+        const browserEl = await browser(overlays);
+        await wait(30);
+        await browserEl.updateComplete;
+        expect(browserEl.shadowRoot!.querySelector(`.tab[data-tab=${tab}]`)!.getAttribute('aria-selected')).toBe('true');
+        el.remove();
         await backend.stop();
     });
 });

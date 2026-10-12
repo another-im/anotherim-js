@@ -362,7 +362,8 @@ describe('blocking (NOTIFY.md §4)', () => {
         const mole = store.state.chats.find((c) => c.jid === MOLE)!;
         expect(menuItems('chat-row', { acc: ACC, chat: reed }, store).map((i) => i.label)).toContain('Block…');
         expect(menuItems('chat-header', { acc: ACC, chat: mole }, store).map((i) => i.label)).toContain('Unblock');
-        expect(menuItems('contact-details', { acc: ACC, jid: MOLE }, store).map((i) => i.label)).toContain('Unblock');
+        // Contact info's More mutes; Block is that page's own last row (contact-info.test.ts).
+        expect(menuItems('contact-info', { acc: ACC, jid: MOLE, chat: mole, kind: 'contact', address: MOLE }, store).map((i) => i.label)).not.toContain('Unblock');
         menuItems('chat-row', { acc: ACC, chat: mole }, store).find((i) => i.label === 'Unblock')!.run();
         expect(transport.calls('blocking', 'unblock')[0]![0]).toEqual({ acc: ACC, jid: [MOLE] });
         expect(b.isBlocked(ACC, MOLE)).toBe(false);

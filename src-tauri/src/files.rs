@@ -210,13 +210,13 @@ pub const CANCELLED: &str = "cancelled";
 /// Either way the file is marked as downloaded and noted in `Saved`, so
 /// `file_open` takes it wherever it is.
 #[tauri::command]
-pub async fn file_save(app: AppHandle, saved: State<'_, Saved>, request: Request<'_>) -> Result<String, String> {
+pub async fn file_save(app: AppHandle, window: tauri::WebviewWindow, saved: State<'_, Saved>, request: Request<'_>) -> Result<String, String> {
     let name = header(&request, "x-name")?.to_owned();
     let quiet = request.headers().contains_key("x-quiet");
     let bytes = body(&request)?;
     let dir = downloads_dir(&app)?;
     std::fs::create_dir_all(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
-    let path = if quiet || cfg!(target_os = "android") { fresh(&dir, &name) } else { ask(&app, &dir, &name).await? };
+    let path = if quiet || cfg!(target_os = "android") { fresh(&dir, &name) } else { ask(&app, &window, &dir, &name).await? };
     std::fs::write(&path, bytes).map_err(|e| format!("{}: {e}", path.display()))?;
     crate::open::mark_downloaded(&path);
     saved.remember(&path);
@@ -225,17 +225,14 @@ pub async fn file_save(app: AppHandle, saved: State<'_, Saved>, request: Request
 
 /// The platform's save dialog (tauri-plugin-dialog: the GTK file chooser
 /// or the desktop portal on Linux, NSSavePanel on macOS, IFileSaveDialog on
-/// Windows), in `dir` with `name` suggested, over the main window; the path
+/// Windows), in `dir` with `name` suggested, over the window that asked; the path
 /// chosen, or `CANCELLED`. The plugin shows it on the main thread and calls
 /// back; this command is async, so it waits on the answer off that thread.
 #[cfg(not(target_os = "android"))]
-async fn ask(app: &AppHandle, dir: &Path, name: &str) -> Result<PathBuf, String> {
+async fn ask(app: &AppHandle, window: &tauri::WebviewWindow, dir: &Path, name: &str) -> Result<PathBuf, String> {
     use tauri_plugin_dialog::DialogExt;
     let (tx, rx) = tokio::sync::oneshot::channel();
-    let mut dialog = app.dialog().file().set_file_name(clean(name)).set_directory(dir);
-    if let Some(window) = app.get_webview_window("main") {
-        dialog = dialog.set_parent(&window);
-    }
+    let dialog = app.dialog().file().set_file_name(clean(name)).set_directory(dir).set_parent(window);
     dialog.save_file(move |chosen| {
         let _ = tx.send(chosen);
     });
@@ -246,7 +243,7 @@ async fn ask(app: &AppHandle, dir: &Path, name: &str) -> Result<PathBuf, String>
 }
 
 #[cfg(target_os = "android")]
-async fn ask(_app: &AppHandle, dir: &Path, name: &str) -> Result<PathBuf, String> {
+async fn ask(_app: &AppHandle, _window: &tauri::WebviewWindow, dir: &Path, name: &str) -> Result<PathBuf, String> {
     Ok(fresh(dir, name))
 }
 

@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { accountMenuItems } from '../src/views/account-menu.js';
 import { Backend } from '../src/protocol/backend.js';
 import { MockTransport } from '../src/protocol/mock/mock-transport.js';
 import { Store } from '../src/state/store.js';
@@ -10,7 +11,6 @@ import { ACCENT_AUTO_KEY, ACCENT_KEY, accentPick, chooseAccent, setPixelSampler,
 import { clearWallpaperImage, setWallpaperKind, wallpaperImage, wallpaperKind } from '../src/state/wallpaper.js';
 import { chooseScale, currentScale } from '../src/state/scale.js';
 import { LANGUAGE_KEY } from '../src/i18n/index.js';
-import { menuItems } from '../src/views/menus.js';
 import { dispatchShortcut } from '../src/views/shortcuts.js';
 import { clampListWidth } from '../src/views/pane-divider.js';
 import { fakeBackend } from './fake-transport.js';
@@ -78,7 +78,7 @@ describe('the preferences sheet', () => {
     it('opens from the app menu, and each option writes its setting at once', async () => {
         const { backend, store, overlays } = await opened();
         await wait(30);
-        menuItems('settings', {}, store).find((i) => i.label === 'Preferences…')!.run();
+        accountMenuItems(store, store.state.activeAccount, () => {}, { x: 0, y: 0 }).find((i) => i.label === 'Settings')!.run();
         const el = await sheet<HTMLElement & { updateComplete: Promise<unknown> }>(overlays, 'aim-preferences');
         const root = el.shadowRoot!;
         await go(el, 'storage');
@@ -157,7 +157,7 @@ describe('the preferences sheet', () => {
     it('offers the conversation details in a window or a side panel, the window by default', async () => {
         const { store, overlays } = await opened();
         await wait(30);
-        menuItems('settings', {}, store).find((i) => i.label === 'Preferences…')!.run();
+        accountMenuItems(store, store.state.activeAccount, () => {}, { x: 0, y: 0 }).find((i) => i.label === 'Settings')!.run();
         const el = await sheet<HTMLElement & { updateComplete: Promise<unknown> }>(overlays, 'aim-preferences');
         const root = el.shadowRoot!;
         await go(el, 'chats');
@@ -198,7 +198,8 @@ describe('the preferences sheet', () => {
         root.querySelector<HTMLButtonElement>('.back')!.click();
         await el.updateComplete;
         expect([...root.querySelectorAll('.category .title')].map((c) => c.textContent?.trim())).toEqual([
-            'Chats and appearance',
+            'Accounts',
+            'Appearance',
             'Calls',
             'Notifications',
             'Privacy and security',
@@ -207,8 +208,13 @@ describe('the preferences sheet', () => {
             'About',
         ]);
         const labels = () => [...root.querySelectorAll('.card')].map((c) => c.getAttribute('aria-label'));
+        await go(el, 'accounts');
+        expect(labels()).toEqual(['Accounts']);
         await go(el, 'notifications');
-        expect(labels()).toEqual(['Notifications']);
+        // The notices' own cards are drawn by <aim-notification-settings>; no push state, no delivery row here.
+        expect(labels()).toEqual([]);
+        expect(root.querySelector('aim-notification-settings')).not.toBeNull();
+        expect(root.querySelector('.row.delivery, .row.notifications')).toBeNull();
         await go(el, 'chats');
         expect(labels()).toEqual(['Appearance', 'Chats']);
         await go(el, 'calls');
@@ -233,7 +239,7 @@ describe('the preferences sheet', () => {
         const heading = () => root.querySelector('aim-sheet')?.getAttribute('heading');
         expect(heading()).toBe('Preferences');
         const rows = [...root.querySelectorAll<HTMLButtonElement>('.category')];
-        expect(rows).toHaveLength(7);
+        expect(rows).toHaveLength(8);
         for (const r of rows) {
             expect(r.tagName).toBe('BUTTON');
             expect(r.querySelector('.glyph svg')).toBeTruthy();
@@ -249,7 +255,7 @@ describe('the preferences sheet', () => {
         root.querySelector<HTMLButtonElement>('.back')!.click();
         await el.updateComplete;
         expect(heading()).toBe('Preferences');
-        expect(root.querySelectorAll('.category')).toHaveLength(7);
+        expect(root.querySelectorAll('.category')).toHaveLength(8);
         store.ui.closeAll();
         store.ui.open('preferences', { section: 'about' });
         const again = await sheet<Prefs>(overlays, 'aim-preferences');
@@ -268,7 +274,8 @@ describe('the preferences sheet', () => {
         expect(root.querySelector('.side-title')?.textContent?.trim()).toBe('Preferences');
         const nav = [...root.querySelectorAll<HTMLButtonElement>('.side .nav-item')];
         expect(nav.map((b) => b.querySelector('.label')?.textContent?.trim())).toEqual([
-            'Chats and appearance',
+            'Accounts',
+            'Appearance',
             'Calls',
             'Notifications',
             'Privacy and security',
@@ -277,12 +284,15 @@ describe('the preferences sheet', () => {
             'About',
         ]);
         for (const b of nav) expect(b.querySelector('.glyph svg')).toBeTruthy();
-        // No account in it: the settings are the app's.
-        expect(root.querySelector('aim-avatar')).toBeNull();
-        // The first category is in front, marked, titled, its two cards in the paned column.
+        // The first category is in front, marked, titled: Accounts, each account with its picture.
         const current = () => [...root.querySelectorAll('.nav-item[aria-current="page"]')].map((b) => (b as HTMLElement).dataset.section);
-        expect(current()).toEqual(['chats']);
-        expect(root.querySelector('.page-title')?.textContent?.trim()).toBe('Chats and appearance');
+        expect(current()).toEqual(['accounts']);
+        expect(root.querySelector('.page-title')?.textContent?.trim()).toBe('Accounts');
+        expect(root.querySelector('.settings.paned .card.accounts aim-avatar')).toBeTruthy();
+        nav.find((b) => b.dataset.section === 'chats')!.click();
+        await wait(0);
+        await el.updateComplete;
+        expect(root.querySelector('.page-title')?.textContent?.trim()).toBe('Appearance');
         expect(root.querySelector('.settings.paned .card.appearance')).toBeTruthy();
         expect(root.querySelector('.settings.paned .card.chats')).toBeTruthy();
         expect(root.querySelector('.back')).toBeNull();
@@ -691,10 +701,14 @@ describe('the settings categories', () => {
         const out: Array<{ id: string; heading: string; rows: Element[] }> = [];
         for (const id of ids) {
             await go(el, id);
+            // A page's own rows, and those of the elements that draw their cards themselves.
+            const nested = [...root.querySelectorAll('aim-notification-settings, aim-account-fields, aim-account-push')].flatMap((e) => [
+                ...(e.shadowRoot?.querySelectorAll('.card .row') ?? []),
+            ]);
             out.push({
                 id,
                 heading: root.querySelector('aim-sheet')!.getAttribute('heading')!,
-                rows: [...root.querySelectorAll('.card .row')],
+                rows: [...root.querySelectorAll('.card .row'), ...nested],
             });
         }
         root.querySelector<HTMLButtonElement>('.back')?.click();
@@ -709,8 +723,9 @@ describe('the settings categories', () => {
         await wait(30);
         await el.updateComplete;
         const all = await pages(el);
-        expect(all.map((p) => p.id)).toEqual(['chats', 'calls', 'notifications', 'privacy', 'storage', 'advanced', 'about']);
-        for (const p of all) expect(p.rows.length, p.id).toBeGreaterThanOrEqual(2);
+        expect(all.map((p) => p.id)).toEqual(['accounts', 'chats', 'calls', 'notifications', 'privacy', 'storage', 'advanced', 'about']);
+        // Notifications may be one row in a browser that cannot show any: the push state is the accounts' now.
+        for (const p of all) expect(p.rows.length, p.id).toBeGreaterThanOrEqual(p.id === 'notifications' ? 1 : 2);
         // Each old row by its class (or its control's group), and the page it lives on now.
         const where: Record<string, string> = {
             'follow-system': 'chats',
@@ -721,6 +736,7 @@ describe('the settings categories', () => {
             '[data-group="language"]': 'chats',
             'message-styling': 'chats',
             'chat-avatars': 'chats',
+            'status-dots': 'chats',
             'use-threads': 'chats',
             '[data-group="details-pane"]': 'chats',
             'contacts-first': 'privacy',
@@ -728,8 +744,8 @@ describe('the settings categories', () => {
             '[data-group="call-microphone"]': 'calls',
             'mic-test': 'calls',
             'camera-test': 'calls',
-            notifications: 'notifications',
-            delivery: 'notifications',
+            'account-row': 'accounts',
+            'add-account': 'accounts',
             '[data-group="autofetch"]': 'storage',
             '[data-group="autofetch-max"]': 'storage',
             'autofetch-foreign': 'storage',
@@ -770,7 +786,8 @@ describe('the settings categories', () => {
         const sub = (id: string) => el.shadowRoot!.querySelector(`.category[data-section="${id}"] .sub`)?.textContent?.trim();
         // A browser tab: no tray, no sent-file copies.
         expect(sub('chats')).toBe('Theme, scale, wallpaper, language, avatars, message styling, details');
-        expect(sub('notifications')).toBe('Alerts, delivery');
+        expect(sub('accounts')).toBe('Add, edit or remove accounts; push');
+        expect(sub('notifications')).toBe('Alerts');
         // The mock's engine is native, which picks its own speaker.
         expect(sub('calls')).toBe('Microphone, speaker, camera, test');
         expect(sub('privacy')).toBe('Strangers, contact requests, typing, last active, blocked, PIN, encryption');
@@ -785,20 +802,20 @@ describe('the settings categories', () => {
         expect(SECTION_ALIASES).toEqual({ security: 'privacy', appearance: 'chats' });
         expect(sectionId('security')).toBe('privacy');
         expect(sectionId('appearance')).toBe('chats');
-        for (const id of ['chats', 'calls', 'notifications', 'privacy', 'storage', 'advanced', 'about']) expect(sectionId(id)).toBe(id);
+        for (const id of ['accounts', 'chats', 'calls', 'notifications', 'privacy', 'storage', 'advanced', 'about']) expect(sectionId(id)).toBe(id);
         narrowWindow();
         const { backend, store, overlays } = await opened();
         const heading = (el: Prefs) => el.shadowRoot!.querySelector('aim-sheet')?.getAttribute('heading');
         const cases: Array<[string, string, string]> = [
             ['security', 'Privacy and security', '.lock.storage'],
             ['calls', 'Calls', '.call-devices'],
-            ['chats', 'Chats and appearance', '.chat-avatars'],
-            ['appearance', 'Chats and appearance', '.follow-system'],
+            ['chats', 'Appearance', '.chat-avatars'],
+            ['appearance', 'Appearance', '.follow-system'],
             ['storage', 'Data and storage', '.backup'],
             ['advanced', 'Advanced', '.app-certificates'],
             ['about', 'About', '.version'],
             ['privacy', 'Privacy and security', '.blocked-contacts'],
-            ['notifications', 'Notifications', '.delivery'],
+            ['notifications', 'Notifications', 'aim-notification-settings'],
         ];
         for (const [id, title, marker] of cases) {
             store.ui.open('preferences', { section: id });
@@ -939,7 +956,7 @@ describe('the settings categories', () => {
         store.ui.open('preferences');
         const el = await sheet<Prefs>(overlays, 'aim-preferences');
         const glyphs = [...el.shadowRoot!.querySelectorAll('.category .glyph svg')];
-        expect(glyphs.map((g) => g.getAttribute('data-icon'))).toEqual(['palette', 'call', 'notifications', 'shield', 'hardDrive', 'wrench', 'info']);
+        expect(glyphs.map((g) => g.getAttribute('data-icon'))).toEqual(['login', 'palette', 'call', 'notifications', 'shield', 'hardDrive', 'wrench', 'info']);
         for (const g of glyphs) {
             expect(g.getAttribute('fill')).toBe('none');
             expect(g.getAttribute('stroke')).toBe('currentColor');

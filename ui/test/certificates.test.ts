@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { Store } from '../src/state/store.js';
 import { certificates, certificatesByBrowser } from '../src/state/certificates.js';
 import { AimCertificatePrompt, leadText, reasonText } from '../src/views/certificate-prompt.js';
-import { certificateSummary } from '../src/views/account-settings.js';
+import { certificateSummary } from '../src/views/account-fields.js';
 import { Registration } from '../src/state/registration.js';
 import { fakeBackend, flush } from './fake-transport.js';
 import { Backend } from '../src/protocol/backend.js';
@@ -337,10 +337,15 @@ describe('the certificates card in account settings', () => {
         const overlays = document.createElement('aim-overlays') as AimOverlays;
         overlays.store = store;
         document.body.replaceChildren(overlays);
-        store.ui.open('account-settings', { acc: ACCOUNT });
+        // The account's page under Settings, Accounts.
+        store.ui.open('preferences', { section: 'accounts' });
         await wait(50);
         await overlays.updateComplete;
-        const el = overlays.shadowRoot!.querySelector('aim-account-settings') as HTMLElement & { updateComplete: Promise<unknown> };
+        const prefs = overlays.shadowRoot!.querySelector('aim-preferences') as HTMLElement & { updateComplete: Promise<unknown> };
+        await prefs.updateComplete;
+        prefs.shadowRoot!.querySelector<HTMLButtonElement>(`.account-row[data-acc="${ACCOUNT}"]`)!.click();
+        await prefs.updateComplete;
+        const el = prefs.shadowRoot!.querySelector('aim-account-fields') as HTMLElement & { updateComplete: Promise<unknown> };
         await el.updateComplete;
         return { backend, root: el.shadowRoot! };
     }

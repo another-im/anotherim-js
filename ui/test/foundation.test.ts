@@ -99,20 +99,22 @@ describe('menus', () => {
     it('collects contributions in order and skips what a contributor declines', async () => {
         const { backend } = await fakeBackend();
         const store = new Store(backend);
-        contribute('account', 20, () => [{ label: 'Second', run: () => {} }]);
-        contribute('account', 10, ({ acc }) => [acc === 'a@x' && { label: 'First', run: () => {} }]);
-        contribute('account', 30, () => {
+        let first = true;
+        contribute('settings', 20, () => [{ label: 'Second', run: () => {} }]);
+        contribute('settings', 10, () => [first && { label: 'First', run: () => {} }]);
+        contribute('settings', 30, () => {
             throw new Error('a broken contributor must not take the menu with it');
         });
         const spy = vi.spyOn(console, 'error').mockImplementation(() => {});
-        // The feature modules contribute to this menu too (order 100 on), so
-        // only the head of it is this test's.
-        const ours = (acc: string) =>
-            menuItems('account', { acc }, store)
+        // The feature modules contribute to this menu too (Install app, at
+        // 900), so only the head of it is this test's.
+        const ours = () =>
+            menuItems('settings', {}, store)
                 .map((i) => i.label)
                 .filter((l) => l === 'First' || l === 'Second');
-        expect(menuItems('account', { acc: 'a@x' }, store).map((i) => i.label).slice(0, 2)).toEqual(['First', 'Second']);
-        expect(ours('b@x')).toEqual(['Second']);
+        expect(menuItems('settings', {}, store).map((i) => i.label).slice(0, 2)).toEqual(['First', 'Second']);
+        first = false;
+        expect(ours()).toEqual(['Second']);
         spy.mockRestore();
     });
 });

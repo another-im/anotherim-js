@@ -4,6 +4,8 @@ import { sameChat } from '../protocol/model.js';
 import { noticeJid, noticeKey } from '../push/notice.js';
 import type { AndroidShell } from './android-shell.js';
 import { androidCallbacks } from './android-shell.js';
+import { DEFAULTS, NOTIFY_SOUND, NOTIFY_THROTTLE } from './preferences.js';
+import { t, tn } from '../i18n/index.js';
 
 /**
  * Notifications from the live session: `NotificationController.cpp`'s job.
@@ -25,7 +27,89 @@ import { androidCallbacks } from './android-shell.js';
  * webview grants no notification permission of its own.
  *
  * Pushes while no page is open are `push.ts` and the service worker.
+ *
+ * Settings, Notifications adds two things (the user, 2026-10-12:
+ * "Notifications - they should contain also Sound (i.e. for Linux macOS
+ * etc) ... also Notification throttling - if we got 10 messages within 30
+ * seconds we should get only 1 notification if Throttling is set to 30
+ * seconds. By default throttling is off."):
+ *
+ * - Sound (`notify_sound`, on by default): the app's soft sound
+ *   (ui/public/sounds/notification.wav, CC0, ui/public/licenses/
+ *   notification-sound.txt) with each notice the desktop app shows -- only
+ *   with one that is shown, so never while the window is in front, for a
+ *   muted chat or one the throttle holds back. Android's notices sound as
+ *   its notification channel says, so it has no player here (`sound`
+ *   null), and neither has a browser, whose notices are the system's.
+ * - Throttling (`notify_throttle`, seconds, 0 = off, the default): after a
+ *   notice, the messages of the next W seconds put up none and play
+ *   nothing, whatever chat they are in; when W is over and some were held
+ *   back, one summary notice says how many ("5 new messages": over the
+ *   chat's name when they were all in one chat, and keyed as its notice, so
+ *   reading the chat withdraws it; under "New messages" when they were in
+ *   several), and starts the next W. A chat read meanwhile drops out of the
+ *   count. Nothing held back, nothing more is shown.
  */
+
+/** The clock the throttle runs on: the page's, or a test's. */
+export interface NoticeClock {
+    now(): number;
+    setTimeout(fn: () => void, ms: number): unknown;
+    clearTimeout(timer: unknown): void;
+}
+
+const pageClock: NoticeClock = {
+    now: () => Date.now(),
+    setTimeout: (fn, ms) => setTimeout(fn, ms),
+    clearTimeout: (timer) => clearTimeout(timer as ReturnType<typeof setTimeout>),
+};
+
+/** The summary's key when the messages held back were in several chats. */
+export const SUMMARY_KEY = 'another.im\u001fsummary';
+
+/** The throttle's window in ms, 0 when it is off. */
+export function throttleMs(store: Pick<Store, 'settings'>): number {
+    const s = Number(store.settings.get(NOTIFY_THROTTLE, DEFAULTS[NOTIFY_THROTTLE]!));
+    return Number.isFinite(s) && s > 0 ? Math.floor(s) * 1000 : 0;
+}
+
+/** Whether a notice plays the sound. */
+export function soundOn(store: Pick<Store, 'settings'>): boolean {
+    return store.settings.get(NOTIFY_SOUND, DEFAULTS[NOTIFY_SOUND]!) !== '0';
+}
+
+let soundOffered = false;
+
+/**
+ * Whether this host plays the app's sound with a notice, so Settings offers
+ * the Sound switch: the desktop app (and the mock's desktop stand-in), told
+ * by boot.ts in every window; not Android, whose notification channel
+ * sounds, nor a browser, whose notices are the system's.
+ */
+export function offerNoticeSound(on: boolean): void {
+    soundOffered = on;
+}
+
+export function noticeSoundOffered(): boolean {
+    return soundOffered;
+}
+
+/**
+ * The desktop app's notice sound: one `<audio>` for the page's life, played
+ * from its start each time. A play the engine refuses is let go quietly.
+ */
+export function noticeSound(url = `${import.meta.env.BASE_URL}sounds/notification.wav`): () => void {
+    let audio: HTMLAudioElement | null = null;
+    return () => {
+        try {
+            audio ??= new Audio(url);
+            audio.currentTime = 0;
+            void audio.play()?.catch(() => undefined);
+        } catch {
+            // No audio here: the notice goes up all the same.
+        }
+    };
+}
 
 export interface Alert {
     acc: string;
@@ -62,6 +146,13 @@ export function keyFor(acc: string, jid: string): string {
 export class Notifications {
     #store: Store;
     #notifier: Notifier;
+    #sound: (() => void) | null;
+    #clock: NoticeClock;
+    /** When the throttle's window ends (ms), 0 while none is running. */
+    #until = 0;
+    #timer: unknown;
+    /** The notices held back in the window: per chat, how many and the newest. */
+    #held = new Map<string, { n: number; alert: Alert }>();
 
     /**
      * `focused`: whether the user is looking at the app now, in which case
@@ -70,10 +161,21 @@ export class Notifications {
      * message, if not focused / not muted"). The window having the focus by
      * default; boot passes `() => false` for Android, whose notices follow
      * the activity's own rules.
+     *
+     * `sound`: what plays with a notice shown (the desktop app's
+     * `noticeSound`), null where the system sounds its own; `clock`: the
+     * throttle's, a test's fake timers' for the tests.
      */
-    constructor(store: Store, notifier: Notifier, focused: () => boolean = windowFocused) {
+    constructor(
+        store: Store,
+        notifier: Notifier,
+        focused: () => boolean = windowFocused,
+        opts: { sound?: (() => void) | null; clock?: NoticeClock } = {},
+    ) {
         this.#store = store;
         this.#notifier = notifier;
+        this.#sound = opts.sound ?? null;
+        this.#clock = opts.clock ?? pageClock;
         // The mute cache must be listening before the first row arrives.
         mutes(store);
         const onNotify = (args: Record<string, unknown>) => {
@@ -97,7 +199,7 @@ export class Notifications {
             const room = !!row?.groupchat;
             const chatName = row?.name || (room ? '' : nick) || jid;
             const body = str(args.body);
-            this.#notifier.show(keyFor(acc, jid), {
+            this.#deliver(keyFor(acc, jid), {
                 acc,
                 jid,
                 // An alert with a blank sender is worse than one naming the JID.
@@ -111,11 +213,57 @@ export class Notifications {
         const onRead = (args: Record<string, unknown>) => {
             const acc = str(args.acc);
             const jid = str(args.jid);
-            if (acc && jid) this.#notifier.withdraw(keyFor(acc, jid));
+            if (!acc || !jid) return;
+            const key = keyFor(acc, jid);
+            this.#held.delete(key);
+            this.#notifier.withdraw(key);
         };
         // Bare on the JSON wire, bracketed in the Qt client's C++; both.
         for (const name of ['Notify', '<Notify>']) store.backend.on('notify', name, onNotify);
         for (const name of ['OwnRead', '<OwnRead>']) store.backend.on('message', name, onRead);
+    }
+
+    /** A notice that passed every rule: shown, or held back by the throttle. */
+    #deliver(key: string, alert: Alert): void {
+        const span = throttleMs(this.#store);
+        if (span && this.#until > this.#clock.now()) {
+            const was = this.#held.get(key);
+            this.#held.set(key, { n: (was?.n ?? 0) + 1, alert });
+            return;
+        }
+        this.#show(key, alert);
+        if (span) this.#open(span);
+    }
+
+    #show(key: string, alert: Alert): void {
+        this.#notifier.show(key, alert);
+        if (this.#sound && soundOn(this.#store)) this.#sound();
+    }
+
+    /** The throttle's window, from now. */
+    #open(ms: number): void {
+        if (this.#timer !== undefined) this.#clock.clearTimeout(this.#timer);
+        this.#until = this.#clock.now() + ms;
+        this.#timer = this.#clock.setTimeout(() => this.#close(), ms);
+    }
+
+    /** The window is over: the summary of what it held back, if anything, and the next window with it. */
+    #close(): void {
+        this.#timer = undefined;
+        this.#until = 0;
+        const held = [...this.#held];
+        this.#held.clear();
+        if (!held.length) return;
+        const n = held.reduce((sum, [, h]) => sum + h.n, 0);
+        const body = tn('{n} new message', '{n} new messages', n);
+        if (held.length === 1) {
+            const [key, { alert }] = held[0]!;
+            this.#show(key, { ...alert, body, unread: Math.max(alert.unread, n) });
+        } else {
+            this.#show(SUMMARY_KEY, { acc: '', jid: '', title: t('New messages'), body, unread: n, mention: held.some(([, h]) => h.alert.mention) });
+        }
+        const span = throttleMs(this.#store);
+        if (span) this.#open(span);
     }
 
     /**

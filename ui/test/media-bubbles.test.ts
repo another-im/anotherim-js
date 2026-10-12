@@ -6,7 +6,7 @@ import { fitWithin, WIRE_MAX } from '../src/protocol/thumbs.js';
 import type { DirectTransfer } from '../src/state/direct-transfers.js';
 import type { PendingUpload } from '../src/state/uploads.js';
 import '../src/views/message-row.js';
-import { clipBox, plainFile, shotBox, type AimMessageRow } from '../src/views/message-row.js';
+import { clipBox, shotBox, type AimMessageRow } from '../src/views/message-row.js';
 
 /*
  * The media bubbles keep their size (2026-10-02).
@@ -165,40 +165,27 @@ describe('a video clip', () => {
         expect(clipBox(0, 0)).toBe('width: 320px; aspect-ratio: 1.778');
     });
 
-    it('in the clear wears the open padlock in its meta line; under OMEMO the closed one', async () => {
+    it('in the clear wears no mark, as a text in the clear does; under OMEMO the closed padlock', async () => {
         const plain = await draw((r) => (r.message = clip()));
-        const mark = plain.shadowRoot!.querySelector('.meta .plain')!;
-        expect(mark.getAttribute('title')).toBe('Not encrypted');
-        expect(mark.querySelector('svg')).not.toBeNull();
+        expect(plain.shadowRoot!.querySelector('.meta .plain, .meta .omemo')).toBeNull();
 
         const sealed = await draw(
             (r) => (r.message = clip({ url: 'aesgcm://tg.another.im/f/clip.mp4#00' }, { encryption: 'omemo' })),
         );
-        expect(sealed.shadowRoot!.querySelector('.meta .plain')).toBeNull();
         expect(sealed.shadowRoot!.querySelector('.meta [title="Encrypted with OMEMO"]')).not.toBeNull();
     });
 });
 
-describe('the open padlock is every kind of file\'s', () => {
-    it('a picture, a file, a sound and a clip in the clear; not text, not OMEMO, not a direct one', () => {
-        const url = 'https://upload.another.im/a/x';
-        expect(plainFile(msg({ content: share({ url, mime: 'image/png' }) }))).toBe(true);
-        expect(plainFile(msg({ content: share({ url, mime: 'application/pdf' }) }))).toBe(true);
-        expect(plainFile(msg({ content: share({ url, mime: 'audio/ogg', kind: 'voice' }) }))).toBe(true);
-        expect(plainFile(msg({ content: share({ url, mime: 'video/mp4' }) }))).toBe(true);
-        expect(plainFile(msg({}))).toBe(false);
-        expect(plainFile(msg({ encryption: 'omemo', content: share({ url: 'aesgcm://h/x#00', mime: 'image/png' }) }))).toBe(false);
-        expect(plainFile(msg({ content: share({ url: 'p2p:abc', mime: 'image/png', p2p: 1 }) }))).toBe(false);
-        expect(plainFile(msg({ retracted: true, content: share({ url, mime: 'image/png' }) }))).toBe(false);
-    });
-
-    it('is drawn on a picture\'s row and a file\'s row alike', async () => {
-        for (const mime of ['image/png', 'application/pdf', 'audio/ogg']) {
-            const el = await draw((r) => (r.message = msg({ is_outgoing: false, content: share({ url: URL_, mime, name: 'x' }) })));
-            expect(el.shadowRoot!.querySelector('.meta .plain'), mime).not.toBeNull();
-            el.remove();
+describe('one encryption mark for every kind of message', () => {
+    it('no mark on text, a picture, a file or a sound in the clear; the lock on each under OMEMO', async () => {
+        for (const kind of ['text', 'image/png', 'application/pdf', 'audio/ogg']) {
+            const content = kind === 'text' ? undefined : share({ url: URL_, mime: kind, name: 'x' });
+            const plain = await draw((r) => (r.message = msg({ is_outgoing: false, ...(content ? { content } : {}) })));
+            expect(plain.shadowRoot!.querySelector('.meta .plain, .meta .omemo'), kind).toBeNull();
+            plain.remove();
+            const sealed = await draw((r) => (r.message = msg({ is_outgoing: false, encryption: 'omemo', ...(content ? { content } : {}) })));
+            expect(sealed.shadowRoot!.querySelector('.meta .omemo'), kind).not.toBeNull();
+            sealed.remove();
         }
-        const words = await draw((r) => (r.message = msg({})));
-        expect(words.shadowRoot!.querySelector('.meta .plain')).toBeNull();
     });
 });

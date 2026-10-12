@@ -122,6 +122,61 @@ export class AimOverlays extends LitElement {
                 line-height: 0;
             }
 
+            /* An account's presence or connection, on its picture's corner. */
+            .menu .icon-slot.avatar {
+                position: relative;
+            }
+
+            .menu .icon-slot .dot {
+                position: absolute;
+                right: -2px;
+                bottom: -2px;
+                width: 10px;
+                height: 10px;
+                border-radius: 50%;
+                border: 2px solid var(--surface);
+                background: var(--text-dim);
+            }
+
+            .menu .icon-slot .dot--good {
+                background: var(--positive);
+            }
+
+            .menu .icon-slot .dot--recent {
+                background: var(--presence-recent, var(--positive));
+            }
+
+            .menu .icon-slot .dot--busy {
+                background: var(--warning);
+            }
+
+            .menu .icon-slot .dot--bad {
+                background: var(--negative);
+            }
+
+            /* The label over a dim second line (an account's status). */
+            .menu .label.two {
+                display: grid;
+                line-height: 1.25;
+            }
+
+            .menu .label.two > span {
+                overflow: hidden;
+                text-overflow: ellipsis;
+                white-space: nowrap;
+            }
+
+            .menu .label .line2 {
+                font-size: var(--font-size-small);
+                color: var(--text-dim);
+            }
+
+            .menu .more-mark {
+                display: inline-flex;
+                margin-left: 8px;
+                color: var(--text-dim);
+            }
+
             /* An account's unread count, as a chat row draws its own. */
             .menu .badge {
                 flex: 0 0 auto;
@@ -418,22 +473,35 @@ export class AimOverlays extends LitElement {
                     (i, n) => html`${i.separator && n > 0 ? html`<div class="sep"></div>` : nothing}
                         <button
                             class="item ${i.danger ? 'danger' : ''}"
-                            role=${i.checked === undefined ? 'menuitem' : 'menuitemradio'}
+                            role=${i.checked === undefined ? 'menuitem' : i.toggle ? 'menuitemcheckbox' : 'menuitemradio'}
                             aria-checked=${i.checked === undefined ? nothing : i.checked ? 'true' : 'false'}
                             ?disabled=${i.disabled}
                             @click=${() => {
                                 close();
                                 i.run();
                             }}
+                            @contextmenu=${i.context
+                                ? (e: MouseEvent) => {
+                                      e.preventDefault();
+                                      e.stopPropagation();
+                                      this.store.ui.menu({ x: m.x, y: m.y, title: i.label, items: i.context! });
+                                  }
+                                : nothing}
                         >
                             ${i.avatar
                                 ? html`<span class="icon-slot avatar"
                                       ><aim-avatar style="--size:28px" .acc=${i.avatar.acc} .jid=${i.avatar.jid} .name=${i.avatar.name}></aim-avatar
-                                  ></span>`
+                                      >${i.dot !== undefined ? html`<span class="dot dot--${i.dot || 'idle'}"></span>` : nothing}</span
+                                  >`
                                 : html`<span class="icon-slot">${i.icon ? icon(i.icon, 18) : nothing}</span>`}
-                            <span class="label">${i.label}</span>
+                            ${i.subtitle
+                                ? html`<span class="label two"
+                                      ><span class="line1">${i.label}</span><span class="line2">${i.subtitle}</span></span
+                                  >`
+                                : html`<span class="label">${i.label}</span>`}
                             ${i.badge ? html`<span class="badge">${i.badge > 999 ? '999+' : i.badge}</span>` : nothing}
                             ${i.checked ? html`<span class="checked">${icon('check', 18)}</span>` : nothing}
+                            ${i.more ? html`<span class="more-mark">${icon('chevronRight', 18)}</span>` : nothing}
                         </button>`,
                 )}
             </div>

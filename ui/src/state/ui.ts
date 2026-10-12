@@ -36,6 +36,8 @@ export interface MenuItem {
      * for a plain command.
      */
     checked?: boolean;
+    /** `checked` is a switch of its own (a menuitemcheckbox), not one of a set of choices. */
+    toggle?: boolean;
     /**
      * Drawn in the icon's place, larger: an account's picture, as the
      * account menu lists the accounts Telegram's way.
@@ -43,6 +45,22 @@ export interface MenuItem {
     avatar?: { acc: string; jid: string; name: string };
     /** A count at the end, as the unread messages of an account not in front. */
     badge?: number;
+    /** A second, dim line under the label: an account's presence or connection, in the account menu. */
+    subtitle?: string;
+    /**
+     * A dot on the picture's corner in the tone of a presence or a
+     * connection (chat-list.ts's state--good/busy/bad/idle): each account's
+     * in the account menu.
+     */
+    dot?: '' | 'good' | 'recent' | 'busy' | 'bad' | 'idle';
+    /** The item opens another menu (the account menu's More): a chevron at the end. */
+    more?: boolean;
+    /**
+     * A menu of its own, in this menu's place, on a right-click, a long
+     * press or the context-menu key: an account's "Open in this window" and
+     * "Open in new window" in the account menu.
+     */
+    context?: MenuItem[];
     run: () => void;
 }
 

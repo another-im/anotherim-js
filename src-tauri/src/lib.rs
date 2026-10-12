@@ -55,6 +55,10 @@ mod background;
 // `console_windows` below.
 #[cfg(feature = "desktop")]
 mod console_window;
+// The page windows beside the main one (`window_open`) and their window
+// events, over `page_windows` below.
+#[cfg(feature = "desktop")]
+mod page_window;
 // Which window a console event goes to, and the console windows' labels and
 // pages: plain `std`, tested under `make test-shell`.
 pub mod console_windows;
@@ -139,6 +143,9 @@ pub mod frame_logic;
 // The backend's frames gathered into runs on their way to the page
 // (`app.rs`): plain `std` (`make test-shell`).
 pub mod frame_batch;
+// The page windows, and which of the backend's frames each one gets
+// (`app.rs`): plain `std` (`make test-shell`).
+pub mod page_windows;
 
 use std::ffi::{CString, c_char, c_void};
 use std::panic::{AssertUnwindSafe, catch_unwind};

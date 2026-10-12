@@ -268,9 +268,20 @@ fn status(frame: &WindowFrame) -> Status {
     }
 }
 
+/// The asking window's: the main window's as it is, and for a page window
+/// beside it (page_window.rs), made with the system's title bar, no frame
+/// of the page's, no overlay and no alpha channel.
 #[tauri::command]
-pub fn window_frame(frame: State<'_, WindowFrame>) -> Status {
-    status(&frame)
+pub fn window_frame(window: tauri::WebviewWindow, frame: State<'_, WindowFrame>) -> Status {
+    let mut s = status(&frame);
+    if window.label() != MAIN_WINDOW {
+        s.csd = false;
+        s.overlay = false;
+        s.traffic_lights_inset = None;
+        s.transparent = false;
+        s.tiled = false;
+    }
+    s
 }
 
 /// "Use the system title bar": kept, and the frame put on or taken off now

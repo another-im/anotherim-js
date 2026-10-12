@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { Store } from '../src/state/store.js';
 import '../src/views/chat-list.js';
 import '../src/views/features.js';
@@ -66,27 +66,35 @@ describe('the chat list header', () => {
         el.remove();
     });
 
-    it("opens the account's menu from the name: the account's own items, add an account, then the app's settings", async () => {
+    it('makes the whole row the account button, with the app’s own title bar too, and opens the menu from the keyboard', async () => {
+        // The user, 2026-10-12: "it should be clickable along full width.
+        // now clickable only in nickname window". The layout is the WebKit
+        // smoke's (header csd); here, the rule that makes it, and the button.
+        const { AimChatList: List } = await import('../src/views/chat-list.js');
+        const text = [List.styles].flat(Infinity).map((s) => (s as { cssText?: string }).cssText ?? '').join('\n');
+        const rule = /\n\s*\.me \{([^}]*)\}/.exec(text)![1]!;
+        expect(rule).toMatch(/flex: 1;/);
+        expect(rule).not.toMatch(/--csd-flex/);
+        const { store, el } = await mounted();
+        const me = el.shadowRoot!.querySelector<HTMLButtonElement>('.title .me')!;
+        expect(me.tagName).toBe('BUTTON');
+        // Avatar, name and presence are all inside it: a press on any of them is the button's.
+        for (const sel of ['.face', '.heading strong', '.heading .presence']) expect(me.querySelector(sel)).not.toBeNull();
+        // A button is Enter and Space for the keyboard; its click opens the menu.
+        me.focus();
+        me.click();
+        expect(store.ui.state.menu?.items.map((i) => i.label)).toContain('My profile');
+        el.remove();
+    });
+
+    it("opens the account menu from the row: Add an account, Set status, My profile, Saved messages, Contacts, Settings, More", async () => {
         const { store, el } = await mounted();
         el.shadowRoot!.querySelector<HTMLButtonElement>('.me')!.click();
-        expect(store.ui.state.menu?.title).toBe('ann@another.im');
         const labels = store.ui.state.menu!.items.map((i) => i.label);
-        // Our presence comes first (the Qt header's tap); Add an account after
-        // the account's items, then the app's settings that were the burger's;
-        // Disable is not offered (the account page keeps it).
-        expect(labels).toEqual([
-            'Set status…',
-            'My OMEMO keys',
-            'Account details…',
-            'Connection info',
-            'XML console',
-            'Remove…',
-            'Add an account…',
-            'Notifications…',
-            'Preferences…',
-        ]);
+        // No account listed yet (the backend has not said which): the rest as Telegram's menu has it.
+        expect(labels).toEqual(['Add an account…', 'Set status…', 'My profile', 'Saved messages', 'Contacts', 'Settings', 'More']);
         expect(labels).not.toContain('Disable');
-        store.ui.state.menu!.items[0]!.run();
+        store.ui.state.menu!.items.find((i) => i.label === 'Set status…')!.run();
         expect(store.ui.state.sheets.map((s) => s.kind)).toEqual(['presence']);
         // Running an item closed the menu; open it again for the next.
         el.shadowRoot!.querySelector<HTMLButtonElement>('.me')!.click();
@@ -95,19 +103,11 @@ describe('the chat list header', () => {
         store.ui.state.menu!.items.find((i) => i.label === 'Add an account…')!.run();
         expect(asked).toBe(1);
         store.ui.closeAll();
+        // More opens in its place; Connection info is there, its XML console a tab of it.
         el.shadowRoot!.querySelector<HTMLButtonElement>('.me')!.click();
+        store.ui.state.menu!.items.find((i) => i.label === 'More')!.run();
         store.ui.state.menu!.items.find((i) => i.label === 'Connection info')!.run();
-        el.shadowRoot!.querySelector<HTMLButtonElement>('.me')!.click();
-        // The console asks for a window of its own; this browser blocks the
-        // popup, so it is the sheet (state/xml-console-window.ts).
-        const popup = vi.spyOn(window, 'open').mockReturnValue(null);
-        store.ui.state.menu!.items.find((i) => i.label === 'XML console')!.run();
-        expect(popup).toHaveBeenCalledOnce();
-        popup.mockRestore();
-        expect(store.ui.state.sheets.map((s) => [s.kind, s.props])).toEqual([
-            ['server-info', { acc: 'ann@another.im' }],
-            ['xml-console', { acc: 'ann@another.im' }],
-        ]);
+        expect(store.ui.state.sheets.map((s) => [s.kind, s.props])).toEqual([['server-info', { acc: 'ann@another.im' }]]);
         el.remove();
     });
 
@@ -119,12 +119,13 @@ describe('the chat list header', () => {
         el.remove();
     });
 
-    it('ends the account menu with Notifications and Preferences, under Add an account', async () => {
+    it('ends the account menu with More, on a line of its own, with its chevron', async () => {
         const { store, el } = await mounted();
         el.shadowRoot!.querySelector<HTMLButtonElement>('.title .me')!.click();
-        const labels = store.ui.state.menu!.items.map((i) => i.label);
-        expect(labels.slice(-3)).toEqual(['Add an account…', 'Notifications…', 'Preferences…']);
-        expect(store.ui.state.menu!.items.find((i) => i.label === 'Notifications…')!.separator).toBe(true);
+        const more = store.ui.state.menu!.items.at(-1)!;
+        expect(more.label).toBe('More');
+        expect(more.separator).toBe(true);
+        expect(more.more).toBe(true);
         el.remove();
     });
 

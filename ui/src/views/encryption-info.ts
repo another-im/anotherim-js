@@ -112,8 +112,8 @@ export function canEnable(s: OmemoChatState): boolean {
  * last heard from, trust picker, the key copied on a tap, the QR check;
  * the devices no list names any more behind "Show inactive devices".
  * Neither our own devices nor the switch are here any more (the user,
- * 2026-10-05): ours are "My OMEMO keys" in the account menu
- * (my-omemo-keys.ts), and the mode is the padlock's menu, on a tap
+ * 2026-10-05): ours are this window opened on our own account, from the
+ * Encryption tile of contact info about ourselves, and the mode is the padlock's menu, on a tap
  * (chat-view.ts, `#lockMenu`), where turning it off asks first; a
  * right-click or a long press on the padlock opens this window.
  *
@@ -174,6 +174,15 @@ export class AimEncryptionInfo extends LitElement {
                 margin: 0;
                 color: var(--text-dim);
                 font-size: var(--font-size-small);
+            }
+
+            /* Our own list in its column; at phone width the trust list's own
+               row is wider than the window and is cut at the card's edge, as
+               it was in "My OMEMO keys"' card, rather than scrolling the
+               window sideways. */
+            .own-keys {
+                grid-template-columns: minmax(0, 1fr);
+                overflow: hidden;
             }
 
             .card-head {
@@ -268,7 +277,7 @@ export class AimEncryptionInfo extends LitElement {
         // The keys behind the window: fetched ahead, so a contact whose lists
         // were never asked for gets a verdict rather than "being fetched".
         try {
-            if (this.acc && this.jid) this.store.api.omemoPrepareChat(this.acc, this.jid);
+            if (this.acc && this.jid && this.jid !== this.acc) this.store.api.omemoPrepareChat(this.acc, this.jid);
         } catch {
             // No backend to ask (it stopped under the open window): nothing to warm.
         }
@@ -290,6 +299,7 @@ export class AimEncryptionInfo extends LitElement {
     override render() {
         void this.rev;
         if (this.room) return this.#renderRoom();
+        if (this.acc && this.jid === this.acc) return this.#renderOwn();
         const st = omemoChats(this.store).get(this.acc, this.jid);
         const name = this.#name();
         return html`<aim-sheet heading=${t('Encryption information')}>
@@ -317,6 +327,23 @@ export class AimEncryptionInfo extends LitElement {
                 <aim-trust-list class="theirs" .store=${this.store} .acc=${this.acc} .jid=${this.jid}></aim-trust-list>
             </section>
             ${this.#ownSection()}
+        </aim-sheet>`;
+    }
+
+    /**
+     * The window on our own account, from the Encryption tile of contact
+     * info about ourselves (contact-info.ts), where "My OMEMO keys" was
+     * (the user, 2026-10-12: "My omemo keys and Account details are the
+     * same"): this device's key and name, the account's other devices with
+     * their trust and Remove, "Clear inactive devices" (trust-list.ts).
+     */
+    #renderOwn() {
+        return html`<aim-sheet heading=${t('Encryption information')}>
+            <section class="card keys own-keys">
+                <h3>${t('Your devices')}</h3>
+                <p class="caption">${t("This device's OMEMO key, the account's other devices, and how far each is trusted.")}</p>
+                <aim-trust-list class="ours" .store=${this.store} .acc=${this.acc} .jid=${this.acc} own removable></aim-trust-list>
+            </section>
         </aim-sheet>`;
     }
 

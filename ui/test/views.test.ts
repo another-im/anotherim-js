@@ -283,7 +283,7 @@ describe('<aim-chat-list>', () => {
         expect(lines[0]!.querySelector('.when')!.textContent).toBe(rowStamp(CHATS[0]!.last_activity));
         expect(lines[1]!.querySelector('.preview')).not.toBeNull();
         const marks = lines[1]!.querySelector('.marks')!;
-        expect(marks.querySelector('.pin svg')!.getAttribute('data-icon')).toBe('star');
+        expect(marks.querySelector('.pin svg')!.getAttribute('data-icon')).toBe('pushPin');
         expect(marks.querySelector('.badge')!.textContent!.trim()).toBe('3');
         // Without the line's marks there is still a marks box, so the preview's width is stable.
         el.chats = [{ ...CHATS[0]!, pinned: 0, unread: 0 }];

@@ -3,6 +3,7 @@ import { customElement, property } from 'lit/decorators.js';
 import { sharedStyles } from './shared-styles.js';
 import { icon } from './icon.js';
 import { t } from '../i18n/index.js';
+import { androidShell } from '../state/android-shell.js';
 
 /**
  * The frame every sheet is drawn in: a card over a scrim on a desktop, the
@@ -365,6 +366,18 @@ export class AimSheet extends LitElement {
     #close(back = false) {
         this.dispatchEvent(new CustomEvent('close', { bubbles: true, composed: true, detail: { back } }));
     }
+}
+
+/** The shell's phone width (`app-shell.ts`), under which a dialog is drawn as the full-window sheet. */
+export const NARROW = '(max-width: 720px)';
+
+/**
+ * A dialog on a desktop window (the preferences', contact info's); the
+ * full-window sheet at phone width and always in the Android app.
+ */
+export function dialogLayout(): boolean {
+    if (androidShell()) return false;
+    return !(typeof matchMedia === 'function' && matchMedia(NARROW).matches);
 }
 
 const TEXT_INPUTS = new Set(['text', 'password', 'email', 'url', 'tel', 'number']);

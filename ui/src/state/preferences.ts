@@ -53,6 +53,38 @@ export const DETAILS_PANE = 'details_pane';
  * pages the timeline in the scope this picks, and by `state/threads.ts`.
  */
 export const USE_THREADS = 'use_threads';
+/**
+ * The dot on a contact's picture that says whether they are online -- in
+ * the chat list, the pickers and a room's member list: `1` (the default)
+ * draws it, `0` leaves the pictures bare (the user, 2026-10-12: "status
+ * circles in roster should be optional and can be disabled in Appearance").
+ * Our own account's dot is the connection's, and stays.
+ */
+export const STATUS_DOTS = 'status_dots';
+/**
+ * The chat list's order and what it shows, from the sort button beside the
+ * search field (chat-list.ts; the user, 2026-10-12: "Sort by activity; Sort
+ * by name; delimeter; Show dialogs; Show MUCs; delimeter; Show offline"):
+ * `activity` or `name`; and `1`/`0` for one-to-one chats, rooms, and
+ * contacts who are offline. Kept like the other preferences.
+ */
+export const CHATLIST_SORT = 'chatlist_sort';
+export const CHATLIST_DIALOGS = 'chatlist_show_dialogs';
+export const CHATLIST_ROOMS = 'chatlist_show_rooms';
+export const CHATLIST_OFFLINE = 'chatlist_show_offline';
+/**
+ * Settings, Notifications (state/notifications.ts; the user, 2026-10-12:
+ * "Notifications - they should contain also Sound (i.e. for Linux macOS
+ * etc) ... also Notification throttling - if we got 10 messages within 30
+ * seconds we should get only 1 notification if Throttling is set to 30
+ * seconds. By default throttling is off."): `1` (the default) plays the
+ * app's soft sound with each notice the desktop app shows, `0` keeps them
+ * quiet; and the throttle's window in seconds, `0` (the default) for none.
+ */
+export const NOTIFY_SOUND = 'notify_sound';
+export const NOTIFY_THROTTLE = 'notify_throttle';
+/** The throttle's windows on offer, in seconds; 0 is Off. */
+export const NOTIFY_THROTTLE_CHOICES: readonly number[] = [0, 10, 30, 60, 300];
 export const LOG_TO_FILE = 'log_to_file';
 export const LOG_LEVEL = 'log_level';
 export const LOG_NATIVE = 'log_native';
@@ -69,6 +101,13 @@ export const DEFAULTS: Readonly<Record<string, string>> = {
     [SENT_FILES_CAP]: SENT_FILES_CAP_DEFAULT,
     [DETAILS_PANE]: 'modal',
     [USE_THREADS]: '0',
+    [STATUS_DOTS]: '1',
+    [CHATLIST_SORT]: 'activity',
+    [CHATLIST_DIALOGS]: '1',
+    [CHATLIST_ROOMS]: '1',
+    [CHATLIST_OFFLINE]: '1',
+    [NOTIFY_SOUND]: '1',
+    [NOTIFY_THROTTLE]: '0',
     [LOG_TO_FILE]: '0',
     [LOG_LEVEL]: 'warning',
     [LOG_NATIVE]: '0',
@@ -171,6 +210,11 @@ export class Preferences extends Observable {
     #applyLogNative(): void {
         this.#store.api.logSetNativeLevel(this.get(LOG_NATIVE) !== '0' ? 'debug' : 'none');
     }
+}
+
+/** Whether contacts' pictures wear their presence dot (STATUS_DOTS). */
+export function showStatusDots(store: Store | undefined | null): boolean {
+    return !store || store.settings.get(STATUS_DOTS, DEFAULTS[STATUS_DOTS]!) !== '0';
 }
 
 export function preferences(store: Store): Preferences {

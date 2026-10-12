@@ -1,24 +1,13 @@
 import { LitElement, css, html, nothing } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
 import type { Store } from '../state/store.js';
-import { accountSettings, encodeAvatar, type AccountSettings } from '../state/account-settings.js';
+import { accountSettings, type AccountSettings } from '../state/account-settings.js';
 import { accountsState, type AccountsState } from '../state/accounts.js';
 import { DeviceLinkCode, type DeviceLinkState } from '../state/device-link.js';
-import { contribute } from './menus.js';
-import { registerSheet } from './sheets/registry.js';
 import { sharedStyles } from './shared-styles.js';
-import { actionRow, blockRow, card, fieldRow, infoRow, noteRow, settingsStyles } from './settings-rows.js';
-import { shortJid } from './format.js';
+import { actionRow, blockRow, card, fieldRow, noteRow, settingsStyles } from './settings-rows.js';
 import { t } from '../i18n/index.js';
-import { icon } from './icon.js';
-import './avatar.js';
 import './qr-code.js';
-import './sheet.js';
-import './trust-list.js';
-import './sheets/server-info.js';
-import './sheets/xml-console.js';
-import { openXmlConsole } from '../state/xml-console-window.js';
-import { modules } from '../edition.js';
 import { certificates, certificatesByBrowser } from '../state/certificates.js';
 import type { CertificateTrust } from '../protocol/generated/api.js';
 import { certificateSummary } from './certificate-prompt.js';
@@ -27,154 +16,39 @@ import { certificateSummary } from './certificate-prompt.js';
 export { certificateSummary };
 
 /**
- * One account's details: `AccountSettingsPage.qml`, as a sheet (`kind:
- * 'account-settings'`, props `{acc}`). One column of cards
- * (`settings-rows.ts`): Profile (picture, name), Account (address,
- * password, the server), Encryption (the OMEMO devices), Link a device,
- * and the danger zone (disable, remove). The stored credential, the
- * endpoint and the published name are edited and then saved; the picture
- * and the OMEMO controls are not -- each is applied the moment it is picked,
- * so Cancel has nothing to undo there. Save closes the sheet once the save
- * has gone through, as the Qt page does on `saved()`.
+ * One account's settings, on its page under Settings, Accounts
+ * (preferences.ts; the user, 2026-10-12: "In the Settings menu. There
+ * should be new menu, first in list: Accounts. here we can add, edit or
+ * remove accounts"). The picture, the name and the keys are the account's
+ * profile (contact info about oneself); these are the cards only an
+ * account has, in the settings rows (`settings-rows.ts`): Account
+ * (password and the server, with Save under them), Certificates, Link a
+ * device, and the danger zone (disable, remove). The server's commands,
+ * transports and discovery are the account menu's More (account-menu.ts).
+ * The stored credential and the endpoint are edited and then saved; the
+ * danger zone's verbs act at once.
  *
  * Certificates lists what the user accepted although it does not verify
  * (CERTPIN, `state/certificates.ts`): per server, a pinned certificate and/or
  * an "ignore for 7 days" with its end, each removable. In the browser tab
  * the card only says that the browser decides there.
  *
- * "Link a device" is the third kind of thing on the page: a code for another
- * device to sign in with (`account link_device`, `state/device-link.ts`),
- * shown as a QR code and as text while the sheet is open, and dropped from
- * view with it.
+ * "Link a device" is a code for another device to sign in with (`account
+ * link_device`, `state/device-link.ts`), shown as a QR code and as text
+ * while the page is open, and dropped from view with it.
  */
-@customElement('aim-account-settings')
-export class AimAccountSettings extends LitElement {
+@customElement('aim-account-fields')
+export class AimAccountFields extends LitElement {
     static override styles = [
         sharedStyles,
         settingsStyles,
         css`
             :host {
-                display: contents;
-            }
-
-            aim-sheet {
-                --sheet-width: 640px;
-                --sheet-body: var(--background);
-                --pad: var(--gutter);
-            }
-
-            .picture {
-                position: relative;
-                justify-self: center;
-                width: 112px;
-                height: 132px;
-                margin-top: 4px;
-            }
-
-            .picture .tap {
                 display: block;
-                width: 112px;
-                height: 112px;
-                border-radius: 50%;
             }
 
-            .picture .tap:disabled {
-                cursor: default;
-            }
-
-            .picture aim-avatar {
-                --size: 112px;
-                font-size: 40px;
-                transition: opacity 140ms;
-            }
-
-            .picture.busy aim-avatar {
-                opacity: 0.5;
-            }
-
-            /* The chip hangs half of itself past the picture's lower edge. */
-            .chip {
-                position: absolute;
-                left: 50%;
-                top: 92px;
-                transform: translateX(-50%);
-                display: flex;
-                gap: 2px;
-                padding: 2px;
-                border-radius: var(--radius-card);
-                background: var(--surface);
-                border: var(--hairline-width) solid var(--hairline);
-                box-shadow: var(--shadow-raised);
-            }
-
-            .chip button {
-                display: grid;
-                place-items: center;
-                width: 34px;
-                height: 34px;
-                border-radius: 50%;
-                color: var(--text-dim);
-            }
-
-            .chip button:hover {
-                background: var(--menu-hover);
-                color: var(--text-primary);
-            }
-
-            .avatar-status {
-                margin: 0;
-                text-align: center;
-                font-size: var(--font-size-small);
-                color: var(--text-dim);
-            }
-
-            .avatar-status.error,
-            .status.error {
-                color: var(--negative);
-            }
-
-            .row.block.avatar {
-                justify-items: center;
-                gap: 6px;
-            }
-
-            .jid {
-                display: block;
-                max-width: 100%;
-                white-space: nowrap;
-                overflow: hidden;
-                text-overflow: ellipsis;
-            }
-
-            /* The name row: the name (or its field) where a title goes, the pencil at the right. */
-            .nick-text {
-                display: block;
-                font-size: var(--font-size-large);
-                white-space: nowrap;
-                overflow: hidden;
-                text-overflow: ellipsis;
-            }
-
-            .nick-text.unset {
-                color: var(--text-dim);
-            }
-
-            .pencil {
-                display: grid;
-                place-items: center;
-                width: 34px;
-                height: 34px;
-                border-radius: 50%;
-                color: var(--text-dim);
-                flex: 0 0 auto;
-            }
-
-            .pencil[aria-pressed='true'] {
-                color: var(--accent);
-            }
-
-            .pencil:hover {
-                background: var(--menu-hover);
+            .settings {
+                max-width: none;
             }
 
             .status {
@@ -188,10 +62,14 @@ export class AimAccountSettings extends LitElement {
                 text-overflow: ellipsis;
             }
 
-            .actions {
+            .status.error {
+                color: var(--negative);
+            }
+
+            .save-row {
                 display: flex;
                 gap: 8px;
-                width: 100%;
+                align-items: center;
             }
 
             /* The invite sheet's code, at the same size, on the same white field. */
@@ -234,8 +112,8 @@ export class AimAccountSettings extends LitElement {
 
     @property({ type: String }) acc = '';
 
-    /** Called on Cancel and once a save has gone through. */
-    @property({ attribute: false }) done: () => void = () => {};
+    /** In the desktop preferences dialog: its pane's section look (`.settings.paned`). */
+    @property({ type: Boolean }) paned = false;
 
     /** What the reader typed; null for a field left alone, which follows the stored value. */
     @state() private password: string | null = null;
@@ -246,8 +124,6 @@ export class AimAccountSettings extends LitElement {
     @state() private directTls: boolean | null = null;
     /** The WebSocket URL sits under a fold; it opens by itself for an account that has one. */
     @state() private advanced = false;
-    @state() private nick: string | null = null;
-    @state() private editingNick = false;
     @state() private rev = 0;
 
     /** The device-link code on show, if any; `state/device-link.ts` owns the request. */
@@ -288,23 +164,13 @@ export class AimAccountSettings extends LitElement {
         this.port = null;
         this.directTls = null;
         this.advanced = false;
-        this.nick = null;
-        this.editingNick = false;
         const code = new DeviceLinkCode(this.store.backend, this.acc);
         this.#linkCode = code;
         this.link = code.state;
-        let ownHash = this.store.avatars.hashFor(this.acc, this.acc);
         this.#off.push(
             s.subscribe(() => this.rev++),
-            s.onSaved(() => this.done()),
-            // Only our own picture is drawn here; a contact's new avatar
-            // used to re-render the whole page.
-            this.store.avatars.subscribe(() => {
-                const now = this.store.avatars.hashFor(this.acc, this.acc);
-                if (now === ownHash) return;
-                ownHash = now;
-                this.rev++;
-            }),
+            // Saved: the fields follow the stored values again.
+            s.onSaved(() => this.#forget()),
             this.#accounts.subscribe(() => this.rev++),
             code.subscribe((st) => (this.link = st)),
         );
@@ -332,15 +198,24 @@ export class AimAccountSettings extends LitElement {
         for (const off of this.#off.splice(0)) off();
         this.#settings = null;
         this.#accounts = null;
-        // The code leaves with the sheet. Only from view: the token behind it
+        // The code leaves with the page. Only from view: the token behind it
         // is the server's and stays good until used or expired, so a reader
-        // who closed the sheet too soon can still scan a copy they made.
+        // who closed the page too soon can still scan a copy they made.
         this.#linkCode?.reset();
         this.#linkCode = null;
     }
 
-    /** The values, built once per render: five cards read them, twice each. */
-    #v: ReturnType<AimAccountSettings['_values']> | null = null;
+    /** The edits dropped: Cancel, and a save gone through. */
+    #forget() {
+        this.password = null;
+        this.websocketUrl = null;
+        this.host = null;
+        this.port = null;
+        this.directTls = null;
+    }
+
+    /** The values, built once per render: the cards read them, twice each. */
+    #v: ReturnType<AimAccountFields['_values']> | null = null;
 
     get #values() {
         return (this.#v ??= this._values());
@@ -355,7 +230,6 @@ export class AimAccountSettings extends LitElement {
             host: this.host ?? s?.host ?? '',
             port: this.port ?? (s && s.port > 0 ? String(s.port) : ''),
             directTls: this.directTls ?? s?.directTls ?? false,
-            nick: this.nick ?? s?.nick ?? '',
         };
     }
 
@@ -379,114 +253,12 @@ export class AimAccountSettings extends LitElement {
         );
     }
 
-    get #dirty(): boolean {
-        const s = this.#settings;
-        return !!s && (this.#connectionDirty || this.#values.nick !== s.nick);
-    }
-
     override render() {
         const s = this.#settings;
         if (!s) return nothing;
-        return html`<aim-sheet heading=${t('Account details')}>
-            <div class="settings">
-                ${this.#profileCard(s)} ${this.#accountCard(s)} ${this.#encryptionCard()} ${this.#certificatesCard()}
-                ${this.#linkDeviceCard()}
-                ${this.#dangerCard()}
-            </div>
-            <div class="actions" slot="actions">
-                <span class="status ${s.statusError ? 'error' : ''}" role="status">${s.status}</span>
-                <button type="button" class="btn btn--quiet cancel" @click=${() => this.done()}>${t('Cancel')}</button>
-                <button
-                    type="button"
-                    class="btn save"
-                    ?disabled=${!this.#dirty || s.saving}
-                    @click=${() => this.#save()}
-                >
-                    ${s.saving ? t('Saving') : t('Save')}
-                </button>
-            </div>
-        </aim-sheet>`;
-    }
-
-    /** The picture with its chip of buttons, and the name with its pencil. */
-    #profileCard(s: AccountSettings) {
-        const v = this.#values;
-        const busy = s.avatarBusy;
-        const hasAvatar = this.store.avatars.hashFor(this.acc, this.acc) !== '';
-        return card({ title: t('Profile'), cls: 'profile', onSubmit: this.#submitNick }, [
-            blockRow(
-                html`<div class="picture ${busy ? 'busy' : ''}">
-                        <button
-                            class="tap"
-                            type="button"
-                            title=${t('Choose a picture')}
-                            ?disabled=${busy}
-                            @click=${this.#choose}
-                        >
-                            <aim-avatar .acc=${this.acc} .jid=${this.acc} .name=${shortJid(this.acc)}></aim-avatar>
-                        </button>
-                        ${busy
-                            ? nothing
-                            : html`<div class="chip">
-                                  <button
-                                      type="button"
-                                      class="set-avatar"
-                                      title=${t('Choose a picture')}
-                                      @click=${this.#choose}
-                                  >
-                                      ${icon('image', 20)}<span class="sr-only">${t('Choose a picture')}</span>
-                                  </button>
-                                  ${hasAvatar
-                                      ? html`<button
-                                            type="button"
-                                            class="remove-avatar"
-                                            title=${t('Remove the picture')}
-                                            @click=${() => s.clearAvatar()}
-                                        >
-                                            ${icon('close', 20)}<span class="sr-only">${t('Remove the picture')}</span>
-                                        </button>`
-                                      : nothing}
-                              </div>`}
-                        <input
-                            class="sr-only"
-                            type="file"
-                            accept="image/png,image/jpeg,image/gif,image/webp"
-                            tabindex="-1"
-                            aria-hidden="true"
-                            @change=${this.#picked}
-                        />
-                    </div>
-                    ${s.avatarStatus
-                        ? html`<p class="avatar-status ${s.avatarError ? 'error' : ''}" role="status">
-                              ${s.avatarStatus}
-                          </p>`
-                        : nothing}`,
-                'avatar',
-            ),
-            html`<div class="row nick">
-                <span class="text">
-                    ${this.editingNick
-                        ? html`<input
-                              id="nick"
-                              aria-label=${t('Your name')}
-                              placeholder=${t('Your name')}
-                              .value=${v.nick}
-                              @input=${(e: Event) => (this.nick = (e.target as HTMLInputElement).value)}
-                          />`
-                        : html`<span class="nick-text ${v.nick ? '' : 'unset'}">${v.nick || t('Not set')}</span>`}
-                    <span class="sub">${t('Your name, as others see it.')}</span>
-                </span>
-                <button
-                    type="button"
-                    class="pencil"
-                    title=${t('Edit your name')}
-                    aria-pressed=${this.editingNick ? 'true' : 'false'}
-                    @click=${this.#toggleNick}
-                >
-                    ${icon('edit', 20)}<span class="sr-only">${t('Edit your name')}</span>
-                </button>
-            </div>`,
-        ]);
+        return html`<div class="settings ${this.paned ? 'paned' : ''}">
+            ${this.#accountCard(s)} ${this.#certificatesCard()} ${this.#linkDeviceCard()} ${this.#dangerCard()}
+        </div>`;
     }
 
     /** The address, the credential and where the server is. */
@@ -501,7 +273,6 @@ export class AimAccountSettings extends LitElement {
                 tail: html`<button type="submit" hidden></button>`,
             },
             [
-                infoRow({ label: t('XMPP address'), value: html`<span class="jid">${this.acc}</span>` }),
                 fieldRow({
                     label: t('Password'),
                     htmlFor: 'password',
@@ -563,23 +334,6 @@ export class AimAccountSettings extends LitElement {
                     controls: 'advanced-fields',
                     onClick: () => (this.advanced = !advanced),
                 }),
-                ...(modules.transports
-                    ? [
-                          actionRow({
-                              title: t('Transports'),
-                              subtitle: t('The networks this server reaches: Telegram, Matrix, telephone.'),
-                              cls: 'transports',
-                              onClick: () => this.store.ui.open('transports', { acc: this.acc }),
-                          }),
-                      ]
-                    : []),
-                actionRow({
-                    title: t('Server commands'),
-                    subtitle: t('What {server} offers to do (XEP-0050).', { server: domainOf(this.acc) }),
-                    cls: 'server-commands',
-                    onClick: () =>
-                        this.store.ui.open('adhoc', { acc: this.acc, jid: domainOf(this.acc), name: domainOf(this.acc) }),
-                }),
                 advanced
                     ? fieldRow({
                           id: 'advanced-fields',
@@ -600,18 +354,25 @@ export class AimAccountSettings extends LitElement {
                 this.#connectionDirty
                     ? noteRow(t('Takes effect the next time this account connects.'), { cls: 'next-connect' })
                     : nothing,
+                this.#connectionDirty || s.status ? this.#saveRow(s) : nothing,
             ],
         );
     }
 
-    #encryptionCard() {
-        return card(
-            {
-                title: t('Encryption'),
-                cls: 'encryption',
-                desc: t("This device's OMEMO key, the account's other devices, and how far each is trusted."),
-            },
-            [blockRow(html`<aim-trust-list .store=${this.store} .acc=${this.acc} .jid=${this.acc} own></aim-trust-list>`)],
+    /** The last save's word, and Cancel and Save while something is edited. */
+    #saveRow(s: AccountSettings) {
+        const dirty = this.#connectionDirty;
+        return blockRow(
+            html`<div class="save-row">
+                <span class="status ${s.statusError ? 'error' : ''}" role="status">${s.status}</span>
+                ${dirty
+                    ? html`<button type="button" class="btn btn--quiet cancel" @click=${() => this.#forget()}>${t('Cancel')}</button>
+                          <button type="button" class="btn save" ?disabled=${s.saving} @click=${() => this.#save()}>
+                              ${s.saving ? t('Saving') : t('Save')}
+                          </button>`
+                    : nothing}
+            </div>`,
+            'save-bar',
         );
     }
 
@@ -720,10 +481,10 @@ export class AimAccountSettings extends LitElement {
     }
 
     /*
-     * The rail menu's other two verbs, here too, where the account is on
-     * screen: disabling keeps the account and its cache and stops connecting;
-     * removing drops the cache, so it is asked about first, and closes the
-     * sheet, whose subject is gone.
+     * The account menu's Remove, here too, where the account is on screen,
+     * and Disable, which only this page offers: disabling keeps the account
+     * and its cache and stops connecting; removing drops the cache, so it is
+     * asked about first, and closes the page, whose subject is gone.
      */
     #dangerCard() {
         const accounts = this.#accounts!;
@@ -753,58 +514,25 @@ export class AimAccountSettings extends LitElement {
         const ok = await confirmRemove(this.store, this.acc);
         if (!ok) return;
         this.#accounts?.remove(this.acc);
-        this.done();
-    }
-
-    #choose() {
-        this.renderRoot.querySelector<HTMLInputElement>('input[type=file]')?.click();
-    }
-
-    async #picked(e: Event) {
-        const input = e.target as HTMLInputElement;
-        const file = input.files?.[0];
-        input.value = '';
-        const s = this.#settings;
-        if (!file || !s) return;
-        try {
-            s.publishAvatar(await encodeAvatar(file));
-        } catch (err) {
-            s.avatarUnreadable(err instanceof Error ? err.message : '');
-        }
-    }
-
-    #toggleNick() {
-        this.editingNick = !this.editingNick;
-        if (this.editingNick) {
-            void this.updateComplete.then(() => this.renderRoot.querySelector<HTMLInputElement>('#nick')?.focus());
-        }
+        // The page's subject is gone: whoever drew it goes back to its list.
+        this.dispatchEvent(new CustomEvent('account-removed', { bubbles: true, composed: true, detail: this.acc }));
     }
 
     #submit = (e: Event) => {
         e.preventDefault();
-        if (this.#dirty) this.#save();
+        if (this.#connectionDirty) this.#save();
     };
 
-    #submitNick = (e: Event) => {
-        e.preventDefault();
-        this.editingNick = false;
-        if (this.#dirty) this.#save();
-    };
-
+    /** The credential and the endpoint as edited; the name goes as stored (contact info edits it). */
     #save() {
         const v = this.#values;
-        this.#settings?.save(v.password, v.nick, v.websocketUrl.trim(), v.host.trim(), this.#portNumber, v.directTls);
+        const s = this.#settings;
+        s?.save(v.password, s.nick, v.websocketUrl.trim(), v.host.trim(), this.#portNumber, v.directTls);
     }
 }
 
-registerSheet(
-    'account-settings',
-    (props, { store, close }) =>
-        html`<aim-account-settings .store=${store} .acc=${String(props.acc ?? '')} .done=${close}></aim-account-settings>`,
-);
-
 /** Removing drops the account's local cache, so it is asked about first. */
-function confirmRemove(store: Store, acc: string): Promise<boolean> {
+export function confirmRemove(store: Store, acc: string): Promise<boolean> {
     return store.ui.confirm({
         title: t('Remove account'),
         text: t('Remove {acc}? This deletes its local cache.', { acc }),
@@ -813,52 +541,8 @@ function confirmRemove(store: Store, acc: string): Promise<boolean> {
     });
 }
 
-/** The account's own server, whose commands the Account card offers. */
-function domainOf(acc: string): string {
-    const at = acc.indexOf('@');
-    return at < 0 ? acc : acc.slice(at + 1);
-}
-
-/*
- * The account menu's own items: details, the connection info and the XML
- * console, remove. No Disable here (the user, 2026-10-02: "'Disable' is
- * basically just offline"); the account page keeps it. An account disabled
- * there is offered Enable, so it is not stranded.
- */
-contribute('account', 100, ({ acc }, store) => {
-    const accounts = accountsState(store);
-    const disabled = accounts.known(acc) && !accounts.enabled(acc);
-    return [
-        {
-            label: t('Account details…'),
-            icon: 'edit',
-            run: () => store.ui.open('account-settings', { acc }),
-        },
-        disabled && { label: t('Enable'), icon: 'power', run: () => accounts.enable(acc) },
-        {
-            label: t('Connection info'),
-            icon: 'globe',
-            run: () => store.ui.open('server-info', { acc }),
-        },
-        {
-            label: t('XML console'),
-            icon: 'code',
-            // Its own window where there can be one, the sheet on Android
-            // or when the window would not open (state/xml-console-window.ts).
-            run: () => void openXmlConsole(store, acc),
-        },
-        {
-            label: t('Remove…'),
-            icon: 'trash',
-            danger: true,
-            separator: true,
-            run: () => void confirmRemove(store, acc).then((ok) => ok && accounts.remove(acc)),
-        },
-    ];
-});
-
 declare global {
     interface HTMLElementTagNameMap {
-        'aim-account-settings': AimAccountSettings;
+        'aim-account-fields': AimAccountFields;
     }
 }

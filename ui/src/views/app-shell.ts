@@ -18,7 +18,7 @@ import { chatActions } from '../state/chat-actions.js';
 import { drafts } from '../state/drafts.js';
 import { withSelfRow } from '../state/self-chat.js';
 import { subscriptionRequests, withRequestRows } from '../state/requests.js';
-import { isPm, withPmRow } from '../state/muc-pm.js';
+import { withPmRow } from '../state/muc-pm.js';
 import { sameChat, type ChatEntry } from '../protocol/model.js';
 import { details } from '../state/details.js';
 import { classify, takeDeepLink, type DeepLink } from '../state/deep-link.js';
@@ -38,9 +38,8 @@ import './storage-gate.js';
 import './call-dock.js';
 import './chat-list.js';
 import './chat-view.js';
-import './contact-details.js';
+import './contact-info.js';
 import './muc-details.js';
-import './muc-occupant.js';
 import './overlays.js';
 import './welcome.js';
 import { openMenu } from './menus.js';
@@ -410,7 +409,7 @@ export class AimAppShell extends LitElement {
                       @cancel-form=${() => this.#closeSheet()}
                   ></aim-add-account>`
                 : nothing}
-            <aim-overlays .store=${this.store}></aim-overlays>
+            <aim-overlays .store=${this.store} @add-account=${() => this.#openSheet()}></aim-overlays>
             <aim-backend-notice .store=${this.store}></aim-backend-notice>
             <aim-certificate-prompt .store=${this.store}></aim-certificate-prompt>
             <aim-new-device-prompt .store=${this.store}></aim-new-device-prompt>
@@ -428,16 +427,14 @@ export class AimAppShell extends LitElement {
      */
     #detailsPane(s: AppState, chat: ChatEntry | null) {
         const d = details(this.store);
-        // A private message has no page of its own to put there: its
-        // occupant's card is a sheet (muc-occupant.ts).
-        if (!d.shown || !chat || isPm(chat)) return nothing;
+        if (!d.shown || !chat) return nothing;
         const acc = s.activeAccount;
         return html`<aside class="details" @close=${() => d.close()}>
             ${keyed(
                 `${acc} ${chat.jid}`,
                 chat.groupchat
                     ? html`<aim-muc-details inline .store=${this.store} .acc=${acc} .jid=${chat.jid}></aim-muc-details>`
-                    : html`<aim-contact-details inline .store=${this.store} .acc=${acc} .jid=${chat.jid}></aim-contact-details>`,
+                    : html`<aim-contact-info inline .store=${this.store} .acc=${acc} .jid=${chat.jid}></aim-contact-info>`,
             )}
         </aside>`;
     }

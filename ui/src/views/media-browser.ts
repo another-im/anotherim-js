@@ -1,7 +1,7 @@
 import { LitElement, css, html, nothing } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
 import { t, tn } from '../i18n/index.js';
-import type { MediaCounts } from '../protocol/model.js';
+import type { MediaCounts, MediaQueryKind } from '../protocol/model.js';
 import { isVoiceNote } from '../protocol/model.js';
 import { inlineThumb } from '../protocol/thumbs.js';
 import type { AppState, Store } from '../state/store.js';
@@ -10,14 +10,14 @@ import {
     MediaList,
     groupByMonth,
     mediaCounts,
-    totalMedia,
     type MediaItem,
     type MediaListState,
     type MediaSection,
     type MediaTab,
 } from '../state/media.js';
 import { duration, longDate } from './format.js';
-import { icon } from './icon.js';
+import { icon, type IconName } from './icon.js';
+import { chevron, settingsStyles } from './settings-rows.js';
 import { link, linkRanges } from './linkify.js';
 import { registerSheet } from './sheets/registry.js';
 import { sharedStyles } from './shared-styles.js';
@@ -31,8 +31,8 @@ import { listRow } from './jid.js';
 /*
  * The media browser (MEDIA.md §5.1): a chat's pictures and videos, files,
  * voice notes and links, newest first, in month sections, paged from the
- * last row. The sheets `ContactDetails` and `MucDetails`
- * open through `<aim-media-entry>`.
+ * last row. Contact info and room details open it through
+ * `<aim-media-rows>`, on the tab of the row tapped.
  *
  * What a cell shows is decided as a bubble decides it (`message-row.ts`):
  * the bytes the page fetched when it has them, else the thumbnail the
@@ -267,6 +267,9 @@ export class AimMediaBrowser extends LitElement {
     /** The chat's name, for the heading. */
     @property({ type: String }) name = '';
 
+    /** The tab to open on: a media row of contact info opens on its kind's. */
+    @property({ type: String }) tab: MediaTab = 'media';
+
     @state() private list: MediaListState = { tab: 'media', items: [], loading: false, loaded: false, failed: false, complete: false };
 
     @state() private snapshot!: AppState;
@@ -286,7 +289,7 @@ export class AimMediaBrowser extends LitElement {
             this.store.subscribe((s) => (this.snapshot = s)),
             mediaCounts(this.store).subscribe(() => this.requestUpdate()),
         ];
-        this.#list.pick('media');
+        this.#list.pick(MEDIA_TABS.includes(this.tab) ? this.tab : 'media');
     }
 
     override disconnectedCallback() {
@@ -527,35 +530,66 @@ export class AimMediaBrowser extends LitElement {
     }
 }
 
-/**
- * The row a details page shows: "Media, files and links", with how many
- * once `message media_counts` has answered, opening the browser on the chat.
+/** One media row: the kind libtacky counts, the browser's tab it opens, its glyph and words. */
+interface MediaRow {
+    kind: MediaQueryKind;
+    tab: MediaTab;
+    glyph: IconName;
+    words: (n: number) => string;
+}
+
+/*
+ * The kinds as `message media_counts` gives them (libtacky's messagestore
+ * `mediaCounts`: image, video, audio, file, link). Audio is one count: a
+ * voice message and a music file are both audio there, and the browser's
+ * Voice tab lists both.
  */
-@customElement('aim-media-entry')
-export class AimMediaEntry extends LitElement {
+const MEDIA_ROWS: readonly MediaRow[] = [
+    { kind: 'image', tab: 'media', glyph: 'image', words: (n) => tn('{n} photo', '{n} photos', n) },
+    { kind: 'video', tab: 'media', glyph: 'videoCam', words: (n) => tn('{n} video', '{n} videos', n) },
+    { kind: 'file', tab: 'file', glyph: 'insertDriveFile', words: (n) => tn('{n} file', '{n} files', n) },
+    { kind: 'audio', tab: 'audio', glyph: 'mic', words: (n) => tn('{n} voice message or audio', '{n} voice messages and audio', n) },
+    { kind: 'link', tab: 'link', glyph: 'link', words: (n) => tn('{n} link', '{n} links', n) },
+];
+
+/** The rows to draw: the kinds with something in them, in MEDIA_ROWS' order. */
+export function mediaRows(counts: MediaCounts | undefined): Array<{ row: MediaRow; n: number }> {
+    if (!counts) return [];
+    return MEDIA_ROWS.map((row) => ({ row, n: counts[row.kind] ?? 0 })).filter((r) => r.n > 0);
+}
+
+/**
+ * What a person's or a room's page shows of the chat's media, as Telegram's
+ * profile lists it: a row per kind with how many, its glyph ahead, each
+ * opening the browser on that kind's tab; a kind with none is left out, and
+ * with none at all (or before `message media_counts` has answered) the
+ * element hides itself, so a page that draws it as a card has no empty
+ * card. The rows are the settings rows' (settings-rows.ts).
+ */
+@customElement('aim-media-rows')
+export class AimMediaRows extends LitElement {
     static override styles = [
         sharedStyles,
+        settingsStyles,
         css`
             :host {
                 display: block;
             }
 
-            .entry {
-                display: flex;
-                align-items: center;
-                gap: 10px;
-                width: 100%;
-                padding: 8px 10px;
-                border-radius: var(--radius-control);
-                text-align: left;
+            :host([hidden]) {
+                display: none;
             }
 
-            .entry:hover {
-                background: var(--menu-hover);
+            .row .glyph {
+                flex: 0 0 auto;
+                display: grid;
+                place-items: center;
+                color: var(--text-dim);
             }
 
-            .entry .grow {
-                flex: 1;
+            .row .title {
+                flex: 1 1 auto;
+                min-width: 0;
             }
         `,
     ];
@@ -582,17 +616,23 @@ export class AimMediaEntry extends LitElement {
     }
 
     override render() {
-        const n = totalMedia(mediaCounts(this.store).get(this.acc, this.jid));
-        return html`<button class="entry media-entry" @click=${this.#open}>
-            ${icon('image', 20)}
-            <span class="grow">${t('Media, files and links')}</span>
-            ${n ? html`<span class="dim count">${tn('{n} item', '{n} items', n)}</span>` : nothing}
-            ${icon('chevronRight', 18)}
-        </button>`;
-    }
-
-    #open() {
-        this.store.ui.open('media-browser', { acc: this.acc, jid: this.jid, name: this.name });
+        const rows = mediaRows(mediaCounts(this.store).get(this.acc, this.jid));
+        this.hidden = !rows.length;
+        if (!rows.length) return nothing;
+        return html`<div class="rows">
+            ${rows.map(
+                ({ row, n }) => html`<button
+                    type="button"
+                    class="row action media-row"
+                    data-kind=${row.kind}
+                    @click=${() => this.store.ui.open('media-browser', { acc: this.acc, jid: this.jid, name: this.name, tab: row.tab })}
+                >
+                    <span class="glyph">${icon(row.glyph, 20)}</span>
+                    <span class="title">${row.words(n)}</span>
+                    <span class="trail">${chevron()}</span>
+                </button>`,
+            )}
+        </div>`;
     }
 }
 
@@ -603,12 +643,13 @@ registerSheet('media-browser', (props, { store }) => {
         .acc=${acc}
         .jid=${String(props.jid ?? '')}
         .name=${String(props.name ?? '')}
+        .tab=${String(props.tab ?? 'media') as MediaTab}
     ></aim-media-browser>`;
 });
 
 declare global {
     interface HTMLElementTagNameMap {
         'aim-media-browser': AimMediaBrowser;
-        'aim-media-entry': AimMediaEntry;
+        'aim-media-rows': AimMediaRows;
     }
 }

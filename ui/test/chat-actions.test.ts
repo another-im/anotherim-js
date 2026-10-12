@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { STATUS_DOTS, showStatusDots } from '../src/state/preferences.js';
 import type { Attachment, ChatEntry, Message, Transfer } from '../src/protocol/model.js';
 import { CHATS, HISTORY, attachment } from '../src/protocol/mock/fixtures.js';
 import { byName, chatActions, isActive, presenceTone, roomStatusLine } from '../src/state/chat-actions.js';
@@ -259,7 +260,7 @@ describe('the sort button', () => {
             el.shadowRoot!.querySelector<HTMLButtonElement>('.search-row .sort')!.click();
             return store.ui.state.menu!.items;
         };
-        expect(open().map((i) => [i.label, i.checked])).toEqual([
+        expect(open().slice(0, 2).map((i) => [i.label, i.checked])).toEqual([
             ['Sort by activity', true],
             ['Sort by name', false],
         ]);
@@ -267,7 +268,7 @@ describe('the sort button', () => {
             .find((i) => i.label === 'Sort by name')!
             .run();
         expect(chatActions(store).sort).toBe('name');
-        expect(open().map((i) => [i.label, i.checked])).toEqual([
+        expect(open().slice(0, 2).map((i) => [i.label, i.checked])).toEqual([
             ['Sort by activity', false],
             ['Sort by name', true],
         ]);
@@ -424,32 +425,40 @@ describe('the active rule', () => {
     });
 });
 
-// -- Saved messages always first ---------------------------------------------
+// -- Saved messages: an ordinary chat, always first once pinned ---------------
 
-describe('Saved messages on top', () => {
-    const rows = () => [
+describe('Saved messages in the list order', () => {
+    const rows = (pinned = 0) => [
         chat({ jid: 'new@x', name: 'Newest', last_activity: 900 }),
         chat({ jid: 'pin2@x', name: 'Second pin', last_activity: 50, pinned: 2 }),
         chat({ jid: 'mid@x', name: 'Middle', last_activity: 500 }),
-        chat({ jid: ACC, self: 1, last_activity: 10 }),
+        chat({ jid: ACC, self: 1, last_activity: 30, pinned }),
         chat({ jid: 'pin1@x', name: 'First pin', last_activity: 40, pinned: 1 }),
         chat({ jid: 'aa@x', name: 'Aa Anna', last_activity: 20 }),
     ];
 
-    it('heads the list by activity, above the pins, however long it has been quiet', async () => {
+    it('is not pinned by default: an ordinary chat in its place by activity, under the pins', async () => {
         const { store } = await seeded(rows());
-        const a = chatActions(store);
-        expect(a.visible(store.state.chats).map((c) => c.jid)).toEqual([ACC, 'pin1@x', 'pin2@x', 'new@x', 'mid@x', 'aa@x']);
+        expect(chatActions(store).visible(store.state.chats).map((c) => c.jid)).toEqual(['pin1@x', 'pin2@x', 'new@x', 'mid@x', ACC, 'aa@x']);
     });
 
-    it('heads the list by name too, ahead of the pins and of names that sort before its own', async () => {
+    it('sorts by the name it shows when the list goes by name, unpinned', async () => {
         const { store } = await seeded(rows());
         const a = chatActions(store);
+        a.setSort('name');
+        // "Saved messages" sorts by its JID here (ann@another.im): between Aa Anna and Middle.
+        expect(a.visible(store.state.chats).map((c) => c.jid)).toEqual(['pin1@x', 'pin2@x', 'aa@x', ACC, 'mid@x', 'new@x']);
+    });
+
+    it('once pinned is always first, above the other pins, even pinned last, by activity and by name', async () => {
+        const { store } = await seeded(rows(3));
+        const a = chatActions(store);
+        expect(a.visible(store.state.chats).map((c) => c.jid)).toEqual([ACC, 'pin1@x', 'pin2@x', 'new@x', 'mid@x', 'aa@x']);
         a.setSort('name');
         expect(a.visible(store.state.chats).map((c) => c.jid)).toEqual([ACC, 'pin1@x', 'pin2@x', 'aa@x', 'mid@x', 'new@x']);
     });
 
-    it('stays first when it is itself pinned last, and when a backend sends no self flag', async () => {
+    it('is first once pinned when a backend sends no self flag too', async () => {
         const { store } = await seeded([
             chat({ jid: 'pin1@x', name: 'First pin', last_activity: 40, pinned: 1 }),
             chat({ jid: ACC, last_activity: 10, pinned: 2 }),
@@ -458,20 +467,30 @@ describe('Saved messages on top', () => {
         expect(chatActions(store).visible(store.state.chats).map((c) => c.jid)).toEqual([ACC, 'pin1@x', 'new@x']);
     });
 
+    it('pins and unpins with the pin every chat has', async () => {
+        const { store, transport } = await seeded(rows());
+        const self = store.state.chats.find((c) => c.jid === ACC)!;
+        transport.sent = [];
+        chatActions(store).pin(ACC, self.jid);
+        expect(transport.sent.some((f) => f[0] === 'chatlist' && String(f[1]).includes('pin'))).toBe(true);
+    });
+
     it('keeps its place under a search that finds it, by its JID or by the name it shows, and is gone under one that does not', async () => {
-        const { store } = await seeded(rows());
+        const { store } = await seeded(rows(3));
         const a = chatActions(store);
         a.setFilter('saved');
         expect(a.visible(store.state.chats).map((c) => c.jid)).toEqual([ACC]);
         a.setFilter('an');
-        // ann@another.im by its JID, Anna by her name: Saved messages still first.
         expect(a.visible(store.state.chats).map((c) => c.jid)).toEqual([ACC, 'aa@x']);
         a.setFilter('pin');
         expect(a.visible(store.state.chats).map((c) => c.jid)).toEqual(['pin1@x', 'pin2@x']);
     });
 
-    it('is first in the drawn list, as it is in the rows the keys step through', async () => {
-        const { el, store } = await list(rows());
+    it('is drawn where the rows put it: in its place unpinned, first pinned', async () => {
+        const plain = await list(rows());
+        expect(names(plain.el)).toEqual(['First pin', 'Second pin', 'Newest', 'Middle', 'Saved messages', 'Aa Anna']);
+        plain.el.remove();
+        const { el, store } = await list(rows(3));
         expect(names(el)).toEqual(['Saved messages', 'First pin', 'Second pin', 'Newest', 'Middle', 'Aa Anna']);
         chatActions(store).setSort('name');
         await el.updateComplete;
@@ -479,13 +498,13 @@ describe('Saved messages on top', () => {
         el.remove();
     });
 
-    it('is first in a list drawn without a store as well', async () => {
+    it('is first pinned in a list drawn without a store as well', async () => {
         const el = document.createElement('aim-chat-list');
         el.acc = ACC;
-        el.chats = rows();
+        el.chats = rows(3);
         document.body.appendChild(el);
         await el.updateComplete;
-        expect(names(el)).toEqual(['Saved messages', 'First pin', 'Second pin', 'Newest', 'Middle', 'Aa Anna']);
+        expect(names(el)[0]).toBe('Saved messages');
         el.remove();
     });
 });
@@ -620,7 +639,7 @@ describe('the row indicators', () => {
         // Amy: read is the two ticks in the read tone; the star, never a bell beside it; "Me:" and the picture; away.
         expect(q(0, '.tick')!.classList.contains('tick--read')).toBe(true);
         expect(q(0, '.tick svg')!.getAttribute('data-icon')).toBe('doneAll');
-        expect(q(0, '.pin svg')!.getAttribute('data-icon')).toBe('star');
+        expect(q(0, '.pin svg')!.getAttribute('data-icon')).toBe('pushPin');
         expect(q(0, '.bell')).toBeNull();
         expect(q(0, '.preview .lead')!.textContent).toBe('Me:');
         expect(q(0, '.preview .media svg')!.getAttribute('data-icon')).toBe('image');
@@ -1089,5 +1108,91 @@ describe('Auto-download from a host', () => {
         transport.event('autofetch', 'Changed', { hosts: ['files.example.org', 'cdn.example.net'] });
         expect(store.state.autofetchHosts).toEqual(['files.example.org', 'cdn.example.net']);
         expect(autoItems(store, m)[0]!.checked).toBe(true);
+    });
+});
+
+// -- the status dots, optional (the user, 2026-10-12) ----------------------------
+
+describe('Show status dots', () => {
+    it('draws a contact\'s presence dot by default, and none once Appearance turns the dots off, at once', async () => {
+        const { el, store } = await list([chat({ jid: 'on@x', name: 'On', presence: 'available', last_activity: 10 })]);
+        expect(showStatusDots(store)).toBe(true);
+        expect(el.shadowRoot!.querySelector('.face .dot')).not.toBeNull();
+        store.settings.set(STATUS_DOTS, '0');
+        await el.updateComplete;
+        expect(showStatusDots(store)).toBe(false);
+        expect(el.shadowRoot!.querySelector('.face .dot')).toBeNull();
+        store.settings.set(STATUS_DOTS, '1');
+        await el.updateComplete;
+        expect(el.shadowRoot!.querySelector('.face .dot')).not.toBeNull();
+        el.remove();
+    });
+
+    it('is a switch on the Appearance page, on by default', async () => {
+        const { store } = await seeded([]);
+        await import('../src/views/preferences.js');
+        const el = document.createElement('aim-preferences') as HTMLElement & { store: Store; section: string; updateComplete: Promise<unknown> };
+        el.store = store;
+        el.section = 'chats';
+        document.body.appendChild(el);
+        await el.updateComplete;
+        const sw = el.shadowRoot!.querySelector<HTMLButtonElement>('.status-dots')!;
+        expect(sw.getAttribute('aria-checked')).toBe('true');
+        sw.click();
+        expect(store.settings.get(STATUS_DOTS, '1')).toBe('0');
+        el.remove();
+    });
+});
+
+// -- the sort button's menu: order and what is shown (the user, 2026-10-12) -----
+
+describe('the sort and show menu', () => {
+    const rows = () => [
+        chat({ jid: 'pin@x', name: 'Pinned', last_activity: 1, pinned: 1, presence: 'offline' }),
+        chat({ jid: 'on@x', name: 'Zed online', last_activity: 50, presence: 'available' }),
+        chat({ jid: 'off@x', name: 'Off', last_activity: 40, presence: 'offline' }),
+        chat({ jid: 'r@conf?join', name: 'Room', groupchat: true, last_activity: 30 }),
+        chat({ jid: ACC, self: 1, last_activity: 20 }),
+    ];
+
+    it('defaults to activity with dialogs, rooms and offline all shown', async () => {
+        const { store } = await seeded(rows());
+        const a = chatActions(store);
+        expect(a.sort).toBe('activity');
+        expect(a.shown).toEqual({ dialogs: true, rooms: true, offline: true });
+        expect(a.visible(store.state.chats).map((c) => c.jid)).toEqual(['pin@x', 'on@x', 'off@x', 'r@conf?join', ACC]);
+    });
+
+    it('keeps the sort and the switches as settings, the pins on top in each', async () => {
+        const { store, transport } = await seeded(rows());
+        const a = chatActions(store);
+        transport.sent = [];
+        a.setSort('name');
+        expect(transport.sent).toContainEqual(['setting', 'set', { key: 'chatlist_sort', value: 'name' }]);
+        expect(a.visible(store.state.chats).map((c) => c.jid)).toEqual(['pin@x', ACC, 'off@x', 'r@conf?join', 'on@x']);
+        a.setShown('rooms', false);
+        expect(a.visible(store.state.chats).map((c) => c.jid)).not.toContain('r@conf?join');
+        a.setShown('rooms', true);
+        a.setShown('dialogs', false);
+        expect(a.visible(store.state.chats).map((c) => c.jid)).toEqual(['r@conf?join']);
+        a.setShown('dialogs', true);
+        a.setShown('offline', false);
+        // Offline contacts go, a pinned one too; Saved messages and rooms stay.
+        expect(a.visible(store.state.chats).map((c) => c.jid)).toEqual([ACC, 'r@conf?join', 'on@x']);
+        expect(store.settings.get('chatlist_show_offline', '1')).toBe('0');
+    });
+
+    it('draws the menu: two choices, then the three switches as checkboxes', async () => {
+        const { el, store } = await list(rows());
+        el.shadowRoot!.querySelector<HTMLButtonElement>('.search-row .sort')!.click();
+        const items = store.ui.state.menu!.items;
+        expect(items.map((i) => i.label)).toEqual(['Sort by activity', 'Sort by name', 'Show dialogs', 'Show rooms', 'Show offline']);
+        expect(items.slice(0, 2).map((i) => [i.checked, i.toggle ?? false])).toEqual([[true, false], [false, false]]);
+        expect(items.slice(2).every((i) => i.toggle && i.checked)).toBe(true);
+        expect([items[2]!.separator, items[4]!.separator]).toEqual([true, true]);
+        items[4]!.run();
+        await el.updateComplete;
+        expect(names(el)).not.toContain('Off');
+        el.remove();
     });
 });

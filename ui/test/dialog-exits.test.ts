@@ -17,7 +17,8 @@ import '../src/views/overlays.js';
 import '../src/views/chat-list.js';
 import '../src/views/features.js';
 import '../src/views/muc-details.js';
-import '../src/views/contact-details.js';
+import '../src/views/contact-info.js';
+import { confirmRemove } from '../src/views/account-fields.js';
 import type { AimOverlays } from '../src/views/overlays.js';
 import { flush } from './fake-transport.js';
 
@@ -102,10 +103,8 @@ describe('the confirm dialog', () => {
         await wait(50);
         const removed: string[] = [];
         backend.on('account', 'Removed', (a) => removed.push(String(a.acc)));
-        const remove = () =>
-            menuItems('account', { acc: ACCOUNT }, store)
-                .find((i) => i.label === 'Remove…')!
-                .run();
+        // The danger zone's Remove on the account's page under Settings, Accounts.
+        const remove = () => void confirmRemove(store, ACCOUNT).then((ok) => ok && accountsState(store).remove(ACCOUNT));
         const root = overlays.shadowRoot!;
 
         remove();
@@ -232,7 +231,7 @@ describe('every sheet', () => {
             checked.push(kind);
         }
         // The ones the user meets from the account menu and the chat details, at least.
-        for (const kind of ['account-settings', 'server-info', 'xml-console', 'presence', 'preferences', 'media-browser', 'media-viewer', 'muc-details', 'contact-details', 'adhoc', 'encryption-info', 'join-room', 'notifications']) {
+        for (const kind of ['contact-info', 'server-info', 'xml-console', 'presence', 'preferences', 'media-browser', 'media-viewer', 'muc-details', 'adhoc', 'encryption-info', 'join-room', 'disco']) {
             expect(checked).toContain(kind);
         }
         expect(checked.length).toBeGreaterThanOrEqual(20);
@@ -450,15 +449,12 @@ describe('Esc and the back gesture', () => {
 });
 
 describe('the menus', () => {
-    it("draw a glyph beside every item of the account menu, the bin beside Remove, in red", async () => {
+    it('draw a glyph or a picture beside every item of the account menu, each account with its status dot', async () => {
         const backend = new Backend(new MockTransport({ autoScript: false, accounts: [ACCOUNT, 'work@example.org'] }), { timeoutMs: 2000 });
         await backend.start();
         const store = new Store(backend);
         await store.begin();
         accountsState(store);
-        await wait(30);
-        // Disabled, it is offered Enable, which needs a glyph too.
-        accountsState(store).disable(ACCOUNT);
         await wait(30);
         const overlays = document.createElement('aim-overlays') as AimOverlays;
         overlays.store = store;
@@ -475,19 +471,20 @@ describe('the menus', () => {
             [ACCOUNT, true],
             ['work@example.org', false],
         ]);
-        expect(items.map((i) => i.label)).toContain('Enable');
         for (const i of items) expect(i.icon ?? i.avatar, i.label).toBeTruthy();
-        const remove = items.find((i) => i.label === 'Remove…')!;
-        expect(remove.icon).toBe('trash');
-        expect(remove.danger).toBe(true);
 
         await overlays.updateComplete;
         const rows = [...overlays.shadowRoot!.querySelectorAll('.menu button.item')];
         expect(rows).toHaveLength(items.length);
         for (const row of rows) expect(row.querySelector('.icon-slot svg[data-icon], .icon-slot aim-avatar'), row.textContent!).not.toBeNull();
-        const drawnRemove = rows.find((r) => r.textContent!.includes('Remove…'))!;
-        expect(drawnRemove.classList.contains('danger')).toBe(true);
-        expect(drawnRemove.querySelector('svg')!.getAttribute('data-icon')).toBe('trash');
+        // Each account: its picture with a dot and its status under its name; More with its chevron.
+        const accountRows = rows.filter((r) => r.querySelector('.icon-slot aim-avatar'));
+        expect(accountRows).toHaveLength(2);
+        for (const r of accountRows) {
+            expect(r.querySelector('.icon-slot .dot')).not.toBeNull();
+            expect(r.querySelector('.label .line2')!.textContent!.trim().length).toBeGreaterThan(0);
+        }
+        expect(rows.at(-1)!.querySelector('.more-mark svg')).not.toBeNull();
         await backend.stop();
     });
 

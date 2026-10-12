@@ -52,6 +52,17 @@ export class AimXmlConsole extends LitElement {
                 color: var(--text-primary);
             }
 
+            /* The tiny variant inside Connection info: a box of its own height. */
+            :host([embedded]) {
+                display: block;
+                height: min(60vh, 520px);
+                border-radius: var(--radius-card);
+                border: var(--hairline-width) solid var(--hairline);
+                background: var(--surface);
+                overflow: hidden;
+                --gutter: 12px;
+            }
+
             .copied {
                 color: var(--positive);
             }
@@ -112,6 +123,12 @@ export class AimXmlConsole extends LitElement {
                 background-color: var(--field);
                 color: inherit;
                 font: inherit;
+            }
+
+            .controls .btn {
+                display: inline-flex;
+                align-items: center;
+                gap: 4px;
             }
 
             .controls label.auto {
@@ -211,6 +228,13 @@ export class AimXmlConsole extends LitElement {
     @property({ attribute: false }) source?: ConsoleSource;
     /** Drawn as a window's whole page rather than as a sheet. */
     @property({ type: Boolean, reflect: true }) windowed = false;
+    /**
+     * Drawn inside another page (Connection info's XML console tab) over a
+     * console that page keeps (`xmlRecorder`): no sheet, and its opening
+     * and closing are that page's, not this element's.
+     */
+    @property({ attribute: false }) console: XmlConsole | null = null;
+    @property({ type: Boolean, reflect: true }) embedded = false;
     @property({ type: String }) acc = '';
 
     /** "Copied" in the traffic bar, in a window with no toast to say it. */
@@ -221,16 +245,24 @@ export class AimXmlConsole extends LitElement {
 
     #console: XmlConsole | null = null;
     #off: (() => void) | null = null;
+    /** The console was handed in (`console`): not this element's to close. */
+    #borrowed = false;
     /** The laid-out XML, by entry id: formatting once per element, not per render. */
     #formatted = new Map<number, string>();
 
     /** The console behind the sheet, for tests. */
-    get console(): XmlConsole | null {
+    get live(): XmlConsole | null {
         return this.#console;
     }
 
     override connectedCallback() {
         super.connectedCallback();
+        if (this.console) {
+            this.#borrowed = true;
+            this.#console = this.console;
+            this.#off = this.console.subscribe(() => this.requestUpdate());
+            return;
+        }
         const source = this.source ?? this.store?.api;
         if (!source) return;
         const c = new XmlConsole(source, this.acc);
@@ -243,7 +275,8 @@ export class AimXmlConsole extends LitElement {
         super.disconnectedCallback();
         this.#off?.();
         this.#off = null;
-        this.#console?.close();
+        if (!this.#borrowed) this.#console?.close();
+        this.#borrowed = false;
         this.#console = null;
         this.#formatted.clear();
         clearTimeout(this.#copiedTimer);
@@ -358,7 +391,7 @@ export class AimXmlConsole extends LitElement {
                         : html`<p class="empty">${c.entries.length ? t('Nothing matches the filter.') : t('Waiting for traffic…')}</p>`}
                 </div>
             </div>`;
-        return this.windowed ? body : html`<aim-sheet heading=${t('XML console')}>${body}</aim-sheet>`;
+        return this.windowed || this.embedded ? body : html`<aim-sheet heading=${t('XML console')}>${body}</aim-sheet>`;
     }
 }
 

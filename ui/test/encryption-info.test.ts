@@ -7,8 +7,6 @@ import type { AimEncryptionInfo } from '../src/views/encryption-info.js';
 import { fingerprintGroups } from '../src/views/fingerprint.js';
 import { lastSeen } from '../src/views/format.js';
 import '../src/views/encryption-info.js';
-import '../src/views/my-omemo-keys.js';
-import { menuItems } from '../src/views/menus.js';
 import '../src/views/overlays.js';
 import type { AimOverlays } from '../src/views/overlays.js';
 import { fakeBackend, flush } from './fake-transport.js';
@@ -229,27 +227,28 @@ describe('a device with a new key', () => {
     });
 });
 
-describe('My OMEMO keys (the account menu)', () => {
-    it('opens from the account menu, and removes one of our other devices after a confirm', async () => {
+describe('Encryption information on our own account (where My OMEMO keys was)', () => {
+    it('lists this device apart and our other devices, and removes one after a confirm', async () => {
         const { transport, backend } = await fakeBackend();
         const store = new Store(backend);
         void store.begin();
-        const item = menuItems('account', { acc: ACC }, store).find((i) => i.label === 'My OMEMO keys')!;
-        item.run();
-        expect(store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'my-omemo-keys', props: { acc: ACC } });
         const overlays = document.createElement('aim-overlays') as AimOverlays;
         overlays.store = store;
         document.body.appendChild(overlays);
-        const el = document.createElement('aim-my-omemo-keys') as HTMLElement & { store: Store; acc: string } & Shadowed;
+        const el = document.createElement('aim-encryption-info') as HTMLElement & { store: Store; acc: string; jid: string } & Shadowed;
         el.store = store;
         el.acc = ACC;
+        el.jid = ACC;
         document.body.appendChild(el);
         await el.updateComplete;
         for (const [, token] of transport.calls('omemo', 'trust_list')) transport.deliver(['result', token!, OURS as unknown as JsonValue]);
         transport.answer('omemo', 'own_fingerprint', FP);
         transport.answer('omemo', 'device_id', 4242);
         await flush();
-        const list = el.shadowRoot.querySelector<Shadowed>('aim-trust-list')!;
+        // Ours alone: no state line, no list of theirs.
+        expect(el.shadowRoot.querySelector('.card.status, aim-trust-list.theirs')).toBeNull();
+        expect(transport.calls('omemo', 'prepare_chat')).toEqual([]);
+        const list = el.shadowRoot.querySelector<Shadowed>('aim-trust-list.ours')!;
         await list.updateComplete;
         // This device apart, with its name and the blind-trust switch; the other one listed.
         expect(list.shadowRoot.querySelector('.own-label')).not.toBeNull();

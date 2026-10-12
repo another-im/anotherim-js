@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import { describe, expect, it } from 'vitest';
+import { accountMenuItems } from '../src/views/account-menu.js';
 import { Backend } from '../src/protocol/backend.js';
 import type { Message } from '../src/protocol/model.js';
 import { MockTransport } from '../src/protocol/mock/mock-transport.js';
@@ -237,7 +238,7 @@ describe('the Sent files card in Preferences', () => {
         overlays.store = store;
         document.body.replaceChildren(overlays);
         await overlays.updateComplete;
-        menuItems('settings', {}, store).find((i) => i.label === 'Preferences…')!.run();
+        accountMenuItems(store, store.state.activeAccount, () => {}, { x: 0, y: 0 }).find((i) => i.label === 'Settings')!.run();
         // The menu opens the category list; the page this looks at is one tap on.
         await (async () => {
             await overlays.updateComplete;

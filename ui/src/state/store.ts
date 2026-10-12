@@ -350,8 +350,14 @@ export class Store {
         return () => this.#connected.delete(fn);
     }
 
-    /** Wire the event handlers, clear the storage gate, then load. */
-    async begin(): Promise<void> {
+    /**
+     * Wire the event handlers, clear the storage gate, then load. `front`:
+     * the account to put in front once the accounts are read, when it is one
+     * of them (a desktop window opened on it, state/windows.ts); else the
+     * first, as always.
+     */
+    async begin(front = ''): Promise<void> {
+        if (front) this.#patch({ activeAccount: front });
         this.#wire();
         try {
             // A bare string, not an object -- `storage.tcl`'s `status` returns

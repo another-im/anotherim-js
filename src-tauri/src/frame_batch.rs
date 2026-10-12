@@ -32,27 +32,28 @@ pub const GATHER: Duration = Duration::from_millis(4);
 /// A frame longer than this goes alone.
 pub const MAX_EVENT_BYTES: usize = 512 * 1024;
 
-/// The frames waiting for the page. `push` from the backend's thread, `take`
-/// from the thread that emits them.
-pub struct FrameQueue {
-    frames: Mutex<Vec<String>>,
+/// The frames waiting for the page (with whatever goes along with each:
+/// `app.rs` queues the window a frame is for). `push` from the backend's
+/// thread, `take` from the thread that emits them.
+pub struct FrameQueue<T = String> {
+    frames: Mutex<Vec<T>>,
     ready: Condvar,
 }
 
-impl Default for FrameQueue {
+impl<T> Default for FrameQueue<T> {
     fn default() -> Self {
         Self::new()
     }
 }
 
-impl FrameQueue {
+impl<T> FrameQueue<T> {
     pub const fn new() -> Self {
         Self { frames: Mutex::new(Vec::new()), ready: Condvar::new() }
     }
 
     /// Queue a frame. Never blocks for longer than the lock, as the
     /// backend's emit callback must not.
-    pub fn push(&self, frame: String) {
+    pub fn push(&self, frame: T) {
         let mut frames = self.frames.lock().unwrap_or_else(|e| e.into_inner());
         frames.push(frame);
         if frames.len() == 1 {
@@ -62,7 +63,7 @@ impl FrameQueue {
 
     /// Wait for a frame, then `gather` more, and hand over every frame
     /// queued by then, oldest first.
-    pub fn take(&self, gather: Duration) -> Vec<String> {
+    pub fn take(&self, gather: Duration) -> Vec<T> {
         {
             let mut frames = self.frames.lock().unwrap_or_else(|e| e.into_inner());
             while frames.is_empty() {
@@ -79,17 +80,24 @@ impl FrameQueue {
 /// The events for a run of frames: JSON arrays of at most `max_bytes` (but
 /// at least one frame each), each frame as it came when `is_json` says it
 /// is JSON, else as a JSON string.
-pub fn events(frames: Vec<String>, max_bytes: usize, is_json: impl Fn(&str) -> bool) -> Vec<String> {
+pub fn events<S: AsRef<str>>(frames: impl IntoIterator<Item = S>, max_bytes: usize, is_json: impl Fn(&str) -> bool) -> Vec<String> {
     let mut out = Vec::new();
     let mut cur = String::new();
     for frame in frames {
-        let item = if is_json(&frame) { frame } else { quote(&frame) };
+        let frame = frame.as_ref();
+        let quoted;
+        let item = if is_json(frame) {
+            frame
+        } else {
+            quoted = quote(frame);
+            &quoted
+        };
         if !cur.is_empty() && cur.len() + 1 + item.len() + 1 > max_bytes {
             cur.push(']');
             out.push(std::mem::take(&mut cur));
         }
         cur.push(if cur.is_empty() { '[' } else { ',' });
-        cur.push_str(&item);
+        cur.push_str(item);
     }
     if !cur.is_empty() {
         cur.push(']');
@@ -140,7 +148,7 @@ mod tests {
         ];
         let got = events(frames.clone(), MAX_EVENT_BYTES, looks_json);
         assert_eq!(got, vec![format!("[{}]", frames.join(","))]);
-        assert!(events(Vec::new(), MAX_EVENT_BYTES, looks_json).is_empty());
+        assert!(events(Vec::<String>::new(), MAX_EVENT_BYTES, looks_json).is_empty());
     }
 
     #[test]

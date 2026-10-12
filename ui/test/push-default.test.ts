@@ -198,8 +198,9 @@ describe('the Notifications preference', () => {
         s.feature('push', () => push);
         expect(pushOf(s)).toBe(push);
         Object.assign(push.state.accounts, { [ACC]: { status: 'on', detail: '', service: 'push.another.im' } });
-        const sheet = document.createElement('aim-notifications-sheet');
+        const sheet = document.createElement('aim-account-push');
         sheet.store = s;
+        sheet.acc = ACC;
         document.body.appendChild(sheet);
         await sheet.updateComplete;
         expect(sheet.shadowRoot!.querySelector('.through')?.textContent).toBe('Push through push.another.im');

@@ -172,8 +172,10 @@ PROBE = r"""
 SHELL = "document.querySelector('aim-app-shell').shadowRoot"
 LIST = f"{SHELL}.querySelector('aim-chat-list').shadowRoot"
 OVERLAYS = f"{SHELL}.querySelector('aim-overlays').shadowRoot"
-ACCOUNT_SHEET = f"{OVERLAYS}.querySelector('aim-account-settings').shadowRoot"
-TRUST = f"{ACCOUNT_SHEET}.querySelector('aim-trust-list').shadowRoot"
+# Contact info (contact-info.ts), one page for every person, oneself too.
+CI = f"{OVERLAYS}.querySelector('aim-contact-info').shadowRoot"
+# Our own keys: the Encryption information window on our own account.
+TRUST = f"{OVERLAYS}.querySelector('aim-encryption-info').shadowRoot.querySelector('aim-trust-list.ours').shadowRoot"
 PREFS = f"{OVERLAYS}.querySelector('aim-preferences').shadowRoot"
 PICKER = f"{PREFS}.querySelector('aim-theme-picker').shadowRoot"
 PIN_SHEET = f"{OVERLAYS}.querySelector('aim-pin-setup').shadowRoot"
@@ -237,7 +239,7 @@ CONNECT = f"anotherim.backend.notify('mock', 'callActive', {{ sid: {SID} }})"
 MINIMIZE = f"{CALLSHEET}.shadowRoot.querySelector('header button.x').click()"
 # Contact info's "Online on": three devices of the mock's Pavel, each a
 # line of its own (one line high, under the one before), the away phone last.
-ONLINE_ON_LINES = (f"(() => {{ const d = [...{sheet('aim-contact-details')}.querySelectorAll('ul.devices > li.device')]; "
+ONLINE_ON_LINES = (f"(() => {{ const d = [...{sheet('aim-contact-info')}.querySelectorAll('ul.devices > li.device')]; "
                    "const r = d.map((x) => x.getBoundingClientRect()); "
                    "return d.length === 3 && r.every((b, i) => b.height < 30 && (i === 0 || b.top >= r[i - 1].bottom - 1)) "
                    "&& d.at(-1).querySelector('.device-show').classList.contains('away'); })()")
@@ -614,17 +616,30 @@ SCREENS = [
         f"{sheet('aim-join-room-sheet')}.querySelector('.discover').click()",
         ('the service lists its rooms', f"{sheet('aim-join-room-sheet')}.querySelectorAll('.listed').length === 4"),
     ]),
-    ('contact details', 1100, 720, [
-        "anotherim.store.ui.open('contact-details', { acc: 'ann@another.im', jid: 'pavel@another.im' })",
-        ('the sharing note is there', f"{sheet('aim-contact-details')}.querySelector('.sharing').textContent.includes('each see')"),
-        ('no commands section (the header menu has Commands…)', f"!{sheet('aim-contact-details')}.querySelector('.commands, .no-commands') && ![...{sheet('aim-contact-details')}.querySelectorAll('h3')].some((h) => h.textContent.trim() === 'Commands')"),
+    # Contact info as Telegram lays its profile out (the user, 2026-10-12,
+    # /tmp/tg.png), in our cards: on a desktop window a dialog in the
+    # preferences' bare card, the close button floating in its corner.
+    ('contact info', 1100, 720, [
+        "anotherim.store.ui.open('contact-info', { acc: 'ann@another.im', jid: 'pavel@another.im' })",
+        ('a bare card no wider than 460px, the close button in its corner', f"(() => {{ const sh = {CI}.querySelector('aim-sheet'); const c = sh.shadowRoot.querySelector('.card').getBoundingClientRect(); const x = sh.shadowRoot.querySelector('header .x').getBoundingClientRect(); return sh.hasAttribute('bare') && c.width <= 461 && c.right - x.right <= 24 && x.top - c.top <= 24; }})()"),
+        ('the name and the line under the picture', f"{CI}.querySelector('.head .name').textContent.trim().length > 0 && !!{CI}.querySelector('.head .status-line')"),
+        ('four equal tiles: Message, Call, Encryption, More', f"(() => {{ const t = [...{CI}.querySelectorAll('.tiles .tile')]; const w = t.map((x) => Math.round(x.getBoundingClientRect().width)); return t.map((x) => x.classList[1]).join() === 'message,call,encryption,more' && w.every((v) => Math.abs(v - w[0]) <= 1); }})()"),
+        ('the address with its QR tool', f"{CI}.querySelector('.fact.address .jid').textContent.trim() === 'pavel@another.im' && !!{CI}.querySelector('.fact.address .qr-toggle')"),
         ('Online on: one line per device, the away one last', ONLINE_ON_LINES),
-        ('both ways shared: stop seeing and stop sharing, no ask', f"(() => {{ const s = {sheet('aim-contact-details')}; return !!s.querySelector('.sub-actions .unsubscribe') && !!s.querySelector('.sub-actions .revoke') && !s.querySelector('.sub-actions .ask, .sub-actions .share'); }})()"),
+        ('both ways shared: both switches on', f"{CI}.querySelector('.see-theirs').getAttribute('aria-checked') === 'true' && {CI}.querySelector('.share').getAttribute('aria-checked') === 'true'"),
+        ('a media row per kind there is, with its glyph', f"(() => {{ const r = {CI}.querySelector('aim-media-rows'); const rows = [...r.shadowRoot.querySelectorAll('.media-row')]; return rows.length > 0 && rows.every((x) => !!x.querySelector('.glyph svg')); }})()"),
+        ('Remove contact, then Block in red, last', f"(() => {{ const l = {CI}.querySelector('.card.last'); return !!l.querySelector('.remove-contact') && l.querySelector('.block').classList.contains('danger'); }})()"),
+        f"{CI}.querySelector('.fact.address .qr-toggle').click()",
+        ('the QR tool draws the address code', f"{CI}.querySelector('aim-qr-code').shadowRoot.querySelector('path').getAttribute('d').length > 100"),
+        f"{CI}.querySelector('.tile.more').click()",
+        ('More opens a menu of what else there is', f"{OVERLAYS}.querySelectorAll('.menu button.item').length >= 1"),
     ]),
-    ('phone contact details', 360, 720, [
-        "anotherim.store.ui.open('contact-details', { acc: 'ann@another.im', jid: 'pavel@another.im' })",
+    ('phone contact info', 360, 720, [
+        "anotherim.store.ui.open('contact-info', { acc: 'ann@another.im', jid: 'pavel@another.im' })",
+        ('the full-window sheet, with its title bar', f"(() => {{ const sh = {CI}.querySelector('aim-sheet'); return !sh.hasAttribute('bare') && sh.shadowRoot.querySelector('.card').getBoundingClientRect().width === innerWidth; }})()"),
         ('Online on: one line per device at phone width', ONLINE_ON_LINES),
-        ('the sheet does not scroll sideways', f"(() => {{ const b = {sheet('aim-contact-details')}.querySelector('aim-sheet').shadowRoot.querySelector('.body'); return b.scrollWidth <= b.clientWidth + 1; }})()"),
+        ('the sheet does not scroll sideways', f"(() => {{ const b = {CI}.querySelector('aim-sheet').shadowRoot.querySelector('.body'); return b.scrollWidth <= b.clientWidth + 1; }})()"),
+        ('the tiles fit the width', f"(() => {{ const t = {CI}.querySelector('.tiles').getBoundingClientRect(); return t.right <= innerWidth; }})()"),
     ]),
     # A contact's OMEMO keys, in the Encryption information window
     # (encryption-info.ts over trust-list.ts; contact info keeps one row for
@@ -650,18 +665,22 @@ SCREENS = [
         ('each row keeps its picker at its end, on one line under the name', f"(() => {{ const rows = [...{sheet('aim-encryption-info')}.querySelector('aim-trust-list.theirs').shadowRoot.querySelectorAll('.device')]; return rows.length > 0 && rows.every((r) => {{ const c = r.querySelector('.controls'); if (!c) return true; const cr = c.getBoundingClientRect(); const rr = r.getBoundingClientRect(); const n = r.querySelector('.name').getBoundingClientRect(); return cr.height <= 40 && cr.right <= rr.right + 1 && n.bottom <= cr.top + 2 && r.scrollWidth <= r.clientWidth + 1; }}); }})()"),
         ('the window does not scroll sideways', f"(() => {{ const b = {sheet('aim-encryption-info')}.querySelector('aim-sheet').shadowRoot.querySelector('.body'); return b.scrollWidth <= b.clientWidth + 1; }})()"),
     ]),
-    # Our own keys, from the account menu: this device apart, the other
-    # active ones with a bin, and the red Clear inactive devices for those
-    # no list names.
-    ('my omemo keys', 1100, 720, [
-        "anotherim.store.ui.open('my-omemo-keys', { acc: 'ann@another.im' })",
-        ('this device apart, with its name', f"!!{sheet('aim-my-omemo-keys')}.querySelector('aim-trust-list').shadowRoot.querySelector('.own .own-label')"),
-        ('our other devices have a bin', f"{sheet('aim-my-omemo-keys')}.querySelector('aim-trust-list').shadowRoot.querySelectorAll('.device .controls .remove').length > 0"),
-        ('Clear inactive devices, red, in place of the inactive rows', f"(() => {{ const r = {sheet('aim-my-omemo-keys')}.querySelector('aim-trust-list').shadowRoot; const b = r.querySelector('.clear-inactive'); return !!b && b.classList.contains('btn--danger') && ![...r.querySelectorAll('.device')].some((d) => d.classList.contains('inactive')); }})()"),
+    # Our own keys, from the Encryption tile of contact info about
+    # ourselves (where "My OMEMO keys" was): this device apart, the other
+    # active ones with a bin, and the red Clear inactive devices for those no
+    # list names.
+    ('own keys', 1100, 720, [
+        "anotherim.store.ui.open('encryption-info', { acc: 'ann@another.im', jid: 'ann@another.im' })",
+        ('this device apart, with its name', f"!!{TRUST}.querySelector('.own .own-label')"),
+        ('this device apart, the other active one listed, Clear inactive devices for the rest', f"{TRUST}.querySelector('.own aim-fingerprint') !== null && {TRUST}.querySelectorAll('.device').length === 1"),
+        ('our other devices have a bin', f"{TRUST}.querySelectorAll('.device .controls .remove').length > 0"),
+        ('Clear inactive devices, red, in place of the inactive rows', f"(() => {{ const b = {TRUST}.querySelector('.clear-inactive'); return !!b && b.classList.contains('btn--danger') && ![...{TRUST}.querySelectorAll('.device')].some((d) => d.classList.contains('inactive')); }})()"),
+        ('fingerprints sit in 8-character groups', f"[...{TRUST}.querySelector('aim-fingerprint').shadowRoot.querySelectorAll('.groups span')].every((g) => g.textContent.length === 8)"),
+        ('the trust picker segments line up', f"(() => {{ const b = [...{TRUST}.querySelector('.device aim-trust-picker').shadowRoot.querySelectorAll('button')].map((x) => x.getBoundingClientRect()); return b.length === 3 && Math.abs(b[0].top - b[2].top) < 1 && b[0].right <= b[1].left + 1; }})()"),
     ]),
-    ('phone my omemo keys', 360, 720, [
-        "anotherim.store.ui.open('my-omemo-keys', { acc: 'ann@another.im' })",
-        ('the sheet does not scroll sideways', f"(() => {{ const b = {sheet('aim-my-omemo-keys')}.querySelector('aim-sheet').shadowRoot.querySelector('.body'); return b.scrollWidth <= b.clientWidth + 1; }})()"),
+    ('phone own keys', 360, 720, [
+        "anotherim.store.ui.open('encryption-info', { acc: 'ann@another.im', jid: 'ann@another.im' })",
+        ('the sheet does not scroll sideways', f"(() => {{ const b = {sheet('aim-encryption-info')}.querySelector('aim-sheet').shadowRoot.querySelector('.body'); return b.scrollWidth <= b.clientWidth + 1; }})()"),
     ]),
     # The padlock's menu, a left click since 0.4.4 (a right click or a long
     # press opens Encryption information itself): the four modes, the one in
@@ -672,9 +691,11 @@ SCREENS = [
         f"{LOCK}.click()",
         ('Prefer OMEMO 2 checked, the other modes not, then Encryption information', f"(() => {{ const items = [...{OVERLAYS}.querySelectorAll('.menu button.item')]; return items.length === 5 && items[0].getAttribute('aria-checked') === 'true' && items.slice(1, 4).every((i) => i.getAttribute('aria-checked') === 'false') && !!items[0].querySelector('.checked') && items[4].textContent.includes('Encryption information'); }})()"),
     ]),
-    ('contact encryption row', 1100, 720, [
-        "anotherim.store.ui.open('contact-details', { acc: 'ann@another.im', jid: 'pavel@another.im' })",
-        ('contact info has one Encryption information row and no key list', f"!!{sheet('aim-contact-details')}.querySelector('.row-button.encryption-info') && !{sheet('aim-contact-details')}.querySelector('aim-trust-list')"),
+    ('contact encryption tile', 1100, 720, [
+        "anotherim.store.ui.open('contact-info', { acc: 'ann@another.im', jid: 'pavel@another.im' })",
+        ('contact info has the Encryption tile and no key list', f"!!{CI}.querySelector('.tile.encryption') && !{CI}.querySelector('aim-trust-list')"),
+        f"{CI}.querySelector('.tile.encryption').click()",
+        ('the tile opens Encryption information on them', f"!!{OVERLAYS}.querySelector('aim-encryption-info') && !!{sheet('aim-encryption-info')}.querySelector('aim-trust-list.theirs')"),
     ]),
     # OMEMO in a room (state/omemo-room.ts, libtacky's room_status): the
     # mock's tacky is members-only and non-anonymous, so encrypted by
@@ -723,10 +744,12 @@ SCREENS = [
         "anotherim.store.ui.open('muc-details', { acc: 'ann@another.im', jid: 'tacky@conference.another.im' })",
         ('the sheet takes the whole window', f"{sheet('aim-muc-details')}.querySelector('aim-sheet').shadowRoot.querySelector('.card').getBoundingClientRect().width === innerWidth"),
     ]),
+    # Settings, Notifications: the notices themselves, no push state.
     ('notifications', 1100, 720, [
-        "anotherim.store.ui.open('notifications')",
-        ('the sheet is up', f"!!{OVERLAYS}.querySelector('aim-notifications-sheet')"),
-        ('it offers to turn them on, or says why it cannot', f"(() => {{ const r = {OVERLAYS}.querySelector('aim-notifications-sheet').shadowRoot; return !!r.querySelector('button.btn') || /cannot/.test(r.textContent); }})()"),
+        "anotherim.store.ui.open('preferences', { section: 'notifications' })",
+        ('the page draws the notification settings', f"!!{PREFS}.querySelector('aim-notification-settings')"),
+        ('it offers to turn them on, or says why it cannot', f"(() => {{ const r = {PREFS}.querySelector('aim-notification-settings').shadowRoot; return !!r.querySelector('button.row, button.btn') || /cannot/.test(r.textContent); }})()"),
+        ('and no account rows or delivery row', f"(() => {{ const r = {PREFS}.querySelector('aim-notification-settings').shadowRoot; return !r.querySelector('.row.account') && !{PREFS}.querySelector('.row.delivery'); }})()"),
     ]),
     ('pwa', 1100, 720, [
         ('the page names its manifest', "!!document.querySelector('link[rel=manifest]')"),
@@ -764,13 +787,15 @@ SCREENS = [
         f"{LIST}.querySelectorAll('li button')[0].click()",
         ('one pane: the list gives way to the chat', f"getComputedStyle({SHELL}.querySelector('aim-chat-list')).display === 'none'"),
     ]),
-    ('account settings', 1100, 720, [
-        "anotherim.store.ui.open('account-settings', { acc: 'ann@another.im' })",
-        ('the address is shown', f"{ACCOUNT_SHEET}.querySelector('.jid').textContent === 'ann@another.im'"),
-        ('the picture chip hangs over the avatar', f"(() => {{ const r = {ACCOUNT_SHEET}; const a = r.querySelector('.tap').getBoundingClientRect(); const c = r.querySelector('.chip').getBoundingClientRect(); return c.top < a.bottom && c.bottom > a.bottom; }})()"),
-        ('this device apart, the other active one listed, Clear inactive devices for the rest', f"{TRUST}.querySelector('.own aim-fingerprint') !== null && {TRUST}.querySelectorAll('.device').length === 1 && !!{TRUST}.querySelector('.clear-inactive')"),
-        ('fingerprints sit in 8-character groups', f"[...{TRUST}.querySelector('aim-fingerprint').shadowRoot.querySelectorAll('.groups span')].every((g) => g.textContent.length === 8)"),
-        ('the trust picker segments line up', f"(() => {{ const b = [...{TRUST}.querySelector('.device aim-trust-picker').shadowRoot.querySelectorAll('button')].map((x) => x.getBoundingClientRect()); return b.length === 3 && Math.abs(b[0].top - b[2].top) < 1 && b[0].right <= b[1].left + 1; }})()"),
+    # Contact info about ourselves is what Account details was (the user,
+    # 2026-10-12: "My omemo keys and Account details are the same").
+    ('contact info self', 1100, 720, [
+        "anotherim.store.ui.open('contact-info', { acc: 'ann@another.im', jid: 'ann@another.im' })",
+        ('the address is shown', f"{CI}.querySelector('.fact.address .jid').textContent.trim() === 'ann@another.im'"),
+        ('the picture chip hangs over the avatar', f"(() => {{ const a = {CI}.querySelector('.tap').getBoundingClientRect(); const c = {CI}.querySelector('.chip-bar').getBoundingClientRect(); return c.top < a.bottom && c.bottom > a.bottom; }})()"),
+        ('Saved messages, Encryption and More; no Call', f"[...{CI}.querySelectorAll('.tiles .tile')].map((x) => x.classList[1]).join() === 'message,encryption,more'"),
+        ('our name with its pencil', f"!!{CI}.querySelector('.fact.own-name .pencil')"),
+        ('no status switches, no Remove contact, no Block, no account settings', f"!{CI}.querySelector('.card.sharing, .card.last, aim-account-fields')"),
     ]),
     # One page per category since 2026-10-05 (Telegram's settings list): a
     # screen opens the page it looks at, and closes it before the next. On a
@@ -792,7 +817,7 @@ SCREENS = [
         ('the log level select shows the stored level', f"{PREFS}.querySelector('select[data-group=\"log-level\"]').value === 'warning'"),
         ('no log file in a browser', f"{PREFS}.querySelector('.log-to-file') === null"),
         "anotherim.store.ui.closeAll(); anotherim.store.ui.open('preferences')",
-        ('the dialog names seven categories down its left, each with its glyph, the first in front', f"{PREFS}.querySelectorAll('.side .nav-item').length === 7 && {PREFS}.querySelectorAll('.side .nav-item .glyph svg').length === 7 && {PREFS}.querySelector('.nav-item[aria-current=\"page\"]').dataset.section === 'chats'"),
+        ('the dialog names eight categories down its left, each with its glyph, Accounts first and in front', f"{PREFS}.querySelectorAll('.side .nav-item').length === 8 && {PREFS}.querySelectorAll('.side .nav-item .glyph svg').length === 8 && {PREFS}.querySelector('.nav-item[aria-current=\"page\"]').dataset.section === 'accounts'"),
         ('the dialog is a card inside the window with room around it', f"(() => {{ const c = {PREFS}.querySelector('aim-sheet').shadowRoot.querySelector('.card').getBoundingClientRect(); return c.left >= 20 && c.top >= 20 && c.right <= innerWidth - 20 && c.bottom <= innerHeight - 20 && c.width > 900; }})()"),
         ('the categories column is 280px and the page beside it', f"(() => {{ const s = {PREFS}.querySelector('.side').getBoundingClientRect(); const p = {PREFS}.querySelector('.pane').getBoundingClientRect(); return Math.round(s.width) === 280 && p.left >= s.right - 1; }})()"),
         ('the close button floats in the top-right corner, clear of the title', f"(() => {{ const c = {PREFS}.querySelector('aim-sheet').shadowRoot.querySelector('.card').getBoundingClientRect(); const x = {PREFS}.querySelector('aim-sheet').shadowRoot.querySelector('header .x').getBoundingClientRect(); const h = {PREFS}.querySelector('.page-title').getBoundingClientRect(); return c.right - x.right <= 24 && x.top - c.top <= 24 && h.right <= x.left; }})()"),
@@ -809,11 +834,11 @@ SCREENS = [
     ]),
     ('preferences phone', 380, 720, [
         "anotherim.store.ui.open('preferences')",
-        ('the list names seven categories, each with its glyph, Chats and appearance first', f"{PREFS}.querySelectorAll('.category').length === 7 && [...{PREFS}.querySelectorAll('.category .glyph svg')].length === 7 && {PREFS}.querySelector('.category').dataset.section === 'chats' && !{PREFS}.querySelector('.side')"),
+        ('the list names eight categories, each with its glyph, Accounts first', f"{PREFS}.querySelectorAll('.category').length === 8 && [...{PREFS}.querySelectorAll('.category .glyph svg')].length === 8 && {PREFS}.querySelector('.category').dataset.section === 'accounts' && !{PREFS}.querySelector('.side')"),
         f"{PREFS}.querySelector('.category[data-section=\"privacy\"]').click()",
         ('a category opens its page, headed by its name, with Back ahead of it', f"{PREFS}.querySelector('aim-sheet').getAttribute('heading') === 'Privacy and security' && !!{PREFS}.querySelector('.back') && !!{PREFS}.querySelector('.lock.storage') && !!{PREFS}.querySelector('.privacy .contacts-first')"),
         f"{PREFS}.querySelector('.back').click()",
-        ('Back is the list again', f"{PREFS}.querySelectorAll('.category').length === 7 && {PREFS}.querySelector('aim-sheet').getAttribute('heading') === 'Preferences'"),
+        ('Back is the list again', f"{PREFS}.querySelectorAll('.category').length === 8 && {PREFS}.querySelector('aim-sheet').getAttribute('heading') === 'Preferences'"),
         "anotherim.store.ui.closeAll(); anotherim.store.ui.open('preferences', { section: 'chats' })",
         ('the sheet takes the whole window', f"(() => {{ const c = {OVERLAYS}.querySelector('aim-preferences').shadowRoot.querySelector('aim-sheet').shadowRoot.querySelector('.card').getBoundingClientRect(); return c.width >= innerWidth - 1; }})()"),
         ('the cards keep a 16px gutter', f"(() => {{ const c = {PREFS}.querySelector('.card').getBoundingClientRect(); return Math.round(c.left) === 16 && Math.round(innerWidth - c.right) === 16; }})()"),
@@ -876,7 +901,26 @@ def settings_shots(pages):
     return out
 
 
-SCREENS += settings_shots(['chats', 'calls', 'notifications', 'privacy', 'about'])
+SCREENS += settings_shots(['accounts', 'chats', 'calls', 'notifications', 'privacy', 'about'])
+
+# Settings, Notifications' Alerts (state/notifications.ts; the user,
+# 2026-10-12: "Notifications - they should contain also Sound ... also
+# Notification throttling ... By default throttling is off."), over the
+# mock's desktop stand-in (`?tray`), which plays the app's sound as the
+# desktop app does: Sound on, the throttle Off with its five choices, and a
+# pick kept. The sound itself and the notices it goes with are the desktop's.
+NOTICES = f"{PREFS}.querySelector('aim-notification-settings').shadowRoot"
+SCREENS += [
+    (f'settings notifications alerts{suffix}', 1440, 960, [
+        "anotherim.store.ui.open('preferences', { section: 'notifications' })",
+        ('the Alerts card: Sound, on', f"{NOTICES}.querySelector('.card.notices .notify-sound').getAttribute('aria-checked') === 'true'"),
+        ('Notification throttling, Off, with Off, 10 s, 30 s, 1 min and 5 min', f"(() => {{ const s = {NOTICES}.querySelector('.card.notices select[data-group=notify-throttle]'); return s.value === '0' && [...s.options].map((o) => o.textContent.trim()).join('|') === 'Off|10 seconds|30 seconds|1 minute|5 minutes'; }})()"),
+        f"(() => {{ const s = {NOTICES}.querySelector('select[data-group=notify-throttle]'); s.value = '30'; s.dispatchEvent(new Event('change')); }})()",
+        ('a pick is kept', "anotherim.store.settings.get('notify_throttle') === '30'"),
+        ('the select sits on the row, inside the card', f"(() => {{ const s = {NOTICES}.querySelector('select[data-group=notify-throttle]').getBoundingClientRect(); const c = {NOTICES}.querySelector('.card.notices').getBoundingClientRect(); return s.width > 0 && s.right <= c.right && s.left >= c.left; }})()"),
+    ], '&tray', None, theme)
+    for theme, suffix in (('night', ''), ('day', ' day'))
+]
 
 # Every select is drawn in the page's colours, not the GTK theme's (which put
 # light words on a white box in Night): the Calls page holds several, some in
@@ -954,7 +998,7 @@ SCREENS += [
 # leave few pixels for movement of window"), and a strip above and below it
 # is still the bar's, to drag the window by.
 CSD_BAR = ("(() => { const r = document.documentElement; r.setAttribute('data-csd', ''); "
-           "r.style.setProperty('--csd-flex', '0 1 auto'); r.style.setProperty('--csd-bar', 'flex'); })()")
+           "r.style.setProperty('--csd-bar', 'flex'); })()")
 WHO = f"{CHAT}.querySelector('header .who-button')"
 HEADER = f"{CHAT}.querySelector('header')"
 SCREENS += [
@@ -968,6 +1012,181 @@ SCREENS += [
          f"const top = {CHAT}.elementFromPoint(x, h.top + 1), bottom = {CHAT}.elementFromPoint(x, h.bottom - 2); "
          f"return w.top - h.top >= 3 && h.bottom - w.bottom >= 3 && top === {HEADER} && bottom === {HEADER} && top.hasAttribute('data-window-drag'); }})()"),
         ('the bar is as tall as ever', f"Math.round({HEADER}.getBoundingClientRect().height) <= 53"),
+        # The list's account button likewise (the user, 2026-10-12: "it
+        # should be clickable along full width. now clickable only in
+        # nickname"): from the window buttons to the search glass.
+        ('the account button reaches the search glass',
+         f"(() => {{ const m = {LIST}.querySelector('.title .me').getBoundingClientRect(), f = {LIST}.querySelector('.title .find').getBoundingClientRect(); return f.left - m.right >= 0 && f.left - m.right <= 12; }})()"),
+        ('and leaves a strip above and below it to drag by',
+         f"(() => {{ const m = {LIST}.querySelector('.title .me').getBoundingClientRect(), h = {LIST}.querySelector('header').getBoundingClientRect(); return m.top - h.top >= 3 && h.bottom - m.bottom >= 3; }})()"),
+    ]),
+]
+
+# The account menu from the account row (account-menu.ts; the user,
+# 2026-10-12: "Reference is telegram ... So we have account selector and
+# then Add account. After that: Set status; My profile; Saved messages;
+# Contacts; Settings ... maybe we even need "More" burger dot menu"): every
+# account with its dot and its status, then the rest; More in its place.
+# Then Connection info's tabs, Settings' Accounts and an account's page, and
+# Service discovery, in Night and in Day.
+MENU = f"{OVERLAYS}.querySelector('.menu')"
+SI = f"{OVERLAYS}.querySelector('aim-server-info').shadowRoot"
+DISCO = f"{OVERLAYS}.querySelector('aim-disco-browser').shadowRoot"
+def account_screens(theme):
+    return [
+        (f'account menu {theme}', 1100, 720, [
+            f"{LIST}.querySelector('.title .me').click()",
+            ('the account first, with its picture, dot and status, ticked', f"(() => {{ const b = {MENU}.querySelector('button.item'); return !!b.querySelector('.icon-slot aim-avatar') && !!b.querySelector('.icon-slot .dot') && b.querySelector('.line2').textContent.trim().length > 0 && !!b.querySelector('.checked'); }})()"),
+            ('then Add an account, Set status, My profile, Saved messages, Contacts, Settings, More', f"[...{MENU}.querySelectorAll('button.item .label')].map((l) => (l.querySelector('.line1') || l).textContent.trim()).slice(1).join('|') === 'Add an account…|Set status…|My profile|Saved messages|Contacts|Settings|More'"),
+            ('More wears its chevron', f"!!{MENU}.querySelector('button.item:last-of-type .more-mark svg')"),
+            ('the menu stays on screen', f"(() => {{ const r = {MENU}.getBoundingClientRect(); return r.right <= innerWidth && r.bottom <= innerHeight && r.left >= 0; }})()"),
+        ], '', None, theme),
+        (f'account menu more {theme}', 1100, 720, [
+            f"{LIST}.querySelector('.title .me').click()",
+            f"[...{MENU}.querySelectorAll('button.item')].at(-1).click()",
+            ('More is a menu of its own: Back, Connection info, Server commands, Transports, Service discovery', f"[...{MENU}.querySelectorAll('button.item .label')].map((l) => l.textContent.trim()).join('|') === 'Back|Connection info|Server commands|Transports|Service discovery'"),
+        ], '', None, theme),
+        (f'connection info {theme}', 1100, 800, [
+            "anotherim.store.ui.open('server-info', { acc: 'ann@another.im' })",
+            ('four tabs, Connection in front', f"[...{SI}.querySelectorAll('.tab')].map((t) => t.dataset.tab).join() === 'connection,xeps,console,notifications' && {SI}.querySelector('.tab[aria-selected=true]').dataset.tab === 'connection'"),
+            ('the connection and our caps on it, no XEP checklist', f"!!{SI}.querySelector('.card.connection') && !!{SI}.querySelector('.card.caps') && !{SI}.querySelector('.xep')"),
+        ], '', None, theme),
+        (f'connection info xeps {theme}', 1100, 800, [
+            "anotherim.store.ui.open('server-info', { acc: 'ann@another.im', tab: 'xeps' })",
+            ('the checklist with HTTP upload under it', f"{SI}.querySelectorAll('.xep').length > 10 && !!{SI}.querySelector('.card.upload .max-size')"),
+        ], '', None, theme),
+        (f'connection info console {theme}', 1100, 800, [
+            "anotherim.store.ui.open('server-info', { acc: 'ann@another.im', tab: 'console' })",
+            f"{SI}.querySelector('.start-console').click()",
+            ('the tiny console records, with Stop and Open in a window', f"!!{SI}.querySelector('aim-xml-console[embedded]') && !!{SI}.querySelector('.stop-console') && !!{SI}.querySelector('.detach')"),
+            "void 0",
+            ('the stream comes in', f"{SI}.querySelector('aim-xml-console').shadowRoot.querySelectorAll('.entry').length > 0"),
+            ('the console fits the sheet', f"(() => {{ const c = {SI}.querySelector('aim-xml-console').getBoundingClientRect(); return c.right <= innerWidth && c.height > 200; }})()"),
+        ], '', None, theme),
+        (f'connection info notifications {theme}', 1100, 800, [
+            "anotherim.store.ui.open('server-info', { acc: 'ann@another.im', tab: 'notifications' })",
+            ('the delivery check with its Fix, and the push state', f"!!{SI}.querySelector('.row.delivery') && !!{SI}.querySelector('.push-state')"),
+        ], '', None, theme),
+        (f'settings accounts page {theme}', 1440, 960, [
+            "anotherim.store.ui.open('preferences', { section: 'accounts' })",
+            ('each account a row with its picture and dot, and Add an account', f"{PREFS}.querySelectorAll('.account-row .face .dot').length >= 1 && !!{PREFS}.querySelector('.add-account')"),
+            f"{PREFS}.querySelector('.account-row').click()",
+            ("the account's page: back, its settings cards in the pane's look, its push", f"!!{PREFS}.querySelector('.back-accounts') && !!{PREFS}.querySelector('aim-account-fields').shadowRoot.querySelector('.settings.paned .card.account') && !!{PREFS}.querySelector('aim-account-push')"),
+        ], '&tray', None, theme),
+        (f'service discovery {theme}', 1100, 800, [
+            "anotherim.store.ui.open('disco', { acc: 'ann@another.im', jid: 'another.im' })",
+            ('the server: its identity, Commands…, features, and its items', f"{DISCO}.querySelector('.identity .value').textContent.trim() === 'server/im' && !!{DISCO}.querySelector('.row.commands') && {DISCO}.querySelectorAll('.row.item').length === 4"),
+            f"[...{DISCO}.querySelectorAll('.row.item')][2].click()",
+            ('down into Telegram, with Back', f"{DISCO}.querySelector('.here').textContent.trim() === 'Telegram' && !!{DISCO}.querySelector('.back')"),
+        ], '', None, theme),
+    ]
+SCREENS += account_screens('night') + account_screens('day')
+# The desktop app's windows (state/windows.ts; the user, 2026-10-12: 'in
+# "More..." account menu add "New window"'), over the mock's stand-in
+# (`?windows`, boot.ts), which lists the windows asked for and makes none:
+# More ends with New window, and an account's right-click opens "Open in
+# this window" and "Open in new window". Then a page booted as window 2 on
+# the account, as the shell opens one: the chats, that account in front, and
+# no notices of its own. Two real windows over one backend are the desktop
+# app's alone, so nothing here shows the second window beside the first.
+SCREENS += [
+    ('account menu new window', 1100, 720, [
+        f"{LIST}.querySelector('.title .me').click()",
+        f"[...{MENU}.querySelectorAll('button.item')].at(-1).click()",
+        ('More ends with New window', f"[...{MENU}.querySelectorAll('button.item .label')].map((l) => l.textContent.trim()).at(-1) === 'New window'"),
+        f"[...{MENU}.querySelectorAll('button.item')].at(-1).click()",
+        ('the window asked for on the account in front', "JSON.stringify(window.__openedWindows) === JSON.stringify(['ann@another.im'])"),
+        f"{LIST}.querySelector('.title .me').click()",
+        f"{MENU}.querySelector('button.item').dispatchEvent(new MouseEvent('contextmenu', {{ bubbles: true, cancelable: true, composed: true }}))",
+        ("the account's own menu: Open in this window, Open in new window", f"[...{MENU}.querySelectorAll('button.item .label')].map((l) => l.textContent.trim()).join('|') === 'Open in this window|Open in new window'"),
+    ], '&windows'),
+    ('second window', 1100, 720, [
+        ('the chats, with the account asked for in front', f"!!{LIST} && anotherim.store.state.activeAccount === 'ann@another.im' && anotherim.store.state.chats.length > 0"),
+        ('no notices of its own', "anotherim.store.feature('notifications', () => 'none') === 'none'"),
+    ], '&window=2&acc=ann%40another.im'),
+]
+SCREENS += [
+    ('account menu phone', 380, 720, [
+        f"{LIST}.querySelector('.title .me').click()",
+        ('the menu fits the phone', f"(() => {{ const r = {MENU}.getBoundingClientRect(); return r.right <= innerWidth && r.left >= 0 && r.bottom <= innerHeight; }})()"),
+    ]),
+    ('connection info phone', 380, 720, [
+        "anotherim.store.ui.open('server-info', { acc: 'ann@another.im' })",
+        ('the tabs scroll inside the sheet, nothing sideways', f"(() => {{ const b = {SI}.querySelector('aim-sheet').shadowRoot.querySelector('.body'); return b.scrollWidth <= b.clientWidth + 1; }})()"),
+    ]),
+    ('settings accounts phone', 400, 860, [
+        "anotherim.store.ui.open('preferences', { section: 'accounts' })",
+        f"{PREFS}.querySelector('.account-row').click()",
+        ("the account's page, nothing sideways", f"(() => {{ const b = {PREFS}.querySelector('aim-sheet').shadowRoot.querySelector('.body'); return !!{PREFS}.querySelector('aim-account-fields') && b.scrollWidth <= b.clientWidth + 1; }})()"),
+    ]),
+    ('service discovery phone', 380, 720, [
+        "anotherim.store.ui.open('disco', { acc: 'ann@another.im', jid: 'another.im' })",
+        ('nothing sideways', f"(() => {{ const b = {DISCO}.querySelector('aim-sheet').shadowRoot.querySelector('.body'); return b.scrollWidth <= b.clientWidth + 1; }})()"),
+    ]),
+]
+
+# Show status dots, off (the user, 2026-10-12: "status circles in roster
+# should be optional and can be disabled in Appearance").
+SCREENS += [
+    ('status dots off', 1100, 720, [
+        "anotherim.store.ui.open('muc-details', { acc: 'ann@another.im', jid: 'tacky@conference.another.im' })",
+        ("the room's members wear their dots by default", f"{sheet('aim-muc-details')}.querySelectorAll('.occupant .dot').length > 0"),
+        "anotherim.store.ui.closeAll(); anotherim.store.settings.set('status_dots', '0'); anotherim.store.ui.open('muc-details', { acc: 'ann@another.im', jid: 'tacky@conference.another.im' })",
+        ('none once turned off, our own connection dot kept', f"{sheet('aim-muc-details')}.querySelectorAll('.occupant').length > 0 && {sheet('aim-muc-details')}.querySelectorAll('.occupant .dot').length === 0 && !!{LIST}.querySelector('.me .state')"),
+    ]),
+]
+
+# The sort button's menu (the user, 2026-10-12: "Sort by activity; Sort by
+# name; delimeter; Show dialogs; Show MUCs; delimeter; Show offline").
+SCREENS += [
+    ('sort menu', 1100, 720, [
+        f"{LIST}.querySelector('.title .find').click()",
+        f"{LIST}.querySelector('.search-row .sort').click()",
+        ('two choices, then the switches as checkboxes, all on', f"(() => {{ const b = [...{OVERLAYS}.querySelectorAll('.menu button.item')]; return b.map((x) => x.textContent.trim()).join('|') === 'Sort by activity|Sort by name|Show dialogs|Show rooms|Show offline' && b.slice(2).every((x) => x.getAttribute('role') === 'menuitemcheckbox' && x.getAttribute('aria-checked') === 'true') && {OVERLAYS}.querySelectorAll('.menu .sep').length === 2; }})()"),
+        f"[...{OVERLAYS}.querySelectorAll('.menu button.item')][3].click()",
+        ('Show rooms off hides the rooms', f"{LIST}.querySelectorAll('li .room-glyph').length === 0"),
+    ]),
+]
+
+# Contact info in both themes, as a dialog and beside the chat (the user,
+# 2026-10-12: "We will use telegram modal as a reference: /tmp/tg.png (and
+# tg2.png as a modal) ... But please use our style"): Pavel, then ourselves;
+# at phone width the full-window sheet. The details column is Preferences'
+# `details_pane` at `sidebar`, opened from the chat header's name.
+CI_PANE = f"{SHELL}.querySelector('aside.details aim-contact-info').shadowRoot"
+def contact_info_screens(theme):
+    return [
+        (f'contact info {theme}', 1100, 800, [
+            "anotherim.store.ui.open('contact-info', { acc: 'ann@another.im', jid: 'pavel@another.im' })",
+            ('the dialog is drawn', f"!!{CI}.querySelector('.tiles') && !!{CI}.querySelector('.card.info')"),
+        ], '', None, theme),
+        (f'contact info self {theme}', 1100, 800, [
+            "anotherim.store.ui.open('contact-info', { acc: 'ann@another.im', jid: 'ann@another.im' })",
+            ('our own page is drawn', f"!!{CI}.querySelector('.fact.own-name')"),
+        ], '', None, theme),
+        (f'contact info side panel {theme}', 1280, 800, [
+            "anotherim.store.settings.set('details_pane', 'sidebar')",
+            OPEN_PAVEL,
+            f"{CHAT}.querySelector('header .who-button').click()",
+            ('the page is the column beside the chat, no scrim', f"(() => {{ const a = {SHELL}.querySelector('aside.details').getBoundingClientRect(); const c = {SHELL}.querySelector('aim-chat-view').getBoundingClientRect(); return a.width > 200 && a.left >= c.right - 1 && !{OVERLAYS}.querySelector('aim-contact-info'); }})()"),
+            ('with the same tiles and cards', f"{CI_PANE}.querySelectorAll('.tiles .tile').length === 4 && !!{CI_PANE}.querySelector('.card.sharing')"),
+            ('it scrolls inside the column, nothing sideways', f"(() => {{ const sc = {CI_PANE}.querySelector('.scroll'); return sc.scrollWidth <= sc.clientWidth + 1; }})()"),
+        ], '', None, theme),
+    ]
+SCREENS += contact_info_screens('night') + contact_info_screens('day')
+SCREENS += [
+    ('phone contact info self', 360, 720, [
+        "anotherim.store.ui.open('contact-info', { acc: 'ann@another.im', jid: 'ann@another.im' })",
+        ('the full-window sheet', f"{CI}.querySelector('aim-sheet').shadowRoot.querySelector('.card').getBoundingClientRect().width === innerWidth"),
+        ('nothing scrolls sideways', f"(() => {{ const b = {CI}.querySelector('aim-sheet').shadowRoot.querySelector('.body'); return b.scrollWidth <= b.clientWidth + 1; }})()"),
+    ]),
+    # A room's member, from their picture in the room: the same page, with
+    # the room's facts and a private message in place of the chat.
+    ('room member', 1100, 720, [
+        "anotherim.store.ui.open('contact-info', { acc: 'ann@another.im', room: 'tacky@conference.another.im', nick: 'mira' })",
+        ('the nick under the picture, with the role chip', f"{CI}.querySelector('.head .name').textContent.trim() === 'mira' && !!{CI}.querySelector('.chips .role')"),
+        ('Private message, and no Call or Encryption tile', f"!!{CI}.querySelector('.tile.message') && !{CI}.querySelector('.tile.call, .tile.encryption')"),
+        ('no status switches and no Block', f"!{CI}.querySelector('.card.sharing, .card.last')"),
     ]),
 ]
 
@@ -1495,7 +1714,8 @@ SCREENS.append(('media bubbles', 1100, 720, [
     ('the name and the length sit inside the tile', f"(() => {{ for (const i of [3, 4]) {{ const s = {MEDIA}[i].shadowRoot; const t = s.querySelector('.clip').getBoundingClientRect(); for (const q of ['.clip-name', '.clip-meta']) {{ const r = s.querySelector(q).getBoundingClientRect(); if (r.left < t.left || r.right > t.right + 0.5 || r.top < t.top || r.bottom > t.bottom) return false; }} }} return true; }})()"),
     ('the time is under the tile, not over it', f"(() => {{ for (const i of [3, 4]) {{ const s = {MEDIA}[i].shadowRoot; if (s.querySelector('.meta').getBoundingClientRect().top < s.querySelector('.clip').getBoundingClientRect().bottom) return false; }} return true; }})()"),
     ('an upright clip is upright', f"(() => {{ const t = {MEDIA}[4].shadowRoot.querySelector('.clip').getBoundingClientRect(); return t.height > t.width && t.width >= 160; }})()"),
-    ('a clip in the clear wears the open padlock', f"(() => {{ const l = {MEDIA}[3].shadowRoot.querySelector('.meta .plain svg'); return !!l && l.getBoundingClientRect().width >= 10; }})()"),
+    # One mark rule for every message: a lock when encrypted, nothing in the clear (the user, 2026-10-12).
+    ('a clip in the clear wears no padlock, as text in the clear does', f"!{MEDIA}[3].shadowRoot.querySelector('.meta .plain, .meta .omemo')"),
 ]))
 
 # The XML console's own window (`?view=xml-console`, console-window.ts):

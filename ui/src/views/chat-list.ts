@@ -17,8 +17,9 @@ import { isMuted } from '../state/mute.js';
 import { mutedMark } from './quiet-actions.js';
 import { icon } from './icon.js';
 import { menuItems, openMenu } from './menus.js';
+import { accountMenuItems } from './account-menu.js';
 import { ownPresence } from '../state/own-presence.js';
-import { preferences } from '../state/preferences.js';
+import { STATUS_DOTS, preferences, showStatusDots } from '../state/preferences.js';
 import './presence-sheet.js';
 import { showText } from '../state/peer-presence.js';
 import { chatRowStyles } from './chat-row-styles.js';
@@ -208,10 +209,13 @@ export class AimChatList extends LitElement {
                 padding-left: max(0px, calc(var(--traffic-lights, 0px) - var(--list-gutter)));
             }
 
-            /* With the app's own title bar the button keeps to its content
-               and the rest of the row drags the window (window-frame.ts). */
+            /* The whole row up to the tools is the button, with the app's
+               own title bar too (the user, 2026-10-12: "it should be
+               clickable along full width. now clickable only in nickname");
+               the header's padding around it is the strip the window is
+               dragged by, as the chat header leaves one (chat-view.ts). */
             .me {
-                flex: var(--csd-flex, 1);
+                flex: 1;
                 min-width: 0;
                 display: flex;
                 align-items: center;
@@ -229,6 +233,11 @@ export class AimChatList extends LitElement {
             .me:hover,
             .me:focus-visible {
                 background: var(--menu-hover);
+            }
+
+            .me:focus-visible {
+                outline: 2px solid var(--accent);
+                outline-offset: -2px;
             }
 
             .me .face {
@@ -595,7 +604,12 @@ export class AimChatList extends LitElement {
             this.#offMe?.();
             this.#offMe = this.store ? ownPresence(this.store).subscribe(() => this.requestUpdate()) : undefined;
             this.#offPrefs?.();
-            this.#offPrefs = this.store ? preferences(this.store).subscribe(() => this.requestUpdate()) : undefined;
+            if (this.store) {
+                const offPrefs = preferences(this.store).subscribe(() => this.requestUpdate());
+                // The dots follow their switch at once, before Preferences has loaded too.
+                const offDots = this.store.settings.subscribe((key) => key === STATUS_DOTS && this.requestUpdate());
+                this.#offPrefs = () => (offPrefs(), offDots());
+            } else this.#offPrefs = undefined;
             this.#offUnread?.();
             this.#offUnread = this.store ? unreadTotal(this.store).subscribe(() => this.requestUpdate()) : undefined;
             // Who is typing takes the preview, and a contact typing or in
@@ -690,50 +704,18 @@ export class AimChatList extends LitElement {
     }
 
     /**
-     * The account menu from the name: our presence first (what a tap on
-     * ChatListHeader.qml's own line opens, the PresencePopover), then a
-     * switch to another account, then the account's own items (details,
-     * connection info, XML console, remove), then add one (the shell's
-     * sheet, asked for by event as the rail asked), and last the app's
-     * settings: Notifications and Preferences (the `settings` menu).
+     * The account menu from the account row (account-menu.ts): every account
+     * with its status, Add account, then Set status, My profile, Saved
+     * messages, Contacts, Settings, and More with the server's own.
      */
     #meMenu = (e: MouseEvent) => {
         const store = this.store;
         if (!store) return;
         const acc = this.acc;
         const r = (e.currentTarget as Element).getBoundingClientRect();
-        const a = accountsState(store);
-        const unread = unreadTotal(store);
-        const items: MenuItem[] = [
-            // Kept for the next bind when the link is down, so no gate on it.
-            ...(acc ? [{ label: t('Set status…'), icon: 'edit' as const, run: () => store.ui.open('presence', { acc }) }] : []),
-            // Every account, as Telegram lists them: its picture and name, the
-            // one in front ticked, each other with what waits in it; picking
-            // one brings it to the front, and the list becomes its chats.
-            ...(store.state.accounts.length > 1
-                ? store.state.accounts.map(
-                      (x, i): MenuItem => ({
-                          label: ownPresence(store).name(x) || shortJid(x),
-                          avatar: { acc: x, jid: x, name: ownPresence(store).name(x) || shortJid(x) },
-                          checked: x === acc,
-                          badge: x === acc ? 0 : unread.of(x),
-                          separator: i === 0 && acc !== '',
-                          run: () => store.selectAccount(x),
-                      }),
-                  )
-                : []),
-            ...(acc ? menuItems('account', { acc }, store).map((it, i) => (i === 0 ? { ...it, separator: true } : it)) : []),
-            // Last, under the account's own items (the user, 2026-10-02: "Add an account -> move down").
-            {
-                label: t('Add an account…'),
-                icon: 'add',
-                separator: true,
-                run: () => this.dispatchEvent(new CustomEvent('add-account', { bubbles: true, composed: true })),
-            },
-            ...menuItems('settings', {}, store).map((it, i) => (i === 0 ? { ...it, separator: true } : it)),
-        ];
-        const line = a.connState(acc) === 'connected' ? ownPresence(store).line(acc) : stateText(a.connState(acc), a.enabled(acc), a.known(acc));
-        store.ui.menu({ x: r.left, y: r.bottom + 4, items, title: acc, subtitle: line });
+        const at = { x: r.left, y: r.bottom + 4 };
+        const add = () => this.dispatchEvent(new CustomEvent('add-account', { bubbles: true, composed: true }));
+        store.ui.menu({ ...at, items: accountMenuItems(store, acc, add, at) });
     };
 
     /** The pencil's menu: New chat, then the `compose` menu (Saved messages, Join room, Find people, Invite). */
@@ -767,6 +749,10 @@ export class AimChatList extends LitElement {
             items: [
                 { label: t('Sort by activity'), checked: actions.sort === 'activity', run: () => actions.setSort('activity') },
                 { label: t('Sort by name'), checked: actions.sort === 'name', run: () => actions.setSort('name') },
+                // Switches rather than a choice: each one shows or hides its kind.
+                { label: t('Show dialogs'), toggle: true, checked: actions.shown.dialogs, separator: true, run: () => actions.setShown('dialogs', !actions.shown.dialogs) },
+                { label: t('Show rooms'), toggle: true, checked: actions.shown.rooms, run: () => actions.setShown('rooms', !actions.shown.rooms) },
+                { label: t('Show offline'), toggle: true, checked: actions.shown.offline, separator: true, run: () => actions.setShown('offline', !actions.shown.offline) },
             ],
         });
     };
@@ -870,7 +856,7 @@ export class AimChatList extends LitElement {
         // Asking to be a contact: answered from the bar in their chat, never here.
         const asking = !!this.store && !c.groupchat && subscriptionRequests(this.store).pending(acc, c.jid);
         const engaged = !!this.store && !c.groupchat && typing(this.store).engaged(acc, c.jid);
-        const dot = c.groupchat || self || pm ? '' : presenceTone(seenShow(c.presence, c.idle_since, Date.now(), engaged));
+        const dot = c.groupchat || self || pm || !showStatusDots(this.store) ? '' : presenceTone(seenShow(c.presence, c.idle_since, Date.now(), engaged));
         const media =
             parts.kind === 'image'
                 ? icon('image', 14)
@@ -947,7 +933,7 @@ export class AimChatList extends LitElement {
                                   >`
                                 : nothing}
                             ${c.pinned
-                                ? html`<span class="state pin" title=${t('Pinned')}>${icon('star', 15)}</span>`
+                                ? html`<span class="state pin" title=${t('Pinned')}>${icon('pushPin', 15)}</span>`
                                 : muted
                                   ? mutedMark(c)
                                   : c.groupchat && c.notify === 'all'

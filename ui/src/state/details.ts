@@ -1,7 +1,6 @@
 import type { Store } from './store.js';
 import { Observable } from './observable.js';
 import { DETAILS_PANE } from './preferences.js';
-import { isPmJid, pmNick, pmRoom } from './muc-pm.js';
 
 /*
  * The page about the open conversation -- the contact's for a 1:1 chat, the
@@ -41,20 +40,15 @@ export class Details extends Observable {
 
     /** The page about `jid`: the column when the preference and the window allow it, else the sheet. */
     open(acc: string, jid: string, groupchat: boolean): void {
-        // A room's private message is about one occupant, whose card is a
-        // sheet wherever the preference puts the rest (`muc-occupant.ts`).
-        if (isPmJid(jid)) {
-            const row = this.#store.state.chats.find((c) => c.jid === jid) ?? { jid };
-            this.#store.ui.open('muc-occupant', { acc, jid: pmRoom(row), nick: pmNick(row) });
-            return;
-        }
         if (this.#sidebar()) {
             if (this.#shown) return;
             this.#shown = true;
             this.changed();
             return;
         }
-        this.#store.ui.open(groupchat ? 'muc-details' : 'contact-details', { acc, jid });
+        // One page for every person, a room's member in a private message
+        // too (contact-info.ts); a room has its own.
+        this.#store.ui.open(groupchat ? 'muc-details' : 'contact-info', { acc, jid });
     }
 
     close(): void {
@@ -65,7 +59,7 @@ export class Details extends Observable {
 
     /** The header's tap with the column up puts it away; otherwise as `open`. */
     toggle(acc: string, jid: string, groupchat: boolean): void {
-        if (this.#shown && !isPmJid(jid)) this.close();
+        if (this.#shown) this.close();
         else this.open(acc, jid, groupchat);
     }
 

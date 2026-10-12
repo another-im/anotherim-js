@@ -4,18 +4,20 @@ import { Push, type AccountPush, type PushEnv } from '../src/state/push.js';
 import type { PushRecord } from '../src/push/keystore.js';
 import type { NativeCalls } from '../src/state/native-calls.js';
 import type { Store } from '../src/state/store.js';
-import { menuItems } from '../src/views/menus.js';
 import '../src/views/notifications-sheet.js';
+import { registeredSheets } from '../src/views/sheets/registry.js';
 import { pushOf } from '../src/views/notifications-sheet.js';
 import { seededStore } from './seeded-store.js';
+import { offerNoticeSound } from '../src/state/notifications.js';
 import { fakeAndroidShell } from './android-shell-fake.js';
 
 /*
- * The Notifications sheet (views/notifications-sheet.ts): what this browser
- * may do -- unsupported, blocked, off, on -- with the one button that fits,
- * a row per account saying whether its messages reach a closed page and a
- * Retry where there is something to retry; and in a shell, the shell's own
- * sentence, no distributor, or the Android lock-screen calls row.
+ * Settings, Notifications (views/notifications-sheet.ts): what this browser
+ * may do -- unsupported, blocked, off, on -- with the one button that fits;
+ * in a shell, the shell's own sentence, no distributor, or the Android
+ * lock-screen calls row. An account's push -- whether its messages reach a
+ * closed page, Retry where there is something to retry -- is on its page
+ * under Settings, Accounts (`aim-account-push`).
  */
 
 const ANN = 'ann@another.im';
@@ -49,8 +51,24 @@ async function sheet(over: Partial<PushEnv> = {}, accounts: Partial<Record<strin
     store.feature('push', () => push);
     Object.assign(push.state.accounts, accounts);
     setup?.(store);
-    const el = document.createElement('aim-notifications-sheet');
+    const el = document.createElement('aim-notification-settings');
     el.store = store;
+    document.body.appendChild(el);
+    await el.updateComplete;
+    const root = el.shadowRoot!;
+    const text = (sel: string) => root.querySelector(sel)?.textContent?.replace(/\s+/g, ' ').trim() ?? null;
+    return { store, push, el, root, text };
+}
+
+/** An account's push card, over the same kind of store. */
+async function pushCard(acc: string, over: Partial<PushEnv> = {}, accounts: Partial<Record<string, AccountPush>> = {}) {
+    const { store } = await seededStore({ [ANN]: [], [WORK]: [] });
+    const push = new Push(store, env(over));
+    store.feature('push', () => push);
+    Object.assign(push.state.accounts, accounts);
+    const el = document.createElement('aim-account-push');
+    el.store = store;
+    el.acc = acc;
     document.body.appendChild(el);
     await el.updateComplete;
     const root = el.shadowRoot!;
@@ -88,40 +106,12 @@ describe('the Notifications sheet in a browser', () => {
         expect(enable).toHaveBeenCalledWith([ANN, WORK]);
     });
 
-    it('when on, lists every account with its state, the service it goes through, and Retry only where it failed or is off', async () => {
-        const { root, text, push } = await sheet(
-            {},
-            {
-                [ANN]: { status: 'on', detail: '', service: 'push.another.im' },
-                [WORK]: { status: 'error', detail: 'the push service did not give its key', service: '' },
-            },
-        );
-        expect(text('.card.browser .note')).toMatch(/^New messages are announced while this page is open/);
-        const rows = [...root.querySelectorAll<HTMLElement>('.row.account')];
-        expect(rows.map((r) => r.dataset.acc)).toEqual([ANN, WORK]);
-        expect(text(`[data-acc="${ANN}"] .status`)).toBe('On');
-        expect(text(`[data-acc="${ANN}"] .through`)).toBe('Push through push.another.im');
-        expect(root.querySelector(`[data-acc="${ANN}"] .retry`)).toBeNull();
-        expect(text(`[data-acc="${WORK}"] .status`)).toBe('Failed');
-        expect(root.querySelector(`[data-acc="${WORK}"] .status--error`)).not.toBeNull();
-        expect(text(`[data-acc="${WORK}"] .detail`)).toBe('the push service did not give its key');
-        const register = vi.spyOn(push, 'register').mockResolvedValue();
-        root.querySelector<HTMLButtonElement>(`[data-acc="${WORK}"] .retry`)!.click();
-        expect(register).toHaveBeenCalledWith(WORK);
+    it("lists no account here: each one's push is on its own page", async () => {
+        const { root } = await sheet({}, { [ANN]: { status: 'on', detail: '', service: 'push.another.im' } });
+        expect(root.querySelector('.row.account, .card.closed')).toBeNull();
     });
-
-    it('words every state, an account it has not heard of as Off', async () => {
-        const { text, root } = await sheet({}, { [ANN]: { status: 'no-service', detail: '', service: '' } });
-        expect(text(`[data-acc="${ANN}"] .status`)).toBe('Not offered by this server');
-        expect(root.querySelector(`[data-acc="${ANN}"] .retry`)).not.toBeNull();
-        expect(text(`[data-acc="${WORK}"] .status`)).toBe('Off');
-        expect(root.querySelector(`[data-acc="${WORK}"] .retry`)).not.toBeNull();
-    });
-
     it('redraws as the controller moves, and Turn off withdraws push', async () => {
-        const { root, el, push, text } = await sheet({}, { [ANN]: { status: 'working', detail: '', service: '' } });
-        expect(text(`[data-acc="${ANN}"] .status`)).toBe('Setting up…');
-        expect(root.querySelector(`[data-acc="${ANN}"] .retry`)).toBeNull();
+        const { root, el, push } = await sheet({}, { [ANN]: { status: 'working', detail: '', service: '' } });
         const disable = vi.spyOn(push, 'disable');
         root.querySelector<HTMLButtonElement>('.turn-off')!.click();
         expect(disable).toHaveBeenCalledOnce();
@@ -139,12 +129,8 @@ describe('the Notifications sheet in a browser', () => {
         expect((el as unknown as { push: unknown }).push).toBe(before);
     });
 
-    it('is opened from the app menu', async () => {
-        const { store } = await seededStore({ [ANN]: [] });
-        const item = menuItems('settings', undefined as never, store).find((i) => i.label === 'Notifications…');
-        expect(item).toBeDefined();
-        item!.run();
-        expect(store.ui.state.sheets.at(-1)?.kind).toBe('notifications');
+    it('is a page of Settings, no sheet of its own', () => {
+        expect(registeredSheets()).not.toContain('notifications');
     });
 
     it('makes one Push per store', async () => {
@@ -190,5 +176,78 @@ describe('the Notifications sheet in a shell', () => {
             expect(root.querySelector('.full-screen-calls')).toBeNull();
             document.body.replaceChildren();
         }
+    });
+});
+
+describe("an account's push, on its page under Settings, Accounts", () => {
+    it('says its state, the service it goes through, and Retry only where it failed or is off', async () => {
+        const on = await pushCard(ANN, {}, { [ANN]: { status: 'on', detail: '', service: 'push.another.im' } });
+        expect(on.text(`[data-acc="${ANN}"] .status`)).toBe('On');
+        expect(on.text(`[data-acc="${ANN}"] .through`)).toBe('Push through push.another.im');
+        expect(on.root.querySelector('.retry')).toBeNull();
+        document.body.replaceChildren();
+        const failed = await pushCard(WORK, {}, { [WORK]: { status: 'error', detail: 'the push service did not give its key', service: '' } });
+        expect(failed.text(`[data-acc="${WORK}"] .status`)).toBe('Failed');
+        expect(failed.root.querySelector('.status--error')).not.toBeNull();
+        expect(failed.text(`[data-acc="${WORK}"] .detail`)).toBe('the push service did not give its key');
+        const register = vi.spyOn(failed.push, 'register').mockResolvedValue();
+        failed.root.querySelector<HTMLButtonElement>('.retry')!.click();
+        expect(register).toHaveBeenCalledWith(WORK);
+    });
+
+    it('words every state, an account it has not heard of as Off', async () => {
+        const a = await pushCard(ANN, {}, { [ANN]: { status: 'no-service', detail: '', service: '' } });
+        expect(a.text('.status')).toBe('Not offered by this server');
+        expect(a.root.querySelector('.retry')).not.toBeNull();
+        document.body.replaceChildren();
+        const b = await pushCard(WORK);
+        expect(b.text('.status')).toBe('Off');
+        expect(b.root.querySelector('.retry')).not.toBeNull();
+    });
+
+    it('with notifications off on this device, says where they are turned on', async () => {
+        const { root, text } = await pushCard(ANN, { permission: () => 'default' });
+        expect(root.querySelector('.row.account')).toBeNull();
+        expect(text('.push-off .note')).toBe('Turn on notifications in Settings, Notifications, to be told while it is closed.');
+    });
+});
+
+// The user, 2026-10-12: "Notifications - they should contain also Sound (i.e.
+// for Linux macOS etc) ... also Notification throttling ... By default
+// throttling is off."
+describe('the Notifications sheet: Sound and Notification throttling', () => {
+    afterEach(() => offerNoticeSound(false));
+
+    it('where the app plays its sound (the desktop): Sound, on by default, and the throttle, Off by default, with its five choices', async () => {
+        g.__TAURI_INTERNALS__ = {};
+        offerNoticeSound(true);
+        const { root, store, el } = await sheet({ supported: () => false });
+        const sound = root.querySelector<HTMLButtonElement>('.card.notices .notify-sound')!;
+        expect(sound.getAttribute('aria-checked')).toBe('true');
+        sound.click();
+        expect(store.settings.get('notify_sound')).toBe('0');
+        await el.updateComplete;
+        expect(root.querySelector('.notify-sound')!.getAttribute('aria-checked')).toBe('false');
+        const select = root.querySelector<HTMLSelectElement>('.card.notices select[data-group=notify-throttle]')!;
+        expect([...select.options].map((o) => o.textContent!.trim())).toEqual(['Off', '10 seconds', '30 seconds', '1 minute', '5 minutes']);
+        expect(select.value).toBe('0');
+        select.value = '30';
+        select.dispatchEvent(new Event('change'));
+        expect(store.settings.get('notify_throttle')).toBe('30');
+        await el.updateComplete;
+        expect(root.querySelector<HTMLSelectElement>('select[data-group=notify-throttle]')!.value).toBe('30');
+    });
+
+    it('has no Sound where the app plays none (Android, whose channel sounds, a browser); the throttle in both', async () => {
+        g.__TAURI_INTERNALS__ = {};
+        g.AndroidShell = fakeAndroidShell();
+        const android = await sheet({ supported: () => false });
+        expect(android.root.querySelector('.notify-sound')).toBeNull();
+        expect(android.root.querySelector('select[data-group=notify-throttle]')).not.toBeNull();
+        delete g.__TAURI_INTERNALS__;
+        delete g.AndroidShell;
+        const browser = await sheet();
+        expect(browser.root.querySelector('.notify-sound')).toBeNull();
+        expect(browser.root.querySelector('select[data-group=notify-throttle]')).not.toBeNull();
     });
 });

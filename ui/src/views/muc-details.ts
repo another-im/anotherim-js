@@ -15,6 +15,7 @@ import {
     type RoomState,
 } from '../state/muc-room.js';
 import { registerSheet } from './sheets/registry.js';
+import { showStatusDots } from '../state/preferences.js';
 import { sharedStyles } from './shared-styles.js';
 import { formStyles } from './form-styles.js';
 import { icon } from './icon.js';
@@ -106,6 +107,15 @@ export class AimMucDetails extends LitElement {
             :host {
                 display: contents;
                 --sheet-width: 520px;
+            }
+
+            /* The chat's media, a card of rows of its own (media-browser.ts). */
+            .media-card {
+                margin-bottom: 14px;
+                border-radius: var(--radius-card);
+                background: var(--background);
+                border: var(--hairline-width) solid var(--hairline);
+                overflow: hidden;
             }
 
             /* Beside the chat, this element is the column the sheet fills. */
@@ -543,8 +553,8 @@ export class AimMucDetails extends LitElement {
                       ${r.joined ? t('No subject set.') : t('Nothing is known about this room until you are in it.')}
                   </p>`}
             ${this.#autojoinRow()}
-            <aim-media-entry .store=${this.store} .acc=${this.acc} .jid=${this.jid} .name=${title}></aim-media-entry>
-        </section>`;
+        </section>
+        <aim-media-rows class="media-card" .store=${this.store} .acc=${this.acc} .jid=${this.jid} .name=${title}></aim-media-rows>`;
     }
 
     /**
@@ -630,13 +640,15 @@ export class AimMucDetails extends LitElement {
         >
             <span class="pic">
                 <aim-avatar .acc=${this.acc} .jid=${muc.occupantJid(o.nick)} .nick=${o.nick} .name=${o.nick}></aim-avatar>
-                <span
-                    class="dot ${o.show === 'xa' ? 'dot--hollow' : ''}"
-                    style="--tone:${tone}"
-                    role="img"
-                    aria-label=${showLabel(o.show)}
-                    title=${showLabel(o.show)}
-                ></span>
+                ${showStatusDots(this.store)
+                    ? html`<span
+                          class="dot ${o.show === 'xa' ? 'dot--hollow' : ''}"
+                          style="--tone:${tone}"
+                          role="img"
+                          aria-label=${showLabel(o.show)}
+                          title=${showLabel(o.show)}
+                      ></span>`
+                    : nothing}
             </span>
             <span class="two">
                 <span class="nickline">
