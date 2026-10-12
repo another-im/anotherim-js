@@ -214,13 +214,16 @@ export class AppLock extends Observable {
 
     /**
      * Accept the code and lift the gate, or refuse it and count the miss.
-     * Refused outright, and not counted, while a wait is running.
+     * Refused outright, and not counted, while a wait is running or another
+     * code is still being checked -- guesses fired side by side would
+     * otherwise all be worked out before the first miss started the wait.
      */
     async verify(pin: string): Promise<boolean> {
         if (!this.pinSet) {
             this.#setLocked(false);
             return true;
         }
+        if (this.#checking) return false;
         if (this.retryAfter > 0) {
             this.#setError(t('Try again in {wait}.', { wait: seconds(this.retryAfter) }));
             return false;

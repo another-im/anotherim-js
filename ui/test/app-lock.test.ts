@@ -126,6 +126,16 @@ describe('AppLock', () => {
         await expect(lock.verify('482915')).resolves.toBe(true);
     });
 
+    it('refuses a guess made while another is still being checked', async () => {
+        const { lock } = await lockWith({ app_lock_pin: VECTOR_2000, app_lock_failures: '2' });
+        const guesses = ['111111', '222222', '482915'].map((pin) => lock.verify(pin));
+        await expect(Promise.all(guesses)).resolves.toEqual([false, false, false]);
+        // Only the first was worked out: one miss counted, and the wait it started stands.
+        expect(lock.failures).toBe(3);
+        expect(lock.retryAfter).toBeGreaterThan(0);
+        expect(lock.locked).toBe(true);
+    });
+
     it('sets a PIN without locking the person who set it, and clears it with the biometric flag', async () => {
         const { transport, lock } = await lockWith({});
         await lock.setPin('482915');
