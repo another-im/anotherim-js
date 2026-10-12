@@ -1635,5 +1635,21 @@
     "Show offline": "Показывать не в сети",
     "New window": "Новое окно",
     "Open in this window": "Открыть в этом окне",
-    "Open in new window": "Открыть в новом окне"
+    "Open in new window": "Открыть в новом окне",
+    "Sound": "Звук",
+    "A soft sound with each notification.": "Мягкий звук при каждом уведомлении.",
+    "Notification throttling": "Ограничение уведомлений",
+    "After a notification, the messages that come within this time raise none, and one notification then says how many came.": "После уведомления сообщения, пришедшие в течение этого времени, новых уведомлений не вызывают, а затем одно уведомление сообщает, сколько их пришло.",
+    "{n} minute": {
+        "one": "{n} минута",
+        "few": "{n} минуты",
+        "many": "{n} минут",
+        "other": "{n} минуты"
+    },
+    "{n} new message": {
+        "one": "{n} новое сообщение",
+        "few": "{n} новых сообщения",
+        "many": "{n} новых сообщений",
+        "other": "{n} нового сообщения"
+    }
 }

@@ -903,6 +903,25 @@ def settings_shots(pages):
 
 SCREENS += settings_shots(['accounts', 'chats', 'calls', 'notifications', 'privacy', 'about'])
 
+# Settings, Notifications' Alerts (state/notifications.ts; the user,
+# 2026-10-12: "Notifications - they should contain also Sound ... also
+# Notification throttling ... By default throttling is off."), over the
+# mock's desktop stand-in (`?tray`), which plays the app's sound as the
+# desktop app does: Sound on, the throttle Off with its five choices, and a
+# pick kept. The sound itself and the notices it goes with are the desktop's.
+NOTICES = f"{PREFS}.querySelector('aim-notification-settings').shadowRoot"
+SCREENS += [
+    (f'settings notifications alerts{suffix}', 1440, 960, [
+        "anotherim.store.ui.open('preferences', { section: 'notifications' })",
+        ('the Alerts card: Sound, on', f"{NOTICES}.querySelector('.card.notices .notify-sound').getAttribute('aria-checked') === 'true'"),
+        ('Notification throttling, Off, with Off, 10 s, 30 s, 1 min and 5 min', f"(() => {{ const s = {NOTICES}.querySelector('.card.notices select[data-group=notify-throttle]'); return s.value === '0' && [...s.options].map((o) => o.textContent.trim()).join('|') === 'Off|10 seconds|30 seconds|1 minute|5 minutes'; }})()"),
+        f"(() => {{ const s = {NOTICES}.querySelector('select[data-group=notify-throttle]'); s.value = '30'; s.dispatchEvent(new Event('change')); }})()",
+        ('a pick is kept', "anotherim.store.settings.get('notify_throttle') === '30'"),
+        ('the select sits on the row, inside the card', f"(() => {{ const s = {NOTICES}.querySelector('select[data-group=notify-throttle]').getBoundingClientRect(); const c = {NOTICES}.querySelector('.card.notices').getBoundingClientRect(); return s.width > 0 && s.right <= c.right && s.left >= c.left; }})()"),
+    ], '&tray', None, theme)
+    for theme, suffix in (('night', ''), ('day', ' day'))
+]
+
 # The tray's two settings (the user, 2026-10-12), over the mock's stand-in
 # tray: "Show icon in the tray" beside the title bar's switch where the
 # system can show one, on by default and gone where it cannot; "Stay

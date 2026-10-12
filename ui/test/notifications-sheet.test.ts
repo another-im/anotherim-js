@@ -8,6 +8,7 @@ import '../src/views/notifications-sheet.js';
 import { registeredSheets } from '../src/views/sheets/registry.js';
 import { pushOf } from '../src/views/notifications-sheet.js';
 import { seededStore } from './seeded-store.js';
+import { offerNoticeSound } from '../src/state/notifications.js';
 import { fakeAndroidShell } from './android-shell-fake.js';
 
 /*
@@ -208,5 +209,45 @@ describe("an account's push, on its page under Settings, Accounts", () => {
         const { root, text } = await pushCard(ANN, { permission: () => 'default' });
         expect(root.querySelector('.row.account')).toBeNull();
         expect(text('.push-off .note')).toBe('Turn on notifications in Settings, Notifications, to be told while it is closed.');
+    });
+});
+
+// The user, 2026-10-12: "Notifications - they should contain also Sound (i.e.
+// for Linux macOS etc) ... also Notification throttling ... By default
+// throttling is off."
+describe('the Notifications sheet: Sound and Notification throttling', () => {
+    afterEach(() => offerNoticeSound(false));
+
+    it('where the app plays its sound (the desktop): Sound, on by default, and the throttle, Off by default, with its five choices', async () => {
+        g.__TAURI_INTERNALS__ = {};
+        offerNoticeSound(true);
+        const { root, store, el } = await sheet({ supported: () => false });
+        const sound = root.querySelector<HTMLButtonElement>('.card.notices .notify-sound')!;
+        expect(sound.getAttribute('aria-checked')).toBe('true');
+        sound.click();
+        expect(store.settings.get('notify_sound')).toBe('0');
+        await el.updateComplete;
+        expect(root.querySelector('.notify-sound')!.getAttribute('aria-checked')).toBe('false');
+        const select = root.querySelector<HTMLSelectElement>('.card.notices select[data-group=notify-throttle]')!;
+        expect([...select.options].map((o) => o.textContent!.trim())).toEqual(['Off', '10 seconds', '30 seconds', '1 minute', '5 minutes']);
+        expect(select.value).toBe('0');
+        select.value = '30';
+        select.dispatchEvent(new Event('change'));
+        expect(store.settings.get('notify_throttle')).toBe('30');
+        await el.updateComplete;
+        expect(root.querySelector<HTMLSelectElement>('select[data-group=notify-throttle]')!.value).toBe('30');
+    });
+
+    it('has no Sound where the app plays none (Android, whose channel sounds, a browser); the throttle in both', async () => {
+        g.__TAURI_INTERNALS__ = {};
+        g.AndroidShell = fakeAndroidShell();
+        const android = await sheet({ supported: () => false });
+        expect(android.root.querySelector('.notify-sound')).toBeNull();
+        expect(android.root.querySelector('select[data-group=notify-throttle]')).not.toBeNull();
+        delete g.__TAURI_INTERNALS__;
+        delete g.AndroidShell;
+        const browser = await sheet();
+        expect(browser.root.querySelector('.notify-sound')).toBeNull();
+        expect(browser.root.querySelector('select[data-group=notify-throttle]')).not.toBeNull();
     });
 });

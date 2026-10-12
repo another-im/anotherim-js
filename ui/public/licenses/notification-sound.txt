@@ -1,0 +1,22 @@
+The notification sound, ui/public/sounds/notification.wav, is Kenney's
+"confirmation_004.ogg" from the Interface Sounds pack (1.0, 2020-02-11),
+created and distributed by Kenney (https://www.kenney.nl):
+
+    https://kenney.nl/assets/interface-sounds
+    https://kenney.nl/media/pages/assets/interface-sounds/fa43c1dd4d-1677589452/kenney_interface-sounds.zip
+    (Audio/confirmation_004.ogg, sha256
+    568967a3d9f8a8f6af54ea01729c4882284308f2a27d78c07ffd7ee0d6951661)
+
+License: Creative Commons Zero, CC0 1.0 Universal (public domain dedication)
+    http://creativecommons.org/publicdomain/zero/1.0/
+
+From the pack's License.txt: "This content is free to use in personal,
+educational and commercial projects. Support us by crediting Kenney or
+www.kenney.nl (this is not mandatory)". Credited here with thanks.
+
+Changed for another.im: 6 dB quieter, a 5 ms fade in and a 50 ms fade out,
+mono 22,050 Hz 16-bit PCM WAV (every webview the app runs in plays WAV):
+
+    ffmpeg -i confirmation_004.ogg \
+        -af "volume=-6dB,afade=t=in:d=0.005,afade=t=out:st=0.44:d=0.05" \
+        -ac 1 -ar 22050 -c:a pcm_s16le -map_metadata -1 notification.wav

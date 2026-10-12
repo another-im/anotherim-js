@@ -3,9 +3,11 @@ import { customElement, property, state } from 'lit/decorators.js';
 import type { Store } from '../state/store.js';
 import { Push, type PushState, type PushStatus } from '../state/push.js';
 import { sharedStyles } from './shared-styles.js';
-import { actionRow, card, noteRow, settingsStyles } from './settings-rows.js';
+import { actionRow, card, choiceRow, noteRow, settingsStyles, toggleRow } from './settings-rows.js';
 import { TauriTransport } from '../protocol/tauri-transport.js';
-import { t } from '../i18n/index.js';
+import { t, tn } from '../i18n/index.js';
+import { NOTIFY_SOUND, NOTIFY_THROTTLE, NOTIFY_THROTTLE_CHOICES, preferences } from '../state/preferences.js';
+import { noticeSoundOffered } from '../state/notifications.js';
 import { androidShell } from '../state/android-shell.js';
 import { nativeCalls } from '../state/native-calls.js';
 
@@ -106,17 +108,22 @@ export class AimNotificationSettings extends LitElement {
     @state() private push!: PushState;
 
     #off: (() => void) | undefined;
+    #offSettings: (() => void) | undefined;
 
     override connectedCallback() {
         super.connectedCallback();
         const push = pushOf(this.store);
         this.push = push.state;
         this.#off = push.subscribe((s) => (this.push = s));
+        this.#offSettings = this.store.settings.subscribe((key) => {
+            if (key === NOTIFY_SOUND || key === NOTIFY_THROTTLE) this.requestUpdate();
+        });
     }
 
     override disconnectedCallback() {
         super.disconnectedCallback();
         this.#off?.();
+        this.#offSettings?.();
     }
 
     override render() {
@@ -124,6 +131,7 @@ export class AimNotificationSettings extends LitElement {
         return html`<div class="settings ${this.paned ? 'paned' : ''}">
             ${desktop ? this.#desktop() : nothing}
             ${!desktop || this.push.permission !== 'unsupported' ? this.#browser() : this.#noDistributor()}
+            ${this.#alerts(noticeSoundOffered())}
         </div>`;
     }
 
@@ -141,6 +149,41 @@ export class AimNotificationSettings extends LitElement {
                       ),
             ),
             ...this.#lockScreenCalls(),
+        ]);
+    }
+
+    /**
+     * How the notices come (state/notifications.ts; the user, 2026-10-12:
+     * "Notifications - they should contain also Sound (i.e. for Linux macOS
+     * etc) ... also Notification throttling ... By default throttling is
+     * off."): the app's soft sound with each one, on the desktop (Android's
+     * sound is its notification channel's, a browser's the system's), and
+     * the throttle's window, after which one summary says what it held back.
+     */
+    #alerts(sound: boolean) {
+        const p = preferences(this.store);
+        const throttle = Number(p.get(NOTIFY_THROTTLE)) || 0;
+        const label = (s: number) =>
+            s === 0 ? t('Off') : s < 60 ? tn('{n} second', '{n} seconds', s) : tn('{n} minute', '{n} minutes', s / 60);
+        return card({ title: t('Alerts'), cls: 'notices' }, [
+            sound
+                ? toggleRow({
+                      title: t('Sound'),
+                      subtitle: t('A soft sound with each notification.'),
+                      checked: p.get(NOTIFY_SOUND) !== '0',
+                      cls: 'notify-sound',
+                      onChange: (on) => p.set(NOTIFY_SOUND, on ? '1' : '0'),
+                  })
+                : nothing,
+            choiceRow({
+                title: t('Notification throttling'),
+                subtitle: t('After a notification, the messages that come within this time raise none, and one notification then says how many came.'),
+                name: 'notify-throttle',
+                control: 'select',
+                options: NOTIFY_THROTTLE_CHOICES.map((s) => ({ label: label(s), value: s })),
+                value: NOTIFY_THROTTLE_CHOICES.includes(throttle) ? throttle : 0,
+                onPick: (s) => p.set(NOTIFY_THROTTLE, String(s)),
+            }),
         ]);
     }
 

@@ -39,6 +39,7 @@
   "A passphrase is needed: the one the backup was sealed with, or one to lock this device with.": "",
   "A picture over the limit waits for a tap instead.": "",
   "A ringing call can show over the lock screen once another.im may use full-screen notifications. Until then it rings as a notification.": "",
+  "A soft sound with each notification.": "",
   "About": "",
   "Abuse": "",
   "Accent colour": "",
@@ -63,6 +64,7 @@
   "Advanced": "",
   "Affiliation change": "",
   "Affiliations, kept between visits": "",
+  "After a notification, the messages that come within this time raise none, and one notification then says how many came.": "",
   "Alerts": "",
   "Alerts, close to tray": "",
   "All": "",
@@ -711,6 +713,7 @@
   "Nothing matches “{query}”.": "",
   "Nothing matches.": "",
   "Nothing to link": "",
+  "Notification throttling": "",
   "Notifications": "",
   "Notifications are blocked for this site. Allow them in the browser's site settings, then come back here.": "",
   "Notifies on every message": "",
@@ -1028,6 +1031,7 @@
   "Sort by activity": "",
   "Sort by name": "",
   "Sort chats": "",
+  "Sound": "",
   "Source code": "",
   "Speak: the bar moves with your voice. Nothing is sent.": "",
   "Speaker": "",
@@ -1502,9 +1506,17 @@
     "one": "{n} min ago",
     "other": "{n} mins ago"
   },
+  "{n} minute": {
+    "one": "{n} minute",
+    "other": "{n} minutes"
+  },
   "{n} more device waiting": {
     "one": "{n} more device waiting",
     "other": "{n} more devices waiting"
+  },
+  "{n} new message": {
+    "one": "{n} new message",
+    "other": "{n} new messages"
   },
   "{n} of {total}": "",
   "{n} of {total} digits": "",

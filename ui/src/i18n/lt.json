@@ -1635,5 +1635,21 @@
     "Show offline": "Rodyti neprisijungusius",
     "New window": "Naujas langas",
     "Open in this window": "Atverti šiame lange",
-    "Open in new window": "Atverti naujame lange"
+    "Open in new window": "Atverti naujame lange",
+    "Sound": "Garsas",
+    "A soft sound with each notification.": "Švelnus garsas su kiekvienu pranešimu.",
+    "Notification throttling": "Pranešimų ribojimas",
+    "After a notification, the messages that come within this time raise none, and one notification then says how many came.": "Po pranešimo per šį laiką gautos žinutės pranešimų nesukelia, o vėliau vienas pranešimas nurodo, kiek jų atėjo.",
+    "{n} minute": {
+        "one": "{n} minutė",
+        "few": "{n} minutės",
+        "many": "{n} minutės",
+        "other": "{n} minučių"
+    },
+    "{n} new message": {
+        "one": "{n} nauja žinutė",
+        "few": "{n} naujos žinutės",
+        "many": "{n} naujos žinutės",
+        "other": "{n} naujų žinučių"
+    }
 }

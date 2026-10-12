@@ -11,7 +11,7 @@ import { useTints } from './views/tint.js';
 import { installEmptySpace } from './views/empty-space.js';
 import { installNoZoom } from './views/no-zoom.js';
 import { idleReport } from './state/idle.js';
-import { AndroidNotifier, Notifications, TauriNotifier, WebNotifier, windowFocused } from './state/notifications.js';
+import { AndroidNotifier, Notifications, TauriNotifier, WebNotifier, noticeSound, offerNoticeSound, windowFocused } from './state/notifications.js';
 import { firstToken, mockPageWindows, otherWindowFocused, pageWindow, secondary, tauriWindows, usePageWindows } from './state/windows.js';
 import { androidShell } from './state/android-shell.js';
 import { muteShell, shellMuteSync } from './state/shell-mutes.js';
@@ -141,6 +141,10 @@ export async function main(): Promise<void> {
         usePageWindows(mock);
         Object.defineProperty(globalThis, '__openedWindows', { value: mock.opened, configurable: true });
     }
+    // The app's own notice sound, and Settings' Sound switch for it: the
+    // desktop app's, and the mock's desktop stand-in's (`?tray`).
+    const sounds = (inTauri && !android) || (!(transport instanceof TauriTransport || transport instanceof WorkerTransport) && params.has('tray'));
+    offerNoticeSound(sounds);
     // The notices are the main window's alone; a window beside it shows none.
     const notifications = beside
         ? null
@@ -153,6 +157,10 @@ export async function main(): Promise<void> {
                       // Android's notices follow its activity; elsewhere none
                       // while the window has focus, or another of the app's.
                       android ? () => false : () => windowFocused() || otherWindowFocused(),
+                      // The app's soft sound with each notice the desktop app
+                      // shows (Settings, Notifications, Sound); Android's
+                      // channel and a browser's notices sound as the system says.
+                      { sound: sounds ? noticeSound() : null },
                   ),
           );
     // The shell (Android's or the desktop's) keeps the mute list, so a push
