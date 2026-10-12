@@ -82,6 +82,8 @@ export class AimRelinkSheet extends LitElement {
     #detector: BarcodeDetectorLike | null = null;
     #ticker: ReturnType<typeof setInterval> | undefined;
     #cameraGen = 0;
+    /** The code the server last refused: the camera, still on it, does not send it again. */
+    #refused = '';
 
     /** Whether this browser can read a QR code off a camera at all. */
     get canScan(): boolean {
@@ -171,6 +173,7 @@ export class AimRelinkSheet extends LitElement {
         } catch (err) {
             this.busy = false;
             this.error = reason(err);
+            this.#refused = text;
             // Another code may do: the camera looks again.
             void this.#startCamera();
             return false;
@@ -205,7 +208,7 @@ export class AimRelinkSheet extends LitElement {
         try {
             const codes = await detector.detect(video);
             const text = codes.find((c) => c.rawValue)?.rawValue;
-            if (text && this.#stream) void this.use(text);
+            if (text && text !== this.#refused && this.#stream) void this.use(text);
         } catch {
             // A frame the detector would not take; the next one may do.
         }

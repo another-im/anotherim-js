@@ -241,4 +241,43 @@ describe('<aim-connection-notice>', () => {
         expect(sheet.done).not.toHaveBeenCalled();
         expect(transport.calls('account', 'enable')).toHaveLength(0);
     });
+
+    it('does not send a refused code again while the camera is still on it', async () => {
+        const { transport, store } = await setup();
+        const uri = deviceLoginUri({ jid: ACC, token: 'eA==', ua: 'u', mech: 'HT-SHA-256-NONE' });
+        (globalThis as { BarcodeDetector?: unknown }).BarcodeDetector = class {
+            detect = async () => [{ rawValue: uri }];
+        };
+        const getUserMedia = vi.fn(async () => Object.assign(new MediaStream(), { getTracks: () => [{ stop() {} }] }));
+        Object.defineProperty(navigator, 'mediaDevices', { value: { getUserMedia }, configurable: true });
+        try {
+            const sheet = new AimRelinkSheet();
+            sheet.store = store;
+            sheet.acc = ACC;
+            sheet.done = vi.fn();
+            document.body.appendChild(sheet);
+            const ready = async () => {
+                await flush();
+                await sheet.updateComplete;
+                const video = sheet.shadowRoot!.querySelector('video');
+                if (video) Object.defineProperty(video, 'readyState', { value: 4, configurable: true });
+            };
+            await ready();
+            // setInterval is the fake clock's here (setup).
+            vi.advanceTimersByTime(300);
+            await flush();
+            expect(transport.calls('account', 'add_from_uri')).toHaveLength(1);
+            transport.fail('account', 'add_from_uri', 'not-authorized');
+            await ready();
+            for (let i = 0; i < 3; i++) {
+                vi.advanceTimersByTime(300);
+                await flush();
+            }
+            expect(transport.calls('account', 'add_from_uri')).toHaveLength(1);
+            expect(text(sheet)).toContain('not-authorized');
+            sheet.remove();
+        } finally {
+            delete (globalThis as { BarcodeDetector?: unknown }).BarcodeDetector;
+        }
+    });
 });
