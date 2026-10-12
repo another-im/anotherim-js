@@ -600,14 +600,21 @@ export class MockTransport implements Transport {
             case 'bookmarks.request':
                 return null;
 
-            case 'message.send':
+            case 'message.send': {
+                // The root of the thread the send goes into, as libtacky names it on the row.
+                const thread = String(args.thread ?? '');
+                const root = thread
+                    ? (this.#history[jid] ?? []).find((m) => m.own_id === thread || m.origin_id === thread || m.server_id === thread)
+                    : undefined;
                 this.#outgoing(jid, { type: 'text', body: String(args.body ?? '') }, {
                     ...(args.thread ? { thread: String(args.thread) } : {}),
+                    ...(root ? { thread_root_ts: root.timestamp } : {}),
                     ...(args.thread && args.thread_parent ? { thread_parent: String(args.thread_parent) } : {}),
                     ...(args.reply_to_ts ? { reply_to_ts: Number(args.reply_to_ts) } : {}),
                 });
                 // The stored row's timestamp, as libtacky answers a send.
                 return (this.#history[jid] ?? []).at(-1)?.timestamp ?? null;
+            }
 
             /*
              * A slot, and whether to encrypt into it -- the browser's own

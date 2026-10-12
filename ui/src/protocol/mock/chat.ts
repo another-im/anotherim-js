@@ -37,9 +37,14 @@ function around(all: Message[], date: number, limit: number) {
 
 mockHandler('message.history', (args, ctx) => {
     // The XEP-0201 scope, as the store pages it: absent every row, "" the
-    // timeline, an id one thread.
+    // timeline (a thread with no root here included), an id one thread.
+    const every = rows(ctx);
+    const rooted = (t: string) => every.some((m) => m.own_id === t || m.origin_id === t || m.server_id === t);
+    const scope = String(args.thread ?? '');
     const all =
-        args.thread === undefined ? rows(ctx) : rows(ctx).filter((m) => (m.thread ?? '') === String(args.thread));
+        args.thread === undefined
+            ? every
+            : every.filter((m) => (m.thread ?? '') === scope || (scope === '' && !rooted(m.thread ?? '')));
     const limit = Number(args.limit ?? 50);
     if (args.before !== undefined) {
         const older = all.filter((m) => m.timestamp < Number(args.before));

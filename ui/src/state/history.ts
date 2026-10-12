@@ -525,9 +525,18 @@ export class ChatHistory {
         return m.timestamp <= this.#newest() || this.#state.atTail;
     }
 
-    /** A row belongs in this window when its thread is the window's; absent reads as the timeline. */
+    /**
+     * A row belongs in this window when its thread is the window's; absent
+     * reads as the timeline. A row in a thread with no root here (no
+     * `thread_root_ts`) is the timeline's as well, as tacky pages it: there
+     * is no row on the timeline to open its thread from, and Cheogram's
+     * replies in a room, each in a thread of a new id, were shown in the
+     * chat list and nowhere in the chat.
+     */
     #inScope(m: Message): boolean {
-        return (m.thread ?? '') === this.#state.thread;
+        const thread = m.thread ?? '';
+        if (thread === this.#state.thread) return true;
+        return this.#state.thread === '' && !m.thread_root_ts;
     }
 
     /** `omemo <MembersUnreachable>` for this room: the members none of whose devices a send could reach. */

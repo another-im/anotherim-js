@@ -99,6 +99,14 @@ export interface Message {
     thread?: string;
     thread_parent?: string;
     /**
+     * On a row in a thread, the stamp of the message the thread was opened
+     * from, when this chat holds it. Absent for a thread another client
+     * started under an id of its own (Cheogram puts every reply it sends in
+     * a room in one): such a row is on the timeline too, since no row there
+     * opens its thread.
+     */
+    thread_root_ts?: number;
+    /**
      * The XEP-0461 target, as tacky resolved it from its own row: one line of
      * the quoted body and who wrote it (`""` for a reply to ourselves). Absent
      * on a message that answers nothing -- `ChatModel` coerces them to `""`.
