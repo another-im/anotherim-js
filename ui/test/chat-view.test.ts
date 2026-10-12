@@ -9,6 +9,7 @@ import { noticeFor } from '../src/state/calls.js';
 import { drafts } from '../src/state/drafts.js';
 import { exportStamp, selection } from '../src/state/selection.js';
 import { Store } from '../src/state/store.js';
+import { authors } from '../src/state/authors.js';
 import { counter } from '../src/views/chat-search-bar.js';
 import { markup, runs } from '../src/views/markup.js';
 import { menuItems } from '../src/views/menus.js';
@@ -427,6 +428,21 @@ describe('<aim-chat-view> with the store', () => {
         if (dialog.type === 'confirm') dialog.resolve(true);
         await settle();
         expect(frames('message', 'retract')).toEqual([{ acc: ACC, chat: PAVEL, timestamp: own.timestamp }]);
+        await done();
+    });
+
+    it('names a room reply by the name the room knows, slash and all', async () => {
+        const { store, view, rowOf, event, done } = await page(ROOM);
+        const m = HISTORY[ROOM]!.find((x) => !x.is_outgoing && x.from_jid)!;
+        authors(store).names(ACC, ROOM);
+        await settle();
+        event('author', 'Changed', { acc: ACC, chat: ROOM, from: m.from_jid, name: 'AC/DC' });
+        rightClick(rowOf(m.timestamp));
+        store.ui.state.menu!.items.find((i) => i.label === 'Reply')!.run();
+        await view.updateComplete;
+        const composer = view.shadowRoot!.querySelector('aim-composer')!;
+        await composer.updateComplete;
+        expect(composer.shadowRoot!.querySelector('.banner strong')?.textContent).toBe('Reply to AC/DC');
         await done();
     });
 

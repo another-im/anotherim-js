@@ -907,6 +907,7 @@ export class AimChatView extends LitElement {
         this.removeEventListener('dragover', this.#onDragOver);
         this.removeEventListener('dragleave', this.#onDragLeave);
         this.removeEventListener('drop', this.#onDrop);
+        this.#cancelLockPress();
     }
 
     #subscribe() {
@@ -2141,7 +2142,10 @@ export class AimChatView extends LitElement {
         let who = name;
         if (d.reply.outgoing) who = t('You');
         else if (chat.groupchat && d.reply.author) {
-            who = authors(store).name(this.acc, chat.jid, d.reply.author).split('/').pop() || name;
+            // A name the room knows stands as it is ("AC/DC" keeps its
+            // slash); only a bare occupant JID is cut to its nick.
+            const author = d.reply.author;
+            who = authors(store).names(this.acc, chat.jid)[author] || author.split('/').pop() || name;
         }
         return { title: t('Reply to {who}', { who }), body: d.reply.body.split('\n')[0] ?? '', cancel: t('Cancel reply') };
     }
