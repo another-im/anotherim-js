@@ -23,6 +23,9 @@ object PushConnect {
   /** The whole run, connect to stop: past it the summaries show for what is not done. */
   const val BUDGET_MS = 60_000L
 
+  /** How long a call ringing on the run's backend keeps it up past BUDGET_MS, at most: the run's whole length then. */
+  const val RINGING_MAX_MS = 150_000L
+
   /** No `message` or `notify` event for this long, with every account settled: done. */
   const val QUIET_MS = 4_000L
 
@@ -213,8 +216,10 @@ object PushConnect {
    * an `AuthError`, a final `Disconnected`, or when it is not connected
    * CONNECT_MS into the run. The run is over when every account it waits
    * for is settled or failed, nothing has come for QUIET_MS and no call
-   * rings; at BUDGET_MS whatever the state; at once when it is broken (the
-   * store shut, no account, the backend refusing).
+   * rings; at BUDGET_MS whatever the state but a ringing call, which only
+   * this backend can answer or decline, and at RINGING_MAX_MS even then; at
+   * once when it is broken (the store shut, no account, the backend
+   * refusing).
    */
   class Run(private val start: Long) {
     /** The enabled accounts, once `account list` has answered. */
@@ -285,7 +290,8 @@ object PushConnect {
     /** Why the run is over, or null while it goes on. */
     fun over(now: Long, ringing: Boolean): String? {
       broken?.let { return it }
-      if (now - start >= BUDGET_MS) return "budget"
+      if (now - start >= RINGING_MAX_MS) return "budget"
+      if (now - start >= BUDGET_MS && !ringing) return "budget"
       val exp = expected ?: return null
       if (exp.isEmpty()) {
         broke("no enabled account")

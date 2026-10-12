@@ -47,6 +47,7 @@ class PushConnectWorker(context: Context, params: WorkerParameters) : Worker(con
       Log.w(PushConnect.TAG, "the run failed: $e")
       if (!HeadlessBackend.adopted()) {
         runCatching { HeadlessBackend.stop() }
+        CallsShell.current()?.let { calls -> calls.onMain { calls.coordinator.backendGone() } }
         fallback(ctx, PushConnect.take(ctx, Long.MAX_VALUE))
       }
     }
@@ -148,6 +149,8 @@ class PushConnectWorker(context: Context, params: WorkerParameters) : Worker(con
       // What waited for a chat list that never came goes out with the names known.
       for (acc in parked.keys.toList()) flush(acc)
       HeadlessBackend.stop()
+      // Its calls go with it: a ringing one would ring on with nothing to end it.
+      calls.onMain { calls.coordinator.backendGone() }
       fallback(ctx, run.fallback(PushConnect.take(ctx, decidedAt), decidedAt))
     }
 

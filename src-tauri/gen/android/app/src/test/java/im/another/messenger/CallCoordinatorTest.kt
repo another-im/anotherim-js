@@ -168,6 +168,36 @@ class CallCoordinatorTest {
     )
   }
 
+  @Test fun whenTheBackendGoesItsCallsEndARingingOneAsMissed() {
+    c.backendEvent("Incoming", ACC, "s1", PAVEL, video = false)
+    // a push's call still waiting for its propose stays: the app's backend may bring it
+    val other = CallCoordinator.ringKey(ACC, "olga@example.org")
+    c.pushRinging(ACC, "olga@example.org")
+    ui.take()
+    backend.take()
+    var heard = 0
+    c.addListener { heard++ }
+    c.backendGone()
+    assertEquals(listOf("hide-incoming $KEY", "missed $PAVEL", "hide-ongoing"), ui.take())
+    assertNull(c.ringing(KEY))
+    assertNotNull(c.ringing(other))
+    assertEquals(1, heard)
+    assertTrue(backend.take().isEmpty())
+    // nothing left of the backend's: nothing more to do
+    c.backendGone()
+    assertTrue(ui.take().isEmpty())
+    assertEquals(1, heard)
+  }
+
+  @Test fun whenTheBackendGoesAnAnsweredCallEndsQuietly() {
+    c.backendEvent("Incoming", ACC, "s1", PAVEL, video = false)
+    c.answer(KEY)
+    ui.take()
+    c.backendGone()
+    assertEquals(listOf("hide-incoming $KEY", "hide-ongoing"), ui.take())
+    assertFalse(c.hasCalls())
+  }
+
   @Test fun eventsWithoutASidOrOfUnknownCallsChangeNothing() {
     c.backendEvent("Incoming", ACC, "", PAVEL, video = false)
     c.backendEvent("Active", ACC, "nope", "", video = false)

@@ -158,6 +158,25 @@ class CallCoordinator(
     if (!inFront) ui.showIncoming(ringingOf(c)) else ui.hideIncoming(c.key)
   }
 
+  /**
+   * The backend these calls were on is gone (a push's headless run
+   * stopped), and no event will end them now: each ends here, a call still
+   * ringing as missed, and its notifications go -- or the ringtone, which
+   * loops until its notification goes, would ring on. A push's call that
+   * waits for its propose stays: the app's own backend may still bring it.
+   */
+  fun backendGone() {
+    if (calls.isEmpty()) return
+    val gone = calls.values.toList()
+    calls.clear()
+    for (c in gone) {
+      ui.hideIncoming(c.key)
+      if (c.incoming && c.phase == Phase.RINGING) ui.showMissed(c.acc, c.peer)
+    }
+    showOngoingOrNone()
+    changed()
+  }
+
   // -- what the person does, on the native surface ---------------------------
 
   /** Answer the call ringing under `key`: the backend's, or the push's once its propose arrives. */
