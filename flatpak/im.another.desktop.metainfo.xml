@@ -37,6 +37,18 @@
   </developer>
 
   <releases>
+    <release version="0.4.5" date="2026-10-12">
+      <description>
+        <p>
+          Built on libtacky 1.0.0-beta5, with the fixes of a security audit
+          of its native parts: standard channel binding at sign-in, no data
+          channel in calls, synced encryption choices and keys taken only
+          from your verified devices, and hardening against malformed
+          input. The "New messages" line sits exactly at the first unread
+          message, About shows the commits, and every string is translated.
+        </p>
+      </description>
+    </release>
     <release version="0.4.4" date="2026-10-12">
       <description>
         <p>

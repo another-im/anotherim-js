@@ -4,6 +4,24 @@ What changed in another.im, newest first, in plain words. Each version
 names the libtacky it is built on: that is the library underneath that
 talks to the server.
 
+## 0.4.5 — 2026-10-12
+
+Built on libtacky 1.0.0-beta5, for Linux, Android and Windows (macOS stays
+on 0.4.0).
+
+- Security: libtacky 1.0.0-beta5 brings the fixes of a security audit of
+  its native parts. Sign-in's channel binding now follows the standards
+  for every certificate (and a connection that cannot bind is no longer
+  quietly talked down), calls no longer open a data channel, the
+  encryption choices and trusted keys synced from another of your devices
+  are taken only from one you have verified, and the media engine, the key
+  store and the network core are hardened against malformed input.
+- The "New messages" line now sits exactly above the first message you
+  have not read, also when replies in threads are unread.
+- About shows the commit of the app and of libtacky, also for a release
+  build.
+- Every interface string is translated again in all seven languages.
+
 ## 0.4.4 — 2026-10-12
 
 Built on libtacky 1.0.0-beta4, for Linux, Android and Windows (macOS stays
