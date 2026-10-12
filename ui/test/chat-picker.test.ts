@@ -206,6 +206,21 @@ describe('the forward picker', () => {
         el.remove();
     });
 
+    it('forwards what was ticked on its own account after the row of accounts moved to another', async () => {
+        const { store, el, root, row, action, closed } = await mounted('forward');
+        const forward = vi.spyOn(store.api, 'messageForward');
+        row(MIRA).click();
+        await el.updateComplete;
+        root.querySelector<HTMLButtonElement>(`.picker-account[data-acc="${BOB}"]`)!.click();
+        await flush();
+        await el.updateComplete;
+        expect(action().textContent!.trim()).toBe('Send to Mira');
+        action().click();
+        expect(forward.mock.calls).toEqual([[ACC, PAVEL, 1234, MIRA]]);
+        expect(closed()).toBe(1);
+        el.remove();
+    });
+
     it('forwards to a contact who has no chat yet, from the Contacts strip', async () => {
         const { store, el, row, action, closed } = await mounted('forward');
         const forward = vi.spyOn(store.api, 'messageForward');

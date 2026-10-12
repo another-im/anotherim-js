@@ -458,9 +458,8 @@ export class AimChatPicker extends LitElement {
             });
     }
 
-    /** The rows of the selected account, unfiltered and in their order. */
-    rows(): Row[] {
-        const acc = this.account;
+    /** The rows of the selected account (or of `acc`), unfiltered and in their order. */
+    rows(acc = this.account): Row[] {
         const forward = this.mode === 'forward';
         const { chats, roster } = this.#listOf(acc);
         const foreign = forward && acc !== this.acc;
@@ -598,7 +597,7 @@ export class AimChatPicker extends LitElement {
             const n = this.picked.length;
             if (!n) return { label: t('Select chats'), enabled: false };
             if (n === 1) {
-                const one = this.rows().find((r) => r.jid === this.picked[0]);
+                const one = this.rows(this.acc).find((r) => r.jid === this.picked[0]);
                 return { label: t('Send to {name}', { name: one?.name ?? shortJid(this.picked[0]!) }), enabled: true };
             }
             return { label: tn('Send to {n} chat', 'Send to {n} chats', n), enabled: true };
@@ -830,9 +829,11 @@ export class AimChatPicker extends LitElement {
     #confirm = () => {
         if (this.mode === 'forward') {
             if (!this.picked.length) return;
-            for (const r of this.rows()) {
+            // Only the message's own account's rows can be ticked: its list,
+            // in order, whichever account the row of accounts shows now.
+            const all = this.timestamps.length ? this.timestamps : [this.timestamp];
+            for (const r of this.rows(this.acc)) {
                 if (!this.picked.includes(r.jid)) continue;
-                const all = this.timestamps.length ? this.timestamps : [this.timestamp];
                 for (const ts of all) this.store.forward(this.acc, this.chat, ts, r.jid);
             }
             this.#close();
