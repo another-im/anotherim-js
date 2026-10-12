@@ -7,6 +7,7 @@ import { presenceTone } from '../state/chat-actions.js';
 import { unreadTotal } from '../state/unread.js';
 import { openSavedMessages } from '../state/self-chat.js';
 import { modules } from '../edition.js';
+import { canOpenWindows, openWindow } from '../state/windows.js';
 import { shortJid } from './format.js';
 import { contribute, menuItems } from './menus.js';
 import './sheets/server-info.js';
@@ -29,7 +30,13 @@ import './sheets/disco-browser.js';
  *   Set status, My profile (contact info about oneself), Saved messages,
  *   Contacts (the new-chat picker on its Contacts tab), Settings.
  *   More ›: Connection info (with its XML console), Server commands, the
- *   transports, Service discovery -- a second menu in the first one's place.
+ *   transports, Service discovery -- a second menu in the first one's place
+ *   -- and, in the desktop app, New window: another window on the account
+ *   in front (state/windows.ts; the user, 2026-10-12: 'in "More..."
+ *   account menu add "New window" that opens new window with same db (i.e.
+ *   for opening 2 accounts)'). There each account also has, on a
+ *   right-click, "Open in this window" and "Open in new window", as
+ *   upstream tacky's account menu has.
  *
  * Then whatever the app adds at the end (`contribute('settings', …)`:
  * Install app, while a browser offers it).
@@ -61,6 +68,7 @@ export function accountMenuItems(store: Store, acc: string, addAccount: () => vo
             checked: x === acc,
             badge: x === acc ? 0 : unread.of(x),
             run: () => store.selectAccount(x),
+            context: canOpenWindows() ? accountWindowItems(store, x) : undefined,
         };
     });
     const has = !!acc;
@@ -84,6 +92,14 @@ export function accountMenuItems(store: Store, acc: string, addAccount: () => vo
     ];
 }
 
+/** An account's own menu in the account menu (a right-click on it): which window to open it in. */
+export function accountWindowItems(store: Store, acc: string): MenuItem[] {
+    return [
+        { label: t('Open in this window'), icon: 'chatBubble', run: () => store.selectAccount(acc) },
+        { label: t('Open in new window'), icon: 'openInNew', run: () => openWindow(acc) },
+    ];
+}
+
 /** The server's own: its connection, its commands, the networks it reaches, what it hosts. */
 export function moreMenuItems(store: Store, acc: string, addAccount: () => void, at: { x: number; y: number }): MenuItem[] {
     const domain = domainOf(acc);
@@ -93,6 +109,7 @@ export function moreMenuItems(store: Store, acc: string, addAccount: () => void,
         { label: t('Server commands'), icon: 'terminal', run: () => store.ui.open('adhoc', { acc, jid: domain, name: domain }) },
         modules.transports && { label: t('Transports'), icon: 'openInNew', run: () => store.ui.open('transports', { acc }) },
         { label: t('Service discovery'), icon: 'search', run: () => store.ui.open('disco', { acc, jid: domain }) },
+        canOpenWindows() && { label: t('New window'), icon: 'openInNew', separator: true, run: () => openWindow(acc) },
     ];
     return items.filter((i): i is MenuItem => !!i);
 }

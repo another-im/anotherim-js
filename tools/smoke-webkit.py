@@ -1052,6 +1052,30 @@ def account_screens(theme):
         ], '', None, theme),
     ]
 SCREENS += account_screens('night') + account_screens('day')
+# The desktop app's windows (state/windows.ts; the user, 2026-10-12: 'in
+# "More..." account menu add "New window"'), over the mock's stand-in
+# (`?windows`, boot.ts), which lists the windows asked for and makes none:
+# More ends with New window, and an account's right-click opens "Open in
+# this window" and "Open in new window". Then a page booted as window 2 on
+# the account, as the shell opens one: the chats, that account in front, and
+# no notices of its own. Two real windows over one backend are the desktop
+# app's alone, so nothing here shows the second window beside the first.
+SCREENS += [
+    ('account menu new window', 1100, 720, [
+        f"{LIST}.querySelector('.title .me').click()",
+        f"[...{MENU}.querySelectorAll('button.item')].at(-1).click()",
+        ('More ends with New window', f"[...{MENU}.querySelectorAll('button.item .label')].map((l) => l.textContent.trim()).at(-1) === 'New window'"),
+        f"[...{MENU}.querySelectorAll('button.item')].at(-1).click()",
+        ('the window asked for on the account in front', "JSON.stringify(window.__openedWindows) === JSON.stringify(['ann@another.im'])"),
+        f"{LIST}.querySelector('.title .me').click()",
+        f"{MENU}.querySelector('button.item').dispatchEvent(new MouseEvent('contextmenu', {{ bubbles: true, cancelable: true, composed: true }}))",
+        ("the account's own menu: Open in this window, Open in new window", f"[...{MENU}.querySelectorAll('button.item .label')].map((l) => l.textContent.trim()).join('|') === 'Open in this window|Open in new window'"),
+    ], '&windows'),
+    ('second window', 1100, 720, [
+        ('the chats, with the account asked for in front', f"!!{LIST} && anotherim.store.state.activeAccount === 'ann@another.im' && anotherim.store.state.chats.length > 0"),
+        ('no notices of its own', "anotherim.store.feature('notifications', () => 'none') === 'none'"),
+    ], '&window=2&acc=ann%40another.im'),
+]
 SCREENS += [
     ('account menu phone', 380, 720, [
         f"{LIST}.querySelector('.title .me').click()",

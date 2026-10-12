@@ -1593,5 +1593,8 @@
     "A dot on a contact's picture in the chat list, the pickers and a room's members says whether they are online.": "Punkts uz kontakta attēla tērzēšanu sarakstā, izvēlnēs un istabas dalībnieku vidū rāda, vai viņš ir tiešsaistē.",
     "Show dialogs": "Rādīt sarunas",
     "Show rooms": "Rādīt istabas",
-    "Show offline": "Rādīt bezsaistē esošos"
+    "Show offline": "Rādīt bezsaistē esošos",
+    "New window": "Jauns logs",
+    "Open in this window": "Atvērt šajā logā",
+    "Open in new window": "Atvērt jaunā logā"
 }

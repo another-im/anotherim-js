@@ -1554,5 +1554,8 @@
     "A dot on a contact's picture in the chat list, the pickers and a room's members says whether they are online.": "Piste yhteystiedon kuvassa keskusteluluettelossa, valitsimissa ja huoneen jäsenissä kertoo, onko hän paikalla.",
     "Show dialogs": "Näytä keskustelut",
     "Show rooms": "Näytä huoneet",
-    "Show offline": "Näytä poissa olevat"
+    "Show offline": "Näytä poissa olevat",
+    "New window": "Uusi ikkuna",
+    "Open in this window": "Avaa tässä ikkunassa",
+    "Open in new window": "Avaa uudessa ikkunassa"
 }

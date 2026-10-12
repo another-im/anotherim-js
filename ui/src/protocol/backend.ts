@@ -72,9 +72,16 @@ export class Backend {
     #closed: string | null = null;
     #closedHandlers = new Set<(reason: string) => void>();
 
-    constructor(transport: Transport, options: { timeoutMs?: number } = {}) {
+    /**
+     * `firstToken`: where this page's request tokens start, 1 unless it is
+     * one of the desktop app's windows beside the main one, whose replies
+     * the shell tells apart by the block their tokens are in
+     * (state/windows.ts).
+     */
+    constructor(transport: Transport, options: { timeoutMs?: number; firstToken?: number } = {}) {
         this.#transport = transport;
         this.#timeoutMs = options.timeoutMs ?? Backend.DEFAULT_TIMEOUT_MS;
+        this.#nextToken = options.firstToken ?? 1;
     }
 
     /** Whether the backend uploads a file from a path itself (`Transport.hostUploads`). */

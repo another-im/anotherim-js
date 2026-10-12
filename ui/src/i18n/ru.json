@@ -1632,5 +1632,8 @@
     "A dot on a contact's picture in the chat list, the pickers and a room's members says whether they are online.": "Точка на аватаре контакта в списке чатов, в окнах выбора и среди участников комнаты показывает, в сети ли он.",
     "Show dialogs": "Показывать диалоги",
     "Show rooms": "Показывать комнаты",
-    "Show offline": "Показывать не в сети"
+    "Show offline": "Показывать не в сети",
+    "New window": "Новое окно",
+    "Open in this window": "Открыть в этом окне",
+    "Open in new window": "Открыть в новом окне"
 }

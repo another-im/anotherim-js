@@ -1554,5 +1554,8 @@
     "A dot on a contact's picture in the chat list, the pickers and a room's members says whether they are online.": "Täpp kontakti pildil vestlusloendis, valijates ja ruumi liikmete seas näitab, kas ta on võrgus.",
     "Show dialogs": "Näita vestlusi",
     "Show rooms": "Näita ruume",
-    "Show offline": "Näita võrguühenduseta"
+    "Show offline": "Näita võrguühenduseta",
+    "New window": "Uus aken",
+    "Open in this window": "Ava selles aknas",
+    "Open in new window": "Ava uues aknas"
 }

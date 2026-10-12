@@ -480,6 +480,13 @@ export class AimOverlays extends LitElement {
                                 close();
                                 i.run();
                             }}
+                            @contextmenu=${i.context
+                                ? (e: MouseEvent) => {
+                                      e.preventDefault();
+                                      e.stopPropagation();
+                                      this.store.ui.menu({ x: m.x, y: m.y, title: i.label, items: i.context! });
+                                  }
+                                : nothing}
                         >
                             ${i.avatar
                                 ? html`<span class="icon-slot avatar"

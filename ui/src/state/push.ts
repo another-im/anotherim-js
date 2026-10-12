@@ -136,7 +136,13 @@ export class Push {
     /** Bumped by `forget`, so a registration still running for that account stops short. */
     #epoch = new Map<string, number>();
 
-    constructor(store: Store, env: PushEnv = browserEnv()) {
+    /**
+     * `passive`: a desktop window beside the main one (state/windows.ts),
+     * which shows the push's state and changes it when asked, but leaves the
+     * registrations on connect and the shell's mirror to the main window, so
+     * they are made once.
+     */
+    constructor(store: Store, env: PushEnv = browserEnv(), passive = false) {
         this.#store = store;
         this.#env = env;
         // The default is on: a browser that granted notifications gets push
@@ -147,6 +153,7 @@ export class Push {
             permission: env.supported() ? env.permission() : 'unsupported',
             accounts: {},
         };
+        if (passive) return;
         store.onConnected((acc) => {
             if (this.#state.enabled && this.#env.permission() === 'granted') void this.register(acc);
         });

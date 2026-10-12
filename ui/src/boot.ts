@@ -11,7 +11,8 @@ import { useTints } from './views/tint.js';
 import { installEmptySpace } from './views/empty-space.js';
 import { installNoZoom } from './views/no-zoom.js';
 import { idleReport } from './state/idle.js';
-import { AndroidNotifier, Notifications, TauriNotifier, WebNotifier } from './state/notifications.js';
+import { AndroidNotifier, Notifications, TauriNotifier, WebNotifier, windowFocused } from './state/notifications.js';
+import { firstToken, mockPageWindows, otherWindowFocused, pageWindow, secondary, tauriWindows, usePageWindows } from './state/windows.js';
 import { androidShell } from './state/android-shell.js';
 import { muteShell, shellMuteSync } from './state/shell-mutes.js';
 import { installNativeCalls } from './state/native-calls.js';
@@ -91,7 +92,11 @@ export function stopOnPageHide(win: Pick<Window, 'addEventListener'>, backend: P
 export async function main(): Promise<void> {
     const params = new URLSearchParams(location.search);
     const transport = await pickTransport(params);
-    const backend = new Backend(transport);
+    // One of the desktop app's windows beside the main one (state/windows.ts):
+    // its own block of request tokens, and the main window's duties left to it.
+    const win = pageWindow(params);
+    const beside = secondary(win);
+    const backend = new Backend(transport, { firstToken: firstToken(win.number) });
     stopOnPageHide(window, backend);
     const store = new Store(backend);
     // In the Tauri shell the page's uploads and downloads are Tacky's
@@ -104,15 +109,16 @@ export async function main(): Promise<void> {
     // The Android app's native call surface (docs/android-calls.md): a
     // no-op everywhere else.
     installNativeCalls(store);
-    installNetworkWatch(store);
+    if (!beside) installNetworkWatch(store);
     // XEP-0352 from the page's visibility (and the desktop window's focus);
-    // Android's shell says it itself.
-    if (!androidShell()) installCsiWatch(store, { desktop: TauriTransport.available() });
+    // Android's shell says it itself, and a window beside the main one
+    // leaves it to that one.
+    if (!androidShell() && !beside) installCsiWatch(store, { desktop: TauriTransport.available() });
     // Listening from the start: an invitation that arrives while the chat
     // list is not on screen waits for it rather than being lost.
     roomInvites(store);
     // Our own XEP-0319 idle time, sent with our presence (state/idle.ts).
-    idleReport(store);
+    if (!beside) idleReport(store);
     useAvatars(store.avatars);
     useTints(store.colors);
     const inTauri = TauriTransport.available();
@@ -122,23 +128,36 @@ export async function main(): Promise<void> {
     // A pinch never zooms the page (views/no-zoom.ts).
     installNoZoom(window);
     const deliveryEnv = await platformDeliveryEnv(() => store.feature('push', (st) => new Push(st)));
-    const activate = (acc: string, jid: string) => notifications.activate(acc, jid);
+    const activate = (acc: string, jid: string) => notifications?.activate(acc, jid);
     // The Android app shows notices through its shell (and its pushes come
     // the same way); the desktop shell through its own; a browser itself.
     const android = androidShell();
-    const notifications = store.feature(
-        'notifications',
-        (s) =>
-            new Notifications(
-                s,
-                android ? new AndroidNotifier(android, activate) : inTauri ? new TauriNotifier(activate) : new WebNotifier(activate),
-                // Android's notices follow its activity; elsewhere none while the window has focus.
-                android ? () => false : undefined,
-            ),
-    );
+    // The desktop app's other windows (state/windows.ts): New window in the
+    // account menu, and their focus for the notices below.
+    if (inTauri && !android) usePageWindows(tauriWindows);
+    else if (!(transport instanceof TauriTransport || transport instanceof WorkerTransport) && params.has('windows')) {
+        // The mock with a stand-in (`?windows`): the menu's entries, no window.
+        const mock = mockPageWindows();
+        usePageWindows(mock);
+        Object.defineProperty(globalThis, '__openedWindows', { value: mock.opened, configurable: true });
+    }
+    // The notices are the main window's alone; a window beside it shows none.
+    const notifications = beside
+        ? null
+        : store.feature(
+              'notifications',
+              (s) =>
+                  new Notifications(
+                      s,
+                      android ? new AndroidNotifier(android, activate) : inTauri ? new TauriNotifier(activate) : new WebNotifier(activate),
+                      // Android's notices follow its activity; elsewhere none
+                      // while the window has focus, or another of the app's.
+                      android ? () => false : () => windowFocused() || otherWindowFocused(),
+                  ),
+          );
     // The shell (Android's or the desktop's) keeps the mute list, so a push
     // for a muted chat stays quiet.
-    shellMuteSync(store, muteShell(android, inTauri));
+    if (!beside) shellMuteSync(store, muteShell(android, inTauri));
     // The desktop shell's tray (state/tray.ts): its unread badge, its status
     // menu, "Show icon in the tray" and "Stay connected when closed". Not on
     // Android, whose shell has none.
@@ -162,7 +181,7 @@ export async function main(): Promise<void> {
         // Push through the shell's UnifiedPush connector, when a distributor
         // runs: the desktop's over D-Bus, the Android app's Kotlin one.
         const env = await shellEnv();
-        push = store.feature('push', (st) => new Push(st, env));
+        push = store.feature('push', (st) => new Push(st, env, beside));
     } else {
         registerServiceWorker(activate, params);
         push = pushOf(store);
@@ -171,7 +190,7 @@ export async function main(): Promise<void> {
     // (state/delivery.ts): assessed for this host, and asked about once,
     // after the first account connects, never before a sign-in.
     const delivery = store.feature('delivery', (st) => new Delivery(st, push, deliveryEnv));
-    delivery.watchFirstRun();
+    if (!beside) delivery.watchFirstRun();
     // The desktop's hide on close is the tray's "Stay connected when
     // closed", which acts only while the icon is shown: re-read whenever
     // the tray changes (a setting, a tray host coming or going).
@@ -193,7 +212,8 @@ export async function main(): Promise<void> {
         ask: (url) => askToOpen(store, url),
     });
     // An xmpp: link the system opened the app with goes the same way.
-    installOsLinks({ tauri: inTauri && !android ? tauriOsLinks : null, android }, (uri) => shell.followUri(uri));
+    // The main window's alone.
+    if (!beside) installOsLinks({ tauri: inTauri && !android ? tauriOsLinks : null, android }, (uri) => shell.followUri(uri));
 
     await backend.start();
     // `(N) another.im`: the tab's title, the desktop window's, and the
@@ -257,7 +277,8 @@ export async function main(): Promise<void> {
         configurable: true,
     });
 
-    await store.begin();
+    // A window beside the main one opens on the account it was opened for.
+    await store.begin(win.acc);
 
     // Opened from a notification with no window left to raise: the service
     // worker names the chat in the URL (push/sw.ts, `focusChat`).

@@ -55,6 +55,12 @@ export interface MenuItem {
     dot?: '' | 'good' | 'recent' | 'busy' | 'bad' | 'idle';
     /** The item opens another menu (the account menu's More): a chevron at the end. */
     more?: boolean;
+    /**
+     * A menu of its own, in this menu's place, on a right-click, a long
+     * press or the context-menu key: an account's "Open in this window" and
+     * "Open in new window" in the account menu.
+     */
+    context?: MenuItem[];
     run: () => void;
 }
 

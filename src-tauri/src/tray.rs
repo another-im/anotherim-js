@@ -363,6 +363,28 @@ pub fn on_close_requested(app: &AppHandle, window: &tauri::WebviewWindow) -> boo
     }
 }
 
+/// The last page window up beside a hidden main one closing (`page_window.rs`):
+/// the same rule as the main window's close. The app quits unless the tray
+/// keeps it (true: it is quitting); else the window closes and the main one
+/// stays hidden in the tray.
+pub fn last_window_closed(app: &AppHandle) -> bool {
+    #[cfg(desktop)]
+    {
+        let quits = matches!(app.state::<Tray>().state().close_action(), tray_logic::CloseAction::Quit);
+        if quits {
+            quit(app);
+        } else {
+            refresh(app);
+        }
+        quits
+    }
+    #[cfg(mobile)]
+    {
+        let _ = app;
+        false
+    }
+}
+
 /// The Show / Hide item's word, read off the main window. Called after the
 /// shell shows or hides it and on the window's focus changing, which a
 /// notice's click, a second launch and a minimise all bring.

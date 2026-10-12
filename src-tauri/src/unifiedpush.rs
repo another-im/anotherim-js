@@ -238,10 +238,10 @@ fn on_message(app: &AppHandle, token: &str, bytes: &[u8]) {
     if token != keys.token {
         return;
     }
-    if let Some(w) = app.get_webview_window("main") {
-        if w.is_visible().unwrap_or(false) && w.is_focused().unwrap_or(false) {
-            return;
-        }
+    // Any of the app's page windows in front (page_window.rs): the live
+    // session's notice is the page's.
+    if app.webview_windows().iter().any(|(l, w)| crate::page_windows::is_page(l) && w.is_visible().unwrap_or(false) && w.is_focused().unwrap_or(false)) {
+        return;
     }
     let body = match decrypt_push(bytes, &keys) {
         Ok(b) => b,

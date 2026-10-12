@@ -25,34 +25,45 @@ use std::sync::{Mutex, OnceLock};
 
 use crate::Tacky;
 use crate::frame_batch::{self, FrameQueue};
+use crate::page_windows;
 use crate::shell_frames::{Pending, TOKEN_PREFIX};
-use crate::{background, badge, clipboard, console_window, console_windows, device_keyring, files, notify, sso, tray, unifiedpush, window_frame};
+use crate::{background, badge, clipboard, console_window, console_windows, device_keyring, files, notify, page_window, sso, tray, unifiedpush, window_frame};
 use tauri::{AppHandle, Emitter, Manager, State};
 
 /// The event the backend's frames arrive on in the webview, a run of them
 /// each time: a JSON array of frames (`frame_batch.rs`).
 const FRAMES_EVENT: &str = "tacky://frames";
 
-/// The frames on their way to the main window (`frame_batch.rs`).
-static FRAMES: FrameQueue = FrameQueue::new();
+/// The frames on their way to the page windows (`frame_batch.rs`), each
+/// with the window it is for: a reply's, by its token, or None for an event,
+/// which every page window gets (`page_windows.rs`).
+static FRAMES: FrameQueue<(Option<u64>, String)> = FrameQueue::new();
 
-/// Hand the main window the queued frames, a run per event, for as long as
-/// the app runs. On a thread of its own, so the backend's emit callback only
-/// queues. `Emitter::emit_str_to` takes the payload as JSON as it is.
+/// Hand each page window its share of the queued frames, a run per event,
+/// for as long as the app runs. On a thread of its own, so the backend's
+/// emit callback only queues. `Emitter::emit_str_to` takes the payload as
+/// JSON as it is. To each page window by name: an XML console window has no
+/// business with the backend's frames (and no permission to listen for
+/// them).
 fn send_frames(app: AppHandle) {
     loop {
-        let frames = FRAMES.take(frame_batch::GATHER);
+        let run = FRAMES.take(frame_batch::GATHER);
+        let windows: Vec<u64> = app.webview_windows().keys().filter_map(|l| page_windows::number_of(l)).collect();
         let is_json = |f: &str| serde_json::from_str::<serde::de::IgnoredAny>(f).is_ok();
-        for event in frame_batch::events(frames, frame_batch::MAX_EVENT_BYTES, is_json) {
-            if let Err(err) = app.emit_str_to(MAIN_WINDOW, FRAMES_EVENT, event) {
-                eprintln!("anotherim: could not deliver the backend's frames: {err}");
+        for (n, frames) in page_windows::share(&run, &windows) {
+            let label = page_windows::label_for(n);
+            for event in frame_batch::events(frames, frame_batch::MAX_EVENT_BYTES, is_json) {
+                if let Err(err) = app.emit_str_to(label.as_str(), FRAMES_EVENT, event) {
+                    eprintln!("anotherim: could not deliver the backend's frames to {label}: {err}");
+                }
             }
         }
     }
 }
 
-/// The window the page and its backend live in (tauri.conf.json).
-const MAIN_WINDOW: &str = "main";
+/// The window the page and its backend live in (tauri.conf.json); the
+/// others beside it are `main-N` (`page_windows.rs`).
+const MAIN_WINDOW: &str = page_windows::MAIN;
 
 /// Print every frame in both directions when `$ANOTHERIM_TRACE` is set.
 ///
@@ -234,11 +245,10 @@ pub(crate) fn to_page(frame: &str) {
         return;
     }
     // On the backend thread, which only queues it, so the header's "do not
-    // block, do not re-enter" holds: `send_frames` hands the main window a
-    // run of frames at a time (`frame_batch.rs`). To the main window by
-    // name: a console window has no business with the backend's frames (and
-    // no permission to listen for them).
-    FRAMES.push(frame.to_owned());
+    // block, do not re-enter" holds: `send_frames` hands each page window a
+    // run of frames at a time (`frame_batch.rs`), a reply to the window
+    // whose token it carries and an event to all (`page_windows.rs`).
+    FRAMES.push((page_windows::reply_window(frame), frame.to_owned()));
 }
 
 /// Whether the Tauri app runs in this process: set as its setup begins,
@@ -259,6 +269,19 @@ pub(crate) fn app_up() -> bool {
 fn tacky_ready(backend: State<'_, Backend>) -> Result<bool, String> {
     let guard = backend.0.lock().map_err(|_| "backend lock poisoned".to_owned())?;
     Ok(guard.is_some())
+}
+
+/// What every page window gets once made, the main one and those beside it
+/// (page_window.rs): on Linux, its own microphone and camera answered and
+/// no pinch zoom.
+pub(crate) fn page_window_made(window: &tauri::WebviewWindow) {
+    #[cfg(all(unix, not(target_os = "macos"), not(target_os = "android")))]
+    {
+        allow_own_capture(window);
+        no_pinch_zoom(window);
+    }
+    #[cfg(not(all(unix, not(target_os = "macos"), not(target_os = "android"))))]
+    let _ = window;
 }
 
 /// Answer WebKitGTK's microphone and camera requests: granted for the app's
@@ -572,7 +595,8 @@ pub fn run() {
                 crate::deep_link::put(uri);
                 let _ = app.emit(crate::deep_link::DEEP_LINK_EVENT, ());
             }
-            if let Some(window) = app.get_webview_window(MAIN_WINDOW) {
+            // The window used last, of those shown; else the main one.
+            if let Some(window) = page_window::latest(app) {
                 bring_up(&window);
             }
         }))
@@ -585,7 +609,7 @@ pub fn run() {
         .manage(sso::Sso::default())
         // The files `file_save` wrote, for `file_open` (open.rs).
         .manage(crate::open::Saved::default())
-        .invoke_handler(tauri::generate_handler![tacky_send, tacky_ready, files::file_put, files::file_keep, files::outbox_trim, files::outbox_usage, files::file_scratch, files::file_take, files::file_drop, files::file_save, files::file_open, clipboard::clipboard_image, clipboard::clipboard_put_image, notify::notify_show, notify::notify_withdraw, unifiedpush::unifiedpush_status, unifiedpush::unifiedpush_register, unifiedpush::unifiedpush_map, unifiedpush::unifiedpush_unregister, unifiedpush::push_mutes, background::background_status, background::background_set, sso::sso_listen, sso::sso_expect, sso::sso_wait, sso::sso_cancel, sso::sso_open, device_keyring::device_key_probe, device_keyring::device_key_create, device_keyring::device_key_read, device_keyring::device_key_delete, console_window::xml_console_window, console_window::xml_console_attach, console_window::xml_console_detach, tray::tray_status, tray::tray_set, tray::tray_unread, tray::tray_labels, tray::app_quit, badge::unread_badge, sso::link_open, deep_link_take, build_kind, window_frame::window_frame, window_frame::window_frame_set, window_frame::window_frame_desktop])
+        .invoke_handler(tauri::generate_handler![tacky_send, tacky_ready, files::file_put, files::file_keep, files::outbox_trim, files::outbox_usage, files::file_scratch, files::file_take, files::file_drop, files::file_save, files::file_open, clipboard::clipboard_image, clipboard::clipboard_put_image, notify::notify_show, notify::notify_withdraw, unifiedpush::unifiedpush_status, unifiedpush::unifiedpush_register, unifiedpush::unifiedpush_map, unifiedpush::unifiedpush_unregister, unifiedpush::push_mutes, background::background_status, background::background_set, sso::sso_listen, sso::sso_expect, sso::sso_wait, sso::sso_cancel, sso::sso_open, device_keyring::device_key_probe, device_keyring::device_key_create, device_keyring::device_key_read, device_keyring::device_key_delete, console_window::xml_console_window, console_window::xml_console_attach, console_window::xml_console_detach, tray::tray_status, tray::tray_set, tray::tray_unread, tray::tray_labels, tray::app_quit, badge::unread_badge, sso::link_open, deep_link_take, build_kind, window_frame::window_frame, window_frame::window_frame_set, window_frame::window_frame_desktop, page_window::window_open])
         .setup(|app| {
             // Publish the handle before starting the backend: the emit callback
             // may fire during `tacky_create`, and a frame that arrives before
@@ -600,10 +624,8 @@ pub fn run() {
             // from its first drawing on; on macOS with the overlay title
             // bar. Made here, so before anything below looks for it.
             window_frame::setup(app.handle());
-            #[cfg(all(unix, not(target_os = "macos"), not(target_os = "android")))]
-            if let Some(w) = app.get_webview_window("main") {
-                allow_own_capture(&w);
-                no_pinch_zoom(&w);
+            if let Some(w) = app.get_webview_window(MAIN_WINDOW) {
+                page_window_made(&w);
             }
             notify::listen(app.handle().clone());
             app.manage(unifiedpush::UnifiedPush::load(app.handle()));
@@ -681,19 +703,25 @@ pub fn run() {
         // windows close with it; one of those closing turns its console off
         // (console_window.rs). Android's shell takes no part: its own
         // background mode is the ConnectedService.
+        //
+        // With other page windows beside it (page_window.rs), a page window
+        // closes alone and the main one hides, and only the last one shown
+        // follows those rules.
         .on_window_event(|window, event| match event {
-            tauri::WindowEvent::CloseRequested { api, .. } if window.label() == MAIN_WINDOW => {
-                console_window::close_all(window.app_handle());
-                if let Some(w) = window.app_handle().get_webview_window(window.label()) {
-                    if tray::on_close_requested(window.app_handle(), &w) {
-                        api.prevent_close();
-                    }
+            tauri::WindowEvent::CloseRequested { api, .. } if page_windows::is_page(window.label()) => {
+                if page_window::on_close_requested(window) {
+                    api.prevent_close();
                 }
-                tray::refresh(window.app_handle());
             }
             // Shown, hidden, minimised or brought back by anyone (a notice's
             // click, a second launch): the tray's Show / Hide item follows.
-            tauri::WindowEvent::Focused(_) if window.label() == MAIN_WINDOW => tray::refresh(window.app_handle()),
+            tauri::WindowEvent::Focused(focused) if page_windows::is_page(window.label()) => {
+                page_window::on_focus(window, *focused);
+                if window.label() == MAIN_WINDOW {
+                    tray::refresh(window.app_handle());
+                }
+            }
+            tauri::WindowEvent::Destroyed if page_windows::is_page(window.label()) => page_window::gone(window.label()),
             tauri::WindowEvent::Destroyed if console_windows::is_console_label(window.label()) => {
                 console_window::gone(window.label());
             }

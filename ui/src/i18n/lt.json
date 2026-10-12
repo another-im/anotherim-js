@@ -1632,5 +1632,8 @@
     "A dot on a contact's picture in the chat list, the pickers and a room's members says whether they are online.": "Taškas ant kontakto nuotraukos pokalbių sąraše, parinkikliuose ir kambario narių sąraše rodo, ar jis prisijungęs.",
     "Show dialogs": "Rodyti pokalbius",
     "Show rooms": "Rodyti kambarius",
-    "Show offline": "Rodyti neprisijungusius"
+    "Show offline": "Rodyti neprisijungusius",
+    "New window": "Naujas langas",
+    "Open in this window": "Atverti šiame lange",
+    "Open in new window": "Atverti naujame lange"
 }
