@@ -46,6 +46,8 @@ class MainActivity : TauriActivity() {
   private var pendingActivation: JSONObject? = null
   /** An xmpp: URI the activity was opened with, until the page takes it (takeDeepLink). */
   private var pendingDeepLink: String? = null
+  /** The OAuth sign-in's way back from the browser (OAUTH_REDIRECT?…), until the page takes it (takeOAuthRedirect). */
+  private var pendingOAuth: String? = null
   private val askNotifications = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
     page("window.__anotherNotificationPermission && window.__anotherNotificationPermission(" + (if (granted) "true" else "false") + ")")
   }
@@ -214,6 +216,13 @@ class MainActivity : TauriActivity() {
         // waits and takes it (ui/src/state/os-links.ts); what it means is
         // the page's to decide, and anything that acts for the user asks.
         val uri = intent.dataString ?: return
+        // The server's sign-in page sending the browser back (ui/src/state/oauth-signin.ts):
+        // the page reads the state, the code or the token out of it.
+        if (uri.startsWith("$OAUTH_REDIRECT?", ignoreCase = true) && uri.length <= 8192) {
+          pendingOAuth = uri
+          page("window.__anotherOAuthRedirect && window.__anotherOAuthRedirect()")
+          return
+        }
         if (!uri.startsWith("xmpp:", ignoreCase = true) || uri.length > 8192) return
         pendingDeepLink = uri
         page("window.__anotherDeepLink && window.__anotherDeepLink()")
@@ -338,6 +347,14 @@ class MainActivity : TauriActivity() {
     fun takeDeepLink(): String {
       val uri = pendingDeepLink ?: return ""
       pendingDeepLink = null
+      return uri
+    }
+
+    /** The OAuth redirect the browser came back with, once, or "". */
+    @JavascriptInterface
+    fun takeOAuthRedirect(): String {
+      val uri = pendingOAuth ?: return ""
+      pendingOAuth = null
       return uri
     }
 
@@ -778,6 +795,12 @@ class MainActivity : TauriActivity() {
 
   companion object {
     const val TAG = "anotherim-shell"
+
+    /**
+     * The OAuth sign-in's redirect (RFC 8252 §7.1, a private scheme with a
+     * dot): the app's id-to-be, which anotherim-server's OAuth guard allows.
+     */
+    const val OAUTH_REDIRECT = "im.another.messenger:/oauth"
 
     /** Renderer deaths recovered from, across the activity's recreations. */
     private val renderers = RendererGuard.Policy()

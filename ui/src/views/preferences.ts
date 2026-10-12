@@ -18,6 +18,7 @@ import {
     type Preferences,
 } from '../state/preferences.js';
 import { storageControl, type StorageControl } from '../state/storage.js';
+import { encryptionOffer } from '../state/encryption-offer.js';
 import { sizeText } from './format.js';
 import { outbox, type Outbox } from '../state/outbox.js';
 import { appLock, pinSupported, type AppLock } from '../state/app-lock.js';
@@ -401,6 +402,8 @@ export class AimPreferences extends LitElement {
         this.#off.push(
             this.#prefs.subscribe(bump),
             this.#storage.subscribe(bump),
+            // Whether the device holds a key in hardware (the desktop's probe answers late).
+            encryptionOffer(this.store).subscribe(bump),
             this.#outbox.subscribe(bump),
             this.#lock.subscribe(bump),
             this.store.subscribe(() => {
@@ -1287,8 +1290,13 @@ export class AimPreferences extends LitElement {
                 : status === 'plaintext' || status === 'pending-encrypt'
                   ? t('Not encrypted')
                   : t('Encrypted');
+        // A key this device's hardware holds: encrypted now, with a recovery
+        // phrase drawn and shown once (state/encryption-offer.ts).
+        const hardware = encryptionOffer(this.store).key !== null;
         const detail: Record<string, string> = {
-            plaintext: t(
+            plaintext: hardware
+                ? t('Encrypts everything on this device now, with a key this device keeps and a recovery phrase you write down.')
+                : t(
                 'Encrypting sets a passphrase you will be asked for every time another.im starts. There is no way to recover the data if you forget it. Takes effect the next time another.im starts.',
             ),
             unlocked: t(
@@ -1423,6 +1431,17 @@ export class AimPreferences extends LitElement {
         // Both are worth asking about twice: one costs the data if the
         // passphrase is lost, the other gives up the protection.
         const encrypt = status === 'plaintext';
+        if (encrypt && encryptionOffer(this.store).key !== null) {
+            const now = await this.store.ui.confirm({
+                title: t('Encrypt local storage'),
+                text: t(
+                    'Everything on this device is encrypted now, with a key this device keeps. You will be shown a recovery phrase to write down: it opens your messages if the key is lost. Continue?',
+                ),
+                confirm: t('Continue'),
+            });
+            if (now) this.store.ui.open('encrypt-storage', { now: true });
+            return;
+        }
         const ok = await this.store.ui.confirm({
             title: encrypt ? t('Encrypt local storage') : t('Remove encryption'),
             text: encrypt

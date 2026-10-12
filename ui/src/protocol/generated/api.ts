@@ -438,6 +438,10 @@ export type DataFormItems = {
 export type DeviceLink = {
     jid: Jid;
     mech: string;
+    /** Since 1.0.0-beta7: this device's OMEMO device id the URI carries for the verification, 0 when it carries none (no OMEMO identity here). */
+    omemo_device: number;
+    /** Since 1.0.0-beta7: the fingerprint of this device's identity key the URI carries (lowercase hex, as OmemoTrust's), "" when none. */
+    omemo_fingerprint: string;
     token: string;
     ua: string;
     uri: string;
@@ -803,9 +807,11 @@ export type Message = {
     server_status?: string;
     /** XEP-0393 message styling, parsed once by tacky (`styling.tcl`): present only when the shown text has a directive character and the sender did not send the `<unstyled/>` hint. */
     styled?: StyledBlock[];
-    /** XEP-0201: the thread this row is in, `""` (or absent) on the chat's timeline, and the thread that one branched from. */
+    /** XEP-0201: the thread this row is in, `""` (or absent) on the chat's timeline, and the thread that one branched from. A row whose thread has no root here (`thread_root_ts` absent) is on the timeline as well. */
     thread?: string;
     thread_parent?: string;
+    /** Since 1.0.0-beta7. On a row in a thread: the stamp of the message the thread was opened from, the one of this chat whose stanza-id, origin-id or own id the thread id is. Absent when the chat holds no such message -- a thread another client started under an id of its own, as Cheogram does for every reply it sends in a room -- and such a row is then on the chat's timeline too (`message history -thread ""` pages it there, and `message <Tail>` names its scope `""`), since there is no row on the timeline to open its thread from. */
+    thread_root_ts?: TimestampUs;
     /** Microseconds, and also the row's key within a chat. */
     timestamp: TimestampUs;
     /** Since 1.0.0-beta2. OMEMO messages this device cannot read. `not_for_us` (the sender's device did not encrypt for this one: sent before this device was added, or by a client that does not trust it yet) or `crypto` (keyed for this device but it would not decrypt; tacky repairs the session on its own) on a placeholder row, and since 1.0.0-alpha12 `unknown_sender` (a group chat's or a room private message's whose sender the room did not name, so there was no session to read it with): one such message that arrived live, while online, shown as itself, its body tacky's notice. `run` on the chat's run row for one day (content type `unreadable`): every other such message of that day -- what a catch-up, a backfilled page, a room's history or the offline queue brought, and a live one that follows a placeholder or the run from the same sender -- counted there rather than stored. Neither kind is ever a chat list entry's `last_message`, counted as unread or notified; absent on every other row. */
@@ -1096,8 +1102,12 @@ export type NotifyGetReply = {
     muted?: boolean;
 };
 
-/** What `account oauth_begin` answers: the authorization URL to open in a browser and the state its redirect must bring back. */
+/** What `account oauth_begin` answers: the authorization URL to open in a browser, the state its redirect must bring back, the flow and the redirect the URL names. */
 export type OAuthBegin = {
+    /** `code` (XEP-0493: a code and PKCE) or `implicit` (ejabberd: an access token in the redirect) (since 1.0.0-beta7). */
+    flow: string;
+    /** The redirect the URL names, which the host watches for (since 1.0.0-beta7). */
+    redirect_uri: string;
     state: string;
     url: string;
 };
@@ -1994,21 +2004,27 @@ export type AccountListArgs = {
 export type AccountOauthBeginArgs = {
     /** The account's bare JID. */
     acc: Jid;
+    /** ejabberd's flow: the authorization page's URL (https, or http to this machine), for a server whose page is not at one of the derived places (since 1.0.0-beta7). */
+    authorization_endpoint?: string;
+    /** ejabberd's flow: the client_id sent to the page (a server that allow-lists clients, as anotherim-server's mod_oauth_guard, names the ones it takes); the client name when left out (since 1.0.0-beta7). */
+    client_id?: string;
     /** The client's name shown on the consent page; the installation's client name, else libtacky. */
     client_name?: string;
     /** The client's home page (https); the installation's client URI (backend -client-uri), else libtacky's home page. */
     client_uri?: string;
-    /** Where the authorization server sends the code: a loopback http URL, a private scheme, or urn:ietf:wg:oauth:2.0:oob (the default), which shows the code for the user to copy. */
+    /** Where the authorization server sends the browser back: a loopback http URL (any port; the host listens on it), a private scheme the host catches, or urn:ietf:wg:oauth:2.0:oob (the default), which Prosody shows as a code to copy and which only a host intercepting the window's navigation can use with ejabberd. */
     redirect_uri?: string;
 };
 
 export type AccountOauthFinishArgs = {
     /** The account's bare JID. */
     acc: Jid;
-    /** The authorization code the redirect carried. */
-    code: string;
-    /** The state the redirect carried; must be the one oauth_begin answered. */
-    state: string;
+    /** The authorization code the redirect carried (the code flow), when url is not given. */
+    code?: string;
+    /** The state the redirect carried, when url is not given; must be the one oauth_begin answered. */
+    state?: string;
+    /** The URL the browser was sent back to, whole (since 1.0.0-beta7): code or access_token, state, or error and error_description, in its query or fragment. */
+    url?: string;
 };
 
 export type AccountOutageStatusArgs = {
@@ -3469,7 +3485,7 @@ export type MessageHistoryArgs = {
     limit?: number;
     /** A tag `message cancel` can stop the query by. */
     tag?: string;
-    /** One thread's rows (THREADS.md); the timeline when left out. */
+    /** One thread's rows (THREADS.md), or with `""` the chat's timeline: the rows in no thread and those in a thread with no root here (Message `thread_root_ts`); every row when left out. */
     thread?: string;
 };
 
@@ -4797,6 +4813,8 @@ export type PushRemoveTargetArgs = {
 export type PushSetTargetArgs = {
     /** The account's bare JID. */
     acc: Jid;
+    /** Whether an apush target's enables carry the account's mute lists (apushMuted, apushMentionsOnly); default true. False keeps both fields off this target's enables, also after a reconnect and when the lists change, for a host that filters mutes on the device. Kept with the target, never sent to the server. Since 1.0.0-beta7. */
+    muteLists?: boolean | 0 | 1;
     /** The node the service handed out. */
     node: string;
     /** The publish-options fields, as a key/value object. */
@@ -4816,6 +4834,8 @@ export type RegisterCancelArgs = {
 };
 
 export type RegisterConnectArgs = {
+    /** The XEP-0158 challenge to answer when the server's form offers both a proof of work and a CAPTCHA (ejabberd with captcha_pow and captcha_cmd): `pow` (the default; solved here on submit, its field never shown) or `captcha` (the image and its answer field). The other challenge's fields are left out of the form and the submit; `<Form>` carries `challenges` (what the server offers: pow, captcha) and `challenge` (the one answered) (since 1.0.0-beta7). */
+    challenge?: string;
     /** The server's domain, registered at (since 1.0.0-beta2; required, unless the deprecated host names it). */
     domain?: string;
     /** With domain, a host to dial in place of the domain (the certificate is still the domain's), as account add's. Without domain, deprecated: the old spelling of domain, accepted for one release. */
@@ -4847,6 +4867,13 @@ export type RegisterMediaArgs = {
     token?: string;
     /** The form field that carries the media. */
     var: string;
+};
+
+export type RegisterSetChallengeArgs = {
+    /** `pow` or `captcha`. */
+    challenge: string;
+    /** The session's token; the only session when left out. */
+    token?: string;
 };
 
 export type RegisterSubmitArgs = {
@@ -5122,8 +5149,10 @@ export type StorageDecryptArgs = Record<string, never>;
 export type StorageDestroyArgs = Record<string, never>;
 
 export type StorageEncryptArgs = {
-    /** A device key slot to add beside the PIN. */
+    /** Not taken: refused with an error. A PIN bound to the device is set_pin -deviceKey once the store is open. */
     deviceKey?: Base64;
+    /** The 32-byte device key of the first slot instead of a passphrase or PIN (since 1.0.0-beta7). */
+    key?: Base64;
     /** The passphrase of the first slot. */
     passphrase?: string;
     /** A PIN as the first slot instead of a passphrase. */
@@ -6578,6 +6607,30 @@ export type OmemoIdentityReadyEvent = {
     fingerprint?: string;
 };
 
+/** Another device of this account was verified automatically through a device link (a QR code from account link_device, signed in with by add_from_uri): the code carried the showing device's key and a one-time secret, and the scanning device proved its key with that secret, so the user need not compare fingerprints. Followed by <TrustChanged> and <TrustList> as any verification. A host may say "Verified automatically through the QR link". */
+export type OmemoLinkVerifiedEvent = {
+    /** The account the event is about. */
+    acc: Jid;
+    /** The other device of ours that is now verified. */
+    device?: number;
+    /** Its identity key's fingerprint (lowercase hex, as OmemoTrust's). */
+    fingerprint?: string;
+    /** `shown`: this device showed the link and `device` scanned it; `scanned`: this device was made from the link that `device` showed. */
+    role?: string;
+};
+
+/** A device link's OMEMO verification failed: the key our server serves for the other device is not the one the link vouched for (`reason` key_mismatch). Nothing was verified; the device is left as it was, for the user to check by hand. */
+export type OmemoLinkVerifyFailedEvent = {
+    /** The account the event is about. */
+    acc: Jid;
+    /** The other device of ours. */
+    device?: number;
+    /** Why, one word: `key_mismatch`. */
+    reason?: string;
+    /** `shown` or `scanned`, as in <LinkVerified>. */
+    role?: string;
+};
+
 /** A message to a room was not sent: these members have no device it could be encrypted to (the send fails closed; the row is failed with reason `encrypt`, and can be resent once they are reachable, or in the clear with OMEMO switched off for the room). */
 export type OmemoMembersUnreachableEvent = {
     /** The account the event is about. */
@@ -7047,6 +7100,8 @@ export interface TackyEvents {
     'omemo.Enabled': OmemoEnabledEvent;
     'omemo.FingerprintChanged': OmemoFingerprintChangedEvent;
     'omemo.IdentityReady': OmemoIdentityReadyEvent;
+    'omemo.LinkVerified': OmemoLinkVerifiedEvent;
+    'omemo.LinkVerifyFailed': OmemoLinkVerifyFailedEvent;
     'omemo.MembersUnreachable': OmemoMembersUnreachableEvent;
     'omemo.NewDevice': OmemoNewDeviceEvent;
     'omemo.RoomStatus': OmemoRoomStatusEvent;
@@ -7100,7 +7155,7 @@ export class AccountWire {
         this.#backend.notify('account', 'add', args);
     }
 
-    /** Add the account a device-link `xmpp:...?login` URI names, and answer its bare JID. For an account already on this device it links the device again (what `conn <AuthError>` with `relink` 1 asks for): the link's token, mechanism and user-agent id replace the account's, the old token's expiry, count and any invalidation asked for it are forgotten, the link's websocket endpoint is taken only when the account holds no password and no OAuth token, and an enabled account reconnects. Given an XEP-0445 invitation (`xmpp:[user@]domain?register;preauth=TOKEN`, since 1.0.0-beta2) it makes no account: the token is held for the domain, presented by the next `register connect` to it (with the user name the link names filled into the form) until a registration there succeeds, and the answer is the JID the link names, or the domain. `account parse_uri` says which a link is. */
+    /** Add the account a device-link `xmpp:...?login` URI names, and answer its bare JID. For an account already on this device it links the device again (what `conn <AuthError>` with `relink` 1 asks for): the link's token, mechanism and user-agent id replace the account's, the old token's expiry, count and any invalidation asked for it are forgotten, the link's websocket endpoint is taken only when the account holds no password and no OAuth token, and an enabled account reconnects. Given an XEP-0445 invitation (`xmpp:[user@]domain?register;preauth=TOKEN`, since 1.0.0-beta2) it makes no account: the token is held for the domain, presented by the next `register connect` to it (with the user name the link names filled into the form) until a registration there succeeds, and the answer is the JID the link names, or the domain. `account parse_uri` says which a link is. Since 1.0.0-beta7 a login link may also carry the showing device's OMEMO device id, fingerprint and a one-time secret (`omemo`, `ofp`, `osec`, all three or none; a link with only some, or malformed ones, is refused): the account's client verifies that device once our server serves exactly that key for it, and proves its own key back to it (omemolink; omemo <LinkVerified>, or <LinkVerifyFailed> when the key differs). */
     add_from_uri<T = string>(args: AccountAddFromUriArgs): Promise<T> {
         return this.#backend.request<T>('account', 'add_from_uri', args);
     }
@@ -7145,7 +7200,7 @@ export class AccountWire {
         return this.#backend.request<T>('account', 'invalidate_fast_token', args);
     }
 
-    /** Ask the server for a token a second device can sign in with (XEP-0484), answered as {jid token ua mech ws uri}. Signs in with the password or the OAuth token the account holds. */
+    /** Ask the server for a token a second device can sign in with (XEP-0484), answered as {jid token ua mech ws uri omemo_device omemo_fingerprint}. Signs in with the password or the OAuth token the account holds. Since 1.0.0-beta7, when this device has an OMEMO identity the URI also carries its device id, its identity key's fingerprint and a one-time secret (`;omemo=<id>;ofp=<hex>;osec=<base64url>`), and the two devices end up verified for each other's OMEMO identity once the new device signs in (omemolink; omemo <LinkVerified> on both). */
     link_device<T = DeviceLink>(args: AccountLinkDeviceArgs): Promise<T> {
         return this.#backend.request<T>('account', 'link_device', args);
     }
@@ -7155,12 +7210,12 @@ export class AccountWire {
         return this.#backend.request<T>('account', 'list', args);
     }
 
-    /** Start an OAuth sign-in (XEP-0493): learn the account's authorization server from its XMPP server (OAUTHBEARER discovery, RFC 8414 metadata), register this client there when needed (RFC 7591), and answer the authorization URL for the host to open in a browser, with a PKCE S256 challenge (RFC 7636) and a random state. The host brings the code and state the redirect carries to oauth_finish; one sign-in per account at a time, a new one replacing it. The account need not exist yet. Errors: the server offers no OAUTHBEARER, the metadata cannot be read or lacks an endpoint, client registration refused, timeout. */
+    /** Start an OAuth sign-in and answer the authorization URL for the host to open in a browser or a window of its own. On a server with XEP-0493 (Prosody's mod_http_oauth2): learn the authorization server from the XMPP server (OAUTHBEARER discovery, RFC 8414 metadata), register this client there when needed (RFC 7591), the code flow with a PKCE S256 challenge (RFC 7636) and a random state (`flow` code). On ejabberd, which offers its own X-OAUTH2 and no OAUTHBEARER (since 1.0.0-beta7): its page /oauth/authorization_token, the implicit grant with scope sasl_auth, a random state and the account's JID fixed on the page, so the user types only the password (`flow` implicit); the page is authorization_endpoint when given, else the first of the account's WebSocket origin, https://<domain> and https://<domain>:5443 that answers ejabberd's password form. The host brings the URL the browser came back to (or the code and state) to oauth_finish; one sign-in per account at a time, a new one replacing it. The account need not exist yet. Errors: the server offers neither OAUTHBEARER nor X-OAUTH2, the metadata cannot be read or lacks an endpoint, ejabberd's page was not found, client registration refused, timeout. */
     oauth_begin<T = OAuthBegin>(args: AccountOauthBeginArgs): Promise<T> {
         return this.#backend.request<T>('account', 'oauth_begin', args);
     }
 
-    /** Finish the OAuth sign-in oauth_begin started: check the state, exchange the code (with the PKCE verifier) for the account's tokens, store them (creating the account, with no password, when there is none) and sign in when the account is new or enabled. Answers the bare JID. Errors: no sign-in under way, the state does not match, the token endpoint refused the code. */
+    /** Finish the OAuth sign-in oauth_begin started, from what the redirect brought back: `url`, the whole URL the browser came back to (since 1.0.0-beta7; its query and fragment are read, an `error` there fails the sign-in with the server's words), or the `code` and `state`. Checks the state; in the code flow exchanges the code (with the PKCE verifier) for the account's tokens, in ejabberd's implicit flow takes the bearer access token (its scope must hold sasl_auth); stores them (creating the account, with no password, when there is none) and signs in when the account is new or enabled. Answers the bare JID. Errors: no sign-in under way, the state does not match, the authorization server answered an error, a token that is not bearer or lacks sasl_auth, the token endpoint refused the code. */
     oauth_finish<T = string>(args: AccountOauthFinishArgs): Promise<T> {
         return this.#backend.request<T>('account', 'oauth_finish', args);
     }
@@ -9175,7 +9230,7 @@ export class RegisterWire {
         this.#backend.notify('register', 'connect', args);
     }
 
-    /** The server's registration form for a session. */
+    /** The server's registration form for a session, with the fields of the XEP-0158 challenge not answered left out (a proof of work's field is always hidden: libtacky solves it). */
     form<T = DataForm>(args: RegisterFormArgs = {}): Promise<T> {
         return this.#backend.request<T>('register', 'form', args);
     }
@@ -9188,6 +9243,11 @@ export class RegisterWire {
     /** A media element of the registration form (a CAPTCHA image), by field. */
     media<T = Base64>(args: RegisterMediaArgs): Promise<T> {
         return this.#backend.request<T>('register', 'media', args);
+    }
+
+    /** Answer the other XEP-0158 challenge of a form that offers both (since 1.0.0-beta7): the form is rebuilt with that challenge's fields, and `<Form>` fires again (with `challenges` and `challenge`), followed by `<MediaReady>` for a CAPTCHA's image. Errors: no form, a challenge the form does not offer, a proof of work being solved. */
+    set_challenge(args: RegisterSetChallengeArgs): void {
+        this.#backend.notify('register', 'set_challenge', args);
     }
 
     /** Submit the registration form. A stream the server closed while the form was open (an idle timeout: nothing goes on the wire until now) is no <Error>: the submit dials again, asks for the form again and sends the answers in it, the new challenge and proof of work included, with no new <Form> unless the new form needs the user (a captcha image, a required field the answers leave empty). A close while waiting for the answer, or a dial again that fails, is the <Error> "The server closed the connection, try again". */
@@ -9449,7 +9509,7 @@ export class StorageWire {
         return this.#backend.request<T>('storage', 'destroy', args);
     }
 
-    /** Turn encryption on with a passphrase or a PIN as the first slot. */
+    /** Turn encryption on with a passphrase, a PIN or a device key as the first slot. With `key` (since 1.0.0-beta7) the device slot is the first and only one: the store opens with 32 bytes the host keeps in the platform's key store (Android Keystore, Apple Keychain, an OS keyring), no passphrase at all, and losing them loses the data; a PIN may be added beside it once open (set_pin). */
     encrypt<T = string>(args: StorageEncryptArgs = {}): Promise<T> {
         return this.#backend.request<T>('storage', 'encrypt', args);
     }
@@ -11436,6 +11496,10 @@ export class RegisterTell {
         this.#backend.notify('register', 'media', args);
     }
 
+    set_challenge(args: RegisterSetChallengeArgs): void {
+        this.#backend.notify('register', 'set_challenge', args);
+    }
+
     submit(args: RegisterSubmitArgs): void {
         this.#backend.notify('register', 'submit', args);
     }
@@ -12421,6 +12485,7 @@ export const METHOD_KINDS: Readonly<Record<string, 'notify' | 'request'>> = {
     'register.form': 'request',
     'register.invite': 'request',
     'register.media': 'request',
+    'register.set_challenge': 'notify',
     'register.submit': 'notify',
     'roster.accept_invite': 'request',
     'roster.add': 'notify',

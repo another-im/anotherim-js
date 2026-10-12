@@ -85,11 +85,11 @@ README, *Supported features*).
 
 | Feature | Description | Status |
 |---|---|---|
-| Sign in | **XMPP accounts.** Username and password on another.im or any other server, several accounts, one in front at a time as in Telegram (the account menu lists them with their unread counts and switches between them, the chat list shows the chats of the one in front, and every account's messages notify), each enabled or removed from its menu and disabled on its page; the connection's state and errors on the account. On Android the shell tells libtacky itself when the network comes, goes or is blocked for the app and when the app goes to the background (XEP-0352), so a backgrounded app holds instead of redialling. In a browser the server must offer a WebSocket (RFC 7395). | 🔵 MOSTLY |
+| Sign in | **XMPP accounts.** The address first and the server's own sign-in page in the browser (OAuth: XEP-0493 on Prosody, ejabberd's own page and X-OAUTH2; the loopback redirect on the desktop, `im.another.messenger:/oauth` on Android; a browser tab signs in with the password), or, under *Sign in with options*, username and password on another.im or any other server with its host, port and TLS by hand; the provider changeable, another.im by default; the welcome screen in the theme in force; several accounts, one in front at a time as in Telegram (the account menu lists them with their unread counts and switches between them, the chat list shows the chats of the one in front, and every account's messages notify), each enabled or removed from its menu and disabled on its page; the connection's state and errors on the account. On Android the shell tells libtacky itself when the network comes, goes or is blocked for the app and when the app goes to the background (XEP-0352), so a backgrounded app holds instead of redialling. In a browser the server must offer a WebSocket (RFC 7395). | 🔵 MOSTLY |
 | WebSocket discovery | **The browser's way in.** The endpoint is read from the domain's host-meta by libtacky (XEP-0156) or typed under Advanced; the browser path is untested and falls back to `wss://<domain>/xmpp-websocket`. | 🟡 WIP |
-| Sign up | **In-band registration.** The server's form, CAPTCHA images and proof-of-work; a server certificate that does not verify is asked about first (in the apps). | 🔵 MOSTLY |
-| SSO sign-in | **Organisation sign-in.** Through the build's broker or another one, PKCE, then the profile set-up sheet; a build can offer it alone (`AUTH_SOURCES=sso`). | 🔵 MOSTLY |
-| Device link | **Log in from another device.** The device-link code or QR, scanned with the camera or pasted. | 🔵 MOSTLY |
+| Sign up | **In-band registration.** The server's form with its own Create account button, CAPTCHA images and proof-of-work (preferred when the server offers both, the picture on request); a server certificate that does not verify is asked about first (in the apps). | 🔵 MOSTLY |
+| SSO sign-in | **Organisation sign-in.** Shown only where a broker is configured (the build's `SSO_BROKER_URL` or the setting); through it or another one, PKCE, then the profile set-up sheet; a build can offer it alone (`AUTH_SOURCES=sso`). | 🔵 MOSTLY |
+| Device link | **Log in from another device.** The device-link code or QR, scanned with the camera or pasted, from the welcome screen's *Sign in with a QR code*; the two devices' verifying each other is said once libtacky reports it. | 🔵 MOSTLY |
 | Chats | **One-to-one chats.** History paging both ways, catch-up from the archive, delivery ticks and read markers, who is typing in the chat header and over the chat list row's preview, per-chat drafts kept and synced, pinned chats, closing a chat (Ctrl+W) until its next message, sort and filter, keyboard navigation. | 🔵 MOSTLY |
 | Message actions | **Reply, edit, delete, react, forward.** Replies with a quote and a jump to it, edits of our own messages, deletion (our own, in 1:1 chats), six quick reactions and chips that toggle, forwarding to several chats, multi-select and copy, retry and send without encryption, the stanza's XML. | 🔵 MOSTLY |
 | Message styling | **XEP-0393.** Bold, italic, strike, code and quotes drawn from libtacky's tree, behind a switch; the WebKitGTK smoke finds the styled spans in the desktop engine. | 🟡 WIP |
@@ -227,7 +227,8 @@ as it is:
 | `make help` | every target |
 
 Two build knobs shape the client: `AUTH_SOURCES` (the welcome screen's ways
-in, `xmpp` and `sso`, both by default; `SSO_BROKER_URL` names the broker)
+in, `xmpp` and `sso`, both by default; `SSO_BROKER_URL` names the broker,
+without which the organisation button is hidden)
 and `MODULES` (the optional areas `calls`, `transports`, `threads`,
 `stickers`, `backup` and `lock`, all by default). A module left
 out is neither registered nor bundled.

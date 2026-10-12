@@ -11,6 +11,10 @@
 //!   anotherim-desktop's `SsoLogin::openLoopback` registers too;
 //! - `sso_open {url}` opens the system browser, since the sign-in page is
 //!   GovSSO's and belongs in a real browser, not in this window.
+//! - `sso_expect {state}` names the state after the port is bound: an OAuth
+//!   sign-in (ui/src/state/oauth-signin.ts) listens with an empty one, since
+//!   libtacky's `account oauth_begin` makes the state and wants the
+//!   `redirect_uri` before it answers; until it is named nothing is ours.
 //!
 //! The `POST /v1/token` that follows is not the shell's: the page makes it
 //! through the backend (`http request`, Tacky's client over rustls with the
@@ -31,6 +35,7 @@ const WAIT: Duration = Duration::from_secs(600);
 
 struct Pending {
     cancel: Arc<AtomicBool>,
+    state: Arc<Mutex<String>>,
     back: Option<oneshot::Receiver<Option<String>>>,
 }
 
@@ -52,16 +57,26 @@ pub fn sso_listen(state: String, sso: State<'_, Sso>) -> Result<String, String> 
     let lb = Loopback::bind().map_err(|e| format!("no local port: {e}"))?;
     let uri = lb.redirect_uri();
     let cancel = Arc::new(AtomicBool::new(false));
+    let state = Arc::new(Mutex::new(state));
     let (tx, rx) = oneshot::channel();
     let flag = cancel.clone();
+    let awaited = state.clone();
     std::thread::Builder::new()
         .name("sso-loopback".into())
         .spawn(move || {
-            let _ = tx.send(lb.serve(&state, &flag, Instant::now() + WAIT));
+            let _ = tx.send(lb.serve_expecting(&awaited, &flag, Instant::now() + WAIT));
         })
         .map_err(|e| format!("no thread for the loopback: {e}"))?;
-    *sso.0.lock().map_err(|_| "lock poisoned")? = Some(Pending { cancel, back: Some(rx) });
+    *sso.0.lock().map_err(|_| "lock poisoned")? = Some(Pending { cancel, state, back: Some(rx) });
     Ok(uri)
+}
+
+#[tauri::command]
+pub fn sso_expect(state: String, sso: State<'_, Sso>) -> Result<(), String> {
+    let guard = sso.0.lock().map_err(|_| "lock poisoned")?;
+    let pending = guard.as_ref().ok_or("no sign-in is listening")?;
+    *pending.state.lock().map_err(|_| "lock poisoned")? = state;
+    Ok(())
 }
 
 #[tauri::command]

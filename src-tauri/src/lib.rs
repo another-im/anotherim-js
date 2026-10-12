@@ -112,6 +112,11 @@ pub mod links;
 pub mod deep_link;
 #[cfg(feature = "desktop")]
 mod sso;
+// The message store's device key in the platform's credential store: its
+// rules plain `std` (`make test-shell`), its commands over `keyring`.
+pub mod device_key;
+#[cfg(feature = "desktop")]
+mod device_keyring;
 // The system tray (desktop only), over `tray_logic` below.
 #[cfg(feature = "desktop")]
 mod tray;

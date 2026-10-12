@@ -75,25 +75,46 @@ describe('the helpers', () => {
 });
 
 describe('<aim-signin-card>: the menu', () => {
-    it('shows one button per source, in order, and the sign-up link with the Jabber one', async () => {
-        edition.auth = { ...edition.auth, password: true, sso: true };
+    it('leads with the address and Continue (OAuth), then the other ways in, and the sign-up link', async () => {
+        edition.auth = { ...edition.auth, password: true, modern: true, sso: true };
+        edition.brokerNamed = true;
         const el = await mount(null, { sources: ['xmpp', 'sso'] });
-        expect(labels(el)).toEqual(['Log in with Jabber', 'Sign in via SSO']);
+        expect(title(el)).toBe('Sign in');
+        expect(root(el).querySelector('form.oauth-form #address')).not.toBeNull();
+        expect(root(el).querySelector('.oauth-go')!.textContent!.trim()).toBe('Continue');
+        expect(labels(el)).toEqual(['Sign in with a QR code', 'Restore a backup', 'Sign in through your organisation', 'Sign in with options']);
         expect(root(el).querySelector('.register')!.textContent!.trim()).toBe('Create an account');
         expect(root(el).querySelector('.back')).toBeNull();
     });
 
+    it('hides the organisation button when no broker is configured', async () => {
+        edition.auth = { ...edition.auth, password: true, modern: true, sso: true };
+        edition.brokerNamed = false;
+        const el = await mount(null, { sources: ['xmpp', 'sso'] });
+        expect(root(el).querySelector('.sso')).toBeNull();
+        expect(labels(el)).toEqual(['Sign in with a QR code', 'Restore a backup', 'Sign in with options']);
+    });
+
+    it('in the add-account sheet, no QR code and no restore: those are for a fresh install', async () => {
+        edition.brokerNamed = false;
+        const el = await mount(null, { sources: ['xmpp'], closable: true });
+        expect(labels(el)).toEqual(['Sign in with options']);
+        expect(root(el).querySelector('#address')).not.toBeNull();
+    });
+
     it('narrows to what the build names: a locked-down build has the organisation button alone', async () => {
         edition.auth = { ...edition.auth, password: false, sso: true };
+        edition.brokerNamed = true;
         const el = await mount(null, { sources: ['sso'] });
-        expect(labels(el)).toEqual(['Sign in via SSO']);
+        expect(labels(el)).toEqual(['Restore a backup', 'Sign in through your organisation']);
+        expect(root(el).querySelector('#address')).toBeNull();
         expect(root(el).querySelector('.register')).toBeNull();
     });
 
     it('says so when there is no way in at all', async () => {
         edition.auth = { ...edition.auth, password: false, sso: false };
         const el = await mount(null, { sources: [] });
-        expect(labels(el)).toEqual([]);
+        expect(labels(el)).toEqual(['Restore a backup']);
         expect(root(el).textContent).toContain('no way to add an account');
     });
 
@@ -107,7 +128,7 @@ describe('<aim-signin-card>: the menu', () => {
     });
 });
 
-describe('<aim-signin-card>: Log in with Jabber', () => {
+describe('<aim-signin-card>: Sign in with options', () => {
     it('opens as a process screen with Back, the server chooser, the username with the server as its suffix', async () => {
         const el = await mount(null, { sources: ['xmpp'] });
         const stages: string[] = [];
@@ -115,7 +136,7 @@ describe('<aim-signin-card>: Log in with Jabber', () => {
         root(el).querySelector<HTMLButtonElement>('.jabber')!.click();
         await el.updateComplete;
         expect(stages).toEqual(['jabber']);
-        expect(title(el)).toBe('Log in with Jabber');
+        expect(title(el)).toBe('Sign in with options');
         expect(root(el).querySelector<HTMLSelectElement>('#server')!.value).toBe('another.im');
         expect(root(el).querySelector('.suffix')!.textContent).toBe('@another.im');
         expect(root(el).querySelector('#server-name')).toBeNull();
@@ -130,7 +151,7 @@ describe('<aim-signin-card>: Log in with Jabber', () => {
         root(el).querySelector<HTMLButtonElement>('.back')!.click();
         await el.updateComplete;
         expect(stages).toEqual(['jabber', 'menu']);
-        expect(labels(el)).toEqual(['Log in with Jabber']);
+        expect(labels(el)).toContain('Sign in with options');
     });
 
     it('signs in through the store, shows the connection while it runs, and reports signed-in once connected', async () => {
@@ -204,9 +225,12 @@ describe('<aim-signin-card>: Create an account', () => {
             input.dispatchEvent(new Event('input'));
             await form.updateComplete;
         };
+        // The server offers a proof of work beside the picture: the device answers, the picture is left out.
+        expect(field('ocr')).toBeNull();
+        expect(root(el).querySelector('.pow-note')).not.toBeNull();
+        expect(root(el).querySelector('.use-picture')).not.toBeNull();
         await set('username', 'newbie');
         await set('password', 'secret');
-        await set('ocr', 'quack');
         const tos = field('tos')!;
         tos.checked = true;
         tos.dispatchEvent(new Event('change'));
@@ -229,4 +253,85 @@ describe('<aim-signin-card>: Create an account', () => {
         expect(signIn.mock.calls[0]![1]).toBe('secret');
         await backend.stop();
     });
+});
+
+/*
+ * The sign-up's own button (the user's report, 2026-10-12: no Register
+ * button on another.im nor on a server with a plain CAPTCHA form): the
+ * server's form is drawn bare, so the card draws Create account under the
+ * repeated password, disabled until every required field is answered, and
+ * it submits the form. One server of each kind the mock hands out.
+ */
+describe('<aim-signin-card>: the Create account button', () => {
+    const cases: Array<{ host: string; legacy?: boolean; captcha?: boolean; pow?: boolean }> = [
+        { host: 'legacy.example', legacy: true },
+        { host: 'plain.example' },
+        { host: 'captcha.example', captcha: true },
+        { host: 'pow.example', pow: true },
+        { host: 'another.im', pow: true },
+    ];
+    for (const c of cases) {
+        it(`ends a ${c.legacy ? 'legacy' : c.captcha ? 'CAPTCHA' : c.pow ? 'proof-of-work' : 'plain data'} form (${c.host}) in a working button`, async () => {
+            const { backend, store } = await freshStore();
+            const signIn = vi.spyOn(store, 'signIn');
+            const el = await mount(store, { sources: ['xmpp'], stage: 'register' });
+            const signedIn: unknown[] = [];
+            el.addEventListener('signed-in', (e) => signedIn.push((e as CustomEvent).detail));
+            if (c.host !== 'another.im') {
+                const select = root(el).querySelector<HTMLSelectElement>('#server')!;
+                select.value = '*';
+                select.dispatchEvent(new Event('change'));
+                await el.updateComplete;
+                await type(el, '#server-name', c.host);
+            }
+            root(el).querySelector<HTMLFormElement>('form.register-server')!.dispatchEvent(new Event('submit', { cancelable: true }));
+            await wait(400);
+            await el.updateComplete;
+            const form = root(el).querySelector('aim-data-form')!;
+            await form.updateComplete;
+            await el.updateComplete;
+            const go = () => root(el).querySelector<HTMLButtonElement>('.register-go')!;
+            expect(go()).not.toBeNull();
+            expect(go().hidden).toBe(false);
+            expect(go().textContent!.trim()).toBe('Create account');
+            expect(go().disabled).toBe(true);
+            const field = (name: string) => form.shadowRoot!.querySelector<HTMLInputElement>(`#${FIELD_ID(name)}`);
+            const set = async (name: string, value: string) => {
+                const input = field(name)!;
+                input.value = value;
+                input.dispatchEvent(new Event('input'));
+                await form.updateComplete;
+                await el.updateComplete;
+            };
+            await set('username', 'newbie');
+            await set('password', 'secret');
+            expect(!!field('ocr')).toBe(!!c.captcha);
+            if (c.captcha) await set('ocr', 'quack');
+            const tos = field('tos');
+            expect(!!tos).toBe(!c.legacy);
+            if (tos) {
+                tos.checked = true;
+                tos.dispatchEvent(new Event('change'));
+                await form.updateComplete;
+                await el.updateComplete;
+            }
+            // The repeated password is the last thing the button waits for.
+            expect(go().disabled).toBe(true);
+            await type(el, '#repeat', 'secret');
+            expect(go().disabled).toBe(false);
+            go().click();
+            await el.updateComplete;
+            expect(go().disabled).toBe(true);
+            expect(go().textContent!.trim()).toBe('Creating…');
+            if (c.pow) expect(root(el).querySelector('.pow-note')!.textContent).toContain('solving');
+            await wait(400);
+            await el.updateComplete;
+            expect(root(el).querySelector('.register-error')).toBeNull();
+            expect(signIn.mock.calls[0]?.[0]).toBe(`newbie@${c.host}`);
+            // The mock connects half a second after enable; the event says the account is new.
+            await wait(600);
+            expect(signedIn).toEqual([{ acc: `newbie@${c.host}`, signedUp: true }]);
+            await backend.stop();
+        });
+    }
 });
