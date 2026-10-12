@@ -10,8 +10,8 @@ import type { ChatEntry, Message } from '../protocol/model.js';
  * feature adds its entries from its own module (`contribute`) and whoever
  * opens a menu names it and hands over the context (`openMenu`). Entries sort
  * by `order`, and a contributor returns nothing for a context it has no
- * business in -- a room gets no "Start call". `contact-details` is the one
- * that is not a popup: the details sheet draws its items as buttons.
+ * business in -- a room gets no "Start call". `contact-info` is the More
+ * tile's of contact info (contact-info.ts), about any person, oneself too.
  */
 
 /** What each menu is opened about. */
@@ -28,8 +28,18 @@ export interface MenuContexts {
     'chat-header': { acc: string; chat: ChatEntry };
     /** A message bubble. */
     message: { acc: string; chat: ChatEntry; message: Message };
-    /** The actions card of a contact's details sheet; drawn as buttons, not a popup. */
-    'contact-details': { acc: string; jid: string };
+    /**
+     * Contact info's More tile: `kind` says whom it is about (contact-info.ts
+     * ContactKind), `chat` their chat row if there is one, `address` the
+     * bare JID to copy or share ('' for a room member the room hides).
+     */
+    'contact-info': {
+        acc: string;
+        jid: string;
+        chat: ChatEntry | null;
+        kind: 'self' | 'contact' | 'stranger' | 'occupant';
+        address: string;
+    };
 }
 
 export type MenuName = keyof MenuContexts;

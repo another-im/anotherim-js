@@ -71,6 +71,7 @@
   "Allow notifications": "",
   "Allow notifications and messages reach this browser through push while the tab is closed.": "",
   "Allow running in background": "",
+  "Allow them to see my status": "",
   "Also search the server's archive": "",
   "Amber": "",
   "An account on {server}": "",
@@ -91,7 +92,6 @@
   "Ask the room's admin to make it members-only and non-anonymous, as OMEMO in group chats needs. Messages sent before that stay unreadable.": "",
   "Ask the system again": "",
   "Ask to be a contact before messaging": "",
-  "Ask to see their status": "",
   "Asked for before your chats are shown.": "",
   "Asking the server…": "",
   "Asking {host} what it needs…": "",
@@ -177,7 +177,6 @@
   "Cancel pending encryption": "",
   "Cancel pending removal": "",
   "Cancel reply": "",
-  "Cancel request": "",
   "Cancelled": "",
   "Cancelled.": "",
   "Carbons": "",
@@ -608,12 +607,12 @@
   "Missed call": "",
   "Moderator": "",
   "Moderators": "",
+  "More": "",
   "Mute": "",
   "Mute {label}": "",
   "Mute {name}": "",
   "Muted": "",
   "Mute…": "",
-  "My OMEMO keys": "",
   "Name": "",
   "Need attention: {n}": "",
   "Needs a tray icon, which this desktop cannot show. Closing the window quits.": "",
@@ -802,7 +801,6 @@
   "Privacy policy": "",
   "Private message": "",
   "Private message in {room}": "",
-  "Profile": "",
   "Profiles": "",
   "Protect your messages on this device": "",
   "Provider": "",
@@ -856,6 +854,7 @@
   "Remove bookmark": "",
   "Remove bookmark…": "",
   "Remove contact": "",
+  "Remove contact…": "",
   "Remove device": "",
   "Remove encryption": "",
   "Remove encryption…": "",
@@ -940,6 +939,7 @@
   "Searching…": "",
   "Security": "",
   "Security emoji: {names}": "",
+  "See their status": "",
   "Select": "",
   "Select chats": "",
   "Send": "",
@@ -981,7 +981,6 @@
   "Share": "",
   "Share ({what})": "",
   "Share log": "",
-  "Share my status": "",
   "Share when I was last active": "",
   "Show": "",
   "Show avatars in chats": "",
@@ -1037,10 +1036,8 @@
   "Still to answer: {fields}.": "",
   "Stop": "",
   "Stop seeing": "",
-  "Stop seeing their status": "",
   "Stop seeing their status?": "",
   "Stop sharing": "",
-  "Stop sharing my status": "",
   "Stop sharing your status?": "",
   "Stop trusting this certificate?": "",
   "Strangers, contact requests, typing, last active, blocked, PIN, encryption": "",
@@ -1174,7 +1171,6 @@
   "They ask to see your status.": "",
   "They cannot message or call you, and are not told.": "",
   "They cannot message or call you.": "",
-  "They have published no profile.": "",
   "They see your status. You cannot see theirs.": "",
   "They will not be able to message or call you, and will not be told. You can unblock them any time.": "",
   "They will see your status as soon as they ask.": "",
@@ -1471,13 +1467,17 @@
     "one": "{n} feature in all",
     "other": "{n} features in all"
   },
-  "{n} item": {
-    "one": "{n} item",
-    "other": "{n} items"
+  "{n} file": {
+    "one": "{n} file",
+    "other": "{n} files"
   },
   "{n} key verified": {
     "one": "{n} key verified",
     "other": "{n} keys verified"
+  },
+  "{n} link": {
+    "one": "{n} link",
+    "other": "{n} links"
   },
   "{n} message came from a member the room doesn't name. This room hides its members' addresses, and OMEMO cannot work there: without the sender's address there are no keys to decrypt with, and nobody can encrypt for the others either.": {
     "one": "{n} message came from a member the room doesn't name. This room hides its members' addresses, and OMEMO cannot work there: without the sender's address there are no keys to decrypt with, and nobody can encrypt for the others either.",
@@ -1505,6 +1505,10 @@
     "one": "{n} person is typing…",
     "other": "{n} people are typing…"
   },
+  "{n} photo": {
+    "one": "{n} photo",
+    "other": "{n} photos"
+  },
   "{n} reply": {
     "one": "{n} reply",
     "other": "{n} replies"
@@ -1528,6 +1532,14 @@
   "{n} unread in your other accounts": {
     "one": "{n} unread in your other accounts",
     "other": "{n} unread in your other accounts"
+  },
+  "{n} video": {
+    "one": "{n} video",
+    "other": "{n} videos"
+  },
+  "{n} voice message or audio": {
+    "one": "{n} voice message or audio",
+    "other": "{n} voice messages and audio"
   },
   "{server} does not offer signing in on its own page. Sign in with your password instead.": "",
   "{s} s": "",

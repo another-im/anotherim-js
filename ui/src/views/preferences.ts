@@ -38,7 +38,6 @@ import {
 import { LANGUAGE_NAMES, SUPPORTED, chooseLanguage, storedLanguage, systemLanguage, t, type Language } from '../i18n/index.js';
 import { deliveryOf } from '../state/delivery.js';
 import { deliveryLine, stayConnectedRow } from './delivery-sheet.js';
-import { androidShell } from '../state/android-shell.js';
 import { TauriTransport } from '../protocol/tauri-transport.js';
 import { contribute } from './menus.js';
 import { shortcut } from './shortcuts.js';
@@ -61,7 +60,8 @@ import { icon, type IconName } from './icon.js';
 import { callDevices, type DevicesState } from '../state/call-devices.js';
 import './theme-picker.js';
 import './device-test.js';
-import './sheet.js';
+import { NARROW, dialogLayout } from './sheet.js';
+import { androidShell } from '../state/android-shell.js';
 import './sheets/log-view.js';
 
 /** One page of the settings: what the list calls it, and its cards. */
@@ -1693,14 +1693,8 @@ export function aboutText(lines: readonly AboutLine[]): string {
  */
 export const SECTION_ALIASES: Readonly<Record<string, string>> = { security: 'privacy', appearance: 'chats' };
 
-/** The shell's phone width (`app-shell.ts`), under which the list is drawn instead of the dialog. */
-const NARROW = '(max-width: 720px)';
-
-/** The dialog on a desktop window; the list at phone width and always in the Android app. */
-export function dialogLayout(): boolean {
-    if (androidShell()) return false;
-    return !(typeof matchMedia === 'function' && matchMedia(NARROW).matches);
-}
+// The dialog-or-list rule is the sheet's (sheet.ts), shared with contact info.
+export { dialogLayout };
 
 /** The page `id` names now: itself, or where an old id's rows went. */
 export function sectionId(id: string): string {

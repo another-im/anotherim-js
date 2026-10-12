@@ -24,6 +24,14 @@ async function opened(options: ConstructorParameters<typeof MockTransport>[0] = 
     return { backend, store, overlays };
 }
 
+/** Contact info about ourselves, which is what Account details became, and its account cards. */
+async function own(overlays: AimOverlays) {
+    const ci = await sheet<HTMLElement & { updateComplete: Promise<unknown> }>(overlays, 'aim-contact-info');
+    const fieldsEl = ci.shadowRoot!.querySelector('aim-account-fields') as HTMLElement & { updateComplete: Promise<unknown> };
+    await fieldsEl.updateComplete;
+    return { ci, root: ci.shadowRoot!, el: fieldsEl, fields: fieldsEl.shadowRoot! };
+}
+
 /** The element a sheet kind drew, rendered. */
 async function sheet<T extends HTMLElement>(overlays: AimOverlays, tag: string): Promise<T> {
     await overlays.updateComplete;
@@ -35,13 +43,18 @@ async function sheet<T extends HTMLElement>(overlays: AimOverlays, tag: string):
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 describe('the account menu', () => {
-    it('offers details, connection info, the XML console and a confirmed remove, and no Disable', async () => {
+    it('offers the account (details and keys in one), the connection info, the XML console and a confirmed remove; no Disable', async () => {
         const { backend, store } = await opened();
         // The rail makes this when it draws; the menu reads it.
         accountsState(store);
         await wait(50);
-        const labels = menuItems('account', { acc: ACCOUNT }, store).map((i) => i.label);
-        expect(labels).toEqual(['My OMEMO keys', 'Account details…', 'Connection info', 'XML console', 'Remove…']);
+        const items = menuItems('account', { acc: ACCOUNT }, store);
+        expect(items.map((i) => i.label)).toEqual(['Account details…', 'Connection info', 'XML console', 'Remove…']);
+        items[0]!.run();
+        expect(store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'contact-info', props: { acc: ACCOUNT, jid: ACCOUNT } });
+        items[1]!.run();
+        expect(store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'server-info', props: { acc: ACCOUNT } });
+        store.ui.closeAll();
 
         const removed: string[] = [];
         backend.on('account', 'Removed', (a) => removed.push(String(a.acc)));
@@ -79,44 +92,39 @@ describe('the account menu', () => {
     });
 });
 
-describe('the account settings sheet', () => {
-    it('loads the account, saves a changed nick and closes when the save is through', async () => {
+describe('contact info about ourselves (Account details)', () => {
+    it('loads the account and saves a changed name from the pencil, the page staying up', async () => {
         const { backend, store, overlays } = await opened();
-        store.ui.open('account-settings', { acc: ACCOUNT });
+        store.ui.open('contact-info', { acc: ACCOUNT, jid: ACCOUNT });
         await wait(30);
-        const el = await sheet<HTMLElement & { updateComplete: Promise<unknown> }>(overlays, 'aim-account-settings');
-        const root = el.shadowRoot!;
-        expect(root.querySelector('.jid')?.textContent).toBe(ACCOUNT);
-        expect(root.querySelector<HTMLInputElement>('#password')!.value).toBe('hunter2');
+        const { ci, root, fields } = await own(overlays);
+        expect(root.querySelector('.fact.address .jid')?.textContent?.trim()).toBe(ACCOUNT);
+        expect(fields.querySelector<HTMLInputElement>('#password')!.value).toBe('hunter2');
         expect(root.querySelector('.nick-text')?.textContent).toBe('ann');
-        const save = () => root.querySelector<HTMLButtonElement>('.save')!;
-        expect(save().disabled).toBe(true);
+        // Nothing edited: no Save.
+        expect(fields.querySelector('.save')).toBeNull();
 
         root.querySelector<HTMLButtonElement>('.pencil')!.click();
-        await el.updateComplete;
+        await ci.updateComplete;
         const nick = root.querySelector<HTMLInputElement>('#nick')!;
         nick.value = 'Ann the Duck';
         nick.dispatchEvent(new Event('input'));
-        await el.updateComplete;
-        expect(save().disabled).toBe(false);
-
-        const sent: unknown[] = [];
-        backend.on('nick', 'Changed', (a) => sent.push(a));
-        save().click();
-        await el.updateComplete;
-        expect(root.querySelector('.status')?.textContent).toBe('Saving');
+        nick.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
+        await ci.updateComplete;
+        expect(root.querySelector('.own-name .caption')?.textContent).toBe('Saving');
         await wait(50);
-        expect(store.ui.state.sheets).toHaveLength(0);
+        await ci.updateComplete;
+        expect(store.ui.state.sheets).toHaveLength(1);
+        expect(root.querySelector('#nick')).toBeNull();
         await expect(store.api.nickGet(ACCOUNT, ACCOUNT)).resolves.toBe('Ann the Duck');
         await backend.stop();
     });
 
-    it('says a changed credential waits for the next connect', async () => {
+    it('says a changed credential waits for the next connect, and saves it', async () => {
         const { backend, store, overlays } = await opened();
-        store.ui.open('account-settings', { acc: ACCOUNT });
+        store.ui.open('contact-info', { acc: ACCOUNT, jid: ACCOUNT });
         await wait(30);
-        const el = await sheet<HTMLElement & { updateComplete: Promise<unknown> }>(overlays, 'aim-account-settings');
-        const root = el.shadowRoot!;
+        const { el, fields: root } = await own(overlays);
         expect(root.querySelector('.next-connect')).toBeFalsy();
         // The URL sits under the Advanced fold, closed for an account without one.
         expect(root.querySelector('#websocket-url')).toBeNull();
@@ -133,12 +141,27 @@ describe('the account settings sheet', () => {
         await backend.stop();
     });
 
+    it('drops the edits on Cancel', async () => {
+        const { backend, store, overlays } = await opened();
+        store.ui.open('contact-info', { acc: ACCOUNT, jid: ACCOUNT });
+        await wait(30);
+        const { el, fields: root } = await own(overlays);
+        const host = root.querySelector<HTMLInputElement>('#host')!;
+        host.value = 'xmpp.another.im';
+        host.dispatchEvent(new Event('input'));
+        await el.updateComplete;
+        root.querySelector<HTMLButtonElement>('.cancel')!.click();
+        await el.updateComplete;
+        expect(root.querySelector<HTMLInputElement>('#host')!.value).toBe('');
+        expect(root.querySelector('.save')).toBeNull();
+        await backend.stop();
+    });
+
     it('saves the custom server: host, port and direct TLS reach the account row', async () => {
         const { backend, store, overlays } = await opened();
-        store.ui.open('account-settings', { acc: ACCOUNT });
+        store.ui.open('contact-info', { acc: ACCOUNT, jid: ACCOUNT });
         await wait(30);
-        const el = await sheet<HTMLElement & { updateComplete: Promise<unknown> }>(overlays, 'aim-account-settings');
-        const root = el.shadowRoot!;
+        const { el, fields: root } = await own(overlays);
         const host = root.querySelector<HTMLInputElement>('#host')!;
         host.value = 'xmpp.another.im';
         host.dispatchEvent(new Event('input'));
@@ -158,10 +181,9 @@ describe('the account settings sheet', () => {
 
     it('links a device: the button asks the backend and the code shows as a QR with its text', async () => {
         const { backend, store, overlays } = await opened();
-        store.ui.open('account-settings', { acc: ACCOUNT });
+        store.ui.open('contact-info', { acc: ACCOUNT, jid: ACCOUNT });
         await wait(30);
-        const el = await sheet<HTMLElement & { updateComplete: Promise<unknown> }>(overlays, 'aim-account-settings');
-        const root = el.shadowRoot!;
+        const { el, fields: root } = await own(overlays);
         expect(root.querySelector('aim-qr-code')).toBeNull();
         root.querySelector<HTMLButtonElement>('.make-link')!.click();
         await el.updateComplete;
@@ -181,24 +203,23 @@ describe('the account settings sheet', () => {
         root.querySelector<HTMLButtonElement>('.copy-link')!.click();
         expect(copy).toHaveBeenCalledWith(uri, 'Link copied');
 
-        // The code is dropped from view with the sheet: reopening starts over.
+        // The code is dropped from view with the page: reopening starts over.
         store.ui.close();
         await wait(10);
-        expect(overlays.shadowRoot!.querySelector('aim-account-settings')).toBeNull();
-        store.ui.open('account-settings', { acc: ACCOUNT });
+        expect(overlays.shadowRoot!.querySelector('aim-contact-info')).toBeNull();
+        store.ui.open('contact-info', { acc: ACCOUNT, jid: ACCOUNT });
         await wait(30);
-        const again = await sheet<HTMLElement>(overlays, 'aim-account-settings');
-        expect(again.shadowRoot!.querySelector('aim-qr-code')).toBeNull();
-        expect(again.shadowRoot!.querySelector('.make-link')).not.toBeNull();
+        const again = await own(overlays);
+        expect(again.fields.querySelector('aim-qr-code')).toBeNull();
+        expect(again.fields.querySelector('.make-link')).not.toBeNull();
         await backend.stop();
     });
 
-    it('shows the server\'s refusal to link inline, in its own words', async () => {
+    it("shows the server's refusal to link inline, in its own words", async () => {
         const { backend, store, overlays } = await opened({ fastTokens: false });
-        store.ui.open('account-settings', { acc: ACCOUNT });
+        store.ui.open('contact-info', { acc: ACCOUNT, jid: ACCOUNT });
         await wait(30);
-        const el = await sheet<HTMLElement & { updateComplete: Promise<unknown> }>(overlays, 'aim-account-settings');
-        const root = el.shadowRoot!;
+        const { el, fields: root } = await own(overlays);
         root.querySelector<HTMLButtonElement>('.make-link')!.click();
         await wait(30);
         await el.updateComplete;
@@ -206,40 +227,39 @@ describe('the account settings sheet', () => {
         expect(root.querySelector('.link-error')?.textContent).toBe(
             'the server offers no FAST token for HT-SHA-256-NONE (XEP-0484); the device cannot be linked this way',
         );
-        // Still there to try again with.
         expect(root.querySelector<HTMLButtonElement>('.make-link')!.disabled).toBe(false);
         await backend.stop();
     });
 
-    it('carries the account\'s own trust list', async () => {
+    it("opens the account's own trust list from the Encryption tile, where My OMEMO keys was", async () => {
         const { backend, store, overlays } = await opened();
-        store.ui.open('account-settings', { acc: ACCOUNT });
+        store.ui.open('contact-info', { acc: ACCOUNT, jid: ACCOUNT });
         await wait(30);
-        const el = await sheet<HTMLElement>(overlays, 'aim-account-settings');
-        const list = el.shadowRoot!.querySelector('aim-trust-list')!;
+        const { root } = await own(overlays);
+        root.querySelector<HTMLButtonElement>('.tile.encryption')!.click();
+        await wait(30);
+        const info = await sheet<HTMLElement>(overlays, 'aim-encryption-info');
+        const list = info.shadowRoot!.querySelector('aim-trust-list.ours') as HTMLElement & { own: boolean; jid: string; removable: boolean };
         expect(list.own).toBe(true);
+        expect(list.removable).toBe(true);
         expect(list.jid).toBe(ACCOUNT);
+        expect(info.shadowRoot!.querySelector('aim-trust-list.theirs, .card.status')).toBeNull();
         await backend.stop();
     });
 
-    it('is one column of cards: profile, account, encryption, certificates, link a device, the danger zone', async () => {
+    it('carries the picture in the head and the account cards: account, certificates, link a device, the danger zone', async () => {
         const { backend, store, overlays } = await opened();
         accountsState(store);
-        store.ui.open('account-settings', { acc: ACCOUNT });
+        store.ui.open('contact-info', { acc: ACCOUNT, jid: ACCOUNT });
         await wait(50);
-        const el = await sheet<HTMLElement & { updateComplete: Promise<unknown> }>(overlays, 'aim-account-settings');
-        const root = el.shadowRoot!;
+        const { root: ci, el, fields: root } = await own(overlays);
+        expect(ci.querySelector('.head .picture .tap')).not.toBeNull();
         expect([...root.querySelectorAll('.card')].map((c) => c.getAttribute('aria-label'))).toEqual([
-            'Profile',
             'Account',
-            'Encryption',
             'Certificates',
             'Link a device',
             'Danger zone',
         ]);
-        // The trust list sits in the Encryption card, the picture in Profile.
-        expect(root.querySelector('.encryption aim-trust-list')).not.toBeNull();
-        expect(root.querySelector('.profile .picture .tap')).not.toBeNull();
 
         // Disable from the danger zone, then Enable is offered.
         const toggle = () => root.querySelector<HTMLButtonElement>('.toggle-enabled')!;
@@ -250,7 +270,7 @@ describe('the account settings sheet', () => {
         expect(toggle().textContent).toContain('Enable account');
         expect(accountsState(store).enabled(ACCOUNT)).toBe(false);
 
-        // Remove asks first, then drops the account and closes the sheet.
+        // Remove asks first, then drops the account and closes the page.
         const removed: string[] = [];
         backend.on('account', 'Removed', (a) => removed.push(String(a.acc)));
         root.querySelector<HTMLButtonElement>('.remove-account')!.click();

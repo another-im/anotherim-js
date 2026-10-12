@@ -1,0 +1,1283 @@
+import { LitElement, css, html, nothing } from 'lit';
+import { customElement, property, state } from 'lit/decorators.js';
+import { t } from '../i18n/index.js';
+import type { JsonValue } from '../protocol/frames.js';
+import { sameChat, type ChatEntry, type Occupant, type VCardName } from '../protocol/model.js';
+import type { AppState, Store } from '../state/store.js';
+import { chatActions } from '../state/chat-actions.js';
+import { presenceTone } from '../state/chat-actions.js';
+import { omemoChats } from '../state/omemo-chat.js';
+import { gateways, networkName } from '../state/gateways.js';
+import { peerPresence, showText } from '../state/peer-presence.js';
+import { seenShow, seenText } from '../state/idle.js';
+import { subscriptionRequests } from '../state/requests.js';
+import { blocking } from '../state/blocking.js';
+import { ownPresence } from '../state/own-presence.js';
+import { accountsState, stateText } from '../state/accounts.js';
+import { accountSettings, encodeAvatar } from '../state/account-settings.js';
+import { MucRoom, type RoomState } from '../state/muc-room.js';
+import { isPmJid, openPm, pmJid, pmNick, pmRoom } from '../state/muc-pm.js';
+import { modules } from '../edition.js';
+import { below, menuItems } from './menus.js';
+import { registerSheet } from './sheets/registry.js';
+import { sharedStyles } from './shared-styles.js';
+import { settingsStyles, actionRow, card, noteRow, toggleRow } from './settings-rows.js';
+import { NARROW, dialogLayout } from './sheet.js';
+import { icon, type IconName } from './icon.js';
+import { shortJid } from './format.js';
+import { affiliationLabel, roleLabel, showLabel, showTone } from './muc-details.js';
+import { confirmBlock } from './quiet-actions.js';
+import './avatar.js';
+import './qr-code.js';
+import './media-browser.js';
+import './sheet.js';
+import './encryption-info.js';
+import './account-fields.js';
+
+/**
+ * The glyph for a client identity type (XEP-0030's client/pc, phone, tablet,
+ * web; libtacky's `client_form`): a desktop, a phone, a globe; a
+ * desktop for anything unknown.
+ */
+export function deviceGlyph(form: string): 'desktop' | 'smartphone' | 'globe' {
+    switch (form) {
+        case 'phone':
+        case 'tablet':
+        case 'handheld':
+            return 'smartphone';
+        case 'web':
+            return 'globe';
+        default:
+            return 'desktop';
+    }
+}
+
+/** One online resource of theirs, as the "Online on" list draws it. */
+export interface OnlineDevice {
+    resource: string;
+    /** The client identity's type (`client_form`): pc, phone, web, ... */
+    form: string;
+    /** The client's name from its caps (`client.name`), "" until resolved. */
+    client: string;
+    /** Its show: chat, available ("" reads the same), away, xa, dnd. */
+    show: string;
+    status: string;
+    /** XEP-0319: idle since, microseconds; 0 (or absent) for in use now. */
+    idleSince?: number;
+}
+
+/** How available a show is, most first: free to chat, online, away, extended away, do not disturb. */
+function showRank(show: string): number {
+    switch (show) {
+        case 'chat':
+            return 0;
+        case '':
+        case 'available':
+            return 1;
+        case 'away':
+            return 2;
+        case 'xa':
+            return 3;
+        case 'dnd':
+            return 4;
+        default:
+            return 5;
+    }
+}
+
+/** What a device row is called: its client's name when the caps gave one, else the resource. */
+export function deviceName(d: OnlineDevice): string {
+    return d.client || d.resource;
+}
+
+/**
+ * The "Online on" order: the device used last first (XEP-0319, as the chat
+ * header picks the status it shows -- state/peer-presence.ts
+ * byLastInteraction), one in use now before the idle ones, the idle ones
+ * from the most recently used; then the most available, by name, by
+ * resource; stable.
+ */
+export function byAvailability(a: OnlineDevice, b: OnlineDevice): number {
+    const ai = a.idleSince ?? 0;
+    const bi = b.idleSince ?? 0;
+    const idle = Number(ai > 0) - Number(bi > 0);
+    if (idle) return idle;
+    if (ai !== bi) return bi - ai;
+    const r = showRank(a.show) - showRank(b.show);
+    if (r) return r;
+    const n = deviceName(a).localeCompare(deviceName(b));
+    if (n) return n;
+    return a.resource < b.resource ? -1 : a.resource > b.resource ? 1 : 0;
+}
+
+/** What the two of you share, as the roster has it (`ContactDetailsPage.qml` `sharingNote`). */
+export function sharingNote(subscription = '', ask = ''): string {
+    if (subscription === 'both') return t("You can each see the other's status.");
+    if (subscription === 'to') return t('You see their status. They cannot see yours.');
+    if (subscription === 'from') return t('They see your status. You cannot see theirs.');
+    if (ask === 'subscribe') return t('Waiting for them to approve your request.');
+    return t("Neither of you can see the other's status.");
+}
+
+/**
+ * Whom a page is about. One page draws them all; each part shows where it
+ * applies:
+ *   self      one's own account (the Saved messages chat's page too)
+ *   contact   someone in the roster
+ *   stranger  someone with a chat but never added, or asking to be
+ *   occupant  someone in a room, or the other side of a private message there
+ * A peer behind a gateway (Telegram, Matrix, telephone) is a contact or a
+ * stranger whose page also names the network.
+ */
+export type ContactKind = 'self' | 'contact' | 'stranger' | 'occupant';
+
+/** The room and nick a page is about, for an occupant; null for anyone else. */
+export function occupantOf(jid: string, room: string, nick: string, chats: readonly ChatEntry[]): { room: string; nick: string } | null {
+    if (room && nick) return { room, nick };
+    if (!isPmJid(jid)) return null;
+    const row = chats.find((c) => c.jid === jid) ?? { jid };
+    return { room: pmRoom(row), nick: pmNick(row) };
+}
+
+/**
+ * Contact info: one page for every person (the user, 2026-10-12: "we
+ * should have single unified codebase for self account info, for foreign
+ * account info, et cetera, we just want to remove that boilerplate we have
+ * for different accounts"), laid out after Telegram's profile and drawn in
+ * our cards and rows. Top to bottom, each part only where it applies:
+ *
+ *   - the picture, the name, and the presence or last seen line (as the
+ *     chat header words it, state/idle.ts); for oneself the picture takes
+ *     a new one, and the line is our own presence;
+ *   - four tiles: Message (Saved messages, for oneself; a private message,
+ *     for an occupant), Call, Encryption -- the Encryption information
+ *     window, on our own account for oneself, which is where "My OMEMO
+ *     keys" went -- and More, the menu of what else the app does with them
+ *     (`contribute('contact-info', …)`: rename, commands, mute, copy the
+ *     address; set status and the connection info, for oneself);
+ *   - the facts, each a value over a dim caption: the address with its QR
+ *     code, the name (ours with a pencil), what their vCard says, where they
+ *     are online, the network a gateway reaches; a room member's status,
+ *     role and occupant id;
+ *   - what each of you sees of the other's status, as switches (RFC 6121);
+ *   - the chat's media, a row per kind (media-browser.ts);
+ *   - Remove contact and Block, last; for oneself, instead, the account's
+ *     own cards (account-fields.ts), which is what "Account details" was.
+ *
+ * On a desktop window it is a dialog in the preferences' bare card (the
+ * close button floating in the corner); beside the chat, the details column
+ * (`state/details.ts`, `inline`); at phone width and on Android, the
+ * full-window sheet.
+ */
+@customElement('aim-contact-info')
+export class AimContactInfo extends LitElement {
+    static override styles = [
+        sharedStyles,
+        settingsStyles,
+        css`
+            /* The box is the fixed <aim-sheet> inside, not this element. */
+            :host {
+                display: contents;
+            }
+
+            /* Beside the chat, this element is the column the sheet fills. */
+            :host([inline]) {
+                display: flex;
+                flex-direction: column;
+                flex: 1 1 auto;
+                min-height: 0;
+                min-width: 0;
+            }
+
+            aim-sheet {
+                --sheet-width: 460px;
+                --sheet-body: var(--background);
+            }
+
+            /* The bare card does not scroll its body; this does. */
+            .scroll {
+                flex: 1 1 auto;
+                min-height: 0;
+                overflow-y: auto;
+                overflow-wrap: break-word;
+            }
+
+            .page {
+                display: grid;
+                gap: 16px;
+                padding: var(--gutter);
+            }
+
+            aim-sheet[bare] .page {
+                padding-top: 28px;
+            }
+
+            /* The head: picture, name, line, centred as Telegram has them. */
+            .head {
+                display: flex;
+                flex-direction: column;
+                align-items: center;
+                gap: 4px;
+                text-align: center;
+                min-width: 0;
+            }
+
+            .picture {
+                position: relative;
+                width: 104px;
+                height: 104px;
+                margin-bottom: 8px;
+                --size: 104px;
+            }
+
+            .picture aim-avatar {
+                font-size: 38px;
+                transition: opacity 140ms;
+            }
+
+            .picture.busy aim-avatar {
+                opacity: 0.5;
+            }
+
+            .picture .tap {
+                display: block;
+                width: 104px;
+                height: 104px;
+                border-radius: 50%;
+            }
+
+            .picture .tap:disabled {
+                cursor: default;
+            }
+
+            /* Our own picture's chip hangs half of itself past its lower edge. */
+            .chip-bar {
+                position: absolute;
+                left: 50%;
+                top: 84px;
+                transform: translateX(-50%);
+                display: flex;
+                gap: 2px;
+                padding: 2px;
+                border-radius: var(--radius-card);
+                background: var(--surface);
+                border: var(--hairline-width) solid var(--hairline);
+                box-shadow: var(--shadow-raised);
+            }
+
+            .chip-bar button {
+                display: grid;
+                place-items: center;
+                width: 30px;
+                height: 30px;
+                border-radius: 50%;
+                color: var(--text-dim);
+            }
+
+            .chip-bar button:hover {
+                background: var(--menu-hover);
+                color: var(--text-primary);
+            }
+
+            .picture.own {
+                margin-bottom: 20px;
+            }
+
+            .avatar-status {
+                margin: 0;
+                font-size: var(--font-size-small);
+                color: var(--text-dim);
+            }
+
+            .avatar-status.error {
+                color: var(--negative);
+            }
+
+            .name {
+                margin: 0;
+                max-width: 100%;
+                font-size: 19px;
+                font-weight: 600;
+                line-height: 1.3;
+                overflow-wrap: anywhere;
+            }
+
+            .line {
+                max-width: 100%;
+                font-size: var(--font-size-small);
+                color: var(--text-dim);
+                overflow-wrap: anywhere;
+            }
+
+            .line.tone-good {
+                color: var(--positive);
+            }
+
+            .line.tone-recent {
+                color: var(--presence-recent, var(--positive));
+            }
+
+            .chips {
+                display: flex;
+                flex-wrap: wrap;
+                justify-content: center;
+                gap: 6px;
+                margin-top: 4px;
+            }
+
+            .chip {
+                display: inline-block;
+                padding: 2px 8px;
+                border-radius: var(--radius-control);
+                font-size: var(--font-size-tiny);
+                font-weight: 700;
+                white-space: nowrap;
+                color: var(--text-dim);
+                background: var(--menu-hover);
+            }
+
+            /* The tiles: equal squares of the card's colour, glyph over word. */
+            .tiles {
+                display: grid;
+                grid-auto-flow: column;
+                grid-auto-columns: minmax(0, 1fr);
+                gap: 8px;
+            }
+
+            .tile {
+                display: flex;
+                flex-direction: column;
+                align-items: center;
+                justify-content: center;
+                gap: 6px;
+                min-width: 0;
+                min-height: 64px;
+                padding: 10px 2px 8px;
+                border-radius: var(--radius-card);
+                background: var(--surface);
+                border: var(--hairline-width) solid var(--hairline);
+                color: var(--text-primary);
+                /* "Encryption" whole in a quarter of a phone's width. */
+                font-size: 12px;
+                cursor: pointer;
+            }
+
+            .tile > svg {
+                color: var(--accent);
+            }
+
+            .tile.off > svg {
+                color: var(--warning);
+            }
+
+            .tile:hover:not(:disabled) {
+                background: var(--menu-hover);
+            }
+
+            .tile:disabled {
+                opacity: 0.5;
+                cursor: default;
+            }
+
+            .tile .word {
+                max-width: 100%;
+                overflow: hidden;
+                text-overflow: ellipsis;
+                white-space: nowrap;
+            }
+
+            /* A fact: the value over its dim caption, a tool at the right. */
+            .fact {
+                display: flex;
+                align-items: center;
+                gap: 12px;
+                min-height: 52px;
+                padding: 10px 16px;
+            }
+
+            .fact .text {
+                flex: 1 1 auto;
+                min-width: 0;
+                display: grid;
+                gap: 2px;
+            }
+
+            .fact .value {
+                overflow-wrap: anywhere;
+                line-height: 1.35;
+            }
+
+            .fact .value.unset {
+                color: var(--text-dim);
+            }
+
+            .fact .value.link {
+                color: var(--accent-deep, var(--accent));
+            }
+
+            .fact .caption {
+                font-size: var(--font-size-small);
+                color: var(--text-dim);
+            }
+
+            .fact .tool {
+                flex: 0 0 auto;
+                color: var(--accent);
+            }
+
+            .fact .tool[aria-pressed='true'] {
+                background: var(--menu-hover);
+            }
+
+            .fact input {
+                width: 100%;
+                min-width: 0;
+                padding: 6px 10px;
+                border: var(--hairline-width) solid var(--hairline);
+                border-radius: var(--radius-control);
+                background: var(--field);
+                color: var(--text-primary);
+                font: inherit;
+            }
+
+            .copyable {
+                display: block;
+                padding: 0;
+                text-align: left;
+                font: inherit;
+                color: inherit;
+                cursor: copy;
+            }
+
+            .qr {
+                justify-self: center;
+                width: 220px;
+                height: 220px;
+                margin: 4px auto 12px;
+                padding: 8px;
+                border-radius: var(--radius-control);
+                background: #ffffff;
+                display: grid;
+                place-items: center;
+            }
+
+            aim-qr-code {
+                width: 204px;
+                height: 204px;
+            }
+
+            /* "Online on": a device per line -- its glyph, its name, its show. */
+            ul.devices {
+                list-style: none;
+                margin: 2px 0 0;
+                padding: 0;
+                display: grid;
+                gap: 4px;
+            }
+
+            .device {
+                display: flex;
+                align-items: center;
+                gap: 8px;
+                min-width: 0;
+            }
+
+            .device > svg {
+                flex: none;
+                color: var(--text-dim);
+            }
+
+            .device-name {
+                flex: 1 1 0;
+                min-width: 0;
+                overflow: hidden;
+                text-overflow: ellipsis;
+                white-space: nowrap;
+            }
+
+            .device-resource {
+                color: var(--text-dim);
+                font-size: var(--font-size-small);
+            }
+
+            .device-show {
+                flex: 0 1 auto;
+                max-width: 50%;
+                min-width: 0;
+                text-align: right;
+                color: var(--text-dim);
+                font-size: var(--font-size-small);
+                overflow: hidden;
+                text-overflow: ellipsis;
+                white-space: nowrap;
+            }
+
+            .device-show::before,
+            .presence-dot {
+                content: '';
+                display: inline-block;
+                width: 8px;
+                height: 8px;
+                margin-right: 6px;
+                border-radius: 50%;
+                background: var(--positive);
+                vertical-align: middle;
+            }
+
+            .device-show.away::before,
+            .device-show.xa::before {
+                background: var(--warning);
+            }
+
+            .device-show.dnd::before {
+                background: var(--negative);
+            }
+
+            .presence-dot {
+                background: var(--tone);
+            }
+
+            /* The media rows are a card of their own, hidden with none. */
+            aim-media-rows.card {
+                display: block;
+            }
+
+            aim-media-rows.card[hidden] {
+                display: none;
+            }
+
+            .row .glyph {
+                flex: 0 0 auto;
+                display: grid;
+                place-items: center;
+                color: var(--text-dim);
+            }
+
+            .row.danger .glyph {
+                color: var(--negative);
+            }
+
+            .row .text.one {
+                align-self: center;
+            }
+        `,
+    ];
+
+    @property({ attribute: false }) store!: Store;
+
+    /** Drawn as the column beside the chat, not a dialog (`state/details.ts`). */
+    @property({ type: Boolean, reflect: true }) inline = false;
+
+    @property({ type: String }) acc = '';
+
+    /** Whom the page is about: a bare JID, our own account's, or a private message's room/nick. */
+    @property({ type: String }) jid = '';
+
+    /** An occupant's room (its chat JID or bare JID), with `nick`. */
+    @property({ type: String }) room = '';
+
+    @property({ type: String }) nick = '';
+
+    /** XEP-0421, from the message, when it carried one. */
+    @property({ type: String }) occupantId = '';
+
+    @state() private snapshot!: AppState;
+
+    @state() private rev = 0;
+
+    /** Their online resources, most available first (libtacky's `presence resources`). */
+    @state() private devices: OnlineDevice[] = [];
+
+    /** The name fields of their vCard; null until answered. */
+    @state() private vcard: VCardName | null = null;
+
+    /** The address's QR code is out. */
+    @state() private qr = false;
+
+    /** Our own name is being edited: the text so far, else null. */
+    @state() private editing: string | null = null;
+
+    /** The occupant's room, followed while the page is up. */
+    @state() private roomState: RoomState | null = null;
+
+    @state() private wide = dialogLayout();
+
+    #muc: MucRoom | null = null;
+    #off: Array<() => void> = [];
+
+    override connectedCallback() {
+        super.connectedCallback();
+        this.snapshot = this.store.state;
+        const bump = () => this.rev++;
+        this.#off = [
+            this.store.subscribe((s) => (this.snapshot = s)),
+            gateways(this.store).subscribe(bump),
+            omemoChats(this.store).subscribe(bump),
+            subscriptionRequests(this.store).subscribe(bump),
+            blocking(this.store).subscribe(bump),
+            ownPresence(this.store).subscribe(bump),
+            accountsState(this.store).subscribe(bump),
+            peerPresence(this.store).subscribe(bump),
+            this.store.onConnected((acc) => {
+                if (acc !== this.acc) return;
+                void this.#readDevices();
+                void this.#readVCard();
+            }),
+            // A device coming, going or changing its show redraws its line.
+            this.store.backend.on('presence', 'Changed', (args) => {
+                if (String(args.acc ?? '') === this.acc && String(args.jid ?? '') === this.jid) void this.#readDevices();
+            }),
+        ];
+        const narrow = typeof matchMedia === 'function' ? matchMedia(NARROW) : null;
+        if (narrow?.addEventListener) {
+            const follow = () => (this.wide = dialogLayout());
+            narrow.addEventListener('change', follow);
+            this.#off.push(() => narrow.removeEventListener('change', follow));
+        }
+        const kind = this.kind;
+        if (kind === 'occupant') {
+            const o = this.#occupantKey()!;
+            this.#muc = new MucRoom(this.store, this.acc, o.room);
+            this.roomState = this.#muc.state;
+            this.#muc.subscribe((s) => (this.roomState = s));
+            this.#muc.refresh();
+            return;
+        }
+        if (kind === 'self') {
+            const s = accountSettings(this.store, this.acc);
+            this.#off.push(
+                s.subscribe(bump),
+                s.onSaved(() => (this.editing = null)),
+            );
+            s.refresh();
+            return;
+        }
+        gateways(this.store).ensure(this.acc);
+        blocking(this.store).ensure(this.acc);
+        void this.#readDevices();
+        void this.#readVCard();
+    }
+
+    override disconnectedCallback() {
+        super.disconnectedCallback();
+        for (const fn of this.#off) fn();
+        this.#off = [];
+        this.#muc?.dispose();
+        this.#muc = null;
+    }
+
+    #occupantKey() {
+        return occupantOf(this.jid, this.room, this.nick, this.snapshot?.chats ?? this.store.state.chats);
+    }
+
+    /** Which kind of person the page is about (see ContactKind). */
+    get kind(): ContactKind {
+        if (this.#occupantKey()) return 'occupant';
+        if (this.acc && this.jid === this.acc) return 'self';
+        const s = this.snapshot ?? this.store.state;
+        const entry = s.chats.find((c) => sameChat(c, this.acc, this.jid));
+        const item = s.roster.find((r) => r.jid === this.jid);
+        return (entry ? entry.source === 'roster' : !!item) ? 'contact' : 'stranger';
+    }
+
+    /** What they published about themselves; a vCard that is not there is an empty one, not an error (vcard.tcl). */
+    async #readVCard() {
+        if (!this.acc || !this.jid) return;
+        try {
+            this.vcard = await this.store.api.vcardFetch(this.acc, this.jid);
+        } catch {
+            // Offline, or a server without vcard-temp: the roster's name alone.
+        }
+    }
+
+    /** Their online resources and each one's device form (`presence resources`); a service has none. */
+    async #readDevices() {
+        if (!this.acc || !this.jid || !this.jid.includes('@')) return;
+        try {
+            const v = await this.store.backend.request<Record<string, JsonValue>>('presence', 'resources', {
+                acc: this.acc,
+                jid: this.jid,
+            });
+            this.devices = Object.entries(v ?? {})
+                .map(([resource, p]) => {
+                    const r = (p ?? {}) as {
+                        client_form?: JsonValue;
+                        client?: JsonValue;
+                        show?: JsonValue;
+                        status?: JsonValue;
+                        idle_since?: JsonValue;
+                    };
+                    const client = r.client && typeof r.client === 'object' && !Array.isArray(r.client) ? r.client : {};
+                    return {
+                        resource,
+                        form: String(r.client_form ?? ''),
+                        client: typeof client.name === 'string' ? client.name : '',
+                        show: String(r.show ?? ''),
+                        status: String(r.status ?? ''),
+                        idleSince: Number(r.idle_since ?? 0) || 0,
+                    };
+                })
+                .sort(byAvailability);
+        } catch {
+            // Nothing answered: no "Online on" line.
+        }
+    }
+
+    override render() {
+        void this.rev;
+        const kind = this.kind;
+        const heading = kind === 'self' ? t('Account details') : kind === 'occupant' ? t('Room member') : t('Contact info');
+        const body = kind === 'occupant' ? this.#occupantPage() : kind === 'self' ? this.#selfPage() : this.#personPage(kind);
+        const bare = this.wide || this.inline;
+        return html`<aim-sheet
+            heading=${heading}
+            class=${this.wide && !this.inline ? 'dialog' : ''}
+            ?bare=${bare}
+            ?inline=${this.inline}
+        >
+            ${bare ? html`<div class="scroll"><div class="page">${body}</div></div>` : html`<div class="page">${body}</div>`}
+        </aim-sheet>`;
+    }
+
+    // -- the kinds ----------------------------------------------------------
+
+    /** A contact or a stranger, behind a gateway or not. */
+    #personPage(kind: 'contact' | 'stranger') {
+        const s = this.snapshot;
+        const entry = s.chats.find((c) => sameChat(c, this.acc, this.jid)) ?? null;
+        const item = s.roster.find((r) => r.jid === this.jid);
+        const rosterName = entry?.name || item?.name || '';
+        const v = this.vcard;
+        const name = rosterName || v?.fn || v?.nickname || shortJid(this.jid);
+        const via = gateways(this.store).ofPeer(this.acc, this.jid);
+        const st = omemoChats(this.store).get(this.acc, this.jid);
+        const off = st.known && !st.enabled;
+        const tiles = [
+            this.#tile('message', 'chatBubble', t('Message'), () => this.#message()),
+            modules.calls &&
+                this.#tile('call', 'call', t('Call'), () => this.#call(), { disabled: entry?.callable !== true }),
+            this.#tile('encryption', off ? 'lockOpen' : 'lock', t('Encryption'), () => this.#encryption(this.jid), { off }),
+            this.#moreTile(kind, entry, this.jid),
+        ];
+        return html`${this.#head(name, this.#peerLine(entry))}
+            ${this.#tiles(tiles)}
+            <section class="card info" aria-label=${t('Info')}>
+                <div class="rows">
+                    ${this.#addressFact(this.jid)}
+                    ${rosterName ? this.#fact(rosterName, t('Name'), 'roster-name') : nothing}
+                    ${this.#vcardFacts(rosterName)} ${this.#devicesFact()}
+                    ${via
+                        ? this.#fact(t('{network} via {gateway}', { network: networkName(via.kind), gateway: via.jid }), t('Network'), 'network')
+                        : nothing}
+                </div>
+            </section>
+            ${this.#sharingCard(kind, entry, via?.kind === 'matrix' ? networkName(via.kind) : '', rosterName)}
+            ${this.#mediaCard(this.jid, name)} ${this.#lastCard(kind, name)}`;
+    }
+
+    /** Oneself: the same head, tiles and facts, then the account's own cards. */
+    #selfPage() {
+        const acc = this.acc;
+        const own = ownPresence(this.store);
+        const name = own.name(acc) || shortJid(acc);
+        const a = accountsState(this.store);
+        const online = a.connState(acc) === 'connected';
+        const line = online ? own.line(acc) : stateText(a.connState(acc), a.enabled(acc), a.known(acc));
+        const tone = online ? presenceTone(own.of(acc).show) : '';
+        const tiles = [
+            this.#tile('message', 'bookmark', t('Saved messages'), () => this.#message()),
+            this.#tile('encryption', 'lock', t('Encryption'), () => this.#encryption(acc)),
+            this.#moreTile('self', null, acc),
+        ];
+        return html`${this.#head(name, { text: line, tone })}
+            ${this.#tiles(tiles)}
+            <section class="card info" aria-label=${t('Info')}>
+                <div class="rows">${this.#addressFact(acc)} ${this.#ownNameFact()}</div>
+            </section>
+            ${this.#mediaCard(acc, t('Saved messages'))}
+            <aim-account-fields .store=${this.store} .acc=${acc}></aim-account-fields>`;
+    }
+
+    /** Someone in a room: what the occupant list knows, and a private message. */
+    #occupantPage() {
+        const key = this.#occupantKey()!;
+        const muc = this.#muc;
+        const r = this.roomState;
+        const all = r?.occupants ?? [];
+        const o: Occupant | undefined =
+            (this.occupantId && all.find((x) => x.occupant_id === this.occupantId)) || all.find((x) => x.nick === key.nick);
+        const nick = o?.nick || key.nick;
+        const self = !!r?.myNick && nick === r.myNick;
+        const affiliation = affiliationLabel(o?.affiliation);
+        const occupantId = o?.occupant_id || this.occupantId;
+        const real = o?.jid ?? '';
+        const line = o
+            ? { text: o.status ? `${showLabel(o.show)} · “${o.status}”` : showLabel(o.show), dot: showTone(o.show) }
+            : { text: t('Not in the room now.') };
+        const chips = o
+            ? html`<div class="chips">
+                  <span class="chip role">${roleLabel(o.role)}</span>
+                  ${affiliation ? html`<span class="chip affiliation">${affiliation}</span>` : nothing}
+                  ${self ? html`<span class="chip">${t('You')}</span>` : nothing}
+              </div>`
+            : nothing;
+        const pm = pmJid(muc?.room ?? key.room, nick);
+        const hasPm = this.snapshot.chats.some((c) => c.jid === pm);
+        const tiles = [
+            !self && nick && this.#tile('message', 'chatBubble', t('Private message'), () => this.#pm(nick)),
+            this.#moreTile('occupant', this.snapshot.chats.find((c) => c.jid === pm) ?? null, real),
+        ];
+        return html`${this.#head(nick, line, { jid: muc?.occupantJid(nick) ?? '', nick, chips })}
+            ${this.#tiles(tiles)}
+            ${real || occupantId
+                ? html`<section class="card info" aria-label=${t('Info')}>
+                      <div class="rows">
+                          ${real ? this.#addressFact(real, 'real-jid') : nothing}
+                          ${occupantId ? this.#fact(occupantId, t('Occupant id'), 'occupant-id') : nothing}
+                      </div>
+                  </section>`
+                : nothing}
+            ${hasPm ? this.#mediaCard(pm, nick) : nothing}`;
+    }
+
+    // -- the parts ----------------------------------------------------------
+
+    /**
+     * The picture, the name and the line under it. Ours takes a new
+     * picture: a tap on it, or the chip's buttons (the account page's, as
+     * it was).
+     */
+    #head(
+        name: string,
+        line: { text: string; tone?: string; dot?: string },
+        who: { jid?: string; nick?: string; chips?: unknown } = {},
+    ) {
+        const self = this.kind === 'self';
+        return html`<div class="head">
+            ${self
+                ? this.#ownPicture(name)
+                : html`<div class="picture">
+                      <aim-avatar .acc=${this.acc} .jid=${who.jid ?? this.jid} .nick=${who.nick ?? ''} .name=${name}></aim-avatar>
+                  </div>`}
+            <h2 class="name">${name}</h2>
+            ${line.text
+                ? html`<span class="line status-line ${line.tone ? `tone-${line.tone}` : ''}"
+                      >${line.dot ? html`<span class="presence-dot" style="--tone:${line.dot}"></span>` : nothing}${line.text}</span
+                  >`
+                : nothing}
+            ${who.chips ?? nothing}
+        </div>`;
+    }
+
+    /**
+     * Their presence or last seen, as the chat header words it (state/idle.ts):
+     * the header's own reading when it follows this peer (the open chat's,
+     * state/peer-presence.ts), else the device used last, else the chat
+     * row's show.
+     */
+    #peerLine(entry: ChatEntry | null): { text: string; tone: string } {
+        const p = peerPresence(this.store).state;
+        const tracked = p.acc === this.acc && p.jid === this.jid.toLowerCase();
+        const best = this.devices[0];
+        const show = tracked ? p.show : best ? best.show || 'available' : (entry?.presence ?? 'offline');
+        const idle = tracked ? (p.resources.length ? p.idleSince : 0) || (entry?.idle_since ?? 0) : best ? (best.idleSince ?? 0) : (entry?.idle_since ?? 0);
+        const status = tracked ? p.status : (best?.status ?? '');
+        const now = Date.now();
+        return { text: seenText(show, status, idle, now), tone: presenceTone(seenShow(show, idle, now)) };
+    }
+
+    #ownPicture(name: string) {
+        const s = accountSettings(this.store, this.acc);
+        const busy = s.avatarBusy;
+        const hasAvatar = this.store.avatars.hashFor(this.acc, this.acc) !== '';
+        return html`<div class="picture own ${busy ? 'busy' : ''}">
+                <button class="tap" type="button" title=${t('Choose a picture')} ?disabled=${busy} @click=${this.#choose}>
+                    <aim-avatar .acc=${this.acc} .jid=${this.acc} .name=${name}></aim-avatar>
+                </button>
+                ${busy
+                    ? nothing
+                    : html`<div class="chip-bar">
+                          <button type="button" class="set-avatar" title=${t('Choose a picture')} @click=${this.#choose}>
+                              ${icon('image', 18)}<span class="sr-only">${t('Choose a picture')}</span>
+                          </button>
+                          ${hasAvatar
+                              ? html`<button type="button" class="remove-avatar" title=${t('Remove the picture')} @click=${() => s.clearAvatar()}>
+                                    ${icon('close', 18)}<span class="sr-only">${t('Remove the picture')}</span>
+                                </button>`
+                              : nothing}
+                      </div>`}
+                <input
+                    class="sr-only"
+                    type="file"
+                    accept="image/png,image/jpeg,image/gif,image/webp"
+                    tabindex="-1"
+                    aria-hidden="true"
+                    @change=${this.#picked}
+                />
+            </div>
+            ${s.avatarStatus
+                ? html`<p class="avatar-status ${s.avatarError ? 'error' : ''}" role="status">${s.avatarStatus}</p>`
+                : nothing}`;
+    }
+
+    #choose() {
+        this.renderRoot.querySelector<HTMLInputElement>('input[type=file]')?.click();
+    }
+
+    async #picked(e: Event) {
+        const input = e.target as HTMLInputElement;
+        const file = input.files?.[0];
+        input.value = '';
+        if (!file) return;
+        const s = accountSettings(this.store, this.acc);
+        try {
+            s.publishAvatar(await encodeAvatar(file));
+        } catch (err) {
+            s.avatarUnreadable(err instanceof Error ? err.message : '');
+        }
+    }
+
+    #tiles(tiles: unknown[]) {
+        const shown = tiles.filter(Boolean);
+        return shown.length ? html`<div class="tiles">${shown}</div>` : nothing;
+    }
+
+    #tile(cls: string, glyph: IconName, word: string, run: (e: Event) => void, o: { disabled?: boolean; off?: boolean } = {}) {
+        return html`<button type="button" class="tile ${cls} ${o.off ? 'off' : ''}" ?disabled=${o.disabled} @click=${run}>
+            ${icon(glyph, 22)}<span class="word">${word}</span>
+        </button>`;
+    }
+
+    /** More: the menu of what else there is to do with them; no tile when there is nothing. */
+    #moreTile(kind: ContactKind, chat: ChatEntry | null, address: string) {
+        const ctx = { acc: this.acc, jid: this.jid, chat, kind, address };
+        if (!menuItems('contact-info', ctx, this.store).length) return false;
+        return this.#tile('more', 'moreHoriz', t('More'), (e) => {
+            const at = below(e.currentTarget as Element);
+            this.store.ui.menu({ ...at, items: menuItems('contact-info', ctx, this.store) });
+        });
+    }
+
+    /** A value over its caption. */
+    #fact(value: unknown, caption: string, cls: string, tool: unknown = nothing) {
+        return html`<div class="fact ${cls}">
+            <span class="text">
+                <span class="value">${value}</span>
+                <span class="caption">${caption}</span>
+            </span>
+            ${tool}
+        </div>`;
+    }
+
+    /** The address, copied on a tap, with its QR code (`xmpp:` URI) behind the tool at the right. */
+    #addressFact(address: string, cls = 'address') {
+        const value = html`<button type="button" class="copyable jid" title=${t('Copy address')} @click=${() => this.store.ui.copy(address, t('Address copied'))}>
+            ${address}
+        </button>`;
+        const tool = html`<button
+            type="button"
+            class="tool qr-toggle"
+            title=${t('QR code')}
+            aria-pressed=${this.qr ? 'true' : 'false'}
+            @click=${() => (this.qr = !this.qr)}
+        >
+            ${icon('qrCode', 20)}<span class="sr-only">${t('QR code')}</span>
+        </button>`;
+        return html`${this.#fact(value, t('XMPP address'), cls, tool)}
+        ${this.qr ? html`<div class="qr"><aim-qr-code .value=${`xmpp:${address}`}></aim-qr-code></div>` : nothing}`;
+    }
+
+    /** Our own name, as others see it, with the pencil that edits it (saved as the account page saved it). */
+    #ownNameFact() {
+        const s = accountSettings(this.store, this.acc);
+        const editing = this.editing !== null;
+        const value = editing
+            ? html`<input
+                  id="nick"
+                  aria-label=${t('Your name')}
+                  placeholder=${t('Your name')}
+                  .value=${this.editing ?? ''}
+                  @input=${(e: Event) => (this.editing = (e.target as HTMLInputElement).value)}
+                  @keydown=${(e: KeyboardEvent) => {
+                      if (e.key === 'Enter') this.#saveNick();
+                      else if (e.key === 'Escape') {
+                          e.stopPropagation();
+                          this.editing = null;
+                      }
+                  }}
+              />`
+            : html`<span class="nick-text ${s.nick ? '' : 'unset'}">${s.nick || t('Not set')}</span>`;
+        const tool = html`<button
+            type="button"
+            class="tool pencil"
+            title=${t('Edit your name')}
+            aria-pressed=${editing ? 'true' : 'false'}
+            @click=${() => (editing ? this.#saveNick() : this.#editNick())}
+        >
+            ${icon(editing ? 'check' : 'edit', 20)}<span class="sr-only">${t('Edit your name')}</span>
+        </button>`;
+        return this.#fact(value, s.status && editing ? s.status : t('Your name, as others see it.'), 'own-name', tool);
+    }
+
+    #editNick() {
+        this.editing = accountSettings(this.store, this.acc).nick;
+        void this.updateComplete.then(() => this.renderRoot.querySelector<HTMLInputElement>('#nick')?.focus());
+    }
+
+    #saveNick() {
+        const s = accountSettings(this.store, this.acc);
+        const nick = (this.editing ?? '').trim();
+        if (nick === s.nick) {
+            this.editing = null;
+            return;
+        }
+        s.save(s.password, nick, s.websocketUrl, s.host, s.port, s.directTls);
+    }
+
+    /**
+     * What they say of themselves: the vCard's full, given and family names
+     * and its nickname, each only when set and not the roster's name again.
+     */
+    #vcardFacts(rosterName: string) {
+        const v = this.vcard;
+        if (!v) return nothing;
+        const facts: Array<[string, string, string]> = [
+            [t('Full name'), v.fn, 'fn'],
+            [t('Given name'), v.given, 'given'],
+            [t('Family name'), v.family, 'family'],
+            [t('Nickname'), v.nickname, 'nickname'],
+        ].filter((f): f is [string, string, string] => f[1] !== '' && f[1] !== rosterName);
+        return facts.map(([label, value, cls]) => this.#fact(value, label, `vcard vcard-${cls}`));
+    }
+
+    #devicesFact() {
+        if (!this.devices.length) return nothing;
+        return this.#fact(html`<ul class="devices">${this.devices.map((d) => this.#deviceLine(d))}</ul>`, t('Online on'), 'devices');
+    }
+
+    /** One line of "Online on": the device glyph, its name, and its show with the status line after it. */
+    #deviceLine(d: OnlineDevice) {
+        const name = deviceName(d);
+        const show = d.show || 'available';
+        const said = d.status ? `${showText(show)} · ${d.status}` : showText(show);
+        return html`<li class="device" title=${d.resource}>
+            ${icon(deviceGlyph(d.form), 16)}
+            <span class="device-name"
+                >${name}${d.client && d.client !== d.resource ? html` <span class="device-resource">${d.resource}</span>` : nothing}</span
+            >
+            <span class="device-show ${show}">${said}</span>
+        </li>`;
+    }
+
+    /**
+     * What each of you sees of the other's status (RFC 6121), as two
+     * switches for a contact: "See their status" (`roster subscribe`; off,
+     * `unsubscribe`: a request withdrawn at once, a granted one after a
+     * confirm) and "Allow them to see my status" (`approve` their waiting
+     * request, or `preapprove` ahead of one where the server allows it;
+     * off, `deny`, after a confirm). Someone never added is offered the
+     * contact request (`roster add`) and, when they ask, sharing ours. A
+     * Matrix peer is told why there is nothing: the gateway grants no
+     * presence either way (matrix.tcl).
+     */
+    #sharingCard(kind: 'contact' | 'stranger', entry: ChatEntry | null, matrix: string, rosterName: string) {
+        if (!this.jid.includes('@')) return nothing;
+        const title = kind === 'contact' ? t('In your contacts') : t('Not in your contacts');
+        if (matrix) {
+            return card({ title, cls: 'sharing' }, [
+                noteRow(t('Messages travel through the {network} gateway, which shares no status either way.', { network: matrix }), { cls: 'matrix' }),
+            ]);
+        }
+        const item = this.snapshot.roster.find((r) => r.jid === this.jid);
+        const subscription = entry?.subscription ?? item?.subscription ?? '';
+        const ask = entry?.ask ?? item?.ask ?? '';
+        const approved = asFlag(entry?.approved ?? item?.approved);
+        const requests = subscriptionRequests(this.store);
+        const theyAsk = requests.pending(this.acc, this.jid);
+        const seeTheirs = subscription === 'to' || subscription === 'both';
+        const shareMine = subscription === 'from' || subscription === 'both';
+        const asking = ask === 'subscribe' && !seeTheirs;
+        const who = rosterName || this.jid;
+        const shareSub =
+            theyAsk && !shareMine
+                ? t('They ask to see your status.')
+                : approved && !shareMine
+                  ? t('They will see your status as soon as they ask.')
+                  : undefined;
+        if (kind === 'stranger') {
+            return card({ title, cls: 'sharing', desc: t('You have a conversation with them but have never added them.') }, [
+                asking
+                    ? noteRow(t('Request sent'), { cls: 'sent' })
+                    : actionRow({
+                          title: t('Send contact request'),
+                          cls: 'ask',
+                          onClick: () => chatActions(this.store).addContact(this.acc, this.jid, rosterName),
+                      }),
+                theyAsk && !shareMine
+                    ? toggleRow({
+                          title: t('Allow them to see my status'),
+                          subtitle: shareSub,
+                          checked: false,
+                          cls: 'share',
+                          onChange: () => requests.share(this.acc, this.jid),
+                      })
+                    : nothing,
+            ]);
+        }
+        return card({ title, cls: 'sharing', desc: sharingNote(subscription, ask) }, [
+            toggleRow({
+                title: t('See their status'),
+                subtitle: asking ? t('Request sent') : undefined,
+                checked: seeTheirs || asking,
+                cls: 'see-theirs',
+                onChange: (on) => {
+                    if (on) this.#roster('subscribe');
+                    else if (asking) this.#roster('unsubscribe');
+                    else void this.#stopSeeing(who);
+                },
+            }),
+            toggleRow({
+                title: t('Allow them to see my status'),
+                subtitle: shareSub,
+                checked: shareMine || approved,
+                cls: 'share',
+                onChange: (on) => {
+                    if (!on) void this.#stopSharing(who);
+                    else if (theyAsk) requests.share(this.acc, this.jid);
+                    else void this.#preapprove();
+                },
+            }),
+        ]);
+    }
+
+    /** `roster subscribe` asks to see theirs (RFC 6121 3.1); `unsubscribe` withdraws it or stops seeing it (3.3); `deny` stops sharing ours (3.2, 3.4). */
+    #roster(verb: 'subscribe' | 'unsubscribe' | 'deny') {
+        this.store.backend.notify('roster', verb, { acc: this.acc, jid: this.jid });
+    }
+
+    /** Approve ahead of their asking (RFC 6121 3.4); a server without pre-approval says so in a toast. */
+    async #preapprove() {
+        try {
+            await this.store.backend.request('roster', 'preapprove', { acc: this.acc, jid: this.jid });
+        } catch {
+            this.store.ui.toast(t('Your server cannot share your status before they ask. Ask to see theirs, and they can ask back.'));
+        }
+    }
+
+    async #stopSeeing(who: string) {
+        const ok = await this.store.ui.confirm({
+            title: t('Stop seeing their status?'),
+            text: t('You will no longer see when {name} is online or their status message. You can ask again later.', { name: who }),
+            confirm: t('Stop seeing'),
+            danger: true,
+            safeFocus: true,
+        });
+        if (ok) this.#roster('unsubscribe');
+        else this.rev++;
+    }
+
+    async #stopSharing(who: string) {
+        const ok = await this.store.ui.confirm({
+            title: t('Stop sharing your status?'),
+            text: t('{name} will no longer see when you are online or your status message. They can ask again later.', { name: who }),
+            confirm: t('Stop sharing'),
+            danger: true,
+            safeFocus: true,
+        });
+        if (ok) this.#roster('deny');
+        else this.rev++;
+    }
+
+    /** The chat's media as a card of rows, which hides itself while there is none (media-browser.ts). */
+    #mediaCard(chat: string, name: string) {
+        return html`<aim-media-rows class="card media" .store=${this.store} .acc=${this.acc} .jid=${chat} .name=${name}></aim-media-rows>`;
+    }
+
+    /** Remove contact (a contact's only) and Block or Unblock (where the server blocks), last, as Telegram ends its page. */
+    #lastCard(kind: 'contact' | 'stranger', name: string) {
+        const b = blocking(this.store);
+        const rows = [];
+        if (kind === 'contact') {
+            rows.push(this.#glyphRow('personRemove', t('Remove contact…'), 'remove-contact', () => void this.#removeContact(), false));
+        }
+        if (b.supported(this.acc)) {
+            rows.push(
+                b.isBlocked(this.acc, this.jid)
+                    ? this.#glyphRow('block', t('Unblock'), 'unblock', () => b.unblock(this.acc, this.jid), false)
+                    : this.#glyphRow('block', t('Block…'), 'block', () => void confirmBlock(this.store, this.acc, this.jid, name), true),
+            );
+        }
+        if (!rows.length) return nothing;
+        return html`<section class="card last"><div class="rows">${rows}</div></section>`;
+    }
+
+    #glyphRow(glyph: IconName, title: string, cls: string, onClick: () => void, danger: boolean) {
+        return html`<button type="button" class="row action ${cls} ${danger ? 'danger' : ''}" @click=${onClick}>
+            <span class="glyph">${icon(glyph, 20)}</span>
+            <span class="text one"><span class="title">${title}</span></span>
+        </button>`;
+    }
+
+    async #removeContact() {
+        const ok = await this.store.ui.confirm({
+            title: t('Remove contact'),
+            text: t('Remove {jid} from your contacts?', { jid: this.jid }),
+            confirm: t('Remove'),
+            danger: true,
+        });
+        if (ok) chatActions(this.store).removeContact(this.acc, this.jid);
+    }
+
+    // -- what the tiles do --------------------------------------------------
+
+    /** The chat with them, or Saved messages for oneself; the sheet goes. */
+    #message() {
+        this.#close();
+        void this.store.openChat(this.jid, this.acc);
+    }
+
+    #call() {
+        this.#close();
+        this.store.startCall(this.jid);
+    }
+
+    /** The sheet goes when a tile takes the reader elsewhere; beside the chat there is none to close. */
+    #close() {
+        this.store.ui.closeKind('contact-info');
+    }
+
+    #encryption(jid: string) {
+        this.store.ui.open('encryption-info', { acc: this.acc, jid });
+    }
+
+    /** Off to the private chat with them; the sheet goes, as the occupant list does. */
+    #pm(nick: string) {
+        this.#close();
+        const key = this.#occupantKey()!;
+        void openPm(this.store, this.acc, this.#muc?.room ?? key.room, nick);
+    }
+}
+
+/** A roster flag as the wire may spell it: true, 1 or "1". */
+function asFlag(v: unknown): boolean {
+    return v === true || v === 1 || v === '1';
+}
+
+/** `{acc, jid}` for anyone (our own account's JID for ourselves), or `{acc, room, nick, occupantId}` for a room's member. */
+registerSheet('contact-info', (props, { store }) => {
+    const acc = String(props.acc ?? store.state.activeAccount);
+    return html`<aim-contact-info
+        .store=${store}
+        .acc=${acc}
+        .jid=${String(props.jid ?? '')}
+        .room=${String(props.room ?? '')}
+        .nick=${String(props.nick ?? '')}
+        .occupantId=${String(props.occupantId ?? '')}
+    ></aim-contact-info>`;
+});
+
+declare global {
+    interface HTMLElementTagNameMap {
+        'aim-contact-info': AimContactInfo;
+    }
+}

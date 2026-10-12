@@ -1,0 +1,583 @@
+// @vitest-environment happy-dom
+import { describe, expect, it, vi } from 'vitest';
+import type { ChatEntry } from '../src/protocol/model.js';
+import { Backend } from '../src/protocol/backend.js';
+import { MockTransport } from '../src/protocol/mock/mock-transport.js';
+import { Store } from '../src/state/store.js';
+import { menuItems } from '../src/views/menus.js';
+import { peerPresence } from '../src/state/peer-presence.js';
+import { deviceGlyph, occupantOf, sharingNote, type AimContactInfo } from '../src/views/contact-info.js';
+import { mediaRows } from '../src/views/media-browser.js';
+import '../src/views/contacts.js';
+import '../src/views/features.js';
+import { fakeBackend, flush } from './fake-transport.js';
+
+/*
+ * Contact info (contact-info.ts): one page for every person -- a contact, a
+ * stranger, a gateway's peer, ourselves, a room's member -- each part only
+ * where it applies (the user, 2026-10-12).
+ */
+
+const ACC = 'ann@another.im';
+
+function entry(over: Partial<ChatEntry>): ChatEntry {
+    return {
+        jid: 'reed@example.net',
+        name: 'Reed',
+        source: 'roster',
+        groupchat: false,
+        autojoin: false,
+        last_activity: 0,
+        unread: 0,
+        unread_mentions: 0,
+        approved: false,
+        groups: [],
+        ...over,
+    };
+}
+
+/** A store holding one chat row, and contact info open on `jid`. */
+async function mounted(row: ChatEntry | null, jid = 'reed@example.net') {
+    const { transport, backend } = await fakeBackend();
+    const store = new Store(backend);
+    const begun = store.begin();
+    transport.answer('storage', 'status', 'plaintext');
+    await flush();
+    for (const [, t] of transport.calls('setting', 'get')) transport.deliver(['result', t!, '']);
+    await flush();
+    transport.answer('audio', 'engine', 'native');
+    await flush();
+    transport.answer('account', 'list', [ACC]);
+    await flush();
+    transport.answer('chatlist', 'get', (row ? [row] : []) as never);
+    transport.answer('roster', 'get', []);
+    await flush();
+    transport.answer('calls', 'list', []);
+    await begun;
+    transport.sent = [];
+    const el = document.createElement('aim-contact-info') as AimContactInfo;
+    el.store = store;
+    el.acc = ACC;
+    el.jid = jid;
+    document.body.appendChild(el);
+    await el.updateComplete;
+    const q = (sel: string) => el.shadowRoot!.querySelector<HTMLElement>(sel);
+    const qa = (sel: string) => [...el.shadowRoot!.querySelectorAll<HTMLElement>(sel)];
+    const redraw = async () => {
+        await flush();
+        await el.updateComplete;
+    };
+    return { transport, store, el, q, qa, redraw };
+}
+
+const MATRIX_GATEWAY = {
+    jid: 'matrix.another.im',
+    name: 'Matrix',
+    category: 'gateway',
+    type: 'matrix',
+    features: [],
+    identities: [{ category: 'gateway', type: 'matrix', name: 'Matrix' }],
+};
+
+const tiles = (qa: (s: string) => HTMLElement[]) => qa('.tiles .tile').map((t) => t.classList[1]);
+const checked = (el: HTMLElement | null) => el?.getAttribute('aria-checked');
+
+describe('sharingNote', () => {
+    it('words each subscription as ContactDetailsPage.qml does', () => {
+        expect(sharingNote('both')).toBe("You can each see the other's status.");
+        expect(sharingNote('to')).toBe('You see their status. They cannot see yours.');
+        expect(sharingNote('from')).toBe('They see your status. You cannot see theirs.');
+        expect(sharingNote('none', 'subscribe')).toBe('Waiting for them to approve your request.');
+        expect(sharingNote('none')).toBe("Neither of you can see the other's status.");
+    });
+});
+
+describe('occupantOf', () => {
+    it('is the room and nick given, or a private message JID read back, else nobody', () => {
+        expect(occupantOf('', 'r@muc', 'mira', [])).toEqual({ room: 'r@muc', nick: 'mira' });
+        expect(occupantOf('reed@example.net', '', '', [])).toBeNull();
+        const pm = entry({ jid: 'tacky@conference.another.im/Kalev', pm: true, room: 'tacky@conference.another.im', nick: 'Kalev' } as Partial<ChatEntry>);
+        expect(occupantOf(pm.jid, '', '', [pm])).toEqual({ room: 'tacky@conference.another.im', nick: 'Kalev' });
+    });
+});
+
+describe('mediaRows', () => {
+    it('keeps the kinds with something in them, in the page order, with Telegram-like words', () => {
+        const rows = mediaRows({ media: 2, image: 2, video: 0, file: 3, audio: 1, link: 0 });
+        expect(rows.map((r) => [r.row.kind, r.row.tab, r.row.words(r.n)])).toEqual([
+            ['image', 'media', '2 photos'],
+            ['file', 'file', '3 files'],
+            ['audio', 'audio', '1 voice message or audio'],
+        ]);
+        expect(mediaRows(undefined)).toEqual([]);
+        expect(mediaRows({})).toEqual([]);
+    });
+});
+
+describe('<aim-contact-info> about a contact', () => {
+    it('draws the head, the four tiles, the facts, the status switches and the last card; no keys on the page', async () => {
+        const { transport, q, qa, el } = await mounted(entry({ subscription: 'from', callable: true }));
+        expect(q('.head .name')!.textContent).toBe('Reed');
+        expect(q('.head .status-line')!.textContent!.trim()).toBe('Offline');
+        expect(tiles(qa)).toEqual(['message', 'call', 'encryption', 'more']);
+        expect(q('.fact.address .jid')!.textContent!.trim()).toBe('reed@example.net');
+        expect(q('.fact.address .caption')!.textContent).toBe('XMPP address');
+        expect(q('.roster-name .value')!.textContent).toBe('Reed');
+        expect(q('.card.sharing h3')!.textContent).toBe('In your contacts');
+        expect(q('.card.sharing .desc')!.textContent).toBe('They see your status. You cannot see theirs.');
+        expect(q('.card.last .remove-contact')).not.toBeNull();
+        // The keys, ours and theirs, are the Encryption window's.
+        expect(q('aim-trust-list')).toBeNull();
+        expect(transport.calls('omemo', 'own_fingerprint')).toEqual([]);
+        // A desktop window: the preferences' bare dialog card.
+        expect(q('aim-sheet')!.hasAttribute('bare')).toBe(true);
+        expect((q('aim-sheet') as HTMLElement & { heading: string }).heading).toBe('Contact info');
+        el.remove();
+    });
+
+    it('says the presence line from the device used last, as the chat header does', async () => {
+        const { transport, q, el, redraw } = await mounted(entry({ subscription: 'both' }));
+        transport.answer('presence', 'resources', {
+            phone: { show: 'away', status: 'On the bus', priority: 0, idle_since: 0, client_form: 'phone', client: {} },
+        });
+        await redraw();
+        expect(q('.head .status-line')!.textContent!.trim()).toBe('On the bus');
+        el.remove();
+    });
+
+    it('opens the chat from Message and calls from Call, closing the sheet; Call is greyed when nothing online takes one', async () => {
+        const { store, q, el } = await mounted(entry({ callable: true }));
+        store.ui.open('contact-info', { acc: ACC, jid: 'reed@example.net' });
+        const open = vi.spyOn(store, 'openChat').mockResolvedValue();
+        q('.tile.message')!.click();
+        expect(open).toHaveBeenCalledWith('reed@example.net', ACC);
+        expect(store.ui.state.sheets).toHaveLength(0);
+        const call = vi.spyOn(store, 'startCall').mockImplementation(() => {});
+        q('.tile.call')!.click();
+        expect(call).toHaveBeenCalledWith('reed@example.net');
+        el.remove();
+        const off = await mounted(entry({ callable: false }));
+        expect((off.q('.tile.call') as HTMLButtonElement).disabled).toBe(true);
+        off.el.remove();
+    });
+
+    it('opens Encryption information on them from the Encryption tile, its padlock open while unencrypted', async () => {
+        const { transport, store, q, el, redraw } = await mounted(entry({}));
+        transport.answer('omemo', 'chat_state', { jid: 'reed@example.net', enabled: false, explicit: false, peer_supports: 'no', reason: 'peer_unsupported' });
+        await redraw();
+        expect(q('.tile.encryption')!.classList.contains('off')).toBe(true);
+        expect(q('.tile.encryption svg')!.getAttribute('data-icon')).toBe('lockOpen');
+        q('.tile.encryption')!.click();
+        expect(store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'encryption-info', props: { acc: ACC, jid: 'reed@example.net' } });
+        el.remove();
+    });
+
+    it('opens More as a menu of what the app does with them: rename, copy the address, mute', async () => {
+        const { store, q, el } = await mounted(entry({}));
+        q('.tile.more')!.click();
+        const labels = store.ui.state.menu!.items.map((i) => i.label);
+        expect(labels).toEqual(expect.arrayContaining(['Rename…', 'Copy address', 'Mute…']));
+        expect(labels.some((l) => l.startsWith('Block'))).toBe(false);
+        el.remove();
+    });
+
+    it('draws the address QR code behind its tool, and copies the address on a tap', async () => {
+        const { store, q, el } = await mounted(entry({}));
+        expect(q('aim-qr-code')).toBeNull();
+        q('.qr-toggle')!.click();
+        await el.updateComplete;
+        expect((q('aim-qr-code') as HTMLElement & { value: string }).value).toBe('xmpp:reed@example.net');
+        const copy = vi.spyOn(store.ui, 'copy').mockResolvedValue(undefined as never);
+        q('.fact.address .jid')!.click();
+        expect(copy).toHaveBeenCalledWith('reed@example.net', 'Address copied');
+        el.remove();
+    });
+
+    it('lists their online resources one per line, the device used last first', async () => {
+        const { transport, el, redraw } = await mounted(entry({ subscription: 'both' }));
+        expect(transport.calls('presence', 'resources')).toEqual([[{ acc: ACC, jid: 'reed@example.net' }, expect.any(Number)]]);
+        transport.answer('presence', 'resources', {
+            'another.im.xac1wFQW-x': { show: 'away', status: 'On the bus', priority: 0, idle_since: 0, client_form: 'phone', client: { name: 'another.im', features: [] } },
+            'Desktop.fbf0e0e2': { show: 'dnd', status: '', priority: 0, idle_since: 0, client_form: 'pc', client: { features: [] } },
+            'web.vIRz': { show: 'chat', status: '', priority: 0, idle_since: 0, client_form: 'web', client: { name: 'another.im (Js)', features: [] } },
+            'laptop': { show: '', status: 'Writing tests', priority: 0, idle_since: 0, client_form: '', client: {} },
+            'zz': { show: 'away', status: '', priority: 0, idle_since: 1_700_000_000_000_000, client_form: '', client: {} },
+        });
+        await redraw();
+        const rows = [...el.shadowRoot!.querySelectorAll<HTMLElement>('ul.devices > li.device')];
+        const line = (r: HTMLElement) => ({
+            name: r.querySelector('.device-name')!.textContent!.replace(/\s+/g, ' ').trim(),
+            show: r.querySelector('.device-show')!.textContent!.trim(),
+        });
+        expect(rows.map(line)).toEqual([
+            { name: 'another.im (Js) web.vIRz', show: 'Free to chat' },
+            { name: 'laptop', show: 'Online · Writing tests' },
+            { name: 'another.im another.im.xac1wFQW-x', show: 'Away · On the bus' },
+            { name: 'Desktop.fbf0e0e2', show: 'Do not disturb' },
+            { name: 'zz', show: 'Away' },
+        ]);
+        expect(rows.every((r) => r.querySelector('svg'))).toBe(true);
+        expect(deviceGlyph('phone')).toBe('smartphone');
+        expect(deviceGlyph('web')).toBe('globe');
+        expect(deviceGlyph('')).toBe('desktop');
+        // A resource going away redraws the list.
+        transport.sent = [];
+        transport.event('presence', 'Changed', { acc: ACC, jid: 'reed@example.net', show: 'away', status: '' });
+        transport.answer('presence', 'resources', { zz: { show: 'away', status: '', priority: 0, idle_since: 0, client_form: '', client: {} } });
+        await redraw();
+        expect(el.shadowRoot!.querySelectorAll('li.device')).toHaveLength(1);
+        el.remove();
+    });
+
+    it('shows the vCard names that are set and not the roster name again', async () => {
+        const { transport, q, el, redraw } = await mounted(entry({}));
+        expect(transport.calls('vcard', 'fetch')).toEqual([[{ acc: ACC, jid: 'reed@example.net' }, expect.any(Number)]]);
+        transport.answer('vcard', 'fetch', { fn: 'Reed Moss', given: 'Reed', family: 'Moss', nickname: '', email: [], tel: [] });
+        await redraw();
+        expect(q('.vcard-fn .value')!.textContent).toBe('Reed Moss');
+        expect(q('.vcard-fn .caption')!.textContent).toBe('Full name');
+        expect(q('.vcard-given')).toBeNull();
+        expect(q('.vcard-family .value')!.textContent).toBe('Moss');
+        expect(q('.vcard-nickname')).toBeNull();
+        el.remove();
+    });
+
+    it('lists the chat media by kind, leaving out the empty ones, each opening the browser on its tab', async () => {
+        const { transport, store, el, redraw } = await mounted(entry({}));
+        transport.answer('message', 'media_counts', { media: 2, image: 2, video: 0, file: 3, audio: 1, link: 0 });
+        await redraw();
+        const media = el.shadowRoot!.querySelector('aim-media-rows')! as HTMLElement & { updateComplete: Promise<unknown> };
+        await media.updateComplete;
+        expect(media.hidden).toBe(false);
+        const rows = [...media.shadowRoot!.querySelectorAll<HTMLElement>('.media-row')];
+        expect(rows.map((r) => r.dataset.kind)).toEqual(['image', 'file', 'audio']);
+        expect(rows.map((r) => r.textContent!.replace(/\s+/g, ' ').trim())).toEqual(['2 photos', '3 files', '1 voice message or audio']);
+        rows[1]!.click();
+        expect(store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'media-browser', props: { acc: ACC, jid: 'reed@example.net', tab: 'file' } });
+        rows[0]!.click();
+        expect(store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'media-browser', props: { tab: 'media' } });
+        el.remove();
+    });
+
+    it('hides the media card while there is nothing', async () => {
+        const { transport, el, redraw } = await mounted(entry({}));
+        transport.answer('message', 'media_counts', { media: 0, image: 0, video: 0, file: 0, audio: 0, link: 0 });
+        await redraw();
+        const media = el.shadowRoot!.querySelector('aim-media-rows')! as HTMLElement & { updateComplete: Promise<unknown> };
+        await media.updateComplete;
+        expect(media.hidden).toBe(true);
+        el.remove();
+    });
+
+    it('removes the contact after a confirm, and blocks in red after one; Unblock once blocked', async () => {
+        const { transport, store, q, el, redraw } = await mounted(entry({}));
+        // No Block where the server blocks nothing.
+        expect(q('.card.last .block')).toBeNull();
+        transport.event('blocking', 'Changed', { acc: ACC, list: [] });
+        await redraw();
+        const block = q('.card.last .block')!;
+        expect(block.classList.contains('danger')).toBe(true);
+        transport.sent = [];
+        q('.remove-contact')!.click();
+        let d = store.ui.state.dialog;
+        expect(d?.type === 'confirm' && d.title).toBe('Remove contact');
+        if (d?.type === 'confirm') d.resolve(true);
+        await flush();
+        expect(transport.calls('roster', 'remove')[0]![0]).toMatchObject({ acc: ACC, jid: 'reed@example.net' });
+        block.click();
+        d = store.ui.state.dialog;
+        expect(d?.type === 'confirm' && d.confirm).toBe('Block');
+        if (d?.type === 'confirm') d.resolve(true);
+        await redraw();
+        expect(transport.calls('blocking', 'block')).toHaveLength(1);
+        expect(q('.card.last .unblock')).not.toBeNull();
+        q('.card.last .unblock')!.click();
+        expect(transport.calls('blocking', 'unblock')).toHaveLength(1);
+        el.remove();
+    });
+
+    it("reads the open account's row, not another account's chat with the same address", async () => {
+        const { el } = await mounted(entry({ name: 'Someone else' }));
+        expect(el.shadowRoot!.textContent).toContain('Someone else');
+        el.acc = 'other@another.im';
+        await el.updateComplete;
+        expect(el.shadowRoot!.textContent).not.toContain('Someone else');
+        el.remove();
+    });
+});
+
+describe('status sharing switches', () => {
+    const cases: Array<[string, Partial<ChatEntry>, string, string, string]> = [
+        ['none', { subscription: 'none' }, "Neither of you can see the other's status.", 'false', 'false'],
+        ['none, our request out', { subscription: 'none', ask: 'subscribe' }, 'Waiting for them to approve your request.', 'true', 'false'],
+        ['to', { subscription: 'to' }, 'You see their status. They cannot see yours.', 'true', 'false'],
+        ['from', { subscription: 'from' }, 'They see your status. You cannot see theirs.', 'false', 'true'],
+        ['both', { subscription: 'both' }, "You can each see the other's status.", 'true', 'true'],
+        ['none, approved ahead', { subscription: 'none', approved: true }, "Neither of you can see the other's status.", 'false', 'true'],
+    ];
+
+    for (const [label, over, note, see, share] of cases) {
+        it(`${label}: says so, See their status ${see}, Allow them to see my status ${share}`, async () => {
+            const { q, el } = await mounted(entry(over));
+            expect(q('.card.sharing .desc')!.textContent).toBe(note);
+            expect(checked(q('.see-theirs'))).toBe(see);
+            expect(checked(q('.share'))).toBe(share);
+            if (over.ask === 'subscribe') expect(q('.see-theirs')!.closest('.row')!.querySelector('.sub')!.textContent).toBe('Request sent');
+            if (over.approved) expect(q('.share')!.closest('.row')!.querySelector('.sub')!.textContent).toBe('They will see your status as soon as they ask.');
+            el.remove();
+        });
+    }
+
+    it('asks with roster subscribe, and withdraws a waiting request with roster unsubscribe at once', async () => {
+        const { transport, q, el } = await mounted(entry({ subscription: 'none' }));
+        transport.sent = [];
+        q('.see-theirs')!.click();
+        expect(transport.sent).toEqual([['roster', 'subscribe', { acc: ACC, jid: 'reed@example.net' }]]);
+        el.remove();
+        const out = await mounted(entry({ subscription: 'none', ask: 'subscribe' }));
+        out.transport.sent = [];
+        out.q('.see-theirs')!.click();
+        expect(out.transport.sent).toEqual([['roster', 'unsubscribe', { acc: ACC, jid: 'reed@example.net' }]]);
+        out.el.remove();
+    });
+
+    it('stops seeing with roster unsubscribe and stops sharing with roster deny, each after a destructive confirm', async () => {
+        for (const [cls, method, title, confirm] of [
+            ['see-theirs', 'unsubscribe', 'Stop seeing their status?', 'Stop seeing'],
+            ['share', 'deny', 'Stop sharing your status?', 'Stop sharing'],
+        ] as const) {
+            const { transport, store, q, el } = await mounted(entry({ subscription: 'both' }));
+            transport.sent = [];
+            q(`.${cls}`)!.click();
+            let d = store.ui.state.dialog;
+            expect(d?.type).toBe('confirm');
+            if (d?.type === 'confirm') {
+                expect(d.title).toBe(title);
+                expect(d.text).toContain('Reed');
+                expect(d.confirm).toBe(confirm);
+                expect(d.danger).toBe(true);
+                expect(d.safeFocus).toBe(true);
+                d.resolve(false);
+            }
+            await flush();
+            expect(transport.sent).toEqual([]);
+            q(`.${cls}`)!.click();
+            d = store.ui.state.dialog;
+            if (d?.type === 'confirm') d.resolve(true);
+            await flush();
+            expect(transport.sent).toEqual([['roster', method, { acc: ACC, jid: 'reed@example.net' }]]);
+            el.remove();
+        }
+    });
+
+    it('shares ours ahead with roster preapprove, and says so when the server cannot', async () => {
+        const { transport, store, q, el } = await mounted(entry({ subscription: 'to' }));
+        const toasts: string[] = [];
+        vi.spyOn(store.ui, 'toast').mockImplementation((text) => void toasts.push(text));
+        q('.share')!.click();
+        expect(transport.calls('roster', 'preapprove')).toEqual([[{ acc: ACC, jid: 'reed@example.net' }, expect.any(Number)]]);
+        transport.answer('roster', 'preapprove', '');
+        await flush();
+        expect(toasts).toEqual([]);
+        q('.share')!.click();
+        transport.fail('roster', 'preapprove', 'the server does not support subscription pre-approval');
+        await flush();
+        expect(toasts).toEqual(['Your server cannot share your status before they ask. Ask to see theirs, and they can ask back.']);
+        el.remove();
+    });
+
+    it('approves their waiting request with roster approve, saying they ask', async () => {
+        const { transport, q, el, redraw } = await mounted(entry({ subscription: 'to' }));
+        transport.event('roster', 'Subscribe', { acc: ACC, jid: 'reed@example.net', type: 'subscribe', nick: '', status: '', preauth: false });
+        await redraw();
+        expect(q('.share')!.closest('.row')!.querySelector('.sub')!.textContent).toBe('They ask to see your status.');
+        transport.sent = [];
+        q('.share')!.click();
+        expect(transport.sent).toEqual([['roster', 'approve', { acc: ACC, jid: 'reed@example.net' }]]);
+        el.remove();
+    });
+});
+
+describe('<aim-contact-info> about a stranger', () => {
+    it('offers the contact request (roster add) and, while they ask, sharing ours; no Remove contact', async () => {
+        const { transport, q, qa, el, redraw } = await mounted(entry({ source: 'free', name: '', subscription: undefined }));
+        expect(q('.card.sharing h3')!.textContent).toBe('Not in your contacts');
+        expect(q('.card.sharing .desc')!.textContent).toBe('You have a conversation with them but have never added them.');
+        expect(q('.roster-name')).toBeNull();
+        expect(q('.see-theirs')).toBeNull();
+        expect(q('.share')).toBeNull();
+        expect(q('.remove-contact')).toBeNull();
+        expect(tiles(qa)).toEqual(['message', 'call', 'encryption', 'more']);
+        transport.sent = [];
+        q('.ask')!.click();
+        expect(transport.sent).toEqual([['roster', 'add', { acc: ACC, jid: 'reed@example.net' }]]);
+        transport.event('roster', 'Subscribe', { acc: ACC, jid: 'reed@example.net', type: 'subscribe', nick: '', status: '', preauth: false });
+        await redraw();
+        expect(checked(q('.share'))).toBe('false');
+        el.remove();
+    });
+});
+
+describe('<aim-contact-info> about a gateway peer', () => {
+    it('names the network, and offers no status switch to a Matrix peer: the gateway shares none', async () => {
+        const peer = 'alice%matrix.org@matrix.another.im';
+        const { transport, q, el, redraw } = await mounted(entry({ jid: peer, name: '@alice:matrix.org', subscription: 'none' }), peer);
+        // Before the gateway is known it looks like anyone else.
+        expect(q('.see-theirs')).not.toBeNull();
+        transport.event('search', 'Services', { acc: ACC, services: [MATRIX_GATEWAY] });
+        await redraw();
+        expect(q('.see-theirs')).toBeNull();
+        expect(q('.network .value')!.textContent).toBe('Matrix via matrix.another.im');
+        expect(q('.card.sharing .matrix')!.textContent).toContain('Matrix gateway');
+        el.remove();
+    });
+});
+
+describe('<aim-contact-info> about ourselves', () => {
+    it('is Account details: our name with a pencil, Saved messages, Encryption on our keys, More; no Call, switches or Block', async () => {
+        const { store, q, qa, el } = await mounted(null, ACC);
+        expect((q('aim-sheet') as HTMLElement & { heading: string }).heading).toBe('Account details');
+        expect(tiles(qa)).toEqual(['message', 'encryption', 'more']);
+        expect(q('.tile.message')!.textContent!.trim()).toBe('Saved messages');
+        expect(q('.fact.address .jid')!.textContent!.trim()).toBe(ACC);
+        expect(q('.fact.own-name .pencil')).not.toBeNull();
+        expect(q('.chip-bar .set-avatar')).not.toBeNull();
+        expect(q('.card.sharing')).toBeNull();
+        expect(q('.card.last')).toBeNull();
+        // The account's own cards, as Account details had them, keys aside.
+        const fields = q('aim-account-fields')! as HTMLElement & { updateComplete: Promise<unknown> };
+        await fields.updateComplete;
+        const cards = [...fields.shadowRoot!.querySelectorAll('.card')].map((c) => c.classList[1]);
+        expect(cards).toEqual(['account', 'certificates', 'link-device', 'danger']);
+        expect(fields.shadowRoot!.querySelector('aim-trust-list')).toBeNull();
+        // Encryption opens the window on our own account: our devices.
+        q('.tile.encryption')!.click();
+        expect(store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'encryption-info', props: { acc: ACC, jid: ACC } });
+        // Saved messages is the chat with ourselves.
+        const open = vi.spyOn(store, 'openChat').mockResolvedValue();
+        q('.tile.message')!.click();
+        expect(open).toHaveBeenCalledWith(ACC, ACC);
+        // More: our presence, an invitation, the connection; copying the address.
+        q('.tile.more')!.click();
+        expect(store.ui.state.menu!.items.map((i) => i.label)).toEqual([
+            'Set status…',
+            'Invite a contact…',
+            'Connection info',
+            'Copy address',
+        ]);
+        el.remove();
+    });
+
+    it('saves our name from the pencil, the stored credential untouched', async () => {
+        const { transport, q, el } = await mounted(null, ACC);
+        q('.fact.own-name .pencil')!.click();
+        await el.updateComplete;
+        const input = q('#nick') as HTMLInputElement;
+        input.value = 'Ann';
+        input.dispatchEvent(new Event('input'));
+        transport.sent = [];
+        input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
+        expect(transport.calls('nick', 'set')[0]?.[0]).toMatchObject({ acc: ACC, nick: 'Ann' });
+        el.remove();
+    });
+});
+
+describe('<aim-contact-info> about a room member', () => {
+    const ROOM = 'tacky@conference.another.im';
+    async function card(nick: string, occupantId = '') {
+        const backend = new Backend(new MockTransport({ autoScript: false }), { timeoutMs: 2000 });
+        await backend.start();
+        const store = new Store(backend);
+        await store.begin();
+        await store.openChat(ROOM);
+        const el = document.createElement('aim-contact-info') as AimContactInfo;
+        el.store = store;
+        el.acc = ACC;
+        el.room = ROOM;
+        el.nick = nick;
+        el.occupantId = occupantId;
+        document.body.appendChild(el);
+        await new Promise((r) => setTimeout(r, 20));
+        await el.updateComplete;
+        const root = el.shadowRoot!;
+        const done = async () => {
+            await backend.stop();
+            el.remove();
+        };
+        return { store, el, root, done };
+    }
+
+    it('shows what the occupant list knows, the real JID, and a private message; no Call, Encryption, switches or Block', async () => {
+        const { store, root, done } = await card('mira');
+        expect(root.querySelector('.head .name')!.textContent).toBe('mira');
+        expect(root.querySelector('.chips .role')!.textContent).toBe('Participant');
+        expect(root.querySelector('.chips .affiliation')!.textContent).toBe('Member');
+        expect(root.querySelector('.status-line')!.textContent!.trim()).toBe('Away · “At the pond”');
+        expect(root.querySelector('.real-jid .jid')!.textContent!.trim()).toBe('mira@example.org');
+        expect(root.querySelector('.tile.call, .tile.encryption, .card.sharing, .card.last')).toBeNull();
+        expect((root.querySelector('aim-sheet') as HTMLElement & { heading: string }).heading).toBe('Room member');
+        store.ui.open('contact-info', { acc: ACC, room: ROOM, nick: 'mira' });
+        root.querySelector<HTMLButtonElement>('.tile.message')!.click();
+        await new Promise((r) => setTimeout(r, 20));
+        expect(store.state.openChat).toBe(`${ROOM}/mira`);
+        expect(store.ui.state.sheets).toHaveLength(0);
+        await done();
+    });
+
+    it('leaves out a real JID the room withholds, and the private message to oneself', async () => {
+        const kalev = await card('Kalev');
+        expect(kalev.root.querySelector('.real-jid')).toBeNull();
+        expect(kalev.root.querySelector('.tile.message')).not.toBeNull();
+        await kalev.done();
+        const me = await card('ann');
+        expect(me.root.querySelector('.chips .role')!.textContent).toBe('Moderator');
+        expect(me.root.querySelector('.tile.message')).toBeNull();
+        await me.done();
+    });
+
+    it('says someone who left is not in the room now, and still offers a private message', async () => {
+        const { root, done } = await card('gone', 'occ-1');
+        expect(root.querySelector('.head .name')!.textContent).toBe('gone');
+        expect(root.querySelector('.status-line')!.textContent!.trim()).toBe('Not in the room now.');
+        expect(root.querySelector('.occupant-id .value')!.textContent).toBe('occ-1');
+        expect(root.querySelector('.tile.message')).not.toBeNull();
+        await done();
+    });
+});
+
+describe('the chat header', () => {
+    it('opens contact info for a 1:1 chat and the room page for a room', async () => {
+        const { store, el } = await mounted(entry({}));
+        el.remove();
+        const one = menuItems('chat-header', { acc: ACC, chat: entry({}) }, store);
+        one.find((i) => i.label === 'Details…')!.run();
+        expect(store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'contact-info', props: { acc: ACC, jid: 'reed@example.net' } });
+        const room = menuItems('chat-header', { acc: ACC, chat: entry({ jid: 'r@x?join', groupchat: true }) }, store);
+        room.find((i) => i.label === 'Room details…')!.run();
+        expect(store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'muc-details', props: { acc: ACC, jid: 'r@x?join' } });
+    });
+
+    it('offers Commands… for a contact whose online resource advertises commands, beside Details…, and in More', async () => {
+        const { transport, store, el } = await mounted(entry({}));
+        el.remove();
+        const labels = () => menuItems('chat-header', { acc: ACC, chat: entry({}) }, store).map((i) => i.label);
+        expect(labels()).not.toContain('Commands…');
+        transport.sent = [];
+        peerPresence(store).track(ACC, 'reed@example.net');
+        transport.answer('presence', 'get', { show: 'available', status: '' });
+        transport.answer('presence', 'resources', {
+            desk: { show: '', status: '', priority: 5, idle_since: 0, client_form: 'pc', client: { features: ['http://jabber.org/protocol/commands'] } },
+        });
+        await flush();
+        const items = menuItems('chat-header', { acc: ACC, chat: entry({}) }, store);
+        const cmd = items.find((i) => i.label === 'Commands…')!;
+        expect(items.indexOf(cmd)).toBe(items.findIndex((i) => i.label === 'Details…') + 1);
+        cmd.run();
+        expect(store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'adhoc', props: { acc: ACC, jid: 'reed@example.net', name: 'Reed' } });
+        const more = menuItems('contact-info', { acc: ACC, jid: 'reed@example.net', chat: entry({}), kind: 'contact', address: 'reed@example.net' }, store);
+        expect(more.map((i) => i.label)).toContain('Commands…');
+        const service = menuItems('chat-header', { acc: ACC, chat: entry({ jid: 'irc.example.net', name: '' }) }, store);
+        service.find((i) => i.label === 'Commands…')!.run();
+        expect(store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'adhoc', props: { acc: ACC, jid: 'irc.example.net', name: 'irc.example.net' } });
+    });
+});

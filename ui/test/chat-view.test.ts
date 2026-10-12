@@ -774,7 +774,7 @@ describe('<aim-chat-view> opening a chat', () => {
         expect(who().title).toBe('');
         expect(who().querySelector('.sr-only')?.textContent).toBe('Contact info');
         who().click();
-        expect(store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'contact-details', props: { acc: ACC, jid: PAVEL } });
+        expect(store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'contact-info', props: { acc: ACC, jid: PAVEL } });
         store.ui.close();
         await store.openChat(ROOM);
         await view.updateComplete;

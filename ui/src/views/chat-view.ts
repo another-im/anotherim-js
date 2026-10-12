@@ -1913,7 +1913,7 @@ export class AimChatView extends LitElement {
         const store = this.store;
         const chat = this.chat;
         if (!store || !chat?.groupchat || !e.detail.nick) return;
-        store.ui.open('muc-occupant', { acc: this.acc, jid: chat.jid, nick: e.detail.nick, occupantId: e.detail.occupantId });
+        store.ui.open('contact-info', { acc: this.acc, room: chat.jid, nick: e.detail.nick, occupantId: e.detail.occupantId });
     };
 
     /**

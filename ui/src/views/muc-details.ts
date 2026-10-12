@@ -108,6 +108,15 @@ export class AimMucDetails extends LitElement {
                 --sheet-width: 520px;
             }
 
+            /* The chat's media, a card of rows of its own (media-browser.ts). */
+            .media-card {
+                margin-bottom: 14px;
+                border-radius: var(--radius-card);
+                background: var(--background);
+                border: var(--hairline-width) solid var(--hairline);
+                overflow: hidden;
+            }
+
             /* Beside the chat, this element is the column the sheet fills. */
             :host([inline]) {
                 display: flex;
@@ -543,8 +552,8 @@ export class AimMucDetails extends LitElement {
                       ${r.joined ? t('No subject set.') : t('Nothing is known about this room until you are in it.')}
                   </p>`}
             ${this.#autojoinRow()}
-            <aim-media-entry .store=${this.store} .acc=${this.acc} .jid=${this.jid} .name=${title}></aim-media-entry>
-        </section>`;
+        </section>
+        <aim-media-rows class="media-card" .store=${this.store} .acc=${this.acc} .jid=${this.jid} .name=${title}></aim-media-rows>`;
     }
 
     /**

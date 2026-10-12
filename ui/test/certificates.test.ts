@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { Store } from '../src/state/store.js';
 import { certificates, certificatesByBrowser } from '../src/state/certificates.js';
 import { AimCertificatePrompt, leadText, reasonText } from '../src/views/certificate-prompt.js';
-import { certificateSummary } from '../src/views/account-settings.js';
+import { certificateSummary } from '../src/views/account-fields.js';
 import { Registration } from '../src/state/registration.js';
 import { fakeBackend, flush } from './fake-transport.js';
 import { Backend } from '../src/protocol/backend.js';
@@ -337,10 +337,12 @@ describe('the certificates card in account settings', () => {
         const overlays = document.createElement('aim-overlays') as AimOverlays;
         overlays.store = store;
         document.body.replaceChildren(overlays);
-        store.ui.open('account-settings', { acc: ACCOUNT });
+        store.ui.open('contact-info', { acc: ACCOUNT, jid: ACCOUNT });
         await wait(50);
         await overlays.updateComplete;
-        const el = overlays.shadowRoot!.querySelector('aim-account-settings') as HTMLElement & { updateComplete: Promise<unknown> };
+        const ci = overlays.shadowRoot!.querySelector('aim-contact-info') as HTMLElement & { updateComplete: Promise<unknown> };
+        await ci.updateComplete;
+        const el = ci.shadowRoot!.querySelector('aim-account-fields') as HTMLElement & { updateComplete: Promise<unknown> };
         await el.updateComplete;
         return { backend, root: el.shadowRoot! };
     }

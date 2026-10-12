@@ -86,7 +86,6 @@
     "Ask the room's admin to make it members-only and non-anonymous, as OMEMO in group chats needs. Messages sent before that stay unreadable.": "Pyydä huoneen ylläpitäjää muuttamaan se vain jäsenille tarkoitetuksi ja ei-anonyymiksi, kuten OMEMO ryhmäkeskusteluissa vaatii. Sitä ennen lähetetyt viestit jäävät lukukelvottomiksi.",
     "Ask the system again": "Kysy järjestelmältä uudelleen",
     "Ask to be a contact before messaging": "Pyydä yhteystiedoksi ennen viestittelyä",
-    "Ask to see their status": "Pyydä lupa nähdä hänen tilansa",
     "Asked for before your chats are shown.": "Kysytään, ennen kuin keskustelusi näytetään.",
     "Asking the server…": "Kysytään palvelimelta…",
     "Asking {host} what it needs…": "Kysytään, mitä {host} tarvitsee…",
@@ -165,7 +164,6 @@
     "Cancel pending encryption": "Peru odottava salaus",
     "Cancel pending removal": "Peru odottava poisto",
     "Cancel reply": "Peru vastaus",
-    "Cancel request": "Peru pyyntö",
     "Cancelled": "Peruttu",
     "Cancelled.": "Peruttu.",
     "Carbons": "Viestikopiot",
@@ -578,7 +576,6 @@
     "Mute {name}": "Mykistä {name}",
     "Muted": "Mykistetty",
     "Mute…": "Mykistä…",
-    "My OMEMO keys": "Omat OMEMO-avaimet",
     "Name": "Nimi",
     "Need attention: {n}": "Vaativat huomiota: {n}",
     "Neither of you can see the other's status.": "Kumpikaan ei näe toisen tilaa.",
@@ -753,7 +750,6 @@
     "Privacy policy": "Tietosuojakäytäntö",
     "Private message": "Yksityisviesti",
     "Private message in {room}": "Yksityisviesti huoneessa {room}",
-    "Profile": "Profiili",
     "Profiles": "Profiilit",
     "Protect your messages on this device": "Suojaa viestisi tällä laitteella",
     "Provider": "Palveluntarjoaja",
@@ -927,7 +923,6 @@
     "Share": "Jaa",
     "Share ({what})": "Jaa ({what})",
     "Share log": "Jaa loki",
-    "Share my status": "Jaa tilani",
     "Share when I was last active": "Näytä, milloin olin viimeksi aktiivinen",
     "Show": "Näytä",
     "Show avatars in chats": "Näytä kuvat keskusteluissa",
@@ -976,10 +971,8 @@
     "Still on OMEMO 0.3: {names}": "Edelleen OMEMO 0.3 käytössä: {names}",
     "Still to answer: {fields}.": "Vielä vastattava: {fields}.",
     "Stop seeing": "Lopeta näkeminen",
-    "Stop seeing their status": "Lopeta hänen tilansa näkeminen",
     "Stop seeing their status?": "Lopetetaanko hänen tilansa näkeminen?",
     "Stop sharing": "Lopeta jakaminen",
-    "Stop sharing my status": "Lopeta tilani jakaminen",
     "Stop sharing your status?": "Lopetetaanko tilasi jakaminen?",
     "Stop trusting this certificate?": "Lopetetaanko tämän varmenteen luottaminen?",
     "Stream management": "Virran hallinta",
@@ -1096,7 +1089,6 @@
     "They ask to see your status.": "Hän pyytää nähdä tilasi.",
     "They cannot message or call you, and are not told.": "He eivät voi lähettää sinulle viestejä eivätkä soittaa, eikä heille kerrota siitä.",
     "They cannot message or call you.": "Hän ei voi lähettää sinulle viestejä eikä soittaa.",
-    "They have published no profile.": "Hän ei ole julkaissut profiilia.",
     "They see your status. You cannot see theirs.": "Hän näkee tilasi. Sinä et näe hänen tilaansa.",
     "They will not be able to message or call you, and will not be told. You can unblock them any time.": "Hän ei voi enää lähettää sinulle viestejä eikä soittaa, eikä hänelle kerrota siitä. Voit poistaa eston milloin tahansa.",
     "They will see your status as soon as they ask.": "Hän näkee tilasi heti, kun pyytää.",
@@ -1383,10 +1375,6 @@
         "one": "kaikkiaan {n} ominaisuus",
         "other": "kaikkiaan {n} ominaisuutta"
     },
-    "{n} item": {
-        "one": "{n} kohde",
-        "other": "{n} kohdetta"
-    },
     "{n} key verified": {
         "one": "{n} avain vahvistettu",
         "other": "{n} avainta vahvistettu"
@@ -1534,5 +1522,29 @@
     "Closing the window hides it in the tray; another.im stays connected and announces messages. Quit from the tray’s menu or with Ctrl+Q. Off, closing the window quits.": "Ikkunan sulkeminen piilottaa sen ilmoitusalueelle; another.im pysyy yhteydessä ja ilmoittaa viesteistä. Lopeta ilmoitusalueen valikosta tai näppäimillä Ctrl+Q. Pois päältä ikkunan sulkeminen lopettaa sovelluksen.",
     "Needs the tray icon: turn on “Show icon in the tray” in Chats and appearance. Until then, closing the window quits.": "Vaatii ilmoitusalueen kuvakkeen: ota ”Näytä kuvake ilmoitusalueella” käyttöön kohdassa Keskustelut ja ulkoasu. Siihen asti ikkunan sulkeminen lopettaa sovelluksen.",
     "Needs a tray icon, which this desktop cannot show. Closing the window quits.": "Vaatii ilmoitusalueen kuvakkeen, jota tämä työpöytä ei voi näyttää. Ikkunan sulkeminen lopettaa sovelluksen.",
-    "Or keep another.im running: with the tray icon shown, closing the window hides it in the tray, the connection stays up, and a message is announced like any other.": "Tai pidä another.im käynnissä: kun ilmoitusalueen kuvake näkyy, ikkunan sulkeminen piilottaa sen ilmoitusalueelle, yhteys pysyy auki ja viestistä ilmoitetaan tavalliseen tapaan."
+    "Or keep another.im running: with the tray icon shown, closing the window hides it in the tray, the connection stays up, and a message is announced like any other.": "Tai pidä another.im käynnissä: kun ilmoitusalueen kuvake näkyy, ikkunan sulkeminen piilottaa sen ilmoitusalueelle, yhteys pysyy auki ja viestistä ilmoitetaan tavalliseen tapaan.",
+    "Allow them to see my status": "Salli heidän nähdä tilani",
+    "More": "Lisää",
+    "Remove contact…": "Poista yhteystieto…",
+    "See their status": "Näe heidän tilansa",
+    "{n} file": {
+        "one": "{n} tiedosto",
+        "other": "{n} tiedostoa"
+    },
+    "{n} link": {
+        "one": "{n} linkki",
+        "other": "{n} linkkiä"
+    },
+    "{n} photo": {
+        "one": "{n} kuva",
+        "other": "{n} kuvaa"
+    },
+    "{n} video": {
+        "one": "{n} video",
+        "other": "{n} videota"
+    },
+    "{n} voice message or audio": {
+        "one": "{n} ääniviesti tai äänitiedosto",
+        "other": "{n} ääniviestiä ja äänitiedostoa"
+    }
 }

@@ -196,8 +196,8 @@ export class AimUnreadableInfo extends LitElement {
                           <li>${t('Messages sent before this device was added stay unreadable here; read them on a device that had them.')}</li>`
                     : nothing}
             </ul>
-            <button slot="actions" type="button" class="btn btn--quiet own-keys" @click=${() => this.#open('my-omemo-keys', { acc: this.acc })}>
-                ${t('My OMEMO keys')}
+            <button slot="actions" type="button" class="btn btn--quiet own-keys" @click=${() => this.#open('encryption-info', { acc: this.acc, jid: this.acc })}>
+                ${t('Your devices')}
             </button>
             ${this.chat
                 ? html`<button slot="actions" type="button" class="btn encryption-info" @click=${() => this.#openChat()}>

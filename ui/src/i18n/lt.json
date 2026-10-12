@@ -90,7 +90,6 @@
     "Ask the room's admin to make it members-only and non-anonymous, as OMEMO in group chats needs. Messages sent before that stay unreadable.": "Paprašykite kambario administratoriaus padaryti jį tik nariams skirtu ir neanoniminiu, kaip reikalauja OMEMO grupiniuose pokalbiuose. Iki tol išsiųstos žinutės liks neperskaitomos.",
     "Ask the system again": "Paklausti sistemos dar kartą",
     "Ask to be a contact before messaging": "Prieš rašant paprašyti tapti kontaktu",
-    "Ask to see their status": "Prašyti matyti jų būseną",
     "Asked for before your chats are shown.": "Prašoma prieš rodant jūsų pokalbius.",
     "Asking the server…": "Klausiama serverio…",
     "Asking {host} what it needs…": "Klausiama {host}, ko jam reikia…",
@@ -169,7 +168,6 @@
     "Cancel pending encryption": "Atšaukti numatytą šifravimą",
     "Cancel pending removal": "Atšaukti numatytą šalinimą",
     "Cancel reply": "Atšaukti atsakymą",
-    "Cancel request": "Atšaukti užklausą",
     "Cancelled": "Atšaukta",
     "Cancelled.": "Atšaukta.",
     "Carbons": "Žinučių kopijos",
@@ -595,7 +593,6 @@
     "Mute {name}": "Nutildyti {name}",
     "Muted": "Nutildyti",
     "Mute…": "Nutildyti…",
-    "My OMEMO keys": "Mano OMEMO raktai",
     "Name": "Vardas",
     "Need attention: {n}": "Reikia dėmesio: {n}",
     "Neither of you can see the other's status.": "Nė vienas iš jūsų nemato kito būsenos.",
@@ -769,7 +766,6 @@
     "Privacy policy": "Privatumo politika",
     "Private message": "Asmeninė žinutė",
     "Private message in {room}": "Asmeninė žinutė kambaryje {room}",
-    "Profile": "Profilis",
     "Profiles": "Profiliai",
     "Protect your messages on this device": "Apsaugokite savo žinutes šiame įrenginyje",
     "Provider": "Paslaugų teikėjas",
@@ -949,7 +945,6 @@
     "Share": "Bendrinti",
     "Share ({what})": "Bendrinti ({what})",
     "Share log": "Bendrinti žurnalą",
-    "Share my status": "Rodyti mano būseną",
     "Share when I was last active": "Rodyti, kada paskutinį kartą buvau aktyvus",
     "Show": "Rodyti",
     "Show avatars in chats": "Rodyti avatarus pokalbiuose",
@@ -1000,10 +995,8 @@
     "Still on OMEMO 0.3: {names}": "Vis dar naudoja OMEMO 0.3: {names}",
     "Still to answer: {fields}.": "Dar neatsakyta: {fields}.",
     "Stop seeing": "Nebematyti",
-    "Stop seeing their status": "Nebematyti jų būsenos",
     "Stop seeing their status?": "Nebematyti jų būsenos?",
     "Stop sharing": "Neberodyti",
-    "Stop sharing my status": "Neberodyti mano būsenos",
     "Stop sharing your status?": "Neberodyti jūsų būsenos?",
     "Stop trusting this certificate?": "Nebepasitikėti šiuo sertifikatu?",
     "Stream management": "Srauto valdymas",
@@ -1121,7 +1114,6 @@
     "They ask to see your status.": "Jie prašo matyti jūsų būseną.",
     "They cannot message or call you, and are not told.": "Jie negali jums rašyti ar skambinti, ir jiems apie tai nepranešama.",
     "They cannot message or call you.": "Jis negali jums rašyti ar skambinti.",
-    "They have published no profile.": "Profilis nepaskelbtas.",
     "They see your status. You cannot see theirs.": "Jie mato jūsų būseną. Jūs jų būsenos nematote.",
     "They will not be able to message or call you, and will not be told. You can unblock them any time.": "Jis nebegalės jums rašyti ar skambinti ir apie tai nesužinos. Atblokuoti galėsite bet kada.",
     "They will see your status as soon as they ask.": "Jie matys jūsų būseną, kai tik paprašys.",
@@ -1418,12 +1410,6 @@
         "many": "iš viso {n} funkcijos",
         "other": "iš viso {n} funkcijų"
     },
-    "{n} item": {
-        "one": "{n} elementas",
-        "few": "{n} elementai",
-        "many": "{n} elemento",
-        "other": "{n} elementų"
-    },
     "{n} key verified": {
         "one": "{n} raktas patikrintas",
         "few": "{n} raktai patikrinti",
@@ -1604,5 +1590,39 @@
     "Closing the window hides it in the tray; another.im stays connected and announces messages. Quit from the tray’s menu or with Ctrl+Q. Off, closing the window quits.": "Uždarius langą, jis paslepiamas dėkle; another.im lieka prisijungusi ir praneša apie žinutes. Išeikite per dėklo meniu arba su Ctrl+Q. Išjungus, uždarius langą programa baigia darbą.",
     "Needs the tray icon: turn on “Show icon in the tray” in Chats and appearance. Until then, closing the window quits.": "Reikia dėklo piktogramos: skiltyje Pokalbiai ir išvaizda įjunkite „Rodyti piktogramą dėkle“. Iki tol uždarius langą programa baigia darbą.",
     "Needs a tray icon, which this desktop cannot show. Closing the window quits.": "Reikia dėklo piktogramos, kurios šis darbalaukis negali rodyti. Uždarius langą programa baigia darbą.",
-    "Or keep another.im running: with the tray icon shown, closing the window hides it in the tray, the connection stays up, and a message is announced like any other.": "Arba palikite another.im veikti: kai rodoma dėklo piktograma, uždarius langą jis paslepiamas dėkle, ryšys išlieka, o apie žinutę pranešama kaip įprasta."
+    "Or keep another.im running: with the tray icon shown, closing the window hides it in the tray, the connection stays up, and a message is announced like any other.": "Arba palikite another.im veikti: kai rodoma dėklo piktograma, uždarius langą jis paslepiamas dėkle, ryšys išlieka, o apie žinutę pranešama kaip įprasta.",
+    "Allow them to see my status": "Leisti jiems matyti mano būseną",
+    "More": "Daugiau",
+    "Remove contact…": "Pašalinti kontaktą…",
+    "See their status": "Matyti jų būseną",
+    "{n} file": {
+        "one": "{n} failas",
+        "few": "{n} failai",
+        "many": "{n} failo",
+        "other": "{n} failų"
+    },
+    "{n} link": {
+        "one": "{n} nuoroda",
+        "few": "{n} nuorodos",
+        "many": "{n} nuorodos",
+        "other": "{n} nuorodų"
+    },
+    "{n} photo": {
+        "one": "{n} nuotrauka",
+        "few": "{n} nuotraukos",
+        "many": "{n} nuotraukos",
+        "other": "{n} nuotraukų"
+    },
+    "{n} video": {
+        "one": "{n} vaizdo įrašas",
+        "few": "{n} vaizdo įrašai",
+        "many": "{n} vaizdo įrašo",
+        "other": "{n} vaizdo įrašų"
+    },
+    "{n} voice message or audio": {
+        "one": "{n} balso žinutė ar garso įrašas",
+        "few": "{n} balso žinutės ir garso įrašai",
+        "many": "{n} balso žinutės ir garso įrašo",
+        "other": "{n} balso žinučių ir garso įrašų"
+    }
 }

@@ -65,7 +65,7 @@ function blockEntry(acc: string, jid: string, store: Store, name: string): MenuI
     };
 }
 
-async function confirmBlock(store: Store, acc: string, jid: string, name: string): Promise<void> {
+export async function confirmBlock(store: Store, acc: string, jid: string, name: string): Promise<void> {
     const ok = await store.ui.confirm({
         title: t('Block {name}?', { name }),
         text: t('They will not be able to message or call you, and will not be told. You can unblock them any time.'),
@@ -78,10 +78,8 @@ async function confirmBlock(store: Store, acc: string, jid: string, name: string
 // A contact's only: not a room, nor one of its occupants in a private message.
 contribute('chat-row', 350, ({ acc, chat }, store) => [!chat.groupchat && !isPm(chat) && blockEntry(acc, chat.jid, store, chat.name || chat.jid)]);
 contribute('chat-header', 350, ({ acc, chat }, store) => [!chat.groupchat && !isPm(chat) && blockEntry(acc, chat.jid, store, chat.name || chat.jid)]);
-contribute('contact-details', 200, ({ acc, jid }, store) => {
-    blocking(store).ensure(acc);
-    return [blockEntry(acc, jid, store, jid)];
-});
+// Contact info's More: muting the chat there is with them (Block is its own row at the end of the page).
+contribute('contact-info', 155, ({ acc, chat, kind }, store) => [kind !== 'self' && !!chat && muteEntry(acc, chat, store)]);
 
 /** The composer of a blocked contact: nothing goes out until they are unblocked. */
 registerComposerGate(({ store, acc, chat }) => {

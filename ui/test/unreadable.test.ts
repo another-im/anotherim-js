@@ -204,7 +204,7 @@ describe('the pill', () => {
         el.shadowRoot!.querySelector<HTMLButtonElement>('.encryption-info')!.click();
         expect(open).toHaveBeenLastCalledWith('encryption-info', { acc: ACC, jid: 'room@muc.example', room: true });
         el.shadowRoot!.querySelector<HTMLButtonElement>('.own-keys')!.click();
-        expect(open).toHaveBeenLastCalledWith('my-omemo-keys', { acc: ACC });
+        expect(open).toHaveBeenLastCalledWith('encryption-info', { acc: ACC, jid: ACC });
         expect(closeKind).toHaveBeenCalledWith('unreadable-info');
     });
 

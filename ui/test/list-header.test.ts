@@ -97,7 +97,6 @@ describe('the chat list header', () => {
         // Disable is not offered (the account page keeps it).
         expect(labels).toEqual([
             'Set status…',
-            'My OMEMO keys',
             'Account details…',
             'Connection info',
             'XML console',

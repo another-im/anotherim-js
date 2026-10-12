@@ -18,11 +18,10 @@ import { isPm, pmEntry, pmRoomName, withPmRow } from '../src/state/muc-pm.js';
 import { menuItems } from '../src/views/menus.js';
 import type { AimChatList } from '../src/views/chat-list.js';
 import type { AimChatView } from '../src/views/chat-view.js';
-import type { AimMucOccupant } from '../src/views/muc-occupant.js';
 import '../src/views/features.js';
 import '../src/views/chat-list.js';
 import '../src/views/chat-view.js';
-import '../src/views/muc-occupant.js';
+import '../src/views/contact-info.js';
 
 const ACC = 'ann@another.im';
 const PAVEL = 'pavel@another.im';
@@ -156,7 +155,7 @@ describe('the header of a private message', () => {
         blocking(store).ensure(ACC);
         await settle();
         view.shadowRoot!.querySelector<HTMLButtonElement>('.who-button')!.click();
-        expect(store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'muc-occupant', props: { acc: ACC, jid: ROOM, nick: 'Kalev' } });
+        expect(store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'contact-info', props: { acc: ACC, jid: PM } });
         const row = store.state.chats.find((c) => c.jid === PM)!;
         const labels = menuItems('chat-header', { acc: ACC, chat: row as ChatEntry }, store).map((i) => i.label);
         expect(labels).toContain('Details…');
@@ -172,7 +171,7 @@ describe('a sender picture', () => {
         expect(row).toBeTruthy();
         const nick = (row.message!.from_jid ?? '').split('/')[1];
         row.shadowRoot!.querySelector<HTMLButtonElement>('.gutter .face')!.click();
-        expect(store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'muc-occupant', props: { acc: ACC, jid: ROOM, nick } });
+        expect(store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'contact-info', props: { acc: ACC, room: ROOM, nick } });
         await done();
     });
 
@@ -181,62 +180,6 @@ describe('a sender picture', () => {
         expect(rows().some((r) => r.shadowRoot!.querySelector('.gutter aim-avatar'))).toBe(true);
         expect(rows().some((r) => r.shadowRoot!.querySelector('.gutter .face'))).toBe(false);
         expect(store.ui.state.sheets).toHaveLength(0);
-        await done();
-    });
-});
-
-describe('<aim-muc-occupant>', () => {
-    async function card(nick: string, occupantId = '') {
-        const { backend, store } = await started(ROOM);
-        const el = document.createElement('aim-muc-occupant') as AimMucOccupant;
-        el.store = store;
-        el.acc = ACC;
-        el.jid = ROOM;
-        el.nick = nick;
-        el.occupantId = occupantId;
-        await mount(el);
-        await settle();
-        await el.updateComplete;
-        const done = async () => {
-            await backend.stop();
-            el.remove();
-        };
-        return { store, el, root: el.shadowRoot!, done };
-    }
-
-    it('shows what the occupant list knows, with the real JID to copy, and a private message', async () => {
-        const { store, root, done } = await card('mira');
-        expect(root.querySelector('.top .nick')!.textContent).toBe('mira');
-        expect(root.querySelector('.role')!.textContent).toBe('Participant');
-        expect(root.querySelector('.affiliation')!.textContent).toBe('Member');
-        expect(root.querySelector('.presence')!.textContent!.trim()).toBe('Away · “At the pond”');
-        expect(root.querySelector('.real-jid')!.textContent).toBe('mira@example.org');
-        expect(root.querySelector('.absent')).toBeNull();
-        store.ui.open('muc-occupant', { acc: ACC, jid: ROOM, nick: 'mira' });
-        root.querySelector<HTMLButtonElement>('.pm')!.click();
-        await settle();
-        expect(store.state.openChat).toBe(`${ROOM}/mira`);
-        expect(store.ui.state.sheets).toHaveLength(0);
-        await done();
-    });
-
-    it('leaves out a real JID the room withholds, and the private message to oneself', async () => {
-        const kalev = await card('Kalev');
-        expect(kalev.root.querySelector('.real-jid')).toBeNull();
-        expect(kalev.root.querySelector('.pm')).not.toBeNull();
-        await kalev.done();
-        const me = await card('ann');
-        expect(me.root.querySelector('.role')!.textContent).toBe('Moderator');
-        expect(me.root.querySelector('.pm')).toBeNull();
-        await me.done();
-    });
-
-    it('says someone who left is not in the room now, and still offers a private message', async () => {
-        const { root, done } = await card('gone', 'occ-1');
-        expect(root.querySelector('.top .nick')!.textContent).toBe('gone');
-        expect(root.querySelector('.absent')!.textContent).toBe('Not in the room now.');
-        expect(root.querySelector('.occupant-id')!.textContent).toBe('occ-1');
-        expect(root.querySelector('.pm')).not.toBeNull();
         await done();
     });
 });

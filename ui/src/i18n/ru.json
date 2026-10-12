@@ -90,7 +90,6 @@
     "Ask the room's admin to make it members-only and non-anonymous, as OMEMO in group chats needs. Messages sent before that stay unreadable.": "Попросите администратора комнаты сделать её закрытой (только для участников) и неанонимной, как того требует OMEMO в групповых чатах. Сообщения, отправленные до этого, останутся нечитаемыми.",
     "Ask the system again": "Спросить систему ещё раз",
     "Ask to be a contact before messaging": "Спрашивать разрешение на контакт перед сообщениями",
-    "Ask to see their status": "Запросить доступ к статусу",
     "Asked for before your chats are shown.": "Запрашивается перед показом ваших чатов.",
     "Asking the server…": "Запрос к серверу…",
     "Asking {host} what it needs…": "Запрос к {host}, что ему нужно…",
@@ -169,7 +168,6 @@
     "Cancel pending encryption": "Отменить запланированное шифрование",
     "Cancel pending removal": "Отменить запланированное снятие",
     "Cancel reply": "Отменить ответ",
-    "Cancel request": "Отменить запрос",
     "Cancelled": "Отменено",
     "Cancelled.": "Отменено.",
     "Carbons": "Копии сообщений",
@@ -595,7 +593,6 @@
     "Mute {name}": "Заглушить {name}",
     "Muted": "Без права голоса",
     "Mute…": "Лишить права голоса…",
-    "My OMEMO keys": "Мои ключи OMEMO",
     "Name": "Имя",
     "Need attention: {n}": "Требуют внимания: {n}",
     "Neither of you can see the other's status.": "Никто из вас не видит статус другого.",
@@ -769,7 +766,6 @@
     "Privacy policy": "Политика конфиденциальности",
     "Private message": "Личное сообщение",
     "Private message in {room}": "Личное сообщение в {room}",
-    "Profile": "Профиль",
     "Profiles": "Профили",
     "Protect your messages on this device": "Защитите свои сообщения на этом устройстве",
     "Provider": "Провайдер",
@@ -949,7 +945,6 @@
     "Share": "Поделиться",
     "Share ({what})": "Поделиться ({what})",
     "Share log": "Поделиться журналом",
-    "Share my status": "Показывать мой статус",
     "Share when I was last active": "Показывать, когда я был активен в последний раз",
     "Show": "Показать",
     "Show avatars in chats": "Показывать аватары в чатах",
@@ -1000,10 +995,8 @@
     "Still on OMEMO 0.3: {names}": "Всё ещё на OMEMO 0.3: {names}",
     "Still to answer: {fields}.": "Осталось заполнить: {fields}.",
     "Stop seeing": "Не видеть",
-    "Stop seeing their status": "Не видеть статус собеседника",
     "Stop seeing their status?": "Перестать видеть статус собеседника?",
     "Stop sharing": "Не показывать",
-    "Stop sharing my status": "Не показывать мой статус",
     "Stop sharing your status?": "Перестать показывать ваш статус?",
     "Stop trusting this certificate?": "Перестать доверять этому сертификату?",
     "Stream management": "Управление потоком",
@@ -1121,7 +1114,6 @@
     "They ask to see your status.": "Собеседник просит доступ к вашему статусу.",
     "They cannot message or call you, and are not told.": "Они не смогут вам писать или звонить, и им об этом не сообщат.",
     "They cannot message or call you.": "Этот контакт не может писать вам или звонить.",
-    "They have published no profile.": "Профиль не опубликован.",
     "They see your status. You cannot see theirs.": "Собеседник видит ваш статус, а вы его — нет.",
     "They will not be able to message or call you, and will not be told. You can unblock them any time.": "Этот контакт не сможет писать вам или звонить и не узнает об этом. Разблокировать можно в любой момент.",
     "They will see your status as soon as they ask.": "Собеседник увидит ваш статус, как только попросит.",
@@ -1418,12 +1410,6 @@
         "many": "всего {n} функций",
         "other": "всего {n} функции"
     },
-    "{n} item": {
-        "one": "{n} элемент",
-        "few": "{n} элемента",
-        "many": "{n} элементов",
-        "other": "{n} элемента"
-    },
     "{n} key verified": {
         "one": "{n} ключ проверен",
         "few": "{n} ключа проверено",
@@ -1604,5 +1590,39 @@
     "Closing the window hides it in the tray; another.im stays connected and announces messages. Quit from the tray’s menu or with Ctrl+Q. Off, closing the window quits.": "Закрытое окно прячется в трей; another.im остаётся на связи и сообщает о сообщениях. Выйти можно из меню трея или по Ctrl+Q. Если выключено, закрытие окна завершает работу программы.",
     "Needs the tray icon: turn on “Show icon in the tray” in Chats and appearance. Until then, closing the window quits.": "Нужен значок в трее: включите «Показывать значок в трее» в разделе «Чаты и внешний вид». До тех пор закрытие окна завершает работу программы.",
     "Needs a tray icon, which this desktop cannot show. Closing the window quits.": "Нужен значок в трее, а эта рабочая среда не может его показать. Закрытие окна завершает работу программы.",
-    "Or keep another.im running: with the tray icon shown, closing the window hides it in the tray, the connection stays up, and a message is announced like any other.": "Или оставьте another.im работать: когда значок в трее показан, закрытое окно прячется в трей, соединение сохраняется, а о сообщении сообщается как обычно."
+    "Or keep another.im running: with the tray icon shown, closing the window hides it in the tray, the connection stays up, and a message is announced like any other.": "Или оставьте another.im работать: когда значок в трее показан, закрытое окно прячется в трей, соединение сохраняется, а о сообщении сообщается как обычно.",
+    "Allow them to see my status": "Разрешить видеть мой статус",
+    "More": "Ещё",
+    "Remove contact…": "Удалить контакт…",
+    "See their status": "Видеть их статус",
+    "{n} file": {
+        "one": "{n} файл",
+        "few": "{n} файла",
+        "many": "{n} файлов",
+        "other": "{n} файла"
+    },
+    "{n} link": {
+        "one": "{n} ссылка",
+        "few": "{n} ссылки",
+        "many": "{n} ссылок",
+        "other": "{n} ссылки"
+    },
+    "{n} photo": {
+        "one": "{n} фотография",
+        "few": "{n} фотографии",
+        "many": "{n} фотографий",
+        "other": "{n} фотографии"
+    },
+    "{n} video": {
+        "one": "{n} видео",
+        "few": "{n} видео",
+        "many": "{n} видео",
+        "other": "{n} видео"
+    },
+    "{n} voice message or audio": {
+        "one": "{n} голосовое сообщение или аудио",
+        "few": "{n} голосовых сообщения и аудио",
+        "many": "{n} голосовых сообщений и аудио",
+        "other": "{n} голосового сообщения и аудио"
+    }
 }

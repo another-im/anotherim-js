@@ -86,7 +86,6 @@
     "Ask the room's admin to make it members-only and non-anonymous, as OMEMO in group chats needs. Messages sent before that stay unreadable.": "Palu ruumi administraatoril muuta see ainult liikmetele mõeldud ja mitteanonüümseks, nagu OMEMO grupivestlustes nõuab. Enne seda saadetud sõnumid jäävad loetamatuks.",
     "Ask the system again": "Küsi süsteemilt uuesti",
     "Ask to be a contact before messaging": "Küsi enne sõnumite saatmist kontaktiks võtmist",
-    "Ask to see their status": "Küsi luba tema olekut näha",
     "Asked for before your chats are shown.": "Küsitakse enne, kui teie vestlused kuvatakse.",
     "Asking the server…": "Küsitakse serverilt…",
     "Asking {host} what it needs…": "Küsitakse serverilt {host}, mida ta vajab…",
@@ -165,7 +164,6 @@
     "Cancel pending encryption": "Tühista ootel krüpteerimine",
     "Cancel pending removal": "Tühista ootel eemaldamine",
     "Cancel reply": "Loobu vastamisest",
-    "Cancel request": "Tühista soov",
     "Cancelled": "Tühistatud",
     "Cancelled.": "Tühistatud.",
     "Carbons": "Sõnumikoopiad",
@@ -578,7 +576,6 @@
     "Mute {name}": "Vaigista {name}",
     "Muted": "Vaigistatud",
     "Mute…": "Vaigista…",
-    "My OMEMO keys": "Minu OMEMO võtmed",
     "Name": "Nimi",
     "Need attention: {n}": "Vajavad tähelepanu: {n}",
     "Neither of you can see the other's status.": "Kumbki ei näe teise olekut.",
@@ -753,7 +750,6 @@
     "Privacy policy": "Privaatsuspoliitika",
     "Private message": "Privaatsõnum",
     "Private message in {room}": "Privaatsõnum ruumis {room}",
-    "Profile": "Profiil",
     "Profiles": "Profiilid",
     "Protect your messages on this device": "Kaitse oma sõnumeid selles seadmes",
     "Provider": "Teenusepakkuja",
@@ -927,7 +923,6 @@
     "Share": "Jaga",
     "Share ({what})": "Jaga ({what})",
     "Share log": "Jaga logi",
-    "Share my status": "Jaga minu olekut",
     "Share when I was last active": "Jaga, millal olin viimati aktiivne",
     "Show": "Näita",
     "Show avatars in chats": "Näita vestlustes profiilipilte",
@@ -976,10 +971,8 @@
     "Still on OMEMO 0.3: {names}": "Endiselt OMEMO 0.3 peal: {names}",
     "Still to answer: {fields}.": "Veel vastamata: {fields}.",
     "Stop seeing": "Lõpeta nägemine",
-    "Stop seeing their status": "Ära näe tema olekut",
     "Stop seeing their status?": "Lõpetad tema oleku nägemise?",
     "Stop sharing": "Lõpeta jagamine",
-    "Stop sharing my status": "Ära jaga minu olekut",
     "Stop sharing your status?": "Lõpetad oma oleku jagamise?",
     "Stop trusting this certificate?": "Lõpetada selle sertifikaadi usaldamine?",
     "Stream management": "Voohaldus",
@@ -1096,7 +1089,6 @@
     "They ask to see your status.": "Ta soovib näha teie olekut.",
     "They cannot message or call you, and are not told.": "Nad ei saa sulle kirjutada ega helistada ning neile sellest ei öelda.",
     "They cannot message or call you.": "Ta ei saa sulle kirjutada ega helistada.",
-    "They have published no profile.": "Ta pole profiili avaldanud.",
     "They see your status. You cannot see theirs.": "Ta näeb teie olekut. Teie tema oma ei näe.",
     "They will not be able to message or call you, and will not be told. You can unblock them any time.": "Ta ei saa sulle enam kirjutada ega helistada ja talle ei teatata sellest. Blokeeringu saad igal ajal eemaldada.",
     "They will see your status as soon as they ask.": "Ta näeb teie olekut kohe, kui seda küsib.",
@@ -1383,10 +1375,6 @@
         "one": "{n} funktsioon kokku",
         "other": "{n} funktsiooni kokku"
     },
-    "{n} item": {
-        "one": "{n} üksus",
-        "other": "{n} üksust"
-    },
     "{n} key verified": {
         "one": "{n} võti kinnitatud",
         "other": "{n} võtit kinnitatud"
@@ -1534,5 +1522,29 @@
     "Closing the window hides it in the tray; another.im stays connected and announces messages. Quit from the tray’s menu or with Ctrl+Q. Off, closing the window quits.": "Akna sulgemine peidab selle salve; another.im jääb ühendatuks ja teatab sõnumitest. Välju salve menüüst või klahvidega Ctrl+Q. Väljas olles sulgeb akna sulgemine rakenduse.",
     "Needs the tray icon: turn on “Show icon in the tray” in Chats and appearance. Until then, closing the window quits.": "Vajab salveikooni: lülita jaotises Vestlused ja välimus sisse „Näita ikooni salves“. Seni sulgeb akna sulgemine rakenduse.",
     "Needs a tray icon, which this desktop cannot show. Closing the window quits.": "Vajab salveikooni, mida see töölaud näidata ei saa. Akna sulgemine sulgeb rakenduse.",
-    "Or keep another.im running: with the tray icon shown, closing the window hides it in the tray, the connection stays up, and a message is announced like any other.": "Või hoia another.im töös: kui salveikoon on nähtav, peidab akna sulgemine selle salve, ühendus jääb püsima ja sõnumist teatatakse nagu ikka."
+    "Or keep another.im running: with the tray icon shown, closing the window hides it in the tray, the connection stays up, and a message is announced like any other.": "Või hoia another.im töös: kui salveikoon on nähtav, peidab akna sulgemine selle salve, ühendus jääb püsima ja sõnumist teatatakse nagu ikka.",
+    "Allow them to see my status": "Luba neil minu olekut näha",
+    "More": "Veel",
+    "Remove contact…": "Eemalda kontakt…",
+    "See their status": "Näe nende olekut",
+    "{n} file": {
+        "one": "{n} fail",
+        "other": "{n} faili"
+    },
+    "{n} link": {
+        "one": "{n} link",
+        "other": "{n} linki"
+    },
+    "{n} photo": {
+        "one": "{n} foto",
+        "other": "{n} fotot"
+    },
+    "{n} video": {
+        "one": "{n} video",
+        "other": "{n} videot"
+    },
+    "{n} voice message or audio": {
+        "one": "{n} häälsõnum või heli",
+        "other": "{n} häälsõnumit ja heli"
+    }
 }

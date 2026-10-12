@@ -1045,7 +1045,7 @@ export class AimMessageRow extends LitElement {
             .nick=${this.showNick ? nickOf(this.avatarJid) : ''}
             .name=${author}
         ></aim-avatar>`;
-        // In a room, someone else's picture opens their card (muc-occupant.ts).
+        // In a room, someone else's picture opens their card (contact-info.ts).
         const gutter = this.avatarJid
             ? html`<span class="gutter"
                   >${this.showAvatar

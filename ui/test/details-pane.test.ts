@@ -6,7 +6,7 @@ import { details } from '../src/state/details.js';
 import { DETAILS_PANE, preferences } from '../src/state/preferences.js';
 import { menuItems } from '../src/views/menus.js';
 import '../src/views/contacts.js';
-import '../src/views/contact-details.js';
+import '../src/views/contact-info.js';
 import { fakeBackend, flush } from './fake-transport.js';
 
 const ACC = 'ann@another.im';
@@ -69,7 +69,7 @@ describe('the conversation details: sheet or side panel', () => {
         const d = details(store);
         d.open(ACC, 'reed@example.net', false);
         expect(d.shown).toBe(false);
-        expect(kinds(store)).toEqual([['contact-details', { acc: ACC, jid: 'reed@example.net' }]]);
+        expect(kinds(store)).toEqual([['contact-info', { acc: ACC, jid: 'reed@example.net' }]]);
         store.ui.close();
         d.open(ACC, 'tea@rooms.example.net', true);
         expect(kinds(store)).toEqual([['muc-details', { acc: ACC, jid: 'tea@rooms.example.net' }]]);
@@ -118,6 +118,20 @@ describe('the conversation details: sheet or side panel', () => {
         expect(store.ui.state.sheets).toEqual([]);
     });
 
+    it("puts a room member's private message in the same places: the panel when chosen, else the contact info sheet", async () => {
+        const { store } = await seeded();
+        width(false);
+        const pm = 'tea@rooms.example.net/mira';
+        const d = details(store);
+        d.open(ACC, pm, false);
+        expect(kinds(store)).toEqual([['contact-info', { acc: ACC, jid: pm }]]);
+        store.ui.close();
+        store.settings.set(DETAILS_PANE, 'sidebar');
+        d.open(ACC, pm, false);
+        expect(d.shown).toBe(true);
+        expect(store.ui.state.sheets).toEqual([]);
+    });
+
     it('at phone width falls back to the sheet whatever the preference', async () => {
         const { store } = await seeded();
         width(true);
@@ -129,12 +143,12 @@ describe('the conversation details: sheet or side panel', () => {
     });
 });
 
-describe('<aim-contact-details inline>', () => {
+describe('<aim-contact-info inline>', () => {
     afterEach(() => document.body.replaceChildren());
 
     it('draws its sheet as a column, whose close button fires a bubbling close', async () => {
         const { store } = await seeded();
-        const el = document.createElement('aim-contact-details');
+        const el = document.createElement('aim-contact-info');
         el.store = store;
         el.acc = ACC;
         el.jid = 'reed@example.net';
@@ -162,9 +176,26 @@ describe('<aim-contact-details inline>', () => {
         expect(closed).toHaveBeenCalledTimes(1);
     });
 
+    it('is a bare dialog on a desktop window and the full-window sheet with its title bar at phone width', async () => {
+        const { store } = await seeded();
+        for (const narrow of [false, true]) {
+            width(narrow);
+            const el = document.createElement('aim-contact-info');
+            el.store = store;
+            el.acc = ACC;
+            el.jid = 'reed@example.net';
+            document.body.appendChild(el);
+            await el.updateComplete;
+            const sheet = el.shadowRoot!.querySelector('aim-sheet')!;
+            expect(sheet.hasAttribute('bare')).toBe(!narrow);
+            expect(sheet.classList.contains('dialog')).toBe(!narrow);
+            el.remove();
+        }
+    });
+
     it('is the modal sheet as before without it', async () => {
         const { store } = await seeded();
-        const el = document.createElement('aim-contact-details');
+        const el = document.createElement('aim-contact-info');
         el.store = store;
         el.acc = ACC;
         el.jid = 'reed@example.net';

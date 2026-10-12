@@ -88,7 +88,6 @@
     "Ask the room's admin to make it members-only and non-anonymous, as OMEMO in group chats needs. Messages sent before that stay unreadable.": "Palūdziet istabas administratoram padarīt to tikai dalībniekiem paredzētu un neanonīmu, kā to prasa OMEMO grupu tērzēšanās. Pirms tam sūtītās ziņas paliks nelasāmas.",
     "Ask the system again": "Jautāt sistēmai vēlreiz",
     "Ask to be a contact before messaging": "Pirms rakstīšanas lūgt pievienot kontaktos",
-    "Ask to see their status": "Lūgt redzēt statusu",
     "Asked for before your chats are shown.": "Tiek prasīts, pirms tiek parādītas jūsu tērzēšanas.",
     "Asking the server…": "Vaicā serverim…",
     "Asking {host} what it needs…": "Vaicā {host}, kas tam vajadzīgs…",
@@ -167,7 +166,6 @@
     "Cancel pending encryption": "Atcelt gaidāmo šifrēšanu",
     "Cancel pending removal": "Atcelt gaidāmo noņemšanu",
     "Cancel reply": "Atcelt atbildi",
-    "Cancel request": "Atcelt pieprasījumu",
     "Cancelled": "Atcelts",
     "Cancelled.": "Atcelts.",
     "Carbons": "Ziņu kopijas",
@@ -586,7 +584,6 @@
     "Mute {name}": "Apklusināt {name}",
     "Muted": "Apklusināts",
     "Mute…": "Apklusināt…",
-    "My OMEMO keys": "Manas OMEMO atslēgas",
     "Name": "Vārds",
     "Need attention: {n}": "Nepieciešama uzmanība: {n}",
     "Neither of you can see the other's status.": "Neviens no jums neredz otra statusu.",
@@ -760,7 +757,6 @@
     "Privacy policy": "Privātuma politika",
     "Private message": "Privāta ziņa",
     "Private message in {room}": "Privāta ziņa istabā {room}",
-    "Profile": "Profils",
     "Profiles": "Profili",
     "Protect your messages on this device": "Aizsargā savus ziņojumus šajā ierīcē",
     "Provider": "Pakalpojumu sniedzējs",
@@ -937,7 +933,6 @@
     "Share": "Kopīgot",
     "Share ({what})": "Kopīgot ({what})",
     "Share log": "Kopīgot žurnālu",
-    "Share my status": "Rādīt manu statusu",
     "Share when I was last active": "Rādīt, kad biju pēdējo reizi aktīvs",
     "Show": "Rādīt",
     "Show avatars in chats": "Rādīt avatārus tērzēšanās",
@@ -987,10 +982,8 @@
     "Still on OMEMO 0.3: {names}": "Joprojām izmanto OMEMO 0.3: {names}",
     "Still to answer: {fields}.": "Vēl jāatbild: {fields}.",
     "Stop seeing": "Beigt redzēt",
-    "Stop seeing their status": "Beigt redzēt kontakta statusu",
     "Stop seeing their status?": "Beigt redzēt kontakta statusu?",
     "Stop sharing": "Beigt rādīt",
-    "Stop sharing my status": "Beigt rādīt manu statusu",
     "Stop sharing your status?": "Beigt rādīt jūsu statusu?",
     "Stop trusting this certificate?": "Pārtraukt uzticēties šim sertifikātam?",
     "Stream management": "Straumes pārvaldība",
@@ -1106,7 +1099,6 @@
     "They ask to see your status.": "Kontakts lūdz redzēt jūsu statusu.",
     "They cannot message or call you, and are not told.": "Viņi nevar jums rakstīt vai zvanīt, un viņiem par to nepaziņo.",
     "They cannot message or call you.": "Viņš nevar jums rakstīt vai zvanīt.",
-    "They have published no profile.": "Profils nav publicēts.",
     "They see your status. You cannot see theirs.": "Kontakts redz jūsu statusu. Jūs kontakta statusu neredzat.",
     "They will not be able to message or call you, and will not be told. You can unblock them any time.": "Viņš vairs nevarēs jums rakstīt vai zvanīt, un viņam par to nepaziņos. Atbloķēt varēsiet jebkurā laikā.",
     "They will see your status as soon as they ask.": "Kontakts redzēs jūsu statusu, tiklīdz to palūgs.",
@@ -1397,11 +1389,6 @@
         "one": "{n} funkcija kopā",
         "other": "{n} funkcijas kopā"
     },
-    "{n} item": {
-        "zero": "{n} vienumu",
-        "one": "{n} vienums",
-        "other": "{n} vienumi"
-    },
     "{n} key verified": {
         "zero": "{n} atslēgu pārbaudīts",
         "one": "{n} atslēga pārbaudīta",
@@ -1569,5 +1556,34 @@
     "Closing the window hides it in the tray; another.im stays connected and announces messages. Quit from the tray’s menu or with Ctrl+Q. Off, closing the window quits.": "Aizverot logu, tas tiek paslēpts paplātē; another.im paliek savienots un paziņo par ziņojumiem. Iziet var paplātes izvēlnē vai ar Ctrl+Q. Ja izslēgts, loga aizvēršana aizver lietotni.",
     "Needs the tray icon: turn on “Show icon in the tray” in Chats and appearance. Until then, closing the window quits.": "Nepieciešama paplātes ikona: sadaļā Tērzēšanas un izskats ieslēdziet “Rādīt ikonu paplātē”. Līdz tam loga aizvēršana aizver lietotni.",
     "Needs a tray icon, which this desktop cannot show. Closing the window quits.": "Nepieciešama paplātes ikona, ko šī darbvirsma nevar parādīt. Loga aizvēršana aizver lietotni.",
-    "Or keep another.im running: with the tray icon shown, closing the window hides it in the tray, the connection stays up, and a message is announced like any other.": "Vai arī atstājiet another.im darbojamies: kad paplātes ikona ir redzama, loga aizvēršana to paslēpj paplātē, savienojums saglabājas un par ziņojumu tiek paziņots kā parasti."
+    "Or keep another.im running: with the tray icon shown, closing the window hides it in the tray, the connection stays up, and a message is announced like any other.": "Vai arī atstājiet another.im darbojamies: kad paplātes ikona ir redzama, loga aizvēršana to paslēpj paplātē, savienojums saglabājas un par ziņojumu tiek paziņots kā parasti.",
+    "Allow them to see my status": "Ļaut viņiem redzēt manu statusu",
+    "More": "Vairāk",
+    "Remove contact…": "Noņemt kontaktu…",
+    "See their status": "Redzēt viņu statusu",
+    "{n} file": {
+        "zero": "{n} failu",
+        "one": "{n} fails",
+        "other": "{n} faili"
+    },
+    "{n} link": {
+        "zero": "{n} saišu",
+        "one": "{n} saite",
+        "other": "{n} saites"
+    },
+    "{n} photo": {
+        "zero": "{n} fotoattēlu",
+        "one": "{n} fotoattēls",
+        "other": "{n} fotoattēli"
+    },
+    "{n} video": {
+        "zero": "{n} video",
+        "one": "{n} video",
+        "other": "{n} video"
+    },
+    "{n} voice message or audio": {
+        "zero": "{n} balss ziņu un audio",
+        "one": "{n} balss ziņa vai audio",
+        "other": "{n} balss ziņas un audio"
+    }
 }

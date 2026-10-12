@@ -1,6 +1,6 @@
 import type { Backend } from '../protocol/backend.js';
 import type { JsonValue } from '../protocol/frames.js';
-import type { Attachment, MediaCounts, MediaKind, MediaQueryKind, Message } from '../protocol/model.js';
+import type { Attachment, MediaCounts, MediaKind, Message } from '../protocol/model.js';
 import { attachmentMediaKind, extractLinks, messageAttachments, messageBody } from '../protocol/model.js';
 import { monthKey, monthLabel } from '../views/format.js';
 import { Observable } from './observable.js';
@@ -219,7 +219,7 @@ export class MediaList {
 
 /**
  * `message media_counts` per chat, asked once and kept, for the details
- * page's "Media, files and links" row and the browser's tab labels. A
+ * pages' media rows and the browser's tab labels. A
  * count is a hint: a message that arrives after it is not counted until
  * the next `refresh`.
  */
@@ -263,9 +263,3 @@ export function mediaCounts(store: Store): MediaCountsCache {
     return store.feature('media-counts', (s) => new MediaCountsCache(s));
 }
 
-/** Everything a details row sums: files of every kind and links, once each. */
-export function totalMedia(counts: MediaCounts | undefined): number {
-    if (!counts) return 0;
-    const kinds: MediaQueryKind[] = ['image', 'video', 'audio', 'file', 'link'];
-    return kinds.reduce((n, k) => n + (counts[k] ?? 0), 0);
-}

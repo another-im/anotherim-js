@@ -17,7 +17,7 @@ import '../src/views/overlays.js';
 import '../src/views/chat-list.js';
 import '../src/views/features.js';
 import '../src/views/muc-details.js';
-import '../src/views/contact-details.js';
+import '../src/views/contact-info.js';
 import type { AimOverlays } from '../src/views/overlays.js';
 import { flush } from './fake-transport.js';
 
@@ -232,7 +232,7 @@ describe('every sheet', () => {
             checked.push(kind);
         }
         // The ones the user meets from the account menu and the chat details, at least.
-        for (const kind of ['account-settings', 'server-info', 'xml-console', 'presence', 'preferences', 'media-browser', 'media-viewer', 'muc-details', 'contact-details', 'adhoc', 'encryption-info', 'join-room', 'notifications']) {
+        for (const kind of ['contact-info', 'server-info', 'xml-console', 'presence', 'preferences', 'media-browser', 'media-viewer', 'muc-details', 'adhoc', 'encryption-info', 'join-room', 'notifications']) {
             expect(checked).toContain(kind);
         }
         expect(checked.length).toBeGreaterThanOrEqual(20);
