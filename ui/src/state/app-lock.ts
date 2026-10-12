@@ -51,10 +51,14 @@ export class AppLock extends Observable {
     /** The gate went down since the prompt was last put up by itself. */
     #promptDue = false;
 
+    /** A test's system lock; else this device's is looked up at each `refresh`. */
+    #given: boolean;
+
     /** `system`: a test's; else this device's, or null where there is none. */
     constructor(store: Store, system: SystemLock | null | undefined = undefined) {
         super();
         this.#store = store;
+        this.#given = system !== undefined;
         this.#system = system === undefined ? systemLock() : system;
         if (!this.#system) this.#available = false;
         store.settings.subscribe((key, value) => this.#apply(key, value, true));
@@ -114,7 +118,10 @@ export class AppLock extends Observable {
     async refresh(): Promise<void> {
         const read = (k: string) => this.#store.settings.read(k).catch(() => '');
         const [on, timeout, ...old] = await Promise.all([read(ON_KEY), read(TIMEOUT_KEY), ...OLD_KEYS.map(read)]);
-        if (this.#available === null) this.#available = await this.#system!.available().catch(() => false);
+        // Looked up again: the shell's bridge may come after the page, as
+        // state/encryption-offer.ts reads it afresh for the same reason.
+        if (!this.#given) this.#system = systemLock();
+        this.#available = this.#system ? await this.#system.available().catch(() => false) : false;
         const hadPin = (old[0] ?? '') !== '';
         OLD_KEYS.forEach((k, i) => {
             if ((old[i] ?? '') !== '') this.#store.settings.set(k, '');

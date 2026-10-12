@@ -184,8 +184,9 @@ export class EncryptionOffer extends Observable {
             console.warn('anotherim: the store is encrypted but the device key was not kept', errorText(err));
             this.#error = t('The store is encrypted, but this device could not keep its key: it will ask for the recovery key when it starts.');
         }
+        // Asked afresh: whether the device has a lock now, not at start.
         const lock = appLock(this.#store);
-        if (!lock.known) await lock.refresh().catch(() => undefined);
+        await lock.refresh().catch(() => undefined);
         if (lock.available && !lock.on && !(await lock.setOn(true))) {
             this.#error ||= t('The store is encrypted. The app lock is off: turn it on in Preferences.');
         }
