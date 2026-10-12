@@ -178,7 +178,6 @@ CI = f"{OVERLAYS}.querySelector('aim-contact-info').shadowRoot"
 TRUST = f"{OVERLAYS}.querySelector('aim-encryption-info').shadowRoot.querySelector('aim-trust-list.ours').shadowRoot"
 PREFS = f"{OVERLAYS}.querySelector('aim-preferences').shadowRoot"
 PICKER = f"{PREFS}.querySelector('aim-theme-picker').shadowRoot"
-PIN_SHEET = f"{OVERLAYS}.querySelector('aim-pin-setup').shadowRoot"
 GATE = f"{SHELL}.querySelector('aim-storage-gate').shadowRoot"
 ADD = f"{SHELL}.querySelector('aim-add-account').shadowRoot"
 CHAT = f"{SHELL}.querySelector('aim-chat-view').shadowRoot"
@@ -555,13 +554,32 @@ SCREENS = [
     ]),
     ('room details', 1100, 720, [
         "anotherim.store.ui.open('muc-details', { acc: 'ann@another.im', jid: 'tacky@conference.another.im' })",
+        ('the room, you and its encryption, and no list of people (the user, 2026-10-13: separate the members)', f"!!{sheet('aim-muc-details')}.querySelector('.room-card') && !!{sheet('aim-muc-details')}.querySelector('.you-card') && {sheet('aim-muc-details')}.querySelectorAll('.occupant').length === 0"),
+        ('the card fits the sheet', f"(() => {{ const r = {sheet('aim-muc-details')}; const b = r.querySelector('aim-sheet'); return b.shadowRoot.querySelector('.body').scrollWidth <= b.shadowRoot.querySelector('.body').clientWidth + 1; }})()"),
+    ]),
+    ('room people', 1100, 720, [
+        "anotherim.store.ui.open('muc-people', { acc: 'ann@another.im', jid: 'tacky@conference.another.im' })",
         ('everyone in the room is listed', f"{sheet('aim-muc-details')}.querySelectorAll('.occupant').length === 6"),
         ('grouped by role', f"{sheet('aim-muc-details')}.querySelectorAll('.group').length === 3"),
+        ('the field to find someone at the top, with the count', f"!!{sheet('aim-muc-details')}.querySelector('.filter #occupant-filter') && {sheet('aim-muc-details')}.querySelector('.filter .count').textContent.trim() === '6'"),
         ('each picture carries its presence dot', f"[...{sheet('aim-muc-details')}.querySelectorAll('.dot')].every((d) => d.getBoundingClientRect().width === 14)"),
         ('the card fits the sheet', f"(() => {{ const r = {sheet('aim-muc-details')}; const b = r.querySelector('aim-sheet'); return b.shadowRoot.querySelector('.body').scrollWidth <= b.shadowRoot.querySelector('.body').clientWidth + 1; }})()"),
     ]),
+    # The header's People button (the user, 2026-10-13: "separate button in
+    # a headerbar, between encryption and search, people button that opens
+    # sidebar with MUC participants"): the room's people in the column.
+    ('room people beside the chat', 1100, 720, [
+        OPEN_ROOM,
+        "",
+        ('People sits right after the padlock, before search', f"(() => {{ const t = [...{CHAT}.querySelectorAll('header .tools .tool')]; const i = t.findIndex((b) => b.classList.contains('people')); return i > 0 && t[i - 1].classList.contains('lock') && t.findIndex((b) => b.title === 'Search this chat') > i; }})()"),
+        f"{CHAT}.querySelector('header .tool.people').click()",
+        "",
+        ('the people are a column beside the chat, no sheet', f"!!{SHELL}.querySelector('aside.details aim-muc-details[people]') && {OVERLAYS}.querySelectorAll('aim-sheet').length === 0"),
+        ('everyone, grouped', f"{SHELL}.querySelector('aside.details aim-muc-details').shadowRoot.querySelectorAll('.occupant').length === 6"),
+        ('the button is pressed', f"{CHAT}.querySelector('header .tool.people').getAttribute('aria-pressed') === 'true'"),
+    ]),
     ('occupant menu', 1100, 720, [
-        "anotherim.store.ui.open('muc-details', { acc: 'ann@another.im', jid: 'tacky@conference.another.im' })",
+        "anotherim.store.ui.open('muc-people', { acc: 'ann@another.im', jid: 'tacky@conference.another.im' })",
         f"{sheet('aim-muc-details')}.querySelector('[data-nick=mira] .occupant-menu').click()",
         ('the menu offers what the caps allow', f"{OVERLAYS}.querySelectorAll('.menu button.item').length >= 5"),
     ]),
@@ -638,7 +656,7 @@ SCREENS = [
         ('Online on: one line per device, the away one last', ONLINE_ON_LINES),
         ('both ways shared: both switches on', f"{CI}.querySelector('.see-theirs').getAttribute('aria-checked') === 'true' && {CI}.querySelector('.share').getAttribute('aria-checked') === 'true'"),
         ('a media row per kind there is, with its glyph', f"(() => {{ const r = {CI}.querySelector('aim-media-rows'); const rows = [...r.shadowRoot.querySelectorAll('.media-row')]; return rows.length > 0 && rows.every((x) => !!x.querySelector('.glyph svg')); }})()"),
-        ('Remove contact, then Block in red, last', f"(() => {{ const l = {CI}.querySelector('.card.last'); return !!l.querySelector('.remove-contact') && l.querySelector('.block').classList.contains('danger'); }})()"),
+        ('Remove contact, then Block in red, last', f"(() => {{ const l = {CI}.querySelector('.card.last'); return !!l.querySelector('.remove-contact') && l.querySelector('.block-contact').classList.contains('danger'); }})()"),
         f"{CI}.querySelector('.fact.address .qr-toggle').click()",
         ('the QR tool draws the address code', f"{CI}.querySelector('aim-qr-code').shadowRoot.querySelector('path').getAttribute('d').length > 100"),
         f"{CI}.querySelector('.tile.more').click()",
@@ -857,18 +875,6 @@ SCREENS = [
         ('the nine accents sit in one row', f"(() => {{ const a = [...{PICKER}.querySelectorAll('.accent')]; return a.length === 9 && new Set(a.map((x) => Math.round(x.getBoundingClientRect().top))).size === 1 && a.every((x) => {{ const r = x.getBoundingClientRect(); return Math.round(r.width) === Math.round(r.height) && r.width >= 24; }}); }})()"),
         ('the accents wrap without overflowing (the theme cards are gone, 1406eeaa)', f"(() => {{ return ['.accents'].every((s) => {{ const p = {PICKER}.querySelector(s); return p.scrollWidth <= p.clientWidth + 1; }}); }})()"),
     ]),
-    ('pin setup', 1100, 720, [
-        "anotherim.store.ui.open('pin-setup', { mode: 'create' })",
-        ('a keypad of eleven keys', f"{PIN_SHEET}.querySelector('aim-pin-pad').shadowRoot.querySelectorAll('.keys button').length === 11"),
-        ('six dots', f"{PIN_SHEET}.querySelector('aim-pin-pad').shadowRoot.querySelectorAll('.dots span').length === 6"),
-        ('WebCrypto is there to hash the PIN', "typeof crypto.subtle === 'object'"),
-    ]),
-    ('app lock', 1100, 720, [
-        "const l = anotherim.store.feature('app-lock'); l.setPin('482915').then(() => l.lock())",
-        "",
-        ('the gate is over everything', f"(() => {{ const g = {SHELL}.querySelector('aim-app-lock'); const r = g.getBoundingClientRect(); return !g.hidden && r.width === innerWidth && r.height === innerHeight; }})()"),
-        ('and asks for the PIN', f"{SHELL}.querySelector('aim-app-lock').shadowRoot.textContent.includes('Enter your PIN')"),
-    ]),
     ('storage gate', 1100, 720, [
         ('the gate, and nothing behind it', f"{SHELL}.querySelector('aim-storage-gate') !== null && {SHELL}.querySelector('aim-chat-list') === null"),
         ('the no-recovery warning', f"{GATE}.textContent.includes('no way to recover')"),
@@ -1057,7 +1063,7 @@ def account_screens(theme):
         (f'account menu more {theme}', 1100, 720, [
             f"{LIST}.querySelector('.title .me').click()",
             f"[...{MENU}.querySelectorAll('button.item')].at(-1).click()",
-            ('More is a menu of its own: Back, Connection info, Server commands, Transports, Service discovery', f"[...{MENU}.querySelectorAll('button.item .label')].map((l) => l.textContent.trim()).join('|') === 'Back|Connection info|Server commands|Transports|Service discovery'"),
+            ('More is a menu of its own: Back, Connection info, Server commands, Transports, Service discovery, Night mode', f"[...{MENU}.querySelectorAll('button.item .label')].map((l) => l.textContent.trim()).join('|') === 'Back|Connection info|Server commands|Transports|Service discovery|Night mode'"),
         ], '', None, theme),
         (f'connection info {theme}', 1100, 800, [
             "anotherim.store.ui.open('server-info', { acc: 'ann@another.im' })",
@@ -1227,7 +1233,7 @@ SCREENS += red_screens('night') + red_screens('day')
 # The keys-to-review card (key-review-bar.ts; the user, 2026-10-12: "look
 # at /tmp/review.png - you can do better"): over the top of Pavel's feed --
 # the mock gives him an undecided device and a compromised one -- a light
-# card with the amber "!" shield, what waits in words, and Review; it takes
+# card with the plain "!" shield, what waits in words, and Review; it takes
 # no height, so the feed under it starts right under the header. In Night
 # and Day, at a desktop's width and a phone's.
 REVIEW = f"{CHAT}.querySelector('aim-key-review-bar')"
@@ -1241,7 +1247,7 @@ def review_screens(theme):
             OPEN_PAVEL,
             "while (anotherim.store.ui.state.sheets.length) anotherim.store.ui.close()",
             ('the card is up, saying what waits in words', f"!!{REVIEW_BAR} && {REVIEW_BAR}.querySelector('.text').textContent.trim() === '2 keys of Pavel to review'"),
-            ('with the amber "!" shield and one action, Review', f"(() => {{ const s = {REVIEW_BAR}.querySelector('.glyph svg.shield'); return s.dataset.trust === 'unchecked' && {TINT_OF}(s, '--warning') && {REVIEW_BAR}.querySelectorAll('button, .go').length === 1 && {REVIEW_BAR}.querySelector('.go').textContent.trim() === 'Review'; }})()"),
+            ('with the plain "!" shield, in the colour of what it sits in, and one action, Review', f"(() => {{ const s = {REVIEW_BAR}.querySelector('.glyph svg.shield'); return s.dataset.trust === 'unchecked' && getComputedStyle(s).color === getComputedStyle(s.parentElement).color && !{TINT_OF}(s, '--warning') && {REVIEW_BAR}.querySelectorAll('button, .go').length === 1 && {REVIEW_BAR}.querySelector('.go').textContent.trim() === 'Review'; }})()"),
             ("light: the surface's colour, not a brown strip, and not the window's width", f"(() => {{ const b = {REVIEW_BAR}; const d = document.createElement('span'); d.style.color = 'var(--surface)'; b.append(d); const c = getComputedStyle(d).color; d.remove(); return getComputedStyle(b).backgroundColor === c && b.getBoundingClientRect().width < {CHAT}.querySelector('.feed').getBoundingClientRect().width - 20; }})()"),
             ('it takes no room: laid over the feed, which starts right under the header', f"(() => {{ const f = {CHAT}.querySelector('.feed').getBoundingClientRect(); const above = {CHAT}.querySelector('header').getBoundingClientRect(); return getComputedStyle({REVIEW}).position === 'absolute' && {REVIEW}.parentElement === {CHAT}.querySelector('.feed') && Math.abs(f.top - above.bottom) < 1; }})()"),
             ('it floats over the top of the feed, inside the window', f"(() => {{ const b = {REVIEW_BAR}.getBoundingClientRect(); const f = {CHAT}.querySelector('.feed').getBoundingClientRect(); return b.top >= f.top && b.top - f.top < 16 && b.left >= f.left && b.right <= f.right; }})()"),
@@ -1306,9 +1312,9 @@ SCREENS += [
 # should be optional and can be disabled in Appearance").
 SCREENS += [
     ('status dots off', 1100, 720, [
-        "anotherim.store.ui.open('muc-details', { acc: 'ann@another.im', jid: 'tacky@conference.another.im' })",
+        "anotherim.store.ui.open('muc-people', { acc: 'ann@another.im', jid: 'tacky@conference.another.im' })",
         ("the room's members wear their dots by default", f"{sheet('aim-muc-details')}.querySelectorAll('.occupant .dot').length > 0"),
-        "anotherim.store.ui.closeAll(); anotherim.store.settings.set('status_dots', '0'); anotherim.store.ui.open('muc-details', { acc: 'ann@another.im', jid: 'tacky@conference.another.im' })",
+        "anotherim.store.ui.closeAll(); anotherim.store.settings.set('status_dots', '0'); anotherim.store.ui.open('muc-people', { acc: 'ann@another.im', jid: 'tacky@conference.another.im' })",
         ('none once turned off, our own connection dot kept', f"{sheet('aim-muc-details')}.querySelectorAll('.occupant').length > 0 && {sheet('aim-muc-details')}.querySelectorAll('.occupant .dot').length === 0 && !!{LIST}.querySelector('.me .state')"),
     ]),
 ]
@@ -1377,7 +1383,7 @@ ACCENT_OF = ("(() => {{ const el = {el}; const d = document.createElement('span'
 # The typing line's own colour: a light tint of the accent, as Telegram's
 # sky blue (the user, 2026-10-13: "typing notification should be way too
 # lighter") -- the same mix the page asks for, worked out by the engine.
-TINT_OF = ("(() => {{ const el = {el}; const d = document.createElement('span'); d.style.color = 'color-mix(in oklab, var(--accent) 72%, white)'; el.parentElement.append(d); "
+TYPING_TINT_OF = ("(() => {{ const el = {el}; const d = document.createElement('span'); d.style.color = 'color-mix(in oklab, var(--accent) 72%, white)'; el.parentElement.append(d); "
            "const c = getComputedStyle(d).color; d.remove(); return c === getComputedStyle(el).color; }})()")
 TYPING_LINE = f"{CHAT}.querySelector('header .subject.typing-line')"
 ROW_TYPING = f"[...{LIST}.querySelectorAll('.preview .typing-line')]"
@@ -1406,11 +1412,11 @@ def typing_screens(theme):
             pavel, mira, reed,
             ('the header says it in place of the presence line', f"!!{TYPING_LINE} && {CHAT}.querySelectorAll('header .subject').length === 1 && {TYPING_LINE}.textContent.trim() === 'typing'"),
             *small_dots(TYPING_LINE),
-            ('in a light tint of the accent', TINT_OF.format(el=TYPING_LINE)),
+            ('in a light tint of the accent', TYPING_TINT_OF.format(el=TYPING_LINE)),
             ('on one line, in the bar', f"(() => {{ const l = {TYPING_LINE}.getBoundingClientRect(), h = {HEADER}.getBoundingClientRect(); return l.height < 24 && l.top >= h.top && l.bottom <= h.bottom; }})()"),
             ('the rows say it in place of the preview', f"{ROW_TYPING}.map((n) => n.textContent.trim()).sort().join('|') === 'mira and reed are typing|typing'"),
             *[(f'in the list: {k}', v) for k, v in small_dots(f"{ROW_TYPING}[0]")],
-            ('in the same tint', TINT_OF.format(el=f"{ROW_TYPING}[0]")),
+            ('in the same tint', TYPING_TINT_OF.format(el=f"{ROW_TYPING}[0]")),
             ('no phantom row in the feed', f"!{CHAT}.querySelector('.phantom')"),
             # The user, 2026-10-12: "the 'new messages' should be as other system messages".
             ('"New messages" is a system pill, as the day heading', f"(() => {{ const n = {CHAT}.querySelector('.newmark span'), d = {CHAT}.querySelector('.daybreak span'); if (!n || !d) return false; const a = getComputedStyle(n), b = getComputedStyle(d); return a.color === b.color && a.backgroundColor === b.backgroundColor && a.fontSize === b.fontSize; }})()"),
@@ -1422,14 +1428,14 @@ def typing_screens(theme):
             pavel,
             ('the header says it', f"!!{TYPING_LINE} && {TYPING_LINE}.textContent.trim() === 'typing'"),
             *small_dots(TYPING_LINE),
-            ('in a light tint of the accent', TINT_OF.format(el=TYPING_LINE)),
+            ('in a light tint of the accent', TYPING_TINT_OF.format(el=TYPING_LINE)),
         ], '', None, theme),
         (f'typing list phone{sfx}', 380, 720, [
             "while (anotherim.store.ui.state.sheets.length) anotherim.store.ui.close()",
             pavel, mira, reed,
             ('the rows say it in place of the preview', f"{ROW_TYPING}.map((n) => n.textContent.trim()).sort().join('|') === 'mira and reed are typing|typing'"),
             *small_dots(f"{ROW_TYPING}[1]"),
-            ('in a light tint of the accent', TINT_OF.format(el=f"{ROW_TYPING}[0]")),
+            ('in a light tint of the accent', TYPING_TINT_OF.format(el=f"{ROW_TYPING}[0]")),
         ], '', None, theme),
     ]
 
@@ -1493,15 +1499,27 @@ CARD_SURFACE = ("(() => { const c = " + WELCOME + ".querySelector('.card'); cons
 BROKER = "anotherim.store.settings.set('sso_broker_url', 'https://sso.example.org')"
 # A phone whose shell can keep the store's key in the Keystore (feat/device-unlock's bridge), for the first start's offer.
 FAKE_KEYSTORE = ("localStorage.removeItem('anotherim.encryption-offer'); window.AndroidShell = { pushStatus: () => '{}', setSystemBars: () => {}, notificationsAllowed: () => true, "
-                 "deviceUnlockSaved: () => false, deviceUnlock: () => setTimeout(() => window.__anotherDeviceUnlock && window.__anotherDeviceUnlock(''), 10) }")
+                 "deviceUnlockSaved: () => false, deviceUnlock: () => setTimeout(() => window.__anotherDeviceUnlock && window.__anotherDeviceUnlock(''), 10), "
+                 # The phone's screen lock (ScreenLock.kt): there, and its prompt answers
+                 # window.__screenLock, the owner ('') unless a screen says otherwise.
+                 "screenLockAvailable: () => true, screenLockAsk: () => setTimeout(() => window.__anotherScreenLock && window.__anotherScreenLock(window.__screenLock || ''), 10) }")
 REG_FORM = f"{CARD}.querySelector('aim-data-form').shadowRoot"
+
+SCREENS += [
+    # The app lock is the device's own (the user, 2026-10-12): a stand-in
+    # phone screen lock, switched on through its prompt, then locked with
+    # the prompt cancelled, so the lock screen stays up with Unlock.
+    ('app lock', 1100, 720, [
+        FAKE_KEYSTORE,
+        "const l = anotherim.store.feature('app-lock'); l.refresh().then(() => l.setOn(true)).then(() => { window.__screenLock = 'cancelled'; l.lock(); })",
+        "",
+        ('the gate is over everything', f"(() => {{ const g = {SHELL}.querySelector('aim-app-lock'); const r = g.getBoundingClientRect(); return !g.hidden && r.width === innerWidth && r.height === innerHeight; }})()"),
+        ('it says the app is locked, with Unlock and no PIN pad', f"(() => {{ const r = {SHELL}.querySelector('aim-app-lock').shadowRoot; return r.textContent.includes('another.im is locked') && !!r.querySelector('.unlock') && !r.querySelector('aim-pin-pad'); }})()"),
+    ]),
+]
 
 
 OFFER = f"{WELCOME}.querySelector('aim-encryption-offer').shadowRoot"
-
-
-def type_pin():
-    return f"(() => {{ const p = {OFFER}.querySelector('aim-pin-pad'); for (const d of '274915') p.push(d); }})()"
 
 
 def welcome_shots(name, width, height, theme):
@@ -1591,7 +1609,7 @@ SCREENS += [
         FORGET_ACCOUNT,
         "",
         ('a phone with a Keystore is asked first', f"!!{WELCOME}.querySelector('aim-encryption-offer') && !{WELCOME}.querySelector('aim-signin-card')"),
-        ('Encrypt your data?: Set a PIN, and Not now', f"{OFFER}.querySelector('h1').textContent.trim() === 'Encrypt your data?' && !!{OFFER}.querySelector('.enable') && !!{OFFER}.querySelector('.later')"),
+        ('Encrypt your data?: Enable, and Not now', f"{OFFER}.querySelector('h1').textContent.trim() === 'Encrypt your data?' && {OFFER}.querySelector('.enable').textContent.trim() === 'Enable' && !!{OFFER}.querySelector('.later')"),
     ]),
     ('welcome encryption offer day', 380, 760, [
         FAKE_KEYSTORE,
@@ -1599,37 +1617,22 @@ SCREENS += [
         "",
         ('Encrypt your data?', f"{OFFER}.querySelector('h1').textContent.trim() === 'Encrypt your data?'"),
     ], '', None, 'day'),
-    ('welcome choose pin', 380, 760, [
-        FAKE_KEYSTORE,
-        FORGET_ACCOUNT,
-        "",
-        f"{OFFER}.querySelector('.enable').click()",
-        ('Choose a PIN, on our keypad', f"{OFFER}.querySelector('h1').textContent.trim() === 'Choose a PIN' && !!{OFFER}.querySelector('aim-pin-pad')"),
-        f"(() => {{ const p = {OFFER}.querySelector('aim-pin-pad'); for (const d of '274') p.push(d); }})()",
-    ]),
     ('welcome recovery key', 380, 760, [
         FAKE_KEYSTORE,
         FORGET_ACCOUNT,
         "",
         f"{OFFER}.querySelector('.enable').click()",
-        type_pin(),
-        "",
-        ('the PIN once more', f"{OFFER}.querySelector('h1').textContent.trim() === 'Enter the PIN again'"),
-        type_pin(),
         "",
         "",
         ('the key is shown once, six groups', f"{OFFER}.querySelector('h1').textContent.trim() === 'Save your recovery key' && {OFFER}.querySelectorAll('.phrase span').length === 6"),
         ('Copy, Save as file, and Continue waits for the tick', f"!!{OFFER}.querySelector('.copy') && !!{OFFER}.querySelector('.save-file') && {OFFER}.querySelector('.phrase-done').disabled"),
-        ('the PIN is set', "anotherim.store.feature('app-lock').pinSet === true"),
+        ("the app lock is on: the phone's own, through its prompt", "anotherim.store.feature('app-lock').on === true"),
     ]),
     ('welcome recovery key day', 380, 760, [
         FAKE_KEYSTORE,
         FORGET_ACCOUNT,
         "",
         f"{OFFER}.querySelector('.enable').click()",
-        type_pin(),
-        "",
-        type_pin(),
         "",
         "",
         ('the key screen in Day', f"{OFFER}.querySelectorAll('.phrase span').length === 6"),
