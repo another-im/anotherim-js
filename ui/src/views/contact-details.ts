@@ -2,7 +2,7 @@ import { LitElement, css, html, nothing } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
 import { t } from '../i18n/index.js';
 import type { JsonValue } from '../protocol/frames.js';
-import type { VCardName } from '../protocol/model.js';
+import { sameChat, type VCardName } from '../protocol/model.js';
 import type { AppState, Store } from '../state/store.js';
 import { chatActions } from '../state/chat-actions.js';
 import { omemoChats } from '../state/omemo-chat.js';
@@ -350,8 +350,11 @@ export class AimContactDetails extends LitElement {
             this.store.subscribe((s) => (this.snapshot = s)),
             gateways(this.store).subscribe(() => this.requestUpdate()),
             omemoChats(this.store).subscribe(() => this.encryptionRev++),
-            this.store.onConnected((acc) => acc === this.acc && void this.#readDevices()),
-            this.store.onConnected((acc) => acc === this.acc && void this.#readVCard()),
+            this.store.onConnected((acc) => {
+                if (acc !== this.acc) return;
+                void this.#readDevices();
+                void this.#readVCard();
+            }),
             // A device coming, going or changing its show redraws its line.
             this.store.backend.on('presence', 'Changed', (args) => {
                 if (String(args.acc ?? '') === this.acc && String(args.jid ?? '') === this.jid) void this.#readDevices();
@@ -390,7 +393,13 @@ export class AimContactDetails extends LitElement {
             });
             this.devices = Object.entries(v ?? {})
                 .map(([resource, p]) => {
-                    const r = (p ?? {}) as { client_form?: JsonValue; client?: JsonValue; show?: JsonValue; status?: JsonValue };
+                    const r = (p ?? {}) as {
+                        client_form?: JsonValue;
+                        client?: JsonValue;
+                        show?: JsonValue;
+                        status?: JsonValue;
+                        idle_since?: JsonValue;
+                    };
                     const client = r.client && typeof r.client === 'object' && !Array.isArray(r.client) ? r.client : {};
                     return {
                         resource,
@@ -398,6 +407,7 @@ export class AimContactDetails extends LitElement {
                         client: typeof client.name === 'string' ? client.name : '',
                         show: String(r.show ?? ''),
                         status: String(r.status ?? ''),
+                        idleSince: Number(r.idle_since ?? 0) || 0,
                     };
                 })
                 .sort(byAvailability);
@@ -410,7 +420,7 @@ export class AimContactDetails extends LitElement {
         const s = this.snapshot;
         // The chat list's record is the roster's; the roster itself stands in
         // for a contact the list has not drawn yet.
-        const entry = s.chats.find((c) => c.jid === this.jid);
+        const entry = s.chats.find((c) => sameChat(c, this.acc, this.jid));
         const item = s.roster.find((r) => r.jid === this.jid);
         const name = entry?.name || item?.name || '';
         const subscription = entry?.subscription ?? item?.subscription ?? '';

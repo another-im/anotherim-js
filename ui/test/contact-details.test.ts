@@ -201,6 +201,28 @@ describe('<aim-contact-details>', () => {
         el.remove();
     });
 
+    it('puts a device in use now before an idle one, however available the idle one says it is', async () => {
+        const { transport, el } = await mounted(entry({ subscription: 'both' }));
+        transport.answer('presence', 'resources', {
+            desk: { show: 'chat', status: '', priority: 0, idle_since: 1_700_000_000_000_000, client_form: 'pc', client: {} },
+            phone: { show: 'away', status: '', priority: 0, idle_since: 0, client_form: 'phone', client: {} },
+        });
+        await flush();
+        await el.updateComplete;
+        const rows = [...el.shadowRoot!.querySelectorAll<HTMLElement>('ul.devices > li.device')];
+        expect(rows.map((r) => r.title)).toEqual(['phone', 'desk']);
+        el.remove();
+    });
+
+    it('reads the open account\'s row, not another account\'s chat with the same address', async () => {
+        const { el } = await mounted(entry({ name: 'Someone else' }));
+        expect(el.shadowRoot!.textContent).toContain('Someone else');
+        el.acc = 'other@another.im';
+        await el.updateComplete;
+        expect(el.shadowRoot!.textContent).not.toContain('Someone else');
+        el.remove();
+    });
+
     it('offers no contact request to a Matrix peer, and says the gateway shares no status', async () => {
         const peer = 'alice%matrix.org@matrix.another.im';
         const { transport, el, q } = await mounted(entry({ jid: peer, name: '@alice:matrix.org', subscription: 'none' }), peer);
