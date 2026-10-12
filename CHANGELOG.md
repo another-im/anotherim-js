@@ -6,7 +6,7 @@ talks to the server.
 
 ## 0.5.0 — 2026-10-13
 
-Built on libtacky 1.0.0-rc1, for Linux, Android, Windows and macOS. 0.4.8
+Built on libtacky 1.0.0-rc3, for Linux, Android, Windows and macOS. 0.4.8
 was never released; everything it would have brought is here.
 
 **First start**
@@ -25,8 +25,16 @@ was never released; everything it would have brought is here.
   password on a Mac. The app keeps no PIN of its own any more, so there
   is nothing in its data to guess. Turn it on in Settings, Privacy; it
   asks at start and after time away. An app PIN set before is removed,
-  and the device's lock takes its place where there is one. Linux has no
-  app lock: lock your session's screen instead.
+  and the device's lock takes its place where there is one; where there is
+  none, the app says so once. Linux has no app lock: lock your session's
+  screen instead.
+- With the lock on, the app relocks after time away and also when its
+  window is left open with nobody at it. A call answered while the phone is
+  locked puts the lock up too, so the chats are not open on the lock
+  screen. On Android the recent-apps preview stays blank and screenshots of
+  the app are refused. The XML console window closes as the app locks.
+- "Encrypt your data?" says what it does: the key is kept by this device,
+  and the recovery key opens your data anywhere else.
 
 **Rooms**
 - A room's people have their own button in the chat header, next to the
@@ -80,13 +88,19 @@ was never released; everything it would have brought is here.
 - Each encrypted message carries a small shield instead of the padlock.
   Its mark is the trust: a check for a verified key, "!" for a key
   trusted without checking, "x" for a key you refused. Its fill is the
-  version: solid for OMEMO 2, outline for 0.3, half for both. The chat
-  header shows the same shield for the whole chat.
+  version: solid for OMEMO 2, outline for 0.3, half for both.
 - A message from a key you refused is red, and says so. So is a message
   sent without encryption in a chat that is encrypted.
 - "Review encryption keys" is a small card over the top of the chat that
   says what is waiting ("2 new devices of hx26 to review"), with one
   Review button. It no longer moves the chat.
+- The encryption button in the chat header is a lock. Its menu has an
+  OMEMO switch, and while it is on, Enable OMEMO 2 and Enable legacy OMEMO
+  under it: both on sends each device the newest version it speaks, one on
+  sends only that version, and one of them always stays on.
+- "Messages in this chat are not encrypted" is a small card over the top
+  of the chat, like the keys-to-review card, instead of a strip under the
+  header. Close it and this device remembers, for that chat.
 
 **Also**
 - Who is typing reads "··· typing", with small dots, in the chat header
@@ -97,11 +111,22 @@ was never released; everything it would have brought is here.
   amber. Auto is the first accent and red is gone; the accents fit one
   row on a phone. Night mode is in the account menu's More.
 - Links in messages are the same size as the words around them.
-- On a desktop, Backspace, Space or Enter in an empty chat puts the
-  cursor back in the message field.
+- On a desktop the cursor stays in the message field: it comes back when
+  a window, menu or dialog closes (encryption information, the gallery,
+  contact info) and after clicking a button in the chat, but not while
+  messages are selected or another field is in use. Backspace, Space or
+  Enter in an empty chat also bring it back.
+- The chat list's search field is shown by default; the search button
+  hides it, and this device remembers.
+- The message field has no "Message <name>" placeholder, and system lines
+  in a chat (the day, New messages and the like) are a point larger.
 - "New messages" in a chat looks like the other system lines. In Night,
   incoming bubbles and the message field are a little darker.
 - Every select is readable in Night.
+- libtacky 1.0.0-rc3 zeroes what is deleted from the message store, so a
+  removed setting or message cannot be read back from a copy of the file.
+- libtacky 1.0.0-rc2 can keep what a message said before it was
+  corrected or deleted; it is off, and the app has no switch for it yet.
 - libtacky 1.0.0-rc1 keeps your pinned chats, tags, auto-download list
   and encryption choices in step across your devices through one
   mechanism instead of five; nothing changes on the server, and older
