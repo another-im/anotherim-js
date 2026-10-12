@@ -48,6 +48,12 @@ describe('parseXmppUri', () => {
         }
     });
 
+    it('splits the domain off before the resource, which may hold an @', () => {
+        expect(parseXmppUri('xmpp:Bob@Example.ORG/phone@home')?.jid).toBe('Bob@example.org/phone@home');
+        expect(parseXmppUri('xmpp:Example.ORG/a@b')?.jid).toBe('example.org/a@b');
+        expect(parseXmppUri('xmpp:a@b@Example.ORG')).toBeNull();
+    });
+
     it('drops the authority of the // form and the fragment, trims whitespace', () => {
         expect(parseXmppUri('  xmpp://me@here.org/bob@there.org?roster;preauth=T#frag  ')).toEqual({
             jid: 'bob@there.org',
