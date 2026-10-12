@@ -69,6 +69,19 @@ object NetworkWatch {
     override fun onLost(network: Network) = take(state.lost(network.networkHandle), "lost", network)
   }
 
+  /**
+   * Whether a default network this app may use reaches the internet right
+   * now, as ConnectivityManager sees it (activeNetwork is null while the
+   * app's network is blocked). True when the manager is unavailable: the
+   * sessions then dial and find out.
+   */
+  fun hasInternet(context: Context): Boolean {
+    val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager ?: return true
+    val active = cm.activeNetwork ?: return false
+    val caps = cm.getNetworkCapabilities(active) ?: return false
+    return caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+  }
+
   /** Register once per process; later calls do nothing. */
   @Synchronized
   fun start(context: Context) {
@@ -96,11 +109,7 @@ object NetworkWatch {
    */
   private fun deliver(say: NetworkState.Say, attempt: Int) {
     for ((module, method, args) in NetworkState.frames(say)) {
-      val reply = try {
-        NativeCalls.request(module, method, args)
-      } catch (e: Throwable) {
-        "{\"error\":${JSONObject.quote(e.message ?: e.javaClass.simpleName)}}"
-      }
+      val reply = NativeCalls.requestOrError(module, method, args)
       if (NetworkState.notThereYet(reply)) {
         retry(attempt, "$module $method: $reply")
         return
@@ -143,11 +152,7 @@ object NetworkWatch {
     }
     sender.execute {
       for ((method, args) in frames) {
-        val reply = try {
-          NativeCalls.request("conn", method, args.toString())
-        } catch (e: Throwable) {
-          "{\"error\":${JSONObject.quote(e.message ?: e.javaClass.simpleName)}}"
-        }
+        val reply = NativeCalls.requestOrError("conn", method, args.toString())
         if (reply.contains("\"error\"")) Log.w(TAG, "conn $method $args: $reply")
       }
     }

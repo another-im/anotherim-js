@@ -8,12 +8,9 @@ import android.graphics.drawable.Drawable
 import android.Manifest
 import android.content.ActivityNotFoundException
 import android.content.ClipData
-import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
-import android.net.ConnectivityManager
-import android.net.NetworkCapabilities
 import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
@@ -157,7 +154,7 @@ class MainActivity : TauriActivity() {
     // hook is the fallback for a process whose network callback could not
     // be registered, and then carries the network flag too.
     if (NetworkWatch.watching) NetworkWatch.foreground(true)
-    else page("window.__anotherResumed && window.__anotherResumed(" + hasNetwork() + ")")
+    else page("window.__anotherResumed && window.__anotherResumed(" + NetworkWatch.hasInternet(this) + ")")
     // The background path (ConnectedService.kt): the service the user asked
     // for, if the system took it down, and the page's word on the status --
     // this is also how the exemption dialog's answer reaches it, since the
@@ -175,19 +172,6 @@ class MainActivity : TauriActivity() {
     calls.coordinator.inFront = false
     if (NetworkWatch.watching) NetworkWatch.foreground(false)
     else page("window.__anotherPaused && window.__anotherPaused()")
-  }
-
-  /**
-   * Whether a default network this app may use reaches the internet right
-   * now, as ConnectivityManager sees it (activeNetwork is null while the
-   * app's network is blocked). True when the manager is unavailable: the
-   * sessions then dial and find out, which is what they did before.
-   */
-  private fun hasNetwork(): Boolean {
-    val cm = getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager ?: return true
-    val active = cm.activeNetwork ?: return false
-    val caps = cm.getNetworkCapabilities(active) ?: return false
-    return caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
   }
 
   override fun onDestroy() {
@@ -463,7 +447,7 @@ class MainActivity : TauriActivity() {
     @JavascriptInterface
     fun deviceUnlock(action: String) {
       deviceWork.execute {
-        val request = DeviceUnlock.Request { module, method, args -> NativeCalls.request(module, method, args) }
+        val request = DeviceUnlock.Request { module, method, args -> NativeCalls.requestOrError(module, method, args) }
         val err = when (action) {
           "on" -> DeviceUnlock.turnOn(this@MainActivity, request)
           "off" -> DeviceUnlock.turnOff(this@MainActivity, request)
@@ -533,10 +517,9 @@ class MainActivity : TauriActivity() {
     @JavascriptInterface
     fun openLog(text: String, shareTitle: String): String {
       // The file on this, the bridge's, thread: up to 2 MiB is no work for
-      // the UI thread. The activity is started there, as Android wants, and
-      // the page answered once that start has been tried, so `view` and
-      // `share` say what happened. The bridge thread is not the UI thread
-      // and the UI thread never waits on it, so the wait cannot deadlock.
+      // the UI thread. The activity is started there (onUiWait) and the page
+      // answered once that start has been tried, so `view` and `share` say
+      // what happened.
       val uri: Uri
       val name: String
       try {
@@ -546,20 +529,7 @@ class MainActivity : TauriActivity() {
       } catch (e: Exception) {
         return "error:" + (e.message ?: e.javaClass.simpleName)
       }
-      val answer = AtomicReference("error:the window did not answer")
-      val done = CountDownLatch(1)
-      runOnUiThread {
-        answer.set(
-          try {
-            openText(uri, name, shareTitle)
-          } catch (e: Exception) {
-            "error:" + (e.message ?: e.javaClass.simpleName)
-          },
-        )
-        done.countDown()
-      }
-      done.await(OPEN_LOG_WAIT_MS, TimeUnit.MILLISECONDS)
-      return answer.get()
+      return onUiWait { openText(uri, name, shareTitle) }
     }
 
     // -- Save and Share (state/android-files.ts) -------------------------------
@@ -569,7 +539,7 @@ class MainActivity : TauriActivity() {
     // shared. Each answers "" or a value, or `error:<why>` (`error:too-large`
     // past FileHandout.MAX_BYTES); nothing is thrown into the page. The file
     // work runs on this, the bridge's, thread; the share's start on the UI
-    // thread, as openLog's.
+    // thread (onUiWait).
 
     /** A new hand-out of `name` typed `mime`: its id, or `error:<why>`. */
     @JavascriptInterface
@@ -635,7 +605,7 @@ class MainActivity : TauriActivity() {
      * browser or mail app the user chose: ACTION_VIEW, BROWSABLE, in a task
      * of its own, so the WebView never loads it. Only what Links.openable
      * takes. Answers `view`, or `error:<why>` (`error:no-app` when nothing
-     * opens it); the start is tried on the UI thread, as openLog's.
+     * opens it); the start is tried on the UI thread (onUiWait).
      */
     @JavascriptInterface
     fun openLink(url: String): String {
@@ -643,23 +613,14 @@ class MainActivity : TauriActivity() {
       val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url))
         .addCategory(Intent.CATEGORY_BROWSABLE)
         .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-      val answer = AtomicReference("error:the window did not answer")
-      val done = CountDownLatch(1)
-      runOnUiThread {
-        answer.set(
-          try {
-            startActivity(intent)
-            "view"
-          } catch (_: ActivityNotFoundException) {
-            "error:no-app"
-          } catch (e: Exception) {
-            "error:" + (e.message ?: e.javaClass.simpleName)
-          },
-        )
-        done.countDown()
+      return onUiWait {
+        try {
+          startActivity(intent)
+          "view"
+        } catch (_: ActivityNotFoundException) {
+          "error:no-app"
+        }
       }
-      done.await(OPEN_LOG_WAIT_MS, TimeUnit.MILLISECONDS)
-      return answer.get()
     }
 
     // -- the bars (state/theme.ts) --------------------------------------------
@@ -684,7 +645,7 @@ class MainActivity : TauriActivity() {
    * removed, and out through SharedFileProvider: viewed by whatever views
    * its type (`view`; the share sheet where nothing does) or sent through
    * the chooser titled `title` (`share`). Called on the bridge's thread;
-   * the start happens on the UI thread and this waits for it, as openLog.
+   * the start happens on the UI thread and this waits for it (onUiWait).
    */
   private fun handOver(id: String, title: String, view: Boolean): String {
     val uri: Uri
@@ -701,19 +662,29 @@ class MainActivity : TauriActivity() {
     } catch (e: Exception) {
       return "error:" + (e.message ?: e.javaClass.simpleName)
     }
+    return onUiWait { startHandOver(uri, s, title, view) }
+  }
+
+  /**
+   * `start` on the UI thread, as Android wants an activity started, waited
+   * for from the bridge's thread (never the UI thread, which never waits on
+   * it, so this cannot deadlock) for up to OPEN_WAIT_MS: what it answered,
+   * `error:<why>` for what it threw, or that the window did not answer.
+   */
+  private fun onUiWait(start: () -> String): String {
     val answer = AtomicReference("error:the window did not answer")
     val done = CountDownLatch(1)
     runOnUiThread {
       answer.set(
         try {
-          startHandOver(uri, s, title, view)
+          start()
         } catch (e: Exception) {
           "error:" + (e.message ?: e.javaClass.simpleName)
         },
       )
       done.countDown()
     }
-    done.await(OPEN_LOG_WAIT_MS, TimeUnit.MILLISECONDS)
+    done.await(OPEN_WAIT_MS, TimeUnit.MILLISECONDS)
     return answer.get()
   }
 
@@ -803,8 +774,8 @@ class MainActivity : TauriActivity() {
     /** The actions only the shell's own intents may carry (ShellIntents). */
     private val OWN_ACTIONS = setOf(ShellNotifications.ACTION_OPEN, CallNotifier.ACTION_ANSWER, CallNotifier.ACTION_OPEN_CALL)
 
-    /** How long openLog waits for the UI thread to try the start before answering the page. */
-    private const val OPEN_LOG_WAIT_MS = 5000L
+    /** How long the bridge waits for the UI thread to try a start before answering the page (onUiWait). */
+    private const val OPEN_WAIT_MS = 5000L
 
     /** The activity while one exists, for the push service to reach the page. */
     private var current: WeakReference<MainActivity>? = null

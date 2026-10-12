@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <uses-permission android:name="android.permission.INTERNET" />
-    <!-- The default-network callback and the resume's "is there a network" (MainActivity.watchNetwork, hasNetwork). -->
+    <!-- The default-network callback and the resume's "is there a network" (NetworkWatch: its callback and hasInternet). -->
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <!-- The background path (ConnectedService.kt, docs/delivery.md): the foreground "connected" service that keeps the
