@@ -15,7 +15,7 @@ import { styled, styledStyles } from './styled.js';
 import { linkStyles } from './linkify.js';
 import { sharedStyles } from './shared-styles.js';
 import { icon } from './icon.js';
-import { omemoVersionLabel } from './omemo-version.js';
+import { shield, shieldFill, shieldLabel, shieldStyles, type ShieldTrust } from './shield.js';
 import './avatar.js';
 import { modules } from '../edition.js';
 
@@ -104,6 +104,7 @@ export class AimMessageRow extends LitElement {
         markupStyles,
         styledStyles,
         linkStyles,
+        shieldStyles,
         css`
             /*
              * Paint (chat-view.ts has the whole note): a row is laid out and
@@ -293,34 +294,39 @@ export class AimMessageRow extends LitElement {
                 justify-content: flex-start;
             }
 
-            /* The marks in the meta line -- the sender's key
-               (#omemoMark) and pinned -- are monochrome, in the meta line's
-               own colour like every other icon (the user, 2026-10-05: "The
-               pin icon, the shield icon, they are colored. We need it to be
-               monochrome"). The one exception is a key the user verified:
-               its padlock takes the palette's \`--positive\` (the user,
-               2026-10-10: "Keep only locks as 'encrypted' (blind trust and
-               verified -- different things)"). */
+            /* The marks in the meta line: the pin monochrome, in the meta
+               line's own colour (the user, 2026-10-05: "We need it to be
+               monochrome"); the encryption mark a 16px shield in its trust's
+               colour (shield.ts, agreed with the user 2026-10-12), a button
+               that spells itself out, and for a refused key opens the
+               chat's Encryption information. */
             .meta .omemo,
             .meta .pinned {
                 display: inline-flex;
             }
 
-            .meta .omemo.verified {
-                color: var(--positive);
-            }
-
-            /* A message from a device the user does not trust now
-               (libtacky's untrusted_sender): the same padlock in the
-               palette's --warning, a button that opens the chat's
-               Encryption information. */
-            .meta .omemo.untrusted-sender {
-                color: var(--warning);
+            .meta .omemo {
                 background: none;
                 border: 0;
                 padding: 0;
                 font: inherit;
                 cursor: pointer;
+            }
+
+            /* What a mark on the shield's fill is cut out in: the bubble. */
+            .bubble {
+                --shield-cut: var(--bubble-in);
+            }
+
+            .row--own .bubble {
+                --shield-cut: var(--bubble-out);
+            }
+
+            /* Our own bubble re-points the accent to its words; a verified
+               shield takes the read ticks' accent-ish colour, made to read
+               on it in every palette (theme.css --receipt). */
+            .row--own .meta .shield--verified {
+                color: var(--receipt);
             }
 
             /* The ticks, three states (the user, 2026-10-05: "one neutral
@@ -875,10 +881,11 @@ export class AimMessageRow extends LitElement {
 
     /**
      * For an incoming OMEMO message, what we make of the key it was sealed
-     * with (the chat view looks its `sender_fp` up in the sender's trust
-     * list): `verified` (the user trusted this key), `trusted` (blindly),
-     * `undecided`, `untrusted` or `compromised`; "" when not known, which
-     * draws the plain padlock as before.
+     * with (the chat view looks its `sender_fp` up in the trust list):
+     * `verified` (the user trusted this key), `trusted` (blindly),
+     * `undecided`, `untrusted` or `compromised`; for our own, `verified`
+     * when every device it went to is, else `trusted`; "" when not known,
+     * which draws the shield trusted without checking.
      */
     @property({ type: String }) senderTrust = '';
 
@@ -1827,60 +1834,56 @@ export class AimMessageRow extends LitElement {
      * chat goes. Before, a file in the clear wore an open padlock and text
      * nothing.
      *
-     * The OMEMO mark in the meta line, by the sender's key: a padlock for
-     * every encrypted row (the user, 2026-10-10: "remove the OMEMO 2
-     * indicator as just ^2, and remove shields too. Keep only locks as
-     * 'encrypted'"), tinted in the palette's positive colour for a key the
-     * user verified and plain for every other -- trusted blindly, undecided,
-     * not trusted, our own rows, keys not looked up. The title says which,
-     * with the exact OMEMO version; keys that want a decision are the
-     * chat's "Review encryption keys" bar's to say (key-review-bar.ts).
-     *
-     * The one exception to monochrome besides the verified tint: a row
-     * libtacky marks `untrusted_sender`, sent from a device a send of ours
-     * would not be encrypted to now, has its padlock in the palette's
-     * warning colour, and a tap on it opens the chat's Encryption
-     * information, where that device can be decided about. The flag is
-     * libtacky's (it knows blind trust and a room's members' devices,
-     * which senderTrust does not), and the history reads it again after a
-     * trust change.
+     * The OMEMO mark in the meta line: a 16px shield (shield.ts; the
+     * design agreed with the user 2026-10-12, "16px will be better"),
+     * which replaced the padlock of 2026-10-10. Its mark is the trust --
+     * a check for a key the user verified, "!" for one trusted without
+     * checking, "x" for one refused -- and its fill the OMEMO version of
+     * this very row (`omemo_profiles`): solid for OMEMO 2, an outline for
+     * 0.3 alone, filled to a level line for both. An incoming row is
+     * judged by its sender's key (`senderTrust`, which the chat view looks
+     * up by `sender_fp`) and libtacky's `untrusted_sender`; our own by
+     * whether every device it went to is verified (the chat view hands
+     * `verified` or `trusted`). The title, and a tap, spell it out ("OMEMO
+     * 2 and 0.3 · keys trusted without checking"); on a refused key the
+     * tap opens the chat's Encryption information, where that device can
+     * be decided about, as the padlock's did.
      */
     #omemoMark(m: Message) {
-        const version = omemoVersionLabel(m.omemo_profiles ?? []);
-        const said = (what: string) => (version ? t('{what} ({version})', { what, version }) : what);
-        if (m.untrusted_sender === true) {
-            return html`<button
-                type="button"
-                class="omemo untrusted-sender"
-                title=${said(t("Sent from a device you don't trust"))}
-                @click=${this.#openEncryption}
-            >
-                ${icon('lock', 12)}
-            </button>`;
-        }
-        let cls = '';
-        let what = t('Encrypted with OMEMO');
+        const trust = this.#shieldTrust(m);
+        const label = shieldLabel(trust, m.omemo_profiles);
+        return html`<button
+            type="button"
+            class="omemo ${trust === 'refused' ? 'untrusted-sender' : ''}"
+            title=${label}
+            aria-label=${label}
+            @click=${trust === 'refused' ? this.#openEncryption : this.#explain}
+        >
+            ${shield(trust, shieldFill(m.omemo_profiles), 16)}
+        </button>`;
+    }
+
+    /** The shield's trust: libtacky's flag first, then what the chat view looked up (`senderTrust`). */
+    #shieldTrust(m: Message): ShieldTrust {
+        if (m.untrusted_sender === true) return 'refused';
         switch (this.senderTrust) {
             case 'verified':
-                cls = 'verified';
-                what = t('Encrypted with OMEMO, with a key you verified');
-                break;
-            case 'undecided':
-                cls = 'undecided';
-                what = t('Encrypted with OMEMO, with a key you have not decided about');
-                break;
+                return 'verified';
             case 'untrusted':
             case 'compromised':
-                cls = 'untrusted';
-                what = t('Encrypted with OMEMO, with a key you do not trust');
-                break;
-            case 'trusted':
-                cls = 'blind';
-                what = t('Encrypted with OMEMO, with a key trusted without verification');
-                break;
+                return 'refused';
+            default:
+                return 'unchecked';
         }
-        return html`<span class="omemo ${cls}" title=${said(what)}>${icon('lock', 12)}</span>`;
     }
+
+    /** A tap on the shield: what it means, in words, for a finger that has no hover. */
+    #explain = (e: Event) => {
+        e.stopPropagation();
+        const m = this.message;
+        if (!m) return;
+        this.#fire('explain', { text: shieldLabel(this.#shieldTrust(m), m.omemo_profiles) });
+    };
 
     /**
      * The delivery tick, by the same rule as the Qt client's `fmtStatus`.

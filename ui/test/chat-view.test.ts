@@ -16,6 +16,8 @@ import { menuItems } from '../src/views/menus.js';
 import { chooseWallpaperImage, clearWallpaperImage, setWallpaperKind } from '../src/state/wallpaper.js';
 import { dispatchShortcut } from '../src/views/shortcuts.js';
 import { formatXml } from '../src/views/sheets/message-xml.js';
+import { chatTrust, outgoingTrust } from '../src/views/shield.js';
+import type { OmemoDevice } from '../src/state/omemo.js';
 import '../src/views/features.js';
 import '../src/views/chat-view.js';
 import { AimMessageRow, failReasonText } from '../src/views/message-row.js';
@@ -113,52 +115,69 @@ describe('<aim-message-row> for the chat page', () => {
         expect(asked).toEqual([12]);
     });
 
-    it('marks an OMEMO message by its key with a padlock, never a shield: tinted when verified, plain otherwise', async () => {
+    it('marks an OMEMO message with a 16px shield whose mark is the trust: check verified, ! unchecked, x refused', async () => {
         const el = await mount(document.createElement('aim-message-row'));
-        el.message = row({ encryption: 'omemo', sender_fp: '05ab' });
+        el.message = row({ encryption: 'omemo', sender_fp: '05ab', omemo_profiles: ['v2'] });
         const mark = async (trust: string) => {
             el.senderTrust = trust;
             await el.updateComplete;
             const m = el.shadowRoot!.querySelector<HTMLElement>('.meta .omemo')!;
-            expect([...m.querySelectorAll('svg')].map((g) => g.getAttribute('data-icon'))).toEqual(['lock']);
-            expect(m.querySelector('sup')).toBeNull();
-            return [m.className.replace('omemo', '').trim(), m.title];
+            const sh = m.querySelector('svg.shield')!;
+            expect(sh.getAttribute('width')).toBe('16');
+            expect(m.querySelector('svg[data-icon=lock]')).toBeNull();
+            return [sh.getAttribute('data-trust'), m.title];
         };
-        expect(await mark('verified')).toEqual(['verified', 'Encrypted with OMEMO, with a key you verified']);
-        expect(await mark('trusted')).toEqual(['blind', 'Encrypted with OMEMO, with a key trusted without verification']);
-        expect(await mark('undecided')).toEqual(['undecided', 'Encrypted with OMEMO, with a key you have not decided about']);
-        expect(await mark('compromised')).toEqual(['untrusted', 'Encrypted with OMEMO, with a key you do not trust']);
-        expect(await mark('')).toEqual(['', 'Encrypted with OMEMO']);
-        // Only the verified padlock takes a colour of its own (the palette's --positive).
+        expect(await mark('verified')).toEqual(['verified', 'OMEMO 2 · keys verified']);
+        expect(await mark('trusted')).toEqual(['unchecked', 'OMEMO 2 · keys trusted without checking']);
+        expect(await mark('undecided')).toEqual(['unchecked', 'OMEMO 2 · keys trusted without checking']);
+        expect(await mark('untrusted')).toEqual(['refused', 'OMEMO 2 · a key you refused']);
+        expect(await mark('compromised')).toEqual(['refused', 'OMEMO 2 · a key you refused']);
+        expect(await mark('')).toEqual(['unchecked', 'OMEMO 2 · keys trusted without checking']);
+        // Each trust in its colour: the accent, the warning, the negative.
         const css = (customElements.get('aim-message-row') as unknown as { styles: Array<{ cssText: string }> }).styles
             .map((x) => x.cssText)
             .join('\n');
-        expect(css).toMatch(/\.meta \.omemo\.verified\s*\{\s*color:\s*var\(--positive\)/);
-        expect(css).not.toContain('omemo-v2');
+        expect(css).toMatch(/\.shield--verified\s*\{\s*color:\s*var\(--accent\)/);
+        expect(css).toMatch(/\.shield--unchecked\s*\{\s*color:\s*var\(--warning\)/);
+        expect(css).toMatch(/\.shield--refused\s*\{\s*color:\s*var\(--negative\)/);
     });
 
-    it("marks a message from a device the user does not trust with a warning padlock that asks for Encryption information", async () => {
+    it('keeps the "!" whole on the level-filled shield: the bar cut out of the fill, the dot drawn under the line', async () => {
+        const el = await mount(document.createElement('aim-message-row'));
+        el.message = row({ encryption: 'omemo', is_outgoing: true, omemo_profiles: ['v2', 'legacy'] });
+        await el.updateComplete;
+        const sh = el.shadowRoot!.querySelector('.meta .omemo svg.shield')!;
+        expect(sh.getAttribute('data-fill')).toBe('half');
+        const groups = [...sh.querySelectorAll('g')];
+        const bar = groups.find((g) => g.querySelector('path[d="M12 8v4"]') && g.getAttribute('style')?.includes('--shield-cut'))!;
+        const dot = groups.find((g) => g.querySelector('path[d="M12 16h.01"]') && g.getAttribute('style')?.includes('currentColor'))!;
+        const clipY = (g: Element) => Number(sh.querySelector(`${g.getAttribute('clip-path')!.slice(4, -1)} rect`)!.getAttribute('y'));
+        const clipH = (g: Element) => Number(sh.querySelector(`${g.getAttribute('clip-path')!.slice(4, -1)} rect`)!.getAttribute('height'));
+        // The bar (y 8 to 12, its round caps to 13) lies above the level; the dot (16) below it.
+        expect(clipY(bar) + clipH(bar)).toBeGreaterThanOrEqual(13);
+        expect(clipY(dot)).toBeLessThanOrEqual(15);
+        expect(clipY(dot)).toBeGreaterThanOrEqual(13);
+    });
+
+    it('opens Encryption information from a refused key\'s shield, and spells any other out on a tap', async () => {
         const el = await mount(document.createElement('aim-message-row'));
         el.message = row({ timestamp: 5, encryption: 'omemo', sender_fp: '05ab', untrusted_sender: true, omemo_profiles: ['v2'] });
         await el.updateComplete;
         const m = el.shadowRoot!.querySelector<HTMLButtonElement>('.meta button.omemo.untrusted-sender')!;
-        expect(m).not.toBeNull();
-        expect([...m.querySelectorAll('svg')].map((g) => g.getAttribute('data-icon'))).toEqual(['lock']);
-        expect(m.title).toBe("Sent from a device you don't trust (OMEMO 2)");
+        expect(m.querySelector('svg.shield')!.getAttribute('data-trust')).toBe('refused');
+        expect(m.title).toBe('OMEMO 2 · a key you refused');
         const asked: number[] = [];
         el.addEventListener('open-encryption', (e) => asked.push((e as CustomEvent<{ ts: number }>).detail.ts));
         m.click();
         expect(asked).toEqual([5]);
-        const css = (customElements.get('aim-message-row') as unknown as { styles: Array<{ cssText: string }> }).styles
-            .map((x) => x.cssText)
-            .join('\n');
-        expect(css).toMatch(/\.meta \.omemo\.untrusted-sender\s*\{\s*color:\s*var\(--warning\)/);
-        // No mark without the flag, whatever the key looked up says.
-        el.message = row({ timestamp: 5, encryption: 'omemo', sender_fp: '05ab' });
-        el.senderTrust = 'untrusted';
+        el.message = row({ timestamp: 5, encryption: 'omemo', sender_fp: '05ab', omemo_profiles: ['legacy'] });
+        el.senderTrust = 'trusted';
         await el.updateComplete;
-        expect(el.shadowRoot!.querySelector('.untrusted-sender')).toBeNull();
-        expect(el.shadowRoot!.querySelector('.meta span.omemo')).not.toBeNull();
+        const said: string[] = [];
+        el.addEventListener('explain', (e) => said.push((e as CustomEvent<{ text: string }>).detail.text));
+        el.shadowRoot!.querySelector<HTMLButtonElement>('.meta button.omemo')!.click();
+        expect(said).toEqual(['OMEMO 0.3 · keys trusted without checking']);
+        expect(asked).toEqual([5]);
     });
 
     it('draws the words for the code when tacky gave none, and no line once the send is through', async () => {
@@ -873,42 +892,69 @@ describe('the chat wallpaper behind <aim-chat-view>', () => {
     });
 });
 
-describe('the padlock carries no OMEMO version', () => {
+describe('the header\'s shield', () => {
     const lockOf = async (view: AimChatView) => {
         await settle();
         await view.updateComplete;
         return view.shadowRoot!.querySelector<HTMLButtonElement>('header .tools .lock')!;
     };
+    const tap = '; tap to choose the encryption, hold for encryption information';
 
-    // The user, 2026-10-10: "We don't need OMEMO version in text in the
-    // interface. Omemo version should be in extra info window."
-    it('says only encrypted or not on a 1:1 chat\'s padlock, whichever version a send would use', async () => {
+    // The weakest trust among the chat's active devices -- the mock's
+    // Pavel has a compromised one -- and the version a send would use.
+    it('shows a 1:1 chat as the weakest of its keys, filled by the version it sends with', async () => {
         const { store, view, event, done } = await page();
-        let lock = await lockOf(view);
-        // Pavel's devices speak OMEMO 2 in the mock.
-        expect(lock.textContent).not.toContain('OMEMO 2');
-        expect(lock.title).toBe('Encrypted with OMEMO; tap to choose the encryption, hold for encryption information');
         const emit = (state: Record<string, JsonValue>) => event('omemo', 'ChatState', { acc: ACC, jid: PAVEL, state });
+        emit({ jid: PAVEL, enabled: true, explicit: false, peer_supports: 'yes', reason: 'default', profiles: ['v2'], legacy_jids: [] });
+        let lock = await lockOf(view);
+        let sh = lock.querySelector('svg.shield')!;
+        expect([sh.getAttribute('data-trust'), sh.getAttribute('data-fill')]).toEqual(['refused', 'solid']);
+        expect(lock.title).toBe(`OMEMO 2 · a key you refused${tap}`);
         emit({ jid: PAVEL, enabled: true, explicit: false, peer_supports: 'yes', reason: 'default', profiles: ['v2', 'legacy'], legacy_jids: [PAVEL] });
         lock = await lockOf(view);
-        expect(lock.textContent).not.toContain('0.3');
-        expect(lock.title).toBe('Encrypted with OMEMO; tap to choose the encryption, hold for encryption information');
+        sh = lock.querySelector('svg.shield')!;
+        expect(sh.getAttribute('data-fill')).toBe('half');
+        expect(lock.title).toBe(`OMEMO 2 and 0.3 · a key you refused${tap}`);
         store.api.omemoSetEnabled(ACC, PAVEL, false);
         lock = await lockOf(view);
         expect(lock.classList.contains('lock--off')).toBe(true);
+        expect(lock.querySelector('svg.shield')).toBeNull();
+        expect(lock.querySelector('svg[data-icon=lockOpen]')).not.toBeNull();
         expect(lock.title).toBe('Not encrypted; tap to choose the encryption, hold for encryption information');
         await done();
     });
 
-    it('labels nothing on a mixed room\'s padlock', async () => {
+    it('shows a room\'s shield too', async () => {
         const { view, done } = await page(ROOM);
         const lock = await lockOf(view);
-        expect(lock.textContent).not.toContain('OMEMO 2');
-        expect(lock.title).toBe('Encrypted with OMEMO; tap to choose the encryption, hold for encryption information');
+        expect(lock.querySelector('svg.shield')).not.toBeNull();
+        expect(lock.title.endsWith(tap)).toBe(true);
         await done();
     });
 
-    it('marks our OMEMO 2 row with the plain padlock and says the version in its details', async () => {
+    it('judges the chat by the weakest active key: refused, else unchecked, verified only when all are', () => {
+        const d = (trust: string, verified = false, active = true): OmemoDevice => ({
+            device: 1,
+            trust,
+            fingerprint: '',
+            active,
+            label: '',
+            profiles: [],
+            lastActive: 0,
+            verified,
+            newFingerprint: '',
+        });
+        expect(chatTrust([d('trusted', true), d('compromised')])).toBe('refused');
+        expect(chatTrust([d('trusted', true), d('untrusted', false, false)])).toBe('verified');
+        expect(chatTrust([d('trusted', true), d('trusted')])).toBe('unchecked');
+        expect(chatTrust([d('trusted', true), d('undecided')])).toBe('unchecked');
+        expect(chatTrust([])).toBe('unchecked');
+        expect(outgoingTrust([d('trusted', true), d('undecided')])).toBe('verified');
+        expect(outgoingTrust([d('trusted', true), d('undecided')], true)).toBe('unchecked');
+        expect(outgoingTrust([d('untrusted')])).toBe('unchecked');
+    });
+
+    it('marks our OMEMO 2 row by the devices it went to and says the version in its details', async () => {
         const { store, rowOf, done } = await page();
         const own = HISTORY[PAVEL]!.find((m) => m.omemo_profiles?.includes('v2'))!;
         await settle();
@@ -916,7 +962,8 @@ describe('the padlock carries no OMEMO version', () => {
         await row.updateComplete;
         const mark = row.shadowRoot!.querySelector<HTMLElement>('.meta .omemo')!;
         expect(mark.querySelector('.omemo-v2, sup')).toBeNull();
-        expect(mark.title).toBe('Encrypted with OMEMO (OMEMO 2)');
+        // Blind trust is on in the mock, so Pavel's undecided device got it too.
+        expect(mark.title).toBe('OMEMO 2 · keys trusted without checking');
         rightClick(row);
         store.ui.state.menu!.items.find((i) => i.label === 'View XML')!.run();
         expect(store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'message-xml', props: { version: 'OMEMO 2' } });

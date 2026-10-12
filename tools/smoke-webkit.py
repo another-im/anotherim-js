@@ -1120,6 +1120,50 @@ def call_bubble_screens(theme):
 
 SCREENS += call_bubble_screens('night') + call_bubble_screens('day')
 
+# The encryption marks as shields (shield.ts; the design agreed with the
+# user, 2026-10-12, "16px will be better"): a few OMEMO rows put into
+# Pavel's feed by hand -- his OMEMO 2 with a verified key, OMEMO 2 and 0.3
+# trusted without checking, ours in the double envelope to verified keys,
+# and his from a key the user refused -- each with its 16px shield, the mark
+# the trust and the fill the version; and the header's shield for the chat.
+# In Night and Day, at a desktop's width and a phone's.
+SHIELD_ROWS = (
+    "(() => { const feed = " + CHAT + ".querySelector('.scroll'); const box = document.createElement('div'); box.id = 'smoke-shields'; "
+    "const add = (n, over, trust) => { const r = document.createElement('aim-message-row'); "
+    "r.message = { timestamp: 9000 + n, is_outgoing: false, from_jid: 'pavel@another.im', server_status: '', reactions: {}, encryption: 'omemo', content: { type: 'text', body: 'See you at eight' }, ...over }; "
+    "r.senderTrust = trust; box.append(r); }; "
+    "add(1, { omemo_profiles: ['v2'], sender_fp: '05a1' }, 'verified'); "
+    "add(2, { omemo_profiles: ['v2'], sender_fp: '05ff' }, 'trusted'); "
+    "add(3, { omemo_profiles: ['legacy'], sender_fp: '05ff' }, 'trusted'); "
+    "add(4, { is_outgoing: true, from_jid: '', remote_status: 'read', omemo_profiles: ['v2', 'legacy'] }, 'verified'); "
+    "add(5, { omemo_profiles: ['v2'], sender_fp: '0500', untrusted_sender: true }, 'compromised'); "
+    "feed.append(box); feed.scrollTop = feed.scrollHeight; })()"
+)
+SHIELDS = f"[...{CHAT}.querySelectorAll('#smoke-shields aim-message-row')].map((r) => r.shadowRoot.querySelector('.meta .omemo svg.shield'))"
+TINT_OF = ("((el, v) => { const d = document.createElement('span'); d.style.color = `var(${v})`; el.parentElement.append(d); "
+           "const c = getComputedStyle(d).color; d.remove(); return c === getComputedStyle(el).color; })")
+
+
+def shield_screens(theme):
+    out = []
+    for kind, w in (('', 1100), (' phone', 380)):
+        out.append((f'encryption shields{kind} {theme}', w, 720, [
+            OPEN_PAVEL,
+            "while (anotherim.store.ui.state.sheets.length) anotherim.store.ui.close()",
+            SHIELD_ROWS,
+            ('five shields, 16px each, and no padlock left in a meta line', f"(() => {{ const s = {SHIELDS}; return s.length === 5 && s.every((x) => x && Math.round(x.getBoundingClientRect().width) === 16) && ![...{CHAT}.querySelectorAll('#smoke-shields aim-message-row')].some((r) => r.shadowRoot.querySelector('.meta svg[data-icon=lock]')); }})()"),
+            ('the mark is the trust and the fill the version', f"{SHIELDS}.map((x) => x.dataset.trust + '/' + x.dataset.fill).join() === 'verified/solid,unchecked/solid,unchecked/outline,verified/half,refused/solid'"),
+            ('verified in the accent, unchecked in the warning, refused in the negative', f"(() => {{ const s = {SHIELDS}; return {TINT_OF}(s[0], '--accent') && {TINT_OF}(s[1], '--warning') && {TINT_OF}(s[2], '--warning') && {TINT_OF}(s[4], '--negative'); }})()"),
+            ("ours, verified, in the read ticks' colour that reads on our bubble", f"{TINT_OF}({SHIELDS}[3], '--receipt')"),
+            ('the marks on a fill are cut out in the bubble', f"(() => {{ const s = {SHIELDS}[0]; const g = [...s.querySelectorAll('g')][0]; const b = s.closest('.bubble'); return getComputedStyle(g).stroke === getComputedStyle(b).backgroundColor; }})()"),
+            ('the header shows the chat as a shield too', f"!!{LOCK}.querySelector('svg.shield') && ['verified', 'unchecked', 'refused'].includes({LOCK}.querySelector('svg.shield').dataset.trust)"),
+            ('a shield says what it means', f"{SHIELDS}[2].closest('button').title === 'OMEMO 0.3 · keys trusted without checking' && {SHIELDS}[3].closest('button').title === 'OMEMO 2 and 0.3 · keys verified'"),
+        ], '', None, theme))
+    return out
+
+
+SCREENS += shield_screens('night') + shield_screens('day')
+
 # The desktop app's windows (state/windows.ts; the user, 2026-10-12: 'in
 # "More..." account menu add "New window"'), over the mock's stand-in
 # (`?windows`, boot.ts), which lists the windows asked for and makes none:

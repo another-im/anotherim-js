@@ -10,7 +10,8 @@ import { chatScreen } from '../state/chat-screen.js';
 import { drafts } from '../state/drafts.js';
 import type { HistoryState } from '../state/history.js';
 import { omemoChats } from '../state/omemo-chat.js';
-import { omemoDevices } from '../state/omemo.js';
+import { omemoDevices, type OmemoDevices } from '../state/omemo.js';
+import { chatTrust, outgoingTrust, shield, shieldFill, shieldLabel, shieldStyles } from './shield.js';
 import { pins } from '../state/pins.js';
 import './pinned-bar.js';
 import { omemoRooms, unreachableReason } from '../state/omemo-room.js';
@@ -134,6 +135,7 @@ export class AimChatView extends LitElement {
         chatSide(),
         typingStyles,
         presenceTones,
+        shieldStyles,
         css`
             :host {
                 position: relative;
@@ -288,6 +290,11 @@ export class AimChatView extends LitElement {
             .tool.lock--off,
             .tool.lock--off:hover {
                 color: var(--warning);
+            }
+
+            /* The shield's marks are cut out of it in the bar's colour. */
+            header {
+                --shield-cut: var(--surface);
             }
 
             /* The name and the picture are one button: the contact's, or the
@@ -1337,6 +1344,7 @@ export class AimChatView extends LitElement {
                     }}
                     @open-occupant=${this.#onOpenOccupant}
                     @open-encryption=${() => this.#openEncryption()}
+                    @explain=${(e: CustomEvent<{ text: string }>) => this.store?.ui.toast(e.detail.text, 4000)}
                     @swipe-reply=${this.#onSwipeReply}
                     @react=${this.#onReact}
                     @retry-upload=${(e: CustomEvent<{ id: string }>) => this.store?.retryUpload(e.detail.id)}
@@ -2205,24 +2213,39 @@ export class AimChatView extends LitElement {
     }
 
     /**
-     * What we make of the key an incoming OMEMO message was sealed with: its
-     * row in the contact's trust list, found by `sender_fp`. A 1:1 only (a
-     * room's rows name an occupant, not the member's JID); "" where it is
-     * not known. The chat's list is followed, so a trust change redraws.
+     * What we make of the key an OMEMO message was sealed with, for its
+     * shield (shield.ts): an incoming row's key found in the chat's trust
+     * list by `sender_fp` (fingerprints are the key's own, so a room's list
+     * of every member's devices serves as a contact's does); our own row
+     * `verified` when every device of theirs it went to is, else `trusted`.
+     * "" where it is not known. The chat's list is followed, so a trust
+     * change redraws.
      */
     #senderTrust(chat: ChatEntry, m: Message): string {
         const store = this.store;
-        if (!store || chat.groupchat || m.is_outgoing || m.encryption !== 'omemo' || !m.sender_fp) return '';
-        const keys = omemoDevices(store, this.acc, chat.jid);
-        const watch = `${this.acc}\n${chat.jid}`;
+        if (!store || m.encryption !== 'omemo') return '';
+        const keys = this.#keys(chat);
+        if (!keys) return '';
+        if (m.is_outgoing) return outgoingTrust(keys.rows, keys.blindTrust) === 'verified' ? 'verified' : 'trusted';
+        if (!m.sender_fp) return '';
+        const row = keys.byFingerprint(m.sender_fp);
+        if (!row) return '';
+        return row.trust === 'trusted' && row.verified ? 'verified' : row.trust;
+    }
+
+    /** The chat's trust list (a room's: every member's devices), watched so a change redraws. */
+    #keys(chat: ChatEntry): OmemoDevices | null {
+        const store = this.store;
+        if (!store || isPm(chat)) return null;
+        const subject = chat.groupchat ? roomOf(chat.jid) : chat.jid;
+        const keys = omemoDevices(store, this.acc, subject);
+        const watch = `${this.acc}\n${subject}`;
         if (this.#keysWatched !== watch) {
             this.#keysOff?.();
             this.#keysWatched = watch;
             this.#keysOff = keys.subscribe(() => this.rev++);
         }
-        const row = keys.byFingerprint(m.sender_fp);
-        if (!row) return '';
-        return row.trust === 'trusted' && row.verified ? 'verified' : row.trust;
+        return keys;
     }
 
     #keysWatched = '';
@@ -2251,8 +2274,9 @@ export class AimChatView extends LitElement {
     #lockButton() {
         const on = this.#lockOn();
         if (on === null) return nothing;
-        const title = on
-            ? t('Encrypted with OMEMO; tap to choose the encryption, hold for encryption information')
+        const mark = on ? this.#chatShield() : null;
+        const title = mark
+            ? t('{what}; tap to choose the encryption, hold for encryption information', { what: mark.label })
             : t('Not encrypted; tap to choose the encryption, hold for encryption information');
         return html`<button
             class="tool lock ${on ? '' : 'lock--off'}"
@@ -2291,8 +2315,26 @@ export class AimChatView extends LitElement {
             @pointerup=${() => this.#cancelLockPress()}
             @pointercancel=${() => this.#cancelLockPress()}
         >
-            ${icon(on ? 'lock' : 'lockOpen', 18)}<span class="sr-only">${title}</span>
+            ${mark ? shield(mark.trust, mark.fill, 18) : icon('lockOpen', 18)}<span class="sr-only">${title}</span>
         </button>`;
+    }
+
+    /**
+     * The header's shield (shield.ts), for an encrypted chat: the weakest
+     * trust among its active devices (a room's: every member's) and the
+     * OMEMO version it sends with now -- a 1:1's `chat_state` profiles, a
+     * room's last send.
+     */
+    #chatShield() {
+        const store = this.store;
+        const chat = this.chat;
+        if (!store || !chat) return null;
+        const keys = this.#keys(chat);
+        const trust = chatTrust(keys?.rows ?? []);
+        const profiles = chat.groupchat
+            ? [omemoRooms(store).get(this.acc, roomOf(chat.jid)).profile].filter(Boolean)
+            : omemoChats(store).get(this.acc, chat.jid).profiles;
+        return { trust, fill: shieldFill(profiles), label: shieldLabel(trust, profiles) };
     }
 
     #lockPress: ReturnType<typeof setTimeout> | undefined;
