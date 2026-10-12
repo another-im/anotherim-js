@@ -249,6 +249,7 @@ UI_MODULES := $(UI)/node_modules/.installed
         worker worker-host worker-serve web web-serve serve web-image web-up web-down systemd-unit web-smoke bench-store webkit-smoke media-smoke scale-smoke web-clean web-tar \
         app app-release bundle bundle-appimage bundle-flatpak bundle-android bundle-android-gms bundle-windows bundle-macos icon-macos clean distclean \
         libtacky-win webrtc-win windows-setup windows-smoke docker-windows \
+        coverage coverage-ui coverage-shell
 
 
 # `make` alone is the browser client (README.md, "From this clone"); `make
