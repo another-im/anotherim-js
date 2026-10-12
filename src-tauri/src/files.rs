@@ -58,7 +58,7 @@ pub(crate) fn body(req: &Request<'_>) -> Result<Vec<u8>, String> {
 }
 
 use crate::ipc_body::{self, Body};
-use crate::open::{Saved, clean};
+use crate::open::{Saved, clean, split_ext};
 
 fn xfer_dir(app: &AppHandle) -> Result<PathBuf, String> {
     let dir = app.path().app_cache_dir().map_err(|e| e.to_string())?.join(XFER);
@@ -73,11 +73,27 @@ fn fresh(dir: &Path, name: &str) -> PathBuf {
     if !first.exists() {
         return first;
     }
-    let (stem, ext) = match name.rfind('.') {
-        Some(i) if i > 0 => (&name[..i], &name[i..]),
-        _ => (name.as_str(), ""),
-    };
+    let (stem, ext) = split_ext(&name);
     (2..).map(|n| dir.join(format!("{stem}-{n}{ext}"))).find(|p| !p.exists()).expect("an unused name")
+}
+
+/// Write `bytes` under `dir` as `name`, or a name beside it nothing has;
+/// the path.
+fn write_fresh(dir: &Path, name: &str, bytes: &[u8]) -> Result<String, String> {
+    let path = fresh(dir, name);
+    std::fs::write(&path, bytes).map_err(|e| format!("{}: {e}", path.display()))?;
+    Ok(path.to_string_lossy().into_owned())
+}
+
+/// `path` when it is a file directly in the transfer folder: the only place
+/// the page may have the shell read or remove.
+fn xfer_path(app: &AppHandle, path: String) -> Result<PathBuf, String> {
+    let dir = xfer_dir(app)?;
+    let path = PathBuf::from(path);
+    if path.parent() != Some(dir.as_path()) {
+        return Err("not a transfer path".into());
+    }
+    Ok(path)
 }
 
 /// Leave the request's bytes where the backend can open them; the path.
@@ -85,9 +101,7 @@ fn fresh(dir: &Path, name: &str) -> PathBuf {
 pub fn file_put(app: AppHandle, request: Request<'_>) -> Result<String, String> {
     let name = header(&request, "x-name")?.to_owned();
     let bytes = body(&request)?;
-    let path = fresh(&xfer_dir(&app)?, &name);
-    std::fs::write(&path, bytes).map_err(|e| format!("{}: {e}", path.display()))?;
-    Ok(path.to_string_lossy().into_owned())
+    write_fresh(&xfer_dir(&app)?, &name, &bytes)
 }
 
 /// Where a file sent from this device is kept for the backend: the app's
@@ -109,9 +123,7 @@ fn outbox_dir(app: &AppHandle) -> Result<PathBuf, String> {
 pub fn file_keep(app: AppHandle, request: Request<'_>) -> Result<String, String> {
     let name = header(&request, "x-name")?.to_owned();
     let bytes = body(&request)?;
-    let path = fresh(&outbox_dir(&app)?, &name);
-    std::fs::write(&path, bytes).map_err(|e| format!("{}: {e}", path.display()))?;
-    Ok(path.to_string_lossy().into_owned())
+    write_fresh(&outbox_dir(&app)?, &name, &bytes)
 }
 
 /// Bring the outbox under `cap` bytes, oldest copies first, never one of
@@ -150,11 +162,7 @@ pub fn file_scratch(app: AppHandle, name: String) -> Result<String, String> {
 /// folder is readable this way: the webview is not to be handed the disk.
 #[tauri::command]
 pub fn file_take(app: AppHandle, path: String) -> Result<Response, String> {
-    let dir = xfer_dir(&app)?;
-    let path = PathBuf::from(path);
-    if path.parent() != Some(dir.as_path()) {
-        return Err("not a transfer path".into());
-    }
+    let path = xfer_path(&app, path)?;
     let bytes = std::fs::read(&path).map_err(|e| format!("{}: {e}", path.display()))?;
     let _ = std::fs::remove_file(&path);
     Ok(Response::new(bytes))
@@ -167,11 +175,7 @@ pub fn file_take(app: AppHandle, path: String) -> Result<Response, String> {
 /// a path already gone is not an error.
 #[tauri::command]
 pub fn file_drop(app: AppHandle, path: String) -> Result<(), String> {
-    let dir = xfer_dir(&app)?;
-    let path = PathBuf::from(path);
-    if path.parent() != Some(dir.as_path()) {
-        return Err("not a transfer path".into());
-    }
+    let path = xfer_path(&app, path)?;
     match std::fs::remove_file(&path) {
         Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(format!("{}: {e}", path.display())),
         _ => Ok(()),

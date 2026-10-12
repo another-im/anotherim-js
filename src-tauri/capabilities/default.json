@@ -23,6 +23,7 @@
         "allow-file-save",
         "allow-file-open",
         "allow-clipboard-image",
+        "allow-clipboard-put-image",
         "allow-notify-show",
         "allow-notify-withdraw",
         "allow-unifiedpush-status",

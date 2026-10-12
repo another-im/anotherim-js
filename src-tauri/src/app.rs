@@ -59,6 +59,15 @@ const MAIN_WINDOW: &str = "main";
 /// The webview's own console is inside the window and awkward to read while
 /// the backend is being brought up; this puts both halves of the conversation
 /// on the terminal, in order, which is how the protocol is actually debugged.
+/// Bring a window to the front: out of the dock or the taskbar, shown and
+/// focused. Android's activity has no minimised state, nor the method.
+pub(crate) fn bring_up(window: &tauri::WebviewWindow) {
+    #[cfg(not(target_os = "android"))]
+    let _ = window.unminimize();
+    let _ = window.show();
+    let _ = window.set_focus();
+}
+
 fn tracing() -> bool {
     static ON: OnceLock<bool> = OnceLock::new();
     *ON.get_or_init(|| std::env::var_os("ANOTHERIM_TRACE").is_some())
@@ -124,7 +133,7 @@ const SHELL_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(30);
 /// page cannot have a reply to it taken for the shell's (or one of the
 /// shell's taken for its own).
 fn claims_a_shell_token(frame: &str) -> bool {
-    if !frame.contains(TOKEN_PREFIX) {
+    if !crate::shell_frames::may_name_a_shell_token(frame) {
         return false;
     }
     match serde_json::from_str::<serde_json::Value>(frame) {
@@ -395,7 +404,7 @@ fn backend_args() -> Vec<String> {
     // An `xmpp:` URI is the page's (`deep_link.rs`), never the backend's.
     let own: Vec<String> = std::env::args()
         .skip(1)
-        .filter(|a| a != UNIFIEDPUSH_FLAG && a != background::BACKGROUND_FLAG && !crate::deep_link::is_xmpp_uri(a))
+        .filter(|a| a != UNIFIEDPUSH_FLAG && a != background::BACKGROUND_FLAG && !crate::deep_link::has_xmpp_scheme(a))
         .collect();
     let named = |flag: &str| own.iter().any(|a| a.trim_start_matches('-') == flag);
     for (var, flag) in [("ANOTHERIM_DEBUG_LEVEL", "debug-level"), ("ANOTHERIM_DEBUG_FILE", "debug-file")] {
@@ -564,9 +573,7 @@ pub fn run() {
                 let _ = app.emit(crate::deep_link::DEEP_LINK_EVENT, ());
             }
             if let Some(window) = app.get_webview_window(MAIN_WINDOW) {
-                let _ = window.unminimize();
-                let _ = window.show();
-                let _ = window.set_focus();
+                bring_up(&window);
             }
         }))
         // The save dialog behind `file_save` (files.rs), used from Rust

@@ -1,4 +1,4 @@
-//! The shell's half of a state sign-in (the Estonian edition), behind
+//! The shell's half of a state sign-in, behind
 //! `loopbackHost` in ui/src/state/sso.ts. The page does the protocol -- PKCE,
 //! `state`, the authorize URL, reading the broker's answer -- and asks this
 //! process for the two things a page cannot do:
@@ -85,20 +85,15 @@ pub fn sso_cancel(sso: State<'_, Sso>) {
     sso.stop();
 }
 
-/// Open `url` in the system browser, with the platform's own opener: no
+/// Open `url` in the system browser, with the platform's own opener
+/// (`links.rs`, which checks it as it checks a link in a message): no
 /// crate, no plugin and no permission for the page to open anything else.
 #[tauri::command]
 pub fn sso_open(url: String) -> Result<(), String> {
     if !(url.starts_with("https://") || url.starts_with("http://")) {
         return Err("only http and https".into());
     }
-    let mut cmd = opener(&url);
-    let mut child = cmd.spawn().map_err(|e| format!("could not open the browser: {e}"))?;
-    // Reaped on a thread of its own: xdg-open may wait for the browser.
-    std::thread::spawn(move || {
-        let _ = child.wait();
-    });
-    Ok(())
+    crate::links::open_link(&url)
 }
 
 /// Open a link the page was asked to follow (an address in a message, one
@@ -108,26 +103,4 @@ pub fn sso_open(url: String) -> Result<(), String> {
 #[tauri::command]
 pub fn link_open(url: String) -> Result<(), String> {
     crate::links::open_link(&url)
-}
-
-#[cfg(target_os = "macos")]
-fn opener(url: &str) -> std::process::Command {
-    let mut c = std::process::Command::new("open");
-    c.arg(url);
-    c
-}
-
-#[cfg(target_os = "windows")]
-fn opener(url: &str) -> std::process::Command {
-    // Not `cmd /c start`, which reads `&` in a query as a command separator.
-    let mut c = std::process::Command::new("rundll32");
-    c.args(["url.dll,FileProtocolHandler", url]);
-    c
-}
-
-#[cfg(not(any(target_os = "macos", target_os = "windows")))]
-fn opener(url: &str) -> std::process::Command {
-    let mut c = std::process::Command::new("xdg-open");
-    c.arg(url);
-    c
 }

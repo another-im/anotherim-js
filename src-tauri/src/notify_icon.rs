@@ -7,7 +7,15 @@
 //!
 //! A picture is named by a hash of its bytes, so a contact's avatar is
 //! written once and every later notice of theirs points at the same file;
-//! a changed avatar is a new file.
+//! a changed avatar is a new file. A file no notice has pointed at for
+//! [`MAX_AGE`] is removed when the next new one is written (`prune`), so
+//! the old avatars do not pile up in the cache.
+
+use std::path::Path;
+use std::time::{Duration, SystemTime};
+
+/// How long a picture no notice has used is kept.
+pub const MAX_AGE: Duration = Duration::from_secs(30 * 24 * 60 * 60);
 
 /// A picture out of a `data:<mime>;base64,<data>` URL: its bytes and the
 /// file extension its type takes, for the image types an avatar comes in.
@@ -41,6 +49,25 @@ pub fn file_name(bytes: &[u8], ext: &str) -> String {
         h = h.wrapping_mul(0x0000_0100_0000_01b3);
     }
     format!("{h:016x}.{ext}")
+}
+
+/// Mark the picture at `path` as used now, so `prune` keeps it.
+pub fn touch(path: &Path) {
+    if let Ok(f) = std::fs::File::options().append(true).open(path) {
+        let _ = f.set_modified(SystemTime::now());
+    }
+}
+
+/// Remove every file in `dir` last used longer than `max_age` before `now`.
+pub fn prune(dir: &Path, max_age: Duration, now: SystemTime) {
+    let Ok(entries) = std::fs::read_dir(dir) else { return };
+    for entry in entries.flatten() {
+        let Ok(meta) = entry.metadata() else { continue };
+        let old = meta.modified().ok().and_then(|m| now.duration_since(m).ok()).is_some_and(|age| age > max_age);
+        if meta.is_file() && old {
+            let _ = std::fs::remove_file(entry.path());
+        }
+    }
 }
 
 /// Standard base64, padding optional, whitespace ignored.
@@ -109,5 +136,25 @@ mod tests {
         assert_eq!(a, file_name(b"avatar one", "png"));
         assert_ne!(a, file_name(b"avatar two", "png"));
         assert!(a.ends_with(".png") && a.len() == 16 + 4);
+    }
+
+    #[test]
+    fn a_picture_unused_too_long_is_pruned_and_a_used_one_kept() {
+        let dir = std::env::temp_dir().join(format!("notify-icons-test-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let (old, used, fresh) = (dir.join("old.png"), dir.join("used.png"), dir.join("fresh.png"));
+        let long_ago = SystemTime::now() - MAX_AGE - Duration::from_secs(60);
+        for p in [&old, &used, &fresh] {
+            std::fs::write(p, b"x").unwrap();
+        }
+        for p in [&old, &used] {
+            std::fs::File::options().append(true).open(p).unwrap().set_modified(long_ago).unwrap();
+        }
+        touch(&used);
+        prune(&dir, MAX_AGE, SystemTime::now());
+        assert!(!old.exists());
+        assert!(used.exists());
+        assert!(fresh.exists());
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 }
