@@ -141,11 +141,11 @@ Kotlin and the binding not measured. The test cases the tree defines:
 
 | suite | how it runs | files | cases | last run |
 |---|---|---:|---:|---|
-| UI (vitest, happy-dom) | `make test-ui` | 140 | 1,783 | 2026-10-10, all passed (on macOS, outside the image) |
-| Types and language catalogues | `make check` (tsc, then `make i18n-check`) | -- | -- | 2026-10-10, passed (on macOS) |
-| Tauri shell, plain-std modules | `make test-shell` | 17 | 93 | 2026-10-10, all passed |
+| UI (vitest, happy-dom) | `make test-ui` | 145 | 1,890 | 2026-10-12, all passed |
+| Types and language catalogues | `make check` (tsc, then `make i18n-check`) | -- | -- | 2026-10-12, passed |
+| Tauri shell, plain-std modules | `make test-shell` | 19 | 113 | 2026-10-12, all passed |
 | Tauri shell, the whole crate against `libtacky.a` | `make test-embed`, after `make backend` | 22 | 107 | 2026-10-10 against libtacky v1.0.0-alpha11, all passed (80 built without the desktop feature: 74 in the crate, 6 in `tests/embed.rs`) |
-| Android, JVM unit tests | gradle `:app:testUniversalFreeReleaseUnitTest` and `:app:testUniversalGmsReleaseUnitTest` in the android image (the same tests in each flavor) | 19 | 171 | 2026-10-12, all passed in both |
+| Android, JVM unit tests | gradle `:app:testUniversalFreeReleaseUnitTest` and `:app:testUniversalGmsReleaseUnitTest` in the android image (the same tests in each flavor) | 19 | 173 | 2026-10-12, all passed in both |
 | wasm worker, under node | `make test-worker` | 7 | 168 checks | 2026-10-09 against libtacky v1.0.0-alpha10: spike 8, boot 35, omemo 3, host 18, store 64 and page 40 passed; connect not ported (its fake peer was libtacky's tacky-xmpp crate, which libtacky removed), so `make test-worker` stops there |
 | WebKitGTK layout smoke | `make webkit-smoke` | 1 | 1,048 checks | 2026-10-10, all passed |
 | Chromium smoke of `dist/web` | `make web-smoke` | 1 | 1 | not run for this count |

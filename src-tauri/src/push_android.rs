@@ -24,6 +24,7 @@ use jni::sys::jstring;
 use jni::JNIEnv;
 
 use crate::push_crypto::{notice, open_envelope, summary_of, Keys, PushBody};
+use crate::push_notice::account_for;
 
 fn load(path: &Path) -> Keys {
     std::fs::read(path)
@@ -90,12 +91,20 @@ pub extern "system" fn Java_im_another_messenger_PushCrypto_open(mut env: JNIEnv
                 .map(|json| summary_of(&json));
             // The tag names the account over UnifiedPush; an FCM push has no
             // tag (one token for every account), and the sealed summary's
-            // `account` says it instead.
+            // `account` says it instead, lower-cased as the server keeps it:
+            // the account it is of the page's (`map`, as typed) is the one
+            // Kotlin keys, mutes and connects by (push_notice.rs account_for).
             let acc = keys
                 .tags
                 .get(&body.t)
                 .cloned()
-                .or_else(|| summary.as_ref().map(|s| s.account.clone()).filter(|a| !a.is_empty()))
+                .or_else(|| {
+                    summary
+                        .as_ref()
+                        .map(|s| s.account.as_str())
+                        .filter(|a| !a.is_empty())
+                        .map(|a| account_for(a, keys.tags.values().map(String::as_str)))
+                })
                 .unwrap_or_default();
             // Who and how many, never what was said (push_notice.rs). A call
             // goes to Kotlin as `voip`, the word PushNotices.kt rings for.

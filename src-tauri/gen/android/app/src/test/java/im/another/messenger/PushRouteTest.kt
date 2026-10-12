@@ -48,10 +48,6 @@ class PushRouteTest {
     assertNull(PushRoute.fcmBody(mapOf("apushKind" to "wake")))
   }
 
-  @Test fun theModuleIsTheServersName() {
-    assertEquals("anotherimAndroid", PushRoute.FCM_MODULE)
-  }
-
   @Test fun fcmIsThereOnlyInTheGmsBuild() {
     // Fcm.available asks Play services in the gms build, which a JVM has
     // not; the free build has no Google code to ask.

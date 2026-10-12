@@ -234,7 +234,9 @@ fn on_message(app: &AppHandle, token: &str, bytes: &[u8]) {
     if decision == Decision::Drop {
         return;
     }
-    let key = format!("{acc}\u{1f}{jid}");
+    // As the page keys the chat (state/notifications.ts keyFor): lower case
+    // but for a resource, since the summary's sender is the server's.
+    let key = crate::push_notice::notice_key(&acc, &jid);
     let notices = app.state::<crate::notify::Notices>();
     // A repeat inside the window (notify.rs, REPEAT_WINDOW_MS) replaces the
     // notice without a second sound: one message pushed three times rings once.

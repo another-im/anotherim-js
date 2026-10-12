@@ -64,8 +64,10 @@ object ShellNotifications {
    * `silent`: shown without sound or vibration (a push for a chat muted
    * with mentions on, PushMutes).
    */
-  fun show(context: Context, key: String, title: String, body: String, acc: String, jid: String, count: Int = 0, silent: Boolean = false) {
+  fun show(context: Context, rawKey: String, title: String, body: String, acc: String, jid: String, count: Int = 0, silent: Boolean = false) {
     if (!allowed(context)) return
+    // One spelling for the page's keys and a push's (PushNotices.keyOf).
+    val key = PushNotices.normKey(rawKey)
     channel(context)
     val open = Intent(context, MainActivity::class.java)
       .setAction(ACTION_OPEN)
@@ -96,7 +98,8 @@ object ShellNotifications {
     summarize(context, PushNotices.Pending(key, title, count), emptySet())
   }
 
-  fun withdraw(context: Context, key: String) {
+  fun withdraw(context: Context, rawKey: String) {
+    val key = PushNotices.normKey(rawKey)
     PushNotices.forgetAlert(key)
     NotificationManagerCompat.from(context).cancel(id(key))
     summarize(context, null, setOf(key))

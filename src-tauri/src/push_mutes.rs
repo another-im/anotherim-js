@@ -79,7 +79,7 @@ pub fn decide(rules: Option<&HashMap<String, Rule>>, jid: &str, call: bool, now:
 /// muted outright, and should go.
 pub fn silenced(rules: &HashMap<String, Rule>, acc: &str, key: &str, now: i64) -> bool {
     let Some((owner, jid)) = key.split_once('\u{1f}') else { return false };
-    owner == acc && decide(Some(rules), jid, false, now) == Decision::Drop
+    owner.to_lowercase() == acc.to_lowercase() && decide(Some(rules), jid, false, now) == Decision::Drop
 }
 
 /// The file's text for `lists`, sorted so the same lists write the same bytes.
@@ -114,7 +114,7 @@ pub fn from_text(text: &str) -> Lists {
             continue;
         }
         let rule = Rule { until: f[2].to_owned(), mentions: f[3] == "1" };
-        lists.entry(f[0].to_owned()).or_default().insert(f[1].to_lowercase(), rule);
+        lists.entry(f[0].to_lowercase()).or_default().insert(f[1].to_lowercase(), rule);
     }
     lists
 }
@@ -142,10 +142,13 @@ impl PushMutes {
             rows.into_iter().filter(|(jid, _)| !jid.trim().is_empty()).map(|(jid, r)| (jid.trim().to_lowercase(), r)).collect();
         let text = {
             let mut lists = self.lists.lock().map_err(|_| "push mutes lock poisoned")?;
+            // By the account lower-cased: a push names it as the server
+            // keeps it (mod_apush, nodeprep), the page as it was typed.
+            let acc = acc.to_lowercase();
             if rules.is_empty() {
-                lists.remove(acc);
+                lists.remove(&acc);
             } else {
-                lists.insert(acc.to_owned(), rules);
+                lists.insert(acc, rules);
             }
             to_text(&lists)
         };
@@ -154,7 +157,7 @@ impl PushMutes {
 
     pub fn decide(&self, acc: &str, jid: &str, call: bool, now: i64) -> Decision {
         match self.lists.lock() {
-            Ok(lists) => decide(lists.get(acc), jid, call, now),
+            Ok(lists) => decide(lists.get(&acc.to_lowercase()), jid, call, now),
             Err(_) => Decision::Show,
         }
     }
@@ -163,7 +166,7 @@ impl PushMutes {
     /// outright.
     pub fn silenced_keys<'a>(&self, acc: &str, keys: impl IntoIterator<Item = &'a String>, now: i64) -> Vec<String> {
         let Ok(lists) = self.lists.lock() else { return Vec::new() };
-        let Some(rules) = lists.get(acc) else { return Vec::new() };
+        let Some(rules) = lists.get(&acc.to_lowercase()) else { return Vec::new() };
         keys.into_iter().filter(|k| silenced(rules, acc, k, now)).cloned().collect()
     }
 }
@@ -412,6 +415,23 @@ mod tests {
         assert_eq!(last.decide(ACC, "team@rooms.example.org", false, NOW), Decision::Show);
         assert_eq!(last.decide("pavel@another.im", "lobby@rooms.example.org", false, NOW), Decision::Silent);
         assert!(!dir.join("push-mutes.tsv.new").exists());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn an_upper_case_account_is_the_one_a_push_names_lower_cased() {
+        let dir = std::env::temp_dir().join(format!("push-mutes-upper-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let path = dir.join("push-mutes.tsv");
+        // the page sends the account as typed; mod_apush names it nodeprepped
+        let page = PushMutes::load(path.clone());
+        page.set("Ann@Another.IM", [("lobby@rooms.example.org".to_owned(), r("never", false))]).unwrap();
+        let push = PushMutes::load(path.clone());
+        assert_eq!(push.decide("ann@another.im", "Lobby@Rooms.example.org", false, NOW), Decision::Drop);
+        assert_eq!(push.decide("Ann@Another.IM", "lobby@rooms.example.org", false, NOW), Decision::Drop);
+        let keys: Vec<String> = ["ann@another.im\u{1f}lobby@rooms.example.org".to_owned()].into();
+        assert_eq!(push.silenced_keys("Ann@Another.IM", &keys, NOW), keys);
+        assert!(silenced(&rules(), "Ann@Another.IM", &format!("{ACC}\u{1f}lobby@rooms.example.org"), NOW));
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

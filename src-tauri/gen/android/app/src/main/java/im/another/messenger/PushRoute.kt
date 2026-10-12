@@ -9,7 +9,10 @@ import org.json.JSONObject
  * 1. **UnifiedPush**, whenever a distributor is installed: the user's own
  *    choice of carrier, in either build (PushServiceImpl);
  * 2. **FCM**, in the gms build where Google Play services are there
- *    (Fcm.kt, FcmService.kt): apushd's `anotherimAndroid` module;
+ *    (Fcm.kt, FcmService.kt): the module apushd's disco names under
+ *    `urn:another-im:fcm:0`, which the page finds (state/push.ts FCM_NS);
+ *    a server whose apushd names none is no service, and the page offers
+ *    the "connected" service as for 3;
  * 3. **none**: nothing wakes the app, and the page offers the "connected"
  *    service instead (ConnectedService, docs/delivery.md).
  *
@@ -17,9 +20,6 @@ import org.json.JSONObject
  */
 object PushRoute {
   enum class Way(val word: String) { UNIFIEDPUSH("unifiedpush"), FCM("fcm"), NONE("") }
-
-  /** apushd's push module for FCM, the name anotherim-server's push/settings.sh gives it. */
-  const val FCM_MODULE = "anotherimAndroid"
 
   fun choose(distributors: List<String>, playServices: Boolean): Way = when {
     distributors.isNotEmpty() -> Way.UNIFIEDPUSH

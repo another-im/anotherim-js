@@ -192,6 +192,18 @@ describe('Notifications.activate: a notice clicked', () => {
         ]);
     });
 
+    it("takes a push's lower-cased account as the one typed in upper case", async () => {
+        const UPPER = 'Ann@Work.Example';
+        const { store, notifications } = await wired({ [ANN]: [], [UPPER]: [] });
+        const open = vi.spyOn(store, 'openChat').mockResolvedValue();
+        const select = vi.spyOn(store, 'selectAccount').mockImplementation(() => undefined);
+        // mod_apush writes the account nodeprepped: the shell's notice says ann@work.example
+        notifications.activate('ann@work.example', MIRA);
+        expect(open).toHaveBeenCalledWith(MIRA, UPPER);
+        notifications.activate('ann@work.example', '');
+        expect(select).toHaveBeenCalledWith(UPPER);
+    });
+
     it('brings an account forward alone for a notice with no chat, and does nothing for the one in front', async () => {
         const { store, notifications } = await wired();
         const select = vi.spyOn(store, 'selectAccount').mockImplementation(() => undefined);
@@ -404,5 +416,22 @@ describe('TauriNotifier', () => {
         for (let i = 0; i < 5; i++) await flush();
         expect(asked('notify_withdraw')).toHaveLength(2);
         warn.mockRestore();
+    });
+});
+
+describe('keyFor: the notice key the shells and the worker share', () => {
+    it('lower-cases the account and the chat, as mod_apush writes them, and keeps a room PM\'s nick', () => {
+        expect(keyFor('Ann@Another.IM', 'Bob@Example.ORG')).toBe('ann@another.im\u001fbob@example.org');
+        expect(keyFor('Ann@Another.IM', 'Lobby@Rooms.Example.org/Mira K')).toBe('ann@another.im\u001flobby@rooms.example.org/Mira K');
+        expect(keyFor('ann@another.im', 'bob@example.org')).toBe(keyFor('ANN@another.im', 'bob@EXAMPLE.org'));
+    });
+
+    it("an upper-case account's live notice replaces and withdraws by the push's key", async () => {
+        const UPPER = 'Ann@Work.Example';
+        const { transport, n } = await wired({ [ANN]: [], [UPPER]: [] });
+        transport.event('notify', 'Notify', { acc: UPPER, jid: 'Mira@Example.net', nick: 'Mira', body: 'hi', unread: 1 });
+        expect(n.shown.map(([k]) => k)).toEqual(['ann@work.example\u001fmira@example.net']);
+        transport.event('message', 'OwnRead', { acc: UPPER, jid: 'Mira@Example.net' });
+        expect(n.withdrawn).toEqual(['ann@work.example\u001fmira@example.net']);
     });
 });

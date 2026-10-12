@@ -67,7 +67,7 @@ object PushMutes {
   /** Whether a notice keyed `acc\u001fjid` (ShellNotifications) is for a chat of `acc` muted outright. */
   fun silenced(rules: Map<String, Rule>, acc: String, key: String, now: Long = System.currentTimeMillis()): Boolean {
     val at = key.indexOf('\u001f')
-    if (at < 0 || key.substring(0, at) != acc) return false
+    if (at < 0 || PushNotices.noticeJid(key.substring(0, at)) != PushNotices.noticeJid(acc)) return false
     return decide(rules, key.substring(at + 1), false, now) == Decision.DROP
   }
 
@@ -84,17 +84,21 @@ object PushMutes {
     return !(mention && rule.mentions)
   }
 
-  /** The page's list for `acc`, as last told. */
-  fun rules(context: Context, acc: String): Map<String, Rule> = parse(prefs(context).getString(acc, null))
+  /**
+   * The page's list for `acc`, as last told. Kept by the account lower-cased:
+   * the page names it as typed, a push as the server keeps it (mod_apush,
+   * nodeprep).
+   */
+  fun rules(context: Context, acc: String): Map<String, Rule> = parse(prefs(context).getString(PushNotices.noticeJid(acc), null))
 
   private fun prefs(context: Context) = context.getSharedPreferences("push_mutes", Context.MODE_PRIVATE)
 
   /** The page's list for `acc`, replacing the one before. */
   fun save(context: Context, acc: String, json: String) {
     if (acc.isEmpty()) return
-    prefs(context).edit().putString(acc, json).apply()
+    prefs(context).edit().putString(PushNotices.noticeJid(acc), json).apply()
   }
 
   fun decide(context: Context, acc: String, jid: String, call: Boolean): Decision =
-    decide(parse(prefs(context).getString(acc, null)), jid, call)
+    decide(rules(context, acc), jid, call)
 }

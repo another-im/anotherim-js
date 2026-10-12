@@ -94,6 +94,8 @@ pub fn show_for(notices: &Notices, key: String, title: &str, body: &str, silent:
 
 /// `show_for` with a picture: the path of an image file, or None.
 fn show_with(notices: &Notices, key: String, title: &str, body: &str, silent: bool, image: Option<&str>) -> Result<(), String> {
+    // One spelling for the page's keys and a push's (push_notice.rs notice_key).
+    let key = crate::push_notice::norm_key(&key);
     let previous = notices.ids.lock().map_err(|_| "notices lock poisoned")?.get(&key).copied();
     let id = platform::show(previous, title, body, silent, image)?;
     if let Some(id) = id {
@@ -105,6 +107,7 @@ fn show_with(notices: &Notices, key: String, title: &str, body: &str, silent: bo
 /// Withdraw this chat's notice, if one is up.
 #[tauri::command]
 pub fn notify_withdraw(key: String, notices: State<'_, Notices>) -> Result<(), String> {
+    let key = crate::push_notice::norm_key(&key);
     let id = notices.ids.lock().map_err(|_| "notices lock poisoned")?.remove(&key);
     if let Some(id) = id {
         platform::close(id);

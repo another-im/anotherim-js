@@ -1112,6 +1112,7 @@
     "This room does not show its members' addresses, so their keys cannot be found and its messages cannot be end-to-end encrypted. OMEMO needs a non-anonymous room.": "Šī istaba nerāda savu biedru adreses, tāpēc viņu atslēgas nevar atrast un tās ziņas nevar pilnībā šifrēt. OMEMO vajadzīga neanonīma istaba.",
     "This server": "Šis serveris",
     "This server does not offer blocking (XEP-0191).": "Šis serveris nepiedāvā bloķēšanu (XEP-0191).",
+    "This server offers no push service for this phone.": "Šis serveris nepiedāvā push pakalpojumu šim tālrunim.",
     "This server offers no web push service.": "Šis serveris nepiedāvā tīmekļa push pakalpojumu.",
     "This server reaches no other network. Anyone with an XMPP address is one New chat away.": "Šis serveris nesasniedz nevienu citu tīklu. Ikviens ar XMPP adresi ir tikai vienas jaunas tērzēšanas attālumā.",
     "This service has no directory. Ask for an invitation, or type an address under New chat.": "Šim pakalpojumam nav kataloga. Palūdziet uzaicinājumu vai ievadiet adresi sadaļā Jauna tērzēšana.",

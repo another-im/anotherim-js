@@ -35,18 +35,21 @@ import { androidCallbacks, androidNotificationPermission, androidShell, type And
  * registered with a distributor on the session bus, and the shell opens the
  * envelope. Everything from the node on is the same. The Android app's gms
  * build may push through FCM instead, where no distributor is installed:
- * then the node is Firebase's token and the module apushd's FCM one
- * (`androidEnv`), and nothing else changes.
+ * then the service is apushd with `urn:another-im:fcm:0`, the node is
+ * Firebase's token and the module the one its disco#info names
+ * (`androidEnv`, FCM_NS), and nothing else changes.
  */
 
 export const WEBPUSH_NS = 'urn:another-im:webpush:0';
 export const KEY_NODE = 'urn:another-im:webpush:0#key';
 /**
- * apushd's FCM module, by the name anotherim-server's push/settings.sh gives
- * it: apushd lists no module but its Web Push one, so the app names it, as
- * the iOS app names its APNs modules.
+ * apushd's FCM feature: listed in its disco#info when it has an FCM module,
+ * whose name a XEP-0128 form of this FORM_TYPE carries in `push-module`.
+ * A server whose apushd lists none cannot push to the Android app through
+ * Google, and the account is `no-service`: the delivery check then offers
+ * the "connected" service (docs/delivery.md).
  */
-export const FCM_MODULE = 'anotherimAndroid';
+export const FCM_NS = 'urn:another-im:fcm:0';
 
 export type PushStatus =
     /** No PushManager, no service worker, or not a secure context. */
@@ -205,15 +208,22 @@ export class Push {
     async #register(acc: string): Promise<void> {
         this.#account(acc, 'working', t('Looking for a push service…'));
         try {
-            const service = await this.#findService(acc);
-            if (!service) {
-                this.#account(acc, 'no-service', t('This server offers no web push service.'), '');
+            // Over FCM the token is the node and needs no VAPID key, only
+            // apushd's FCM module, which its disco names.
+            const fcm = this.#env.shell?.via?.() === 'fcm';
+            const service = await this.#findService(acc, fcm ? FCM_NS : WEBPUSH_NS);
+            const fcmModule = fcm && service ? await this.#fcmModule(acc, service) : '';
+            if (!service || (fcm && !fcmModule)) {
+                this.#account(
+                    acc,
+                    'no-service',
+                    fcm ? t('This server offers no push service for this phone.') : t('This server offers no web push service.'),
+                    '',
+                );
                 return;
             }
             this.#account(acc, 'working', t('Registering with {service}…', { service }), service);
-            // Over FCM the token is the node and needs no VAPID key.
-            const fcm = this.#env.shell?.via?.() === 'fcm';
-            const { key, module } = fcm ? { key: '', module: FCM_MODULE } : await this.#vapidKey(acc, service);
+            const { key, module } = fcm ? { key: '', module: fcmModule } : await this.#vapidKey(acc, service);
             let rec = await this.#record(acc);
             let endpoint: string;
             let p256dh: string;
@@ -256,11 +266,11 @@ export class Push {
         }
     }
 
-    /** The account's Web Push service, from tacky's disco sweep of its server. */
-    async #findService(acc: string): Promise<string> {
+    /** The account's push service with `feature` (Web Push's or FCM's), from tacky's disco sweep of its server. */
+    async #findService(acc: string, feature: string): Promise<string> {
         const pick = (list: unknown) =>
             (Array.isArray(list) ? (list as Array<{ jid?: string; features?: string[] }>) : []).find((s) =>
-                s.features?.includes(WEBPUSH_NS),
+                s.features?.includes(feature),
             )?.jid ?? '';
         const cached = pick(await this.#store.backend.request('search', 'services', { acc }));
         if (cached) return cached;
@@ -280,6 +290,24 @@ export class Push {
         });
         const now = pick(await this.#store.backend.request('search', 'services', { acc, refresh: 1 }));
         return now || fresh;
+    }
+
+    /**
+     * apushd's FCM module: `push-module` of its disco#info form whose
+     * FORM_TYPE is FCM_NS (XEP-0128, tacky's `disco info` forms); '' when
+     * it names none.
+     */
+    async #fcmModule(acc: string, service: string): Promise<string> {
+        type Field = { var?: string; value?: string[] | string };
+        const info = (await this.#store.backend.request('disco', 'info', { acc, jid: service })) as {
+            forms?: Array<{ fields?: Field[] }>;
+        } | null;
+        const value = (fields: Field[] | undefined, name: string) => {
+            const v = fields?.find((f) => f.var === name)?.value;
+            return Array.isArray(v) ? (v[0] ?? '') : (v ?? '');
+        };
+        const form = info?.forms?.find((f) => value(f.fields, 'FORM_TYPE') === FCM_NS);
+        return value(form?.fields, 'push-module').trim();
     }
 
     async #vapidKey(acc: string, service: string): Promise<{ key: string; module: string }> {

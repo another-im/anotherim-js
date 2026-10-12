@@ -22,7 +22,7 @@ class PushConnectTest {
     PushNotices.Push(acc, jid, false, jid.substringBefore('@'), PushNotices.newMessages(count), count)
 
   private fun pending(acc: String, jid: String, at: Long = t0) =
-    PushConnect.Pending("$acc\u001f$jid", acc, jid, jid, "1 new message", 1, false, at)
+    PushConnect.Pending(PushNotices.keyOf(acc, jid), acc, jid, jid, "1 new message", 1, false, at)
 
   @Test fun onlyWithNoActivityAndNoBackendInTheProcess() {
     assertTrue(PushConnect.canTry(activityUp = false, appUp = false))
@@ -170,6 +170,27 @@ class PushConnectTest {
     // ann settled: tacky said what alerts. work's room has its real notice.
     // work's other chat, off's, and an account not enabled get their summaries.
     assertEquals(listOf("carol@example.org", "dan@example.org", "eve@example.org"), left.map { it.jid })
+  }
+
+  @Test fun anUpperCaseAccountIsSettledAndItsSummaryReplacedByTheRealNotice() {
+    // The backend names the account as typed; the push (FCM: the summary's
+    // `account`, mod_apush's nodeprep) lower-cased, and a sender may differ
+    // in case from the chat's row too.
+    val run = PushConnect.Run(t0)
+    run.expect(listOf("Ann@Example.org"))
+    run.state("Ann@Example.org", "connected", t0 + 500)
+    run.catchup("Ann@Example.org", true, t0 + 2000)
+    val n = PushConnect.notice(notify("""{"acc":"Ann@Example.org","jid":"Bob@Example.org","nick":"bob","body":"hi"}"""), chats, emptyMap(), t0)!!
+    assertEquals("ann@example.org\u001fbob@example.org", n.key)
+    run.shown.add(PushConnect.chatKey(n.key))
+    val p = push("ann@example.org", "bob@example.org")
+    assertEquals(n.key, p.key)
+    assertTrue(run.succeeded("ann@example.org", t0 + 30_000))
+    assertTrue(run.succeeded("Ann@Example.org", t0 + 30_000))
+    val at = t0 + PushConnect.BUDGET_MS
+    assertEquals("budget", run.over(at, false))
+    // a summary for another chat of the same account: settled, so not shown either
+    assertEquals(emptyList<String>(), run.fallback(listOf(pending("ann@example.org", "bob@example.org"), pending("ann@example.org", "carol@example.org")), at).map { it.jid })
   }
 
   @Test fun aFailedAccountDoesNotHoldTheRunAndABrokenRunShowsEverything() {

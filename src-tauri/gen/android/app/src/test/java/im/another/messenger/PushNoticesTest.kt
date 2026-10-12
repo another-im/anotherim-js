@@ -20,6 +20,18 @@ class PushNoticesTest {
     assertEquals("1 new message", open("jid" to "bob@example.org", "title" to "bob", "count" to 1).body)
   }
 
+  @Test fun anUpperCaseAccountKeysAsTheServerAndThePageWriteIt() {
+    // PushCrypto.open gives the account as the page typed it, the sender as the server keeps it
+    val p = open("acc" to "Ann@Another.IM", "jid" to "Alice@Example.org", "title" to "alice", "count" to 1)
+    assertEquals("ann@another.im\u001falice@example.org", p.key)
+    // the page's key (state/notifications.ts keyFor) and an older spelling meet it
+    assertEquals(p.key, PushNotices.normKey("Ann@Another.IM\u001fAlice@Example.org"))
+    assertEquals(p.key, PushNotices.keyOf("ann@another.im", "alice@example.org"))
+    // a room PM's nick keeps its case
+    assertEquals("ann@another.im\u001flobby@rooms.example.org/Mira K", PushNotices.keyOf("Ann@Another.IM", "Lobby@Rooms.Example.org/Mira K"))
+    assertEquals("ann@another.im\u001f", PushNotices.normKey("Ann@Another.IM\u001f"))
+  }
+
   @Test fun neverShowsAMessageText() {
     // a body that is not the count, with a sender: the count is shown instead
     val p = open("acc" to "a@x", "jid" to "alice@example.org", "title" to "alice", "body" to "the secret plan")

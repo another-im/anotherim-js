@@ -242,13 +242,17 @@ Firebase starts from, without the google-services plugin.
   through a distributor never registers with Google; `Fcm.fetch` turns it
   on when FCM is picked, `pushUnregister` off again and deletes the token.
 - **The registration** is the same `push set_target`, with Firebase's
-  token as the node, `pushModule: anotherimAndroid` (apushd's FCM module,
-  by the name anotherim-server's `push/settings.sh` gives it, since apushd
-  lists only its Web Push module over disco; the app names it as the iOS
-  app names its APNs modules), `apushCalls: also` and the shell's X25519
-  key (`apushEncryptionPublicKey`). The service is found as for Web Push
-  (apushd's `pubsub/push` with `urn:another-im:webpush:0`); no VAPID key is
-  asked for. A new token (`FcmService.onNewToken`) is kept and, while the
+  token as the node, `apushCalls: also`, the shell's X25519 key
+  (`apushEncryptionPublicKey`) and as `pushModule` apushd's FCM module by
+  the name its disco gives: the service is found as for Web Push, from
+  tacky's `search services` sweep, but by the feature
+  `urn:another-im:fcm:0`, which apushd lists only when it has an FCM
+  module, and the name is `push-module` in the XEP-0128 form of that
+  `FORM_TYPE` in its disco#info (`disco info`; anotherim-server's
+  deployment calls it `anotherimAndroid`). No VAPID key is asked for. A
+  server whose apushd lists no FCM module, or names none, is `no-service`:
+  no token is fetched, nothing is registered, and the delivery check offers
+  the "connected" service, as where nothing pushes (docs/delivery.md). A new token (`FcmService.onNewToken`) is kept and, while the
   page is up, makes it register every account again
   (`__anotherPushChanged`), which withdraws the old node; with no page up
   the next start's connects do it.
@@ -261,6 +265,15 @@ Firebase starts from, without the google-services plugin.
   key, the account read from the summary's `account` where no tag names it
   (`push_android.rs`), a call rung (`pushRinging`), the connect-on-push job
   or the summary. A wake-up has nothing to show and is dropped.
+- **Upper case.** mod_apush writes the account (and the sender) nodeprepped,
+  lower case, while the app names an account as it was typed. The account
+  a summary names is the app's that equals it but for case
+  (`push_notice.rs` `account_for`, over the accounts the page mapped), and
+  every notice key, the page's (`keyFor`), the worker's tag and the shells'
+  (`PushNotices.keyOf`, `notice_key`), is `acc\u001fjid` with the local
+  part and the domain lower-cased, a resource kept; the shells' mute lists
+  are kept by the account lower-cased, and a connect-on-push run compares
+  accounts that way.
 
 ## The unread count
 

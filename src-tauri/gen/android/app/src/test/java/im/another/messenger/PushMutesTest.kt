@@ -95,6 +95,18 @@ class PushMutesTest {
     assertEquals(setOf("push_mutes"), ctx.prefs.keys)
   }
 
+  @Test fun anUpperCaseAccountsListIsTheOneItsPushesNameLowerCased() {
+    val ctx = FakeContext()
+    // the page sends the account as typed; mod_apush names it nodeprepped
+    PushMutes.save(ctx, "Ann@Another.IM", """[{"jid":"lobby@rooms.example.org","until":"never","mentions":false}]""")
+    assertEquals(Decision.DROP, PushMutes.decide(ctx, "ann@another.im", "Lobby@Rooms.example.org", false))
+    assertEquals(Decision.DROP, PushMutes.decide(ctx, "Ann@Another.IM", "lobby@rooms.example.org", false))
+    assertEquals(PushMutes.rules(ctx, "ann@another.im"), PushMutes.rules(ctx, "Ann@Another.IM"))
+    // a notice keyed by the push's form is the typed account's chat
+    assertTrue(PushMutes.silenced(rules, "Ann@Another.IM", "ann@another.im\u001flobby@rooms.example.org", now))
+    assertTrue(PushMutes.silenced(rules, "ann@another.im", "Ann@Another.IM\u001flobby@rooms.example.org", now))
+  }
+
   @Test fun anAccountWithNoListShowsEverything() {
     assertEquals(Decision.SHOW, PushMutes.decide(FakeContext(), "ann@another.im", "lobby@rooms.example.org", false))
   }

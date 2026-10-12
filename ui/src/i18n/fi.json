@@ -1107,6 +1107,7 @@
     "This room does not show its members' addresses, so their keys cannot be found and its messages cannot be end-to-end encrypted. OMEMO needs a non-anonymous room.": "Tämä huone ei näytä jäsentensä osoitteita, joten heidän avaimiaan ei löydy eikä sen viestejä voi salata päästä päähän. OMEMO vaatii ei-anonyymin huoneen.",
     "This server": "Tämä palvelin",
     "This server does not offer blocking (XEP-0191).": "Tämä palvelin ei tarjoa estämistä (XEP-0191).",
+    "This server offers no push service for this phone.": "Tämä palvelin ei tarjoa push-palvelua tälle puhelimelle.",
     "This server offers no web push service.": "Tämä palvelin ei tarjoa web push -palvelua.",
     "This server reaches no other network. Anyone with an XMPP address is one New chat away.": "Tämä palvelin ei ulotu muihin verkkoihin. Kuka tahansa, jolla on XMPP-osoite, on yhden uuden keskustelun päässä.",
     "This service has no directory. Ask for an invitation, or type an address under New chat.": "Tällä palvelulla ei ole hakemistoa. Pyydä kutsua tai kirjoita osoite kohdassa Uusi keskustelu.",

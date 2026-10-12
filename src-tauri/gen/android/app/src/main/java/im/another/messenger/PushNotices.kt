@@ -18,7 +18,29 @@ object PushNotices {
   /** A push as PushServiceImpl shows it. */
   data class Push(val acc: String, val jid: String, val call: Boolean, val title: String, val body: String, val count: Int) {
     /** The page's key for the chat (state/notifications.ts keyFor): its own notice replaces this one. */
-    val key: String get() = "$acc\u001f$jid"
+    val key: String get() = keyOf(acc, jid)
+  }
+
+  /**
+   * A JID as notice keys compare it: the local part and the domain
+   * lower-cased, a resource (a room PM's nick) kept as it is
+   * (ui/src/push/notice.ts noticeJid, push_notice.rs notice_jid). mod_apush
+   * writes the account and the sender nodeprepped, so a push for an account
+   * typed `Ann@Example.org` says `ann@example.org`; the page and the shell
+   * key notices by this form so the two replace each other.
+   */
+  fun noticeJid(jid: String): String {
+    val slash = jid.indexOf('/')
+    return if (slash < 0) jid.lowercase() else jid.substring(0, slash).lowercase() + jid.substring(slash)
+  }
+
+  /** A chat's notice key, `acc\u001fjid`, both sides as [noticeJid] writes them. */
+  fun keyOf(acc: String, jid: String): String = noticeJid(acc) + "\u001f" + noticeJid(jid)
+
+  /** A key as the page or an older shell spelled it, in [keyOf]'s form. */
+  fun normKey(key: String): String {
+    val at = key.indexOf('\u001f')
+    return if (at < 0) noticeJid(key) else keyOf(key.substring(0, at), key.substring(at + 1))
   }
 
   /** The group summary: shown when two or more chats have notices. */

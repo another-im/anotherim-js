@@ -56,8 +56,8 @@ object PushConnect {
    */
   fun canTry(activityUp: Boolean, appUp: Boolean): Boolean = !activityUp && !appUp
 
-  /** A chat's notice key as a push and the page both name it: a room's `?join` dropped. */
-  fun chatKey(key: String): String = key.removeSuffix("?join")
+  /** A chat's notice key as a push and the page both name it: a room's `?join` dropped, the case as PushNotices.keyOf writes it. */
+  fun chatKey(key: String): String = PushNotices.normKey(key.removeSuffix("?join"))
 
   // -- the summaries waiting on a run -----------------------------------------
 
@@ -197,7 +197,7 @@ object PushConnect {
     val room = row?.groupchat ?: jid.endsWith("?join")
     val title = row?.name?.ifEmpty { null } ?: (if (room) "" else nick).ifEmpty { null } ?: jid
     val body = args.optString("body")
-    return Notice("$acc\u001f$jid", title, if (room && nick.isNotEmpty()) "$nick: $body" else body, acc, jid)
+    return Notice(PushNotices.keyOf(acc, jid), title, if (room && nick.isNotEmpty()) "$nick: $body" else body, acc, jid)
   }
 
   // -- a run ------------------------------------------------------------------
@@ -234,8 +234,15 @@ object PushConnect {
     /** The chats (chatKey) a real notice went up for in this run: their summaries are not shown over it. */
     val shown = HashSet<String>()
 
+    /**
+     * The accounts are compared as PushNotices.noticeJid writes them: the
+     * backend names an account as it was typed, a push's summary as the
+     * server keeps it, lower-cased.
+     */
+    private fun k(acc: String) = PushNotices.noticeJid(acc)
+
     fun expect(accounts: Collection<String>) {
-      expected = accounts.toSet()
+      expected = accounts.map(::k).toSet()
     }
 
     fun broke(why: String) {
@@ -248,30 +255,31 @@ object PushConnect {
 
     /** `conn <State>`. */
     fun state(acc: String, state: String, now: Long) {
-      if (state == "connected") connectedAt.putIfAbsent(acc, now)
+      if (state == "connected") connectedAt.putIfAbsent(k(acc), now)
       activity(now)
     }
 
     /** `message <CatchupStarted>` / `<CatchupDone>` for the account's archive (jid ""). */
     fun catchup(acc: String, done: Boolean, now: Long) {
       if (done) {
-        catchingUp.remove(acc)
-        caughtUp.add(acc)
+        catchingUp.remove(k(acc))
+        caughtUp.add(k(acc))
       } else {
-        catchingUp.add(acc)
+        catchingUp.add(k(acc))
       }
       activity(now)
     }
 
     /** `conn <AuthError>`, or a final `conn <Disconnected>`. */
     fun fail(acc: String) {
-      failed.add(acc)
+      failed.add(k(acc))
     }
 
     fun settled(acc: String, now: Long): Boolean {
-      if (acc in caughtUp) return true
-      val at = connectedAt[acc] ?: return false
-      return acc !in catchingUp && now - at >= SETTLE_MS
+      val a = k(acc)
+      if (a in caughtUp) return true
+      val at = connectedAt[a] ?: return false
+      return a !in catchingUp && now - at >= SETTLE_MS
     }
 
     /** Why the run is over, or null while it goes on. */
@@ -293,7 +301,7 @@ object PushConnect {
 
     /** Whether this run did the job for `acc`'s pushes: connected and settled, tacky then said what alerts. */
     fun succeeded(acc: String, now: Long): Boolean =
-      broken == null && expected?.contains(acc) == true && acc !in failed && settled(acc, now)
+      broken == null && expected?.contains(k(acc)) == true && k(acc) !in failed && settled(acc, now)
 
     /** The summaries to show at the end: those whose account the run did not settle, unless a real notice went up for the chat. */
     fun fallback(pending: List<Pending>, now: Long): List<Pending> =

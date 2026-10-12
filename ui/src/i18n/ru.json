@@ -1124,6 +1124,7 @@
     "This room does not show its members' addresses, so their keys cannot be found and its messages cannot be end-to-end encrypted. OMEMO needs a non-anonymous room.": "Эта комната не показывает адреса участников, поэтому их ключи не найти, и её сообщения нельзя защитить сквозным шифрованием. Для OMEMO нужна неанонимная комната.",
     "This server": "Этот сервер",
     "This server does not offer blocking (XEP-0191).": "Этот сервер не поддерживает блокировку (XEP-0191).",
+    "This server offers no push service for this phone.": "Этот сервер не предоставляет push-службу для этого телефона.",
     "This server offers no web push service.": "Этот сервер не предоставляет службу веб-push.",
     "This server reaches no other network. Anyone with an XMPP address is one New chat away.": "Этот сервер не дотягивается до других сетей. До любого с адресом XMPP — один «Новый чат».",
     "This service has no directory. Ask for an invitation, or type an address under New chat.": "У этой службы нет каталога. Попросите приглашение или введите адрес в «Новом чате».",
