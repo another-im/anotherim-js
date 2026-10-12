@@ -739,20 +739,22 @@ SCREENS = [
         ('headed after the peer, with Minimize where Close would be', f"{CALLSHEET}.getAttribute('heading') === 'Call — pavel@another.im' && {CALLSHEET}.shadowRoot.querySelector('header button.x').title === 'Minimize'"),
         ('it names a video call', f"{CALLVIEW}.querySelector('.lead').textContent.includes('video call')"),
         ('and has the focus, so Esc minimizes', f"{CALLSHEET}.shadowRoot.activeElement === {CALLSHEET}.shadowRoot.querySelector('.card')"),
-        ('Answer and Decline are round and sized', f"[...{CALLVIEW}.querySelectorAll('.disc')].every((d) => d.getBoundingClientRect().width === 52) && {CALLVIEW}.querySelectorAll('.cbtn').length === 2"),
+        ('Answer and Decline are round and sized', f"[...{CALLVIEW}.querySelectorAll('.disc')].every((d) => d.getBoundingClientRect().width === 56) && {CALLVIEW}.querySelectorAll('.cbtn').length === 2"),
         ('no strip while the sheet shows the call', f"{DOCKROOT}.querySelectorAll('.strip').length === 0 && getComputedStyle({DOCK}).display === 'none'"),
     ]),
     ('call view', 1100, 720, [
         "anotherim.store.startCall('pavel@another.im')",
         ('the call opens as a sheet by itself', f"!!{OVERLAYS}.querySelector('[data-kind=call] aim-call-view')"),
-        ('with its device rows', f"{CALLVIEW}.querySelectorAll('aim-audio-level-row').length >= 2"),
+        ('Mute, Settings and Hang up along the bottom', f"[...{CALLVIEW}.querySelectorAll('.cbtn')].map((b) => b.dataset.action).join() === 'mute,settings,hangup'"),
+        f"{CALLVIEW}.querySelector('[data-action=settings]').click()",
+        ('the gear opens the device rows', f"{CALLVIEW}.querySelectorAll('.panel--settings aim-audio-level-row').length >= 2"),
         ('each picker offers the system default first', f"[...{CALLVIEW}.querySelectorAll('aim-audio-level-row')].every((r) => !r.shadowRoot.querySelector('select') || r.shadowRoot.querySelector('option').textContent.trim() === 'System default')"),
         ('no row spills out of the sheet', f"[...{CALLVIEW}.querySelectorAll('aim-audio-level-row')].every((r) => r.getBoundingClientRect().right <= {OVERLAYS}.querySelector('aim-sheet').shadowRoot.querySelector('.card').getBoundingClientRect().right + 0.5)"),
-        ('Mute and Hang up along the bottom', f"[...{CALLVIEW}.querySelectorAll('.cbtn')].map((b) => b.dataset.action).join() === 'mute,hangup'"),
     ]),
     ('call view phone', 380, 720, [
         "anotherim.store.startCall('pavel@another.im')",
         ('the sheet takes the window', f"{OVERLAYS}.querySelector('aim-sheet').shadowRoot.querySelector('.card').getBoundingClientRect().width === innerWidth"),
+        f"{CALLVIEW}.querySelector('[data-action=settings]').click()",
         ('and every picker still fits', f"[...{CALLVIEW}.querySelectorAll('aim-audio-level-row')].every((r) => {{ const s = r.shadowRoot.querySelector('select'); return !s || s.getBoundingClientRect().right <= innerWidth; }})"),
     ]),
     ('voice note', 1100, 720, [
@@ -1270,10 +1272,92 @@ for _scale in (100, 125):
             ('the composer is whole along the bottom of the window', f"(() => {{ const r = {COMPOSER}.getBoundingClientRect(); return r.height > 0 && r.top >= 0 && r.bottom <= innerHeight + 0.5 && r.bottom > innerHeight - 4; }})()"),
             f"{STRIP}.querySelector('.restore').click()",
             ('a tap on the strip brings the sheet back, and the strip goes', f"!!{CALLSHEET} && {DOCKROOT}.querySelectorAll('.strip').length === 0"),
-            ('the sheet shows the connected call with its clock', f"/Connected · \\d+:\\d\\d/.test({CALLVIEW}.querySelector('.status').textContent)"),
+            ('the sheet shows the connected call with its clock', f"/^\\d+:\\d\\d$/.test({CALLVIEW}.querySelector('.timer').textContent)"),
             MINIMIZE,
             ('and is put aside again, the strip back with the call still up', f"!{CALLSHEET} && !!{STRIP} && anotherim.store.state.calls[{SID}].state === 'active'"),
         ], '', _scale))
+
+# The call screen (call-view.ts; the user, 2026-10-12: "we should rework the
+# call UI -- something like [Signal's desktop call window] (if no video, then
+# we can display user avatar just like telegram) - but we should have also
+# settings ui that allow us to switch camera/mic and also button to show
+# debug info. also call timer should be more visible - as well as you should
+# add emojis and some fancy info"): a connected call without video (the
+# avatar over its own wash), with a fake video (a canvas for each camera,
+# put on the call as no peer connection could here), the settings panel and
+# the debug overlay -- in Night and Day, at a desktop and a phone width.
+STAGE = f"{CALLVIEW}.querySelector('.stage')"
+CALLCARD = f"{CALLSHEET}.shadowRoot.querySelector('.card')"
+# Two canvases standing in for the cameras: someone against a window for
+# the peer, a darker room for the self-view; drawn on a timer so the stream
+# has frames.
+FAKE_VIDEO = (
+    "(() => { const cam = (sky, wall, shirt) => { const c = document.createElement('canvas'); c.width = 640; c.height = 480; const g = c.getContext('2d'); "
+    "const draw = (t) => { const bg = g.createLinearGradient(0, 0, 0, 480); bg.addColorStop(0, sky); bg.addColorStop(1, wall); g.fillStyle = bg; g.fillRect(0, 0, 640, 480); "
+    "g.fillStyle = shirt; g.beginPath(); g.ellipse(320, 500, 200, 170, 0, 0, Math.PI * 2); g.fill(); "
+    "const y = Math.sin(t / 400) * 3; g.fillStyle = '#3b2a20'; g.beginPath(); g.ellipse(320, 200 + y, 90, 100, 0, 0, Math.PI * 2); g.fill(); "
+    "g.fillStyle = '#e0ac8a'; g.beginPath(); g.ellipse(320, 240 + y, 76, 92, 0, 0, Math.PI * 2); g.fill(); }; "
+    "draw(0); setInterval(() => draw(performance.now()), 100); return c.captureStream(10); }; "
+    f"anotherim.store.callEngine.showStreams({SID}, cam('#cfe0ee', '#efe6d8', '#c9a227'), cam('#3d4654', '#252a33', '#2f6f8f')); }})()"
+)
+TIMER = f"{CALLVIEW}.querySelector('.timer')"
+CALL_CONNECTED = [
+    RING,
+    ANSWER,
+    CONNECT,
+    ('the call is connected, in its sheet', f"anotherim.store.state.calls[{SID}].state === 'active' && !!{CALLSHEET}"),
+]
+CALL_CHECKS = [
+    ('the stage fills the card', f"(() => {{ const a = {STAGE}.getBoundingClientRect(); const c = {CALLCARD}.getBoundingClientRect(); return a.width > 0 && Math.abs(a.width - c.width) < 3 && a.height > 300; }})()"),
+    ('the clock is large and in tabular figures', f"/^\\d+:\\d\\d$/.test({TIMER}.textContent) && parseFloat(getComputedStyle({TIMER}).fontSize) >= 24 && getComputedStyle({TIMER}).fontVariantNumeric.includes('tabular-nums')"),
+    ('the key is four emoji in the band', f"[...{CALLVIEW}.querySelector('.keys').textContent.trim()].length === 4"),
+    ('the round buttons are 56px, inside the stage', f"[...{CALLVIEW}.querySelectorAll('.controls .disc')].every((d) => d.getBoundingClientRect().width === 56) && {inside(STAGE, '.controls .cbtn')}"),
+    ('the band keeps the name inside the stage', inside(STAGE, '.band .peer')),
+]
+
+
+def call_screens(theme):
+    out = []
+    for layout, w in (('desktop', 1100), ('phone', 380)):
+        sfx = f'{layout} {theme}'
+        out.append((f'call screen {sfx}', w, 720, [
+            *CALL_CONNECTED,
+            ('in the theme picked', f"document.documentElement.dataset.theme === '{theme}'"),
+            ('no video: the avatar large in the middle, over its blurred wash', f"!{STAGE}.classList.contains('stage--video') && {CALLVIEW}.querySelector('.center aim-avatar').getBoundingClientRect().width === 136 && !!{CALLVIEW}.querySelector('.backdrop aim-avatar')"),
+            *CALL_CHECKS,
+            ('the debug button is in the corner the minimize ring is not', f"(() => {{ const d = {CALLVIEW}.querySelector('.corner').getBoundingClientRect(); const x = {CALLSHEET}.shadowRoot.querySelector('header button.x').getBoundingClientRect(); return d.width === 40 && d.left < x.left && Math.abs(d.top - x.top) < 2; }})()"),
+        ], '', 100, theme))
+        out.append((f'call video {sfx}', w, 720, [
+            *CALL_CONNECTED,
+            FAKE_VIDEO,
+            ('the peer\'s video fills the stage', f"{STAGE}.classList.contains('stage--video') && (() => {{ const v = {CALLVIEW}.querySelector('video.remote'); const r = v.getBoundingClientRect(); const a = {STAGE}.getBoundingClientRect(); return !v.hidden && Math.abs(r.width - a.width) < 1 && Math.abs(r.height - a.height) < 1; }})()"),
+            ('no avatar over it', f"!{CALLVIEW}.querySelector('.center')"),
+            ('our tile is in the bottom right corner, over the stage', f"(() => {{ const v = {CALLVIEW}.querySelector('video.self'); const r = v.getBoundingClientRect(); const a = {STAGE}.getBoundingClientRect(); return !v.hidden && r.width > 80 && r.right <= a.right && r.left > a.left + a.width / 2 && r.bottom < a.bottom - 80; }})()"),
+            ('the camera button leads the row', f"[...{CALLVIEW}.querySelectorAll('.cbtn')].map((b) => b.dataset.action).join() === 'camera,mute,settings,hangup'"),
+            *CALL_CHECKS,
+        ], '', 100, theme))
+        out.append((f'call settings {sfx}', w, 720, [
+            *CALL_CONNECTED,
+            f"{CALLVIEW}.querySelector('[data-action=settings]').click()",
+            ('the gear opens the settings over the stage, in the theme\'s surface', f"!!{CALLVIEW}.querySelector('.panel--settings') && getComputedStyle({CALLVIEW}.querySelector('.panel--settings')).backgroundColor === getComputedStyle({CALLSHEET}.shadowRoot.querySelector('.card')).backgroundColor"),
+            ('with the microphone and the speaker', f"{CALLVIEW}.querySelectorAll('.panel--settings aim-audio-level-row').length >= 2"),
+            ('the panel and every picker are inside the stage', f"{inside(STAGE, '.panel--settings')} && [...{CALLVIEW}.querySelectorAll('aim-audio-level-row')].every((r) => {{ const s = r.shadowRoot.querySelector('select'); return !s || s.getBoundingClientRect().right <= {STAGE}.getBoundingClientRect().right; }})"),
+            ('the gear shows it is open', f"{CALLVIEW}.querySelector('[data-action=settings]').getAttribute('aria-pressed') === 'true'"),
+        ], '', 100, theme))
+        out.append((f'call debug {sfx}', w, 720, [
+            *CALL_CONNECTED,
+            f"{CALLVIEW}.querySelector('[data-action=stats]').click()",
+            ('the debug overlay lists what the engine says', f"{CALLVIEW}.querySelectorAll('.panel--stats dt').length >= 6 && [...{CALLVIEW}.querySelectorAll('.panel--stats dt')].some((d) => d.textContent === 'Our DTLS fingerprint')"),
+            ('says what it cannot', f"{CALLVIEW}.querySelector('.panel--stats .note').textContent.length > 20"),
+            ('and has Copy', f"!!{CALLVIEW}.querySelector('.panel--stats [data-action=copy-stats]')"),
+            ('the panel is inside the stage', inside(STAGE, '.panel--stats')),
+        ], '', 100, theme))
+    return out
+
+
+for _theme in ('night', 'day'):
+    SCREENS += call_screens(_theme)
+
 
 failures = 0
 

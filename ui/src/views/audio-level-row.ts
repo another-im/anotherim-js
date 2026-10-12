@@ -103,6 +103,18 @@ export class AimAudioLevelRow extends LitElement {
 
             /* At phone width a device name needs a line of its own, under
                the label rather than squeezed beside the slider. */
+            /* A narrow column (the call screen's settings panel): the same,
+               at any window width, every picker on its own line. */
+            :host([stacked]) .row {
+                flex-wrap: wrap;
+                row-gap: 4px;
+            }
+
+            :host([stacked]) .row select {
+                flex: 1 1 100%;
+                margin-left: 42px;
+            }
+
             @media (max-width: 480px) {
                 .row {
                     flex-wrap: wrap;
@@ -135,6 +147,8 @@ export class AimAudioLevelRow extends LitElement {
     @property({ type: Boolean }) mutable = true;
     @property({ type: Boolean }) adjustable = true;
     @property({ type: Boolean }) pickable = true;
+    /** Each picker on a line of its own, under the label, for a narrow column. */
+    @property({ type: Boolean, reflect: true }) stacked = false;
 
     override render() {
         const slider = this.adjustable;

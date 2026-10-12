@@ -24,10 +24,14 @@ registerSheet('call', (props, { store }) => {
         const c = store.state.calls[sid];
         if (c && (c.state === 'ended' || c.state === 'failed')) store.callAction(sid, 'dismiss');
     };
+    // Bare: the call screen draws its own band (call-view.ts), and the
+    // minimize button floats in the top corner; a window-sized card on the
+    // desktop, the whole window on a phone.
     return html`<aim-sheet
         heading=${peer ? t('Call — {peer}', { peer }) : t('Call')}
         minimize
-        style="--sheet-width:440px"
+        bare
+        style="--sheet-width:820px; --sheet-height:640px"
         @close=${closing}
     >
         <aim-call-view .store=${store} .sid=${sid}></aim-call-view>
