@@ -5,7 +5,8 @@ import { MockTransport } from '../src/protocol/mock/mock-transport.js';
 import { ACCOUNT } from '../src/protocol/mock/fixtures.js';
 import { mockServerInfo } from '../src/protocol/mock/server-info.js';
 import { Store } from '../src/state/store.js';
-import { XmlConsole, toMs } from '../src/state/xml-console.js';
+import { XmlConsole, toMs, xmlRecorder } from '../src/state/xml-console.js';
+import { identityText, type AimDiscoBrowser } from '../src/views/sheets/disco-browser.js';
 import { contactAddresses, maxSizeText, serverInfoText, xepLabel } from '../src/views/sheets/server-info.js';
 import type { AimXmlConsole } from '../src/views/sheets/xml-console.js';
 import '../src/views/overlays.js';
@@ -66,7 +67,16 @@ describe('the connection info page', () => {
         await el.updateComplete;
         const root = el.shadowRoot!;
         const info = mockServerInfo(ACCOUNT);
+        const tab = async (id: string) => {
+            root.querySelector<HTMLButtonElement>(`.tab[data-tab="${id}"]`)!.click();
+            await el.updateComplete;
+        };
+        // Four tabs, Connection in front.
+        expect([...root.querySelectorAll<HTMLElement>('.tab')].map((b) => b.dataset.tab)).toEqual(['connection', 'xeps', 'console', 'notifications']);
+        expect(root.querySelector('.tab[aria-selected="true"]')!.getAttribute('data-tab')).toBe('connection');
+        expect(root.querySelector('.xep')).toBeNull();
 
+        await tab('xeps');
         const rows = [...root.querySelectorAll('.xep')];
         expect(rows).toHaveLength(info.xeps.length);
         const sm = root.querySelector('.xep[data-xep="0198"]')!;
@@ -85,10 +95,12 @@ describe('the connection info page', () => {
         expect(roster.querySelector('.detail')).toBeNull();
         expect(root.querySelector('.xep[data-xep="0045"] .detail')!.textContent).toBe('conference.another.im');
         expect(root.querySelector('.xep[data-xep="0363"] .detail')!.textContent).toContain('upload.another.im');
+        // HTTP upload sits with the XEPs.
+        expect(root.querySelector('.upload .max-size .value')!.textContent).toBe('100.0 MB');
+
+        await tab('connection');
         expect(root.querySelector('.connection .direct-tls .value')!.textContent).toBe('Yes');
         expect(root.querySelector('.connection .endpoint-source .value')!.textContent).toBe('SRV records');
-
-        expect(root.querySelector('.upload .max-size .value')!.textContent).toBe('100.0 MB');
         expect(root.querySelector('.connection .sm .value')!.textContent).toBe('Enabled');
         expect(root.querySelector('.software .value')!.textContent).toBe('Prosody 13.0.2');
         expect(root.querySelector('.contacts')!.textContent).toContain('mailto:abuse@another.im');
@@ -142,8 +154,10 @@ describe('the connection info page, with what the schema leaves out', () => {
         const el = overlays.shadowRoot!.querySelector('aim-server-info') as Shadowed;
         await el.updateComplete;
         const root = el.shadowRoot!;
-        expect(root.querySelector('.upload .max-size .value')!.textContent).toBe('No limit given');
         expect(root.querySelector('.software .value')!.textContent).toBe('Not told');
+        root.querySelector<HTMLButtonElement>('.tab[data-tab="xeps"]')!.click();
+        await el.updateComplete;
+        expect(root.querySelector('.upload .max-size .value')!.textContent).toBe('No limit given');
         await backend.stop();
     });
 });
@@ -376,5 +390,94 @@ describe('the XML console', () => {
         } finally {
             vi.useRealTimers();
         }
+    });
+});
+
+describe("Connection info's XML console tab", () => {
+    it('starts the recorder, which goes on with the window closed, shows it again on opening, and stops; Open in a window detaches', async () => {
+        const { backend, store, overlays } = await overMock();
+        const open = async () => {
+            store.ui.open('server-info', { acc: ACCOUNT, tab: 'console' });
+            await wait(20);
+            await overlays.updateComplete;
+            const el = overlays.shadowRoot!.querySelector('aim-server-info') as Shadowed;
+            await el.updateComplete;
+            return el;
+        };
+        let el = await open();
+        let root = el.shadowRoot!;
+        expect(root.querySelector('.tab[aria-selected="true"]')!.getAttribute('data-tab')).toBe('console');
+        expect(root.querySelector('aim-xml-console')).toBeNull();
+        root.querySelector<HTMLButtonElement>('.start-console')!.click();
+        await wait(30);
+        await el.updateComplete;
+        const rec = xmlRecorder(store, ACCOUNT);
+        expect(rec.running).toBe(true);
+        const embedded = root.querySelector('aim-xml-console') as AimXmlConsole & Shadowed;
+        expect(embedded.embedded).toBe(true);
+        expect(embedded.live).toBe(rec);
+        // Closed: the recorder goes on taking the stream.
+        store.ui.closeAll();
+        await overlays.updateComplete;
+        expect(rec.running).toBe(true);
+        // Opened again: the same console, with what it took meanwhile.
+        el = await open();
+        root = el.shadowRoot!;
+        expect((root.querySelector('aim-xml-console') as AimXmlConsole).live).toBe(rec);
+        // Open in a window: this browser blocks the popup, so it is the console's own sheet.
+        const popup = vi.spyOn(window, 'open').mockReturnValue(null);
+        root.querySelector<HTMLButtonElement>('.detach')!.click();
+        await flush();
+        expect(popup).toHaveBeenCalledOnce();
+        expect(store.ui.state.sheets.map((s) => s.kind)).toEqual(['server-info', 'xml-console']);
+        store.ui.close();
+        await overlays.updateComplete;
+        root.querySelector<HTMLButtonElement>('.stop-console')!.click();
+        await el.updateComplete;
+        expect(rec.running).toBe(false);
+        expect(root.querySelector('.start-console')).not.toBeNull();
+        await backend.stop();
+    });
+});
+
+describe('Service discovery', () => {
+    it("lists the server's identity, features and items, goes down into one and back, and offers Commands… where advertised", async () => {
+        const { backend, store, overlays } = await overMock();
+        store.ui.open('disco', { acc: ACCOUNT, jid: 'another.im' });
+        await wait(30);
+        await overlays.updateComplete;
+        const el = overlays.shadowRoot!.querySelector('aim-disco-browser') as AimDiscoBrowser & Shadowed;
+        await el.updateComplete;
+        const root = el.shadowRoot!;
+        expect(root.querySelector('.here')!.textContent).toBe('another.im');
+        expect(root.querySelector('.back')).toBeNull();
+        expect(root.querySelector('.identity .value')!.textContent).toBe('server/im');
+        // The server offers commands.
+        expect(root.querySelector('.row.commands')).not.toBeNull();
+        root.querySelector<HTMLButtonElement>('.features-toggle')!.click();
+        await el.updateComplete;
+        expect([...root.querySelectorAll('#disco-features li')].map((l) => l.textContent)).toContain('urn:xmpp:mam:2');
+        const items = [...root.querySelectorAll<HTMLButtonElement>('.row.item')];
+        expect(items.map((r) => r.querySelector('.title')!.textContent)).toEqual(['Chatrooms', 'People on another.im', 'Telegram', 'Telephone']);
+        items[2]!.click();
+        await wait(30);
+        await el.updateComplete;
+        expect(el.here.jid).toBe('telegram.another.im');
+        expect(root.querySelector('.here')!.textContent).toBe('Telegram');
+        expect(root.querySelector('.identity .value')!.textContent).toBe('gateway/telegram');
+        root.querySelector<HTMLButtonElement>('.row.commands')!.click();
+        expect(store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'adhoc', props: { acc: ACCOUNT, jid: 'telegram.another.im', name: 'Telegram' } });
+        store.ui.close();
+        root.querySelector<HTMLButtonElement>('.back')!.click();
+        await wait(30);
+        await el.updateComplete;
+        expect(el.here.jid).toBe('another.im');
+        // An entry that offers no commands has no Commands….
+        root.querySelectorAll<HTMLButtonElement>('.row.item')[3]!.click();
+        await wait(30);
+        await el.updateComplete;
+        expect(root.querySelector('.row.commands')).toBeNull();
+        expect(identityText({ category: 'gateway', type: 'sip', name: 'Telephone' })).toEqual({ kind: 'gateway/sip', name: 'Telephone' });
+        await backend.stop();
     });
 });

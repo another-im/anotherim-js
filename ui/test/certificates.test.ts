@@ -337,12 +337,15 @@ describe('the certificates card in account settings', () => {
         const overlays = document.createElement('aim-overlays') as AimOverlays;
         overlays.store = store;
         document.body.replaceChildren(overlays);
-        store.ui.open('contact-info', { acc: ACCOUNT, jid: ACCOUNT });
+        // The account's page under Settings, Accounts.
+        store.ui.open('preferences', { section: 'accounts' });
         await wait(50);
         await overlays.updateComplete;
-        const ci = overlays.shadowRoot!.querySelector('aim-contact-info') as HTMLElement & { updateComplete: Promise<unknown> };
-        await ci.updateComplete;
-        const el = ci.shadowRoot!.querySelector('aim-account-fields') as HTMLElement & { updateComplete: Promise<unknown> };
+        const prefs = overlays.shadowRoot!.querySelector('aim-preferences') as HTMLElement & { updateComplete: Promise<unknown> };
+        await prefs.updateComplete;
+        prefs.shadowRoot!.querySelector<HTMLButtonElement>(`.account-row[data-acc="${ACCOUNT}"]`)!.click();
+        await prefs.updateComplete;
+        const el = prefs.shadowRoot!.querySelector('aim-account-fields') as HTMLElement & { updateComplete: Promise<unknown> };
         await el.updateComplete;
         return { backend, root: el.shadowRoot! };
     }

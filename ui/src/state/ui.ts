@@ -43,6 +43,16 @@ export interface MenuItem {
     avatar?: { acc: string; jid: string; name: string };
     /** A count at the end, as the unread messages of an account not in front. */
     badge?: number;
+    /** A second, dim line under the label: an account's presence or connection, in the account menu. */
+    subtitle?: string;
+    /**
+     * A dot on the picture's corner in the tone of a presence or a
+     * connection (chat-list.ts's state--good/busy/bad/idle): each account's
+     * in the account menu.
+     */
+    dot?: '' | 'good' | 'recent' | 'busy' | 'bad' | 'idle';
+    /** The item opens another menu (the account menu's More): a chevron at the end. */
+    more?: boolean;
     run: () => void;
 }
 

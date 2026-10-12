@@ -873,7 +873,9 @@ registerSheet(
 
 registerSheet('new-chat', (props, { store }) => {
     const acc = String(props.acc ?? store.state.activeAccount);
-    return html`<aim-chat-picker mode="new-chat" .store=${store} .acc=${acc}></aim-chat-picker>`;
+    // `tab` opens it on one of its tabs: Contacts, from the account menu.
+    const tab = ['all', 'chats', 'contacts', 'rooms'].includes(String(props.tab)) ? (String(props.tab) as PickerTab) : 'all';
+    return html`<aim-chat-picker mode="new-chat" .store=${store} .acc=${acc} .tab=${tab}></aim-chat-picker>`;
 });
 
 declare global {

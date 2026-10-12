@@ -2,8 +2,6 @@ import { LitElement, css, html, nothing } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
 import type { Store } from '../state/store.js';
 import { Push, type PushState, type PushStatus } from '../state/push.js';
-import { contribute } from './menus.js';
-import { registerSheet } from './sheets/registry.js';
 import { sharedStyles } from './shared-styles.js';
 import { actionRow, card, noteRow, settingsStyles } from './settings-rows.js';
 import { TauriTransport } from '../protocol/tauri-transport.js';
@@ -12,15 +10,19 @@ import { androidShell } from '../state/android-shell.js';
 import { nativeCalls } from '../state/native-calls.js';
 
 /**
- * Notifications and push, per browser: whether this browser may show
- * notices, and whether each account's messages reach it while no tab is open.
+ * Notifications, per device: whether this browser (or the desktop, or the
+ * phone) may show notices, on Settings' Notifications page; and whether one
+ * account's messages reach it while no tab is open, on that account's page
+ * under Settings, Accounts (`aim-account-push`). The user, 2026-10-12: "in
+ * the Settings menu, as for Notifications, we may configure here
+ * notification settings itself, not the push state - pushes go into
+ * accounts and connection info".
  *
  * Asking for permission is a button, not something done at start: browsers
  * refuse a prompt that no click caused, and a prompt before the reader knows
  * what it is for is one they learn to dismiss.
  *
- * Drawn as the Preferences are (settings-rows.ts): a card per question, a
- * row per account, so the page it opens from and this one read alike.
+ * Drawn as the Preferences are (settings-rows.ts), inside their page.
  */
 
 /** The page's one Push controller. */
@@ -38,20 +40,18 @@ const STATUS: Record<PushStatus, string> = {
     error: t('Failed'),
 };
 
-@customElement('aim-notifications-sheet')
-export class AimNotificationsSheet extends LitElement {
+@customElement('aim-notification-settings')
+export class AimNotificationSettings extends LitElement {
     static override styles = [
         sharedStyles,
         settingsStyles,
         css`
-            /* The box is the <aim-sheet> inside, which is fixed to the window. */
             :host {
-                display: contents;
+                display: block;
             }
 
-            aim-sheet {
-                --sheet-width: 560px;
-                --sheet-body: var(--background);
+            .settings {
+                max-width: none;
             }
 
             /* An account's row: the address and what push does for it, the
@@ -100,6 +100,9 @@ export class AimNotificationsSheet extends LitElement {
 
     @property({ attribute: false }) store!: Store;
 
+    /** In the desktop preferences dialog: its pane's section look (`.settings.paned`). */
+    @property({ type: Boolean }) paned = false;
+
     @state() private push!: PushState;
 
     #off: (() => void) | undefined;
@@ -118,12 +121,10 @@ export class AimNotificationsSheet extends LitElement {
 
     override render() {
         const desktop = TauriTransport.available();
-        return html`<aim-sheet heading=${t('Notifications')}>
-            <div class="settings">
-                ${desktop ? this.#desktop() : nothing}
-                ${!desktop || this.push.permission !== 'unsupported' ? this.#browser() : this.#noDistributor()}
-            </div>
-        </aim-sheet>`;
+        return html`<div class="settings ${this.paned ? 'paned' : ''}">
+            ${desktop ? this.#desktop() : nothing}
+            ${!desktop || this.push.permission !== 'unsupported' ? this.#browser() : this.#noDistributor()}
+        </div>`;
     }
 
     #desktop() {
@@ -217,43 +218,85 @@ export class AimNotificationsSheet extends LitElement {
                         onClick: () => void pushOf(this.store).enable(accounts),
                     }),
         ]);
-        if (!p.enabled || !accounts.length) return browser;
-        return html`${browser}
-        ${card(
-            { title: t('While this page is closed'), cls: 'closed' },
-            accounts.map((acc) => {
-                const a = p.accounts[acc] ?? { status: 'off' as const, detail: '', service: '' };
-                const through = a.service ? t('Push through {service}', { service: a.service }) : '';
-                const retry = a.status === 'error' || a.status === 'no-service' || a.status === 'off';
-                return html`<div class="row account" data-acc=${acc}>
+        return browser;
+    }
+}
+
+/**
+ * One account's push, on its page under Settings, Accounts: whether its
+ * messages reach this device while no page is open -- through which
+ * service, the state, and Retry when there is something to retry; or, with
+ * notifications off on this device, where they are turned on.
+ */
+@customElement('aim-account-push')
+export class AimAccountPush extends LitElement {
+    static override styles = AimNotificationSettings.styles;
+
+    @property({ attribute: false }) store!: Store;
+
+    @property({ type: String }) acc = '';
+
+    @property({ type: Boolean }) paned = false;
+
+    @state() private push!: PushState;
+
+    #off: (() => void) | undefined;
+
+    override connectedCallback() {
+        super.connectedCallback();
+        const push = pushOf(this.store);
+        this.push = push.state;
+        this.#off = push.subscribe((s) => (this.push = s));
+    }
+
+    override disconnectedCallback() {
+        super.disconnectedCallback();
+        this.#off?.();
+    }
+
+    override render() {
+        const p = this.push;
+        const acc = this.acc;
+        const title = TauriTransport.available() ? t('While another.im is closed') : t('While this page is closed');
+        if (!p.enabled || p.permission !== 'granted') {
+            return html`<div class="settings ${this.paned ? 'paned' : ''}">
+                ${card({ title, cls: 'closed push-off' }, [noteRow(t('Turn on notifications in Settings, Notifications, to be told while it is closed.'))])}
+            </div>`;
+        }
+        const a = p.accounts[acc] ?? { status: 'off' as const, detail: '', service: '' };
+        const through = a.service ? t('Push through {service}', { service: a.service }) : '';
+        const retry = a.status === 'error' || a.status === 'no-service' || a.status === 'off';
+        return html`<div class="settings ${this.paned ? 'paned' : ''}">
+            ${card({ title, cls: 'closed' }, [
+                html`<div class="row account" data-acc=${acc}>
                     <span class="text">
-                        <span class="acc">${acc}</span>
+                        <span class="acc">${t('Push')}</span>
                         ${through ? html`<span class="detail through">${through}</span>` : nothing}
                         ${a.detail ? html`<span class="detail">${a.detail}</span>` : nothing}
                     </span>
                     <span class="status status--${a.status}">${STATUS[a.status]}</span>
                     ${retry
-                        ? html`<button class="btn btn--quiet retry" @click=${() => void pushOf(this.store).register(acc)}>
-                              ${t('Retry')}
-                          </button>`
+                        ? html`<button class="btn btn--quiet retry" @click=${() => void pushOf(this.store).register(acc)}>${t('Retry')}</button>`
                         : nothing}
-                </div>`;
-            }),
-        )}`;
+                </div>`,
+            ])}
+        </div>`;
     }
 }
 
-registerSheet('notifications', (_props, { store }) => html`<aim-notifications-sheet .store=${store}></aim-notifications-sheet>`);
+/** The account's push in one line, for Connection info's Notifications tab. */
+export function pushLine(p: PushState, acc: string): string {
+    if (!p.enabled || p.permission !== 'granted') return STATUS[p.permission === 'denied' ? 'denied' : p.permission === 'unsupported' ? 'unsupported' : 'off'];
+    const a = p.accounts[acc];
+    if (!a) return STATUS.off;
+    const word = STATUS[a.status];
+    return a.service ? `${word} · ${t('Push through {service}', { service: a.service })}` : word;
+}
 
-// Notifications and Preferences close the account menu (the user,
-// 2026-10-10: "preferneces and notifications go from burger to account
-// menu"), Install app only after them.
-contribute('settings', 800, (_ctx, store) => [
-    { label: t('Notifications…'), icon: 'volumeUp', run: () => store.ui.open('notifications') },
-]);
 
 declare global {
     interface HTMLElementTagNameMap {
-        'aim-notifications-sheet': AimNotificationsSheet;
+        'aim-notification-settings': AimNotificationSettings;
+        'aim-account-push': AimAccountPush;
     }
 }

@@ -4,15 +4,10 @@ import type { Store } from '../state/store.js';
 import { accountSettings, type AccountSettings } from '../state/account-settings.js';
 import { accountsState, type AccountsState } from '../state/accounts.js';
 import { DeviceLinkCode, type DeviceLinkState } from '../state/device-link.js';
-import { contribute } from './menus.js';
 import { sharedStyles } from './shared-styles.js';
 import { actionRow, blockRow, card, fieldRow, noteRow, settingsStyles } from './settings-rows.js';
 import { t } from '../i18n/index.js';
 import './qr-code.js';
-import './sheets/server-info.js';
-import { openXmlConsole } from '../state/xml-console-window.js';
-import './sheets/xml-console.js';
-import { modules } from '../edition.js';
 import { certificates, certificatesByBrowser } from '../state/certificates.js';
 import type { CertificateTrust } from '../protocol/generated/api.js';
 import { certificateSummary } from './certificate-prompt.js';
@@ -21,17 +16,17 @@ import { certificateSummary } from './certificate-prompt.js';
 export { certificateSummary };
 
 /**
- * What can be set of one's own account, under contact info about oneself
- * (contact-info.ts), which is what "Account details" became (the user,
- * 2026-10-12: "My omemo keys and Account details are the same" -- one
- * view for every person, oneself included). Contact info draws the
- * picture, the name and the address as it draws anyone's, and the keys are
- * its Encryption tile; these are the cards only an account has, in the
- * settings rows (`settings-rows.ts`): Account (password, the server, its
- * transports and commands, with Save under them), Certificates, Link a
- * device, and the danger zone (disable, remove). The stored credential and
- * the endpoint are edited and then saved; the danger zone's verbs act at
- * once.
+ * One account's settings, on its page under Settings, Accounts
+ * (preferences.ts; the user, 2026-10-12: "In the Settings menu. There
+ * should be new menu, first in list: Accounts. here we can add, edit or
+ * remove accounts"). The picture, the name and the keys are the account's
+ * profile (contact info about oneself); these are the cards only an
+ * account has, in the settings rows (`settings-rows.ts`): Account
+ * (password and the server, with Save under them), Certificates, Link a
+ * device, and the danger zone (disable, remove). The server's commands,
+ * transports and discovery are the account menu's More (account-menu.ts).
+ * The stored credential and the endpoint are edited and then saved; the
+ * danger zone's verbs act at once.
  *
  * Certificates lists what the user accepted although it does not verify
  * (CERTPIN, `state/certificates.ts`): per server, a pinned certificate and/or
@@ -116,6 +111,9 @@ export class AimAccountFields extends LitElement {
     @property({ attribute: false }) store!: Store;
 
     @property({ type: String }) acc = '';
+
+    /** In the desktop preferences dialog: its pane's section look (`.settings.paned`). */
+    @property({ type: Boolean }) paned = false;
 
     /** What the reader typed; null for a field left alone, which follows the stored value. */
     @state() private password: string | null = null;
@@ -258,7 +256,7 @@ export class AimAccountFields extends LitElement {
     override render() {
         const s = this.#settings;
         if (!s) return nothing;
-        return html`<div class="settings">
+        return html`<div class="settings ${this.paned ? 'paned' : ''}">
             ${this.#accountCard(s)} ${this.#certificatesCard()} ${this.#linkDeviceCard()} ${this.#dangerCard()}
         </div>`;
     }
@@ -335,23 +333,6 @@ export class AimAccountFields extends LitElement {
                     expanded: advanced,
                     controls: 'advanced-fields',
                     onClick: () => (this.advanced = !advanced),
-                }),
-                ...(modules.transports
-                    ? [
-                          actionRow({
-                              title: t('Transports'),
-                              subtitle: t('The networks this server reaches: Telegram, Matrix, telephone.'),
-                              cls: 'transports',
-                              onClick: () => this.store.ui.open('transports', { acc: this.acc }),
-                          }),
-                      ]
-                    : []),
-                actionRow({
-                    title: t('Server commands'),
-                    subtitle: t('What {server} offers to do (XEP-0050).', { server: domainOf(this.acc) }),
-                    cls: 'server-commands',
-                    onClick: () =>
-                        this.store.ui.open('adhoc', { acc: this.acc, jid: domainOf(this.acc), name: domainOf(this.acc) }),
                 }),
                 advanced
                     ? fieldRow({
@@ -533,7 +514,8 @@ export class AimAccountFields extends LitElement {
         const ok = await confirmRemove(this.store, this.acc);
         if (!ok) return;
         this.#accounts?.remove(this.acc);
-        this.store.ui.closeKind('contact-info');
+        // The page's subject is gone: whoever drew it goes back to its list.
+        this.dispatchEvent(new CustomEvent('account-removed', { bubbles: true, composed: true, detail: this.acc }));
     }
 
     #submit = (e: Event) => {
@@ -558,64 +540,6 @@ export function confirmRemove(store: Store, acc: string): Promise<boolean> {
         danger: true,
     });
 }
-
-/** The account's own server, whose commands the Account card offers. */
-export function domainOf(acc: string): string {
-    const at = acc.indexOf('@');
-    return at < 0 ? acc : acc.slice(at + 1);
-}
-
-/*
- * The account menu's own items: the account itself -- contact info about
- * oneself, which is what Account details and My OMEMO keys were, one entry
- * now (the user, 2026-10-12: "Basically My omemo keys and Account details
- * are the same") -- then the connection info and the XML console, then
- * remove. No Disable here (the user, 2026-10-02: "'Disable' is basically
- * just offline"); the account's page keeps it. An account disabled there is
- * offered Enable, so it is not stranded.
- */
-// Contact info's More, about oneself: one's presence, an invitation for someone new, the connection.
-contribute('contact-info', 50, ({ acc, kind }, store) =>
-    kind !== 'self'
-        ? []
-        : [
-              { label: t('Set status…'), icon: 'edit', run: () => store.ui.open('presence', { acc }) },
-              { label: t('Invite a contact\u2026'), icon: 'qrCode', run: () => store.ui.open('invite', { acc }) },
-              { label: t('Connection info'), icon: 'globe', run: () => store.ui.open('server-info', { acc }) },
-          ],
-);
-
-contribute('account', 100, ({ acc }, store) => {
-    const accounts = accountsState(store);
-    const disabled = accounts.known(acc) && !accounts.enabled(acc);
-    return [
-        {
-            label: t('Account details…'),
-            icon: 'edit',
-            run: () => store.ui.open('contact-info', { acc, jid: acc }),
-        },
-        disabled && { label: t('Enable'), icon: 'power', run: () => accounts.enable(acc) },
-        {
-            label: t('Connection info'),
-            icon: 'globe',
-            run: () => store.ui.open('server-info', { acc }),
-        },
-        {
-            label: t('XML console'),
-            icon: 'code',
-            // Its own window where there can be one, the sheet on Android
-            // or when the window would not open (state/xml-console-window.ts).
-            run: () => void openXmlConsole(store, acc),
-        },
-        {
-            label: t('Remove…'),
-            icon: 'trash',
-            danger: true,
-            separator: true,
-            run: () => void confirmRemove(store, acc).then((ok) => ok && accounts.remove(acc)),
-        },
-    ];
-});
 
 declare global {
     interface HTMLElementTagNameMap {

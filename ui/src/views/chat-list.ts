@@ -17,6 +17,7 @@ import { isMuted } from '../state/mute.js';
 import { mutedMark } from './quiet-actions.js';
 import { icon } from './icon.js';
 import { menuItems, openMenu } from './menus.js';
+import { accountMenuItems } from './account-menu.js';
 import { ownPresence } from '../state/own-presence.js';
 import { preferences } from '../state/preferences.js';
 import './presence-sheet.js';
@@ -698,50 +699,18 @@ export class AimChatList extends LitElement {
     }
 
     /**
-     * The account menu from the name: our presence first (what a tap on
-     * ChatListHeader.qml's own line opens, the PresencePopover), then a
-     * switch to another account, then the account's own items (details,
-     * connection info, XML console, remove), then add one (the shell's
-     * sheet, asked for by event as the rail asked), and last the app's
-     * settings: Notifications and Preferences (the `settings` menu).
+     * The account menu from the account row (account-menu.ts): every account
+     * with its status, Add account, then Set status, My profile, Saved
+     * messages, Contacts, Settings, and More with the server's own.
      */
     #meMenu = (e: MouseEvent) => {
         const store = this.store;
         if (!store) return;
         const acc = this.acc;
         const r = (e.currentTarget as Element).getBoundingClientRect();
-        const a = accountsState(store);
-        const unread = unreadTotal(store);
-        const items: MenuItem[] = [
-            // Kept for the next bind when the link is down, so no gate on it.
-            ...(acc ? [{ label: t('Set status…'), icon: 'edit' as const, run: () => store.ui.open('presence', { acc }) }] : []),
-            // Every account, as Telegram lists them: its picture and name, the
-            // one in front ticked, each other with what waits in it; picking
-            // one brings it to the front, and the list becomes its chats.
-            ...(store.state.accounts.length > 1
-                ? store.state.accounts.map(
-                      (x, i): MenuItem => ({
-                          label: ownPresence(store).name(x) || shortJid(x),
-                          avatar: { acc: x, jid: x, name: ownPresence(store).name(x) || shortJid(x) },
-                          checked: x === acc,
-                          badge: x === acc ? 0 : unread.of(x),
-                          separator: i === 0 && acc !== '',
-                          run: () => store.selectAccount(x),
-                      }),
-                  )
-                : []),
-            ...(acc ? menuItems('account', { acc }, store).map((it, i) => (i === 0 ? { ...it, separator: true } : it)) : []),
-            // Last, under the account's own items (the user, 2026-10-02: "Add an account -> move down").
-            {
-                label: t('Add an account…'),
-                icon: 'add',
-                separator: true,
-                run: () => this.dispatchEvent(new CustomEvent('add-account', { bubbles: true, composed: true })),
-            },
-            ...menuItems('settings', {}, store).map((it, i) => (i === 0 ? { ...it, separator: true } : it)),
-        ];
-        const line = a.connState(acc) === 'connected' ? ownPresence(store).line(acc) : stateText(a.connState(acc), a.enabled(acc), a.known(acc));
-        store.ui.menu({ x: r.left, y: r.bottom + 4, items, title: acc, subtitle: line });
+        const at = { x: r.left, y: r.bottom + 4 };
+        const add = () => this.dispatchEvent(new CustomEvent('add-account', { bubbles: true, composed: true }));
+        store.ui.menu({ ...at, items: accountMenuItems(store, acc, add, at) });
     };
 
     /** The pencil's menu: New chat, then the `compose` menu (Saved messages, Join room, Find people, Invite). */

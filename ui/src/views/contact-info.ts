@@ -32,7 +32,7 @@ import './qr-code.js';
 import './media-browser.js';
 import './sheet.js';
 import './encryption-info.js';
-import './account-fields.js';
+import './account-menu.js';
 
 /**
  * The glyph for a client identity type (XEP-0030's client/pc, phone, tablet,
@@ -161,8 +161,9 @@ export function occupantOf(jid: string, room: string, nick: string, chats: reado
  *     role and occupant id;
  *   - what each of you sees of the other's status, as switches (RFC 6121);
  *   - the chat's media, a row per kind (media-browser.ts);
- *   - Remove contact and Block, last; for oneself, instead, the account's
- *     own cards (account-fields.ts), which is what "Account details" was.
+ *   - Remove contact and Block, last. About oneself this is My profile,
+ *     what "Account details" was; the account's settings are its page
+ *     under Settings, Accounts (account-fields.ts).
  *
  * On a desktop window it is a dialog in the preferences' bare card (the
  * close button floating in the corner); beside the chat, the details column
@@ -726,7 +727,7 @@ export class AimContactInfo extends LitElement {
     override render() {
         void this.rev;
         const kind = this.kind;
-        const heading = kind === 'self' ? t('Account details') : kind === 'occupant' ? t('Room member') : t('Contact info');
+        const heading = kind === 'self' ? t('My profile') : kind === 'occupant' ? t('Room member') : t('Contact info');
         const body = kind === 'occupant' ? this.#occupantPage() : kind === 'self' ? this.#selfPage() : this.#personPage(kind);
         const bare = this.wide || this.inline;
         return html`<aim-sheet
@@ -794,8 +795,7 @@ export class AimContactInfo extends LitElement {
             <section class="card info" aria-label=${t('Info')}>
                 <div class="rows">${this.#addressFact(acc)} ${this.#ownNameFact()}</div>
             </section>
-            ${this.#mediaCard(acc, t('Saved messages'))}
-            <aim-account-fields .store=${this.store} .acc=${acc}></aim-account-fields>`;
+            ${this.#mediaCard(acc, t('Saved messages'))}`;
     }
 
     /** Someone in a room: what the occupant list knows, and a private message. */

@@ -2,6 +2,7 @@ import { Coalesced, steadySchedule } from './batch.js';
 import { Observable, errorText } from './observable.js';
 import type { AccountXmlConsoleEvent } from '../protocol/generated/api.js';
 import type { XmlConsoleBacklogEntry, XmlConsoleReply } from '../protocol/api.js';
+import type { Store } from './store.js';
 
 /**
  * Where a console's traffic comes from: the backend's API in the main
@@ -127,6 +128,11 @@ export class XmlConsole extends Observable {
         return this.#entries.filter(
             (e) => (this.dir === 'all' || e.dir === this.dir) && (!needle || e.xml.toLowerCase().includes(needle)),
         );
+    }
+
+    /** Between `open` and `close`: taking the stream as it goes. */
+    get running(): boolean {
+        return this.#off !== null;
     }
 
     async open(): Promise<void> {
@@ -259,4 +265,16 @@ export class XmlConsole extends Observable {
         const first = this.#entries[0]?.id ?? this.#nextId;
         this.#entries = [...kept.map((e, i) => ({ ...e, id: first - kept.length + i })), ...this.#entries];
     }
+}
+
+/**
+ * The account's recorder in the main window: the console Connection info's
+ * XML console tab draws, kept by the store rather than by the page, so once
+ * started it goes on taking the stream with the window closed and shows it
+ * when opened again (the user, 2026-10-12: "XML console (tiny variant; can
+ * be started and minimized but will write a xml stream and can be open on
+ * demand); can be detached"). Stop is `close`.
+ */
+export function xmlRecorder(store: Store, acc: string): XmlConsole {
+    return store.feature(`xml-recorder:${acc}`, () => new XmlConsole(store.api, acc));
 }

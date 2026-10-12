@@ -164,11 +164,12 @@ describe('the pencil\'s and the settings menus', () => {
     // The user, 2026-10-10: "saved messages, join room, etc goes to write
     // message ... and preferneces and notifications go from burger to
     // account menu".
-    it('puts Saved messages first among the ways to a chat, and Notifications and Preferences in the settings', async () => {
+    it('puts Saved messages first among the ways to a chat, and nothing in the settings menu but Install app where offered', async () => {
         const { transport, backend } = await fakeBackend();
         const store = new Store(backend);
         void transport;
         expect(menuItems('compose', {}, store).map((i) => i.label)).toEqual(['Saved messages', 'Join room…', 'Find people…', 'Invite a contact…']);
-        expect(menuItems('settings', {}, store).map((i) => i.label)).toEqual(['Notifications…', 'Preferences…']);
+        // Notifications and Preferences are Settings in the account menu now (account-menu.ts).
+        expect(menuItems('settings', {}, store).map((i) => i.label)).toEqual([]);
     });
 });

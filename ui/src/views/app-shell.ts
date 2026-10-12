@@ -409,7 +409,7 @@ export class AimAppShell extends LitElement {
                       @cancel-form=${() => this.#closeSheet()}
                   ></aim-add-account>`
                 : nothing}
-            <aim-overlays .store=${this.store}></aim-overlays>
+            <aim-overlays .store=${this.store} @add-account=${() => this.#openSheet()}></aim-overlays>
             <aim-backend-notice .store=${this.store}></aim-backend-notice>
             <aim-certificate-prompt .store=${this.store}></aim-certificate-prompt>
             <aim-new-device-prompt .store=${this.store}></aim-new-device-prompt>

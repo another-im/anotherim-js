@@ -20,7 +20,7 @@ import {
 } from '../state/preferences.js';
 import { storageControl, type StorageControl } from '../state/storage.js';
 import { encryptionOffer } from '../state/encryption-offer.js';
-import { sizeText } from './format.js';
+import { shortJid, sizeText } from './format.js';
 import { outbox, type Outbox } from '../state/outbox.js';
 import { appLock, pinSupported, type AppLock } from '../state/app-lock.js';
 import { chooseTheme, currentTheme, followSystem, followsSystem, onThemeChange } from '../state/theme.js';
@@ -36,8 +36,11 @@ import {
     type Wallpaper,
 } from '../state/wallpaper.js';
 import { LANGUAGE_NAMES, SUPPORTED, chooseLanguage, storedLanguage, systemLanguage, t, type Language } from '../i18n/index.js';
-import { deliveryOf } from '../state/delivery.js';
-import { deliveryLine, stayConnectedRow } from './delivery-sheet.js';
+import { stayConnectedRow } from './delivery-sheet.js';
+import { accountsState } from '../state/accounts.js';
+import { ownPresence } from '../state/own-presence.js';
+import { accountLine } from './account-menu.js';
+import './account-fields.js';
 import { TauriTransport } from '../protocol/tauri-transport.js';
 import { contribute } from './menus.js';
 import { shortcut } from './shortcuts.js';
@@ -51,6 +54,7 @@ import { SEND_CHAT_STATES } from '../state/typing.js';
 import { SEND_IDLE } from '../state/idle.js';
 import { SERVER_MUTE_LISTS, serverMuteLists } from '../state/push.js';
 import { pushOf } from './notifications-sheet.js';
+import './avatar.js';
 import { certificates, certificatesByBrowser } from '../state/certificates.js';
 import type { CertificateTrust, MediaStatus } from '../protocol/generated/api.js';
 import { certificateSummary } from './certificate-prompt.js';
@@ -88,10 +92,6 @@ shortcut('Ctrl+Q', (_e, store) => {
     if (!tray) return false;
     void tray.quit();
 });
-
-contribute('settings', 810, (_ctx, store) => [
-    { label: t('Preferences…'), icon: 'edit', run: () => store.ui.open('preferences') },
-]);
 
 // "Install app", last on the menu, only while the browser has offered to
 // install the page (`state/install.ts`): never in the Tauri shells, never
@@ -255,6 +255,68 @@ export class AimPreferences extends LitElement {
                 margin-right: 4px;
             }
 
+            /* Settings, Accounts: each account with its picture and its dot. */
+            .account-row .face {
+                position: relative;
+                flex: 0 0 auto;
+                display: flex;
+                line-height: 0;
+            }
+
+            .account-row .dot {
+                position: absolute;
+                right: -1px;
+                bottom: -1px;
+                width: 11px;
+                height: 11px;
+                border-radius: 50%;
+                border: 2px solid var(--background);
+                background: var(--text-dim);
+            }
+
+            .account-row .dot--good {
+                background: var(--positive);
+            }
+
+            .account-row .dot--recent {
+                background: var(--presence-recent, var(--positive));
+            }
+
+            .account-row .dot--busy {
+                background: var(--warning);
+            }
+
+            .account-row .dot--bad {
+                background: var(--negative);
+            }
+
+            /* An account's page: back to the list, its name and address. */
+            .account-head {
+                display: flex;
+                align-items: center;
+                gap: 12px;
+                min-width: 0;
+            }
+
+            .back-accounts {
+                display: inline-flex;
+                align-items: center;
+                gap: 6px;
+            }
+
+            .account-title {
+                display: grid;
+                min-width: 0;
+                font-weight: 600;
+                overflow-wrap: anywhere;
+            }
+
+            .account-title .dim {
+                font-weight: normal;
+                font-size: var(--font-size-small);
+                color: var(--text-dim);
+            }
+
             /* The desktop dialog: a large card, the categories on the left. */
             aim-sheet.dialog {
                 --sheet-width: 1180px;
@@ -379,6 +441,8 @@ export class AimPreferences extends LitElement {
     @state() private wide = dialogLayout();
     /** The call devices as `state/call-devices.ts` has them, for the Calls page. */
     @state() private devices: DevicesState | null = null;
+    /** The account whose page the Accounts category shows; '' for the list of them. */
+    @state() private account = '';
 
     #prefs: Preferences | null = null;
     #storage: StorageControl | null = null;
@@ -416,8 +480,9 @@ export class AimPreferences extends LitElement {
             this.store.settings.subscribe(
                 (key) => (key === CONTACTS_FIRST || key === SEND_CHAT_STATES || key === SEND_IDLE || key === SERVER_MUTE_LISTS) && bump(),
             ),
-            deliveryOf(this.store).subscribe(bump),
             trayOf(this.store)?.subscribe(bump) ?? (() => undefined),
+            accountsState(this.store).subscribe(bump),
+            ownPresence(this.store).subscribe(bump),
             onThemeChange(bump),
             onWallpaperChange(bump),
             onScaleChange(bump),
@@ -428,6 +493,11 @@ export class AimPreferences extends LitElement {
         if (this.sheetId) {
             this.#off.push(
                 this.store.ui.onBack(this.sheetId, () => {
+                    // An account's page steps back to the list of accounts first.
+                    if (this.account && sectionId(this.section) === 'accounts') {
+                        this.account = '';
+                        return true;
+                    }
                     if (!this.section || this.wide) return false;
                     this.section = '';
                     return true;
@@ -508,8 +578,15 @@ export class AimPreferences extends LitElement {
         const install = !!installPrompt()?.available;
         return [
             {
+                id: 'accounts',
+                title: t('Accounts'),
+                subtitle: t('Add, edit or remove accounts; push'),
+                icon: 'login',
+                cards: () => this.#accounts(),
+            },
+            {
                 id: 'chats',
-                title: t('Chats and appearance'),
+                title: t('Appearance'),
                 subtitle: t('Theme, scale, wallpaper, language, avatars, message styling, details'),
                 icon: 'palette',
                 cards: () => [this.#appearance(), this.#chats(p)],
@@ -524,9 +601,9 @@ export class AimPreferences extends LitElement {
             {
                 id: 'notifications',
                 title: t('Notifications'),
-                subtitle: tray ? t('Alerts, delivery, close to tray') : t('Alerts, delivery'),
+                subtitle: tray ? t('Alerts, close to tray') : t('Alerts'),
                 icon: 'notifications',
-                cards: () => [this.#notifications()],
+                cards: () => [this.#notifications(), this.#closeToTray()],
             },
             {
                 id: 'privacy',
@@ -639,8 +716,13 @@ export class AimPreferences extends LitElement {
     }
 
     async #pick(id: string) {
-        if (sectionId(this.section) === id) return;
+        if (sectionId(this.section) === id) {
+            // The category again: an account's page goes back to the list.
+            this.account = '';
+            return;
+        }
         this.section = id;
+        this.account = '';
         await this.updateComplete;
         const pane = this.renderRoot.querySelector<HTMLElement>('.pane');
         if (pane) pane.scrollTop = 0;
@@ -913,32 +995,83 @@ export class AimPreferences extends LitElement {
         ]);
     }
 
-    /*
-     * What is said and how it gets here: the notifications sheet (what this
-     * device may show, push), the delivery check with its Fix, and in the
-     * desktop shell "Stay connected when closed", which is what keeps the
-     * app running, connected and announcing messages, once the window is
-     * closed.
+    /**
+     * Settings, Notifications: the notices themselves on this device (may it
+     * show them, calls over the lock screen) -- not the push state, which is
+     * each account's, on its page under Accounts, nor the delivery check,
+     * which is Connection info's (the user, 2026-10-12: "we may configure
+     * here notification settings itself, not the push state - pushes go into
+     * accounts and connection info").
      */
     #notifications() {
-        return card({ title: t('Notifications'), cls: 'alerts' }, [
-            actionRow({
-                title: t('Alerts and push…'),
-                subtitle: t('What this browser may show, and push while the page is closed.'),
-                cls: 'notifications',
-                onClick: () => this.store.ui.open('notifications'),
-            }),
-            // Whether a message reaches this device while the app is closed
-            // (state/delivery.ts), and the same Fix the banner offers.
-            actionRow({
-                title: t('Delivery'),
-                subtitle: deliveryLine(deliveryOf(this.store).assessment),
-                cls: `delivery ${deliveryOf(this.store).assessment.warn ? 'delivery--warn' : ''}`,
-                trailing: { button: t('Fix…') },
-                onClick: () => this.store.ui.open('delivery'),
-            }),
-            this.#trayRow(),
-        ]);
+        return html`<aim-notification-settings class="notification-settings" .store=${this.store} ?paned=${this.wide}></aim-notification-settings>`;
+    }
+
+    /** "Stay connected when closed", where the desktop has a tray to stay in. */
+    #closeToTray() {
+        const row = this.#trayRow();
+        if (row === nothing) return nothing;
+        return card({ title: t('While the window is closed'), cls: 'alerts' }, [row]);
+    }
+
+    /**
+     * Settings, Accounts, first of the categories (the user, 2026-10-12: "In
+     * the Settings menu. There should be new menu, first in list: Accounts.
+     * here we can add, edit or remove accounts"): every account with its
+     * status, each opening its page -- the account's settings
+     * (account-fields.ts: password, server, certificates, link a device,
+     * disable, remove) and its push (`aim-account-push`) -- and Add an
+     * account, which opens the shell's sign-in sheet.
+     */
+    #accounts() {
+        const accounts = this.store.state.accounts;
+        const acc = this.account && accounts.includes(this.account) ? this.account : '';
+        if (acc) {
+            const name = ownPresence(this.store).name(acc) || shortJid(acc);
+            return [
+                html`<div class="account-head">
+                    <button type="button" class="btn btn--quiet back-accounts" @click=${() => (this.account = '')}>
+                        ${icon('arrowBack', 18)}${t('Accounts')}
+                    </button>
+                    <span class="account-title">${name}<span class="dim">${acc}</span></span>
+                </div>`,
+                html`<aim-account-fields
+                    .store=${this.store}
+                    .acc=${acc}
+                    ?paned=${this.wide}
+                    @account-removed=${() => (this.account = '')}
+                ></aim-account-fields>`,
+                html`<aim-account-push .store=${this.store} .acc=${acc} ?paned=${this.wide}></aim-account-push>`,
+            ];
+        }
+        return [
+            card({ title: t('Accounts'), cls: 'accounts' }, [
+                ...accounts.map((x) => {
+                    const line = accountLine(this.store, x);
+                    const name = ownPresence(this.store).name(x) || shortJid(x);
+                    return html`<button type="button" class="row action account-row" data-acc=${x} @click=${() => (this.account = x)}>
+                        <span class="face"
+                            ><aim-avatar style="--size:36px" .acc=${x} .jid=${x} .name=${name}></aim-avatar
+                            ><span class="dot dot--${line.tone || 'idle'}"></span
+                        ></span>
+                        <span class="text">
+                            <span class="title">${name}</span>
+                            <span class="sub">${x} · ${line.text}</span>
+                        </span>
+                        <span class="trail">${chevron()}</span>
+                    </button>`;
+                }),
+                actionRow({
+                    title: t('Add an account…'),
+                    cls: 'add-account',
+                    trailing: 'none',
+                    onClick: () => {
+                        this.dispatchEvent(new CustomEvent('add-account', { bubbles: true, composed: true }));
+                        this.store.ui.closeKind('preferences');
+                    },
+                }),
+            ]),
+        ];
     }
 
     /*

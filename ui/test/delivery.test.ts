@@ -17,7 +17,7 @@ import {
 import type { PushState } from '../src/state/push.js';
 import type { AndroidShell } from '../src/state/android-shell.js';
 import { androidCallbacks } from '../src/state/android-shell.js';
-import { menuItems } from '../src/views/menus.js';
+import '../src/views/sheets/server-info.js';
 import { deliveryLine } from '../src/views/delivery-sheet.js';
 import '../src/views/overlays.js';
 import '../src/views/chat-list.js';
@@ -615,25 +615,18 @@ describe('the delivery step', () => {
         expect(textOf(sheet.shadowRoot!.querySelector('.verdict')!)).toBe('Messages arrive only while another.im is open.');
     });
 
-    it('is reachable from the app menu\'s Preferences as a Delivery row with the same Fix', async () => {
+    it("is reachable from Connection info's Notifications tab as a Delivery row with the same Fix", async () => {
         const { store, overlays } = await opened({ platform: 'browser', pushSupported: () => false, seen: memorySeen() });
-        menuItems('settings', {}, store).find((i) => i.label === 'Preferences…')!.run();
-        // The menu opens the category list; the page this looks at is one tap on.
-        await (async () => {
-            await overlays.updateComplete;
-            const prefs = overlays.shadowRoot!.querySelector('aim-preferences') as HTMLElement & { updateComplete: Promise<unknown> };
-            await prefs.updateComplete;
-            prefs.shadowRoot!.querySelector<HTMLButtonElement>('.category[data-section="notifications"]')!.click();
-            await prefs.updateComplete;
-        })();
-        const prefs = await sheetOf<HTMLElement & { updateComplete: Promise<unknown> }>(overlays, 'aim-preferences');
-        const row = prefs.shadowRoot!.querySelector<HTMLButtonElement>('.row.delivery')!;
+        store.ui.open('server-info', { acc: store.state.activeAccount, tab: 'notifications' });
+        const info = await sheetOf<HTMLElement & { updateComplete: Promise<unknown> }>(overlays, 'aim-server-info');
+        await info.updateComplete;
+        const row = info.shadowRoot!.querySelector<HTMLButtonElement>('.row.delivery')!;
         expect(row.classList.contains('delivery--warn')).toBe(true);
         expect(textOf(row)).toContain('Messages arrive only while another.im is open.');
         expect(textOf(row)).toContain('Fix…');
         row.click();
         await overlays.updateComplete;
-        expect(store.ui.state.sheets.map((s) => s.kind)).toEqual(['preferences', 'delivery']);
+        expect(store.ui.state.sheets.map((s) => s.kind)).toEqual(['server-info', 'delivery']);
     });
 
     it('words each answer', () => {

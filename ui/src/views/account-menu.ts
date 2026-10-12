@@ -1,0 +1,116 @@
+import type { Store } from '../state/store.js';
+import type { MenuItem } from '../state/ui.js';
+import { t } from '../i18n/index.js';
+import { accountsState, stateText, stateTone } from '../state/accounts.js';
+import { ownPresence } from '../state/own-presence.js';
+import { presenceTone } from '../state/chat-actions.js';
+import { unreadTotal } from '../state/unread.js';
+import { openSavedMessages } from '../state/self-chat.js';
+import { modules } from '../edition.js';
+import { shortJid } from './format.js';
+import { contribute, menuItems } from './menus.js';
+import './sheets/server-info.js';
+import './sheets/disco-browser.js';
+
+/*
+ * The account menu, opened from the account row at the top of the chat
+ * list -- our picture, name and status, the whole row (chat-list.ts) -- as
+ * Telegram's (the user, 2026-10-12: "Reference is telegram ... So we have
+ * account selector and then Add account. After that: Set status; My
+ * profile; Saved messages; Contacts; Settings; delimeter; Connection info",
+ * and "maybe we even need "More" burger dot menu like in Telegram, whereas
+ * will go Connection info, Server commands, Service discovery"):
+ *
+ *   every account, its picture with a dot in its presence's tone while
+ *   connected (the connection's otherwise -- all of them connect at
+ *   start), its name over its status or connection, the one in front
+ *   ticked, each other with what waits in it; picking one brings it to the
+ *   front. Then Add account.
+ *   Set status, My profile (contact info about oneself), Saved messages,
+ *   Contacts (the new-chat picker on its Contacts tab), Settings.
+ *   More ›: Connection info (with its XML console), Server commands, the
+ *   transports, Service discovery -- a second menu in the first one's place.
+ *
+ * Then whatever the app adds at the end (`contribute('settings', …)`:
+ * Install app, while a browser offers it).
+ */
+
+/** One account's line: its status while connected, else its connection in words; and the dot's tone. */
+export function accountLine(store: Store, acc: string): { text: string; tone: '' | 'good' | 'recent' | 'busy' | 'bad' | 'idle' } {
+    const a = accountsState(store);
+    const state = a.connState(acc);
+    const enabled = a.enabled(acc);
+    const known = a.known(acc);
+    if (state !== 'connected') return { text: stateText(state, enabled, known), tone: stateTone(state, enabled, known) };
+    const me = ownPresence(store).of(acc);
+    return { text: ownPresence(store).line(acc), tone: presenceTone(me.show) || 'good' };
+}
+
+/** The menu's items for the account in front, `acc`; `addAccount` opens the shell's sign-in sheet. */
+export function accountMenuItems(store: Store, acc: string, addAccount: () => void, at: { x: number; y: number }): MenuItem[] {
+    const unread = unreadTotal(store);
+    const own = ownPresence(store);
+    const accounts: MenuItem[] = store.state.accounts.map((x) => {
+        const line = accountLine(store, x);
+        const name = own.name(x) || shortJid(x);
+        return {
+            label: name,
+            subtitle: line.text,
+            dot: line.tone,
+            avatar: { acc: x, jid: x, name },
+            checked: x === acc,
+            badge: x === acc ? 0 : unread.of(x),
+            run: () => store.selectAccount(x),
+        };
+    });
+    const has = !!acc;
+    return [
+        ...accounts,
+        { label: t('Add an account…'), icon: 'add', run: addAccount },
+        { label: t('Set status…'), icon: 'edit', separator: true, disabled: !has, run: () => store.ui.open('presence', { acc }) },
+        { label: t('My profile'), icon: 'fingerprint', disabled: !has, run: () => store.ui.open('contact-info', { acc, jid: acc }) },
+        { label: t('Saved messages'), icon: 'bookmark', disabled: !has, run: () => void openSavedMessages(store) },
+        { label: t('Contacts'), icon: 'group', disabled: !has, run: () => store.ui.open('new-chat', { acc, tab: 'contacts' }) },
+        { label: t('Settings'), icon: 'tune', run: () => store.ui.open('preferences') },
+        {
+            label: t('More'),
+            icon: 'moreHoriz',
+            separator: true,
+            more: true,
+            disabled: !has,
+            run: () => store.ui.menu({ ...at, title: t('More'), items: moreMenuItems(store, acc, addAccount, at) }),
+        },
+        ...menuItems('settings', {}, store).map((it, i) => (i === 0 ? { ...it, separator: true } : it)),
+    ];
+}
+
+/** The server's own: its connection, its commands, the networks it reaches, what it hosts. */
+export function moreMenuItems(store: Store, acc: string, addAccount: () => void, at: { x: number; y: number }): MenuItem[] {
+    const domain = domainOf(acc);
+    const items: Array<MenuItem | false> = [
+        { label: t('Back'), icon: 'arrowBack', run: () => store.ui.menu({ ...at, items: accountMenuItems(store, acc, addAccount, at) }) },
+        { label: t('Connection info'), icon: 'globe', separator: true, run: () => store.ui.open('server-info', { acc }) },
+        { label: t('Server commands'), icon: 'terminal', run: () => store.ui.open('adhoc', { acc, jid: domain, name: domain }) },
+        modules.transports && { label: t('Transports'), icon: 'openInNew', run: () => store.ui.open('transports', { acc }) },
+        { label: t('Service discovery'), icon: 'search', run: () => store.ui.open('disco', { acc, jid: domain }) },
+    ];
+    return items.filter((i): i is MenuItem => !!i);
+}
+
+// Contact info's More, about oneself (My profile): one's presence, an
+// invitation for someone new, the connection.
+contribute('contact-info', 50, ({ acc, kind }, store) =>
+    kind !== 'self'
+        ? []
+        : [
+              { label: t('Set status…'), icon: 'edit', run: () => store.ui.open('presence', { acc }) },
+              { label: t('Invite a contact\u2026'), icon: 'qrCode', run: () => store.ui.open('invite', { acc }) },
+              { label: t('Connection info'), icon: 'globe', run: () => store.ui.open('server-info', { acc }) },
+          ],
+);
+
+/** The account's own server. */
+export function domainOf(acc: string): string {
+    const at = acc.indexOf('@');
+    return at < 0 ? acc : acc.slice(at + 1);
+}

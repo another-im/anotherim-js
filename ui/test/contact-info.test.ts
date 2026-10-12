@@ -434,9 +434,9 @@ describe('<aim-contact-info> about a gateway peer', () => {
 });
 
 describe('<aim-contact-info> about ourselves', () => {
-    it('is Account details: our name with a pencil, Saved messages, Encryption on our keys, More; no Call, switches or Block', async () => {
+    it('is My profile: our name with a pencil, Saved messages, Encryption on our keys, More; no Call, switches or Block', async () => {
         const { store, q, qa, el } = await mounted(null, ACC);
-        expect((q('aim-sheet') as HTMLElement & { heading: string }).heading).toBe('Account details');
+        expect((q('aim-sheet') as HTMLElement & { heading: string }).heading).toBe('My profile');
         expect(tiles(qa)).toEqual(['message', 'encryption', 'more']);
         expect(q('.tile.message')!.textContent!.trim()).toBe('Saved messages');
         expect(q('.fact.address .jid')!.textContent!.trim()).toBe(ACC);
@@ -444,12 +444,8 @@ describe('<aim-contact-info> about ourselves', () => {
         expect(q('.chip-bar .set-avatar')).not.toBeNull();
         expect(q('.card.sharing')).toBeNull();
         expect(q('.card.last')).toBeNull();
-        // The account's own cards, as Account details had them, keys aside.
-        const fields = q('aim-account-fields')! as HTMLElement & { updateComplete: Promise<unknown> };
-        await fields.updateComplete;
-        const cards = [...fields.shadowRoot!.querySelectorAll('.card')].map((c) => c.classList[1]);
-        expect(cards).toEqual(['account', 'certificates', 'link-device', 'danger']);
-        expect(fields.shadowRoot!.querySelector('aim-trust-list')).toBeNull();
+        // The account's settings are its page under Settings, Accounts.
+        expect(q('aim-account-fields')).toBeNull();
         // Encryption opens the window on our own account: our devices.
         q('.tile.encryption')!.click();
         expect(store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'encryption-info', props: { acc: ACC, jid: ACC } });
