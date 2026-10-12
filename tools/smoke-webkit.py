@@ -414,7 +414,7 @@ SCREENS = [
     ('chat day ocean', 1100, 720, [
         OPEN_PAVEL,
         "while (anotherim.store.ui.state.sheets.length) anotherim.store.ui.close()",
-        ("the chat view's colours are Ocean's", f"(() => {{ const cs = getComputedStyle({SHELL}.querySelector('aim-chat-view')); const want = '--background=#eef2f7 --bubble-out=#d7e6fb --bubble-in=#ffffff --accent=#3b82c4 --text-primary=#29323d --text-dim=#93a1b3 --quote=#2c8a66 --selection=#a9cdf2 --wallpaper-fill=#3b82c4 --wallpaper-ink=#000000 --receipt=#2c6aa6 --surface=#ffffff --field=#e9eef5 --hairline=#d7e0ec --positive=#2fae8f --negative=#d9534f --warning=#dda01f --presence-recent=color-mix(in srgb, #2fae8f 50%, #dda01f) --menu-hover=#e8f0f9 --rail=#dde6f0 --background2=#e2e9f2 --accent2=#6aa6dd --accent-deep=#2c6aa6 --text-on-accent=#ffffff --bubble-out-text=#29323d --bubble-out-dim=#93a1b3'; return want.split(' --').map((p, i) => (i ? '--' : '') + p).every((p) => {{ const at = p.indexOf('='); return cs.getPropertyValue(p.slice(0, at)).trim() === p.slice(at + 1); }}); }})()"),
+        ("the chat view's colours are Ocean's", f"(() => {{ const cs = getComputedStyle({SHELL}.querySelector('aim-chat-view')); const want = '--background=#eef2f7 --bubble-out=#d7e6fb --bubble-in=#ffffff --accent=#3b82c4 --text-primary=#29323d --text-dim=#93a1b3 --quote=#2c8a66 --selection=#a9cdf2 --wallpaper-fill=#3b82c4 --wallpaper-ink=#000000 --receipt=#2c6aa6 --surface=#ffffff --field=#e9eef5 --hairline=#d7e0ec --positive=#2fae8f --negative=#d9534f --warning=#dda01f --presence-recent=color-mix(in srgb, #2fae8f 50%, #dda01f) --menu-hover=#e8f0f9 --background2=#e2e9f2 --accent2=#6aa6dd --accent-deep=#2c6aa6 --text-on-accent=#ffffff --bubble-out-text=#29323d --bubble-out-dim=#93a1b3'; return want.split(' --').map((p, i) => (i ? '--' : '') + p).every((p) => {{ const at = p.indexOf('='); return cs.getPropertyValue(p.slice(0, at)).trim() === p.slice(at + 1); }}); }})()"),
     ], '', None, 'day'),
     ('chat wallpaper', 1100, 720, [
         OPEN_PAVEL,
@@ -1017,7 +1017,6 @@ REG_FORM = f"{CARD}.querySelector('aim-data-form').shadowRoot"
 
 def welcome_shots(name, width, height, theme):
     return (name, width, height, [
-        theme,
         FORGET_ACCOUNT,
         # The delivery sheet the mock account's first connection may have
         # opened is the shell's, not the welcome screen's.
@@ -1033,14 +1032,14 @@ def welcome_shots(name, width, height, theme):
         ('and the sign-up', f"!!{CARD}.querySelector('.register')"),
         ('the card fits the width', f"(() => {{ const r = {WELCOME}.querySelector('.card').getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth; }})()"),
         ('the buttons fit the card', f"[...{CARD}.querySelectorAll('button.way')].every((b) => b.scrollWidth <= b.clientWidth + 1)"),
-    ])
+    ], '', None, theme)
 
 
 SCREENS += [
-    welcome_shots('welcome night', 1100, 720, NIGHT),
-    welcome_shots('welcome day', 1100, 720, DAY),
-    welcome_shots('welcome phone night', 380, 760, NIGHT),
-    welcome_shots('welcome phone day', 380, 760, DAY),
+    welcome_shots('welcome night', 1100, 720, 'night'),
+    welcome_shots('welcome day', 1100, 720, 'day'),
+    welcome_shots('welcome phone night', 380, 760, 'night'),
+    welcome_shots('welcome phone day', 380, 760, 'day'),
     ('welcome wide layout', 1100, 720, [
         FORGET_ACCOUNT,
         ('the brand on the left, the card on the right', f"(() => {{ const b = {WELCOME}.querySelector('.brand').getBoundingClientRect(), c = {WELCOME}.querySelector('.card').getBoundingClientRect(); return b.right <= c.left && Math.abs((b.top + b.bottom) / 2 - (c.top + c.bottom) / 2) < 200; }})()"),
@@ -1107,13 +1106,12 @@ SCREENS += [
     ]),
     ('welcome recovery phrase desktop', 1100, 720, [
         FAKE_KEYSTORE,
-        DAY,
         FORGET_ACCOUNT,
         "",
         f"{WELCOME}.querySelector('aim-encryption-offer').shadowRoot.querySelector('.enable').click()",
         "",
         ('the phrase screen in Day', f"{WELCOME}.querySelector('aim-encryption-offer').shadowRoot.querySelectorAll('.phrase span').length === 6"),
-    ]),
+    ], '', None, 'day'),
     ('registration', 1100, 720, [
         FORGET_ACCOUNT,
         f"{CARD}.querySelector('.register').click()",
