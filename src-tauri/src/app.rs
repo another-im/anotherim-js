@@ -395,7 +395,7 @@ fn backend_args() -> Vec<String> {
     // An `xmpp:` URI is the page's (`deep_link.rs`), never the backend's.
     let own: Vec<String> = std::env::args()
         .skip(1)
-        .filter(|a| a != UNIFIEDPUSH_FLAG && a != background::BACKGROUND_FLAG && !crate::deep_link::is_xmpp_uri(a))
+        .filter(|a| a != UNIFIEDPUSH_FLAG && a != background::BACKGROUND_FLAG && !crate::deep_link::has_xmpp_scheme(a))
         .collect();
     let named = |flag: &str| own.iter().any(|a| a.trim_start_matches('-') == flag);
     for (var, flag) in [("ANOTHERIM_DEBUG_LEVEL", "debug-level"), ("ANOTHERIM_DEBUG_FILE", "debug-file")] {
