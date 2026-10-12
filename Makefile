@@ -246,7 +246,7 @@ UI_MODULES := $(UI)/node_modules/.installed
         appimage docker-build docker-shell docker-image docker-android \
         libtacky-android webrtc-android apk apk-gms ui-install dev build build-mock check i18n-extract i18n-check \
         test test-ui test-shell test-embed test-embed-if-built test-worker \
-        worker worker-host worker-serve web web-serve serve web-image web-up web-down systemd-unit web-smoke bench-store webkit-smoke media-smoke scale-smoke web-clean web-tar \
+        worker-host web web-serve serve web-image web-up web-down systemd-unit web-smoke bench-store webkit-smoke media-smoke scale-smoke web-clean web-tar \
         app app-release bundle bundle-appimage bundle-flatpak bundle-android bundle-android-gms bundle-windows bundle-macos icon-macos clean distclean \
         libtacky-win webrtc-win windows-setup windows-smoke docker-windows \
 
@@ -481,21 +481,13 @@ test-shell:
 test-embed: $(LIBTACKY)
 	TACKY_ROOT=$(LINK_ROOT) $(CARGO) test --manifest-path $(TAURI)/Cargo.toml --lib --test embed -- --test-threads=1
 
-## worker: the stage-5 spike, Tcl 9 under Emscripten alone (needs emcc; `web` builds the real worker)
-worker: tacky-checkout
-	$(WORKER_MAKE) spike
-
 ## worker-host: the backend itself, as wasm — Tacky behind a postMessage pipe
 worker-host: tacky-checkout
 	$(WORKER_MAKE) host
 
-## test-worker: the seven worker suites (spike, boot, omemo, connect, host, store, page), under node
+## test-worker: the six worker suites (boot, omemo, connect, host, store, page), under node
 test-worker: tacky-checkout
 	$(WORKER_MAKE) test
-
-## worker-serve: the same spike in a real Web Worker, in a browser
-worker-serve: tacky-checkout
-	$(WORKER_MAKE) serve
 
 # ---------------------------------------------------------------------------
 # The web client: the UI and the wasm backend, ready for any static server.

@@ -2,8 +2,9 @@
 #
 # Stage 5 of the plan in ../README.md, and the one part of it that was a real
 # unknown -- Tacky is event-loop driven and `tackyd-json.tcl` ends in
-# `vwait forever`, but a browser thread cannot block. `make spike` answers that
-# question and `make test` proves the answer.
+# `vwait forever`, but a browser thread cannot block. The answer is
+# src/tacky.c's pump (Asyncify unwinding Tcl's notifier back to the browser's
+# event loop), and `make test` proves it.
 #
 # Nothing here writes into libtacky: the backend for wasm is its own
 # platforms/wasm.mk (BACKEND_MAKE below), told to build under build/.
@@ -13,11 +14,9 @@ NODE     ?= node
 # The connection suite needs a global WebSocket, which node turned on by
 # default in 22; 20 (Debian stable's) has it behind a flag, since 20.10.
 NODE_FLAGS ?= $(shell $(NODE) -e 'process.stdout.write(+process.versions.node.split(".")[0] < 22 ? "--experimental-websocket" : "")')
-PYTHON   ?= python3
 # The host cargo that builds the connection test's fake peer (and the wasm
 # cargo's fallback, WASM_CARGO below).
 CARGO    ?= cargo
-PORT     ?= 8099
 
 # libtacky: the Tcl C extensions, the C ABI (tacky-core's ffi module) and the ratchet live
 # inside it since 2026-09-24 (the crates tacky-core, tacky-keyring,
@@ -89,7 +88,6 @@ BACKEND_MAKE = $(MAKE) -C $(TACKY) -f platforms/wasm.mk TACKY_DIR=$(abspath $(TA
 BW_LIBS := $(BACKEND_WASM)/lib/libtacky-wasm.a $(BACKEND_WASM)/lib/libtacky_omemo.a \
            $(BACKEND_WASM)/lib/libtacky_crypto.a $(BACKEND_WASM)/lib/libtcl9.0.a \
            $(BACKEND_WASM)/lib/libtacky_core.a
-BW_SPIKE_LIBS := $(BACKEND_WASM)/lib/libtacky-wasm.a $(BACKEND_WASM)/lib/libtcl9.0.a
 BW_FS   := $(BACKEND_WASM)/fs/.stamp
 BW_HDRS := $(BACKEND_WASM)/include/.stamp
 BW_ALL  := $(BW_LIBS) $(BW_FS) $(BW_HDRS)
@@ -192,14 +190,14 @@ EMLDFLAGS := -sASYNCIFY -sASYNCIFY_STACK_SIZE=65536 -sSTACK_SIZE=1048576 \
 INCLUDES := -I$(BACKEND_WASM)/include -Isrc
 JS_LIBS  := js/fsync.js js/pthread_stub.js js/opfsfs.js
 
-.PHONY: help all backend spike boot host rust peer peer-manifest deps toolchain test test-spike test-boot \
-        test-omemo test-connect test-host test-store test-page serve clean distclean fs
+.PHONY: help all backend boot host rust peer peer-manifest deps toolchain test test-boot \
+        test-omemo test-connect test-host test-store test-page clean distclean fs
 
 help:
 	@grep -hE '^## ' $(MAKEFILE_LIST) | sed 's/^## //'
 
 ## all: everything below
-all: spike boot host
+all: boot host
 
 ## deps: the sources the backend compiles -- Tcl and tcllib into DEPS,
 ##   LibreSSL into LIBRESSL_DIR, the SQLCipher tree and its amalgamation into
@@ -246,10 +244,6 @@ $(BW_ALL) &:
 rust: toolchain
 	+$(BACKEND_MAKE) $(BACKEND_WASM)/lib/libtacky_core.a
 
-## spike: the event-loop spike (build/spike.mjs + .wasm)
-spike: backend
-	+$(MAKE) $(BUILD)/spike.mjs
-
 ## boot: an interpreter with its script library, tcllib and Tacky's scripts
 boot: backend
 	+$(MAKE) $(BUILD)/tclboot.mjs
@@ -260,11 +254,7 @@ host: backend
 
 ## test: every exit test under node
 test: backend
-	+$(MAKE) test-spike test-boot test-omemo test-connect test-host test-store test-page
-
-## test-spike: the event-loop spike
-test-spike: $(BUILD)/spike.mjs
-	$(NODE) $(NODE_FLAGS) test/spike.mjs
+	+$(MAKE) test-boot test-omemo test-connect test-host test-store test-page
 
 ## test-boot: the script library, tcllib and Tacky's own packages
 test-boot: $(BUILD)/tclboot.mjs
@@ -316,15 +306,6 @@ peer-manifest:
 $(PEER_BIN): peer-manifest peer/src/main.rs $(RUST_SRCS)
 	$(CARGO) build --locked --manifest-path $(PEER_DIR)/Cargo.toml
 
-## serve: the same spike in a real Web Worker -- open the printed URL
-serve: spike
-	@echo "open http://localhost:$(PORT)/web/"
-	@$(PYTHON) -m http.server $(PORT) --bind $(if $(ANOTHERIM_IN_CONTAINER),0.0.0.0,127.0.0.1)
-
-$(BUILD)/spike.mjs: src/spike.c $(JS_LIBS) $(BW_SPIKE_LIBS) $(BW_HDRS) | $(EM_READY)
-	$(EMCC) $(EMFLAGS) $(EMLDFLAGS) -sEXPORT_NAME=createSpike $(INCLUDES) \
-	    src/spike.c $(BW_SPIKE_LIBS) -o $@
-
 ## fs: assemble the interpreter's filesystem under build/fs
 fs: backend
 	+$(MAKE) $(FS)/.stamp
@@ -359,7 +340,6 @@ $(BUILD)/tclboot.mjs: src/tclboot.c $(JS_LIBS) $(BW_LIBS) $(BW_HDRS) $(FS)/.stam
 
 ## clean: drop what we compile and link, keep the backend's wasm build
 clean:
-	rm -f $(BUILD)/spike.mjs $(BUILD)/spike.wasm
 	rm -f $(BUILD)/tclboot.mjs $(BUILD)/tclboot.wasm $(BUILD)/tclboot.data
 	rm -f $(BUILD)/tacky.mjs $(BUILD)/tacky.wasm $(BUILD)/tacky.data
 	rm -rf $(FS)

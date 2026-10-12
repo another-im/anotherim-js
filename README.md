@@ -146,7 +146,7 @@ Kotlin and the binding not measured. The test cases the tree defines:
 | Tauri shell, plain-std modules | `make test-shell` | 19 | 113 | 2026-10-12, all passed |
 | Tauri shell, the whole crate against `libtacky.a` | `make test-embed`, after `make backend` | 22 | 107 | 2026-10-10 against libtacky v1.0.0-alpha11, all passed (80 built without the desktop feature: 74 in the crate, 6 in `tests/embed.rs`) |
 | Android, JVM unit tests | gradle `:app:testUniversalFreeReleaseUnitTest` and `:app:testUniversalGmsReleaseUnitTest` in the android image (the same tests in each flavor) | 19 | 173 | 2026-10-12, all passed in both |
-| wasm worker, under node | `make test-worker` | 7 | 168 checks | 2026-10-09 against libtacky v1.0.0-alpha10: spike 8, boot 35, omemo 3, host 18, store 64 and page 40 passed; connect not ported (its fake peer was libtacky's tacky-xmpp crate, which libtacky removed), so `make test-worker` stops there |
+| wasm worker, under node | `make test-worker` | 6 | 160 checks | 2026-10-09 against libtacky v1.0.0-alpha10: boot 35, omemo 3, host 18, store 64 and page 40 passed; connect not ported (its fake peer was libtacky's tacky-xmpp crate, which libtacky removed), so `make test-worker` stops there |
 | WebKitGTK layout smoke | `make webkit-smoke` | 1 | 1,048 checks | 2026-10-10, all passed |
 | Chromium smoke of `dist/web` | `make web-smoke` | 1 | 1 | not run for this count |
 
@@ -175,7 +175,7 @@ fetched in the image too, by the targets that need them and only when
 missing, over public https: the backend from the forge, its third-party
 pins from GitHub. To push to libtacky over ssh from
 such a clone, set once
-`git config --global url.ssh://git@dev.another.im:3022/.pushInsteadOf https://dev.another.im/`. `make dev`, `make serve` and `make worker-serve` are published on
+`git config --global url.ssh://git@dev.another.im:3022/.pushInsteadOf https://dev.another.im/`. `make dev` and `make serve` are published on
 the host's loopback; `make app` opens its window on the host's display,
 keeping its data under `build/app-home`. `HOST=1` runs a target on the host
 anyway, for a machine set up to build without containers.

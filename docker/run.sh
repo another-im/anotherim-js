@@ -187,23 +187,17 @@ done
 if [ -n "$serve_port" ] && printf '%s\n' "$@" | grep -qx 'web-serve\|serve'; then
     run_args+=(-p "$publish_bind:$serve_port:$serve_port" -e SERVE_HOST=0.0.0.0)
 fi
-# The same for `make dev` (vite, DEVPORT, 5173) and the worker's spike
-# (`make worker-serve`, the worker Makefile's PORT, 8099): the Makefiles bind
-# every interface when ANOTHERIM_IN_CONTAINER says they are in here.
-dev_port= spike_port=
+# The same for `make dev` (vite, DEVPORT, 5173): the Makefile binds every
+# interface when ANOTHERIM_IN_CONTAINER says it is in here.
+dev_port=
 for a in "$@"; do
     case $a in
         dev) dev_port=${dev_port:-${DEVPORT:-5173}} ;;
         DEVPORT=*) dev_port=${a#DEVPORT=} ;;
-        worker-serve) spike_port=${spike_port:-8099} ;;
-        PORT=*) spike_port=${a#PORT=} ;;
     esac
 done
 if [ -n "$dev_port" ] && printf '%s\n' "$@" | grep -qx dev; then
     run_args+=(-p "$publish_bind:$dev_port:$dev_port")
-fi
-if [ -n "$spike_port" ] && printf '%s\n' "$@" | grep -qx worker-serve; then
-    run_args+=(-p "$publish_bind:$spike_port:$spike_port")
 fi
 # `make app` and `make app-release` open the desktop shell's window: the
 # host's display (Wayland, else X11), its session bus (notifications, the
