@@ -301,10 +301,13 @@ backend: libtacky webrtc backend-wasm
 # MAKEOVERRIDES emptied, so this Makefile's command-line variables stay here:
 # a caller's DEPS=<dir> (build.mk's, the worker's tarball directory) would
 # reach the backend's make, where the name means nothing of the kind.
+# The backend's embed/ beside the tree under build/backend, as a relative
+# link, for libtacky, libtacky-android and libtacky-win alike.
+EMBED_LINK = ln -sfn $$(python3 -c 'import os,sys; print(os.path.relpath(sys.argv[1], sys.argv[2]))' $(TACKY_ABS)/embed $(BACKEND_ROOT)) $(BACKEND_ROOT)/embed
 libtacky webrtc: MAKEOVERRIDES :=
 libtacky: tacky-checkout
 	mkdir -p $(BACKEND_ROOT)/dist
-	ln -sfn $$(python3 -c 'import os,sys; print(os.path.relpath(sys.argv[1], sys.argv[2]))' $(TACKY_ABS)/embed $(BACKEND_ROOT)) $(BACKEND_ROOT)/embed
+	$(EMBED_LINK)
 	$(MAKE) -C $(TACKY) $(BACKEND_VARS) lib
 
 ## webrtc: build/backend/root/dist/libtackymedia_webrtc.so (webrtc.mk: the
@@ -428,46 +431,9 @@ test-embed-if-built:
 # not wait on the backend archive being built to be tested.
 test-shell:
 	mkdir -p $(TAURI)/target
-	rustc --edition 2024 --test $(TAURI)/src/loopback.rs -o $(TAURI)/target/loopback-test
-	$(TAURI)/target/loopback-test
-	rustc --edition 2024 --test $(TAURI)/src/args.rs -o $(TAURI)/target/args-test
-	$(TAURI)/target/args-test
-	rustc --edition 2024 --test $(TAURI)/src/open.rs -o $(TAURI)/target/open-test
-	$(TAURI)/target/open-test
-	rustc --edition 2024 --test $(TAURI)/src/links.rs -o $(TAURI)/target/links-test
-	$(TAURI)/target/links-test
-	rustc --edition 2024 --test $(TAURI)/src/deep_link.rs -o $(TAURI)/target/deep-link-test
-	$(TAURI)/target/deep-link-test
-	rustc --edition 2024 --test $(TAURI)/src/shell_frames.rs -o $(TAURI)/target/shell-frames-test
-	$(TAURI)/target/shell-frames-test
-	rustc --edition 2024 --test $(TAURI)/src/call_events.rs -o $(TAURI)/target/call-events-test
-	$(TAURI)/target/call-events-test
-	rustc --edition 2024 --test $(TAURI)/src/outbox.rs -o $(TAURI)/target/outbox-test
-	$(TAURI)/target/outbox-test
-	rustc --edition 2024 --test $(TAURI)/src/push_notice.rs -o $(TAURI)/target/push-notice-test
-	$(TAURI)/target/push-notice-test
-	rustc --edition 2024 --test $(TAURI)/src/notify_icon.rs -o $(TAURI)/target/notify-icon-test
-	$(TAURI)/target/notify-icon-test
-	rustc --edition 2024 --test $(TAURI)/src/push_mutes.rs -o $(TAURI)/target/push-mutes-test
-	$(TAURI)/target/push-mutes-test
-	rustc --edition 2024 --test $(TAURI)/src/ipc_body.rs -o $(TAURI)/target/ipc-body-test
-	$(TAURI)/target/ipc-body-test
-	rustc --edition 2024 --test $(TAURI)/src/media_permission.rs -o $(TAURI)/target/media-permission-test
-	$(TAURI)/target/media-permission-test
-	rustc --edition 2024 --test $(TAURI)/src/tray_logic.rs -o $(TAURI)/target/tray-logic-test
-	$(TAURI)/target/tray-logic-test
-	rustc --edition 2024 --test $(TAURI)/src/console_windows.rs -o $(TAURI)/target/console-windows-test
-	$(TAURI)/target/console-windows-test
-	rustc --edition 2024 --test $(TAURI)/src/launcher.rs -o $(TAURI)/target/launcher-test
-	$(TAURI)/target/launcher-test
-	rustc --edition 2024 --test $(TAURI)/src/id_migrate.rs -o $(TAURI)/target/id-migrate-test
-	$(TAURI)/target/id-migrate-test
-	rustc --edition 2024 --test $(TAURI)/src/frame_logic.rs -o $(TAURI)/target/frame-logic-test
-	$(TAURI)/target/frame-logic-test
-	rustc --edition 2024 --test $(TAURI)/src/clipboard_pick.rs -o $(TAURI)/target/clipboard-pick-test
-	$(TAURI)/target/clipboard-pick-test
-	rustc --edition 2024 --test $(TAURI)/src/frame_batch.rs -o $(TAURI)/target/frame-batch-test
-	$(TAURI)/target/frame-batch-test
+	for m in $(SHELL_TEST_MODULES); do \
+	    rustc --edition 2024 --test $(TAURI)/src/$$m.rs -o $(TAURI)/target/$$m-test && $(TAURI)/target/$$m-test || exit 1; \
+	done
 
 ## test-embed: boot a real Tcl interpreter out of libtacky.a and speak to it (and the binding's own unit tests, which link it too)
 test-embed: $(LIBTACKY)
@@ -696,6 +662,12 @@ bundle-flatpak:
 	docker/run.sh sh -c 'make webrtc && cd ui && npm ci --no-audit --no-fund'
 	ANOTHER_IM_RUN_ARGS="$${ANOTHER_IM_RUN_ARGS-} --privileged" docker/run.sh flatpak docker/flatpak.sh
 
+# The source tarballs the Android and Windows passes share with the native
+# build's downloads; the $$ is expanded in the backend's make, against its pins.
+DEP_TARS = 'LIBRESSL_TAR=$(BACKEND_ABS)/libressl/libressl-$$(LIBRESSL_VER).tar.gz' \
+    'OPUS_TAR=$(BACKEND_ABS)/dl/opus-$$(OPUS_VER).tar.gz' \
+    'VPX_TAR=$(BACKEND_ABS)/dl/libvpx-$$(VPX_VER).tar.gz'
+
 # ---------------------------------------------------------------------------
 # Android: the same app as an apk, arm64-v8a, API 30, in the android image
 # (docker/android.Dockerfile: the NDK r29, the SDK, a JDK, Rust's Android
@@ -748,9 +720,7 @@ ANDROID_VARS = TACKY_DIR=$(TACKY_ABS) \
     ANDROID_LIB_OUT=$(BACKEND_ROOT)/dist \
     MEDIA_DL=$(BACKEND_ABS)/dl \
     HOST_TCLSH=$(ANDROID_HOST_TCLSH) \
-    'LIBRESSL_TAR=$(BACKEND_ABS)/libressl/libressl-$$(LIBRESSL_VER).tar.gz' \
-    'OPUS_TAR=$(BACKEND_ABS)/dl/opus-$$(OPUS_VER).tar.gz' \
-    'VPX_TAR=$(BACKEND_ABS)/dl/libvpx-$$(VPX_VER).tar.gz' \
+    $(DEP_TARS) \
     $(if $(JOBS),JOBS=$(JOBS))
 # The backend's tacky-media make, which builds the webrtc library for Android
 # and Windows (its webrtc.mk), with its trees under build/backend: BUILD_DIR
@@ -770,7 +740,7 @@ libtacky-android webrtc-android apk apk-gms: MAKEOVERRIDES :=
 ##   backend's platforms/android.mk (in the android image)
 libtacky-android: tacky-checkout
 	mkdir -p $(BACKEND_ROOT)/dist
-	ln -sfn $$(python3 -c 'import os,sys; print(os.path.relpath(sys.argv[1], sys.argv[2]))' $(TACKY_ABS)/embed $(BACKEND_ROOT)) $(BACKEND_ROOT)/embed
+	$(EMBED_LINK)
 	mkdir -p $(ANDROID_BACKEND)/pkgconfig-none
 	PKG_CONFIG_LIBDIR=$(ANDROID_BACKEND)/pkgconfig-none ac_cv_path_tclsh=$(ANDROID_HOST_TCLSH) \
 	    $(MAKE) -f $(TACKY_ABS)/platforms/android.mk $(ANDROID_VARS) libtacky-android
@@ -871,9 +841,7 @@ WIN_VARS = TACKY_DIR=$(TACKY_ABS) \
     WIN_OUT=$(WIN_BACKEND)/deps WIN_BUILD=$(WIN_BACKEND)/tacky \
     WIN_DEPS_DIR=$(WIN_BACKEND)/deps-src WIN_TCLSH=/usr/local/bin/tclsh9.0 \
     SQLCIPHER_BUILD=$(BACKEND_ABS)/sqlcipher MEDIA_DL=$(BACKEND_ABS)/dl \
-    'LIBRESSL_TAR=$(BACKEND_ABS)/libressl/libressl-$$(LIBRESSL_VER).tar.gz' \
-    'OPUS_TAR=$(BACKEND_ABS)/dl/opus-$$(OPUS_VER).tar.gz' \
-    'VPX_TAR=$(BACKEND_ABS)/dl/libvpx-$$(VPX_VER).tar.gz' \
+    $(DEP_TARS) \
     $(if $(JOBS),JOBS=$(JOBS))
 
 libtacky-win webrtc-win windows-setup windows-smoke: MAKEOVERRIDES :=
@@ -883,7 +851,7 @@ libtacky-win webrtc-win windows-setup windows-smoke: MAKEOVERRIDES :=
 libtacky-win: tacky-checkout
 	@test "$(TACKY)" = libtacky || { echo "libtacky-win builds the nested libtacky/; $(TACKY) builds its own (make -C $(TACKY) docker-windows)"; exit 1; }
 	mkdir -p $(BACKEND_ROOT)/dist
-	ln -sfn $$(python3 -c 'import os,sys; print(os.path.relpath(sys.argv[1], sys.argv[2]))' $(TACKY_ABS)/embed $(BACKEND_ROOT)) $(BACKEND_ROOT)/embed
+	$(EMBED_LINK)
 	$(MAKE) -f $(TACKY_ABS)/platforms/windows.mk $(WIN_VARS) libtacky-win
 	cp -f $(TACKY_ABS)/dist/libtacky-win.a $(BACKEND_ROOT)/dist/libtacky-win.a
 	@ls -l $(BACKEND_ROOT)/dist/libtacky-win.a
