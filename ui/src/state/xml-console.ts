@@ -2,7 +2,6 @@ import { Coalesced, steadySchedule } from './batch.js';
 import { Observable, errorText } from './observable.js';
 import type { AccountXmlConsoleEvent } from '../protocol/generated/api.js';
 import type { XmlConsoleBacklogEntry, XmlConsoleReply } from '../protocol/api.js';
-import type { Store } from './store.js';
 
 /**
  * Where a console's traffic comes from: the backend's API in the main
@@ -54,26 +53,6 @@ export function toMs(ts: number): number {
     return ts;
 }
 
-/**
- * The installation-wide setting (`setting get/set`, no account) that has
- * the backend keep the last N elements in memory while no console is open,
- * so a console opened after the fact sees what came before (0, the
- * default, keeps none; the backend caps the bytes too). The account menu's
- * switch writes `XML_CONSOLE_BACKLOG_ON` or 0.
- */
-export const XML_CONSOLE_BACKLOG = 'xml_console_backlog';
-export const XML_CONSOLE_BACKLOG_ON = 300;
-
-/** Whether the backend keeps a backlog now: any N above 0 (unset reads as 0). */
-export function xmlConsoleBacklogOn(store: Pick<Store, 'settings'>): boolean {
-    return Number(store.settings.get(XML_CONSOLE_BACKLOG, '0')) > 0;
-}
-
-/** The account menu's switch: `XML_CONSOLE_BACKLOG_ON` elements kept, or none. */
-export function setXmlConsoleBacklog(store: Pick<Store, 'settings'>, on: boolean): void {
-    store.settings.set(XML_CONSOLE_BACKLOG, String(on ? XML_CONSOLE_BACKLOG_ON : 0));
-}
-
 /** The same element seen twice: as a backlog entry and as a live event. */
 function sameKey(e: { dir: string; xml: string; bytes: number; ts: number }): string {
     return `${e.ts}\u0000${e.dir}\u0000${e.bytes}\u0000${e.xml}`;
@@ -88,7 +67,8 @@ function sameKey(e: { dir: string; xml: string; bytes: number; ts: number }): st
  * paused or not, and start again on Clear.
  *
  * Turning it on answers the backend's backlog too (the elements its ring
- * kept before, oldest first, `XML_CONSOLE_BACKLOG`): those go in front of
+ * kept before, oldest first, while the installation setting
+ * `xml_console_backlog` is above 0): those go in front of
  * whatever arrived live while the call was out, and the counters start at
  * the oldest of them. The subscription is made before the call, so an
  * element can be both the backlog's last and a live event; it is listed

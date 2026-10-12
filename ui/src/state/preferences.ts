@@ -1,6 +1,5 @@
 import type { Store } from './store.js';
 import { Observable } from './observable.js';
-import { XML_CONSOLE_BACKLOG } from './xml-console.js';
 
 /*
  * The app's own preferences, under the keys tacky keeps them by
@@ -28,12 +27,6 @@ export const MESSAGES_FROM_STRANGERS = 'messages_from_strangers';
  * Read by `attachments.ts` too.
  */
 export const KEEP_DECRYPTED = 'keep_attachments_decrypted';
-/**
- * JINGLE-FT.md §0.7: `""` (unset) and `1` send a file in a private chat
- * straight to the contact's device when one of theirs can take it; `0`
- * uploads everything. Tacky decides per send; the page only shows the switch.
- */
-export const FILE_TRANSFER_P2P = 'file_transfer_p2p';
 export const CHAT_AVATARS = 'chat_avatars';
 /** XEP-0393: draw the `styled` tree tacky sends, or the body as written. */
 export const MESSAGE_STYLING = 'message_styling';
@@ -63,7 +56,6 @@ export const DEFAULTS: Readonly<Record<string, string>> = {
     [AUTOFETCH_FOREIGN]: '0',
     [MESSAGES_FROM_STRANGERS]: '0',
     [KEEP_DECRYPTED]: '0',
-    [FILE_TRANSFER_P2P]: '',
     [CHAT_AVATARS]: '1',
     [MESSAGE_STYLING]: '1',
     [SENT_FILES_CAP]: SENT_FILES_CAP_DEFAULT,
@@ -71,8 +63,6 @@ export const DEFAULTS: Readonly<Record<string, string>> = {
     [LOG_TO_FILE]: '0',
     [LOG_LEVEL]: 'warning',
     [LOG_NATIVE]: '0',
-    // Read with the rest so the account menu's switch shows it (state/xml-console.ts).
-    [XML_CONSOLE_BACKLOG]: '0',
 };
 
 const KEYS = Object.keys(DEFAULTS);
