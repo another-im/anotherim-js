@@ -5,6 +5,7 @@ import type { InboundFrame, JsonValue, OutboundFrame } from '../src/protocol/fra
 import type { Transport } from '../src/protocol/transport.js';
 import { Calls, type Call } from '../src/state/calls.js';
 import { CANNOT_CALL, Store } from '../src/state/store.js';
+import { keyEmoji } from '../src/state/call-emoji.js';
 
 /*
  * The page's half of a call, without a browser: a fake `RTCPeerConnection`
@@ -83,6 +84,9 @@ class FakePeerConnection {
     close() {
         this.closed = true;
         this.log.push(['close', undefined]);
+    }
+    async getStats() {
+        return new Map([['T', { id: 'T', type: 'transport', dtlsState: 'connected' }]]);
     }
     /** The browser reporting a state. */
     state(s: RTCPeerConnectionState) {
@@ -611,6 +615,61 @@ describe('the verification verdict', () => {
         transport.emit('calls', 'Encryption', { acc: ACC, sid, encryption: 'omemo', device: 1, fingerprint: '', trust: 'trusted' });
         transport.emit('calls', 'Active', { acc: ACC, sid });
         expect(calls()[sid]).toMatchObject({ state: 'active', encryption: 'omemo', trust: 'trusted' });
+    });
+});
+
+describe('the call screen\'s inputs', () => {
+    it('keeps both DTLS fingerprints from <Security> and derives the key emoji from them', async () => {
+        const { transport, eng, calls } = await engine();
+        const sid = await eng.start(ACC, 'pavel@example.test');
+        expect(calls()[sid]).toMatchObject({ dtlsLocal: '', dtlsRemote: '', keyEmoji: [] });
+        transport.emit('calls', 'Security', { acc: ACC, sid, encryption: 'none', dtls_local: 'AA:BB', dtls_remote: 'CC:DD', sas: [], sas_emoji: [], sas_names: [] });
+        expect(calls()[sid]).toMatchObject({ dtlsLocal: 'AA:BB', dtlsRemote: 'CC:DD', keyEmoji: keyEmoji('CC:DD', 'AA:BB') });
+        expect(calls()[sid]!.keyEmoji).toHaveLength(4);
+        // A later verdict without them keeps what is known.
+        transport.emit('calls', 'Security', { acc: ACC, sid, encryption: 'omemo', trust: 'trusted', sas: [], sas_emoji: [], sas_names: [] });
+        expect(calls()[sid]).toMatchObject({ dtlsLocal: 'AA:BB', keyEmoji: keyEmoji('AA:BB', 'CC:DD'), encryption: 'omemo' });
+    });
+
+    it('is reconnecting from the backend\'s "media path interrupted" until the next <Active>, not warned', async () => {
+        const { transport, eng, calls } = await engine();
+        const sid = await eng.start(ACC, 'pavel@example.test');
+        // Before the call is up there is nothing to reconnect.
+        transport.emit('calls', 'Warning', { acc: ACC, sid, reason: 'media path interrupted' });
+        expect(calls()[sid]).toMatchObject({ reconnecting: false, warning: '' });
+        transport.emit('calls', 'Active', { acc: ACC, sid });
+        const started = calls()[sid]!.startedAt;
+        transport.emit('calls', 'Warning', { acc: ACC, sid, reason: 'media path interrupted' });
+        expect(calls()[sid]).toMatchObject({ reconnecting: true, warning: '' });
+        transport.emit('calls', 'Active', { acc: ACC, sid });
+        expect(calls()[sid]).toMatchObject({ reconnecting: false, startedAt: started });
+        // Any other warning is still a warning.
+        transport.emit('calls', 'Warning', { acc: ACC, sid, reason: 'output device unavailable, using default' });
+        expect(calls()[sid]).toMatchObject({ reconnecting: false, warning: 'output device unavailable, using default' });
+    });
+
+    it('sees its own peer connection drop and come back where the page holds it', async () => {
+        const { transport, eng, calls } = await engine();
+        const sid = await eng.start(ACC, 'pavel@example.test');
+        transport.emit('calls', 'MediaOpen', { acc: ACC, sid, role: 'offer', video: false, ice_servers: [] });
+        await settle();
+        transport.emit('calls', 'Active', { acc: ACC, sid });
+        const pc = FakePeerConnection.made[0]!;
+        pc.state('disconnected');
+        expect(calls()[sid]!.reconnecting).toBe(true);
+        pc.state('connected');
+        expect(calls()[sid]!.reconnecting).toBe(false);
+    });
+
+    it("hands out its peer connection's statistics, and nothing for a call without one", async () => {
+        const { transport, eng } = await engine();
+        const sid = await eng.start(ACC, 'pavel@example.test');
+        expect(await eng.stats(sid)).toBeNull();
+        transport.emit('calls', 'MediaOpen', { acc: ACC, sid, role: 'offer', video: false, ice_servers: [] });
+        await settle();
+        const report = await eng.stats(sid);
+        expect([...report!.values()]).toEqual([{ id: 'T', type: 'transport', dtlsState: 'connected' }]);
+        expect(await eng.stats('nope')).toBeNull();
     });
 });
 

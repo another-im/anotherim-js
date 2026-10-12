@@ -5,6 +5,7 @@ import type { JsonValue } from '../protocol/frames.js';
 import type { CallRow, IceServer, SasEmoji } from '../protocol/model.js';
 import { t } from '../i18n/index.js';
 import { mediaErrorText } from './media-errors.js';
+import { keyEmoji } from './call-emoji.js';
 
 export { mediaErrorText };
 
@@ -84,6 +85,21 @@ export interface Call {
      * Empty until then.
      */
     sas: SasEmoji[];
+    /** Our DTLS fingerprint and the peer's, as `<Security>` carries them; '' until then. */
+    dtlsLocal: string;
+    dtlsRemote: string;
+    /**
+     * The call's key as four emoji (`call-emoji.ts`), derived from the two
+     * fingerprints the same way on both ends; empty until both are known.
+     */
+    keyEmoji: string[];
+    /**
+     * The media path dropped while the call was up and has not come back
+     * yet: the backend's "media path interrupted" warning (or, where the
+     * page holds the peer connection, its own `disconnected`), cleared by
+     * the next `<Active>`.
+     */
+    reconnecting: boolean;
     /** What the peer sends; null until the first track. */
     remoteStream: MediaStream | null;
     /** Our own camera, for the self-view; null for an audio call. */
@@ -366,6 +382,31 @@ export class Calls {
         return { audio, video: video ? cam : false };
     }
 
+    /**
+     * The peer connection's `getStats()` for a call, where the page holds
+     * it (the remote engine); null with the native engine, for a call with
+     * no pc (yet, or any more), and where the browser refuses.
+     */
+    async stats(sid: string): Promise<RTCStatsReport | null> {
+        const peer = this.#peers.get(sid);
+        if (!peer || peer.closed || peer.channel || typeof peer.pc.getStats !== 'function') return null;
+        try {
+            return await peer.pc.getStats();
+        } catch {
+            return null;
+        }
+    }
+
+    /**
+     * Streams no peer connection made, onto a call's card: a canvas
+     * standing in for both cameras on the WebKit smoke's video call screen
+     * (`tools/smoke-webkit.py`), which runs on the mock backend with no
+     * WebRTC to connect a call with. Neither engine calls it.
+     */
+    showStreams(sid: string, remote: MediaStream | null, local: MediaStream | null): void {
+        this.#update(sid, (c) => ({ ...c, video: true, remoteStream: remote, localStream: local }));
+    }
+
     /** Take an ended or failed card down. */
     dismiss(sid: string): void {
         const c = this.#calls[sid];
@@ -433,7 +474,7 @@ export class Calls {
                 this.#update(sid, (c) => ({ ...c, state: 'ringing' }));
                 return;
             case 'Active':
-                this.#update(sid, (c) => ({ ...c, state: 'active', startedAt: c.startedAt || Date.now() }));
+                this.#update(sid, (c) => ({ ...c, state: 'active', reconnecting: false, startedAt: c.startedAt || Date.now() }));
                 return;
             case 'Ended':
                 this.#close(sid);
@@ -444,6 +485,12 @@ export class Calls {
                 this.#update(sid, (c) => ({ ...c, state: 'failed', endedReason: str(args.reason) }));
                 return;
             case 'Warning':
+                // The path dropping is a state the screen shows ("Reconnecting…"),
+                // not a warning line under it.
+                if (str(args.reason) === INTERRUPTED) {
+                    this.#update(sid, (c) => (c.state === 'active' ? { ...c, reconnecting: true } : c));
+                    return;
+                }
                 this.#update(sid, (c) => ({ ...c, warning: str(args.reason) }));
                 return;
             case 'Encryption':
@@ -456,12 +503,19 @@ export class Calls {
             case 'Security':
                 // Both fingerprints known: the emoji, with the verdict as it
                 // stands (`none` for a fingerprint that came in the clear).
-                this.#update(sid, (c) => ({
-                    ...c,
-                    encryption: str(args.encryption) === 'omemo' ? 'omemo' : 'none',
-                    trust: str(args.encryption) === 'omemo' ? str(args.trust) : '',
-                    sas: sasOf(args.sas_emoji as unknown, args.sas_names as unknown),
-                }));
+                this.#update(sid, (c) => {
+                    const dtlsLocal = str(args.dtls_local) || c.dtlsLocal;
+                    const dtlsRemote = str(args.dtls_remote) || c.dtlsRemote;
+                    return {
+                        ...c,
+                        encryption: str(args.encryption) === 'omemo' ? 'omemo' : 'none',
+                        trust: str(args.encryption) === 'omemo' ? str(args.trust) : '',
+                        sas: sasOf(args.sas_emoji as unknown, args.sas_names as unknown),
+                        dtlsLocal,
+                        dtlsRemote,
+                        keyEmoji: keyEmoji(dtlsLocal, dtlsRemote),
+                    };
+                });
                 return;
             case 'MediaOpen':
                 // A pc opened for a file (JINGLE-FT.md §2.3): no card, no
@@ -668,7 +722,11 @@ export class Calls {
             this.api.callsLocalCandidate(acc, sid, e.candidate.candidate, e.candidate.sdpMid ?? '');
         };
         pc.onconnectionstatechange = () => {
-            if (!peer.closed) this.api.callsMediaState(acc, sid, pc.connectionState);
+            if (peer.closed) return;
+            this.api.callsMediaState(acc, sid, pc.connectionState);
+            // Seen here first; the backend's warning follows after its grace.
+            if (pc.connectionState === 'disconnected') this.#update(sid, (c) => (c.state === 'active' && !c.reconnecting ? { ...c, reconnecting: true } : c));
+            if (pc.connectionState === 'connected') this.#update(sid, (c) => (c.reconnecting ? { ...c, reconnecting: false } : c));
         };
         pc.ontrack = (e) => {
             remote.addTrack(e.track);
@@ -850,10 +908,17 @@ function blank(sid: string, acc: string): Call {
         encryption: 'none',
         trust: '',
         sas: [],
+        dtlsLocal: '',
+        dtlsRemote: '',
+        keyEmoji: [],
+        reconnecting: false,
         remoteStream: null,
         localStream: null,
     };
 }
+
+/** The backend's warning for a media path that dropped while up (calls.tcl `WarnInterrupted`). */
+const INTERRUPTED = 'media path interrupted';
 
 /** `RTCIceServer`s from the backend's rows, credentials only where there are some. */
 function servers(v: JsonValue | undefined): RTCIceServer[] {

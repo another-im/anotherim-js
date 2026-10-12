@@ -8,6 +8,7 @@ import './features.js';
 import { mockMemberKeys, mockPeerHasOmemo } from './omemo.js';
 import { mockRoomMembers } from './rooms.js';
 import { mockLooking } from './chat.js';
+import { mockSecurity } from './call-security.js';
 
 /**
  * A backend that answers in the page, so the UI can be built and tested before
@@ -1266,6 +1267,7 @@ export class MockTransport implements Transport {
             fingerprint: '0f1e2d3c4b5a69788796a5b4c3d2e1f00f1e2d3c4b5a69788796a5b4c3d2e1f0',
             trust: 'undecided',
         });
+        this.#emit('calls', 'Security', mockSecurity(call.acc, call.sid));
     }
 
     async #offerTo(call: MockCall): Promise<void> {

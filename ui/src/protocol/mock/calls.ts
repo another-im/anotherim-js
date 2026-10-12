@@ -1,6 +1,7 @@
 import type { Args, JsonValue } from '../frames.js';
 import { ACCOUNT } from './fixtures.js';
 import { mockHandler, type MockContext } from './handlers.js';
+import { mockSecurity } from './call-security.js';
 
 /*
  * The rest of `audio.tcl` and `video.tcl` for the dev server: the prefs are
@@ -90,6 +91,7 @@ mockHandler('mock.callActive', (args: Args, ctx: MockContext) => {
         fingerprint: '0f1e2d3c4b5a69788796a5b4c3d2e1f00f1e2d3c4b5a69788796a5b4c3d2e1f0',
         trust: 'undecided',
     });
+    ctx.emit('calls', 'Security', mockSecurity(acc, sid));
     ctx.emit('calls', 'Active', { acc, sid });
     return sid;
 });
