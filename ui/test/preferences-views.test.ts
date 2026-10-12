@@ -15,6 +15,7 @@ import { clampListWidth } from '../src/views/pane-divider.js';
 import { fakeBackend } from './fake-transport.js';
 import { SECTION_ALIASES, aboutText, describeLabel, sectionId } from '../src/views/preferences.js';
 import { callDevices } from '../src/state/call-devices.js';
+import { pushOf } from '../src/views/notifications-sheet.js';
 import '../src/views/overlays.js';
 import type { AimOverlays } from '../src/views/overlays.js';
 import type { AimThemePicker } from '../src/views/theme-picker.js';
@@ -300,6 +301,25 @@ describe('the preferences sheet', () => {
         store.ui.open('preferences', { section: 'appearance' });
         const again = await sheet<Prefs>(overlays, 'aim-preferences');
         expect(again.shadowRoot!.querySelector('.nav-item[aria-current="page"]')?.getAttribute('data-section')).toBe('chats');
+        await backend.stop();
+    });
+
+    it('offers "Filter muted chats on the server" on the Privacy page, off by default, a flip registering push again', async () => {
+        const { backend, store, overlays } = await opened();
+        store.ui.open('preferences', { section: 'privacy' });
+        const el = await sheet<Prefs>(overlays, 'aim-preferences');
+        await wait(30);
+        await el.updateComplete;
+        const sw = () => el.shadowRoot!.querySelector<HTMLButtonElement>('.privacy .server-mute-lists')!;
+        expect(sw().getAttribute('aria-checked')).toBe('false');
+        expect(el.shadowRoot!.querySelector('.privacy')!.textContent).toContain('sent to your own server');
+        const flip = vi.spyOn(pushOf(store), 'setServerMuteLists');
+        sw().click();
+        await wait(20);
+        await el.updateComplete;
+        expect(flip).toHaveBeenCalledWith(true);
+        expect(store.settings.get('push_server_mute_lists')).toBe('1');
+        expect(sw().getAttribute('aria-checked')).toBe('true');
         await backend.stop();
     });
 
@@ -680,6 +700,7 @@ describe('the settings categories', () => {
             'chat-avatars': 'chats',
             '[data-group="details-pane"]': 'chats',
             'contacts-first': 'privacy',
+            'server-mute-lists': 'privacy',
             '[data-group="call-microphone"]': 'calls',
             'mic-test': 'calls',
             'camera-test': 'calls',

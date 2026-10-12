@@ -48,6 +48,8 @@ import { modules } from '../edition.js';
 import { CONTACTS_FIRST, contactsFirst } from '../state/presence-gate.js';
 import { SEND_CHAT_STATES } from '../state/typing.js';
 import { SEND_IDLE } from '../state/idle.js';
+import { SERVER_MUTE_LISTS, serverMuteLists } from '../state/push.js';
+import { pushOf } from './notifications-sheet.js';
 import { certificates, certificatesByBrowser } from '../state/certificates.js';
 import type { CertificateTrust, MediaStatus } from '../protocol/generated/api.js';
 import { certificateSummary } from './certificate-prompt.js';
@@ -403,7 +405,9 @@ export class AimPreferences extends LitElement {
                 drawn = now;
                 bump();
             }),
-            this.store.settings.subscribe((key) => (key === CONTACTS_FIRST || key === SEND_CHAT_STATES || key === SEND_IDLE) && bump()),
+            this.store.settings.subscribe(
+                (key) => (key === CONTACTS_FIRST || key === SEND_CHAT_STATES || key === SEND_IDLE || key === SERVER_MUTE_LISTS) && bump(),
+            ),
             deliveryOf(this.store).subscribe(bump),
             trayOf(this.store)?.subscribe(bump) ?? (() => undefined),
             onThemeChange(bump),
@@ -435,6 +439,7 @@ export class AimPreferences extends LitElement {
             // A browser names its devices only once one was granted.
             void d.refresh();
         }
+        void this.store.settings.read(SERVER_MUTE_LISTS).catch(() => '');
         const install = installPrompt();
         if (install) this.#off.push(install.subscribe(bump));
         if (this.#outbox.available) void this.#outbox.refreshUsage();
@@ -1036,6 +1041,24 @@ export class AimPreferences extends LitElement {
         });
     }
 
+    /*
+     * Whether push registrations carry the mute lists (`state/push.ts`
+     * SERVER_MUTE_LISTS; the user, 2026-10-12: off by default). Off, the
+     * device keeps a muted chat's push quiet; on, the server drops it, and
+     * learns whom you muted. A flip registers every account again.
+     */
+    #serverMutesRow() {
+        return toggleRow({
+            title: t('Filter muted chats on the server'),
+            subtitle: t(
+                'On: your muted chats and the rooms that alert only on mentions are sent to your own server, which then holds back their push notifications. Off: they stay on this device, which keeps those notifications quiet itself.',
+            ),
+            checked: serverMuteLists(this.store),
+            cls: 'server-mute-lists',
+            onChange: (on) => void pushOf(this.store).setServerMuteLists(on),
+        });
+    }
+
     #keepDecrypted(p: Preferences) {
         return toggleRow({
             title: t('Keep attachments decrypted on disk'),
@@ -1092,6 +1115,7 @@ export class AimPreferences extends LitElement {
             this.#contactsFirst(),
             this.#typingRow(),
             this.#idleRow(),
+            this.#serverMutesRow(),
             this.#blocked(),
         ]);
     }

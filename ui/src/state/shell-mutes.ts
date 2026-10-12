@@ -1,6 +1,6 @@
 import { chatAcc, type ChatEntry } from '../protocol/model.js';
 import type { AndroidShell } from './android-shell.js';
-import { isMuted } from './mute.js';
+import { pushMute } from './mute.js';
 import { keyFor } from './notifications.js';
 import type { Store } from './store.js';
 
@@ -45,13 +45,14 @@ export interface MuteRow {
     mentions: boolean;
 }
 
-/** The muted rows of a chat list, the expiry applied, in JID order. */
+/** The muted rows of a chat list (`pushMute`: a room on mentions only too), the expiry applied, in JID order. */
 export function muteRows(chats: readonly ChatEntry[], now = Date.now()): MuteRow[] {
     const rows = new Map<string, MuteRow>();
     for (const c of chats) {
-        if (!isMuted(c, now)) continue;
+        const m = pushMute(c, now);
+        if (!m) continue;
         const jid = c.jid.replace(/\?join$/, '');
-        rows.set(jid, { jid, until: c.muted_until || 'never', mentions: c.notify === 'mentions' });
+        rows.set(jid, { jid, ...m });
     }
     return [...rows.values()].sort((a, b) => (a.jid < b.jid ? -1 : a.jid > b.jid ? 1 : 0));
 }

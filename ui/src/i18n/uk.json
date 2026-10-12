@@ -1530,5 +1530,7 @@
     "Used for every call, on every account.": "Для всіх дзвінків у всіх облікових записах.",
     "this browser offers no camera or microphone here": "цей браузер не дає тут доступу до камери й мікрофона",
     "no such device was found": "такого пристрою не знайдено",
-    "access to it was refused": "доступ до нього заборонено"
+    "access to it was refused": "доступ до нього заборонено",
+    "Filter muted chats on the server": "Фільтрувати вимкнені чати на сервері",
+    "On: your muted chats and the rooms that alert only on mentions are sent to your own server, which then holds back their push notifications. Off: they stay on this device, which keeps those notifications quiet itself.": "Увімк.: ваші вимкнені чати й кімнати, що сповіщають лише про згадки, надсилаються на ваш сервер, і він сам притримує їхні push-сповіщення. Вимк.: вони лишаються на цьому пристрої, який сам робить ці сповіщення беззвучними."
 }

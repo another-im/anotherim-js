@@ -1530,5 +1530,7 @@
     "Used for every call, on every account.": "Naudojama visiems skambučiams, visose paskyrose.",
     "this browser offers no camera or microphone here": "ši naršyklė čia nesuteikia kameros ar mikrofono",
     "no such device was found": "tokio įrenginio nerasta",
-    "access to it was refused": "prieiga prie jo atmesta"
+    "access to it was refused": "prieiga prie jo atmesta",
+    "Filter muted chats on the server": "Filtruoti nutildytus pokalbius serveryje",
+    "On: your muted chats and the rooms that alert only on mentions are sent to your own server, which then holds back their push notifications. Off: they stay on this device, which keeps those notifications quiet itself.": "Įjungta: jūsų nutildyti pokalbiai ir kambariai, pranešantys tik apie paminėjimus, siunčiami į jūsų serverį, kuris tada sulaiko jų tiesioginius pranešimus. Išjungta: jie lieka šiame įrenginyje, kuris pats nutildo šiuos pranešimus."
 }

@@ -152,6 +152,17 @@ the pushes:
   and the summary is gathered again without it. When an account connects,
   its senderless notice ("New message (acc)") is withdrawn: the live
   session catches up and alerts, mute applied, where tacky says so.
+- **Whose filter.** Preferences, Privacy, "Filter muted chats on the
+  server" (`push_server_mute_lists`, off by default; `state/push.ts`
+  SERVER_MUTE_LISTS): off, every registration is declared with
+  `set_target` `muteLists: false`, so libtacky leaves apushMuted and
+  apushMentionsOnly off it and the user's own server never learns whom
+  they muted -- the device rules above (and the web worker's mirror,
+  `push-mirror.ts`) are then the only filter, a room left on its default
+  of mentions only included (`mute.ts` `pushMute`); on, the lists ride
+  along as before and the server drops a muted chat's push. A flip
+  registers every account again. A libtacky from before the argument
+  (v1.0.0-beta6 and older) ignores it and always sends the lists.
 - The live session's notices go the same way (`AndroidNotifier`,
   `state/notifications.ts`), which is also what gave the apk foreground
   notices at all.

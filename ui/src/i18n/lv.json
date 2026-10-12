@@ -1499,5 +1499,7 @@
     "Used for every call, on every account.": "Tiek izmantots visiem zvaniem visos kontos.",
     "this browser offers no camera or microphone here": "šī pārlūkprogramma šeit nepiedāvā kameru vai mikrofonu",
     "no such device was found": "šāda ierīce netika atrasta",
-    "access to it was refused": "piekļuve tai tika liegta"
+    "access to it was refused": "piekļuve tai tika liegta",
+    "Filter muted chats on the server": "Filtrēt apklusinātās tērzēšanas serverī",
+    "On: your muted chats and the rooms that alert only on mentions are sent to your own server, which then holds back their push notifications. Off: they stay on this device, which keeps those notifications quiet itself.": "Ieslēgts: jūsu apklusinātās tērzēšanas un istabas, kas paziņo tikai par pieminējumiem, tiek nosūtītas jūsu serverim, kas tad aiztur to push paziņojumus. Izslēgts: tās paliek šajā ierīcē, kas pati padara šos paziņojumus klusus."
 }

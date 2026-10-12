@@ -1468,5 +1468,7 @@
     "Used for every call, on every account.": "Kasutatakse igas kõnes, igal kontol.",
     "this browser offers no camera or microphone here": "see brauser ei paku siin kaamerat ega mikrofoni",
     "no such device was found": "sellist seadet ei leitud",
-    "access to it was refused": "juurdepääs sellele keelati"
+    "access to it was refused": "juurdepääs sellele keelati",
+    "Filter muted chats on the server": "Filtreeri vaigistatud vestlusi serveris",
+    "On: your muted chats and the rooms that alert only on mentions are sent to your own server, which then holds back their push notifications. Off: they stay on this device, which keeps those notifications quiet itself.": "Sees: su vaigistatud vestlused ja ainult mainimistest teavitavad jututoad saadetakse su enda serverile, mis siis nende tõuketeateid kinni hoiab. Väljas: need jäävad sellesse seadmesse, mis need teated ise vaikseks teeb."
 }
