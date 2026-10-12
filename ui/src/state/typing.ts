@@ -178,13 +178,13 @@ function key(acc: string, jid: string): string {
     return `${acc}\n${jid}`;
 }
 
-/** The words for who is typing: "typing…" in a 1:1, names in a room. */
+/** The words for who is typing: "typing" in a 1:1, names in a room; nothing after them, the dots go before. */
 export function typingText(who: readonly string[], room: boolean): string {
     if (!who.length) return '';
-    if (!room) return t('typing…');
-    if (who.length === 1) return t('{name} is typing…', { name: who[0]! });
-    if (who.length === 2) return t('{a} and {b} are typing…', { a: who[0]!, b: who[1]! });
-    return tn('{n} person is typing…', '{n} people are typing…', who.length);
+    if (!room) return t('typing');
+    if (who.length === 1) return t('{name} is typing', { name: who[0]! });
+    if (who.length === 2) return t('{a} and {b} are typing', { a: who[0]!, b: who[1]! });
+    return tn('{n} person is typing', '{n} people are typing', who.length);
 }
 
 export function typing(store: Store): Typing {

@@ -1341,7 +1341,7 @@
     "their OMEMO 2 keys are missing": "нет его ключей OMEMO 2",
     "this device": "это устройство",
     "to {account}": "для {account}",
-    "typing…": "печатает…",
+    "typing": "печатает",
     "unavailable: {reason}": "недоступен: {reason}",
     "via server": "через сервер",
     "wants to be a contact": "хочет добавить вас в контакты",
@@ -1354,7 +1354,7 @@
     },
     "{acc} could not connect securely to {host}.": "{acc} не удалось безопасно подключиться к {host}.",
     "{action} failed: {message}": "{action} — не удалось: {message}",
-    "{a} and {b} are typing…": "{a} и {b} печатают…",
+    "{a} and {b} are typing": "{a} и {b} печатают",
     "{device} is taken off your device lists and its keys are deleted: it can no longer read new encrypted messages. If it is still in use, it adds itself back the next time it connects.": "{device} будет удалено из ваших списков устройств, а его ключи стёрты: оно больше не сможет читать новые зашифрованные сообщения. Если оно ещё используется, то добавит себя снова при следующем подключении.",
     "{from} to {until}": "с {from} по {until}",
     "{jid} has a device you have not decided about yet. Compare its key with the one the device shows before you trust it.": "У {jid} есть устройство, о котором вы ещё не приняли решение. Прежде чем доверять, сравните его ключ с ключом, который показывает само устройство.",
@@ -1365,7 +1365,7 @@
     "{name} doesn't support OMEMO, so messages are sent without end-to-end encryption.": "{name} не поддерживает OMEMO, поэтому сообщения отправляются без сквозного шифрования.",
     "{name} invites you": "{name} приглашает вас",
     "{name} is not a contact yet. Ask first; messages to strangers are not delivered here.": "{name} ещё не в контактах. Сначала спросите; сообщения от незнакомцев здесь не доставляются.",
-    "{name} is typing…": "{name} печатает…",
+    "{name} is typing": "{name} печатает",
     "{name} wants to be your contact": "{name} хочет добавить вас в контакты",
     "{name} will no longer see when you are online or your status message. They can ask again later.": "{name} больше не будет видеть, когда вы в сети, и ваше статусное сообщение. Позже можно попросить снова.",
     "{network} via {gateway}": "{network} через {gateway}",
@@ -1436,11 +1436,11 @@
         "many": "{n} человек",
         "other": "{n} человек"
     },
-    "{n} person is typing…": {
-        "one": "{n} человек печатает…",
-        "few": "{n} человека печатают…",
-        "many": "{n} человек печатают…",
-        "other": "{n} человека печатают…"
+    "{n} person is typing": {
+        "one": "{n} человек печатает",
+        "few": "{n} человека печатают",
+        "many": "{n} человек печатают",
+        "other": "{n} человека печатают"
     },
     "{n} reply": {
         "one": "{n} ответ",

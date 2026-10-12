@@ -163,7 +163,7 @@ describe('typing in the header', () => {
         expect(before).toBeTruthy();
         expect(p.line()!.classList.contains('typing-line')).toBe(false);
         await p.state('composing');
-        expect(p.header()).toBe('typing…');
+        expect(p.header()).toBe('typing');
         expect(p.line()!.classList.contains('typing-line')).toBe(true);
         expect(p.line()!.querySelectorAll('.typing-dots i')).toHaveLength(3);
         expect(p.line()!.querySelector('.typing-dots')!.getAttribute('aria-hidden')).toBe('true');
@@ -171,7 +171,7 @@ describe('typing in the header', () => {
         expect(p.view.shadowRoot!.querySelectorAll('header .subject')).toHaveLength(1);
         for (const s of ['paused', 'active', 'inactive', 'gone']) {
             await p.state('composing');
-            expect(p.header(), s).toBe('typing…');
+            expect(p.header(), s).toBe('typing');
             await p.state(s);
             expect(p.header(), s).toBe(before);
             expect(p.line()!.classList.contains('typing-line'), s).toBe(false);
@@ -192,7 +192,7 @@ describe('typing in the header', () => {
         const p = await page(PM);
         const before = p.header();
         await p.state('composing');
-        expect(p.header()).toBe('typing…');
+        expect(p.header()).toBe('typing');
         await p.state('paused');
         expect(p.header()).toBe(before);
         await p.done();
@@ -202,13 +202,13 @@ describe('typing in the header', () => {
         const p = await page(ROOM);
         const before = p.header();
         await p.state('composing', 'mira');
-        expect(p.header()).toBe('mira is typing…');
+        expect(p.header()).toBe('mira is typing');
         await p.state('composing', 'reed');
-        expect(p.header()).toBe('mira and reed are typing…');
+        expect(p.header()).toBe('mira and reed are typing');
         await p.state('composing', 'olle');
-        expect(p.header()).toBe('3 people are typing…');
+        expect(p.header()).toBe('3 people are typing');
         await p.arrive({ from_jid: `${ROOM}/mira`, nick: 'mira' });
-        expect(p.header()).toBe('reed and olle are typing…');
+        expect(p.header()).toBe('reed and olle are typing');
         await p.state('gone', 'reed');
         await p.state('paused', 'olle');
         expect(p.header()).toBe(before);
@@ -224,9 +224,9 @@ describe('typing in the chat list', () => {
         expect(p.preview()!.querySelector('.typing-line')).toBeNull();
         await p.state('composing');
         const typed = p.preview()!.querySelector('.typing-line')!;
-        expect(typed.textContent!.trim()).toBe('typing…');
+        expect(typed.textContent!.trim()).toBe('typing');
         expect(typed.querySelectorAll('.typing-dots i')).toHaveLength(3);
-        expect(p.preview()!.textContent!.trim()).toBe('typing…');
+        expect(p.preview()!.textContent!.trim()).toBe('typing');
         expect(p.row()!.querySelector('.name')!.textContent).toBeTruthy();
         expect(p.row()!.querySelector('.when')!.textContent).toBe(when);
         await p.state('paused');
@@ -244,7 +244,7 @@ describe('typing in the chat list', () => {
         await p.list.updateComplete;
         expect(p.preview(PAVEL)!.textContent).toContain('half a thought');
         await p.state('composing');
-        expect(p.preview(PAVEL)!.textContent!.trim()).toBe('typing…');
+        expect(p.preview(PAVEL)!.textContent!.trim()).toBe('typing');
         await p.state('active');
         expect(p.preview(PAVEL)!.textContent).toContain('half a thought');
         await p.done();
@@ -253,11 +253,11 @@ describe('typing in the chat list', () => {
     it('names a room’s typers as the header does', async () => {
         const p = await page(ROOM);
         await p.state('composing', 'mira');
-        expect(p.preview()!.textContent!.trim()).toBe('mira is typing…');
+        expect(p.preview()!.textContent!.trim()).toBe('mira is typing');
         await p.state('composing', 'reed');
-        expect(p.preview()!.textContent!.trim()).toBe('mira and reed are typing…');
+        expect(p.preview()!.textContent!.trim()).toBe('mira and reed are typing');
         await p.state('composing', 'olle');
-        expect(p.preview()!.textContent!.trim()).toBe('3 people are typing…');
+        expect(p.preview()!.textContent!.trim()).toBe('3 people are typing');
         await p.done();
     });
 });

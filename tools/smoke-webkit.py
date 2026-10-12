@@ -1238,23 +1238,64 @@ ACCENT_OF = ("(() => {{ const el = {el}; const d = document.createElement('span'
              "const c = getComputedStyle(d).color; d.remove(); return c === getComputedStyle(el).color; }})()")
 TYPING_LINE = f"{CHAT}.querySelector('header .subject.typing-line')"
 ROW_TYPING = f"[...{LIST}.querySelectorAll('.preview .typing-line')]"
-SCREENS += [
-    ('typing', 1100, 720, [
-        OPEN_PAVEL,
-        CHAT_STATE.format(jid="{ jid: 'pavel@another.im', state: 'composing' }"),
-        CHAT_STATE.format(jid="{ jid: 'tacky@conference.another.im', nick: 'mira', state: 'composing' }"),
-        CHAT_STATE.format(jid="{ jid: 'tacky@conference.another.im', nick: 'reed', state: 'composing' }"),
-        ('the header says it in place of the presence line', f"!!{TYPING_LINE} && {CHAT}.querySelectorAll('header .subject').length === 1 && {TYPING_LINE}.textContent.trim() === 'typing…'"),
-        ('after three drawn dots', f"[...{TYPING_LINE}.querySelectorAll('.typing-dots i')].filter((i) => i.getBoundingClientRect().width >= 3).length === 3"),
-        ('in the accent colour', ACCENT_OF.format(el=TYPING_LINE)),
-        ('on one line, in the bar', f"(() => {{ const l = {TYPING_LINE}.getBoundingClientRect(), h = {HEADER}.getBoundingClientRect(); return l.height < 24 && l.top >= h.top && l.bottom <= h.bottom; }})()"),
-        ('the rows say it in place of the preview', f"{ROW_TYPING}.map((n) => n.textContent.trim()).sort().join('|') === 'mira and reed are typing…|typing…'"),
-        ('in the accent colour too', ACCENT_OF.format(el=f"{ROW_TYPING}[0]")),
-        ('no phantom row in the feed', f"!{CHAT}.querySelector('.phantom')"),
-        CHAT_STATE.format(jid="{ jid: 'pavel@another.im', state: 'paused' }"),
-        ('the presence line comes back', f"!{TYPING_LINE} && !!{CHAT}.querySelector('header .subject.presence')"),
-    ]),
-]
+# Telegram's "··· typing" (the user, 2026-10-12: "now the first (...) is
+# VERY big and in telegram its '··· typing' but not the '··· typing -··'"):
+# three small dots no taller than the lowercase letters, level with their
+# middle, and nothing after the word; in Night and Day, at a desktop's width
+# and a phone's (where the list and the chat are separate pages).
+def small_dots(line):
+    return [
+        ('three small dots, sized to the text', f"(() => {{ const fs = parseFloat(getComputedStyle({line}).fontSize); const d = [...{line}.querySelectorAll('.typing-dots i')].map((i) => i.getBoundingClientRect()); return d.length === 3 && d.every((r) => r.width >= 2 && r.width <= fs * 0.3 && r.height <= fs * 0.3); }})()"),
+        ('nothing follows the word', f"!/[.…·-]\\s*$/.test({line}.textContent.trim()) && {line}.lastChild.nodeType === 3"),
+        ('the dots sit level with the middle of the lowercase letters', f"(() => {{ const l = {line}; const r = document.createRange(); const t = [...l.childNodes].find((n) => n.nodeType === 3 && n.textContent.trim()); r.setStart(t, 0); r.setEnd(t, 1); const x = r.getBoundingClientRect(); const d = l.querySelector('.typing-dots i').getBoundingClientRect(); const mid = (d.top + d.bottom) / 2; return mid > x.top + x.height * 0.4 && mid < x.bottom - x.height * 0.1; }})()"),
+    ]
+
+
+def typing_screens(theme):
+    sfx = '' if theme == 'night' else ' day'
+    pavel = CHAT_STATE.format(jid="{ jid: 'pavel@another.im', state: 'composing' }")
+    mira = CHAT_STATE.format(jid="{ jid: 'tacky@conference.another.im', nick: 'mira', state: 'composing' }")
+    reed = CHAT_STATE.format(jid="{ jid: 'tacky@conference.another.im', nick: 'reed', state: 'composing' }")
+    return [
+        (f'typing{sfx}', 1100, 720, [
+            OPEN_PAVEL,
+            "while (anotherim.store.ui.state.sheets.length) anotherim.store.ui.close()",
+            pavel, mira, reed,
+            ('the header says it in place of the presence line', f"!!{TYPING_LINE} && {CHAT}.querySelectorAll('header .subject').length === 1 && {TYPING_LINE}.textContent.trim() === 'typing'"),
+            *small_dots(TYPING_LINE),
+            ('in the accent colour', ACCENT_OF.format(el=TYPING_LINE)),
+            ('on one line, in the bar', f"(() => {{ const l = {TYPING_LINE}.getBoundingClientRect(), h = {HEADER}.getBoundingClientRect(); return l.height < 24 && l.top >= h.top && l.bottom <= h.bottom; }})()"),
+            ('the rows say it in place of the preview', f"{ROW_TYPING}.map((n) => n.textContent.trim()).sort().join('|') === 'mira and reed are typing|typing'"),
+            *[(f'in the list: {k}', v) for k, v in small_dots(f"{ROW_TYPING}[0]")],
+            ('in the accent colour too', ACCENT_OF.format(el=f"{ROW_TYPING}[0]")),
+            ('no phantom row in the feed', f"!{CHAT}.querySelector('.phantom')"),
+        ], '', None, theme),
+        (f'typing phone{sfx}', 380, 720, [
+            OPEN_PAVEL,
+            "while (anotherim.store.ui.state.sheets.length) anotherim.store.ui.close()",
+            pavel,
+            ('the header says it', f"!!{TYPING_LINE} && {TYPING_LINE}.textContent.trim() === 'typing'"),
+            *small_dots(TYPING_LINE),
+            ('in the accent colour', ACCENT_OF.format(el=TYPING_LINE)),
+        ], '', None, theme),
+        (f'typing list phone{sfx}', 380, 720, [
+            "while (anotherim.store.ui.state.sheets.length) anotherim.store.ui.close()",
+            pavel, mira, reed,
+            ('the rows say it in place of the preview', f"{ROW_TYPING}.map((n) => n.textContent.trim()).sort().join('|') === 'mira and reed are typing|typing'"),
+            *small_dots(f"{ROW_TYPING}[1]"),
+            ('in the accent colour', ACCENT_OF.format(el=f"{ROW_TYPING}[0]")),
+        ], '', None, theme),
+    ]
+
+
+SCREENS += typing_screens('night') + typing_screens('day')
+SCREENS.append(('typing ends', 1100, 720, [
+    OPEN_PAVEL,
+    CHAT_STATE.format(jid="{ jid: 'pavel@another.im', state: 'composing' }"),
+    ('the header says it', f"!!{TYPING_LINE}"),
+    CHAT_STATE.format(jid="{ jid: 'pavel@another.im', state: 'paused' }"),
+    ('the presence line comes back', f"!{TYPING_LINE} && !!{CHAT}.querySelector('header .subject.presence')"),
+]))
 
 # A thread's root with "Use threads" on (the user, 2026-10-12: "the threads
 # should be displayed like /tmp/mm.png (but to match our style)"): under

@@ -1316,7 +1316,7 @@
     "their OMEMO 2 keys are missing": "tema OMEMO 2 võtmed puuduvad",
     "this device": "see seade",
     "to {account}": "kontole {account}",
-    "typing…": "kirjutab…",
+    "typing": "kirjutab",
     "unavailable: {reason}": "pole saadaval: {reason}",
     "via server": "serveri kaudu",
     "wants to be a contact": "soovib olla kontakt",
@@ -1327,7 +1327,7 @@
     },
     "{acc} could not connect securely to {host}.": "Konto {acc} ei saanud luua turvalist ühendust serveriga {host}.",
     "{action} failed: {message}": "Toiming „{action}“ nurjus: {message}",
-    "{a} and {b} are typing…": "{a} ja {b} kirjutavad…",
+    "{a} and {b} are typing": "{a} ja {b} kirjutavad",
     "{device} is taken off your device lists and its keys are deleted: it can no longer read new encrypted messages. If it is still in use, it adds itself back the next time it connects.": "{device} eemaldatakse sinu seadmeloenditest ja selle võtmed kustutatakse: see ei saa enam uusi krüpteeritud sõnumeid lugeda. Kui see on veel kasutusel, lisab see end järgmisel ühendumisel tagasi.",
     "{from} to {until}": "{from} kuni {until}",
     "{jid} has a device you have not decided about yet. Compare its key with the one the device shows before you trust it.": "Kontaktil {jid} on seade, mille kohta te pole veel otsustanud. Enne usaldamist võrrelge selle võtit sellega, mida seade ise näitab.",
@@ -1338,7 +1338,7 @@
     "{name} doesn't support OMEMO, so messages are sent without end-to-end encryption.": "{name} ei toeta OMEMO-t, seega saadetakse sõnumid ilma otspunktkrüpteeringuta.",
     "{name} invites you": "{name} kutsub teid",
     "{name} is not a contact yet. Ask first; messages to strangers are not delivered here.": "{name} ei ole veel kontakt. Küsi enne; võõraste sõnumeid siin kohale ei toimetata.",
-    "{name} is typing…": "{name} kirjutab…",
+    "{name} is typing": "{name} kirjutab",
     "{name} wants to be your contact": "{name} soovib saada teie kontaktiks",
     "{name} will no longer see when you are online or your status message. They can ask again later.": "{name} ei näe enam, millal te võrgus olete, ega teie olekusõnumit. Hiljem saab ta uuesti küsida.",
     "{network} via {gateway}": "{network} läbi {gateway}",
@@ -1389,9 +1389,9 @@
         "one": "{n} inimene",
         "other": "{n} inimest"
     },
-    "{n} person is typing…": {
-        "one": "{n} inimene kirjutab…",
-        "other": "{n} inimest kirjutavad…"
+    "{n} person is typing": {
+        "one": "{n} inimene kirjutab",
+        "other": "{n} inimest kirjutavad"
     },
     "{n} reply": {
         "one": "{n} vastus",

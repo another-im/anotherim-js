@@ -1325,7 +1325,7 @@
     "their OMEMO 2 keys are missing": "trūkst viņa OMEMO 2 atslēgu",
     "this device": "šī ierīce",
     "to {account}": "kontam {account}",
-    "typing…": "raksta…",
+    "typing": "raksta",
     "unavailable: {reason}": "nav pieejams: {reason}",
     "via server": "caur serveri",
     "wants to be a contact": "vēlas kļūt par kontaktu",
@@ -1337,7 +1337,7 @@
     },
     "{acc} could not connect securely to {host}.": "{acc} nevarēja droši izveidot savienojumu ar {host}.",
     "{action} failed: {message}": "{action} neizdevās: {message}",
-    "{a} and {b} are typing…": "{a} un {b} raksta…",
+    "{a} and {b} are typing": "{a} un {b} raksta",
     "{device} is taken off your device lists and its keys are deleted: it can no longer read new encrypted messages. If it is still in use, it adds itself back the next time it connects.": "{device} tiks noņemta no jūsu ierīču sarakstiem un tās atslēgas izdzēstas: tā vairs nevarēs lasīt jaunas šifrētas ziņas. Ja tā vēl tiek lietota, tā pievienos sevi atpakaļ nākamajā savienojuma reizē.",
     "{from} to {until}": "{from} – {until}",
     "{jid} has a device you have not decided about yet. Compare its key with the one the device shows before you trust it.": "Kontaktam {jid} ir ierīce, par kuru jūs vēl neesat izlēmis. Pirms uzticaties, salīdziniet tās atslēgu ar to, ko rāda pati ierīce.",
@@ -1348,7 +1348,7 @@
     "{name} doesn't support OMEMO, so messages are sent without end-to-end encryption.": "{name} neatbalsta OMEMO, tāpēc ziņas tiek sūtītas bez pilnīgas šifrēšanas.",
     "{name} invites you": "{name} jūs uzaicina",
     "{name} is not a contact yet. Ask first; messages to strangers are not delivered here.": "{name} vēl nav kontakts. Vispirms palūdziet; svešinieku ziņas šeit netiek piegādātas.",
-    "{name} is typing…": "{name} raksta…",
+    "{name} is typing": "{name} raksta",
     "{name} wants to be your contact": "{name} vēlas kļūt par jūsu kontaktu",
     "{name} will no longer see when you are online or your status message. They can ask again later.": "{name} vairs neredzēs, kad esat tiešsaistē, ne arī jūsu statusa ziņojumu. Vēlāk var lūgt vēlreiz.",
     "{network} via {gateway}": "{network} caur {gateway}",
@@ -1409,10 +1409,10 @@
         "one": "{n} cilvēks",
         "other": "{n} cilvēki"
     },
-    "{n} person is typing…": {
-        "zero": "{n} cilvēku raksta…",
-        "one": "{n} cilvēks raksta…",
-        "other": "{n} cilvēki raksta…"
+    "{n} person is typing": {
+        "zero": "{n} cilvēku raksta",
+        "one": "{n} cilvēks raksta",
+        "other": "{n} cilvēki raksta"
     },
     "{n} reply": {
         "zero": "{n} atbilžu",

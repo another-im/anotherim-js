@@ -1341,7 +1341,7 @@
     "their OMEMO 2 keys are missing": "trūksta jų OMEMO 2 raktų",
     "this device": "šis įrenginys",
     "to {account}": "į {account}",
-    "typing…": "rašo…",
+    "typing": "rašo",
     "unavailable: {reason}": "nepasiekiama: {reason}",
     "via server": "per serverį",
     "wants to be a contact": "nori tapti kontaktu",
@@ -1354,7 +1354,7 @@
     },
     "{acc} could not connect securely to {host}.": "{acc} nepavyko saugiai prisijungti prie {host}.",
     "{action} failed: {message}": "{action} nepavyko: {message}",
-    "{a} and {b} are typing…": "{a} ir {b} rašo…",
+    "{a} and {b} are typing": "{a} ir {b} rašo",
     "{device} is taken off your device lists and its keys are deleted: it can no longer read new encrypted messages. If it is still in use, it adds itself back the next time it connects.": "{device} bus pašalintas iš jūsų įrenginių sąrašų, o jo raktai ištrinti: jis nebegalės skaityti naujų šifruotų žinučių. Jei jis dar naudojamas, kitą kartą prisijungęs jis vėl save pridės.",
     "{from} to {until}": "{from} – {until}",
     "{jid} has a device you have not decided about yet. Compare its key with the one the device shows before you trust it.": "{jid} turi įrenginį, dėl kurio dar nenusprendėte. Prieš pasitikėdami palyginkite jo raktą su tuo, kurį rodo pats įrenginys.",
@@ -1365,7 +1365,7 @@
     "{name} doesn't support OMEMO, so messages are sent without end-to-end encryption.": "{name} nepalaiko OMEMO, todėl žinutės siunčiamos be ištisinio šifravimo.",
     "{name} invites you": "{name} kviečia jus",
     "{name} is not a contact yet. Ask first; messages to strangers are not delivered here.": "{name} dar nėra kontaktas. Pirma paprašykite; nepažįstamųjų žinutės čia nepristatomos.",
-    "{name} is typing…": "{name} rašo…",
+    "{name} is typing": "{name} rašo",
     "{name} wants to be your contact": "{name} nori tapti jūsų kontaktu",
     "{name} will no longer see when you are online or your status message. They can ask again later.": "{name} nebematys, kada esate prisijungę, nei jūsų būsenos žinutės. Vėliau jie galės paprašyti dar kartą.",
     "{network} via {gateway}": "{network} per {gateway}",
@@ -1436,11 +1436,11 @@
         "many": "{n} žmogaus",
         "other": "{n} žmonių"
     },
-    "{n} person is typing…": {
-        "one": "{n} žmogus rašo…",
-        "few": "{n} žmonės rašo…",
-        "many": "{n} žmogaus rašo…",
-        "other": "{n} žmonių rašo…"
+    "{n} person is typing": {
+        "one": "{n} žmogus rašo",
+        "few": "{n} žmonės rašo",
+        "many": "{n} žmogaus rašo",
+        "other": "{n} žmonių rašo"
     },
     "{n} reply": {
         "one": "{n} atsakymas",

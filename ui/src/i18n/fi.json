@@ -1316,7 +1316,7 @@
     "their OMEMO 2 keys are missing": "hänen OMEMO 2 -avaimensa puuttuvat",
     "this device": "tämä laite",
     "to {account}": "tilille {account}",
-    "typing…": "kirjoittaa…",
+    "typing": "kirjoittaa",
     "unavailable: {reason}": "ei käytettävissä: {reason}",
     "via server": "palvelimen kautta",
     "wants to be a contact": "haluaa olla yhteystieto",
@@ -1327,7 +1327,7 @@
     },
     "{acc} could not connect securely to {host}.": "{acc} ei voinut muodostaa suojattua yhteyttä palvelimeen {host}.",
     "{action} failed: {message}": "{action} epäonnistui: {message}",
-    "{a} and {b} are typing…": "{a} ja {b} kirjoittavat…",
+    "{a} and {b} are typing": "{a} ja {b} kirjoittavat",
     "{device} is taken off your device lists and its keys are deleted: it can no longer read new encrypted messages. If it is still in use, it adds itself back the next time it connects.": "{device} poistetaan laiteluetteloistasi ja sen avaimet poistetaan: se ei voi enää lukea uusia salattuja viestejä. Jos se on vielä käytössä, se lisää itsensä takaisin seuraavalla yhdistämiskerralla.",
     "{from} to {until}": "{from} – {until}",
     "{jid} has a device you have not decided about yet. Compare its key with the one the device shows before you trust it.": "Yhteystiedolla {jid} on laite, josta et ole vielä päättänyt. Vertaa sen avainta laitteen itse näyttämään ennen kuin luotat siihen.",
@@ -1338,7 +1338,7 @@
     "{name} doesn't support OMEMO, so messages are sent without end-to-end encryption.": "{name} ei tue OMEMOa, joten viestit lähetetään ilman päästä päähän -salausta.",
     "{name} invites you": "{name} kutsuu sinut",
     "{name} is not a contact yet. Ask first; messages to strangers are not delivered here.": "{name} ei ole vielä yhteystieto. Pyydä ensin; tuntemattomien viestejä ei toimiteta tässä.",
-    "{name} is typing…": "{name} kirjoittaa…",
+    "{name} is typing": "{name} kirjoittaa",
     "{name} wants to be your contact": "{name} haluaa yhteystiedoksesi",
     "{name} will no longer see when you are online or your status message. They can ask again later.": "{name} ei enää näe, milloin olet paikalla, eikä tilaviestiäsi. Hän voi pyytää uudelleen myöhemmin.",
     "{network} via {gateway}": "{network} yhdyskäytävän {gateway} kautta",
@@ -1389,9 +1389,9 @@
         "one": "{n} henkilö",
         "other": "{n} henkilöä"
     },
-    "{n} person is typing…": {
-        "one": "{n} henkilö kirjoittaa…",
-        "other": "{n} henkilöä kirjoittaa…"
+    "{n} person is typing": {
+        "one": "{n} henkilö kirjoittaa",
+        "other": "{n} henkilöä kirjoittaa"
     },
     "{n} reply": {
         "one": "{n} vastaus",

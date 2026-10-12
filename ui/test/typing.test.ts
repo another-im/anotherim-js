@@ -36,14 +36,14 @@ describe('who is typing', () => {
         typer.subscribe(seen);
         transport.event('message', 'ChatState', { acc: ACC, jid: PAVEL, state: 'composing' });
         expect(typer.who(ACC, PAVEL)).toEqual(['']);
-        expect(typingText(typer.who(ACC, PAVEL), false)).toBe('typing…');
+        expect(typingText(typer.who(ACC, PAVEL), false)).toBe('typing');
         transport.event('message', 'ChatState', { acc: ACC, jid: PAVEL, state: 'paused' });
         expect(typer.who(ACC, PAVEL)).toEqual([]);
         transport.event('message', 'ChatState', { acc: ACC, jid: ROOM, nick: 'mira', state: 'composing' });
         transport.event('message', 'ChatState', { acc: ACC, jid: ROOM, nick: 'olle', state: 'composing' });
-        expect(typingText(typer.who(ACC, ROOM), true)).toBe('mira and olle are typing…');
+        expect(typingText(typer.who(ACC, ROOM), true)).toBe('mira and olle are typing');
         transport.event('message', 'ChatState', { acc: ACC, jid: ROOM, nick: 'olle', state: 'gone' });
-        expect(typingText(typer.who(ACC, ROOM), true)).toBe('mira is typing…');
+        expect(typingText(typer.who(ACC, ROOM), true)).toBe('mira is typing');
         // Other accounts' chats are their own.
         expect(typer.who('other@x', PAVEL)).toEqual([]);
         expect(seen).toHaveBeenCalledTimes(5);
@@ -65,7 +65,7 @@ describe('who is typing', () => {
     });
 
     it('counts a crowd', () => {
-        expect(typingText(['a', 'b', 'c'], true)).toBe('3 people are typing…');
+        expect(typingText(['a', 'b', 'c'], true)).toBe('3 people are typing');
         expect(typingText([], true)).toBe('');
     });
 });
@@ -142,14 +142,14 @@ describe('on screen', () => {
         await view.updateComplete;
         // The user, 2026-10-12: "let's move typing notification to header
         // bar and in chat list just same as Telegram".
-        expect(rowTyping()).toEqual(['typing…', 'mira is typing…']);
-        expect(headerLine()).toBe('typing…');
+        expect(rowTyping()).toEqual(['typing', 'mira is typing']);
+        expect(headerLine()).toBe('typing');
         expect(phantom()).toBeNull();
         transport.event('message', 'ChatState', { acc: ACC, jid: PAVEL, state: 'active' });
         await flush();
         await listEl.updateComplete;
         await view.updateComplete;
-        expect(rowTyping()).toEqual(['mira is typing…']);
+        expect(rowTyping()).toEqual(['mira is typing']);
         expect(headerLine()).toBe(before);
         listEl.remove();
         view.remove();
