@@ -116,3 +116,45 @@ describe('the PIN', () => {
         await backend.stop();
     });
 });
+
+describe('the shell behind the lock', () => {
+    it('takes no keys while locked: no shortcut runs and the window under the cover is inert', async () => {
+        const { AimAppShell } = await import('../src/views/app-shell.js');
+        const backend = new Backend(new MockTransport({ autoScript: false }), { timeoutMs: 2000 });
+        const store = new Store(backend);
+        const shell = new AimAppShell();
+        shell.store = store;
+        document.body.replaceChildren(shell);
+        await backend.start();
+        await store.begin();
+        await wait(60);
+        const lock = appLock(store);
+        await lock.setPin('482915');
+        await shell.updateComplete;
+        const panes = shell.shadowRoot!.querySelector<HTMLElement>('.panes')!;
+        const alt = (key: string) => {
+            const e = new KeyboardEvent('keydown', { key, altKey: true, cancelable: true, bubbles: true });
+            window.dispatchEvent(e);
+            return e.defaultPrevented;
+        };
+        expect(panes.inert).toBe(false);
+        expect(alt('1')).toBe(true);
+        const open = store.state.openChat;
+
+        lock.lock();
+        await shell.updateComplete;
+        expect(panes.inert).toBe(true);
+        expect(shell.shadowRoot!.querySelector<HTMLElement>('aim-app-lock')!.inert).toBe(false);
+        expect(alt('2')).toBe(false);
+        expect(store.state.openChat).toBe(open);
+
+        for (const d of '482915') (shell.shadowRoot!.querySelector('aim-app-lock')!.shadowRoot!.querySelector('aim-pin-pad') as AimPinPad).push(d);
+        await wait(400);
+        await shell.updateComplete;
+        expect(lock.locked).toBe(false);
+        expect(panes.inert).toBe(false);
+        document.body.replaceChildren();
+        await flush();
+        await backend.stop();
+    });
+});

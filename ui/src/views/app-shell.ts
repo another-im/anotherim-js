@@ -45,6 +45,7 @@ import { dispatchShortcut } from './shortcuts.js';
 import { onDismissLayer } from '../state/shell.js';
 import { shellLayers } from './shell-layers.js';
 import { windowFrame } from '../state/window-frame.js';
+import { appLock } from '../state/app-lock.js';
 
 /**
  * The window, laid out as Telegram for macOS (the user, 2026-10-05): the
@@ -205,10 +206,22 @@ export class AimAppShell extends LitElement {
     #deepLink: DeepLink | null = null;
 
     #onKey = (e: KeyboardEvent) => {
+        // Behind the PIN gate the window's shortcuts are not the user's:
+        // Ctrl+Tab or Alt+1 would page through the chats under the cover.
+        if (this.#behindLock()) return;
         if (!e.defaultPrevented) dispatchShortcut(e, this.store);
     };
 
+    /** Whether `<aim-app-lock>` covers the window: locked, or the lock not read yet. */
+    #behindLock(): boolean {
+        const s = this.snapshot;
+        if (!s || s.fatal || s.storageBlocked) return false;
+        const lock = appLock(this.store);
+        return !lock.known || lock.locked;
+    }
+
     #offLayer: (() => void) | undefined;
+    #offLock: (() => void) | undefined;
     #offDetails: (() => void) | undefined;
     #offRequests: (() => void) | undefined;
 
@@ -230,6 +243,7 @@ export class AimAppShell extends LitElement {
         });
         this.#offDetails = details(this.store).subscribe(() => this.requestUpdate());
         this.#offRequests = subscriptionRequests(this.store).subscribe(() => this.requestUpdate());
+        this.#offLock = appLock(this.store).subscribe(() => this.requestUpdate());
         this.snapshot = this.store.state;
         this.#unsubscribe = this.store.subscribe((s) => {
             // An account may have come up before the accounts were known:
@@ -256,6 +270,7 @@ export class AimAppShell extends LitElement {
         this.#offLayer?.();
         this.#offDetails?.();
         this.#offRequests?.();
+        this.#offLock?.();
         this.#unsubscribe?.();
         this.#offBackup?.();
         this.#offConnected?.();
@@ -420,6 +435,13 @@ export class AimAppShell extends LitElement {
         // No header bar on screen: the window buttons float over its corner (window-controls.ts).
         const s = this.snapshot;
         if (s) windowFrame()?.setBare('shell', !!s.fatal || s.storageBlocked || this.#welcomePhase(s) !== 'done');
+        // The cover hides the window but does not stop Tab: everything but
+        // the lock is inert under it, so no key reaches a field or a call's
+        // Answer behind the PIN.
+        const behind = this.#behindLock();
+        for (const el of this.renderRoot.children) {
+            if (el instanceof HTMLElement && el.localName !== 'aim-app-lock') el.inert = behind;
+        }
     }
 
     #welcome(s: AppState) {
