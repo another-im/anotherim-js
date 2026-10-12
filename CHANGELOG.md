@@ -4,8 +4,44 @@ What changed in another.im, newest first, in plain words. Each version
 names the libtacky it is built on: that is the library underneath that
 talks to the server.
 
-## Unreleased
+## 0.4.7 — 2026-10-12
 
+Built on libtacky 1.0.0-beta7, for Linux, Android and Windows (macOS stays
+on 0.4.0).
+
+**Signing in**
+- A new sign-in screen, in Night or Day as the system asks. Signing in
+  through your server's own page (OAuth) is the default; also a QR code
+  from your other device, restoring a backup, and a password sign-in with
+  options (the server by hand, plain authentication). The provider can be
+  changed, and creating an account answers the server's proof of work by
+  default, or its picture captcha.
+- At the first start the app offers to encrypt your messages on this
+  device where it can keep the key safely (Android's Keystore, the
+  system's keyring on the desktop). It then shows a recovery phrase once,
+  to write down: it opens your messages if this device's key is lost.
+- Linking a device by QR code verifies the encryption keys of both
+  devices for each other. Your own devices that are still unverified are
+  listed in Encryption information, with Verify and Trust.
+
+**Settings**
+- Preferences are a dialog on the desktop, with Chats and appearance
+  first, a new Calls page to pick and test the camera, microphone and
+  speaker, and contact requests under Privacy.
+- The theme follows the system by default; turn that off to choose Night
+  or Day yourself. The accent colours are softer pastels, Day's chat looks
+  like the old Ocean theme, and every combination stays readable.
+- "Show icon in the tray" (on where the system has a tray) and "Stay
+  connected when closed", which replaces "Close to tray" and "Keep running
+  in the background". Without a tray icon, closing the window quits the
+  app.
+
+**Notifications**
+- Registering for push no longer sends your list of chats to the server.
+  Filtering muted chats on the server is a setting in Privacy and
+  security, off by default.
+
+**Also**
 - The app's ID is now `im.another.messenger` everywhere (it was
   `im.another.desktop`). On Linux, Windows and macOS this changes nothing
   you see: the first start moves your settings, unsent files and, in the
@@ -19,6 +55,20 @@ talks to the server.
   and the phone has Google Play services, so messages and calls arrive
   without either. Both builds show who wrote and how many, never what:
   the push is sealed for this phone alone.
+- Catching up after hours offline is much faster and no longer redraws
+  the app for every message, so the phone stays cool.
+- Replies from Cheogram in group chats show in the chat again.
+- Security fixes from a review of the whole app: Android no longer backs
+  up the app's data (your keys and messages stay on the phone), answering
+  a call cannot unlock the phone's screen without a ringing call, other
+  apps can no longer open chats or answer calls through the app, a link
+  that would sign you in asks first, the app lock keeps the keyboard away
+  from the app behind it, a contact request always shows the address
+  beside the name the person chose and accepting no longer saves that
+  name, a very long message no longer freezes the app, and removing an
+  account also removes its push registration.
+- libtacky 1.0.0-beta7 also protects sign-in against a TLS downgrade
+  (XEP-0515) and signs in with OAuth on ejabberd.
 
 ## 0.4.6 — 2026-10-12
 

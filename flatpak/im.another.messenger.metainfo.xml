@@ -42,6 +42,20 @@
   </developer>
 
   <releases>
+    <release version="0.4.7" date="2026-10-12">
+      <description>
+        <p>
+          Built on libtacky 1.0.0-beta7. A new sign-in screen with signing
+          in on your server's own page by default, a QR code or a backup;
+          an offer to encrypt your messages with a key kept in the system's
+          keyring and a recovery phrase; Preferences as a dialog with a
+          Calls page, a theme that follows the system and softer accent
+          colours; a tray icon setting, and closing quits without one;
+          push no longer sends your chat list; faster catch-up; and
+          security fixes from a review of the whole app.
+        </p>
+      </description>
+    </release>
     <release version="0.4.6" date="2026-10-12">
       <description>
         <p>

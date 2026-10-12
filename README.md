@@ -17,7 +17,7 @@ are libtacky's.
 - **The Android app**: the same Tauri shell built for Android, with a Kotlin
   half for push, calls and files (`src-tauri/gen/android/`).
 
-Version 0.4.6, alpha: breaking changes may still be made. Licence MPL-2.0
+Version 0.4.7, alpha: breaking changes may still be made. Licence MPL-2.0
 (`LICENSE`); the libtacky it embeds is GPL-3.0.
 
 ## Architecture
@@ -128,7 +128,7 @@ README, *Supported features*).
 
 ## Status and tests
 
-Alpha (0.4.6): breaking changes may still be made. Every feature above has
+Alpha (0.4.7): breaking changes may still be made. Every feature above has
 tests against a fake transport or the in-page mock backend, and the shell's
 plain-std modules have unit tests of their own. Nothing has been verified by
 hand against public servers and other clients as a release check, which is
@@ -194,7 +194,7 @@ The apk is signed when `ANOTHER_QT_ANDROID_KEYSTORE`,
 `ANOTHER_QT_ANDROID_KEY_ALIAS` and `ANOTHER_QT_ANDROID_KEYSTORE_PASS` are set,
 unsigned otherwise; `ANOTHER_IM_ANDROID_DEBUG=1` makes gradle's debug apk.
 
-The app's ID is `im.another.messenger` on every platform; up to 0.4.5 it
+The app's ID is `im.another.messenger` on every platform; up to 0.4.6 it
 was `im.another.desktop`. On the desktop nothing is lost: the first start
 of a newer build moves the old ID's directories to the new names before it
 opens anything (`src-tauri/src/id_migrate.rs`: the XDG data, config and
