@@ -93,6 +93,32 @@ describe('<aim-data-form>', () => {
         expect(el.answers).toEqual({ user: [], pw: [], lang: ['en'], tos: ['0'] });
     });
 
+    it('shows a list-single with no value as blank, not as its first option the answers lack', async () => {
+        const el = await mount(new AimDataForm());
+        el.form = {
+            fields: [
+                {
+                    var: 'lang',
+                    type: 'list-single',
+                    label: 'Language',
+                    required: true,
+                    value: [],
+                    options: [
+                        { label: 'English', value: 'en' },
+                        { label: 'Eesti', value: 'et' },
+                    ],
+                },
+            ],
+        };
+        await el.updateComplete;
+        const select = el.shadowRoot!.querySelector<HTMLSelectElement>('select#f-lang')!;
+        expect(select.selectedOptions[0]!.value).toBe('');
+        expect(el.answers).toEqual({ lang: [] });
+        // The blank entry never becomes an answer, even while it is picked.
+        select.dispatchEvent(new Event('change'));
+        expect(el.answers).toEqual({ lang: [] });
+    });
+
     it('asks for a new password, not the saved one', async () => {
         const el = await mount(new AimDataForm());
         el.form = form;

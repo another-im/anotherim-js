@@ -272,7 +272,7 @@ export class AimDataForm extends LitElement {
     #answer(f: FormField) {
         if (control(f.type) === 'prose') return this.#field(f);
         const values = fieldVar(f) ? (this.values[fieldVar(f)] ?? f.value) : f.value;
-        const shown = f.type === 'boolean' ? (truthy(values) ? 'Yes' : 'No') : this.#named(f, values).join('\n');
+        const shown = f.type === 'boolean' ? (truthy(values) ? t('Yes') : t('No')) : this.#named(f, values).join('\n');
         return html`<div class="field answer" data-var=${fieldVar(f)}>
             ${this.#label(f, false)}
             <p class="values ${shown ? '' : 'unset'}">${shown || t('Not set')}</p>
@@ -313,7 +313,7 @@ export class AimDataForm extends LitElement {
                             this.#set(f, (e.target as HTMLInputElement).checked ? ['1'] : ['0'])}
                     />
                     <label for=${id(f)}
-                        >${f.label}${f.required ? html`<span class="req" title="required">*</span>` : nothing}${this.#desc(f)}</label
+                        >${f.label}${f.required ? html`<span class="req" title=${t('required')}>*</span>` : nothing}${this.#desc(f)}</label
                     >
                 </fieldset>`;
             case 'block':
@@ -322,7 +322,7 @@ export class AimDataForm extends LitElement {
                     <textarea
                         id=${id(f)}
                         ?required=${f.required}
-                        placeholder=${f.type === 'jid-multi' ? 'one address per line' : nothing}
+                        placeholder=${f.type === 'jid-multi' ? t('one address per line') : nothing}
                         .value=${(fieldVar(f) ? (this.values[fieldVar(f)] ?? []) : f.value).join('\n')}
                         @input=${(e: Event) =>
                             this.#set(
@@ -370,6 +370,11 @@ export class AimDataForm extends LitElement {
                         ?required=${f.required}
                         @change=${(e: Event) => this.#set(f, selected(e.target as HTMLSelectElement))}
                     >
+                        ${
+                            // Nothing picked yet: a blank first entry, so the
+                            // select does not show an option the answers lack.
+                            picked.size ? nothing : html`<option value="" data-blank selected></option>`
+                        }
                         ${f.options.map(
                             (o) => html`<option value=${o.value} ?selected=${picked.has(o.value)}>${o.label}</option>`,
                         )}
@@ -473,7 +478,7 @@ function id(f: FormField): string {
 }
 
 function selected(select: HTMLSelectElement): string[] {
-    return [...select.selectedOptions].map((o) => o.value || o.text);
+    return [...select.selectedOptions].filter((o) => !o.hasAttribute('data-blank')).map((o) => o.value || o.text);
 }
 
 function truthy(value: string[] | undefined): boolean {
