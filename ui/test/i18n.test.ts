@@ -17,7 +17,7 @@ import {
     t,
     tn,
 } from '../src/i18n/index.js';
-import { callLength, clock, dayLabel, stamp } from '../src/views/format.js';
+import { callSpan, clock, dayLabel, stamp } from '../src/views/format.js';
 
 /*
  * The real catalogues are empty skeletons until a translator fills them, so
@@ -34,7 +34,8 @@ vi.mock('../src/i18n/ru.json', () => ({
         '{n} message': { one: '{n} сообщение', few: '{n} сообщения', many: '{n} сообщений', other: '{n} сообщения' },
         '{n} file': { other: '{n} файлов' },
         '{n} day': { one: '', few: '', many: '', other: '' },
-        '{h} h {m} min': '{h} ч {m} мин',
+        '{n} minute': { one: '{n} минута', few: '{n} минуты', many: '{n} минут', other: '{n} минуты' },
+        '{n} second': { one: '{n} секунда', few: '{n} секунды', many: '{n} секунд', other: '{n} секунд' },
     },
 }));
 vi.mock('../src/i18n/lv.json', () => ({
@@ -259,7 +260,7 @@ describe('i18n: the formatters follow the language', () => {
             expect(dayLabel(nowMs * 1000, now)).toBe('Today');
             expect(dayLabel(yesterday.getTime() * 1000, now)).toBe('Yesterday');
             expect(dayLabel(Date.UTC(2026, 8, 3, 12) * 1000, now)).toMatch(/September/);
-            expect(callLength(3_900_000)).toBe('1 h 05 min');
+            expect(callSpan(17 * 60_000)).toBe('17 minutes');
             const enClock = clock(nowMs * 1000);
             const enStamp = stamp(Date.UTC(2026, 7, 1, 12) * 1000, nowMs);
             expect(enStamp).toMatch(/Aug/);
@@ -269,7 +270,8 @@ describe('i18n: the formatters follow the language', () => {
             // Not in the pack: English stays.
             expect(dayLabel(yesterday.getTime() * 1000, now)).toBe('Yesterday');
             expect(dayLabel(Date.UTC(2026, 8, 3, 12) * 1000, now)).toMatch(/сентября/);
-            expect(callLength(3_900_000)).toBe('1 ч 05 мин');
+            expect(callSpan(17 * 60_000)).toBe('17 минут');
+            expect(callSpan(22_000)).toBe('22 секунды');
             expect(stamp(Date.UTC(2026, 7, 1, 12) * 1000, nowMs)).toMatch(/авг/);
             expect(clock(nowMs * 1000)).toMatch(/\d/);
 

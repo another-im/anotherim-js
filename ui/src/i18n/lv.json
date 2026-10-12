@@ -1340,11 +1340,9 @@
     "{a} and {b} are typing…": "{a} un {b} raksta…",
     "{device} is taken off your device lists and its keys are deleted: it can no longer read new encrypted messages. If it is still in use, it adds itself back the next time it connects.": "{device} tiks noņemta no jūsu ierīču sarakstiem un tās atslēgas izdzēstas: tā vairs nevarēs lasīt jaunas šifrētas ziņas. Ja tā vēl tiek lietota, tā pievienos sevi atpakaļ nākamajā savienojuma reizē.",
     "{from} to {until}": "{from} – {until}",
-    "{h} h {m} min": "{h} h {m} min",
     "{jid} has a device you have not decided about yet. Compare its key with the one the device shows before you trust it.": "Kontaktam {jid} ir ierīce, par kuru jūs vēl neesat izlēmis. Pirms uzticaties, salīdziniet tās atslēgu ar to, ko rāda pati ierīce.",
     "{label} via {gateway}": "{label} caur {gateway}",
     "{label} volume": "{label}: skaļums",
-    "{m} min {s} s": "{m} min {s} s",
     "{name} ({network})": "{name} ({network})",
     "{name} ({network})…": "{name} ({network})…",
     "{name} doesn't support OMEMO, so messages are sent without end-to-end encryption.": "{name} neatbalsta OMEMO, tāpēc ziņas tiek sūtītas bez pilnīgas šifrēšanas.",
@@ -1442,7 +1440,6 @@
         "other": "{n} stanzas"
     },
     "{server} does not offer signing in on its own page. Sign in with your password instead.": "{server} nepiedāvā pieteikšanos savā lapā. Piesakies ar paroli.",
-    "{s} s": "{s} s",
     "{what} ({version})": "{what} ({version})",
     "{who}:": "{who}:",
     "{who}: {text}": "{who}: {text}",
@@ -1667,5 +1664,15 @@
     "video": "video",
     "with OMEMO ({trust})": "ar OMEMO ({trust})",
     "yes": "jā",
-    "If you both see the same seven emoji, this call is end-to-end encrypted between your two devices.": "Ja jūs abi redzat tās pašas septiņas emocijzīmes, šis zvans ir pilnīgi šifrēts starp jūsu divām ierīcēm."
+    "If you both see the same seven emoji, this call is end-to-end encrypted between your two devices.": "Ja jūs abi redzat tās pašas septiņas emocijzīmes, šis zvans ir pilnīgi šifrēts starp jūsu divām ierīcēm.",
+    "Outgoing video call": "Izejošais videozvans",
+    "Incoming video call": "Ienākošais videozvans",
+    "Missed video call": "Neatbildēts videozvans",
+    "Declined call": "Noraidīts zvans",
+    "Declined video call": "Noraidīts videozvans",
+    "Cancelled call": "Atcelts zvans",
+    "Cancelled video call": "Atcelts videozvans",
+    "Failed call": "Neizdevies zvans",
+    "Failed video call": "Neizdevies videozvans",
+    "{time}, {length}": "{time}, {length}"
 }

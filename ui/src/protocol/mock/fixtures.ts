@@ -166,10 +166,28 @@ export const HISTORY: Record<string, Message[]> = {
             ]),
         }),
         /*
-         * Two calls, logged the way the backend logs them: `is_outgoing`
-         * false on both -- the content's `direction` is the truth of which
-         * way it went -- no body, and a stamp of when the call *ended*.
+         * Five calls, logged the way the backend logs them: `is_outgoing`
+         * false on every one -- the content's `direction` is the truth of
+         * which way it went -- no body, and a stamp of when the call
+         * *ended*. Theirs declined here, theirs answered (17 minutes), ours
+         * on video (4 minutes), ours answered (2 minutes), and theirs on
+         * video missed: the call bubbles' every look (call-log-row.ts).
          */
+        msg({
+            timestamp: NOW - 110 * MINUTE,
+            is_outgoing: false,
+            content: call({ state: 'declined', direction: 'in' }),
+        }),
+        msg({
+            timestamp: NOW - 100 * MINUTE,
+            is_outgoing: false,
+            content: call({ state: 'ended', direction: 'in', duration_ms: 17 * 60_000 + 12_000, sid: 'call-incoming' }),
+        }),
+        msg({
+            timestamp: NOW - 95 * MINUTE,
+            is_outgoing: false,
+            content: call({ state: 'ended', direction: 'out', video: true, duration_ms: 4 * 60_000 + 40_000, sid: 'call-video' }),
+        }),
         msg({
             timestamp: NOW - 90 * MINUTE,
             is_outgoing: false,

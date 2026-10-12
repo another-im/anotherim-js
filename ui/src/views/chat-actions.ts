@@ -1,11 +1,12 @@
 import type { ChatEntry, Message } from '../protocol/model.js';
-import { messageAttachments } from '../protocol/model.js';
+import { messageAttachments, messageCall } from '../protocol/model.js';
 import { chatSearch } from '../state/chat-search.js';
 import { drafts, label } from '../state/drafts.js';
 import { reason } from '../state/reason.js';
 import { selection } from '../state/selection.js';
 import type { Store } from '../state/store.js';
 import { failure, saveAttachment, shareAttachment } from './file-actions.js';
+import { callText } from './call-log-row.js';
 import { contribute } from './menus.js';
 import { shortcut } from './shortcuts.js';
 import { t } from '../i18n/index.js';
@@ -121,6 +122,10 @@ function pickedText(): string {
 }
 
 contribute('message', 100, ({ acc, chat, message: m }, store) => {
+    // A logged call (call-log-row.ts) is no stanza anyone sent: nothing to
+    // answer, pass on or pick, only its words to copy.
+    const call = messageCall(m);
+    if (call) return [{ label: t('Copy'), icon: 'contentCopy', run: () => void store.ui.copy(callText(call, m.timestamp)) }];
     const live = !m.retracted;
     const picked = pickedText();
     return [
@@ -338,7 +343,8 @@ contribute('message', 450, ({ message: m }, store) => {
 
 // Ungated: a message with nothing recorded is itself an answer the viewer gives.
 contribute('message', 900, ({ acc, chat, message: m }, store) => [
-    { label: t('View XML'), icon: 'code', separator: true, run: () => viewXml(store, acc, chat.jid, m) },
+    // A logged call was never on the wire: there is no XML to show.
+    m.content?.type !== 'call' && { label: t('View XML'), icon: 'code', separator: true, run: () => viewXml(store, acc, chat.jid, m) },
 ]);
 
 contribute('chat-header', 50, (_ctx, store) => [

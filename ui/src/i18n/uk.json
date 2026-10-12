@@ -1357,11 +1357,9 @@
     "{a} and {b} are typing…": "{a} і {b} пишуть…",
     "{device} is taken off your device lists and its keys are deleted: it can no longer read new encrypted messages. If it is still in use, it adds itself back the next time it connects.": "{device} буде вилучено з ваших списків пристроїв, а його ключі видалено: він більше не зможе читати нові зашифровані повідомлення. Якщо він ще використовується, то додасть себе знову під час наступного підключення.",
     "{from} to {until}": "з {from} до {until}",
-    "{h} h {m} min": "{h} год {m} хв",
     "{jid} has a device you have not decided about yet. Compare its key with the one the device shows before you trust it.": "У {jid} є пристрій, щодо якого ви ще не ухвалили рішення. Перш ніж довіряти, порівняйте його ключ із ключем, який показує сам пристрій.",
     "{label} via {gateway}": "{label} через {gateway}",
     "{label} volume": "Гучність: {label}",
-    "{m} min {s} s": "{m} хв {s} с",
     "{name} ({network})": "{name} ({network})",
     "{name} ({network})…": "{name} ({network})…",
     "{name} doesn't support OMEMO, so messages are sent without end-to-end encryption.": "{name} не підтримує OMEMO, тому повідомлення надсилаються без наскрізного шифрування.",
@@ -1475,7 +1473,6 @@
         "other": "{n} станзи"
     },
     "{server} does not offer signing in on its own page. Sign in with your password instead.": "{server} не пропонує вхід на власній сторінці. Увійдіть натомість із паролем.",
-    "{s} s": "{s} с",
     "{what} ({version})": "{what} ({version})",
     "{who}:": "{who}:",
     "{who}: {text}": "{who}: {text}",
@@ -1708,5 +1705,15 @@
     "video": "відео",
     "with OMEMO ({trust})": "з OMEMO ({trust})",
     "yes": "так",
-    "If you both see the same seven emoji, this call is end-to-end encrypted between your two devices.": "Якщо ви обоє бачите однакові сім емодзі, дзвінок наскрізно зашифровано між вашими двома пристроями."
+    "If you both see the same seven emoji, this call is end-to-end encrypted between your two devices.": "Якщо ви обоє бачите однакові сім емодзі, дзвінок наскрізно зашифровано між вашими двома пристроями.",
+    "Outgoing video call": "Вихідний відеодзвінок",
+    "Incoming video call": "Вхідний відеодзвінок",
+    "Missed video call": "Пропущений відеодзвінок",
+    "Declined call": "Відхилений дзвінок",
+    "Declined video call": "Відхилений відеодзвінок",
+    "Cancelled call": "Скасований дзвінок",
+    "Cancelled video call": "Скасований відеодзвінок",
+    "Failed call": "Невдалий дзвінок",
+    "Failed video call": "Невдалий відеодзвінок",
+    "{time}, {length}": "{time}, {length}"
 }

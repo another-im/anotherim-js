@@ -1623,10 +1623,11 @@ export class AimChatView extends LitElement {
             if (newMark && m.timestamp === newMark) {
                 out.push(html`<div class="newmark" role="separator"><span>${t('New messages')}</span></div>`);
             }
-            // A call that ended is an event in the conversation, not a thing
-            // one side said: it gets a centred line like the day heading
-            // above, not a bubble, and none of a bubble's trimmings. No jid
-            // in a room, where there is nobody to ring back.
+            // A call that ended is a bubble on the side of whoever placed it,
+            // Telegram's (the user, 2026-10-12: "Calls should be displayed
+            // like this"), with its own glyph to ring back; none of a
+            // message's trimmings. A room keeps the centred line, with no
+            // jid: there is nobody to ring back.
             if (m.content?.type === 'call') {
                 out.push(
                     html`<aim-call-log-row
@@ -1634,6 +1635,8 @@ export class AimChatView extends LitElement {
                         .message=${m}
                         .jid=${chat.groupchat || chat.callable !== true ? '' : chat.jid}
                         ?busy=${this.#busy()}
+                        ?gutter=${avatars}
+                        ?room=${chat.groupchat}
                     ></aim-call-log-row>`,
                 );
                 continue;
@@ -2022,7 +2025,9 @@ export class AimChatView extends LitElement {
         const m = this.#find(ts);
         if (!store || !chat || !m) return;
         const sel = selection(store);
-        if (long) sel.arm(m);
+        // A call's bubble is never selected, and takes no reaction.
+        const call = m.content?.type === 'call';
+        if (long && !call) sel.arm(m);
         const items = menuItems('message', { acc: this.acc, chat, message: m }, store).map((i) => ({
             ...i,
             run: () => {
@@ -2034,7 +2039,7 @@ export class AimChatView extends LitElement {
             x,
             y,
             items,
-            quick: m.retracted
+            quick: m.retracted || call
                 ? undefined
                 : {
                       emoji: QUICK_REACTIONS,

@@ -1330,11 +1330,9 @@
     "{a} and {b} are typing…": "{a} ja {b} kirjutavad…",
     "{device} is taken off your device lists and its keys are deleted: it can no longer read new encrypted messages. If it is still in use, it adds itself back the next time it connects.": "{device} eemaldatakse sinu seadmeloenditest ja selle võtmed kustutatakse: see ei saa enam uusi krüpteeritud sõnumeid lugeda. Kui see on veel kasutusel, lisab see end järgmisel ühendumisel tagasi.",
     "{from} to {until}": "{from} kuni {until}",
-    "{h} h {m} min": "{h} h {m} min",
     "{jid} has a device you have not decided about yet. Compare its key with the one the device shows before you trust it.": "Kontaktil {jid} on seade, mille kohta te pole veel otsustanud. Enne usaldamist võrrelge selle võtit sellega, mida seade ise näitab.",
     "{label} via {gateway}": "{label} läbi {gateway}",
     "{label} volume": "Helitugevus: {label}",
-    "{m} min {s} s": "{m} min {s} s",
     "{name} ({network})": "{name} ({network})",
     "{name} ({network})…": "{name} ({network})…",
     "{name} doesn't support OMEMO, so messages are sent without end-to-end encryption.": "{name} ei toeta OMEMO-t, seega saadetakse sõnumid ilma otspunktkrüpteeringuta.",
@@ -1416,7 +1414,6 @@
         "other": "{n} stroofi"
     },
     "{server} does not offer signing in on its own page. Sign in with your password instead.": "{server} ei paku sisselogimist oma lehel. Logi selle asemel sisse parooliga.",
-    "{s} s": "{s} s",
     "{what} ({version})": "{what} ({version})",
     "{who}:": "{who}:",
     "{who}: {text}": "{who}: {text}",
@@ -1626,5 +1623,15 @@
     "video": "video",
     "with OMEMO ({trust})": "OMEMO-ga ({trust})",
     "yes": "jah",
-    "If you both see the same seven emoji, this call is end-to-end encrypted between your two devices.": "Kui te mõlemad näete samu seitset emojit, on see kõne teie kahe seadme vahel otspunktkrüptitud."
+    "If you both see the same seven emoji, this call is end-to-end encrypted between your two devices.": "Kui te mõlemad näete samu seitset emojit, on see kõne teie kahe seadme vahel otspunktkrüptitud.",
+    "Outgoing video call": "Väljuv videokõne",
+    "Incoming video call": "Sissetulev videokõne",
+    "Missed video call": "Vastamata videokõne",
+    "Declined call": "Tagasi lükatud kõne",
+    "Declined video call": "Tagasi lükatud videokõne",
+    "Cancelled call": "Tühistatud kõne",
+    "Cancelled video call": "Tühistatud videokõne",
+    "Failed call": "Nurjunud kõne",
+    "Failed video call": "Nurjunud videokõne",
+    "{time}, {length}": "{time}, {length}"
 }

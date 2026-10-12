@@ -1330,11 +1330,9 @@
     "{a} and {b} are typing…": "{a} ja {b} kirjoittavat…",
     "{device} is taken off your device lists and its keys are deleted: it can no longer read new encrypted messages. If it is still in use, it adds itself back the next time it connects.": "{device} poistetaan laiteluetteloistasi ja sen avaimet poistetaan: se ei voi enää lukea uusia salattuja viestejä. Jos se on vielä käytössä, se lisää itsensä takaisin seuraavalla yhdistämiskerralla.",
     "{from} to {until}": "{from} – {until}",
-    "{h} h {m} min": "{h} h {m} min",
     "{jid} has a device you have not decided about yet. Compare its key with the one the device shows before you trust it.": "Yhteystiedolla {jid} on laite, josta et ole vielä päättänyt. Vertaa sen avainta laitteen itse näyttämään ennen kuin luotat siihen.",
     "{label} via {gateway}": "{label} yhdyskäytävän {gateway} kautta",
     "{label} volume": "Äänenvoimakkuus: {label}",
-    "{m} min {s} s": "{m} min {s} s",
     "{name} ({network})": "{name} ({network})",
     "{name} ({network})…": "{name} ({network})…",
     "{name} doesn't support OMEMO, so messages are sent without end-to-end encryption.": "{name} ei tue OMEMOa, joten viestit lähetetään ilman päästä päähän -salausta.",
@@ -1416,7 +1414,6 @@
         "other": "{n} stanzaa"
     },
     "{server} does not offer signing in on its own page. Sign in with your password instead.": "{server} ei tarjoa kirjautumista omalla sivullaan. Kirjaudu sen sijaan salasanalla.",
-    "{s} s": "{s} s",
     "{what} ({version})": "{what} ({version})",
     "{who}:": "{who}:",
     "{who}: {text}": "{who}: {text}",
@@ -1626,5 +1623,15 @@
     "video": "video",
     "with OMEMO ({trust})": "OMEMOlla ({trust})",
     "yes": "kyllä",
-    "If you both see the same seven emoji, this call is end-to-end encrypted between your two devices.": "Jos näette molemmat samat seitsemän emojia, tämä puhelu on päästä päähän salattu kahden laitteenne välillä."
+    "If you both see the same seven emoji, this call is end-to-end encrypted between your two devices.": "Jos näette molemmat samat seitsemän emojia, tämä puhelu on päästä päähän salattu kahden laitteenne välillä.",
+    "Outgoing video call": "Lähtevä videopuhelu",
+    "Incoming video call": "Saapuva videopuhelu",
+    "Missed video call": "Vastaamaton videopuhelu",
+    "Declined call": "Hylätty puhelu",
+    "Declined video call": "Hylätty videopuhelu",
+    "Cancelled call": "Peruttu puhelu",
+    "Cancelled video call": "Peruttu videopuhelu",
+    "Failed call": "Epäonnistunut puhelu",
+    "Failed video call": "Epäonnistunut videopuhelu",
+    "{time}, {length}": "{time}, {length}"
 }

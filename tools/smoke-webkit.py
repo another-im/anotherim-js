@@ -1083,6 +1083,43 @@ def account_screens(theme):
         ], '', None, theme),
     ]
 SCREENS += account_screens('night') + account_screens('day')
+# The calls in a chat as Telegram draws them (call-log-row.ts; the user,
+# 2026-10-12: "Calls should be displayed like this"): the mock's five logged
+# calls with Pavel, each a bubble on the side of whoever placed it -- ours
+# right in our own bubble, his left in his -- a bold title, an arrow (out
+# for ours, in for his; green when the call happened, red when it did not)
+# with the time and the length, and the glyph at the right that rings back
+# the same way. The glyph's start-call is caught before the shell takes it,
+# so no call starts and the shot shows the chat.
+CALLROWS = f"[...{CHAT}.querySelectorAll('aim-call-log-row')]"
+CALL_ROOT = f"{CALLROWS}.map((r) => r.shadowRoot)"
+
+
+def call_bubble_screens(theme):
+    return [(f'call bubbles {theme}', 1100, 720, [
+        OPEN_PAVEL,
+        "while (anotherim.store.ui.state.sheets.length) anotherim.store.ui.close()",
+        f"{CALLROWS}[2].scrollIntoView({{ block: 'center' }})",
+        ('five calls, each a bubble with a title over an arrow and the time', f"{CALL_ROOT}.length === 5 && {CALL_ROOT}.every((r) => r.querySelector('.bubble .title') && r.querySelector('.bubble .meta .arrow svg') && /\\d/.test(r.querySelector('.meta .when').textContent))"),
+        ('titled as Telegram titles them', f"{CALL_ROOT}.map((r) => r.querySelector('.title').textContent).join() === 'Declined call,Incoming call,Outgoing video call,Outgoing call,Missed video call'"),
+        ('ours on the right and his on the left of the feed', f"(() => {{ const f = {CHAT}.querySelector('.scroll').getBoundingClientRect(); const mid = (f.left + f.right) / 2; const rs = {CALL_ROOT}; const own = rs.filter((r) => r.querySelector('.row--own')); return own.length === 2 && rs.every((r) => {{ const b = r.querySelector('.bubble').getBoundingClientRect(); return r.querySelector('.row--own') ? b.left > mid && f.right - b.right < 40 : b.right < mid && b.left - f.left < 70; }}); }})()"),
+        ('an arrow out on ours and in on his', f"{CALL_ROOT}.every((r) => r.querySelector('.arrow svg').dataset.icon === (r.querySelector('.row--own') ? 'callMade' : 'callReceived'))"),
+        ('the length after the time on a call that connected, the time alone otherwise', f"(() => {{ const w = {CALL_ROOT}.map((r) => r.querySelector('.when').textContent); return !w[0].includes(',') && w[1].endsWith(', 17 minutes') && w[2].endsWith(', 4 minutes') && w[3].endsWith(', 2 minutes') && !w[4].includes(','); }})()"),
+        ('green where the call happened and red where it did not, on each side', f"(() => {{ const c = {CALL_ROOT}.map((r) => getComputedStyle(r.querySelector('.arrow')).color); const g = {CALL_ROOT}.map((r) => r.querySelector('.arrow').classList.contains('arrow--ok')); return g.join() === 'false,true,true,true,false' && c[0] === c[4] && c[1] !== c[0] && c[2] === c[3] && c[1] !== getComputedStyle({CALL_ROOT}[1].querySelector('.meta')).color; }})()"),
+        ("his call is his bubble and ours our own, in the message bubbles' colours", f"(() => {{ const bg = (e) => getComputedStyle(e).backgroundColor; const own = {ROWS}.find((r) => r.shadowRoot.querySelector('.row--own .bubble')); const his = {ROWS}.find((r) => r.shadowRoot.querySelector('.row:not(.row--own) .bubble')); const rs = {CALL_ROOT}; return bg(rs[3].querySelector('.bubble')) === bg(own.shadowRoot.querySelector('.bubble')) && bg(rs[1].querySelector('.bubble')) === bg(his.shadowRoot.querySelector('.bubble')) && getComputedStyle(rs[1].querySelector('.bubble')).borderRadius === getComputedStyle(his.shadowRoot.querySelector('.bubble')).borderRadius; }})()"),
+        ('the glyph sits at the right of the words, a phone or a camera as the call was', f"{CALL_ROOT}.every((r, i) => {{ const b = r.querySelector('.back'); const t = r.querySelector('.text').getBoundingClientRect(); const g = b.getBoundingClientRect(); const box = r.querySelector('.bubble').getBoundingClientRect(); return g.left >= t.right && g.right <= box.right && b.querySelector('svg').dataset.icon === ([2, 4].includes(i) ? 'videoCam' : 'call'); }})"),
+        "window.__rang = []; window.__ring = (e) => { window.__rang.push(e.detail); e.stopImmediatePropagation(); }; window.addEventListener('start-call', window.__ring, true)",
+        f"{CALL_ROOT}[2].querySelector('.back').click(); {CALL_ROOT}[3].querySelector('.back').click(); window.removeEventListener('start-call', window.__ring, true)",
+        ('the camera rings Pavel back on video, the phone with audio', "JSON.stringify(window.__rang) === JSON.stringify([{ jid: 'pavel@another.im', video: true }, { jid: 'pavel@another.im', video: false }]) && Object.keys(anotherim.store.state.calls).length === 0"),
+        f"(() => {{ const b = {CALL_ROOT}[1].querySelector('.bubble').getBoundingClientRect(); {CALL_ROOT}[1].querySelector('.bubble').dispatchEvent(new MouseEvent('contextmenu', {{ bubbles: true, composed: true, clientX: b.left + 20, clientY: b.top + 10 }})); }})()",
+        ('a right-click opens its menu: Copy, and no reactions', f"[...{OVERLAYS}.querySelectorAll('.menu button.item')].map((b) => b.textContent.trim()).join() === 'Copy' && {OVERLAYS}.querySelectorAll('.quick button').length === 0 && anotherim.store.feature('selection').count === 0"),
+        "anotherim.store.ui.closeMenu()",
+        ('the menu closed', f"!{OVERLAYS}.querySelector('.menu')"),
+    ], '', None, theme)]
+
+
+SCREENS += call_bubble_screens('night') + call_bubble_screens('day')
+
 # The desktop app's windows (state/windows.ts; the user, 2026-10-12: 'in
 # "More..." account menu add "New window"'), over the mock's stand-in
 # (`?windows`, boot.ts), which lists the windows asked for and makes none:

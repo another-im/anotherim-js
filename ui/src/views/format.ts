@@ -126,20 +126,17 @@ export function duration(ms: number): string {
 }
 
 /**
- * How long a call that is over lasted, in words: `12 s`, `3 min 12 s`,
- * `1 h 05 min`. Past an hour the seconds are dropped -- nobody reading a
- * history row wants them -- and the unit below the largest one is padded so a
- * column of these lines up. The clock form above is for a counter that ticks.
+ * How long a call that is over lasted, in words, as a call bubble says it
+ * after the time ("17:32, 17 minutes", Telegram's): whole seconds under a
+ * minute, whole minutes from there on, however long it went. Empty for a
+ * call that never connected (or did for less than a second), which shows
+ * the time alone.
  */
-export function callLength(ms: number): string {
-    const total = Math.max(0, Math.floor(ms / 1000));
-    const s = total % 60;
-    const m = Math.floor(total / 60) % 60;
-    const h = Math.floor(total / 3600);
-    const pad = (n: number) => String(n).padStart(2, '0');
-    if (h) return t('{h} h {m} min', { h, m: pad(m) });
-    if (m) return t('{m} min {s} s', { m, s: pad(s) });
-    return t('{s} s', { s });
+export function callSpan(ms: number): string {
+    const s = Math.floor(Math.max(0, ms) / 1000);
+    if (s < 1) return '';
+    if (s < 60) return tn('{n} second', '{n} seconds', s);
+    return tn('{n} minute', '{n} minutes', Math.floor(s / 60));
 }
 
 /** Bytes for a human: the unit that keeps the number short. */
