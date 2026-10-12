@@ -1714,5 +1714,6 @@
     "keys trusted without checking": "raktais pasitikima be patikrinimo",
     "a key you refused": "raktas, kurį atmetėte",
     "{version} · {trust}": "{version} · {trust}",
-    "{what}; tap to choose the encryption, hold for encryption information": "{what}; bakstelėkite, kad pasirinktumėte šifravimą, palaikykite, kad pamatytumėte šifravimo informaciją"
+    "{what}; tap to choose the encryption, hold for encryption information": "{what}; bakstelėkite, kad pasirinktumėte šifravimą, palaikykite, kad pamatytumėte šifravimo informaciją",
+    "Sent from a key you refused": "Išsiųsta raktu, kurį atmetėte"
 }

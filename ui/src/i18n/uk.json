@@ -1714,5 +1714,6 @@
     "keys trusted without checking": "ключам довіряють без перевірки",
     "a key you refused": "ключ, який ви відхилили",
     "{version} · {trust}": "{version} · {trust}",
-    "{what}; tap to choose the encryption, hold for encryption information": "{what}; торкніться, щоб вибрати шифрування, утримуйте, щоб відкрити відомості про шифрування"
+    "{what}; tap to choose the encryption, hold for encryption information": "{what}; торкніться, щоб вибрати шифрування, утримуйте, щоб відкрити відомості про шифрування",
+    "Sent from a key you refused": "Надіслано з ключа, який ви відхилили"
 }

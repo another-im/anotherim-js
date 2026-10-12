@@ -1611,6 +1611,10 @@ export class AimChatView extends LitElement {
         const highlight = this.hist?.highlight ?? 0;
         const th = store ? threads(store) : null;
         const newMark = this.#newMark?.ts ?? 0;
+        // The chat's encryption is on: a row in the clear in it is drawn red
+        // (message-row.ts `exposed`; the user, 2026-10-12: "unencrypted
+        // message in encrypted conversation should be red").
+        const secret = this.#lockOn() === true;
         const out = [];
         let lastDay = '';
         // The backend's row for a file the page uploaded, while the page's
@@ -1712,6 +1716,7 @@ export class AimChatView extends LitElement {
                     ?selecting=${selecting}
                     ?plain=${plain}
                     .senderTrust=${this.#senderTrust(chat, m)}
+                    ?exposed=${secret && m.encryption !== 'omemo'}
                     ?pinned=${store ? pins(store).isPinned(this.acc, chat.jid, m.timestamp) : false}
                     .marks=${marks.ts === m.timestamp ? marks.ranges : []}
                 ></aim-message-row>`,

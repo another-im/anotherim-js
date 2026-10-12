@@ -1153,7 +1153,9 @@ def shield_screens(theme):
             SHIELD_ROWS,
             ('five shields, 16px each, and no padlock left in a meta line', f"(() => {{ const s = {SHIELDS}; return s.length === 5 && s.every((x) => x && Math.round(x.getBoundingClientRect().width) === 16) && ![...{CHAT}.querySelectorAll('#smoke-shields aim-message-row')].some((r) => r.shadowRoot.querySelector('.meta svg[data-icon=lock]')); }})()"),
             ('the mark is the trust and the fill the version', f"{SHIELDS}.map((x) => x.dataset.trust + '/' + x.dataset.fill).join() === 'verified/solid,unchecked/solid,unchecked/outline,verified/half,refused/solid'"),
-            ('verified in the accent, unchecked in the warning, refused in the negative', f"(() => {{ const s = {SHIELDS}; return {TINT_OF}(s[0], '--accent') && {TINT_OF}(s[1], '--warning') && {TINT_OF}(s[2], '--warning') && {TINT_OF}(s[4], '--negative'); }})()"),
+            # A refused key's row is red (red bubbles below): its shield is
+            # drawn in the red bubble's words, the negative being its ground.
+            ('verified in the accent, unchecked in the warning, refused in the red bubble\'s words', f"(() => {{ const s = {SHIELDS}; return {TINT_OF}(s[0], '--accent') && {TINT_OF}(s[1], '--warning') && {TINT_OF}(s[2], '--warning') && {TINT_OF}(s[4], '--bubble-danger-text'); }})()"),
             ("ours, verified, in the read ticks' colour that reads on our bubble", f"{TINT_OF}({SHIELDS}[3], '--receipt')"),
             ('the marks on a fill are cut out in the bubble', f"(() => {{ const s = {SHIELDS}[0]; const g = [...s.querySelectorAll('g')][0]; const b = s.closest('.bubble'); return getComputedStyle(g).stroke === getComputedStyle(b).backgroundColor; }})()"),
             ('the header shows the chat as a shield too', f"!!{LOCK}.querySelector('svg.shield') && ['verified', 'unchecked', 'refused'].includes({LOCK}.querySelector('svg.shield').dataset.trust)"),
@@ -1163,6 +1165,51 @@ def shield_screens(theme):
 
 
 SCREENS += shield_screens('night') + shield_screens('day')
+
+# Red bubbles (message-row.ts `#danger`; the user, 2026-10-12: "if refused
+# key - the *incoming message* bubble background should be red. as well as
+# unencrypted message in encrypted conversation should be red"): in Pavel's
+# encrypted chat, his forward that came in the clear (the mock leaves it
+# plain), one of ours put in the clear by hand, and his from a key the user
+# refused, each red with the line that says why; his OMEMO rows stay his
+# colour. In Night and Day, at a desktop's width and a phone's.
+RED_ROWS = (
+    "(() => { const feed = " + CHAT + ".querySelector('.scroll'); const box = document.createElement('div'); box.id = 'smoke-red'; "
+    "const add = (n, over, trust, exposed) => { const r = document.createElement('aim-message-row'); "
+    "r.message = { timestamp: 9100 + n, is_outgoing: false, from_jid: 'pavel@another.im', server_status: '', reactions: {}, content: { type: 'text', body: 'See you at eight' }, ...over }; "
+    "r.senderTrust = trust; r.exposed = exposed; box.append(r); }; "
+    "add(1, { is_outgoing: true, from_jid: '', remote_status: 'read', content: { type: 'text', body: 'Sent before the switch flipped' } }, '', true); "
+    "add(2, { encryption: 'omemo', omemo_profiles: ['v2'], sender_fp: '0500', untrusted_sender: true, content: { type: 'text', body: 'Open the door, it is me' } }, 'compromised', false); "
+    "add(3, { encryption: 'omemo', omemo_profiles: ['v2'], sender_fp: '05ff' }, 'trusted', false); "
+    "feed.append(box); feed.scrollTop = feed.scrollHeight; })()"
+)
+RED_OF = ("((r) => { const b = r.shadowRoot.querySelector('.bubble'); const d = document.createElement('span'); d.style.color = 'var(--bubble-danger)'; b.append(d); "
+          "const c = getComputedStyle(d).color; d.remove(); return b.classList.contains('bubble--danger') && getComputedStyle(b).backgroundColor === c; })")
+CONTRAST = ("((r) => { const b = r.shadowRoot.querySelector('.bubble'); const rgb = (s) => s.match(/[\\d.]+/g).slice(0, 3).map(Number); "
+            "const L = (c) => { const [x, y, z] = c.map((v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }); return 0.2126 * x + 0.7152 * y + 0.0722 * z; }; "
+            "const a = L(rgb(getComputedStyle(b).color)), c = L(rgb(getComputedStyle(b).backgroundColor)); return (Math.max(a, c) + 0.05) / (Math.min(a, c) + 0.05) >= 4.5; })")
+POND = f"[...{CHAT}.querySelectorAll('aim-message-row')].find((r) => r.message && r.message.encryption === '' && !r.message.is_outgoing)"
+RED = f"[...{CHAT}.querySelectorAll('#smoke-red aim-message-row')]"
+
+
+def red_screens(theme):
+    out = []
+    for kind, w in (('', 1100), (' phone', 380)):
+        out.append((f'red bubbles{kind} {theme}', w, 720, [
+            OPEN_PAVEL,
+            "while (anotherim.store.ui.state.sheets.length) anotherim.store.ui.close()",
+            RED_ROWS,
+            ("his forward in the clear is red in the encrypted chat, and says it is not encrypted", f"{RED_OF}({POND}) && {POND}.shadowRoot.querySelector('.danger-line').textContent.trim() === 'Not encrypted'"),
+            ('ours in the clear is red too, with the same line', f"{RED_OF}({RED}[0]) && {RED}[0].shadowRoot.querySelector('.row--own .danger-line').textContent.trim() === 'Not encrypted'"),
+            ("his from a refused key is red, and says so", f"{RED_OF}({RED}[1]) && {RED}[1].shadowRoot.querySelector('.danger-line').textContent.trim() === 'Sent from a key you refused'"),
+            ('the words stand 4.5:1 off the red', f"{CONTRAST}({POND}) && {CONTRAST}({RED}[0]) && {CONTRAST}({RED}[1])"),
+            ('an OMEMO row trusted without checking keeps its colour', f"!{RED}[2].shadowRoot.querySelector('.bubble--danger')"),
+            ('and none of the encrypted rows of the chat is red', f"[...{CHAT}.querySelectorAll('aim-message-row')].filter((r) => r.message && r.message.encryption === 'omemo' && !r.message.untrusted_sender).every((r) => !r.shadowRoot.querySelector('.bubble--danger'))"),
+        ], '', None, theme))
+    return out
+
+
+SCREENS += red_screens('night') + red_screens('day')
 
 # The desktop app's windows (state/windows.ts; the user, 2026-10-12: 'in
 # "More..." account menu add "New window"'), over the mock's stand-in

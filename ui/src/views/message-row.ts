@@ -313,6 +313,42 @@ export class AimMessageRow extends LitElement {
                 cursor: pointer;
             }
 
+            /* A bubble not to be trusted at a glance: a key the user
+               refused, or words in the clear in an encrypted chat. Red,
+               ours or theirs, with the words, the meta line and the marks
+               re-pointed to the danger palette's (theme.css; 4.5:1 at the
+               least), and the line that says why. */
+            .row .bubble.bubble--danger {
+                background: var(--bubble-danger);
+                color: var(--bubble-danger-text);
+                --text-primary: var(--bubble-danger-text);
+                --text-dim: color-mix(in srgb, var(--bubble-danger-text) 75%, var(--bubble-danger));
+                --accent: var(--bubble-danger-text);
+                --accent-deep: var(--bubble-danger-text);
+                --text-on-accent: var(--bubble-danger);
+                --field: rgb(0 0 0 / 12%);
+                --receipt: var(--bubble-danger-text);
+                --shield-cut: var(--bubble-danger);
+            }
+
+            .row .bubble--danger .meta .shield--refused {
+                color: var(--bubble-danger-text);
+            }
+
+            .danger-line {
+                display: flex;
+                align-items: center;
+                gap: 5px;
+                margin-top: 4px;
+                font-size: var(--font-size-small);
+                font-weight: 600;
+                color: var(--bubble-danger-text);
+            }
+
+            .danger-line svg {
+                flex: none;
+            }
+
             /* What a mark on the shield's fill is cut out in: the bubble. */
             .bubble {
                 --shield-cut: var(--bubble-in);
@@ -892,6 +928,12 @@ export class AimMessageRow extends LitElement {
     /** Pinned by this account (state/pins.ts): a pin in the meta line. */
     @property({ type: Boolean }) pinned = false;
 
+    /**
+     * The row went in the clear in a chat whose encryption is on (the chat
+     * view knows the chat's state): its bubble is red, with "Not encrypted".
+     */
+    @property({ type: Boolean }) exposed = false;
+
     /** What has happened to each attachment, keyed by the url the row quotes. */
     @property({ attribute: false }) transfers: Record<string, Transfer> = {};
 
@@ -1061,10 +1103,11 @@ export class AimMessageRow extends LitElement {
                       : nothing}</span
               >`
             : nothing;
+        const danger = this.#danger(m);
         return html`<div class="row ${own ? 'row--own' : ''}" style="--pull:${this.#swipe?.pull ?? 0}">
             ${own ? nothing : gutter}
             <div
-                class="bubble"
+                class="bubble ${danger ? 'bubble--danger' : ''}"
                 @contextmenu=${this.#onContextMenu}
                 @pointerdown=${this.#onPointerDown}
                 @pointerup=${this.#onPointerUp}
@@ -1093,6 +1136,7 @@ export class AimMessageRow extends LitElement {
                 ${isAlbum(m) && !m.retracted ? this.#body(m) : nothing}
                 ${this.#reactions()}
                 ${modules.threads && this.threadFooter && this.threadFooter.count > 0 && !m.retracted ? this.#threadFooter(this.threadFooter) : nothing}
+                ${danger ? html`<div class="danger-line" role="note">${icon(danger === 'refused' ? 'shieldCross' : 'lockOpen', 14)}<span>${danger === 'refused' ? t('Sent from a key you refused') : t('Not encrypted')}</span></div>` : nothing}
                 <div class="meta">
                     ${m.encryption === 'omemo' ? this.#omemoMark(m) : nothing}
                     ${this.pinned ? html`<span class="pinned" title=${t('Pinned')}>${icon('pushPin', 12)}</span>` : nothing}
@@ -1861,6 +1905,20 @@ export class AimMessageRow extends LitElement {
         >
             ${shield(trust, shieldFill(m.omemo_profiles), 16)}
         </button>`;
+    }
+
+    /**
+     * Why the bubble is red, if it is (the user, 2026-10-12: "if refused
+     * key - the *incoming message* bubble background should be red. as well
+     * as unencrypted message in encrypted conversation should be red"): an
+     * incoming OMEMO row from a key the user refused, or any row, ours too,
+     * that went in the clear while the chat's encryption is on (`exposed`).
+     * A withdrawn row says nothing either way.
+     */
+    #danger(m: Message): 'refused' | 'plain' | '' {
+        if (m.retracted) return '';
+        if (m.encryption === 'omemo') return !m.is_outgoing && this.#shieldTrust(m) === 'refused' ? 'refused' : '';
+        return this.exposed ? 'plain' : '';
     }
 
     /** The shield's trust: libtacky's flag first, then what the chat view looked up (`senderTrust`). */

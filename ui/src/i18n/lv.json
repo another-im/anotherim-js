@@ -1673,5 +1673,6 @@
     "keys trusted without checking": "atslēgām uzticas bez pārbaudes",
     "a key you refused": "atslēga, kuru jūs noraidījāt",
     "{version} · {trust}": "{version} · {trust}",
-    "{what}; tap to choose the encryption, hold for encryption information": "{what}; pieskarieties, lai izvēlētos šifrēšanu, turiet, lai skatītu informāciju par šifrēšanu"
+    "{what}; tap to choose the encryption, hold for encryption information": "{what}; pieskarieties, lai izvēlētos šifrēšanu, turiet, lai skatītu informāciju par šifrēšanu",
+    "Sent from a key you refused": "Nosūtīts ar atslēgu, kuru jūs noraidījāt"
 }

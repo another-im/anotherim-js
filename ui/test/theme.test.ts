@@ -110,10 +110,12 @@ describe('theme', () => {
         expect([...palettes().keys()]).toEqual(['night', 'day']);
     });
 
-    it('gives both themes the same twenty-five tokens, and Day a chat-side twin of each', () => {
+    it('gives both themes the same twenty-seven tokens, and Day a chat-side twin of each', () => {
         const all = palettes();
         const reference = [...(all.get('night') as Set<string>)].sort();
-        expect(reference).toHaveLength(25);
+        expect(reference).toHaveLength(27);
+        expect(reference).toContain('--bubble-danger');
+        expect(reference).toContain('--bubble-danger-text');
         expect(reference).toContain('--bubble-out-text');
         expect(reference).toContain('--receipt-edge');
         expect(reference).toContain('--wallpaper-fill');
@@ -180,6 +182,30 @@ describe('theme', () => {
     it('mixes "Last seen recently" from the chat side\'s own green and amber, as Ocean did', async () => {
         const { chatSide } = await import('../src/views/chat-side.js');
         expect(String(chatSide())).toContain('--presence-recent: color-mix(in srgb, var(--chat-positive) 50%, var(--chat-warning));');
+    });
+
+    it('writes on the red bubble at 4.5:1 at the least, in Night, Day and Day\'s chat side', () => {
+        const lum = (hex: string) => {
+            const c = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255).map((v) => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4));
+            return 0.2126 * c[0]! + 0.7152 * c[1]! + 0.0722 * c[2]!;
+        };
+        const ratio = (a: string, b: string) => {
+            const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p);
+            return (x! + 0.05) / (y! + 0.05);
+        };
+        const night = themeValues().get('night') as Map<string, string>;
+        const day = themeValues().get('day') as Map<string, string>;
+        const pairs: Array<[string, string, string]> = [
+            ['night', night.get('--bubble-danger')!, night.get('--bubble-danger-text')!],
+            ['day', day.get('--bubble-danger')!, day.get('--bubble-danger-text')!],
+            ['day chat', day.get('--chat-bubble-danger')!, day.get('--chat-bubble-danger-text')!],
+        ];
+        for (const [name, bg, fg] of pairs) {
+            expect(bg, name).toMatch(/^#[0-9a-f]{6}$/);
+            expect(ratio(bg, fg), name).toBeGreaterThanOrEqual(4.5);
+        }
+        // And red: the red channel leads.
+        for (const [name, bg] of pairs) expect(parseInt(bg.slice(1, 3), 16), name).toBeGreaterThan(parseInt(bg.slice(3, 5), 16));
     });
 
     it('declares every token a component reads', () => {

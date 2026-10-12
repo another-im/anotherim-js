@@ -1632,5 +1632,6 @@
     "keys trusted without checking": "võtmeid usaldatakse kontrollimata",
     "a key you refused": "võti, mille sa tagasi lükkasid",
     "{version} · {trust}": "{version} · {trust}",
-    "{what}; tap to choose the encryption, hold for encryption information": "{what}; puuduta krüpteerimise valimiseks, hoia all krüpteerimise teabe nägemiseks"
+    "{what}; tap to choose the encryption, hold for encryption information": "{what}; puuduta krüpteerimise valimiseks, hoia all krüpteerimise teabe nägemiseks",
+    "Sent from a key you refused": "Saadetud võtmega, mille sa tagasi lükkasid"
 }

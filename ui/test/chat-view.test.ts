@@ -180,6 +180,44 @@ describe('<aim-message-row> for the chat page', () => {
         expect(asked).toEqual([5]);
     });
 
+    it('reddens an incoming bubble from a refused key, with the line that says so; never a trusted one', async () => {
+        const el = await mount(document.createElement('aim-message-row'));
+        const red = async (over: Partial<Message>, trust = '', exposed = false) => {
+            el.message = row({ encryption: 'omemo', omemo_profiles: ['v2'], sender_fp: '05ab', ...over });
+            el.senderTrust = trust;
+            el.exposed = exposed;
+            await el.updateComplete;
+            const b = el.shadowRoot!.querySelector('.bubble')!;
+            return b.classList.contains('bubble--danger') ? (el.shadowRoot!.querySelector('.danger-line')?.textContent?.trim() ?? '?') : '';
+        };
+        expect(await red({ untrusted_sender: true })).toBe('Sent from a key you refused');
+        expect(await red({}, 'untrusted')).toBe('Sent from a key you refused');
+        expect(await red({}, 'compromised')).toBe('Sent from a key you refused');
+        expect(await red({}, 'trusted')).toBe('');
+        expect(await red({}, 'verified')).toBe('');
+        expect(await red({}, 'undecided')).toBe('');
+        // An OMEMO row is never "exposed", whatever the flag.
+        expect(await red({}, 'trusted', true)).toBe('');
+        expect(await red({ untrusted_sender: true, retracted: true })).toBe('');
+        el.remove();
+    });
+
+    it('reddens a row in the clear, ours or theirs, in a chat whose encryption is on', async () => {
+        const el = await mount(document.createElement('aim-message-row'));
+        const red = async (over: Partial<Message>, exposed: boolean) => {
+            el.message = row({ ...over });
+            el.exposed = exposed;
+            await el.updateComplete;
+            const b = el.shadowRoot!.querySelector('.bubble')!;
+            return b.classList.contains('bubble--danger') ? (el.shadowRoot!.querySelector('.danger-line')?.textContent?.trim() ?? '?') : '';
+        };
+        expect(await red({ is_outgoing: false }, true)).toBe('Not encrypted');
+        expect(await red({ is_outgoing: true, server_status: '' }, true)).toBe('Not encrypted');
+        expect(await red({ is_outgoing: true, server_status: '' }, false)).toBe('');
+        expect(await red({ is_outgoing: false, retracted: true }, true)).toBe('');
+        el.remove();
+    });
+
     it('draws the words for the code when tacky gave none, and no line once the send is through', async () => {
         expect(failReasonText('encrypt')).toBe('Could not encrypt');
         expect(failReasonText('policy-violation')).toBe('The server refused it');
@@ -889,6 +927,20 @@ describe('the chat wallpaper behind <aim-chat-view>', () => {
         setWallpaperKind('plain');
         await view.updateComplete;
         expect(view.shadowRoot!.querySelector<HTMLElement>('.wallpaper')!.getAttribute('data-kind')).toBe(before);
+    });
+});
+
+describe('red bubbles in the chat', () => {
+    it('marks the rows in the clear of an encrypted chat as exposed, and none of its OMEMO rows', async () => {
+        const { rowOf, done } = await page();
+        await settle();
+        const pond = HISTORY[PAVEL]!.find((m) => m.encryption === '')!;
+        const sealed = HISTORY[PAVEL]!.find((m) => m.encryption === 'omemo')!;
+        expect(rowOf(pond.timestamp).exposed).toBe(true);
+        expect(rowOf(sealed.timestamp).exposed).toBe(false);
+        await rowOf(pond.timestamp).updateComplete;
+        expect(rowOf(pond.timestamp).shadowRoot!.querySelector('.bubble--danger .danger-line')?.textContent?.trim()).toBe('Not encrypted');
+        await done();
     });
 });
 

@@ -297,6 +297,8 @@ export const HISTORY: Record<string, Message[]> = {
             from_jid: 'pavel@another.im',
             forward_author: 'mira@example.org',
             forward_date: Math.floor((NOW - 26 * HOUR) / SECOND),
+            // Left in the clear in an encrypted chat, to show the red bubble.
+            encryption: '',
             content: text('The pond froze over last night.'),
         }),
     ],
@@ -465,6 +467,23 @@ export const HISTORY: Record<string, Message[]> = {
         );
     }
     HISTORY['tacky@conference.another.im']!.unshift(...older);
+}
+
+/*
+ * The mock's encrypted chats -- Pavel, Mira and the tacky room are on by
+ * tacky's default (mock-transport.ts `#omemoOn`) -- hold what such a chat
+ * holds: OMEMO 2 rows. A row in the clear there is drawn red (message-row.ts
+ * `exposed`), so only the one that shows it is left plain: Pavel's forward
+ * of the frozen pond (`encryption: ''`). Calls, withdrawn rows, notices and
+ * the unreadable run keep what they had.
+ */
+for (const jid of ['pavel@another.im', 'mira@example.org', 'tacky@conference.another.im']) {
+    for (const m of HISTORY[jid] ?? []) {
+        const type = m.content?.type;
+        if (m.encryption !== undefined || m.retracted || m.unreadable || (type !== 'text' && type !== 'media')) continue;
+        m.encryption = 'omemo';
+        m.omemo_profiles ??= ['v2'];
+    }
 }
 
 /**

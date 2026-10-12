@@ -1632,5 +1632,6 @@
     "keys trusted without checking": "avaimiin luotetaan tarkistamatta",
     "a key you refused": "avain, jonka hylkäsit",
     "{version} · {trust}": "{version} · {trust}",
-    "{what}; tap to choose the encryption, hold for encryption information": "{what}; napauta valitaksesi salauksen, pidä painettuna nähdäksesi salaustiedot"
+    "{what}; tap to choose the encryption, hold for encryption information": "{what}; napauta valitaksesi salauksen, pidä painettuna nähdäksesi salaustiedot",
+    "Sent from a key you refused": "Lähetetty avaimella, jonka hylkäsit"
 }
