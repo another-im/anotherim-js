@@ -11,13 +11,19 @@
 //!   every account's presence or disconnects them), Quit. A left click
 //!   toggles the window on Windows; on macOS it opens the menu, as there;
 //!   Linux's StatusNotifierItem hosts open the menu on any click.
-//! - "Close to tray" (the page's Preferences, `tray_set`): closing the main
-//!   window hides it and the app runs on, only while a tray host shows the
-//!   icon. On Linux that is a StatusNotifierWatcher on the session bus --
-//!   GNOME without the AppIndicator extension has none, and hiding the
-//!   window there would strand the app; the page offers the setting only
-//!   while one is there (`tray://host`), and the window comes back if the
-//!   host goes while it is hidden.
+//! - "Show icon in the tray" (the page's Preferences, `tray_set`), on by
+//!   default, shows or hides the icon at once; the page offers it only
+//!   where the system can show one (`supported`). On Linux that takes a
+//!   StatusNotifierWatcher on the session bus -- GNOME without the
+//!   AppIndicator extension has none -- followed live (`tray://host`).
+//! - "Stay connected when closed": closing the main window hides it and the
+//!   app runs on, connected, only while the icon is shown; otherwise the
+//!   close quits the app (`tray_logic::TrayState::close_action`, the user,
+//!   2026-10-12). A hidden window comes back whenever nothing else could
+//!   bring it back -- the host gone, the icon turned off, a `--background`
+//!   start without staying connected (`tray_logic::show_hidden_window`).
+//!   It replaces "Close to tray" and "Keep running in the background"
+//!   (`background.rs`), either of which carries over.
 //! - Quit (the menu, or the page's Ctrl+Q through `app_quit`) closes the XML
 //!   console windows and exits; `RunEvent::Exit` stops the backend.
 //!
@@ -44,18 +50,31 @@ const HOST_EVENT: &str = "tray://host";
 #[cfg(desktop)]
 const STATUS_EVENT: &str = "tray://status";
 
+/// `tray.json`: the two settings, and the one they grew out of, read once.
 #[derive(Default, Serialize, Deserialize)]
 struct Settings {
-    #[serde(default)]
-    close_to_tray: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    show_icon: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    stay_connected: Option<bool>,
+    /// "Close to tray", before 2026-10-12; read for the migration only.
+    #[serde(default, skip_serializing)]
+    close_to_tray: Option<bool>,
 }
 
 /// The tray's state, managed by the app.
 pub struct Tray {
     path: PathBuf,
-    close_to_tray: AtomicBool,
+    show_icon: AtomicBool,
+    stay_connected: AtomicBool,
     /// Something shows tray icons (always true off Linux once built).
     host: AtomicBool,
+    /// The host has been asked at least once (Linux asks on a thread).
+    #[cfg_attr(mobile, allow(dead_code))]
+    host_known: AtomicBool,
+    /// The window was hidden by a `--background` start and not yet
+    /// checked against the tray's state.
+    start_pending: AtomicBool,
     #[cfg(desktop)]
     built: Mutex<Option<Built>>,
 }
@@ -78,10 +97,15 @@ impl Tray {
     fn load(app: &AppHandle) -> Self {
         let path = app.path().app_config_dir().unwrap_or_else(|_| std::env::temp_dir()).join("tray.json");
         let settings: Settings = std::fs::read(&path).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
+        let hide_on_close = app.try_state::<crate::background::Background>().map(|b| b.legacy_hide_on_close()).unwrap_or(false);
+        let stay = tray_logic::migrated_stay_connected(settings.stay_connected, settings.close_to_tray, hide_on_close);
         Self {
             path,
-            close_to_tray: AtomicBool::new(settings.close_to_tray),
+            show_icon: AtomicBool::new(settings.show_icon.unwrap_or(tray_logic::DEFAULT_SHOW_ICON)),
+            stay_connected: AtomicBool::new(stay),
             host: AtomicBool::new(false),
+            host_known: AtomicBool::new(false),
+            start_pending: AtomicBool::new(false),
             #[cfg(desktop)]
             built: Mutex::new(None),
         }
@@ -91,32 +115,57 @@ impl Tray {
         if let Some(dir) = self.path.parent() {
             let _ = std::fs::create_dir_all(dir);
         }
-        let s = Settings { close_to_tray: self.close_to_tray.load(Ordering::SeqCst) };
+        let s = Settings {
+            show_icon: Some(self.show_icon.load(Ordering::SeqCst)),
+            stay_connected: Some(self.stay_connected.load(Ordering::SeqCst)),
+            close_to_tray: None,
+        };
         if let Ok(text) = serde_json::to_vec_pretty(&s) {
             let _ = std::fs::write(&self.path, text);
         }
     }
 
-    /// Whether a tray shows the icon now.
-    fn shown(&self) -> bool {
+    /// The tray's state: whether the system shows an icon, and the settings.
+    pub fn state(&self) -> tray_logic::TrayState {
         #[cfg(desktop)]
         let built = self.built.lock().map(|b| b.is_some()).unwrap_or(false);
         #[cfg(mobile)]
         let built = false;
-        tray_logic::tray_shown(built, self.host.load(Ordering::SeqCst))
+        tray_logic::TrayState {
+            supported: tray_logic::tray_supported(built, self.host.load(Ordering::SeqCst)),
+            show_icon: self.show_icon.load(Ordering::SeqCst),
+            stay_connected: self.stay_connected.load(Ordering::SeqCst),
+        }
+    }
+
+    /// The stored "Stay connected when closed", set from `background.rs`'s
+    /// old command as well as the tray's.
+    pub fn set_stay_connected(&self, on: bool) {
+        self.stay_connected.store(on, Ordering::SeqCst);
+        self.save();
     }
 
     fn status(&self) -> Status {
-        Status { available: self.shown(), close_to_tray: self.close_to_tray.load(Ordering::SeqCst) }
+        let s = self.state();
+        Status {
+            supported: s.supported,
+            available: s.icon_shown(),
+            show_icon: s.show_icon,
+            stay_connected: s.stay_connected,
+        }
     }
 }
 
-/// What the page reads: whether the tray is there to offer "Close to tray",
-/// and the setting.
+/// What the page reads: whether the system can show an icon at all
+/// (`supported`, to offer "Show icon in the tray"), whether it is shown
+/// (`available`, to offer "Stay connected when closed"), and the two
+/// settings as stored.
 #[derive(Serialize)]
 pub struct Status {
+    supported: bool,
     available: bool,
-    close_to_tray: bool,
+    show_icon: bool,
+    stay_connected: bool,
 }
 
 #[tauri::command]
@@ -124,11 +173,58 @@ pub fn tray_status(tray: State<'_, Tray>) -> Status {
     tray.status()
 }
 
+/// Set either setting; `null` leaves one as it is. The icon is shown or
+/// hidden at once.
 #[tauri::command]
-pub fn tray_set(close_to_tray: bool, tray: State<'_, Tray>) -> Status {
-    tray.close_to_tray.store(close_to_tray, Ordering::SeqCst);
+pub fn tray_set(app: AppHandle, show_icon: Option<bool>, stay_connected: Option<bool>, tray: State<'_, Tray>) -> Status {
+    if let Some(on) = show_icon {
+        tray.show_icon.store(on, Ordering::SeqCst);
+    }
+    if let Some(on) = stay_connected {
+        tray.stay_connected.store(on, Ordering::SeqCst);
+    }
     tray.save();
+    if show_icon.is_some() {
+        apply_visibility(&app);
+    }
     tray.status()
+}
+
+/// The icon put on the panel or taken off it, as "Show icon in the tray"
+/// says, and a hidden window shown if that left nothing to bring it back.
+fn apply_visibility(app: &AppHandle) {
+    #[cfg(desktop)]
+    {
+        let tray = app.state::<Tray>();
+        let icon = tray.built.lock().ok().and_then(|b| b.as_ref().map(|b| b.icon.clone()));
+        if let Some(icon) = icon {
+            let _ = icon.set_visible(tray.show_icon.load(Ordering::SeqCst));
+        }
+        settle(app);
+    }
+    #[cfg(mobile)]
+    let _ = app;
+}
+
+/// Show the hidden main window when nothing else could bring it back
+/// (`tray_logic::show_hidden_window`). Runs on the main thread.
+#[cfg(desktop)]
+fn settle(app: &AppHandle) {
+    let handle = app.clone();
+    let _ = app.run_on_main_thread(move || {
+        let tray = handle.state::<Tray>();
+        // On Linux the host is asked on a thread: until it has answered, a
+        // hidden start waits rather than flashing the window.
+        let built = tray.built.lock().map(|b| b.is_some()).unwrap_or(false);
+        if built && !tray.host_known.load(Ordering::SeqCst) {
+            return;
+        }
+        let pending = tray.start_pending.swap(false, Ordering::SeqCst);
+        let visible = handle.get_webview_window(MAIN_WINDOW).and_then(|w| w.is_visible().ok()).unwrap_or(true);
+        if tray_logic::show_hidden_window(visible, tray.state(), pending, crate::app::started_for_a_push()) {
+            show_main(&handle);
+        }
+    });
 }
 
 /// The page's unread total: the icon's badge swapped when its variant changes.
@@ -217,33 +313,50 @@ fn quit(app: &AppHandle) {
 }
 
 /// Make the tray, and on Linux start watching for a tray host. Called from
-/// the app's setup, on the main thread.
-pub fn setup(app: &AppHandle) {
-    app.manage(Tray::load(app));
+/// the app's setup, on the main thread, after `background.rs` is managed
+/// (its old setting carries over) and after a hidden start has hidden the
+/// window (`hidden_start`), which is then checked against the tray's state.
+pub fn setup(app: &AppHandle, hidden_start: bool) {
+    let tray = Tray::load(app);
+    tray.start_pending.store(hidden_start, Ordering::SeqCst);
+    app.manage(tray);
     #[cfg(desktop)]
     {
         let built = build(app);
         let ok = built.is_some();
+        if let Some(b) = built.as_ref() {
+            if !app.state::<Tray>().show_icon.load(Ordering::SeqCst) {
+                let _ = b.icon.set_visible(false);
+            }
+        }
         if let Ok(mut slot) = app.state::<Tray>().built.lock() {
             *slot = built;
         }
         if ok {
             watch_host(app.clone());
+        } else {
+            // No icon at all: a hidden start is shown at once.
+            settle(app);
         }
     }
 }
 
-/// The main window's close: hidden to the tray when the setting is on and a
-/// tray shows the icon. Returns whether the close was taken over.
+/// The main window's close: hidden to the tray with the icon shown and
+/// "Stay connected when closed" on, else the app quits -- the console
+/// windows, the backend and the process, rather than the window alone, so
+/// nothing is left running unseen. Returns whether the close was taken over
+/// (the caller then prevents the window's own close).
 pub fn on_close_requested(app: &AppHandle, window: &tauri::WebviewWindow) -> bool {
     #[cfg(desktop)]
     {
         let tray = app.state::<Tray>();
-        if tray_logic::close_action(tray.close_to_tray.load(Ordering::SeqCst), tray.shown()) != tray_logic::CloseAction::HideToTray {
-            return false;
+        match tray.state().close_action() {
+            tray_logic::CloseAction::HideToTray => {
+                let _ = window.hide();
+                refresh(app);
+            }
+            tray_logic::CloseAction::Quit => quit(app),
         }
-        let _ = window.hide();
-        refresh(app);
         true
     }
     #[cfg(mobile)]
@@ -438,25 +551,20 @@ fn flatpak_icon_dir() -> Option<PathBuf> {
     Some(PathBuf::from(run).join("app").join(id).join("tray-icon"))
 }
 
-/// The host came or went: the page told, and the window shown again when
-/// it went with the window hidden.
+/// The host came or went: the page told, and a hidden window shown again
+/// when nothing is left to bring it back.
 #[cfg(desktop)]
 fn host_changed(app: &AppHandle, now: bool) {
     use tauri::Emitter;
     let tray = app.state::<Tray>();
-    let was = tray.shown();
+    let was = tray.state().supported;
     tray.host.store(now, Ordering::SeqCst);
-    let shown = tray.shown();
-    if was != shown {
-        let _ = app.emit_to(MAIN_WINDOW, HOST_EVENT, serde_json::json!({ "available": shown }));
+    tray.host_known.store(true, Ordering::SeqCst);
+    let supported = tray.state().supported;
+    if was != supported {
+        let _ = app.emit_to(MAIN_WINDOW, HOST_EVENT, serde_json::json!({ "supported": supported }));
     }
-    let handle = app.clone();
-    let _ = app.run_on_main_thread(move || {
-        let visible = handle.get_webview_window(MAIN_WINDOW).and_then(|w| w.is_visible().ok()).unwrap_or(true);
-        if tray_logic::show_on_host_change(was, shown, visible) {
-            show_main(&handle);
-        }
-    });
+    settle(app);
 }
 
 /// Off Linux the system always has a tray (the Windows notification area,

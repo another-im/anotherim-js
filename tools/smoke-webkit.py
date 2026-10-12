@@ -813,7 +813,7 @@ SCREENS = [
         "anotherim.store.ui.closeAll(); anotherim.store.ui.open('preferences', { section: 'chats' })",
         ('the sheet takes the whole window', f"(() => {{ const c = {OVERLAYS}.querySelector('aim-preferences').shadowRoot.querySelector('aim-sheet').shadowRoot.querySelector('.card').getBoundingClientRect(); return c.width >= innerWidth - 1; }})()"),
         ('the cards keep a 16px gutter', f"(() => {{ const c = {PREFS}.querySelector('.card').getBoundingClientRect(); return Math.round(c.left) === 16 && Math.round(innerWidth - c.right) === 16; }})()"),
-        ('the theme cards and the accents wrap without overflowing', f"(() => {{ return ['.themes', '.accents'].every((s) => {{ const p = {PICKER}.querySelector(s); return p.scrollWidth <= p.clientWidth + 1; }}); }})()"),
+        ('the accents wrap without overflowing (the theme cards are gone, 1406eeaa)', f"(() => {{ return ['.accents'].every((s) => {{ const p = {PICKER}.querySelector(s); return p.scrollWidth <= p.clientWidth + 1; }}); }})()"),
     ]),
     ('pin setup', 1100, 720, [
         "anotherim.store.ui.open('pin-setup', { mode: 'create' })",
@@ -844,13 +844,22 @@ def settings_shots(pages):
     out = []
     for theme in ('day', 'night'):
         suffix = ' night' if theme == 'night' else ''
-        # The desktop dialog, one picture per page.
+        # The desktop dialog, one picture per page, with the mock's stand-in
+        # tray (`?tray`, boot.ts) as the desktop app has one.
         for page in pages:
             out.append((f'settings {page}{suffix}', 1440, 960, [
                 f"anotherim.store.ui.open('preferences', {{ section: '{page}' }})",
                 ('the page is drawn', f"{PREFS}.querySelector('.nav-item[aria-current=\"page\"]').dataset.section === '{page}'"),
                 ('in the theme picked', f"document.documentElement.dataset.theme === '{theme}'"),
-            ], '', None, theme))
+            ], '&tray', None, theme))
+        # Chats and appearance with another accent: the pastel purple, made
+        # readable for the theme (state/accent.ts).
+        out.append((f'settings chats purple{suffix}', 1440, 960, [
+            "anotherim.store.ui.open('preferences', { section: 'chats' })",
+            f"{PREFS}.querySelector('aim-theme-picker').shadowRoot.querySelector('.accent[data-accent=\"purple\"]').click()",
+            ('the purple is picked', f"{PREFS}.querySelector('aim-theme-picker').shadowRoot.querySelector('.accent[data-accent=\"purple\"]').getAttribute('aria-pressed') === 'true'"),
+            ('and in force', "document.documentElement.style.getPropertyValue('--accent').trim() !== ''"),
+        ], '&tray', None, theme))
         # The phone's list, and a page of it.
         out.append((f'settings phone list{suffix}', 400, 860, [
             "anotherim.store.ui.open('preferences')",
@@ -863,7 +872,40 @@ def settings_shots(pages):
     return out
 
 
-SCREENS += settings_shots(['chats', 'calls', 'privacy', 'about'])
+SCREENS += settings_shots(['chats', 'calls', 'notifications', 'privacy', 'about'])
+
+# The tray's two settings (the user, 2026-10-12), over the mock's stand-in
+# tray: "Show icon in the tray" beside the title bar's switch where the
+# system can show one, on by default and gone where it cannot; "Stay
+# connected when closed" on the Notifications page, free while the icon is
+# shown and greyed with its reason otherwise.
+STAY = f"{PREFS}.querySelector('.alerts .stay-connected')"
+SCREENS += [
+    ('settings tray', 1440, 960, [
+        "anotherim.store.ui.open('preferences', { section: 'chats' })",
+        ('"Show icon in the tray" is offered, on', f"{PREFS}.querySelector('.tray-icon')?.getAttribute('aria-checked') === 'true'"),
+        "anotherim.store.ui.closeAll(); anotherim.store.ui.open('preferences', { section: 'notifications' })",
+        ('"Stay connected when closed" can be turned on', f"!!{STAY} && !{STAY}.disabled && {STAY}.getAttribute('aria-checked') === 'false'"),
+        f"{STAY}.click()",
+        ('and is', f"{STAY}.getAttribute('aria-checked') === 'true'"),
+        "anotherim.store.ui.closeAll(); anotherim.store.ui.open('preferences', { section: 'chats' })",
+        f"{PREFS}.querySelector('.tray-icon').click()",
+        ('the icon off', f"{PREFS}.querySelector('.tray-icon').getAttribute('aria-checked') === 'false'"),
+        "anotherim.store.ui.closeAll(); anotherim.store.ui.open('preferences', { section: 'notifications' })",
+        ('greys "Stay connected when closed", saying where the icon is turned on', f"{STAY}.disabled && {STAY}.getAttribute('aria-checked') === 'false' && {PREFS}.querySelector('.alerts').textContent.includes('Show icon in the tray')"),
+    ], '&tray', None, 'day'),
+    ('settings tray icon', 1440, 960, [
+        "anotherim.store.ui.open('preferences', { section: 'chats' })",
+        f"{PREFS}.querySelector('.tray-icon').scrollIntoView({{ block: 'center' }})",
+        ('beside the title bar\'s switch place, on', f"{PREFS}.querySelector('.tray-icon').getAttribute('aria-checked') === 'true'"),
+    ], '&tray', None, 'night'),
+    ('settings no tray', 1440, 960, [
+        "anotherim.store.ui.closeAll(); anotherim.store.ui.open('preferences', { section: 'chats' })",
+        ('no "Show icon in the tray" where the system has no tray', f"{PREFS}.querySelector('.nav-item[aria-current=\"page\"]').dataset.section === 'chats' && !{PREFS}.querySelector('.tray-icon')"),
+        "anotherim.store.ui.closeAll(); anotherim.store.ui.open('preferences', { section: 'notifications' })",
+        ('"Stay connected when closed" greyed, and why', f"{STAY}.disabled && {PREFS}.querySelector('.alerts').textContent.includes('this desktop cannot show')"),
+    ], '&tray=none', None, 'day'),
+]
 
 # The Linux window drawn as libadwaita's (styles/app.css, data-csd-frame;
 # the user, 2026-10-10: "compare with nautilus -- nautilus has shadows and
@@ -1432,8 +1474,10 @@ def run_screen(name, width, height, steps, query='', scale=None, theme=None):
     # until the app followed the system (2026-10-12) -- so no screen depends
     # on the container's light or dark and one screen's pick never carries
     # into the next.
+    # The accent is the theme's own at every start; a screen that shows
+    # another picks it in a step, so it never carries into the next screen.
     view.get_user_content_manager().add_script(WebKit2.UserScript(
-        f"try {{ localStorage.setItem('anotherim.theme', '{theme or 'night'}') }} catch (e) {{}}",
+        f"try {{ localStorage.setItem('anotherim.theme', '{theme or 'night'}'); localStorage.removeItem('anotherim.accent') }} catch (e) {{}}",
         WebKit2.UserContentInjectedFrames.TOP_FRAME, WebKit2.UserScriptInjectionTime.START, None, None))
     win.add(view)
     win.show_all()

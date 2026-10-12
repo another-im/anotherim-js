@@ -1474,5 +1474,12 @@
     "Dark colours when on, light ones when off.": "Sees: tumedad värvid, väljas: heledad.",
     "Night mode": "Öörežiim",
     "Night mode below decides.": "Otsustab allpool olev öörežiim.",
-    "Set by the system while it is followed.": "Määrab süsteem, kuni seda järgitakse."
+    "Set by the system while it is followed.": "Määrab süsteem, kuni seda järgitakse.",
+    "Show icon in the tray": "Näita ikooni salves",
+    "The another.im icon beside the clock, with a dot for unread messages; its menu shows the window, sets your status and quits.": "another.im-i ikoon kella kõrval, lugemata sõnumite korral täpiga; selle menüüst saab akna avada, oleku määrata ja rakendusest väljuda.",
+    "Stay connected when closed": "Jää sulgemisel ühendatuks",
+    "Closing the window hides it in the tray; another.im stays connected and announces messages. Quit from the tray’s menu or with Ctrl+Q. Off, closing the window quits.": "Akna sulgemine peidab selle salve; another.im jääb ühendatuks ja teatab sõnumitest. Välju salve menüüst või klahvidega Ctrl+Q. Väljas olles sulgeb akna sulgemine rakenduse.",
+    "Needs the tray icon: turn on “Show icon in the tray” in Chats and appearance. Until then, closing the window quits.": "Vajab salveikooni: lülita jaotises Vestlused ja välimus sisse „Näita ikooni salves“. Seni sulgeb akna sulgemine rakenduse.",
+    "Needs a tray icon, which this desktop cannot show. Closing the window quits.": "Vajab salveikooni, mida see töölaud näidata ei saa. Akna sulgemine sulgeb rakenduse.",
+    "Or keep another.im running: with the tray icon shown, closing the window hides it in the tray, the connection stays up, and a message is announced like any other.": "Või hoia another.im töös: kui salveikoon on nähtav, peidab akna sulgemine selle salve, ühendus jääb püsima ja sõnumist teatatakse nagu ikka."
 }

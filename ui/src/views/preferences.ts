@@ -35,7 +35,7 @@ import {
 } from '../state/wallpaper.js';
 import { LANGUAGE_NAMES, SUPPORTED, chooseLanguage, storedLanguage, systemLanguage, t, type Language } from '../i18n/index.js';
 import { deliveryOf } from '../state/delivery.js';
-import { deliveryLine } from './delivery-sheet.js';
+import { deliveryLine, stayConnectedRow } from './delivery-sheet.js';
 import { androidShell } from '../state/android-shell.js';
 import { TauriTransport } from '../protocol/tauri-transport.js';
 import { contribute } from './menus.js';
@@ -78,9 +78,9 @@ onStoreOpen((store) => void preferences(store).refresh());
 // at start and after each upload that succeeds; a no-op in a browser tab.
 onStoreOpen((store) => outbox(store).start());
 
-// Quit, in the desktop shell (the tray's Quit does the same): with "Close to
-// tray" on, closing the window no longer ends the app, so the key is how
-// to. Not ours in a browser or on Android, where there is no tray.
+// Quit, in the desktop shell (the tray's Quit does the same): with "Stay
+// connected when closed" on, closing the window no longer ends the app, so
+// the key is how to. Not ours in a browser or on Android, where there is no tray.
 shortcut('Ctrl+Q', (_e, store) => {
     const tray = trayOf(store);
     if (!tray) return false;
@@ -196,8 +196,8 @@ const LEVEL_OPTIONS = [
  * lands leaves the row where it was.
  *
  * What does not apply in a browser is left out rather than shown dead: the
- * log file only in the desktop shell, the tray only where a tray host shows
- * it, the native WebRTC loggers only where the backend has them, the media
+ * log file only in the desktop shell, the tray icon's switch only where
+ * the system can show one, the native WebRTC loggers only where the backend has them, the media
  * engine only where the backend does a call's media itself.
  */
 @customElement('aim-preferences')
@@ -679,6 +679,7 @@ export class AimPreferences extends LitElement {
                 }),
                 ...this.#wallpaper(),
                 ...windowFrameRows(() => this.rev++),
+                this.#trayIconRow(),
                 choiceRow({
                     title: t('Language'),
                     subtitle: t('System default is {language}. The page reloads to change.', {
@@ -888,8 +889,9 @@ export class AimPreferences extends LitElement {
     /*
      * What is said and how it gets here: the notifications sheet (what this
      * device may show, push), the delivery check with its Fix, and in the
-     * desktop shell "Close to tray", which is what keeps the app running,
-     * connected and announcing messages, once the window is closed.
+     * desktop shell "Stay connected when closed", which is what keeps the
+     * app running, connected and announcing messages, once the window is
+     * closed.
      */
     #notifications() {
         return card({ title: t('Notifications'), cls: 'alerts' }, [
@@ -1081,23 +1083,35 @@ export class AimPreferences extends LitElement {
     }
 
     /*
-     * The desktop shell's tray (`state/tray.ts`): "Close to tray", drawn
-     * only while the shell says a tray host shows the icon -- on a desktop
-     * with none (GNOME without the AppIndicator extension) a window hidden
-     * on close could not be got back. Off by default.
+     * The desktop shell's tray icon (`state/tray.ts`; the user, 2026-10-12):
+     * "Show icon in the tray", on by default, beside the title bar's switch,
+     * drawn only where the system can show an icon -- Windows, macOS, and a
+     * Linux desktop with a StatusNotifier host (not GNOME without the
+     * AppIndicator extension). A flip shows or hides the icon at once.
+     */
+    #trayIconRow() {
+        const tray = trayOf(this.store);
+        if (!tray?.supported) return nothing;
+        return toggleRow({
+            title: t('Show icon in the tray'),
+            subtitle: t('The another.im icon beside the clock, with a dot for unread messages; its menu shows the window, sets your status and quits.'),
+            checked: tray.showIcon,
+            cls: 'tray-icon',
+            onChange: (on) => void tray.setShowIcon(on).catch(() => this.rev++),
+        });
+    }
+
+    /*
+     * "Stay connected when closed" (`state/tray.ts`): with it on, closing the
+     * window hides it in the tray and the app goes on connected; off, or
+     * with no icon to bring the window back, closing quits the app. It can
+     * be turned on only while the tray icon is shown, and says why not
+     * otherwise. Desktop shell only.
      */
     #trayRow() {
         const tray = trayOf(this.store);
-        if (!tray?.available) return nothing;
-        return toggleRow({
-            title: t('Close to tray'),
-            subtitle: t(
-                'Closing the window hides it in the tray, and another.im keeps running: connected, announcing messages. Quit from the tray’s menu or with Ctrl+Q.',
-            ),
-            checked: tray.closeToTray,
-            cls: 'close-to-tray',
-            onChange: (on) => void tray.setCloseToTray(on).catch(() => this.rev++),
-        });
+        if (!tray?.known) return nothing;
+        return stayConnectedRow(tray.available, tray.supported, tray.staysConnected, (on) => void tray.setStayConnected(on).catch(() => this.rev++));
     }
 
     /*

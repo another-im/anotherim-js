@@ -21,7 +21,7 @@ import { pushOf } from './views/notifications-sheet.js';
 import { Push, shellEnv } from './state/push.js';
 import { Delivery, platformDeliveryEnv } from './state/delivery.js';
 import { traceSink, traceTopics } from './trace.js';
-import { tauriTrayShell, trayOf, useTrayShell } from './state/tray.js';
+import { mockTrayShell, tauriTrayShell, trayOf, useTrayShell } from './state/tray.js';
 import { tauriWindowShell, useWindowShell, windowFrame } from './state/window-frame.js';
 import { installWindowFrame } from './views/window-controls.js';
 import { installWindowTitle, unreadTotal } from './state/unread.js';
@@ -138,7 +138,8 @@ export async function main(): Promise<void> {
     // for a muted chat stays quiet.
     shellMuteSync(store, muteShell(android, inTauri));
     // The desktop shell's tray (state/tray.ts): its unread badge, its status
-    // menu and "Close to tray". Not on Android, whose shell has none.
+    // menu, "Show icon in the tray" and "Stay connected when closed". Not on
+    // Android, whose shell has none.
     if (inTauri && !android) {
         useTrayShell(tauriTrayShell);
         trayOf(store);
@@ -147,6 +148,12 @@ export async function main(): Promise<void> {
         // header bars come up as one.
         useWindowShell(tauriWindowShell);
         windowFrame();
+    } else if (transport instanceof MockTransport && new URLSearchParams(location.search).has('tray')) {
+        // The mock with a stand-in tray (`?tray`, or `?tray=none` for a
+        // desktop that cannot show one), to work on the tray's settings
+        // outside the desktop app; the WebKit smoke's screens use it.
+        useTrayShell(() => mockTrayShell(new URLSearchParams(location.search).get('tray') !== 'none'));
+        trayOf(store);
     }
     let push: Push;
     if (inTauri) {
@@ -163,6 +170,10 @@ export async function main(): Promise<void> {
     // after the first account connects, never before a sign-in.
     const delivery = store.feature('delivery', (st) => new Delivery(st, push, deliveryEnv));
     delivery.watchFirstRun();
+    // The desktop's hide on close is the tray's "Stay connected when
+    // closed", which acts only while the icon is shown: re-read whenever
+    // the tray changes (a setting, a tray host coming or going).
+    trayOf(store)?.subscribe(() => void delivery.refresh());
     const shell = document.createElement('aim-app-shell');
     shell.store = store;
     document.body.replaceChildren(shell);

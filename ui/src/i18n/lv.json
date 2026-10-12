@@ -1505,5 +1505,12 @@
     "Dark colours when on, light ones when off.": "Ieslēgts — tumšas krāsas, izslēgts — gaišas.",
     "Night mode": "Nakts režīms",
     "Night mode below decides.": "Izlemj zemāk esošais nakts režīms.",
-    "Set by the system while it is followed.": "Iestata sistēma, kamēr tai seko."
+    "Set by the system while it is followed.": "Iestata sistēma, kamēr tai seko.",
+    "Show icon in the tray": "Rādīt ikonu paplātē",
+    "The another.im icon beside the clock, with a dot for unread messages; its menu shows the window, sets your status and quits.": "another.im ikona blakus pulkstenim ar punktu nelasītiem ziņojumiem; tās izvēlnē var parādīt logu, iestatīt statusu un iziet.",
+    "Stay connected when closed": "Palikt savienotam pēc aizvēršanas",
+    "Closing the window hides it in the tray; another.im stays connected and announces messages. Quit from the tray’s menu or with Ctrl+Q. Off, closing the window quits.": "Aizverot logu, tas tiek paslēpts paplātē; another.im paliek savienots un paziņo par ziņojumiem. Iziet var paplātes izvēlnē vai ar Ctrl+Q. Ja izslēgts, loga aizvēršana aizver lietotni.",
+    "Needs the tray icon: turn on “Show icon in the tray” in Chats and appearance. Until then, closing the window quits.": "Nepieciešama paplātes ikona: sadaļā Tērzēšanas un izskats ieslēdziet “Rādīt ikonu paplātē”. Līdz tam loga aizvēršana aizver lietotni.",
+    "Needs a tray icon, which this desktop cannot show. Closing the window quits.": "Nepieciešama paplātes ikona, ko šī darbvirsma nevar parādīt. Loga aizvēršana aizver lietotni.",
+    "Or keep another.im running: with the tray icon shown, closing the window hides it in the tray, the connection stays up, and a message is announced like any other.": "Vai arī atstājiet another.im darbojamies: kad paplātes ikona ir redzama, loga aizvēršana to paslēpj paplātē, savienojums saglabājas un par ziņojumu tiek paziņots kā parasti."
 }

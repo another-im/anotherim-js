@@ -1536,5 +1536,12 @@
     "Dark colours when on, light ones when off.": "Įjungus – tamsios spalvos, išjungus – šviesios.",
     "Night mode": "Naktinis režimas",
     "Night mode below decides.": "Lemia toliau esantis naktinis režimas.",
-    "Set by the system while it is followed.": "Nustato sistema, kol ja sekama."
+    "Set by the system while it is followed.": "Nustato sistema, kol ja sekama.",
+    "Show icon in the tray": "Rodyti piktogramą dėkle",
+    "The another.im icon beside the clock, with a dot for unread messages; its menu shows the window, sets your status and quits.": "another.im piktograma šalia laikrodžio, su tašku, kai yra neskaitytų žinučių; jos meniu galima parodyti langą, nustatyti būseną ir išeiti.",
+    "Stay connected when closed": "Likti prisijungus uždarius",
+    "Closing the window hides it in the tray; another.im stays connected and announces messages. Quit from the tray’s menu or with Ctrl+Q. Off, closing the window quits.": "Uždarius langą, jis paslepiamas dėkle; another.im lieka prisijungusi ir praneša apie žinutes. Išeikite per dėklo meniu arba su Ctrl+Q. Išjungus, uždarius langą programa baigia darbą.",
+    "Needs the tray icon: turn on “Show icon in the tray” in Chats and appearance. Until then, closing the window quits.": "Reikia dėklo piktogramos: skiltyje Pokalbiai ir išvaizda įjunkite „Rodyti piktogramą dėkle“. Iki tol uždarius langą programa baigia darbą.",
+    "Needs a tray icon, which this desktop cannot show. Closing the window quits.": "Reikia dėklo piktogramos, kurios šis darbalaukis negali rodyti. Uždarius langą programa baigia darbą.",
+    "Or keep another.im running: with the tray icon shown, closing the window hides it in the tray, the connection stays up, and a message is announced like any other.": "Arba palikite another.im veikti: kai rodoma dėklo piktograma, uždarius langą jis paslepiamas dėkle, ryšys išlieka, o apie žinutę pranešama kaip įprasta."
 }

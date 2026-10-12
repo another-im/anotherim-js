@@ -18,24 +18,38 @@ import { Coalesced } from './batch.js';
  *   does, keeping each account's status text), Offline disconnects every
  *   enabled account (`account disable`, the account screen's switch) and the
  *   next status connects again the ones it took offline, and only those;
- * - "Close to tray" for Preferences, offered only while the shell says a
- *   tray host shows the icon (`available`), which it says again when a host
- *   comes or goes;
+ * - "Show icon in the tray" for Preferences (on by default), offered only
+ *   where the system can show one (`supported`: on Linux a
+ *   StatusNotifierWatcher, which the shell follows as hosts come and go),
+ *   and "Stay connected when closed", which can be turned on only while
+ *   the icon is shown (`available`): with it on, closing the window hides
+ *   it in the tray; otherwise the close quits the app (the user,
+ *   2026-10-12);
  * - Quit (Ctrl+Q, `views/tray-keys.ts`), which the shell does.
  *
  * Desktop only: Android's shell has no tray and the browser no shell, so
  * `trayOf` is null there and nothing here runs.
  */
 
+/** The shell's word on the tray: what the system can do, and the two settings as stored. */
+export interface TrayState {
+    /** The system can show a tray icon at all. */
+    supported: boolean;
+    /** The icon is shown now: supported, and "Show icon in the tray" on. */
+    available: boolean;
+    showIcon: boolean;
+    stayConnected: boolean;
+}
+
 /** What the page asks of the shell; the Tauri commands, or a test's fake. */
 export interface TrayShell {
-    status(): Promise<{ available: boolean; closeToTray: boolean }>;
-    setCloseToTray(on: boolean): Promise<{ available: boolean; closeToTray: boolean }>;
+    status(): Promise<TrayState>;
+    set(part: Partial<Pick<TrayState, 'showIcon' | 'stayConnected'>>): Promise<TrayState>;
     unread(count: number): Promise<void>;
     labels(words: TrayLabels): Promise<void>;
     quit(): Promise<void>;
-    /** A tray host came or went. */
-    onHost(fn: (available: boolean) => void): void;
+    /** A tray host came or went: whether the system can show the icon now. */
+    onHost(fn: (supported: boolean) => void): void;
     /** A status picked in the tray's submenu. */
     onStatus(fn: (show: string) => void): void;
 }
@@ -94,8 +108,9 @@ export class Tray extends Observable {
     #store: Store;
     #shell: TrayShell;
     #storage: KeyStore | null;
-    #available = false;
-    #closeToTray = false;
+    #supported = false;
+    #showIcon = true;
+    #stayConnected = false;
     #known = false;
     /** acc -> jid -> what that chat adds to the count. */
     #unread = new Map<string, Map<string, number>>();
@@ -109,8 +124,8 @@ export class Tray extends Observable {
         this.#store = store;
         this.#shell = shell;
         this.#storage = storage;
-        shell.onHost((available) => {
-            this.#available = available;
+        shell.onHost((supported) => {
+            this.#supported = supported;
             this.changed();
         });
         shell.onStatus((show) => {
@@ -151,13 +166,29 @@ export class Tray extends Observable {
         follow();
     }
 
-    /** Whether a tray shows the icon, so "Close to tray" can be offered. */
-    get available(): boolean {
-        return this.#available;
+    /** Whether the system can show a tray icon, so "Show icon in the tray" can be offered. */
+    get supported(): boolean {
+        return this.#supported;
     }
 
-    get closeToTray(): boolean {
-        return this.#closeToTray;
+    /** Whether the icon is shown, so "Stay connected when closed" can be turned on. */
+    get available(): boolean {
+        return this.#supported && this.#showIcon;
+    }
+
+    /** "Show icon in the tray", as stored. */
+    get showIcon(): boolean {
+        return this.#showIcon;
+    }
+
+    /** "Stay connected when closed", as stored. */
+    get stayConnected(): boolean {
+        return this.#stayConnected;
+    }
+
+    /** "Stay connected when closed" as it acts: only while the icon is shown. */
+    get staysConnected(): boolean {
+        return this.available && this.#stayConnected;
     }
 
     /** Whether the shell has answered at all. */
@@ -174,21 +205,29 @@ export class Tray extends Observable {
 
     async refresh(): Promise<void> {
         try {
-            const s = await this.#shell.status();
-            this.#available = s.available;
-            this.#closeToTray = s.closeToTray;
+            this.#take(await this.#shell.status());
             this.#known = true;
         } catch {
-            this.#available = false;
+            this.#supported = false;
         }
         this.changed();
     }
 
-    async setCloseToTray(on: boolean): Promise<void> {
-        const s = await this.#shell.setCloseToTray(on);
-        this.#available = s.available;
-        this.#closeToTray = s.closeToTray;
+    /** Show or hide the icon; the shell does it at once. */
+    async setShowIcon(on: boolean): Promise<void> {
+        this.#take(await this.#shell.set({ showIcon: on }));
         this.changed();
+    }
+
+    async setStayConnected(on: boolean): Promise<void> {
+        this.#take(await this.#shell.set({ stayConnected: on }));
+        this.changed();
+    }
+
+    #take(s: TrayState): void {
+        this.#supported = s.supported;
+        this.#showIcon = s.showIcon;
+        this.#stayConnected = s.stayConnected;
     }
 
     quit(): Promise<void> {
@@ -290,10 +329,36 @@ export function trayOf(store: Store): Tray | null {
     });
 }
 
+/**
+ * A tray in memory, for the mock-backed page (`?tray`, boot.ts): the
+ * settings kept as the shell keeps them, nothing drawn on a panel.
+ */
+export function mockTrayShell(supported: boolean): TrayShell {
+    const st = { showIcon: true, stayConnected: false };
+    const now = (): TrayState => ({ supported, available: supported && st.showIcon, ...st });
+    return {
+        status: async () => now(),
+        set: async (part) => {
+            Object.assign(st, Object.fromEntries(Object.entries(part).filter(([, v]) => v !== undefined)));
+            return now();
+        },
+        unread: async () => undefined,
+        labels: async () => undefined,
+        quit: async () => undefined,
+        onHost: () => undefined,
+        onStatus: () => undefined,
+    };
+}
+
 /** The desktop shell's tray commands and events (src-tauri/src/tray.rs). */
 export function tauriTrayShell(): TrayShell {
-    type Wire = { available: boolean; close_to_tray: boolean };
-    const read = (w: Wire) => ({ available: !!w.available, closeToTray: !!w.close_to_tray });
+    type Wire = { supported: boolean; available: boolean; show_icon: boolean; stay_connected: boolean };
+    const read = (w: Wire): TrayState => ({
+        supported: !!w.supported,
+        available: !!w.available,
+        showIcon: !!w.show_icon,
+        stayConnected: !!w.stay_connected,
+    });
     const invoke = async <T>(cmd: string, args?: Record<string, unknown>): Promise<T> => {
         const { invoke: call } = await import('@tauri-apps/api/core');
         return call<T>(cmd, args);
@@ -303,11 +368,11 @@ export function tauriTrayShell(): TrayShell {
     };
     return {
         status: async () => read(await invoke<Wire>('tray_status')),
-        setCloseToTray: async (on) => read(await invoke<Wire>('tray_set', { closeToTray: on })),
+        set: async (part) => read(await invoke<Wire>('tray_set', { showIcon: part.showIcon ?? null, stayConnected: part.stayConnected ?? null })),
         unread: (count) => invoke('tray_unread', { count }),
         labels: (labels) => invoke('tray_labels', { labels }),
         quit: () => invoke('app_quit'),
-        onHost: (fn) => listen<{ available: boolean }>('tray://host', (p) => fn(!!p.available)),
+        onHost: (fn) => listen<{ supported: boolean }>('tray://host', (p) => fn(!!p.supported)),
         onStatus: (fn) => listen<{ show: string }>('tray://status', (p) => fn(String(p.show ?? ''))),
     };
 }

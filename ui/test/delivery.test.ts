@@ -102,16 +102,18 @@ describe('assess: Android', () => {
 
 describe('assess: the desktop', () => {
     const desktop = (over: Partial<DeliveryInput>) =>
-        assess(input({ platform: 'desktop', desktop: { hideOnClose: false, autostart: false, autostartAvailable: true }, ...over }));
+        assess(input({ platform: 'desktop', desktop: { hideOnClose: false, hideOnCloseAvailable: true, autostart: false, autostartAvailable: true }, ...over }));
 
     it('is push with a distributor on the bus, none without one, background when the window hides on close', () => {
         expect(brief(desktop({}))).toEqual(['push', '', false]);
         expect(brief(desktop({ pushSupported: false }))).toEqual(['none', 'no-distributor', true]);
-        expect(brief(desktop({ pushSupported: false, desktop: { hideOnClose: true, autostart: false, autostartAvailable: true } }))).toEqual([
+        expect(brief(desktop({ pushSupported: false, desktop: { hideOnClose: true, hideOnCloseAvailable: true, autostart: false, autostartAvailable: true } }))).toEqual([
             'background',
             'no-distributor',
             false,
         ]);
+        // Hiding on close is the tray's "Stay connected when closed": with no tray icon shown it does not act, closing quits.
+        expect(brief(desktop({ pushSupported: false, desktop: { hideOnClose: true, hideOnCloseAvailable: false, autostart: false, autostartAvailable: true } }))).toEqual(['none', 'no-distributor', true]);
     });
 
     it('never asks about notifications: the shell shows its own', () => {
@@ -298,7 +300,7 @@ describe('Delivery', () => {
 
     it('the desktop: reads the shell\'s settings on construction and writes them back', async () => {
         const { store } = await storeWith();
-        let settings = { hideOnClose: false, autostart: false, autostartAvailable: true };
+        let settings = { hideOnClose: false, hideOnCloseAvailable: true, autostart: false, autostartAvailable: true };
         const env: DeliveryEnv = {
             platform: 'desktop',
             pushSupported: () => false,
@@ -313,7 +315,7 @@ describe('Delivery', () => {
         expect(brief(d.assessment)).toEqual(['none', 'no-distributor', true]);
         await d.setDesktop({ hideOnClose: true });
         expect(brief(d.assessment)).toEqual(['background', 'no-distributor', false]);
-        expect(d.assessment.desktop).toEqual({ hideOnClose: true, autostart: false, autostartAvailable: true });
+        expect(d.assessment.desktop).toEqual({ hideOnClose: true, hideOnCloseAvailable: true, autostart: false, autostartAvailable: true });
     });
 
     it('enables push for every account and retries the failing ones', async () => {
@@ -582,7 +584,7 @@ describe('the delivery step', () => {
     });
 
     it('the desktop without a distributor: the switch hides the window on close, and autostart where the shell can', async () => {
-        let settings = { hideOnClose: false, autostart: false, autostartAvailable: true };
+        let settings = { hideOnClose: false, hideOnCloseAvailable: true, autostart: false, autostartAvailable: true };
         const { store, overlays } = await opened({
             platform: 'desktop',
             pushSupported: () => false,
@@ -592,7 +594,7 @@ describe('the delivery step', () => {
         store.ui.open('delivery');
         const sheet = await sheetOf<AimDeliverySheet>(overlays, 'aim-delivery-sheet');
         const root = sheet.shadowRoot!;
-        root.querySelector<HTMLButtonElement>('.hide-on-close')!.click();
+        root.querySelector<HTMLButtonElement>('.stay-connected')!.click();
         await flush();
         await sheet.updateComplete;
         expect(settings.hideOnClose).toBe(true);
@@ -600,6 +602,23 @@ describe('the delivery step', () => {
         root.querySelector<HTMLButtonElement>('.autostart')!.click();
         await flush();
         expect(settings.autostart).toBe(true);
+    });
+
+    it('the desktop without a tray icon: "Stay connected when closed" is greyed and says why', async () => {
+        const settings = { hideOnClose: true, hideOnCloseAvailable: false, autostart: false, autostartAvailable: true };
+        const { store, overlays } = await opened({
+            platform: 'desktop',
+            pushSupported: () => false,
+            desktop: { status: async () => settings, set: async () => settings },
+            seen: memorySeen(),
+        });
+        store.ui.open('delivery');
+        const sheet = await sheetOf<AimDeliverySheet>(overlays, 'aim-delivery-sheet');
+        const sw = sheet.shadowRoot!.querySelector<HTMLButtonElement>('.stay-connected')!;
+        expect(sw.disabled || sw.getAttribute('aria-disabled') === 'true').toBe(true);
+        expect(sw.getAttribute('aria-checked')).toBe('false');
+        expect(textOf(sheet.shadowRoot!.querySelector('.background')!)).toContain('Closing the window quits.');
+        expect(textOf(sheet.shadowRoot!.querySelector('.verdict')!)).toBe('Messages arrive only while another.im is open.');
     });
 
     it('is reachable from the app menu\'s Preferences as a Delivery row with the same Fix', async () => {

@@ -1536,5 +1536,12 @@
     "Dark colours when on, light ones when off.": "Включён — тёмные цвета, выключен — светлые.",
     "Night mode": "Ночной режим",
     "Night mode below decides.": "Решает ночной режим ниже.",
-    "Set by the system while it is followed.": "Задаётся системой, пока она учитывается."
+    "Set by the system while it is followed.": "Задаётся системой, пока она учитывается.",
+    "Show icon in the tray": "Показывать значок в трее",
+    "The another.im icon beside the clock, with a dot for unread messages; its menu shows the window, sets your status and quits.": "Значок another.im рядом с часами, с точкой, когда есть непрочитанные сообщения; его меню показывает окно, меняет статус и завершает работу.",
+    "Stay connected when closed": "Оставаться на связи после закрытия",
+    "Closing the window hides it in the tray; another.im stays connected and announces messages. Quit from the tray’s menu or with Ctrl+Q. Off, closing the window quits.": "Закрытое окно прячется в трей; another.im остаётся на связи и сообщает о сообщениях. Выйти можно из меню трея или по Ctrl+Q. Если выключено, закрытие окна завершает работу программы.",
+    "Needs the tray icon: turn on “Show icon in the tray” in Chats and appearance. Until then, closing the window quits.": "Нужен значок в трее: включите «Показывать значок в трее» в разделе «Чаты и внешний вид». До тех пор закрытие окна завершает работу программы.",
+    "Needs a tray icon, which this desktop cannot show. Closing the window quits.": "Нужен значок в трее, а эта рабочая среда не может его показать. Закрытие окна завершает работу программы.",
+    "Or keep another.im running: with the tray icon shown, closing the window hides it in the tray, the connection stays up, and a message is announced like any other.": "Или оставьте another.im работать: когда значок в трее показан, закрытое окно прячется в трей, соединение сохраняется, а о сообщении сообщается как обычно."
 }

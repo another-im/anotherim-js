@@ -1474,5 +1474,12 @@
     "Dark colours when on, light ones when off.": "Päällä tummat värit, pois päältä vaaleat.",
     "Night mode": "Yötila",
     "Night mode below decides.": "Alla oleva yötila ratkaisee.",
-    "Set by the system while it is followed.": "Järjestelmä asettaa, kun sitä seurataan."
+    "Set by the system while it is followed.": "Järjestelmä asettaa, kun sitä seurataan.",
+    "Show icon in the tray": "Näytä kuvake ilmoitusalueella",
+    "The another.im icon beside the clock, with a dot for unread messages; its menu shows the window, sets your status and quits.": "another.im-kuvake kellon vieressä, pisteellä lukemattomista viesteistä; sen valikosta saa ikkunan esiin, asettaa tilan ja lopettaa.",
+    "Stay connected when closed": "Pysy yhteydessä suljettuna",
+    "Closing the window hides it in the tray; another.im stays connected and announces messages. Quit from the tray’s menu or with Ctrl+Q. Off, closing the window quits.": "Ikkunan sulkeminen piilottaa sen ilmoitusalueelle; another.im pysyy yhteydessä ja ilmoittaa viesteistä. Lopeta ilmoitusalueen valikosta tai näppäimillä Ctrl+Q. Pois päältä ikkunan sulkeminen lopettaa sovelluksen.",
+    "Needs the tray icon: turn on “Show icon in the tray” in Chats and appearance. Until then, closing the window quits.": "Vaatii ilmoitusalueen kuvakkeen: ota ”Näytä kuvake ilmoitusalueella” käyttöön kohdassa Keskustelut ja ulkoasu. Siihen asti ikkunan sulkeminen lopettaa sovelluksen.",
+    "Needs a tray icon, which this desktop cannot show. Closing the window quits.": "Vaatii ilmoitusalueen kuvakkeen, jota tämä työpöytä ei voi näyttää. Ikkunan sulkeminen lopettaa sovelluksen.",
+    "Or keep another.im running: with the tray icon shown, closing the window hides it in the tray, the connection stays up, and a message is announced like any other.": "Tai pidä another.im käynnissä: kun ilmoitusalueen kuvake näkyy, ikkunan sulkeminen piilottaa sen ilmoitusalueelle, yhteys pysyy auki ja viestistä ilmoitetaan tavalliseen tapaan."
 }

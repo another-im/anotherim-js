@@ -6,6 +6,7 @@ import { registerSheet } from './sheets/registry.js';
 import { sharedStyles } from './shared-styles.js';
 import { actionRow, card, noteRow, settingsStyles, toggleRow } from './settings-rows.js';
 import { t } from '../i18n/index.js';
+import { trayOf } from '../state/tray.js';
 
 /**
  * "Will messages reach you?" -- the first-run step and the Fix behind the
@@ -17,6 +18,27 @@ import { t } from '../i18n/index.js';
  * without changing anything; it never stands in the way of a sign-in, since
  * it opens only once an account has connected.
  */
+
+/**
+ * "Stay connected when closed", shared by Preferences and the delivery
+ * sheet: on only while the tray icon is shown (`available`), greyed with
+ * the reason otherwise -- no tray on this desktop (`supported` false), or
+ * the icon turned off.
+ */
+export function stayConnectedRow(available: boolean, supported: boolean, checked: boolean, onChange: (on: boolean) => void) {
+    return toggleRow({
+        title: t('Stay connected when closed'),
+        subtitle: available
+            ? t('Closing the window hides it in the tray; another.im stays connected and announces messages. Quit from the tray’s menu or with Ctrl+Q. Off, closing the window quits.')
+            : supported
+              ? t('Needs the tray icon: turn on “Show icon in the tray” in Chats and appearance. Until then, closing the window quits.')
+              : t('Needs a tray icon, which this desktop cannot show. Closing the window quits.'),
+        checked: available && checked,
+        disabled: !available,
+        cls: 'stay-connected',
+        onChange,
+    });
+}
 
 /** The one line each answer comes down to, for the card, the banner's row in Preferences. */
 export function deliveryLine(a: Assessment): string {
@@ -320,16 +342,12 @@ export class AimDeliverySheet extends LitElement {
         const push = card({ title: t('Push'), cls: 'push' }, rows);
         if (a.path === 'push') return push;
         const background = card({ title: t('In the background'), cls: 'background' }, [
-            noteRow(t('Or keep another.im running: closing the window hides it, the connection stays up, and a message is announced like any other. Open it again from the launcher or from a notice.'), {
+            noteRow(t('Or keep another.im running: with the tray icon shown, closing the window hides it in the tray, the connection stays up, and a message is announced like any other.'), {
                 cls: 'background-note',
             }),
-            toggleRow({
-                title: t('Keep running in the background'),
-                checked: !!bg?.hideOnClose,
-                cls: 'hide-on-close',
-                disabled: bg === null,
-                onChange: (on) => void d.setDesktop({ hideOnClose: on }),
-            }),
+            // The tray's "Stay connected when closed" (background.rs reads and
+            // sets it as hide_on_close): only while the tray icon is shown.
+            stayConnectedRow(!!bg?.hideOnCloseAvailable, trayOf(this.store)?.supported ?? false, !!bg?.hideOnClose, (on) => void d.setDesktop({ hideOnClose: on }).then(() => trayOf(this.store)?.refresh())),
             bg?.autostartAvailable
                 ? toggleRow({
                       title: t('Start with the system'),
