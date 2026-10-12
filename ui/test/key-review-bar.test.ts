@@ -99,18 +99,25 @@ describe('wantsReview', () => {
 });
 
 describe('<aim-key-review-bar>', () => {
-    it('shows for an undecided device of the contact, with the words and the warning padlock', async () => {
+    it('shows for an undecided device of the contact, saying how many and whose, with the amber shield and Review', async () => {
         const { bar, done } = await mounted({ lists: { [PEER]: [dev(11, 'undecided'), dev(12, 'trusted')], [ACC]: OURS } });
         expect(bar()).not.toBeNull();
-        expect(bar()!.textContent!.trim()).toContain('Review encryption keys');
-        const glyphs = [...bar()!.querySelectorAll('.glyph svg')].map((s) => s.getAttribute('data-icon'));
-        expect(glyphs).toEqual(['lock', 'triangleAlert']);
+        // What waits, in words, and the one action; the amber "!" shield.
+        expect(bar()!.querySelector('.text')!.textContent!.trim()).toBe(`1 new device of ${PEER} to review`);
+        expect(bar()!.querySelector('.go')!.textContent!.trim()).toBe('Review');
+        const sh = bar()!.querySelector('.glyph svg.shield')!;
+        expect([sh.getAttribute('data-trust'), sh.getAttribute('data-fill')]).toEqual(['unchecked', 'solid']);
         done();
     });
 
-    it('shows for a compromised device, and for a key that changed', async () => {
+    it('says "keys" for a compromised device, and for a key that changed; names the chat as the header does', async () => {
         const a = await mounted({ lists: { [PEER]: [dev(11, 'compromised')], [ACC]: OURS } });
         expect(a.bar()).not.toBeNull();
+        expect(a.el.words).toBe(`1 key of ${PEER} to review`);
+        a.el.name = 'hx26';
+        a.answerLists();
+        await a.el.updateComplete;
+        expect(a.bar()!.querySelector('.text')!.textContent!.trim()).toBe('1 key of hx26 to review');
         a.done();
         const b = await mounted({ lists: { [PEER]: [dev(11, 'trusted', { new_fingerprint: FP2 })], [ACC]: OURS } });
         expect(b.bar()).not.toBeNull();
@@ -153,7 +160,11 @@ describe('<aim-key-review-bar>', () => {
         const ours = [dev(4242, 'trusted', { verified: true }), dev(77, 'undecided')];
         const { bar, done } = await mounted({ lists: { [PEER]: DECIDED, [ACC]: ours } });
         expect(bar()).not.toBeNull();
+        expect(bar()!.querySelector('.text')!.textContent!.trim()).toBe('1 device of yours to review');
         done();
+        const both = await mounted({ lists: { [PEER]: [dev(11, 'undecided'), dev(12, 'undecided')], [ACC]: ours } });
+        expect(both.el.words).toBe(`2 new devices of ${PEER} to review · 1 device of yours to review`);
+        both.done();
     });
 
     it('is hidden when every device is decided, or only an inactive one waits', async () => {
@@ -203,6 +214,7 @@ describe('<aim-key-review-bar>', () => {
     it('in a room: the members\' devices (the room\'s trust list), and opens the room\'s window', async () => {
         const undecided = await mounted({ room: true, lists: { [ROOM]: [dev(21, 'trusted'), dev(22, 'undecided')], [ACC]: OURS } });
         expect(undecided.bar()).not.toBeNull();
+        expect(undecided.el.words).toBe(`1 new device in ${ROOM} to review`);
         undecided.bar()!.click();
         expect(undecided.store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'encryption-info', props: { acc: ACC, jid: ROOM, room: true } });
         undecided.done();
@@ -226,7 +238,7 @@ describe('the review bar in the chat', () => {
         return { ...CHATS[0]!, acc: ACC, unread: 0, ...over } as ChatEntry;
     }
 
-    it('sits under the header, after a contact request\'s bar', async () => {
+    it('floats over the top of the feed, under the header and a contact request\'s bar', async () => {
         const { transport, backend } = await fakeBackend();
         const store = new Store(backend);
         const v = document.createElement('aim-chat-view') as AimChatView;
@@ -247,8 +259,12 @@ describe('the review bar in the chat', () => {
         await review.updateComplete;
         const header = v.shadowRoot!.querySelector('header')!;
         expect(header.nextElementSibling!.tagName).toBe('AIM-REQUEST-BAR');
-        expect(header.nextElementSibling!.nextElementSibling).toBe(review);
+        // Over the top of the feed, taking no height: nothing under it moves.
+        expect(review.parentElement).toBe(v.shadowRoot!.querySelector('.feed'));
         expect(review.shadowRoot!.querySelector('.bar')).not.toBeNull();
+        expect(review.name).toBe('Reed');
+        const css = (customElements.get('aim-key-review-bar') as unknown as { styles: Array<{ cssText: string }> }).styles.map((x) => x.cssText).join('\n');
+        expect(css).toMatch(/:host\s*\{[^}]*position:\s*absolute/);
         v.remove();
     });
 });

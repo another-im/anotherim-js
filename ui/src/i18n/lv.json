@@ -1674,5 +1674,31 @@
     "a key you refused": "atslēga, kuru jūs noraidījāt",
     "{version} · {trust}": "{version} · {trust}",
     "{what}; tap to choose the encryption, hold for encryption information": "{what}; pieskarieties, lai izvēlētos šifrēšanu, turiet, lai skatītu informāciju par šifrēšanu",
-    "Sent from a key you refused": "Nosūtīts ar atslēgu, kuru jūs noraidījāt"
+    "Sent from a key you refused": "Nosūtīts ar atslēgu, kuru jūs noraidījāt",
+    "Review": "Pārskatīt",
+    "{n} new device of {name} to review": {
+        "zero": "{n} jaunu {name} ierīču pārskatīšanai",
+        "one": "{n} jauna {name} ierīce pārskatīšanai",
+        "other": "{n} jaunas {name} ierīces pārskatīšanai"
+    },
+    "{n} key of {name} to review": {
+        "zero": "{n} {name} atslēgu pārskatīšanai",
+        "one": "{n} {name} atslēga pārskatīšanai",
+        "other": "{n} {name} atslēgas pārskatīšanai"
+    },
+    "{n} new device in {name} to review": {
+        "zero": "{n} jaunu ierīču telpā {name} pārskatīšanai",
+        "one": "{n} jauna ierīce telpā {name} pārskatīšanai",
+        "other": "{n} jaunas ierīces telpā {name} pārskatīšanai"
+    },
+    "{n} key in {name} to review": {
+        "zero": "{n} atslēgu telpā {name} pārskatīšanai",
+        "one": "{n} atslēga telpā {name} pārskatīšanai",
+        "other": "{n} atslēgas telpā {name} pārskatīšanai"
+    },
+    "{n} device of yours to review": {
+        "zero": "{n} jūsu ierīču pārskatīšanai",
+        "one": "{n} jūsu ierīce pārskatīšanai",
+        "other": "{n} jūsu ierīces pārskatīšanai"
+    }
 }

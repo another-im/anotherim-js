@@ -1715,5 +1715,36 @@
     "a key you refused": "ключ, который вы отклонили",
     "{version} · {trust}": "{version} · {trust}",
     "{what}; tap to choose the encryption, hold for encryption information": "{what}; нажмите, чтобы выбрать шифрование, удерживайте, чтобы открыть сведения о шифровании",
-    "Sent from a key you refused": "Отправлено с ключа, который вы отклонили"
+    "Sent from a key you refused": "Отправлено с ключа, который вы отклонили",
+    "Review": "Проверить",
+    "{n} new device of {name} to review": {
+        "one": "{n} новое устройство {name} на проверку",
+        "few": "{n} новых устройства {name} на проверку",
+        "many": "{n} новых устройств {name} на проверку",
+        "other": "{n} новых устройства {name} на проверку"
+    },
+    "{n} key of {name} to review": {
+        "one": "{n} ключ {name} на проверку",
+        "few": "{n} ключа {name} на проверку",
+        "many": "{n} ключей {name} на проверку",
+        "other": "{n} ключа {name} на проверку"
+    },
+    "{n} new device in {name} to review": {
+        "one": "{n} новое устройство в {name} на проверку",
+        "few": "{n} новых устройства в {name} на проверку",
+        "many": "{n} новых устройств в {name} на проверку",
+        "other": "{n} новых устройства в {name} на проверку"
+    },
+    "{n} key in {name} to review": {
+        "one": "{n} ключ в {name} на проверку",
+        "few": "{n} ключа в {name} на проверку",
+        "many": "{n} ключей в {name} на проверку",
+        "other": "{n} ключа в {name} на проверку"
+    },
+    "{n} device of yours to review": {
+        "one": "{n} ваше устройство на проверку",
+        "few": "{n} ваших устройства на проверку",
+        "many": "{n} ваших устройств на проверку",
+        "other": "{n} ваших устройства на проверку"
+    }
 }

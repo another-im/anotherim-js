@@ -1211,6 +1211,36 @@ def red_screens(theme):
 
 SCREENS += red_screens('night') + red_screens('day')
 
+# The keys-to-review card (key-review-bar.ts; the user, 2026-10-12: "look
+# at /tmp/review.png - you can do better"): over the top of Pavel's feed --
+# the mock gives him an undecided device and a compromised one -- a light
+# card with the amber "!" shield, what waits in words, and Review; it takes
+# no height, so the feed under it starts right under the header. In Night
+# and Day, at a desktop's width and a phone's.
+REVIEW = f"{CHAT}.querySelector('aim-key-review-bar')"
+REVIEW_BAR = f"{REVIEW}.shadowRoot.querySelector('.bar')"
+
+
+def review_screens(theme):
+    out = []
+    for kind, w in (('', 1100), (' phone', 380)):
+        out.append((f'review card{kind} {theme}', w, 720, [
+            OPEN_PAVEL,
+            "while (anotherim.store.ui.state.sheets.length) anotherim.store.ui.close()",
+            ('the card is up, saying what waits in words', f"!!{REVIEW_BAR} && {REVIEW_BAR}.querySelector('.text').textContent.trim() === '2 keys of Pavel to review'"),
+            ('with the amber "!" shield and one action, Review', f"(() => {{ const s = {REVIEW_BAR}.querySelector('.glyph svg.shield'); return s.dataset.trust === 'unchecked' && {TINT_OF}(s, '--warning') && {REVIEW_BAR}.querySelectorAll('button, .go').length === 1 && {REVIEW_BAR}.querySelector('.go').textContent.trim() === 'Review'; }})()"),
+            ("light: the surface's colour, not a brown strip, and not the window's width", f"(() => {{ const b = {REVIEW_BAR}; const d = document.createElement('span'); d.style.color = 'var(--surface)'; b.append(d); const c = getComputedStyle(d).color; d.remove(); return getComputedStyle(b).backgroundColor === c && b.getBoundingClientRect().width < {CHAT}.querySelector('.feed').getBoundingClientRect().width - 20; }})()"),
+            ('it takes no room: laid over the feed, which starts right under the header', f"(() => {{ const f = {CHAT}.querySelector('.feed').getBoundingClientRect(); const above = {CHAT}.querySelector('header').getBoundingClientRect(); return getComputedStyle({REVIEW}).position === 'absolute' && {REVIEW}.parentElement === {CHAT}.querySelector('.feed') && Math.abs(f.top - above.bottom) < 1; }})()"),
+            ('it floats over the top of the feed, inside the window', f"(() => {{ const b = {REVIEW_BAR}.getBoundingClientRect(); const f = {CHAT}.querySelector('.feed').getBoundingClientRect(); return b.top >= f.top && b.top - f.top < 16 && b.left >= f.left && b.right <= f.right; }})()"),
+            f"window.__top = {CHAT}.querySelector('.scroll').scrollTop; {REVIEW}.style.display = 'none'",
+            ('and the feed does not move when it goes', f"{CHAT}.querySelector('.scroll').scrollTop === window.__top"),
+            f"{REVIEW}.style.display = ''",
+        ], '', None, theme))
+    return out
+
+
+SCREENS += review_screens('night') + review_screens('day')
+
 # The desktop app's windows (state/windows.ts; the user, 2026-10-12: 'in
 # "More..." account menu add "New window"'), over the mock's stand-in
 # (`?windows`, boot.ts), which lists the windows asked for and makes none:

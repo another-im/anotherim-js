@@ -1715,5 +1715,36 @@
     "a key you refused": "ключ, який ви відхилили",
     "{version} · {trust}": "{version} · {trust}",
     "{what}; tap to choose the encryption, hold for encryption information": "{what}; торкніться, щоб вибрати шифрування, утримуйте, щоб відкрити відомості про шифрування",
-    "Sent from a key you refused": "Надіслано з ключа, який ви відхилили"
+    "Sent from a key you refused": "Надіслано з ключа, який ви відхилили",
+    "Review": "Перевірити",
+    "{n} new device of {name} to review": {
+        "one": "{n} новий пристрій {name} на перевірку",
+        "few": "{n} нові пристрої {name} на перевірку",
+        "many": "{n} нових пристроїв {name} на перевірку",
+        "other": "{n} нового пристрою {name} на перевірку"
+    },
+    "{n} key of {name} to review": {
+        "one": "{n} ключ {name} на перевірку",
+        "few": "{n} ключі {name} на перевірку",
+        "many": "{n} ключів {name} на перевірку",
+        "other": "{n} ключа {name} на перевірку"
+    },
+    "{n} new device in {name} to review": {
+        "one": "{n} новий пристрій у {name} на перевірку",
+        "few": "{n} нові пристрої у {name} на перевірку",
+        "many": "{n} нових пристроїв у {name} на перевірку",
+        "other": "{n} нового пристрою у {name} на перевірку"
+    },
+    "{n} key in {name} to review": {
+        "one": "{n} ключ у {name} на перевірку",
+        "few": "{n} ключі у {name} на перевірку",
+        "many": "{n} ключів у {name} на перевірку",
+        "other": "{n} ключа у {name} на перевірку"
+    },
+    "{n} device of yours to review": {
+        "one": "{n} ваш пристрій на перевірку",
+        "few": "{n} ваші пристрої на перевірку",
+        "many": "{n} ваших пристроїв на перевірку",
+        "other": "{n} вашого пристрою на перевірку"
+    }
 }

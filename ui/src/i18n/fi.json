@@ -1633,5 +1633,26 @@
     "a key you refused": "avain, jonka hylkäsit",
     "{version} · {trust}": "{version} · {trust}",
     "{what}; tap to choose the encryption, hold for encryption information": "{what}; napauta valitaksesi salauksen, pidä painettuna nähdäksesi salaustiedot",
-    "Sent from a key you refused": "Lähetetty avaimella, jonka hylkäsit"
+    "Sent from a key you refused": "Lähetetty avaimella, jonka hylkäsit",
+    "Review": "Tarkista",
+    "{n} new device of {name} to review": {
+        "one": "{n} uusi laite ({name}) tarkistettavana",
+        "other": "{n} uutta laitetta ({name}) tarkistettavana"
+    },
+    "{n} key of {name} to review": {
+        "one": "{n} avain ({name}) tarkistettavana",
+        "other": "{n} avainta ({name}) tarkistettavana"
+    },
+    "{n} new device in {name} to review": {
+        "one": "{n} uusi laite huoneessa {name} tarkistettavana",
+        "other": "{n} uutta laitetta huoneessa {name} tarkistettavana"
+    },
+    "{n} key in {name} to review": {
+        "one": "{n} avain huoneessa {name} tarkistettavana",
+        "other": "{n} avainta huoneessa {name} tarkistettavana"
+    },
+    "{n} device of yours to review": {
+        "one": "{n} oma laitteesi tarkistettavana",
+        "other": "{n} omaa laitettasi tarkistettavana"
+    }
 }

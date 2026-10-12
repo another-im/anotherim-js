@@ -1715,5 +1715,36 @@
     "a key you refused": "raktas, kurį atmetėte",
     "{version} · {trust}": "{version} · {trust}",
     "{what}; tap to choose the encryption, hold for encryption information": "{what}; bakstelėkite, kad pasirinktumėte šifravimą, palaikykite, kad pamatytumėte šifravimo informaciją",
-    "Sent from a key you refused": "Išsiųsta raktu, kurį atmetėte"
+    "Sent from a key you refused": "Išsiųsta raktu, kurį atmetėte",
+    "Review": "Peržiūrėti",
+    "{n} new device of {name} to review": {
+        "one": "{n} naujas {name} įrenginys peržiūrai",
+        "few": "{n} nauji {name} įrenginiai peržiūrai",
+        "many": "{n} naujo {name} įrenginio peržiūrai",
+        "other": "{n} naujų {name} įrenginių peržiūrai"
+    },
+    "{n} key of {name} to review": {
+        "one": "{n} {name} raktas peržiūrai",
+        "few": "{n} {name} raktai peržiūrai",
+        "many": "{n} {name} rakto peržiūrai",
+        "other": "{n} {name} raktų peržiūrai"
+    },
+    "{n} new device in {name} to review": {
+        "one": "{n} naujas įrenginys pokalbyje {name} peržiūrai",
+        "few": "{n} nauji įrenginiai pokalbyje {name} peržiūrai",
+        "many": "{n} naujo įrenginio pokalbyje {name} peržiūrai",
+        "other": "{n} naujų įrenginių pokalbyje {name} peržiūrai"
+    },
+    "{n} key in {name} to review": {
+        "one": "{n} raktas pokalbyje {name} peržiūrai",
+        "few": "{n} raktai pokalbyje {name} peržiūrai",
+        "many": "{n} rakto pokalbyje {name} peržiūrai",
+        "other": "{n} raktų pokalbyje {name} peržiūrai"
+    },
+    "{n} device of yours to review": {
+        "one": "{n} jūsų įrenginys peržiūrai",
+        "few": "{n} jūsų įrenginiai peržiūrai",
+        "many": "{n} jūsų įrenginio peržiūrai",
+        "other": "{n} jūsų įrenginių peržiūrai"
+    }
 }

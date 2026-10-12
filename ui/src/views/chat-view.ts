@@ -1314,9 +1314,6 @@ export class AimChatView extends LitElement {
             ${this.store && !self && !this.chat.groupchat
                 ? html`<aim-request-bar .store=${this.store} .acc=${this.acc} .jid=${this.chat.jid} .name=${name}></aim-request-bar>`
                 : nothing}
-            ${this.store && !self && !isPm(this.chat)
-                ? html`<aim-key-review-bar .store=${this.store} .acc=${this.acc} .jid=${this.chat.jid} ?room=${!!this.chat.groupchat}></aim-key-review-bar>`
-                : nothing}
             ${this.#plainNotice()}
             ${this.store && pins(this.store).list(this.acc, this.chat.jid).some((p) => p.timestamp > 0)
                 ? html`<aim-pinned-bar .store=${this.store} .acc=${this.acc} .jid=${this.chat.jid} .messages=${this.messages}></aim-pinned-bar>`
@@ -1331,6 +1328,15 @@ export class AimChatView extends LitElement {
                 @click=${this.#sweep.click}
                 @selectstart=${this.#sweep.selectstart}
             >
+                ${this.store && !self && !isPm(this.chat)
+                    ? html`<aim-key-review-bar
+                          .store=${this.store}
+                          .acc=${this.acc}
+                          .jid=${this.chat.jid}
+                          .name=${name}
+                          ?room=${!!this.chat.groupchat}
+                      ></aim-key-review-bar>`
+                    : nothing}
                 <div
                     class="scroll"
                     @scroll=${this.#scrollListener}

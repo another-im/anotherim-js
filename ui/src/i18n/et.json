@@ -1633,5 +1633,26 @@
     "a key you refused": "võti, mille sa tagasi lükkasid",
     "{version} · {trust}": "{version} · {trust}",
     "{what}; tap to choose the encryption, hold for encryption information": "{what}; puuduta krüpteerimise valimiseks, hoia all krüpteerimise teabe nägemiseks",
-    "Sent from a key you refused": "Saadetud võtmega, mille sa tagasi lükkasid"
+    "Sent from a key you refused": "Saadetud võtmega, mille sa tagasi lükkasid",
+    "Review": "Vaata üle",
+    "{n} new device of {name} to review": {
+        "one": "{n} uus {name} seade üle vaadata",
+        "other": "{n} uut {name} seadet üle vaadata"
+    },
+    "{n} key of {name} to review": {
+        "one": "{n} {name} võti üle vaadata",
+        "other": "{n} {name} võtit üle vaadata"
+    },
+    "{n} new device in {name} to review": {
+        "one": "{n} uus seade ruumis {name} üle vaadata",
+        "other": "{n} uut seadet ruumis {name} üle vaadata"
+    },
+    "{n} key in {name} to review": {
+        "one": "{n} võti ruumis {name} üle vaadata",
+        "other": "{n} võtit ruumis {name} üle vaadata"
+    },
+    "{n} device of yours to review": {
+        "one": "{n} sinu seade üle vaadata",
+        "other": "{n} sinu seadet üle vaadata"
+    }
 }

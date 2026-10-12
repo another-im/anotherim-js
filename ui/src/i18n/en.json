@@ -933,6 +933,7 @@
   "Resumed": "",
   "Retry": "",
   "Retry now": "",
+  "Review": "",
   "Review encryption keys": "",
   "Revoke membership": "",
   "Revoke voice": "",
@@ -1534,6 +1535,10 @@
     "one": "{n} attachment",
     "other": "{n} attachments"
   },
+  "{n} device of yours to review": {
+    "one": "{n} device of yours to review",
+    "other": "{n} devices of yours to review"
+  },
   "{n} encrypted message can't be read on this device": {
     "one": "{n} encrypted message can't be read on this device",
     "other": "{n} encrypted messages can't be read on this device"
@@ -1549,6 +1554,14 @@
   "{n} file": {
     "one": "{n} file",
     "other": "{n} files"
+  },
+  "{n} key in {name} to review": {
+    "one": "{n} key in {name} to review",
+    "other": "{n} keys in {name} to review"
+  },
+  "{n} key of {name} to review": {
+    "one": "{n} key of {name} to review",
+    "other": "{n} keys of {name} to review"
   },
   "{n} key verified": {
     "one": "{n} key verified",
@@ -1577,6 +1590,14 @@
   "{n} more device waiting": {
     "one": "{n} more device waiting",
     "other": "{n} more devices waiting"
+  },
+  "{n} new device in {name} to review": {
+    "one": "{n} new device in {name} to review",
+    "other": "{n} new devices in {name} to review"
+  },
+  "{n} new device of {name} to review": {
+    "one": "{n} new device of {name} to review",
+    "other": "{n} new devices of {name} to review"
   },
   "{n} new message": {
     "one": "{n} new message",
