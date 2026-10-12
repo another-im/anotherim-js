@@ -286,17 +286,23 @@ export class AimChatView extends LitElement {
                 color: var(--warning);
             }
 
-            /* The name and the picture are one button: the contact's, or the room's, info. */
-            /* With the app's own title bar (window-frame.ts) the button keeps
-               to its content and the rest of the bar drags the window. */
+            /* The name and the picture are one button: the contact's, or the
+               room's, info, and it takes the whole bar up to the tools, with
+               the app's own title bar too (the user, 2026-10-12: "let to open
+               contact info not only with clicking on exact chat name but in
+               whole header.. but we need to leave few pixels for movement of
+               window"). What drags the window (window-frame.ts) is the bar
+               around it: a strip of 4px above and below (the header's 6px
+               padding less the button's 2px reach), the gutter at its start,
+               the gap before the tools and the tools' own spaces. */
             .who-button {
-                flex: var(--csd-flex, 1);
+                flex: 1;
                 min-width: 0;
                 display: flex;
                 align-items: center;
                 gap: 10px;
-                padding: 4px 6px;
-                margin: -4px -6px;
+                padding: 2px 6px;
+                margin: -2px -6px;
                 border-radius: var(--radius-control);
                 text-align: left;
                 cursor: pointer;

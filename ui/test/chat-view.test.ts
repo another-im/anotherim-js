@@ -767,6 +767,19 @@ describe('<aim-chat-view> opening a chat', () => {
         await done();
     });
 
+    it('lets the contact button take the whole header, with the app’s own title bar too, and leaves a strip to drag by', () => {
+        // The user, 2026-10-12: "let to open contact info not only with
+        // clicking on exact chat name but in whole header.. but we need to
+        // leave few pixels for movement of window". The layout itself is
+        // the WebKit smoke's (header csd); here, the rule that makes it.
+        const text = [AimChatView.styles].flat(Infinity).map((s) => (s as { cssText?: string }).cssText ?? '').join('\n');
+        const rule = /\.who-button \{([^}]*)\}/.exec(text)![1]!;
+        expect(rule).toMatch(/flex: 1;/);
+        expect(rule).not.toMatch(/--csd-flex/);
+        // The header's 6px padding less this reach is the strip above and below.
+        expect(rule).toMatch(/margin: -2px -6px;/);
+    });
+
     /*
      * The paint budget (the note above chat-view's styles): a page's rows
      * carry no blurred shadow and no resting transform, the rows are

@@ -858,6 +858,30 @@ SCREENS += [
     ]),
 ]
 
+# The chat header with the app's own title bar (window-frame.ts marks the
+# root so; the mock has no shell to say it): the contact's button takes the
+# bar up to the tools (the user, 2026-10-12: "let to open contact info not
+# only with clicking on exact chat name but in whole header.. but we need to
+# leave few pixels for movement of window"), and a strip above and below it
+# is still the bar's, to drag the window by.
+CSD_BAR = ("(() => { const r = document.documentElement; r.setAttribute('data-csd', ''); "
+           "r.style.setProperty('--csd-flex', '0 1 auto'); r.style.setProperty('--csd-bar', 'flex'); })()")
+WHO = f"{CHAT}.querySelector('header .who-button')"
+HEADER = f"{CHAT}.querySelector('header')"
+SCREENS += [
+    ('header csd', 1100, 720, [
+        CSD_BAR,
+        OPEN_PAVEL,
+        ('the contact button reaches the tools',
+         f"(() => {{ const w = {WHO}.getBoundingClientRect(), t = {CHAT}.querySelector('header .tools').getBoundingClientRect(); return t.left - w.right >= 2 && t.left - w.right <= 12; }})()"),
+        ('a strip above and below it is the bar, to drag by',
+         f"(() => {{ const w = {WHO}.getBoundingClientRect(), h = {HEADER}.getBoundingClientRect(); const x = w.left + w.width / 2; "
+         f"const top = {CHAT}.elementFromPoint(x, h.top + 1), bottom = {CHAT}.elementFromPoint(x, h.bottom - 2); "
+         f"return w.top - h.top >= 3 && h.bottom - w.bottom >= 3 && top === {HEADER} && bottom === {HEADER} && top.hasAttribute('data-window-drag'); }})()"),
+        ('the bar is as tall as ever', f"Math.round({HEADER}.getBoundingClientRect().height) <= 53"),
+    ]),
+]
+
 # Who is typing, as Telegram draws it (the user, 2026-10-12: "let's move
 # typing notification to header bar and in chat list just same as
 # Telegram"): the dots and the words in place of the header's presence line
@@ -865,7 +889,6 @@ SCREENS += [
 CHAT_STATE = "anotherim.backend.notify('mock', 'chatState', {jid})"
 ACCENT_OF = ("(() => {{ const el = {el}; const d = document.createElement('span'); d.style.color = 'var(--accent)'; el.parentElement.append(d); "
              "const c = getComputedStyle(d).color; d.remove(); return c === getComputedStyle(el).color; }})()")
-HEADER = f"{CHAT}.querySelector('header')"
 TYPING_LINE = f"{CHAT}.querySelector('header .subject.typing-line')"
 ROW_TYPING = f"[...{LIST}.querySelectorAll('.preview .typing-line')]"
 SCREENS += [

@@ -340,8 +340,10 @@ export class WindowFrame extends Observable {
 
     /**
      * For the header bars' CSS inside their shadow roots, which a custom
-     * property reaches: the account and contact buttons shrink to their
-     * content (--csd-flex), leaving the rest of the bar to drag by; an empty
+     * property reaches: the list's account button shrinks to its content
+     * (--csd-flex), leaving the rest of the bar to drag by (the chat
+     * header's contact button takes its whole bar and leaves a strip
+     * around it, chat-view.ts); an empty
      * chat pane gets a bar of its own for the buttons (--csd-bar, Linux);
      * the leftmost bar leaves the traffic lights their room
      * (--traffic-lights, macOS, not in full screen); and while the window
