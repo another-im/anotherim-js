@@ -1168,6 +1168,8 @@ def shield_screens(theme):
             ('the marks on a fill are cut out in the bubble', f"(() => {{ const s = {SHIELDS}[0]; const g = [...s.querySelectorAll('g')][0]; const b = s.closest('.bubble'); return getComputedStyle(g).stroke === getComputedStyle(b).backgroundColor; }})()"),
             ('the header shows the chat as a shield too', f"!!{LOCK}.querySelector('svg.shield') && ['verified', 'unchecked', 'refused'].includes({LOCK}.querySelector('svg.shield').dataset.trust)"),
             ('a shield says what it means', f"{SHIELDS}[2].closest('button').title === 'OMEMO 0.3 · keys trusted without checking' && {SHIELDS}[3].closest('button').title === 'OMEMO 2 and 0.3 · keys verified'"),
+            # Day outlines each shield in a darker shade of its colour, so it reads on a light bubble (the user, 2026-10-12).
+            ('the outline: darker than the fill in Day, the colour itself in Night', f"(() => {{ const p = {SHIELDS}[1].querySelector('path'); const cs = getComputedStyle(p); const same = cs.stroke === cs.fill; return {'!same' if theme == 'day' else 'same'}; }})()"),
         ], '', None, theme))
     return out
 

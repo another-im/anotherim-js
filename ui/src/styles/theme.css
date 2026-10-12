@@ -126,6 +126,10 @@
 [data-theme='day'] {
     /* The engine's own controls (a select's list, scrollbars) in the theme's light or dark. */
     color-scheme: light;
+    /* The shields' outline (views/shield.ts): a darker shade of each one's
+       own colour, resolved where the shield is drawn, so it shows on a light
+       bubble or header. */
+    --shield-edge: color-mix(in srgb, currentColor 58%, #000);
     --background: #ffffff;
     --background2: #f6f6f6;
     --surface: #ffffff;

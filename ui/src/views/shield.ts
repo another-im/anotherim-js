@@ -110,16 +110,20 @@ export function shield(trust: ShieldTrust, fill: ShieldFill, size = 16): SVGTemp
     const mark = (stroke: string, clip = '') =>
         svg`<g style=${`stroke: ${stroke}`} clip-path=${clip ? `url(#${clip})` : 'none'}>${marks.map((d) => svg`<path d=${d}></path>`)}</g>`;
     let body: SVGTemplateResult;
+    // The shield's own edge in `--shield-edge`: Day's a darker shade of the
+    // trust colour, so an amber or accent shield keeps its outline on a light
+    // bubble (the user, 2026-10-12); Night's is the colour itself.
+    const edge = 'stroke: var(--shield-edge, currentColor)';
     if (fill === 'solid') {
-        body = svg`<path d=${SHIELD} fill="currentColor"></path>${mark('var(--shield-cut, var(--surface))')}`;
+        body = svg`<path d=${SHIELD} fill="currentColor" style=${edge}></path>${mark('var(--shield-cut, var(--surface))')}`;
     } else if (fill === 'outline') {
-        body = svg`<path d=${SHIELD}></path>${mark('currentColor')}`;
+        body = svg`<path d=${SHIELD} style=${edge}></path>${mark('currentColor')}`;
     } else {
         const id = `shield-clip-${++clips}`;
         body = svg`<clipPath id=${`${id}-a`}><rect x="0" y="0" width="24" height=${LEVEL}></rect></clipPath>
             <clipPath id=${`${id}-b`}><rect x="0" y=${LEVEL} width="24" height=${24 - LEVEL}></rect></clipPath>
             <path d=${SHIELD} fill="currentColor" clip-path=${`url(#${id}-a)`}></path>
-            <path d=${SHIELD}></path>
+            <path d=${SHIELD} style=${edge}></path>
             ${mark('var(--shield-cut, var(--surface))', `${id}-a`)}${mark('currentColor', `${id}-b`)}`;
     }
     return svg`<svg
