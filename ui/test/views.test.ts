@@ -740,6 +740,8 @@ describe('calls in the chat view', () => {
         dtlsLocal: '',
         dtlsRemote: '',
         reconnecting: false,
+        remoteVideoName: '',
+        selfVideoName: '',
         startedAt: 0,
         endedReason: '',
         warning: '',

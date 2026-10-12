@@ -1,0 +1,382 @@
+//! The native engine's video, for the page.
+//!
+//! With the `webrtc` media backend libwebrtc runs inside the backend: it
+//! opens the camera itself and decodes the peer's video itself, and every
+//! frame -- the peer's, and our own self-view -- is published on a frame
+//! stream (libtacky's tacky-media/webrtc/framestream/framestream.h): a Unix
+//! socket `<cache>/frames/tv-<hex>.sock` (mode 0600), or on Windows the named
+//! pipe `\\.\pipe\tv-<hex>`. `calls <VideoTrack>` names the peer's stream
+//! (`-name`), `calls <VideoPreview>` ours, and the page asks this module for
+//! their frames over the `tackyvideo` scheme (`app.rs`):
+//!
+//! ```text
+//! GET tackyvideo://localhost/<name, percent-encoded>?after=<seq>
+//!   200  the newest frame newer than <seq>: its 40-byte header (as the
+//!        stream sends it, header_len 40) and the packed I420 planes;
+//!        X-Frame-Seq: its sequence number
+//!   204  none newer within a short wait (the page asks again)
+//!   404  not a frame stream's name, or the stream is gone
+//! ```
+//!
+//! One reader thread per stream, started by the first request for it: the
+//! stream serves one reader at a time and skips a slow one to its newest
+//! frame, and so does this, keeping only the newest. The thread ends when
+//! the stream does (the call's media closed it) or when the page has not
+//! asked for a while.
+//!
+//! Plain `std`, tested under `make test-shell`.
+
+use std::collections::HashMap;
+use std::io::Read;
+use std::sync::{Arc, Condvar, Mutex};
+use std::time::{Duration, Instant};
+
+pub const HEADER_BYTES: usize = 40;
+pub const MAGIC: u32 = 0x3146_5654; // 'T','V','F','1'
+pub const FMT_I420: u32 = 0x3032_3449; // 'I','4','2','0'
+pub const MAX_PAYLOAD: u32 = 64 * 1024 * 1024;
+/// How long a request waits for a frame newer than the page's.
+pub const WAIT: Duration = Duration::from_millis(250);
+/// A stream the page has not asked about for this long is let go.
+pub const IDLE: Duration = Duration::from_secs(10);
+
+/// One frame's header, as framestream.h lays it out (little-endian).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Header {
+    pub header_len: u16,
+    pub keyframe: bool,
+    pub width: u32,
+    pub height: u32,
+    pub payload_len: u32,
+    pub pts_ns: i64,
+}
+
+fn u16_at(b: &[u8], o: usize) -> u16 {
+    u16::from_le_bytes([b[o], b[o + 1]])
+}
+
+fn u32_at(b: &[u8], o: usize) -> u32 {
+    u32::from_le_bytes([b[o], b[o + 1], b[o + 2], b[o + 3]])
+}
+
+/// The I420 payload of a `w`×`h` picture: Y, then U and V at half size, rounded up.
+pub fn i420_len(w: u32, h: u32) -> u64 {
+    let (w, h) = (w as u64, h as u64);
+    w * h + 2 * w.div_ceil(2) * h.div_ceil(2)
+}
+
+/// The first 40 bytes of a frame, checked.
+pub fn parse_header(b: &[u8]) -> Result<Header, String> {
+    if b.len() < HEADER_BYTES {
+        return Err("short header".into());
+    }
+    if u32_at(b, 0) != MAGIC {
+        return Err("not a frame stream".into());
+    }
+    if u16_at(b, 4) < 1 {
+        return Err("bad version".into());
+    }
+    let header_len = u16_at(b, 6);
+    if (header_len as usize) < HEADER_BYTES {
+        return Err("header too short".into());
+    }
+    if u32_at(b, 8) != FMT_I420 {
+        return Err("not I420".into());
+    }
+    let width = u32_at(b, 16);
+    let height = u32_at(b, 20);
+    let payload_len = u32_at(b, 24);
+    if width == 0 || height == 0 || payload_len > MAX_PAYLOAD || i420_len(width, height) != payload_len as u64 {
+        return Err(format!("bad size {width}x{height} / {payload_len}"));
+    }
+    let pts_ns = i64::from_le_bytes(b[32..40].try_into().unwrap());
+    Ok(Header { header_len, keyframe: u32_at(b, 12) & 1 == 1, width, height, payload_len, pts_ns })
+}
+
+/// Whether `name` is a frame stream's, as `tfs_stream_create` makes them:
+/// an absolute path to `tv-<hex>.sock`, or the pipe `\\.\pipe\tv-<hex>`.
+/// Nothing else is ever connected to.
+pub fn valid_stream_name(name: &str) -> bool {
+    let hex = |s: &str| !s.is_empty() && s.len() <= 64 && s.bytes().all(|c| c.is_ascii_hexdigit());
+    if let Some(rest) = name.strip_prefix(r"\\.\pipe\tv-") {
+        return hex(rest);
+    }
+    if !name.starts_with('/') || name.contains("/../") || name.contains('\0') {
+        return false;
+    }
+    let file = name.rsplit('/').next().unwrap_or("");
+    match file.strip_prefix("tv-").and_then(|f| f.strip_suffix(".sock")) {
+        Some(h) => hex(h),
+        None => false,
+    }
+}
+
+/// `%XX` decoded; None for a malformed escape or bytes that are not UTF-8.
+pub fn percent_decode(s: &str) -> Option<String> {
+    let b = s.as_bytes();
+    let mut out = Vec::with_capacity(b.len());
+    let mut i = 0;
+    while i < b.len() {
+        if b[i] == b'%' {
+            let h = std::str::from_utf8(b.get(i + 1..i + 3)?).ok()?;
+            out.push(u8::from_str_radix(h, 16).ok()?);
+            i += 3;
+        } else {
+            out.push(b[i]);
+            i += 1;
+        }
+    }
+    String::from_utf8(out).ok()
+}
+
+/// The newest frame: header (header_len 40) and payload, and its number.
+#[derive(Clone)]
+pub struct Frame {
+    pub seq: u64,
+    pub bytes: Arc<Vec<u8>>,
+}
+
+#[derive(Default)]
+struct Slot {
+    latest: Option<Frame>,
+    closed: bool,
+    asked: Option<Instant>,
+}
+
+type Shared = Arc<(Mutex<Slot>, Condvar)>;
+
+/// Read frames off `r` into the slot until the stream ends or nobody asks.
+fn read_loop<R: Read>(mut r: R, shared: Shared) {
+    let mut seq = 0u64;
+    let mut head = [0u8; HEADER_BYTES];
+    let result: Result<(), String> = (|| loop {
+        r.read_exact(&mut head).map_err(|e| e.to_string())?;
+        let h = parse_header(&head)?;
+        // A newer writer's longer header: the bytes past the 40 known are skipped.
+        let extra = h.header_len as usize - HEADER_BYTES;
+        if extra > 0 {
+            std::io::copy(&mut (&mut r).take(extra as u64), &mut std::io::sink()).map_err(|e| e.to_string())?;
+        }
+        let mut bytes = Vec::with_capacity(HEADER_BYTES + h.payload_len as usize);
+        bytes.extend_from_slice(&head);
+        bytes[6..8].copy_from_slice(&(HEADER_BYTES as u16).to_le_bytes());
+        bytes.resize(HEADER_BYTES + h.payload_len as usize, 0);
+        r.read_exact(&mut bytes[HEADER_BYTES..]).map_err(|e| e.to_string())?;
+        seq += 1;
+        let (lock, cv) = &*shared;
+        let mut slot = lock.lock().unwrap();
+        slot.latest = Some(Frame { seq, bytes: Arc::new(bytes) });
+        cv.notify_all();
+        if slot.asked.is_some_and(|t| t.elapsed() > IDLE) {
+            return Ok(());
+        }
+    })();
+    let _ = result;
+    let (lock, cv) = &*shared;
+    lock.lock().unwrap().closed = true;
+    cv.notify_all();
+}
+
+/// Open a stream by name for reading.
+#[cfg(unix)]
+fn connect(name: &str) -> std::io::Result<impl Read + Send + 'static> {
+    std::os::unix::net::UnixStream::connect(name)
+}
+
+#[cfg(windows)]
+fn connect(name: &str) -> std::io::Result<impl Read + Send + 'static> {
+    std::fs::OpenOptions::new().read(true).open(name)
+}
+
+/// Every stream the page is reading, by name.
+#[derive(Default)]
+pub struct Streams {
+    map: Mutex<HashMap<String, Shared>>,
+}
+
+impl Streams {
+    /// The reader for `name`, started now if there is none (or the last one ended).
+    fn slot(&self, name: &str) -> Option<Shared> {
+        let mut map = self.map.lock().unwrap();
+        if let Some(s) = map.get(name) {
+            if !s.0.lock().unwrap().closed {
+                return Some(s.clone());
+            }
+            map.remove(name);
+        }
+        let reader = connect(name).ok()?;
+        let shared: Shared = Arc::new((Mutex::new(Slot::default()), Condvar::new()));
+        let worker = shared.clone();
+        std::thread::Builder::new().name("tackyvideo".into()).spawn(move || read_loop(reader, worker)).ok()?;
+        map.insert(name.to_owned(), shared.clone());
+        Some(shared)
+    }
+
+    /// The newest frame of `name` newer than `after`, waiting up to `wait`
+    /// for one; `Ok(None)` when none came, `Err` when there is no such stream.
+    pub fn newer(&self, name: &str, after: u64, wait: Duration) -> Result<Option<Frame>, ()> {
+        if !valid_stream_name(name) {
+            return Err(());
+        }
+        let shared = self.slot(name).ok_or(())?;
+        let (lock, cv) = &*shared;
+        let mut slot = lock.lock().unwrap();
+        slot.asked = Some(Instant::now());
+        let deadline = Instant::now() + wait;
+        loop {
+            if let Some(f) = slot.latest.as_ref().filter(|f| f.seq > after) {
+                return Ok(Some(f.clone()));
+            }
+            if slot.closed {
+                return Err(());
+            }
+            let now = Instant::now();
+            if now >= deadline {
+                return Ok(None);
+            }
+            slot = cv.wait_timeout(slot, deadline - now).unwrap().0;
+        }
+    }
+}
+
+/// What a `tackyvideo` request is answered with: status, body, frame number.
+pub fn respond(streams: &Streams, path: &str, query: Option<&str>, wait: Duration) -> (u16, Vec<u8>, u64) {
+    let Some(name) = percent_decode(path.trim_start_matches('/')) else {
+        return (404, Vec::new(), 0);
+    };
+    let after = query
+        .unwrap_or("")
+        .split('&')
+        .find_map(|kv| kv.strip_prefix("after="))
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(0);
+    match streams.newer(&name, after, wait) {
+        Ok(Some(f)) => (200, f.bytes.as_ref().clone(), f.seq),
+        Ok(None) => (204, Vec::new(), after),
+        Err(()) => (404, Vec::new(), 0),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn frame(w: u32, h: u32, fill: u8, header_len: u16) -> Vec<u8> {
+        let payload = i420_len(w, h) as u32;
+        let mut b = Vec::new();
+        b.extend_from_slice(&MAGIC.to_le_bytes());
+        b.extend_from_slice(&1u16.to_le_bytes());
+        b.extend_from_slice(&header_len.to_le_bytes());
+        b.extend_from_slice(&FMT_I420.to_le_bytes());
+        b.extend_from_slice(&1u32.to_le_bytes());
+        b.extend_from_slice(&w.to_le_bytes());
+        b.extend_from_slice(&h.to_le_bytes());
+        b.extend_from_slice(&payload.to_le_bytes());
+        b.extend_from_slice(&0u32.to_le_bytes());
+        b.extend_from_slice(&123i64.to_le_bytes());
+        b.resize(header_len as usize, 0xee);
+        b.extend(std::iter::repeat_n(fill, payload as usize));
+        b
+    }
+
+    #[test]
+    fn reads_a_header_and_refuses_what_is_not_one() {
+        let f = frame(5, 3, 0, 40);
+        let h = parse_header(&f).unwrap();
+        assert_eq!(h, Header { header_len: 40, keyframe: true, width: 5, height: 3, payload_len: 15 + 2 * 3 * 2, pts_ns: 123 });
+        assert!(parse_header(&f[..39]).is_err());
+        let mut bad = f.clone();
+        bad[0] = 0;
+        assert!(parse_header(&bad).is_err());
+        let mut bad = f.clone();
+        bad[24] = 1; // payload length not w×h I420
+        assert!(parse_header(&bad).is_err());
+        let mut bad = f.clone();
+        bad[8] = b'N';
+        assert!(parse_header(&bad).is_err());
+    }
+
+    #[test]
+    fn connects_to_frame_streams_only() {
+        assert!(valid_stream_name("/home/u/.cache/libtacky/x/frames/tv-0a1b2c.sock"));
+        assert!(valid_stream_name(r"\\.\pipe\tv-0a1b2c"));
+        assert!(!valid_stream_name("/run/user/1000/bus"));
+        assert!(!valid_stream_name("tv-0a1b.sock"));
+        assert!(!valid_stream_name("/tmp/tv-.sock"));
+        assert!(!valid_stream_name("/tmp/tv-zz.sock"));
+        assert!(!valid_stream_name(r"\\.\pipe\other"));
+        assert!(!valid_stream_name("/tmp/../etc/tv-aa.sock"));
+    }
+
+    #[test]
+    fn decodes_the_path() {
+        assert_eq!(percent_decode("%2Ftmp%2Ftv-ab.sock").unwrap(), "/tmp/tv-ab.sock");
+        assert_eq!(percent_decode("%5C%5C.%5Cpipe%5Ctv-ab").unwrap(), r"\\.\pipe\tv-ab");
+        assert!(percent_decode("%zz").is_none());
+        assert!(percent_decode("%2").is_none());
+    }
+
+    #[test]
+    fn answers_unknown_names_with_404() {
+        let s = Streams::default();
+        assert_eq!(respond(&s, "/%2Fetc%2Fpasswd", None, WAIT).0, 404);
+        assert_eq!(respond(&s, "/%2Ftmp%2Ftv-dead.sock", None, WAIT).0, 404);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn serves_the_newest_frame_and_waits_for_the_next() {
+        use std::io::Write;
+        use std::os::unix::net::UnixListener;
+        let dir = std::env::temp_dir().join(format!("tackyvideo-test-{}", std::process::id()));
+        let _ = std::fs::create_dir_all(&dir);
+        let path = dir.join("tv-00ff.sock");
+        let _ = std::fs::remove_file(&path);
+        let listener = UnixListener::bind(&path).unwrap();
+        let (tx, rx) = std::sync::mpsc::channel::<Vec<u8>>();
+        let writer = std::thread::spawn(move || {
+            let (mut conn, _) = listener.accept().unwrap();
+            for chunk in rx {
+                conn.write_all(&chunk).unwrap();
+            }
+        });
+        let streams = Streams::default();
+        let name = path.to_str().unwrap().to_owned();
+        let encoded = name.replace('/', "%2F");
+        // Nothing yet: 204 after the wait.
+        assert_eq!(respond(&streams, &format!("/{encoded}"), Some("after=0"), Duration::from_millis(50)).0, 204);
+        // A longer header from a newer writer is cut to the 40 known bytes.
+        tx.send(frame(4, 2, 7, 48)).unwrap();
+        let (status, body, seq) = respond(&streams, &format!("/{encoded}"), Some("after=0"), Duration::from_secs(2));
+        assert_eq!((status, seq), (200, 1));
+        assert_eq!(body.len(), 40 + 8 + 2 + 2);
+        assert_eq!(u16_at(&body, 6), 40);
+        assert!(body[40..].iter().all(|&b| b == 7));
+        // Already seen: nothing newer.
+        assert_eq!(respond(&streams, &format!("/{encoded}"), Some("after=1"), Duration::from_millis(50)).0, 204);
+        // The next one arrives while the request waits.
+        let t = std::thread::spawn({
+            let tx = tx.clone();
+            move || {
+                std::thread::sleep(Duration::from_millis(30));
+                tx.send(frame(4, 2, 9, 40)).unwrap();
+            }
+        });
+        let (status, body, seq) = respond(&streams, &format!("/{encoded}"), Some("after=1"), Duration::from_secs(2));
+        t.join().unwrap();
+        assert_eq!((status, seq), (200, 2));
+        assert!(body[40..].iter().all(|&b| b == 9));
+        // The stream ends: gone.
+        drop(tx);
+        writer.join().unwrap();
+        let mut gone = 0;
+        for _ in 0..50 {
+            if respond(&streams, &format!("/{encoded}"), Some("after=2"), Duration::from_millis(20)).0 == 404 {
+                gone += 1;
+                break;
+            }
+        }
+        assert_eq!(gone, 1);
+        let _ = std::fs::remove_file(&path);
+    }
+}

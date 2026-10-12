@@ -94,6 +94,15 @@ export interface Call {
      * the next `<Active>`.
      */
     reconnecting: boolean;
+    /**
+     * With the native engine, the frame streams the backend publishes the
+     * peer's video and our own camera on (`<VideoTrack>`, `<VideoPreview>`
+     * `-name`), which the shell serves to the page
+     * (protocol/video-frames.ts); '' while there is none, and always with
+     * the remote engine, whose video is the streams below.
+     */
+    remoteVideoName: string;
+    selfVideoName: string;
     /** What the peer sends; null until the first track. */
     remoteStream: MediaStream | null;
     /** Our own camera, for the self-view; null for an audio call. */
@@ -292,7 +301,9 @@ export class Calls {
 
     #endLocally(sid: string): void {
         this.#close(sid);
-        this.#update(sid, (c) => (c.state === 'ended' || c.state === 'failed' ? c : { ...c, state: 'ended' }));
+        this.#update(sid, (c) =>
+            c.state === 'ended' || c.state === 'failed' ? c : { ...c, state: 'ended', remoteVideoName: '', selfVideoName: '' },
+        );
     }
 
     /**
@@ -472,11 +483,11 @@ export class Calls {
                 return;
             case 'Ended':
                 this.#close(sid);
-                this.#update(sid, (c) => (c.state === 'failed' ? c : { ...c, state: 'ended' }));
+                this.#update(sid, (c) => (c.state === 'failed' ? c : { ...c, state: 'ended', remoteVideoName: '', selfVideoName: '' }));
                 return;
             case 'Failed':
                 this.#close(sid);
-                this.#update(sid, (c) => ({ ...c, state: 'failed', endedReason: str(args.reason) }));
+                this.#update(sid, (c) => ({ ...c, state: 'failed', endedReason: str(args.reason), remoteVideoName: '', selfVideoName: '' }));
                 return;
             case 'Warning':
                 // The path dropping is a state the screen shows ("Reconnecting…"),
@@ -509,6 +520,18 @@ export class Calls {
                         dtlsRemote,
                     };
                 });
+                return;
+            case 'VideoTrack':
+                // The native engine's peer video, on a frame stream.
+                if (!str(args.name)) return;
+                this.#update(sid, (c) => ({ ...c, video: true, remoteVideoName: str(args.name) }));
+                return;
+            case 'VideoPreview':
+                if (!str(args.name)) return;
+                this.#update(sid, (c) => ({ ...c, video: true, selfVideoName: str(args.name) }));
+                return;
+            case 'VideoEnded':
+                this.#update(sid, (c) => (c.remoteVideoName || c.selfVideoName ? { ...c, remoteVideoName: '', selfVideoName: '' } : c));
                 return;
             case 'MediaOpen':
                 // A pc opened for a file (JINGLE-FT.md §2.3): no card, no
@@ -904,6 +927,8 @@ function blank(sid: string, acc: string): Call {
         dtlsLocal: '',
         dtlsRemote: '',
         reconnecting: false,
+        remoteVideoName: '',
+        selfVideoName: '',
         remoteStream: null,
         localStream: null,
     };

@@ -671,6 +671,31 @@ describe('the call screen\'s inputs', () => {
     });
 });
 
+describe('the native engine\'s video', () => {
+    it('names the frame streams <VideoTrack> and <VideoPreview> carry, and forgets them when the video or the call ends', async () => {
+        const { transport, eng, calls } = await engine();
+        const sid = await eng.start(ACC, 'pavel@example.test', true);
+        expect(calls()[sid]).toMatchObject({ video: true, remoteVideoName: '', selfVideoName: '' });
+        transport.emit('calls', 'VideoPreview', { acc: ACC, sid, direction: 'preview', name: '/c/frames/tv-01.sock' });
+        transport.emit('calls', 'VideoTrack', { acc: ACC, sid, mid: 'video', direction: 'incoming', name: '/c/frames/tv-02.sock' });
+        expect(calls()[sid]).toMatchObject({ remoteVideoName: '/c/frames/tv-02.sock', selfVideoName: '/c/frames/tv-01.sock' });
+        // A host-rendered channel (no name) is not a stream the page can play.
+        transport.emit('calls', 'VideoTrack', { acc: ACC, sid, mid: 'video', direction: 'incoming', id: 'x' });
+        expect(calls()[sid]!.remoteVideoName).toBe('/c/frames/tv-02.sock');
+        transport.emit('calls', 'VideoEnded', { acc: ACC, sid, mid: 'video' });
+        expect(calls()[sid]).toMatchObject({ remoteVideoName: '', selfVideoName: '' });
+        transport.emit('calls', 'VideoTrack', { acc: ACC, sid, mid: 'video', direction: 'incoming', name: '/c/frames/tv-03.sock' });
+        transport.emit('calls', 'Ended', { acc: ACC, sid });
+        expect(calls()[sid]).toMatchObject({ state: 'ended', remoteVideoName: '' });
+    });
+
+    it('a video call to a peer of an incoming video call is a video call from the start', async () => {
+        const { transport, calls } = await engine();
+        transport.emit('calls', 'Incoming', { acc: ACC, sid: 'in', from: 'p@x', video: true });
+        expect(calls()['in']!.video).toBe(true);
+    });
+});
+
 describe('the store', () => {
     it('learns the engine, and offers video only with a remote one', async () => {
         const transport = new StubTransport();
@@ -684,7 +709,9 @@ describe('the store', () => {
         expect(transport.sent.find((f) => f[1] === 'start')?.[2]).toMatchObject({ video: 1 });
     });
 
-    it('with a native engine a video call is placed as audio', async () => {
+    // The backend's libwebrtc opens the camera and the shell serves its
+    // frames (protocol/video-frames.ts), so a video call is one there too.
+    it('with a native engine a video call is placed with video', async () => {
         const transport = new StubTransport();
         transport.engine = 'native';
         const backend = new Backend(transport, { timeoutMs: 1000 });
@@ -694,7 +721,7 @@ describe('the store', () => {
         expect(store.state.mediaEngine).toBe('native');
         store.startCall('pavel@example.test', true);
         await settle();
-        expect(transport.sent.find((f) => f[1] === 'start')?.[2]).toMatchObject({ video: 0 });
+        expect(transport.sent.find((f) => f[1] === 'start')?.[2]).toMatchObject({ video: 1 });
     });
 
     // A peer the list says cannot take a call is not rung, from either path:

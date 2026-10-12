@@ -139,6 +139,9 @@ pub mod frame_logic;
 // The backend's frames gathered into runs on their way to the page
 // (`app.rs`): plain `std` (`make test-shell`).
 pub mod frame_batch;
+// The native engine's video frame streams, read for the page's
+// `tackyvideo` requests (`app.rs`): plain `std` (`make test-shell`).
+pub mod video_frames;
 
 use std::ffi::{CString, c_char, c_void};
 use std::panic::{AssertUnwindSafe, catch_unwind};

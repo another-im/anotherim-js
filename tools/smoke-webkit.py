@@ -1336,6 +1336,14 @@ def call_screens(theme):
             ('the camera button leads the row', f"[...{CALLVIEW}.querySelectorAll('.cbtn')].map((b) => b.dataset.action).join() === 'camera,mute,settings,hangup'"),
             *CALL_CHECKS,
         ], '', 100, theme))
+        out.append((f'call native video {sfx}', w, 720, [
+            *CALL_CONNECTED,
+            f"anotherim.backend.notify('mock', 'nativeVideo', {{ sid: {SID} }})",
+            ('the native engine\'s frames fill the stage, drawn on its canvas', f"{STAGE}.classList.contains('stage--video') && (() => {{ const v = {CALLVIEW}.querySelector('canvas.remote'); const r = v.getBoundingClientRect(); const a = {STAGE}.getBoundingClientRect(); return !v.hidden && Number(v.dataset.frames) > 3 && v.width === 320 && Math.abs(r.width - a.width) < 1 && Math.abs(r.height - a.height) < 1; }})()"),
+            ('our camera\'s frames in the corner tile', f"(() => {{ const v = {CALLVIEW}.querySelector('canvas.self'); const r = v.getBoundingClientRect(); const a = {STAGE}.getBoundingClientRect(); return !v.hidden && Number(v.dataset.frames) > 3 && r.width > 80 && r.right <= a.right && r.left > a.left + a.width / 2; }})()"),
+            ('the videos stay hidden', f"{CALLVIEW}.querySelector('video.remote').hidden && {CALLVIEW}.querySelector('video.self').hidden"),
+            *CALL_CHECKS,
+        ], '', 100, theme))
         out.append((f'call settings {sfx}', w, 720, [
             *CALL_CONNECTED,
             f"{CALLVIEW}.querySelector('[data-action=settings]').click()",

@@ -1,0 +1,51 @@
+import type { FrameSource, VideoFrame } from '../video-frames.js';
+
+/**
+ * The mock's frame streams (`mock nativeVideo`): pictures made here, 15 a
+ * second, where the shell would serve a camera's -- someone against a window
+ * for the peer (`mock-remote-*`), a darker room for the self-view
+ * (`mock-self-*`). Any other name is a stream that has gone.
+ */
+export const mockFrames: FrameSource = async (name, after, signal) => {
+    if (!name.startsWith('mock-')) return 'gone';
+    await new Promise((r) => setTimeout(r, after ? 66 : 0));
+    if (signal?.aborted) throw new DOMException('aborted', 'AbortError');
+    return picture(name.startsWith('mock-self-'), after + 1);
+};
+
+/** Y/U/V of an RGB colour, BT.601 limited range. */
+function yuv(r: number, g: number, b: number): [number, number, number] {
+    return [16 + 0.257 * r + 0.504 * g + 0.098 * b, 128 - 0.148 * r - 0.291 * g + 0.439 * b, 128 + 0.439 * r - 0.368 * g - 0.071 * b];
+}
+
+function picture(self: boolean, seq: number): VideoFrame {
+    const width = 320;
+    const height = 240;
+    const cw = width / 2;
+    const ch = height / 2;
+    const y = new Uint8Array(width * height);
+    const u = new Uint8Array(cw * ch);
+    const v = new Uint8Array(cw * ch);
+    const bob = Math.sin(seq / 6) * 3;
+    const at = (px: number, py: number): [number, number, number] => {
+        const face = ((px - 160) / 38) ** 2 + ((py - 110 - bob) / 46) ** 2 < 1;
+        const hair = ((px - 160) / 44) ** 2 + ((py - 92 - bob) / 50) ** 2 < 1;
+        const body = ((px - 160) / 100) ** 2 + ((py - 250) / 85) ** 2 < 1;
+        if (face) return [224, 172, 138];
+        if (hair) return [59, 42, 32];
+        if (body) return self ? [47, 111, 143] : [201, 162, 39];
+        const t = py / height;
+        return self ? [61 - 24 * t, 70 - 28 * t, 84 - 33 * t] : [207 + 32 * t, 224 + 6 * t, 238 - 22 * t];
+    };
+    for (let py = 0; py < height; py++) {
+        for (let px = 0; px < width; px++) {
+            const [Y, U, V] = yuv(...at(px, py));
+            y[py * width + px] = Y;
+            if (!(py & 1) && !(px & 1)) {
+                u[(py >> 1) * cw + (px >> 1)] = U;
+                v[(py >> 1) * cw + (px >> 1)] = V;
+            }
+        }
+    }
+    return { seq, width, height, y, u, v };
+}

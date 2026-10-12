@@ -580,6 +580,28 @@ pub fn run() {
         // alone: no capability grants the page any of its commands.
         .plugin(tauri_plugin_dialog::init());
     builder
+        // The native engine's video for the page (video_frames.rs): each
+        // request on a thread of its own, since it may wait for a frame.
+        .register_asynchronous_uri_scheme_protocol("tackyvideo", |_ctx, request, responder| {
+            let path = request.uri().path().to_owned();
+            let query = request.uri().query().map(str::to_owned);
+            std::thread::spawn(move || {
+                static STREAMS: std::sync::OnceLock<crate::video_frames::Streams> = std::sync::OnceLock::new();
+                let streams = STREAMS.get_or_init(Default::default);
+                let (status, body, seq) =
+                    crate::video_frames::respond(streams, &path, query.as_deref(), crate::video_frames::WAIT);
+                let response = tauri::http::Response::builder()
+                    .status(status)
+                    .header("Content-Type", "application/octet-stream")
+                    .header("Cache-Control", "no-store")
+                    .header("Access-Control-Allow-Origin", "*")
+                    .header("Access-Control-Expose-Headers", "X-Frame-Seq")
+                    .header("X-Frame-Seq", seq.to_string())
+                    .body(body)
+                    .unwrap_or_default();
+                responder.respond(response);
+            });
+        })
         .manage(Backend(Mutex::new(None)))
         .manage(notify::Notices::default())
         .manage(sso::Sso::default())

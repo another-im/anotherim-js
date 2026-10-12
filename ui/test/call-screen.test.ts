@@ -45,6 +45,8 @@ const call = (over: Partial<Call> = {}): Call => ({
     dtlsLocal: A,
     dtlsRemote: B,
     reconnecting: false,
+    remoteVideoName: '',
+    selfVideoName: '',
     startedAt: 1,
     endedReason: '',
     warning: '',

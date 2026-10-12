@@ -234,6 +234,12 @@ export class AimCallView extends LitElement {
                 display: none;
             }
 
+            /* The native engine's frames on a canvas: the same box; the
+               picture fills it as the video's does. */
+            canvas.native {
+                touch-action: none;
+            }
+
             /* The band along the top and the row along the bottom. */
             .band,
             .controls {
@@ -810,8 +816,14 @@ export class AimCallView extends LitElement {
         const box = this.sinks;
         if (!c || !box) return;
         const s = adoptVideo(c.sid, box);
-        s.remote.hidden = !remoteVideo(c);
-        s.self.hidden = !selfView(c);
+        // The page's own streams, or the native engine's frame streams on
+        // the canvases: whichever the call has.
+        const nativeRemote = !!c.remoteVideoName && !streamVideo(c.remoteStream);
+        const nativeSelf = !!c.selfVideoName && !c.localStream;
+        s.remote.hidden = !remoteVideo(c) || nativeRemote;
+        s.remoteNative.canvas.hidden = !remoteVideo(c) || !nativeRemote;
+        s.self.hidden = !selfView(c) || nativeSelf;
+        s.selfNative.canvas.hidden = !selfView(c) || !nativeSelf;
     }
 
     // -- the controls fading over video ---------------------------------
@@ -1116,7 +1128,7 @@ export class AimCallView extends LitElement {
         const d = callDevices(this.store);
         const { capture, playback, camera } = this.devices;
         const cameraRow = c.video || camera.devices.length > 0;
-        const canSwitch = c.video && this.engine === 'remote' && camera.devices.length > 1;
+        const canSwitch = c.video && camera.devices.length > 1;
         const android = nativeCalls(this.store).available;
         return html`<section class="panel panel--settings" role="dialog" aria-label=${t('Call settings')}>
             ${this.#panelHead(t('Call settings'))}
@@ -1240,14 +1252,18 @@ export class AimCallView extends LitElement {
     }
 }
 
-/** Whether the peer's stream carries a picture to show. */
-export function remoteVideo(c: Pick<Call, 'video' | 'remoteStream'>): boolean {
-    return c.video && (c.remoteStream?.getVideoTracks?.().length ?? 0) > 0;
+function streamVideo(s: MediaStream | null): boolean {
+    return (s?.getVideoTracks?.().length ?? 0) > 0;
+}
+
+/** Whether the peer sends a picture to show: on the page's stream, or the native engine's frame stream. */
+export function remoteVideo(c: Pick<Call, 'video' | 'remoteStream'> & Partial<Pick<Call, 'remoteVideoName'>>): boolean {
+    return c.video && (streamVideo(c.remoteStream) || !!c.remoteVideoName);
 }
 
 /** Whether our own camera is on, for the self-view. */
-export function selfView(c: Pick<Call, 'video' | 'localStream' | 'cameraOff'>): boolean {
-    return c.video && !!c.localStream && !c.cameraOff;
+export function selfView(c: Pick<Call, 'video' | 'localStream' | 'cameraOff'> & Partial<Pick<Call, 'selfVideoName'>>): boolean {
+    return c.video && (!!c.localStream || !!c.selfVideoName) && !c.cameraOff;
 }
 
 /** The corner of a w×h box nearest to a point in it. */
