@@ -1793,5 +1793,8 @@
     "There is no app lock here: the system has none another.im can ask for. Lock the screen of your session instead.": "Тут немає блокування застосунку: система не надає його another.im. Блокуйте екран свого сеансу.",
     "Your PIN is gone": "PIN-код видалено",
     "another.im no longer keeps a PIN of its own; the app lock is the device's lock, and this device has none another.im can ask for. Lock your device's screen instead.": "another.im більше не зберігає власний PIN-код: блокування застосунку — це блокування пристрою, а цей пристрій не має блокування, яке another.im міг би запитати. Блокуйте екран пристрою.",
-    "another.im can encrypt your data with a key kept by this device; your recovery key opens it anywhere else. Keep the recovery key safe: without it and this device, your data cannot be recovered.": "another.im може зашифрувати ваші дані ключем, який зберігається на цьому пристрої; ключ відновлення відкриває їх будь-де інде. Зберігайте ключ відновлення надійно: без нього і без цього пристрою дані не відновити."
+    "another.im can encrypt your data with a key kept by this device; your recovery key opens it anywhere else. Keep the recovery key safe: without it and this device, your data cannot be recovered.": "another.im може зашифрувати ваші дані ключем, який зберігається на цьому пристрої; ключ відновлення відкриває їх будь-де інде. Зберігайте ключ відновлення надійно: без нього і без цього пристрою дані не відновити.",
+    "OMEMO": "OMEMO",
+    "Enable OMEMO 2": "Увімкнути OMEMO 2",
+    "Enable legacy OMEMO": "Увімкнути застарілий OMEMO"
 }

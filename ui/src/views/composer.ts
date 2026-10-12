@@ -439,6 +439,9 @@ export class AimComposer extends LitElement {
 
     @property({ type: String }) placeholder = t('Write a message');
 
+    /** The field's name for a screen reader, where it shows no placeholder (the chat's own, "Message <name>"). */
+    @property({ type: String }) label = '';
+
     @property({ type: Boolean }) disabled = false;
 
     /** The chat's draft, which seeds the field whenever it changes from outside. */
@@ -624,6 +627,7 @@ export class AimComposer extends LitElement {
                 id="draft"
                 rows="1"
                 placeholder=${this.placeholder}
+                aria-label=${this.label || this.placeholder || nothing}
                 ?disabled=${this.disabled}
                 .value=${this.draft}
                 @input=${this.#onInput}

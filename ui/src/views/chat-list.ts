@@ -151,6 +151,25 @@ export function tickStatus(m: Message | undefined): '' | 'pending' | 'failed' | 
  * its join stands. Without one -- the view tests -- it is only the rows, and
  * a right-click is reported as `row-menu` for the shell to answer.
  */
+/** Where this browser keeps whether the chat list's search row is out: '0' put away, anything else out. Not synced. */
+export const SEARCH_BAR_KEY = 'anotherim.chatlist.searchBar';
+
+function readSearchBar(): boolean {
+    try {
+        return localStorage.getItem(SEARCH_BAR_KEY) !== '0';
+    } catch {
+        return true;
+    }
+}
+
+function writeSearchBar(shown: boolean): void {
+    try {
+        localStorage.setItem(SEARCH_BAR_KEY, shown ? '1' : '0');
+    } catch {
+        // Not kept: shown again at the next start, the default.
+    }
+}
+
 @customElement('aim-chat-list')
 export class AimChatList extends LitElement {
     static override styles = [
@@ -569,6 +588,9 @@ export class AimChatList extends LitElement {
      */
     @state() private searching = false;
 
+    /** The search row's place, as this browser remembers it (`SEARCH_BAR_KEY`): shown unless put away. */
+    @state() private barShown = readSearchBar();
+
     #unsubscribe: (() => void) | undefined;
     #press: { timer: ReturnType<typeof setTimeout>; x: number; y: number } | undefined;
     /** Set when a long press opened the menu, so the click that ends it opens no chat. */
@@ -976,35 +998,46 @@ export class AimChatList extends LitElement {
         if (this.store) chatActions(this.store).setFilter(text);
     }
 
-    /** Esc empties the box before it does anything else (`ConversationsPage.qml`). */
+    /**
+     * Esc empties the box before it does anything else (`ConversationsPage.qml`);
+     * a row brought out only for this search goes away on the next.
+     */
     #filterKey = (e: KeyboardEvent) => {
         if (e.key !== 'Escape' || (!this.filter && !this.searching)) return;
         e.stopPropagation();
         e.preventDefault();
-        // The first Escape empties the field, the next puts it away.
         if (this.filter) this.#setFilter('');
         else this.searching = false;
     };
 
-    /** Out while opened or holding a filter; always without an account, which has no header line to open it from. */
+    /**
+     * The search row is out by default (the user, 2026-10-13: "set default
+     * state of roster search bar as visible. but if user presses search button
+     * - it should remember it should be hidden. no sync, just local"): the
+     * glass puts it away and this browser remembers, and brings it back the
+     * same way. Out too while it holds a filter, and always without an
+     * account, which has no header line to open it from.
+     */
     get #searchShown(): boolean {
-        return !this.acc || this.searching || this.filter !== '';
+        return !this.acc || this.barShown || this.searching || this.filter !== '';
     }
 
     #openSearch = async () => {
-        if (this.#searchShown) {
-            if (!this.filter) this.searching = false;
-            else this.renderRoot.querySelector<HTMLInputElement>('input.search')?.focus();
+        const show = !this.#searchShown;
+        this.barShown = show;
+        this.searching = false;
+        writeSearchBar(show);
+        if (!show) {
+            if (this.filter) this.#setFilter('');
             return;
         }
-        this.searching = true;
         await this.updateComplete;
         this.renderRoot.querySelector<HTMLInputElement>('input.search')?.focus();
     };
 
-    /** Put away when the focus leaves it empty; not while the sort button takes the press. */
+    /** A row brought out only for a search (not the remembered one) goes when the focus leaves it empty; not while the sort button takes the press. */
     #searchBlur = (e: FocusEvent) => {
-        if (this.filter) return;
+        if (this.filter || this.barShown) return;
         const to = e.relatedTarget as Element | null;
         if (to && this.renderRoot.querySelector('.search-row')?.contains(to)) return;
         this.searching = false;

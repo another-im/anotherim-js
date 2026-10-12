@@ -11,7 +11,7 @@ import { drafts } from '../state/drafts.js';
 import type { HistoryState } from '../state/history.js';
 import { omemoChats } from '../state/omemo-chat.js';
 import { omemoDevices, type OmemoDevices } from '../state/omemo.js';
-import { chatTrust, outgoingTrust, shield, shieldFill, shieldLabel, shieldStyles } from './shield.js';
+import { chatTrust, outgoingTrust, shieldFill, shieldLabel, shieldStyles } from './shield.js';
 import { pins } from '../state/pins.js';
 import './pinned-bar.js';
 import { omemoRooms, unreachableReason } from '../state/omemo-room.js';
@@ -515,7 +515,7 @@ export class AimChatView extends LitElement {
                 border-radius: var(--radius-control);
                 background: var(--surface);
                 color: var(--text-dim);
-                font-size: var(--font-size-tiny);
+                font-size: var(--font-size-system);
                 /* No blur: see the paint note above the styles. */
                 box-shadow: 0 1px 0 rgb(0 0 0 / 10%);
             }
@@ -854,6 +854,7 @@ export class AimChatView extends LitElement {
 
     override connectedCallback() {
         super.connectedCallback();
+        this.addEventListener('click', this.#afterButton);
         // A contact's idle time ages with no stanza to say so (state/idle.ts).
         this.#minute ??= setInterval(() => {
             const seen = this.#seen;
@@ -882,6 +883,7 @@ export class AimChatView extends LitElement {
 
     override disconnectedCallback() {
         super.disconnectedCallback();
+        this.removeEventListener('click', this.#afterButton);
         clearInterval(this.#minute);
         this.#minute = undefined;
         this.#sweep.cancel();
@@ -968,6 +970,7 @@ export class AimChatView extends LitElement {
         const store = this.store;
         if (!store) return;
         const ui = store.ui.state;
+        this.#overlayClosed(ui.sheets.length > 0 || !!ui.menu || !!ui.dialog);
         if (ui.sheets.some((s) => s.kind === 'media-viewer' || s.kind === 'media-browser')) {
             if (!this.#media && this.chat) {
                 this.#media = { jid: this.chat.jid, keyboard: (this.composer?.hasCaret ?? false) || this.#caretAtPress };
@@ -989,6 +992,64 @@ export class AimChatView extends LitElement {
             composer.focusAtEnd();
         });
     }
+
+    /** Whether a sheet, a menu or a dialog was up at the last look. */
+    #overlayUp = false;
+
+    /**
+     * The last sheet, menu or dialog gone (encryption information, the
+     * gallery, contact info, a menu, a confirm), the caret goes back into the
+     * field on a desktop (the user, 2026-10-13: "focus on inputbar. then
+     * click on omemo. exit omemo. focus lost ... we should always preserve
+     * focus on input bar except rare cases such as selections"), once the
+     * sheet's own focus return has run. The media viewer's own return above
+     * also takes the feed down, and keeps its touch-screen rule.
+     */
+    #overlayClosed(up: boolean) {
+        const was = this.#overlayUp;
+        this.#overlayUp = up;
+        if (!was || up || this.#media) return;
+        setTimeout(() => this.#takeCaret(), 0);
+    }
+
+    /**
+     * Whether the caret may be put back in the field now, on a desktop: a
+     * chat open with a field that takes text, nothing floating over it, no
+     * messages selected, the chat's search bar not open, no thread pane
+     * (which has a field of its own), and the focus not in another field
+     * that takes text -- the chat list's filter, the people's search, a
+     * sheet's input.
+     */
+    #mayTakeCaret(): boolean {
+        const store = this.store;
+        const composer = this.composer;
+        if (!store || !this.chat || !composer || composer.disabled || !this.isConnected || phoneLayout()) return false;
+        const ui = store.ui.state;
+        if (ui.sheets.length || ui.menu || ui.dialog || certificates(store).pending) return false;
+        if (selection(store).count || chatSearch(store).state.open) return false;
+        if (modules.threads && threads(store).pane) return false;
+        let active: Element | null = document.activeElement;
+        while (active?.shadowRoot?.activeElement) active = active.shadowRoot.activeElement;
+        if (active && active.matches('input, textarea, select, [contenteditable]:not([contenteditable="false"])')) return false;
+        return true;
+    }
+
+    #takeCaret() {
+        if (this.#mayTakeCaret()) this.composer!.focusAtEnd();
+    }
+
+    /**
+     * A button of the chat clicked with the pointer (the header's People or
+     * call, a message's own button) leaves the focus on it; the caret goes
+     * back to the field after, unless the click opened something over the
+     * chat, which gives it back as it closes. A button worked from the
+     * keyboard (`detail` 0) keeps the focus where its user put it.
+     */
+    #afterButton = (e: MouseEvent) => {
+        if (e.detail === 0) return;
+        if (!e.composedPath().some((n) => n instanceof Element && n.matches('button, a, [role="button"]'))) return;
+        setTimeout(() => this.#takeCaret(), 0);
+    };
 
     #unsubscribeAll() {
         for (const off of this.#unsubscribe) off();
@@ -2147,7 +2208,8 @@ export class AimChatView extends LitElement {
         if (gate) return gate;
         const d = drafts(store).get(this.acc, chat.jid);
         return html`<aim-composer
-            .placeholder=${t('Message {name}', { name })}
+            .placeholder=${''}
+            .label=${t('Message {name}', { name })}
             .value=${d.text}
             .banner=${this.#banner(name)}
             ?editing=${!!d.editing}
@@ -2372,7 +2434,7 @@ export class AimChatView extends LitElement {
             @pointerup=${() => this.#cancelLockPress()}
             @pointercancel=${() => this.#cancelLockPress()}
         >
-            ${mark ? shield(mark.trust, mark.fill, 18) : icon('lockOpen', 18)}<span class="sr-only">${title}</span>
+            ${icon(on ? 'lock' : 'lockOpen', 18)}<span class="sr-only">${title}</span>
         </button>`;
     }
 
@@ -2432,7 +2494,19 @@ export class AimChatView extends LitElement {
      * asks first; turning it on does not. The mode is kept while
      * encryption is off, so it shows again when it is back on.
      */
-    #lockMenu(at: { x: number; y: number }) {
+    /**
+     * The padlock's menu (the user, 2026-10-13: "there should be select
+     * between "OMEMO" and sliding out entries "Enable OMEMO2" and "Enable
+     * legacy OMEMO" - at least one should be selected, so two selected =
+     * dual mode, one selected = single mode"): OMEMO on or off, and while on,
+     * the two versions under it, each a switch, the last one on not to be
+     * turned off. Both on is libtacky's `auto` (each device under the newest
+     * version it speaks), OMEMO 2 alone `modern`, legacy alone `legacy`.
+     * The switches keep the menu up and draw it again as it now is (`next`,
+     * what was just asked for, ahead of the store's answer); turning OMEMO
+     * off asks first, as before.
+     */
+    #lockMenu(at: { x: number; y: number }, next?: { on: boolean; mode: OmemoMode }) {
         const store = this.store;
         const chat = this.chat;
         if (!store || !chat || isPm(chat)) return;
@@ -2460,48 +2534,79 @@ export class AimChatView extends LitElement {
             why = canOn ? '' : encryptionReason(s, chat.name || shortJid(chat.jid));
             set = (v) => omemoChats(store).setEnabled(this.acc, chat.jid, v);
         }
-        const mode = omemoChats(store).mode(this.acc, jid) ?? 'auto';
-        const choose = (want: OmemoMode) => () => {
-            if (on && mode === want) return;
-            if (mode !== want) {
-                omemoChats(store)
-                    .setMode(this.acc, jid, want)
-                    .catch((err: unknown) => store.ui.toast(t('Could not change the encryption: {reason}', { reason: reason(err) }), 5000));
-            }
-            if (!on) set(true);
+        let mode = omemoChats(store).mode(this.acc, jid) ?? 'auto';
+        if (next) {
+            on = next.on;
+            mode = next.mode;
+        }
+        const modern = mode !== 'legacy';
+        const legacy = mode !== 'modern';
+        const setMode = (want: OmemoMode) => {
+            if (want === mode) return;
+            omemoChats(store)
+                .setMode(this.acc, jid, want)
+                .catch((err: unknown) => store.ui.toast(t('Could not change the encryption: {reason}', { reason: reason(err) }), 5000));
         };
-        const modeItem = (label: string, want: OmemoMode): MenuItem => ({
-            label,
-            icon: 'lock',
-            checked: on && mode === want,
-            disabled: !canOn,
-            run: choose(want),
-        });
-        store.ui.menu({
-            x: at.x,
-            y: at.y,
-            title,
-            subtitle: why || undefined,
-            items: [
-                modeItem(t('Prefer OMEMO 2'), 'auto'),
-                modeItem(t('Require OMEMO 2'), 'modern'),
-                modeItem(t('OMEMO 0.3 only (for debugging)'), 'legacy'),
+        // The two versions as a mode: both on is auto, never neither.
+        const versions = (m: boolean, l: boolean): OmemoMode => (m && l ? 'auto' : m ? 'modern' : 'legacy');
+        const items: MenuItem[] = [
+            {
+                label: t('OMEMO'),
+                icon: on ? 'lock' : 'lockOpen',
+                toggle: true,
+                checked: on,
+                disabled: !on && !canOn,
+                stay: !on,
+                run: () => {
+                    if (on) {
+                        void this.#disableEncryption(chat, () => set(false));
+                        return;
+                    }
+                    set(true);
+                    this.#lockMenu(at, { on: true, mode });
+                },
+            },
+        ];
+        if (on) {
+            items.push(
                 {
-                    label: t('No encryption'),
-                    icon: 'lockOpen',
-                    checked: !on,
+                    label: t('Enable OMEMO 2'),
+                    icon: 'shield',
+                    toggle: true,
+                    checked: modern,
+                    sub: true,
+                    stay: true,
+                    // The last version on stays on: one of the two always is.
+                    disabled: modern && !legacy,
                     run: () => {
-                        if (on) void this.#disableEncryption(chat, () => set(false));
+                        const want = versions(!modern, legacy);
+                        setMode(want);
+                        this.#lockMenu(at, { on, mode: want });
                     },
                 },
                 {
-                    label: t('Encryption information…'),
-                    icon: 'fingerprint',
-                    separator: true,
-                    run: () => this.#openEncryption(),
+                    label: t('Enable legacy OMEMO'),
+                    icon: 'shield',
+                    toggle: true,
+                    checked: legacy,
+                    sub: true,
+                    stay: true,
+                    disabled: legacy && !modern,
+                    run: () => {
+                        const want = versions(modern, !legacy);
+                        setMode(want);
+                        this.#lockMenu(at, { on, mode: want });
+                    },
                 },
-            ],
+            );
+        }
+        items.push({
+            label: t('Encryption information…'),
+            icon: 'fingerprint',
+            separator: true,
+            run: () => this.#openEncryption(),
         });
+        store.ui.menu({ x: at.x, y: at.y, title, subtitle: why || undefined, items });
     }
 
     /** Off only once the user has said so, in the app's own confirm. */

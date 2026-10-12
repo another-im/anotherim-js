@@ -4,6 +4,7 @@ import { Store } from '../src/state/store.js';
 import '../src/views/chat-list.js';
 import '../src/views/features.js';
 import type { AimChatList } from '../src/views/chat-list.js';
+import { SEARCH_BAR_KEY } from '../src/views/chat-list.js';
 import { fakeBackend, flush } from './fake-transport.js';
 
 /*
@@ -160,50 +161,55 @@ describe('the chat list header', () => {
         el.remove();
     });
 
-    // The user, 2026-10-05: "in chat list, the search bar, should be hidden by default".
-    it('keeps the search field hidden until the glass is pressed, and puts it away on Escape or an empty blur', async () => {
-        const { el } = await mounted();
-        const root = el.shadowRoot!;
+    // The user, 2026-10-13: "set default state of roster search bar as visible. but if user presses
+    // search button - it should remember it should be hidden. no sync, just local".
+    it('shows the search field by default; the glass puts it away and back, and this browser remembers', async () => {
+        localStorage.removeItem(SEARCH_BAR_KEY);
+        const first = await mounted();
+        let root = first.el.shadowRoot!;
         const row = () => root.querySelector<HTMLElement>('.search-row')!;
         const input = () => root.querySelector<HTMLInputElement>('#chat-filter')!;
-        const glass = root.querySelector<HTMLButtonElement>('.title .find')!;
-        expect(row().hidden).toBe(true);
-        expect(glass.getAttribute('aria-expanded')).toBe('false');
-        glass.click();
-        await el.updateComplete;
-        await el.updateComplete;
+        const glass = () => root.querySelector<HTMLButtonElement>('.title .find')!;
         expect(row().hidden).toBe(false);
-        expect(glass.getAttribute('aria-expanded')).toBe('true');
-        expect(root.activeElement).toBe(input());
-        // A filter keeps it out through a blur; the first Escape empties it, the next puts it away.
+        expect(glass().getAttribute('aria-expanded')).toBe('true');
+        // Escape empties the field and leaves it out; an empty blur too.
         input().value = 'pav';
         input().dispatchEvent(new Event('input'));
-        await el.updateComplete;
-        input().dispatchEvent(new FocusEvent('blur'));
-        await el.updateComplete;
-        expect(row().hidden).toBe(false);
-        const esc = () => input().dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
-        esc();
-        await el.updateComplete;
+        await first.el.updateComplete;
+        input().dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+        await first.el.updateComplete;
         expect(input().value).toBe('');
-        expect(row().hidden).toBe(false);
-        esc();
-        await el.updateComplete;
-        expect(row().hidden).toBe(true);
-        // Opened again and left empty: gone on the blur, but not for a press on the sort button beside it.
-        glass.click();
-        await el.updateComplete;
-        input().dispatchEvent(new FocusEvent('blur', { relatedTarget: root.querySelector('.sort') }));
-        await el.updateComplete;
-        expect(row().hidden).toBe(false);
         input().dispatchEvent(new FocusEvent('blur'));
-        await el.updateComplete;
-        expect(row().hidden).toBe(true);
-        // Without an account there is no glass, so the field stays out.
-        el.acc = '';
-        await el.updateComplete;
+        await first.el.updateComplete;
         expect(row().hidden).toBe(false);
-        el.remove();
+        // The glass puts it away, the filter with it, and it is remembered here.
+        input().value = 'pav';
+        input().dispatchEvent(new Event('input'));
+        await first.el.updateComplete;
+        glass().click();
+        await first.el.updateComplete;
+        expect(row().hidden).toBe(true);
+        expect(input().value).toBe('');
+        expect(localStorage.getItem(SEARCH_BAR_KEY)).toBe('0');
+        first.el.remove();
+        // A new list (the next start) keeps it away; the glass brings it back, with the caret in it.
+        const second = await mounted();
+        root = second.el.shadowRoot!;
+        expect(row().hidden).toBe(true);
+        glass().click();
+        await second.el.updateComplete;
+        await second.el.updateComplete;
+        expect(row().hidden).toBe(false);
+        expect(root.activeElement).toBe(input());
+        expect(localStorage.getItem(SEARCH_BAR_KEY)).toBe('1');
+        // Without an account there is no glass, so the field stays out.
+        glass().click();
+        await second.el.updateComplete;
+        second.el.acc = '';
+        await second.el.updateComplete;
+        expect(row().hidden).toBe(false);
+        second.el.remove();
+        localStorage.removeItem(SEARCH_BAR_KEY);
     });
 
     it('draws no header line without an account', async () => {

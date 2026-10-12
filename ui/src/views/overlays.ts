@@ -88,6 +88,25 @@ export class AimOverlays extends LitElement {
                 cursor: default;
             }
 
+            /* An item under the one above it, set in and slid out as it appears. */
+            .menu button.item.sub {
+                padding-left: 42px;
+                animation: menu-sub-in 160ms ease-out;
+            }
+
+            @keyframes menu-sub-in {
+                from {
+                    opacity: 0;
+                    transform: translateY(-6px);
+                }
+            }
+
+            @media (prefers-reduced-motion: reduce) {
+                .menu button.item.sub {
+                    animation: none;
+                }
+            }
+
             .menu .danger,
             .menu .danger .icon-slot {
                 color: var(--negative);
@@ -472,12 +491,12 @@ export class AimOverlays extends LitElement {
                 ${m.items.map(
                     (i, n) => html`${i.separator && n > 0 ? html`<div class="sep"></div>` : nothing}
                         <button
-                            class="item ${i.danger ? 'danger' : ''}"
+                            class="item ${i.danger ? 'danger' : ''} ${i.sub ? 'sub' : ''}"
                             role=${i.checked === undefined ? 'menuitem' : i.toggle ? 'menuitemcheckbox' : 'menuitemradio'}
                             aria-checked=${i.checked === undefined ? nothing : i.checked ? 'true' : 'false'}
                             ?disabled=${i.disabled}
                             @click=${() => {
-                                close();
+                                if (!i.stay) close();
                                 i.run();
                             }}
                             @contextmenu=${i.context

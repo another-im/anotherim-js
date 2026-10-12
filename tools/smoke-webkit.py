@@ -276,14 +276,18 @@ SCREENS = [
     # pencil as Lucide outlines, stroked and unfilled, with no burger.
     ('list header', 1100, 720, [
         ('the glass and the compose tool are outline icons, and no burger', f"['find', 'compose'].every((n) => {{ const i = {LIST}.querySelector(`.title svg[data-icon=${{n}}]`); return i?.getAttribute('stroke') === 'currentColor' && i.getAttribute('fill') === 'none' && i.children.length > 0; }}) && !{LIST}.querySelector('.title svg[data-icon=burger]')"),
-        # Hidden until the glass is pressed (the user, 2026-10-05: "the
-        # search bar, should be hidden by default"); the header is then the
-        # chat header's height.
-        ('the search field is hidden at first', f"{LIST}.querySelector('.search-row').getBoundingClientRect().height === 0"),
+        # Out by default; the glass puts it away and this browser remembers
+        # (the user, 2026-10-13: "set default state of roster search bar as
+        # visible. but if user presses search button - it should remember it
+        # should be hidden"). Away, the header is the chat header's height.
+        "localStorage.removeItem('anotherim.chatlist.searchBar')",
+        ('the search field is out at first', f"{LIST}.querySelector('.search-row').getBoundingClientRect().height > 0"),
         OPEN_PAVEL,
+        f"{LIST}.querySelector('.title .find').click()",
+        ('the glass puts it away, and it is remembered', f"{LIST}.querySelector('.search-row').getBoundingClientRect().height === 0 && localStorage.getItem('anotherim.chatlist.searchBar') === '0'"),
         ('the list header is as tall as the chat header', f"Math.abs({LIST}.querySelector('header').getBoundingClientRect().height - {CHAT}.querySelector('header').getBoundingClientRect().height) < 1"),
         f"{LIST}.querySelector('.title .find').click()",
-        ('the glass brings it out, with the caret in it', f"{LIST}.querySelector('.search-row').getBoundingClientRect().height > 0 && {LIST}.activeElement?.id === 'chat-filter'"),
+        ('the glass brings it back, with the caret in it', f"{LIST}.querySelector('.search-row').getBoundingClientRect().height > 0 && {LIST}.activeElement?.id === 'chat-filter'"),
         ('the sort button sits at the right of the search field, on its row', f"(() => {{ const s = {LIST}.querySelector('.search-box').getBoundingClientRect(); const b = {LIST}.querySelector('.search-row .sort').getBoundingClientRect(); return b.left >= s.right && Math.abs((b.top + b.bottom) / 2 - (s.top + s.bottom) / 2) < 3; }})()"),
     ]),
     # Our own voice note's play button: the glyph in the bubble's colour on
@@ -711,13 +715,27 @@ SCREENS = [
         ('the sheet does not scroll sideways', f"(() => {{ const b = {sheet('aim-encryption-info')}.querySelector('aim-sheet').shadowRoot.querySelector('.body'); return b.scrollWidth <= b.clientWidth + 1; }})()"),
     ]),
     # The padlock's menu, a left click since 0.4.4 (a right click or a long
-    # press opens Encryption information itself): the four modes, the one in
-    # force checked -- Prefer OMEMO 2 by default -- then Encryption information.
+    # press opens Encryption information itself), since 2026-10-13 OMEMO and
+    # its two versions under it, slid out and set in (the user: "select
+    # between "OMEMO" and sliding out entries "Enable OMEMO2" and "Enable
+    # legacy OMEMO" - at least one should be selected"); both on by default.
     ('padlock menu', 1100, 720, [
         "anotherim.store.openChat('pavel@another.im')",
         "void 0",
+        ('the button is a closed lock, not a shield', f"!!{LOCK}.querySelector('svg[data-icon=lock]') && !{LOCK}.querySelector('svg.shield')"),
         f"{LOCK}.click()",
-        ('Prefer OMEMO 2 checked, the other modes not, then Encryption information', f"(() => {{ const items = [...{OVERLAYS}.querySelectorAll('.menu button.item')]; return items.length === 5 && items[0].getAttribute('aria-checked') === 'true' && items.slice(1, 4).every((i) => i.getAttribute('aria-checked') === 'false') && !!items[0].querySelector('.checked') && items[4].textContent.includes('Encryption information'); }})()"),
+        ('OMEMO, then its two versions set in under it, all on, then Encryption information', f"(() => {{ const items = [...{OVERLAYS}.querySelectorAll('.menu button.item')]; const inset = (i) => items[i].getBoundingClientRect().left + parseFloat(getComputedStyle(items[i]).paddingLeft); return items.length === 4 && items.slice(0, 3).every((i) => i.getAttribute('aria-checked') === 'true' && i.getAttribute('role') === 'menuitemcheckbox') && items[1].classList.contains('sub') && items[2].classList.contains('sub') && inset(1) > inset(0) + 20 && items[3].textContent.includes('Encryption information'); }})()"),
+        f"[...{OVERLAYS}.querySelectorAll('.menu button.item')][2].click()",
+        "",
+        ('legacy off keeps the menu up, and OMEMO 2, the last on, cannot be turned off', f"(() => {{ const items = [...{OVERLAYS}.querySelectorAll('.menu button.item')]; return items.length === 4 && items[2].getAttribute('aria-checked') === 'false' && items[1].getAttribute('aria-checked') === 'true' && items[1].disabled; }})()"),
+    ]),
+    # The user, 2026-10-13: "in chats, remove placeholder like "Message Casino
+    # Calavera" and increase system messages font by 1 point".
+    ('chat field and system lines', 1100, 720, [
+        "anotherim.store.openChat('pavel@another.im')",
+        "void 0",
+        ('the field shows no placeholder, and keeps its name for a screen reader', f"(() => {{ const a = {CHAT}.querySelector('aim-composer').shadowRoot.querySelector('textarea'); return a.placeholder === '' && a.getAttribute('aria-label') === 'Message Pavel'; }})()"),
+        ('the day heading is 12px, a point over the tiny size', f"getComputedStyle({CHAT}.querySelector('.daybreak span')).fontSize === '12px'"),
     ]),
     ('contact encryption tile', 1100, 720, [
         "anotherim.store.ui.open('contact-info', { acc: 'ann@another.im', jid: 'pavel@another.im' })",
@@ -1175,7 +1193,7 @@ def shield_screens(theme):
             ('verified in the accent, unchecked plain in the meta line\'s colour, refused in the red bubble\'s words', f"(() => {{ const s = {SHIELDS}; const meta = (x) => getComputedStyle(x).color === getComputedStyle(x.closest('.meta')).color; return {TINT_OF}(s[0], '--accent') && meta(s[1]) && meta(s[2]) && {TINT_OF}(s[4], '--bubble-danger-text'); }})()"),
             ("ours, verified, in the read ticks' colour that reads on our bubble", f"{TINT_OF}({SHIELDS}[3], '--receipt')"),
             ('the marks on a fill are cut out in the bubble', f"(() => {{ const s = {SHIELDS}[0]; const g = [...s.querySelectorAll('g')][0]; const b = s.closest('.bubble'); return getComputedStyle(g).stroke === getComputedStyle(b).backgroundColor; }})()"),
-            ('the header shows the chat as a shield too', f"!!{LOCK}.querySelector('svg.shield') && ['verified', 'unchecked', 'refused'].includes({LOCK}.querySelector('svg.shield').dataset.trust)"),
+            ('the header shows the chat as a lock, its trust in the title', f"!!{LOCK}.querySelector('svg[data-icon=lock]') && /verified|without checking|refused/.test({LOCK}.title)"),
             ('a shield says what it means', f"{SHIELDS}[2].closest('button').title === 'OMEMO 0.3 · keys trusted without checking' && {SHIELDS}[3].closest('button').title === 'OMEMO 2 and 0.3 · keys verified'"),
             # Day outlines each shield in a darker shade of its colour, so it reads on a light bubble (the user, 2026-10-12).
             ('the outline: darker than the fill in Day, the colour itself in Night', f"(() => {{ const p = {SHIELDS}[1].querySelector('path'); const cs = getComputedStyle(p); const same = cs.stroke === cs.fill; return {'!same' if theme == 'day' else 'same'}; }})()"),
@@ -1323,7 +1341,6 @@ SCREENS += [
 # name; delimeter; Show dialogs; Show MUCs; delimeter; Show offline").
 SCREENS += [
     ('sort menu', 1100, 720, [
-        f"{LIST}.querySelector('.title .find').click()",
         f"{LIST}.querySelector('.search-row .sort').click()",
         ('two choices, then the switches as checkboxes, all on', f"(() => {{ const b = [...{OVERLAYS}.querySelectorAll('.menu button.item')]; return b.map((x) => x.textContent.trim()).join('|') === 'Sort by activity|Sort by name|Show dialogs|Show rooms|Show offline' && b.slice(2).every((x) => x.getAttribute('role') === 'menuitemcheckbox' && x.getAttribute('aria-checked') === 'true') && {OVERLAYS}.querySelectorAll('.menu .sep').length === 2; }})()"),
         f"[...{OVERLAYS}.querySelectorAll('.menu button.item')][3].click()",

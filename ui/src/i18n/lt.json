@@ -1793,5 +1793,8 @@
     "There is no app lock here: the system has none another.im can ask for. Lock the screen of your session instead.": "Čia nėra programos užrakto: sistema neturi užrakto, kurio another.im galėtų paprašyti. Verčiau užrakinkite savo seanso ekraną.",
     "Your PIN is gone": "Jūsų PIN kodas pašalintas",
     "another.im no longer keeps a PIN of its own; the app lock is the device's lock, and this device has none another.im can ask for. Lock your device's screen instead.": "another.im nebesaugo savo PIN kodo: programos užraktas yra įrenginio užraktas, o šis įrenginys neturi užrakto, kurio another.im galėtų paprašyti. Verčiau užrakinkite įrenginio ekraną.",
-    "another.im can encrypt your data with a key kept by this device; your recovery key opens it anywhere else. Keep the recovery key safe: without it and this device, your data cannot be recovered.": "another.im gali užšifruoti jūsų duomenis raktu, kurį saugo šis įrenginys; atkūrimo raktas juos atveria bet kur kitur. Saugokite atkūrimo raktą: be jo ir be šio įrenginio duomenų atkurti nepavyks."
+    "another.im can encrypt your data with a key kept by this device; your recovery key opens it anywhere else. Keep the recovery key safe: without it and this device, your data cannot be recovered.": "another.im gali užšifruoti jūsų duomenis raktu, kurį saugo šis įrenginys; atkūrimo raktas juos atveria bet kur kitur. Saugokite atkūrimo raktą: be jo ir be šio įrenginio duomenų atkurti nepavyks.",
+    "OMEMO": "OMEMO",
+    "Enable OMEMO 2": "Įjungti OMEMO 2",
+    "Enable legacy OMEMO": "Įjungti senąjį OMEMO"
 }

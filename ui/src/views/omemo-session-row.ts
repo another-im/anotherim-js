@@ -43,7 +43,7 @@ export class AimOmemoSessionRow extends LitElement {
                 background: var(--surface);
                 color: var(--text-dim);
                 font: inherit;
-                font-size: var(--font-size-tiny);
+                font-size: var(--font-size-system);
                 text-align: center;
                 cursor: pointer;
                 /* As the day heading: no blur, a hairline under it. */

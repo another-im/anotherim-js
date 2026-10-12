@@ -580,7 +580,7 @@ describe('<aim-chat-view> with the store', () => {
         await done();
     });
 
-    it('draws the padlock once the chat\'s state is known; a tap opens the menu of the four modes and the window', async () => {
+    it('draws the padlock once the chat\'s state is known; a tap opens OMEMO with its two versions, and the window', async () => {
         const { store, view, frames, done } = await page();
         await settle();
         await view.updateComplete;
@@ -588,24 +588,23 @@ describe('<aim-chat-view> with the store', () => {
         expect(lock).not.toBeNull();
         // Before the call button, in the header (the user, 2026-10-10).
         expect(lock.nextElementSibling?.getAttribute('title')).toBe('Call');
-        // Pavel announces OMEMO devices in the mock: encrypted by default.
+        // Pavel announces OMEMO devices in the mock: encrypted by default, a closed lock, not a shield.
         expect(lock.classList.contains('lock--off')).toBe(false);
+        expect(lock.querySelector('svg')!.dataset.icon).toBe('lock');
+        expect(lock.querySelector('svg.shield')).toBeNull();
         lock.click();
         expect(store.ui.state.sheets).toHaveLength(0);
         const menu = store.ui.state.menu!;
         expect(menu.title).toBe('Encrypted with OMEMO');
-        expect(menu.items.map((i) => [i.label, i.checked, !!i.disabled])).toEqual([
-            ['Prefer OMEMO 2', true, false],
-            ['Require OMEMO 2', false, false],
-            ['OMEMO 0.3 only (for debugging)', false, false],
-            ['No encryption', false, false],
-            ['Encryption information…', undefined, false],
+        // auto: both versions on, so each can be turned off.
+        expect(menu.items.map((i) => [i.label, i.checked, !!i.disabled, !!i.sub])).toEqual([
+            ['OMEMO', true, false, false],
+            ['Enable OMEMO 2', true, false, true],
+            ['Enable legacy OMEMO', true, false, true],
+            ['Encryption information…', undefined, false, false],
         ]);
-        // The mode in force, already on: nothing is sent.
-        menu.items[0]!.run();
         expect(frames('omemo', 'set_mode')).toEqual([]);
-        expect(frames('omemo', 'set_enabled')).toEqual([]);
-        menu.items[4]!.run();
+        menu.items[3]!.run();
         expect(store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'encryption-info', props: { acc: ACC, jid: PAVEL } });
         await done();
     });
@@ -620,26 +619,37 @@ describe('<aim-chat-view> with the store', () => {
         await done();
     });
 
-    it('sends the mode chosen from the padlock, switching encryption on only when it was off, and off after the confirm', async () => {
+    it('turns the versions on and off as the mode, one always on, staying up; OMEMO off after the confirm, on again with its sub-entries', async () => {
         const { store, view, overlays, frames, done } = await page();
         await settle();
         await view.updateComplete;
         const lock = () => view.shadowRoot!.querySelector<HTMLButtonElement>('header .tools .lock')!;
-        const items = () => {
-            lock().click();
-            return store.ui.state.menu!.items;
-        };
-        items()[1]!.run();
-        await settle();
-        expect(frames('omemo', 'set_mode')).toEqual([{ acc: ACC, jid: PAVEL, mode: 'modern' }]);
-        expect(frames('omemo', 'set_enabled')).toEqual([]);
-        expect(items().map((i) => i.checked)).toEqual([false, true, false, false, undefined]);
+        const items = () => store.ui.state.menu!.items;
+        lock().click();
+        // Legacy off: OMEMO 2 alone, "modern"; the menu stays up, redrawn, and OMEMO 2 can no longer be turned off.
+        expect(items()[2]!.stay).toBe(true);
         items()[2]!.run();
         await settle();
+        expect(frames('omemo', 'set_mode')).toEqual([{ acc: ACC, jid: PAVEL, mode: 'modern' }]);
+        expect(items().map((i) => [i.checked, !!i.disabled])).toEqual([
+            [true, false],
+            [true, true],
+            [false, false],
+            [undefined, false],
+        ]);
+        // Legacy back on, then OMEMO 2 off: legacy alone.
+        items()[2]!.run();
+        await settle();
+        expect(frames('omemo', 'set_mode').at(-1)).toEqual({ acc: ACC, jid: PAVEL, mode: 'auto' });
+        items()[1]!.run();
+        await settle();
         expect(frames('omemo', 'set_mode').at(-1)).toEqual({ acc: ACC, jid: PAVEL, mode: 'legacy' });
+        expect(items().map((i) => i.checked)).toEqual([true, false, true, undefined]);
+        expect(frames('omemo', 'set_enabled')).toEqual([]);
 
-        // No encryption asks first.
-        items()[3]!.run();
+        // OMEMO off asks first, and closes the menu.
+        expect(items()[0]!.stay).toBe(false);
+        items()[0]!.run();
         await settle();
         await overlays.updateComplete;
         const dlg = overlays.shadowRoot!.querySelector<HTMLElement>('.dialog')!;
@@ -649,17 +659,27 @@ describe('<aim-chat-view> with the store', () => {
         await view.updateComplete;
         expect(frames('omemo', 'set_enabled')).toEqual([{ acc: ACC, jid: PAVEL, value: 0 }]);
         expect(lock().classList.contains('lock--off')).toBe(true);
-        // Off, nothing encrypted is checked; the mode kept comes back with encryption.
-        expect(items().map((i) => i.checked)).toEqual([false, false, false, true, undefined]);
+        expect(lock().querySelector('svg')!.dataset.icon).toBe('lockOpen');
+        // Off: OMEMO alone, unchecked, no versions under it.
+        lock().click();
+        expect(items().map((i) => [i.label, i.checked])).toEqual([
+            ['OMEMO', false],
+            ['Encryption information…', undefined],
+        ]);
+        // On again: the versions slide out under it, the mode kept.
         items()[0]!.run();
         await settle();
-        expect(frames('omemo', 'set_mode').at(-1)).toEqual({ acc: ACC, jid: PAVEL, mode: 'auto' });
         expect(frames('omemo', 'set_enabled').at(-1)).toEqual({ acc: ACC, jid: PAVEL, value: 1 });
-        expect(frames('omemo', 'set_mode')).toHaveLength(3);
+        expect(items().map((i) => [i.label, i.checked])).toEqual([
+            ['OMEMO', true],
+            ['Enable OMEMO 2', false],
+            ['Enable legacy OMEMO', true],
+            ['Encryption information…', undefined],
+        ]);
         await done();
     });
 
-    it('greys the encrypted modes for a contact without OMEMO, saying why', async () => {
+    it('greys OMEMO for a contact without it, saying why', async () => {
         const { store, view, event, done } = await page();
         await settle();
         // What tacky says of a peer that announces no OMEMO device.
@@ -669,12 +689,9 @@ describe('<aim-chat-view> with the store', () => {
         const menu = store.ui.state.menu!;
         expect(menu.title).toBe('Not encrypted');
         expect(menu.subtitle).toContain("doesn't support OMEMO");
-        expect(menu.items.map((i) => [i.checked, !!i.disabled])).toEqual([
-            [false, true],
-            [false, true],
-            [false, true],
-            [true, false],
-            [undefined, false],
+        expect(menu.items.map((i) => [i.label, i.checked, !!i.disabled])).toEqual([
+            ['OMEMO', false, true],
+            ['Encryption information…', undefined, false],
         ]);
         await done();
     });
@@ -706,7 +723,7 @@ describe('<aim-chat-view> with the store', () => {
             vi.advanceTimersByTime(100);
             lock.dispatchEvent(new PointerEvent('pointerup', { pointerType: 'touch' }));
             lock.click();
-            expect(store.ui.state.menu!.items[0]!.label).toBe('Prefer OMEMO 2');
+            expect(store.ui.state.menu!.items[0]!.label).toBe('OMEMO');
         } finally {
             vi.useRealTimers();
         }
@@ -821,6 +838,71 @@ describe('<aim-chat-view> opening a chat', () => {
         } finally {
             (window as { innerWidth: number }).innerWidth = width;
         }
+        await done();
+    });
+
+    // The user, 2026-10-13: "focus on inputbar. then click on omemo. exit omemo. focus lost. same for
+    // gallery etc. we should always preserve focus on input bar except rare cases such as selections".
+    it('gives the caret back to the field when a sheet or a menu closes, and after a button clicked with the pointer', async () => {
+        const { store, view, done } = await page();
+        await settle();
+        const blur = () => {
+            (document.activeElement as HTMLElement | null)?.blur();
+            view.shadowRoot!.querySelector('aim-composer')!.shadowRoot!.querySelector('textarea')!.blur();
+        };
+        expect(focused(view)).toBe(true);
+        store.ui.open('encryption-info', { acc: ACC, jid: PAVEL });
+        await settle();
+        blur();
+        store.ui.close();
+        await settle();
+        expect(focused(view)).toBe(true);
+        // A menu too.
+        blur();
+        store.ui.menu({ x: 0, y: 0, items: [{ label: 'x', run: () => undefined }] });
+        await settle();
+        store.ui.closeMenu();
+        await settle();
+        expect(focused(view)).toBe(true);
+        // A header button that opens nothing, clicked with the pointer; not one worked from the keyboard.
+        blur();
+        const people = document.createElement('button');
+        view.shadowRoot!.querySelector('header .tools')!.append(people);
+        people.focus();
+        people.dispatchEvent(new MouseEvent('click', { bubbles: true, composed: true, detail: 1 }));
+        await settle();
+        expect(focused(view)).toBe(true);
+        people.focus();
+        people.dispatchEvent(new MouseEvent('click', { bubbles: true, composed: true, detail: 0 }));
+        await settle();
+        expect(focused(view)).toBe(false);
+        people.remove();
+        await done();
+    });
+
+    it('leaves the caret where it is while messages are selected, or a field elsewhere has it', async () => {
+        const { store, view, done } = await page();
+        await settle();
+        const blur = () => view.shadowRoot!.querySelector('aim-composer')!.shadowRoot!.querySelector('textarea')!.blur();
+        const first = store.state.messages[0]!;
+        selection(store).toggle(first);
+        blur();
+        store.ui.open('encryption-info', { acc: ACC, jid: PAVEL });
+        await settle();
+        store.ui.close();
+        await settle();
+        expect(focused(view)).toBe(false);
+        selection(store).clear();
+        // Another field took the caret meanwhile: it keeps it.
+        const other = document.createElement('input');
+        document.body.append(other);
+        store.ui.open('encryption-info', { acc: ACC, jid: PAVEL });
+        await settle();
+        store.ui.close();
+        other.focus();
+        await settle();
+        expect(document.activeElement).toBe(other);
+        other.remove();
         await done();
     });
 
@@ -967,7 +1049,7 @@ describe('red bubbles in the chat', () => {
     });
 });
 
-describe('the header\'s shield', () => {
+describe('the header\'s encryption button', () => {
     const lockOf = async (view: AimChatView) => {
         await settle();
         await view.updateComplete;
@@ -975,34 +1057,32 @@ describe('the header\'s shield', () => {
     };
     const tap = '; tap to choose the encryption, hold for encryption information';
 
-    // The weakest trust among the chat's active devices -- the mock's
-    // Pavel has a compromised one -- and the version a send would use.
-    it('shows a 1:1 chat as the weakest of its keys, filled by the version it sends with', async () => {
+    // A lock now, not a shield (the user, 2026-10-13: "It should be lock instead of shield"); the
+    // weakest trust among the chat's active devices -- the mock's Pavel has a compromised one -- and
+    // the version a send would use are still said in its title.
+    it('draws a 1:1 chat\'s button as a lock, saying the weakest of its keys and the version it sends with', async () => {
         const { store, view, event, done } = await page();
         const emit = (state: Record<string, JsonValue>) => event('omemo', 'ChatState', { acc: ACC, jid: PAVEL, state });
         emit({ jid: PAVEL, enabled: true, explicit: false, peer_supports: 'yes', reason: 'default', profiles: ['v2'], legacy_jids: [] });
         let lock = await lockOf(view);
-        let sh = lock.querySelector('svg.shield')!;
-        expect([sh.getAttribute('data-trust'), sh.getAttribute('data-fill')]).toEqual(['refused', 'solid']);
+        expect(lock.querySelector('svg.shield')).toBeNull();
+        expect(lock.querySelector('svg[data-icon=lock]')).not.toBeNull();
         expect(lock.title).toBe(`OMEMO 2 · a key you refused${tap}`);
         emit({ jid: PAVEL, enabled: true, explicit: false, peer_supports: 'yes', reason: 'default', profiles: ['v2', 'legacy'], legacy_jids: [PAVEL] });
         lock = await lockOf(view);
-        sh = lock.querySelector('svg.shield')!;
-        expect(sh.getAttribute('data-fill')).toBe('half');
         expect(lock.title).toBe(`OMEMO 2 and 0.3 · a key you refused${tap}`);
         store.api.omemoSetEnabled(ACC, PAVEL, false);
         lock = await lockOf(view);
         expect(lock.classList.contains('lock--off')).toBe(true);
-        expect(lock.querySelector('svg.shield')).toBeNull();
         expect(lock.querySelector('svg[data-icon=lockOpen]')).not.toBeNull();
         expect(lock.title).toBe('Not encrypted; tap to choose the encryption, hold for encryption information');
         await done();
     });
 
-    it('shows a room\'s shield too', async () => {
+    it('draws a room\'s as a lock too', async () => {
         const { view, done } = await page(ROOM);
         const lock = await lockOf(view);
-        expect(lock.querySelector('svg.shield')).not.toBeNull();
+        expect(lock.querySelector('svg[data-icon=lock]')).not.toBeNull();
         expect(lock.title.endsWith(tap)).toBe(true);
         await done();
     });

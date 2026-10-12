@@ -38,6 +38,10 @@ export interface MenuItem {
     checked?: boolean;
     /** `checked` is a switch of its own (a menuitemcheckbox), not one of a set of choices. */
     toggle?: boolean;
+    /** The menu stays up when it is picked: `run` draws it again as it now is (the padlock's switches). */
+    stay?: boolean;
+    /** Under the item above it, set in and slid out as it appears (the padlock's OMEMO versions). */
+    sub?: boolean;
     /**
      * Drawn in the icon's place, larger: an account's picture, as the
      * account menu lists the accounts Telegram's way.

@@ -281,6 +281,10 @@ html[data-theme="day"] {
     --font-size: 14px;
     --font-size-small: 12px;
     --font-size-tiny: 11px;
+    /* The feed's system lines -- the day heading, New messages, a session
+       started, what could not be read: a point over the tiny size (the user,
+       2026-10-13: "increase system messages font by 1 point"). */
+    --font-size-system: 12px;
     --font-size-large: 16px;
     --line-height: 1.45;
 
