@@ -132,10 +132,7 @@ static SCRATCH_SEQ: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64:
 pub fn scratch_path(dir: &Path, name: &str) -> PathBuf {
     use std::sync::atomic::Ordering;
     let name = clean(name);
-    let (stem, ext) = match name.rfind('.') {
-        Some(i) if i > 0 => (&name[..i], &name[i..]),
-        _ => (name.as_str(), ""),
-    };
+    let (stem, ext) = split_ext(&name);
     loop {
         let n = SCRATCH_SEQ.fetch_add(1, Ordering::Relaxed) + 1;
         let path = dir.join(format!("{stem}-{n}{ext}"));
@@ -145,15 +142,20 @@ pub fn scratch_path(dir: &Path, name: &str) -> PathBuf {
     }
 }
 
+/// `name` as its stem and its last extension with the dot (`"a.tar.gz"` is
+/// `("a.tar", ".gz")`); a leading dot starts no extension.
+pub fn split_ext(name: &str) -> (&str, &str) {
+    match name.rfind('.') {
+        Some(i) if i > 0 => (&name[..i], &name[i..]),
+        _ => (name, ""),
+    }
+}
+
 /// Mark `file` as downloaded from elsewhere, where the platform has such a
 /// mark; best effort, since the mark only adds a warning the file would
 /// otherwise lack (a FAT stick has no alternate streams, for one).
-pub fn mark_downloaded(file: &Path) {
-    mark(file);
-}
-
 #[cfg(target_os = "macos")]
-fn mark(file: &Path) {
+pub fn mark_downloaded(file: &Path) {
     use std::ffi::{CString, c_char, c_int, c_void};
     use std::os::unix::ffi::OsStrExt;
     unsafe extern "C" {
@@ -170,7 +172,7 @@ fn mark(file: &Path) {
 }
 
 #[cfg(target_os = "windows")]
-fn mark(file: &Path) {
+pub fn mark_downloaded(file: &Path) {
     let mut stream = file.as_os_str().to_owned();
     stream.push(":Zone.Identifier");
     // Zone 3 is the Internet zone: SmartScreen and Office's Protected View.
@@ -178,7 +180,7 @@ fn mark(file: &Path) {
 }
 
 #[cfg(not(any(target_os = "macos", target_os = "windows")))]
-fn mark(_file: &Path) {}
+pub fn mark_downloaded(_file: &Path) {}
 
 /// The files this shell process wrote through `file_save`, each by its
 /// canonical path (`remember`), for `file_open` to take wherever the save
@@ -423,6 +425,14 @@ mod tests {
             std::fs::write(&file, b"x").unwrap();
             assert!(saved_file(file.to_str().unwrap(), &dir, &none()).is_ok(), "{name}");
         }
+    }
+
+    #[test]
+    fn the_last_extension_is_split_off_and_a_dot_file_has_none() {
+        assert_eq!(split_ext("photo.jpg"), ("photo", ".jpg"));
+        assert_eq!(split_ext("a.tar.gz"), ("a.tar", ".gz"));
+        assert_eq!(split_ext("download"), ("download", ""));
+        assert_eq!(split_ext(".profile"), (".profile", ""));
     }
 
     #[test]
