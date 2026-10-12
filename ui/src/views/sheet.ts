@@ -161,6 +161,45 @@ export class AimSheet extends LitElement {
             }
 
             /*
+             * A bare card (the desktop preferences dialog): no header bar --
+             * the content draws its own titles -- and the close button
+             * floats in the top-right corner in a ring; the body neither
+             * pads nor scrolls, so the content can lay out columns that
+             * scroll on their own.
+             */
+            :host([bare]) header {
+                position: absolute;
+                top: 16px;
+                right: 16px;
+                z-index: 1;
+                padding: 0;
+                border: 0;
+            }
+
+            :host([bare]) h2 {
+                display: none;
+            }
+
+            :host([bare]) .card {
+                position: relative;
+            }
+
+            :host([bare]) .x {
+                width: 40px;
+                height: 40px;
+                border-radius: 50%;
+                border: var(--hairline-width) solid var(--hairline);
+                background: var(--surface);
+            }
+
+            :host([bare]) .body {
+                display: flex;
+                flex-direction: column;
+                padding: 0;
+                overflow: hidden;
+            }
+
+            /*
              * A column beside the chat: no scrim, no card floating in it,
              * the full height of whatever holds it. Placed after the phone
              * rules' :host so a narrow window does not pad it either.
@@ -205,6 +244,9 @@ export class AimSheet extends LitElement {
 
     /** The full-window dark card the media viewer is drawn on. */
     @property({ type: Boolean, reflect: true }) stage = false;
+
+    /** No header bar, the close button floating in the corner, a body that does not scroll (see above). */
+    @property({ type: Boolean, reflect: true }) bare = false;
 
     /** A column in its container rather than a layer over the window (see above). */
     @property({ type: Boolean, reflect: true }) inline = false;

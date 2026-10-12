@@ -760,15 +760,18 @@ SCREENS = [
         ('the trust picker segments line up', f"(() => {{ const b = [...{TRUST}.querySelector('.device aim-trust-picker').shadowRoot.querySelectorAll('button')].map((x) => x.getBoundingClientRect()); return b.length === 3 && Math.abs(b[0].top - b[2].top) < 1 && b[0].right <= b[1].left + 1; }})()"),
     ]),
     # One page per category since 2026-10-05 (Telegram's settings list): a
-    # screen opens the page it looks at, and closes it before the next.
+    # screen opens the page it looks at, and closes it before the next. On a
+    # desktop window since 2026-10-12 the pages are a dialog, the categories
+    # down its left side; at phone width the list (the next screen).
     ('preferences', 1100, 720, [
-        "anotherim.store.ui.open('preferences', { section: 'appearance' })",
+        "anotherim.store.ui.open('preferences', { section: 'chats' })",
         ('two theme cards, Night and Day, one pressed', f"[...{PICKER}.querySelectorAll('.theme')].map((b) => b.dataset.pick).join() === 'night,day' && {PICKER}.querySelectorAll('.theme[aria-pressed=\"true\"]').length === 1"),
         ('each card in its own colours', f"getComputedStyle({PICKER}.querySelector('.theme[data-pick=\"night\"] .mini .list')).backgroundColor !== getComputedStyle({PICKER}.querySelector('.theme[data-pick=\"day\"] .mini .list')).backgroundColor"),
         ("Day's card splits: day's white list, ocean's blue-grey chat", f"getComputedStyle({PICKER}.querySelector('.theme[data-pick=\"day\"] .mini .list')).backgroundColor === 'rgb(255, 255, 255)' && getComputedStyle({PICKER}.querySelector('.theme[data-pick=\"day\"] .mini .chat i.in')).backgroundColor === 'rgb(255, 255, 255)' && getComputedStyle({PICKER}.querySelector('.theme[data-pick=\"day\"] .mini .chat i.out')).backgroundColor === 'rgb(215, 230, 251)'"),
         ('ten accent swatches, round 32px, one pressed', f"(() => {{ const a = {PICKER}.querySelectorAll('.accent'); const r = a[0].getBoundingClientRect(); return a.length === 10 && Math.round(r.width) === 32 && Math.round(r.height) === 32 && {PICKER}.querySelectorAll('.accent[aria-pressed=\"true\"]').length === 1; }})()"),
         ('the preview is drawn in the theme in force', f"{PICKER}.querySelector('.preview-frame').dataset.theme === document.documentElement.dataset.theme"),
-        ('the cards sit in one column no wider than 640px', f"[...{PREFS}.querySelectorAll('.card')].every((c) => c.getBoundingClientRect().width <= 640)"),
+        ('the cards sit in one column no wider than 760px', f"[...{PREFS}.querySelectorAll('.card')].every((c) => c.getBoundingClientRect().width <= 760)"),
+        ('the selected theme card wears a check', f"!!{PICKER}.querySelector('.theme[aria-pressed=\"true\"] .label svg') && !{PICKER}.querySelector('.theme[aria-pressed=\"false\"] .label svg')"),
         "anotherim.store.ui.closeAll(); anotherim.store.ui.open('preferences', { section: 'storage' })",
         ('the chosen segment is pressed', f"{PREFS}.querySelector('.seg[data-group=\"autofetch\"] [aria-checked=\"true\"]').dataset.value === 'contacts'"),
         ('the rows are one height', f"(() => {{ const h = [...{PREFS}.querySelectorAll('.row.toggle')].map((r) => r.getBoundingClientRect().height); return h.length > 1 && h.every((x) => x >= 52); }})()"),
@@ -776,14 +779,28 @@ SCREENS = [
         ('the log level select shows the stored level', f"{PREFS}.querySelector('select[data-group=\"log-level\"]').value === 'warning'"),
         ('no log file in a browser', f"{PREFS}.querySelector('.log-to-file') === null"),
         "anotherim.store.ui.closeAll(); anotherim.store.ui.open('preferences')",
-        ('the list names seven categories, each with its glyph', f"{PREFS}.querySelectorAll('.category').length === 7 && [...{PREFS}.querySelectorAll('.category .glyph svg')].length === 7"),
-        f"{PREFS}.querySelector('.category[data-section=\"privacy\"]').click()",
-        ('a category opens its page, headed by its name, with Back ahead of it', f"{PREFS}.querySelector('aim-sheet').getAttribute('heading') === 'Privacy and security' && !!{PREFS}.querySelector('.back') && !!{PREFS}.querySelector('.lock.storage')"),
-        f"{PREFS}.querySelector('.back').click()",
-        ('Back is the list again', f"{PREFS}.querySelectorAll('.category').length === 7 && {PREFS}.querySelector('aim-sheet').getAttribute('heading') === 'Preferences'"),
+        ('the dialog names seven categories down its left, each with its glyph, the first in front', f"{PREFS}.querySelectorAll('.side .nav-item').length === 7 && {PREFS}.querySelectorAll('.side .nav-item .glyph svg').length === 7 && {PREFS}.querySelector('.nav-item[aria-current=\"page\"]').dataset.section === 'chats'"),
+        ('the dialog is a card inside the window with room around it', f"(() => {{ const c = {PREFS}.querySelector('aim-sheet').shadowRoot.querySelector('.card').getBoundingClientRect(); return c.left >= 20 && c.top >= 20 && c.right <= innerWidth - 20 && c.bottom <= innerHeight - 20 && c.width > 900; }})()"),
+        ('the categories column is 280px and the page beside it', f"(() => {{ const s = {PREFS}.querySelector('.side').getBoundingClientRect(); const p = {PREFS}.querySelector('.pane').getBoundingClientRect(); return Math.round(s.width) === 280 && p.left >= s.right - 1; }})()"),
+        ('the close button floats in the top-right corner, clear of the title', f"(() => {{ const c = {PREFS}.querySelector('aim-sheet').shadowRoot.querySelector('.card').getBoundingClientRect(); const x = {PREFS}.querySelector('aim-sheet').shadowRoot.querySelector('header .x').getBoundingClientRect(); const h = {PREFS}.querySelector('.page-title').getBoundingClientRect(); return c.right - x.right <= 24 && x.top - c.top <= 24 && h.right <= x.left; }})()"),
+        ('the page title is in the accent', f"getComputedStyle({PREFS}.querySelector('.page-title')).color === getComputedStyle({PREFS}.querySelector('.nav-item[aria-current=\"page\"]')).color"),
+        ('a section heading is small upper-case', f"getComputedStyle({PREFS}.querySelector('.paned .card > header h3')).textTransform === 'uppercase'"),
+        f"{PREFS}.querySelector('.nav-item[data-section=\"privacy\"]').click()",
+        ('a category opens its page beside the list, titled, with no Back', f"{PREFS}.querySelector('.page-title').textContent.trim() === 'Privacy and security' && !{PREFS}.querySelector('.back') && !!{PREFS}.querySelector('.lock.storage') && !!{PREFS}.querySelector('.privacy .contacts-first') && {PREFS}.querySelector('.nav-item[aria-current=\"page\"]').dataset.section === 'privacy'"),
+        f"{PREFS}.querySelector('.nav-item[data-section=\"calls\"]').click()",
+        ('Calls has the devices and a check of the microphone and the camera', f"!!{PREFS}.querySelector('.call-devices select[data-group=\"call-microphone\"]') && {PREFS}.querySelectorAll('aim-device-test').length === 2"),
+        f"{PREFS}.querySelector('aim-device-test[kind=\"camera\"]').shadowRoot.querySelector('.start').click()",
+        "",
+        ("the camera's Start opens it or says why not", f"(() => {{ const r = {PREFS}.querySelector('aim-device-test[kind=\"camera\"]').shadowRoot; return !!r.querySelector('video') || !!r.querySelector('.sub.error'); }})()"),
     ]),
     ('preferences phone', 380, 720, [
-        "anotherim.store.ui.open('preferences', { section: 'appearance' })",
+        "anotherim.store.ui.open('preferences')",
+        ('the list names seven categories, each with its glyph, Chats and appearance first', f"{PREFS}.querySelectorAll('.category').length === 7 && [...{PREFS}.querySelectorAll('.category .glyph svg')].length === 7 && {PREFS}.querySelector('.category').dataset.section === 'chats' && !{PREFS}.querySelector('.side')"),
+        f"{PREFS}.querySelector('.category[data-section=\"privacy\"]').click()",
+        ('a category opens its page, headed by its name, with Back ahead of it', f"{PREFS}.querySelector('aim-sheet').getAttribute('heading') === 'Privacy and security' && !!{PREFS}.querySelector('.back') && !!{PREFS}.querySelector('.lock.storage') && !!{PREFS}.querySelector('.privacy .contacts-first')"),
+        f"{PREFS}.querySelector('.back').click()",
+        ('Back is the list again', f"{PREFS}.querySelectorAll('.category').length === 7 && {PREFS}.querySelector('aim-sheet').getAttribute('heading') === 'Preferences'"),
+        "anotherim.store.ui.closeAll(); anotherim.store.ui.open('preferences', { section: 'chats' })",
         ('the sheet takes the whole window', f"(() => {{ const c = {OVERLAYS}.querySelector('aim-preferences').shadowRoot.querySelector('aim-sheet').shadowRoot.querySelector('.card').getBoundingClientRect(); return c.width >= innerWidth - 1; }})()"),
         ('the cards keep a 16px gutter', f"(() => {{ const c = {PREFS}.querySelector('.card').getBoundingClientRect(); return Math.round(c.left) === 16 && Math.round(innerWidth - c.right) === 16; }})()"),
         ('the theme cards and the accents wrap without overflowing', f"(() => {{ return ['.themes', '.accents'].every((s) => {{ const p = {PICKER}.querySelector(s); return p.scrollWidth <= p.clientWidth + 1; }}); }})()"),
@@ -807,33 +824,36 @@ SCREENS = [
     ], '&storage=pending-encrypt'),
 ]
 
-# The settings for a picture of them (SHOTS=...): the list and two of its
-# pages, in the light default and in the dark one. Each ends on what it
-# shows, so the snapshot taken after the probe is that page.
-NIGHT = "document.documentElement.dataset.theme = 'night'"
-DAY = "document.documentElement.dataset.theme = 'day'"
-
-
+# The settings for a picture of them (SHOTS=...): the desktop dialog on four
+# of its pages, and the phone's list and one page of it, in Day and in Night.
+# The theme is the app's own pick (`anotherim.theme`, run_screen's `theme`),
+# so the theme cards and the accent are drawn as a reader who picked it sees
+# them. Each ends on what it shows, so the snapshot taken after the probe is
+# that page.
 def settings_shots(pages):
     out = []
-    for night in (False, True):
-        theme = NIGHT if night else DAY
-        suffix = ' night' if night else ''
-        out.append((f'settings list{suffix}', 1100, 860, [
-            theme,
-            "anotherim.store.ui.open('preferences')",
-            ('the list is drawn', f"{PREFS}.querySelectorAll('.category').length > 3"),
-        ]))
+    for theme in ('day', 'night'):
+        suffix = ' night' if theme == 'night' else ''
+        # The desktop dialog, one picture per page.
         for page in pages:
-            out.append((f'settings {page}{suffix}', 1100, 860, [
-                theme,
+            out.append((f'settings {page}{suffix}', 1440, 960, [
                 f"anotherim.store.ui.open('preferences', {{ section: '{page}' }})",
-                ('the page is drawn', f"!!{PREFS}.querySelector('.back')"),
-            ]))
+                ('the page is drawn', f"{PREFS}.querySelector('.nav-item[aria-current=\"page\"]').dataset.section === '{page}'"),
+                ('in the theme picked', f"document.documentElement.dataset.theme === '{theme}'"),
+            ], '', None, theme))
+        # The phone's list, and a page of it.
+        out.append((f'settings phone list{suffix}', 400, 860, [
+            "anotherim.store.ui.open('preferences')",
+            ('the list is drawn', f"{PREFS}.querySelectorAll('.category').length > 3 && !!{PREFS}.querySelector('.categories')"),
+        ], '', None, theme))
+        out.append((f'settings phone chats{suffix}', 400, 860, [
+            "anotherim.store.ui.open('preferences', { section: 'chats' })",
+            ('the page is drawn', f"!!{PREFS}.querySelector('.back')"),
+        ], '', None, theme))
     return out
 
 
-SCREENS += settings_shots(['chats', 'appearance', 'privacy', 'about'])
+SCREENS += settings_shots(['chats', 'calls', 'privacy', 'about'])
 
 # The Linux window drawn as libadwaita's (styles/app.css, data-csd-frame;
 # the user, 2026-10-10: "compare with nautilus -- nautilus has shadows and
@@ -960,8 +980,8 @@ SCREENS += [
         MEET_STRANGER,
         "",
         ('a stranger\'s chat keeps its composer on a plain deployment', f"{CHAT}.querySelector('aim-composer') !== null && {CHAT}.querySelector('aim-presence-gate') === null"),
-        "anotherim.store.ui.open('preferences', { section: 'chats' })",
-        f"{PREFS}.querySelector('.chats').scrollIntoView()",
+        "anotherim.store.ui.open('preferences', { section: 'privacy' })",
+        f"{PREFS}.querySelector('.privacy').scrollIntoView()",
         ('Preferences has the contacts-first switch, off', f"{PREFS}.querySelector('.contacts-first').getAttribute('aria-checked') === 'false'"),
     ]),
     ('profile sheet', 1100, 720, [
@@ -1384,7 +1404,7 @@ def check(name, ok, detail=''):
         failures += 1
 
 
-def run_screen(name, width, height, steps, query='', scale=None):
+def run_screen(name, width, height, steps, query='', scale=None, theme=None):
     loop = GLib.MainLoop()
     win = Gtk.Window()
     win.set_default_size(width, height)
@@ -1397,6 +1417,12 @@ def run_screen(name, width, height, steps, query='', scale=None):
         view.get_user_content_manager().add_script(WebKit2.UserScript(
             f"try {{ localStorage.setItem('anotherim.scale', '{scale}') }} catch (e) {{}}",
             WebKit2.UserContentInjectedFrames.TOP_FRAME, WebKit2.UserScriptInjectionTime.START, None, None))
+    # The theme the screen is drawn in: its own when it names one, else none
+    # picked (Night), so one screen's pick never carries into the next.
+    view.get_user_content_manager().add_script(WebKit2.UserScript(
+        (f"try {{ localStorage.setItem('anotherim.theme', '{theme}') }} catch (e) {{}}" if theme
+         else "try { localStorage.removeItem('anotherim.theme') } catch (e) {}"),
+        WebKit2.UserContentInjectedFrames.TOP_FRAME, WebKit2.UserScriptInjectionTime.START, None, None))
     win.add(view)
     win.show_all()
     results = {}

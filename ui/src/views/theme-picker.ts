@@ -167,6 +167,17 @@ export class AimThemePicker extends LitElement {
                 outline: none;
             }
 
+            /* The theme in force says so with a check beside its name. */
+            .theme .label {
+                display: inline-flex;
+                align-items: center;
+                gap: 4px;
+            }
+
+            .theme .label svg {
+                color: var(--accent);
+            }
+
             .theme[aria-pressed='true'] .label {
                 font-weight: 600;
             }
@@ -315,7 +326,7 @@ export class AimThemePicker extends LitElement {
                 <span class="list"><i class="on"></i><i></i><i></i><i></i></span>
                 <span class="chat"><i class="in"></i><i class="out"></i></span>
             </span>
-            <span class="label">${themeName(p)}</span>
+            <span class="label">${themeName(p)}${p === current ? icon('check', 14) : nothing}</span>
         </button>`;
         return html`<div class="themes" role="group" aria-label=${t('Theme')}>${THEMES.map(card)}</div>
             ${follow ? html`<p class="name">${beforeName}<b>${themeName(current)}</b>${afterName}</p>` : nothing}
