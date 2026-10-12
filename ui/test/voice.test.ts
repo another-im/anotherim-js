@@ -157,6 +157,15 @@ describe('<aim-voice-note>', () => {
         expect(asked).toHaveBeenCalledOnce();
         // Waiting for the bytes, the button does not take a second press.
         expect(el.shadowRoot!.querySelector<HTMLButtonElement>('.play')!.disabled).toBe(true);
+        // The fetch failed: the button asks again rather than waiting forever.
+        el.state = 'active';
+        await el.updateComplete;
+        el.state = 'failed';
+        await el.updateComplete;
+        await el.updateComplete;
+        expect(el.shadowRoot!.querySelector<HTMLButtonElement>('.play')!.disabled).toBe(false);
+        el.shadowRoot!.querySelector<HTMLButtonElement>('.play')!.click();
+        expect(asked).toHaveBeenCalledTimes(2);
         el.remove();
     });
 

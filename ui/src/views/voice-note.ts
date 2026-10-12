@@ -109,12 +109,14 @@ export class AimVoiceNote extends LitElement {
             this.#wantPlay = false;
             void this.#play();
         }
+        // A fetch that failed is not waited on: the button is a retry again.
+        if (changed.has('state') && this.state === 'failed') this.#wantPlay = false;
     }
 
     override render() {
         const total = this.#total();
         const at = total ? Math.min(100, (this.position / total) * 100) : 0;
-        const loading = this.state === 'active' || (this.#wantPlay && !this.src);
+        const loading = this.state === 'active' || (this.#wantPlay && !this.src && this.state !== 'failed');
         return html`
             <button
                 class="play"
