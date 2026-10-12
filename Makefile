@@ -129,7 +129,7 @@ endif
 # `xmpp` (Log in with Jabber, Create an account) and `sso` (Sign in through
 # your organisation: the build's SSO_BROKER_URL by default and changeable on
 # the screen); both when unset. MODULES: the optional feature areas, a comma
-# list out of calls, transports, threads, stickers, backup, lock.
+# list out of calls, transports, threads, backup, lock.
 # Unset, or `all`, it is every module. A module that is off is not in the
 # bundle (ui/src/views/features.ts). Both reach vite as VITE_*
 # (ui/src/edition.ts, ui/vite.config.ts), the same knobs
@@ -244,9 +244,9 @@ UI_MODULES := $(UI)/node_modules/.installed
 
 .PHONY: help all deps tacky-checkout backend libtacky webrtc backend-wasm \
         appimage docker-build docker-shell docker-image docker-android \
-        libtacky-android webrtc-android apk apk-gms ui-install dev build check i18n-extract i18n-check \
+        libtacky-android webrtc-android apk apk-gms ui-install dev build build-mock check i18n-extract i18n-check \
         test test-ui test-shell test-embed test-embed-if-built test-worker \
-        worker worker-host worker-serve web web-serve serve web-image web-up web-down systemd-unit web-smoke bench-store webkit-smoke media-smoke scale-smoke web-clean web-tar \
+        worker-host web web-serve serve web-image web-up web-down systemd-unit web-smoke bench-store webkit-smoke media-smoke scale-smoke web-clean web-tar \
         app app-release bundle bundle-appimage bundle-flatpak bundle-android bundle-android-gms bundle-windows bundle-macos icon-macos clean distclean \
         libtacky-win webrtc-win windows-setup windows-smoke docker-windows \
         coverage coverage-ui coverage-shell
@@ -357,6 +357,15 @@ dev: $(UI_MODULES) $(if $(filter worker,$(DEV_BACKEND)),worker-host)
 build: $(UI_MODULES)
 	cd $(UI) && $(UIENV) $(NPM) run build -- --outDir $(UIDIST_NAME)
 
+# The same UI with the in-page mock backend in it (VITE_MOCK=1, ui/src/boot.ts),
+# for the smoke checks that drive screens with no backend behind them. Never
+# ui/dist: that is what the shells bundle, and a release carries no mock.
+MOCKDIST := build/ui-mock
+
+## build-mock: the UI with the mock backend in it, into build/ui-mock (what the smokes load)
+build-mock: $(UI_MODULES)
+	cd $(UI) && $(UIENV) VITE_MOCK=1 $(NPM) run build -- --outDir $(abspath $(MOCKDIST)) --emptyOutDir
+
 ## check: tsc --noEmit over the UI, then the language catalogues (i18n-check)
 check: i18n-check $(UI_MODULES)
 	cd $(UI) && $(NPM) run check
@@ -392,7 +401,7 @@ test-ui: $(UI_MODULES)
 COV_DIR := build/coverage
 LLVM_PROFDATA ?= $(shell command -v llvm-profdata || command -v llvm-profdata-19)
 LLVM_COV ?= $(shell command -v llvm-cov || command -v llvm-cov-19)
-SHELL_TEST_MODULES := loopback args open links deep_link shell_frames call_events outbox push_notice notify_icon push_mutes ipc_body media_permission tray_logic console_windows launcher clipboard_pick frame_logic id_migrate frame_batch
+SHELL_TEST_MODULES := loopback device_key args open links deep_link shell_frames call_events outbox push_notice notify_icon push_mutes ipc_body media_permission tray_logic console_windows launcher clipboard_pick frame_logic id_migrate frame_batch config_file
 
 ## coverage: coverage-ui and coverage-shell
 coverage: coverage-ui coverage-shell
@@ -439,21 +448,13 @@ test-shell:
 test-embed: $(LIBTACKY)
 	TACKY_ROOT=$(LINK_ROOT) $(CARGO) test --manifest-path $(TAURI)/Cargo.toml --lib --test embed -- --test-threads=1
 
-## worker: the stage-5 spike, Tcl 9 under Emscripten alone (needs emcc; `web` builds the real worker)
-worker: tacky-checkout
-	$(WORKER_MAKE) spike
-
 ## worker-host: the backend itself, as wasm — Tacky behind a postMessage pipe
 worker-host: tacky-checkout
 	$(WORKER_MAKE) host
 
-## test-worker: the six worker suites (spike, boot, omemo, host, store, page), under node
+## test-worker: the five worker suites (boot, omemo, host, store, page), under node
 test-worker: tacky-checkout
 	$(WORKER_MAKE) test
-
-## worker-serve: the same spike in a real Web Worker, in a browser
-worker-serve: tacky-checkout
-	$(WORKER_MAKE) serve
 
 # ---------------------------------------------------------------------------
 # The web client: the UI and the wasm backend, ready for any static server.
@@ -554,18 +555,18 @@ bench-store: web
 	@test -f build/bench-seed/manifest.json || { $(WORKER_MAKE) boot && $(NODE) tools/bench-store-seed.mjs build/bench-seed; }
 	CHROME=$(CHROME) $(NODE) tools/bench-store.mjs $(WEBDIST) build/bench-seed --boots 3 --load 60 --rate 20
 
-## webkit-smoke: render ui/dist in WebKitGTK (the Tauri engine) and check the layout (SMOKE_LANG=uk: in that language pack)
-webkit-smoke: build
-	$(PYTHON) tools/smoke-webkit.py $(if $(SHOTS),--shots $(SHOTS)) $(if $(SMOKE_LANG),--lang $(SMOKE_LANG)) $(UIDIST)
+## webkit-smoke: render the UI in WebKitGTK (the Tauri engine) on the mock and check the layout (SMOKE_LANG=uk: in that language pack)
+webkit-smoke: build-mock
+	$(PYTHON) tools/smoke-webkit.py $(if $(SHOTS),--shots $(SHOTS)) $(if $(SMOKE_LANG),--lang $(SMOKE_LANG)) $(MOCKDIST)
 
 ## media-smoke: record a voice message and play tools/media-samples in WebKitGTK
 ##   (GST_PLUGINS=<dir>: only that plugin set, e.g. an extracted AppImage's usr/lib/gstreamer-1.0)
 media-smoke:
 	$(PYTHON) tools/smoke-media-webkit.py $(if $(GST_PLUGINS),--plugins $(GST_PLUGINS)) --play tools/media-samples
 
-## scale-smoke: the interface scale's 75-150% in Chromium over ui/dist (CHROME=..., chromium in the image)
-scale-smoke: build
-	CHROME=$(CHROME) $(NODE) tools/smoke-scale.mjs $(UIDIST)
+## scale-smoke: the interface scale's 75-150% in Chromium on the mock (CHROME=..., chromium in the image)
+scale-smoke: build-mock
+	CHROME=$(CHROME) $(NODE) tools/smoke-scale.mjs $(MOCKDIST)
 
 ## web-clean: drop dist/web
 web-clean:

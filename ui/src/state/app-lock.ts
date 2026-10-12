@@ -26,9 +26,9 @@ export function strengthProblem(pin: string): string {
     if (pin.length !== PIN_LENGTH) return t('The PIN must be {n} digits long.', { n: PIN_LENGTH });
     if (!/^[0-9]+$/.test(pin)) return t('The PIN may contain digits only.');
     /*
-     * The rules behind the Eesti app's blacklist rather than the list itself
-     * (000000 ... 999999, 123456), so 654321 and 012345 are caught too, and
-     * runs wrap: 890123 is as guessable as 123456.
+     * Rules rather than a list of bad PINs (000000 ... 999999, 123456), so
+     * 654321 and 012345 are caught too, and runs wrap: 890123 is as
+     * guessable as 123456.
      */
     let same = true;
     let up = true;
@@ -214,13 +214,16 @@ export class AppLock extends Observable {
 
     /**
      * Accept the code and lift the gate, or refuse it and count the miss.
-     * Refused outright, and not counted, while a wait is running.
+     * Refused outright, and not counted, while a wait is running or another
+     * code is still being checked -- guesses fired side by side would
+     * otherwise all be worked out before the first miss started the wait.
      */
     async verify(pin: string): Promise<boolean> {
         if (!this.pinSet) {
             this.#setLocked(false);
             return true;
         }
+        if (this.#checking) return false;
         if (this.retryAfter > 0) {
             this.#setError(t('Try again in {wait}.', { wait: seconds(this.retryAfter) }));
             return false;

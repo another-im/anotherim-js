@@ -2,6 +2,9 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import '../src/views/welcome.js';
 import type { AimWelcome } from '../src/views/welcome.js';
+import type { AimSignInCard } from '../src/views/signin-card.js';
+import type { AimSignInQr } from '../src/views/signin-qr.js';
+import type { AimSignInRestore } from '../src/views/signin-restore.js';
 
 /** A fresh <aim-welcome>, rendered. */
 async function mount(): Promise<AimWelcome> {
@@ -21,17 +24,37 @@ function collect<T>(el: HTMLElement, name: string): T[] {
     return got;
 }
 
-/** Open the scan panel and paste `value`, submitting the form. */
-async function paste(el: AimWelcome, value: string) {
-    // The button toggles, so a panel already up is left alone.
-    if (!root(el).querySelector('#scan-panel')) root(el).querySelector<HTMLButtonElement>('.scan')!.click();
-    await el.updateComplete;
-    const input = root(el).querySelector<HTMLInputElement>('#scan-paste')!;
+/** The welcome screen's sign-in card, rendered. */
+async function cardOf(el: AimWelcome): Promise<AimSignInCard> {
+    const card = root(el).querySelector('aim-signin-card')!;
+    await card.updateComplete;
+    return card;
+}
+
+/** Open one of the card's ways in by its button, and answer the screen's own element. */
+async function openWay<T extends HTMLElement>(el: AimWelcome, button: string, tag: string): Promise<T & { updateComplete: Promise<boolean> }> {
+    const card = await cardOf(el);
+    card.shadowRoot!.querySelector<HTMLButtonElement>(button)!.click();
+    await card.updateComplete;
+    const screen = card.shadowRoot!.querySelector(tag) as T & { updateComplete: Promise<boolean> };
+    await screen.updateComplete;
+    return screen;
+}
+
+const openScan = (el: AimWelcome) => openWay<AimSignInQr>(el, 'button.qr', 'aim-signin-qr');
+const openRestore = (el: AimWelcome) => openWay<AimSignInRestore>(el, 'button.restore', 'aim-signin-restore');
+
+/** Open the QR screen and paste `value`, submitting the form. */
+async function paste(el: AimWelcome, value: string): Promise<AimSignInQr> {
+    const card = await cardOf(el);
+    const qr = card.stage === 'qr' ? card.shadowRoot!.querySelector('aim-signin-qr')! : await openScan(el);
+    const input = qr.shadowRoot!.querySelector<HTMLInputElement>('#scan-paste')!;
     input.value = value;
     input.dispatchEvent(new Event('input'));
-    await el.updateComplete;
-    root(el).querySelector<HTMLFormElement>('form.paste')!.dispatchEvent(new Event('submit', { cancelable: true }));
-    await el.updateComplete;
+    await qr.updateComplete;
+    qr.shadowRoot!.querySelector<HTMLFormElement>('form.paste')!.dispatchEvent(new Event('submit', { cancelable: true }));
+    await qr.updateComplete;
+    return qr;
 }
 
 afterEach(() => {
@@ -39,36 +62,49 @@ afterEach(() => {
     delete (globalThis as { BarcodeDetector?: unknown }).BarcodeDetector;
 });
 
+const words = (n: Element) => n.textContent!.replace(/\s+/g, ' ').trim();
+
 describe('<aim-welcome>', () => {
-    it('shows the brand, the tagline, the sign-in card and the two other ways', async () => {
+    it('shows the brand, the tagline and the sign-in card: the address first, then the other ways', async () => {
         const el = await mount();
         expect(text(el)).toContain('another.im');
         expect(text(el)).toContain('Messaging with the people you know, on servers no one owns.');
-        const card = root(el).querySelector('aim-signin-card')!;
-        expect(card).not.toBeNull();
-        await card.updateComplete;
-        const ways = [...card.shadowRoot!.querySelectorAll<HTMLButtonElement>('button.way')].map((b) =>
-            b.textContent!.replace(/\s+/g, ' ').trim(),
-        );
-        expect(ways[0]).toBe('Log in with Jabber');
-        expect(card.shadowRoot!.querySelector('.register')!.textContent!.trim()).toBe('Create an account');
-        const others = [...root(el).querySelectorAll<HTMLButtonElement>('.others .way')].map((b) => b.textContent!.replace(/\s+/g, ' ').trim());
-        expect(others).toEqual(['Scan a QR code', 'Restore from a backup']);
-        // Panels are folded until asked for.
-        expect(root(el).querySelector('.panel')).toBeNull();
+        const card = await cardOf(el);
+        const sr = card.shadowRoot!;
+        expect(words(sr.querySelector('h2')!)).toBe('Sign in');
+        expect(sr.querySelector('#address')).not.toBeNull();
+        expect(words(sr.querySelector('.oauth-go')!)).toBe('Continue');
+        expect(words(sr.querySelector('.provider-name')!)).toBe('another.im');
+        const ways = [...sr.querySelectorAll<HTMLButtonElement>('button.way')].map(words);
+        // The SSO broker is the dev server's in a test build (edition.brokerNamed); without one it is hidden.
+        expect(ways.filter((w) => w !== 'Sign in through your organisation')).toEqual([
+            'Sign in with a QR code',
+            'Restore a backup',
+            'Sign in with options',
+        ]);
+        expect(sr.querySelector('.register')!.textContent!.trim()).toBe('Create an account');
         // The footer's three pages, and the version line under them, as WelcomeScreen.qml has it.
         expect([...root(el).querySelectorAll('footer nav a')].map((a) => a.textContent!.trim())).toEqual(['About', 'Source code', 'Privacy policy']);
         expect(root(el).querySelector('footer .version')!.textContent!.replace(/\s+/g, ' ').trim()).toMatch(/^another\.im \S+ · another\.im$/);
     });
 
+    it('draws in the theme in force: no colour of its own, the logo on an accent tile', async () => {
+        const el = await mount();
+        const css = (el.constructor as typeof AimWelcome).styles;
+        const text = (Array.isArray(css) ? css : [css]).map((c) => String((c as { cssText?: string }).cssText ?? '')).join('\n');
+        expect(text).not.toMatch(/#014c8a|#00294c|--welcome-ink/);
+        expect(text).toContain('var(--background)');
+        expect(text).toContain('var(--text-primary)');
+        expect(root(el).querySelector('.tile img')).not.toBeNull();
+    });
+
     it('opens a way in as a process screen inside the card, with Back to the menu', async () => {
         const el = await mount();
-        const card = root(el).querySelector('aim-signin-card')!;
-        await card.updateComplete;
+        const card = await cardOf(el);
         const stages = collect<{ stage: string }>(el, 'stage-change');
         card.shadowRoot!.querySelector<HTMLButtonElement>('.jabber')!.click();
         await card.updateComplete;
-        expect(card.shadowRoot!.querySelector('h2')!.textContent!.trim()).toBe('Log in with Jabber');
+        expect(card.shadowRoot!.querySelector('h2')!.textContent!.trim()).toBe('Sign in with options');
         card.shadowRoot!.querySelector<HTMLButtonElement>('.back')!.click();
         await card.updateComplete;
         expect(stages).toEqual([{ stage: 'jabber' }, { stage: 'menu' }]);
@@ -85,37 +121,35 @@ describe('<aim-welcome>', () => {
 
     it('bubbles the card’s events out through both shadow roots', async () => {
         const el = await mount();
-        const card = root(el).querySelector('aim-signin-card')!;
-        await card.updateComplete;
+        const card = await cardOf(el);
         const seen = collect<{ stage: string }>(document.body, 'stage-change');
         card.shadowRoot!.querySelector<HTMLButtonElement>('.jabber')!.click();
         expect(seen).toEqual([{ stage: 'jabber' }]);
     });
 
-    describe('the scan panel', () => {
+    describe('the QR code screen', () => {
         it('says the browser cannot scan where there is no BarcodeDetector, and still offers the paste field', async () => {
             const el = await mount();
-            expect(el.canScan).toBe(false);
-            root(el).querySelector<HTMLButtonElement>('.scan')!.click();
-            await el.updateComplete;
-            expect(root(el).querySelector('.no-scanner')?.textContent).toContain('This browser cannot scan codes');
-            expect(root(el).querySelector('video')).toBeNull();
-            expect(root(el).querySelector('#scan-paste')).not.toBeNull();
-            expect(root(el).querySelector('.scan')?.getAttribute('aria-expanded')).toBe('true');
+            const qr = await openScan(el);
+            expect(qr.canScan).toBe(false);
+            expect(qr.shadowRoot!.querySelector('.no-scanner')?.textContent).toContain('This browser cannot scan codes');
+            expect(qr.shadowRoot!.querySelector('.how')?.textContent).toContain('Link a device');
+            expect(qr.shadowRoot!.querySelector('video')).toBeNull();
+            expect(qr.shadowRoot!.querySelector('#scan-paste')).not.toBeNull();
         });
 
-        it('turns a pasted device-link URI into qr-login', async () => {
+        it('turns a pasted device-link URI into qr-login, the text as it came', async () => {
             const el = await mount();
             const logins = collect<Record<string, string>>(el, 'qr-login');
             const uri = 'xmpp:ann@Another.im?login;token=T%2F1;ua=abc;mech=HT-SHA-256-NONE;ws=wss%3A%2F%2Fanother.im%2Fws';
-            await paste(el, uri);
-            // The text goes along as it came: that is what the backend parses.
+            const qr = await paste(el, uri);
+            // The text goes along as it came: that is what the backend parses,
+            // with whatever else a newer link carries.
             expect(logins).toEqual([
                 { jid: 'ann@another.im', token: 'T/1', ua: 'abc', mech: 'HT-SHA-256-NONE', ws: 'wss://another.im/ws', uri },
             ]);
-            expect(root(el).querySelector('.error')).toBeNull();
-            // The field is cleared once its contents went out.
-            expect(root(el).querySelector<HTMLInputElement>('#scan-paste')!.value).toBe('');
+            expect(qr.shadowRoot!.querySelector('.error')).toBeNull();
+            expect(qr.shadowRoot!.querySelector<HTMLInputElement>('#scan-paste')!.value).toBe('');
         });
 
         it('turns a pasted invitation into invite, with the URI kept for later', async () => {
@@ -129,114 +163,97 @@ describe('<aim-welcome>', () => {
             const el = await mount();
             const logins = collect(el, 'qr-login');
             const invites = collect(el, 'invite');
-            await paste(el, 'https://example.org/not-a-code');
-            expect(root(el).querySelector('.error')?.textContent).toContain('not a sign-in code or an invitation link');
+            let qr = await paste(el, 'https://example.org/not-a-code');
+            expect(qr.shadowRoot!.querySelector('.error')?.textContent).toContain('not a sign-in code or an invitation link');
             expect(logins).toEqual([]);
             expect(invites).toEqual([]);
-            // A roster URI without its token is not an invitation either.
-            await paste(el, 'xmpp:bob@example.org?roster');
+            qr = await paste(el, 'xmpp:bob@example.org?roster');
             expect(invites).toEqual([]);
-            expect(root(el).querySelector('.error')).not.toBeNull();
+            expect(qr.shadowRoot!.querySelector('.error')).not.toBeNull();
         });
 
-        it('opens the camera when it can, and stops every track when the panel folds', async () => {
-            const stopped: string[] = [];
-            const track = (kind: string) => ({ kind, stop: () => stopped.push(kind) });
-            const stream = { getTracks: () => [track('video')] } as unknown as MediaStream;
-            const getUserMedia = vi.fn(async () => stream);
+        function camera(getUserMedia: () => Promise<MediaStream>) {
             Object.defineProperty(navigator, 'mediaDevices', { value: { getUserMedia }, configurable: true });
             (globalThis as { BarcodeDetector?: unknown }).BarcodeDetector = class {
                 detect() {
                     return Promise.resolve([]);
                 }
             };
-            const el = await mount();
-            expect(el.canScan).toBe(true);
-            root(el).querySelector<HTMLButtonElement>('.scan')!.click();
-            await el.updateComplete;
-            await Promise.resolve();
-            await el.updateComplete;
-            expect(getUserMedia).toHaveBeenCalledWith({ video: { facingMode: 'environment' }, audio: false });
-            expect(root(el).querySelector('video')).not.toBeNull();
-            expect(root(el).querySelector('.no-scanner')).toBeNull();
+        }
 
-            root(el).querySelector<HTMLButtonElement>('.scan')!.click();
-            await el.updateComplete;
-            expect(stopped).toEqual(['video']);
-            expect(root(el).querySelector('video')).toBeNull();
-        });
-
-        it('stops the camera when the element leaves the page', async () => {
+        it('opens the camera with the screen, and stops every track when Back leaves it', async () => {
             const stopped: string[] = [];
             const stream = { getTracks: () => [{ kind: 'video', stop: () => stopped.push('video') }] } as unknown as MediaStream;
-            Object.defineProperty(navigator, 'mediaDevices', {
-                value: { getUserMedia: async () => stream },
-                configurable: true,
-            });
-            (globalThis as { BarcodeDetector?: unknown }).BarcodeDetector = class {
-                detect() {
-                    return Promise.resolve([]);
-                }
-            };
+            const getUserMedia = vi.fn(async () => stream);
+            camera(getUserMedia);
             const el = await mount();
-            root(el).querySelector<HTMLButtonElement>('.scan')!.click();
-            await el.updateComplete;
+            const qr = await openScan(el);
+            expect(qr.canScan).toBe(true);
+            await Promise.resolve();
+            await qr.updateComplete;
+            expect(getUserMedia).toHaveBeenCalledWith({ video: { facingMode: 'environment' }, audio: false });
+            expect(qr.shadowRoot!.querySelector('video')).not.toBeNull();
+            expect(qr.shadowRoot!.querySelector('.no-scanner')).toBeNull();
+
+            const card = await cardOf(el);
+            card.shadowRoot!.querySelector<HTMLButtonElement>('.back')!.click();
+            await card.updateComplete;
+            expect(stopped).toEqual(['video']);
+            expect(card.shadowRoot!.querySelector('aim-signin-qr')).toBeNull();
+        });
+
+        it('stops the camera when the welcome screen leaves the page', async () => {
+            const stopped: string[] = [];
+            const stream = { getTracks: () => [{ kind: 'video', stop: () => stopped.push('video') }] } as unknown as MediaStream;
+            camera(async () => stream);
+            const el = await mount();
+            await openScan(el);
             await Promise.resolve();
             el.remove();
             expect(stopped).toEqual(['video']);
         });
 
         it('falls back to the paste field when the camera is refused', async () => {
-            Object.defineProperty(navigator, 'mediaDevices', {
-                value: { getUserMedia: async () => Promise.reject(new DOMException('denied', 'NotAllowedError')) },
-                configurable: true,
-            });
-            (globalThis as { BarcodeDetector?: unknown }).BarcodeDetector = class {
-                detect() {
-                    return Promise.resolve([]);
-                }
-            };
+            camera(async () => Promise.reject(new DOMException('denied', 'NotAllowedError')));
             const el = await mount();
-            root(el).querySelector<HTMLButtonElement>('.scan')!.click();
-            await el.updateComplete;
+            const qr = await openScan(el);
             await Promise.resolve();
             await Promise.resolve();
-            await el.updateComplete;
-            expect(root(el).querySelector('.error')?.textContent).toContain('camera could not be opened');
-            expect(root(el).querySelector('video')).toBeNull();
-            expect(root(el).querySelector('#scan-paste')).not.toBeNull();
+            await qr.updateComplete;
+            expect(qr.shadowRoot!.querySelector('.error')?.textContent).toContain('camera could not be opened');
+            expect(qr.shadowRoot!.querySelector('video')).toBeNull();
+            expect(qr.shadowRoot!.querySelector('#scan-paste')).not.toBeNull();
         });
     });
 
-    describe('the restore panel', () => {
+    describe('the restore screen', () => {
         it('wants both a file and a passphrase before it fires restore-backup', async () => {
             const el = await mount();
             const restores = collect<{ file: File; passphrase: string }>(el, 'restore-backup');
-            root(el).querySelector<HTMLButtonElement>('.restore')!.click();
-            await el.updateComplete;
-            const go = () => root(el).querySelector<HTMLButtonElement>('.restore-go')!;
-            const form = root(el).querySelector<HTMLFormElement>('#restore-panel form')!;
+            const r = await openRestore(el);
+            const sr = r.shadowRoot!;
+            const go = () => sr.querySelector<HTMLButtonElement>('.restore-go')!;
+            const form = sr.querySelector<HTMLFormElement>('form')!;
             expect(go().disabled).toBe(true);
 
-            // Enter in the passphrase field with no file chosen: an error, no event.
-            const pw = root(el).querySelector<HTMLInputElement>('#backup-passphrase')!;
+            const pw = sr.querySelector<HTMLInputElement>('#backup-passphrase')!;
             pw.value = 'correct horse';
             pw.dispatchEvent(new Event('input'));
-            await el.updateComplete;
+            await r.updateComplete;
             expect(go().disabled).toBe(true);
             form.dispatchEvent(new Event('submit', { cancelable: true }));
-            await el.updateComplete;
-            expect(root(el).querySelector('.error')?.textContent).toContain('Choose the backup file');
+            await r.updateComplete;
+            expect(sr.querySelector('.error')?.textContent).toContain('Choose the backup file');
             expect(restores).toEqual([]);
 
             const file = new File(['sealed'], 'phone.aimbak');
-            const picker = root(el).querySelector<HTMLInputElement>('#backup-file')!;
+            const picker = sr.querySelector<HTMLInputElement>('#backup-file')!;
             expect(picker.getAttribute('accept')).toBe('.aimbak,.xml');
             Object.defineProperty(picker, 'files', { value: [file], configurable: true });
             picker.dispatchEvent(new Event('change'));
-            await el.updateComplete;
+            await r.updateComplete;
             expect(go().disabled).toBe(false);
-            expect(root(el).querySelector('.error')).toBeNull();
+            expect(sr.querySelector('.error')).toBeNull();
 
             form.dispatchEvent(new Event('submit', { cancelable: true }));
             expect(restores).toHaveLength(1);
@@ -244,15 +261,17 @@ describe('<aim-welcome>', () => {
             expect(restores[0]!.passphrase).toBe('correct horse');
         });
 
-        it('folds the scan panel when it opens, so only one is up at a time', async () => {
+        it('shows the owner’s refusal and its busy state', async () => {
             const el = await mount();
-            root(el).querySelector<HTMLButtonElement>('.scan')!.click();
+            const r = await openRestore(el);
+            el.restoreError = 'incorrect passphrase';
+            el.busy = true;
             await el.updateComplete;
-            expect(root(el).querySelector('#scan-panel')).not.toBeNull();
-            root(el).querySelector<HTMLButtonElement>('.restore')!.click();
-            await el.updateComplete;
-            expect(root(el).querySelector('#scan-panel')).toBeNull();
-            expect(root(el).querySelector('#restore-panel')).not.toBeNull();
+            const card = await cardOf(el);
+            await card.updateComplete;
+            await r.updateComplete;
+            expect(r.shadowRoot!.querySelector('.error')?.textContent).toContain('incorrect passphrase');
+            expect(words(r.shadowRoot!.querySelector('.restore-go')!)).toBe('Restoring…');
         });
     });
 });

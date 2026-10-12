@@ -214,7 +214,7 @@ describe('the welcome screen in the shell', () => {
         );
         await shell.updateComplete;
         // The sign-in sheet is what it needs first.
-        expect(sheetOf(shell)?.stage).toBe('jabber');
+        expect(sheetOf(shell)?.stage).toBe('menu');
         store.signIn('me@example.org', 'pw');
         // The mock connects half a second after `account enable`.
         await settled(shell, 650);

@@ -44,6 +44,5 @@
 # The native call surface's JNI class (NativeCalls.kt): Rust resolves the
 # static onCallEvent by name and descriptor (native_calls.rs) and the two
 # natives are bound by name, so the class, its INSTANCE and every member
-# stay as written.
+# stay as written (-keep with { *; } keeps the members too).
 -keep class im.another.messenger.NativeCalls { *; }
--keepclassmembers class im.another.messenger.NativeCalls { *; }

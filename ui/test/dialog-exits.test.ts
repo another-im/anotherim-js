@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Backend } from '../src/protocol/backend.js';
 import { MockTransport } from '../src/protocol/mock/mock-transport.js';
 import { ACCOUNT } from '../src/protocol/mock/fixtures.js';
@@ -301,6 +301,8 @@ describe('Esc and the back gesture', () => {
 
     // The user, 2026-10-10: "open settings, open a sub-category, swipe left → settings closed".
     it('take a settings category back to the list first, and close the settings only from the list', async () => {
+        // The list is the phone's layout (a desktop window has the dialog, below).
+        vi.stubGlobal('matchMedia', (q: string) => ({ matches: q.includes('max-width'), media: q, addEventListener() {}, removeEventListener() {} }));
         const { backend, store, overlays } = await opened();
         installShellBack(store);
         const back = (globalThis as unknown as { __anotherBack: () => boolean }).__anotherBack;
@@ -333,7 +335,7 @@ describe('Esc and the back gesture', () => {
         // Esc in the sheet does the same, one level a press.
         store.ui.open('preferences');
         el = await prefs();
-        await into(el, 'appearance');
+        await into(el, 'chats');
         el.shadowRoot!.querySelector('aim-sheet')!.dispatchEvent(escape());
         await el.updateComplete;
         expect(kinds()).toEqual(['preferences']);
@@ -363,6 +365,37 @@ describe('Esc and the back gesture', () => {
         expect(kinds()).toEqual(['preferences']);
         await el.updateComplete;
         expect(heading(el)).not.toBe('Preferences');
+        el.shadowRoot!.querySelector('aim-sheet')!.shadowRoot!.querySelector<HTMLButtonElement>('header .x')!.click();
+        expect(kinds()).toEqual([]);
+        vi.unstubAllGlobals();
+        await backend.stop();
+    });
+
+    it('close the settings dialog of a desktop window at once, from any category: it has no list behind it', async () => {
+        const { backend, store, overlays } = await opened();
+        installShellBack(store);
+        const back = (globalThis as unknown as { __anotherBack: () => boolean }).__anotherBack;
+        const prefs = async () => {
+            await drawn(overlays);
+            const el = overlays.shadowRoot!.querySelector('aim-preferences') as HTMLElement & { updateComplete: Promise<unknown> };
+            await el.updateComplete;
+            return el;
+        };
+        const kinds = () => store.ui.state.sheets.map((s) => s.kind);
+        store.ui.open('preferences');
+        let el = await prefs();
+        el.shadowRoot!.querySelector<HTMLButtonElement>('.nav-item[data-section="privacy"]')!.click();
+        await el.updateComplete;
+        expect(back()).toBe(true);
+        expect(kinds()).toEqual([]);
+        store.ui.open('preferences', { section: 'about' });
+        el = await prefs();
+        el.shadowRoot!.querySelector('aim-sheet')!.dispatchEvent(escape());
+        await drawn(overlays);
+        expect(kinds()).toEqual([]);
+        // The ✕ floats in the corner of the bare card.
+        store.ui.open('preferences');
+        el = await prefs();
         el.shadowRoot!.querySelector('aim-sheet')!.shadowRoot!.querySelector<HTMLButtonElement>('header .x')!.click();
         expect(kinds()).toEqual([]);
         await backend.stop();

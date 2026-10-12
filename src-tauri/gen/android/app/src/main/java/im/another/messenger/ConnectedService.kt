@@ -38,13 +38,14 @@ import androidx.core.content.ContextCompat
  * each resume while the choice is on), which is where Android allows a
  * foreground service to start; stopped by the same switch. A restart with
  * no intent, after the process was killed, finds no activity and no
- * backend, so it stops itself (Background.keepAfterRestart).
+ * backend, so it stops itself rather than announce a connection that does
+ * not exist.
  */
 class ConnectedService : Service() {
   override fun onBind(intent: Intent?): IBinder? = null
 
   override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-    if (!Background.keepAfterRestart(intent != null)) {
+    if (intent == null) {
       stopSelf()
       return START_NOT_STICKY
     }
@@ -110,9 +111,9 @@ class ConnectedService : Service() {
       running = false
     }
 
-    /** The activity came to the front: the service it is owed, if it is not up. */
+    /** The activity came to the front, where Android lets it start the service: the service it is owed, if it is not up. */
     fun onResume(context: Context) {
-      if (Background.startOnResume(wanted(context), running)) start(context)
+      if (wanted(context)) start(context)
     }
 
     /** The quiet "connection" channel, also PushConnectWorker's on API 30. */

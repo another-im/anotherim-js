@@ -194,8 +194,11 @@ export class AimDataForm extends LitElement {
 
     /**
      * Leave out Cancel and the submit button, for a caller that draws its
-     * own -- an ad-hoc command stage has as many buttons as it has actions.
-     * Enter in a field still submits.
+     * own -- an ad-hoc command stage has as many buttons as it has actions,
+     * the sign-up its Create account under the repeated password. Enter in a
+     * field still submits, and so does `submit()`; `complete` and the
+     * `answers-change` event let the caller's button wait for the required
+     * fields.
      */
     @property({ type: Boolean }) bare = false;
 
@@ -222,6 +225,28 @@ export class AimDataForm extends LitElement {
     /** The current answers. Exposed so a caller can validate before submitting. */
     get answers(): Record<string, string[]> {
         return { ...this.values };
+    }
+
+    /** Every required field has an answer. */
+    get complete(): boolean {
+        return !(this.form?.fields ?? []).some((f) => f.required && !answered(f, this.values));
+    }
+
+    override updated(changed: Map<string, unknown>) {
+        // The answers changed (typed, or seeded from a new form): a caller
+        // drawing its own submit button hears of it.
+        if (changed.has('values')) this.dispatchEvent(new CustomEvent('answers-change', { detail: { complete: this.complete } }));
+    }
+
+    /** Submit as the button would: `incomplete` with what is missing, else `submit-form`. */
+    submit(): void {
+        if (this.isReadOnly) return;
+        const missing = (this.form?.fields ?? []).filter((f) => f.required && !answered(f, this.values));
+        if (missing.length) {
+            this.dispatchEvent(new CustomEvent('incomplete', { detail: { fields: missing }, bubbles: true }));
+            return;
+        }
+        this.dispatchEvent(new CustomEvent('submit-form', { detail: { values: this.answers }, bubbles: true }));
     }
 
     /** Nothing here takes typing: a result, or a form already answered. */
@@ -422,13 +447,7 @@ export class AimDataForm extends LitElement {
 
     #onSubmit(e: Event) {
         e.preventDefault();
-        if (this.isReadOnly) return;
-        const missing = (this.form?.fields ?? []).filter((f) => f.required && !answered(f, this.values));
-        if (missing.length) {
-            this.dispatchEvent(new CustomEvent('incomplete', { detail: { fields: missing }, bubbles: true }));
-            return;
-        }
-        this.dispatchEvent(new CustomEvent('submit-form', { detail: { values: this.answers }, bubbles: true }));
+        this.submit();
     }
 
     #onCancel() {

@@ -1,10 +1,7 @@
 /*
- * tclboot.c - the next rung after the notifier spike: a Tcl that can
- * `package require`.
+ * tclboot.c - a Tcl that can `package require`, for the suites to poke at.
  *
- * The spike deliberately used no script library at all, so that the event-loop
- * result could not be blamed on a missing `init.tcl`. This one is the
- * opposite: it does nothing clever with the event loop and everything with the
+ * It does nothing clever with the event loop and everything with the
  * filesystem, because the next thing Tacky needs from a browser is the ability
  * to load its own ~39,000 lines of Tcl and tcllib's snit, json, base64 and
  * sha1 underneath them.

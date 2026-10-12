@@ -85,7 +85,7 @@ pub struct WindowFrame {
 
 impl WindowFrame {
     fn load(app: &AppHandle) -> Self {
-        let path = app.path().app_config_dir().unwrap_or_else(|_| std::env::temp_dir()).join("window.json");
+        let path = crate::config_file::path(app, "window.json");
         let on = std::fs::read_to_string(&path).map(|t| frame_logic::parse_settings(&t)).unwrap_or(false);
         Self {
             path,
@@ -108,10 +108,8 @@ impl WindowFrame {
     }
 
     fn save(&self) {
-        if let Some(dir) = self.path.parent() {
-            let _ = std::fs::create_dir_all(dir);
-        }
-        let _ = std::fs::write(&self.path, frame_logic::settings_text(self.system_title_bar.load(Ordering::SeqCst)));
+        let text = frame_logic::settings_text(self.system_title_bar.load(Ordering::SeqCst));
+        let _ = crate::config_file::save(&self.path, text.as_bytes(), false);
     }
 }
 

@@ -160,8 +160,10 @@ function decode(s: string): string | null {
 function normaliseJid(jid: string | null): string | null {
     if (jid === null) return null;
     if (!jid || /[\s]/.test(jid)) return null;
-    const at = jid.lastIndexOf('@');
-    const slash = jid.indexOf('/', at + 1);
+    // The resource is everything after the first slash and may hold an @
+    // of its own (RFC 7622 §3.1); the localpart ends at the bare part's @.
+    const slash = jid.indexOf('/');
+    const at = jid.slice(0, slash < 0 ? undefined : slash).indexOf('@');
     const localpart = at < 0 ? '' : jid.slice(0, at + 1);
     const domain = jid.slice(at + 1, slash < 0 ? undefined : slash);
     const resource = slash < 0 ? '' : jid.slice(slash);

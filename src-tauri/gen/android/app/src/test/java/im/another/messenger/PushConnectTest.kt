@@ -133,6 +133,18 @@ class PushConnectTest {
     assertTrue(run.succeeded("work@example.org", t0 + 30_000))
   }
 
+  @Test fun aRingingCallKeepsTheRunPastItsBudgetButNotForEver() {
+    val run = PushConnect.Run(t0)
+    run.expect(listOf("ann@example.org"))
+    run.state("ann@example.org", "connected", t0 + 500)
+    // only this backend can answer or decline the call that rings on it
+    assertNull(run.over(t0 + PushConnect.BUDGET_MS, true))
+    assertNull(run.over(t0 + PushConnect.RINGING_MAX_MS - 1, true))
+    assertEquals("budget", run.over(t0 + PushConnect.RINGING_MAX_MS, true))
+    assertEquals("budget", run.over(t0 + PushConnect.BUDGET_MS, false))
+    assertTrue(PushConnect.RINGING_MAX_MS > PushConnect.BUDGET_MS)
+  }
+
   @Test fun aResumedStreamWithNoCatchupSettlesAfterAWhile() {
     val run = PushConnect.Run(t0)
     run.expect(listOf("ann@example.org"))

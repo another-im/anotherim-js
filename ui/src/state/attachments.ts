@@ -10,6 +10,7 @@ import {
     type MediaSecret,
 } from '../protocol/media.js';
 import type { Transfer } from '../protocol/model.js';
+import { AUTOFETCH, AUTOFETCH_FOREIGN, AUTOFETCH_MAX, KEEP_DECRYPTED } from './preferences.js';
 import { type Thumb, thumbnail, videoPoster } from '../protocol/thumbs.js';
 import { report, trace } from '../trace.js';
 
@@ -34,28 +35,9 @@ interface Got {
     cached: boolean;
 }
 
-/** The two settings taco keeps for this, under the names taco keeps them. */
-const AUTOFETCH = 'attachment_autofetch';
-const AUTOFETCH_MAX = 'attachment_autofetch_max';
+/** The defaults of the two settings taco keeps for automatic fetches (`state/preferences.ts`). */
 const AUTOFETCH_DEFAULT = 'contacts';
 const AUTOFETCH_MAX_DEFAULT = 5_242_880;
-/**
- * MEDIA.md §5.4: `1` lets an automatic fetch go to any host; `0` (the
- * default) only to the account's own server or a subdomain of it -- the
- * upload service's usual address, or a gateway's such as `tg.<domain>`. A
- * file there is fetched whoever sent it, since the request goes nowhere the
- * sender chose; a foreign host also needs a sender the policy admits. A
- * fetch the reader asked for goes anywhere.
- */
-const AUTOFETCH_FOREIGN = 'attachment_autofetch_foreign';
-/**
- * MEDIA.md §0.2, the browser's reading: `1` keeps the *decrypted* bytes of
- * an `aesgcm://` share too, in a cache of their own; anything else -- `""`,
- * unset, is the default -- keeps only the ciphertext between visits and
- * decrypts it on every use. Tacky reads the same key for its own store;
- * `state/preferences.ts` shows the switch.
- */
-const KEEP_DECRYPTED = 'keep_attachments_decrypted';
 
 /** Where the ciphertext lives between visits, when the browser allows one. */
 const CACHE = 'anotherim-attachments';

@@ -24,7 +24,6 @@ function fakeShell(over: Partial<AndroidCallShell> = {}) {
         requestNotifications: () => undefined,
         notify: () => undefined,
         withdraw: () => undefined,
-        withdrawAll: () => undefined,
         takeActivation: () => '',
         pushStatus: () => '{}',
         pushRegister: () => undefined,

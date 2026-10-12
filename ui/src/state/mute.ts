@@ -1,5 +1,6 @@
 import { chatAcc, type ChatEntry } from '../protocol/model.js';
 import type { Store } from './store.js';
+import { mutedNow } from '../push/notice.js';
 
 /**
  * Muting (NOTIFY.md §2): a muted chat raises no notice and plays no sound;
@@ -30,13 +31,30 @@ export function isMuted(c: Pick<ChatEntry, 'muted' | 'muted_until'> | undefined,
     if (!c) return false;
     const m = c.muted;
     if (!(m === 1 || m === true || (m as unknown) === '1')) return false;
-    return !expired(c.muted_until, now);
+    // One expiry rule with the service worker's mirrored rows.
+    return mutedNow(c.muted_until ?? '', now);
 }
 
-function expired(until: string | undefined, now: number): boolean {
-    if (!until || until === 'never') return false;
-    const at = Date.parse(until);
-    return !Number.isNaN(at) && at <= now;
+/**
+ * How a push for this chat is treated on the device, where it can only be
+ * told by its chat (`shell-mutes.ts`, `push-mirror.ts`): null when it
+ * alerts, else until when it is held back and whether a mention still gets
+ * through (shown silent rather than dropped). A chat muted here counts, and
+ * so does a room on mentions only that is not muted -- a room's default --
+ * which the server's apush lists held back too: with those lists declined (Preferences, "Filter muted chats on the
+ * server" off) the device is the only filter.
+ */
+export function pushMute(
+    c: Pick<ChatEntry, 'muted' | 'muted_until' | 'notify'>,
+    now = Date.now(),
+): { until: string; mentions: boolean } | null {
+    if (isMuted(c, now)) return { until: c.muted_until || 'never', mentions: c.notify === 'mentions' };
+    // Not muted at all, yet on mentions: a room's default. A mute whose end
+    // passed keeps the word it had until tacky sends the row again, so a
+    // row still flagged muted is not read this way.
+    const flagged = c.muted === 1 || c.muted === true || (c.muted as unknown) === '1';
+    if (!flagged && c.notify === 'mentions') return { until: 'never', mentions: true };
+    return null;
 }
 
 export class Mutes {
@@ -73,7 +91,7 @@ export class Mutes {
 
     isMuted(acc: string, jid: string, now = Date.now()): boolean {
         const row = this.#until.get(keyOf(acc, jid));
-        return row !== undefined && !expired(row.until, now);
+        return row !== undefined && mutedNow(row.until, now);
     }
 
     /**

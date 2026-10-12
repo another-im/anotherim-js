@@ -630,7 +630,7 @@ Typing indicators and chat states: **the Qt client has none**, so there is no ga
 - **Status:** done. Occupant menu gated by each row's `caps` (Kick…, Ban…, the roles, the memberships, Copy address when the real JID is known); room menu with Request voice for visitors and Destroy room… (confirmed) for owners. Deviation: a refused action is a five-second toast "<action> failed: <reason>" rather than a dialog with OK.
 
 ### E4. Room configuration form — no gap
-Qt never calls `muc config_get`; the JS API has `mucConfigGet`, unused.
+Qt never calls `muc config_get`, and neither does the JS client.
 
 ### E5. Bookmarks — covered by B1 and E1
 Join, leave, force join, rename, remove.
@@ -641,8 +641,7 @@ Tacky owns the bookmarks (XEP-0402, `bookmarks.tcl`): the list is fetched
 on connect, every bookmark with `autojoin` is joined, `<Changed>` and
 `<RoomState>` follow, and the chat list carries each bookmark as a row with
 `source: "bookmarks"`, `autojoin` and `room_state`. The client never reads
-the list itself; `bookmarksGet`/`bookmarksRequest` exist in the API and the
-list's Refresh sends `bookmarks request`.
+the list itself; the list's Refresh sends `bookmarks request`.
 
 What the client does with them:
 

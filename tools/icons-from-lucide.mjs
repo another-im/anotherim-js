@@ -75,6 +75,7 @@ const NAMES = {
     windowRestore: 'copy',
     backspace: 'delete',
     // People and accounts.
+    tune: 'sliders-horizontal',
     personAdd: 'user-plus',
     personRemove: 'user-minus',
     group: 'users',

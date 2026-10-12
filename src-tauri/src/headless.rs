@@ -32,6 +32,7 @@ use jni::sys::{jboolean, jlong, jstring, JNI_FALSE, JNI_TRUE};
 use jni::JNIEnv;
 
 use crate::Tacky;
+use crate::jni_util::{ret, string};
 
 /// The headless backend while one runs.
 static SLOT: Mutex<Option<Tacky>> = Mutex::new(None);
@@ -123,14 +124,6 @@ fn poll(timeout: Duration) -> Option<String> {
         .wait_timeout_while(frames, timeout, |f| f.is_empty() && !ADOPTED.load(Ordering::SeqCst))
         .unwrap_or_else(|e| e.into_inner());
     frames.pop_front()
-}
-
-fn string(env: &mut JNIEnv, s: &JString) -> String {
-    env.get_string(s).map(|s| s.into()).unwrap_or_default()
-}
-
-fn ret(env: &JNIEnv, s: String) -> jstring {
-    env.new_string(s).map(|s| s.into_raw()).unwrap_or(std::ptr::null_mut())
 }
 
 fn flag(b: bool) -> jboolean {

@@ -1,6 +1,5 @@
-import { chatAcc, type ChatEntry } from '../protocol/model.js';
+import { chatAcc, roomOf, type ChatEntry } from '../protocol/model.js';
 import type { Store } from './store.js';
-import { roomOf } from './chat-actions.js';
 
 /*
  * XEP-0045 private messages: a chat with one of a room's occupants, whose

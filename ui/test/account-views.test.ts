@@ -8,9 +8,6 @@ import { accountsState } from '../src/state/accounts.js';
 import { deviceLoginFromUri } from '../src/protocol/xmpp-uri.js';
 import type { AimQrCode } from '../src/views/qr-code.js';
 import { menuItems } from '../src/views/menus.js';
-import { setXmlConsoleBacklog, xmlConsoleBacklogOn } from '../src/state/xml-console.js';
-import { fakeBackend } from './fake-transport.js';
-import { Preferences } from '../src/state/preferences.js';
 import '../src/views/overlays.js';
 import type { AimOverlays } from '../src/views/overlays.js';
 
@@ -66,21 +63,6 @@ describe('the account menu', () => {
         const labels = menuItems('account', { acc: ACCOUNT }, store).map((i) => i.label);
         expect(labels.some((l) => /stanzas in memory/.test(l))).toBe(false);
         await backend.stop();
-    });
-
-    it('reads the backlog setting as any other, and follows another writer', async () => {
-        const { transport, backend } = await fakeBackend();
-        const store = new Store(backend);
-        expect(xmlConsoleBacklogOn(store)).toBe(false);
-        transport.event('setting', 'Changed', { key: 'xml_console_backlog', value: '120' });
-        expect(xmlConsoleBacklogOn(store)).toBe(true);
-        transport.event('setting', 'Changed', { key: 'xml_console_backlog', value: '0' });
-        expect(xmlConsoleBacklogOn(store)).toBe(false);
-        // The preferences' first read asks for it with the rest.
-        void new Preferences(store).refresh().catch(() => undefined);
-        expect(transport.calls('setting', 'get').map(([a]) => a.key)).toContain('xml_console_backlog');
-        setXmlConsoleBacklog(store, true);
-        expect(transport.calls('setting', 'set').map(([a]) => a)).toEqual([{ key: 'xml_console_backlog', value: '300' }]);
     });
 
     it('offers Enable for a disabled account, and never Disable', async () => {

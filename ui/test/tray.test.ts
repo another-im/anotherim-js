@@ -6,7 +6,7 @@ import type { ChatEntry } from '../src/protocol/model.js';
 import type { JsonValue } from '../src/protocol/frames.js';
 import { Store } from '../src/state/store.js';
 import { accountsState } from '../src/state/accounts.js';
-import { chatUnread, trayLabels, trayOf, useTrayShell, type TrayLabels, type TrayShell } from '../src/state/tray.js';
+import { chatUnread, trayLabels, trayOf, useTrayShell, type TrayLabels, type TrayShell, type TrayState } from '../src/state/tray.js';
 import { dispatchShortcut } from '../src/views/shortcuts.js';
 import { menuItems } from '../src/views/menus.js';
 import { FakeTransport, fakeBackend, flush } from './fake-transport.js';
@@ -17,31 +17,34 @@ const A = 'ann@another.im';
 const B = 'ann@example.net';
 
 /** The shell's side, kept: every command the page sent, and its two events to fire. */
-function fakeShell(opts: { available?: boolean; closeToTray?: boolean; refuse?: boolean } = {}) {
+function fakeShell(opts: { supported?: boolean; showIcon?: boolean; stayConnected?: boolean; refuse?: boolean } = {}) {
     const st = {
-        available: opts.available ?? true,
-        closeToTray: opts.closeToTray ?? false,
+        supported: opts.supported ?? true,
+        showIcon: opts.showIcon ?? true,
+        stayConnected: opts.stayConnected ?? false,
         unread: [] as number[],
         labels: [] as TrayLabels[],
-        set: [] as boolean[],
+        set: [] as Partial<Pick<TrayState, 'showIcon' | 'stayConnected'>>[],
         quits: 0,
         host: (_: boolean) => {},
         status: (_: string) => {},
     };
+    const now = (): TrayState => ({ supported: st.supported, available: st.supported && st.showIcon, showIcon: st.showIcon, stayConnected: st.stayConnected });
     const shell: TrayShell = {
         status: async () => {
             if (opts.refuse) throw new Error('no such command');
-            return { available: st.available, closeToTray: st.closeToTray };
+            return now();
         },
-        setCloseToTray: async (on) => {
-            st.set.push(on);
-            st.closeToTray = on;
-            return { available: st.available, closeToTray: on };
+        set: async (part) => {
+            st.set.push(part);
+            if (part.showIcon !== undefined) st.showIcon = part.showIcon;
+            if (part.stayConnected !== undefined) st.stayConnected = part.stayConnected;
+            return now();
         },
         unread: async (n) => void st.unread.push(n),
         labels: async (l) => void st.labels.push(l),
         quit: async () => void st.quits++,
-        onHost: (fn) => (st.host = fn),
+        onHost: (fn) => (st.host = (on) => ((st.supported = on), fn(on))),
         onStatus: (fn) => (st.status = fn),
     };
     return { st, shell };
@@ -220,31 +223,47 @@ describe('the tray, the page side', () => {
         expect(st.quits).toBe(1);
     });
 
-    it('follows the shell on whether a tray shows the icon', async () => {
-        const { st, tray } = await booted({ available: false });
+    it('follows the shell on whether the system can show the icon', async () => {
+        const { st, tray } = await booted({ supported: false });
         await flush();
         expect(tray.known).toBe(true);
+        expect(tray.supported).toBe(false);
         expect(tray.available).toBe(false);
         let told = 0;
         tray.subscribe(() => told++);
         st.host(true);
+        expect(tray.supported).toBe(true);
         expect(tray.available).toBe(true);
         st.host(false);
         expect(tray.available).toBe(false);
         expect(told).toBe(2);
     });
 
+    it('stays connected on close only while the icon is shown', async () => {
+        const { tray } = await booted({ stayConnected: true });
+        await flush();
+        expect(tray.staysConnected).toBe(true);
+        await tray.setShowIcon(false);
+        expect(tray.available).toBe(false);
+        expect(tray.stayConnected).toBe(true);
+        expect(tray.staysConnected).toBe(false);
+        await tray.setShowIcon(true);
+        expect(tray.staysConnected).toBe(true);
+    });
+
     it('reads a shell without the commands as no tray', async () => {
         const { tray } = await booted({ refuse: true });
         await flush();
+        expect(tray.supported).toBe(false);
         expect(tray.available).toBe(false);
+        expect(tray.known).toBe(false);
     });
 });
 
-describe('Close to tray in Preferences', () => {
+describe('The tray in Preferences', () => {
     const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
-    async function prefs(shellOpts: Parameters<typeof fakeShell>[0]) {
+    async function prefs(shellOpts: Parameters<typeof fakeShell>[0], section = 'notifications') {
         const { st, shell } = fakeShell(shellOpts);
         useTrayShell(() => shell);
         const backend = new Backend(new MockTransport({ autoScript: false }), { timeoutMs: 2000 });
@@ -263,41 +282,85 @@ describe('Close to tray in Preferences', () => {
             await overlays.updateComplete;
             const prefs = overlays.shadowRoot!.querySelector('aim-preferences') as HTMLElement & { updateComplete: Promise<unknown> };
             await prefs.updateComplete;
-            prefs.shadowRoot!.querySelector<HTMLButtonElement>('.category[data-section="notifications"]')!.click();
+            prefs.shadowRoot!.querySelector<HTMLButtonElement>(`.category[data-section="${section}"]`)!.click();
             await prefs.updateComplete;
         })();
         await overlays.updateComplete;
         const el = overlays.shadowRoot!.querySelector('aim-preferences') as HTMLElement & { updateComplete: Promise<unknown> };
         await el.updateComplete;
-        return { st, el, root: el.shadowRoot! };
+        return { st, el, root: el.shadowRoot!, store };
     }
 
-    it('is offered while a tray host shows the icon, off by default, and the switch tells the shell', async () => {
-        const { st, el, root } = await prefs({ available: true });
-        const sw = () => root.querySelector<HTMLButtonElement>('.alerts .close-to-tray');
-        expect(sw()).not.toBeNull();
-        // On the Notifications page since 2026-10-10: it is what keeps messages announced with the window closed.
-        expect(root.querySelector('.alerts')!.textContent).toContain('Close to tray');
-        expect(root.querySelector('aim-sheet')!.getAttribute('heading')).toBe('Notifications');
-        expect(sw()!.getAttribute('aria-checked')).toBe('false');
-        sw()!.click();
+    const settle = async (el: { updateComplete: Promise<unknown> }) => {
         await wait(10);
         await el.updateComplete;
-        expect(st.set).toEqual([true]);
-        expect(sw()!.getAttribute('aria-checked')).toBe('true');
+    };
 
-        // The host goes (the panel restarted, the extension switched off): the row goes.
-        st.host(false);
-        await el.updateComplete;
-        expect(root.querySelector('.close-to-tray')).toBeNull();
-        st.host(true);
-        await el.updateComplete;
+    it('offers "Show icon in the tray" on Chats and appearance where the system can show one, on by default, and the switch tells the shell', async () => {
+        const { st, el, root } = await prefs({}, 'chats');
+        const sw = () => root.querySelector<HTMLButtonElement>('.tray-icon');
+        expect(sw()).not.toBeNull();
+        expect(root.textContent).toContain('Show icon in the tray');
         expect(sw()!.getAttribute('aria-checked')).toBe('true');
+        sw()!.click();
+        await settle(el);
+        expect(st.set).toEqual([{ showIcon: false }]);
+        expect(sw()!.getAttribute('aria-checked')).toBe('false');
     });
 
-    it('is not offered with no tray host: GNOME without the AppIndicator extension', async () => {
-        const { root } = await prefs({ available: false, closeToTray: true });
-        expect(root.querySelector('.tray')).toBeNull();
-        expect(root.querySelector('.close-to-tray')).toBeNull();
+    it('does not offer the icon where the system cannot show one: GNOME without the AppIndicator extension', async () => {
+        const { st, el, root } = await prefs({ supported: false }, 'chats');
+        expect(root.querySelector('.tray-icon')).toBeNull();
+        // A host turning up: offered at once.
+        st.host(true);
+        await settle(el);
+        expect(root.querySelector('.tray-icon')).not.toBeNull();
+    });
+
+    it('lets "Stay connected when closed" be turned on while the icon is shown, off by default', async () => {
+        const { st, el, root } = await prefs({});
+        const sw = () => root.querySelector<HTMLButtonElement>('.alerts .stay-connected')!;
+        expect(root.querySelector('aim-sheet')!.getAttribute('heading')).toBe('Notifications');
+        expect(root.querySelector('.alerts')!.textContent).toContain('Stay connected when closed');
+        expect(sw().disabled).toBe(false);
+        expect(sw().getAttribute('aria-checked')).toBe('false');
+        sw().click();
+        await settle(el);
+        expect(st.set).toEqual([{ stayConnected: true }]);
+        expect(sw().getAttribute('aria-checked')).toBe('true');
+
+        // The host goes (the panel restarted, the extension switched off): greyed, off, and why.
+        st.host(false);
+        await settle(el);
+        expect(sw().disabled).toBe(true);
+        expect(sw().getAttribute('aria-checked')).toBe('false');
+        expect(root.querySelector('.alerts')!.textContent).toContain('Needs a tray icon, which this desktop cannot show.');
+        st.host(true);
+        await settle(el);
+        expect(sw().disabled).toBe(false);
+        expect(sw().getAttribute('aria-checked')).toBe('true');
+    });
+
+    it('greys "Stay connected when closed" with the icon turned off, and says where to turn it on', async () => {
+        const { root } = await prefs({ showIcon: false, stayConnected: true });
+        const sw = root.querySelector<HTMLButtonElement>('.alerts .stay-connected')!;
+        expect(sw.disabled).toBe(true);
+        expect(sw.getAttribute('aria-checked')).toBe('false');
+        expect(root.querySelector('.alerts')!.textContent).toContain('Show icon in the tray');
+    });
+
+    it('greys it with no tray at all, the reason given', async () => {
+        const { root } = await prefs({ supported: false, stayConnected: true });
+        const sw = root.querySelector<HTMLButtonElement>('.alerts .stay-connected')!;
+        expect(sw.disabled).toBe(true);
+        expect(root.querySelector('.alerts')!.textContent).toContain('Closing the window quits.');
+    });
+
+    it('turning the icon off greys "Stay connected when closed" on the next look', async () => {
+        const { st, el, root, store } = await prefs({ stayConnected: true });
+        await trayOf(store)!.setShowIcon(false);
+        await settle(el);
+        expect(st.set).toEqual([{ showIcon: false }]);
+        expect(root.querySelector<HTMLButtonElement>('.alerts .stay-connected')!.disabled).toBe(true);
     });
 });

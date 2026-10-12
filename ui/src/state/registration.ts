@@ -32,6 +32,13 @@ function nextToken(): string {
  * Registering does not add the account. tacky runs the sign-up on a
  * throwaway connection and says only that the account now exists; which
  * account that is comes from the answers (`registeredJid`).
+ *
+ * A server may ask for a proof of work, a picture to read, or both
+ * (ejabberd's `captcha_pow` beside `captcha_cmd`). tacky answers the proof
+ * itself and, where both are offered, the proof by default (since
+ * 1.0.0-beta7): `<Form>` names the challenges offered and the one answered,
+ * the form leaves the other's fields out, and `usePicture` switches
+ * (`register set_challenge`, then a new `<Form>`).
  */
 export class Registration extends Observable {
     readonly token = nextToken();
@@ -46,6 +53,9 @@ export class Registration extends Observable {
     #media: Record<string, string> = {};
     /** What was typed, kept across a retry so the fresh form gets it back. */
     #entered: Record<string, string[]> = {};
+    /** `<Form>`'s word: the XEP-0158 challenges offered (`pow`, `captcha`) and the one answered. */
+    #challenges: string[] = [];
+    #challenge = '';
     #formAsked = 0;
     #off: Array<() => void> = [];
 
@@ -57,8 +67,11 @@ export class Registration extends Observable {
                 if (args.token !== this.token) return; // another sign-up's
                 switch (name) {
                     case 'Form':
+                        this.#challenges = Array.isArray(args.challenges) ? args.challenges.map(String) : String(args.challenges ?? '').split(/\s+/).filter(Boolean);
+                        this.#challenge = String(args.challenge ?? '');
                         this.#askForm();
                         return;
+
                     case 'MediaReady':
                         this.#askMedia(String(args.var ?? ''));
                         return;
@@ -95,6 +108,21 @@ export class Registration extends Observable {
 
     get media(): Record<string, string> {
         return this.#media;
+    }
+
+    /** The challenges the server's form offers: `pow`, `captcha`, both or none. */
+    get challenges(): readonly string[] {
+        return this.#challenges;
+    }
+
+    /** The one answered: `pow` by default where both are offered. */
+    get challenge(): string {
+        return this.#challenge;
+    }
+
+    /** Answer with the picture instead of the proof of work, or back. */
+    usePicture(on: boolean): void {
+        this.#store.api.wire.tell.register.set_challenge({ token: this.token, challenge: on ? 'captcha' : 'pow' });
     }
 
     get busy(): boolean {
@@ -152,6 +180,8 @@ export class Registration extends Observable {
         this.#media = {};
         this.#entered = {};
         this.#error = '';
+        this.#challenges = [];
+        this.#challenge = '';
         this.#set('idle');
     }
 

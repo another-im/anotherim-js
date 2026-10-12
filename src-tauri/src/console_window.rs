@@ -50,9 +50,7 @@ pub async fn xml_console_window(app: AppHandle, acc: String, title: String, widt
         let (label, new) = CONSOLES.open(acc);
         if !new {
             if let Some(w) = app.get_webview_window(&label) {
-                let _ = w.unminimize();
-                let _ = w.show();
-                let _ = w.set_focus();
+                crate::app::bring_up(&w);
                 return Ok(());
             }
             // Known but gone (closed as this was asked): made anew.

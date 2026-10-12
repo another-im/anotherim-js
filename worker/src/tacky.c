@@ -268,8 +268,7 @@ SyncCmd(void *clientData, Tcl_Interp *ip, int objc, Tcl_Obj *const objv[])
  * does not return until it has processed something, and the pump runs from
  * inside it. Dispatching straight from the pump would re-enter the interpreter
  * from the notifier -- and `::tacky::core::wire::dispatch` can reach `vwait`, so that is not
- * a theoretical objection. The spike in src/spike.c found the same thing from
- * the other direction and left a note saying the real worker would do this.
+ * a theoretical objection.
  */
 typedef struct {
     Tcl_Event header;

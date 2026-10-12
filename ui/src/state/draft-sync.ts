@@ -190,7 +190,3 @@ export function attachDraftSync(store: Store, drafts: Drafts): DraftSync {
     }
     return sync;
 }
-
-export function draftSyncOf(drafts: Drafts): DraftSync | undefined {
-    return attached.get(drafts);
-}

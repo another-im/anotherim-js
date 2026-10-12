@@ -329,6 +329,11 @@ export class Store {
         return f;
     }
 
+    /** A feature's controller if something made it already; never makes one. */
+    peekFeature<T>(key: string): T | undefined {
+        return this.#features.get(key) as T | undefined;
+    }
+
     /**
      * Run `fn` whenever an account's session reaches `connected` -- the Qt
      * client's re-read rule (`BackendBinding.h`): whatever was asked before

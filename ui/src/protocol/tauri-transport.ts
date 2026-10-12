@@ -2,17 +2,17 @@ import type { InboundFrame, OutboundFrame } from './frames.js';
 import { checkInbound, parseInbound } from './frames.js';
 import type { Transport, TransportFiles } from './transport.js';
 
-/** Tauri's `invoke`, narrowed to what this transport asks of it. */
-type Invoke = (cmd: string, args?: Record<string, unknown>) => Promise<unknown>;
+/** Tauri's `invoke`, kept once `start` has loaded it. */
+type Invoke = typeof import('@tauri-apps/api/core').invoke;
 
 /**
  * Frames to and from `libtacky.a` linked into the Tauri shell -- the **fourth
  * host** of the JSON protocol, beside anotherim-desktop (the same archive, in a Qt
  * process), anotherim-gtk (a `tackyd-json` child process) and the browser
- * worker (Tacky under Emscripten, planned).
+ * worker (Tacky under Emscripten, `worker-transport.ts`).
  *
  * The Rust side is `src-tauri/src/lib.rs`, a safe binding over the three C
- * functions in `another-tacky/embed/tacky.h`. Nothing about the protocol
+ * functions in libtacky's `embed/tacky.h`. Nothing about the protocol
  * changes: the same `["module","method",{args},token]` goes down, the same
  * `result`/`error`/`event` come back. Only the pipe is different.
  *
@@ -126,7 +126,7 @@ export class TauriTransport implements Transport {
             import('@tauri-apps/api/core'),
             import('@tauri-apps/api/event'),
         ]);
-        this.#invoke = invoke as Invoke;
+        this.#invoke = invoke;
         this.#unlisten = await listen<unknown>('tacky://frames', (ev) => takeRun(ev.payload, onFrame));
         // The backend boots asynchronously; the shell started it before the
         // window existed, so there is nothing further to wait for here.
@@ -140,7 +140,7 @@ export class TauriTransport implements Transport {
     }
 
     async #call<T>(cmd: string, args: Record<string, unknown> | Uint8Array, headers?: Record<string, string>): Promise<T> {
-        const { invoke } = await import('@tauri-apps/api/core');
+        const invoke = this.#invoke ?? (await import('@tauri-apps/api/core')).invoke;
         return (await invoke(cmd, args, headers ? { headers } : undefined)) as T;
     }
 

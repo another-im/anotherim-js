@@ -59,13 +59,17 @@ self.addEventListener('fetch', (event) => {
     const url = new URL(req.url);
     if (url.origin !== self.location.origin) return;
     // Navigations: the network first, so a new release is picked up, and the
-    // cached shell when there is no network.
+    // cached shell when there is no network. Only a page that loaded is kept:
+    // a 404, a proxy's error page or a captive portal's redirect would
+    // otherwise become the app every offline start opens.
     if (req.mode === 'navigate') {
         event.respondWith(
             fetch(req)
                 .then((res) => {
-                    const copy = res.clone();
-                    void caches.open(CACHE).then((c) => c.put('./', copy));
+                    if (res.ok && res.type === 'basic') {
+                        const copy = res.clone();
+                        void caches.open(CACHE).then((c) => c.put('./', copy));
+                    }
                     return res;
                 })
                 .catch(async () => (await caches.match('./')) ?? Response.error()),

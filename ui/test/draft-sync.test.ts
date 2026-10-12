@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Drafts } from '../src/state/drafts.js';
-import { attachDraftSync, draftSyncOf, DRAFT_SYNC_MS, stampMs } from '../src/state/draft-sync.js';
+import { attachDraftSync, DRAFT_SYNC_MS, stampMs } from '../src/state/draft-sync.js';
 import { flush } from './fake-transport.js';
 import { chatRow, seededStore } from './seeded-store.js';
 
@@ -112,11 +112,10 @@ describe('the rows of several accounts', () => {
         expect([d.get(ANN, REED).text, d.get(WORK, REED).text]).toEqual(['for ann', 'for work']);
     });
 
-    it('attach once per Drafts, and are found again by it', async () => {
+    it('attach once per Drafts', async () => {
         const { store, d, sync } = await synced();
         expect(attachDraftSync(store, d)).toBe(sync);
-        expect(draftSyncOf(d)).toBe(sync);
-        expect(draftSyncOf(new Drafts(store))).toBeUndefined();
+        expect(attachDraftSync(store, new Drafts(store))).not.toBe(sync);
     });
 });
 

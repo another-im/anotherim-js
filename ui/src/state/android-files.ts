@@ -78,6 +78,20 @@ async function handOut(shell: AndroidFileShell, name: string, mime: string, byte
     return id;
 }
 
+/** Stage `bytes`, then `finish` with the id: the shell's answer when `ok` takes it, else the error it names. */
+async function handOver(
+    shell: AndroidFileShell,
+    name: string,
+    mime: string,
+    bytes: Uint8Array,
+    finish: (id: string) => string,
+    ok: (answer: string) => boolean,
+): Promise<string> {
+    const answer = finish(await handOut(shell, name, mime, bytes));
+    if (!ok(answer)) throw failed(answer);
+    return answer;
+}
+
 /** Into the public Downloads folder; the name it was given there ("photo (1).jpg" beside an earlier one). */
 export async function saveToDownloads(
     shell: AndroidFileShell,
@@ -86,34 +100,16 @@ export async function saveToDownloads(
     bytes: Uint8Array,
     notice: string,
 ): Promise<string> {
-    const id = await handOut(shell, name, mime, bytes);
-    const answer = shell.saveFile(id, notice);
-    if (!answer.startsWith('saved:')) throw failed(answer);
+    const answer = await handOver(shell, name, mime, bytes, (id) => shell.saveFile(id, notice), (a) => a.startsWith('saved:'));
     return answer.slice('saved:'.length);
 }
 
 /** Through the share sheet, titled `title`. */
-export async function shareBytes(
-    shell: AndroidFileShell,
-    name: string,
-    mime: string,
-    bytes: Uint8Array,
-    title: string,
-): Promise<void> {
-    const id = await handOut(shell, name, mime, bytes);
-    const answer = shell.shareFile(id, title);
-    if (answer !== 'share') throw failed(answer);
+export async function shareBytes(shell: AndroidFileShell, name: string, mime: string, bytes: Uint8Array, title: string): Promise<void> {
+    await handOver(shell, name, mime, bytes, (id) => shell.shareFile(id, title), (a) => a === 'share');
 }
 
 /** Open: to whatever views its type, else the share sheet titled `title`. */
-export async function openBytes(
-    shell: AndroidFileShell,
-    name: string,
-    mime: string,
-    bytes: Uint8Array,
-    title: string,
-): Promise<void> {
-    const id = await handOut(shell, name, mime, bytes);
-    const answer = shell.openFile(id, title);
-    if (answer !== 'view' && answer !== 'share') throw failed(answer);
+export async function openBytes(shell: AndroidFileShell, name: string, mime: string, bytes: Uint8Array, title: string): Promise<void> {
+    await handOver(shell, name, mime, bytes, (id) => shell.openFile(id, title), (a) => a === 'view' || a === 'share');
 }

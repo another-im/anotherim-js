@@ -149,6 +149,13 @@ describe('<aim-key-review-bar>', () => {
         done();
     });
 
+    it('counts our own undecided devices once a QR link verified one of ours: they no longer receive encrypted messages', async () => {
+        const ours = [dev(4242, 'trusted', { verified: true }), dev(77, 'undecided')];
+        const { bar, done } = await mounted({ lists: { [PEER]: DECIDED, [ACC]: ours } });
+        expect(bar()).not.toBeNull();
+        done();
+    });
+
     it('is hidden when every device is decided, or only an inactive one waits', async () => {
         const { bar, done } = await mounted({ lists: { [PEER]: [...DECIDED, dev(13, 'undecided', { active: false }), dev(14, 'untrusted')], [ACC]: OURS } });
         expect(bar()).toBeNull();

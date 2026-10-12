@@ -1,7 +1,7 @@
 import type { JsonValue } from '../protocol/frames.js';
 import type { Occupant, OccupantCaps } from '../protocol/model.js';
 import type { Store } from './store.js';
-import { roomOf } from './chat-actions.js';
+import { roomOf } from '../protocol/model.js';
 import { reason } from './reason.js';
 import { t } from '../i18n/index.js';
 

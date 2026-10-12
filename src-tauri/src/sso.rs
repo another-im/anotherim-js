@@ -1,4 +1,4 @@
-//! The shell's half of a state sign-in (the Estonian edition), behind
+//! The shell's half of a state sign-in, behind
 //! `loopbackHost` in ui/src/state/sso.ts. The page does the protocol -- PKCE,
 //! `state`, the authorize URL, reading the broker's answer -- and asks this
 //! process for the two things a page cannot do:
@@ -11,6 +11,10 @@
 //!   anotherim-desktop's `SsoLogin::openLoopback` registers too;
 //! - `sso_open {url}` opens the system browser, since the sign-in page is
 //!   GovSSO's and belongs in a real browser, not in this window.
+//! - `sso_expect {state}` names the state after the port is bound: an OAuth
+//!   sign-in (ui/src/state/oauth-signin.ts) listens with an empty one, since
+//!   libtacky's `account oauth_begin` makes the state and wants the
+//!   `redirect_uri` before it answers; until it is named nothing is ours.
 //!
 //! The `POST /v1/token` that follows is not the shell's: the page makes it
 //! through the backend (`http request`, Tacky's client over rustls with the
@@ -31,6 +35,7 @@ const WAIT: Duration = Duration::from_secs(600);
 
 struct Pending {
     cancel: Arc<AtomicBool>,
+    state: Arc<Mutex<String>>,
     back: Option<oneshot::Receiver<Option<String>>>,
 }
 
@@ -52,16 +57,26 @@ pub fn sso_listen(state: String, sso: State<'_, Sso>) -> Result<String, String> 
     let lb = Loopback::bind().map_err(|e| format!("no local port: {e}"))?;
     let uri = lb.redirect_uri();
     let cancel = Arc::new(AtomicBool::new(false));
+    let state = Arc::new(Mutex::new(state));
     let (tx, rx) = oneshot::channel();
     let flag = cancel.clone();
+    let awaited = state.clone();
     std::thread::Builder::new()
         .name("sso-loopback".into())
         .spawn(move || {
-            let _ = tx.send(lb.serve(&state, &flag, Instant::now() + WAIT));
+            let _ = tx.send(lb.serve_expecting(&awaited, &flag, Instant::now() + WAIT));
         })
         .map_err(|e| format!("no thread for the loopback: {e}"))?;
-    *sso.0.lock().map_err(|_| "lock poisoned")? = Some(Pending { cancel, back: Some(rx) });
+    *sso.0.lock().map_err(|_| "lock poisoned")? = Some(Pending { cancel, state, back: Some(rx) });
     Ok(uri)
+}
+
+#[tauri::command]
+pub fn sso_expect(state: String, sso: State<'_, Sso>) -> Result<(), String> {
+    let guard = sso.0.lock().map_err(|_| "lock poisoned")?;
+    let pending = guard.as_ref().ok_or("no sign-in is listening")?;
+    *pending.state.lock().map_err(|_| "lock poisoned")? = state;
+    Ok(())
 }
 
 #[tauri::command]
@@ -85,20 +100,15 @@ pub fn sso_cancel(sso: State<'_, Sso>) {
     sso.stop();
 }
 
-/// Open `url` in the system browser, with the platform's own opener: no
+/// Open `url` in the system browser, with the platform's own opener
+/// (`links.rs`, which checks it as it checks a link in a message): no
 /// crate, no plugin and no permission for the page to open anything else.
 #[tauri::command]
 pub fn sso_open(url: String) -> Result<(), String> {
     if !(url.starts_with("https://") || url.starts_with("http://")) {
         return Err("only http and https".into());
     }
-    let mut cmd = opener(&url);
-    let mut child = cmd.spawn().map_err(|e| format!("could not open the browser: {e}"))?;
-    // Reaped on a thread of its own: xdg-open may wait for the browser.
-    std::thread::spawn(move || {
-        let _ = child.wait();
-    });
-    Ok(())
+    crate::links::open_link(&url)
 }
 
 /// Open a link the page was asked to follow (an address in a message, one
@@ -108,26 +118,4 @@ pub fn sso_open(url: String) -> Result<(), String> {
 #[tauri::command]
 pub fn link_open(url: String) -> Result<(), String> {
     crate::links::open_link(&url)
-}
-
-#[cfg(target_os = "macos")]
-fn opener(url: &str) -> std::process::Command {
-    let mut c = std::process::Command::new("open");
-    c.arg(url);
-    c
-}
-
-#[cfg(target_os = "windows")]
-fn opener(url: &str) -> std::process::Command {
-    // Not `cmd /c start`, which reads `&` in a query as a command separator.
-    let mut c = std::process::Command::new("rundll32");
-    c.args(["url.dll,FileProtocolHandler", url]);
-    c
-}
-
-#[cfg(not(any(target_os = "macos", target_os = "windows")))]
-fn opener(url: &str) -> std::process::Command {
-    let mut c = std::process::Command::new("xdg-open");
-    c.arg(url);
-    c
 }

@@ -5,6 +5,7 @@ import type { Store } from '../state/store.js';
 import { omemoChats } from '../state/omemo-chat.js';
 import { omemoRooms } from '../state/omemo-room.js';
 import { omemoDevices, wantsReview } from '../state/omemo.js';
+import { ownDevicesToReview } from '../state/own-review.js';
 import { roomOf } from '../state/chat-actions.js';
 import { icon } from './icon.js';
 import { openEncryptionInfo } from './encryption-info.js';
@@ -32,6 +33,12 @@ import { sharedStyles } from './shared-styles.js';
  * bar up after every key the window offers had been decided (a user's report,
  * 2026-10-12: "the notice stays even after you complete the review fully
  * -- on both desktop and phone").
+ *
+ * Since a QR link verifies two own devices for each other (2026-10-12),
+ * the own devices blind trust then stops covering -- undecided ones, which
+ * no longer receive encrypted messages -- are counted again: the window
+ * shows them now ("Your devices", `<aim-own-review>`), with Trust and Verify,
+ * so the bar can be cleared there (`state/own-review.ts`).
  *
  * Draws nothing otherwise.
  */
@@ -136,6 +143,7 @@ export class AimKeyReviewBar extends LitElement {
             omemoChats(this.store).subscribe(bump),
             omemoRooms(this.store).subscribe(bump),
             omemoDevices(this.store, this.acc, subject).subscribe(bump),
+            omemoDevices(this.store, this.acc, this.acc).subscribe(bump),
         ];
     }
 
@@ -156,7 +164,7 @@ export class AimKeyReviewBar extends LitElement {
         if (!store || !this.acc || !subject) return false;
         const on = this.room ? omemoRooms(store).get(this.acc, subject).enabled : omemoChats(store).get(this.acc, subject).enabled;
         if (!on) return false;
-        return wantsReview(omemoDevices(store, this.acc, subject).rows);
+        return wantsReview(omemoDevices(store, this.acc, subject).rows) || ownDevicesToReview(omemoDevices(store, this.acc, this.acc)).length > 0;
     }
 
     #open() {

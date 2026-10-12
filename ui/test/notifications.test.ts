@@ -47,9 +47,6 @@ class Recorder implements Notifier {
     withdraw(key: string) {
         this.withdrawn.push(key);
     }
-    withdrawAll() {
-        this.withdrawn.push('*');
-    }
 }
 
 async function wired(lists: Record<string, ReturnType<typeof chatRow>[]> = { [ANN]: [], [WORK]: [] }) {
@@ -164,12 +161,6 @@ describe('Notifications: which notice, for which account', () => {
         transport.event('notify', 'Notify', { acc: WORK, jid: ROOM, nick: 'boss', body: 'all hands', unread: 1, mention: 0 });
         transport.event('notify', 'Notify', { acc: WORK, jid: ROOM, nick: 'boss', body: 'ann: you too', unread: 2, mention: 1 });
         expect(n.shown.map(([, a]) => [a.title, a.body, a.mention])).toEqual([['lobby', 'boss: ann: you too', true]]);
-    });
-
-    it('passes withdrawAll on to the notifier', async () => {
-        const { n, notifications } = await wired();
-        notifications.withdrawAll();
-        expect(n.withdrawn).toEqual(['*']);
     });
 });
 
@@ -336,19 +327,6 @@ describe('WebNotifier', () => {
             [keyFor(ANN, ROOM), true],
             [keyFor(WORK, MIRA), false],
         ]);
-        web.withdrawAll();
-        await flush();
-        expect(shown.every((n) => n.closed)).toBe(true);
-    });
-
-    it('withdraws every notice it opened itself when there is no worker', async () => {
-        const web = new WebNotifier(() => undefined);
-        web.show(keyFor(ANN, MIRA), alert());
-        web.show(keyFor(WORK, MIRA), alert({ acc: WORK }));
-        await flush();
-        web.withdrawAll();
-        await flush();
-        expect(FakeNotification.made.map((n) => n.closed)).toEqual([true, true]);
     });
 });
 
@@ -397,24 +375,12 @@ describe('TauriNotifier', () => {
         for (let i = 0; i < 5; i++) await flush();
     });
 
-    it('withdraws every notice it showed, and a failing command is only a warning', async () => {
+    it('takes a failing command as a warning only', async () => {
         const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
         const tauri = new TauriNotifier(() => undefined);
         invoke.mockRejectedValueOnce(new Error('no bus'));
         tauri.show(keyFor(ANN, MIRA), alert());
-        tauri.show(keyFor(WORK, MIRA), alert({ acc: WORK }));
-        tauri.withdrawAll();
-        await vi.waitFor(() => {
-            expect(warn).toHaveBeenCalledWith('anotherim: notify_show failed', expect.any(Error));
-            expect(asked('notify_withdraw')).toEqual([
-                ['notify_withdraw', { key: keyFor(ANN, MIRA) }],
-                ['notify_withdraw', { key: keyFor(WORK, MIRA) }],
-            ]);
-        });
-        // Nothing is left to withdraw a second time.
-        tauri.withdrawAll();
-        for (let i = 0; i < 5; i++) await flush();
-        expect(asked('notify_withdraw')).toHaveLength(2);
+        await vi.waitFor(() => expect(warn).toHaveBeenCalledWith('anotherim: notify_show failed', expect.any(Error)));
         warn.mockRestore();
     });
 });

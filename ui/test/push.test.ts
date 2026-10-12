@@ -1,7 +1,8 @@
 // @vitest-environment happy-dom
 import { describe, expect, it, vi } from 'vitest';
 import { Store } from '../src/state/store.js';
-import { FCM_NS, KEY_NODE, Push, WEBPUSH_NS, encodeNode, type PushEnv } from '../src/state/push.js';
+import { FCM_NS, KEY_NODE, Push, WEBPUSH_NS, encodeNode, type PushEnv, type ShellPush } from '../src/state/push.js';
+import { AccountsState } from '../src/state/accounts.js';
 import type { PushRecord } from '../src/push/keystore.js';
 import type { JsonValue } from '../src/protocol/frames.js';
 import { fromBase64 } from '../src/push/envelope.js';
@@ -98,6 +99,8 @@ describe('Push', () => {
             serviceJid: 'push.another.im',
             node: encodeNode('https://push.example.net/wpush/abc', 'BP256', 'AUTH', rec.tag),
             options: { pushModule: 'webpush', apushCalls: 'also', apushEncryptionPublicKey: rec.publicKey },
+            // "Filter muted chats on the server" is off by default: no mute lists.
+            muteLists: false,
         });
         // The key tacky is given is the raw 32-byte X25519 public key.
         expect(fromBase64(rec.publicKey)).toHaveLength(32);
@@ -106,6 +109,85 @@ describe('Push', () => {
         await done;
         expect(push.state.accounts['ann@another.im']?.status).toBe('on');
         expect(records.get('ann@another.im')?.node).toBe(args.node);
+    });
+
+    it('withdraws a removed account before it goes, and keeps nothing of it', async () => {
+        const maps: Array<[string, string]> = [];
+        const shell: ShellPush = {
+            subscribe: async () => Promise.reject(new Error('not here')),
+            map: async (tag, acc) => void maps.push([tag, acc]),
+            unsubscribe: async () => undefined,
+        };
+        const { transport, store, push, records } = await setup({ shell });
+        store.feature('push', () => push);
+        records.set('ann@another.im', { acc: 'ann@another.im', tag: 'T', privateKey: null, publicKey: '', node: 'NODE', service: 'push.another.im' });
+        Object.assign(push.state.accounts, { 'ann@another.im': { status: 'on', detail: '', service: 'push.another.im' } });
+        new AccountsState(store).remove('ann@another.im');
+        await settle();
+        // The disable goes out while the account still exists to send it.
+        const order = transport.sent.map(([m, method]) => `${m} ${method}`);
+        expect(order.filter((x) => x === 'push remove_target' || x === 'account remove')).toEqual(['push remove_target', 'account remove']);
+        expect(transport.calls('push', 'remove_target')[0]?.[0]).toEqual({ acc: 'ann@another.im', serviceJid: 'push.another.im', node: 'NODE' });
+        expect(records.has('ann@another.im')).toBe(false);
+        expect(maps).toEqual([['T', '']]);
+        expect(push.state.accounts['ann@another.im']).toBeUndefined();
+    });
+
+    it('declares nothing for an account removed while its registration ran', async () => {
+        const { transport, push, records } = await setup();
+        const done = push.register('ann@another.im');
+        await settle();
+        void push.forget('ann@another.im');
+        answerDiscovery(transport);
+        await settle();
+        transport.answer('adhoc', 'execute', { form: { fields: [{ var: 'vapid-public-key', value: [VAPID] }] } });
+        await done;
+        expect(transport.calls('push', 'set_target')).toEqual([]);
+        expect(records.has('ann@another.im')).toBe(false);
+        expect(push.state.accounts['ann@another.im']).toBeUndefined();
+    });
+
+    it('leaves no listener or timer behind once a fresh sweep answers', async () => {
+        vi.useFakeTimers({ shouldAdvanceTime: true });
+        const { transport, push } = await setup();
+        const done = push.register('ann@another.im');
+        await settle();
+        transport.answer('search', 'services', []);
+        await settle();
+        answerDiscovery(transport);
+        await settle();
+        transport.answer('adhoc', 'execute', { form: { fields: [{ var: 'vapid-public-key', value: [VAPID] }] } });
+        await settle();
+        transport.answer('push', 'set_target', '');
+        await done;
+        expect(push.state.accounts['ann@another.im']?.status).toBe('on');
+        expect(vi.getTimerCount()).toBe(0);
+        vi.useRealTimers();
+    });
+
+    it('puts the mute lists on the registrations only once the server filter is on, and registers every account again when it is flipped', async () => {
+        const { transport, store, push, records } = await setup({ enabled: { get: () => true, set: () => undefined } });
+        records.set('ann@another.im', { acc: 'ann@another.im', tag: 'T', privateKey: null, publicKey: '', node: 'OLD', service: 'push.another.im', stale: false });
+        void push.setServerMuteLists(true);
+        expect(transport.calls('setting', 'set').at(-1)?.[0]).toMatchObject({ key: 'push_server_mute_lists', value: '1' });
+        await settle();
+        answerDiscovery(transport);
+        await settle();
+        transport.answer('adhoc', 'execute', { status: 'completed', form: { fields: [{ var: 'vapid-public-key', value: [VAPID] }] } });
+        await settle();
+        expect(transport.calls('push', 'set_target').at(-1)?.[0].muteLists).toBe(true);
+        transport.answer('push', 'set_target', '');
+        await settle();
+        expect(store.settings.get('push_server_mute_lists')).toBe('1');
+        // And off again: the next registration declines them.
+        void push.setServerMuteLists(false);
+        await settle();
+        answerDiscovery(transport);
+        await settle();
+        transport.answer('adhoc', 'execute', { status: 'completed', form: { fields: [{ var: 'vapid-public-key', value: [VAPID] }] } });
+        await settle();
+        expect(transport.calls('push', 'set_target').at(-1)?.[0].muteLists).toBe(false);
+        expect(transport.calls('push', 'set_target')).toHaveLength(2);
     });
 
     it('says so when the server offers no web push service', async () => {
@@ -206,6 +288,7 @@ describe('Push', () => {
             serviceJid: 'push.another.im',
             node: encodeNode('https://up.example.org/UP?token=abc', 'BSHELL', 'SAUTH', tag),
             options: { pushModule: 'webpush', apushCalls: 'also', apushEncryptionPublicKey: 'X25519PUB=' },
+            muteLists: false,
         });
         transport.answer('push', 'set_target', '');
         await done;
@@ -296,6 +379,7 @@ describe('Push', () => {
             acc: 'ann@another.im',
             serviceJid: 'push.another.im',
             node: 'fcm-token-1',
+            muteLists: false,
             options: { pushModule: 'androidFromDisco', apushCalls: 'also', apushEncryptionPublicKey: 'X25519PUB=' },
         });
         transport.answer('push', 'set_target', '');
@@ -380,9 +464,6 @@ class RecordingNotifier implements Notifier {
     }
     withdraw(key: string) {
         this.withdrawn.push(key);
-    }
-    withdrawAll() {
-        this.withdrawn.push('*');
     }
 }
 

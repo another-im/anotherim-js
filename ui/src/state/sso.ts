@@ -1,11 +1,12 @@
 import type { Store } from './store.js';
 import type { TackyApi } from '../protocol/api.js';
 import { Observable } from './observable.js';
+import { androidShell } from './android-shell.js';
 import { edition } from '../edition.js';
 import { t } from '../i18n/index.js';
 
 /**
- * Signing in with an Estonian identity: `backend/SsoLogin.{h,cpp}`.
+ * Signing in via the organisation's SSO broker: `backend/SsoLogin.{h,cpp}`.
  *
  * The page never speaks OpenID Connect to GovSSO. GovSSO registers
  * confidential clients, whose secret must sit on a server, so -- like the
@@ -68,11 +69,17 @@ export interface SsoHost {
      */
     prepare(state: string, broker: string): Promise<string>;
     /**
+     * The state, for a host that was prepared before it was known: an OAuth
+     * sign-in (`state/oauth-signin.ts`) listens with "" because libtacky
+     * makes the state and wants the redirect first.
+     */
+    expect?(state: string): Promise<void>;
+    /**
      * Send the person to `url`. Resolves with the URL the browser came back
      * to, or null when the answer will arrive some other way -- the redirect
      * host navigates away and finishes in `SsoLogin.resume` on the next load.
      */
-    open(url: string, pending: PendingSignIn): Promise<string | null>;
+    open(url: string, pending?: PendingSignIn): Promise<string | null>;
     /**
      * Open the same page again, for a browser that never opened or opened
      * somewhere else. Only where the page stays behind: the loopback host.
@@ -137,10 +144,6 @@ export function isAllowedBroker(url: string): boolean {
     // The URL parser writes an IPv6 host in brackets and in its shortest form.
     return host === '[::1]';
 }
-
-/** The message a refused broker address gets, `SsoLogin::setBrokerUrl`'s. */
-export const BROKER_NOT_ALLOWED =
-    'The SSO broker address must start with https:// - the sign-in would otherwise send your new account’s password in clear.';
 
 /** A broker address as the setting holds it: trimmed, without its trailing slashes. */
 export function normaliseBroker(url: string): string {
@@ -243,9 +246,10 @@ async function tauriInvoke(): Promise<Invoke> {
 }
 
 /**
- * The desktop shell's loopback redirect (`src-tauri/src/sso.rs`): the shell
- * binds 127.0.0.1 on a port of the system's choosing, opens the system
- * browser and answers the one request that carries our state. The token is
+ * The app's loopback redirect (`src-tauri/src/sso.rs`), for the broker and
+ * for OAuth: the shell binds 127.0.0.1 on a port of the system's choosing
+ * and answers the one request that carries our state; the page opens in the
+ * system browser (`sso_open`, or the Android shell's `openLink`). The token is
  * fetched by the backend (`http request`, Tacky's client over rustls with the
  * installation's certificate answers; https, or http to this machine only):
  * from `tauri://localhost` the page's own POST would be a cross-origin
@@ -254,22 +258,28 @@ async function tauriInvoke(): Promise<Invoke> {
 export function loopbackHost(
     http: Pick<TackyApi, 'httpRequest'>,
     load: () => Promise<Invoke> = tauriInvoke,
+    openLink: ((url: string) => string) | undefined = androidShell()?.openLink?.bind(androidShell()),
 ): SsoHost {
     // Imported on first use, so a browser build never loads Tauri's API.
     let loaded: Promise<Invoke> | null = null;
     const invoke = () => (loaded ??= load());
+    const show = async (url: string) => {
+        const answer = openLink?.(url);
+        if (answer === undefined) await (await invoke())('sso_open', { url });
+        else if (answer.startsWith('error:')) throw new Error(answer.slice(6) || 'no browser');
+    };
     return {
         async prepare(state) {
             return (await invoke())<string>('sso_listen', { state });
         },
+        async expect(state) {
+            await (await invoke())('sso_expect', { state });
+        },
         async open(url) {
-            const i = await invoke();
-            await i('sso_open', { url });
-            return i<string>('sso_wait');
+            await show(url);
+            return (await invoke())<string>('sso_wait');
         },
-        async show(url) {
-            await (await invoke())('sso_open', { url });
-        },
+        show,
         cancel() {
             void invoke()
                 .then((i) => i('sso_cancel'))
@@ -352,6 +362,8 @@ export class SsoLogin extends Observable {
     #stage: SsoStage = 'idle';
     #error = '';
     #broker = edition.brokerUrl;
+    /** Whether the `sso_broker_url` setting names a broker of its own. */
+    #brokerSet = false;
     #wsUrl = '';
     #authorizeUrl = '';
     #profile: SsoProfile | null = null;
@@ -393,6 +405,16 @@ export class SsoLogin extends Observable {
      */
     get defaultBrokerUrl(): string {
         return edition.brokerUrl;
+    }
+
+    /**
+     * Whether there is a broker to offer at all: one the build named
+     * (`edition.brokerNamed`) or one the `sso_broker_url` setting holds.
+     * Neither, and the organisation button is not drawn: the compiled-in
+     * fallback is the example rig's, which signs nobody in.
+     */
+    get configured(): boolean {
+        return edition.brokerNamed || this.#brokerSet;
     }
 
     /** Whether an address typed into the fold may be signed in through; "" (the default) may. */
@@ -460,7 +482,7 @@ export class SsoLogin extends Observable {
         // WebCrypto exists only in a secure context; over plain http there is
         // no SHA-256 to make the challenge with, so say so rather than fail later.
         if (!globalThis.crypto?.subtle) {
-            this.#fail(t('Signing in with Estonian ID needs a secure page (https).'));
+            this.#fail(t('Signing in through your organisation needs a secure page (https).'));
             return;
         }
         // A broker in force from the build or an older setting never went
@@ -618,9 +640,11 @@ export class SsoLogin extends Observable {
 
     #applyBroker(url: string): void {
         // "" is not a value here: it means the build's default stands.
+        const set = normaliseBroker(url) !== '';
         const next = normaliseBroker(url) || edition.brokerUrl;
-        if (next === this.#broker) return;
+        if (next === this.#broker && set === this.#brokerSet) return;
         this.#broker = next;
+        this.#brokerSet = set;
         this.changed();
     }
 

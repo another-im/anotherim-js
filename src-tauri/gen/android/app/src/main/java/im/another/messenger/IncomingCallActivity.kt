@@ -101,16 +101,7 @@ class IncomingCallActivity : AppCompatActivity() {
     })
     buttons.addView(Space(this), LinearLayout.LayoutParams((40 * dp).toInt(), 0))
     buttons.addView(button(getString(R.string.call_answer), 0xFF43A047.toInt()) {
-      startActivity(
-        Intent(this, MainActivity::class.java)
-          .setAction(CallNotifier.ACTION_ANSWER)
-          .putExtra(CallNotifier.EXTRA_KEY, call.key)
-          .putExtra(CallNotifier.EXTRA_ACC, call.acc)
-          .putExtra(CallNotifier.EXTRA_PEER, call.peer)
-          .putExtra(CallNotifier.EXTRA_VIDEO, call.video)
-          .putExtra(CallNotifier.EXTRA_SID, call.sid)
-          .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
-      )
+      startActivity(CallNotifier.answerIntent(this, call))
       finish()
     })
     root.addView(buttons)

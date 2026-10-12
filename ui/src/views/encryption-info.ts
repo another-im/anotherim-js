@@ -16,6 +16,9 @@ import { formStyles } from './form-styles.js';
 import './sheet.js';
 import './trust-list.js';
 import './verify-keys.js';
+import './own-review.js';
+import { omemoDevices } from '../state/omemo.js';
+import { ownDevicesToReview } from '../state/own-review.js';
 
 /** The state line's heading: what the next message will be. */
 export function encryptionTitle(s: OmemoChatState): string {
@@ -255,6 +258,7 @@ export class AimEncryptionInfo extends LitElement {
             omemoChats(this.store).subscribe(bump),
             omemoRooms(this.store).subscribe(bump),
             this.store.subscribe(bump),
+            omemoDevices(this.store, this.acc, this.acc).subscribe(bump),
         ];
         if (this.jid.endsWith('?join')) this.room = true;
         if (this.room) {
@@ -312,6 +316,7 @@ export class AimEncryptionInfo extends LitElement {
                 <p class="caption">${t("Scan each other's code, or compare a key over another channel, before trusting it. Tap a key to copy it.")}</p>
                 <aim-trust-list class="theirs" .store=${this.store} .acc=${this.acc} .jid=${this.jid}></aim-trust-list>
             </section>
+            ${this.#ownSection()}
         </aim-sheet>`;
     }
 
@@ -402,8 +407,21 @@ export class AimEncryptionInfo extends LitElement {
                           : html`<p class="caption no-members">${t('No other members are known yet.')}</p>`}
                   </section>`
                 : nothing}
-
+            ${this.#ownSection()}
         </aim-sheet>`;
+    }
+
+    /**
+     * Our own devices that no longer receive encrypted messages, since a QR
+     * link ended blind trust for them (state/own-review.ts): what the
+     * "Review encryption keys" bar counts beside the chat's keys.
+     */
+    #ownSection() {
+        if (!this.acc || !ownDevicesToReview(omemoDevices(this.store, this.acc, this.acc)).length) return nothing;
+        return html`<section class="card keys own">
+            <h3>${t('Your devices')}</h3>
+            <aim-own-review .store=${this.store} .acc=${this.acc}></aim-own-review>
+        </section>`;
     }
 }
 

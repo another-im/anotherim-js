@@ -3,6 +3,7 @@ package im.another.messenger
 import android.os.Handler
 import android.os.Looper
 import android.util.Log
+import org.json.JSONObject
 
 /**
  * The Rust side of the native call surface (src-tauri/src/native_calls.rs):
@@ -44,6 +45,14 @@ object NativeCalls {
    * is never called on the main thread.
    */
   external fun request(module: String, method: String, args: String): String
+
+  /** [request], with anything it throws (the library not loaded, say) as the reply `{"error":"…"}`. */
+  fun requestOrError(module: String, method: String, args: String): String =
+    try {
+      request(module, method, args)
+    } catch (e: Throwable) {
+      "{\"error\":${JSONObject.quote(e.message ?: e.javaClass.simpleName)}}"
+    }
 
   /**
    * Called from Rust on the backend thread with one of call_events::WANTED

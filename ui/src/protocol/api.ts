@@ -2,8 +2,9 @@ import type { Backend } from './backend.js';
 import { fromBase64, toBase64 } from './bytes.js';
 import { TackyWire } from './generated/api.js';
 import type {
+    AccountOauthBeginArgs,
+    AccountOauthFinishArgs,
     AccountXmlConsoleEvent,
-    Dict,
     HttpDownloadArgs,
     HttpDownloadReply,
     HttpRequestArgs,
@@ -12,9 +13,9 @@ import type {
     HttpUploadReply,
     LogTail,
     MessageOwnReadReply,
+    OAuthBegin,
     OmemoChatState,
     OmemoMode,
-    OmemoOwnDevice,
     OmemoRoomStatus,
     OmemoWipe,
     PendingUpload,
@@ -22,9 +23,6 @@ import type {
     ServerInfo,
     StorageExportArgs,
     StorageInfoReply,
-    Tag,
-    TagFilter,
-    TagMatch,
     VcardCard,
     XmlConsoleState,
 } from './generated/api.js';
@@ -34,7 +32,6 @@ import type {
     BackupFormat,
     BackupInfo,
     BackupSummary,
-    Bookmark,
     CallRow,
     CameraDevice,
     ChatEntry,
@@ -254,6 +251,21 @@ export class TackyApi {
         return this.wire.account.add_from_uri<string>({ uri });
     }
 
+    /**
+     * Start an OAuth sign-in (XEP-0493): libtacky learns the account's
+     * authorization server and answers the URL to open in a browser and the
+     * state its redirect brings back. `redirect_uri` is the host's (a
+     * loopback http URL), or out-of-band when left out.
+     */
+    accountOauthBegin(args: AccountOauthBeginArgs): Promise<OAuthBegin> {
+        return this.wire.account.oauth_begin<OAuthBegin>(args);
+    }
+
+    /** Trade the code the redirect brought back; libtacky stores the tokens, adds and enables the account, and answers its JID. */
+    accountOauthFinish(args: AccountOauthFinishArgs): Promise<string> {
+        return this.wire.account.oauth_finish<string>(args);
+    }
+
     // -- storage gate --------------------------------------------------
 
     /**
@@ -276,6 +288,16 @@ export class TackyApi {
     /** Open a locked store. Rejects with "incorrect passphrase" on a bad one. */
     storageUnlock(passphrase: string): Promise<unknown> {
         return this.wire.storage.unlock({ passphrase });
+    }
+
+    /** Open a locked store with its device key (base64, 32 bytes): the desktop keyring's (state/desktop-key.ts). */
+    storageUnlockWithKey(key: string): Promise<unknown> {
+        return this.wire.storage.unlock({ key });
+    }
+
+    /** Add or replace the store's `device` slot (base64, 32 bytes); the store must be unlocked. */
+    storageSetDeviceKey(key: string): Promise<unknown> {
+        return this.wire.storage.set_device_key({ key });
     }
 
     /*
@@ -362,10 +384,6 @@ export class TackyApi {
         this.wire.tell.chats.draft({ acc, jid, text });
     }
 
-    chatDrafts(acc: string): Promise<Record<string, { text: string; ts: number }>> {
-        return this.wire.chats.drafts({ acc });
-    }
-
     /** Pin a message for this account, synced to our other devices; answers the chat's pins. */
     chatPinMessage(acc: string, jid: string, timestamp: number): Promise<PinnedMessage[]> {
         return this.wire.chats.pin_message<PinnedMessage[]>({ acc, jid, timestamp });
@@ -405,39 +423,6 @@ export class TackyApi {
         this.wire.tell.chats.view({ acc, jid, timestamp });
     }
 
-    // -- tags: the chat list's tags, Telegram's folders (tags.tcl) ---------
-
-    /** Every tag in drawing order: the three built-in ones, then the custom ones as made. */
-    tagsList(): Promise<Tag[]> {
-        return this.wire.tags.list<Tag[]>();
-    }
-
-    /** This device's active tag (`all` until one is chosen). */
-    tagsActive(): Promise<string> {
-        return this.wire.tags.active<string>();
-    }
-
-    /** Put a tag in front on this device; `tags <Changed>` follows. */
-    async tagsSelect(id: string): Promise<void> {
-        await this.wire.tags.select({ id });
-    }
-
-    /** Make a custom tag (no id) or replace one's name and filter, whole; answers the tag as kept. */
-    tagsSet(args: { id?: string; name: string; filter: TagFilter }): Promise<Tag> {
-        const filter = args.filter as unknown as Dict;
-        return this.wire.tags.set<Tag>(args.id ? { id: args.id, name: args.name, filter } : { name: args.name, filter });
-    }
-
-    /** Remove a custom tag; a built-in is refused. */
-    async tagsRemove(id: string): Promise<void> {
-        await this.wire.tags.remove({ id });
-    }
-
-    /** The chats a tag shows, over every account or `acc`'s alone: the backend's reference for the rule `state/tags.ts` applies itself. */
-    tagsMatch(id: string, acc?: string): Promise<TagMatch[]> {
-        return this.wire.tags.match<TagMatch[]>(acc ? { id, acc } : { id });
-    }
-
     /** Whether the server has confirmed XEP-0191 (tacky's `blocking supported`). */
     async blockingSupported(acc: string): Promise<boolean> {
         const v = await this.wire.blocking.supported<unknown>({ acc });
@@ -454,10 +439,6 @@ export class TackyApi {
 
     unblock(acc: string, jids: string[]): void {
         this.wire.tell.blocking.unblock({ acc, jid: jids });
-    }
-
-    unblockAll(acc: string): void {
-        this.wire.tell.blocking.unblock_all({ acc });
     }
 
     // -- chats and history ---------------------------------------------
@@ -624,10 +605,6 @@ export class TackyApi {
         return this.wire.message.react<string>({ acc, chat: jid, timestamp, emoji }).then(() => undefined);
     }
 
-    messageReactClear(acc: string, jid: string, timestamp: number): void {
-        this.wire.tell.message.clear_reactions({ acc, chat: jid, timestamp });
-    }
-
     /** Send a failed row again; `plaintext` drops OMEMO for this one send. */
     messageResend(acc: string, jid: string, timestamp: number, plaintext = false): void {
         this.wire.message.resend({ acc, chat: jid, timestamp, plaintext: plaintext ? 1 : 0 });
@@ -765,10 +742,6 @@ export class TackyApi {
         this.wire.tell.message.uploaded({ acc, chat: jid, timestamp, url });
     }
 
-    messageMarkOwnRead(acc: string, jid: string, timestamp: number): void {
-        this.wire.tell.message.mark_own_read({ acc, chat: jid, timestamp });
-    }
-
     /** Where this chat is read up to here (`message own_read`): the watermark's timestamp (0 for none) and what is unread past it. */
     messageOwnRead(acc: string, chat: string): Promise<MessageOwnReadReply> {
         return this.wire.message.own_read<MessageOwnReadReply>({ acc, chat });
@@ -836,11 +809,6 @@ export class TackyApi {
         return r?.downloaded === true || r?.downloaded === 1;
     }
 
-    /** The XEP-0333 `displayed` marker; tacky skips it in a room. */
-    messageMarkDisplayed(acc: string, jid: string, timestamp: number): void {
-        this.wire.tell.message.mark_displayed({ acc, chat: jid, timestamp });
-    }
-
     // -- sender names --------------------------------------------------
 
     /** `{from_jid: name}` for everyone who has written in a chat. */
@@ -854,10 +822,6 @@ export class TackyApi {
     }
 
     // -- roster, presence, nicknames -----------------------------------
-
-    rosterRequest(acc: string): void {
-        this.wire.tell.roster.request({ acc });
-    }
 
     rosterGet(acc: string): Promise<RosterItem[]> {
         return this.wire.roster.get<RosterItem[]>({ acc });
@@ -883,59 +847,8 @@ export class TackyApi {
 
     // -- MUC -----------------------------------------------------------
 
-    mucIsJoined(acc: string, jid: string): Promise<boolean> {
-        return this.wire.muc.is_joined<boolean>({ acc, jid });
-    }
-
-    mucMyNick(acc: string, jid: string): Promise<string> {
-        return this.wire.muc.my_nick<string>({ acc, jid });
-    }
-
-    mucGetSubject(acc: string, jid: string): Promise<string> {
-        return this.wire.muc.get_subject<string>({ acc, jid });
-    }
-
     mucOccupants(acc: string, jid: string): Promise<Occupant[]> {
         return this.wire.muc.occupants<Occupant[]>({ acc, jid });
-    }
-
-    mucConfigGet(acc: string, jid: string): Promise<DataForm> {
-        return this.wire.muc.get_config<DataForm>({ acc, jid });
-    }
-
-    // -- bookmarks -----------------------------------------------------
-
-    bookmarksRequest(acc: string): void {
-        this.wire.tell.bookmarks.request({ acc });
-    }
-
-    bookmarksGet(acc: string): Promise<Bookmark[]> {
-        return this.wire.bookmarks.get<Bookmark[]>({ acc });
-    }
-
-    bookmarksNick(acc: string, jid: string, nick: string): void {
-        this.wire.bookmarks.nick({ acc, jid, nick });
-    }
-
-    /** Join a room and keep it: a bookmark with autojoin set (`bookmarks item`). */
-    bookmarksJoin(acc: string, jid: string, nick = '', password = ''): void {
-        this.wire.tell.bookmarks.item({
-            acc,
-            jid,
-            autojoin: 1,
-            ...(nick ? { nick } : {}),
-            ...(password ? { password } : {}),
-        });
-    }
-
-    /** Leave the room; the bookmark stays with autojoin off (`bookmarks leave`). */
-    bookmarksLeave(acc: string, jid: string): void {
-        this.wire.bookmarks.leave({ acc, jid });
-    }
-
-    /** Leave the room and forget it: the bookmark is retracted (`bookmarks remove`). */
-    bookmarksRemove(acc: string, jid: string): void {
-        this.wire.tell.bookmarks.remove({ acc, jid });
     }
 
     // -- vCard ---------------------------------------------------------
@@ -1017,10 +930,6 @@ export class TackyApi {
         this.wire.tell.omemo.set_enabled({ acc, jid, value: value ? 1 : 0 });
     }
 
-    omemoIsEnabled(acc: string, jid: string): Promise<boolean> {
-        return this.wire.omemo.is_enabled<boolean>({ acc, jid });
-    }
-
     /** Which OMEMO versions a chat (or a room, by its bare JID) is written in: `auto` until `set_mode` chose another. */
     omemoMode(acc: string, jid: string): Promise<OmemoMode> {
         return this.wire.omemo.mode<OmemoMode>({ acc, jid });
@@ -1039,11 +948,6 @@ export class TackyApi {
     /** What OMEMO can do in a room, by its bare JID (`omemo room_status`); `<RoomStatus>` follows each change. */
     omemoRoomStatus(acc: string, jid: string): Promise<OmemoRoomStatus> {
         return this.wire.omemo.room_status<OmemoRoomStatus>({ acc, jid });
-    }
-
-    /** Our own published identities, read from the server (`omemo own_devices`). */
-    omemoOwnDevices(acc: string): Promise<OmemoOwnDevice[]> {
-        return this.wire.omemo.own_devices<OmemoOwnDevice[]>({ acc });
     }
 
     /** Take one of our other devices off our device lists and delete its keys (`omemo wipe_own_device`). */
@@ -1128,13 +1032,6 @@ export class TackyApi {
      */
     colorBatch(jids: string[], nicks: string[]): Promise<Record<string, string>> {
         return this.wire.color.batch<Record<string, string>>({ jids, nicks });
-    }
-
-    /** One XEP-0392 colour, with the angle and the bytes beside the hex. */
-    colorFor(text: string): Promise<{ text: string; angle: number; hex: string; rgb: number[] }> {
-        return this.wire.color.of<{ text: string; angle: number; hex: string; rgb: number[] }>({
-            text,
-        });
     }
 
     /**
@@ -1388,17 +1285,6 @@ export class TackyApi {
      */
     connNetworkChanged(acc: string): void {
         this.wire.conn.network_changed({ acc });
-    }
-
-    /**
-     * Whether the host has a network at all (LIVENESS.md §9). Without an
-     * account it reaches every session and is remembered for those built
-     * later. Told there is none, a session that would be reconnecting is
-     * `offline` instead -- held, nothing counted -- and dials the moment it
-     * is told the network is back.
-     */
-    connSetOnline(online: boolean, acc?: string): void {
-        this.wire.conn.set_online(acc ? { acc, online: online ? 1 : 0 } : { online: online ? 1 : 0 });
     }
 }
 

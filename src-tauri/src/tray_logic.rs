@@ -1,7 +1,7 @@
 //! The system tray's decisions and its icon's pixels, apart from Tauri
 //! (`tray.rs` is the front): which badge an unread count wears, the badged
-//! icon drawn over the app's, what closing the main window does when the
-//! tray is there or not, the Show / Hide item's word, and which menu item
+//! icon drawn over the app's, what closing the main window does (hide to
+//! the tray or quit), the Show / Hide item's word, and which menu item
 //! was picked.
 //!
 //! Plain `std`, so `make test-shell` runs its tests without a webview.
@@ -170,33 +170,85 @@ pub fn compose(base: &[u8], size: u32, badge: Badge, paint: Paint) -> Vec<u8> {
     px
 }
 
-/// What closing the main window does.
+/// What closing the main window (its X, Alt+F4, Cmd+W) does.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum CloseAction {
-    /// Hidden, the app running on behind the tray icon.
+    /// Hidden, the app running on, connected, behind the tray icon.
     HideToTray,
-    /// Whatever it did without the tray: quit, or hide when "Keep running in
-    /// the background" says so (`background.rs`).
-    Default,
+    /// The app quits, the backend with it.
+    Quit,
 }
 
-/// "Close to tray" applies only while a tray shows the icon: with the
-/// setting on and no tray host (GNOME without the AppIndicator extension,
-/// a panel that went away) a hidden window could not be got back.
-pub fn close_action(close_to_tray: bool, tray_shown: bool) -> CloseAction {
-    if close_to_tray && tray_shown { CloseAction::HideToTray } else { CloseAction::Default }
+/// The tray's state as the close and the preferences read it: whether the
+/// system can show the icon at all (`supported`: the icon was made, and on
+/// Linux a StatusNotifierWatcher is there to show it), and the two settings,
+/// "Show icon in the tray" and "Stay connected when closed".
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct TrayState {
+    pub supported: bool,
+    pub show_icon: bool,
+    pub stay_connected: bool,
+}
+
+impl TrayState {
+    /// The icon is on the panel now.
+    pub fn icon_shown(self) -> bool {
+        self.supported && self.show_icon
+    }
+
+    /// "Stay connected when closed" can be turned on: only while the icon is
+    /// there to bring the window back (the user, 2026-10-12).
+    pub fn stay_available(self) -> bool {
+        self.icon_shown()
+    }
+
+    /// The setting as it acts: on only while it can be.
+    pub fn stays_connected(self) -> bool {
+        self.stay_available() && self.stay_connected
+    }
+
+    /// Closing hides to the tray only with the icon shown and "Stay
+    /// connected when closed" on; anything else quits, so the app is never
+    /// left running hidden with no icon to bring it back (the user,
+    /// 2026-10-12: a hidden process with no tray at all).
+    pub fn close_action(self) -> CloseAction {
+        if self.stays_connected() { CloseAction::HideToTray } else { CloseAction::Quit }
+    }
+
+    /// A window hidden at start (`--background`, the session's autostart)
+    /// may stay hidden only on the same terms; otherwise it is shown.
+    pub fn may_start_hidden(self) -> bool {
+        self.stays_connected()
+    }
 }
 
 /// Whether the tray can be offered at all: the icon was made, and something
 /// shows it.
-pub fn tray_shown(built: bool, host: bool) -> bool {
+pub fn tray_supported(built: bool, host: bool) -> bool {
     built && host
 }
 
-/// The tray host went away while the window was hidden: it is shown again,
-/// since nothing else would bring it back.
-pub fn show_on_host_change(was: bool, now: bool, window_visible: bool) -> bool {
-    was && !now && !window_visible
+/// The settings' defaults: the icon on wherever the system shows one, and
+/// staying connected off.
+pub const DEFAULT_SHOW_ICON: bool = true;
+pub const DEFAULT_STAY_CONNECTED: bool = false;
+
+/// "Stay connected when closed" on a first start after the update: on when
+/// either of the two settings it replaces was ("Close to tray", the tray's,
+/// and "Keep running in the background", `background.json`'s), so a user
+/// who kept the app running still does -- while the icon is shown.
+pub fn migrated_stay_connected(stored: Option<bool>, close_to_tray: Option<bool>, hide_on_close: bool) -> bool {
+    stored.unwrap_or(close_to_tray.unwrap_or(false) || hide_on_close)
+}
+
+/// Whether a hidden main window has to be shown: never left hidden with no
+/// icon to bring it back (the tray host went, the icon was turned off, it
+/// could not be made), nor kept hidden from a `--background` start
+/// (`start_pending`, until the tray's state is first known) unless closing
+/// would hide it too. A start for a push (`--unifiedpush`) is left alone:
+/// it shows itself on a notice's click and leaves after 90 s otherwise.
+pub fn show_hidden_window(window_visible: bool, state: TrayState, start_pending: bool, push_start: bool) -> bool {
+    !window_visible && !push_start && (!state.icon_shown() || (start_pending && !state.may_start_hidden()))
 }
 
 /// What the Show / Hide item (and a left click on the icon) does.
@@ -377,23 +429,57 @@ mod tests {
     }
 
     #[test]
-    fn closing_hides_to_the_tray_only_while_a_tray_shows_it() {
-        assert_eq!(close_action(true, true), CloseAction::HideToTray);
-        assert_eq!(close_action(true, false), CloseAction::Default, "no tray host: the window is never stranded");
-        assert_eq!(close_action(false, true), CloseAction::Default);
-        assert_eq!(close_action(false, false), CloseAction::Default);
-        assert!(tray_shown(true, true));
-        assert!(!tray_shown(true, false), "GNOME without a watcher");
-        assert!(!tray_shown(false, true), "the indicator library missing");
+    fn closing_hides_only_with_the_icon_shown_and_staying_connected_on_else_quits() {
+        // supported x show icon x stay connected -> what a close does.
+        let table = [
+            (false, false, false, CloseAction::Quit),
+            (false, false, true, CloseAction::Quit),
+            (false, true, false, CloseAction::Quit),
+            (false, true, true, CloseAction::Quit),
+            (true, false, false, CloseAction::Quit),
+            (true, false, true, CloseAction::Quit),
+            (true, true, false, CloseAction::Quit),
+            (true, true, true, CloseAction::HideToTray),
+        ];
+        for (supported, show_icon, stay_connected, want) in table {
+            let s = TrayState { supported, show_icon, stay_connected };
+            assert_eq!(s.close_action(), want, "{s:?}");
+            assert_eq!(s.may_start_hidden(), want == CloseAction::HideToTray, "{s:?}");
+            assert_eq!(s.stay_available(), supported && show_icon, "{s:?}");
+            assert_eq!(s.icon_shown(), supported && show_icon, "{s:?}");
+        }
+        assert!(tray_supported(true, true));
+        assert!(!tray_supported(true, false), "GNOME without a watcher");
+        assert!(!tray_supported(false, true), "the indicator library missing");
     }
 
     #[test]
-    fn the_window_comes_back_when_the_tray_host_goes() {
-        assert!(show_on_host_change(true, false, false));
-        assert!(!show_on_host_change(true, false, true), "already on screen");
-        assert!(!show_on_host_change(false, false, false), "there never was one");
-        assert!(!show_on_host_change(false, true, false), "a host arriving hides nothing and shows nothing");
-        assert!(!show_on_host_change(true, true, false));
+    fn the_icon_is_on_and_staying_connected_off_by_default_and_the_old_settings_carry_over() {
+        assert!(DEFAULT_SHOW_ICON);
+        assert!(!DEFAULT_STAY_CONNECTED);
+        assert!(!migrated_stay_connected(None, None, false));
+        assert!(migrated_stay_connected(None, Some(true), false), "Close to tray was on");
+        assert!(migrated_stay_connected(None, None, true), "Keep running in the background was on");
+        assert!(migrated_stay_connected(None, Some(false), true));
+        assert!(!migrated_stay_connected(Some(false), Some(true), true), "once stored, the new setting is what counts");
+        assert!(migrated_stay_connected(Some(true), None, false));
+    }
+
+    #[test]
+    fn a_hidden_window_comes_back_whenever_nothing_else_could_bring_it_back() {
+        let on = TrayState { supported: true, show_icon: true, stay_connected: true };
+        let no_host = TrayState { supported: false, ..on };
+        let no_icon = TrayState { show_icon: false, ..on };
+        let not_staying = TrayState { stay_connected: false, ..on };
+        assert!(show_hidden_window(false, no_host, false, false), "the tray host went");
+        assert!(show_hidden_window(false, no_icon, false, false), "the icon turned off");
+        assert!(!show_hidden_window(true, no_host, false, false), "already on screen");
+        assert!(!show_hidden_window(false, on, false, false), "hidden to the tray");
+        assert!(!show_hidden_window(false, not_staying, false, false), "hidden from the tray's own menu");
+        assert!(!show_hidden_window(false, on, true, false), "autostarted, staying connected");
+        assert!(show_hidden_window(false, not_staying, true, false), "autostarted without staying connected");
+        assert!(show_hidden_window(false, no_host, true, false), "autostarted with no tray at all");
+        assert!(!show_hidden_window(false, no_host, true, true), "a push start keeps its own rule");
     }
 
     #[test]

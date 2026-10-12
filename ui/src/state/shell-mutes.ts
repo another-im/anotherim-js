@@ -1,6 +1,6 @@
-import { chatAcc, type ChatEntry } from '../protocol/model.js';
+import { chatAcc, roomOf, type ChatEntry } from '../protocol/model.js';
 import type { AndroidShell } from './android-shell.js';
-import { isMuted } from './mute.js';
+import { pushMute } from './mute.js';
 import { keyFor } from './notifications.js';
 import type { Store } from './store.js';
 
@@ -45,13 +45,14 @@ export interface MuteRow {
     mentions: boolean;
 }
 
-/** The muted rows of a chat list, the expiry applied, in JID order. */
+/** The muted rows of a chat list (`pushMute`: a room on mentions only too), the expiry applied, in JID order. */
 export function muteRows(chats: readonly ChatEntry[], now = Date.now()): MuteRow[] {
     const rows = new Map<string, MuteRow>();
     for (const c of chats) {
-        if (!isMuted(c, now)) continue;
-        const jid = c.jid.replace(/\?join$/, '');
-        rows.set(jid, { jid, until: c.muted_until || 'never', mentions: c.notify === 'mentions' });
+        const m = pushMute(c, now);
+        if (!m) continue;
+        const jid = roomOf(c.jid);
+        rows.set(jid, { jid, ...m });
     }
     return [...rows.values()].sort((a, b) => (a.jid < b.jid ? -1 : a.jid > b.jid ? 1 : 0));
 }
@@ -61,8 +62,9 @@ export class ShellMuteSync {
     #shell: MuteShell;
     /** acc -> the JSON last sent. */
     #sent = new Map<string, string>();
-    /** The store's list as last looked at, so a patch elsewhere costs nothing. */
+    /** The store's lists as last looked at, so a patch elsewhere costs nothing. */
     #seen: readonly ChatEntry[] | null = null;
+    #seenAccounts: readonly string[] | null = null;
 
     constructor(store: Store, shell: MuteShell) {
         this.#store = store;
@@ -74,13 +76,23 @@ export class ShellMuteSync {
 
     /** Every account's rows, as the store holds them, sent per account. */
     #scan(): void {
-        const { chats, activeAccount } = this.#store.state;
-        if (chats === this.#seen) return;
+        const { chats, activeAccount, accounts, accountsKnown } = this.#store.state;
+        if (chats === this.#seen && accounts === this.#seenAccounts) return;
         this.#seen = chats;
+        this.#seenAccounts = accounts;
+        // A removed account's list is emptied, so the shell keeps no mutes
+        // (and no JIDs) of an account this device no longer has.
+        if (accountsKnown) {
+            for (const acc of [...this.#sent.keys()]) {
+                if (accounts.includes(acc)) continue;
+                this.#send(acc, []);
+                this.#sent.delete(acc);
+            }
+        }
         const byAccount = new Map<string, ChatEntry[]>();
         for (const c of chats) {
             const acc = chatAcc(c, activeAccount);
-            if (!acc) continue;
+            if (!acc || (accountsKnown && !accounts.includes(acc))) continue;
             const rows = byAccount.get(acc);
             if (rows) rows.push(c);
             else byAccount.set(acc, [c]);

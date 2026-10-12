@@ -1,5 +1,6 @@
 import type { Backend } from '../protocol/backend.js';
 import type { TackyApi } from '../protocol/api.js';
+import { roomOf } from '../protocol/model.js';
 
 type Listener = () => void;
 
@@ -50,7 +51,7 @@ export class Avatars {
      */
     src(acc: string, jid: string): string {
         if (!acc || !jid) return '';
-        const bare = withoutJoin(jid);
+        const bare = roomOf(jid);
         const k = key(acc, bare);
         if (!this.#visible.has(k)) {
             this.#visible.add(k);
@@ -78,7 +79,7 @@ export class Avatars {
      * ordinary <Update>.
      */
     refresh(acc: string, jid: string): void {
-        if (acc && jid) this.#api.avatarRefresh(acc, withoutJoin(jid));
+        if (acc && jid) this.#api.avatarRefresh(acc, roomOf(jid));
     }
 
     subscribe(fn: Listener): () => void {
@@ -122,12 +123,8 @@ export class Avatars {
 }
 
 function key(acc: string, jid: string): string {
-    return `${acc}\n${withoutJoin(jid)}`;
-}
-
-/** A bookmark's `?join` suffix names the same room, and the same picture. */
-function withoutJoin(jid: string): string {
-    return jid.endsWith('?join') ? jid.slice(0, -5) : jid;
+    // A bookmark's `?join` suffix names the same room, and the same picture.
+    return `${acc}\n${roomOf(jid)}`;
 }
 
 /**

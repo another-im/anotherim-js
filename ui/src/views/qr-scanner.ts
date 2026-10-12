@@ -1,6 +1,7 @@
 /*
  * A QR code read off the camera, for the sheets that take a code from
- * another device (verify-keys.ts, relink-sheet.ts): the back camera opened,
+ * another device (verify-keys.ts, relink-sheet.ts, the sign-in card's
+ * signin-qr.ts): the back camera opened,
  * the Shape Detection API's BarcodeDetector looking at the <video> the sheet
  * draws three times a second, and each code it reads handed to the sheet.
  *

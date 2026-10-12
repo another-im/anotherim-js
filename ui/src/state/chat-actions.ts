@@ -1,9 +1,12 @@
 import type { Args } from '../protocol/frames.js';
-import { chatAcc, sameChat, type ChatEntry } from '../protocol/model.js';
+import { chatAcc, roomOf, sameChat, type ChatEntry } from '../protocol/model.js';
 import type { Store } from './store.js';
 import type { MenuItem } from './ui.js';
 import { t } from '../i18n/index.js';
 import { isSelfChat } from './self-chat.js';
+
+/** Where the views have long imported it from. */
+export { roomOf } from '../protocol/model.js';
 
 /** How the chat list orders its rows (`ChatListFilter::SortMode`). */
 export type ChatSort = 'activity' | 'name';
@@ -347,11 +350,6 @@ export function byPin(a: ChatEntry, b: ChatEntry): number {
 
 export function chatActions(store: Store): ChatActions {
     return store.feature('chat-actions', (s) => new ChatActions(s));
-}
-
-/** The room a chat JID names: `?join` is the chat list's mark for a room, not part of it. */
-export function roomOf(jid: string): string {
-    return jid.replace(/\?join$/, '');
 }
 
 /**

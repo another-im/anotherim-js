@@ -37,8 +37,8 @@ describe('MockTransport', () => {
         const backend = await boot();
         const api = new TackyApi(backend);
         const ROOM = 'tacky@conference.another.im';
-        await expect(api.omemoIsEnabled(ACCOUNT, ROOM)).resolves.toBe(true);
-        await expect(api.omemoIsEnabled(ACCOUNT, 'pavel@another.im')).resolves.toBe(true);
+        await expect(api.omemoChatState(ACCOUNT, ROOM)).resolves.toMatchObject({ enabled: true });
+        await expect(api.omemoChatState(ACCOUNT, 'pavel@another.im')).resolves.toMatchObject({ enabled: true });
         await expect(api.omemoChatState(ACCOUNT, 'reed@example.net')).resolves.toEqual({
             jid: 'reed@example.net',
             enabled: false,
@@ -49,7 +49,7 @@ describe('MockTransport', () => {
             legacy_jids: [],
         });
         api.omemoSetEnabled(ACCOUNT, ROOM, false);
-        await expect(api.omemoIsEnabled(ACCOUNT, ROOM)).resolves.toBe(false);
+        await expect(api.omemoChatState(ACCOUNT, ROOM)).resolves.toMatchObject({ enabled: false });
         api.omemoSetEnabled(ACCOUNT, 'pavel@another.im', false);
         await expect(api.omemoChatState(ACCOUNT, 'pavel@another.im')).resolves.toMatchObject({ enabled: false, explicit: true, reason: 'off_by_user' });
         await backend.stop();

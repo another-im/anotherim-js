@@ -71,6 +71,29 @@ function open(): Promise<IDBDatabase> {
     });
 }
 
+/** Delete every row of `acc` from a store indexed by account (`names`, `mutes`). */
+async function dropAccount(store: string, acc: string): Promise<void> {
+    const db = await open();
+    try {
+        await new Promise<void>((resolve, reject) => {
+            const t = db.transaction(store, 'readwrite');
+            const rows = t.objectStore(store);
+            const req = rows.index('acc').openKeyCursor(IDBKeyRange.only(acc));
+            req.onsuccess = () => {
+                const cursor = req.result;
+                if (!cursor) return;
+                rows.delete(cursor.primaryKey);
+                cursor.continue();
+            };
+            t.oncomplete = () => resolve();
+            t.onerror = () => reject(t.error);
+            t.onabort = () => reject(t.error);
+        });
+    } finally {
+        db.close();
+    }
+}
+
 async function tx<T>(store: string, mode: IDBTransactionMode, fn: (s: IDBObjectStore) => IDBRequest<T>): Promise<T> {
     const db = await open();
     try {
@@ -98,6 +121,8 @@ export const names = {
     put: (acc: string, jid: string, name: string) =>
         tx<IDBValidKey>(NAMES, 'readwrite', (s) => s.put({ key: rowKey(acc, jid), acc, jid, name } satisfies NameRow)),
     remove: (acc: string, jid: string) => tx<undefined>(NAMES, 'readwrite', (s) => s.delete(rowKey(acc, jid))),
+    /** Every name of an account that was removed. */
+    forget: (acc: string) => dropAccount(NAMES, acc),
 };
 
 /** The mute list the worker honours (NOTIFY.md §2). */
@@ -106,6 +131,8 @@ export const mutes = {
     put: (acc: string, jid: string, until: string) =>
         tx<IDBValidKey>(MUTES, 'readwrite', (s) => s.put({ key: rowKey(acc, jid), acc, jid, until } satisfies MuteRow)),
     remove: (acc: string, jid: string) => tx<undefined>(MUTES, 'readwrite', (s) => s.delete(rowKey(acc, jid))),
+    /** Every mute of an account that was removed. */
+    forget: (acc: string) => dropAccount(MUTES, acc),
 };
 
 /** A tag for an account: short, stable, and not the JID itself. */

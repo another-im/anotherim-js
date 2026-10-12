@@ -15,13 +15,14 @@ export interface AndroidShell {
     requestNotifications(): void;
     notify(key: string, title: string, body: string, acc: string, jid: string): void;
     withdraw(key: string): void;
-    withdrawAll(): void;
     /** The notice tapped to open the app, once: `{"acc","jid"}` as JSON, or "". */
     takeActivation(): string;
     /** The `xmpp:` URI the app was opened with, once, or ""; announced by `__anotherDeepLink`. Older shells have none. */
     takeDeepLink?(): string;
     /** Which build: `free` (UnifiedPush only) or `gms` (FCM too), for About. Older shells have none. */
     buildKind?(): string;
+    /** The OAuth sign-in's redirect the browser came back with (`im.another.messenger:/oauth?…`), once, or ""; announced by `__anotherOAuthRedirect`. Older shells have none. */
+    takeOAuthRedirect?(): string;
     // -- push (the UnifiedPush connector, or FCM in the gms build) --
     /**
      * JSON: `available` (a distributor is installed, or FCM can be used),
@@ -115,6 +116,8 @@ export interface AndroidCallbacks {
     __anotherPushChanged?: () => void;
     __anotherActivate?: (acc: string, jid: string) => void;
     __anotherDeepLink?: () => void;
+    /** The browser came back from an OAuth sign-in: take it with `takeOAuthRedirect`. */
+    __anotherOAuthRedirect?: () => void;
     /** A call answered on the native surface: show it. */
     __anotherCallOpen?: (sid: string) => void;
     /** Where the call's sound goes: `earpiece`, `speaker`, `wired`, `bluetooth`. */

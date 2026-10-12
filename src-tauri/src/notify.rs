@@ -71,14 +71,18 @@ pub fn notify_show(
 
 /// The picture of a `data:` URL as a file in the app's cache, written once
 /// per picture; None when it is not a picture or cannot be written (the
-/// notice then goes up without one).
+/// notice then goes up without one). Writing a new one prunes the pictures
+/// no notice has used for a month (notify_icon.rs).
 fn icon_file(app: &AppHandle, url: &str) -> Option<String> {
     use tauri::Manager;
     let (bytes, ext) = crate::notify_icon::decode(url)?;
     let dir = app.path().app_cache_dir().ok()?.join("notify-icons");
     let path = dir.join(crate::notify_icon::file_name(&bytes, ext));
-    if !path.exists() {
+    if path.exists() {
+        crate::notify_icon::touch(&path);
+    } else {
         std::fs::create_dir_all(&dir).ok()?;
+        crate::notify_icon::prune(&dir, crate::notify_icon::MAX_AGE, std::time::SystemTime::now());
         std::fs::write(&path, &bytes).ok()?;
     }
     Some(path.to_string_lossy().into_owned())
@@ -96,10 +100,11 @@ pub fn show_for(notices: &Notices, key: String, title: &str, body: &str, silent:
 fn show_with(notices: &Notices, key: String, title: &str, body: &str, silent: bool, image: Option<&str>) -> Result<(), String> {
     // One spelling for the page's keys and a push's (push_notice.rs notice_key).
     let key = crate::push_notice::norm_key(&key);
-    let previous = notices.ids.lock().map_err(|_| "notices lock poisoned")?.get(&key).copied();
-    let id = platform::show(previous, title, body, silent, image)?;
-    if let Some(id) = id {
-        notices.ids.lock().map_err(|_| "notices lock poisoned")?.insert(key, id);
+    // Held across the show, so two notices for one chat at once (the page's
+    // and a push's) replace one another rather than both going up.
+    let mut ids = notices.ids.lock().map_err(|_| "notices lock poisoned")?;
+    if let Some(id) = platform::show(ids.get(&key).copied(), title, body, silent, image)? {
+        ids.insert(key, id);
     }
     Ok(())
 }
@@ -157,12 +162,7 @@ pub fn listen(app: AppHandle) {
             return;
         }
         if let Some(window) = app.get_webview_window("main") {
-            // Desktop windows have a minimised state; Android's activity
-            // has neither the state nor the method.
-            #[cfg(not(target_os = "android"))]
-            let _ = window.unminimize();
-            let _ = window.show();
-            let _ = window.set_focus();
+            crate::app::bring_up(&window);
         }
         let _ = app.emit(ACTIVATED_EVENT, serde_json::json!({ "key": key }));
     });

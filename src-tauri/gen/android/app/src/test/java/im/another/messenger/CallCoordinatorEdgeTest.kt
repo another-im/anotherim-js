@@ -14,6 +14,8 @@ import org.junit.Test
 class CallCoordinatorEdgeTest {
   private class Ui : CallUi {
     val log = ArrayList<String>()
+    /** The ongoing call the notification shows, null once it is down. */
+    var ongoing: CallCoordinator.Ongoing? = null
     override fun showIncoming(call: CallCoordinator.Ringing) {
       log.add("incoming ${call.peer} sid=${call.sid} video=${call.video}")
     }
@@ -22,9 +24,11 @@ class CallCoordinatorEdgeTest {
     }
     override fun showOngoing(call: CallCoordinator.Ongoing) {
       log.add("ongoing ${call.peer} sid=${call.sid} connected=${call.connected} video=${call.video} incoming=${call.incoming}")
+      ongoing = call
     }
     override fun hideOngoing() {
       log.add("hide-ongoing")
+      ongoing = null
     }
     override fun showMissed(acc: String, peer: String) {
       log.add("missed $peer")
@@ -106,9 +110,9 @@ class CallCoordinatorEdgeTest {
     val started = clock.now
     clock.advance(5_000)
     c.backendEvent("Active", ACC, "s1", "", video = true)
-    assertEquals(started, c.ongoing()?.startedAt)
-    assertEquals(true, c.ongoing()?.video)
-    assertEquals(false, c.ongoing()?.incoming)
+    assertEquals(started, ui.ongoing?.startedAt)
+    assertEquals(true, ui.ongoing?.video)
+    assertEquals(false, ui.ongoing?.incoming)
   }
 
   @Test fun aRingingCallThatGoesActiveWithoutAnAnswerHereStopsRinging() {
@@ -164,7 +168,7 @@ class CallCoordinatorEdgeTest {
     c.answer(PAVEL_KEY)
     c.decline(PAVEL_KEY)
     assertEquals(listOf("accept s1"), backend.take())
-    assertEquals("s1", c.ongoing()?.sid)
+    assertEquals("s1", ui.ongoing?.sid)
   }
 
   // -- two calls -------------------------------------------------------------
@@ -188,7 +192,7 @@ class CallCoordinatorEdgeTest {
     c.decline(PAVEL_KEY)
     assertEquals(listOf("reject p1"), backend.take())
     assertEquals(listOf("hide-incoming $PAVEL", "ongoing $MIRA sid=m1 connected=true video=false incoming=false"), ui.take())
-    assertEquals("m1", c.ongoing()?.sid)
+    assertEquals("m1", ui.ongoing?.sid)
   }
 
   @Test fun aPushThatRingsOutDuringACallLeavesThatCallAlone() {
@@ -197,7 +201,7 @@ class CallCoordinatorEdgeTest {
     ui.take()
     clock.advance(CallCoordinator.PUSH_RING_MS)
     assertEquals(listOf("hide-incoming $PAVEL", "missed $PAVEL"), ui.take())
-    assertEquals("m1", c.ongoing()?.sid)
+    assertEquals("m1", ui.ongoing?.sid)
   }
 
   /*
@@ -215,7 +219,7 @@ class CallCoordinatorEdgeTest {
     c.decline(PAVEL_KEY)
     val shown = ui.take()
     assertFalse("the active call's notification was taken down: $shown", shown.contains("hide-ongoing"))
-    assertEquals("m1", c.ongoing()?.sid)
+    assertEquals("m1", ui.ongoing?.sid)
   }
 
   /*

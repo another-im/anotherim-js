@@ -126,6 +126,7 @@ describe('the mirror', () => {
             unname: async () => undefined,
             mute: async (acc, jid, until) => void writes.push(`mute ${acc} ${jid} ${until}`),
             unmute: async (acc, jid) => void writes.push(`unmute ${acc} ${jid}`),
+            forget: async () => undefined,
         };
         const chats: ChatEntry[] = [
             { jid: 'mole@x', name: 'Mole', groupchat: false, autojoin: false, last_activity: 0, unread: 0, unread_mentions: 0, approved: true, groups: [], muted: 1, muted_until: 'never' },
@@ -137,6 +138,56 @@ describe('the mirror', () => {
         transport.event('chatlist', 'Item', { acc: ACC, item: { ...chats[0], muted: 0, muted_until: '' } as never });
         await flush();
         expect(writes.at(-1)).toBe(`unmute ${ACC} mole@x`);
+    });
+
+    it('drops a name that is gone, keeps a room under one key, and forgets a removed account', async () => {
+        const writes: string[] = [];
+        const into: MirrorStore = {
+            name: async (acc, jid, name) => void writes.push(`name ${acc} ${jid} ${name}`),
+            unname: async (acc, jid) => void writes.push(`unname ${acc} ${jid}`),
+            mute: async (acc, jid, until) => void writes.push(`mute ${acc} ${jid} ${until}`),
+            unmute: async (acc, jid) => void writes.push(`unmute ${acc} ${jid}`),
+            forget: async (acc) => void writes.push(`forget ${acc}`),
+        };
+        const row = { groupchat: false, autojoin: false, last_activity: 0, unread: 0, unread_mentions: 0, approved: true, groups: [] };
+        const chats: ChatEntry[] = [
+            { ...row, jid: 'mole@x', name: 'Mole' },
+            { ...row, jid: 'den@rooms.x?join', name: 'Den', groupchat: true, muted: 1, muted_until: 'never' },
+        ];
+        const { transport, store: s } = await began(chats);
+        new PushMirror(s, into);
+        expect(writes.sort()).toEqual([`mute ${ACC} den@rooms.x never`, `name ${ACC} den@rooms.x Den`, `name ${ACC} mole@x Mole`]);
+        writes.length = 0;
+        transport.event('chatlist', 'Item', { acc: ACC, item: { ...chats[0], name: '' } as never });
+        await flush();
+        expect(writes).toEqual([`unname ${ACC} mole@x`]);
+        writes.length = 0;
+        transport.event('account', 'Removed', { acc: ACC });
+        await flush();
+        // The attachment policy is read again first.
+        for (const [, token] of transport.calls('setting', 'get')) transport.deliver(['result', token!, '']);
+        await flush();
+        transport.answer('account', 'list', []);
+        await flush();
+        expect(writes).toEqual([`forget ${ACC}`]);
+    });
+
+    it('mirrors a room on mentions only as muted, so the worker shows its push silent as the shells do', async () => {
+        const writes: string[] = [];
+        const into: MirrorStore = {
+            name: async () => undefined,
+            unname: async () => undefined,
+            mute: async (acc, jid, until) => void writes.push(`mute ${acc} ${jid} ${until}`),
+            unmute: async (acc, jid) => void writes.push(`unmute ${acc} ${jid}`),
+            forget: async () => undefined,
+        };
+        const room = { jid: 'quiet@conf.x?join', name: '', groupchat: true, autojoin: true, last_activity: 0, unread: 0, unread_mentions: 0, approved: true, groups: [], muted: 0, notify: 'mentions' };
+        const { transport, store: s } = await began([room as ChatEntry]);
+        new PushMirror(s, into);
+        expect(writes).toEqual([`mute ${ACC} quiet@conf.x never`]);
+        transport.event('chatlist', 'Item', { acc: ACC, item: { ...room, notify: 'all' } as never });
+        await flush();
+        expect(writes.at(-1)).toBe(`unmute ${ACC} quiet@conf.x`);
     });
 });
 

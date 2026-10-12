@@ -48,7 +48,6 @@ export interface Notifier {
     ready(): boolean;
     show(key: string, alert: Alert): void;
     withdraw(key: string): void;
-    withdrawAll(): void;
 }
 
 /**
@@ -134,11 +133,6 @@ export class Notifications {
         if (jid) void this.#store.openChat(jid, known ? ours : undefined);
         else if (known && ours !== this.#store.state.activeAccount) this.#store.selectAccount(ours);
     }
-
-    /** Nothing is coming to withdraw what is on screen. */
-    withdrawAll(): void {
-        this.#notifier.withdrawAll();
-    }
 }
 
 /** The browser's notices, through the service worker when there is one. */
@@ -189,14 +183,6 @@ export class WebNotifier implements Notifier {
         });
     }
 
-    withdrawAll(): void {
-        for (const n of this.#open.values()) n.close();
-        this.#open.clear();
-        void this.#registration().then(async (reg) => {
-            for (const n of (await reg?.getNotifications()) ?? []) n.close();
-        });
-    }
-
     async #registration(): Promise<ServiceWorkerRegistration | null> {
         if (!('serviceWorker' in navigator)) return null;
         try {
@@ -233,10 +219,6 @@ export class TauriNotifier implements Notifier {
         this.#alerts.delete(key);
         void invoke('notify_withdraw', { key });
     }
-
-    withdrawAll(): void {
-        for (const key of [...this.#alerts.keys()]) this.withdraw(key);
-    }
 }
 
 /**
@@ -272,10 +254,6 @@ export class AndroidNotifier implements Notifier {
 
     withdraw(key: string): void {
         this.#shell.withdraw(key);
-    }
-
-    withdrawAll(): void {
-        this.#shell.withdrawAll();
     }
 }
 

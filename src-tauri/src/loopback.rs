@@ -14,8 +14,8 @@
 
 use std::io::{self, Read, Write};
 use std::net::{Ipv4Addr, TcpListener, TcpStream};
-use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 /// A request that has not ended its headers by this many bytes is not one.
@@ -70,7 +70,8 @@ fn decode(s: &str) -> Option<String> {
 }
 
 /// Whether a request target is the sign-in coming back: `/callback`, our
-/// `state`, and either a `code` or an `error` for the page to read.
+/// `state`, and a `code`, an `access_token` (ejabberd's implicit grant puts
+/// the token in the query) or an `error` for the page to read.
 pub fn is_ours(target: &str, state: &str) -> bool {
     let path = target.split(['?', '#']).next().unwrap_or("");
     if path != "/callback" || state.is_empty() {
@@ -80,7 +81,7 @@ pub fn is_ours(target: &str, state: &str) -> bool {
         return false;
     }
     let present = |k| query_param(target, k).is_some_and(|v| !v.is_empty());
-    present("code") || present("error")
+    present("code") || present("access_token") || present("error")
 }
 
 /// The whole HTTP response for either kind of hit, in the Qt client's colours.
@@ -119,10 +120,6 @@ impl Loopback {
         Ok(Self { listener, port })
     }
 
-    pub fn port(&self) -> u16 {
-        self.port
-    }
-
     /// The `redirect_uri` the broker is told: `http://127.0.0.1:<port>/callback`.
     pub fn redirect_uri(&self) -> String {
         format!("http://127.0.0.1:{}/callback", self.port)
@@ -133,13 +130,23 @@ impl Loopback {
     /// `cancel` was set or `deadline` passed first. Blocking; run it on a
     /// thread of its own.
     pub fn serve(self, state: &str, cancel: &Arc<AtomicBool>, deadline: Instant) -> Option<String> {
+        self.serve_expecting(&Mutex::new(state.to_owned()), cancel, deadline)
+    }
+
+    /// `serve` with the state read afresh for every request, so it can be
+    /// named after the port is bound: an OAuth sign-in learns its `state`
+    /// from libtacky's `account oauth_begin`, which wants the `redirect_uri`
+    /// first (ui/src/state/oauth-signin.ts). Until one is set (`""`), no
+    /// request is ours.
+    pub fn serve_expecting(self, state: &Mutex<String>, cancel: &Arc<AtomicBool>, deadline: Instant) -> Option<String> {
         loop {
             if cancel.load(Ordering::Relaxed) || Instant::now() >= deadline {
                 return None;
             }
             match self.listener.accept() {
                 Ok((stream, _)) => {
-                    if let Some(target) = answer(stream, state) {
+                    let expected = state.lock().map(|s| s.clone()).unwrap_or_default();
+                    if let Some(target) = answer(stream, &expected) {
                         return Some(format!("http://127.0.0.1:{}{}", self.port, target));
                     }
                 }
@@ -211,6 +218,9 @@ mod tests {
         assert!(!is_ours(&format!("/callback?state={STATE}"), STATE));
         assert!(!is_ours(&format!("/callback?state={STATE}&code="), STATE));
         assert!(!is_ours("/callback?state=&code=c", ""));
+        // ejabberd's page sends the token itself back (the implicit grant, in the query).
+        assert!(is_ours(&format!("/callback?access_token=t0k&token_type=bearer&expires_in=3600&scope=sasl_auth&state={STATE}"), STATE));
+        assert!(!is_ours("/callback?access_token=t0k&state=theirs", STATE));
     }
 
     #[test]
@@ -234,7 +244,7 @@ mod tests {
     #[test]
     fn a_stray_hit_is_answered_and_the_callback_ends_it() {
         let lb = Loopback::bind().unwrap();
-        let port = lb.port();
+        let port = lb.port;
         assert_eq!(lb.redirect_uri(), format!("http://127.0.0.1:{port}/callback"));
         let cancel = Arc::new(AtomicBool::new(false));
         let c = cancel.clone();
@@ -245,6 +255,22 @@ mod tests {
         assert_eq!(waiter.join().unwrap(), Some(format!("http://127.0.0.1:{port}/callback?code=c0de&state={STATE}")));
         // And the port is given back.
         assert!(TcpStream::connect((Ipv4Addr::LOCALHOST, port)).is_err());
+    }
+
+    #[test]
+    fn a_state_named_after_the_bind_is_the_one_awaited() {
+        let lb = Loopback::bind().unwrap();
+        let port = lb.port;
+        let cancel = Arc::new(AtomicBool::new(false));
+        let c = cancel.clone();
+        let state = Arc::new(Mutex::new(String::new()));
+        let s = state.clone();
+        let waiter = std::thread::spawn(move || lb.serve_expecting(&s, &c, Instant::now() + Duration::from_secs(10)));
+        // Nothing is ours before the state is known, not even a callback with one.
+        assert!(get(port, &format!("/callback?code=c0de&state={STATE}")).contains("Nothing to do here"));
+        *state.lock().unwrap() = STATE.to_owned();
+        assert!(get(port, &format!("/callback?code=c0de&state={STATE}")).contains("Signed in"));
+        assert_eq!(waiter.join().unwrap(), Some(format!("http://127.0.0.1:{port}/callback?code=c0de&state={STATE}")));
     }
 
     #[test]
