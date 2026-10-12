@@ -1,5 +1,6 @@
 import { chatAcc, type ChatEntry } from '../protocol/model.js';
 import type { Store } from './store.js';
+import { mutedNow } from '../push/notice.js';
 
 /**
  * Muting (NOTIFY.md §2): a muted chat raises no notice and plays no sound;
@@ -30,13 +31,8 @@ export function isMuted(c: Pick<ChatEntry, 'muted' | 'muted_until'> | undefined,
     if (!c) return false;
     const m = c.muted;
     if (!(m === 1 || m === true || (m as unknown) === '1')) return false;
-    return !expired(c.muted_until, now);
-}
-
-function expired(until: string | undefined, now: number): boolean {
-    if (!until || until === 'never') return false;
-    const at = Date.parse(until);
-    return !Number.isNaN(at) && at <= now;
+    // One expiry rule with the service worker's mirrored rows.
+    return mutedNow(c.muted_until ?? '', now);
 }
 
 export class Mutes {
@@ -73,7 +69,7 @@ export class Mutes {
 
     isMuted(acc: string, jid: string, now = Date.now()): boolean {
         const row = this.#until.get(keyOf(acc, jid));
-        return row !== undefined && !expired(row.until, now);
+        return row !== undefined && mutedNow(row.until, now);
     }
 
     /**

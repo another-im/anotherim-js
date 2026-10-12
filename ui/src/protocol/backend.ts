@@ -126,11 +126,7 @@ export class Backend {
     #close(reason: string): void {
         if (this.#closed !== null) return;
         this.#closed = reason || 'the backend stopped';
-        for (const [token, p] of this.#pending) {
-            if (p.timer !== undefined) clearTimeout(p.timer);
-            p.reject(new BackendError(p.module, p.method, `the backend stopped: ${this.#closed}`));
-            this.#pending.delete(token);
-        }
+        this.#rejectAll(`the backend stopped: ${this.#closed}`);
         for (const fn of [...this.#closedHandlers]) {
             try {
                 fn(this.#closed);
@@ -144,11 +140,16 @@ export class Backend {
         if (!this.#started) return;
         this.#started = false;
         await this.#transport.stop();
-        for (const [token, p] of this.#pending) {
+        this.#rejectAll('backend stopped before it replied');
+    }
+
+    /** Fail every request still waiting, with `why`. */
+    #rejectAll(why: string): void {
+        for (const p of this.#pending.values()) {
             if (p.timer !== undefined) clearTimeout(p.timer);
-            p.reject(new BackendError(p.module, p.method, 'backend stopped before it replied'));
-            this.#pending.delete(token);
+            p.reject(new BackendError(p.module, p.method, why));
         }
+        this.#pending.clear();
     }
 
     /**
