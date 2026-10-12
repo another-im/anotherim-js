@@ -170,8 +170,8 @@ const LEVEL_OPTIONS = [
 /**
  * The preferences that belong to the app rather than to an account:
  * `AppSettingsPage.qml`, as the `preferences` sheet. Categories, each a
- * page of cards (`settings-rows.ts`): Chats and appearance, Notifications,
- * Calls (the devices, and a check of each), Privacy and security (the
+ * page of cards (`settings-rows.ts`): Chats and appearance, Calls (the
+ * devices, and a check of each), Notifications, Privacy and security (the
  * privacy rules with the contacts-first switch, then the app lock's PIN
  * beside the storage passphrase), Data and storage (auto-download, sent
  * files, backup), Advanced (the log, the app's certificates), About.
@@ -479,8 +479,9 @@ export class AimPreferences extends LitElement {
      * About last (the user, 2026-10-05: "Settings categories, like in
      * Telegram"; 2026-10-10: "it should be logical and intuitive"; 2026-10-12:
      * Chats and Appearance one page and the first, then Calls with its
-     * devices). Each subtitle names what that page holds on this host. A
-     * page whose cards all come out empty here is left out of the list.
+     * devices, then Notifications). Each subtitle names what that page
+     * holds on this host. A page whose cards all come out empty here is
+     * left out of the list.
      */
     #sections(p: Preferences): Section[] {
         const tray = !!trayOf(this.store)?.available;
@@ -496,18 +497,18 @@ export class AimPreferences extends LitElement {
                 cards: () => [this.#appearance(), this.#chats(p)],
             },
             {
-                id: 'notifications',
-                title: t('Notifications'),
-                subtitle: tray ? t('Alerts, delivery, close to tray') : t('Alerts, delivery'),
-                icon: 'notifications',
-                cards: () => [this.#notifications()],
-            },
-            {
                 id: 'calls',
                 title: t('Calls'),
                 subtitle: this.#speakerPickable() ? t('Microphone, speaker, camera, test') : t('Microphone, camera, test'),
                 icon: 'call',
                 cards: () => [this.#callDevices(), this.#callTests()],
+            },
+            {
+                id: 'notifications',
+                title: t('Notifications'),
+                subtitle: tray ? t('Alerts, delivery, close to tray') : t('Alerts, delivery'),
+                icon: 'notifications',
+                cards: () => [this.#notifications()],
             },
             {
                 id: 'privacy',

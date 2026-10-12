@@ -195,8 +195,8 @@ describe('the preferences sheet', () => {
         await el.updateComplete;
         expect([...root.querySelectorAll('.category .title')].map((c) => c.textContent?.trim())).toEqual([
             'Chats and appearance',
-            'Notifications',
             'Calls',
+            'Notifications',
             'Privacy and security',
             'Data and storage',
             'Advanced',
@@ -265,8 +265,8 @@ describe('the preferences sheet', () => {
         const nav = [...root.querySelectorAll<HTMLButtonElement>('.side .nav-item')];
         expect(nav.map((b) => b.querySelector('.label')?.textContent?.trim())).toEqual([
             'Chats and appearance',
-            'Notifications',
             'Calls',
+            'Notifications',
             'Privacy and security',
             'Data and storage',
             'Advanced',
@@ -666,7 +666,7 @@ describe('the settings categories', () => {
         await wait(30);
         await el.updateComplete;
         const all = await pages(el);
-        expect(all.map((p) => p.id)).toEqual(['chats', 'notifications', 'calls', 'privacy', 'storage', 'advanced', 'about']);
+        expect(all.map((p) => p.id)).toEqual(['chats', 'calls', 'notifications', 'privacy', 'storage', 'advanced', 'about']);
         for (const p of all) expect(p.rows.length, p.id).toBeGreaterThanOrEqual(2);
         // Each old row by its class (or its control's group), and the page it lives on now.
         const where: Record<string, string> = {
@@ -740,7 +740,7 @@ describe('the settings categories', () => {
         expect(SECTION_ALIASES).toEqual({ security: 'privacy', appearance: 'chats' });
         expect(sectionId('security')).toBe('privacy');
         expect(sectionId('appearance')).toBe('chats');
-        for (const id of ['chats', 'notifications', 'calls', 'privacy', 'storage', 'advanced', 'about']) expect(sectionId(id)).toBe(id);
+        for (const id of ['chats', 'calls', 'notifications', 'privacy', 'storage', 'advanced', 'about']) expect(sectionId(id)).toBe(id);
         narrowWindow();
         const { backend, store, overlays } = await opened();
         const heading = (el: Prefs) => el.shadowRoot!.querySelector('aim-sheet')?.getAttribute('heading');
@@ -866,7 +866,7 @@ describe('the settings categories', () => {
         store.ui.open('preferences');
         const el = await sheet<Prefs>(overlays, 'aim-preferences');
         const glyphs = [...el.shadowRoot!.querySelectorAll('.category .glyph svg')];
-        expect(glyphs.map((g) => g.getAttribute('data-icon'))).toEqual(['palette', 'notifications', 'call', 'shield', 'hardDrive', 'wrench', 'info']);
+        expect(glyphs.map((g) => g.getAttribute('data-icon'))).toEqual(['palette', 'call', 'notifications', 'shield', 'hardDrive', 'wrench', 'info']);
         for (const g of glyphs) {
             expect(g.getAttribute('fill')).toBe('none');
             expect(g.getAttribute('stroke')).toBe('currentColor');
