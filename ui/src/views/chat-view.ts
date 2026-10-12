@@ -68,7 +68,8 @@ import './message-row.js';
 import { DragSelect } from './drag-select.js';
 import './thread-pane.js';
 import { modules } from '../edition.js';
-import { phantomText, typing, typingText } from '../state/typing.js';
+import { typing, typingText } from '../state/typing.js';
+import { typingDots, typingStyles } from './typing-dots.js';
 import { details } from '../state/details.js';
 
 /**
@@ -128,6 +129,7 @@ export class AimChatView extends LitElement {
         sharedStyles,
         // The chat side's colours (Day: ocean's; views/chat-side.ts).
         chatSide(),
+        typingStyles,
         css`
             :host {
                 position: relative;
@@ -590,119 +592,6 @@ export class AimChatView extends LitElement {
                 }
             }
 
-            /* Who is typing: at the foot of the history, in the middle, as
-               the loading pill is at its head (#typingPill). */
-            .typing {
-                position: absolute;
-                bottom: 12px;
-                left: 50%;
-                transform: translateX(-50%);
-                display: flex;
-                align-items: center;
-                gap: 8px;
-                max-width: calc(100% - 128px);
-                height: 26px;
-                padding: 0 12px;
-                border-radius: var(--radius-control);
-                background: var(--surface);
-                box-shadow: var(--shadow-raised);
-                color: var(--text-dim);
-                font-size: var(--font-size-tiny);
-                pointer-events: none;
-                z-index: 2;
-            }
-
-            .typing .why {
-                display: block;
-                min-width: 0;
-                white-space: nowrap;
-                overflow: hidden;
-                text-overflow: ellipsis;
-            }
-
-            .typing .dots {
-                display: flex;
-                gap: 3px;
-                flex: 0 0 auto;
-            }
-
-            .typing .dots i {
-                width: 5px;
-                height: 5px;
-                border-radius: 50%;
-                background: currentColor;
-                animation: typing-dot 1.2s ease-in-out infinite;
-            }
-
-            .typing .dots i:nth-child(2) {
-                animation-delay: 0.15s;
-            }
-
-            .typing .dots i:nth-child(3) {
-                animation-delay: 0.3s;
-            }
-
-            @keyframes typing-dot {
-                0%,
-                60%,
-                100% {
-                    opacity: 0.3;
-                    transform: translateY(0);
-                }
-                30% {
-                    opacity: 1;
-                    transform: translateY(-2px);
-                }
-            }
-
-            @media (prefers-reduced-motion: reduce) {
-                .typing .dots i {
-                    animation: none;
-                    opacity: 0.6;
-                }
-            }
-
-            /* The phantom "is typing…" row (#phantomRow): an incoming
-               message row's frame (message-row.ts: the host's padding, the
-               28px gutter, the bubble's inset) with dimmed words for a body. */
-            .phantom {
-                display: flex;
-                align-items: center;
-                gap: 8px;
-                padding: 6px var(--gutter);
-                color: var(--text-dim);
-                user-select: none;
-                -webkit-user-select: none;
-                pointer-events: none;
-                animation: phantom-in 180ms ease-out;
-            }
-
-            .phantom .gutter {
-                width: 28px;
-                flex: 0 0 auto;
-                --size: 28px;
-            }
-
-            .phantom .what {
-                min-width: 0;
-                padding: 0 10px;
-                white-space: nowrap;
-                overflow: hidden;
-                text-overflow: ellipsis;
-            }
-
-            @keyframes phantom-in {
-                from {
-                    opacity: 0;
-                }
-            }
-
-            @media (prefers-reduced-motion: reduce) {
-                .phantom {
-                    animation: none;
-                }
-            }
-
             .latest {
                 position: absolute;
                 right: 14px;
@@ -808,16 +697,6 @@ export class AimChatView extends LitElement {
 
     /** Whether the window held the tail when the last update began, for `#countArrivals`. */
     #wasAtTail = true;
-
-    /**
-     * Whether the timeline ends in the phantom "is typing…" row
-     * (`#phantomRow`). Latched: added only while the reader sits at the
-     * newest row, and then kept until the typing ends or the window leaves
-     * the tail -- not taken away as the reader scrolls up, or the feed
-     * shrinking under them would bounce them back to the bottom and the
-     * row in again.
-     */
-    #phantom = false;
 
     /** The row at the top of the viewport before this update, and how far down it sat. */
     #anchor: { ts: string; offset: number } | null = null;
@@ -1143,7 +1022,6 @@ export class AimChatView extends LitElement {
         if (this.#newMark && !this.#newMark.ts && (changed.has('messages') || (changed as Map<PropertyKey, unknown>).has('hist'))) {
             this.#findNewMark();
         }
-        this.#phantom = this.#wantsPhantom(el, switched);
         // The header follows the open contact's presence; a room and the
         // self chat have none to follow.
         if (this.store && (changed.has('chat') || changed.has('store'))) {
@@ -1238,20 +1116,6 @@ export class AimChatView extends LitElement {
                     this.requestUpdate();
                 }
             });
-    }
-
-    /**
-     * The phantom row's latch (`#phantom`): nobody typing or the window off
-     * the tail, none; a chat just opened goes to its newest row, so it has
-     * one; otherwise one already there stays, and a new one comes only
-     * while the reader is held at the bottom or sits there.
-     */
-    #wantsPhantom(el: HTMLElement | undefined, switched: boolean): boolean {
-        const chat = this.chat;
-        if (!chat || !this.store || !(this.hist?.atTail ?? true)) return false;
-        if (!typing(this.store).who(this.acc, chat.jid).length) return false;
-        if (switched || this.#phantom) return true;
-        return !el || this.#pinned || el.scrollHeight - el.scrollTop - el.clientHeight < 10;
     }
 
     /** The composer holds words being typed: an answer is on its way, so the reader follows. */
@@ -1496,9 +1360,9 @@ export class AimChatView extends LitElement {
                     @touchmove=${this.#unpinListener}
                     @keydown=${this.#unpinListener}
                 >
-                    <div class="rows">${this.#body()}${this.#phantomRow()}</div>
+                    <div class="rows">${this.#body()}</div>
                 </div>
-                ${this.#olderPill()} ${this.#typingPill()} ${this.#latestButton()}
+                ${this.#olderPill()} ${this.#latestButton()}
             </div>
             ${this.#composer(name)}
             ${modules.threads && this.store && threads(this.store).pane
@@ -1539,11 +1403,12 @@ export class AimChatView extends LitElement {
                     </span>
                     ${self
                         ? nothing
-                        : chat.groupchat
-                          ? html`<span class="subject">${chat.jid}</span>`
-                          : pm
-                            ? this.#pmLine(chat)
-                            : this.#presenceLine(chat)}
+                        : (this.#typingLine(chat) ??
+                          (chat.groupchat
+                              ? html`<span class="subject">${chat.jid}</span>`
+                              : pm
+                                ? this.#pmLine(chat)
+                                : this.#presenceLine(chat)))}
                 </span>
                 <span class="sr-only">${info}</span>
                 ${plain ? nothing : this.#presencePop(chat)}
@@ -1559,6 +1424,23 @@ export class AimChatView extends LitElement {
                     ${icon('moreHoriz', 18)}<span class="sr-only">${t('Details')}</span>
                 </button>
             </span>`;
+    }
+
+    /**
+     * Who is typing (XEP-0085, `state/typing.ts`), in place of the line under
+     * the name while anyone is, as Telegram has it (the user, 2026-10-12:
+     * "let's move typing notification to header bar and in chat list just
+     * same as Telegram"): the dots and "typing…" in a 1:1 or a PM, the nicks
+     * in a room, in the accent colour. The same one-line `.subject` box as
+     * the presence, PM or room line it stands for, so the two take turns in
+     * one place rather than one running into the other as it goes (the
+     * user, 2026-10-06, of an earlier header line). Typing.ts ends it on
+     * paused, active, inactive, gone, the typer's message or a minute's
+     * silence.
+     */
+    #typingLine(chat: ChatEntry) {
+        const text = this.store ? typingText(typing(this.store).who(this.acc, chat.jid), chat.groupchat) : '';
+        return text ? html`<span class="subject typing-line" role="status">${typingDots()}${text}</span>` : null;
     }
 
     /**
@@ -1879,62 +1761,6 @@ export class AimChatView extends LitElement {
             ${h.loadingOlder && h.online && !failed ? html`<span class="spinner"></span>` : nothing}
             <span class="why">${text}</span>
             ${failed ? html`<button class="retry" @click=${retry}>${t('Retry')}</button>` : nothing}
-        </div>`;
-    }
-
-    /**
-     * Who is typing (XEP-0085, `state/typing.ts`): a pill floating at the
-     * foot of the history, in the middle (the user, 2026-10-06: "move
-     * 'typing' to the chat itself ... but 'typing' should be in the
-     * middle"), no longer in the header, where it took the presence line's
-     * place and the two ran into each other as it went. Over the rows,
-     * not one of them, so it coming and going never moves the scroll.
-     */
-    #typingPill() {
-        const chat = this.chat;
-        if (!chat || !this.store) return nothing;
-        // The phantom row says it where the reader is looking; the pill
-        // only for one who is up in the history, where that row is not.
-        if (this.#phantom && this.atBottom) return nothing;
-        const text = typingText(typing(this.store).who(this.acc, chat.jid), chat.groupchat);
-        if (!text) return nothing;
-        return html`<div class="typing" role="status">
-            <span class="dots" aria-hidden="true"><i></i><i></i><i></i></span>
-            <span class="why">${text}</span>
-        </div>`;
-    }
-
-    /**
-     * Who is typing as Dino draws it: a phantom message at the tail of the
-     * timeline (the user, 2026-10-10: "make the typing indicator like in
-     * Dino: basically a phantom new message indication with 'Typing'
-     * tinted"), laid out as an incoming row -- the typer's picture in the
-     * gutter where a message's sits, and where its words would be, dimmed,
-     * "owl@another.im is typing…". No bubble, no time, nothing to select or
-     * press. Only at the tail and only while the reader was there to see it
-     * come (`#phantom`); otherwise the pill says it. The feed held to the
-     * bottom stays there as it comes and goes (`#settle`, the observer on
-     * `.rows`).
-     */
-    #phantomRow() {
-        const chat = this.chat;
-        const store = this.store;
-        if (!this.#phantom || !chat || !store) return nothing;
-        const who = typing(store).who(this.acc, chat.jid);
-        if (!who.length) return nothing;
-        const room = chat.groupchat;
-        const pm = isPm(chat);
-        const name = pm ? pmNick(chat) : chat.name || chat.jid;
-        const text = phantomText(who, room, name);
-        const avatars = store.settings.get('chat_avatars', '1') === '1';
-        const bare = chat.jid.replace(/\?join$/, '');
-        const first = who[0]!;
-        const face = room
-            ? html`<aim-avatar .acc=${this.acc} .jid=${`${bare}/${first}`} .nick=${first} .name=${first}></aim-avatar>`
-            : html`<aim-avatar .acc=${this.acc} .jid=${chat.jid} .nick=${pm ? name : ''} .name=${name}></aim-avatar>`;
-        return html`<div class="phantom" aria-live="polite">
-            ${avatars ? html`<span class="gutter" aria-hidden="true">${face}</span>` : nothing}
-            <span class="what">${text}</span>
         </div>`;
     }
 

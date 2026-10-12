@@ -858,6 +858,34 @@ SCREENS += [
     ]),
 ]
 
+# Who is typing, as Telegram draws it (the user, 2026-10-12: "let's move
+# typing notification to header bar and in chat list just same as
+# Telegram"): the dots and the words in place of the header's presence line
+# and of the rows' previews, in the accent colour; no phantom row in the feed.
+CHAT_STATE = "anotherim.backend.notify('mock', 'chatState', {jid})"
+ACCENT_OF = ("(() => {{ const el = {el}; const d = document.createElement('span'); d.style.color = 'var(--accent)'; el.parentElement.append(d); "
+             "const c = getComputedStyle(d).color; d.remove(); return c === getComputedStyle(el).color; }})()")
+HEADER = f"{CHAT}.querySelector('header')"
+TYPING_LINE = f"{CHAT}.querySelector('header .subject.typing-line')"
+ROW_TYPING = f"[...{LIST}.querySelectorAll('.preview .typing-line')]"
+SCREENS += [
+    ('typing', 1100, 720, [
+        OPEN_PAVEL,
+        CHAT_STATE.format(jid="{ jid: 'pavel@another.im', state: 'composing' }"),
+        CHAT_STATE.format(jid="{ jid: 'tacky@conference.another.im', nick: 'mira', state: 'composing' }"),
+        CHAT_STATE.format(jid="{ jid: 'tacky@conference.another.im', nick: 'reed', state: 'composing' }"),
+        ('the header says it in place of the presence line', f"!!{TYPING_LINE} && {CHAT}.querySelectorAll('header .subject').length === 1 && {TYPING_LINE}.textContent.trim() === 'typing…'"),
+        ('after three drawn dots', f"[...{TYPING_LINE}.querySelectorAll('.typing-dots i')].filter((i) => i.getBoundingClientRect().width >= 3).length === 3"),
+        ('in the accent colour', ACCENT_OF.format(el=TYPING_LINE)),
+        ('on one line, in the bar', f"(() => {{ const l = {TYPING_LINE}.getBoundingClientRect(), h = {HEADER}.getBoundingClientRect(); return l.height < 24 && l.top >= h.top && l.bottom <= h.bottom; }})()"),
+        ('the rows say it in place of the preview', f"{ROW_TYPING}.map((n) => n.textContent.trim()).sort().join('|') === 'mira and reed are typing…|typing…'"),
+        ('in the accent colour too', ACCENT_OF.format(el=f"{ROW_TYPING}[0]")),
+        ('no phantom row in the feed', f"!{CHAT}.querySelector('.phantom')"),
+        CHAT_STATE.format(jid="{ jid: 'pavel@another.im', state: 'paused' }"),
+        ('the presence line comes back', f"!{TYPING_LINE} && !!{CHAT}.querySelector('header .subject.presence')"),
+    ]),
+]
+
 # The one client's sign-in screens (docs/one-client.md). The mock always has
 # an account, so the welcome screen is reached the way a fresh install is:
 # by removing it.

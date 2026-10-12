@@ -116,7 +116,7 @@ describe('on screen', () => {
     const entry = (over: Partial<ChatEntry>): ChatEntry =>
         ({ jid: PAVEL, name: 'Pavel', groupchat: false, unread: 0, last_activity: 1, ...over }) as ChatEntry;
 
-    it("the chat says so in a phantom row at its tail, not in the header, and stops; the chat list's row never does", async () => {
+    it("the header and the chat list's rows say so (typing-header.test.ts has the rest), and stop", async () => {
         vi.useRealTimers();
         const { transport, store } = await setup();
         const listEl = document.createElement('aim-chat-list');
@@ -130,32 +130,27 @@ describe('on screen', () => {
         document.body.append(listEl, view);
         await listEl.updateComplete;
         await view.updateComplete;
-        const rowTyping = () => [...listEl.shadowRoot!.querySelectorAll('.preview .typing')].map((n) => n.textContent?.trim());
-        const pillTyping = () => view.shadowRoot!.querySelector('.typing .why')?.textContent?.trim();
-        // Dino's phantom message (typing-phantom.test.ts has the rest); the
-        // pill is for a reader up in the history, which this one is not.
-        const rowWords = () => view.shadowRoot!.querySelector('.phantom .what')?.textContent?.trim();
-        // The user, 2026-10-06: the header's "typing…" ran into the presence line as it went.
+        const rowTyping = () => [...listEl.shadowRoot!.querySelectorAll('.preview .typing-line')].map((n) => n.textContent?.trim());
         const headerLine = () => view.shadowRoot!.querySelector('header .subject')?.textContent?.trim();
+        const phantom = () => view.shadowRoot!.querySelector('.phantom');
         expect(rowTyping()).toEqual([]);
-        expect(pillTyping()).toBeUndefined();
         const before = headerLine();
         transport.event('message', 'ChatState', { acc: ACC, jid: PAVEL, state: 'composing' });
         transport.event('message', 'ChatState', { acc: ACC, jid: ROOM, nick: 'mira', state: 'composing' });
         await flush();
         await listEl.updateComplete;
         await view.updateComplete;
-        // The user, 2026-10-05: "Typing indicator in chat list (left panel)
-        // should not happen".
-        expect(rowTyping()).toEqual([]);
-        expect(rowWords()).toBe('Pavel is typing…');
-        expect(pillTyping()).toBeUndefined();
-        expect(headerLine()).toBe(before);
+        // The user, 2026-10-12: "let's move typing notification to header
+        // bar and in chat list just same as Telegram".
+        expect(rowTyping()).toEqual(['typing…', 'mira is typing…']);
+        expect(headerLine()).toBe('typing…');
+        expect(phantom()).toBeNull();
         transport.event('message', 'ChatState', { acc: ACC, jid: PAVEL, state: 'active' });
         await flush();
+        await listEl.updateComplete;
         await view.updateComplete;
-        expect(rowWords()).toBeUndefined();
-        expect(pillTyping()).toBeUndefined();
+        expect(rowTyping()).toEqual(['mira is typing…']);
+        expect(headerLine()).toBe(before);
         listEl.remove();
         view.remove();
     });

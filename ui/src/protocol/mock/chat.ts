@@ -331,3 +331,22 @@ mockHandler('author.get', (args, ctx) => {
     }
     return out;
 });
+
+/*
+ * Not a tacky call: someone's chat state (XEP-0085) arriving, as tacky's
+ * `message <ChatState>` event says it, for the WebKit smoke test's typing
+ * screen and the console.
+ *
+ *     anotherim.backend.notify('mock', 'chatState', { jid: 'pavel@another.im', state: 'composing' })
+ *     anotherim.backend.notify('mock', 'chatState', { jid: 'room@conference.example', nick: 'mira', state: 'composing' })
+ */
+mockHandler('mock.chatState', (args, ctx) => {
+    const nick = String(args.nick ?? '');
+    ctx.emit('message', 'ChatState', {
+        acc: String(args.acc ?? ACCOUNT),
+        jid: String(args.jid ?? ''),
+        state: String(args.state ?? 'composing'),
+        ...(nick ? { nick } : {}),
+    });
+    return null;
+});

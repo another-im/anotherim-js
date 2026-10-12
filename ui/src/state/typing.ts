@@ -187,22 +187,6 @@ export function typingText(who: readonly string[], room: boolean): string {
     return tn('{n} person is typing…', '{n} people are typing…', who.length);
 }
 
-/**
- * The words of the phantom row at the foot of the timeline (Dino's "owl is
- * typing…"): always a name -- the contact's or the PM partner's in a 1:1,
- * the nicks in a room, the first two named and the rest counted.
- */
-export function phantomText(who: readonly string[], room: boolean, name: string): string {
-    if (!who.length) return '';
-    if (!room) return t('{name} is typing…', { name });
-    if (who.length === 1) return t('{name} is typing…', { name: who[0]! });
-    if (who.length === 2) return t('{a} and {b} are typing…', { a: who[0]!, b: who[1]! });
-    return tn('{a}, {b} and {n} other are typing…', '{a}, {b} and {n} others are typing…', who.length - 2, {
-        a: who[0]!,
-        b: who[1]!,
-    });
-}
-
 export function typing(store: Store): Typing {
     return store.feature('typing', (s) => new Typing(s));
 }

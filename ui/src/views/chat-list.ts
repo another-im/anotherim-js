@@ -31,7 +31,8 @@ import './message-hits.js';
 import './chat-picker.js';
 import { seenShow } from '../state/idle.js';
 import { unreadTotal } from '../state/unread.js';
-import { typing } from '../state/typing.js';
+import { typing, typingText } from '../state/typing.js';
+import { typingDots, typingStyles } from './typing-dots.js';
 import { subscriptionRequests } from '../state/requests.js';
 
 /** How long a finger has to stay down for the row menu (Qt's press-and-hold). */
@@ -123,10 +124,12 @@ export function tickStatus(m: Message | undefined): '' | 'pending' | 'failed' | 
  * The rows are the account in front's alone, as Telegram switches between
  * several accounts (chatActions.visible); `chats` holds every account's, and
  * a row is (account, JID) throughout -- its picture, draft, block and the
- * menu go by the row's own account. Who is typing is the chat header's to
- * say, not the row's (the user, 2026-10-05: "Typing indicator in chat list
- * (left panel) should not happen"). The header is the account in
- * front's, and its menu switches to another.
+ * menu go by the row's own account. Who is typing takes the place of the
+ * row's preview, as in Telegram (the user, 2026-10-12: "let's move typing
+ * notification to header bar and in chat list just same as Telegram",
+ * which overrules 2026-10-05's "Typing indicator in chat list (left panel)
+ * should not happen"). The header is the account in front's, and its menu
+ * switches to another.
  *
  * The rows are the backend's order, not ours -- `chatlist <Item>` republishes a
  * whole row whenever anything about it changes, so the list is re-sorted on
@@ -154,6 +157,7 @@ export class AimChatList extends LitElement {
     static override styles = [
         sharedStyles,
         chatRowStyles,
+        typingStyles,
         css`
             :host {
                 position: relative;
@@ -628,7 +632,8 @@ export class AimChatList extends LitElement {
             this.#offPrefs = this.store ? preferences(this.store).subscribe(() => this.requestUpdate()) : undefined;
             this.#offUnread?.();
             this.#offUnread = this.store ? unreadTotal(this.store).subscribe(() => this.requestUpdate()) : undefined;
-            // A contact typing or in the chat is online: the dot follows (state/idle.ts).
+            // Who is typing takes the preview, and a contact typing or in
+            // the chat is online: the dot follows (state/idle.ts).
             this.#offTyping?.();
             this.#offTyping = this.store ? typing(this.store).subscribe(() => this.requestUpdate()) : undefined;
             this.#offRequests?.();
@@ -889,6 +894,9 @@ export class AimChatList extends LitElement {
         // ...but not over a message that came after it, nor over one unread.
         const draft =
             !open && draftShown(draftText, draftAt, c.last_message?.timestamp ?? 0, c.unread) ? draftText.split('\n')[0] : '';
+        // Who is typing outranks the draft and the message, as Telegram's
+        // row has it; the time and the marks stay.
+        const typed = this.store ? typingText(typing(this.store).who(acc, c.jid), c.groupchat) : '';
         const blocked = this.store && !c.groupchat ? blocking(this.store).isBlocked(acc, c.jid) : false;
         const muted = isMuted(c);
         const tone = c.groupchat && c.room_state ? `name--${c.room_state}` : '';
@@ -953,16 +961,18 @@ export class AimChatList extends LitElement {
                     </span>
                     <span class="line">
                         <span class="preview">
-                            ${draft
-                                ? html`<span class="draft">${t('Draft:')}</span> ${draft}`
-                                : hasPreview
-                                  ? html`${parts.lead ? html`<span class="lead">${parts.lead}</span> ` : ''}${parts.kind ? html`<span class="media">${media}</span>` : ''}${parts.words}`
-                                  : asking
-                                    ? html`<span class="asking">${t('wants to be a contact')}</span>`
-                                    : c.jid}
+                            ${typed
+                                ? html`<span class="typing-line">${typingDots()}${typed}</span>`
+                                : draft
+                                  ? html`<span class="draft">${t('Draft:')}</span> ${draft}`
+                                  : hasPreview
+                                    ? html`${parts.lead ? html`<span class="lead">${parts.lead}</span> ` : ''}${parts.kind ? html`<span class="media">${media}</span>` : ''}${parts.words}`
+                                    : asking
+                                      ? html`<span class="asking">${t('wants to be a contact')}</span>`
+                                      : c.jid}
                         </span>
                         <span class="marks">
-                            ${asking && (hasPreview || draft)
+                            ${asking && (hasPreview || draft || typed)
                                 ? html`<span class="asking" title=${t('wants to be a contact')}>${icon('personAdd', 14)}</span>`
                                 : nothing}
                             ${tick
