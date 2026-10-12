@@ -111,10 +111,10 @@ export class AimLogView extends LitElement {
         return !androidShell() && !!this.store.backend.files?.save;
     }
 
-    /** The Android shell's `openLog`, or null where there is none. */
+    /** The Android shell's `openLog`, or null off Android. */
     get #openLog(): ((text: string, shareTitle: string) => string) | null {
         const shell = androidShell();
-        return shell && typeof shell.openLog === 'function' ? shell.openLog.bind(shell) : null;
+        return shell ? shell.openLog.bind(shell) : null;
     }
 
     async #openAsText() {
@@ -164,9 +164,6 @@ export class AimLogView extends LitElement {
                       ${this.tail.truncated ? html`${t('The newest lines; older ones are left out.')} ` : nothing}
                       <span class="path">${this.tail.path}</span>
                   </p>`
-                : nothing}
-            ${androidShell() && !this.#openLog && text
-                ? html`<p class="note android">${t('On Android the log can only be copied from here: paste it into your report.')}</p>`
                 : nothing}
             ${this.#body()}
             <button slot="actions" class="btn refresh" ?disabled=${this.busy} @click=${() => void this.refresh()}>

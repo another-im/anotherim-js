@@ -8,6 +8,7 @@ import { menuItems } from '../src/views/menus.js';
 import '../src/views/notifications-sheet.js';
 import { pushOf } from '../src/views/notifications-sheet.js';
 import { seededStore } from './seeded-store.js';
+import { fakeAndroidShell } from './android-shell-fake.js';
 
 /*
  * The Notifications sheet (views/notifications-sheet.ts): what this browser
@@ -170,7 +171,7 @@ describe('the Notifications sheet in a shell', () => {
 
     it("in the Android app, says the app announces messages, and offers lock-screen calls while the system withholds them", async () => {
         g.__TAURI_INTERNALS__ = {};
-        g.AndroidShell = { pushStatus: () => '{}' };
+        g.AndroidShell = fakeAndroidShell();
         const requestFullScreen = vi.fn(() => true);
         const { root, text } = await sheet({ supported: () => false }, {}, (store) =>
             store.feature('native-calls', () => ({ fullScreenAllowed: () => false, requestFullScreen }) as unknown as NativeCalls),

@@ -8,6 +8,7 @@ import { Store } from '../src/state/store.js';
 import { AimAppShell } from '../src/views/app-shell.js';
 import { stopOnPageHide } from '../src/boot.js';
 import { dismissTopLayer } from '../src/state/shell.js';
+import { fakeAndroidShell } from './android-shell-fake.js';
 
 /**
  * The whole client, booted the way `main.ts` boots it: a backend over the mock
@@ -362,15 +363,14 @@ describe('the storage gate', () => {
         store.api.storageInfo = async () => ({ slots: ['passphrase', 'device'] });
         const actions: string[] = [];
         let works = true;
-        g.AndroidShell = {
-            pushStatus: () => '',
+        g.AndroidShell = fakeAndroidShell({
             deviceUnlockSaved: () => true,
             deviceUnlock: (action: string) => {
                 actions.push(action);
                 if (!works) return void setTimeout(() => g.__anotherDeviceUnlock!('incorrect key'), 0);
                 void store.api.storageUnlock('hunter2').then(() => g.__anotherDeviceUnlock!(''));
             },
-        };
+        });
         try {
             const shell = new AimAppShell();
             shell.store = store;

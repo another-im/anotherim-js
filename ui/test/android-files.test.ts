@@ -15,9 +15,7 @@ afterEach(dropFileShell);
 const bytes = (n: number) => Uint8Array.from({ length: n }, (_, i) => i % 251);
 
 describe('Save and Share through the Android shell', () => {
-    it('is there only where the shell has every method of it', () => {
-        expect(androidFiles()).toBeNull();
-        (globalThis as { AndroidShell?: unknown }).AndroidShell = { pushStatus: () => '' };
+    it('is there only in the Android app', () => {
         expect(androidFiles()).toBeNull();
         const { shell } = fakeFileShell();
         expect(androidFiles()).toBe(shell);

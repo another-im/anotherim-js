@@ -14,6 +14,7 @@ import {
     placeInside,
     scaleNamed,
 } from '../src/state/scale.js';
+import { fakeAndroidShell } from './android-shell-fake.js';
 
 const zoom = () => (document.documentElement.style as CSSStyleDeclaration & { zoom?: string }).zoom ?? '';
 
@@ -73,7 +74,7 @@ describe('the interface scale in the Android app', () => {
     // before the page loads (state/android-shell.ts knows it by pushStatus).
     const g = globalThis as { AndroidShell?: unknown };
     beforeEach(() => {
-        g.AndroidShell = { pushStatus: () => '' };
+        g.AndroidShell = fakeAndroidShell();
     });
     afterEach(() => {
         chooseScale(defaultScale());

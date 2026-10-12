@@ -162,6 +162,6 @@ export function oauthSignIn(store: Store, host?: OAuthHost | null): OAuthSignIn 
 
 function defaultHost(store: Store): OAuthHost | null {
     const shell = androidShell();
-    if (shell?.takeOAuthRedirect && shell.openLink) return androidSchemeHost(shell);
+    if (shell) return androidSchemeHost(shell);
     return '__TAURI_INTERNALS__' in globalThis ? loopbackHost(store.api) : null;
 }

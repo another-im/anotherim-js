@@ -813,9 +813,7 @@ describe('the attachment menu', () => {
             expect(toasts).toEqual(['Could not save the file.', 'Could not share the file.', 'Could not open the file.']);
         });
 
-        it('has no Share in a shell without the file bridge, nor in a browser', async () => {
-            (globalThis as { AndroidShell?: unknown }).AndroidShell = { pushStatus: () => '' };
-            expect((await menu(withFiles({ url: 'https://x/notes.pdf' }), { 'https://x/notes.pdf': done })).labels).not.toContain('Share');
+        it('has no Share in a browser', async () => {
             dropFileShell();
             expect((await menu(withFiles({ url: 'https://x/notes.pdf' }), { 'https://x/notes.pdf': done })).labels).not.toContain('Share');
         });

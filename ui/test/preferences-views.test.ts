@@ -21,6 +21,7 @@ import '../src/views/overlays.js';
 import '../src/views/encryption-offer.js';
 import type { AimOverlays } from '../src/views/overlays.js';
 import type { AimThemePicker } from '../src/views/theme-picker.js';
+import { fakeAndroidShell } from './android-shell-fake.js';
 
 /** A store over the mock, opened, with the overlays drawn -- the sheets live there. */
 async function opened() {
@@ -874,7 +875,7 @@ describe('the settings categories', () => {
                 ['', 'The Android app', 'Android app'],
             ]) {
                 const { backend, store, overlays } = await opened();
-                g.AndroidShell = { pushStatus: () => '', buildKind: () => kind };
+                g.AndroidShell = fakeAndroidShell({ buildKind: () => kind });
                 await expect(buildKindOf()).resolves.toBe(kind);
                 store.ui.open('preferences', { section: 'about' });
                 const el = await sheet<Prefs>(overlays, 'aim-preferences');
@@ -1076,12 +1077,11 @@ describe('unlock with this device', () => {
     }
 
     function shell() {
-        const s = {
+        const s = fakeAndroidShell({
             actions: [] as string[],
-            pushStatus: () => '',
             deviceUnlockSaved: () => false,
             deviceUnlock: (action: string) => void s.actions.push(action),
-        };
+        });
         g.AndroidShell = s;
         return s;
     }

@@ -227,7 +227,7 @@ export function platformOpener(
         }
         if (!OUT.has(parsed.protocol)) return false;
         const shell = env.android;
-        if (shell?.openLink) {
+        if (shell) {
             const answer = shell.openLink(parsed.href);
             if (answer.startsWith('error:')) {
                 console.error('anotherim: could not open the link', answer);

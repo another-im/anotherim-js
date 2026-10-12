@@ -69,7 +69,7 @@ export interface DeliveryInput {
     push: PushState;
     /** `PushEnv.supported()`: a distributor is installed, or the browser has a PushManager. */
     pushSupported: boolean;
-    /** Android only; null where the shell is older than the page and has no background path. */
+    /** Android only; null where the shell's background status could not be read. */
     android?: AndroidBackground | null;
     /** Desktop only; null until the shell has answered. */
     desktop?: DesktopBackground | null;
@@ -420,9 +420,7 @@ export function browserDeliveryEnv(push: () => PushLike, seen = seenFlag()): Del
 }
 
 /**
- * The Android app: the shell's bridge (`android-shell.ts`). A shell older
- * than the page has no `backgroundStatus`, and then there is no background
- * path to offer -- only the distributor.
+ * The Android app: the shell's bridge (`android-shell.ts`).
  *
  * What the shell says is read once and then kept: the controller assesses
  * on every change of the store, which is every event the backend sends,
@@ -436,7 +434,6 @@ export function browserDeliveryEnv(push: () => PushLike, seen = seenFlag()): Del
  */
 export function androidDeliveryEnv(shell: AndroidShell, seen = seenFlag()): DeliveryEnv {
     const readStatus = (): AndroidBackground | null => {
-        if (typeof shell.backgroundStatus !== 'function') return null;
         try {
             const s = JSON.parse(shell.backgroundStatus()) as Partial<AndroidBackground>;
             return { exempt: !!s.exempt, service: !!s.service };
@@ -452,10 +449,10 @@ export function androidDeliveryEnv(shell: AndroidShell, seen = seenFlag()): Deli
         pushSupported: () => pushAvailable,
         android: {
             status: () => background,
-            requestExemption: () => shell.requestBatteryExemption?.(),
+            requestExemption: () => shell.requestBatteryExemption(),
             setService: (on) => {
-                shell.setConnectedService?.(on);
-                if (background && typeof shell.setConnectedService === 'function') background = { ...background, service: on };
+                shell.setConnectedService(on);
+                if (background) background = { ...background, service: on };
             },
             notificationsAllowed: () => permission.permission() === 'granted',
             requestNotifications: async () => (await permission.request()) === 'granted',

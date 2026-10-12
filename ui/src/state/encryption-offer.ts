@@ -35,7 +35,6 @@ export interface OfferEnv {
 export function hardwareKey(env: OfferEnv): HardwareKey {
     const a = env.android;
     if (a) {
-        if (typeof a.deviceUnlock !== 'function' || typeof a.deviceUnlockSaved !== 'function') return null;
         if (typeof a.deviceKeyHardware === 'function' && !a.deviceKeyHardware()) return null;
         return 'android-keystore';
     }

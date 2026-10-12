@@ -324,8 +324,6 @@ describe('the encryption offer', () => {
     it('is offered where the device holds a hardware key: the Android Keystore, the OS keyring once libtacky has one, never a browser', () => {
         expect(hardwareKey(env({ android: android() }))).toBe('android-keystore');
         expect(hardwareKey(env({ android: android({ deviceKeyHardware: () => false }) }))).toBeNull();
-        // An Android shell without the device-unlock bridge (before feat/device-unlock) offers nothing.
-        expect(hardwareKey(env({ android: { setSystemBars: () => undefined } as unknown as Bridge }))).toBeNull();
         expect(hardwareKey(env({ desktop: true }))).toBeNull();
         expect(hardwareKey(env({ desktop: true, desktopKeyring: true }))).toBe('os-keyring');
         expect(hardwareKey(env({}))).toBeNull();

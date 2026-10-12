@@ -19,6 +19,7 @@
  * browser rather than in tacky's `setting` table, because two browsers on
  * one profile are two screens.
  */
+import { androidShell } from './android-shell.js';
 
 /** The two themes, the default first. */
 export const THEMES = ['night', 'day'] as const;
@@ -203,8 +204,8 @@ export function shellBottom(token: BarToken): void {
 }
 
 export function syncShellBars(): void {
-    const shell = (globalThis as { AndroidShell?: { setSystemBars?: (top: string, bottom: string) => void } }).AndroidShell;
-    if (typeof shell?.setSystemBars !== 'function' || typeof getComputedStyle !== 'function') return;
+    const shell = androidShell();
+    if (!shell || typeof getComputedStyle !== 'function') return;
     const cs = getComputedStyle(document.documentElement);
     const top = cs.getPropertyValue('--surface').trim();
     // The composer is on the chat side, which has colours of its own in Day

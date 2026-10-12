@@ -3,6 +3,7 @@ import { StorageControl, deviceUnlockShell, type DeviceUnlockShell } from '../sr
 import { androidCallbacks } from '../src/state/android-shell.js';
 import { Store } from '../src/state/store.js';
 import { fakeBackend, flush } from './fake-transport.js';
+import { fakeAndroidShell } from './android-shell-fake.js';
 
 async function setup() {
     const { transport, backend } = await fakeBackend();
@@ -102,12 +103,10 @@ describe('StorageControl, unlock with this device', () => {
 
     const reply = (error = '') => androidCallbacks().__anotherDeviceUnlock!(error);
 
-    it('is there only where the Android shell has both methods', () => {
+    it('is there only in the Android app', () => {
         expect(deviceUnlockShell(null)).toBeNull();
-        const older = { pushStatus: () => '' } as never;
-        expect(deviceUnlockShell(older)).toBeNull();
-        const s = shell(false);
-        expect(deviceUnlockShell({ ...s, pushStatus: () => '' } as never)).not.toBeNull();
+        const s = fakeAndroidShell();
+        expect(deviceUnlockShell(s)).toBe(s);
     });
 
     it('opens a locked store with the device key once, marked trying from the start', async () => {

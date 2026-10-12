@@ -69,7 +69,6 @@ the verdict in one line, then this platform's cards.
 | Android, distributor, server has no push service / registration failed | says which account and why, Retry, and the background offer |
 | Android, distributor, notifications not allowed | **Turn on notifications**: the permission prompt, then the registration |
 | Android, push on, notifications refused | the permission card alone |
-| Android, shell older than the page | "update it, or install a UnifiedPush app" |
 | Desktop, no distributor | the explanation and the link; **Stay connected when closed** (close hides the window to the tray; the tray's own setting, which can be turned on only while the tray icon is shown -- otherwise closing quits) and **Start with the system** (XDG autostart, Linux; elsewhere a note that it is not available yet) |
 | Desktop, distributor with a problem | as Android's second row, with the two switches |
 | Browser, no PushManager / not https | messages arrive only while the tab is open; the desktop or Android app can do better |

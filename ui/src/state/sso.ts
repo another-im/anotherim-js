@@ -258,7 +258,7 @@ async function tauriInvoke(): Promise<Invoke> {
 export function loopbackHost(
     http: Pick<TackyApi, 'httpRequest'>,
     load: () => Promise<Invoke> = tauriInvoke,
-    openLink: ((url: string) => string) | undefined = androidShell()?.openLink?.bind(androidShell()),
+    openLink: ((url: string) => string) | undefined = androidShell()?.openLink.bind(androidShell()),
 ): SsoHost {
     // Imported on first use, so a browser build never loads Tauri's API.
     let loaded: Promise<Invoke> | null = null;

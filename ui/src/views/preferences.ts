@@ -1607,12 +1607,11 @@ const DESKTOP_BUILDS: Readonly<Record<string, string>> = { appimage: 'AppImage',
 /**
  * Which build of the app runs this page: the Android shell's `buildKind`
  * (`free` or `gms`), the desktop shell's `build_kind` (`appimage`,
- * `flatpak`, `linux`, `windows`, `macos`), or '' in a browser and from a
- * shell too old to say.
+ * `flatpak`, `linux`, `windows`, `macos`), or '' in a browser.
  */
 export async function buildKindOf(): Promise<string> {
     const android = androidShell();
-    if (android) return android.buildKind?.() ?? '';
+    if (android) return android.buildKind();
     if (!TauriTransport.available()) return '';
     try {
         const { invoke } = await import('@tauri-apps/api/core');

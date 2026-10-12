@@ -222,7 +222,8 @@ export class AimDeliverySheet extends LitElement {
 
     #android(a: Assessment) {
         const d = this.#delivery!;
-        const bg = a.android;
+        // Unknown only where the shell's answer did not parse: as nothing on.
+        const bg = a.android ?? { exempt: false, service: false };
         const rows: unknown[] = [];
         // Push: the distributor, the permission, the server.
         if (a.pushProblem === 'no-distributor') {
@@ -273,47 +274,40 @@ export class AimDeliverySheet extends LitElement {
         if (a.path === 'push') return html`${push}${permission}`;
 
         // The background path: the service and the exemption.
-        const background =
-            bg === null
-                ? card({ title: t('In the background'), cls: 'background' }, [
-                      noteRow(t('This version of the app cannot stay connected in the background. Update it, or install a UnifiedPush app.'), {
-                          cls: 'old-shell',
-                      }),
-                  ])
-                : card({ title: t('In the background'), cls: 'background' }, [
-                      noteRow(
-                          t(
-                              'Or let another.im stay connected while it is out of sight. It shows a quiet "connected" notice and asks the system not to stop it to save battery; this uses more battery than push.',
-                          ),
-                          { cls: 'background-note' },
-                      ),
-                      bg.service
-                          ? toggleRow({
-                                title: t('Stay connected in the background'),
-                                subtitle: bg.exempt
-                                    ? t('On. Exempt from battery optimisation.')
-                                    : t('On, but not exempt from battery optimisation: the system may still stop it.'),
-                                checked: true,
-                                cls: 'background-switch',
-                                onChange: () => d.stopBackground(),
-                            })
-                          : actionRow({
-                                title: t('Allow running in background'),
-                                subtitle: t('Starts the "connected" notice and opens the system\'s battery dialog.'),
-                                cls: 'allow-background',
-                                trailing: 'none',
-                                disabled: this.busy,
-                                onClick: () => this.#run(() => d.allowBackground()),
-                            }),
-                      bg.service && !bg.exempt
-                          ? actionRow({
-                                title: t('Ask the system again'),
-                                cls: 'request-exemption',
-                                trailing: 'none',
-                                onClick: () => void d.allowBackground(),
-                            })
-                          : nothing,
-                  ]);
+        const background = card({ title: t('In the background'), cls: 'background' }, [
+            noteRow(
+                t(
+                    'Or let another.im stay connected while it is out of sight. It shows a quiet "connected" notice and asks the system not to stop it to save battery; this uses more battery than push.',
+                ),
+                { cls: 'background-note' },
+            ),
+            bg.service
+                ? toggleRow({
+                      title: t('Stay connected in the background'),
+                      subtitle: bg.exempt
+                          ? t('On. Exempt from battery optimisation.')
+                          : t('On, but not exempt from battery optimisation: the system may still stop it.'),
+                      checked: true,
+                      cls: 'background-switch',
+                      onChange: () => d.stopBackground(),
+                  })
+                : actionRow({
+                      title: t('Allow running in background'),
+                      subtitle: t('Starts the "connected" notice and opens the system\'s battery dialog.'),
+                      cls: 'allow-background',
+                      trailing: 'none',
+                      disabled: this.busy,
+                      onClick: () => this.#run(() => d.allowBackground()),
+                  }),
+            bg.service && !bg.exempt
+                ? actionRow({
+                      title: t('Ask the system again'),
+                      cls: 'request-exemption',
+                      trailing: 'none',
+                      onClick: () => void d.allowBackground(),
+                  })
+                : nothing,
+        ]);
         return html`${push}${permission}${background}`;
     }
 

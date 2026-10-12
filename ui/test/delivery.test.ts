@@ -26,6 +26,7 @@ import type { AimChatList } from '../src/views/chat-list.js';
 import type { AimDeliveryBanner } from '../src/views/delivery-banner.js';
 import type { AimDeliverySheet } from '../src/views/delivery-sheet.js';
 import { fakeBackend, flush } from './fake-transport.js';
+import { fakeAndroidShell } from './android-shell-fake.js';
 
 /*
  * Will a message reach this device while the app is closed (state/delivery.ts)?
@@ -337,23 +338,15 @@ describe('the Android environment', () => {
 
     function shell(over: Partial<AndroidShell> = {}, push = { available: false }): AndroidShell & { calls: string[] } {
         const calls: string[] = [];
-        return {
+        return fakeAndroidShell({
             calls,
-            setSystemBars: () => {},
-            notificationsAllowed: () => false,
             requestNotifications: () => void calls.push('requestNotifications'),
-            notify: () => {},
-            withdraw: () => {},
-            takeActivation: () => '',
             pushStatus: () => JSON.stringify(push),
-            pushRegister: () => {},
-            pushMap: () => {},
-            pushUnregister: () => {},
             backgroundStatus: () => JSON.stringify({ exempt: true, service: false }),
             requestBatteryExemption: () => void calls.push('requestBatteryExemption'),
-            setConnectedService: (on) => void calls.push(`setConnectedService:${on}`),
+            setConnectedService: (on: boolean) => void calls.push(`setConnectedService:${on}`),
             ...over,
-        };
+        });
     }
 
     it('reads the bridge, drives it, and hears the shell\'s change callback', async () => {
@@ -374,14 +367,16 @@ describe('the Android environment', () => {
         expect(changed).toBe(1);
     });
 
-    it('has no background status on a shell without the method, and a distributor makes push supported', () => {
-        const old = shell({ backgroundStatus: undefined, requestBatteryExemption: undefined, setConnectedService: undefined }, { available: true });
-        const env = androidDeliveryEnv(old, memorySeen());
+    it('has no background status when the shell\'s answer does not parse, and a distributor makes push supported', () => {
+        const sh = shell({ backgroundStatus: () => 'not json' }, { available: true });
+        const env = androidDeliveryEnv(sh, memorySeen());
         expect(env.android!.status()).toBeNull();
         expect(env.pushSupported()).toBe(true);
-        // Nothing to call: no throw.
+        // Still asked, and the status stays unknown.
         env.android!.requestExemption();
         env.android!.setService(true);
+        expect(env.android!.status()).toBeNull();
+        expect(sh.calls).toEqual(['requestBatteryExemption', 'setConnectedService:true']);
     });
 
     it('asks the bridge once, not on every store change, and again when the activity resumes', async () => {

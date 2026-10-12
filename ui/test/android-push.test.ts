@@ -3,6 +3,7 @@ import { androidEnv } from '../src/state/push.js';
 import { AndroidNotifier } from '../src/state/notifications.js';
 import type { AndroidShell } from '../src/state/android-shell.js';
 import { androidCallbacks } from '../src/state/android-shell.js';
+import { fakeAndroidShell } from './android-shell-fake.js';
 
 /*
  * The Android app's push environment and notifier: the page over the shell's
@@ -12,7 +13,7 @@ import { androidCallbacks } from '../src/state/android-shell.js';
 function fakeShell(status: Record<string, unknown> = { available: true }) {
     const calls: string[][] = [];
     let allowed = false;
-    const shell: AndroidShell = {
+    const shell: AndroidShell = fakeAndroidShell({
         setSystemBars: (a, b) => void calls.push(['setSystemBars', a, b]),
         notificationsAllowed: () => allowed,
         requestNotifications: () => void calls.push(['requestNotifications']),
@@ -23,7 +24,7 @@ function fakeShell(status: Record<string, unknown> = { available: true }) {
         pushRegister: (v) => void calls.push(['pushRegister', v]),
         pushMap: (t, a) => void calls.push(['pushMap', t, a]),
         pushUnregister: () => void calls.push(['pushUnregister']),
-    };
+    });
     return { shell, calls, allow: (on: boolean) => (allowed = on) };
 }
 

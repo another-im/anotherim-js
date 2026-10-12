@@ -400,16 +400,6 @@ describe('the media viewer: what it will not show', () => {
         att.revoke('blob:4');
         expect(revoke).toHaveBeenCalledTimes(1);
     });
-
-    it('has no Save in an Android shell without the file bridge, where nothing would reach the reader', async () => {
-        (globalThis as { AndroidShell?: unknown }).AndroidShell = { pushStatus: () => '' };
-        const { store } = fakeStore();
-        const el = await mountViewer(store, viewerItemsOf([CLIP], CHAT), 0);
-        const root = el.shadowRoot!;
-        expect(root.querySelector('.save')).toBeNull();
-        expect(root.querySelector('.fs')).toBeNull();
-        expect(root.querySelector('video')!.getAttribute('controlslist')).toBe('nofullscreen');
-    });
 });
 
 describe('the media viewer in the Android app: Save and Share', () => {
@@ -442,6 +432,7 @@ describe('the media viewer in the Android app: Save and Share', () => {
         expect(root.querySelector('.tool.share')).not.toBeNull();
         // Full screen stays off in the Android app.
         expect(root.querySelector('.fs')).toBeNull();
+        expect(root.querySelector('video')!.getAttribute('controlslist')).toBe('nofullscreen');
         root.querySelector<HTMLButtonElement>('.tool.save')!.click();
         await settle();
         expect(savedWith).toEqual([['https://x/b.mp4', 'b.mp4', 'video/mp4']]);

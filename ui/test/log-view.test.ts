@@ -8,6 +8,7 @@ import { Store } from '../src/state/store.js';
 import { logFileName, SAVE_LINES } from '../src/views/sheets/log-view.js';
 import '../src/views/overlays.js';
 import type { AimOverlays } from '../src/views/overlays.js';
+import { fakeAndroidShell } from './android-shell-fake.js';
 
 /*
  * Preferences → Diagnostics → "View log…": the end of the backend's log file
@@ -117,7 +118,6 @@ describe('viewing the log', () => {
         (transport.files as { save?: typeof save }).save = save;
         const toast = vi.spyOn(store.ui, 'toast');
         const el = await viewLog(overlays, prefs);
-        expect(el.shadowRoot!.querySelector('.android')).toBeNull();
         button(el, 'save')!.click();
         await wait(20);
         expect(calls.at(-1)).toEqual({ lines: SAVE_LINES });
@@ -149,26 +149,12 @@ describe('viewing the log', () => {
         await backend.stop();
     });
 
-    it('on Android without the bridge offers Copy alone, and says so', async () => {
-        logRead(() => ({ text: LINES.join('\n'), truncated: false, path: '/data/tacky.log' }));
-        const { transport, backend, overlays, prefs } = await opened();
-        // The Android app is a Tauri shell too, whose file_save lands in private storage.
-        (transport.files as { save?: unknown }).save = async () => '/data/Downloads/x';
-        g.AndroidShell = { pushStatus: () => '{}' };
-        const el = await viewLog(overlays, prefs);
-        expect(button(el, 'copy')).not.toBeNull();
-        expect(button(el, 'save')).toBeNull();
-        expect(button(el, 'open-text')).toBeNull();
-        expect(el.shadowRoot!.querySelector('.android')!.textContent).toContain('can only be copied');
-        await backend.stop();
-    });
-
     /** The sheet on Android with the shell's openLog answering `answer`; its calls. */
     async function android(answer: () => string) {
         const calls = logRead(() => ({ text: LINES.join('\n'), truncated: false, path: '/data/tacky.log' }));
         const opened_ = await opened();
         const openLog = vi.fn((_text: string, _title: string) => answer());
-        g.AndroidShell = { pushStatus: () => '{}', openLog };
+        g.AndroidShell = fakeAndroidShell({ openLog });
         const toast = vi.spyOn(opened_.store.ui, 'toast');
         const el = await viewLog(opened_.overlays, opened_.prefs);
         return { ...opened_, el, calls, openLog, toast };
@@ -178,7 +164,6 @@ describe('viewing the log', () => {
         const { backend, el, calls, openLog, toast } = await android(() => 'view');
         expect(button(el, 'copy')).not.toBeNull();
         expect(button(el, 'save')).toBeNull();
-        expect(el.shadowRoot!.querySelector('.android')).toBeNull();
         button(el, 'open-text')!.click();
         await wait(20);
         expect(calls.at(-1)).toEqual({ lines: SAVE_LINES });

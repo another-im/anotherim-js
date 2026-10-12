@@ -3,12 +3,12 @@ import { Observable, errorText } from './observable.js';
 import { androidCallbacks, androidShell, type AndroidShell } from './android-shell.js';
 import { t } from '../i18n/index.js';
 
-/** The Android shell's half of "unlock with this device" (DeviceUnlock.kt), where it has both methods. */
-export type DeviceUnlockShell = Required<Pick<AndroidShell, 'deviceUnlockSaved' | 'deviceUnlock'>>;
+/** The Android shell's half of "unlock with this device" (DeviceUnlock.kt). */
+export type DeviceUnlockShell = Pick<AndroidShell, 'deviceUnlockSaved' | 'deviceUnlock'>;
 
+/** The Android shell's half of it; null in a browser and on the desktop. */
 export function deviceUnlockShell(shell: AndroidShell | null = androidShell()): DeviceUnlockShell | null {
-    if (!shell || typeof shell.deviceUnlockSaved !== 'function' || typeof shell.deviceUnlock !== 'function') return null;
-    return shell as DeviceUnlockShell;
+    return shell;
 }
 
 /**

@@ -103,10 +103,8 @@ describe('the mute list for the shell', () => {
         ]);
     });
 
-    it('is not started for an Android shell older than the page, nor in a browser', async () => {
+    it('is not started in a browser', async () => {
         const { store } = await seeded([]);
-        const old = { withdraw: () => undefined } as unknown as AndroidShell;
-        expect(muteShell(old, true)).toBeNull();
         expect(muteShell(null, false)).toBeNull();
         expect(shellMuteSync(store, null)).toBeNull();
     });

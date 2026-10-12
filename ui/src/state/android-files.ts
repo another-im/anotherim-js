@@ -49,11 +49,9 @@ export class FileTooLarge extends Error {
     }
 }
 
-/** The shell's Save and Share, where it has every method of them; null in a browser, on the desktop, in an older shell. */
+/** The shell's Save and Share; null in a browser and on the desktop. */
 export function androidFiles(shell: AndroidShell | null = androidShell()): AndroidFileShell | null {
-    if (!shell) return null;
-    const has = ['fileBegin', 'fileAppend', 'fileAbort', 'saveFile', 'shareFile', 'openFile'] as const;
-    return has.every((m) => typeof shell[m] === 'function') ? (shell as AndroidFileShell) : null;
+    return shell;
 }
 
 function failed(answer: string): Error {

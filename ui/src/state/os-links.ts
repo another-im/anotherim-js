@@ -29,8 +29,8 @@ export function installOsLinks(env: OsLinkEnv, follow: (uri: string) => void): v
         if (typeof uri === 'string' && /^xmpp:/i.test(uri)) follow(uri);
     };
     const android = env.android;
-    if (android?.takeDeepLink) {
-        const fromShell = () => take(android.takeDeepLink?.());
+    if (android) {
+        const fromShell = () => take(android.takeDeepLink());
         androidCallbacks().__anotherDeepLink = fromShell;
         fromShell();
         return;
@@ -41,7 +41,7 @@ export function installOsLinks(env: OsLinkEnv, follow: (uri: string) => void): v
         try {
             take((await (await tauri.invoke())('deep_link_take')) as string | null);
         } catch {
-            // An older shell with no such command: nothing to take.
+            // The shell could not answer: nothing to take.
         }
     };
     void tauri

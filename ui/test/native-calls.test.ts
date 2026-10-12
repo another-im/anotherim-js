@@ -3,7 +3,8 @@ import { Backend } from '../src/protocol/backend.js';
 import type { JsonValue, OutboundFrame } from '../src/protocol/frames.js';
 import { Store } from '../src/state/store.js';
 import { FakeTransport } from './fake-transport.js';
-import { androidCallbacks, callShell, type AndroidCallShell, type AndroidShell } from '../src/state/android-shell.js';
+import { androidCallbacks, callShell, type AndroidCallShell } from '../src/state/android-shell.js';
+import { fakeAndroidShell } from './android-shell-fake.js';
 import { installNativeCalls, nativeCalls, NativeCalls } from '../src/state/native-calls.js';
 
 /*
@@ -18,17 +19,7 @@ const PAVEL = 'pavel@example.org';
 function fakeShell(over: Partial<AndroidCallShell> = {}) {
     const calls: string[][] = [];
     let route = 'earpiece';
-    const shell: AndroidCallShell = {
-        setSystemBars: () => undefined,
-        notificationsAllowed: () => true,
-        requestNotifications: () => undefined,
-        notify: () => undefined,
-        withdraw: () => undefined,
-        takeActivation: () => '',
-        pushStatus: () => '{}',
-        pushRegister: () => undefined,
-        pushMap: () => undefined,
-        pushUnregister: () => undefined,
+    const shell = fakeAndroidShell({
         callAccepted: (sid) => void calls.push(['callAccepted', sid]),
         callSpeaker: (on) => {
             calls.push(['callSpeaker', String(on)]);
@@ -44,7 +35,7 @@ function fakeShell(over: Partial<AndroidCallShell> = {}) {
             return true;
         },
         ...over,
-    };
+    });
     return { shell, calls };
 }
 
@@ -98,12 +89,10 @@ describe('without the Android app', () => {
         expect(nativeCalls(store)).toBe(native);
     });
 
-    it('needs the whole call half of the bridge, not an older shell', () => {
-        const older: AndroidShell = fakeShell().shell;
-        delete (older as Partial<AndroidShell>).callAccepted;
-        expect(callShell(older)).toBeNull();
+    it('is the Android shell itself, and nothing without one', () => {
         expect(callShell(null)).toBeNull();
-        expect(callShell(fakeShell().shell)).not.toBeNull();
+        const { shell } = fakeShell();
+        expect(callShell(shell)).toBe(shell);
     });
 });
 

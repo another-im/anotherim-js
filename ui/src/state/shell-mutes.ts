@@ -118,14 +118,12 @@ export class ShellMuteSync {
 }
 
 /**
- * The shell to tell, if any: the Android bridge where it takes the list (a
- * shell older than the page does not), else the desktop shell's commands
- * under Tauri; a browser has none (its worker reads push-mirror.ts).
+ * The shell to tell, if any: the Android bridge, else the desktop shell's
+ * commands under Tauri; a browser has none (its worker reads push-mirror.ts).
  */
 export function muteShell(android: AndroidShell | null, inTauri: boolean): MuteShell | null {
     if (android) {
-        if (typeof android.pushMutes !== 'function') return null;
-        return { pushMutes: (acc, json) => android.pushMutes!(acc, json), withdraw: (key) => android.withdraw(key) };
+        return { pushMutes: (acc, json) => android.pushMutes(acc, json), withdraw: (key) => android.withdraw(key) };
     }
     if (!inTauri) return null;
     const call = async (cmd: string, args: Record<string, unknown>) => {

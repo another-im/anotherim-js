@@ -1,5 +1,6 @@
 import { fromBase64 } from '../src/protocol/bytes.js';
 import type { AndroidFileShell } from '../src/state/android-files.js';
+import { fakeAndroidShell } from './android-shell-fake.js';
 
 /** One hand-out as the fake shell saw it. */
 export interface HandedOut {
@@ -14,8 +15,8 @@ export interface HandedOut {
 
 /**
  * MainActivity's Save and Share half (FileHandout.kt) as the page sees it,
- * put on `globalThis.AndroidShell` with the rest of the shell's minimum
- * (`pushStatus`, which `androidShell()` looks for). `answers` overrides what
+ * put on `globalThis.AndroidShell` with the rest of the shell
+ * (`fakeAndroidShell`). `answers` overrides what
  * a step says; `cap` plays the shell's own bound.
  */
 export function fakeFileShell(
@@ -24,8 +25,7 @@ export function fakeFileShell(
 ) {
     const files: HandedOut[] = [];
     const byId = (id: string) => files.find((f) => f.id === id)!;
-    const shell: AndroidFileShell & { pushStatus(): string } = {
-        pushStatus: () => '',
+    const shell: AndroidFileShell = fakeAndroidShell({
         fileBegin(name, mime) {
             if (answers.fileBegin) return answers.fileBegin;
             const id = `id${files.length + 1}`;
@@ -68,7 +68,7 @@ export function fakeFileShell(
             f.title = title;
             return 'view';
         },
-    };
+    });
     (globalThis as { AndroidShell?: unknown }).AndroidShell = shell;
     return { shell, files };
 }
