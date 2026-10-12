@@ -206,10 +206,10 @@ export class ChatActions {
     }
 
     /**
-     * `rows` in the order the list draws them: Saved messages first, always,
-     * above the pins, whatever the sort and however long it has been quiet --
-     * the one chat every account has, where the reader keeps things to find
-     * again; then the pinned run, in pin order, under either sort -- a pin is
+     * `rows` in the order the list draws them: Saved messages first once it
+     * is pinned, above the other pins, whatever the sort (unpinned it is any
+     * chat, in its place); then the pinned run, in pin order, under either
+     * sort -- a pin is
      * where the reader put the chat, not a sort key -- then by activity (the
      * backend's own order, kept by a stable sort) or by name. Each row is
      * judged by its own account; `acc` stands in for a row that carries
@@ -319,13 +319,18 @@ export function byName(a: ChatEntry, b: ChatEntry): number {
 
 /**
  * Saved messages -- any account's, each row judged by its own account --
- * before every other row, pinned or not; 0 between two rows neither of
- * which is it, or both. `acc` stands in for a row with no account.
+ * once pinned, before every other row, above the other pins whatever its
+ * place among them; unpinned it is an ordinary chat, 0 here, in its place
+ * by activity or name (the user, 2026-10-12: "Saved messages - not pinned
+ * by default; however if its pinned - it is *always* on top"). 0 between
+ * two rows neither of which is it, or both. `acc` stands in for a row with
+ * no account.
  */
 export function selfFirst(acc: string): (a: ChatEntry, b: ChatEntry) => number {
+    const pinnedSelf = (c: ChatEntry) => (c.pinned ?? 0) > 0 && isSelfChat(c, chatAcc(c, acc));
     return (a, b) => {
-        const sa = isSelfChat(a, chatAcc(a, acc));
-        return sa === isSelfChat(b, chatAcc(b, acc)) ? 0 : sa ? -1 : 1;
+        const sa = pinnedSelf(a);
+        return sa === pinnedSelf(b) ? 0 : sa ? -1 : 1;
     };
 }
 
