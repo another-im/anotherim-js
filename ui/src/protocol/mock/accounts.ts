@@ -31,7 +31,17 @@ function session(ctx: MockContext, token: string): SignUp {
  * `connect` is a notify whose answer is an event: `<Form>` once the server
  * has sent its questions, then one `<MediaReady>` per CAPTCHA -- in that
  * order, so a client has the form before it is asked to fetch a picture for
- * it. A host named `closed.example` is one that hands out no accounts.
+ * it. Which form a host hands out, by name:
+ * - `closed.example`: none (no in-band registration);
+ * - `legacy.example`: the pre-XEP-0004 fields alone (`<username/>`,
+ *   `<password/>`, `<email/>`), as register.tcl turns them into a form;
+ * - `plain.example`: a XEP-0077 data form with no challenge;
+ * - `captcha.example`: a data form with an image CAPTCHA (XEP-0158 `ocr`);
+ * - `pow.example`: a data form with the proof of work alone (`captcha_pow`
+ *   without `captcha_cmd`);
+ * - every other: the proof of work beside the picture (ejabberd's
+ *   `captcha_pow` with `captcha_cmd`, another.im's), the hashcash field
+ *   hidden as tacky hands it out.
  */
 mockHandler('register.connect', (args, ctx) => {
     const token = String(args.token ?? '');
@@ -45,14 +55,44 @@ mockHandler('register.connect', (args, ctx) => {
             return;
         }
         ctx.emit('register', 'Form', { token });
-        ctx.later(() => ctx.emit('register', 'MediaReady', { token, var: 'ocr' }), 20);
+        if (hasCaptcha(host)) ctx.later(() => ctx.emit('register', 'MediaReady', { token, var: 'ocr' }), 20);
     }, 250);
 });
 
+function formFor(host: string): DataForm {
+    switch (host) {
+        case 'legacy.example':
+            return LEGACY_FORM;
+        case 'plain.example':
+            return withoutCaptcha(REGISTER_FORM);
+        case 'captcha.example':
+            return REGISTER_FORM;
+        case 'pow.example':
+            return withPow(withoutCaptcha(REGISTER_FORM));
+        default:
+            return withPow(REGISTER_FORM);
+    }
+}
+
+const hasPow = (host: string) => formFor(host).fields.some((f) => f.var === 'SHA-256');
+const hasCaptcha = (host: string) => formFor(host).fields.some((f) => f.var === 'ocr');
+
 mockHandler('register.form', (args, ctx) => {
-    session(ctx, String(args.token ?? ''));
-    return REGISTER_FORM as unknown as JsonValue;
+    const s = session(ctx, String(args.token ?? ''));
+    return formFor(s.host) as unknown as JsonValue;
 });
+
+function withoutCaptcha(form: DataForm): DataForm {
+    return { ...form, fields: form.fields.filter((f) => f.var !== 'ocr') };
+}
+
+/** The form with tacky's hidden hashcash field in it (register.tcl hides `SHA-256` and solves it on submit). */
+function withPow(form: DataForm): DataForm {
+    return {
+        ...form,
+        fields: [...form.fields, { var: 'SHA-256', type: 'hidden', label: '0000', required: false, value: [], options: [] }],
+    };
+}
 
 mockHandler('register.media', (args, ctx) => {
     session(ctx, String(args.token ?? ''));
@@ -65,12 +105,16 @@ mockHandler('register.media', (args, ctx) => {
  */
 mockHandler('register.submit', (args, ctx) => {
     const token = String(args.token ?? '');
-    session(ctx, token);
+    const s = session(ctx, token);
     const values = (args.values ?? {}) as Record<string, JsonValue>;
+    // tacky solves the proof of work unless the answers carry the field (an
+    // empty one: the person read the picture instead).
+    const pow = hasPow(s.host) && !('SHA-256' in values);
+    if (pow) ctx.emit('register', 'Progress', { token, message: "Solving the server's proof of work" });
     ctx.later(() => {
         if (values.username === 'taken') {
             ctx.emit('register', 'Error', { token, message: 'The requested username already exists' });
-        } else if (values.ocr !== undefined && values.ocr !== 'quack') {
+        } else if (!pow && hasCaptcha(s.host) && values.ocr !== 'quack') {
             ctx.emit('register', 'Error', { token, message: 'The CAPTCHA verification has failed' });
         } else {
             ctx.emit('register', 'Success', { token });
@@ -175,6 +219,17 @@ const REGISTER_FORM: DataForm = {
             media: { cid: 'sha1+mock@bob.xmpp.org', type: 'image/png' },
         },
         { var: 'tos', type: 'boolean', label: 'I accept the terms', required: true, value: ['0'], options: [] },
+    ],
+};
+
+/** What register.tcl makes of a server's pre-XEP-0004 fields: no FORM_TYPE, plain fields. */
+const LEGACY_FORM: DataForm = {
+    title: '',
+    instructions: 'Choose a username and password to register with this server.',
+    fields: [
+        { var: 'username', type: 'text-single', label: 'Username', required: true, value: [], options: [] },
+        { var: 'password', type: 'text-private', label: 'Password', required: true, value: [], options: [] },
+        { var: 'email', type: 'text-single', label: 'Email', required: false, value: [], options: [] },
     ],
 };
 

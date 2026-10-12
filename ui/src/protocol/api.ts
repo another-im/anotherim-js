@@ -2,6 +2,8 @@ import type { Backend } from './backend.js';
 import { fromBase64, toBase64 } from './bytes.js';
 import { TackyWire } from './generated/api.js';
 import type {
+    AccountOauthBeginArgs,
+    AccountOauthFinishArgs,
     AccountXmlConsoleEvent,
     Dict,
     HttpDownloadArgs,
@@ -12,6 +14,7 @@ import type {
     HttpUploadReply,
     LogTail,
     MessageOwnReadReply,
+    OAuthBegin,
     OmemoChatState,
     OmemoMode,
     OmemoOwnDevice,
@@ -251,6 +254,21 @@ export class TackyApi {
      */
     accountAddFromUri(uri: string): Promise<string> {
         return this.wire.account.add_from_uri<string>({ uri });
+    }
+
+    /**
+     * Start an OAuth sign-in (XEP-0493): libtacky learns the account's
+     * authorization server and answers the URL to open in a browser and the
+     * state its redirect brings back. `redirect_uri` is the host's (a
+     * loopback http URL), or out-of-band when left out.
+     */
+    accountOauthBegin(args: AccountOauthBeginArgs): Promise<OAuthBegin> {
+        return this.wire.account.oauth_begin<OAuthBegin>(args);
+    }
+
+    /** Trade the code the redirect brought back; libtacky stores the tokens, adds and enables the account, and answers its JID. */
+    accountOauthFinish(args: AccountOauthFinishArgs): Promise<string> {
+        return this.wire.account.oauth_finish<string>(args);
     }
 
     // -- storage gate --------------------------------------------------

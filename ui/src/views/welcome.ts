@@ -1,15 +1,12 @@
 import { LitElement, css, html, nothing } from 'lit';
-import { customElement, property, query, state } from 'lit/decorators.js';
-import { deviceLoginFromUri, invitationFromUri, type DeviceLoginUri, type InvitationUri } from '../protocol/xmpp-uri.js';
+import { customElement, property } from 'lit/decorators.js';
 import type { AppState, Store } from '../state/store.js';
+import { encryptionOffer, type EncryptionOffer } from '../state/encryption-offer.js';
 import { sharedStyles } from './shared-styles.js';
-import { formStyles } from './form-styles.js';
-import { icon } from './icon.js';
-import { RESTORE_ACCEPT } from '../state/backup.js';
 import { t } from '../i18n/index.js';
-import { edition, modules } from '../edition.js';
 import logo from './anotherim-logo.svg';
 import './signin-card.js';
+import './encryption-offer.js';
 
 /** boot | signin | done, as `WelcomeScreen.qml` phases it (its `locked` is `<aim-app-lock>`'s). */
 export type WelcomePhase = 'boot' | 'signin' | 'done';
@@ -32,61 +29,52 @@ export function welcomePhase(s: AppState): WelcomePhase {
 export const SITE = 'https://another.im';
 
 /**
- * The first thing on screen: `WelcomeScreen.qml` for both products. The
- * brand while the backend boots, then the sign-in card (`<aim-signin-card>`,
- * the flow both clients share: the ways in as buttons, each a process
- * screen with a Back arrow) for a store that lists no account, and gone the
+ * The first thing on screen: the brand while the backend boots, then the
+ * sign-in card (`<aim-signin-card>`: the address and OAuth first, the QR
+ * code, the restore of a backup, the options, the provider and the sign-up,
+ * each a screen of the card) for a store that lists no account, and gone the
  * moment one connects. The host keeps it up while a sign-in it started is
  * being watched (`sign-in-pending`), so the card can show the outcome.
  *
- * Under the card, the two ways that are not a way in: a code from a device
- * that is signed in (or an invitation), and the restore of a backup. Both
- * were here before the card and end in events the shell handles, bubbling
- * and composed as the card's:
+ * In the theme in force (2026-10-12: the welcome screen kept
+ * WelcomeScreen.qml's blue gradient whatever the palette): the theme's
+ * background with a soft light of the accent, the logo on an accent tile,
+ * the words in the theme's ink, the card a surface. Narrow, one column; wide
+ * (a desktop window), the brand on the left and the card on the right.
  *
- * - `qr-login` `{ jid, token, ua, mech, ws?, uri }` -- a device-link code was
- *   scanned or pasted (`protocol/xmpp-uri.ts`, `DeviceLoginUri`); `uri` is
- *   the text as it came, what `account add_from_uri` takes.
- * - `invite` `{ jid, token, uri }` -- a XEP-0379 invitation before there is an
- *   account to accept it with; the shell keeps it for after the sign-in.
- * - `restore-backup` `{ file: File, passphrase: string }` -- an `.aimbak`
- *   archive and its passphrase, or a plain XEP-0227 `.xml` and a passphrase
- *   to lock this device's storage with; `busy` and `restoreError` report back.
+ * On a first start where the device can hold the store's key in hardware,
+ * the card is preceded by the offer to encrypt the store
+ * (`<aim-encryption-offer>`, `state/encryption-offer.ts`).
  *
- * One screen for every build since 0.14 (docs/one-client.md): the Estonian
- * gradient went with the edition. Which buttons the card shows is
- * `AUTH_SOURCES` (`edition.sources`).
+ * The card's screens end in events the shell handles, bubbling and composed
+ * through this element: `qr-login`, `invite`, `restore-backup` (with `busy`
+ * and `restoreError` reporting back), and the sign-in's own.
  */
 @customElement('aim-welcome')
 export class AimWelcome extends LitElement {
     static override styles = [
         sharedStyles,
-        formStyles,
         css`
-            /* Over the shell, under the sheets (10) and the lock (70). The
-               picture is WelcomeScreen.qml's whatever the palette: the deep
-               blue gradient, a soft light from the top, the logo and the
-               words in ink on it, and the card the one light surface. */
+            /* Over the shell, under the sheets (10) and the lock (70). */
             :host {
-                --welcome-ink: #eeeeee;
-                --welcome-start: #014c8a;
-                --welcome-end: #00294c;
                 position: fixed;
                 inset: 0;
                 z-index: 5;
                 display: block;
                 overflow-y: auto;
                 background:
-                    radial-gradient(ellipse 120% 55% at 50% -10%, rgb(255 255 255 / 20%), rgb(255 255 255 / 4%) 55%, transparent 100%),
-                    linear-gradient(180deg, var(--welcome-start) 0%, var(--welcome-end) 100%);
-                color: var(--welcome-ink);
+                    radial-gradient(ellipse 110% 60% at 50% -12%, color-mix(in srgb, var(--accent) 26%, transparent), transparent 70%),
+                    radial-gradient(ellipse 70% 50% at 100% 110%, color-mix(in srgb, var(--accent2) 12%, transparent), transparent 70%),
+                    var(--background);
+                color: var(--text-primary);
             }
 
             .safe {
                 position: relative;
-                display: flex;
-                flex-direction: column;
-                align-items: center;
+                display: grid;
+                grid-template-columns: minmax(0, 1fr);
+                grid-template-rows: auto auto 1fr auto;
+                justify-items: center;
                 min-height: 100%;
                 padding: max(16px, env(safe-area-inset-top)) var(--gutter) max(20px, env(safe-area-inset-bottom));
                 box-sizing: border-box;
@@ -96,8 +84,8 @@ export class AimWelcome extends LitElement {
                 display: flex;
                 flex-direction: column;
                 align-items: center;
-                gap: 8px;
-                margin-top: 8vh;
+                gap: 10px;
+                margin-top: 6vh;
                 transition: margin-top 420ms ease-in-out;
             }
 
@@ -105,16 +93,28 @@ export class AimWelcome extends LitElement {
                 margin-top: calc(50vh - 150px);
             }
 
-            .brand img {
-                display: block;
-                width: min(42vw, 132px);
-                height: auto;
+            /* The silver logo on a tile of the accent, so it stands on Day's
+               white as on Night's black. */
+            .tile {
+                display: grid;
+                place-items: center;
+                width: min(28vw, 96px);
+                aspect-ratio: 1;
+                border-radius: 26%;
+                background: linear-gradient(160deg, var(--accent2), var(--accent-deep));
+                box-shadow: 0 6px 24px color-mix(in srgb, var(--accent) 35%, transparent);
                 transition: width 420ms ease-in-out;
                 animation: breathe 700ms ease-out both;
             }
 
-            :host([phase='boot']) .brand img {
-                width: min(42vw, 220px);
+            :host([phase='boot']) .tile {
+                width: min(42vw, 160px);
+            }
+
+            .tile img {
+                display: block;
+                width: 72%;
+                height: auto;
             }
 
             @keyframes breathe {
@@ -130,7 +130,7 @@ export class AimWelcome extends LitElement {
             }
 
             @media (prefers-reduced-motion: reduce) {
-                .brand img {
+                .tile {
                     animation: none;
                 }
             }
@@ -142,7 +142,7 @@ export class AimWelcome extends LitElement {
                     sans-serif;
                 font-stretch: condensed;
                 font-weight: 700;
-                font-size: 19px;
+                font-size: 20px;
                 letter-spacing: 0.5px;
             }
 
@@ -151,17 +151,14 @@ export class AimWelcome extends LitElement {
             }
 
             .tagline {
-                margin: 16px 0 0;
-                max-width: 360px;
+                margin: 4px 0 0;
+                max-width: 340px;
                 text-align: center;
                 font-size: 15px;
-                line-height: 1.35;
-                opacity: 0.9;
+                line-height: 1.4;
+                color: var(--text-dim);
             }
 
-            /* The card: WelcomeScreen.qml's welcomeCard -- 420 wide at most, a
-               surface with a hairline and the card radius, 20 px inside, no
-               shadow; the one light thing on the gradient. */
             .card {
                 width: min(420px, 100%);
                 margin-top: 20px;
@@ -171,100 +168,7 @@ export class AimWelcome extends LitElement {
                 border: var(--hairline-width) solid var(--hairline);
                 background: var(--surface);
                 color: var(--text-primary);
-            }
-
-            .others {
-                display: flex;
-                flex-wrap: wrap;
-                justify-content: center;
-                gap: 6px 18px;
-                width: min(420px, 100%);
-                margin-top: 14px;
-            }
-
-            .others .way {
-                display: inline-flex;
-                align-items: center;
-                gap: 6px;
-                padding: 0;
-                border: 0;
-                background: none;
-                color: var(--welcome-ink);
-                font: inherit;
-                font-size: 13px;
-                text-decoration: underline;
-                text-underline-offset: 2px;
-                cursor: pointer;
-                opacity: 0.9;
-            }
-
-            .others .way:hover {
-                opacity: 1;
-            }
-
-            .others .way[aria-expanded='true'] {
-                opacity: 1;
-                font-weight: 600;
-            }
-
-            .panel {
-                display: grid;
-                gap: 10px;
-                width: min(420px, 100%);
-                margin-top: 12px;
-                padding: 14px;
-                box-sizing: border-box;
-                border-radius: var(--radius-control);
-                background: var(--surface);
-                color: var(--text-primary);
-                border: var(--hairline-width) solid var(--hairline);
-            }
-
-            .preview {
-                position: relative;
-                aspect-ratio: 1;
-                overflow: hidden;
-                border-radius: var(--radius-control);
-                background: #000;
-            }
-
-            .preview video {
-                display: block;
-                width: 100%;
-                height: 100%;
-                object-fit: cover;
-            }
-
-            /* The viewfinder frame, so it reads as a scanner and not a selfie. */
-            .preview::after {
-                content: '';
-                position: absolute;
-                inset: 18%;
-                border: 2px solid rgb(255 255 255 / 80%);
-                border-radius: var(--radius-control);
-                pointer-events: none;
-            }
-
-            .field {
-                margin-bottom: 0;
-            }
-
-            .error {
-                margin: 0;
-            }
-
-            .caption {
-                margin: 0;
-            }
-
-            input[type='file'] {
-                width: 100%;
-                font: inherit;
-                color: var(--text-primary);
-            }
-
-            .grow {
-                flex: 1;
+                box-shadow: var(--shadow-raised);
             }
 
             footer {
@@ -274,13 +178,14 @@ export class AimWelcome extends LitElement {
                 gap: 6px;
                 margin-top: 24px;
                 font-size: 12px;
-                color: var(--welcome-ink);
-                opacity: 0.7;
+                color: var(--text-dim);
             }
 
             footer nav {
                 display: flex;
-                gap: 18px;
+                flex-wrap: wrap;
+                justify-content: center;
+                gap: 6px 18px;
             }
 
             footer a {
@@ -295,6 +200,65 @@ export class AimWelcome extends LitElement {
             footer .version b {
                 font-weight: 700;
             }
+
+            /* A phone: the card is the screen's, edge to edge inside the gutter. */
+            @media (max-width: 480px) {
+                .brand {
+                    margin-top: 3vh;
+                }
+
+                .card {
+                    padding: 16px;
+                    box-shadow: none;
+                }
+            }
+
+            /* A desktop window: the brand on the left, the card on the right. */
+            @media (min-width: 860px) and (min-height: 520px) {
+                :host(:not([phase='boot'])) .safe {
+                    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+                    grid-template-rows: 1fr auto;
+                    column-gap: 48px;
+                    align-items: center;
+                }
+
+                /* Level with a short card, and kept in view beside a long one
+                   (a server's registration form) as it scrolls. */
+                :host(:not([phase='boot'])) .brand {
+                    grid-column: 1;
+                    grid-row: 1;
+                    justify-self: end;
+                    align-self: start;
+                    position: sticky;
+                    top: max(24px, calc(50vh - 170px));
+                    margin-top: 0;
+                    max-width: 360px;
+                }
+
+                :host(:not([phase='boot'])) .tile {
+                    width: 120px;
+                }
+
+                :host(:not([phase='boot'])) .wordmark {
+                    font-size: 28px;
+                }
+
+                :host(:not([phase='boot'])) .card {
+                    grid-column: 2;
+                    grid-row: 1;
+                    justify-self: start;
+                    margin: 24px 0;
+                }
+
+                :host(:not([phase='boot'])) footer {
+                    grid-column: 1 / -1;
+                    grid-row: 2;
+                }
+
+                .grow {
+                    display: none;
+                }
+            }
         `,
     ];
 
@@ -302,92 +266,51 @@ export class AimWelcome extends LitElement {
     @property({ attribute: false }) store: Store | null = null;
     /** boot: the brand alone; signin: the card; the host takes the element down for `done`. */
     @property({ type: String, reflect: true }) phase: WelcomePhase = 'signin';
-
-    /** The open panel, if any: one at a time, both fold when the other opens. */
-    @state() private panel: 'scan' | 'restore' | null = null;
-    /** What the scan panel has to say about the last code or camera, '' when nothing. */
-    @state() private scanError = '';
-    /** Off until the panel opens it, on while it shows, failed when the browser would not give it. */
-    @state() private cameraState: 'off' | 'on' | 'failed' = 'off';
-    @state() private pasted = '';
-    @state() private backupFile: File | null = null;
-    @state() private passphrase = '';
     /** What the last restore was refused for, in the backend's words; set by the owner. */
     @property({ type: String }) restoreError = '';
-    /** True while a restore is running: the button says so and does not fire twice. */
+    /** True while a restore is running. */
     @property({ type: Boolean }) busy = false;
 
-    @query('video') private video!: HTMLVideoElement | null;
+    #offer: EncryptionOffer | null = null;
+    #offOffer: (() => void) | undefined;
+    #offStore: (() => void) | undefined;
 
-    #stream: MediaStream | null = null;
-    #detector: BarcodeDetectorLike | null = null;
-    #ticker: ReturnType<typeof setInterval> | undefined;
-    /** Bumped each time the camera is asked for, so a late answer to a closed panel is dropped. */
-    #cameraGen = 0;
-
-    /** Whether this browser can read a QR code off a camera at all. */
-    get canScan(): boolean {
-        return 'BarcodeDetector' in globalThis && !!navigator.mediaDevices?.getUserMedia;
+    override willUpdate() {
+        if (this.store && !this.#offer) {
+            this.#offer = encryptionOffer(this.store);
+            this.#offOffer = this.#offer.subscribe(() => this.requestUpdate());
+            this.#offStore = this.store.subscribe(() => this.requestUpdate());
+        }
     }
 
     override disconnectedCallback() {
         super.disconnectedCallback();
-        this.#stopCamera();
-    }
-
-    override updated() {
-        // The <video> exists only once the panel is rendered, so the stream
-        // is attached here, after the render that made it.
-        const video = this.video;
-        if (video && this.#stream && video.srcObject !== this.#stream) {
-            try {
-                video.srcObject = this.#stream;
-                void video.play()?.catch(() => undefined);
-            } catch {
-                // A DOM without media playback (a test) has nothing to show it on.
-            }
-        }
+        this.#offOffer?.();
+        this.#offStore?.();
+        this.#offOffer = this.#offStore = undefined;
+        this.#offer = null;
     }
 
     override render() {
         const boot = this.phase === 'boot';
+        const offer = this.#offer?.visible ? this.#offer : null;
         return html`<div class="safe" role="region" aria-label=${t('Welcome')}>
             <div class="brand">
-                <img src=${logo} alt="" />
+                <div class="tile"><img src=${logo} alt="" /></div>
                 <p class="wordmark">another.im</p>
+                ${boot ? nothing : html`<p class="tagline">${t('Messaging with the people you know, on servers no one owns.')}</p>`}
             </div>
             ${boot
                 ? nothing
-                : html`<p class="tagline">${t('Messaging with the people you know, on servers no one owns.')}</p>
-                      <div class="card">
-                          <aim-signin-card .store=${this.store}></aim-signin-card>
+                : html`<div class="card">
+                          ${offer
+                              ? html`<aim-encryption-offer .offer=${offer}></aim-encryption-offer>`
+                              : html`<aim-signin-card
+                                    .store=${this.store}
+                                    .restoreError=${this.restoreError}
+                                    ?restoreBusy=${this.busy}
+                                ></aim-signin-card>`}
                       </div>
-                      <div class="others">
-                          ${edition.auth.modern
-                              ? html`<button
-                                    type="button"
-                                    class="way scan"
-                                    aria-expanded=${this.panel === 'scan' ? 'true' : 'false'}
-                                    aria-controls="scan-panel"
-                                    @click=${() => this.#toggle('scan')}
-                                >
-                                    ${icon('qrCode', 14)} ${t('Scan a QR code')}
-                                </button>`
-                              : nothing}
-                          ${modules.backup
-                              ? html`<button
-                                    type="button"
-                                    class="way restore"
-                                    aria-expanded=${this.panel === 'restore' ? 'true' : 'false'}
-                                    aria-controls="restore-panel"
-                                    @click=${() => this.#toggle('restore')}
-                                >
-                                    ${t('Restore from a backup')}
-                                </button>`
-                              : nothing}
-                      </div>
-                      ${this.panel === 'scan' ? this.#scanPanel() : nothing}
-                      ${this.panel === 'restore' ? this.#restorePanel() : nothing}
                       <div class="grow"></div>
                       <footer>
                           <nav>
@@ -399,202 +322,7 @@ export class AimWelcome extends LitElement {
                       </footer>`}
         </div>`;
     }
-
-    #scanPanel() {
-        return html`<section id="scan-panel" class="panel scan-panel" aria-label=${t('Scan a QR code')}>
-            ${this.canScan
-                ? html`<p class="caption">
-                          ${t('Point the camera at the code a signed-in device shows to link this one, or at an invitation.')}
-                      </p>
-                      ${this.cameraState === 'failed'
-                          ? nothing
-                          : html`<div class="preview"><video autoplay muted playsinline></video></div>`}`
-                : html`<p class="caption no-scanner">
-                      ${t('This browser cannot scan codes. Paste the link the code stands for instead.')}
-                  </p>`}
-            <form class="field paste" @submit=${this.#onPaste}>
-                <label class="top" for="scan-paste">${t('Or paste the link')}</label>
-                <span class="row-inline">
-                    <input
-                        id="scan-paste"
-                        type="text"
-                        placeholder="xmpp:…"
-                        autocomplete="off"
-                        spellcheck="false"
-                        .value=${this.pasted}
-                        @input=${(e: Event) => (this.pasted = (e.target as HTMLInputElement).value)}
-                    />
-                    <button class="btn use" type="submit" ?disabled=${!this.pasted.trim()}>${t('Use')}</button>
-                </span>
-            </form>
-            ${this.scanError ? html`<p class="error" role="alert">${this.scanError}</p>` : nothing}
-        </section>`;
-    }
-
-    #restorePanel() {
-        const ready = !!this.backupFile && !!this.passphrase && !this.busy;
-        return html`<section id="restore-panel" class="panel restore-panel" aria-label=${t('Restore from a backup')}>
-            <p class="caption">
-                ${t(
-                    "A backup made by this application on another device (.aimbak) and the passphrase it was sealed with, or a portable XMPP document (.xml, XEP-0227) from this or other software and a passphrase to lock this device's storage with.",
-                )}
-            </p>
-            <form @submit=${this.#onRestore}>
-                <div class="field">
-                    <label class="top" for="backup-file">${t('Backup file')}</label>
-                    <input
-                        id="backup-file"
-                        type="file"
-                        accept=${RESTORE_ACCEPT}
-                        @change=${(e: Event) => {
-                            this.backupFile = (e.target as HTMLInputElement).files?.[0] ?? null;
-                            this.restoreError = '';
-                        }}
-                    />
-                </div>
-                <div class="field">
-                    <label class="top" for="backup-passphrase">${t('Passphrase')}</label>
-                    <input
-                        id="backup-passphrase"
-                        type="password"
-                        autocomplete="off"
-                        .value=${this.passphrase}
-                        @input=${(e: Event) => {
-                            this.passphrase = (e.target as HTMLInputElement).value;
-                            this.restoreError = '';
-                        }}
-                    />
-                </div>
-                ${this.restoreError ? html`<p class="error" role="alert">${this.restoreError}</p>` : nothing}
-                <div class="row-inline" style="justify-content: flex-end">
-                    <button class="btn restore-go" type="submit" ?disabled=${!ready}>
-                        ${this.busy ? t('Restoring…') : t('Restore')}
-                    </button>
-                </div>
-            </form>
-        </section>`;
-    }
-
-    #toggle(which: 'scan' | 'restore') {
-        const next = this.panel === which ? null : which;
-        this.panel = next;
-        this.scanError = '';
-        this.restoreError = '';
-        if (next === 'scan') void this.#startCamera();
-        else this.#stopCamera();
-    }
-
-    #onPaste = (e: Event) => {
-        e.preventDefault();
-        const text = this.pasted.trim();
-        if (!text) return;
-        if (this.#accept(text)) this.pasted = '';
-    };
-
-    #onRestore = (e: Event) => {
-        e.preventDefault();
-        if (this.busy) return;
-        if (!this.backupFile || !this.passphrase) {
-            // The button is disabled for this, but Enter in the field is not.
-            this.restoreError = !this.backupFile
-                ? t('Choose the backup file first.')
-                : t('A passphrase is needed: the one the backup was sealed with, or one to lock this device with.');
-            return;
-        }
-        this.#emit('restore-backup', { file: this.backupFile, passphrase: this.passphrase });
-    };
-
-    /**
-     * A decoded or pasted text becomes an event, or an error line. True when
-     * it was one of the two shapes and went out.
-     */
-    #accept(text: string): boolean {
-        const login: DeviceLoginUri | null = deviceLoginFromUri(text);
-        if (login) {
-            this.scanError = '';
-            this.#stopCamera();
-            this.#emit('qr-login', { ...login, uri: text });
-            return true;
-        }
-        const invite: InvitationUri | null = invitationFromUri(text);
-        if (invite) {
-            this.scanError = '';
-            this.#stopCamera();
-            this.#emit('invite', { ...invite, uri: text });
-            return true;
-        }
-        this.scanError = t('That is not a sign-in code or an invitation link.');
-        return false;
-    }
-
-    async #startCamera() {
-        if (!this.canScan || this.#stream) return;
-        const gen = ++this.#cameraGen;
-        try {
-            const Detector = (globalThis as unknown as { BarcodeDetector: BarcodeDetectorCtor }).BarcodeDetector;
-            this.#detector = new Detector({ formats: ['qr_code'] });
-            // The back camera where there are two: that is the one pointed at things.
-            const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' }, audio: false });
-            if (gen !== this.#cameraGen || this.panel !== 'scan') {
-                // The panel folded while the permission prompt was up.
-                for (const t of stream.getTracks()) t.stop();
-                return;
-            }
-            this.#stream = stream;
-            this.cameraState = 'on';
-            this.#ticker = setInterval(() => void this.#tick(), 300);
-        } catch {
-            if (gen !== this.#cameraGen) return;
-            this.#detector = null;
-            this.cameraState = 'failed';
-            this.scanError = t('The camera could not be opened. Paste the link instead.');
-        }
-    }
-
-    /** One look at the preview; a few a second is plenty for a code held up to a camera. */
-    async #tick() {
-        const video = this.video;
-        const detector = this.#detector;
-        // HAVE_CURRENT_DATA: nothing to look at before the first frame.
-        if (!video || !detector || video.readyState < 2) return;
-        try {
-            const codes = await detector.detect(video);
-            const text = codes.find((c) => c.rawValue)?.rawValue;
-            if (text && this.#stream) this.#accept(text);
-        } catch {
-            // A frame the detector would not take; the next one may do.
-        }
-    }
-
-    #stopCamera() {
-        this.#cameraGen++;
-        if (this.#ticker !== undefined) clearInterval(this.#ticker);
-        this.#ticker = undefined;
-        if (this.#stream) for (const t of this.#stream.getTracks()) t.stop();
-        this.#stream = null;
-        this.#detector = null;
-        try {
-            if (this.video) this.video.srcObject = null;
-        } catch {
-            // As above.
-        }
-        if (this.cameraState === 'on') this.cameraState = 'off';
-    }
-
-    #emit(name: string, detail: unknown) {
-        this.dispatchEvent(new CustomEvent(name, { detail, bubbles: true, composed: true }));
-    }
 }
-
-/*
- * The Shape Detection API is not in TypeScript's DOM lib yet; this is the
- * slice of it used here.
- */
-interface BarcodeDetectorLike {
-    detect(source: HTMLVideoElement): Promise<Array<{ rawValue: string }>>;
-}
-
-type BarcodeDetectorCtor = new (options?: { formats?: string[] }) => BarcodeDetectorLike;
 
 declare global {
     interface HTMLElementTagNameMap {

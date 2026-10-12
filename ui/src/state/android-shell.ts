@@ -20,6 +20,8 @@ export interface AndroidShell {
     takeActivation(): string;
     /** The `xmpp:` URI the app was opened with, once, or ""; announced by `__anotherDeepLink`. Older shells have none. */
     takeDeepLink?(): string;
+    /** The OAuth sign-in's redirect the browser came back with (`im.another.messenger:/oauth?…`), once, or ""; announced by `__anotherOAuthRedirect`. Older shells have none. */
+    takeOAuthRedirect?(): string;
     // -- push (the UnifiedPush connector) --
     /** JSON: `available` (a distributor is installed), `distributor`, `endpoint`, `p256dh`, `auth`, `envelope_key`. */
     pushStatus(): string;
@@ -97,6 +99,8 @@ export interface AndroidCallbacks {
     __anotherPushEndpoint?: (status: { endpoint: string; p256dh?: string; auth?: string; envelope_key?: string; error?: string }) => void;
     __anotherActivate?: (acc: string, jid: string) => void;
     __anotherDeepLink?: () => void;
+    /** The browser came back from an OAuth sign-in: take it with `takeOAuthRedirect`. */
+    __anotherOAuthRedirect?: () => void;
     /** A call answered on the native surface: show it. */
     __anotherCallOpen?: (sid: string) => void;
     /** Where the call's sound goes: `earpiece`, `speaker`, `wired`, `bluetooth`. */

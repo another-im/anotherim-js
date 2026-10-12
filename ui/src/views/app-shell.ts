@@ -8,6 +8,7 @@ import { chatSide } from './chat-side.js';
 import { noticeFor } from '../state/calls.js';
 import { backupControl, type BackupControl } from '../state/backup.js';
 import { InviteCode } from '../state/invite.js';
+import { watchLinkVerified } from '../state/device-link.js';
 import { chatActions } from '../state/chat-actions.js';
 import { drafts } from '../state/drafts.js';
 import { withSelfRow } from '../state/self-chat.js';
@@ -211,6 +212,7 @@ export class AimAppShell extends LitElement {
     #offLayer: (() => void) | undefined;
     #offDetails: (() => void) | undefined;
     #offRequests: (() => void) | undefined;
+    #offLinkVerified: (() => void) | undefined;
 
     override connectedCallback() {
         super.connectedCallback();
@@ -248,6 +250,15 @@ export class AimAppShell extends LitElement {
             this.#followDeepLink(acc);
         });
         this.#deepLink = takeDeepLink();
+        // Both sides of a QR link: the showing device and the scanning one.
+        this.#offLinkVerified = watchLinkVerified(this.store.backend, (verified) =>
+            this.store.ui.toast(
+                verified
+                    ? t('Your devices verified each other through the QR code.')
+                    : t('Your devices could not verify each other through the QR code. Compare their keys in the account’s encryption settings.'),
+                5000,
+            ),
+        );
     }
 
     override disconnectedCallback() {
@@ -259,6 +270,7 @@ export class AimAppShell extends LitElement {
         this.#unsubscribe?.();
         this.#offBackup?.();
         this.#offConnected?.();
+        this.#offLinkVerified?.();
     }
 
     override render() {
@@ -461,7 +473,7 @@ export class AimAppShell extends LitElement {
     #keepInvite(uri: string) {
         this.#pendingInvite = uri;
         // The account it will be accepted with does not exist yet.
-        this.#openSheet('jabber');
+        this.#openSheet('menu');
         this.store.ui.toast(t('Sign in first; the invitation is accepted once you are connected.'), 4000);
     }
 

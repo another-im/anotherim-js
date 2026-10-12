@@ -230,6 +230,11 @@ describe('boot', () => {
         await new Promise((r) => setTimeout(r, 400));
         await card.updateComplete;
 
+        // The mock's server offers a proof of work beside the picture; the
+        // proof answers unless the picture is asked for, as it is here.
+        expect(card.shadowRoot!.querySelector('.pow-note')).toBeTruthy();
+        card.shadowRoot!.querySelector<HTMLButtonElement>('.use-picture')!.click();
+        await card.updateComplete;
         const form = card.shadowRoot!.querySelector('aim-data-form')!;
         await form.updateComplete;
         const root = form.shadowRoot!;

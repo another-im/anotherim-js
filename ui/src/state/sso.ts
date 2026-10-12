@@ -352,6 +352,8 @@ export class SsoLogin extends Observable {
     #stage: SsoStage = 'idle';
     #error = '';
     #broker = edition.brokerUrl;
+    /** Whether the `sso_broker_url` setting names a broker of its own. */
+    #brokerSet = false;
     #wsUrl = '';
     #authorizeUrl = '';
     #profile: SsoProfile | null = null;
@@ -393,6 +395,16 @@ export class SsoLogin extends Observable {
      */
     get defaultBrokerUrl(): string {
         return edition.brokerUrl;
+    }
+
+    /**
+     * Whether there is a broker to offer at all: one the build named
+     * (`edition.brokerNamed`) or one the `sso_broker_url` setting holds.
+     * Neither, and the organisation button is not drawn: the compiled-in
+     * fallback is the example rig's, which signs nobody in.
+     */
+    get configured(): boolean {
+        return edition.brokerNamed || this.#brokerSet;
     }
 
     /** Whether an address typed into the fold may be signed in through; "" (the default) may. */
@@ -618,9 +630,11 @@ export class SsoLogin extends Observable {
 
     #applyBroker(url: string): void {
         // "" is not a value here: it means the build's default stands.
+        const set = normaliseBroker(url) !== '';
         const next = normaliseBroker(url) || edition.brokerUrl;
-        if (next === this.#broker) return;
+        if (next === this.#broker && set === this.#brokerSet) return;
         this.#broker = next;
+        this.#brokerSet = set;
         this.changed();
     }
 
