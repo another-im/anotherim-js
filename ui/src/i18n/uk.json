@@ -1775,5 +1775,20 @@
         "few": "{n} ваші пристрої на перевірку",
         "many": "{n} ваших пристроїв на перевірку",
         "other": "{n} вашого пристрою на перевірку"
-    }
+    },
+    "Unlock another.im": "Розблокувати another.im",
+    "Turn on the app lock": "Увімкнути блокування застосунку",
+    "Turn off the app lock": "Вимкнути блокування застосунку",
+    "The system did not confirm it was you.": "Система не підтвердила, що це ви.",
+    "The store is encrypted. The app lock is off: turn it on in Preferences.": "Сховище зашифровано. Блокування застосунку вимкнено: увімкніть його в налаштуваннях.",
+    "another.im is locked": "another.im заблоковано",
+    "Strangers, contact requests, typing, last active, blocked, app lock, encryption": "Незнайомці, запити контакту, набір тексту, активність, блокування, блокування застосунку, шифрування",
+    "The device's own lock guards the screen; a passphrase encrypts the data on disk.": "Блокування самого пристрою захищає екран; парольна фраза шифрує дані на диску.",
+    "Your phone's fingerprint, face or screen lock, at start and after time away.": "Відбиток пальця, обличчя або блокування екрана телефону — під час запуску та після відсутності.",
+    "Windows Hello, at start and after time away.": "Windows Hello — під час запуску та після відсутності.",
+    "Touch ID or your Mac password, at start and after time away.": "Touch ID або пароль Mac — під час запуску та після відсутності.",
+    "Set a screen lock on the phone first: the app lock is the phone's own.": "Спершу налаштуйте блокування екрана на телефоні: блокування застосунку — це блокування самого телефону.",
+    "Set up Windows Hello first: the app lock is the system's own.": "Спершу налаштуйте Windows Hello: блокування застосунку — це блокування самої системи.",
+    "Set a password for your Mac account first: the app lock is the system's own.": "Спершу задайте пароль облікового запису Mac: блокування застосунку — це блокування самої системи.",
+    "There is no app lock here: the system has none another.im can ask for. Lock the screen of your session instead.": "Тут немає блокування застосунку: система не надає його another.im. Блокуйте екран свого сеансу."
 }

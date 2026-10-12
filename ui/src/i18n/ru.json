@@ -1775,5 +1775,20 @@
         "few": "{n} ваших устройства на проверку",
         "many": "{n} ваших устройств на проверку",
         "other": "{n} ваших устройства на проверку"
-    }
+    },
+    "Unlock another.im": "Разблокировать another.im",
+    "Turn on the app lock": "Включить блокировку приложения",
+    "Turn off the app lock": "Выключить блокировку приложения",
+    "The system did not confirm it was you.": "Система не подтвердила, что это вы.",
+    "The store is encrypted. The app lock is off: turn it on in Preferences.": "Хранилище зашифровано. Блокировка приложения выключена: включите её в настройках.",
+    "another.im is locked": "another.im заблокирован",
+    "Strangers, contact requests, typing, last active, blocked, app lock, encryption": "Незнакомцы, запросы контакта, набор текста, активность, блокировки, блокировка приложения, шифрование",
+    "The device's own lock guards the screen; a passphrase encrypts the data on disk.": "Блокировка самого устройства защищает экран; парольная фраза шифрует данные на диске.",
+    "Your phone's fingerprint, face or screen lock, at start and after time away.": "Отпечаток пальца, лицо или блокировка экрана телефона — при запуске и после отлучки.",
+    "Windows Hello, at start and after time away.": "Windows Hello — при запуске и после отлучки.",
+    "Touch ID or your Mac password, at start and after time away.": "Touch ID или пароль Mac — при запуске и после отлучки.",
+    "Set a screen lock on the phone first: the app lock is the phone's own.": "Сначала настройте блокировку экрана на телефоне: блокировка приложения — это блокировка самого телефона.",
+    "Set up Windows Hello first: the app lock is the system's own.": "Сначала настройте Windows Hello: блокировка приложения — это блокировка самой системы.",
+    "Set a password for your Mac account first: the app lock is the system's own.": "Сначала задайте пароль учётной записи Mac: блокировка приложения — это блокировка самой системы.",
+    "There is no app lock here: the system has none another.im can ask for. Lock the screen of your session instead.": "Здесь нет блокировки приложения: система не предоставляет её another.im. Блокируйте экран своего сеанса."
 }

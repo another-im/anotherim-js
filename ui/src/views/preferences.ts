@@ -24,7 +24,8 @@ import { encryptionOffer } from '../state/encryption-offer.js';
 import { encryptionPitch } from './encryption-offer.js';
 import { shortJid, sizeText } from './format.js';
 import { outbox, type Outbox } from '../state/outbox.js';
-import { appLock, pinSupported, type AppLock } from '../state/app-lock.js';
+import { appLock, type AppLock } from '../state/app-lock.js';
+import type { SystemLockKind } from '../state/system-lock.js';
 import { chooseTheme, currentTheme, followSystem, followsSystem, onThemeChange } from '../state/theme.js';
 import { SCALES, chooseScale, currentScale, onScaleChange } from '../state/scale.js';
 import {
@@ -178,7 +179,7 @@ const LEVEL_OPTIONS = [
  * `AppSettingsPage.qml`, as the `preferences` sheet. Categories, each a
  * page of cards (`settings-rows.ts`): Chats and appearance, Calls (the
  * devices, and a check of each), Notifications, Privacy and security (the
- * privacy rules with the contacts-first switch, then the app lock's PIN
+ * privacy rules with the contacts-first switch, then the app lock
  * beside the storage passphrase), Data and storage (auto-download, sent
  * files, backup), Advanced (the log, the app's certificates), About.
  *
@@ -619,7 +620,7 @@ export class AimPreferences extends LitElement {
                 id: 'privacy',
                 title: t('Privacy and security'),
                 subtitle: modules.lock
-                    ? t('Strangers, contact requests, typing, last active, blocked, PIN, encryption')
+                    ? t('Strangers, contact requests, typing, last active, blocked, app lock, encryption')
                     : t('Strangers, contact requests, typing, last active, blocked, encryption'),
                 icon: 'shield',
                 cards: () => [this.#privacy(p), this.#lockAndEncryption()],
@@ -1341,7 +1342,7 @@ export class AimPreferences extends LitElement {
      * The two protections side by side (the user, 2026-10-01: "a pin is
      * implemented separately from passphrase? they should be near each
      * other"), though they share nothing underneath: the app lock is a gate
-     * over the page, its PIN hashed into a setting (`state/app-lock.ts`);
+     * over the page that the system's own lock lifts (`state/app-lock.ts`);
      * the passphrase is the store's keyring slot (`state/storage.ts`). The
      * lock first, then local storage. The card keeps both old classes,
      * `lock` and `storage`, for the selectors that know them.
@@ -1353,7 +1354,7 @@ export class AimPreferences extends LitElement {
                 title: lock ? t('Lock and encryption') : t('Encryption'),
                 cls: 'lock storage',
                 desc: lock
-                    ? t('A PIN guards the screen; a passphrase encrypts the data on disk.')
+                    ? t("The device's own lock guards the screen; a passphrase encrypts the data on disk.")
                     : t('A passphrase encrypts the data on disk.'),
             },
             [...(lock ? this.#lockRows() : []), ...this.#encryptionRows()],
@@ -1362,31 +1363,26 @@ export class AimPreferences extends LitElement {
 
     #lockRows(): unknown[] {
         const lock = this.#lock!;
-        if (!pinSupported()) {
+        if (!lock.available) {
             return [
                 infoRow({ label: t('App lock'), value: t('Not available') }),
-                noteRow(
-                    t(
-                        'A PIN needs this page to be opened over https (or in the desktop app): the browser offers no way to hash it here.',
-                    ),
-                ),
+                noteRow(lockMissing(lock.kind), { cls: 'lock-status' }),
             ];
         }
-        const set = lock.pinSet;
         return [
-            noteRow(
-                set
-                    ? t('A PIN is asked for when another.im starts and after it has been out of sight for a while.')
-                    : t('No PIN. Anyone at this browser can open your chats.'),
-                { cls: 'lock-status' },
-            ),
-            actionRow({
-                title: set ? t('Change PIN…') : t('Set a PIN…'),
-                subtitle: set ? undefined : t('Asked for before your chats are shown.'),
-                cls: 'set-pin',
-                onClick: () => this.store.ui.open('pin-setup', { mode: set ? 'change' : 'create' }),
+            toggleRow({
+                title: t('App lock'),
+                subtitle: lockName(lock.kind),
+                checked: lock.on,
+                cls: 'app-lock',
+                disabled: lock.asking,
+                onChange: (on) => {
+                    void lock.setOn(on).then((done) => {
+                        if (!done && lock.error) this.store.ui.toast(lock.error, 5000);
+                    });
+                },
             }),
-            set
+            lock.on
                 ? choiceRow({
                       title: t('Lock again after'),
                       name: 'lock-timeout',
@@ -1394,14 +1390,6 @@ export class AimPreferences extends LitElement {
                       value: lock.timeoutSeconds,
                       control: 'select',
                       onPick: (v) => lock.setTimeoutSeconds(v),
-                  })
-                : nothing,
-            set
-                ? actionRow({
-                      title: t('Remove PIN…'),
-                      cls: 'remove-pin',
-                      danger: true,
-                      onClick: () => this.store.ui.open('pin-setup', { mode: 'remove' }),
                   })
                 : nothing,
         ];
@@ -1875,5 +1863,33 @@ registerSheet(
 declare global {
     interface HTMLElementTagNameMap {
         'aim-preferences': AimPreferences;
+    }
+}
+
+/** What lifts the app lock on this device, under the switch. */
+function lockName(kind: SystemLockKind): string {
+    switch (kind) {
+        case 'android':
+            return t("Your phone's fingerprint, face or screen lock, at start and after time away.");
+        case 'windows':
+            return t('Windows Hello, at start and after time away.');
+        case 'macos':
+            return t('Touch ID or your Mac password, at start and after time away.');
+        default:
+            return '';
+    }
+}
+
+/** Why there is no app lock here. */
+function lockMissing(kind: SystemLockKind): string {
+    switch (kind) {
+        case 'android':
+            return t('Set a screen lock on the phone first: the app lock is the phone\'s own.');
+        case 'windows':
+            return t('Set up Windows Hello first: the app lock is the system\'s own.');
+        case 'macos':
+            return t('Set a password for your Mac account first: the app lock is the system\'s own.');
+        default:
+            return t('There is no app lock here: the system has none another.im can ask for. Lock the screen of your session instead.');
     }
 }

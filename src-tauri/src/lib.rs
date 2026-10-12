@@ -127,6 +127,9 @@ mod sso;
 pub mod device_key;
 #[cfg(feature = "desktop")]
 mod device_keyring;
+#[cfg(feature = "desktop")]
+/// The app lock: the system's own "confirm it's you" (Windows Hello, Touch ID).
+mod system_lock;
 // The system tray (desktop only), over `tray_logic` below.
 #[cfg(feature = "desktop")]
 mod tray;

@@ -38,7 +38,7 @@ export const SITE = 'https://another.im';
  *
  * - the brand alone while the backend boots;
  * - on a first start where the device can hold the store's key, "Encrypt
- *   your data" (`<aim-encryption-offer>`: the PIN, the recovery key);
+ *   your data" (`<aim-encryption-offer>`: the recovery key, the app lock);
  * - the welcome: the logo, "another.im", the slogan, *I have an account*,
  *   *Create an account*, a quiet *Restore a backup*, and "Don't trust the
  *   words, read the code" under them;

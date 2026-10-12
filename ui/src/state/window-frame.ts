@@ -243,7 +243,7 @@ export class WindowFrame extends Observable {
 
     /**
      * No header bar is on screen (the welcome screen, the storage gate, the
-     * PIN gate): the buttons float over the window's corner instead
+     * lock screen): the buttons float over the window's corner instead
      * (`views/window-controls.ts`). Each screen says so under its own key.
      */
     get bare(): boolean {

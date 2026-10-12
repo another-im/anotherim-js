@@ -1,8 +1,7 @@
 import { LitElement, css, html, nothing } from 'lit';
-import { customElement, property, query, state } from 'lit/decorators.js';
+import { customElement, property, state } from 'lit/decorators.js';
 import type { Store } from '../state/store.js';
 import { encryptionOffer, type EncryptionOffer } from '../state/encryption-offer.js';
-import { appLock } from '../state/app-lock.js';
 import { copyText } from '../state/clipboard.js';
 import { androidFiles } from '../state/android-files.js';
 import { saveCancelled } from '../protocol/transport.js';
@@ -11,9 +10,7 @@ import { sharedStyles } from './shared-styles.js';
 import { formStyles } from './form-styles.js';
 import { icon } from './icon.js';
 import { t } from '../i18n/index.js';
-import type { AimPinPad } from './pin-pad.js';
 import logo from './anotherim-logo.svg';
-import './pin-pad.js';
 import './sheet.js';
 
 /**
@@ -26,18 +23,16 @@ export function encryptionPitch(): string {
     );
 }
 
-/** The first start's own steps before the offer's run: the question, then the PIN twice. */
-type Step = 'ask' | 'pin' | 'again';
-
 /**
  * "Encrypt your data" (`state/encryption-offer.ts`; the user, 2026-10-12:
  * "Enable database encryption and set PIN code? … After we create PIN code
- * -- ask user to save recovery key. it won't be shown"): the question, a
- * PIN chosen and typed again on our own keypad, the store encrypted with
- * the PIN set, then "Save your recovery key" with Copy, Save as file and
- * "I have saved the recovery key". The welcome screen's first screen on a
- * first start, and the `encrypt-storage` sheet (`now`: from Preferences,
- * which asked already and sets no PIN). Fires `done`.
+ * -- ask user to save recovery key. it won't be shown"): the question, the
+ * store encrypted with the app lock turned on -- the system's own prompt
+ * standing for the PIN, which the app no longer keeps -- then "Save your
+ * recovery key" with Copy, Save as file and "I have saved the recovery
+ * key". The welcome screen's first screen on a first start, and the
+ * `encrypt-storage` sheet (`now`: from Preferences, which asked already).
+ * Fires `done`.
  */
 @customElement('aim-encryption-offer')
 export class AimEncryptionOffer extends LitElement {
@@ -104,37 +99,6 @@ export class AimEncryptionOffer extends LitElement {
                 color: var(--text-dim);
                 font-size: 15px;
                 line-height: 1.45;
-            }
-
-            .back {
-                align-self: flex-start;
-                display: inline-grid;
-                place-items: center;
-                width: 40px;
-                height: 40px;
-                margin-left: -8px;
-                padding: 0;
-                border: 0;
-                border-radius: 50%;
-                background: transparent;
-                color: var(--text-primary);
-                cursor: pointer;
-            }
-
-            .back:hover {
-                background: var(--menu-hover);
-            }
-
-            .problem {
-                min-height: 1.4em;
-                color: var(--negative);
-                font-size: var(--font-size-small);
-                text-align: center;
-            }
-
-            aim-pin-pad {
-                align-self: center;
-                color: var(--accent);
             }
 
             /* Three groups a line, two lines: easy to copy out by hand. */
@@ -235,32 +199,19 @@ export class AimEncryptionOffer extends LitElement {
     @property({ attribute: false }) store: Store | null = null;
     /** Start the run at once (Preferences asked already). */
     @property({ type: Boolean }) now = false;
-    /** With `now`: a PIN first (Preferences, where none is set yet). */
-    @property({ type: Boolean }) withPin = false;
-
-    @state() private step: Step = 'ask';
-    @state() private problem = '';
     @state() private saved = false;
     @state() private copied = false;
     @state() private filed = false;
 
-    @query('aim-pin-pad') private pad!: AimPinPad | null;
-
     #off: (() => void) | undefined;
     #started = false;
-    #first = '';
 
     override willUpdate() {
         if (this.offer && !this.#off) this.#off = this.offer.subscribe(() => this.requestUpdate());
         if (this.offer && this.now && !this.#started) {
             this.#started = true;
-            if (this.withPin) this.step = 'pin';
-            else void this.offer.enable();
+            void this.offer.enable();
         }
-    }
-
-    override updated(changed: Map<PropertyKey, unknown>) {
-        if (changed.has('step') && (this.step === 'pin' || this.step === 'again')) this.pad?.focus();
     }
 
     override disconnectedCallback() {
@@ -280,23 +231,13 @@ export class AimEncryptionOffer extends LitElement {
                 <p class="center" role="status">${t('Everything stored on this device is being rewritten, encrypted. It can take a while.')}</p>
                 <div class="grow"></div>`;
         }
-        if (this.step !== 'ask') return this.#pin();
         return html`<div class="grow"></div>
             <div class="hero" aria-hidden="true"><img src=${logo} alt="" /><span class="badge">${icon('lock', 22)}</span></div>
             <div class="grow"></div>
             <h1 class="center">${t('Encrypt your data?')}</h1>
             <p class="center">${encryptionPitch()}</p>
             ${o.error ? html`<p class="error" role="alert">${o.error}</p>` : nothing}
-            <button
-                type="button"
-                class="btn go enable"
-                @click=${() => {
-                    if (this.now) void o.enable();
-                    else this.#toStep('pin');
-                }}
-            >
-                ${this.now ? t('Enable') : t('Set a PIN')}
-            </button>
+            <button type="button" class="btn go enable" @click=${() => void o.enable()}>${t('Enable')}</button>
             ${this.now
                 ? nothing
                 : html`<button
@@ -310,57 +251,6 @@ export class AimEncryptionOffer extends LitElement {
                       ${t('Not now')}
                   </button>`}`;
     }
-
-    #pin() {
-        const choosing = this.step === 'pin';
-        return html`${choosing && this.now
-                ? nothing
-                : html`<button type="button" class="back" aria-label=${t('Back')} @click=${() => this.#toStep(choosing ? 'ask' : 'pin')}>
-                      ${icon('arrowBack', 22)}
-                  </button>`}
-            <h1 class="center">${choosing ? t('Choose a PIN') : t('Enter the PIN again')}</h1>
-            <p class="center">${choosing ? t('Six digits. You will type it when the app opens.') : t('The same six digits, to be sure.')}</p>
-            <p class="problem" role="alert">${this.problem}</p>
-            <div class="grow"></div>
-            <aim-pin-pad @completed=${this.#entered}></aim-pin-pad>
-            <div class="grow"></div>`;
-    }
-
-    #toStep(step: Step) {
-        this.problem = '';
-        if (step === 'pin') this.#first = '';
-        this.step = step;
-        void this.updateComplete.then(() => this.pad?.reset());
-    }
-
-    #entered = (e: CustomEvent<{ pin: string }>) => {
-        const pin = e.detail.pin;
-        const o = this.offer;
-        if (!o) return;
-        if (this.step === 'pin') {
-            const why = this.store ? appLock(this.store).strengthProblem(pin) : '';
-            if (why) {
-                this.problem = why;
-                this.pad?.reject();
-                return;
-            }
-            this.#first = pin;
-            this.#toStep('again');
-            return;
-        }
-        if (pin !== this.#first) {
-            this.problem = t('The two codes do not match. Start again.');
-            this.#first = '';
-            this.step = 'pin';
-            this.pad?.reject();
-            return;
-        }
-        this.#first = '';
-        void o.enable(pin).then(() => {
-            // Refused: the question again, with the reason.
-            if (o.stage === 'ask') this.step = 'ask';
-        });
-    };
 
     #phrase(o: EncryptionOffer) {
         const groups = o.phrase.split('-');
@@ -440,7 +330,6 @@ registerSheet('encrypt-storage', (props, { store }) => {
             .offer=${encryptionOffer(store)}
             .store=${store}
             ?now=${!!props.now}
-            ?withPin=${!!props.now && !appLock(store).pinSet}
             @done=${close}
         ></aim-encryption-offer>
     </aim-sheet>`;

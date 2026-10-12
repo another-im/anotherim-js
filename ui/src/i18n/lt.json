@@ -1775,5 +1775,20 @@
         "few": "{n} jūsų įrenginiai peržiūrai",
         "many": "{n} jūsų įrenginio peržiūrai",
         "other": "{n} jūsų įrenginių peržiūrai"
-    }
+    },
+    "Unlock another.im": "Atrakinti another.im",
+    "Turn on the app lock": "Įjungti programos užraktą",
+    "Turn off the app lock": "Išjungti programos užraktą",
+    "The system did not confirm it was you.": "Sistema nepatvirtino, kad tai jūs.",
+    "The store is encrypted. The app lock is off: turn it on in Preferences.": "Saugykla užšifruota. Programos užraktas išjungtas: įjunkite jį nuostatose.",
+    "another.im is locked": "another.im užrakinta",
+    "Strangers, contact requests, typing, last active, blocked, app lock, encryption": "Nepažįstamieji, kontakto užklausos, rašymas, paskutinis aktyvumas, blokuoti, programos užraktas, šifravimas",
+    "The device's own lock guards the screen; a passphrase encrypts the data on disk.": "Paties įrenginio užraktas saugo ekraną; slaptafrazė šifruoja duomenis diske.",
+    "Your phone's fingerprint, face or screen lock, at start and after time away.": "Telefono piršto atspaudas, veidas ar ekrano užraktas – paleidžiant ir po nebuvimo.",
+    "Windows Hello, at start and after time away.": "Windows Hello – paleidžiant ir po nebuvimo.",
+    "Touch ID or your Mac password, at start and after time away.": "Touch ID arba „Mac“ slaptažodis – paleidžiant ir po nebuvimo.",
+    "Set a screen lock on the phone first: the app lock is the phone's own.": "Pirmiausia nustatykite telefono ekrano užraktą: programos užraktas yra paties telefono.",
+    "Set up Windows Hello first: the app lock is the system's own.": "Pirmiausia nustatykite Windows Hello: programos užraktas yra pačios sistemos.",
+    "Set a password for your Mac account first: the app lock is the system's own.": "Pirmiausia nustatykite „Mac“ paskyros slaptažodį: programos užraktas yra pačios sistemos.",
+    "There is no app lock here: the system has none another.im can ask for. Lock the screen of your session instead.": "Čia nėra programos užrakto: sistema neturi užrakto, kurio another.im galėtų paprašyti. Verčiau užrakinkite savo seanso ekraną."
 }

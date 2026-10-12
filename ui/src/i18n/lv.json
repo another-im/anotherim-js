@@ -1729,5 +1729,20 @@
         "zero": "{n} jūsu ierīču pārskatīšanai",
         "one": "{n} jūsu ierīce pārskatīšanai",
         "other": "{n} jūsu ierīces pārskatīšanai"
-    }
+    },
+    "Unlock another.im": "Atbloķēt another.im",
+    "Turn on the app lock": "Ieslēgt lietotnes bloķēšanu",
+    "Turn off the app lock": "Izslēgt lietotnes bloķēšanu",
+    "The system did not confirm it was you.": "Sistēma neapstiprināja, ka tas esat jūs.",
+    "The store is encrypted. The app lock is off: turn it on in Preferences.": "Krātuve ir šifrēta. Lietotnes bloķēšana ir izslēgta: ieslēdziet to iestatījumos.",
+    "another.im is locked": "another.im ir bloķēta",
+    "Strangers, contact requests, typing, last active, blocked, app lock, encryption": "Svešinieki, kontaktu pieprasījumi, rakstīšana, pēdējā aktivitāte, bloķētie, lietotnes bloķēšana, šifrēšana",
+    "The device's own lock guards the screen; a passphrase encrypts the data on disk.": "Paša ierīces bloķēšana sargā ekrānu; paroles frāze šifrē datus diskā.",
+    "Your phone's fingerprint, face or screen lock, at start and after time away.": "Tālruņa pirksta nospiedums, seja vai ekrāna bloķēšana – palaižot un pēc prombūtnes.",
+    "Windows Hello, at start and after time away.": "Windows Hello – palaižot un pēc prombūtnes.",
+    "Touch ID or your Mac password, at start and after time away.": "Touch ID vai Mac parole – palaižot un pēc prombūtnes.",
+    "Set a screen lock on the phone first: the app lock is the phone's own.": "Vispirms iestatiet tālrunī ekrāna bloķēšanu: lietotnes bloķēšana ir paša tālruņa.",
+    "Set up Windows Hello first: the app lock is the system's own.": "Vispirms iestatiet Windows Hello: lietotnes bloķēšana ir pašas sistēmas.",
+    "Set a password for your Mac account first: the app lock is the system's own.": "Vispirms iestatiet Mac konta paroli: lietotnes bloķēšana ir pašas sistēmas.",
+    "There is no app lock here: the system has none another.im can ask for. Lock the screen of your session instead.": "Šeit nav lietotnes bloķēšanas: sistēmai nav bloķēšanas, ko another.im varētu pieprasīt. Tā vietā bloķējiet savas sesijas ekrānu."
 }

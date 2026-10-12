@@ -1683,5 +1683,20 @@
     "{n} device of yours to review": {
         "one": "{n} oma laitteesi tarkistettavana",
         "other": "{n} omaa laitettasi tarkistettavana"
-    }
+    },
+    "Unlock another.im": "Avaa another.im",
+    "Turn on the app lock": "Ota sovelluksen lukitus käyttöön",
+    "Turn off the app lock": "Poista sovelluksen lukitus käytöstä",
+    "The system did not confirm it was you.": "Järjestelmä ei vahvistanut, että se olet sinä.",
+    "The store is encrypted. The app lock is off: turn it on in Preferences.": "Tallennus on salattu. Sovelluksen lukitus on pois päältä: ota se käyttöön asetuksista.",
+    "another.im is locked": "another.im on lukittu",
+    "Strangers, contact requests, typing, last active, blocked, app lock, encryption": "Tuntemattomat, yhteyspyynnöt, kirjoittaminen, viimeksi aktiivinen, estetyt, sovelluksen lukitus, salaus",
+    "The device's own lock guards the screen; a passphrase encrypts the data on disk.": "Laitteen oma lukitus suojaa näyttöä; tunnuslause salaa levyllä olevat tiedot.",
+    "Your phone's fingerprint, face or screen lock, at start and after time away.": "Puhelimen sormenjälki, kasvot tai näytön lukitus – käynnistettäessä ja poissaolon jälkeen.",
+    "Windows Hello, at start and after time away.": "Windows Hello – käynnistettäessä ja poissaolon jälkeen.",
+    "Touch ID or your Mac password, at start and after time away.": "Touch ID tai Macin salasana – käynnistettäessä ja poissaolon jälkeen.",
+    "Set a screen lock on the phone first: the app lock is the phone's own.": "Aseta ensin puhelimeen näytön lukitus: sovelluksen lukitus on puhelimen oma.",
+    "Set up Windows Hello first: the app lock is the system's own.": "Ota ensin Windows Hello käyttöön: sovelluksen lukitus on järjestelmän oma.",
+    "Set a password for your Mac account first: the app lock is the system's own.": "Aseta ensin Mac-tilillesi salasana: sovelluksen lukitus on järjestelmän oma.",
+    "There is no app lock here: the system has none another.im can ask for. Lock the screen of your session instead.": "Täällä ei ole sovelluksen lukitusta: järjestelmällä ei ole lukitusta, jota another.im voisi pyytää. Lukitse sen sijaan istuntosi näyttö."
 }

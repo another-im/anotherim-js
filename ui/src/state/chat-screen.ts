@@ -16,7 +16,7 @@ import { appLock } from './app-lock.js';
  * and the app is not locked. Anything else hides it at once: another chat
  * opened, the chat closed, the page hidden (a background tab, a minimised
  * or tray-hidden window, Android's activity paused), the window left for
- * another, the PIN gate down. libtacky's own "looking" also asks for an
+ * another, the app lock down. libtacky's own "looking" also asks for an
  * active app (`conn set_active`, which shell.ts says only after a delay), so
  * hiding here at once is what keeps a chat behind another window from
  * being read or silenced meanwhile.

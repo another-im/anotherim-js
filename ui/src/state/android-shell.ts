@@ -100,6 +100,11 @@ export interface AndroidShell {
      * request itself and answers through `__anotherDeviceUnlock(error)`.
      */
     deviceUnlock(action: 'on' | 'off' | 'open'): void;
+    // -- the app lock: the phone's screen lock (state/system-lock.ts, ScreenLock.kt) --
+    /** Whether the phone has a screen lock the system prompt can ask for. Absent on an older shell. */
+    screenLockAvailable?(): boolean;
+    /** The system prompt; answered through `__anotherScreenLock(answer)`. */
+    screenLockAsk?(title: string, subtitle: string): void;
 }
 
 /** The call half of the shell (state/native-calls.ts). */
@@ -126,6 +131,8 @@ export interface AndroidCallbacks {
     __anotherBackgroundChanged?: (status: { exempt?: boolean; service?: boolean }) => void;
     /** A `deviceUnlock` action done: "" when it was, else why not. */
     __anotherDeviceUnlock?: (error: string) => void;
+    /** The screen lock's prompt answered: "" when it was the owner, `cancelled`, `busy`, or `error:<why>`. */
+    __anotherScreenLock?: (answer: string) => void;
 }
 
 /**

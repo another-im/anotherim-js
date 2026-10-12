@@ -6,6 +6,9 @@ import { MockTransport } from '../src/protocol/mock/mock-transport.js';
 import { Store } from '../src/state/store.js';
 import { preferences } from '../src/state/preferences.js';
 import { encryptionOffer } from '../src/state/encryption-offer.js';
+import { appLock } from '../src/state/app-lock.js';
+import type { SystemLock } from '../src/state/system-lock.js';
+import { fakeSystem } from './fake-system-lock.js';
 import { currentTheme, followsSystem, followSystem, forgetTheme, systemTheme } from '../src/state/theme.js';
 import { ACCENT_AUTO_KEY, ACCENT_KEY, accentPick, chooseAccent, setPixelSampler, startAccent } from '../src/state/accent.js';
 import { clearWallpaperImage, setWallpaperKind, wallpaperImage, wallpaperKind } from '../src/state/wallpaper.js';
@@ -24,10 +27,12 @@ import type { AimThemePicker } from '../src/views/theme-picker.js';
 import { fakeAndroidShell } from './android-shell-fake.js';
 
 /** A store over the mock, opened, with the overlays drawn -- the sheets live there. */
-async function opened() {
+/** `system`: the device's lock, given before the store opens and the lock is read; none by default. */
+async function opened(system?: SystemLock | null) {
     const backend = new Backend(new MockTransport({ autoScript: false }), { timeoutMs: 2000 });
     await backend.start();
     const store = new Store(backend);
+    if (system !== undefined) appLock(store, system);
     await store.begin();
     const overlays = document.createElement('aim-overlays') as AimOverlays;
     overlays.store = store;
@@ -607,30 +612,53 @@ describe('the preferences sheet', () => {
         await backend.stop();
     });
 
-    it('draws the PIN and the passphrase in one card, the lock first, the privacy rules and the backup apart', async () => {
-        const { backend, store, overlays } = await opened();
+    it('draws the app lock and the passphrase in one card, the lock first, the privacy rules and the backup apart', async () => {
+        const system = fakeSystem();
+        const { backend, store, overlays } = await opened(system);
         store.ui.open('preferences');
         const el = await sheet<HTMLElement & { updateComplete: Promise<unknown> }>(overlays, 'aim-preferences');
         await wait(30);
         await el.updateComplete;
         const root = el.shadowRoot!;
         await go(el, 'privacy');
-        const pin = root.querySelector<HTMLElement>('.set-pin')!;
+        const toggle = root.querySelector<HTMLButtonElement>('.app-lock')!;
         const passphrase = root.querySelector<HTMLElement>('.storage-action')!;
-        expect(pin.textContent).toContain('Set a PIN');
+        expect(toggle.closest('.row')!.textContent).toContain("Your phone's fingerprint, face or screen lock");
+        expect(toggle.getAttribute('aria-checked')).toBe('false');
         expect(passphrase.textContent).toContain('Encrypt local storage');
-        const both = pin.closest('.card')!;
+        const both = toggle.closest('.card')!;
         expect(passphrase.closest('.card')).toBe(both);
         expect(both.getAttribute('aria-label')).toBe('Lock and encryption');
         // The old classes still name it, for whatever selects by them.
         expect(both.matches('.lock.storage')).toBe(true);
-        expect(both.querySelector('header .desc')?.textContent).toContain('A PIN guards the screen; a passphrase encrypts the data on disk.');
+        expect(both.querySelector('header .desc')?.textContent).toContain("The device's own lock guards the screen; a passphrase encrypts the data on disk.");
         const rows = [...both.querySelectorAll('.row')];
-        expect(rows.indexOf(pin.closest('.row')!)).toBeLessThan(rows.indexOf(passphrase.closest('.row')!));
+        expect(rows.indexOf(toggle.closest('.row')!)).toBeLessThan(rows.indexOf(passphrase.closest('.row')!));
+        expect(root.querySelector('[data-group="lock-timeout"]')).toBeNull();
+        // On through the system's prompt; then the timeout shows.
+        toggle.click();
+        await wait(20);
+        await el.updateComplete;
+        expect(system.asked).toEqual(['Turn on the app lock']);
+        expect(root.querySelector('.app-lock')!.getAttribute('aria-checked')).toBe('true');
+        expect(root.querySelector('[data-group="lock-timeout"]')).not.toBeNull();
         expect(root.querySelector('.messages-from-strangers')!.closest('.card')!.getAttribute('aria-label')).toBe('Privacy');
         expect(root.querySelector('.blocked-contacts')!.closest('.card')!.getAttribute('aria-label')).toBe('Privacy');
         await go(el, 'storage');
         expect(root.querySelector('.backup')!.closest('.card')!.getAttribute('aria-label')).toBe('Backup');
+        await backend.stop();
+    });
+
+    it('says why there is no app lock where the system has none', async () => {
+        const { backend, store, overlays } = await opened(null);
+        store.ui.open('preferences');
+        const el = await sheet<HTMLElement & { updateComplete: Promise<unknown> }>(overlays, 'aim-preferences');
+        await wait(30);
+        await el.updateComplete;
+        await go(el, 'privacy');
+        const root = el.shadowRoot!;
+        expect(root.querySelector('.app-lock')).toBeNull();
+        expect(root.querySelector('.lock-status')!.textContent).toContain('Lock the screen of your session instead');
         await backend.stop();
     });
 
@@ -658,7 +686,8 @@ describe('the preferences sheet', () => {
     });
 
     it('with a key this device keeps in hardware, encrypts now and shows the recovery key', async () => {
-        const { backend, store, overlays } = await opened();
+        const system = fakeSystem();
+        const { backend, store, overlays } = await opened(system);
         // A phone with feat/device-unlock's bridge: the Keystore keeps the key.
         encryptionOffer(store, {
             android: { deviceUnlockSaved: () => false, deviceUnlock: () => setTimeout(() => (globalThis as unknown as { __anotherDeviceUnlock: (e: string) => void }).__anotherDeviceUnlock(''), 1) } as never,
@@ -678,15 +707,11 @@ describe('the preferences sheet', () => {
         await wait(80);
         const run = await sheet<HTMLElement & { updateComplete: Promise<unknown> }>(overlays, 'aim-encryption-offer');
         await run.updateComplete;
-        // No PIN yet: one is chosen first, twice, as on the first start.
-        expect(run.shadowRoot!.querySelector('h1')!.textContent!.trim()).toBe('Choose a PIN');
-        for (let i = 0; i < 2; i++) {
-            const pad = run.shadowRoot!.querySelector('aim-pin-pad') as HTMLElement & { push(d: string): void; updateComplete: Promise<unknown> };
-            for (const digit of '274915') pad.push(digit);
-            await run.updateComplete;
-        }
+        // No PIN to choose: the run goes on at once, and turns the app lock on through the system's prompt.
+        expect(run.shadowRoot!.querySelector('aim-pin-pad')).toBeNull();
         await wait(80);
         await run.updateComplete;
+        expect(system.asked).toEqual(['Turn on the app lock']);
         expect(run.shadowRoot!.querySelector('h1')!.textContent!.trim()).toBe('Save your recovery key');
         expect(store.state.storageStatus).not.toBe('pending-encrypt');
         await backend.stop();
@@ -764,7 +789,7 @@ describe('the settings categories', () => {
             'send-chat-states': 'privacy',
             'send-idle': 'privacy',
             'blocked-contacts': 'privacy',
-            'set-pin': 'privacy',
+            'lock-status': 'privacy',
             'storage-action': 'privacy',
             '[data-group="log-level"]': 'advanced',
             'certs-browser': 'advanced',
@@ -799,7 +824,7 @@ describe('the settings categories', () => {
         expect(sub('notifications')).toBe('Alerts');
         // The mock's engine is native, which picks its own speaker.
         expect(sub('calls')).toBe('Microphone, speaker, camera, test');
-        expect(sub('privacy')).toBe('Strangers, contact requests, typing, last active, blocked, PIN, encryption');
+        expect(sub('privacy')).toBe('Strangers, contact requests, typing, last active, blocked, app lock, encryption');
         expect(sub('storage')).toBe('Auto-download, media on disk, backup');
         expect(sub('advanced')).toBe('Log, certificates');
         // happy-dom has no RTCPeerConnection, so the mock says `native`: the engine is on About.

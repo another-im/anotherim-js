@@ -1,171 +1,93 @@
 import type { Store } from './store.js';
 import { Observable } from './observable.js';
-import { t, tn } from '../i18n/index.js';
+import { systemLock, type SystemLock, type SystemLockKind } from './system-lock.js';
+import { t } from '../i18n/index.js';
+
+/** On ('1') or off: the system's lock asked for at start and after time away. */
+const ON_KEY = 'app_lock_system';
+const TIMEOUT_KEY = 'app_lock_timeout';
 
 /*
- * The setting keys, and the record format, exactly as `AppLock.cpp` has them:
- * both clients can open one profile, so a PIN set in one is the PIN of the
- * other.
+ * The app's own PIN that came before (a PBKDF2 hash with its failure count
+ * and retry time, in the setting table). A six-digit PIN hashed beside the
+ * data is a million guesses away for anyone holding a copy of the store,
+ * whatever waits the app makes, so it is wiped wherever it is found, and the
+ * system's lock takes its place where the device has one.
  */
-const PIN_KEY = 'app_lock_pin';
-const TIMEOUT_KEY = 'app_lock_timeout';
-const BIOMETRICS_KEY = 'app_lock_biometrics';
-const FAILURES_KEY = 'app_lock_failures';
-const RETRY_KEY = 'app_lock_retry_at';
-const ALGORITHM = 'pbkdf2-sha256';
+const OLD_KEYS = ['app_lock_pin', 'app_lock_biometrics', 'app_lock_failures', 'app_lock_retry_at'] as const;
 
-export const PIN_LENGTH = 6;
 export const DEFAULT_TIMEOUT = 300;
-export const FREE_ATTEMPTS = 3;
-export const FIRST_WAIT = 30;
-export const MAX_WAIT = 15 * 60;
-export const ITERATIONS = 100_000;
-
-/** "" when the code is acceptable, else why not (`AppLock::strengthProblem`). */
-export function strengthProblem(pin: string): string {
-    if (pin.length !== PIN_LENGTH) return t('The PIN must be {n} digits long.', { n: PIN_LENGTH });
-    if (!/^[0-9]+$/.test(pin)) return t('The PIN may contain digits only.');
-    /*
-     * Rules rather than a list of bad PINs (000000 ... 999999, 123456), so
-     * 654321 and 012345 are caught too, and runs wrap: 890123 is as
-     * guessable as 123456.
-     */
-    let same = true;
-    let up = true;
-    let down = true;
-    for (let i = 1; i < pin.length; i++) {
-        const prev = Number(pin[i - 1]);
-        const cur = Number(pin[i]);
-        if (cur !== prev) same = false;
-        if (cur !== (prev + 1) % 10) up = false;
-        if (cur !== (prev + 9) % 10) down = false;
-    }
-    if (same || up || down) return t('Please choose a less predictable PIN.');
-    return '';
-}
-
-/**
- * How long to wait after this many consecutive misses, in seconds: three are
- * free, then 30 s doubling per miss, capped at 15 minutes.
- */
-export function waitAfter(failures: number): number {
-    if (failures < FREE_ATTEMPTS) return 0;
-    let wait = FIRST_WAIT;
-    for (let i = FREE_ATTEMPTS; i < failures && wait < MAX_WAIT; i++) wait *= 2;
-    return Math.min(wait, MAX_WAIT);
-}
-
-/** WebCrypto, which WebKitGTK exposes only in a secure context. */
-function subtle(): SubtleCrypto {
-    const s = globalThis.crypto?.subtle;
-    if (!s) throw new Error('This page cannot hash a PIN here: it needs a secure context (https or the desktop app).');
-    return s;
-}
-
-/** Whether a PIN can be set or checked in this page at all. */
-export function pinSupported(): boolean {
-    return !!globalThis.crypto?.subtle;
-}
-
-async function derive(pin: string, salt: Uint8Array<ArrayBuffer>, iterations: number): Promise<Uint8Array> {
-    const s = subtle();
-    const key = await s.importKey('raw', new TextEncoder().encode(pin), 'PBKDF2', false, ['deriveBits']);
-    const bits = await s.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt, iterations }, key, 256);
-    return new Uint8Array(bits);
-}
-
-function toBase64(bytes: Uint8Array): string {
-    let bin = '';
-    for (const b of bytes) bin += String.fromCharCode(b);
-    return btoa(bin);
-}
-
-function fromBase64(text: string): Uint8Array<ArrayBuffer> | null {
-    try {
-        const bin = atob(text);
-        const out = new Uint8Array(bin.length);
-        for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
-        return out;
-    } catch {
-        return null;
-    }
-}
-
-/** `pbkdf2-sha256$<iterations>$<b64 salt>$<b64 key(32)>`, as `AppLock::makeRecord`. */
-export async function makeRecord(pin: string, salt: Uint8Array<ArrayBuffer>, iterations: number): Promise<string> {
-    const key = await derive(pin, salt, iterations);
-    return `${ALGORITHM}$${iterations}$${toBase64(salt)}$${toBase64(key)}`;
-}
-
-/**
- * Whether a PIN opens a record, as `AppLock::matchesRecord`: the shape is
- * checked first and a record under 1000 iterations is refused, then the
- * keys compared in constant time -- every byte, whatever the first
- * mismatch, so the time taken says nothing about where they diverged.
- */
-export async function matchesRecord(pin: string, record: string): Promise<boolean> {
-    const parts = record.split('$');
-    if (parts.length !== 4 || parts[0] !== ALGORITHM) return false;
-    const iterations = Number(parts[1]);
-    if (!/^[0-9]+$/.test(parts[1] ?? '') || iterations < 1000) return false;
-    const salt = fromBase64(parts[2] ?? '');
-    const want = fromBase64(parts[3] ?? '');
-    if (!salt || !salt.length || !want || want.length !== 32) return false;
-    const got = await derive(pin, salt, iterations);
-    let diff = 0;
-    for (let i = 0; i < want.length; i++) diff |= (got[i] ?? 0) ^ (want[i] ?? 0);
-    return diff === 0;
-}
 
 const now = () => Math.floor(Date.now() / 1000);
 
 /**
- * The app lock: a six-digit PIN in front of the app at startup and again
- * after time away -- the web twin of `AppLock`.
+ * The app lock: the system's "confirm it's you" (`state/system-lock.ts`) in
+ * front of the app at startup and again after time away. The phone or the
+ * computer counts the tries and makes the waits; the app keeps no secret, so
+ * the lock is a gate over the screen and not a key -- the bytes on disk are
+ * the store's encryption's business.
  *
- * The PIN is a gate and not a key. It protects the screen, not the bytes on
- * disk (that is the storage passphrase's business), so a salted PBKDF2 hash
- * in tacky's setting table is enough, and it follows the store's own
- * encryption. The failure count and the retry time are stored beside it, so
- * reloading the page does not reset the wait.
+ * Where the device has no lock to ask for (Linux, a browser, a phone with no
+ * screen lock) there is no gate: a lock that cannot be lifted would only
+ * shut the owner out, and anyone at such a device is in already.
  *
  * "Time away" is the page being hidden (`visibilitychange`): the browser's
- * nearest thing to the app leaving the foreground. There is no biometric
- * unlock in a browser; `app_lock_biometrics` is only ever cleared here.
+ * nearest thing to the app leaving the foreground. The prompt itself may hide
+ * the page on a phone, so nothing is counted while it is up.
  */
 export class AppLock extends Observable {
     #store: Store;
-    #record = '';
+    #system: SystemLock | null;
+    #available: boolean | null = null;
+    #on = false;
     #timeout = DEFAULT_TIMEOUT;
-    #failures = 0;
-    #retryAt = 0;
     #error = '';
     #known = false;
     #locked = false;
-    /** The startup lock happens once per page, when a stored PIN first comes to light. */
+    /** The startup lock happens once per page, when the stored switch first comes to light. */
     #startupDone = false;
     #hiddenAt = 0;
-    #checking = false;
-    #tick: ReturnType<typeof setInterval> | undefined;
+    #asking = false;
+    /** The gate went down since the prompt was last put up by itself. */
+    #promptDue = false;
 
-    constructor(store: Store) {
+    /** `system`: a test's; else this device's, or null where there is none. */
+    constructor(store: Store, system: SystemLock | null | undefined = undefined) {
         super();
         this.#store = store;
+        this.#system = system === undefined ? systemLock() : system;
+        if (!this.#system) this.#available = false;
         store.settings.subscribe((key, value) => this.#apply(key, value, true));
     }
 
-    /** The stored settings have answered, so `pinSet` is a fact and not a default. */
+    /** The settings and the system have answered, so `locked` is a fact and not a default. */
     get known(): boolean {
         return this.#known;
     }
 
-    get pinSet(): boolean {
-        return this.#record !== '';
+    /** Which system's lock this device asks for; null when none. */
+    get kind(): SystemLockKind {
+        return this.#system?.kind ?? null;
     }
 
-    /** The gate is down. Only ever true while a PIN is set. */
+    /** Whether the device has a lock to ask for; null until it answered. */
+    get available(): boolean | null {
+        return this.#available;
+    }
+
+    /** The switch, as stored. */
+    get on(): boolean {
+        return this.#on;
+    }
+
+    /** The lock guards the app here: switched on, on a device that can ask. */
+    get active(): boolean {
+        return this.#on && this.#available === true;
+    }
+
+    /** The gate is down. Only ever true while the lock is active. */
     get locked(): boolean {
-        return this.#locked;
+        return this.#locked && this.active;
     }
 
     /** Seconds away before the gate comes back: 0 at once, -1 only at start. */
@@ -173,110 +95,79 @@ export class AppLock extends Observable {
         return this.#timeout;
     }
 
-    get failures(): number {
-        return this.#failures;
+    /** The system's prompt is up. */
+    get asking(): boolean {
+        return this.#asking;
     }
 
-    /** Seconds until the next entry is accepted; 0 when none stands. */
-    get retryAfter(): number {
-        if (!this.#retryAt) return 0;
-        return Math.max(0, this.#retryAt - now());
-    }
-
-    /** The last refusal, verbatim for the lock screen. */
+    /** Why the last prompt did not unlock, '' when it did or was cancelled. */
     get error(): string {
         return this.#error;
     }
 
-    /** A verify is being worked out (100 000 rounds take a moment). */
-    get checking(): boolean {
-        return this.#checking;
-    }
-
     /**
-     * Read the five keys. Nothing announces them, so whoever needs them asks
-     * -- once the storage gate has cleared, since `setting` is not there to
-     * answer before. A key that errors counts as answered with its default.
+     * Read the switch and the timeout, wipe the old PIN, and ask the system
+     * whether it has a lock. Nothing announces the settings, so whoever needs
+     * them asks -- once the storage gate has cleared, since `setting` is not
+     * there to answer before. A key that errors counts as answered empty.
      */
     async refresh(): Promise<void> {
-        const keys = [PIN_KEY, TIMEOUT_KEY, BIOMETRICS_KEY, FAILURES_KEY, RETRY_KEY];
-        const values = await Promise.all(keys.map((k) => this.#store.settings.read(k).catch(() => '')));
-        keys.forEach((k, i) => this.#apply(k, values[i] ?? '', true));
+        const read = (k: string) => this.#store.settings.read(k).catch(() => '');
+        const [on, timeout, ...old] = await Promise.all([read(ON_KEY), read(TIMEOUT_KEY), ...OLD_KEYS.map(read)]);
+        if (this.#available === null) this.#available = await this.#system!.available().catch(() => false);
+        const hadPin = (old[0] ?? '') !== '';
+        OLD_KEYS.forEach((k, i) => {
+            if ((old[i] ?? '') !== '') this.#store.settings.set(k, '');
+        });
+        // Whoever had a PIN keeps a lock: the system's, where there is one.
+        if (hadPin && on !== '1' && this.#available) {
+            this.#store.settings.set(ON_KEY, '1');
+            this.#apply(ON_KEY, '1', true);
+        } else {
+            this.#apply(ON_KEY, on ?? '', true);
+        }
+        this.#apply(TIMEOUT_KEY, timeout ?? '', true);
         if (!this.#known) {
             this.#known = true;
             this.changed();
         }
     }
 
-    strengthProblem(pin: string): string {
-        return strengthProblem(pin);
+    /**
+     * Put the system's prompt up, and lift the gate when it says it was the
+     * owner. A cancel leaves the gate down without a word; anything else is
+     * said on the lock screen. One prompt at a time.
+     */
+    async unlock(): Promise<boolean> {
+        if (!this.locked) return true;
+        const ok = await this.#ask(t('Unlock another.im'));
+        if (ok) this.#setLocked(false);
+        return ok;
     }
 
     /**
-     * Accept the code and lift the gate, or refuse it and count the miss.
-     * Refused outright, and not counted, while a wait is running or another
-     * code is still being checked -- guesses fired side by side would
-     * otherwise all be worked out before the first miss started the wait.
+     * The gate's own prompt, once per lock: the lock screen calls it when it
+     * comes up, so the owner meets the fingerprint and not a button.
      */
-    async verify(pin: string): Promise<boolean> {
-        if (!this.pinSet) {
-            this.#setLocked(false);
-            return true;
-        }
-        if (this.#checking) return false;
-        if (this.retryAfter > 0) {
-            this.#setError(t('Try again in {wait}.', { wait: seconds(this.retryAfter) }));
-            return false;
-        }
-        this.#checking = true;
-        this.changed();
-        let ok = false;
-        try {
-            ok = await matchesRecord(pin, this.#record);
-        } catch (err) {
-            this.#checking = false;
-            this.#setError(err instanceof Error ? err.message : String(err));
-            return false;
-        }
-        this.#checking = false;
-        if (ok) {
-            if (this.#failures !== 0 || this.#retryAt !== 0) this.#setFailures(0, 0);
-            this.#setError('');
-            this.#setLocked(false);
-            return true;
-        }
-        const failures = this.#failures + 1;
-        const wait = waitAfter(failures);
-        const retryAt = wait ? now() + wait : 0;
-        this.#setFailures(failures, retryAt);
-        if (retryAt) {
-            this.#setError(t('Wrong PIN. Try again in {wait}.', { wait: seconds(this.retryAfter) }));
-            this.#startTick();
-        } else {
-            this.#setError(t('Wrong PIN.'));
-        }
-        return false;
+    promptOnce(): void {
+        if (!this.#promptDue || !this.locked) return;
+        this.#promptDue = false;
+        void this.unlock();
     }
 
-    /** Store a new code (already checked by `strengthProblem`) and lift the gate. */
-    async setPin(pin: string): Promise<void> {
+    /** Switch the lock on or off; the system's prompt first, so a switch nobody can lift is never stored. */
+    async setOn(on: boolean): Promise<boolean> {
+        if (on === this.#on) return true;
+        if (on && !this.#available) return false;
+        if (this.#available) {
+            const ok = await this.#ask(on ? t('Turn on the app lock') : t('Turn off the app lock'));
+            if (!ok) return false;
+        }
         // The store echoes the write back as <Changed>; that echo is not a
-        // startup, and must not lock the person standing in the setup sheet.
+        // startup, and must not lock the person standing in Preferences.
         this.#startupDone = true;
-        const salt = crypto.getRandomValues(new Uint8Array(16));
-        this.#write(PIN_KEY, await makeRecord(pin, salt, ITERATIONS));
-        if (this.#failures !== 0 || this.#retryAt !== 0) this.#setFailures(0, 0);
-        this.#setError('');
-        this.#setLocked(false);
-    }
-
-    /** Drop the code, and the biometric permission and the failure count with it. */
-    clearPin(): void {
-        this.#write(PIN_KEY, '');
-        this.#write(BIOMETRICS_KEY, '0');
-        this.#setFailures(0, 0);
-        this.#setError('');
-        this.#setLocked(false);
+        this.#write(ON_KEY, on ? '1' : '');
+        return true;
     }
 
     setTimeoutSeconds(seconds: number): void {
@@ -290,55 +181,63 @@ export class AppLock extends Observable {
 
     /** The page went out of sight. */
     suspended(): void {
+        if (this.#asking) return;
         if (!this.#hiddenAt) this.#hiddenAt = now();
-        if (this.pinSet && this.#timeout === 0) this.lock();
+        if (this.active && this.#timeout === 0) this.lock();
     }
 
     /** The page came back. */
     resumed(): void {
         const since = this.#hiddenAt;
         this.#hiddenAt = 0;
-        if (!since || !this.pinSet || this.#timeout < 0) return;
+        if (this.#asking || !since || !this.active || this.#timeout < 0) return;
         if (now() - since >= this.#timeout) this.lock();
+    }
+
+    async #ask(reason: string): Promise<boolean> {
+        if (this.#asking || !this.#system) return false;
+        this.#asking = true;
+        this.#setError('');
+        this.changed();
+        let answer: string;
+        try {
+            answer = await this.#system.ask(reason);
+        } catch (err) {
+            answer = `error:${err instanceof Error ? err.message : String(err)}`;
+        }
+        this.#asking = false;
+        // Whatever hid the page while the prompt was up was the prompt.
+        this.#hiddenAt = 0;
+        if (answer === '') {
+            this.changed();
+            return true;
+        }
+        if (answer === 'cancelled' || answer === 'busy') this.changed();
+        else this.#setError(answer.replace(/^error:/, '') || t('The system did not confirm it was you.'));
+        return false;
     }
 
     #apply(key: string, value: string, fromStore: boolean): void {
         switch (key) {
-            case PIN_KEY: {
-                // `Settings.set` reports our own writes back through the same
-                // listener as a stored value; `#startupDone` is what keeps
-                // that echo from counting as a startup.
-                this.#record = value;
-                // The one-time startup lock: a stored PIN coming to light for
-                // the first time in this page puts the gate down. A PIN the
-                // reader set just now is not that.
-                if (fromStore && this.pinSet && !this.#startupDone) {
+            case ON_KEY: {
+                const on = value === '1';
+                const was = this.#on;
+                this.#on = on;
+                // The one-time startup lock: the switch coming to light on for
+                // the first time in this page puts the gate down. A switch the
+                // reader turned on just now is not that.
+                if (fromStore && on && !this.#startupDone) {
                     this.#startupDone = true;
-                    this.#locked = true;
+                    this.#setLocked(true);
                 }
-                if (!this.pinSet) this.#locked = false;
-                this.changed();
+                if (!on) this.#locked = false;
+                if (on !== was) this.changed();
                 return;
             }
             case TIMEOUT_KEY: {
                 const t = value === '' || !/^-?[0-9]+$/.test(value) ? DEFAULT_TIMEOUT : Number(value);
                 if (t === this.#timeout) return;
                 this.#timeout = t;
-                this.changed();
-                return;
-            }
-            case FAILURES_KEY: {
-                const n = Number(value) || 0;
-                if (n === this.#failures) return;
-                this.#failures = n;
-                this.changed();
-                return;
-            }
-            case RETRY_KEY: {
-                const at = Number(value) || 0;
-                if (at === this.#retryAt) return;
-                this.#retryAt = at;
-                if (this.retryAfter > 0) this.#startTick();
                 this.changed();
                 return;
             }
@@ -353,15 +252,10 @@ export class AppLock extends Observable {
         this.#apply(key, value, false);
     }
 
-    #setFailures(failures: number, retryAt: number): void {
-        this.#write(FAILURES_KEY, String(failures));
-        this.#write(RETRY_KEY, retryAt ? String(retryAt) : '');
-    }
-
     #setLocked(locked: boolean): void {
-        const next = locked && this.pinSet;
-        if (next === this.#locked) return;
-        this.#locked = next;
+        if (locked === this.#locked) return;
+        this.#locked = locked;
+        if (locked) this.#promptDue = true;
         this.changed();
     }
 
@@ -370,25 +264,9 @@ export class AppLock extends Observable {
         this.#error = error;
         this.changed();
     }
-
-    /** Redraw the countdown each second, and clear the refusal when it ends. */
-    #startTick(): void {
-        if (this.#tick) return;
-        this.#tick = setInterval(() => {
-            if (this.retryAfter === 0) {
-                clearInterval(this.#tick);
-                this.#tick = undefined;
-                this.#error = '';
-            }
-            this.changed();
-        }, 1000);
-    }
 }
 
-function seconds(n: number): string {
-    return tn('{n} second', '{n} seconds', n);
-}
-
-export function appLock(store: Store): AppLock {
-    return store.feature('app-lock', (s) => new AppLock(s));
+/** The store's lock; `system` stands in for the device's on first use (a test's). */
+export function appLock(store: Store, system?: SystemLock | null): AppLock {
+    return store.feature('app-lock', (s) => new AppLock(s, system));
 }

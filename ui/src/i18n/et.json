@@ -1683,5 +1683,20 @@
     "{n} device of yours to review": {
         "one": "{n} sinu seade üle vaadata",
         "other": "{n} sinu seadet üle vaadata"
-    }
+    },
+    "Unlock another.im": "Ava another.im",
+    "Turn on the app lock": "Lülita rakenduse lukk sisse",
+    "Turn off the app lock": "Lülita rakenduse lukk välja",
+    "The system did not confirm it was you.": "Süsteem ei kinnitanud, et see oled sina.",
+    "The store is encrypted. The app lock is off: turn it on in Preferences.": "Andmed on krüpteeritud. Rakenduse lukk on väljas: lülita see eelistustes sisse.",
+    "another.im is locked": "another.im on lukus",
+    "Strangers, contact requests, typing, last active, blocked, app lock, encryption": "Võõrad, kontaktisoovid, trükkimine, viimati aktiivne, blokeeritud, rakenduse lukk, krüpteerimine",
+    "The device's own lock guards the screen; a passphrase encrypts the data on disk.": "Seadme enda lukk kaitseb ekraani; paroolifraas krüpteerib kettal olevad andmed.",
+    "Your phone's fingerprint, face or screen lock, at start and after time away.": "Telefoni sõrmejälg, nägu või ekraanilukk – käivitamisel ja pärast eemalolekut.",
+    "Windows Hello, at start and after time away.": "Windows Hello – käivitamisel ja pärast eemalolekut.",
+    "Touch ID or your Mac password, at start and after time away.": "Touch ID või Maci parool – käivitamisel ja pärast eemalolekut.",
+    "Set a screen lock on the phone first: the app lock is the phone's own.": "Sea esmalt telefonile ekraanilukk: rakenduse lukk on telefoni enda oma.",
+    "Set up Windows Hello first: the app lock is the system's own.": "Seadista esmalt Windows Hello: rakenduse lukk on süsteemi enda oma.",
+    "Set a password for your Mac account first: the app lock is the system's own.": "Sea esmalt oma Maci kontole parool: rakenduse lukk on süsteemi enda oma.",
+    "There is no app lock here: the system has none another.im can ask for. Lock the screen of your session instead.": "Siin pole rakenduse lukku: süsteemil pole lukku, mida another.im saaks küsida. Lukusta selle asemel oma seansi ekraan."
 }

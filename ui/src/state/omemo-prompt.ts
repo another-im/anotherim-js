@@ -19,7 +19,7 @@ import { appLock } from './app-lock.js';
  *   later        nothing is sent; the next start asks again
  *
  * Nothing is asked while the app lock is down (or not yet known, so a
- * stored PIN's startup lock cannot be beaten to the screen): the queue keeps
+ * stored lock's startup gate cannot be beaten to the screen): the queue keeps
  * filling and the questions come after the unlock. On each account's first
  * connect in this page the queue is filled from `pull -event NewDevice`,
  * which re-tells every device still waiting, so a question nobody answered

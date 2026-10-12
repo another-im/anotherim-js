@@ -2,6 +2,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { Store } from '../src/state/store.js';
 import { appLock } from '../src/state/app-lock.js';
+import { fakeSystem } from './fake-system-lock.js';
 import { newDevicePrompts } from '../src/state/omemo-prompt.js';
 import { omemoDevices, profileNames } from '../src/state/omemo.js';
 import { AimNewDevicePrompt } from '../src/views/new-device-prompt.js';
@@ -15,23 +16,21 @@ import { fakeBackend, flush } from './fake-transport.js';
 const ACC = 'me@another.im';
 const PEER = 'pavel@another.im';
 const FP = '05a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c6d7e8f';
-// PBKDF2 of 482915 at 2000 rounds, as app-lock.test.ts has it.
-const PIN_RECORD = 'pbkdf2-sha256$2000$MDEyMzQ1Njc4OWFiY2RlZg==$eKWy8DzFzQL9he2FU13IcUJThHKgkryLvMOf6Ah4rDA=';
 
 function told(extra: Record<string, JsonValue> = {}): Record<string, JsonValue> {
     return { acc: ACC, jid: PEER, device: 77, fingerprint: FP, profiles: ['v2', 'legacy'], own: false, ...extra };
 }
 
-/** A store over the fake transport, the app lock read (with a PIN stored when `pin`). */
-async function setup(pin = '') {
+/** A store over the fake transport, the app lock read (switched on when `on`). */
+async function setup(on = false) {
     const { transport, backend } = await fakeBackend();
     const store = new Store(backend);
     void store.begin();
+    const lock = appLock(store, fakeSystem());
     const prompts = newDevicePrompts(store);
-    const lock = appLock(store);
     const ready = lock.refresh();
     for (const [args, token] of transport.calls('setting', 'get')) {
-        transport.deliver(['result', token!, String(args.key) === 'app_lock_pin' ? pin : '']);
+        transport.deliver(['result', token!, String(args.key) === 'app_lock_system' && on ? '1' : '']);
     }
     await ready;
     return { transport, store, prompts, lock };
@@ -133,7 +132,7 @@ describe('NewDevicePrompts', () => {
     });
 
     it('asks nothing while the app is locked, or before the lock is known, and asks after the unlock', async () => {
-        const { transport, store, prompts, lock } = await setup(PIN_RECORD);
+        const { transport, store, prompts, lock } = await setup(true);
         expect(lock.locked).toBe(true);
         transport.event('omemo', 'NewDevice', told());
         expect(prompts.waiting).toBe(1);
@@ -143,7 +142,7 @@ describe('NewDevicePrompts', () => {
         // Answers while locked go nowhere.
         prompts.trust();
         expect(transport.calls('omemo', 'trust')).toHaveLength(0);
-        await expect(lock.verify('482915')).resolves.toBe(true);
+        await expect(lock.unlock()).resolves.toBe(true);
         expect(prompts.pending?.device).toBe(77);
         expect(await sheetOf(el)).not.toBeNull();
         lock.lock();

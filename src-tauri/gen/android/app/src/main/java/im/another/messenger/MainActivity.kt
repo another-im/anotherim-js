@@ -448,6 +448,22 @@ class MainActivity : TauriActivity() {
       }
     }
 
+    // -- the app lock: the phone's screen lock (state/app-lock.ts, ScreenLock.kt) --
+
+    /** Whether the phone has a screen lock the system prompt can ask for. */
+    @JavascriptInterface
+    fun screenLockAvailable(): Boolean = ScreenLock.available(this@MainActivity)
+
+    /** The system prompt; answered as `__anotherScreenLock(result)`, "" when it was the owner. */
+    @JavascriptInterface
+    fun screenLockAsk(title: String, subtitle: String) {
+      runOnUiThread {
+        ScreenLock.ask(this@MainActivity, title, subtitle) { result ->
+          page("window.__anotherScreenLock && window.__anotherScreenLock(" + JSONObject.quote(result) + ")")
+        }
+      }
+    }
+
     // -- unlock with this device (state/storage.ts, DeviceUnlock.kt) -----------
 
     /** Whether this device keeps a sealed store key; the store's `device` slot is the other half. */

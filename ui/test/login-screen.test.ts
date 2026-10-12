@@ -1,5 +1,7 @@
 // @vitest-environment happy-dom
 import { appLock } from '../src/state/app-lock.js';
+import type { SystemLock } from '../src/state/system-lock.js';
+import { fakeSystem } from './fake-system-lock.js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Backend } from '../src/protocol/backend.js';
 import { MockTransport } from '../src/protocol/mock/mock-transport.js';
@@ -40,9 +42,11 @@ afterEach(() => {
 
 const settle = (ms = 20) => new Promise((r) => setTimeout(r, ms));
 
-async function freshStore() {
+/** `system`: the device's lock, given before the store opens and the lock is read. */
+async function freshStore(system?: SystemLock | null) {
     const backend = new Backend(new MockTransport({ autoScript: false, accounts: [] }), { timeoutMs: 2000 });
     const store = new Store(backend);
+    if (system !== undefined) appLock(store, system);
     await backend.start();
     await store.begin();
     return { backend, store };
@@ -463,34 +467,23 @@ describe('the encryption offer', () => {
         }
     });
 
-    it('a PIN twice, then the key screen: the key, Copy, Save as file, and Continue only once it is saved', async () => {
-        const { backend, store } = await freshStore();
+    it('Enable, the app lock turned on through the system prompt, then the key screen: the key, Copy, Save as file, and Continue only once it is saved', async () => {
+        const system = fakeSystem();
+        const { backend, store } = await freshStore(system);
         encryptionOffer(store, env({ android: bridge() }));
         const el = await welcome(store);
         const offer = el.shadowRoot!.querySelector('aim-encryption-offer')!;
         await offer.updateComplete;
         const sr = offer.shadowRoot!;
+        expect(sr.querySelector('aim-pin-pad')).toBeNull();
         sr.querySelector<HTMLButtonElement>('.enable')!.click();
-        await offer.updateComplete;
-        expect(sr.querySelector('h1')!.textContent!.trim()).toBe('Choose a PIN');
-        const type = async (pin: string) => {
-            const pad = sr.querySelector('aim-pin-pad')!;
-            for (const d of pin) pad.push(d);
-            await offer.updateComplete;
-        };
-        // Two codes that differ start the choice again.
-        await type('274915');
-        expect(sr.querySelector('h1')!.textContent!.trim()).toBe('Enter the PIN again');
-        await type('274916');
-        expect(sr.querySelector('h1')!.textContent!.trim()).toBe('Choose a PIN');
-        expect(sr.querySelector('.problem')!.textContent).toContain('do not match');
-        await type('274915');
-        await type('274915');
         await settle(60);
         await offer.updateComplete;
         expect(sr.querySelector('h1')!.textContent!.trim()).toBe('Save your recovery key');
         expect(sr.textContent).toContain('loses its key');
-        expect(appLock(store).pinSet).toBe(true);
+        expect(system.asked).toEqual(['Turn on the app lock']);
+        expect(appLock(store).on).toBe(true);
+        expect(appLock(store).locked).toBe(false);
         const shown = [...sr.querySelectorAll('.phrase span')].map((n) => n.textContent).join('-');
         expect(isPhrase(shown)).toBe(true);
         expect(sr.querySelector('.copy')).not.toBeNull();
