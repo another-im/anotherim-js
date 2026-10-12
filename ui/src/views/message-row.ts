@@ -832,7 +832,10 @@ export class AimMessageRow extends LitElement {
                 display: block;
             }
 
-            .link {
+            /* The row's own actions (Save, Download, Tap to load), small; a
+               link in the words keeps the words' size (linkify.ts). */
+            button.link,
+            span.link {
                 color: var(--accent-deep);
                 text-decoration: underline;
                 font-size: var(--font-size-small);
