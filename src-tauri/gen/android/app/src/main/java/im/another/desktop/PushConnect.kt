@@ -39,13 +39,14 @@ object PushConnect {
   const val TOKEN_PREFIX = "headless-"
 
   /**
-   * The seam for opening an encrypted store (the push plan's item 2,
-   * "unlock with this device"): `storage unlock`'s arguments for this
-   * device, or null when it has none. With null, a store behind a
-   * passphrase stays shut and the run ends in the fallback.
+   * Opening an encrypted store (the push plan's item 2, "unlock with this
+   * device"): `storage unlock`'s arguments for this device, the key
+   * DeviceUnlock keeps, or null when it keeps none (strict passphrase mode)
+   * or the Keystore will not open it. With null, the store stays shut and
+   * the run ends in the fallback.
    */
   @Volatile
-  var unlock: (Context) -> JSONObject? = { null }
+  var unlock: (Context) -> JSONObject? = { DeviceUnlock.args(it) }
 
   /**
    * Whether a push may start the headless backend: never while the

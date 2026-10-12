@@ -427,6 +427,34 @@ class MainActivity : TauriActivity() {
       }
     }
 
+    // -- unlock with this device (state/storage.ts, DeviceUnlock.kt) -----------
+
+    /** Whether this device keeps a sealed store key; the store's `device` slot is the other half. */
+    @JavascriptInterface
+    fun deviceUnlockSaved(): Boolean = DeviceUnlock.saved(this@MainActivity)
+
+    /**
+     * `on`, `off` or `open` (the locked store, at start), answered as
+     * `__anotherDeviceUnlock(error)`, "" when done. Off the main thread and
+     * the page's: the Keystore and the backend's reply both take a moment.
+     * The requests go to the backend from Kotlin, so the key stays out of
+     * the page.
+     */
+    @JavascriptInterface
+    fun deviceUnlock(action: String) {
+      deviceWork.execute {
+        val request = DeviceUnlock.Request { module, method, args -> NativeCalls.request(module, method, args) }
+        val err = when (action) {
+          "on" -> DeviceUnlock.turnOn(this@MainActivity, request)
+          "off" -> DeviceUnlock.turnOff(this@MainActivity, request)
+          "open" -> DeviceUnlock.open(this@MainActivity, request)
+          else -> "unknown action $action"
+        }
+        if (err.isNotEmpty()) Log.w(DeviceUnlock.TAG, "$action: $err")
+        page("window.__anotherDeviceUnlock && window.__anotherDeviceUnlock(" + JSONObject.quote(err) + ")")
+      }
+    }
+
     // -- the background path (state/delivery.ts, ConnectedService.kt) ---------
 
     /** JSON: `exempt` (from battery optimisation), `service` (the foreground service is wanted). */
@@ -747,6 +775,9 @@ class MainActivity : TauriActivity() {
 
     /** The UnifiedPush connector's calls from the bridge, in order, off the main thread. */
     private val pushWork = Executors.newSingleThreadExecutor { r -> Thread(r, "anotherim-push") }
+
+    /** The device key's actions from the bridge, in order, off the main thread. */
+    private val deviceWork = Executors.newSingleThreadExecutor { r -> Thread(r, "anotherim-deviceunlock") }
 
     /** How long openLog waits for the UI thread to try the start before answering the page. */
     private const val OPEN_LOG_WAIT_MS = 5000L

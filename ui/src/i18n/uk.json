@@ -1507,5 +1507,8 @@
     "The chat wallpaper's picture gives no clear colour, so the theme's own is used.": "У зображенні шпалер чату немає виразного кольору, тому використовується власний колір теми.",
     "Theme": "Тема",
     "Theme default": "Колір теми",
-    "{theme}, the theme the system asks for": "{theme} — тема, яку просить система"
+    "{theme}, the theme the system asks for": "{theme} — тема, яку просить система",
+    "Unlock with this device": "Розблоковувати цим пристроєм",
+    "The passphrase is not asked for when another.im starts, and new messages can be fetched when a push arrives. Anyone who can unlock this phone can read your chats. The passphrase still opens them.": "Парольна фраза не запитується під час запуску another.im, а нові повідомлення можна отримати, коли надходить push-сповіщення. Будь-хто, хто може розблокувати цей телефон, може читати ваші чати. Парольна фраза й далі їх відкриває.",
+    "This device could not open the store. Enter your passphrase.": "Цей пристрій не зміг відкрити сховище. Введіть парольну фразу."
 }

@@ -266,6 +266,8 @@ export class AimPreferences extends LitElement {
         const bump = () => this.rev++;
         this.#prefs = preferences(this.store);
         this.#storage = storageControl(this.store);
+        // Whether this device opens the store: the keyring's slots (Android only).
+        void this.#storage.readSlots();
         this.#outbox = outbox(this.store);
         this.#lock = appLock(this.store);
         // Of the store's state the page draws two fields; the store notifies
@@ -1011,9 +1013,23 @@ export class AimPreferences extends LitElement {
                       onClick: () => void this.#storageAction(status, pending),
                   })
                 : nothing,
-            // A way to open the store without typing the passphrase (the
-            // TPM or StrongBox device key) goes here, after the passphrase
-            // it stands in for.
+            // A way to open the store without typing the passphrase, after
+            // the passphrase it stands in for: the store's device slot, its
+            // key sealed by the Keystore (StrongBox where there is one). The
+            // Android app only, and only on an encrypted store with nothing
+            // pending; strict passphrase mode is this switch off.
+            status === 'unlocked' && c.deviceAvailable
+                ? toggleRow({
+                      title: t('Unlock with this device'),
+                      subtitle: t(
+                          'The passphrase is not asked for when another.im starts, and new messages can be fetched when a push arrives. Anyone who can unlock this phone can read your chats. The passphrase still opens them.',
+                      ),
+                      checked: c.deviceOn,
+                      cls: 'device-unlock',
+                      disabled: c.busy,
+                      onChange: (on) => void c.setDeviceUnlock(on),
+                  })
+                : nothing,
         ];
     }
 

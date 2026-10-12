@@ -18,6 +18,10 @@ import { t } from '../i18n/index.js';
  * - `pending-decrypt` only confirms: the passphrase is already in memory
  *   from the unlock that revealed the request.
  *
+ * On Android a store with this device's key (`state/storage.ts`, "unlock
+ * with this device") is opened with it first, once, and the passphrase is
+ * asked for only when that fails.
+ *
  * A migration can be abandoned (Cancel, `cancel_pending`) and retried in place
  * after a failure; a locked store cannot be walked past. The status itself is
  * the store's; this element only draws it and runs the actions.
@@ -164,6 +168,9 @@ export class AimStorageGate extends LitElement {
     override willUpdate(changed: Map<string, unknown>) {
         // A new question starts on an empty field.
         if (changed.has('status')) this.entry = '';
+        // Before the first draw of a locked store, so the passphrase field
+        // never flashes up for one this device opens.
+        if (changed.has('status') && this.status === 'locked') void this.#control?.unlockWithDevice();
     }
 
     override updated(changed: Map<string, unknown>) {
@@ -176,7 +183,7 @@ export class AimStorageGate extends LitElement {
         const unlocking = s === 'locked';
         const encrypting = s === 'pending-encrypt';
         const decrypting = s === 'pending-decrypt';
-        if (!c || (!unlocking && !encrypting && !decrypting)) {
+        if (!c || (!unlocking && !encrypting && !decrypting) || (unlocking && c.deviceTrying)) {
             return html`<p class="plain">${t('Opening your message store…')}</p>`;
         }
         const wantsPassphrase = unlocking || encrypting;

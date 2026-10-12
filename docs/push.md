@@ -182,11 +182,11 @@ the pushes:
   fallback. It shows when its account did not settle and no real notice
   went up for its chat: no network, the store behind a passphrase, no
   enabled account, a backend that would not start, the system stopping
-  the job, the budget used up. For a store behind a passphrase,
-  `PushConnect.unlock` is the place where a device-held key will open it
-  later; today it returns nothing. If the activity is created while the
-  job runs, the app's setup takes the running backend over
-  (`headless::adopt`) instead of starting a second one on the store
+  the job, the budget used up. A locked store is opened with this
+  device's key where it keeps one (`PushConnect.unlock`, below); in
+  strict passphrase mode it stays shut and the summaries show. If the
+  activity is created while the job runs, the app's setup takes the
+  running backend over (`headless::adopt`) instead of starting a second one on the store
   (libtacky's profile lock would refuse that). The page then boots
   against sessions that are already up, and the job leaves without
   stopping anything. A call's push keeps its own path (`pushRinging`).
@@ -195,6 +195,24 @@ the pushes:
   expedited job may start there, has the network while it runs, and is
   run again if the process dies. On API 30 WorkManager runs it as a
   foreground service with a quiet "Checking for new messages" notice.
+- **Unlocked by this device.** An encrypted store may also be opened by
+  a key this phone keeps: Preferences, Lock and encryption, "Unlock with
+  this device" (Android only, on an encrypted store). It is libtacky's
+  `device` slot beside the passphrase slot, both wrapping the store's
+  random key, so turning it on or off rewrites the keyring and nothing
+  else, and the passphrase keeps working. The slot's 32 bytes are random,
+  made by `DeviceUnlock.kt` and sealed (AES-256-GCM) under an Android
+  Keystore key, StrongBox-backed where the phone has StrongBox, the TEE
+  otherwise, that asks for no user authentication: the user's ruling is
+  that the OS-encrypted phone is protection enough. The sealed key is in
+  `noBackupFilesDir`, out of auto-backup. Kotlin sends `storage
+  set_device_key`, `clear_device_key` and `unlock {key}` itself
+  (`NativeCalls.request`), so the key never enters the page. The storage
+  gate tries it once at start and asks for the passphrase only when it
+  fails (a wiped Keystore, a restored phone); the push job passes it as
+  `PushConnect.unlock`'s arguments, so a push on a locked store connects
+  as on a plaintext one. With the switch off (strict passphrase mode) a
+  push shows only the summary.
 - No distributor installed: the Notifications sheet says so, as on the
   desktop without one on the bus. A picker among several distributors is
   not offered yet; the first installed one is taken.

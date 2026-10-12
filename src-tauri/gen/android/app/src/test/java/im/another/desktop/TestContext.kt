@@ -5,6 +5,8 @@ import android.content.Context
 import android.content.ContextWrapper
 import android.content.Intent
 import android.content.SharedPreferences
+import java.io.File
+import java.nio.file.Files
 
 /*
  * Just enough of a Context for the shell's code that keeps a choice in
@@ -57,12 +59,14 @@ class FakePrefs : SharedPreferences {
 }
 
 /**
- * A context with preferences per file name, and a log of the services it
- * was asked to start or stop ("start" / "stop"); no system services.
+ * A context with preferences per file name, a log of the services it was
+ * asked to start or stop ("start" / "stop"), and a temporary directory of
+ * its own as noBackupFilesDir; no system services.
  */
 class FakeContext : ContextWrapper(null) {
   val prefs = HashMap<String, FakePrefs>()
   val services = ArrayList<String>()
+  val dir: File by lazy { Files.createTempDirectory("anotherim-test").toFile().apply { deleteOnExit() } }
 
   fun prefs(name: String): FakePrefs = prefs.getOrPut(name) { FakePrefs() }
 
@@ -70,6 +74,7 @@ class FakeContext : ContextWrapper(null) {
   override fun getApplicationContext(): Context = this
   override fun getPackageName(): String = "im.another.desktop"
   override fun getSystemService(name: String): Any? = null
+  override fun getNoBackupFilesDir(): File = dir
 
   override fun startService(service: Intent?): ComponentName? {
     services.add("start")

@@ -1476,5 +1476,8 @@
     "The chat wallpaper's picture gives no clear colour, so the theme's own is used.": "Sarunas fona attēlam nav skaidras krāsas, tāpēc tiek izmantota tēmas pašas krāsa.",
     "Theme": "Tēma",
     "Theme default": "Tēmas noklusējums",
-    "{theme}, the theme the system asks for": "{theme} — tēma, ko prasa sistēma"
+    "{theme}, the theme the system asks for": "{theme} — tēma, ko prasa sistēma",
+    "Unlock with this device": "Atbloķēt ar šo ierīci",
+    "The passphrase is not asked for when another.im starts, and new messages can be fetched when a push arrives. Anyone who can unlock this phone can read your chats. The passphrase still opens them.": "Paroles frāze netiek prasīta, kad another.im startē, un jaunās ziņas var ielādēt, kad pienāk push paziņojums. Ikviens, kas var atbloķēt šo tālruni, var lasīt jūsu tērzēšanas. Paroles frāze tās joprojām atver.",
+    "This device could not open the store. Enter your passphrase.": "Šī ierīce nevarēja atvērt krātuvi. Ievadiet paroles frāzi."
 }

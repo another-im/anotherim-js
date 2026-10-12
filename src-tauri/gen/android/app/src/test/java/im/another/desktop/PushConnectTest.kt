@@ -191,7 +191,8 @@ class PushConnectTest {
     assertEquals("no enabled account", none.over(t0 + 10, false))
   }
 
-  @Test fun theUnlockSeamIsEmptyUntilTheDeviceCanOpenTheStore() {
+  @Test fun aStoreBehindThePassphraseAloneHasNoUnlockArguments() {
+    // strict passphrase mode: no key kept (DeviceUnlockTest has the rest)
     assertNull(PushConnect.unlock(ctx))
   }
 }

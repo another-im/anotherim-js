@@ -1445,5 +1445,8 @@
     "The chat wallpaper's picture gives no clear colour, so the theme's own is used.": "Vestluse taustapildil pole selget värvi, seega kasutatakse teema enda värvi.",
     "Theme": "Teema",
     "Theme default": "Teema vaikevärv",
-    "{theme}, the theme the system asks for": "{theme}, süsteemi soovitud teema"
+    "{theme}, the theme the system asks for": "{theme}, süsteemi soovitud teema",
+    "Unlock with this device": "Ava selle seadmega",
+    "The passphrase is not asked for when another.im starts, and new messages can be fetched when a push arrives. Anyone who can unlock this phone can read your chats. The passphrase still opens them.": "Paroolifraasi ei küsita, kui another.im käivitub, ja uued sõnumid saab tõmmata, kui saabub tõuketeade. Igaüks, kes saab selle telefoni lukust avada, saab lugeda teie vestlusi. Paroolifraas avab need endiselt.",
+    "This device could not open the store. Enter your passphrase.": "See seade ei suutnud hoidlat avada. Sisestage paroolifraas."
 }

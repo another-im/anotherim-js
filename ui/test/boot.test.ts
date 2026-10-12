@@ -344,6 +344,68 @@ describe('the storage gate', () => {
         await backend.stop();
     });
 
+    // "Unlock with this device": the Android shell opens the store with the
+    // key it keeps (it sends `storage unlock {key}` itself; here the stand-in
+    // unlocks the mock), and the passphrase is asked for only when it fails.
+    it('opens a store this device has the key for without showing the passphrase field', async () => {
+        const g = globalThis as { AndroidShell?: unknown; __anotherDeviceUnlock?: (error: string) => void };
+        const transport = new MockTransport({ autoScript: false, storageStatus: 'locked' });
+        const backend = new Backend(transport, { timeoutMs: 2000 });
+        const store = new Store(backend);
+        store.api.storageInfo = async () => ({ slots: ['passphrase', 'device'] });
+        const actions: string[] = [];
+        let works = true;
+        g.AndroidShell = {
+            pushStatus: () => '',
+            deviceUnlockSaved: () => true,
+            deviceUnlock: (action: string) => {
+                actions.push(action);
+                if (!works) return void setTimeout(() => g.__anotherDeviceUnlock!('incorrect key'), 0);
+                void store.api.storageUnlock('hunter2').then(() => g.__anotherDeviceUnlock!(''));
+            },
+        };
+        try {
+            const shell = new AimAppShell();
+            shell.store = store;
+            document.body.replaceChildren(shell);
+            await backend.start();
+            await store.begin();
+            await shell.updateComplete;
+            const gate = await child(shell, 'aim-storage-gate');
+            expect(gate.textContent).toContain('Opening your message store');
+            expect(gate.querySelector('#pass')).toBeNull();
+            await new Promise((r) => setTimeout(r, 50));
+            await shell.updateComplete;
+            expect(actions).toEqual(['open']);
+            expect(store.state.storageBlocked).toBe(false);
+            expect(shell.shadowRoot!.querySelector('aim-chat-list')).toBeTruthy();
+            await backend.stop();
+
+            // a key the store refuses (a Keystore wiped since): the passphrase, and why
+            works = false;
+            const t2 = new MockTransport({ autoScript: false, storageStatus: 'locked' });
+            const b2 = new Backend(t2, { timeoutMs: 2000 });
+            const s2 = new Store(b2);
+            s2.api.storageInfo = async () => ({ slots: ['passphrase', 'device'] });
+            const shell2 = new AimAppShell();
+            shell2.store = s2;
+            document.body.replaceChildren(shell2);
+            await b2.start();
+            await s2.begin();
+            await new Promise((r) => setTimeout(r, 50));
+            await shell2.updateComplete;
+            const el = shell2.shadowRoot!.querySelector('aim-storage-gate')!;
+            await el.updateComplete;
+            expect(el.shadowRoot!.querySelector('#pass')).not.toBeNull();
+            expect(el.shadowRoot!.textContent).toContain('This device could not open the store. Enter your passphrase.');
+            expect(s2.state.storageBlocked).toBe(true);
+            await b2.stop();
+        } finally {
+            delete g.AndroidShell;
+            delete g.__anotherDeviceUnlock;
+        }
+    });
+
     it('answers a pending decrypt with a confirmation only, and opens once it has run', async () => {
         const backend = new Backend(
             new MockTransport({ autoScript: false, storageStatus: 'pending-decrypt' }),

@@ -169,8 +169,9 @@ class PushConnectWorker(context: Context, params: WorkerParameters) : Worker(con
         STATUS -> {
           val status = data as? String ?: ""
           if (!PushConnect.gated(status)) return accounts()
-          // The store is shut behind a passphrase: the seam for item 2.
-          val unlock = PushConnect.unlock(ctx)
+          // A locked store opens with this device's key, where it keeps one;
+          // a migration waits for the app's own start.
+          val unlock = if (status == "locked") PushConnect.unlock(ctx) else null
           if (unlock == null) run.broke("the store is locked ($status)")
           else send(PushConnect.request("storage", "unlock", unlock, UNLOCK))
         }

@@ -1507,5 +1507,8 @@
     "The chat wallpaper's picture gives no clear colour, so the theme's own is used.": "Pokalbio fono paveikslėlis neturi aiškios spalvos, todėl naudojama pačios temos spalva.",
     "Theme": "Tema",
     "Theme default": "Temos numatytoji",
-    "{theme}, the theme the system asks for": "{theme} – tema, kurios prašo sistema"
+    "{theme}, the theme the system asks for": "{theme} – tema, kurios prašo sistema",
+    "Unlock with this device": "Atrakinti šiuo įrenginiu",
+    "The passphrase is not asked for when another.im starts, and new messages can be fetched when a push arrives. Anyone who can unlock this phone can read your chats. The passphrase still opens them.": "Paleidžiant another.im slaptafrazės neklausiama, o naujos žinutės gali būti atsiunčiamos gavus tiesioginį pranešimą. Bet kas, galintis atrakinti šį telefoną, gali skaityti jūsų pokalbius. Slaptafrazė juos vis tiek atveria.",
+    "This device could not open the store. Enter your passphrase.": "Šis įrenginys negalėjo atverti saugyklos. Įveskite slaptafrazę."
 }
