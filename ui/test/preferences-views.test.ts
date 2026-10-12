@@ -672,11 +672,20 @@ describe('the preferences sheet', () => {
         expect(root.querySelector('.storage-status')!.closest('.row')!.textContent).toContain('recovery phrase you write down');
         root.querySelector<HTMLButtonElement>('.storage-action')!.click();
         const d = store.ui.state.dialog!;
-        expect(d.type === 'confirm' && d.text).toContain('recovery phrase');
+        expect(d.type === 'confirm' && d.title).toBe('Encrypt your data?');
+        expect(d.type === 'confirm' && d.text).toContain('PIN code or biometrics');
         if (d.type === 'confirm') d.resolve(true);
         await wait(80);
         const run = await sheet<HTMLElement & { updateComplete: Promise<unknown> }>(overlays, 'aim-encryption-offer');
-        await wait(50);
+        await run.updateComplete;
+        // No PIN yet: one is chosen first, twice, as on the first start.
+        expect(run.shadowRoot!.querySelector('h1')!.textContent!.trim()).toBe('Choose a PIN');
+        for (let i = 0; i < 2; i++) {
+            const pad = run.shadowRoot!.querySelector('aim-pin-pad') as HTMLElement & { push(d: string): void; updateComplete: Promise<unknown> };
+            for (const digit of '274915') pad.push(digit);
+            await run.updateComplete;
+        }
+        await wait(80);
         await run.updateComplete;
         expect(run.shadowRoot!.querySelector('h1')!.textContent!.trim()).toBe('Save your recovery key');
         expect(store.state.storageStatus).not.toBe('pending-encrypt');

@@ -483,7 +483,15 @@ SCREENS = [
         OPEN_PAVEL,
         f"anotherim.store.feature('selection').toggle(anotherim.store.state.messages[0])",
         ('the header counts the selection', f"{CHAT}.querySelector('header .count').textContent.trim() === '1 selected'"),
+        # A circle at every row's end while selecting, ticked on the one in (the user, 2026-10-12: "like tg").
+        ('every row has its circle, one ticked', f"(() => {{ const rows = [...{CHAT}.querySelectorAll('aim-message-row')].filter((r) => r.message); return rows.length > 1 && rows.every((r) => !!r.shadowRoot.querySelector('.pick')) && rows.filter((r) => r.shadowRoot.querySelector('.pick.on')).length === 1; }})()"),
+        ('the circles line up at the right edge', f"(() => {{ const xs = [...{CHAT}.querySelectorAll('aim-message-row')].filter((r) => r.message).map((r) => Math.round(r.shadowRoot.querySelector('.pick').getBoundingClientRect().right)); return xs.every((x) => Math.abs(x - xs[0]) <= 1); }})()"),
     ]),
+    ('selection phone', 380, 720, [
+        OPEN_PAVEL,
+        f"anotherim.store.feature('selection').toggle(anotherim.store.state.messages[0])",
+        ('every row has its circle', f"[...{CHAT}.querySelectorAll('aim-message-row')].filter((r) => r.message).every((r) => !!r.shadowRoot.querySelector('.pick'))"),
+    ], '', None, 'day'),
     ('tray', 1100, 720, [
         OPEN_PAVEL,
         f"{DRAFTS}.attach('ann@another.im', 'pavel@another.im', [new File(['x'], 'a-rather-long-file-name.pdf', {{type: 'application/pdf'}})])",
@@ -1278,6 +1286,10 @@ SCREENS += [
         "anotherim.store.ui.open('preferences', { section: 'accounts' })",
         f"{PREFS}.querySelector('.account-row').click()",
         ("the account's page, nothing sideways", f"(() => {{ const b = {PREFS}.querySelector('aim-sheet').shadowRoot.querySelector('.body'); return !!{PREFS}.querySelector('aim-account-fields') && b.scrollWidth <= b.clientWidth + 1; }})()"),
+        # One Back, the sheet's, back to the accounts (the user, 2026-10-12: "there is double exit").
+        ('one Back: the sheet\'s, headed with the account', f"!{PREFS}.querySelector('.back-accounts') && {PREFS}.querySelector('aim-sheet').getAttribute('heading') !== 'Accounts' && !!{PREFS}.querySelector('.account-jid')"),
+        f"{PREFS}.querySelector('aim-sheet > .back').click()",
+        ('Back is the list of accounts, not the categories', f"!!{PREFS}.querySelector('.account-row') && !{PREFS}.querySelector('aim-account-fields')"),
     ]),
     ('service discovery phone', 380, 720, [
         "anotherim.store.ui.open('disco', { acc: 'ann@another.im', jid: 'another.im' })",
@@ -1569,13 +1581,13 @@ SCREENS += [
         FORGET_ACCOUNT,
         "",
         ('a phone with a Keystore is asked first', f"!!{WELCOME}.querySelector('aim-encryption-offer') && !{WELCOME}.querySelector('aim-signin-card')"),
-        ('Encrypt your data: Set a PIN, and Not now', f"{OFFER}.querySelector('h1').textContent.trim() === 'Encrypt your data' && !!{OFFER}.querySelector('.enable') && !!{OFFER}.querySelector('.later')"),
+        ('Encrypt your data?: Set a PIN, and Not now', f"{OFFER}.querySelector('h1').textContent.trim() === 'Encrypt your data?' && !!{OFFER}.querySelector('.enable') && !!{OFFER}.querySelector('.later')"),
     ]),
     ('welcome encryption offer day', 380, 760, [
         FAKE_KEYSTORE,
         FORGET_ACCOUNT,
         "",
-        ('Encrypt your data', f"{OFFER}.querySelector('h1').textContent.trim() === 'Encrypt your data'"),
+        ('Encrypt your data?', f"{OFFER}.querySelector('h1').textContent.trim() === 'Encrypt your data?'"),
     ], '', None, 'day'),
     ('welcome choose pin', 380, 760, [
         FAKE_KEYSTORE,

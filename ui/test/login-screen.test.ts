@@ -445,7 +445,7 @@ describe('the encryption offer', () => {
         expect(offer).not.toBeNull();
         expect(el.shadowRoot!.querySelector('aim-signin-card')).toBeNull();
         await offer.updateComplete;
-        expect(offer.shadowRoot!.querySelector('h1')!.textContent!.trim()).toBe('Encrypt your data');
+        expect(offer.shadowRoot!.querySelector('h1')!.textContent!.trim()).toBe('Encrypt your data?');
         offer.shadowRoot!.querySelector<HTMLButtonElement>('.later')!.click();
         await el.updateComplete;
         expect(el.shadowRoot!.querySelector('aim-encryption-offer')).toBeNull();

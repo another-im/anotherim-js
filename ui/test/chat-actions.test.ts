@@ -1055,7 +1055,7 @@ describe('closing a chat', () => {
  * checkable item per distinct foreign host, toggling `autofetch add` and
  * `remove`.
  */
-describe('Auto-download from a host', () => {
+describe('Allow media from a host', () => {
     const PAVEL = 'pavel@another.im';
 
     function withUrls(...urls: string[]): Message {
@@ -1071,7 +1071,7 @@ describe('Auto-download from a host', () => {
 
     const autoItems = (store: Store, m: Message) =>
         menuItems('message', { acc: ACC, chat: CHATS.find((c) => c.jid === PAVEL)!, message: m }, store).filter((i) =>
-            i.label.startsWith('Auto-download from'),
+            i.label.startsWith('Allow media from'),
         );
 
     it('offers one item per foreign host, none for our own server or a direct file', async () => {
@@ -1084,7 +1084,7 @@ describe('Auto-download from a host', () => {
             'p2p:abc/e.png',
         );
         const items = autoItems(store, m);
-        expect(items.map((i) => i.label)).toEqual(['Auto-download from files.example.org', 'Auto-download from cdn.example.net']);
+        expect(items.map((i) => i.label)).toEqual(['Allow media from files.example.org', 'Allow media from cdn.example.net']);
         expect(items.map((i) => i.checked)).toEqual([false, false]);
         expect(autoItems(store, withUrls('https://upload.another.im/d.png', 'p2p:abc/e.png'))).toEqual([]);
     });

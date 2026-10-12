@@ -21,6 +21,7 @@ import {
 } from '../state/preferences.js';
 import { storageControl, type StorageControl } from '../state/storage.js';
 import { encryptionOffer } from '../state/encryption-offer.js';
+import { encryptionPitch } from './encryption-offer.js';
 import { shortJid, sizeText } from './format.js';
 import { outbox, type Outbox } from '../state/outbox.js';
 import { appLock, pinSupported, type AppLock } from '../state/app-lock.js';
@@ -309,6 +310,14 @@ export class AimPreferences extends LitElement {
                 display: grid;
                 min-width: 0;
                 font-weight: 600;
+                overflow-wrap: anywhere;
+            }
+
+            /* The phone's account page: its address under the sheet's title. */
+            .account-jid {
+                margin: -4px 0 0;
+                color: var(--text-dim);
+                font-size: var(--font-size-small);
                 overflow-wrap: anywhere;
             }
 
@@ -677,8 +686,22 @@ export class AimPreferences extends LitElement {
                 </div>
             </aim-sheet>`;
         }
-        return html`<aim-sheet heading=${open.title}>
-            <button slot="lead" type="button" class="tool back" title=${t('Back')} @click=${() => (this.section = '')}>
+        // An account's page: one Back, the sheet's, to the list of accounts (the
+        // user, 2026-10-12: "we should have only one 'return' button and it
+        // should ... exit to accounts menu not to the main settings menu").
+        const acc = open.id === 'accounts' && this.account && this.store.state.accounts.includes(this.account) ? this.account : '';
+        const heading = acc ? ownPresence(this.store).name(acc) || shortJid(acc) : open.title;
+        return html`<aim-sheet heading=${heading}>
+            <button
+                slot="lead"
+                type="button"
+                class="tool back"
+                title=${t('Back')}
+                @click=${() => {
+                    if (acc) this.account = '';
+                    else this.section = '';
+                }}
+            >
                 ${icon('arrowBack', 18)}<span class="sr-only">${t('Back')}</span>
             </button>
             <div class="settings">${open.cards()}</div>
@@ -1037,12 +1060,15 @@ export class AimPreferences extends LitElement {
         if (acc) {
             const name = ownPresence(this.store).name(acc) || shortJid(acc);
             return [
-                html`<div class="account-head">
-                    <button type="button" class="btn btn--quiet back-accounts" @click=${() => (this.account = '')}>
-                        ${icon('arrowBack', 18)}${t('Accounts')}
-                    </button>
-                    <span class="account-title">${name}<span class="dim">${acc}</span></span>
-                </div>`,
+                // The phone's sheet has the one Back; the desktop dialog, none of its own.
+                this.wide
+                    ? html`<div class="account-head">
+                          <button type="button" class="btn btn--quiet back-accounts" @click=${() => (this.account = '')}>
+                              ${icon('arrowBack', 18)}${t('Accounts')}
+                          </button>
+                          <span class="account-title">${name}<span class="dim">${acc}</span></span>
+                      </div>`
+                    : html`<p class="account-jid dim">${acc}</p>`,
                 html`<aim-account-fields
                     .store=${this.store}
                     .acc=${acc}
@@ -1589,10 +1615,8 @@ export class AimPreferences extends LitElement {
         const encrypt = status === 'plaintext';
         if (encrypt && encryptionOffer(this.store).key !== null) {
             const now = await this.store.ui.confirm({
-                title: t('Encrypt local storage'),
-                text: t(
-                    'Everything on this device is encrypted now, with a key this device keeps. You will be shown a recovery phrase to write down: it opens your messages if the key is lost. Continue?',
-                ),
+                title: t('Encrypt your data?'),
+                text: encryptionPitch(),
                 confirm: t('Continue'),
             });
             if (now) this.store.ui.open('encrypt-storage', { now: true });

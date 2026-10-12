@@ -1178,6 +1178,22 @@ export class AimChatView extends LitElement {
     }
 
     /**
+     * A click in the feed on a desktop gives the caret back to the field (the
+     * user, 2026-10-12: "when our chat is opened we are almost forced to keep
+     * it in focus unless he selects messages or messages content"): not
+     * while messages are selected or text is, and not when the click was on
+     * something that takes the focus or the press itself.
+     */
+    #refocus = (e: MouseEvent) => {
+        if (!this.store || selection(this.store).count) return;
+        const text = document.getSelection();
+        if (text && !text.isCollapsed && String(text).trim() !== '') return;
+        const takes = 'a, button, input, textarea, select, [contenteditable], video, audio, [role="button"], [tabindex]';
+        if (e.composedPath().some((n) => n instanceof Element && n.matches(takes))) return;
+        this.focusComposer();
+    };
+
+    /**
      * The caret back in the field, by the phone-width rule above: for the
      * open chat's row picked again, which took the focus and switched
      * nothing, so `#focusOnOpen` never ran.
@@ -1322,6 +1338,7 @@ export class AimChatView extends LitElement {
                     : nothing}
                 <div
                     class="scroll"
+                    @click=${this.#refocus}
                     @scroll=${this.#scrollListener}
                     @message-menu=${this.#onMessageMenu}
                     @toggle-select=${this.#onToggleSelect}

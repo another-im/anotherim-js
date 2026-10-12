@@ -153,8 +153,35 @@ export class AimMessageRow extends LitElement {
                 background: var(--selection);
             }
 
-            :host([selecting]) .bubble {
+            :host([selecting]) .row {
                 cursor: pointer;
+            }
+
+            /* While selecting, a circle at the row's end, ticked when the
+               message is in (the user, 2026-10-12: "display the checkboxes
+               near selected messages like tg"). */
+            .pick {
+                flex: none;
+                align-self: flex-end;
+                display: grid;
+                place-items: center;
+                width: 22px;
+                height: 22px;
+                margin: 0 0 4px auto;
+                border-radius: 50%;
+                border: 2px solid color-mix(in srgb, var(--text-dim) 70%, transparent);
+                box-sizing: border-box;
+                background: color-mix(in srgb, var(--background) 40%, transparent);
+            }
+
+            .row--own .pick {
+                margin-left: 0;
+            }
+
+            .pick.on {
+                border-color: var(--accent);
+                background: var(--accent);
+                color: #fff;
             }
 
             /* The sender's picture, in a gutter on the bubble's own side. */
@@ -1104,7 +1131,7 @@ export class AimMessageRow extends LitElement {
               >`
             : nothing;
         const danger = this.#danger(m);
-        return html`<div class="row ${own ? 'row--own' : ''}" style="--pull:${this.#swipe?.pull ?? 0}">
+        return html`<div class="row ${own ? 'row--own' : ''}" style="--pull:${this.#swipe?.pull ?? 0}" @click=${this.#onClick}>
             ${own ? nothing : gutter}
             <div
                 class="bubble ${danger ? 'bubble--danger' : ''}"
@@ -1150,6 +1177,11 @@ export class AimMessageRow extends LitElement {
                     : nothing}
             </div>
             ${own ? gutter : nothing}
+            ${this.selecting
+                ? html`<span class="pick ${this.selected ? 'on' : ''}" role="checkbox" aria-checked=${this.selected ? 'true' : 'false'} aria-label=${t('Select')}>
+                      ${this.selected ? icon('check', 14) : nothing}
+                  </span>`
+                : nothing}
         </div>`;
     }
 

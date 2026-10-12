@@ -328,8 +328,8 @@ contribute('message', 450, ({ message: m }, store) => {
     return hosts.map((host, i) => {
         const on = store.state.autofetchHosts.includes(host);
         return {
-            label: t('Auto-download from {host}', { host }),
-            icon: 'download',
+            label: t('Allow media from {host}', { host }),
+            icon: 'image',
             checked: on,
             separator: i === 0,
             run: () => {

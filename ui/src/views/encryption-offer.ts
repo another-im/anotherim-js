@@ -16,6 +16,16 @@ import logo from './anotherim-logo.svg';
 import './pin-pad.js';
 import './sheet.js';
 
+/**
+ * The question's words, the first start's and Preferences' alike (the user,
+ * 2026-10-12, verbatim but for the grammar).
+ */
+export function encryptionPitch(): string {
+    return t(
+        'another.im can encrypt your data using hardware encryption and protect it with a PIN code or biometrics. It greatly improves security, but if you forget your PIN and your recovery key, all your data may be lost.',
+    );
+}
+
 /** The first start's own steps before the offer's run: the question, then the PIN twice. */
 type Step = 'ask' | 'pin' | 'again';
 
@@ -225,6 +235,8 @@ export class AimEncryptionOffer extends LitElement {
     @property({ attribute: false }) store: Store | null = null;
     /** Start the run at once (Preferences asked already). */
     @property({ type: Boolean }) now = false;
+    /** With `now`: a PIN first (Preferences, where none is set yet). */
+    @property({ type: Boolean }) withPin = false;
 
     @state() private step: Step = 'ask';
     @state() private problem = '';
@@ -242,7 +254,8 @@ export class AimEncryptionOffer extends LitElement {
         if (this.offer && !this.#off) this.#off = this.offer.subscribe(() => this.requestUpdate());
         if (this.offer && this.now && !this.#started) {
             this.#started = true;
-            void this.offer.enable();
+            if (this.withPin) this.step = 'pin';
+            else void this.offer.enable();
         }
     }
 
@@ -267,16 +280,12 @@ export class AimEncryptionOffer extends LitElement {
                 <p class="center" role="status">${t('Everything stored on this device is being rewritten, encrypted. It can take a while.')}</p>
                 <div class="grow"></div>`;
         }
-        if (this.step !== 'ask' && !this.now) return this.#pin();
-        const where =
-            o.key === 'os-keyring'
-                ? t('Everything another.im keeps on this computer is encrypted, with the key in the system’s keyring, and a PIN opens the app. Forget the PIN and the data here is lost.')
-                : t('Everything another.im keeps on this device is encrypted, with the key in its secure hardware, and a PIN opens the app. Forget the PIN and the data here is lost.');
+        if (this.step !== 'ask') return this.#pin();
         return html`<div class="grow"></div>
             <div class="hero" aria-hidden="true"><img src=${logo} alt="" /><span class="badge">${icon('lock', 22)}</span></div>
             <div class="grow"></div>
-            <h1 class="center">${t('Encrypt your data')}</h1>
-            <p class="center">${where}</p>
+            <h1 class="center">${t('Encrypt your data?')}</h1>
+            <p class="center">${encryptionPitch()}</p>
             ${o.error ? html`<p class="error" role="alert">${o.error}</p>` : nothing}
             <button
                 type="button"
@@ -304,9 +313,11 @@ export class AimEncryptionOffer extends LitElement {
 
     #pin() {
         const choosing = this.step === 'pin';
-        return html`<button type="button" class="back" aria-label=${t('Back')} @click=${() => this.#toStep(choosing ? 'ask' : 'pin')}>
-                ${icon('arrowBack', 22)}
-            </button>
+        return html`${choosing && this.now
+                ? nothing
+                : html`<button type="button" class="back" aria-label=${t('Back')} @click=${() => this.#toStep(choosing ? 'ask' : 'pin')}>
+                      ${icon('arrowBack', 22)}
+                  </button>`}
             <h1 class="center">${choosing ? t('Choose a PIN') : t('Enter the PIN again')}</h1>
             <p class="center">${choosing ? t('Six digits. You will type it when the app opens.') : t('The same six digits, to be sure.')}</p>
             <p class="problem" role="alert">${this.problem}</p>
@@ -425,7 +436,13 @@ export class AimEncryptionOffer extends LitElement {
 registerSheet('encrypt-storage', (props, { store }) => {
     const close = (e: Event) => e.target?.dispatchEvent(new CustomEvent('close', { bubbles: true, composed: true }));
     return html`<aim-sheet heading=${t('Encrypt local storage')}>
-        <aim-encryption-offer .offer=${encryptionOffer(store)} .store=${store} ?now=${!!props.now} @done=${close}></aim-encryption-offer>
+        <aim-encryption-offer
+            .offer=${encryptionOffer(store)}
+            .store=${store}
+            ?now=${!!props.now}
+            ?withPin=${!!props.now && !appLock(store).pinSet}
+            @done=${close}
+        ></aim-encryption-offer>
     </aim-sheet>`;
 });
 

@@ -83,14 +83,16 @@ export class AimKeyReviewBar extends LitElement {
                 gap: 8px;
                 min-width: 0;
                 max-width: 100%;
-                padding: 5px 6px 5px 10px;
-                border: var(--hairline-width) solid color-mix(in srgb, var(--warning) 40%, var(--hairline));
-                border-radius: 999px;
+                /* The system lines' shape (the user, 2026-10-12: "should be
+                   same shape as system messages"): the day heading's pill. */
+                padding: 3px 4px 3px 10px;
+                border: 0;
+                border-radius: var(--radius-control);
                 font: inherit;
                 font-size: var(--font-size-small);
                 color: var(--text-primary);
                 background: var(--surface);
-                box-shadow: 0 2px 8px rgb(0 0 0 / 14%);
+                box-shadow: 0 1px 0 rgb(0 0 0 / 10%);
                 cursor: pointer;
                 text-align: start;
                 --shield-cut: var(--surface);
@@ -122,7 +124,7 @@ export class AimKeyReviewBar extends LitElement {
             .go {
                 flex: none;
                 padding: 2px 8px;
-                border-radius: 999px;
+                border-radius: calc(var(--radius-control) - 2px);
                 font-weight: 600;
                 color: var(--accent-deep);
                 background: color-mix(in srgb, var(--accent) 12%, transparent);

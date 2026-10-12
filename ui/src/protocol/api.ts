@@ -423,6 +423,16 @@ export class TackyApi {
         this.wire.tell.chats.view({ acc, jid, timestamp });
     }
 
+    /**
+     * Read a chat that is not shown, up to `timestamp` (its newest message):
+     * `mark_own_read` moves the read point, `mark_displayed` sends the
+     * marker, as `chats view` does for a chat on screen.
+     */
+    chatMarkRead(acc: string, jid: string, timestamp: number): void {
+        this.wire.tell.message.mark_own_read({ acc, chat: jid, timestamp });
+        this.wire.tell.message.mark_displayed({ acc, chat: jid, timestamp });
+    }
+
     /** Whether the server has confirmed XEP-0191 (tacky's `blocking supported`). */
     async blockingSupported(acc: string): Promise<boolean> {
         const v = await this.wire.blocking.supported<unknown>({ acc });

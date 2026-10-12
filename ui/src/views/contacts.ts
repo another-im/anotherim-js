@@ -48,6 +48,16 @@ function pinEntry(acc: string, chat: ChatEntry, store: Store): MenuItem {
     };
 }
 
+/* "Mark read" (the user, 2026-10-12: "we also missing context menu item 'Mark read'"): a chat with unread messages, read up to its newest without opening it. */
+contribute('chat-row', 140, ({ acc, chat }, store) => [
+    chat.unread > 0 &&
+        !!chat.last_message && {
+            label: t('Mark read'),
+            icon: 'doneAll',
+            run: () => store.api.chatMarkRead(acc, chat.jid, chat.last_message!.timestamp),
+        },
+]);
+
 contribute('chat-row', 150, ({ acc, chat }, store) => [pinEntry(acc, chat, store)]);
 
 contribute('chat-row', 200, ({ acc, chat }, store) => {

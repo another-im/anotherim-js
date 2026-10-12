@@ -286,9 +286,13 @@ export class AimSheet extends LitElement {
         // A column beside the chat leaves the focus in the composer.
         if (this.inline) return;
         // Focus the first field, else the card, so Esc and Tab land here.
+        // On a phone not a field: focusing one pops the keyboard before
+        // anything was asked for (the user, 2026-10-12: "in roster or
+        // contacts, we should not open keyboard immediately").
         queueMicrotask(() => {
             const first = this.querySelector<HTMLElement>('[autofocus]');
-            if (first) first.focus();
+            const field = !!first?.matches('input, textarea, [contenteditable]');
+            if (first && !(field && innerWidth < 600)) first.focus();
             else this.renderRoot.querySelector<HTMLElement>('.card')?.focus();
         });
     }
