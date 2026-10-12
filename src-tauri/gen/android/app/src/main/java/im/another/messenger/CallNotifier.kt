@@ -92,17 +92,12 @@ class CallNotifier(private val context: Context) : CallUi {
     }
     channels()
     val id = id(call.key)
-    val extras = { i: Intent ->
-      i.putExtra(EXTRA_KEY, call.key).putExtra(EXTRA_ACC, call.acc).putExtra(EXTRA_PEER, call.peer).putExtra(EXTRA_VIDEO, call.video).putExtra(EXTRA_SID, call.sid)
-    }
-    val answer = activity(
-      id + 1,
-      extras(Intent(context, MainActivity::class.java).setAction(ACTION_ANSWER)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP),
-    )
+    val answer = activity(id + 1, answerIntent(context, call))
     val decline = broadcast(id + 2, Intent(context, CallActionReceiver::class.java).setAction(CallActionReceiver.ACTION_DECLINE).putExtra(EXTRA_KEY, call.key))
     val screen = activity(
       id + 3,
-      extras(Intent(context, IncomingCallActivity::class.java)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP),
+      Intent(context, IncomingCallActivity::class.java).putExtra(EXTRA_KEY, call.key)
+        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP),
     )
     val who = person(call.peer)
     val n = NotificationCompat.Builder(context, CHANNEL_RINGING)
@@ -133,8 +128,11 @@ class CallNotifier(private val context: Context) : CallUi {
     channels()
     val open = activity(
       ONGOING_ID + 1,
-      Intent(context, MainActivity::class.java).setAction(ACTION_OPEN_CALL).putExtra(EXTRA_SID, call.sid)
-        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP),
+      ShellIntents.stamp(
+        context,
+        Intent(context, MainActivity::class.java).setAction(ACTION_OPEN_CALL).putExtra(EXTRA_SID, call.sid)
+          .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP),
+      ),
     )
     val hangup = broadcast(
       ONGOING_ID + 2,
@@ -189,12 +187,7 @@ class CallNotifier(private val context: Context) : CallUi {
     if (!ShellNotifications.allowed(context)) return
     channels()
     val id = ("missed:$acc\u001f$peer").hashCode()
-    val open = activity(
-      id,
-      Intent(context, MainActivity::class.java).setAction(ShellNotifications.ACTION_OPEN)
-        .putExtra(ShellNotifications.EXTRA_ACC, acc).putExtra(ShellNotifications.EXTRA_JID, peer)
-        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP),
-    )
+    val open = activity(id, ShellNotifications.openIntent(context, acc, peer))
     val n = NotificationCompat.Builder(context, CHANNEL_MISSED)
       .setSmallIcon(R.mipmap.ic_launcher_foreground)
       .setContentTitle(context.getString(R.string.call_missed))
@@ -220,7 +213,7 @@ class CallNotifier(private val context: Context) : CallUi {
     /** The ongoing notification's id, the service's too. */
     const val ONGOING_ID = 0x0CA11
 
-    /** MainActivity: answer the call the extras name, and show it. */
+    /** MainActivity: answer the call `EXTRA_KEY` (`EXTRA_VIDEO`: a video call), and show it. */
     const val ACTION_ANSWER = "im.another.messenger.ANSWER_CALL"
 
     /** MainActivity: show the call `EXTRA_SID`. */
@@ -231,6 +224,15 @@ class CallNotifier(private val context: Context) : CallUi {
     const val EXTRA_ACC = "acc"
     const val EXTRA_PEER = "peer"
     const val EXTRA_VIDEO = "video"
+
+    /** Answer on `call`, from its notification or the lock-screen activity: MainActivity, with the shell's token (ShellIntents). */
+    fun answerIntent(context: Context, call: CallCoordinator.Ringing): Intent =
+      ShellIntents.stamp(
+        context,
+        Intent(context, MainActivity::class.java).setAction(ACTION_ANSWER)
+          .putExtra(EXTRA_KEY, call.key).putExtra(EXTRA_VIDEO, call.video)
+          .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP),
+      )
 
     /** The ringing notification's id for a coordinator key. */
     fun id(key: String): Int = key.hashCode() and 0x3fffffff

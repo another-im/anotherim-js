@@ -83,7 +83,10 @@ class MainActivity : TauriActivity() {
     calls.coordinator.addListener(callsChanged)
     super.onCreate(savedInstanceState)
     current = WeakReference(this)
-    takeIntent(intent)
+    // Once: not again for a window recreated (a renderer gone, a
+    // configuration change) or brought back from Recents, which hand the
+    // intent that opened it a second time -- an Answer, a link, a chat.
+    if (savedInstanceState == null && intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY == 0) takeIntent(intent)
     NetworkWatch.start(this)
 
     // Edge to edge is the rule for an app targeting Android 16, so the
@@ -146,6 +149,10 @@ class MainActivity : TauriActivity() {
     // In front, the page draws a ringing call itself; away, the native
     // surface does (CallCoordinator.inFront).
     calls.coordinator.inFront = true
+    // Over the lock screen no longer than a call is here: an answer that
+    // came to nothing (the permission dialog in between, the call gone)
+    // tells no listener.
+    callsChanged()
     // The backend hears it from Kotlin (NetworkWatch.foreground); the page's
     // hook is the fallback for a process whose network callback could not
     // be registered, and then carries the network flag too.
@@ -198,10 +205,16 @@ class MainActivity : TauriActivity() {
    * What the activity was started or brought up for: a notice's tap
    * (ShellNotifications.ACTION_OPEN: the chat to open, to the page now or
    * when it is up), Answer on a ringing call (CallNotifier.ACTION_ANSWER),
-   * or the ongoing call's notification (ACTION_OPEN_CALL).
+   * or the ongoing call's notification (ACTION_OPEN_CALL) -- those three
+   * only from the shell itself (ShellIntents) -- or an xmpp: link.
    */
   private fun takeIntent(intent: Intent?) {
-    when (intent?.action) {
+    val action = intent?.action ?: return
+    if (action in OWN_ACTIONS && !ShellIntents.trusted(this, intent)) {
+      Log.w(TAG, "$action without the shell's token: ignored")
+      return
+    }
+    when (action) {
       ShellNotifications.ACTION_OPEN -> {
         val what = JSONObject()
           .put("acc", intent.getStringExtra(ShellNotifications.EXTRA_ACC) ?: "")
@@ -224,16 +237,17 @@ class MainActivity : TauriActivity() {
   }
 
   /**
-   * Answer from the notification or the lock-screen activity: the window
-   * shows over the lock screen for the call, the microphone (and the camera
-   * for a video call) is asked for where it was never granted, and the
-   * coordinator answers through the backend -- even when the permission was
-   * refused: the backend then says what it could not open, which is better
-   * than a caller who hears ringing for ever.
+   * Answer from the notification or the lock-screen activity: when the call
+   * still rings, the window shows over the lock screen for it, the
+   * microphone (and the camera for a video call) is asked for where it was
+   * never granted, and the coordinator answers through the backend -- even
+   * when the permission was refused: the backend then says what it could
+   * not open, which is better than a caller who hears ringing for ever.
    */
   private fun answerCall(intent: Intent) {
     val key = intent.getStringExtra(CallNotifier.EXTRA_KEY) ?: return
     val video = intent.getBooleanExtra(CallNotifier.EXTRA_VIDEO, false)
+    if (calls.coordinator.ringing(key) == null) return
     setShowWhenLocked(true)
     setTurnScreenOn(true)
     ensureCallPermissions(video) { calls.coordinator.answer(key) }
@@ -787,6 +801,9 @@ class MainActivity : TauriActivity() {
 
     /** The device key's actions from the bridge, in order, off the main thread. */
     private val deviceWork = Executors.newSingleThreadExecutor { r -> Thread(r, "anotherim-deviceunlock") }
+
+    /** The actions only the shell's own intents may carry (ShellIntents). */
+    private val OWN_ACTIONS = setOf(ShellNotifications.ACTION_OPEN, CallNotifier.ACTION_ANSWER, CallNotifier.ACTION_OPEN_CALL)
 
     /** How long openLog waits for the UI thread to try the start before answering the page. */
     private const val OPEN_LOG_WAIT_MS = 5000L

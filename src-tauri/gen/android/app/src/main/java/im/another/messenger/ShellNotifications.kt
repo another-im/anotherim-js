@@ -58,6 +58,17 @@ object ShellNotifications {
 
   private fun id(key: String): Int = key.hashCode()
 
+  /** A tap that opens `acc`'s chat with `jid`: MainActivity, with the shell's token (ShellIntents). */
+  fun openIntent(context: Context, acc: String, jid: String): Intent =
+    ShellIntents.stamp(
+      context,
+      Intent(context, MainActivity::class.java)
+        .setAction(ACTION_OPEN)
+        .putExtra(EXTRA_ACC, acc)
+        .putExtra(EXTRA_JID, jid)
+        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP),
+    )
+
   /**
    * A chat's notice; `count` is a push's message count (PushServiceImpl), 0
    * for the page's own notice, which carries the decrypted message.
@@ -69,13 +80,8 @@ object ShellNotifications {
     // One spelling for the page's keys and a push's (PushNotices.keyOf).
     val key = PushNotices.normKey(rawKey)
     channel(context)
-    val open = Intent(context, MainActivity::class.java)
-      .setAction(ACTION_OPEN)
-      .putExtra(EXTRA_ACC, acc)
-      .putExtra(EXTRA_JID, jid)
-      .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
     val tap = PendingIntent.getActivity(
-      context, id(key), open, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+      context, id(key), openIntent(context, acc, jid), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
     )
     val n = NotificationCompat.Builder(context, CHANNEL)
       .setSmallIcon(R.mipmap.ic_launcher_foreground)
