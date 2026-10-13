@@ -452,9 +452,12 @@ mod linux {
     /// the border -- the press, each move and the release, all with the
     /// touch's serial. The first resize makes mutter cancel the touch; the
     /// next one dereferences the cancelled touch's NULL focus and takes
-    /// GNOME Shell down (mutter 50, touch_can_grab_surface). Their handlers
-    /// are blocked here, once both are connected, and one of ours takes
-    /// their place on each: a touch that begins on the page's resize edges
+    /// GNOME Shell down (mutter 50, touch_can_grab_surface). One handler of
+    /// ours goes on each, and every other `touch-event` handler there is
+    /// blocked: once the main loop is idle after setup (tao connects its
+    /// own from its event loop, after the window is made), and again at
+    /// every touch that begins, so one connected later is caught before it
+    /// sees a move. A touch that begins on the page's resize edges
     /// (`frame_logic::resize_edge`) starts one resize and the rest of that
     /// touch is held back, so the request goes out once, with the serial of
     /// a touch mutter has not cancelled. WebKit's own touch handling is the
@@ -462,37 +465,64 @@ mod linux {
     /// still goes to the page.
     pub fn touch_resize(app: &AppHandle, window: &tauri::WebviewWindow) {
         if let Ok(gtk_window) = window.gtk_window() {
-            block_touch_handlers(&gtk_window);
-            let app = app.clone();
-            gtk_window.connect_touch_event(move |_, event| on_touch(&app, event));
+            take_touch(app, gtk_window.upcast_ref(), "window");
         }
         let app = app.clone();
-        let done = window.with_webview(move |wv| {
-            let view = wv.inner();
-            block_touch_handlers(&view);
-            view.connect_touch_event(move |_, event| on_touch(&app, event));
-        });
+        let done = window.with_webview(move |wv| take_touch(&app, wv.inner().upcast_ref(), "webview"));
         if let Err(err) = done {
             eprintln!("anotherim: a touch at the window's border may resize it more than once, the webview was not reached: {err}");
         }
     }
 
-    fn block_touch_handlers(widget: &impl IsA<gtk::Widget>) {
+    /// Our touch handler on `widget`, the others there blocked from the
+    /// next idle on and at every touch that begins.
+    fn take_touch(app: &AppHandle, widget: &gtk::Widget, name: &'static str) {
+        use std::cell::Cell;
+        use std::rc::Rc;
+        let ours: Rc<Cell<u64>> = Rc::new(Cell::new(0));
+        let app = app.clone();
+        let mine = ours.clone();
+        let id = widget.connect_touch_event(move |w, event| {
+            if event.event_type() == gtk::gdk::EventType::TouchBegin {
+                block_others(w, mine.get());
+            }
+            on_touch(&app, event)
+        });
+        // SAFETY: only read back as the id it is.
+        ours.set(unsafe { id.as_raw() } as u64);
+        let widget = widget.clone();
+        gtk::glib::idle_add_local_once(move || {
+            let blocked = block_others(&widget, ours.get());
+            if blocked == 0 {
+                eprintln!("anotherim: no touch handler of Tauri's found on the {name}");
+            }
+        });
+    }
+
+    /// Blocks every unblocked `touch-event` handler on `widget` but ours;
+    /// how many.
+    fn block_others(widget: &gtk::Widget, ours: u64) -> u32 {
         use gtk::glib::gobject_ffi;
         use gtk::glib::translate::IntoGlib;
         // SAFETY: a live widget, on the main thread; matching by signal id
-        // alone blocks the handlers connected so far and nothing else.
+        // and unblocked state blocks each other handler once, and ours is
+        // let go again straight after.
         unsafe {
+            let object: *mut gobject_ffi::GObject = widget.as_ptr().cast();
             let signal = gobject_ffi::g_signal_lookup(c"touch-event".as_ptr(), gtk::Widget::static_type().into_glib());
-            gobject_ffi::g_signal_handlers_block_matched(
-                widget.as_ref().as_ptr().cast(),
-                gobject_ffi::G_SIGNAL_MATCH_ID,
+            let n = gobject_ffi::g_signal_handlers_block_matched(
+                object.cast(),
+                gobject_ffi::G_SIGNAL_MATCH_ID | gobject_ffi::G_SIGNAL_MATCH_UNBLOCKED,
                 signal,
                 0,
                 std::ptr::null_mut(),
                 std::ptr::null_mut(),
                 std::ptr::null_mut(),
             );
+            if ours != 0 {
+                gobject_ffi::g_signal_handler_unblock(object, ours as _);
+            }
+            n.saturating_sub(u32::from(ours != 0))
         }
     }
 
