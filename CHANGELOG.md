@@ -6,8 +6,9 @@ talks to the server.
 
 ## 0.5.0 — 2026-10-13
 
-Built on libtacky 1.0.0-rc3, for Linux, Android, Windows and macOS. 0.4.8
-was never released; everything it would have brought is here.
+Built on libtacky 1.0.0-rc3 with its fix for the dates after a phone's sleep
+(to be rc4), for Linux, Android, Windows and macOS. 0.4.8 was never
+released; everything it would have brought is here.
 
 **First start**
 - A new welcome: "Encrypt your data?" first, then I have an account,
@@ -72,6 +73,11 @@ was never released; everything it would have brought is here.
 - The chat list sorts by activity or by name and can hide dialogs, group
   chats or offline contacts.
 - Text, pictures and files follow the same rule for the encryption mark.
+- Messages that arrived while the phone slept keep their own dates: they
+  were all dated at the wake, since the app dated the lost connection
+  when it noticed it, hours after it died, and took nothing older for
+  the server's word. What the phone read at the wake from before the
+  sleep is re-dated from the archive on the catch-up that follows.
 - Your status text is one for all your devices: it is published as your
   mood (XEP-0107), every app of yours carries it, and a contact sees the
   same line whichever of your devices they look at, instead of the status
