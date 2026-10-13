@@ -237,7 +237,8 @@ export class Tray extends Observable {
     /**
      * The tray's Status submenu. Offline disables every enabled account and
      * remembers which; any other status enables those again first, then sets
-     * every account's show, each keeping its own status text.
+     * every account's show alone, so each keeps its status text (the
+     * account's mood, own-presence.ts) and whether it follows the mood.
      */
     async setStatus(show: TrayStatus): Promise<void> {
         const accounts = accountsState(this.#store);
@@ -254,7 +255,7 @@ export class Tray extends Observable {
         const own = ownPresence(this.#store);
         await Promise.all(
             all.map((acc) =>
-                own.set(acc, show, own.of(acc).status).catch((err: unknown) => console.warn(`anotherim: the tray could not set ${acc}'s status`, err)),
+                own.setShow(acc, show).catch((err: unknown) => console.warn(`anotherim: the tray could not set ${acc}'s status`, err)),
             ),
         );
     }

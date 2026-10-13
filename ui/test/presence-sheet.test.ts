@@ -19,7 +19,7 @@ async function mounted() {
 }
 
 describe('the presence sheet (PresencePopover.qml)', () => {
-    it('starts on what tacky says we are, and sets the show and the status through presence set', async () => {
+    it('starts on what tacky says we are, publishes the status as our mood and sets the show through presence set', async () => {
         const { transport, store, el, root } = await mounted();
         // Opening asked `presence own` (and the nick); the answer seeds the sheet.
         expect(transport.calls('presence', 'own')[0]![0]).toEqual({ acc: ACC });
@@ -42,9 +42,18 @@ describe('the presence sheet (PresencePopover.qml)', () => {
         el.addEventListener('close', () => closed++);
         root().querySelector('form')!.dispatchEvent(new Event('submit', { cancelable: true }));
         await flush();
-        expect(transport.calls('presence', 'set')[0]![0]).toEqual({ acc: ACC, show: 'dnd', status: 'In a meeting' });
         // Shown at once, before the backend's <Own> comes round.
         expect(ownPresence(store).line(ACC)).toBe('In a meeting');
+        // The text is the account's mood (XEP-0107), one for every device
+        // of ours (state/own-presence.ts); the show follows with the status
+        // following the mood.
+        transport.answer('mood', 'get', { jid: ACC, mood: '', text: '', received: 0 });
+        await flush();
+        expect(transport.calls('mood', 'set')[0]![0]).toEqual({ acc: ACC, text: 'In a meeting' });
+        transport.answer('mood', 'set', '');
+        await flush();
+        expect(transport.calls('presence', 'set')[0]![0]).toEqual({ acc: ACC, show: 'dnd', follow_mood: true });
+        expect(closed).toBe(0);
         transport.answer('presence', 'set', null);
         await flush();
         expect(closed).toBe(1);
@@ -54,6 +63,8 @@ describe('the presence sheet (PresencePopover.qml)', () => {
     it('keeps the sheet open and shows the refusal when the backend says no', async () => {
         const { transport, el, root } = await mounted();
         root().querySelector('form')!.dispatchEvent(new Event('submit', { cancelable: true }));
+        await flush();
+        transport.answer('mood', 'get', { jid: ACC, mood: '', text: '', received: 0 });
         await flush();
         transport.fail('presence', 'set', 'not connected');
         await flush();

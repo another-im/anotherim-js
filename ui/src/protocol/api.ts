@@ -13,6 +13,8 @@ import type {
     HttpUploadReply,
     LogTail,
     MessageOwnReadReply,
+    Mood,
+    MoodValue,
     OAuthBegin,
     OmemoChatState,
     OmemoMode,
@@ -847,13 +849,37 @@ export class TackyApi {
     }
 
     /**
-     * Our own presence (presencemod.tcl's `set`): the show and the status
-     * text, sent now and kept for the next bind; the priority is left alone.
-     * A typed status is ours; none lets the status follow the account's mood
-     * again, which a mood set on another device then shows.
+     * Our own presence (presencemod.tcl's `set`): the show, sent now and
+     * kept for the next bind; the priority is left alone. Without a
+     * `status` the status text follows the account's mood (XEP-0107,
+     * `moodSet`), which is where OwnPresence.set puts the typed text; a
+     * `status` given is this device's own explicit text, the fallback for
+     * a server that takes no mood.
      */
-    presenceSet(acc: string, show: string, status: string): Promise<unknown> {
+    presenceSet(acc: string, show: string, status = ''): Promise<unknown> {
         return this.wire.presence.set(status ? { acc, show, status } : { acc, show, follow_mood: true });
+    }
+
+    /** The show alone (the tray's Status menu): the status text, and whether it follows the mood, stay as they are. */
+    presenceShow(acc: string, show: string): Promise<unknown> {
+        return this.wire.presence.set({ acc, show });
+    }
+
+    // -- mood (XEP-0107 over PEP): where the status text lives ---------
+
+    /** A JID's last mood as tacky keeps it, ours included: `mood` '' for none, `text` '' for none. */
+    moodGet(acc: string, jid: string): Promise<Mood> {
+        return this.wire.mood.get<Mood>({ acc, jid });
+    }
+
+    /** Publish our mood: a value ('' for none, which goes out as the XEP's `undefined`) and a text. */
+    moodSet(acc: string, mood: MoodValue | '', text: string): Promise<unknown> {
+        return this.wire.mood.set(mood ? { acc, mood, text } : { acc, text });
+    }
+
+    /** Take our mood back: an empty <mood/>, and a status following it empties too. */
+    moodClear(acc: string): Promise<unknown> {
+        return this.wire.mood.clear({ acc });
     }
 
     // -- MUC -----------------------------------------------------------

@@ -164,17 +164,11 @@ describe('the tray, the page side', () => {
         transport.sent = [];
         st.status('away');
         await flush();
-        // Each account's own presence is read first, so its status text stands.
-        answerAcc(transport, 'presence', 'own', A, { show: 'available', status: 'at work', priority: 0 });
-        answerAcc(transport, 'presence', 'own', B, { show: 'available', status: '', priority: 0 });
-        await flush();
+        // The show alone goes out: each account's status text (its mood,
+        // one for all its devices) and whether the status follows it stay.
         const sets = transport.calls('presence', 'set').map(([args]) => args);
-        expect(sets).toEqual(
-            expect.arrayContaining([
-                { acc: A, show: 'away', follow_mood: true },
-                { acc: B, show: 'away', follow_mood: true },
-            ]),
-        );
+        expect(sets).toEqual(expect.arrayContaining([{ acc: A, show: 'away' }, { acc: B, show: 'away' }]));
+        expect(transport.calls('mood', 'set')).toHaveLength(0);
         // A status the tray does not offer is ignored.
         transport.sent = [];
         st.status('chat');

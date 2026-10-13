@@ -74,7 +74,7 @@ describe('our own name and presence', () => {
         expect(transport.calls('vcard', 'fetch')).toHaveLength(1);
     });
 
-    it('shows a presence being set at once, and puts the old one back when the backend refuses', async () => {
+    it('shows a presence being set at once, publishes the status as our mood (XEP-0107) and the show after it, and puts the old one back when the backend refuses', async () => {
         const { transport, own } = await me();
         own.of(ACC);
         transport.answer('presence', 'own', { show: 'away', status: 'brb', priority: 0 });
@@ -83,22 +83,88 @@ describe('our own name and presence', () => {
 
         const setting = own.set(ACC, 'dnd', ' In a meeting ');
         expect(own.of(ACC)).toMatchObject({ show: 'dnd', status: 'In a meeting' });
-        expect(transport.calls('presence', 'set')[0]![0]).toEqual({ acc: ACC, show: 'dnd', status: 'In a meeting' });
+        // The text is the account's mood, one for every device of ours (the
+        // user, 2026-10-13: four clients overriding each other's statuses),
+        // not this device's own <status/>; our mood as it stands is asked
+        // first, so a value picked elsewhere is kept under the text.
+        expect(transport.calls('mood', 'get')[0]![0]).toEqual({ acc: ACC, jid: ACC });
+        transport.answer('mood', 'get', { jid: ACC, mood: '', text: '', received: 0 });
+        await flush();
+        expect(transport.calls('mood', 'set')[0]![0]).toEqual({ acc: ACC, text: 'In a meeting' });
+        transport.answer('mood', 'set', '');
+        await flush();
+        // Then the show, with the status following the mood.
+        expect(transport.calls('presence', 'set')[0]![0]).toEqual({ acc: ACC, show: 'dnd', follow_mood: true });
         transport.fail('presence', 'set', 'not connected');
         await expect(setting).rejects.toBeTruthy();
         // The header does not claim what the sheet's error says was not set.
         expect(own.of(ACC)).toMatchObject({ show: 'away', status: 'brb' });
         expect(own.line(ACC)).toBe('brb');
 
-        // A set that succeeds stays, confirmed or corrected by <Own> later.
+        // No status typed: the mood standing is taken back, and the status
+        // follows it (empty) on every device of ours.
         const ok = own.set(ACC, 'chat', '');
-        // No status typed: the status follows the account's mood again.
+        transport.answer('mood', 'get', { jid: ACC, mood: 'undefined', text: 'In a meeting', received: 1 });
+        await flush();
+        expect(transport.calls('mood', 'clear')[0]![0]).toEqual({ acc: ACC });
+        transport.answer('mood', 'clear', '');
+        await flush();
         expect(transport.calls('presence', 'set').at(-1)![0]).toEqual({ acc: ACC, show: 'chat', follow_mood: true });
         transport.answer('presence', 'set', null);
         await ok;
         expect(own.line(ACC)).toBe('Free to chat');
         transport.event('presence', 'Own', { acc: ACC, show: 'chat', status: 'here', priority: 0 });
         expect(own.line(ACC)).toBe('here');
+    });
+
+    it('keeps a mood value picked elsewhere under the text, takes nothing back when none stands, and falls back to this device\'s status where the server takes no mood', async () => {
+        const { transport, own } = await me();
+        own.of(ACC);
+        transport.answer('presence', 'own', { show: 'available', status: '', priority: 0 });
+        await flush();
+
+        // "happy", set from another client: the text goes under it.
+        let setting = own.set(ACC, 'available', 'At the beach');
+        transport.answer('mood', 'get', { jid: ACC, mood: 'happy', text: '', received: 1 });
+        await flush();
+        expect(transport.calls('mood', 'set').at(-1)![0]).toEqual({ acc: ACC, mood: 'happy', text: 'At the beach' });
+        transport.answer('mood', 'set', '');
+        await flush();
+        transport.answer('presence', 'set', null);
+        await setting;
+
+        // Nothing stands and nothing is typed: no empty <mood/> goes out.
+        setting = own.set(ACC, 'away', '');
+        transport.answer('mood', 'get', { jid: ACC, mood: '', text: '', received: 0 });
+        await flush();
+        expect(transport.calls('mood', 'clear')).toHaveLength(0);
+        expect(transport.calls('presence', 'set').at(-1)![0]).toEqual({ acc: ACC, show: 'away', follow_mood: true });
+        transport.answer('presence', 'set', null);
+        await setting;
+
+        // A server without PEP refuses the publish: the text goes as this
+        // device's own status, as it did before 0.5.0, and the set succeeds.
+        setting = own.set(ACC, 'dnd', 'Heads down');
+        transport.fail('mood', 'get', 'no such module');
+        await flush();
+        expect(transport.calls('mood', 'set').at(-1)![0]).toEqual({ acc: ACC, text: 'Heads down' });
+        transport.fail('mood', 'set', 'Could not publish the mood: feature-not-implemented');
+        await flush();
+        expect(transport.calls('presence', 'set').at(-1)![0]).toEqual({ acc: ACC, show: 'dnd', status: 'Heads down' });
+        transport.answer('presence', 'set', null);
+        await setting;
+        expect(own.line(ACC)).toBe('Heads down');
+
+        // The same with nothing typed and no word on the mood: the clear is
+        // tried, and refused, the status follows whatever mood there is.
+        setting = own.set(ACC, 'xa', '');
+        transport.fail('mood', 'get', 'no such module');
+        await flush();
+        transport.fail('mood', 'clear', 'no such module');
+        await flush();
+        expect(transport.calls('presence', 'set').at(-1)![0]).toEqual({ acc: ACC, show: 'xa', follow_mood: true });
+        transport.answer('presence', 'set', null);
+        await setting;
     });
 
     it('does not roll back over an <Own> that moved the presence while the set was in flight', async () => {
@@ -109,6 +175,10 @@ describe('our own name and presence', () => {
         const setting = own.set(ACC, 'dnd', 'busy');
         // Another device of ours set something meanwhile: the backend's word stands over the rollback.
         transport.event('presence', 'Own', { acc: ACC, show: 'xa', status: 'gone', priority: 0 });
+        transport.answer('mood', 'get', { jid: ACC, mood: '', text: '', received: 0 });
+        await flush();
+        transport.fail('mood', 'set', 'not connected');
+        await flush();
         transport.fail('presence', 'set', 'not connected');
         await expect(setting).rejects.toBeTruthy();
         expect(own.of(ACC)).toMatchObject({ show: 'xa', status: 'gone' });

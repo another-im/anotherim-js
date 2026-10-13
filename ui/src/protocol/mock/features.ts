@@ -11,6 +11,7 @@ import './chat.js';
 import './contacts.js';
 import './quiet.js';
 import './people.js';
+import './mood.js';
 import './push.js';
 import './media.js';
 import './profile.js';

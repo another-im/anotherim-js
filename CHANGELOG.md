@@ -72,6 +72,13 @@ was never released; everything it would have brought is here.
 - The chat list sorts by activity or by name and can hide dialogs, group
   chats or offline contacts.
 - Text, pictures and files follow the same rule for the encryption mark.
+- Your status text is one for all your devices: it is published as your
+  mood (XEP-0107), every app of yours carries it, and a contact sees the
+  same line whichever of your devices they look at, instead of the status
+  of whichever device spoke last. A contact's line reads what they
+  published the same way, and only without it the status of the device
+  they used last. A server that takes no mood gets the old per-device
+  status.
 
 **Calls**
 - The call button offers Audio call and Video call, and video calls now

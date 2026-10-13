@@ -1,5 +1,6 @@
 import type { JsonValue } from '../protocol/frames.js';
 import type { Store } from './store.js';
+import type { MoodValue } from '../protocol/generated/api.js';
 import { showText, type Show } from './peer-presence.js';
 
 /**
@@ -92,18 +93,40 @@ export class OwnPresence {
 
     /**
      * Set our presence (PresencePopover.qml's Set): shown at once, and the
-     * backend's `<Own>` confirms or corrects it. A refusal puts the previous
-     * presence back, so the header does not claim what the sheet's error
-     * says was not set (review 2026-09-28, M3) -- unless an `<Own>` moved
-     * it meanwhile, which is the backend's word and stands.
+     * backend's `<Own>` confirms or corrects it. The status text goes out
+     * as the account's mood (XEP-0107 over PEP, tacky's mood module), not
+     * as this device's own <status/>: a mood is one per account and reaches
+     * a contact's client whichever of our devices set it, while a presence
+     * status is per device, and a contact looking at four of our devices
+     * saw whichever status arrived last (the user, 2026-10-13: "if contact
+     * uses 4 clients then statuses randomly disappear as clients override
+     * each other"). Tacky mirrors the mood into every device's <status/>
+     * for the clients that read no mood, and `<Own>` says so. A mood value
+     * picked elsewhere ("happy") is kept under the new text; an empty text
+     * takes the mood back. A server that will not take the mood (no PEP)
+     * gets the text the old way, as this device's explicit status.
+     * A refusal puts the previous presence back, so the header does not
+     * claim what the sheet's error says was not set (review 2026-09-28,
+     * M3) -- unless an `<Own>` moved it meanwhile, which is the backend's
+     * word and stands.
      */
     async set(acc: string, show: Show, status: string): Promise<void> {
         const text = status.trim();
+        await this.#shown(acc, { show, status: text }, () => this.#publish(acc, show, text));
+    }
+
+    /** The show alone (the tray's Status menu): the status text stays as it is, on this device and the others. */
+    async setShow(acc: string, show: Show): Promise<void> {
+        await this.#shown(acc, { show }, () => this.#store.api.presenceShow(acc, show));
+    }
+
+    /** Show `next` at once, send it, and put the previous presence back when the send fails. */
+    async #shown(acc: string, next: Partial<Pick<OwnIdentity, 'show' | 'status'>>, send: () => Promise<unknown>): Promise<void> {
         const before = this.of(acc);
-        const shown = { ...before, show, status: text };
+        const shown = { ...before, ...next };
         this.#set(acc, shown);
         try {
-            await this.#store.api.presenceSet(acc, show, text);
+            await send();
         } catch (err) {
             const now = this.#byAcc.get(acc);
             if (now && now.show === shown.show && now.status === shown.status) {
@@ -111,6 +134,33 @@ export class OwnPresence {
             }
             throw err;
         }
+    }
+
+    /** The mood first (its text is the status), then the show with the status following it. */
+    async #publish(acc: string, show: Show, text: string): Promise<void> {
+        const api = this.#store.api;
+        // What our mood is now, from tacky's store: its value stays under
+        // the new text, and there is nothing to take back without one.
+        let mood: MoodValue | '' = '';
+        let stands = true;
+        try {
+            const own = await api.moodGet(acc, acc);
+            mood = (String(own?.mood ?? '') as MoodValue | '') || '';
+            stands = mood !== '' || String(own?.text ?? '') !== '';
+        } catch {
+            // No mood module, or none kept yet: published without a value.
+        }
+        if (mood === 'undefined') mood = '';
+        try {
+            if (text) await api.moodSet(acc, mood, text);
+            else if (stands) await api.moodClear(acc);
+        } catch {
+            // The server took no mood (no PEP, or it refused): the text is
+            // this device's own status, as it was before 0.5.0.
+            await api.presenceSet(acc, show, text);
+            return;
+        }
+        await api.presenceSet(acc, show);
     }
 
     async #readNick(acc: string): Promise<void> {
