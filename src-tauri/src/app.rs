@@ -327,6 +327,45 @@ fn no_pinch_zoom(window: &tauri::WebviewWindow) {
     }
 }
 
+/// No resizing by touch (#7). For a window without the system's frame both
+/// tao (on the GtkWindow) and tauri-runtime-wry (on the webview) connect a
+/// `touch-event` handler that starts a resize on every touch event within
+/// 5px of the border -- the press, each move and the release, all with the
+/// touch's serial. The first resize makes mutter cancel the touch; the next
+/// one dereferences the cancelled touch's NULL focus and takes GNOME Shell
+/// down (mutter 50, touch_can_grab_surface). Their handlers are blocked
+/// here, once both are connected; WebKit's own touch handling is the view's
+/// class handler, which no block reaches, so the page keeps its touches.
+/// The page's own resize edges ignore touch too (views/window-controls.ts).
+#[cfg(all(unix, not(target_os = "macos"), not(target_os = "android")))]
+fn no_touch_resize(window: &tauri::WebviewWindow) {
+    use gtk::glib::gobject_ffi;
+    use gtk::glib::translate::IntoGlib;
+    use gtk::prelude::*;
+    fn block_touch_handlers(widget: &impl IsA<gtk::Widget>) {
+        // SAFETY: a live widget, on the main thread; matching by signal id
+        // alone blocks the handlers connected so far and nothing else.
+        unsafe {
+            let signal = gobject_ffi::g_signal_lookup(c"touch-event".as_ptr(), gtk::Widget::static_type().into_glib());
+            gobject_ffi::g_signal_handlers_block_matched(
+                widget.as_ref().as_ptr().cast(),
+                gobject_ffi::G_SIGNAL_MATCH_ID,
+                signal,
+                0,
+                std::ptr::null_mut(),
+                std::ptr::null_mut(),
+                std::ptr::null_mut(),
+            );
+        }
+    }
+    if let Ok(gtk_window) = window.gtk_window() {
+        block_touch_handlers(&gtk_window);
+    }
+    if let Err(err) = window.with_webview(|wv| block_touch_handlers(&wv.inner())) {
+        eprintln!("anotherim: a touch at the window's border may still resize it, the webview was not reached: {err}");
+    }
+}
+
 /// What taco is constructed with.
 ///
 /// **`-transient 0` is the important one.** `taco_type`'s `-transient` option
@@ -604,6 +643,7 @@ pub fn run() {
             if let Some(w) = app.get_webview_window("main") {
                 allow_own_capture(&w);
                 no_pinch_zoom(&w);
+                no_touch_resize(&w);
             }
             notify::listen(app.handle().clone());
             app.manage(unifiedpush::UnifiedPush::load(app.handle()));
