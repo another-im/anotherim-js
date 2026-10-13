@@ -327,45 +327,6 @@ fn no_pinch_zoom(window: &tauri::WebviewWindow) {
     }
 }
 
-/// No resizing by touch (#7). For a window without the system's frame both
-/// tao (on the GtkWindow) and tauri-runtime-wry (on the webview) connect a
-/// `touch-event` handler that starts a resize on every touch event within
-/// 5px of the border -- the press, each move and the release, all with the
-/// touch's serial. The first resize makes mutter cancel the touch; the next
-/// one dereferences the cancelled touch's NULL focus and takes GNOME Shell
-/// down (mutter 50, touch_can_grab_surface). Their handlers are blocked
-/// here, once both are connected; WebKit's own touch handling is the view's
-/// class handler, which no block reaches, so the page keeps its touches.
-/// The page's own resize edges ignore touch too (views/window-controls.ts).
-#[cfg(all(unix, not(target_os = "macos"), not(target_os = "android")))]
-fn no_touch_resize(window: &tauri::WebviewWindow) {
-    use gtk::glib::gobject_ffi;
-    use gtk::glib::translate::IntoGlib;
-    use gtk::prelude::*;
-    fn block_touch_handlers(widget: &impl IsA<gtk::Widget>) {
-        // SAFETY: a live widget, on the main thread; matching by signal id
-        // alone blocks the handlers connected so far and nothing else.
-        unsafe {
-            let signal = gobject_ffi::g_signal_lookup(c"touch-event".as_ptr(), gtk::Widget::static_type().into_glib());
-            gobject_ffi::g_signal_handlers_block_matched(
-                widget.as_ref().as_ptr().cast(),
-                gobject_ffi::G_SIGNAL_MATCH_ID,
-                signal,
-                0,
-                std::ptr::null_mut(),
-                std::ptr::null_mut(),
-                std::ptr::null_mut(),
-            );
-        }
-    }
-    if let Ok(gtk_window) = window.gtk_window() {
-        block_touch_handlers(&gtk_window);
-    }
-    if let Err(err) = window.with_webview(|wv| block_touch_handlers(&wv.inner())) {
-        eprintln!("anotherim: a touch at the window's border may still resize it, the webview was not reached: {err}");
-    }
-}
-
 /// What taco is constructed with.
 ///
 /// **`-transient 0` is the important one.** `taco_type`'s `-transient` option
@@ -624,7 +585,7 @@ pub fn run() {
         .manage(sso::Sso::default())
         // The files `file_save` wrote, for `file_open` (open.rs).
         .manage(crate::open::Saved::default())
-        .invoke_handler(tauri::generate_handler![tacky_send, tacky_ready, files::file_put, files::file_keep, files::outbox_trim, files::outbox_usage, files::file_scratch, files::file_take, files::file_drop, files::file_save, files::file_open, clipboard::clipboard_image, clipboard::clipboard_put_image, notify::notify_show, notify::notify_withdraw, unifiedpush::unifiedpush_status, unifiedpush::unifiedpush_register, unifiedpush::unifiedpush_map, unifiedpush::unifiedpush_unregister, unifiedpush::push_mutes, background::background_status, background::background_set, sso::sso_listen, sso::sso_expect, sso::sso_wait, sso::sso_cancel, sso::sso_open, device_keyring::device_key_probe, device_keyring::device_key_create, device_keyring::device_key_read, device_keyring::device_key_delete, console_window::xml_console_window, console_window::xml_console_attach, console_window::xml_console_detach, tray::tray_status, tray::tray_set, tray::tray_unread, tray::tray_labels, tray::app_quit, badge::unread_badge, sso::link_open, deep_link_take, build_kind, window_frame::window_frame, window_frame::window_frame_set, window_frame::window_frame_desktop])
+        .invoke_handler(tauri::generate_handler![tacky_send, tacky_ready, files::file_put, files::file_keep, files::outbox_trim, files::outbox_usage, files::file_scratch, files::file_take, files::file_drop, files::file_save, files::file_open, clipboard::clipboard_image, clipboard::clipboard_put_image, notify::notify_show, notify::notify_withdraw, unifiedpush::unifiedpush_status, unifiedpush::unifiedpush_register, unifiedpush::unifiedpush_map, unifiedpush::unifiedpush_unregister, unifiedpush::push_mutes, background::background_status, background::background_set, sso::sso_listen, sso::sso_expect, sso::sso_wait, sso::sso_cancel, sso::sso_open, device_keyring::device_key_probe, device_keyring::device_key_create, device_keyring::device_key_read, device_keyring::device_key_delete, console_window::xml_console_window, console_window::xml_console_attach, console_window::xml_console_detach, tray::tray_status, tray::tray_set, tray::tray_unread, tray::tray_labels, tray::app_quit, badge::unread_badge, sso::link_open, deep_link_take, build_kind, window_frame::window_frame, window_frame::window_frame_set, window_frame::window_frame_desktop, window_frame::window_touch_move])
         .setup(|app| {
             // Publish the handle before starting the backend: the emit callback
             // may fire during `tacky_create`, and a frame that arrives before
@@ -643,7 +604,6 @@ pub fn run() {
             if let Some(w) = app.get_webview_window("main") {
                 allow_own_capture(&w);
                 no_pinch_zoom(&w);
-                no_touch_resize(&w);
             }
             notify::listen(app.handle().clone());
             app.manage(unifiedpush::UnifiedPush::load(app.handle()));

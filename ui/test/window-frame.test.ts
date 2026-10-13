@@ -83,6 +83,7 @@ function fakeShell(
         isMaximized: async () => st.maximized,
         isFullscreen: async () => st.fullscreen,
         startDragging: async () => void st.calls.push('drag'),
+        startTouchDragging: async () => void st.calls.push('touch-drag'),
         startResizeDragging: async (d) => void st.resizes.push(d),
         onResized: (fn) => (st.resized = fn),
         onFrameState: (fn) => (st.frameState = fn),
@@ -285,6 +286,40 @@ describe('dragging by the header bars', () => {
         header.dispatchEvent(mouse('mousemove', { clientX: 140, clientY: 10, buttons: 0 }));
         await flush();
         expect(st.calls).toEqual(['drag']);
+        off();
+    });
+
+    it('moves the window by a finger once it has gone a few pixels, never from a button', async () => {
+        const { st, frame } = await frameOver();
+        const header = bar();
+        const off = installWindowDrag(document, frame);
+        const finger = (type: string, init: PointerEventInit) =>
+            new PointerEvent(type, { bubbles: true, composed: true, pointerType: 'touch', isPrimary: true, pointerId: 7, ...init });
+        header.dispatchEvent(finger('pointerdown', { clientX: 100, clientY: 10 }));
+        header.dispatchEvent(finger('pointermove', { clientX: 102, clientY: 11 }));
+        expect(st.calls).toEqual([]);
+        header.dispatchEvent(finger('pointermove', { clientX: 110, clientY: 11 }));
+        await flush();
+        // The shell's move for the touch, not the mouse's.
+        expect(st.calls).toEqual(['touch-drag']);
+        // Once per touch.
+        header.dispatchEvent(finger('pointermove', { clientX: 130, clientY: 11 }));
+        await flush();
+        expect(st.calls).toEqual(['touch-drag']);
+        header.dispatchEvent(finger('pointerup', { clientX: 130, clientY: 11 }));
+
+        const button = header.querySelector('button')!;
+        button.dispatchEvent(finger('pointerdown', { clientX: 50, clientY: 10 }));
+        button.dispatchEvent(finger('pointermove', { clientX: 90, clientY: 10 }));
+        // Lifted before moving: a tap, not a drag.
+        header.dispatchEvent(finger('pointerdown', { clientX: 100, clientY: 10 }));
+        header.dispatchEvent(finger('pointerup', { clientX: 100, clientY: 10 }));
+        header.dispatchEvent(finger('pointermove', { clientX: 140, clientY: 10 }));
+        // The mouse's own path does not move by a finger's pointer events.
+        header.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, composed: true, pointerType: 'mouse', clientX: 100, clientY: 10 }));
+        header.dispatchEvent(new PointerEvent('pointermove', { bubbles: true, composed: true, pointerType: 'mouse', clientX: 140, clientY: 10 }));
+        await flush();
+        expect(st.calls).toEqual(['touch-drag']);
         off();
     });
 
