@@ -332,8 +332,12 @@ describe('<aim-window-frame>', () => {
         const el = await mount<Lit>('aim-window-frame');
         const edges = [...el.shadowRoot!.querySelectorAll<HTMLElement>('.edge')];
         expect(edges.map((e) => e.dataset.edge).sort()).toEqual(['East', 'North', 'NorthEast', 'NorthWest', 'South', 'SouthEast', 'SouthWest', 'West']);
-        el.shadowRoot!.querySelector('[data-edge="NorthEast"]')!.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, button: 0 }));
-        el.shadowRoot!.querySelector('[data-edge="West"]')!.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, button: 2 }));
+        const press = (edge: string, init: PointerEventInit) =>
+            el.shadowRoot!.querySelector(`[data-edge="${edge}"]`)!.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, ...init }));
+        press('NorthEast', { button: 0, pointerType: 'mouse' });
+        press('West', { button: 2, pointerType: 'mouse' });
+        // A finger never resizes: GNOME Shell crashes on a resize grab with a touch's serial.
+        press('South', { button: 0, pointerType: 'touch' });
         await flush();
         expect(st.resizes).toEqual(['NorthEast']);
 
