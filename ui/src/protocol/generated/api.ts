@@ -793,6 +793,8 @@ export type Message = {
     forward_timestamp?: TimestampUs;
     /** The sender as stored: bare in a 1:1, `room/nick` in a group chat. */
     from_jid?: Jid;
+    /** Since 1.0.0-rc1. True on an edited or retracted row whose earlier forms were kept while the installation setting `preserve_history` was 1: `message revisions` lists them. Absent otherwise, and on every row once the setting is turned off, which deletes what was kept. */
+    has_history?: boolean;
     is_outgoing: boolean;
     jid?: Jid;
     /** Reserved (XEP-0511 link metadata): previews of the links in the body, as the sender attached them, shown or not by the setting `link_previews`; unset today. Not to be confused with `links`. */
@@ -915,6 +917,20 @@ export type MessageContent = {
 export type MessageOwnReadReply = {
     timestamp?: TimestampUs;
     unread?: number;
+};
+
+/** Since 1.0.0-rc1. One kept form of a message (`message revisions`): what it said before a correction, each correction, and its retraction. */
+export type MessageRevision = {
+    /** The form's files as the row named them ({url name mime size}); empty for text, a correction and a retraction. The files themselves are not kept: a retracted message's downloaded copy is deleted as always. */
+    attachments: Dict[];
+    /** The text, as `Message.body` holds it; empty for a retraction. */
+    body: string;
+    /** How the form came, as `Message.encryption`. */
+    encryption: string;
+    /** `original` (the message as first stored), `edit` (a XEP-0308 correction; also the first form kept when a correction made before the setting was on had replaced the original) or `retract` (XEP-0424/0425). */
+    kind: string;
+    /** When the form was made: the message's stamp for `original`, the patch's otherwise; the list's order. */
+    timestamp: TimestampUs;
 };
 
 /** What message thread_id answers: the thread a message opens and the thread it sits in. */
@@ -1752,7 +1768,7 @@ export type StyledRun = {
     text: string;
 };
 
-/** One tag of the chat list (`tags list`): a named set of display filters a host narrows its list of conversations by, Telegram's folders. The three built-in ones (`all`, `unread`, `groupchats`) are fixed and never editable; custom ones are the user's, kept for the installation and synced to the account's other devices through every account's private PEP node urn:tacky:tags:0, sealed and signed as drafts are (tagsync.tcl). Other fields may arrive, as strings. */
+/** One tag of the chat list (`tags list`): a named set of display filters a host narrows its list of conversations by, Telegram's folders. The three built-in ones (`all`, `unread`, `groupchats`) are fixed and never editable; custom ones are the user's, kept for the installation and synced to the account's other devices through every account's private PEP node urn:tacky:tags:0, sealed and signed as drafts are (pte_seal). Other fields may arrive, as strings. */
 export type Tag = {
     /** A fixed tag: `tags set` and `tags remove` refuse it. */
     builtin: boolean;
@@ -3722,6 +3738,15 @@ export type MessageRetryArgs = {
 };
 
 export type MessageRetryUploadArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+    /** The chat's JID: a contact's bare JID, a room's, or a room occupant's for a private message. */
+    chat: Jid;
+    /** The message's stamp in microseconds, its key within the chat. */
+    timestamp: TimestampUs;
+};
+
+export type MessageRevisionsArgs = {
     /** The account's bare JID. */
     acc: Jid;
     /** The chat's JID: a contact's bare JID, a room's, or a room occupant's for a private message. */
@@ -7519,7 +7544,7 @@ export class AuthorWire {
     }
 }
 
-/** The hosts whose files a host fetches without asking: the user's whitelist, one list for every account at once. A file whose URL names a listed host, exactly, is fetched without asking, as long as it is no larger than the host's own size limit, which stays on each device and is no part of the list; a subdomain is a host of its own. libtacky's own automatic fetches (`file download -auto`, `http download -auto`) take a listed host whatever attachment_autofetch, attachment_autofetch_foreign or the sender would say, and follow a redirect to one. The list belongs to the installation and is synced to the user's other devices through every account's private PEP node urn:tacky:autofetch:0, sealed to the account's own devices and signed as drafts are (autofetchsync.tcl, chatsync.tcl), so the server can neither read it nor plant a host in it; a newer list from any account wins. Without an OMEMO identity the list stays on this device. */
+/** The hosts whose files a host fetches without asking: the user's whitelist, one list for every account at once. A file whose URL names a listed host, exactly, is fetched without asking, as long as it is no larger than the host's own size limit, which stays on each device and is no part of the list; a subdomain is a host of its own. libtacky's own automatic fetches (`file download -auto`, `http download -auto`) take a listed host whatever attachment_autofetch, attachment_autofetch_foreign or the sender would say, and follow a redirect to one. The list belongs to the installation and is synced to the user's other devices through every account's private PEP node urn:tacky:autofetch:0, sealed to the account's own devices and signed as drafts are (pte_seal), so the server can neither read it nor plant a host in it; a newer list from any account wins. Without an OMEMO identity the list stays on this device. */
 export class AutofetchWire {
     readonly #backend: WireBackend;
 
@@ -7895,7 +7920,7 @@ export class ChatlistWire {
         return this.#backend.request<T>('chatlist', 'get', args);
     }
 
-    /** Pin a chat to the foot of the pinned run. The pin order is the account's and synced to its other devices through the private PEP node urn:tacky:chatpins:0, sealed to the account's own devices and signed as drafts are (chatpinsync.tcl); a newer list from another device replaces it whole, and without an OMEMO identity it stays on this device. Pinning a pinned chat changes nothing. Fails on a chat the list has no row for. */
+    /** Pin a chat to the foot of the pinned run. The pin order is the account's and synced to its other devices through the private PEP node urn:tacky:chatpins:0, sealed to the account's own devices and signed as drafts are (pte_seal); a newer list from another device replaces it whole, and without an OMEMO identity it stays on this device. Pinning a pinned chat changes nothing. Fails on a chat the list has no row for. */
     pin<T = string>(args: ChatlistPinArgs): Promise<T> {
         return this.#backend.request<T>('chatlist', 'pin', args);
     }
@@ -7964,7 +7989,7 @@ export class ChatsWire {
         return this.#backend.request<T>('chats', 'show', args);
     }
 
-    /** Unmute a chat. */
+    /** Unmute a chat: a 1:1 chat alerts on every message again, a room goes back to its default, muted with mentions through (a room that should alert on all of its traffic is set with `notify set -muted 0`). */
     unmute<T = string>(args: ChatsUnmuteArgs): Promise<T> {
         return this.#backend.request<T>('chats', 'unmute', args);
     }
@@ -8672,6 +8697,11 @@ export class MessageWire {
         return this.#backend.request<T>('message', 'retry_upload', args);
     }
 
+    /** The earlier forms of a message, oldest first: what it said before each correction and before its retraction, kept only while the installation setting `preserve_history` is 1 (`Message.has_history`). Empty when none was kept. */
+    revisions<T = MessageRevision[]>(args: MessageRevisionsArgs): Promise<T> {
+        return this.#backend.request<T>('message', 'revisions', args);
+    }
+
     /** Search messages, locally or in the archive, a page at a time. A remote search the archive refuses, or cannot run (no full-text field), is an error reply saying so (it used to be a page with error, and unsupported, set); `both` answers from the store instead. */
     search<T = SearchPage>(args: MessageSearchArgs): Promise<T> {
         return this.#backend.request<T>('message', 'search', args);
@@ -9130,7 +9160,7 @@ export class OmemoWire {
         this.#backend = backend;
     }
 
-    /** Accept a device's new identity key: forget the old key and session and start over, undecided (untrusted if the user had refused the device). Since 1.0.0-beta4 the acceptance goes to the account's other devices (omemotrustsync), which accept the same key when they see the device claim it. */
+    /** Accept a device's new identity key: forget the old key and session and start over, undecided (untrusted if the user had refused the device). Since 1.0.0-beta4 the acceptance goes to the account's other devices (pte_seal), which accept the same key when they see the device claim it. */
     accept_identity<T = string>(args: OmemoAcceptIdentityArgs): Promise<T> {
         return this.#backend.request<T>('omemo', 'accept_identity', args);
     }
@@ -9230,17 +9260,17 @@ export class OmemoWire {
         return this.#backend.request<T>('omemo', 'set_device_label', args);
     }
 
-    /** Turn OMEMO on or off for a chat, or for a room by its bare JID: the user's choice, kept, and always above the default. Switched on for a peer with no device, a send fails closed rather than going out in the clear. Turning it on for a room that is not eligible is an error naming the reasons (OmemoRoomStatus.reasons), and changes nothing; turning it off is always taken. Since 1.0.0-beta4 the choice goes to the account's other devices (omemochatsync), and one made there arrives as <Enabled> and <ChatState>. */
+    /** Turn OMEMO on or off for a chat, or for a room by its bare JID: the user's choice, kept, and always above the default. Switched on for a peer with no device, a send fails closed rather than going out in the clear. Turning it on for a room that is not eligible is an error naming the reasons (OmemoRoomStatus.reasons), and changes nothing; turning it off is always taken. Since 1.0.0-beta4 the choice goes to the account's other devices (pte_seal), and one made there arrives as <Enabled> and <ChatState>. */
     set_enabled<T = boolean>(args: OmemoSetEnabledArgs): Promise<T> {
         return this.#backend.request<T>('omemo', 'set_enabled', args);
     }
 
-    /** Choose the chat's OMEMO mode (OmemoMode): auto ("Prefer OMEMO 2": both versions, each device under the newest it speaks; the default), modern ("Require OMEMO 2": OMEMO 2 with XEP-0420 only; devices on the legacy list alone are not reached) or legacy ("OMEMO 0.3 only", for debugging). Whether the chat is encrypted at all is set_enabled ("No encryption" is set_enabled 0). Kept in the account's settings per chat, a room under its bare JID; another mode is refused ({OMEMO BAD_ARGS}). It decides what is sent, never what is read. Since 1.0.0-beta4 the mode goes to the account's other devices (omemochatsync), and one set there arrives as <ChatState>. */
+    /** Choose the chat's OMEMO mode (OmemoMode): auto ("Prefer OMEMO 2": both versions, each device under the newest it speaks; the default), modern ("Require OMEMO 2": OMEMO 2 with XEP-0420 only; devices on the legacy list alone are not reached) or legacy ("OMEMO 0.3 only", for debugging). Whether the chat is encrypted at all is set_enabled ("No encryption" is set_enabled 0). Kept in the account's settings per chat, a room under its bare JID; another mode is refused ({OMEMO BAD_ARGS}). It decides what is sent, never what is read. Since 1.0.0-beta4 the mode goes to the account's other devices (pte_seal), and one set there arrives as <ChatState>. */
     set_mode<T = string>(args: OmemoSetModeArgs): Promise<T> {
         return this.#backend.request<T>('omemo', 'set_mode', args);
     }
 
-    /** Set a device's trust: undecided, trusted or untrusted. trusted alone is the user's own verification (OmemoTrust's verified); with blind 1, the device is trusted without being verified (blind trust for that one device, the new-device prompt's "Blind trust"), and does not end blind trust for that JID's other devices as a verified one does. untrusted is the prompt's "Decline". Since 1.0.0-beta4 the decision (not a blind one) goes to the account's other devices bound to the device's key (omemotrustsync), and applies there to that key alone; one made there arrives as <TrustChanged> and <TrustList>. */
+    /** Set a device's trust: undecided, trusted or untrusted. trusted alone is the user's own verification (OmemoTrust's verified); with blind 1, the device is trusted without being verified (blind trust for that one device, the new-device prompt's "Blind trust"), and does not end blind trust for that JID's other devices as a verified one does. untrusted is the prompt's "Decline". Since 1.0.0-beta4 the decision (not a blind one) goes to the account's other devices bound to the device's key (pte_seal), and applies there to that key alone; one made there arrives as <TrustChanged> and <TrustList>. */
     trust<T = string>(args: OmemoTrustArgs): Promise<T> {
         return this.#backend.request<T>('omemo', 'trust', args);
     }
@@ -9618,7 +9648,7 @@ export class SearchWire {
     }
 }
 
-/** Installation-wide settings, a key/value store the host reads and writes, and the installation's answers about certificates that do not verify for the requests of no account (CERTPIN). Keys are free-form. `xml_console_backlog` (a count; unset or 0 is none, at most 100000): each account's session keeps the last that many elements of its stream in memory, rendered and redacted as the XML console's and 2 MiB of text at most, whether the console is on or not, for `account xml_console` to answer as its `backlog`; applied to every account at once when set, never stored beyond the setting itself and never logged; 0 drops what was kept. Reserved at 0.9.9-alpha6 and read by nothing yet: `link_previews` (`never`, `sender` or `always`; unset is `never`) -- whether XEP-0511 link previews are attached to links we send (`sender`, `always`) and shown on rows received (`always`), Message.link_metadata. */
+/** Installation-wide settings, a key/value store the host reads and writes, and the installation's answers about certificates that do not verify for the requests of no account (CERTPIN). Keys are free-form. `preserve_history` (`1` or unset, since 1.0.0-rc1): every account keeps the earlier forms of a message a correction or retraction replaces (`message revisions`); setting it to anything else deletes all that was kept. `xml_console_backlog` (a count; unset or 0 is none, at most 100000): each account's session keeps the last that many elements of its stream in memory, rendered and redacted as the XML console's and 2 MiB of text at most, whether the console is on or not, for `account xml_console` to answer as its `backlog`; applied to every account at once when set, never stored beyond the setting itself and never logged; 0 drops what was kept. Reserved at 0.9.9-alpha6 and read by nothing yet: `link_previews` (`never`, `sender` or `always`; unset is `never`) -- whether XEP-0511 link previews are attached to links we send (`sender`, `always`) and shown on rows received (`always`), Message.link_metadata. */
 export class SettingWire {
     readonly #backend: WireBackend;
 
@@ -9853,7 +9883,7 @@ export class StoriesWire {
     }
 }
 
-/** The chat list's tags (Telegram's folders): named sets of display filters a host shows its conversations under, one for every account at once. Three built-in tags are fixed (`all`: no filter; `unread`: unread chats; `groupchats`: rooms); custom tags are made, edited and removed here, and the active tag is the one in front on this device. The custom list belongs to the installation and is synced to the user's other devices through every account's private PEP node urn:tacky:tags:0, sealed to the account's own devices and signed as drafts are (tagsync.tcl, chatsync.tcl), so the server can neither read nor plant one; a newer list from any account wins. Without an OMEMO identity the list stays on this device. */
+/** The chat list's tags (Telegram's folders): named sets of display filters a host shows its conversations under, one for every account at once. Three built-in tags are fixed (`all`: no filter; `unread`: unread chats; `groupchats`: rooms); custom tags are made, edited and removed here, and the active tag is the one in front on this device. The custom list belongs to the installation and is synced to the user's other devices through every account's private PEP node urn:tacky:tags:0, sealed to the account's own devices and signed as drafts are (pte_seal), so the server can neither read nor plant one; a newer list from any account wins. Without an OMEMO identity the list stays on this device. */
 export class TagsWire {
     readonly #backend: WireBackend;
 
@@ -11124,6 +11154,10 @@ export class MessageTell {
 
     retry_upload(args: MessageRetryUploadArgs): void {
         this.#backend.notify('message', 'retry_upload', args);
+    }
+
+    revisions(args: MessageRevisionsArgs): void {
+        this.#backend.notify('message', 'revisions', args);
     }
 
     search(args: MessageSearchArgs): void {
@@ -12674,6 +12708,7 @@ export const METHOD_KINDS: Readonly<Record<string, 'notify' | 'request'>> = {
     'message.retract': 'request',
     'message.retry': 'notify',
     'message.retry_upload': 'request',
+    'message.revisions': 'request',
     'message.search': 'request',
     'message.send': 'request',
     'message.send_album': 'request',

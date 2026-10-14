@@ -6,9 +6,8 @@ talks to the server.
 
 ## 0.5.1 — 2026-10-14
 
-Built on libtacky 1.0.0-rc3 with its fix for the dates after a phone's sleep
-(to be rc4), for Linux, Android, Windows and macOS. 0.4.8 was never
-released; everything it would have brought is here.
+Built on libtacky 1.0.0-rc4, for Linux, Android, Windows and macOS. 0.4.8
+was never released; everything it would have brought is here.
 
 **First start**
 - A new welcome: "Encrypt your data?" first, then I have an account,
@@ -38,6 +37,11 @@ released; everything it would have brought is here.
   and the recovery key opens your data anywhere else.
 
 **Rooms**
+- A room muted for a time goes back to mentions only when the time is
+  up, and so does Unmute on a room. Before, such a room was set to notify
+  on every message, which is also what the server's push filter was
+  told, so a phone was woken for every message in it, and the mute sync
+  carried the same to your other devices (libtacky 1.0.0-rc4).
 - A room's people have their own button in the chat header, next to the
   padlock, and open beside the chat. Room details keep the room, you in
   it and its encryption.
@@ -77,7 +81,8 @@ released; everything it would have brought is here.
   were all dated at the wake, since the app dated the lost connection
   when it noticed it, hours after it died, and took nothing older for
   the server's word. What the phone read at the wake from before the
-  sleep is re-dated from the archive on the catch-up that follows.
+  sleep is re-dated from the archive on the catch-up that follows
+  (libtacky 1.0.0-rc4).
 - Your status text is one for all your devices: it is published as your
   mood (XEP-0107), every app of yours carries it, and a contact sees the
   same line whichever of your devices they look at, instead of the status

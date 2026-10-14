@@ -45,7 +45,7 @@
     <release version="0.5.1" date="2026-10-14">
       <description>
         <p>
-          Built on libtacky 1.0.0-rc3. A new welcome that offers to encrypt
+          Built on libtacky 1.0.0-rc4. A new welcome that offers to encrypt
           your data with a recovery key; the app lock is the device's own
           lock instead of an app PIN; the encryption button is a lock with
           OMEMO 2 and legacy OMEMO to choose, and a "not encrypted" card that
