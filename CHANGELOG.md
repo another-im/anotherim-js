@@ -4,7 +4,7 @@ What changed in another.im, newest first, in plain words. Each version
 names the libtacky it is built on: that is the library underneath that
 talks to the server.
 
-## 0.5.0 — 2026-10-13
+## 0.5.1 — 2026-10-14
 
 Built on libtacky 1.0.0-rc3 with its fix for the dates after a phone's sleep
 (to be rc4), for Linux, Android, Windows and macOS. 0.4.8 was never

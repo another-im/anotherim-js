@@ -156,7 +156,7 @@ export class OwnPresence {
             else if (stands) await api.moodClear(acc);
         } catch {
             // The server took no mood (no PEP, or it refused): the text is
-            // this device's own status, as it was before 0.5.0.
+            // this device's own status, as it was before 0.5.1.
             await api.presenceSet(acc, show, text);
             return;
         }
