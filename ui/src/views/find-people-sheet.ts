@@ -4,7 +4,7 @@ import { t } from '../i18n/index.js';
 import type { Store } from '../state/store.js';
 import { chatActions } from '../state/chat-actions.js';
 import { displayFormCache } from '../state/forms.js';
-import { gatewayIcon, isLocked, networkName, type Gateway } from '../state/gateways.js';
+import { gatewayIcon, isLocked, networkName, offersLookup, type Gateway } from '../state/gateways.js';
 import { PeopleSearch, type PeopleState, type PersonHit, searchable } from '../state/people.js';
 import type { AimDataForm } from './data-form.js';
 import { registerSheet } from './sheets/registry.js';
@@ -13,6 +13,7 @@ import { formStyles } from './form-styles.js';
 import { icon } from './icon.js';
 import './avatar.js';
 import './data-form.js';
+import './gateway-lookup-sheet.js';
 import './sheet.js';
 
 /**
@@ -21,9 +22,11 @@ import './sheet.js';
  * and the other ways in beside it -- an invitation to hand over in person,
  * and each gateway the domain lists, with its network's icon, the name its
  * disco identity gives and its presence status text under it. A gateway
- * with commands (Telegram) opens the command sheet, and shows "Unlock" while
- * its status says it is locked; one without (Matrix, SIP) opens New chat set
- * to that network, since it is reached by typing an address.
+ * that translates names into addresses (jabber:iq:gateway) opens the lookup
+ * sheet; one with commands (Telegram) opens the command sheet, and shows
+ * "Unlock" while its status says it is locked; one without (Matrix, SIP)
+ * opens New chat set to that network, since it is reached by typing an
+ * address.
  *
  * Picking a person opens the chat and asks for their presence, which is what
  * starting a conversation with a stranger is here (docs/discovery.md).
@@ -230,8 +233,9 @@ export class AimFindPeopleSheet extends LitElement {
     /**
      * Where a gateway row leads: its own search when it answers XEP-0055
      * (the people behind it are found there, by whatever that network goes
-     * by), else its commands, else New chat, where an address typed is
-     * resolved by the server.
+     * by), else the lookup when it translates names into addresses and the
+     * account is linked to it (jabber:iq:gateway, #6), else its commands,
+     * else New chat, where an address typed is resolved by the server.
      */
     #openGateway(g: Gateway) {
         if (searchable(g)) {
@@ -239,7 +243,9 @@ export class AimFindPeopleSheet extends LitElement {
             this.renderRoot.querySelector<HTMLElement>('aim-sheet')?.scrollTo?.({ top: 0 });
             return;
         }
-        if (g.commands) this.#elsewhere('adhoc', { jid: g.jid, name: g.name || networkName(g.kind) });
+        const name = g.name || networkName(g.kind);
+        if (offersLookup(g)) this.#elsewhere('gateway-lookup', { jid: g.jid, name, kind: g.kind });
+        else if (g.commands) this.#elsewhere('adhoc', { jid: g.jid, name });
         else this.#elsewhere('new-chat', {});
     }
 
