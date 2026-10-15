@@ -150,6 +150,26 @@ Kotlin and the binding not measured. The test cases the tree defines:
 | WebKitGTK layout smoke | `make webkit-smoke` | 1 | 2,304 checks | 2026-10-13, all passed |
 | Chromium smoke of `dist/web` | `make web-smoke` | 1 | 1 | not run for this count |
 
+## Supported platforms
+
+What each build needs, from its build settings and what has been tried. An
+engine older than the UI bundle's syntax does not get a white page: two
+small scripts run before the bundle (`ui/public/boot-probe.js`, written in
+the bundle's own ES2020, and `boot-guard.js`, ES5) and put up "Update
+Android System WebView" with a Google Play link on Android, or "This
+browser is too old" elsewhere.
+
+| Platform | Minimum | Why |
+|---|---|---|
+| Chromium browsers (Chrome, Edge, Brave; on Android too) | 97 | `'wasm-unsafe-eval'` in the page's CSP, without which the wasm backend does not compile. The UI itself runs from 80 (the ES2020 bundle, module Web Workers) |
+| Firefox | 114 | module Web Workers, which the wasm worker is loaded as; `'wasm-unsafe-eval'` from 102 |
+| Safari, iOS and WKWebView | 16 | `'wasm-unsafe-eval'` in the CSP; module workers from 15, the ES2020 syntax from 13.1 |
+| Android app | Android 11 (API 30), Android System WebView 80 or newer | `minSdk = 30` (`src-tauri/tauri.conf.json`); the bundle is ES2020 and the backend native, so Android 11's stock WebView 83 runs it, and an older one gets the guard's message instead of a white page (#2). The layout is written for WebView 88 and later (flex `gap`, `inset`, `aspect-ratio`) and some colours for 111 (`color-mix()`); older ones run without them |
+| Linux AppImage | glibc 2.34 (built on Rocky Linux 9), x86_64 | the libraries the bundle carries, WebKitGTK among them, link that glibc; for anything older, the Flatpak |
+| Linux Flatpak | any distribution with Flatpak and the GNOME 50 runtime, x86_64 | the runtime brings its own glibc and WebKitGTK |
+| Windows | Windows 10 or 11, x86_64 | the WebView2 Evergreen runtime, which the NSIS installer fetches when it is missing; Tauri 2's NSIS build installs from Windows 7 on, but Microsoft ended WebView2 on 7, 8 and 8.1 in January 2023 |
+| macOS | 11 (Big Sur), Apple silicon | `minimumSystemVersion` in `src-tauri/tauri.macos.conf.json`; the build is aarch64 only |
+
 ## How to use it
 
 Everything builds and tests in this repository's container images; the
