@@ -376,9 +376,6 @@ describe('<aim-muc-details>', () => {
         el.people = true;
         await el.updateComplete;
         expect(root.querySelector('.empty')!.textContent).toContain('You are not in this room');
-        root.querySelector<HTMLButtonElement>('.legend-toggle')!.click();
-        await el.updateComplete;
-        expect(root.querySelector('.legend-body')!.textContent).toContain('Hollow amber');
         el.remove();
     });
 });

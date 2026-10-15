@@ -96,8 +96,7 @@ export function showTone(show = ''): string {
  *
  * The people (`people`, the header's People button): who is in it, grouped
  * by role, with a field to find someone at the top, each occupant's verbs
- * gated by the caps tacky stamped on their row, and the legend of the
- * roles and the dots.
+ * gated by the caps tacky stamped on their row.
  *
  * Everything OMEMO about the room is one row, "Encryption information" with
  * the padlock and the room's state, as contact info has it; it opens that
@@ -328,42 +327,6 @@ export class AimMucDetails extends LitElement {
                 text-overflow: ellipsis;
             }
 
-            .legend-toggle {
-                display: flex;
-                align-items: center;
-                width: 100%;
-                gap: 8px;
-                font-weight: 600;
-                text-align: left;
-            }
-
-            .legend-toggle span {
-                flex: 1;
-            }
-
-            .legend h4 {
-                margin: 8px 0 2px;
-                color: var(--text-dim);
-                font-size: var(--font-size-tiny);
-            }
-
-            .legend dl {
-                display: grid;
-                grid-template-columns: 110px 1fr;
-                gap: 2px 10px;
-                margin: 0;
-                font-size: var(--font-size-small);
-            }
-
-            .legend dt {
-                font-weight: 700;
-            }
-
-            .legend dd {
-                margin: 0;
-                color: var(--text-dim);
-            }
-
             /* The bookmark's autojoin flag, as a switch row under the subject. */
             .autojoin {
                 display: flex;
@@ -453,7 +416,6 @@ export class AimMucDetails extends LitElement {
 
     @state() private filter = '';
 
-    @state() private legendOpen = false;
 
     #muc: MucRoom | undefined;
 
@@ -509,7 +471,7 @@ export class AimMucDetails extends LitElement {
         </aim-sheet>`;
     }
 
-    /** Who is in the room: the field to find someone, the groups by role, the legend. */
+    /** Who is in the room: the field to find someone, the groups by role. */
     #peoplePage(muc: MucRoom, r: RoomState) {
         const filter = this.filter.trim();
         const shown = r.occupants.filter((o) => occupantMatches(o, filter));
@@ -529,7 +491,6 @@ export class AimMucDetails extends LitElement {
             </div>
             ${this.#groups(muc, shown)}
             ${shown.length ? nothing : html`<p class="caption empty">${this.#emptyText(r)}</p>`}
-            ${this.#legend()}
         </aim-sheet>`;
     }
 
@@ -720,41 +681,6 @@ export class AimMucDetails extends LitElement {
         if (!r.joined) return t('You are not in this room, so nobody is listed. Join it from the chat list to see who is here.');
         if (!r.occupants.length) return t('Nobody is here yet.');
         return t('Nobody in this room matches that.');
-    }
-
-    /** Read once and then never again, so it is folded away. */
-    #legend() {
-        const rows = (pairs: Array<[string, string]>) =>
-            html`<dl>${pairs.map(([k, m]) => html`<dt>${k}</dt><dd>${m}</dd>`)}</dl>`;
-        return html`<section class="card legend">
-            <button class="legend-toggle" aria-expanded=${this.legendOpen ? 'true' : 'false'} @click=${() => (this.legendOpen = !this.legendOpen)}>
-                <span>${t('What do these mean?')}</span>
-                ${icon(this.legendOpen ? 'keyboardArrowUp' : 'keyboardArrowDown')}
-            </button>
-            ${this.legendOpen
-                ? html`<div class="legend-body">
-                      <h4>${t('Roles, granted for this visit')}</h4>
-                      ${rows([
-                          [t('Moderator'), t('Can kick, mute and manage the room')],
-                          [t('Participant'), t('Can speak')],
-                          [t('Visitor'), t('Can read, but not speak in a moderated room')],
-                      ])}
-                      <h4>${t('Affiliations, kept between visits')}</h4>
-                      ${rows([
-                          [t('Owner'), t('Full control, down to destroying the room')],
-                          [t('Admin'), t('Can ban people and grant membership')],
-                          [t('Member'), t('Recognised by the room, and let into a members-only one')],
-                      ])}
-                      <h4>${t('The dot on a picture')}</h4>
-                      ${rows([
-                          [t('Filled green'), t('Available')],
-                          [t('Filled amber'), t('Away')],
-                          [t('Hollow amber'), t('Away for a while')],
-                          [t('Filled red'), t('Does not want to be disturbed')],
-                      ])}
-                  </div>`
-                : nothing}
-        </section>`;
     }
 
     /** Esc clears the filter before it closes anything. */
