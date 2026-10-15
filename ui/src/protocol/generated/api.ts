@@ -49,8 +49,12 @@ export type AccountInfo = {
     oauth_token_endpoint?: string;
     password?: string;
     port?: number;
+    /** The account's SOCKS5 proxy, `socks5://[user:pass@]host:port`, or "" to dial directly (account add's `proxy`). */
+    proxy?: string;
     resource?: string;
     tls?: string;
+    /** Whether the account's connections go through Tor (account add's `tor`). */
+    tor?: boolean;
     /** The RFC 7395 WebSocket endpoint the backend dials instead of any TCP one; "" means none. */
     websocket_url?: string;
 };
@@ -780,7 +784,7 @@ export type Message = {
     error?: string;
     /** Reserved (XEP-0466 ephemeral messages, module `ephemeral`): when the row disappears, here and on the peer's side; unset today. At that time it is deleted and announced as `message <Expired>`. */
     expires_at?: TimestampUs;
-    /** On a `failed` row, why: `encrypt` (it could not be encrypted), `delivery` (the server or the peer's side bounced it, or it predates the archive's floor), `blocked` (we block the addressee), since 1.0.0-beta8 `upload` (its upload failed, or a restart cut it off; `retry_upload` runs it again and clears it), and a direct transfer's own reasons (`cancelled`, `expired`, ...); '' otherwise. */
+    /** On a `failed` row, why: `encrypt` (it could not be encrypted), `delivery` (the server or the peer's side bounced it, or it predates the archive's floor), `blocked` (we block the addressee), since 1.0.0-beta8 `upload` (its upload failed, or a restart cut it off; `retry_upload` runs it again and clears it), since 1.0.0-rc5 `too-large` (over the stanza size the server takes in one element, XEP-0478's max-bytes or 256 KiB; nothing was written and no retry sends it: shorten it and send again), and a direct transfer's own reasons (`cancelled`, `expired`, ...); '' otherwise. */
     fail_reason?: string;
     /** A XEP-0297 forward, as `messagestore` flattens its header: who wrote the original, and when -- in seconds, unlike every other stamp here. */
     forward_author?: string;
@@ -855,7 +859,7 @@ export type MessageContent = {
     active?: boolean;
     /** `media` only. */
     attachments?: Attachment[];
-    /** `text`; since 1.0.0-beta8 `location` (its geo: URI); on `unreadable` an English line saying how many messages cannot be read; since 1.0.0-beta4 on `omemo_session` an English line saying which device the OMEMO 0.3 session is with; and on `invite` and `call_invite` the text that reads as the invitation for anything not drawing it (the sender's body, or one tacky wrote for a bodyless invite). */
+    /** `text`, which since 1.0.0-rc5 may be '' (a message sent with an empty <body/>, or edited to one, is kept: hosts render it as an empty message); since 1.0.0-beta8 `location` (its geo: URI); on `unreadable` an English line saying how many messages cannot be read; since 1.0.0-beta4 on `omemo_session` an English line saying which device the OMEMO 0.3 session is with; and on `invite` and `call_invite` the text that reads as the invitation for anything not drawing it (the sender's body, or one tacky wrote for a bodyless invite). */
     body?: string;
     /** `media` only. */
     caption?: string;
@@ -1035,7 +1039,7 @@ export type MucPeople = {
     people: MucPerson[];
 };
 
-/** Someone to show for a room (muc people): an occupant, as `occupants` gives one, or a member not in the room. Modules may add fields; OMEMO adds `keys`. Other fields may arrive, as strings. */
+/** Someone to show for a room (muc people, muc person): an occupant, as `occupants` gives one, or someone not in the room -- a member, or (muc person) a sender who left. Modules may add fields; OMEMO adds `keys`. Other fields may arrive, as strings. */
 export type MucPerson = {
     /** owner, admin, member, none (or "" where the room said none). */
     affiliation: string;
@@ -1045,11 +1049,11 @@ export type MucPerson = {
     group: string;
     /** Their bare real JID, "" where the room shows none. */
     jid: Jid;
-    /** The same for one person across reads: their bare real JID, or `nick:<nick>` where the room shows none (or another of their nicks has it already). */
+    /** The same for one person across reads: their bare real JID, or `nick:<nick>` where the room shows none (or another of their nicks has it already; for an absent sender of muc person, the nick they wrote under). */
     key: string;
     /** Their OMEMO keys as room_status counts them, for a member of a room that can use OMEMO; {} for anyone else, ourselves included. */
     keys?: OmemoMemberKeys;
-    /** Their nick, "" for the absent. */
+    /** Their nick; "" for the absent of `people`, the nick they wrote under for an absent sender of `person`. */
     nick: string;
     /** room/nick, "" for the absent. */
     occupant: Jid;
@@ -1979,12 +1983,16 @@ export type AccountAddArgs = {
     password?: string;
     /** The TCP port; 5222, or 5223 under direct TLS, when left out or empty. */
     port?: number | string;
+    /** A SOCKS5 proxy every connection of the account goes through, `socks5://[user:pass@]host:port` (an IPv6 host in brackets); empty or left out dials directly. Through it the XMPP link names the server to the proxy and looks nothing up itself (no SRV, no host-meta), every HTTP transfer of the account goes the same way, nothing falls back to a direct connection, and calls and data-channel transfers are refused (their ICE would go around it). */
+    proxy?: string;
     /** `starttls` (the default) or `direct` (XEP-0368). */
     tls?: string;
     /** The linked-device form: a FAST token in place of the password. On an existing account it replaces the account's token, and the old one's expiry, count and any invalidation asked for it are forgotten. */
     token?: string;
     /** The HT-SHA-256-* mechanism the token was issued for. */
     'token-mechanism'?: string;
+    /** Go through Tor: at `proxy`, or at 127.0.0.1:9050 when that is empty, on circuits of the account's own (a random SOCKS5 login per account unless `proxy` names one). Everything `proxy` says holds. */
+    tor?: boolean | 0 | 1;
     /** The XEP-0388 user-agent id the token is bound to. */
     'user-agent-id'?: string;
     /** Accepted for old hosts and ignored: the local part is the JID's. */
@@ -2121,8 +2129,12 @@ export type AccountSetArgs = {
     password?: string;
     /** The TCP port; empty goes back to the default. */
     port?: number | string;
+    /** A SOCKS5 proxy every connection of the account goes through, `socks5://[user:pass@]host:port` (an IPv6 host in brackets); empty goes back to dialling directly. Through it the XMPP link names the server to the proxy and looks nothing up itself (no SRV, no host-meta), every HTTP transfer of the account goes the same way, nothing falls back to a direct connection, and calls and data-channel transfers are refused (their ICE would go around it). A change restarts an enabled account's connection. */
+    proxy?: string;
     /** `starttls` or `direct`; empty is starttls. */
     tls?: string;
+    /** Go through Tor: at `proxy`, or at 127.0.0.1:9050 when that is empty, on circuits of the account's own (a random SOCKS5 login per account unless `proxy` names one). Everything `proxy` says holds. A change restarts an enabled account's connection. */
+    tor?: boolean | 0 | 1;
     /** Accepted and ignored: the local part is the JID's. */
     username?: string;
     /** The RFC 7395 endpoint; empty drops it. */
@@ -4303,6 +4315,17 @@ export type MucPeopleArgs = {
     jid: Jid;
 };
 
+export type MucPersonArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+    /** The room's bare JID. */
+    jid: Jid;
+    /** The sender as the message names it: room/nick (Message.from_jid). */
+    occupant: Jid;
+    /** The message's occupant id (Message.occupant_id), "" or left out where it has none. */
+    occupant_id?: string;
+};
+
 export type MucPmArgs = {
     /** The account's bare JID. */
     acc: Jid;
@@ -4999,10 +5022,14 @@ export type RegisterConnectArgs = {
     port?: number;
     /** An XEP-0445 invitation token (since 1.0.0-beta2): presented as <preauth xmlns='urn:xmpp:pars:0'/> before the form is asked for, when the server advertises the urn:xmpp:ibr-token:0 stream feature (a refused token is the <Error>, in the server's words); a server without it is asked without the token. Left out, the one `account add_from_uri` holds for the domain, if any. */
     preauth?: string;
+    /** A SOCKS5 proxy the registration dials through, `socks5://[user:pass@]host:port`, as account add's `proxy` (since 1.0.0-rc5): the server is named to the proxy and nothing is looked up here, no SRV either, so the domain is dialled on 5222 unless host or port says otherwise. Give the account `add` makes after it the same, or it dials directly. */
+    proxy?: string;
     /** `starttls` (the default) or `direct` (XEP-0368), as account add's (since 1.0.0-beta2). */
     tls?: string;
     /** The session's token; the only session when left out. */
     token?: string;
+    /** Register through Tor, as account add's `tor` (since 1.0.0-rc5): at `proxy`, or at 127.0.0.1:9050 when that is empty, on a circuit of the domain's own unless `proxy` names a login. */
+    tor?: boolean | 0 | 1;
     /** A WebSocket endpoint to dial instead. */
     url?: string;
 };
@@ -5704,11 +5731,13 @@ export type BookmarksRoomStateEvent = {
     state?: string;
 };
 
-/** A call connected. */
+/** A call connected: its media path is up. Again after an ICE restart, with the same `since`. */
 export type CallsActiveEvent = {
     /** The account the event is about. */
     acc: Jid;
     sid?: string;
+    /** When the call first connected, in microseconds since the epoch: the same across an ICE restart, so a call timer runs from the start. Since 1.0.0-rc5. */
+    since?: TimestampUs;
 };
 
 /** A call's encryption was established. */
@@ -5739,7 +5768,7 @@ export type CallsFailedEvent = {
     video?: boolean;
 };
 
-/** A call is ringing here. */
+/** A call is ringing here. One call at a time: a propose while any call is up (a group call's legs included) never rings; it is rejected with `busy` and reaches the host as `<Ended>` with outcome `missed`. */
 export type CallsIncomingEvent = {
     /** The account the event is about. */
     acc: Jid;
@@ -5798,6 +5827,8 @@ export type CallsOutgoingEvent = {
     acc: Jid;
     sid?: string;
     to?: Jid;
+    /** Whether the call was placed with video. Since 1.0.0-rc5. */
+    video?: boolean;
 };
 
 /** The peer put the call on hold or took it off, or muted or unmuted its audio or video (XEP-0167 session-info; <active/> clears all three). Carries the whole state after the change. */
@@ -6720,6 +6751,24 @@ export type NickChangedEvent = {
     jid?: Jid;
 };
 
+/** A call nobody here answered: the caller gave up, it rang out, or it was turned away because another call was up. By the chat's mute like a message (`notify get`), at once, with no read state to cancel it; a call declined here or taken by another device of ours is not missed. */
+export type NotifyMissedCallEvent = {
+    /** The account the event is about. */
+    acc: Jid;
+    /** The caller's bare JID, the chat the call belongs to. */
+    jid: Jid;
+    /** The caller's display name as `<Notify>` gives it, or the JID. */
+    nick?: string;
+    /** `retracted` (the caller gave up), `timeout` (it rang out here) `busy` (turned away, another call was up; it never rang) or `proxy` (refused: the account's connections go through a proxy or Tor, which a call's media cannot take; it never rang). */
+    reason: string;
+    /** The call's session id, as `calls <Ended>` and the chat's call row carry it. */
+    sid: string;
+    /** When it was missed, in microseconds since the epoch. */
+    timestamp: TimestampUs;
+    /** Whether the caller offered video. */
+    video: boolean;
+};
+
 /** Something the user should be notified of. */
 export type NotifyNotifyEvent = {
     /** The account the event is about. */
@@ -7293,6 +7342,7 @@ export interface TackyEvents {
     'mucsub.SubscriberChanged': MucsubSubscriberChangedEvent;
     'mucsub.Unsubscribed': MucsubUnsubscribedEvent;
     'nick.Changed': NickChangedEvent;
+    'notify.MissedCall': NotifyMissedCallEvent;
     'notify.Notify': NotifyNotifyEvent;
     'notify.Settings': NotifySettingsEvent;
     'omemo.BlindTrust': OmemoBlindTrustEvent;
@@ -8368,7 +8418,7 @@ export class GroupcallWire {
         return this.#backend.request<T>('groupcall', 'set_video', args);
     }
 
-    /** Start a group call from a chat: a room of its own is made for it (members-only, real JIDs shown, not persistent, not public; on the chat's own MUC service, else ours), everyone in the chat is admitted as a member, an XEP-0482 invite is posted to the chat, and we join it as `join` does: <Started>, then <Joined>. <StartFailed> when no room could be made, or when offline. If the chat's newest call invite points at a room that is still there (asked with disco#info), that call is joined instead, with no <Started>. */
+    /** Start a group call from a chat: a room of its own is made for it (members-only, real JIDs shown, not persistent, not public; on the chat's own MUC service, else ours), everyone in the chat is admitted as a member, an XEP-0482 invite is posted to the chat, and we join it as `join` does: <Started>, then <Joined>. The request fails at once when offline (the reply is the error `not connected`) or without a media backend; <StartFailed> is for what fails after the reply, such as no room anywhere to hold the call. If the chat's newest call invite points at a room that is still there (asked with disco#info), that call is joined instead, with no <Started>. */
     start<T = string>(args: GroupcallStartArgs): Promise<T> {
         return this.#backend.request<T>('groupcall', 'start', args);
     }
@@ -8987,6 +9037,11 @@ export class MucWire {
     /** Who to show for a room: everyone in it, then every member (owner, admin, member) who is not, already ordered and grouped. An occupant is matched to a member by the real JID its presence carries. The members are those OMEMO asks a members-only, non-anonymous room for (omemo room_status's member_list); elsewhere only those present are listed. A room we are not in answers `list` none and no people. <PeopleChanged> says when to read it again. */
     people<T = MucPeople>(args: MucPeopleArgs): Promise<T> {
         return this.#backend.request<T>('muc', 'people', args);
+    }
+
+    /** One of a room's people (as `people` lists them, caps, module fields and all): who sent a message, named by the row's from_jid as `occupant` and its occupant_id. They are the occupant under that nick while their occupant id (where both have one) still agrees; else whoever is in the room under that occupant id, or under the real JID the room once vouched it for, under whatever nick they have now; else someone absent (`present` false, group `absent`), with the real JID the room ever vouched that id for and the nick they wrote under -- unlike the absent of `people`, whose `nick` is "". So a sender who left, or whose nick someone else has since taken, still comes back as themselves where the room vouches for occupant ids, and as just a nick where it does not. A room we are not in (or not in yet), or a hidden one, has nobody present, so its senders all come back absent, known by what is on file. */
+    person<T = MucPerson>(args: MucPersonArgs): Promise<T> {
+        return this.#backend.request<T>('muc', 'person', args);
     }
 
     /** Send a private message to an occupant. */
@@ -11395,6 +11450,10 @@ export class MucTell {
         this.#backend.notify('muc', 'people', args);
     }
 
+    person(args: MucPersonArgs): void {
+        this.#backend.notify('muc', 'person', args);
+    }
+
     pm(args: MucPmArgs): void {
         this.#backend.notify('muc', 'pm', args);
     }
@@ -12761,6 +12820,7 @@ export const METHOD_KINDS: Readonly<Record<string, 'notify' | 'request'>> = {
     'muc.occupant': 'request',
     'muc.occupants': 'request',
     'muc.people': 'request',
+    'muc.person': 'request',
     'muc.pm': 'notify',
     'muc.request_voice': 'notify',
     'muc.reserved_nick': 'request',
