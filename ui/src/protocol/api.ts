@@ -794,11 +794,20 @@ export class TackyApi {
      * The thumbnail this client drew for an attachment and kept in the
      * account's store (`file get_thumbnail`), or `null` when none is kept.
      * `width` and `height` are the original's, as they were kept.
+     *
+     * libtacky through 1.0.0-rc4 does not decode `set_thumbnail`'s `data`
+     * (its wire has no `base64` hint for the argument), so it keeps the
+     * base64 text this page sent and `get_thumbnail` hands that text back,
+     * base64'd once more: an image of text, which a row draws as nothing
+     * (the user, 2026-10-15: "cached pictures after restart does not show.
+     * but if you click - they shown"). Such a value is decoded once more
+     * here, so every thumbnail kept so far draws, and one kept by a
+     * libtacky that decodes it passes through as it is.
      */
     async fileThumbnail(acc: string, url: string): Promise<{ bytes: Uint8Array<ArrayBuffer>; mime: string; width: number; height: number } | null> {
         const r = await this.wire.file.get_thumbnail<{ data?: string; mime?: string; width?: number; height?: number }>({ acc, url });
         if (!r?.data) return null;
-        return { bytes: fromBase64(r.data), mime: r.mime ?? '', width: Number(r.width) || 0, height: Number(r.height) || 0 };
+        return { bytes: keptImage(fromBase64(r.data)), mime: r.mime ?? '', width: Number(r.width) || 0, height: Number(r.height) || 0 };
     }
 
     /** Drop what the backend keeps for an attachment, its kept thumbnail included (`file uncache`). */
@@ -1345,4 +1354,35 @@ export interface AlbumShare {
     duration?: number;
     width?: number;
     height?: number;
+}
+
+/** Whether `b` opens like an image a thumbnail is kept as: PNG, JPEG, GIF, WebP, AVIF or BMP. */
+function looksLikeImage(b: Uint8Array): boolean {
+    const at = (i: number, text: string) => [...text].every((c, k) => b[i + k] === c.charCodeAt(0));
+    return (
+        (b[0] === 0x89 && at(1, 'PNG')) ||
+        (b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff) ||
+        at(0, 'GIF8') ||
+        (at(0, 'RIFF') && at(8, 'WEBP')) ||
+        at(4, 'ftyp') ||
+        at(0, 'BM')
+    );
+}
+
+/**
+ * A kept thumbnail's image: `b` itself, or, when `b` is not an image but
+ * base64 text of one (what libtacky up to rc4 keeps, `fileThumbnail`),
+ * that text decoded.
+ */
+export function keptImage(b: Uint8Array<ArrayBuffer>): Uint8Array<ArrayBuffer> {
+    if (looksLikeImage(b) || b.length === 0) return b;
+    const text = new TextDecoder().decode(b);
+    // Only the base64 alphabet, its padding and line breaks.
+    if (!/^[A-Za-z0-9+/=\r\n]+$/.test(text)) return b;
+    try {
+        const inner = fromBase64(text.replace(/[\r\n]/g, ''));
+        return looksLikeImage(inner) ? inner : b;
+    } catch {
+        return b;
+    }
 }
