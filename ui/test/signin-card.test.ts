@@ -5,7 +5,7 @@ import { MockTransport } from '../src/protocol/mock/mock-transport.js';
 import { Store } from '../src/state/store.js';
 import { edition, type AuthSource } from '../src/edition.js';
 import { fakeBackend, flush } from './fake-transport.js';
-import { brokerLabel, jidOf, validServer, type AimSignInCard } from '../src/views/signin-card.js';
+import { REPEAT_VAR, brokerLabel, jidOf, validServer, type AimSignInCard } from '../src/views/signin-card.js';
 import '../src/views/signin-card.js';
 
 const saved = { ...edition };
@@ -17,6 +17,8 @@ afterEach(() => {
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 /** The data form's input id for a field, as `data-form.ts` derives it. */
 const FIELD_ID = (name: string) => `f-${name}`;
+/** The card's own Repeat password field, drawn inside the server's form after `password`. */
+const REPEAT = REPEAT_VAR;
 
 /** A card over a store, rendered. */
 async function mount(store: Store | null, opts: { sources?: AuthSource[]; closable?: boolean; stage?: string } = {}) {
@@ -239,13 +241,13 @@ describe('<aim-signin-card>: Create an account', () => {
         tos.checked = true;
         tos.dispatchEvent(new Event('change'));
         await form.updateComplete;
-        // The repeat field is the card's own, under the server's form.
-        await type(el, '#repeat', 'sekret');
+        // The repeated password is the card's own field, drawn inside the server's form.
+        await set(REPEAT, 'sekret');
         form.shadowRoot!.querySelector('form')!.dispatchEvent(new Event('submit', { cancelable: true }));
         await el.updateComplete;
         expect(root(el).textContent).toContain('The passwords do not match.');
         expect(signIn).not.toHaveBeenCalled();
-        await type(el, '#repeat', 'secret');
+        await set(REPEAT, 'secret');
         form.shadowRoot!.querySelector('form')!.dispatchEvent(new Event('submit', { cancelable: true }));
         await el.updateComplete;
         expect(root(el).textContent).not.toContain('Still to answer');
@@ -323,7 +325,7 @@ describe('<aim-signin-card>: the Create account button', () => {
             }
             // The repeated password is the last thing the button waits for.
             expect(go().disabled).toBe(true);
-            await type(el, '#repeat', 'secret');
+            await set(REPEAT, 'secret');
             expect(go().disabled).toBe(false);
             go().click();
             await el.updateComplete;
@@ -340,4 +342,121 @@ describe('<aim-signin-card>: the Create account button', () => {
             await backend.stop();
         });
     }
+});
+
+/*
+ * Repeat password (forge #1): the card's own check, but drawn as a field of
+ * the server's form -- required, spaced as the rest, and Enter in it submits
+ * -- rather than an input of the card's under the form, where Enter did
+ * nothing. It is the card's business only: the backend never sees it.
+ */
+describe('<aim-signin-card>: Repeat password inside the form', () => {
+    /** Create an account on the default provider, its form in hand. */
+    async function openForm() {
+        const { backend, store } = await freshStore();
+        const el = await mount(store, { sources: ['xmpp'] });
+        root(el).querySelector<HTMLElement>('.register')!.click();
+        await el.updateComplete;
+        await wait(400);
+        await el.updateComplete;
+        const form = root(el).querySelector('aim-data-form')!;
+        await form.updateComplete;
+        await el.updateComplete;
+        const field = (name: string) => form.shadowRoot!.querySelector<HTMLInputElement>(`#${FIELD_ID(name)}`);
+        const set = async (name: string, value: string) => {
+            const input = field(name)!;
+            input.value = value;
+            input.dispatchEvent(new Event('input'));
+            await form.updateComplete;
+            await el.updateComplete;
+        };
+        const fill = async () => {
+            await set('username', 'newbie');
+            await set('password', 'secret');
+            const tos = field('tos')!;
+            tos.checked = true;
+            tos.dispatchEvent(new Event('change'));
+            await form.updateComplete;
+            await el.updateComplete;
+        };
+        return { backend, store, el, form, field, set, fill };
+    }
+
+    it("is a required field of the server's form right after the password, not an input of the card's", async () => {
+        const { backend, el, form, field } = await openForm();
+        const repeat = field(REPEAT)!;
+        expect(repeat).not.toBeNull();
+        expect(repeat.type).toBe('password');
+        expect(repeat.required).toBe(true);
+        expect(repeat.getAttribute('autocomplete')).toBe('new-password');
+        const row = repeat.closest('.field')!;
+        expect(row.querySelector('label.top')!.textContent).toContain('Repeat password');
+        expect(row.querySelector('label.top .req')).not.toBeNull();
+        expect(row.previousElementSibling!.querySelector('#f-password')).not.toBeNull();
+        expect(root(el).querySelector('#repeat')).toBeNull();
+        // It is the same form as far as Enter is concerned.
+        expect(repeat.closest('form')).toBe(form.shadowRoot!.querySelector('form'));
+        await backend.stop();
+    });
+
+    it('submits on Enter from the field, refuses a mismatch, and never reaches the backend', async () => {
+        const { backend, store, el, form, field, set, fill } = await openForm();
+        const submit = vi.spyOn(store.api, 'registerSubmit');
+        const signIn = vi.spyOn(store, 'signIn');
+        await fill();
+        // Every server field answered, the button still waits for the repeat.
+        const go = root(el).querySelector<HTMLButtonElement>('.register-go')!;
+        expect(go.disabled).toBe(true);
+        await set(REPEAT, 'sekret');
+        expect(go.disabled).toBe(false);
+        // Enter in Repeat password: the form it is in submits.
+        const enter = async () => {
+            field(REPEAT)!.closest('form')!.dispatchEvent(new Event('submit', { cancelable: true }));
+            await form.updateComplete;
+            await el.updateComplete;
+        };
+        await enter();
+        expect(root(el).textContent).toContain('The passwords do not match.');
+        expect(submit).not.toHaveBeenCalled();
+        // Typing again takes the complaint down.
+        await set(REPEAT, 'secre');
+        expect(root(el).textContent).not.toContain('The passwords do not match.');
+        await set(REPEAT, 'secret');
+        await enter();
+        expect(root(el).textContent).not.toContain('The passwords do not match.');
+        expect(submit).toHaveBeenCalledTimes(1);
+        const values = submit.mock.calls[0]![1];
+        expect(values.password).toBe('secret');
+        expect(Object.keys(values)).not.toContain(REPEAT);
+        await wait(400);
+        await el.updateComplete;
+        expect(signIn.mock.calls[0]?.[0]).toBe('newbie@another.im');
+        expect(signIn.mock.calls[0]?.[1]).toBe('secret');
+        await backend.stop();
+    });
+
+    it('comes back with the other answers after Refresh form, and stays out of what the server gets', async () => {
+        const { backend, store, el, set, fill } = await openForm();
+        const submit = vi.spyOn(store.api, 'registerSubmit');
+        await fill();
+        await set(REPEAT, 'secret');
+        root(el).querySelector<HTMLButtonElement>('.refresh')!.click();
+        await el.updateComplete;
+        await wait(400);
+        await el.updateComplete;
+        const again = root(el).querySelector('aim-data-form')!;
+        await again.updateComplete;
+        await el.updateComplete;
+        expect(again.shadowRoot!.querySelector<HTMLInputElement>('#f-password')!.value).toBe('secret');
+        expect(again.shadowRoot!.querySelector<HTMLInputElement>(`#${FIELD_ID(REPEAT)}`)!.value).toBe('secret');
+        // The refreshed form is a new object: the field is in it once, in its place.
+        const vars = [...again.shadowRoot!.querySelectorAll<HTMLInputElement>('input[type=password]')].map((i) => i.id);
+        expect(vars).toEqual(['f-password', `f-${REPEAT}`]);
+        expect(again.complete).toBe(true);
+        root(el).querySelector<HTMLButtonElement>('.register-go')!.click();
+        await el.updateComplete;
+        expect(submit).toHaveBeenCalledTimes(1);
+        expect(Object.keys(submit.mock.calls[0]![1])).not.toContain(REPEAT);
+        await backend.stop();
+    });
 });

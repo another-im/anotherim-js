@@ -264,10 +264,10 @@ describe('boot', () => {
         tos.checked = true;
         tos.dispatchEvent(new Event('change'));
         await form.updateComplete;
-        // The card's own check under the form: the password, repeated.
-        const repeat = card.shadowRoot!.querySelector<HTMLInputElement>('#repeat')!;
-        repeat.value = 'pond-pw';
-        repeat.dispatchEvent(new Event('input'));
+        // The card's own check, a field of the form after the password: the password, repeated.
+        expect(root.querySelector<HTMLInputElement>('#f-password-repeat')?.required).toBe(true);
+        type('#f-password-repeat', 'pond-pw');
+        await form.updateComplete;
         await card.updateComplete;
         root.querySelector('form')!.dispatchEvent(new Event('submit', { cancelable: true }));
         await new Promise((r) => setTimeout(r, 450));

@@ -5,6 +5,7 @@ import type { SignInServer } from '../state/store.js';
 import { accountsState, stateText } from '../state/accounts.js';
 import { ssoLogin, type SsoLogin } from '../state/sso.js';
 import { Registration } from '../state/registration.js';
+import { fieldVar, type DataForm, type FormField } from '../protocol/model.js';
 import { oauthSignIn, type OAuthSignIn } from '../state/oauth-signin.js';
 import { addressTarget, signInMethods, type SignInMethod } from '../state/signin-methods.js';
 import type { AimDataForm } from './data-form.js';
@@ -39,6 +40,12 @@ export function brokerLabel(url: string): string {
         return url;
     }
 }
+
+/**
+ * The `var` of the Repeat password field the sign-up adds to the server's
+ * form. The card's own: it is compared here and never sent.
+ */
+export const REPEAT_VAR = 'password-repeat';
 
 /** A username and a server make a bare JID; a username that is already one is kept. */
 export function jidOf(username: string, server: string): string {
@@ -508,7 +515,6 @@ export class AimSignInCard extends LitElement {
     @state() private otherServer = false;
     @state() private serverText = '';
     @state() private password = '';
-    @state() private repeat = '';
     @state() private serverHost = '';
     @state() private serverPort = '';
     @state() private directTls = false;
@@ -543,6 +549,13 @@ export class AimSignInCard extends LitElement {
     #entry: SignInStage | null = null;
     /** The provider the sign-up last asked by itself. */
     #asked = '';
+    /**
+     * The server's form as drawn: with Repeat password in it, built once per
+     * form object, since a new one reseeds the data form's answers.
+     */
+    #drawn: { of: DataForm; form: DataForm } | null = null;
+    /** The repeated password as last typed, to go back into a refreshed form beside the password tacky keeps. */
+    #repeatTyped = '';
     /** The account being watched is one this card's sign-up just made. */
     #watchingSignUp = false;
 
@@ -1239,6 +1252,8 @@ export class AimSignInCard extends LitElement {
             // A backend already stopped has no session left to cancel.
         }
         this.#reg = null;
+        this.#drawn = null;
+        this.#repeatTyped = '';
         this.#signedUp = false;
         this.#asked = '';
     }
@@ -1274,11 +1289,14 @@ export class AimSignInCard extends LitElement {
             ${reg.form
                 ? html`${this.formProblem ? html`<p class="banner" role="alert">${this.formProblem}</p>` : nothing}
                       <aim-data-form
-                          .form=${reg.form}
+                          .form=${this.#formFor(reg)}
                           .media=${reg.media}
                           ?busy=${busy}
                           bare
-                          @answers-change=${(e: CustomEvent<{ complete: boolean }>) => (this.formComplete = e.detail.complete)}
+                          @answers-change=${(e: CustomEvent<{ complete: boolean }>) => {
+                              this.formComplete = e.detail.complete;
+                              this.formProblem = '';
+                          }}
                           @submit-form=${(e: CustomEvent<{ values: Record<string, string[]> }>) => this.#onSubmitForm(reg, e)}
                           @incomplete=${(e: CustomEvent<{ fields: Array<{ label: string }> }>) =>
                               (this.formProblem = t('Still to answer: {fields}.', {
@@ -1286,27 +1304,11 @@ export class AimSignInCard extends LitElement {
                               }))}
                           @cancel-form=${this.#back}
                       ></aim-data-form>
-                      ${this.#hasPassword(reg)
-                          ? html`<div class="field">
-                                <label class="top" for="repeat">${t('Repeat password')}</label>
-                                <input
-                                    id="repeat"
-                                    type="password"
-                                    autocomplete="new-password"
-                                    ?disabled=${busy}
-                                    .value=${this.repeat}
-                                    @input=${(e: Event) => {
-                                        this.repeat = (e.target as HTMLInputElement).value;
-                                        this.formProblem = '';
-                                    }}
-                                />
-                            </div>`
-                          : nothing}
                       ${this.#challengeNote(reg)}
                       <button
                           type="button"
                           class="btn go register-go"
-                          ?disabled=${busy || reg.state === 'registered' || !this.formComplete || (this.#hasPassword(reg) && this.repeat === '')}
+                          ?disabled=${busy || reg.state === 'registered' || !this.formComplete}
                           @click=${() => this.renderRoot.querySelector<AimDataForm>('aim-data-form')?.submit()}
                       >
                           ${reg.state === 'submitting' ? t('Creating…') : t('Create account')}
@@ -1338,18 +1340,55 @@ export class AimSignInCard extends LitElement {
     }
 
     #hasPassword(reg: Registration): boolean {
-        return !!reg.form?.fields.some((f) => f.var === 'password');
+        return !!reg.form?.fields.some((f) => fieldVar(f) === 'password');
     }
 
+    /**
+     * The form to draw: the server's, with Repeat password as a required
+     * field of its own right after `password`, so it is spaced, marked and
+     * submitted by Enter as the rest are. Built once per form object: the
+     * data form reseeds its answers from a new one. The field is the card's
+     * check only; `#onSubmitForm` and `#answers` keep it from the server.
+     */
+    #formFor(reg: Registration): DataForm | null {
+        const form = reg.form;
+        if (!form) return null;
+        if (this.#drawn?.of !== form) {
+            const at = form.fields.findIndex((f) => fieldVar(f) === 'password');
+            let fields = form.fields;
+            if (at >= 0 && !form.fields.some((f) => fieldVar(f) === REPEAT_VAR)) {
+                const repeat: FormField = {
+                    var: REPEAT_VAR,
+                    type: 'text-private',
+                    label: t('Repeat password'),
+                    required: true,
+                    value: this.#repeatTyped ? [this.#repeatTyped] : [],
+                    options: [],
+                };
+                fields = [...form.fields.slice(0, at + 1), repeat, ...form.fields.slice(at + 1)];
+            }
+            this.#drawn = { of: form, form: fields === form.fields ? form : { ...form, fields } };
+        }
+        return this.#drawn.form;
+    }
+
+    /** The answers typed, for a refreshed form to take back -- without the repeated password, which is not the server's. */
     #answers(): Record<string, string[]> | undefined {
-        return this.renderRoot.querySelector<AimDataForm>('aim-data-form')?.answers;
+        const all = this.renderRoot.querySelector<AimDataForm>('aim-data-form')?.answers;
+        if (!all) return undefined;
+        const { [REPEAT_VAR]: repeat, ...values } = all;
+        if (repeat) this.#repeatTyped = repeat[0] ?? '';
+        return values;
     }
 
     #onSubmitForm(reg: Registration, e: CustomEvent<{ values: Record<string, string[]> }>) {
-        const values = e.detail.values;
-        if (this.#hasPassword(reg) && (values.password?.[0] ?? '') !== this.repeat) {
-            this.formProblem = t('The passwords do not match.');
-            return;
+        const { [REPEAT_VAR]: repeat, ...values } = e.detail.values;
+        if (this.#hasPassword(reg)) {
+            this.#repeatTyped = repeat?.[0] ?? '';
+            if ((values.password?.[0] ?? '') !== this.#repeatTyped) {
+                this.formProblem = t('The passwords do not match.');
+                return;
+            }
         }
         this.formProblem = '';
         reg.submit(values);

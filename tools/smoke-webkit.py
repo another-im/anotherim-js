@@ -1682,6 +1682,7 @@ SCREENS += [
         ('the server\'s form, no hidden field drawn', f"{REG_FORM}.querySelector('#f-FORM_TYPE') === null && !!{REG_FORM}.querySelector('#f-username')"),
         ('the proof of work answers: no picture, the note says so', f"{REG_FORM}.querySelector('img.media') === null && !!{CARD}.querySelector('.pow-note')"),
         ('a visible Create account button, waiting for the answers', f"(() => {{ const b = {CARD}.querySelector('.register-go'); return b.textContent.trim() === 'Create account' && b.disabled; }})()"),
+        ("Repeat password is a required field of the server's form, right after the password, not the card's own", f"(() => {{ const r = {REG_FORM}.querySelector('#f-password-repeat'); return !!r && r.required && r.type === 'password' && !!r.closest('.field').previousElementSibling.querySelector('#f-password') && {CARD}.querySelector('#repeat') === null; }})()"),
     ]),
     ('registration day', 380, 760, [
         FORGET_ACCOUNT,
