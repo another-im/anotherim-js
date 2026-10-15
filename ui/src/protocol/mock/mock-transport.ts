@@ -856,8 +856,13 @@ export class MockTransport implements Transport {
                     height: Number(args.height ?? 0),
                 });
                 return null;
-            case 'file.get_thumbnail':
-                return this.#thumbs.get(`${acc}\n${String(args.url ?? '')}`) ?? { data: '', mime: '', width: 0, height: 0 };
+            // As libtacky up to rc4 answers it: `set_thumbnail`'s `data` was
+            // kept undecoded (its wire has no `base64` hint for it), so the
+            // base64 text is what goes out base64'd once more.
+            case 'file.get_thumbnail': {
+                const kept = this.#thumbs.get(`${acc}\n${String(args.url ?? '')}`);
+                return kept ? { ...kept, data: btoa(kept.data) } : { data: '', mime: '', width: 0, height: 0 };
+            }
             case 'file.uncache':
                 this.#thumbs.delete(`${acc}\n${String(args.url ?? '')}`);
                 return null;
