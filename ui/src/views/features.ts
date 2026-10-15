@@ -6,12 +6,13 @@
  * One line per feature. Two branches that each add one conflict on the
  * neighbouring lines; the resolution is always to keep both.
  *
- * The optional modules (`MODULES=`, `edition.ts`) are imported behind their
- * `__MODULE_<NAME>__` define: a literal `false` there makes the branch dead
- * code, and the bundle carries neither the registration nor the views it
- * pulls in. Dynamic imports, awaited at the top level, so the graph is
- * complete before anything that imports this file goes on -- the same
- * order a static import would give.
+ * The optional modules (`MODULES=`, `edition.ts`) come in through
+ * `virtual:optional-modules` (vite.config.ts): one static side-effect
+ * import per module that is on, none of a module that is off, so the bundle
+ * carries neither its registration nor the views it pulls in. Static, so
+ * the graph is complete before anything that imports this file goes on.
+ * (They were `if (__MODULE_<NAME>__) await import(...)` lines here: a
+ * top-level await is ES2022 syntax the ES2020 build cannot carry.)
  */
 import './common-actions.js';
 import './account-fields.js';
@@ -27,8 +28,4 @@ import './contacts-first.js';
 import './sso-signin.js';
 import './rooms.js';
 
-if (__MODULE_LOCK__) await import('./app-lock.js');
-if (__MODULE_BACKUP__) await import('./backup-sheet.js');
-if (__MODULE_TRANSPORTS__) await import('./transports-sheet.js');
-if (__MODULE_CALLS__) await import('./calls.js');
-if (__MODULE_THREADS__) await import('./threads.js');
+import 'virtual:optional-modules';

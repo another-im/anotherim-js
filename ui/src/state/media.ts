@@ -200,7 +200,7 @@ export class MediaList {
             .then((r) => {
                 if (gen !== this.#gen) return;
                 const rows = rowsOf(r);
-                const last = rows.at(-1);
+                const last = rows[rows.length - 1];
                 if (last) this.#cursor = last.timestamp;
                 const items = [...this.#state.items, ...itemsOf(rows, tab, this.#chat)];
                 this.#patch({ items, loading: false, loaded: true, complete: rows.length < PAGE });

@@ -319,7 +319,8 @@ export class Threads {
      */
     markRead(): void {
         const pane = this.pane;
-        const ts = this.history.state.messages.at(-1)?.timestamp ?? 0;
+        const ms = this.history.state.messages;
+        const ts = ms[ms.length - 1]?.timestamp ?? 0;
         if (pane && ts > 0) chatScreen(this.#store).view(pane.acc, pane.jid, ts);
     }
 

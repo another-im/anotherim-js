@@ -44,7 +44,8 @@ export function mountConsoleWindow(acc: string, source: ConsoleSource, win: Wind
     el.windowed = true;
     el.acc = acc;
     el.source = source;
-    doc.body.replaceChildren(el);
+    doc.body.textContent = '';
+    doc.body.append(el);
     win.addEventListener('pagehide', () => el.remove());
     let timer: ReturnType<typeof setTimeout> | undefined;
     win.addEventListener('resize', () => {

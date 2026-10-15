@@ -18,3 +18,11 @@ declare const __MODULE_TRANSPORTS__: boolean;
 declare const __MODULE_THREADS__: boolean;
 declare const __MODULE_BACKUP__: boolean;
 declare const __MODULE_LOCK__: boolean;
+
+/*
+ * The optional modules' imports, one static import per module that is on,
+ * made by vite.config.ts (`optionalModules`): the modules themselves for
+ * `views/features.ts`, their mock handlers for `protocol/mock/features.ts`.
+ */
+declare module 'virtual:optional-modules';
+declare module 'virtual:optional-mocks';

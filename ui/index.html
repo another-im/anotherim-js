@@ -37,6 +37,19 @@
         <link rel="apple-touch-icon" href="./icons/icon-192.png" />
     </head>
     <body>
+        <!--
+            Two classic scripts before the module bundle, in this order:
+            boot-probe.js, written in the syntax the bundle is built to
+            (vite.config.ts's BUILD_TARGET), and boot-guard.js, ES5, which
+            puts a message in place of the white page when the probe could
+            not be parsed -- "Update Android System WebView" on Android
+            (forge #2). Files under public/, served as they are
+            (`vite-ignore`): the CSP above allows no inline script, and no
+            eval for a probe to run. Both are done before the deferred
+            module bundle starts.
+        -->
+        <script src="./boot-probe.js" vite-ignore></script>
+        <script src="./boot-guard.js" vite-ignore></script>
         <script type="module" src="/src/main.ts"></script>
     </body>
 </html>

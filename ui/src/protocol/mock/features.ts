@@ -1,8 +1,9 @@
 /*
  * Every feature's mock handlers (`handlers.ts`), imported for the side effect.
  * One line per feature; when two branches collide here, keep both lines.
- * The optional modules sit behind their `__MODULE_<NAME>__` define as
- * `views/features.ts` does, so a build without a module mocks nothing of it.
+ * The optional modules' handlers come in through `virtual:optional-mocks`
+ * (vite.config.ts), as `views/features.ts` takes the modules themselves, so
+ * a build without a module mocks nothing of it.
  */
 import './accounts.js';
 import './omemo.js';
@@ -18,4 +19,4 @@ import './profile.js';
 import './rooms.js';
 import './server-info.js';
 
-if (__MODULE_CALLS__) await import('./calls.js');
+import 'virtual:optional-mocks';

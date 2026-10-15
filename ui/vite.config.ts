@@ -6,6 +6,21 @@ import { execFileSync, spawn } from 'node:child_process';
 import { extname, join, resolve, sep } from 'node:path';
 
 /**
+ * The syntax every bundle is built to -- the page's chunks, the worker
+ * chunks and sw.js alike -- and the floor the page probes for before it
+ * loads them (public/boot-probe.js is written in exactly this syntax, and
+ * must be kept in step; test/boot-guard.test.ts checks the two agree).
+ *
+ * ES2020: optional chaining and nullish coalescing stay; class fields,
+ * static blocks, private names and logical assignment are lowered. That is
+ * Chromium 80, Firefox 74 and Safari 13.1 for the syntax, so Android 11's
+ * stock System WebView (83) runs the app, where the ES2022 build (class
+ * static blocks: Chromium 94) left it a white page (forge #2). The
+ * lowering costs about 2% of the bundle.
+ */
+const BUILD_TARGET = 'es2020';
+
+/**
  * The service worker (`src/push/sw.ts`), bundled on its own into `sw.js` at
  * the root of the output.
  *
@@ -26,7 +41,7 @@ function serviceWorkerPlugin(): Plugin {
             bundle: true,
             write: false,
             format: 'iife',
-            target: 'es2022',
+            target: BUILD_TARGET,
             minify: id !== 'dev',
             sourcemap: id === 'dev' ? 'inline' : false,
             define: { __BUILD_ID__: JSON.stringify(id) },
@@ -161,26 +176,76 @@ function mockSsoBroker(): Plugin {
 // decorators straight from tsconfig.
 /*
  * MODULES= (VITE_MODULES): the optional feature areas this build carries, a
- * comma list out of ALL_MODULES, the one list of them (src/edition.ts's
- * `modules` mirrors the defines for the views). Unset,
- * empty or `all` is every module. Each becomes a literal `__MODULE_<NAME>__`
- * boolean, so `if (__MODULE_LOCK__) await import('./app-lock.js')` is either
- * the import or nothing, and the bundle has no app lock in it when it is off.
- * The tests run with every module unless VITE_MODULES says otherwise.
+ * comma list out of OPTIONAL_MODULES, the one list of them (src/edition.ts's
+ * `modules` mirrors the defines for the views). Unset, empty or `all` is
+ * every module. Each becomes a literal `__MODULE_<NAME>__` boolean, so `if
+ * (__MODULE_LOCK__) ...` is either the code or nothing, and the bundle has
+ * no app lock in it when it is off; and each module that is on is one
+ * static import in the two virtual modules below. The tests run with every
+ * module unless VITE_MODULES says otherwise.
+ *
+ * In the order the modules register (menu entries, sheet kinds, shortcuts),
+ * which is the order views/features.ts imported them in: `views` is the
+ * module's file under src/, `mock` its handlers for the in-page mock backend
+ * where it has any.
  */
-const ALL_MODULES = ['calls', 'transports', 'threads', 'backup', 'lock'];
-function moduleDefines(value: string | undefined): Record<string, string> {
+const OPTIONAL_MODULES: ReadonlyArray<{ name: string; views: string; mock?: string }> = [
+    { name: 'lock', views: 'views/app-lock.ts' },
+    { name: 'backup', views: 'views/backup-sheet.ts' },
+    { name: 'transports', views: 'views/transports-sheet.ts' },
+    { name: 'calls', views: 'views/calls.ts', mock: 'protocol/mock/calls.ts' },
+    { name: 'threads', views: 'views/threads.ts' },
+];
+const ALL_MODULES = OPTIONAL_MODULES.map((m) => m.name);
+function wantedModules(value: string | undefined): string[] {
     const text = (value ?? (process.env.VITEST ? 'all' : '')).trim();
-    const wanted =
-        !text || text.toLowerCase() === 'all'
-            ? ALL_MODULES
-            : text
-                  .split(',')
-                  .map((s) => s.trim().toLowerCase())
-                  .filter(Boolean);
+    return !text || text.toLowerCase() === 'all'
+        ? ALL_MODULES
+        : text
+              .split(',')
+              .map((s) => s.trim().toLowerCase())
+              .filter(Boolean);
+}
+function moduleDefines(value: string | undefined): Record<string, string> {
+    const wanted = wantedModules(value);
     const out: Record<string, string> = {};
     for (const name of ALL_MODULES) out[`__MODULE_${name.toUpperCase()}__`] = wanted.includes(name) ? 'true' : 'false';
     return out;
+}
+
+/**
+ * The optional modules' imports: `virtual:optional-modules`, a static
+ * side-effect import of each module that is on, which views/features.ts
+ * imports where it had one `if (__MODULE_<NAME>__) await import(...)` line
+ * per module; and `virtual:optional-mocks`, the same for their mock
+ * handlers (protocol/mock/features.ts). Static imports, so the graph is
+ * complete before anything that imports features.ts goes on, exactly as the
+ * awaited dynamic imports gave -- and no top-level await, which is ES2022
+ * syntax (Chromium 89) that esbuild cannot lower and the ES2020 build
+ * (BUILD_TARGET) refuses. A module that is off is not named at all, so the
+ * bundle carries nothing of it, as the dead branch gave. The tests get every
+ * module, as the defines do.
+ */
+function optionalModules(value: string | undefined): Plugin {
+    const wanted = wantedModules(value);
+    const bodies: Record<string, string> = {
+        'virtual:optional-modules': OPTIONAL_MODULES.filter((m) => wanted.includes(m.name))
+            .map((m) => `import ${JSON.stringify(resolve(__dirname, 'src', m.views))};`)
+            .join('\n'),
+        'virtual:optional-mocks': OPTIONAL_MODULES.filter((m) => m.mock && wanted.includes(m.name))
+            .map((m) => `import ${JSON.stringify(resolve(__dirname, 'src', m.mock!))};`)
+            .join('\n'),
+    };
+    return {
+        name: 'anotherim-optional-modules',
+        resolveId(id) {
+            return id in bodies ? '\0' + id : null;
+        },
+        load(id) {
+            const name = id.startsWith('\0') ? id.slice(1) : '';
+            return name in bodies ? bodies[name] : null;
+        },
+    };
 }
 
 /**
@@ -364,12 +429,12 @@ export default defineConfig({
         __BUILD_DATE__: JSON.stringify(BUILD.date),
         ...moduleDefines(process.env.VITE_MODULES),
     },
-    plugins: [mockUploadHost(), mockSsoBroker(), serviceWorkerPlugin(), devBackend()],
+    plugins: [optionalModules(process.env.VITE_MODULES), mockUploadHost(), mockSsoBroker(), serviceWorkerPlugin(), devBackend()],
     server: {
         watch: process.env.DEV_POLL ? { usePolling: true, interval: 300 } : {},
     },
     build: {
-        target: 'es2022',
+        target: BUILD_TARGET,
         // Maps beside the chunks, to read a reported stack trace against,
         // but no sourceMappingURL in them: the webview and a visitor's
         // browser never fetch them.

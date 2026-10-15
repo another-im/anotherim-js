@@ -1282,7 +1282,7 @@ export class AimChatView extends LitElement {
      */
     #countArrivals(before: Message[]) {
         if (!this.#wasAtTail || !(this.hist?.atTail ?? true) || !before.length) return;
-        const last = before.at(-1)!.timestamp;
+        const last = before[before.length - 1]!.timestamp;
         let arrived = 0;
         for (let i = this.messages.length - 1; i >= 0; i--) {
             const m = this.messages[i]!;
@@ -1312,7 +1312,7 @@ export class AimChatView extends LitElement {
         // A chat opens empty and fills a moment later; the first rows to
         // arrive are a jump to the bottom, not a glide past all of them.
         const firstFill = this.#drawnRows === 0 && this.messages.length > 0;
-        const newest = this.messages.at(-1)?.timestamp ?? 0;
+        const newest = this.messages[this.messages.length - 1]?.timestamp ?? 0;
         const newer = newest !== this.#drawnNewest;
         const appended = newer && this.messages.length - this.#drawnRows <= 2;
         this.#drawnRows = this.messages.length;
@@ -1446,7 +1446,7 @@ export class AimChatView extends LitElement {
             this.#pin(el);
         } else if (this.#toBottom && this.messages.length && atTail) {
             // Held while our own message is still on its way back.
-            if ((this.messages.at(-1)?.timestamp ?? 0) > this.#sentAfter) {
+            if ((this.messages[this.messages.length - 1]?.timestamp ?? 0) > this.#sentAfter) {
                 this.#toBottom = false;
                 this.#sentAfter = 0;
             }
@@ -1822,7 +1822,8 @@ export class AimChatView extends LitElement {
         const list = uploading.some((u) => u.url) ? this.messages.filter((m) => !standsFor(uploading, m)) : this.messages;
         // Who our own rows are from, for the pending rows' gutter: as the
         // last of them has it, so the gutter is the one the sent row will have.
-        const lastOwn = list.findLast((m) => m.is_outgoing);
+        let lastOwn: Message | undefined;
+        for (let i = list.length - 1; i >= 0 && !lastOwn; i--) if (list[i]!.is_outgoing) lastOwn = list[i];
         const ownFrom = lastOwn ? (lastOwn.from_jid ?? '') : this.acc;
         for (let i = 0; i < list.length; i++) {
             const m = list[i]!;
@@ -2092,7 +2093,7 @@ export class AimChatView extends LitElement {
             store.history.resetToBottom();
             return;
         }
-        this.#sentAfter = this.messages.at(-1)?.timestamp ?? 0;
+        this.#sentAfter = this.messages[this.messages.length - 1]?.timestamp ?? 0;
         const el = this.scroller;
         if (el) this.#pin(el);
         this.#onScroll();
@@ -2204,7 +2205,7 @@ export class AimChatView extends LitElement {
     #newestOnScreen(el: HTMLElement): number {
         if (!this.messages.length) return 0;
         if ((this.hist?.atTail ?? true) && el.scrollHeight - el.scrollTop - el.clientHeight < 40) {
-            return this.messages.at(-1)!.timestamp;
+            return this.messages[this.messages.length - 1]!.timestamp;
         }
         const bottom = el.scrollTop + el.clientHeight;
         let newest = 0;
