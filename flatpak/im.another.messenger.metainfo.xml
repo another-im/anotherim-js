@@ -45,7 +45,7 @@
     <release version="0.5.2" date="2026-10-15">
       <description>
         <p>
-          Built on libtacky 1.0.0-rc5. Touch resizing and moving of the window on Linux, Repeat password inside the account form, gateways that come online later and Telegram @username lookup, Android WebView 80 and an AppImage for glibc 2.34. A new welcome that offers to encrypt
+          Built on libtacky 1.0.0-rc5. Touch resizing and moving of the window on Linux, Repeat password inside the account form, gateways that come online later and Telegram @username lookup, Android WebView 80. A new welcome that offers to encrypt
           your data with a recovery key; the app lock is the device's own
           lock instead of an app PIN; the encryption button is a lock with
           OMEMO 2 and legacy OMEMO to choose, and a "not encrypted" card that

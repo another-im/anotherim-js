@@ -22,8 +22,9 @@ and 0.5.1 were never released; everything they would have brought is here.
 - Android: a phone whose System WebView is older than 80 sees "Update
   Android System WebView" instead of a white page, and the app itself now
   runs on WebView 80 and later.
-- The Linux AppImage is built on Rocky Linux 9 and runs on glibc 2.34 and
-  later (Ubuntu 22.04, Debian 12, AlmaLinux 9 and newer).
+- No AppImage in this release: the Flatpak is the Linux build. The AppImage
+  is being moved to a base that runs on glibc 2.34 (Ubuntu 22.04, Debian 12,
+  AlmaLinux 9 and newer) and returns when that is done.
 - The README lists the supported platforms.
 - A room's People tab no longer carries the "What do these mean?" legend.
 - Closing a picture or the media gallery leaves the chat where you had
