@@ -154,6 +154,8 @@ export interface WindowShell {
     /** In full screen (macOS's own, the green button's): the traffic lights are hidden there. */
     isFullscreen(): Promise<boolean>;
     startDragging(): Promise<void>;
+    /** Move the window by the finger that is down (`startDragging` moves by the mouse). */
+    startTouchDragging(): Promise<void>;
     startResizeDragging(direction: ResizeDirection): Promise<void>;
     /** The window was resized, maximised, brought back, or went in or out of full screen. */
     onResized(fn: () => void): void;
@@ -305,6 +307,10 @@ export class WindowFrame extends Observable {
         return this.#shell.startDragging();
     }
 
+    startTouchDragging(): Promise<void> {
+        return this.#shell.startTouchDragging();
+    }
+
     startResizeDragging(direction: ResizeDirection): Promise<void> {
         return this.#shell.startResizeDragging(direction);
     }
@@ -454,6 +460,8 @@ export function tauriWindowShell(): WindowShell {
         isMaximized: async () => (await win()).isMaximized(),
         isFullscreen: async () => (await win()).isFullscreen(),
         startDragging: async () => (await win()).startDragging(),
+        // tao's own move takes the pointer, not the finger (window_frame.rs touch_move).
+        startTouchDragging: async () => invoke<void>('window_touch_move'),
         startResizeDragging: async (direction) => (await win()).startResizeDragging(direction as never),
         onResized: (fn) => void win().then((w) => w.onResized(() => fn())),
         // The shell's word that the tiled state or the compositor changed (window_frame.rs FRAME_STATE_EVENT).

@@ -132,6 +132,61 @@ pub fn input_rect(width: i32, height: i32, frame: bool) -> (i32, i32, i32, i32) 
     (edge, edge, width - 2 * edge, height - 2 * edge)
 }
 
+/// A window edge or corner to resize from.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Edge {
+    North,
+    South,
+    East,
+    West,
+    NorthEast,
+    NorthWest,
+    SouthEast,
+    SouthWest,
+}
+
+/// How far the page's resize edges reach into the window, past the shadow.
+pub const RESIZE_EDGE_IN: i32 = 6;
+
+/// The edge a touch at `(x, y)` in a `width`×`height` window lands on, if
+/// any: where the page's own resize edges are (`aim-window-frame` in
+/// `ui/src/views/window-controls.ts`), which it does not let a finger use.
+/// While the frame is drawn, `RESIZE_GRIP` out of the window into the
+/// shadow and `RESIZE_EDGE_IN` in, the corners `RESIZE_GRIP * 2.6 + 10`
+/// square from the same place; otherwise `RESIZE_EDGE_IN` from the window's
+/// own edges, the corners 10. Window pixels, as GDK has them.
+pub fn resize_edge(width: i32, height: i32, x: f64, y: f64, frame: bool) -> Option<Edge> {
+    let grip = if frame { RESIZE_GRIP } else { 0 };
+    let at = if frame { (SHADOW_INSET - RESIZE_GRIP).max(0) } else { 0 } as f64;
+    let band = (grip + RESIZE_EDGE_IN) as f64;
+    let corner = grip as f64 * 2.6 + 10.0;
+    let (left, top) = (x - at, y - at);
+    let (right, bottom) = (width as f64 - at - x, height as f64 - at - y);
+    if left < 0.0 || top < 0.0 || right <= 0.0 || bottom <= 0.0 {
+        return None;
+    }
+    let corner_at = |a: f64, b: f64| a < corner && b < corner;
+    Some(if corner_at(top, left) {
+        Edge::NorthWest
+    } else if corner_at(top, right) {
+        Edge::NorthEast
+    } else if corner_at(bottom, left) {
+        Edge::SouthWest
+    } else if corner_at(bottom, right) {
+        Edge::SouthEast
+    } else if top < band {
+        Edge::North
+    } else if bottom < band {
+        Edge::South
+    } else if left < band {
+        Edge::West
+    } else if right < band {
+        Edge::East
+    } else {
+        return None;
+    })
+}
+
 /// `{"system_title_bar":true}`: the one setting, as kept in `window.json`.
 pub fn settings_text(system_title_bar: bool) -> String {
     format!("{{\"system_title_bar\":{system_title_bar}}}\n")
@@ -254,5 +309,34 @@ mod tests {
         assert!(parse_settings("{ \"system_title_bar\" : true }"));
         assert!(!parse_settings(""));
         assert!(!parse_settings("not json"));
+    }
+
+    #[test]
+    fn resize_edges_where_the_page_draws_them_with_the_frame() {
+        // 18px of shadow nobody can touch, then 16px of edge, corners 36px square.
+        assert_eq!(resize_edge(400, 300, 10.0, 150.0, true), None);
+        assert_eq!(resize_edge(400, 300, 18.0, 150.0, true), Some(Edge::West));
+        assert_eq!(resize_edge(400, 300, 33.9, 150.0, true), Some(Edge::West));
+        assert_eq!(resize_edge(400, 300, 34.0, 150.0, true), None);
+        assert_eq!(resize_edge(400, 300, 375.0, 150.0, true), Some(Edge::East));
+        assert_eq!(resize_edge(400, 300, 200.0, 20.0, true), Some(Edge::North));
+        assert_eq!(resize_edge(400, 300, 200.0, 280.0, true), Some(Edge::South));
+        assert_eq!(resize_edge(400, 300, 50.0, 50.0, true), Some(Edge::NorthWest));
+        assert_eq!(resize_edge(400, 300, 360.0, 20.0, true), Some(Edge::NorthEast));
+        assert_eq!(resize_edge(400, 300, 20.0, 270.0, true), Some(Edge::SouthWest));
+        assert_eq!(resize_edge(400, 300, 380.0, 280.0, true), Some(Edge::SouthEast));
+        assert_eq!(resize_edge(400, 300, 200.0, 150.0, true), None);
+        assert_eq!(resize_edge(400, 300, 395.0, 150.0, true), None);
+    }
+
+    #[test]
+    fn resize_edges_at_the_window_without_the_frame() {
+        assert_eq!(resize_edge(400, 300, 0.0, 150.0, false), Some(Edge::West));
+        assert_eq!(resize_edge(400, 300, 5.9, 150.0, false), Some(Edge::West));
+        assert_eq!(resize_edge(400, 300, 6.0, 150.0, false), None);
+        assert_eq!(resize_edge(400, 300, 399.0, 150.0, false), Some(Edge::East));
+        assert_eq!(resize_edge(400, 300, 9.0, 9.0, false), Some(Edge::NorthWest));
+        assert_eq!(resize_edge(400, 300, 12.0, 3.0, false), Some(Edge::North));
+        assert_eq!(resize_edge(400, 300, 400.0, 150.0, false), None);
     }
 }

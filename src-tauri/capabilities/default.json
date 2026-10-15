@@ -60,6 +60,7 @@
         "allow-window-frame-set",
         "allow-window-frame-desktop",
         "allow-window-open",
+        "allow-window-touch-move",
         "core:window:allow-minimize",
         "core:window:allow-toggle-maximize",
         "core:window:allow-close",

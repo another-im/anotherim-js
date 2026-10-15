@@ -340,8 +340,12 @@ export class WindowFrameLayer extends LitElement {
                               class="edge ${cls}"
                               data-edge=${dir}
                               aria-hidden="true"
-                              @mousedown=${(e: MouseEvent) => {
-                                  if (e.button !== 0) return;
+                              @pointerdown=${(e: PointerEvent) => {
+                                  // Not by touch: a resize grab with a touch's serial crashes
+                                  // GNOME Shell (mutter 50 dereferences the cancelled touch's
+                                  // NULL focus in touch_can_grab_surface), and a 6px edge is
+                                  // no target for a finger anyway.
+                                  if (e.pointerType === 'touch' || e.button !== 0) return;
                                   e.preventDefault();
                                   e.stopPropagation();
                                   void frame.startResizeDragging(dir).catch(() => undefined);

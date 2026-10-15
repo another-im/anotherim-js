@@ -62,6 +62,7 @@ const COMMANDS: &[&str] = &[
     "window_frame_set",
     "window_frame_desktop",
     "window_open",
+    "window_touch_move",
 ];
 
 fn main() {
