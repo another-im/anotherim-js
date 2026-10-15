@@ -3,10 +3,11 @@ import { describe, expect, it, vi } from 'vitest';
 import type { JsonValue } from '../src/protocol/frames.js';
 import { AdhocCommand, actionLabel, conditionOf } from '../src/state/adhoc.js';
 import { displayForm, formComplete, formValues, type WireForm } from '../src/state/forms.js';
-import { AddressResolver, gateways, localResolution, resolutionText } from '../src/state/gateways.js';
+import { AddressResolver, atName, gateways, localResolution, resolutionText } from '../src/state/gateways.js';
 import { PeopleSearch } from '../src/state/people.js';
 import { Store } from '../src/state/store.js';
 import '../src/views/find-people-sheet.js';
+import '../src/views/gateway-lookup-sheet.js';
 import '../src/views/command-sheet.js';
 import type { AimDataForm } from '../src/views/data-form.js';
 import { fakeBackend, flush } from './fake-transport.js';
@@ -149,8 +150,9 @@ describe('PeopleSearch', () => {
 
     it('lists services, picks the first directory, and asks for its form', async () => {
         const { transport, people } = await setup();
+        // Opened by the user: the domain is walked again, for a gateway that came up since login (#5).
         people.refreshServices();
-        expect(transport.sent).toEqual([['search', 'services', { acc: ACC }, expect.any(Number)]]);
+        expect(transport.sent).toEqual([['search', 'services', { acc: ACC, refresh: 1 }, expect.any(Number)]]);
         transport.answer('search', 'services', SERVICES as never);
         await flush();
         expect(people.directories.map((d) => d.jid)).toEqual(['vjud.x']);
@@ -171,7 +173,8 @@ describe('PeopleSearch', () => {
         transport.event('search', 'Services', { acc: ACC, services: [] });
         expect(people.state.servicesKnown).toBe(true);
         transport.event('conn', 'State', { acc: ACC, state: 'connected' });
-        expect(transport.calls('search', 'services')).toHaveLength(1);
+        // On connect tacky walks by itself: the cached list is asked for, not another walk.
+        expect(transport.calls('search', 'services')).toEqual([[{ acc: ACC }, expect.any(Number)]]);
         people.dispose();
         transport.event('conn', 'State', { acc: ACC, state: 'connected' });
         expect(transport.calls('search', 'services')).toHaveLength(1);
@@ -527,6 +530,27 @@ describe('<aim-find-people-sheet>', () => {
         el.remove();
     });
 
+    it('lists a gateway that came online after login once the walk it asked for reports it (#5)', async () => {
+        const { transport, backend } = await fakeBackend();
+        const store = new Store(backend);
+        const el = document.createElement('aim-find-people-sheet');
+        el.store = store;
+        el.acc = ACC;
+        document.body.appendChild(el);
+        await el.updateComplete;
+        expect(transport.calls('search', 'services')).toEqual([[{ acc: ACC, refresh: 1 }, expect.any(Number)]]);
+        // The request answers the list tacky had at login: the directory alone.
+        transport.answer('search', 'services', [SERVICES[1]] as never);
+        await flush();
+        await el.updateComplete;
+        expect(el.shadowRoot!.querySelector('.gateway')).toBeNull();
+        // The walk's own answer brings the gateway that connected since.
+        transport.event('search', 'Services', { acc: ACC, services: SERVICES as never });
+        await el.updateComplete;
+        expect(el.shadowRoot!.querySelector('.gateway .l1')!.textContent).toBe('Telegram…');
+        el.remove();
+    });
+
     it('hands a gateway to the command sheet, and says when there is no directory', async () => {
         const { transport, backend } = await fakeBackend();
         const store = new Store(backend);
@@ -654,6 +678,195 @@ describe('gateway search (XEP-0055 on the gateway)', () => {
         const picked = el.shadowRoot!.querySelector<HTMLSelectElement>('#directory')!;
         expect([...picked.options].map((o) => o.value)).toEqual(['vjud.x', 'tg.x']);
         expect(picked.value).toBe('tg.x');
+        el.remove();
+    });
+});
+
+describe('gateway lookup (XEP-0100 jabber:iq:gateway)', () => {
+    const TRANSLATING = { ...GATEWAYS[0]!, features: [COMMANDS, 'jabber:iq:gateway'] };
+
+    it('resolves @name through a linked Telegram gateway that translates, with the gateway\'s words on a refusal', async () => {
+        const { transport, backend } = await fakeBackend();
+        const store = new Store(backend);
+        // The directory hears the services once something has it (the sheets do); here, the test.
+        gateways(store);
+        transport.event('search', 'Services', { acc: ACC, services: [TRANSLATING, GATEWAYS[2]] as never });
+        transport.deliver(['result', transport.calls('presence', 'get')[0]![1]!, PRESENCE('linked')]);
+        await flush();
+        const r = new AddressResolver(store, ACC);
+        r.set('@alice_example');
+        // Asked after a pause, since the gateway asks its network; submit asks at once.
+        expect(r.state.busy).toBe(true);
+        expect(transport.calls('gateway', 'translate')).toHaveLength(0);
+        const p = r.resolve();
+        expect(transport.calls('gateway', 'translate')).toEqual([[{ acc: ACC, jid: 'tg.x', address: 'alice_example' }, expect.any(Number)]]);
+        expect(transport.calls('gateway', 'resolve')).toHaveLength(0);
+        transport.answer('gateway', 'translate', '100200300@tg.x');
+        const got = await p;
+        expect(got).toMatchObject({ kind: 'telegram', jid: '100200300@tg.x', gateway: 'tg.x', ok: true, error: '' });
+        expect(resolutionText(got)).toBe('@alice_example on Telegram via tg.x');
+        expect(r.ready()).toBe(got);
+        // Refused: the gateway's words are the verdict, and there is nothing to start.
+        r.set('@nobody_here');
+        const q = r.resolve();
+        transport.fail('gateway', 'translate', 'No Telegram user @nobody_here (item-not-found)');
+        const bad = await q;
+        expect(bad).toMatchObject({ kind: 'telegram', jid: '', gateway: 'tg.x', ok: false });
+        expect(resolutionText(bad)).toBe('No Telegram user @nobody_here (item-not-found)');
+        expect(r.state).toMatchObject({ resolution: bad, busy: false, error: '' });
+        expect(r.ready()).toBe(bad);
+        r.dispose();
+    });
+
+    it('leaves @name to gateway resolve when no Telegram gateway translates, or the account is not linked to it', async () => {
+        const { transport, backend } = await fakeBackend();
+        const store = new Store(backend);
+        gateways(store);
+        // The Telegram gateway without the feature, linked.
+        transport.event('search', 'Services', { acc: ACC, services: GATEWAYS as never });
+        transport.deliver(['result', transport.calls('presence', 'get')[0]![1]!, PRESENCE('linked')]);
+        await flush();
+        expect(gateways(store).telegramLookup(ACC)).toBeUndefined();
+        const r = new AddressResolver(store, ACC);
+        r.set('@alice_example');
+        void r.resolve();
+        expect(transport.calls('gateway', 'translate')).toHaveLength(0);
+        expect(transport.calls('gateway', 'resolve').map(([a]) => a.address)).toEqual(['@alice_example']);
+        // With the feature, but offline to us: not linked, nobody to ask.
+        transport.event('search', 'Services', { acc: ACC, services: [TRANSLATING] as never });
+        expect(gateways(store).telegramLookup(ACC)!.jid).toBe('tg.x');
+        transport.event('presence', 'Changed', { acc: ACC, jid: 'tg.x' });
+        transport.answer('presence', 'get', PRESENCE('', 'offline'));
+        await flush();
+        expect(gateways(store).telegramLookup(ACC)).toBeUndefined();
+        r.set('@bob_builds');
+        void r.resolve();
+        expect(transport.calls('gateway', 'translate')).toHaveLength(0);
+        expect(transport.calls('gateway', 'resolve')).toHaveLength(2);
+        // A Matrix id, a JID and a phone number are not @names.
+        expect(['@durov', '@alice_example'].map(atName)).toEqual([true, true]);
+        expect(['@alice:matrix.org', 'alice@x', '+372 5550', '@', '@a b'].map(atName)).toEqual([false, false, false, false, false]);
+        r.dispose();
+    });
+
+    it('opens the lookup from a Find people row for a gateway that translates, and its commands while not linked', async () => {
+        const { transport, backend } = await fakeBackend();
+        const store = new Store(backend);
+        const el = document.createElement('aim-find-people-sheet');
+        el.store = store;
+        el.acc = ACC;
+        document.body.appendChild(el);
+        transport.answer('search', 'services', [TRANSLATING] as never);
+        await flush();
+        await el.updateComplete;
+        el.shadowRoot!.querySelector<HTMLButtonElement>('.gateway')!.click();
+        expect(store.ui.state.sheets.at(-1)).toMatchObject({
+            kind: 'gateway-lookup',
+            props: { acc: ACC, jid: 'tg.x', name: 'Telegram', kind: 'telegram' },
+        });
+        // Offline to us: not linked, so the row leads to the commands that link it.
+        transport.deliver(['result', transport.calls('presence', 'get')[0]![1]!, PRESENCE('', 'offline')]);
+        await flush();
+        await el.updateComplete;
+        el.shadowRoot!.querySelector<HTMLButtonElement>('.gateway')!.click();
+        expect(store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'adhoc', props: { acc: ACC, jid: 'tg.x', name: 'Telegram' } });
+        el.remove();
+    });
+
+    async function lookup(jid: string, kind: string, name = '') {
+        const { transport, backend } = await fakeBackend();
+        const store = new Store(backend);
+        const el = document.createElement('aim-gateway-lookup-sheet');
+        el.store = store;
+        el.acc = ACC;
+        el.jid = jid;
+        el.kind = kind;
+        el.name = name;
+        const closed = { n: 0 };
+        el.done = () => closed.n++;
+        document.body.appendChild(el);
+        await el.updateComplete;
+        const root = el.shadowRoot!;
+        const type = async (text: string) => {
+            const input = root.querySelector<HTMLInputElement>('#lookup-address')!;
+            input.value = text;
+            input.dispatchEvent(new Event('input'));
+            await el.updateComplete;
+        };
+        const submit = async () => {
+            root.querySelector('form')!.dispatchEvent(new Event('submit', { cancelable: true }));
+            await el.updateComplete;
+        };
+        return { transport, store, el, root, closed, type, submit };
+    }
+
+    it('asks the gateway what to type, shows its refusal, and offers the JID it answers as a chat and a contact', async () => {
+        const { transport, store, el, root, closed, type, submit } = await lookup('tg.x', 'telegram', 'Telegram');
+        expect(transport.calls('gateway', 'prompt')).toEqual([[{ acc: ACC, jid: 'tg.x' }, expect.any(Number)]]);
+        expect(root.querySelector('aim-sheet')!.getAttribute('heading')).toBe('Look up on Telegram');
+        // Until the gateway says, the field is named after the network.
+        expect(root.querySelector('.prompt')!.textContent).toBe('Name on Telegram');
+        transport.answer('gateway', 'prompt', { desc: 'A public username.', prompt: 'Telegram username' });
+        await flush();
+        await el.updateComplete;
+        expect(root.querySelector('.prompt')!.textContent).toBe('Telegram username');
+        expect(root.querySelector('.desc')!.textContent).toBe('A public username.');
+        const button = root.querySelector<HTMLButtonElement>('.look-up')!;
+        expect(button.disabled).toBe(true);
+        await type(' nobody_here ');
+        expect(button.disabled).toBe(false);
+        await submit();
+        expect(transport.calls('gateway', 'translate')).toEqual([[{ acc: ACC, jid: 'tg.x', address: 'nobody_here' }, expect.any(Number)]]);
+        expect(button.textContent!.trim()).toBe('Looking up…');
+        expect(button.disabled).toBe(true);
+        transport.fail('gateway', 'translate', 'No Telegram user @nobody_here (item-not-found)');
+        await flush();
+        await el.updateComplete;
+        expect(root.querySelector('.error')!.textContent).toBe('No Telegram user @nobody_here (item-not-found)');
+        expect(root.querySelector('.found')).toBeNull();
+
+        await type('alice_example');
+        await submit();
+        transport.answer('gateway', 'translate', '100200300@tg.x');
+        await flush();
+        await el.updateComplete;
+        expect(root.querySelector('.error')).toBeNull();
+        const found = root.querySelector<HTMLButtonElement>('.found')!;
+        expect(found.querySelector('.l1')!.textContent).toBe('alice_example');
+        expect(found.querySelector('.l2')!.textContent).toBe('100200300@tg.x');
+        // The row is the chat to open, and the contact, named as typed.
+        const open = vi.spyOn(store, 'openChat').mockResolvedValue();
+        transport.sent = [];
+        found.click();
+        expect(transport.sent).toEqual([['roster', 'add', { acc: ACC, jid: '100200300@tg.x', name: 'alice_example' }]]);
+        expect(open).toHaveBeenCalledWith('100200300@tg.x', ACC);
+        expect(closed.n).toBe(1);
+        el.remove();
+    });
+
+    it('opens the chat without a contact when the tick is off, and says when the gateway does not translate', async () => {
+        const { transport, store, el, root, closed, type, submit } = await lookup('sip.x', 'sip');
+        expect(root.querySelector('aim-sheet')!.getAttribute('heading')).toBe('Look up on Telephone');
+        transport.fail('gateway', 'prompt', 'The gateway does not translate addresses');
+        await flush();
+        await el.updateComplete;
+        expect(root.querySelector('.error')!.textContent).toBe('The gateway does not translate addresses');
+        await type('+372 5550 0002');
+        await submit();
+        transport.answer('gateway', 'translate', '+37255500002@sip.x');
+        await flush();
+        await el.updateComplete;
+        expect(root.querySelector('.error')).toBeNull();
+        root.querySelector<HTMLInputElement>('#lookup-add')!.click();
+        await el.updateComplete;
+        const open = vi.spyOn(store, 'openChat').mockResolvedValue();
+        transport.sent = [];
+        root.querySelector<HTMLButtonElement>('.found')!.click();
+        expect(transport.sent).toEqual([]);
+        expect(open).toHaveBeenCalledWith('+37255500002@sip.x', ACC);
+        expect(closed.n).toBe(1);
+        root.querySelector<HTMLButtonElement>('.cancel')!.click();
+        expect(closed.n).toBe(2);
         el.remove();
     });
 });

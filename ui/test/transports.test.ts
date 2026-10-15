@@ -79,8 +79,8 @@ describe('<aim-transports-sheet>', () => {
 
     it('draws the server first, then a card per gateway with its icon, status, link state and actions', async () => {
         const { transport, store, el, root } = await mounted();
-        // The server's card is asked for at once, with the services.
-        expect(transport.calls('search', 'services')).toEqual([[{ acc: ACC }, expect.any(Number)]]);
+        // The server's card is asked for at once, with the services: the domain walked again (#5).
+        expect(transport.calls('search', 'services')).toEqual([[{ acc: ACC, refresh: 1 }, expect.any(Number)]]);
         expect(transport.calls('disco', 'info')).toEqual([[{ acc: ACC, jid: 'another.im' }, expect.any(Number)]]);
         expect(transport.calls('adhoc', 'list')).toEqual([[{ acc: ACC, jid: 'another.im' }, expect.any(Number)]]);
         transport.answer('disco', 'info', {
@@ -205,6 +205,25 @@ describe('<aim-transports-sheet>', () => {
         await flush();
         await el.updateComplete;
         expect(root.querySelector('.card.gateway[data-kind=matrix] .no-items')!.textContent!.trim()).toBe('Nothing listed.');
+        el.remove();
+    });
+
+    it('shows a gateway that came online after login: the walk asked for on opening lists it (#5)', async () => {
+        const { transport, store, el, root } = await mounted();
+        // The request answers what tacky found at <Ready>: no gateway then.
+        transport.answer('search', 'services', [{ jid: 'conference.another.im', name: 'Rooms', category: 'conference', type: 'text', features: [] }]);
+        await flush();
+        await el.updateComplete;
+        expect(root.querySelector('.none')).toBeTruthy();
+        // The walk's own answer: the gateway that connected since.
+        transport.event('search', 'Services', { acc: ACC, services: [GATEWAYS[0]] as never });
+        await el.updateComplete;
+        expect(root.querySelector('.none')).toBeNull();
+        expect([...root.querySelectorAll<HTMLElement>('.card.gateway')].map((c) => c.dataset.kind)).toEqual(['telegram']);
+        // Connected again: tacky walks by itself, so only the cached list is asked for.
+        void store.begin();
+        transport.event('conn', 'State', { acc: ACC, state: 'connected' });
+        expect(transport.calls('search', 'services').at(-1)![0]).toEqual({ acc: ACC });
         el.remove();
     });
 

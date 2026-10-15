@@ -11,7 +11,8 @@ import { mockHandler, mockStartup, type MockContext } from './handlers.js';
  * image, a presence status that says `locked` until unlocked) and SIP
  * (mod_jingle: no commands, reached by a phone number). `gateway resolve`
  * classifies an address the way search.tcl does, and `disco info` answers
- * for each service.
+ * for each service. Both gateways translate (jabber:iq:gateway): Telegram
+ * a public username, the Telephone one a phone number.
  */
 
 const DOMAIN = 'another.im';
@@ -19,6 +20,7 @@ const DIRECTORY = `vjud.${DOMAIN}`;
 const TELEGRAM = `telegram.${DOMAIN}`;
 const SIP = `sip.${DOMAIN}`;
 const COMMANDS = 'http://jabber.org/protocol/commands';
+const GATEWAY = 'jabber:iq:gateway';
 
 interface MockService {
     jid: string;
@@ -52,7 +54,7 @@ const SERVICES: MockService[] = [
         category: 'gateway',
         type: 'telegram',
         // Searchable: a public username answers with the person's address here.
-        features: [COMMANDS, 'jabber:iq:search', 'http://jabber.org/protocol/disco#info', 'http://jabber.org/protocol/disco#items', 'vcard-temp'],
+        features: [COMMANDS, GATEWAY, 'jabber:iq:search', 'http://jabber.org/protocol/disco#info', 'http://jabber.org/protocol/disco#items', 'vcard-temp'],
         identities: [{ category: 'gateway', type: 'telegram', name: 'Telegram' }],
     },
     {
@@ -60,7 +62,7 @@ const SERVICES: MockService[] = [
         name: 'Telephone',
         category: 'gateway',
         type: 'sip',
-        features: ['http://jabber.org/protocol/disco#info', 'urn:xmpp:jingle:1'],
+        features: [GATEWAY, 'http://jabber.org/protocol/disco#info', 'urn:xmpp:jingle:1'],
         identities: [{ category: 'gateway', type: 'sip', name: 'Telephone' }],
     },
 ];
@@ -215,13 +217,42 @@ mockHandler('gateway.resolve', (args) => {
     return { kind: 'xmpp', jid: bare, gateway: '', label: bare, ok: true, error: '' };
 });
 
-// -- the directory -------------------------------------------------------------
-
 /** Public Telegram usernames the gateway can look up (amtd's `resolve`), and the address each gets here. */
 const TELEGRAM_PEOPLE = [
     { username: 'alice_example', name: 'Alice Example', jid: `100200300@${TELEGRAM}` },
     { username: 'bob_builds', name: 'Bob', jid: `100200301@${TELEGRAM}` },
 ];
+
+// -- jabber:iq:gateway: what each gateway asks for, and the address it answers --
+
+mockHandler('gateway.prompt', (args) => {
+    const jid = String(args.jid ?? '').toLowerCase();
+    if (jid === TELEGRAM) return { desc: 'A public Telegram username, with or without the @.', prompt: 'Telegram username' };
+    if (jid === SIP) return { desc: 'The number to call, with the country code.', prompt: 'Phone number' };
+    throw new Error('The gateway does not translate addresses');
+});
+
+mockHandler('gateway.translate', (args, ctx) => {
+    const jid = String(args.jid ?? '').toLowerCase();
+    const address = String(args.address ?? '').trim();
+    if (jid === TELEGRAM) {
+        const tg = tgState(ctx);
+        if (!tg.linked) throw new Error('Not registered.');
+        if (tg.locked) throw new Error('Locked: unlock with your passphrase first.');
+        const want = address.replace(/^@/, '').toLowerCase();
+        const p = TELEGRAM_PEOPLE.find((x) => x.username.toLowerCase() === want);
+        if (!p) throw new Error(`No Telegram user @${want} (item-not-found)`);
+        return p.jid;
+    }
+    if (jid === SIP) {
+        const number = e164(address);
+        if (!number) throw new Error('Not a phone number (bad-request)');
+        return `${number}@${SIP}`;
+    }
+    throw new Error('The gateway does not translate addresses');
+});
+
+// -- the directory -------------------------------------------------------------
 
 /** The form as forms::parse sends it: `var` keys, `value` lists, FORM_TYPE hidden. */
 mockHandler('search.form', (args) => {
