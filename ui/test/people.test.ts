@@ -149,8 +149,9 @@ describe('PeopleSearch', () => {
 
     it('lists services, picks the first directory, and asks for its form', async () => {
         const { transport, people } = await setup();
+        // Opened by the user: the domain is walked again, for a gateway that came up since login (#5).
         people.refreshServices();
-        expect(transport.sent).toEqual([['search', 'services', { acc: ACC }, expect.any(Number)]]);
+        expect(transport.sent).toEqual([['search', 'services', { acc: ACC, refresh: 1 }, expect.any(Number)]]);
         transport.answer('search', 'services', SERVICES as never);
         await flush();
         expect(people.directories.map((d) => d.jid)).toEqual(['vjud.x']);
@@ -171,7 +172,8 @@ describe('PeopleSearch', () => {
         transport.event('search', 'Services', { acc: ACC, services: [] });
         expect(people.state.servicesKnown).toBe(true);
         transport.event('conn', 'State', { acc: ACC, state: 'connected' });
-        expect(transport.calls('search', 'services')).toHaveLength(1);
+        // On connect tacky walks by itself: the cached list is asked for, not another walk.
+        expect(transport.calls('search', 'services')).toEqual([[{ acc: ACC }, expect.any(Number)]]);
         people.dispose();
         transport.event('conn', 'State', { acc: ACC, state: 'connected' });
         expect(transport.calls('search', 'services')).toHaveLength(1);
@@ -524,6 +526,27 @@ describe('<aim-find-people-sheet>', () => {
         root.querySelector<HTMLButtonElement>('.person')!.click();
         expect(transport.sent).toEqual([['roster', 'add', { acc: ACC, jid: 'kadri@x', name: 'Kadri' }]]);
         expect(open).toHaveBeenCalledWith('kadri@x', ACC);
+        el.remove();
+    });
+
+    it('lists a gateway that came online after login once the walk it asked for reports it (#5)', async () => {
+        const { transport, backend } = await fakeBackend();
+        const store = new Store(backend);
+        const el = document.createElement('aim-find-people-sheet');
+        el.store = store;
+        el.acc = ACC;
+        document.body.appendChild(el);
+        await el.updateComplete;
+        expect(transport.calls('search', 'services')).toEqual([[{ acc: ACC, refresh: 1 }, expect.any(Number)]]);
+        // The request answers the list tacky had at login: the directory alone.
+        transport.answer('search', 'services', [SERVICES[1]] as never);
+        await flush();
+        await el.updateComplete;
+        expect(el.shadowRoot!.querySelector('.gateway')).toBeNull();
+        // The walk's own answer brings the gateway that connected since.
+        transport.event('search', 'Services', { acc: ACC, services: SERVICES as never });
+        await el.updateComplete;
+        expect(el.shadowRoot!.querySelector('.gateway .l1')!.textContent).toBe('Telegram…');
         el.remove();
     });
 

@@ -79,7 +79,8 @@ export class PeopleSearch {
                 if (String(args.acc ?? '') !== this.#acc) return;
                 this.#applyServices(Array.isArray(args.services) ? args.services : []);
             }),
-            store.onConnected((acc) => acc === this.#acc && this.refreshServices()),
+            // tacky walks the domain itself at <Ready>; the cached list is enough here.
+            store.onConnected((acc) => acc === this.#acc && this.refreshServices(false)),
             // A gateway's presence moving (locked, linked) redraws its row.
             gateways(store).subscribe(() => this.#patch({})),
         ];
@@ -112,10 +113,16 @@ export class PeopleSearch {
         this.#listeners.clear();
     }
 
-    refreshServices(): void {
+    /**
+     * The domain's services. `again` (the sheet opening) has tacky walk the
+     * domain once more (`refresh: 1`), for a gateway that came up after the
+     * session's own walk (#5): the request answers the list tacky has, and
+     * the walk's own arrives as `search <Services>`, heard above.
+     */
+    refreshServices(again = true): void {
         if (!this.#acc) return;
         this.#store.backend
-            .request<JsonValue>('search', 'services', { acc: this.#acc })
+            .request<JsonValue>('search', 'services', again ? { acc: this.#acc, refresh: 1 } : { acc: this.#acc })
             .then((v) => this.#applyServices(Array.isArray(v) ? v : []))
             .catch(() => {
                 // A domain that will not say is one with nothing listed yet.

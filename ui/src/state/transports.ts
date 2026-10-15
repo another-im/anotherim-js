@@ -101,7 +101,8 @@ export class Transports {
         };
         this.#off = [
             gateways(store).subscribe(() => this.#rebuild()),
-            store.onConnected((a) => a === this.#acc && this.refresh()),
+            // tacky walks the domain itself at <Ready>; the cached list is enough here.
+            store.onConnected((a) => a === this.#acc && this.refresh(false)),
             // An empty list with a reason (item-not-found, feature-not-implemented).
             store.backend.on('disco', 'Empty', (args) => {
                 if (String(args.acc ?? '') !== this.#acc || String(args.node ?? '') !== '') return;
@@ -127,12 +128,19 @@ export class Transports {
         this.#listeners.clear();
     }
 
-    /** The domain's services and the server's own card. */
-    refresh(): void {
+    /**
+     * The domain's services and the server's own card. `again` (the sheet
+     * opening: the user wants what the server reaches now) has tacky walk
+     * the domain once more (`refresh: 1`), so a gateway that came up after
+     * the session's own walk is found (#5). The request answers the list
+     * tacky has, drawn at once; the walk's own list arrives as `search
+     * <Services>`, which `gateways.ts` hears, and the cards follow it.
+     */
+    refresh(again = true): void {
         if (!this.#acc) return;
         const gen = this.#gen;
         this.#store.backend
-            .request<JsonValue>('search', 'services', { acc: this.#acc })
+            .request<JsonValue>('search', 'services', again ? { acc: this.#acc, refresh: 1 } : { acc: this.#acc })
             .then((v) => {
                 if (gen !== this.#gen) return;
                 gateways(this.#store).apply(this.#acc, Array.isArray(v) ? v : []);
