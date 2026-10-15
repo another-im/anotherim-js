@@ -4,10 +4,35 @@ What changed in another.im, newest first, in plain words. Each version
 names the libtacky it is built on: that is the library underneath that
 talks to the server.
 
-## 0.5.1 — 2026-10-14
+## 0.5.2 — 2026-10-15
 
-Built on libtacky 1.0.0-rc4, for Linux, Android, Windows and macOS. 0.4.8
-was never released; everything it would have brought is here.
+Built on libtacky 1.0.0-rc5, for Linux, Android, Windows and macOS. 0.4.8
+and 0.5.1 were never released; everything they would have brought is here.
+
+**Fixed on the way to this release**
+- Touching the window's edge with a finger no longer crashes GNOME Shell,
+  and the window can be resized and moved by touch (Linux, the app's own
+  title bar).
+- Creating an account: Repeat password is a field of the server's form,
+  required, with Enter submitting like the others.
+- Transports and Find people see a gateway that came online after you
+  signed in.
+- A Telegram @username can be looked up through the gateway, from Find
+  people's Telegram row or by typing @name in New chat.
+- Android: a phone whose System WebView is older than 80 sees "Update
+  Android System WebView" instead of a white page, and the app itself now
+  runs on WebView 80 and later.
+- The Linux AppImage is built on Rocky Linux 9 and runs on glibc 2.34 and
+  later (Ubuntu 22.04, Debian 12, AlmaLinux 9 and newer).
+- The README lists the supported platforms.
+- A room's People tab no longer carries the "What do these mean?" legend.
+- libtacky 1.0.0-rc5 brings back the OMEMO session healing and the outbox
+  pacing of beta6 that rc1 to rc4 had lost, fails a message too large for
+  the server instead of leaving it pending for good, keeps a message whose
+  body is empty, answers a second incoming call as busy, ends calls and
+  transfers before an account is disabled, applies a changed host, port or
+  WebSocket URL at once, and signs in from the web client again (the
+  browser's TLS is never bound to).
 
 **First start**
 - A new welcome: "Encrypt your data?" first, then I have an account,

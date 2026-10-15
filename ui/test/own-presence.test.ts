@@ -143,7 +143,7 @@ describe('our own name and presence', () => {
         await setting;
 
         // A server without PEP refuses the publish: the text goes as this
-        // device's own status, as it did before 0.5.1, and the set succeeds.
+        // device's own status, as it did before 0.5.2, and the set succeeds.
         setting = own.set(ACC, 'dnd', 'Heads down');
         transport.fail('mood', 'get', 'no such module');
         await flush();
