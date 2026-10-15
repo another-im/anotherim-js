@@ -21,13 +21,14 @@
  *   friends) still override each way in on top of the list.
  * - **`MODULES`** (`VITE_MODULES`, make's `MODULES=`): a comma list of the
  *   optional feature areas both clients share, read by `vite.config.ts`
- *   (`ALL_MODULES` there) into one `__MODULE_<NAME>__` define each. Unset,
+ *   (`OPTIONAL_MODULES` there) into one `__MODULE_<NAME>__` define each. Unset,
  *   empty or the literal `all` is every module, and a named list is taken
  *   as it is (WebXDC, MUC3 channels, the wallet and payments and group
  *   calls live on the `experimental` branch, docs/STABILIZE.md). A module
  *   that is off is not registered at all (`views/features.ts` and
- *   `protocol/mock/features.ts` import it behind its define, so it is not
- *   in the bundle either), and the shared views hide its buttons and
+ *   `protocol/mock/features.ts` import the modules that are on through
+ *   vite.config.ts's virtual modules, so it is not in the bundle either),
+ *   and the shared views hide its buttons and
  *   sections behind the same constants (`modules`).
  */
 

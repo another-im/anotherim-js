@@ -264,7 +264,7 @@ export class ChatHistory {
             ...this.#scope(),
         };
         if (dir === 'old') opts.before = messages[0]?.timestamp ?? 0;
-        if (dir === 'new') opts.after = messages.at(-1)?.timestamp ?? 0;
+        if (dir === 'new') opts.after = messages[messages.length - 1]?.timestamp ?? 0;
         if (dir === 'catchup') opts.after = this.#synced;
         const gen = this.#start(dir);
         let page: Message[];
@@ -719,7 +719,7 @@ export class ChatHistory {
     }
 
     #newest(): number {
-        return this.#state.messages.at(-1)?.timestamp ?? 0;
+        return this.#state.messages[this.#state.messages.length - 1]?.timestamp ?? 0;
     }
 
     #patch(part: Partial<HistoryState>, rows = false): void {

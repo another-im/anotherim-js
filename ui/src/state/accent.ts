@@ -321,7 +321,7 @@ function write(key: string, value: string | null): void {
 }
 
 function isPick(v: string | null): v is AccentPick {
-    return v === 'theme' || v === 'auto' || (v !== null && Object.hasOwn(ACCENT_PRESETS, v));
+    return v === 'theme' || v === 'auto' || (v !== null && Object.prototype.hasOwnProperty.call(ACCENT_PRESETS, v));
 }
 
 let chosen: AccentPick | null = null;

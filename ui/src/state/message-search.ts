@@ -176,7 +176,7 @@ export function searchSnippet(body: string, ranges: ReadonlyArray<{ offset: numb
     }
     const runs: SnippetRun[] = [];
     const put = (text: string, bold: boolean) => {
-        const last = runs.at(-1);
+        const last = runs[runs.length - 1];
         if (last && last.bold === bold) last.text += text;
         else runs.push({ text, bold });
     };
@@ -189,7 +189,7 @@ export function searchSnippet(body: string, ranges: ReadonlyArray<{ offset: numb
             continue;
         }
         // The held space goes inside the run only when both sides are matched.
-        if (held && drawn) put(' ', matched[i]! && runs.at(-1)?.bold === true);
+        if (held && drawn) put(' ', matched[i]! && runs[runs.length - 1]?.bold === true);
         held = false;
         put(c, matched[i]!);
         drawn = true;

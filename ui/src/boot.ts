@@ -205,7 +205,8 @@ export async function main(): Promise<void> {
     trayOf(store)?.subscribe(() => void delivery.refresh());
     const shell = document.createElement('aim-app-shell');
     shell.store = store;
-    document.body.replaceChildren(shell);
+    document.body.textContent = '';
+    document.body.append(shell);
     // Its resize edges and drag listeners, where the page draws the title bar.
     installWindowFrame();
     // A link goes out of the app, never into its window: the shell's
