@@ -1035,12 +1035,15 @@ export class AimChatView extends LitElement {
     }
 
     /**
-     * Back from the media viewer to the chat, the feed goes to the newest
-     * message and the caret into the composer, at its end: the viewer's
-     * sheet took the focus and gave it back to the picture that opened it,
-     * or to nothing, so the next key typed went nowhere (the user: "after
-     * we close picture with escape, we should 'scroll down and focus'").
-     * Every way out alike -- Esc, the X, the scrim, the back gesture -- as
+     * Back from the media viewer to the chat, the caret goes into the
+     * composer, at its end: the viewer's sheet took the focus and gave it
+     * back to the picture that opened it, or to nothing, so the next key
+     * typed went nowhere (the user: "after we close picture with escape, we
+     * should 'scroll down and focus'"). The feed stays where the reader left
+     * it, up in the history or at the bottom (the user, 2026-10-15: "when
+     * you scroll chat up, then open a picture, close it and chat goes down
+     * to current, we need to fix that"); what arrived meanwhile is on the
+     * arrow's badge, as for any reader up in the history. Every way out alike -- Esc, the X, the scrim, the back gesture -- as
      * each lands here through the sheet stack emptying. A viewer opened
      * from the media browser goes back to the browser, and nothing happens
      * until the stack is empty again over this same chat; nor while a menu
@@ -1048,7 +1051,7 @@ export class AimChatView extends LitElement {
      * keyboard was up before the viewer came (the composer had the caret
      * then, or at the press that opened it): focusing the field pops the
      * keyboard, which a reader who was only looking at pictures did not ask
-     * for and would have to put away again; the feed still goes down.
+     * for and would have to put away again.
      */
     #onUi() {
         const store = this.store;
@@ -1069,7 +1072,6 @@ export class AimChatView extends LitElement {
         setTimeout(() => {
             const now = store.ui.state;
             if (!this.isConnected || this.chat?.jid !== was.jid || now.sheets.length || now.menu || now.dialog) return;
-            this.#toLatest();
             const composer = this.composer;
             if (!composer || composer.disabled) return;
             if (!was.keyboard && typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches) return;
@@ -1087,7 +1089,7 @@ export class AimChatView extends LitElement {
      * click on omemo. exit omemo. focus lost ... we should always preserve
      * focus on input bar except rare cases such as selections"), once the
      * sheet's own focus return has run. The media viewer's own return above
-     * also takes the feed down, and keeps its touch-screen rule.
+     * keeps its touch-screen rule.
      */
     #overlayClosed(up: boolean) {
         const was = this.#overlayUp;

@@ -1,6 +1,9 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Backend } from '../src/protocol/backend.js';
+import type { InboundFrame, JsonValue, OutboundFrame } from '../src/protocol/frames.js';
+import type { Message } from '../src/protocol/model.js';
+import type { Transport } from '../src/protocol/transport.js';
 import { MockTransport } from '../src/protocol/mock/mock-transport.js';
 import { ACCOUNT } from '../src/protocol/mock/fixtures.js';
 import { Store } from '../src/state/store.js';
@@ -18,13 +21,17 @@ import type { AimOverlays } from '../src/views/overlays.js';
 import { flush } from './fake-transport.js';
 
 /*
- * Back from the media viewer to the chat, the feed is at the newest message
- * and the caret in the composer, at its end (the user: "after we close
- * picture with escape, we should 'scroll down and focus'. to prevent
- * situations of loss of focus"), whichever way the viewer was closed. Over
- * the media browser, closing the viewer goes back to the browser and leaves
- * the chat alone; closing the browser then does it. On a touch screen whose
- * keyboard was down, only the feed moves.
+ * Back from the media viewer to the chat, the caret is in the composer, at
+ * its end (the user: "after we close picture with escape, we should 'scroll
+ * down and focus'. to prevent situations of loss of focus"), whichever way
+ * the viewer was closed -- and the feed is where the reader left it (the
+ * user, 2026-10-15: "when you scroll chat up, then open a picture, close it
+ * and chat goes down to current, we need to fix that"): no jump to the
+ * newest message, and what arrived meanwhile waits on the arrow's badge as
+ * it does for anyone reading history. Over the media browser, closing the
+ * viewer goes back to the browser and leaves the chat alone; closing the
+ * browser then gives the caret back. On a touch screen whose keyboard was
+ * down, nothing moves.
  *
  * happy-dom lays nothing out: the scroller gets a geometry of its own, every
  * row ROW tall in a viewport of VIEW, as in chat-follow.test.ts.
@@ -33,6 +40,45 @@ import { flush } from './fake-transport.js';
 const PAVEL = 'pavel@another.im';
 const ROW = 200;
 const VIEW = 300;
+
+/** The mock, with a way to deliver an event of the test's own into the backend. */
+class Tapped implements Transport {
+    #inner: MockTransport;
+    #onFrame: ((f: InboundFrame) => void) | null = null;
+    constructor(inner: MockTransport) {
+        this.#inner = inner;
+    }
+    start(onFrame: (f: InboundFrame) => void) {
+        this.#onFrame = onFrame;
+        return this.#inner.start(onFrame);
+    }
+    send(frame: OutboundFrame) {
+        this.#inner.send(frame);
+    }
+    stop() {
+        this.#onFrame = null;
+        return this.#inner.stop();
+    }
+    event(module: string, name: string, args: Record<string, JsonValue>) {
+        this.#onFrame?.(['event', module, name, args]);
+    }
+}
+
+let stamp = 1_900_000_000_000_000;
+
+function incoming(): Message {
+    return {
+        timestamp: (stamp += 1_000_000),
+        is_outgoing: false,
+        from_jid: PAVEL,
+        edited: false,
+        edited_ts: 0,
+        retracted: false,
+        reply_to_ts: 0,
+        reactions: {},
+        content: { type: 'text', body: 'another one' },
+    };
+}
 
 /** No network: the viewer's fetch fails at once. */
 class NoXhr extends EventTarget {
@@ -92,7 +138,8 @@ function pointer(coarse: boolean) {
 }
 
 async function page() {
-    const backend = new Backend(new MockTransport({ autoScript: false }), { timeoutMs: 2000 });
+    const transport = new Tapped(new MockTransport({ autoScript: false }));
+    const backend = new Backend(transport, { timeoutMs: 2000 });
     await backend.start();
     const store = new Store(backend);
     await store.begin();
@@ -142,11 +189,21 @@ async function page() {
         }
         await wait(30);
     };
+    // Up in the history, but not so far up that the older-page threshold asks for more.
     const up = async () => {
-        el.scrollTop = 0;
+        el.scrollTop = Math.max(0, el.scrollHeight - VIEW - 2 * ROW);
         el.dispatchEvent(new Event('scroll'));
         await wait(30);
     };
+    const arrive = async () => {
+        const m = incoming();
+        transport.event('message', 'New', { acc: ACCOUNT, jid: PAVEL, timestamp: m.timestamp, message: m as unknown as JsonValue });
+        await drawn();
+    };
+    const latest = () => view.shadowRoot!.querySelector<HTMLButtonElement>('.latest');
+    // Any jump to the newest message, by either of its two ways: a pin to the
+    // bottom of the rows at hand, or a reload of the history's tail.
+    const toBottom = vi.spyOn(store.history, 'resetToBottom');
     const atBottom = () => el.scrollHeight - el.scrollTop - el.clientHeight < 10;
     const focused = () => deepActiveElement() === area();
     // What the reader pressed to open the viewer: the sheet gives it the
@@ -155,15 +212,20 @@ async function page() {
     document.body.appendChild(opener);
     const sheet = (host: Element) => host.shadowRoot!.querySelector<AimSheet>('aim-sheet')!;
     const viewer = () => overlays.shadowRoot!.querySelector('aim-media-viewer')!;
-    return { backend, store, view, overlays, el, area, drawn, up, atBottom, focused, sheet, viewer, opener };
+    return { backend, store, view, overlays, el, area, drawn, up, arrive, latest, toBottom, atBottom, focused, sheet, viewer, opener };
 }
 
 type Page = Awaited<ReturnType<typeof page>>;
 
-/** The viewer opened on a picture over the chat, the reader up in the history with a draft and the caret elsewhere. */
-async function viewing(p: Page) {
+/**
+ * The viewer opened on a picture over the chat, the reader up in the
+ * history with a draft and the caret elsewhere. What it gives back is where
+ * the feed stood.
+ */
+async function viewing(p: Page): Promise<number> {
     expect(p.el.querySelectorAll('[data-ts]').length * ROW).toBeGreaterThan(VIEW);
     await p.up();
+    const top = p.el.scrollTop;
     p.area().value = 'half a line';
     p.area().setSelectionRange(0, 0);
     p.opener.focus();
@@ -172,34 +234,43 @@ async function viewing(p: Page) {
     expect(p.store.ui.state.sheets.map((s) => s.kind)).toEqual(['media-viewer']);
     expect(p.atBottom()).toBe(false);
     expect(p.focused()).toBe(false);
+    expect(p.el.scrollTop).toBe(top);
+    return top;
 }
 
-function landed(p: Page) {
+/** Where the feed was, not a jump to the newest message. */
+function stayed(p: Page, top: number) {
+    expect(p.el.scrollTop).toBe(top);
+    expect(p.atBottom()).toBe(false);
+    expect(p.toBottom).not.toHaveBeenCalled();
+}
+
+function landed(p: Page, top: number) {
     expect(p.store.ui.state.sheets).toEqual([]);
-    expect(p.atBottom()).toBe(true);
+    stayed(p, top);
     expect(p.focused()).toBe(true);
     expect(p.area().selectionStart).toBe('half a line'.length);
     expect(p.area().selectionEnd).toBe('half a line'.length);
 }
 
 describe('closing the media viewer over the chat', () => {
-    it('Esc scrolls the feed to the newest message and puts the caret at the end of the composer', async () => {
+    it('Esc leaves the feed where it was and puts the caret at the end of the composer', async () => {
         pointer(false);
         const p = await page();
-        await viewing(p);
+        const top = await viewing(p);
         p.sheet(p.viewer()).dispatchEvent(escape());
         await p.drawn();
-        landed(p);
+        landed(p, top);
         await p.backend.stop();
     });
 
     it('so does an Esc that fell to the body', async () => {
         pointer(false);
         const p = await page();
-        await viewing(p);
+        const top = await viewing(p);
         document.body.dispatchEvent(escape());
         await p.drawn();
-        landed(p);
+        landed(p, top);
         await p.backend.stop();
     });
 
@@ -207,37 +278,38 @@ describe('closing the media viewer over the chat', () => {
         pointer(false);
         const p = await page();
         installShellBack(p.store);
-        await viewing(p);
+        const top = await viewing(p);
         expect((globalThis as { __anotherBack?: () => boolean }).__anotherBack!()).toBe(true);
         await p.drawn();
-        landed(p);
+        landed(p, top);
         await p.backend.stop();
     });
 
     it('so does the ✕', async () => {
         pointer(false);
         const p = await page();
-        await viewing(p);
+        const top = await viewing(p);
         p.sheet(p.viewer()).shadowRoot!.querySelector<HTMLButtonElement>('.x')!.click();
         await p.drawn();
-        landed(p);
+        landed(p, top);
         await p.backend.stop();
     });
 
     it('so does a click on the scrim', async () => {
         pointer(false);
         const p = await page();
-        await viewing(p);
+        const top = await viewing(p);
         p.sheet(p.viewer()).dispatchEvent(new MouseEvent('click', { bubbles: true, composed: true }));
         await p.drawn();
-        landed(p);
+        landed(p, top);
         await p.backend.stop();
     });
 
-    it('over the media browser goes back to the browser alone; closing the browser then lands in the chat', async () => {
+    it('over the media browser goes back to the browser alone; closing the browser then lands in the chat where it was', async () => {
         pointer(false);
         const p = await page();
         await p.up();
+        const top = p.el.scrollTop;
         p.area().value = 'half a line';
         p.opener.focus();
         p.store.ui.open('media-browser', { acc: ACCOUNT, jid: PAVEL, name: 'Pavel' });
@@ -252,7 +324,36 @@ describe('closing the media viewer over the chat', () => {
         expect(p.focused()).toBe(false);
         document.body.dispatchEvent(escape());
         await p.drawn();
-        landed(p);
+        landed(p, top);
+        await p.backend.stop();
+    });
+
+    it('a message arriving under the viewer waits on the arrow, the feed staying up', async () => {
+        pointer(false);
+        const p = await page();
+        const top = await viewing(p);
+        const rows = p.el.querySelectorAll('[data-ts]').length;
+        await p.arrive();
+        expect(p.el.querySelectorAll('[data-ts]').length).toBe(rows + 1);
+        expect(p.latest()!.getAttribute('aria-label')).toBe('Jump to the latest message, 1 new');
+        p.sheet(p.viewer()).dispatchEvent(escape());
+        await p.drawn();
+        landed(p, top);
+        expect(p.latest()!.getAttribute('aria-label')).toBe('Jump to the latest message, 1 new');
+        await p.backend.stop();
+    });
+
+    it('a reader at the newest message is still there after', async () => {
+        pointer(false);
+        const p = await page();
+        expect(p.atBottom()).toBe(true);
+        openMediaViewer(p.store, [picture], 0);
+        await p.drawn();
+        p.sheet(p.viewer()).dispatchEvent(escape());
+        await p.drawn();
+        expect(p.store.ui.state.sheets).toEqual([]);
+        expect(p.atBottom()).toBe(true);
+        expect(p.latest()).toBeNull();
         await p.backend.stop();
     });
 
@@ -270,14 +371,14 @@ describe('closing the media viewer over the chat', () => {
 });
 
 describe('on a touch screen', () => {
-    it('with the keyboard down, only scrolls: focusing would pop the keyboard up', async () => {
+    it('with the keyboard down, leaves both alone: focusing would pop the keyboard up', async () => {
         pointer(true);
         const p = await page();
-        await viewing(p);
+        const top = await viewing(p);
         p.sheet(p.viewer()).dispatchEvent(escape());
         await p.drawn();
         expect(p.store.ui.state.sheets).toEqual([]);
-        expect(p.atBottom()).toBe(true);
+        stayed(p, top);
         expect(p.focused()).toBe(false);
         await p.backend.stop();
     });
@@ -286,6 +387,7 @@ describe('on a touch screen', () => {
         pointer(true);
         const p = await page();
         await p.up();
+        const top = p.el.scrollTop;
         p.area().value = 'half a line';
         p.area().focus();
         // The tap on the picture: the press comes while the field has the caret, then the field blurs.
@@ -295,7 +397,7 @@ describe('on a touch screen', () => {
         await p.drawn();
         p.sheet(p.viewer()).dispatchEvent(escape());
         await p.drawn();
-        landed(p);
+        landed(p, top);
         await p.backend.stop();
     });
 });

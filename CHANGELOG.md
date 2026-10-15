@@ -26,6 +26,8 @@ and 0.5.1 were never released; everything they would have brought is here.
   later (Ubuntu 22.04, Debian 12, AlmaLinux 9 and newer).
 - The README lists the supported platforms.
 - A room's People tab no longer carries the "What do these mean?" legend.
+- Closing a picture or the media gallery leaves the chat where you had
+  scrolled it, instead of jumping down to the newest message.
 - libtacky 1.0.0-rc5 brings back the OMEMO session healing and the outbox
   pacing of beta6 that rc1 to rc4 had lost, fails a message too large for
   the server instead of leaving it pending for good, keeps a message whose
