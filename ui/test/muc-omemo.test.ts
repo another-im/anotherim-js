@@ -376,3 +376,35 @@ describe('room details', () => {
         await done();
     });
 });
+
+describe("the members' cards", () => {
+    // Shown in the order the window opened with: the backend lists those
+    // needing attention first, so trusting or refusing a member's keys moved
+    // that member's card and the page jumped (the user, 2026-10-16: "I trust
+    // all tlasol keys and untrust then I got scrolled to the end of the page").
+    const order = (el: HTMLElement) => [...el.shadowRoot!.querySelectorAll<HTMLElement>('.members .member')].map((m) => m.dataset.jid);
+
+    it('keep their places while the window is open, a newcomer at the end, and start over when it opens again', async () => {
+        const first = status({ members: [keys('mira@example.org', { attention: true, trusted: 0, undecided: 1 }), keys('pavel@another.im')] });
+        const { store, event, done } = await page(first);
+        let el = await info(store);
+        expect(order(el)).toEqual(['mira@example.org', 'pavel@another.im']);
+        const miraCard = el.shadowRoot!.querySelector('.member[data-jid="mira@example.org"]');
+        // Mira's keys trusted, Pavel's refused: the backend now puts Pavel first.
+        const second = status({
+            members: [keys('pavel@another.im', { attention: true, trusted: 0, untrusted: 1 }), keys('mira@example.org'), keys('zoe@example.org')],
+        });
+        event('RoomStatus', { acc: ACC, jid: ROOM, status: second as unknown as JsonValue });
+        await settle();
+        await el.updateComplete;
+        expect(order(el)).toEqual(['mira@example.org', 'pavel@another.im', 'zoe@example.org']);
+        // The very card, not another member's drawn into its place.
+        expect(el.shadowRoot!.querySelector('.member[data-jid="mira@example.org"]')).toBe(miraCard);
+        el.remove();
+        vi.spyOn(store.api, 'omemoRoomStatus').mockResolvedValue(second);
+        el = await info(store);
+        expect(order(el)).toEqual(['pavel@another.im', 'mira@example.org', 'zoe@example.org']);
+        el.remove();
+        await done();
+    });
+});
