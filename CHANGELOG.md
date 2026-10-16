@@ -4,6 +4,15 @@ What changed in another.im, newest first, in plain words. Each version
 names the libtacky it is built on: that is the library underneath that
 talks to the server.
 
+## 0.5.4 — 2026-10-16
+
+Built on libtacky 1.0.0-rc5, for Linux, Android, Windows and macOS.
+
+**Fixed**
+- Tapping a push notification from a room opened an empty chat. It opens
+  the room now, also when the tap is what starts the app: the chat waits
+  for the account and its chat list to load instead of opening on nothing.
+
 ## 0.5.3 — 2026-10-16
 
 Built on libtacky 1.0.0-rc5, for Linux, Android, Windows and macOS.

@@ -17,7 +17,7 @@ are libtacky's.
 - **The Android app**: the same Tauri shell built for Android, with a Kotlin
   half for push, calls and files (`src-tauri/gen/android/`).
 
-Version 0.5.3, alpha: breaking changes may still be made. Licence MPL-2.0
+Version 0.5.4, alpha: breaking changes may still be made. Licence MPL-2.0
 (`LICENSE`); the libtacky it embeds is GPL-3.0.
 
 ## Architecture
@@ -128,7 +128,7 @@ README, *Supported features*).
 
 ## Status and tests
 
-Alpha (0.5.3): breaking changes may still be made. Every feature above has
+Alpha (0.5.4): breaking changes may still be made. Every feature above has
 tests against a fake transport or the in-page mock backend, and the shell's
 plain-std modules have unit tests of their own. Nothing has been verified by
 hand against public servers and other clients as a release check, which is
@@ -165,7 +165,7 @@ browser is too old" elsewhere.
 | Firefox | 114 | module Web Workers, which the wasm worker is loaded as; `'wasm-unsafe-eval'` from 102 |
 | Safari, iOS and WKWebView | 16 | `'wasm-unsafe-eval'` in the CSP; module workers from 15, the ES2020 syntax from 13.1 |
 | Android app | Android 11 (API 30), Android System WebView 80 or newer | `minSdk = 30` (`src-tauri/tauri.conf.json`); the bundle is ES2020 and the backend native, so Android 11's stock WebView 83 runs it, and an older one gets the guard's message instead of a white page (#2). The layout is written for WebView 88 and later (flex `gap`, `inset`, `aspect-ratio`) and some colours for 111 (`color-mix()`); older ones run without them |
-| Linux AppImage | not in 0.5.3; the last one (0.4.x) needs glibc 2.39 | the libraries the bundle carries, WebKitGTK among them, link the glibc of the image that built it (Debian trixie); a build on a glibc 2.34 base is in progress (forge #3). Use the Flatpak. |
+| Linux AppImage | not in 0.5.4; the last one (0.4.x) needs glibc 2.39 | the libraries the bundle carries, WebKitGTK among them, link the glibc of the image that built it (Debian trixie); a build on a glibc 2.34 base is in progress (forge #3). Use the Flatpak. |
 | Linux Flatpak | any distribution with Flatpak and the GNOME 50 runtime, x86_64 | the runtime brings its own glibc and WebKitGTK |
 | Windows | Windows 10 or 11, x86_64 | the WebView2 Evergreen runtime, which the NSIS installer fetches when it is missing; Tauri 2's NSIS build installs from Windows 7 on, but Microsoft ended WebView2 on 7, 8 and 8.1 in January 2023 |
 | macOS | 11 (Big Sur), Apple silicon | `minimumSystemVersion` in `src-tauri/tauri.macos.conf.json`; the build is aarch64 only |
