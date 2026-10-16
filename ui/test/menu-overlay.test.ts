@@ -181,3 +181,51 @@ describe('the popup menu', () => {
         expect(store.ui.state.menu).toBeNull();
     });
 });
+
+describe('the popup menu and a resized window', () => {
+    // It opens at the point pressed, and the button it came from moves with
+    // the layout, so it closes as the window is resized, as a desktop's own
+    // menus do (the user, 2026-10-16: "I press '...' in the chat to open menu
+    // and start resizing the window and it is staying in the same place").
+    const pointer = (coarse: boolean) =>
+        vi.stubGlobal('matchMedia', (q: string) => ({ matches: coarse && q.includes('coarse'), media: q, addEventListener() {}, removeEventListener() {} }));
+    const resize = (width: number, height: number) => {
+        (window as { innerWidth: number }).innerWidth = width;
+        (window as { innerHeight: number }).innerHeight = height;
+        window.dispatchEvent(new Event('resize'));
+    };
+    const width = window.innerWidth;
+    const height = window.innerHeight;
+    afterEach(() => {
+        vi.unstubAllGlobals();
+        resize(width, height);
+    });
+
+    it('closes it with a mouse, whichever way the window changed', async () => {
+        pointer(false);
+        const { store, open } = await mounted();
+        await open([{ label: 'One', run: () => undefined }]);
+        resize(width, height - 50);
+        expect(store.ui.state.menu).toBeNull();
+        await open([{ label: 'One', run: () => undefined }]);
+        resize(width - 40, height - 50);
+        expect(store.ui.state.menu).toBeNull();
+    });
+
+    it("leaves it to a touch screen's keyboard coming or going (the height alone), and closes it for a turn of the phone", async () => {
+        pointer(true);
+        const { store, open } = await mounted();
+        await open([{ label: 'One', run: () => undefined }]);
+        resize(width, height - 300);
+        expect(store.ui.state.menu).not.toBeNull();
+        resize(height, width);
+        expect(store.ui.state.menu).toBeNull();
+    });
+
+    it('does nothing with no menu open', async () => {
+        pointer(false);
+        const { store } = await mounted();
+        resize(width - 10, height);
+        expect(store.ui.state.menu).toBeNull();
+    });
+});
