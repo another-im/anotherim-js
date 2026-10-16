@@ -4,6 +4,23 @@ What changed in another.im, newest first, in plain words. Each version
 names the libtacky it is built on: that is the library underneath that
 talks to the server.
 
+## 0.5.7 — 2026-10-16
+
+Built on libtacky 1.0.0-rc6, for Linux, Android, Windows and macOS.
+
+**Back**
+- The Linux AppImage, now built on Rocky Linux 9 so it runs on Ubuntu
+  22.04, Debian 12, AlmaLinux and Rocky 9 and newer (glibc 2.35, or EL9's
+  2.34). The earlier AppImage needed glibc 2.39. The host provides its
+  Wayland and GL libraries. Tested on Ubuntu 22.04 and AlmaLinux 9 under a
+  virtual display; a real Wayland or GPU session was not tried, so please
+  report what you see.
+
+**Fixed**
+- The details or People column steps out of the way when the window gets
+  too narrow for it beside the chat, instead of squeezing the chat to a
+  sliver; it comes back when the window is wide again.
+
 ## 0.5.6 — 2026-10-16
 
 Built on libtacky 1.0.0-rc6, for Linux, Android, Windows and macOS. There

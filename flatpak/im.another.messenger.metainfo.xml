@@ -42,6 +42,16 @@
   </developer>
 
   <releases>
+    <release version="0.5.7" date="2026-10-16">
+      <description>
+        <p>
+          Built on libtacky 1.0.0-rc6. The Linux AppImage is back, built on
+          Rocky Linux 9 for Ubuntu 22.04, Debian 12, AlmaLinux 9 and newer;
+          the details column steps out of the way when the window is too
+          narrow for it beside the chat.
+        </p>
+      </description>
+    </release>
     <release version="0.5.6" date="2026-10-16">
       <description>
         <p>
