@@ -9,6 +9,7 @@ import { fromBase64 } from '../src/push/envelope.js';
 import { newMessages, notice } from '../src/push/notice.js';
 import type { Summary } from '../src/push/envelope.js';
 import { Notifications, keyFor, type Alert, type Notifier } from '../src/state/notifications.js';
+import { seededStore } from './seeded-store.js';
 import { fakeBackend, flush } from './fake-transport.js';
 
 const VAPID = 'BEl62iUYgUivxIkv69yViEuiBIa-Ib9-SkvMeAtA3LFgDzkrxZJjSgSnfckjBJuBkr3qBUYIHBQFLXYp5Nksh8U';
@@ -551,9 +552,11 @@ describe('Notifications', () => {
         expect(n.withdrawn).toEqual([keyFor('a@x', 'b@x')]);
     });
 
-    it('opens the chat a notice was clicked for', async () => {
-        const { backend } = await fakeBackend();
-        const store = new Store(backend);
+    it('opens the chat a notice was clicked for, once the accounts and their chat lists are in', async () => {
+        // A tap waits for the store (a room's row, the account as typed): a
+        // store never begun would hold it for good (notifications.test.ts
+        // walks the wait itself).
+        const { store } = await seededStore({ 'a@x': [] });
         const open = vi.spyOn(store, 'openChat').mockResolvedValue();
         new Notifications(store, new RecordingNotifier()).activate('a@x', 'b@x');
         expect(open).toHaveBeenCalledWith('b@x', 'a@x');
