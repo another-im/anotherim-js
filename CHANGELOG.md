@@ -4,7 +4,16 @@ What changed in another.im, newest first, in plain words. Each version
 names the libtacky it is built on: that is the library underneath that
 talks to the server.
 
-## Unreleased
+## 0.5.9 — 2026-10-16
+
+Built on libtacky 1.0.0-rc7, for Linux, Android, Windows and macOS.
+
+**Fixed**
+- Linux: pasting with nothing on the clipboard (Ctrl+V or Shift+Insert
+  after a fresh login, or once the app you copied from has quit) no longer
+  crashes the app. The crash is WebKitGTK's (bugs.webkit.org 324466, fixed
+  upstream but not yet in the GNOME 50 runtime); until it ships, the app
+  keeps such a paste from reaching it, on any keyboard layout (PR #18).
 
 **Changed**
 - Connection info no longer has an XML console tab: the console's own

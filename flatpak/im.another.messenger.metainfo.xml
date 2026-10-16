@@ -42,6 +42,16 @@
   </developer>
 
   <releases>
+    <release version="0.5.9" date="2026-10-16">
+      <description>
+        <p>
+          Built on libtacky 1.0.0-rc7. On Linux a paste with nothing on the
+          clipboard no longer crashes the app; the XML console is reached
+          from the account menu's More alone, its tab in Connection info is
+          gone.
+        </p>
+      </description>
+    </release>
     <release version="0.5.8" date="2026-10-16">
       <description>
         <p>
