@@ -113,7 +113,7 @@ of the built `another.im.app` and `src-tauri/Entitlements.plist`:
 
 ```sh
 ID="Developer ID Application: <name> (<TEAMID>)"
-VER=0.5.4
+VER=0.5.6
 
 # 1. Sign: the inner code first, then the bundle (the executable gets the
 #    hardened runtime and the entitlements). xattr -cr clears attributes

@@ -161,8 +161,9 @@ export type AudioEnumerateDevicesReply = {
 /** Stored avatar metadata. Other fields may arrive, as strings. */
 export type AvatarMeta = {
     bytes: number;
+    /** The avatar's SHA-1 (its XEP-0084 id), the key `data` takes. Before 1.0.0-rc6 the schema named it `id`; the reply has always said `hash`. */
+    hash: string;
     height: number;
-    id?: string;
     type?: string;
     width: number;
 };
@@ -581,6 +582,54 @@ export type GroupcallPreview = {
     id?: string;
     /** A frame stream's name (a backend writing rtc-mv streams). */
     name?: string;
+};
+
+/** A room's group call in one snapshot, as <State> and `get` give it: the room-level numbers, ours and every participant's leg. Other fields may arrive, as strings. */
+export type GroupcallState = {
+    /** Our camera is on: `video` at the join, then as set_video turns it. */
+    camera: boolean;
+    /** The chat the call belongs to (see GroupcallCall.chat); `""` when none. */
+    chat: Jid;
+    /** Occupants announcing the call (not merely preparing), us included. */
+    count: number;
+    /** The call has a room of its own (see GroupcallCall.hosted). */
+    hosted: boolean;
+    /** The call's room: the id every groupcall method and event uses. */
+    jid: Jid;
+    /** Every occupant announcing the call or preparing to, us left out; empty when ended. */
+    participants: GroupcallStateParticipant[];
+    /** `idle`: a call in a group chat of ours that we are not in (the banner's); `joining`: we are entering its room or preparing; `live`: we have announced ourselves; `ended`: we are out, or never got in, sent once. */
+    phase: string;
+    /** Our self-view for the whole call (see GroupcallCall.preview); empty when none. */
+    preview: GroupcallPreview;
+    /** With `ended`, why, as <Left> says it; `""` for our own leave. */
+    reason: string;
+    /** When we announced ourselves, 0 before. */
+    since: TimestampUs;
+    /** We joined with video. */
+    video: boolean;
+    /** The call's last <Warning>, `""` when none. */
+    warning: string;
+};
+
+/** One occupant in a GroupcallState. Other fields may arrive, as strings. */
+export type GroupcallStateParticipant = {
+    /** Their real bare JID; `""` in a room that hides it. */
+    jid: Jid;
+    /** They have announced the call (past <preparing/>). */
+    joined: boolean;
+    /** Our leg with them: `expected` (none yet, or we are not in the call), `connecting`, `active`, `ended` (it ended while they stay in the call) or `failed` (it failed, or the room hides their address). */
+    leg: string;
+    /** Their nick in the call's room. */
+    nick: string;
+    /** With `ended` or `failed`, why; `""` otherwise. */
+    reason: string;
+    /** Their incoming video: a frame stream's name, or on the host backend the track's id; `""` without. */
+    stream: string;
+    /** They announced a video content. */
+    video: boolean;
+    /** The leg's last calls <Warning>, cleared when its media comes up again. */
+    warning: string;
 };
 
 /** A room's group call as we see it, in it or not. Other fields may arrive, as strings. */
@@ -3220,6 +3269,15 @@ export type GroupcallDeclineArgs = {
     chat: Jid;
     /** The message's timestamp. */
     timestamp: TimestampUs;
+};
+
+export type GroupcallGetArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+    /** Only the calls of this chat (bare or `?join`). */
+    chat?: Jid;
+    /** Only this room's call. */
+    jid?: Jid;
 };
 
 export type GroupcallInCallArgs = {
@@ -6261,6 +6319,36 @@ export type GroupcallStartedEvent = {
     jid: Jid;
 };
 
+/** A room's call in one snapshot (GroupcallState), for a host that draws from one rather than from the events it is made of: at most once per room per event-loop turn, and only when it changed. `ended` goes out once, ahead of <Left>; a last `idle` with count 0 and no participants means nothing is left to show for the room. */
+export type GroupcallStateEvent = {
+    /** The account the event is about. */
+    acc: Jid;
+    /** Our camera is on: `video` at the join, then as set_video turns it. */
+    camera: boolean;
+    /** The chat the call belongs to (see GroupcallCall.chat); `""` when none. */
+    chat: Jid;
+    /** Occupants announcing the call (not merely preparing), us included. */
+    count: number;
+    /** The call has a room of its own (see GroupcallCall.hosted). */
+    hosted: boolean;
+    /** The call's room: the id every groupcall method and event uses. */
+    jid: Jid;
+    /** Every occupant announcing the call or preparing to, us left out; empty when ended. */
+    participants: GroupcallStateParticipant[];
+    /** `idle`: a call in a group chat of ours that we are not in (the banner's); `joining`: we are entering its room or preparing; `live`: we have announced ourselves; `ended`: we are out, or never got in, sent once. */
+    phase: string;
+    /** Our self-view for the whole call (see GroupcallCall.preview); empty when none. */
+    preview: GroupcallPreview;
+    /** With `ended`, why, as <Left> says it; `""` for our own leave. */
+    reason: string;
+    /** When we announced ourselves, 0 before. */
+    since: TimestampUs;
+    /** We joined with video. */
+    video: boolean;
+    /** The call's last <Warning>, `""` when none. */
+    warning: string;
+};
+
 /** Our self-view for the whole call is up (a backend with the `preview` capability): it runs while we are alone in the call and outlives every leg. Without the capability each leg's `calls <VideoPreview>` is the self-view. */
 export type GroupcallVideoPreviewEvent = {
     /** The account the event is about. */
@@ -7292,6 +7380,7 @@ export interface TackyEvents {
     'groupcall.PeerLeft': GroupcallPeerLeftEvent;
     'groupcall.StartFailed': GroupcallStartFailedEvent;
     'groupcall.Started': GroupcallStartedEvent;
+    'groupcall.State': GroupcallStateEvent;
     'groupcall.VideoPreview': GroupcallVideoPreviewEvent;
     'groupcall.Warning': GroupcallWarningEvent;
     'http.Progress': HttpProgressEvent;
@@ -8381,6 +8470,11 @@ export class GroupcallWire {
     /** Turn down a stored call invite: the chat hears an XEP-0482 reject, the row reads `declined`. Does nothing for a row that is not a pending call invite. */
     decline<T = string>(args: GroupcallDeclineArgs): Promise<T> {
         return this.#backend.request<T>('groupcall', 'decline', args);
+    }
+
+    /** The <State> of every call with something to show, as it stands: what a host re-seeds from after a restart or a reattach. A room with nothing to show (no call, or one we never saw) is left out. */
+    get<T = GroupcallState[]>(args: GroupcallGetArgs): Promise<T> {
+        return this.#backend.request<T>('groupcall', 'get', args);
     }
 
     /** Whether we are in (or joining) the room's call. */
@@ -10909,6 +11003,10 @@ export class GroupcallTell {
         this.#backend.notify('groupcall', 'decline', args);
     }
 
+    get(args: GroupcallGetArgs): void {
+        this.#backend.notify('groupcall', 'get', args);
+    }
+
     in_call(args: GroupcallInCallArgs): void {
         this.#backend.notify('groupcall', 'in_call', args);
     }
@@ -12705,6 +12803,7 @@ export const METHOD_KINDS: Readonly<Record<string, 'notify' | 'request'>> = {
     'geoloc.set_allowed': 'request',
     'geoloc.stop': 'request',
     'groupcall.decline': 'request',
+    'groupcall.get': 'request',
     'groupcall.in_call': 'request',
     'groupcall.invite': 'request',
     'groupcall.join': 'request',

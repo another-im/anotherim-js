@@ -4,6 +4,26 @@ What changed in another.im, newest first, in plain words. Each version
 names the libtacky it is built on: that is the library underneath that
 talks to the server.
 
+## 0.5.6 — 2026-10-16
+
+Built on libtacky 1.0.0-rc6, for Linux, Android, Windows and macOS. There
+was no 0.5.5.
+
+**Fixed**
+- Linux Flatpak: push notifications work. The sandbox can now see a
+  UnifiedPush distributor, and a push can start the app when it is
+  closed (both were broken in every Flatpak so far).
+- OMEMO keys: devices stay in place while you set their trust; a device
+  whose key has not arrived yet offers no choice and says so instead of
+  showing as a key to review; a room member's card stays where it was
+  while you trust or refuse their keys.
+- A popup menu closes when the window is resized instead of floating
+  where its button used to be.
+
+**New**
+- The app opens on the account you last had in front, not always the
+  first one.
+
 ## 0.5.4 — 2026-10-16
 
 Built on libtacky 1.0.0-rc5, for Linux, Android, Windows and macOS.

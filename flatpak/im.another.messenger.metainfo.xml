@@ -42,6 +42,17 @@
   </developer>
 
   <releases>
+    <release version="0.5.6" date="2026-10-16">
+      <description>
+        <p>
+          Built on libtacky 1.0.0-rc6. Push notifications work in the
+          Flatpak; OMEMO key lists and room member cards stay in place while
+          you set trust, and a device whose key has not arrived offers no
+          choice; a popup menu closes when the window is resized; the app
+          opens on the account you last had in front.
+        </p>
+      </description>
+    </release>
     <release version="0.5.4" date="2026-10-16">
       <description>
         <p>
