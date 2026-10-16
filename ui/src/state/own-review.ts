@@ -9,6 +9,6 @@ import type { OmemoDevice } from './omemo.js';
  */
 export function ownDevicesToReview(own: { rows: readonly OmemoDevice[] }): OmemoDevice[] {
     if (!own.rows.some((d) => d.verified)) return [];
-    // One whose key has not arrived cannot be trusted yet (`trustable`).
+    // One whose key has not arrived offers no choice yet (`settable`).
     return own.rows.filter((d) => d.active && d.trust === 'undecided' && d.fingerprint !== '');
 }

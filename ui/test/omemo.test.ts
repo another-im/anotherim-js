@@ -331,29 +331,31 @@ describe('<aim-trust-list> device names', () => {
 });
 
 describe('a device whose key has not arrived', () => {
-    // A device on a list whose bundle never came shows no fingerprint, and
-    // a Trust given ahead of its key is recorded, once the key is fetched,
-    // as that key verified: a key nobody was shown (the user, 2026-10-16:
-    // "Why I can mark last device ... as verified?"). So no Trust for it;
-    // Undecided and Don't trust stay.
+    // A device on a list whose bundle never came shows no fingerprint. The
+    // backend keeps a choice made for it ahead of its key in memory alone
+    // (not saved, not in trust_list, applied only if the bundle comes) and
+    // records a Trust as that key verified: a key nobody was shown (the
+    // user, 2026-10-16: "Why I can mark last device ... as verified?", then
+    // "I can't press Don't trust"). So it offers nothing until its key is in.
     const KEYLESS = [
         { device: 21, active: true, trust: 'trusted', fingerprint: FP },
         { device: 5, active: true, trust: 'undecided', fingerprint: '' },
         { device: 33, active: true, trust: 'trusted', fingerprint: FP },
     ];
 
-    it('is not trusted, by Set all nor by its own row; refusing it still goes', async () => {
+    it('takes no choice, from its own row nor from Set all, and does not count for Set all', async () => {
         const { transport, store } = await setup();
         const d = new OmemoDevices(store, ACC, PEER);
         transport.answer('omemo', 'trust_list', KEYLESS);
         await flush();
         d.setTrust(5, 'trusted');
+        d.setTrust(5, 'untrusted');
         d.setAllTrust('trusted');
         expect(transport.calls('omemo', 'trust')).toHaveLength(0);
-        d.setTrust(5, 'untrusted');
-        expect(transport.calls('omemo', 'trust').at(-1)![0]).toEqual({ acc: ACC, jid: PEER, device: 5, state: 'untrusted' });
         d.setAllTrust('untrusted');
-        expect(transport.calls('omemo', 'trust').map((c) => (c[0] as { device: number }).device)).toEqual([5, 5, 21, 33]);
+        expect(transport.calls('omemo', 'trust').map((c) => (c[0] as { device: number }).device)).toEqual([21, 33]);
+        expect(d.settableCount).toBe(2);
+        expect(d.commonTrust).toBe('trusted');
     });
 
     it('is not a key to review until its key arrives, and is one then', async () => {
@@ -369,18 +371,10 @@ describe('a device whose key has not arrived', () => {
             trustList: KEYLESS.map((r) => (r.device === 5 ? { ...r, fingerprint: FP } : r)),
         });
         expect(wantsReview(d.rows)).toBe(true);
-    });
-
-    it('waiting as Undecided, does not keep the rest from reading as all trusted', async () => {
-        const { transport, store } = await setup();
-        const d = new OmemoDevices(store, ACC, PEER);
-        transport.answer('omemo', 'trust_list', KEYLESS);
-        await flush();
-        expect(d.commonTrust).toBe('trusted');
         expect(d.settableCount).toBe(3);
     });
 
-    it('draws Trust disabled and says why in place of the fingerprint', async () => {
+    it('draws no picker, and says why in place of the fingerprint', async () => {
         const { transport, store } = await setup();
         const el = document.createElement('aim-trust-list') as AimTrustList;
         el.store = store;
@@ -394,17 +388,10 @@ describe('a device whose key has not arrived', () => {
         const rows = [...el.shadowRoot!.querySelectorAll<HTMLElement>('.device')];
         const keyless = rows.find((r) => r.textContent!.includes('#5'))!;
         expect(keyless.querySelector('aim-fingerprint')).toBeNull();
+        expect(keyless.querySelector('aim-trust-picker')).toBeNull();
         expect(keyless.querySelector('.no-key')?.textContent).toContain('Its key has not arrived yet');
-        const picker = keyless.querySelector('aim-trust-picker') as HTMLElement & { updateComplete: Promise<unknown> };
-        await picker.updateComplete;
-        const trust = picker.shadowRoot!.querySelector<HTMLButtonElement>('button[data-value="trusted"]')!;
-        expect(trust.disabled).toBe(true);
-        trust.click();
-        expect(transport.calls('omemo', 'trust')).toHaveLength(0);
         // A row with its key is drawn as ever.
-        const other = rows.find((r) => r.textContent!.includes('#21'))!.querySelector('aim-trust-picker') as HTMLElement & { updateComplete: Promise<unknown> };
-        await other.updateComplete;
-        expect(other.shadowRoot!.querySelector<HTMLButtonElement>('button[data-value="trusted"]')!.disabled).toBe(false);
+        expect(rows.find((r) => r.textContent!.includes('#21'))!.querySelector('aim-trust-picker')).not.toBeNull();
         el.remove();
     });
 });
