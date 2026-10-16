@@ -472,6 +472,7 @@
   "It isn't known yet whether this room can use encryption: OMEMO needs a members-only, non-anonymous room, and the room says what it is once you join it.": "",
   "It opens your data if this device loses its key: after a reset, or on a new device. It is not shown again.": "",
   "Items": "",
+  "Its key has not arrived yet, so there is nothing to trust.": "",
   "Join": "",
   "Join automatically": "",
   "Join failed": "",

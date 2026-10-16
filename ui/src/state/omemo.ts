@@ -47,6 +47,19 @@ export function settable(d: OmemoDevice): boolean {
 }
 
 /**
+ * Whether the row can be trusted: only once its key is known. A device on a
+ * list whose bundle never came (an OMEMO 2 device never met; the user,
+ * 2026-10-16: "Why I can mark last device ... as verified?") shows no
+ * fingerprint, and the backend takes a
+ * Trust for it ahead of the key (`PendingTrust`) and, the key fetched,
+ * records that key as the one the user verified -- a key nobody was shown.
+ * So Trust waits for the key; Undecided and Don't trust do not need one.
+ */
+export function trustable(d: OmemoDevice): boolean {
+    return settable(d) && d.fingerprint !== '';
+}
+
+/**
  * One subject's OMEMO devices and what we make of each: the web twin of
  * `OmemoDevicesModel`. The subject is a contact, or the account itself --
  * then this device is left out of the list, and its own fingerprint and id
@@ -161,11 +174,15 @@ export class OmemoDevices extends Observable {
         return this.#rows.filter(settable).length;
     }
 
-    /** The trust every changeable row shares, or "" when they differ. */
+    /**
+     * The trust every changeable row shares, or "" when they differ. A row
+     * still waiting for its key as Undecided is left out, so it does not
+     * stop the rest from reading as trusted (Set all cannot trust it).
+     */
     get commonTrust(): string {
         let shared = '';
         for (const d of this.#rows) {
-            if (!settable(d)) continue;
+            if (!settable(d) || (!trustable(d) && d.trust === 'undecided')) continue;
             if (!shared) shared = d.trust;
             else if (shared !== d.trust) return '';
         }
@@ -223,9 +240,13 @@ export class OmemoDevices extends Observable {
         if (this.acc) this.#store.api.omemoSetDeviceLabel(this.acc, trimmed);
     }
 
-    /** `omemo trust`, a notify; the new list arrives as `<TrustList>`. */
+    /** `omemo trust`, a notify; the new list arrives as `<TrustList>`. Trust only for a row whose key is known. */
     setTrust(device: number, state: TrustChoice): void {
         if (!this.acc || !this.jid || !CHOICES.includes(state)) return;
+        if (state === 'trusted') {
+            const row = this.#all.find((d) => d.device === device);
+            if (row && !trustable(row)) return;
+        }
         this.#store.api.omemoTrust(this.acc, this.jid, device, state);
     }
 
@@ -241,10 +262,12 @@ export class OmemoDevices extends Observable {
         await this.#store.api.omemoAcceptIdentity(this.acc, this.jid, device, fingerprint);
     }
 
-    /** One `trust` per changeable row not already there, as `setAllTrust` does. */
+    /** One `trust` per changeable row not already there, as `setAllTrust` does; Trust only where the key is known. */
     setAllTrust(state: TrustChoice): void {
         for (const d of this.#rows) {
-            if (settable(d) && d.trust !== state) this.setTrust(d.device, state);
+            if (!settable(d) || d.trust === state) continue;
+            if (state === 'trusted' && !trustable(d)) continue;
+            this.setTrust(d.device, state);
         }
     }
 
@@ -335,10 +358,21 @@ export class OmemoDevices extends Observable {
 /**
  * Whether a subject's keys want the user's look (anotherim-swift's
  * `ChatSecurityState.review`): an active device whose trust is undecided or
- * compromised, or whose key changed (`new_fingerprint`).
+ * compromised, or whose key changed (`new_fingerprint`). An undecided one
+ * whose key has not arrived is not counted: there is nothing to look at and
+ * it cannot be trusted yet (`trustable`), so the bar asked for a review that
+ * could only end in Don't trust (the user, 2026-10-16). Its key arriving
+ * brings it, and the bar, back.
  */
 export function wantsReview(rows: readonly OmemoDevice[]): boolean {
-    return rows.some((d) => d.active && (d.trust === 'undecided' || d.trust === 'compromised' || d.newFingerprint !== ''));
+    return rows.some(needsReview);
+}
+
+/** One device's share of `wantsReview`. */
+export function needsReview(d: OmemoDevice): boolean {
+    if (!d.active) return false;
+    if (d.trust === 'undecided') return d.fingerprint !== '';
+    return d.trust === 'compromised' || d.newFingerprint !== '';
 }
 
 /** The shared controller for one (account, subject) pair. */

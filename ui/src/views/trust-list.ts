@@ -3,7 +3,7 @@ import { customElement, property, state } from 'lit/decorators.js';
 import { repeat } from 'lit/directives/repeat.js';
 import { t, tn } from '../i18n/index.js';
 import type { Store } from '../state/store.js';
-import { omemoDevices, profileNames, settable, type OmemoDevice, type OmemoDevices, type TrustChoice } from '../state/omemo.js';
+import { omemoDevices, profileNames, settable, trustable, type OmemoDevice, type OmemoDevices, type TrustChoice } from '../state/omemo.js';
 import { lastSeen } from './format.js';
 import { icon, type IconName } from './icon.js';
 import { sharedStyles } from './shared-styles.js';
@@ -112,8 +112,13 @@ export class AimTrustPicker extends LitElement {
                 border-color: var(--negative);
             }
 
-            button:hover:not([aria-checked='true']) {
+            button:hover:not([aria-checked='true']):not(:disabled) {
                 color: var(--text-primary);
+            }
+
+            button:disabled {
+                opacity: 0.35;
+                cursor: not-allowed;
             }
         `,
     ];
@@ -122,6 +127,9 @@ export class AimTrustPicker extends LitElement {
 
     @property({ type: String }) label = t('Trust');
 
+    /** Trust is not offered: the device's key has not arrived (`trustable`). */
+    @property({ type: Boolean, attribute: 'no-trust' }) noTrust = false;
+
     override render() {
         return html`<div class="track" role="radiogroup" aria-label=${this.label}>
             ${OPTIONS.map(
@@ -129,8 +137,9 @@ export class AimTrustPicker extends LitElement {
                     type="button"
                     role="radio"
                     data-value=${o.value}
-                    title=${o.label}
+                    title=${this.noTrust && o.value === 'trusted' ? t('Its key has not arrived yet, so there is nothing to trust.') : o.label}
                     aria-checked=${this.trust === o.value ? 'true' : 'false'}
+                    ?disabled=${this.noTrust && o.value === 'trusted'}
                     @click=${() => this.#pick(o.value)}
                 >
                     ${icon(o.glyph, 16)}<span class="sr-only">${o.label}</span>
@@ -140,7 +149,7 @@ export class AimTrustPicker extends LitElement {
     }
 
     #pick(value: TrustChoice) {
-        if (value === this.trust) return;
+        if (value === this.trust || (this.noTrust && value === 'trusted')) return;
         this.dispatchEvent(new CustomEvent('pick', { detail: { trust: value }, bubbles: true, composed: true }));
     }
 }
@@ -262,6 +271,14 @@ export class AimTrustList extends LitElement {
             .device aim-fingerprint {
                 grid-area: key;
                 --fingerprint-size: var(--font-size-tiny);
+            }
+
+            /* In the fingerprint's place while the key has not arrived. */
+            .device .no-key {
+                grid-area: key;
+                margin: 0;
+                font-size: var(--font-size-small);
+                color: var(--text-dim);
             }
 
             .seen {
@@ -602,6 +619,7 @@ export class AimTrustList extends LitElement {
                 ${settable(row)
                     ? html`<aim-trust-picker
                           .trust=${row.trust}
+                          ?no-trust=${!trustable(row)}
                           label=${t('Trust for device {device}', { device: row.device })}
                           @pick=${(e: CustomEvent<{ trust: TrustChoice }>) => d.setTrust(row.device, e.detail.trust)}
                       ></aim-trust-picker>`
@@ -618,7 +636,9 @@ export class AimTrustList extends LitElement {
                       </button>`
                     : nothing}
             </div>
-            <aim-fingerprint compact .value=${row.fingerprint} .note=${row.active ? '' : t('(inactive)')} .ui=${this.store.ui}></aim-fingerprint>
+            ${row.fingerprint
+                ? html`<aim-fingerprint compact .value=${row.fingerprint} .note=${row.active ? '' : t('(inactive)')} .ui=${this.store.ui}></aim-fingerprint>`
+                : html`<p class="no-key">${t('Its key has not arrived yet, so there is nothing to trust.')}</p>`}
             ${row.newFingerprint ? this.#newKey(d, row) : nothing}
         </div>`;
     }
