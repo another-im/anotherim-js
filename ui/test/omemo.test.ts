@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { describe, expect, it } from 'vitest';
-import { OmemoDevices, omemoDevices } from '../src/state/omemo.js';
+import { OmemoDevices, omemoDevices, wantsReview } from '../src/state/omemo.js';
 import { Store } from '../src/state/store.js';
 import { fingerprintGroups } from '../src/views/fingerprint.js';
 import '../src/views/trust-list.js';
@@ -37,7 +37,8 @@ describe('OmemoDevices', () => {
         transport.answer('omemo', 'trust_list', ROWS);
         transport.answer('omemo', 'blind_trust', true);
         await flush();
-        expect(d.rows.map((r) => r.device)).toEqual([4242, 11, 12, 13]);
+        // By device id, not in the backend's order (which a trust change rewrites).
+        expect(d.rows.map((r) => r.device)).toEqual([11, 12, 13, 4242]);
         expect(d.blindTrust).toBe(true);
         // The compromised one is not changeable, and the rest disagree.
         expect(d.settableCount).toBe(3);
@@ -203,7 +204,8 @@ describe('<aim-trust-list>', () => {
         transport.answer('omemo', 'trust_list', ROWS);
         await flush();
         await el.updateComplete;
-        const picker = el.shadowRoot!.querySelectorAll('.device aim-trust-picker')[1]!;
+        // The first active row with a picker: 11 (13 is compromised, 4242 comes after).
+        const picker = el.shadowRoot!.querySelectorAll('.device aim-trust-picker')[0]!;
         await (picker as HTMLElement & { updateComplete: Promise<unknown> }).updateComplete;
         picker.shadowRoot!.querySelector<HTMLButtonElement>('button[data-value="untrusted"]')!.click();
         expect(transport.calls('omemo', 'trust').at(-1)![0]).toEqual({
@@ -325,5 +327,97 @@ describe('<aim-trust-list> device names', () => {
         await el.updateComplete;
         expect(transport.calls('omemo', 'set_device_label')[0]).toEqual([{ acc: ACC, label: 'Desk' }, undefined]);
         expect((el.shadowRoot!.querySelector('input.own-label') as HTMLInputElement).value).toBe('Desk');
+    });
+});
+
+describe('a device whose key has not arrived', () => {
+    // A device on a list whose bundle never came shows no fingerprint. The
+    // backend keeps a choice made for it ahead of its key in memory alone
+    // (not saved, not in trust_list, applied only if the bundle comes) and
+    // records a Trust as that key verified: a key nobody was shown (the
+    // user, 2026-10-16: "Why I can mark last device ... as verified?", then
+    // "I can't press Don't trust"). So it offers nothing until its key is in.
+    const KEYLESS = [
+        { device: 21, active: true, trust: 'trusted', fingerprint: FP },
+        { device: 5, active: true, trust: 'undecided', fingerprint: '' },
+        { device: 33, active: true, trust: 'trusted', fingerprint: FP },
+    ];
+
+    it('takes no choice, from its own row nor from Set all, and does not count for Set all', async () => {
+        const { transport, store } = await setup();
+        const d = new OmemoDevices(store, ACC, PEER);
+        transport.answer('omemo', 'trust_list', KEYLESS);
+        await flush();
+        d.setTrust(5, 'trusted');
+        d.setTrust(5, 'untrusted');
+        d.setAllTrust('trusted');
+        expect(transport.calls('omemo', 'trust')).toHaveLength(0);
+        d.setAllTrust('untrusted');
+        expect(transport.calls('omemo', 'trust').map((c) => (c[0] as { device: number }).device)).toEqual([21, 33]);
+        expect(d.settableCount).toBe(2);
+        expect(d.commonTrust).toBe('trusted');
+    });
+
+    it('is not a key to review until its key arrives, and is one then', async () => {
+        const { transport, store } = await setup();
+        const d = new OmemoDevices(store, ACC, PEER);
+        transport.answer('omemo', 'trust_list', KEYLESS);
+        await flush();
+        // 21 and 33 trusted, 5 undecided without a key: nothing to review.
+        expect(wantsReview(d.rows)).toBe(false);
+        transport.event('omemo', 'TrustList', {
+            acc: ACC,
+            jid: PEER,
+            trustList: KEYLESS.map((r) => (r.device === 5 ? { ...r, fingerprint: FP } : r)),
+        });
+        expect(wantsReview(d.rows)).toBe(true);
+        expect(d.settableCount).toBe(3);
+    });
+
+    it('draws no picker, and says why in place of the fingerprint', async () => {
+        const { transport, store } = await setup();
+        const el = document.createElement('aim-trust-list') as AimTrustList;
+        el.store = store;
+        el.acc = ACC;
+        el.jid = PEER;
+        document.body.appendChild(el);
+        await el.updateComplete;
+        transport.answer('omemo', 'trust_list', KEYLESS);
+        await flush();
+        await el.updateComplete;
+        const rows = [...el.shadowRoot!.querySelectorAll<HTMLElement>('.device')];
+        const keyless = rows.find((r) => r.textContent!.includes('#5'))!;
+        expect(keyless.querySelector('aim-fingerprint')).toBeNull();
+        expect(keyless.querySelector('aim-trust-picker')).toBeNull();
+        expect(keyless.querySelector('.no-key')?.textContent).toContain('Its key has not arrived yet');
+        // A row with its key is drawn as ever.
+        expect(rows.find((r) => r.textContent!.includes('#21'))!.querySelector('aim-trust-picker')).not.toBeNull();
+        el.remove();
+    });
+});
+
+describe('the order of the devices', () => {
+    it('stays by device id whatever order the backend lists them in, so a row does not move as its trust is set', async () => {
+        const { transport, store } = await setup();
+        const d = new OmemoDevices(store, ACC, PEER);
+        transport.answer('omemo', 'trust_list', [
+            { device: 30, active: true, trust: 'trusted', fingerprint: FP },
+            { device: 10, active: true, trust: 'undecided', fingerprint: FP },
+            { device: 20, active: true, trust: 'undecided', fingerprint: FP },
+        ]);
+        await flush();
+        expect(d.rows.map((r) => r.device)).toEqual([10, 20, 30]);
+        // 20 trusted: the backend now lists it among the decided ones, first.
+        transport.event('omemo', 'TrustList', {
+            acc: ACC,
+            jid: PEER,
+            trustList: [
+                { device: 20, active: true, trust: 'trusted', fingerprint: FP },
+                { device: 30, active: true, trust: 'trusted', fingerprint: FP },
+                { device: 10, active: true, trust: 'undecided', fingerprint: FP },
+            ],
+        });
+        expect(d.rows.map((r) => r.device)).toEqual([10, 20, 30]);
+        expect(d.rows[1]!.trust).toBe('trusted');
     });
 });

@@ -41,9 +41,19 @@ export function profileNames(profiles: readonly string[]): string[] {
     return out;
 }
 
-/** Whether a row's trust can be changed from here (`OmemoDevicesModel::Device::settable`). */
+/**
+ * Whether a row's trust can be changed from here (`OmemoDevicesModel::Device::settable`):
+ * not a compromised one, and not one whose key has not arrived. A device on a
+ * list whose bundle never came (an OMEMO 2 device never met) shows no
+ * fingerprint, and the backend keeps a choice made for it ahead of its key
+ * (`PendingTrust`) in memory alone: not saved, not in `trust_list`, applied
+ * only if the bundle comes, and a Trust is then recorded as that key verified
+ * -- a key nobody was shown. So such a row offers nothing until its key is in
+ * (the user, 2026-10-16: "Why I can mark last device ... as verified?", then
+ * "I can't press Don't trust").
+ */
 export function settable(d: OmemoDevice): boolean {
-    return d.trust !== 'compromised';
+    return d.trust !== 'compromised' && d.fingerprint !== '';
 }
 
 /**
@@ -161,7 +171,7 @@ export class OmemoDevices extends Observable {
         return this.#rows.filter(settable).length;
     }
 
-    /** The trust every changeable row shares, or "" when they differ. */
+    /** The trust every changeable row shares, or "" when they differ; a row still waiting for its key is not one. */
     get commonTrust(): string {
         let shared = '';
         for (const d of this.#rows) {
@@ -223,9 +233,11 @@ export class OmemoDevices extends Observable {
         if (this.acc) this.#store.api.omemoSetDeviceLabel(this.acc, trimmed);
     }
 
-    /** `omemo trust`, a notify; the new list arrives as `<TrustList>`. */
+    /** `omemo trust`, a notify; the new list arrives as `<TrustList>`. Not for a row that is not `settable`. */
     setTrust(device: number, state: TrustChoice): void {
         if (!this.acc || !this.jid || !CHOICES.includes(state)) return;
+        const row = this.#all.find((d) => d.device === device);
+        if (row && !settable(row)) return;
         this.#store.api.omemoTrust(this.acc, this.jid, device, state);
     }
 
@@ -303,6 +315,11 @@ export class OmemoDevices extends Observable {
             verified: truthy(m.verified as unknown as JsonValue),
             newFingerprint: String(m.new_fingerprint ?? ''),
         }));
+        // By device id: the backend lists them in its store's own order,
+        // which a trust change rewrites (a row made or dropped moves the
+        // device), so a row moved under the pointer as it was set (the user,
+        // 2026-10-16: "Then I trusting people, they are moving in the list").
+        this.#all.sort((a, b) => a.device - b.device);
         this.#rows = this.#visible(this.#all);
         this.#readOwnLabel();
         this.changed();
@@ -330,10 +347,21 @@ export class OmemoDevices extends Observable {
 /**
  * Whether a subject's keys want the user's look (anotherim-swift's
  * `ChatSecurityState.review`): an active device whose trust is undecided or
- * compromised, or whose key changed (`new_fingerprint`).
+ * compromised, or whose key changed (`new_fingerprint`). An undecided one
+ * whose key has not arrived is not counted: there is nothing to look at and
+ * it offers no choice yet (`settable`), so the bar asked for a review that
+ * could not be done (the user, 2026-10-16). Its key arriving
+ * brings it, and the bar, back.
  */
 export function wantsReview(rows: readonly OmemoDevice[]): boolean {
-    return rows.some((d) => d.active && (d.trust === 'undecided' || d.trust === 'compromised' || d.newFingerprint !== ''));
+    return rows.some(needsReview);
+}
+
+/** One device's share of `wantsReview`. */
+export function needsReview(d: OmemoDevice): boolean {
+    if (!d.active) return false;
+    if (d.trust === 'undecided') return d.fingerprint !== '';
+    return d.trust === 'compromised' || d.newFingerprint !== '';
 }
 
 /** The shared controller for one (account, subject) pair. */

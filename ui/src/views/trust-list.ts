@@ -264,6 +264,14 @@ export class AimTrustList extends LitElement {
                 --fingerprint-size: var(--font-size-tiny);
             }
 
+            /* In the fingerprint's place while the key has not arrived. */
+            .device .no-key {
+                grid-area: key;
+                margin: 0;
+                font-size: var(--font-size-small);
+                color: var(--text-dim);
+            }
+
             .seen {
                 font-size: var(--font-size-small);
                 color: var(--text-dim);
@@ -618,7 +626,9 @@ export class AimTrustList extends LitElement {
                       </button>`
                     : nothing}
             </div>
-            <aim-fingerprint compact .value=${row.fingerprint} .note=${row.active ? '' : t('(inactive)')} .ui=${this.store.ui}></aim-fingerprint>
+            ${row.fingerprint
+                ? html`<aim-fingerprint compact .value=${row.fingerprint} .note=${row.active ? '' : t('(inactive)')} .ui=${this.store.ui}></aim-fingerprint>`
+                : html`<p class="no-key">${t('Its key has not arrived yet, so there is nothing to decide.')}</p>`}
             ${row.newFingerprint ? this.#newKey(d, row) : nothing}
         </div>`;
     }

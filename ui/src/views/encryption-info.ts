@@ -1,5 +1,6 @@
 import { LitElement, css, html, nothing } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
+import { repeat } from 'lit/directives/repeat.js';
 import { t } from '../i18n/index.js';
 import type { Store } from '../state/store.js';
 import { sameChat } from '../protocol/model.js';
@@ -258,6 +259,28 @@ export class AimEncryptionInfo extends LitElement {
 
     @state() private rev = 0;
 
+    /**
+     * The members in the order this window first showed them. The backend
+     * lists those needing attention first, then by JID, so trusting or
+     * refusing a member's keys moved that member's whole card and the page
+     * jumped under the pointer (the user, 2026-10-16: "I trust all tlasol
+     * keys and untrust then I got scrolled to the end of the page"). The
+     * order is taken once, as the window opens, and kept; a member who
+     * joins later goes at the end. Keyed by the room it was taken for.
+     */
+    #memberOrder: { room: string; jids: string[] } = { room: '', jids: [] };
+
+    #steadyOrder(members: readonly OmemoMemberKeys[]): OmemoMemberKeys[] {
+        if (this.#memberOrder.room !== this.jid) this.#memberOrder = { room: this.jid, jids: [] };
+        const order = this.#memberOrder.jids;
+        for (const m of members) if (!order.includes(m.jid)) order.push(m.jid);
+        const byJid = new Map(members.map((m) => [m.jid, m]));
+        return order.flatMap((jid) => {
+            const m = byJid.get(jid);
+            return m ? [m] : [];
+        });
+    }
+
     #off: Array<() => void> = [];
 
     override connectedCallback() {
@@ -287,6 +310,8 @@ export class AimEncryptionInfo extends LitElement {
         super.disconnectedCallback();
         for (const fn of this.#off) fn();
         this.#off = [];
+        // Opened again, it starts from the backend's order: attention first.
+        this.#memberOrder = { room: '', jids: [] };
     }
 
     #name(): string {
@@ -411,7 +436,9 @@ export class AimEncryptionInfo extends LitElement {
                       ${st.attention ? html`<p class="caption attention-count">${t('Need attention: {n}', { n: st.attention })}</p>` : nothing}
                       <p class="caption">${t("Scan each other's code, or compare a key over another channel, before trusting it. Tap a key to copy it.")}</p>
                       ${st.members.length
-                          ? st.members.map(
+                          ? repeat(
+                                this.#steadyOrder(st.members),
+                                (m) => m.jid,
                                 (m) => html`<div class="member ${m.attention ? 'attention' : ''}" data-jid=${m.jid}>
                                     <div class="card-head">
                                         <h4 class="member-name">

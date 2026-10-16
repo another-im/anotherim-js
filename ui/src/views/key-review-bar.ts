@@ -4,7 +4,7 @@ import { t, tn } from '../i18n/index.js';
 import type { Store } from '../state/store.js';
 import { omemoChats } from '../state/omemo-chat.js';
 import { omemoRooms } from '../state/omemo-room.js';
-import { omemoDevices, wantsReview } from '../state/omemo.js';
+import { needsReview, omemoDevices, wantsReview } from '../state/omemo.js';
 import { ownDevicesToReview } from '../state/own-review.js';
 import { roomOf } from '../state/chat-actions.js';
 import { shield, shieldStyles } from './shield.js';
@@ -213,7 +213,7 @@ export class AimKeyReviewBar extends LitElement {
         const store = this.store;
         const subject = this.#subject();
         if (!store || !subject) return '';
-        const theirs = omemoDevices(store, this.acc, subject).rows.filter((d) => wantsReview([d]));
+        const theirs = omemoDevices(store, this.acc, subject).rows.filter(needsReview);
         const ours = ownDevicesToReview(omemoDevices(store, this.acc, this.acc)).length;
         const name = this.name || subject;
         const parts: string[] = [];
