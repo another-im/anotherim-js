@@ -75,6 +75,7 @@ import { modules } from '../edition.js';
 import { typing, typingText } from '../state/typing.js';
 import { typingDots, typingStyles } from './typing-dots.js';
 import { details } from '../state/details.js';
+import { hasTextSelection } from './text-selection.js';
 
 /**
  * One conversation: a header, the messages, the composer -- `ChatPage.qml`.
@@ -959,6 +960,10 @@ export class AimChatView extends LitElement {
         window.addEventListener('blur', this.#onWindowBlur);
         window.addEventListener('focus', this.#onWindowFocus);
         window.addEventListener('keydown', this.#onStrayKey);
+        document.addEventListener('selectionchange', this.#onSelectionChange);
+        window.addEventListener('pointerdown', this.#onPressStart, true);
+        window.addEventListener('pointerup', this.#onPressEnd, true);
+        window.addEventListener('pointercancel', this.#onPressEnd, true);
         this.addEventListener('pointerdown', this.#onPress, true);
         this.addEventListener('dragover', this.#onDragOver);
         this.addEventListener('dragleave', this.#onDragLeave);
@@ -983,6 +988,10 @@ export class AimChatView extends LitElement {
         window.removeEventListener('blur', this.#onWindowBlur);
         window.removeEventListener('focus', this.#onWindowFocus);
         window.removeEventListener('keydown', this.#onStrayKey);
+        document.removeEventListener('selectionchange', this.#onSelectionChange);
+        window.removeEventListener('pointerdown', this.#onPressStart, true);
+        window.removeEventListener('pointerup', this.#onPressEnd, true);
+        window.removeEventListener('pointercancel', this.#onPressEnd, true);
         this.removeEventListener('pointerdown', this.#onPress, true);
         this.removeEventListener('dragover', this.#onDragOver);
         this.removeEventListener('dragleave', this.#onDragLeave);
@@ -1353,9 +1362,7 @@ export class AimChatView extends LitElement {
      * something that takes the focus or the press itself.
      */
     #refocus = (e: MouseEvent) => {
-        if (!this.store || selection(this.store).count) return;
-        const text = document.getSelection();
-        if (text && !text.isCollapsed && String(text).trim() !== '') return;
+        if (!this.store || selection(this.store).count || hasTextSelection()) return;
         const takes = 'a, button, input, textarea, select, [contenteditable], video, audio, [role="button"], [tabindex]';
         if (e.composedPath().some((n) => n instanceof Element && n.matches(takes))) return;
         this.focusComposer();
@@ -1368,10 +1375,19 @@ export class AimChatView extends LitElement {
      * 2026-10-12: "force-focus on inputbar by pressing backspace or space (or
      * even enter if chatbar is empty)"). Not over a sheet, a menu or a
      * dialog, not while messages are being selected, not on a phone.
+     *
+     * Any other character typed so starts the message: the caret goes into
+     * the field and the key is let through, so the engine puts what it
+     * types there (the user, 2026-10-16, after words picked out in a bubble
+     * kept the focus off the field: "make deselecting on type start"). The
+     * picked words go as the focus moves. A shortcut (Ctrl, Alt, Meta) is
+     * left alone, so Ctrl+C still copies them; a dead key or an input
+     * method's first key names no character and is left alone too.
      */
     #onStrayKey = (e: KeyboardEvent) => {
         if (e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey || e.isComposing) return;
-        if (e.key !== 'Backspace' && e.key !== ' ' && e.key !== 'Enter') return;
+        const char = e.key !== ' ' && [...e.key].length === 1;
+        if (e.key !== 'Backspace' && e.key !== ' ' && e.key !== 'Enter' && !char) return;
         const store = this.store;
         const composer = this.composer;
         if (!store || !this.chat || !composer || phoneLayout()) return;
@@ -1382,8 +1398,49 @@ export class AimChatView extends LitElement {
         const takes = 'a, button, input, textarea, select, [contenteditable], video, audio, [role="button"], [tabindex]';
         if (active && active !== document.body && active.matches(takes)) return;
         if (e.key === 'Enter' && !composer.empty) return;
-        e.preventDefault();
+        if (!char) e.preventDefault();
         composer.focusAtEnd();
+    };
+
+    /** Whether text was selected when the selection last changed. */
+    #hadText = false;
+    /** A mouse button, a pen or a finger is down. */
+    #pressing = false;
+    /** The selected text went while it was down. */
+    #clearedInPress = false;
+
+    /**
+     * Words picked out and then let go of give the caret back to the field,
+     * as a click in the feed does (the user, 2026-10-16: "after deselecting
+     * the message ... text is not typing"): a click on the picked words
+     * themselves clears them only after its own click, which the feed's rule
+     * (`#refocus`) saw still selected. Not mid-press, which is how a new
+     * sweep starts and where the focus moving would end it: the press's
+     * release decides, and only if nothing is selected by then. The rest is
+     * `#takeCaret`'s: nothing over the chat, no other field holding the
+     * focus, not on a phone.
+     */
+    #onSelectionChange = () => {
+        const now = hasTextSelection();
+        const cleared = this.#hadText && !now;
+        this.#hadText = now;
+        if (!cleared) return;
+        if (this.#pressing) this.#clearedInPress = true;
+        else setTimeout(() => this.#takeCaret(), 0);
+    };
+
+    #onPressStart = () => {
+        this.#pressing = true;
+        this.#clearedInPress = false;
+    };
+
+    #onPressEnd = () => {
+        this.#pressing = false;
+        if (!this.#clearedInPress) return;
+        this.#clearedInPress = false;
+        setTimeout(() => {
+            if (!hasTextSelection()) this.#takeCaret();
+        }, 0);
     };
 
     /**

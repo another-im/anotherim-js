@@ -39,6 +39,7 @@
  * dev build Shift keeps the native menu, for Inspect Element. A browser tab
  * keeps the browser's menu: it is the browser's page as much as ours.
  */
+import { hasTextSelection } from './text-selection.js';
 
 /** What a press on any of these does is its own. */
 const OWN_PRESS = new Set([
@@ -134,11 +135,6 @@ function onScrollbar(e: MouseEvent, el: Element): boolean {
     const h = el as HTMLElement;
     if (!h.clientWidth && !h.clientHeight) return false;
     return (h.scrollHeight > h.clientHeight && e.offsetX >= h.clientWidth) || (h.scrollWidth > h.clientWidth && e.offsetY >= h.clientHeight);
-}
-
-function hasTextSelection(doc: Document): boolean {
-    const sel = doc.getSelection();
-    return !!sel && !sel.isCollapsed && sel.toString().trim() !== '';
 }
 
 export interface EmptySpaceOptions {
