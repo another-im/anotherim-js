@@ -289,6 +289,7 @@ pub(crate) fn page_window_made(window: &tauri::WebviewWindow) {
     {
         allow_own_capture(window);
         no_pinch_zoom(window);
+        no_empty_paste(window);
     }
     #[cfg(not(all(unix, not(target_os = "macos"), not(target_os = "android"))))]
     let _ = window;
@@ -357,6 +358,84 @@ fn no_pinch_zoom(window: &tauri::WebviewWindow) {
     });
     if let Err(err) = done {
         eprintln!("anotherim: a touchpad pinch may still zoom the page, the webview was not reached: {err}");
+    }
+}
+
+/// Ctrl+V or Shift+Insert with nothing on the clipboard never reaches
+/// WebKitGTK, which crashed on it. Its GTK 3 clipboard reads the formats
+/// with gtk_clipboard_request_targets, whose callback GTK calls with no
+/// atoms and a count of -1 when the clipboard has no owner (an empty one on
+/// Wayland); WebKit walks that as a span of -1 entries and the app died with
+/// SIGSEGV (Source/WebKit/UIProcess/gtk/ClipboardGtk3.cpp, Clipboard::formats,
+/// as of WebKitGTK 2.54.1 and WebKit main; https://bugs.webkit.org/show_bug.cgi?id=324466).
+///
+/// Whether the clipboard is empty is kept, not asked for at the key: GTK's
+/// own way of asking at once (wait_for_targets) runs a nested main loop
+/// inside the key handler. The same request WebKit makes is made here, with
+/// a callback that reads the -1 right, when the window is made and whenever
+/// the clipboard changes hands (owner-change). Until the first answer the
+/// clipboard counts as not empty, so a real paste is never lost; the key's
+/// own handler runs before WebKit's (the view's `key-press-event`, RUN_LAST
+/// in WebKit's class).
+#[cfg(all(unix, not(target_os = "macos"), not(target_os = "android")))]
+fn no_empty_paste(window: &tauri::WebviewWindow) {
+    use std::cell::Cell;
+    use std::os::raw::{c_int, c_void};
+
+    thread_local! {
+        /// The clipboard was found to have no owner (GTK's main thread only).
+        static CLIPBOARD_EMPTY: Cell<bool> = const { Cell::new(false) };
+        /// The clipboard is watched once, whatever the number of windows.
+        static WATCHED: Cell<bool> = const { Cell::new(false) };
+    }
+
+    unsafe extern "C" fn targets_received(
+        _clipboard: *mut gtk::ffi::GtkClipboard,
+        atoms: *mut gtk::gdk::ffi::GdkAtom,
+        count: c_int,
+        _data: *mut c_void,
+    ) {
+        CLIPBOARD_EMPTY.with(|e| e.set(atoms.is_null() || count <= 0));
+    }
+
+    fn refresh(clipboard: &gtk::Clipboard) {
+        use gtk::glib::translate::ToGlibPtr;
+        // SAFETY: the clipboard is GTK's own, alive for the display's life;
+        // the callback reads the count before the atoms, takes no data.
+        unsafe {
+            gtk::ffi::gtk_clipboard_request_targets(clipboard.to_glib_none().0, Some(targets_received), std::ptr::null_mut());
+        }
+    }
+
+    let done = window.with_webview(|wv| {
+        use gtk::prelude::*;
+        if !WATCHED.with(|w| w.replace(true)) {
+            let clipboard = gtk::Clipboard::get(&gtk::gdk::SELECTION_CLIPBOARD);
+            refresh(&clipboard);
+            // owner-change is not bound by gtk-rs 0.18; connected by name.
+            clipboard.connect_local("owner-change", false, |args| {
+                if let Some(Ok(clipboard)) = args.first().map(|v| v.get::<gtk::Clipboard>()) {
+                    refresh(&clipboard);
+                }
+                None
+            });
+        }
+        wv.inner().connect_key_press_event(|_, event| {
+            use gtk::gdk::keys::constants as key;
+            use gtk::gdk::ModifierType;
+            let state = event.state() & (ModifierType::CONTROL_MASK | ModifierType::SHIFT_MASK | ModifierType::MOD1_MASK);
+            let keyval = event.keyval();
+            let paste = (state == ModifierType::CONTROL_MASK && (keyval == key::v || keyval == key::V))
+                || (state == ModifierType::SHIFT_MASK && (keyval == key::Insert || keyval == key::KP_Insert));
+            if paste && CLIPBOARD_EMPTY.with(|e| e.get()) {
+                gtk::glib::Propagation::Stop
+            } else {
+                gtk::glib::Propagation::Proceed
+            }
+        });
+    });
+    if let Err(err) = done {
+        eprintln!("anotherim: a paste of an empty clipboard may still crash WebKitGTK, the webview was not reached: {err}");
     }
 }
 
