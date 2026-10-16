@@ -229,6 +229,8 @@ export class AimAppShell extends LitElement {
     #offDetails: (() => void) | undefined;
     /** Watches the panes and the list (its divider) for the room the details column needs. */
     #roomWatch: ResizeObserver | undefined;
+    /** The panes element the watch is on. */
+    #roomWatched: HTMLElement | undefined;
     #offRequests: (() => void) | undefined;
     #offLinkVerified: (() => void) | undefined;
 
@@ -293,6 +295,7 @@ export class AimAppShell extends LitElement {
         this.#offDetails?.();
         this.#roomWatch?.disconnect();
         this.#roomWatch = undefined;
+        this.#roomWatched = undefined;
         this.#offRequests?.();
         this.#offLock?.();
         this.#unsubscribe?.();
@@ -503,13 +506,19 @@ export class AimAppShell extends LitElement {
      * so the column steps out of the way and back (state/details.ts).
      */
     #watchRoom(): void {
-        if (this.#roomWatch || typeof ResizeObserver !== 'function') return;
+        if (typeof ResizeObserver !== 'function') return;
         const panes = this.renderRoot.querySelector<HTMLElement>('.panes');
         const list = this.renderRoot.querySelector<HTMLElement>('aim-chat-list');
         if (!panes || !list) return;
+        // The panes drawn anew (the lock screen or the welcome in their
+        // place meanwhile) are new elements: the watch moves to them.
+        if (this.#roomWatched === panes) return;
+        this.#roomWatch?.disconnect();
         this.#roomWatch = new ResizeObserver(() => this.#measureRoom());
         this.#roomWatch.observe(panes);
         this.#roomWatch.observe(list);
+        this.#roomWatched = panes;
+        this.#measureRoom();
     }
 
     #measureRoom(): void {
