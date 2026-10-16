@@ -13,6 +13,14 @@ export interface ConsoleSource {
     onXmlConsole(acc: string, fn: (e: AccountXmlConsoleEvent) => void): () => void;
     /** `account xml_console -enabled`; turned on, its answer carries the backend's backlog. */
     accountXmlConsole(acc: string, enabled: boolean): Promise<XmlConsoleReply>;
+    /**
+     * Where the console's text goes when saved, for a source in a window
+     * that has no store: the shell's save dialog (`file_save`). Resolves to
+     * the path, '' when the shell does not say; rejects with `SAVE_CANCELLED`
+     * when the reader closed the dialog. Absent, the page's own download
+     * takes it.
+     */
+    save?(name: string, bytes: Uint8Array): Promise<string>;
 }
 
 /** One element on the console's list. */
@@ -44,6 +52,35 @@ export type DirFilter = 'all' | 'in' | 'out';
 
 /** How many elements the console keeps; older ones fall off the top. */
 export const CONSOLE_CAP = 2000;
+
+/**
+ * The console's list as a text file: one element after another as it went
+ * over the wire, each under a line naming its time (local, to the
+ * millisecond), its direction (`<--` received, `-->` sent) and its size on
+ * the wire -- the row the console draws, in plain characters. Not an XML
+ * document: many roots, from both ends of the stream, and an element the
+ * backend cut short stays short. Ends with a newline, as a text file does.
+ */
+export function consoleText(entries: readonly ConsoleEntry[]): string {
+    const pad = (n: number, w = 2) => String(n).padStart(w, '0');
+    const out: string[] = [];
+    for (const e of entries) {
+        const d = new Date(e.ts);
+        const day = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+        const time = `${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}.${pad(d.getMilliseconds(), 3)}`;
+        out.push(`# ${day} ${time} ${e.dir === 'in' ? '<--' : '-->'} ${e.bytes} bytes`, e.xml, '');
+    }
+    return out.join('\n');
+}
+
+/** `another-im-xml-ann@another.im-20261016-152119.txt`, in local time; the account's name kept to its safe characters. */
+export function consoleFileName(acc: string, now = new Date()): string {
+    const pad = (n: number) => String(n).padStart(2, '0');
+    const day = `${now.getFullYear()}${pad(now.getMonth() + 1)}${pad(now.getDate())}`;
+    const time = `${pad(now.getHours())}${pad(now.getMinutes())}${pad(now.getSeconds())}`;
+    const who = acc.replace(/[^A-Za-z0-9.@_-]+/g, '_');
+    return `another-im-xml-${who ? `${who}-` : ''}${day}-${time}.txt`;
+}
 
 /** A stamp from the backend in seconds, milliseconds or tacky's microseconds, as milliseconds. */
 export function toMs(ts: number): number {

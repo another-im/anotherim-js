@@ -3,8 +3,10 @@ import { customElement, property, query } from 'lit/decorators.js';
 import { guard } from 'lit/directives/guard.js';
 import { repeat } from 'lit/directives/repeat.js';
 import type { Store } from '../../state/store.js';
-import { XmlConsole, type ConsoleEntry, type ConsoleSource, type DirFilter } from '../../state/xml-console.js';
+import { XmlConsole, consoleFileName, consoleText, type ConsoleEntry, type ConsoleSource, type DirFilter } from '../../state/xml-console.js';
 import { copyText } from '../../state/clipboard.js';
+import { saveToDevice } from '../../state/backup.js';
+import { saveCancelled } from '../../protocol/transport.js';
 import { sharedStyles } from '../shared-styles.js';
 import { sizeText } from '../format.js';
 import { icon } from '../icon.js';
@@ -17,10 +19,20 @@ import '../sheet.js';
  * "XML console" (the account menu): the account's stream as it goes, one
  * top-level element a row -- the direction, the time, the size and the
  * element laid out one tag a line, each row folding away -- with a filter,
- * Pause, Clear, an auto-scroll switch and Copy per element. The bar on top
+ * Pause, Clear, Save and an auto-scroll switch, and Copy per element. The bar on top
  * counts the traffic each way since the console was opened, summed from the
  * same events (state/xml-console.ts). Opening the sheet turns the backend's
  * console on, closing it turns it off.
+ *
+ * Save (the user, 2026-10-16: "we also need a way to save data from xml
+ * console to file") writes what the list shows -- the filter and the
+ * direction applied, so a reader keeps the exchange they narrowed down to,
+ * or everything with neither set -- as a text file (`consoleText`): through
+ * the store where the sheet has one (the desktop's save dialog, the Android
+ * app's Downloads, a browser's download), through the window's source where
+ * the console is a window of its own (the shell's `file_save`, granted to
+ * the console windows alone besides their attach), and as the page's own
+ * download in a browser popup, which has neither.
  *
  * The same element is the whole page of the console's own window
  * (`windowed`, `console-window.ts`): no sheet around it, and its traffic
@@ -219,7 +231,7 @@ export class AimXmlConsole extends LitElement {
     @property({ type: Boolean, reflect: true }) windowed = false;
     @property({ type: String }) acc = '';
 
-    /** "Copied" in the traffic bar, in a window with no toast to say it. */
+    /** "Copied", "Saved" or why not, in the traffic bar, in a window with no toast to say it. */
     #copied = '';
     #copiedTimer: ReturnType<typeof setTimeout> | undefined;
 
@@ -255,18 +267,48 @@ export class AimXmlConsole extends LitElement {
         clearTimeout(this.#copiedTimer);
     }
 
-    async #copy(text: string): Promise<void> {
-        if (this.store) {
-            await this.store.ui.copy(text);
-            return;
-        }
-        this.#copied = (await copyText(text)) ? t('Copied') : t('Could not copy');
+    /** The bar's word for a moment: Copied, Saved, or why not. */
+    #say(word: string): void {
+        this.#copied = word;
         this.requestUpdate();
         clearTimeout(this.#copiedTimer);
         this.#copiedTimer = setTimeout(() => {
             this.#copied = '';
             this.requestUpdate();
         }, 2200);
+    }
+
+    /** Save what the list shows as a text file; see the class comment for where it goes. */
+    async #save(): Promise<void> {
+        const c = this.#console;
+        if (!c) return;
+        const rows = c.visible();
+        if (!rows.length) return;
+        const name = consoleFileName(this.acc);
+        const bytes = new TextEncoder().encode(consoleText(rows));
+        try {
+            let where: string;
+            if (this.store) {
+                where = await this.store.saveBytes(name, bytes, 'text/plain');
+                if (where) this.store.ui.toast(t('Saved to {path}.', { path: where }), 5000);
+                return;
+            }
+            where = this.source?.save ? await this.source.save(name, bytes) : saveToDevice(name, bytes);
+            this.#say(where ? t('Saved to {path}.', { path: where }) : t('Saved'));
+        } catch (err) {
+            // The reader closed the dialog: nothing to say.
+            if (saveCancelled(err)) return;
+            if (this.store) this.store.ui.toast(t('Could not save the file.'), 5000);
+            else this.#say(t('Could not save the file.'));
+        }
+    }
+
+    async #copy(text: string): Promise<void> {
+        if (this.store) {
+            await this.store.ui.copy(text);
+            return;
+        }
+        this.#say((await copyText(text)) ? t('Copied') : t('Could not copy'));
     }
 
     override updated() {
@@ -351,6 +393,7 @@ export class AimXmlConsole extends LitElement {
                         ${icon(c.paused ? 'playArrow' : 'pause', 16)} ${c.paused ? t('Resume') : t('Pause')}
                     </button>
                     <button class="btn btn--quiet clear" @click=${() => c.clear()}>${icon('trash', 16)} ${t('Clear')}</button>
+                    <button class="btn btn--quiet save" ?disabled=${!rows.length} @click=${() => void this.#save()}>${icon('download', 16)} ${t('Save…')}</button>
                     <label class="auto">
                         <input type="checkbox" class="autoscroll" .checked=${c.autoScroll} @change=${(e: Event) => c.setAutoScroll((e.target as HTMLInputElement).checked)} />
                         ${t('Auto-scroll')}

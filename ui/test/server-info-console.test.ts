@@ -5,7 +5,7 @@ import { MockTransport } from '../src/protocol/mock/mock-transport.js';
 import { ACCOUNT } from '../src/protocol/mock/fixtures.js';
 import { mockServerInfo } from '../src/protocol/mock/server-info.js';
 import { Store } from '../src/state/store.js';
-import { XmlConsole, toMs } from '../src/state/xml-console.js';
+import { XmlConsole, consoleFileName, consoleText, toMs } from '../src/state/xml-console.js';
 import { identityText, type AimDiscoBrowser } from '../src/views/sheets/disco-browser.js';
 import { contactAddresses, maxSizeText, serverInfoText, xepLabel } from '../src/views/sheets/server-info.js';
 import type { AimXmlConsole } from '../src/views/sheets/xml-console.js';
@@ -370,6 +370,70 @@ describe('the XML console', () => {
             { acc: ACC, enabled: 1 },
             { acc: ACC, enabled: 0 },
         ]);
+    });
+
+    it('writes the list as a text file: a line of time, direction and size over each element, the account in the name', () => {
+        const ts = new Date(2026, 9, 16, 15, 21, 19, 7).getTime();
+        expect(consoleText([])).toBe('');
+        expect(
+            consoleText([
+                { id: 1, dir: 'in', xml: '<a/>', bytes: 4, ts },
+                { id: 2, dir: 'out', xml: '<b>\n</b>', bytes: 2048, ts: ts + 1000 },
+            ]),
+        ).toBe('# 2026-10-16 15:21:19.007 <-- 4 bytes\n<a/>\n\n# 2026-10-16 15:21:20.007 --> 2048 bytes\n<b>\n</b>\n');
+        expect(consoleFileName(ACC, new Date(2026, 9, 16, 15, 21, 19))).toBe('another-im-xml-ann@another.im-20261016-152119.txt');
+        expect(consoleFileName('a b/c@h', new Date(2026, 0, 2, 3, 4, 5))).toBe('another-im-xml-a_b_c@h-20260102-030405.txt');
+        expect(consoleFileName('', new Date(2026, 0, 2, 3, 4, 5))).toBe('another-im-xml-20260102-030405.txt');
+    });
+
+    it('saves what the list shows through the store, the filter applied, and says where it went', async () => {
+        const { transport, backend } = await fakeBackend();
+        const store = new Store(backend);
+        const el = document.createElement('aim-xml-console') as AimXmlConsole;
+        el.store = store;
+        el.acc = ACC;
+        document.body.appendChild(el);
+        await el.updateComplete;
+        transport.answer('account', 'xml_console', { enabled: 1 });
+        await flush();
+        const root = el.shadowRoot!;
+        const save = root.querySelector<HTMLButtonElement>('.save')!;
+        // Nothing to save yet.
+        expect(save.disabled).toBe(true);
+        const ts = Date.now() * 1000;
+        transport.event('account', 'XmlConsole', { acc: ACC, dir: 'in', xml: "<message from='mira@another.im'/>", bytes: 30, ts });
+        transport.event('account', 'XmlConsole', { acc: ACC, dir: 'out', xml: '<r/>', bytes: 4, ts });
+        await Promise.resolve();
+        await el.updateComplete;
+        expect(save.disabled).toBe(false);
+        const filter = root.querySelector<HTMLInputElement>('.filter')!;
+        filter.value = 'mira';
+        filter.dispatchEvent(new Event('input'));
+        await el.updateComplete;
+        const saved = vi.spyOn(store, 'saveBytes').mockResolvedValue('/home/ann/Downloads/x.txt');
+        const toast = vi.spyOn(store.ui, 'toast').mockImplementation(() => {});
+        save.click();
+        await flush();
+        expect(saved).toHaveBeenCalledTimes(1);
+        const [name, bytes, mime] = saved.mock.calls[0]!;
+        expect(name).toMatch(/^another-im-xml-ann@another\.im-\d{8}-\d{6}\.txt$/);
+        expect(mime).toBe('text/plain');
+        const text = new TextDecoder().decode(bytes);
+        expect(text).toContain("<message from='mira@another.im'/>");
+        expect(text).not.toContain('<r/>');
+        expect(text).toMatch(/^# \d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}\.\d{3} <-- 30 bytes\n/);
+        expect(toast).toHaveBeenCalledWith('Saved to /home/ann/Downloads/x.txt.', 5000);
+
+        // A dialog the reader closed is not worth a word; a failure is.
+        saved.mockRejectedValueOnce(new Error('cancelled'));
+        save.click();
+        await flush();
+        expect(toast).toHaveBeenCalledTimes(1);
+        saved.mockRejectedValueOnce(new Error('disk full'));
+        save.click();
+        await flush();
+        expect(toast).toHaveBeenLastCalledWith('Could not save the file.', 5000);
+        el.remove();
     });
 
     it('plays traffic from the mock while on, and stops it when off', async () => {

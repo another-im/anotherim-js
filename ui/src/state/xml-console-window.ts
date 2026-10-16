@@ -77,7 +77,11 @@ export function channelName(id: string): string {
 }
 
 /** Tauri's `invoke`, narrowed. */
-export type Invoke = (cmd: string, args?: Record<string, unknown>) => Promise<unknown>;
+export type Invoke = (
+    cmd: string,
+    args?: Record<string, unknown> | Uint8Array,
+    options?: { headers: Record<string, string> },
+) => Promise<unknown>;
 
 /** What opening the console reaches for, apart for the tests. */
 export interface OpenEnv {
@@ -346,7 +350,7 @@ export class TauriConsoleSource implements ConsoleSource {
     #fns = new Set<(e: AccountXmlConsoleEvent) => void>();
 
     constructor(
-        invoke: Invoke = async (cmd, args) => (await import('@tauri-apps/api/core')).invoke(cmd, args),
+        invoke: Invoke = async (cmd, args, options) => (await import('@tauri-apps/api/core')).invoke(cmd, args, options),
         makeChannel: () => Promise<ShellChannel> = async () => {
             const { Channel } = await import('@tauri-apps/api/core');
             return new Channel<string>();
@@ -371,6 +375,15 @@ export class TauriConsoleSource implements ConsoleSource {
         // `{acc, enabled, backlog}`: the shell passes the backend's backlog on.
         const r = (await this.#invoke('xml_console_attach', { events: ch })) as { enabled?: unknown; backlog?: unknown } | null;
         return { enabled: r?.enabled === undefined ? true : !!Number(r.enabled), backlog: backlogOf(r) };
+    }
+
+    /**
+     * Save the console's text through the shell (`file_save`, the window's
+     * own save dialog): the one other command the console window may ask
+     * (capabilities/xml-console.json). The path it went to.
+     */
+    async save(name: string, bytes: Uint8Array): Promise<string> {
+        return String((await this.#invoke('file_save', bytes, { headers: { 'x-name': name, 'x-size': String(bytes.byteLength) } })) ?? '');
     }
 
     #frame(frame: string): void {
