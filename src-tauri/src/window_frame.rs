@@ -156,7 +156,8 @@ pub fn setup(app: &AppHandle) {
 /// asked: transparent and over the page, no title, the traffic lights where
 /// they sit centred in the page's header bars. On Linux with an alpha
 /// channel (`alpha`), the window and the webview transparent, and with no
-/// frame when the app draws its own (`csd`), from the first frame on.
+/// frame when the app draws its own (`csd`), from the first frame on, and
+/// with Tauri's drag-and-drop handler on (`files.rs`, `NATIVE_DROPS`).
 /// Otherwise it is the config's window as it stands (Tauri's visible title
 /// bar).
 fn build_main(app: &AppHandle, overlay: bool, alpha: bool, csd: bool) -> tauri::Result<Option<f64>> {
@@ -175,6 +176,12 @@ fn build_main(app: &AppHandle, overlay: bool, alpha: bool, csd: bool) -> tauri::
     }
     if csd {
         config.decorations = false;
+    }
+    // Files dropped on the window are the shell's to take on Linux, where
+    // WebKitGTK no longer gives the page their contents (files.rs,
+    // `NATIVE_DROPS`); the config leaves drops to the page elsewhere.
+    if crate::files::NATIVE_DROPS {
+        config.drag_drop_enabled = true;
     }
     let window = tauri::WebviewWindowBuilder::from_config(app, &config)?.build()?;
     #[cfg(target_os = "macos")]

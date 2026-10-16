@@ -51,14 +51,15 @@ pub async fn window_open(app: AppHandle, acc: String) -> Result<String, String> 
         // The system's title bar, whatever the main window draws: the frame
         // the page draws on Linux and the overlay on macOS are the main
         // window's (window_frame.rs), and `window_frame` says so to this one.
-        let window = tauri::WebviewWindowBuilder::new(&app, &label, tauri::WebviewUrl::App(page_windows::page_path(n, acc.trim()).into()))
+        let builder = tauri::WebviewWindowBuilder::new(&app, &label, tauri::WebviewUrl::App(page_windows::page_path(n, acc.trim()).into()))
             .title(title)
             .inner_size(w, h)
             .min_inner_size(min_w, min_h)
-            .resizable(true)
-            .disable_drag_drop_handler()
-            .build()
-            .map_err(|e| e.to_string())?;
+            .resizable(true);
+        // Dropped files as the main window takes them: the shell's on Linux,
+        // the page's elsewhere (files.rs, `NATIVE_DROPS`).
+        let builder = if crate::files::NATIVE_DROPS { builder } else { builder.disable_drag_drop_handler() };
+        let window = builder.build().map_err(|e| e.to_string())?;
         crate::app::page_window_made(&window);
         RECENT.touch(&label);
         Ok(label)

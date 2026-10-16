@@ -15,6 +15,12 @@
 //! the downloads folder for "Open", which only needs a copy to hand the
 //! opener; on Android into the app's own storage.
 //!
+//! A file dropped on a page window comes the other way on Linux
+//! (`NATIVE_DROPS`): the shell sees the drop and its paths, notes them
+//! (`dropped.rs`) and tells the window's page (`DROP_EVENT`), which reads
+//! each one back with `file_dropped` and attaches it as a drop in a browser
+//! would be.
+//!
 //! Bodies are raw (`InvokeBody::Raw`) on the desktops: a backup or an
 //! attachment is megabytes, and JSON-encoding those as an array of numbers
 //! is not a serious way to move them. Android's IPC has no other way, so
@@ -57,6 +63,7 @@ pub(crate) fn body(req: &Request<'_>) -> Result<Vec<u8>, String> {
     ipc_body::bytes(shape, size)
 }
 
+use crate::dropped::Dropped;
 use crate::ipc_body::{self, Body};
 use crate::open::{Saved, clean, split_ext};
 
@@ -258,4 +265,70 @@ async fn ask(_app: &AppHandle, _window: &tauri::WebviewWindow, dir: &Path, name:
 pub fn file_open(app: AppHandle, saved: State<'_, Saved>, path: String) -> Result<(), String> {
     let file = saved.check(&path, &downloads_dir(&app)?)?;
     crate::open::open_file(&file)
+}
+
+/// Whether the shell takes the files dropped on a page window itself
+/// (Tauri's drag-and-drop handler on: `window_frame.rs` for the main
+/// window, `page_window.rs` for those beside it), rather than leaving the
+/// drop to the page as a browser would. Linux's alone: WebKitGTK no longer
+/// gives a page the contents of a file dragged onto it (2.50.3, the
+/// workaround for CVE-2025-13947), only its address, and a drop the page
+/// did not take was loaded in the window -- the user, 2026-10-16, a PDF
+/// from the GNOME desktop: "the another.im window disappears and there is a
+/// 'Error opening file /home/ann/Desktop/toenx.pdf: No such file or
+/// directory'". GTK hands the shell the paths, inside the Flatpak those the
+/// document portal makes readable. macOS's, Windows' and Android's webviews
+/// still give the page an ordinary HTML5 drop, `dataTransfer.files`, and
+/// there Tauri's handler would only take it from the page (tauri.conf.json
+/// has it off).
+pub const NATIVE_DROPS: bool = cfg!(all(unix, not(target_os = "macos"), not(target_os = "android")));
+
+/// Told to a page window about a drag of files over it, when the shell
+/// takes drops (`NATIVE_DROPS`): `{stage: "enter"}` as one comes over the
+/// window, `{stage: "leave"}` as it goes without a drop, and `{stage:
+/// "drop", paths}` with the files dropped that `file_dropped` will read
+/// (none when nothing dropped was a file it may).
+pub const DROP_EVENT: &str = "file-drop";
+
+#[derive(serde::Serialize, Clone)]
+struct DropStage<'a> {
+    stage: &'a str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    paths: Option<Vec<String>>,
+}
+
+/// A page window's drag-and-drop event (`app.rs`'s window events): the
+/// dropped files noted for `file_dropped`, and the stage told to the
+/// window's page. The pointer's moves are Tauri's own `tauri://drag-over`,
+/// which the page has no use for.
+pub fn on_drag_drop(window: &tauri::Window, event: &tauri::DragDropEvent) {
+    use tauri::Emitter;
+    let label = window.label();
+    let stage = match event {
+        tauri::DragDropEvent::Enter { .. } => DropStage { stage: "enter", paths: None },
+        tauri::DragDropEvent::Leave => DropStage { stage: "leave", paths: None },
+        tauri::DragDropEvent::Drop { paths, .. } => {
+            let noted = window.state::<Dropped>().note(label, paths, std::time::Instant::now());
+            if noted.len() < paths.len() {
+                eprintln!("anotherim: {} of the {} paths dropped on {label} are not files the page may read", paths.len() - noted.len(), paths.len());
+            }
+            DropStage { stage: "drop", paths: Some(noted) }
+        }
+        _ => return,
+    };
+    if let Err(err) = window.emit_to(tauri::EventTarget::webview_window(label), DROP_EVENT, stage) {
+        eprintln!("anotherim: could not tell {label} about a drop: {err}");
+    }
+}
+
+/// The bytes of a file just dropped on this window, by the path `DROP_EVENT`
+/// named: only one the shell itself saw dropped on the window that asks,
+/// once and within a minute (`dropped.rs`), never any other file on the
+/// disk. Off the main thread: a dropped video is hundreds of megabytes.
+#[tauri::command]
+pub async fn file_dropped(window: tauri::WebviewWindow, dropped: State<'_, Dropped>, path: String) -> Result<Response, String> {
+    let path = dropped.take(window.label(), &path, std::time::Instant::now())?;
+    let read = tauri::async_runtime::spawn_blocking(move || std::fs::read(&path).map_err(|e| format!("{}: {e}", path.display())));
+    let bytes = read.await.map_err(|e| e.to_string())??;
+    Ok(Response::new(bytes))
 }

@@ -641,7 +641,26 @@ pub fn run() {
         .manage(sso::Sso::default())
         // The files `file_save` wrote, for `file_open` (open.rs).
         .manage(crate::open::Saved::default())
-        .invoke_handler(tauri::generate_handler![tacky_send, tacky_ready, files::file_put, files::file_keep, files::outbox_trim, files::outbox_usage, files::file_scratch, files::file_take, files::file_drop, files::file_save, files::file_open, clipboard::clipboard_image, clipboard::clipboard_put_image, notify::notify_show, notify::notify_withdraw, unifiedpush::unifiedpush_status, unifiedpush::unifiedpush_register, unifiedpush::unifiedpush_map, unifiedpush::unifiedpush_unregister, unifiedpush::push_mutes, background::background_status, background::background_set, sso::sso_listen, sso::sso_expect, sso::sso_wait, sso::sso_cancel, sso::sso_open, device_keyring::device_key_probe, device_keyring::device_key_create, device_keyring::device_key_read, device_keyring::device_key_delete, system_lock::system_lock_available, system_lock::system_lock_ask, console_window::xml_console_window, console_window::xml_console_attach, console_window::xml_console_detach, console_window::xml_console_close_all, tray::tray_status, tray::tray_set, tray::tray_unread, tray::tray_labels, tray::app_quit, badge::unread_badge, sso::link_open, deep_link_take, build_kind, window_frame::window_frame, window_frame::window_frame_set, window_frame::window_frame_desktop, page_window::window_open, window_frame::window_touch_move])
+        // The files just dropped on a page window, for `file_dropped`
+        // (dropped.rs).
+        .manage(crate::dropped::Dropped::default())
+        // No webview loads anything but the app's own page (navigation.rs):
+        // a link or a file dropped where the page does not take it would
+        // otherwise be loaded in the window in the app's place. Every webview's,
+        // the XML console's too, on every platform; the refused address is
+        // said on stderr.
+        .plugin(
+            tauri::plugin::Builder::<tauri::Wry>::new("navigation")
+                .on_navigation(|webview, url| {
+                    let ok = crate::navigation::may_load(url.as_str());
+                    if !ok {
+                        eprintln!("anotherim: {} refused to load {url}: not the app's own page", webview.label());
+                    }
+                    ok
+                })
+                .build(),
+        )
+        .invoke_handler(tauri::generate_handler![tacky_send, tacky_ready, files::file_put, files::file_keep, files::outbox_trim, files::outbox_usage, files::file_scratch, files::file_take, files::file_drop, files::file_save, files::file_open, files::file_dropped, clipboard::clipboard_image, clipboard::clipboard_put_image, notify::notify_show, notify::notify_withdraw, unifiedpush::unifiedpush_status, unifiedpush::unifiedpush_register, unifiedpush::unifiedpush_map, unifiedpush::unifiedpush_unregister, unifiedpush::push_mutes, background::background_status, background::background_set, sso::sso_listen, sso::sso_expect, sso::sso_wait, sso::sso_cancel, sso::sso_open, device_keyring::device_key_probe, device_keyring::device_key_create, device_keyring::device_key_read, device_keyring::device_key_delete, system_lock::system_lock_available, system_lock::system_lock_ask, console_window::xml_console_window, console_window::xml_console_attach, console_window::xml_console_detach, console_window::xml_console_close_all, tray::tray_status, tray::tray_set, tray::tray_unread, tray::tray_labels, tray::app_quit, badge::unread_badge, sso::link_open, deep_link_take, build_kind, window_frame::window_frame, window_frame::window_frame_set, window_frame::window_frame_desktop, page_window::window_open, window_frame::window_touch_move])
         .setup(|app| {
             // Publish the handle before starting the backend: the emit callback
             // may fire during `tacky_create`, and a frame that arrives before
@@ -753,6 +772,9 @@ pub fn run() {
                     tray::refresh(window.app_handle());
                 }
             }
+            // Files dragged over a page window, where the shell takes the
+            // drop (files.rs, `NATIVE_DROPS`: Linux).
+            tauri::WindowEvent::DragDrop(dragged) if page_windows::is_page(window.label()) => files::on_drag_drop(window, dragged),
             tauri::WindowEvent::Destroyed if page_windows::is_page(window.label()) => page_window::gone(window.label()),
             tauri::WindowEvent::Destroyed if console_windows::is_console_label(window.label()) => {
                 console_window::gone(window.label());

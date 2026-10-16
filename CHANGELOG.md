@@ -12,6 +12,14 @@ talks to the server.
   own; on Android, or in a browser that blocks the popup, it opens as a
   sheet. The console tab in Connection info stays.
 
+**Fixed**
+- Linux: dropping a file on the window attaches it to the open chat
+  instead of the window going blank with "Error opening file … No such
+  file or directory" (newer WebKitGTK no longer hands dropped files to the
+  page, so the app now takes the drop itself). Dropping a file or a link
+  anywhere the app does not take it, on any system, does nothing, and the
+  app's window never loads anything but the app.
+
 ## 0.5.7 — 2026-10-16
 
 Built on libtacky 1.0.0-rc6, for Linux, Android, Windows and macOS.

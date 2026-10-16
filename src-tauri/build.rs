@@ -23,6 +23,7 @@ const COMMANDS: &[&str] = &[
     "file_drop",
     "file_save",
     "file_open",
+    "file_dropped",
     "clipboard_image",
     "clipboard_put_image",
     "notify_show",
