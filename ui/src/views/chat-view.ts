@@ -76,6 +76,7 @@ import { typing, typingText } from '../state/typing.js';
 import { typingDots, typingStyles } from './typing-dots.js';
 import { details } from '../state/details.js';
 import { hasTextSelection } from './text-selection.js';
+import { deepActiveElement } from './sheet.js';
 
 /**
  * One conversation: a header, the messages, the composer -- `ChatPage.qml`.
@@ -1402,12 +1403,12 @@ export class AimChatView extends LitElement {
         composer.focusAtEnd();
     };
 
-    /** Whether text was selected when the selection last changed. */
+    /** Whether text was selected when the selection was last read. */
     #hadText = false;
     /** A mouse button, a pen or a finger is down. */
     #pressing = false;
-    /** The selected text went while it was down. */
-    #clearedInPress = false;
+    /** The selection changed while it was down. */
+    #changedInPress = false;
 
     /**
      * Words picked out and then let go of give the caret back to the field,
@@ -1419,29 +1420,46 @@ export class AimChatView extends LitElement {
      * release decides, and only if nothing is selected by then. The rest is
      * `#takeCaret`'s: nothing over the chat, no other field holding the
      * focus, not on a phone.
+     *
+     * The selection is read once per press and once per change outside one,
+     * never per event of a sweep: reading it walks every shadow root of the
+     * page (`hasTextSelection`), and the engine fires selectionchange for
+     * each movement of a drag, and for each key typed in a field. The focus
+     * in a field that takes text means the change is the field's own caret,
+     * and no words of the feed are selected.
      */
     #onSelectionChange = () => {
-        const now = hasTextSelection();
-        const cleared = this.#hadText && !now;
-        this.#hadText = now;
-        if (!cleared) return;
-        if (this.#pressing) this.#clearedInPress = true;
-        else setTimeout(() => this.#takeCaret(), 0);
+        if (this.#pressing) {
+            this.#changedInPress = true;
+            return;
+        }
+        this.#settleSelection();
     };
 
     #onPressStart = () => {
         this.#pressing = true;
-        this.#clearedInPress = false;
+        this.#changedInPress = false;
     };
 
     #onPressEnd = () => {
         this.#pressing = false;
-        if (!this.#clearedInPress) return;
-        this.#clearedInPress = false;
-        setTimeout(() => {
-            if (!hasTextSelection()) this.#takeCaret();
-        }, 0);
+        if (!this.#changedInPress) return;
+        this.#changedInPress = false;
+        this.#settleSelection();
     };
+
+    /** Reads the selection; words of the feed gone since the last reading give the caret back. */
+    #settleSelection() {
+        const active = deepActiveElement();
+        if (active?.matches('input, textarea, [contenteditable]:not([contenteditable="false"])')) {
+            this.#hadText = false;
+            return;
+        }
+        const now = hasTextSelection();
+        const cleared = this.#hadText && !now;
+        this.#hadText = now;
+        if (cleared) setTimeout(() => this.#takeCaret(), 0);
+    }
 
     /**
      * The caret back in the field, by the phone-width rule above: for the

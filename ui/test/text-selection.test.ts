@@ -227,4 +227,33 @@ describe('letting go of picked words', () => {
         await new Promise((r) => setTimeout(r, 10));
         expect(deepActiveElement()).toBe(area);
     });
+
+    it("a sweep's changes are read once, at the release: reading walks every shadow root", async () => {
+        const { area } = await chat();
+        const set = switchableSelection();
+        const reads = () => vi.mocked(document.getSelection).mock.calls.length;
+        await set(true);
+        press('pointerdown');
+        const before = reads();
+        await set(false);
+        await set(true);
+        await set(false);
+        expect(reads()).toBe(before);
+        press('pointerup');
+        await new Promise((r) => setTimeout(r, 10));
+        expect(reads()).toBe(before + 1);
+        expect(deepActiveElement()).toBe(area);
+    });
+
+    it('a change while the focus is in a field is the caret of that field, and is not read', async () => {
+        const { area } = await chat();
+        const set = switchableSelection();
+        const reads = () => vi.mocked(document.getSelection).mock.calls.length;
+        area.focus();
+        const before = reads();
+        await set(true);
+        await set(false);
+        expect(reads()).toBe(before);
+        expect(deepActiveElement()).toBe(area);
+    });
 });
