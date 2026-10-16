@@ -80,9 +80,9 @@ CHROME ?= chromium
 
 # Everything builds from this clone in its own images (docker/run.sh here:
 # `make docker-build` for the backend, dist/web and the AppImage, `make
-# docker-android` for the apk, `make docker-windows` for the Windows
-# installer, `make bundle-flatpak` for the Flatpak; README.md, "Building from
-# a clean clone").
+# bundle-appimage` for the AppImage alone, `make docker-android` for the
+# apk, `make docker-windows` for the Windows installer, `make bundle-flatpak`
+# for the Flatpak; README.md, "Building from a clean clone").
 UI     := ui
 TAURI  := src-tauri
 WORKER := worker
@@ -606,12 +606,13 @@ bundle: build
 	cd $(TAURI) && TACKY_ROOT=$(LINK_ROOT) $(CARGO) tauri build --features $(TAURI_FEATURES)
 
 # ---------------------------------------------------------------------------
-# Containerised builds. This clone's own images (docker/web.Dockerfile and
-# docker/android.Dockerfile, run by docker/run.sh with this checkout alone at
-# /src) build everything from the nested backend: `make docker-build` is the
-# backend, dist/web, the web tarball and the AppImage, `make docker-android`
-# the backend cross-built for bionic and the apk, each needing nothing on
-# this machine but docker or podman and git.
+# Containerised builds. This clone's own images (docker/web.Dockerfile,
+# docker/appimage.Dockerfile and docker/android.Dockerfile, run by
+# docker/run.sh with this checkout alone at /src) build everything from the
+# nested backend: `make docker-build` is the backend, dist/web and the web
+# tarball in the web image and then the AppImage in the appimage image,
+# `make docker-android` the backend cross-built for bionic and the apk, each
+# needing nothing on this machine but docker or podman and git.
 
 # No step before the container: the targets that need the backend fetch it
 # in there (tacky-checkout, over https), and the container sees
@@ -619,29 +620,48 @@ bundle: build
 # libtacky/. docker/run.sh fetches it first for the windows image alone,
 # whose base is the backend's own Dockerfile.
 
-## docker-build: in this clone's image -- the backend, dist/web, the web
-##   tarball and the Tauri AppImage (docker/in-image.sh)
+## docker-build: in this clone's images -- the backend, dist/web and the web
+##   tarball (docker/in-image.sh, the web image), then the Tauri AppImage
+##   (bundle-appimage, the appimage image)
 docker-build:
 	docker/run.sh docker/in-image.sh
+	$(MAKE) --no-print-directory bundle-appimage
 
 ## docker-shell: a shell in this clone's image, the checkout at /src
-##   (PROFILE=android or PROFILE=windows for those)
+##   (PROFILE=android, windows, flatpak or appimage for those)
 PROFILE ?= web
 docker-shell:
 	docker/run.sh $(PROFILE) bash
 
-## docker-image: build (or confirm) the image alone (PROFILE=android|windows likewise)
+## docker-image: build (or confirm) the image alone (PROFILE=android|windows|flatpak|appimage likewise)
 docker-image:
 	docker/run.sh $(PROFILE) true
 
 ## appimage: the Tauri shell as dist/another-im-tauri-<version>-x86_64.AppImage
-##   over this clone's backend (in the image: docker/appimage.sh)
+##   over this clone's backend (in an image: docker/appimage.sh)
 appimage: libtacky webrtc
 	TACKY_ROOT=$(BACKEND_ROOT) docker/appimage.sh
 
-## bundle-appimage: the same, from outside: `make appimage` in this clone's image
+# The release AppImage: `make appimage` in docker/appimage.Dockerfile (Rocky
+# Linux 9, glibc 2.34; it says why that and not the web image's Debian, whose
+# bundle asked for glibc 2.39 and failed on every current LTS, issue #3),
+# with build trees of its own so neither image links the other's objects --
+# build/backend-appimage for libtacky.a and the webrtc wrapper,
+# src-tauri/target-appimage for the shell. The libwebrtc download and
+# Chromium's clang are shared with the web image's build/backend: they are
+# prebuilt and the same bytes either way (and the backend checkout's
+# tacky-media/webrtc/third_party links keep pointing where they always do).
+# `make appimage` in the web image still works, for a Debian-built bundle to
+# compare against; it is not the release.
+APPIMAGE_WEBRTC_RELEASE = $(shell sed -n 's/^WEBRTC_RELEASE *?= *//p' webrtc.mk)
+
+## bundle-appimage: the same, from outside: `make appimage` in this clone's
+##   appimage image (docker/appimage.Dockerfile, Rocky Linux 9: a bundle that
+##   runs on glibc 2.35 and later, and on EL9's 2.34)
 bundle-appimage:
-	docker/run.sh make appimage
+	WEBRTC_PREBUILT=/src/build/backend/webrtc/$(APPIMAGE_WEBRTC_RELEASE) \
+	ANOTHER_IM_APPIMAGE_TARGET_DIR=/src/src-tauri/target-appimage \
+	    docker/run.sh appimage make appimage BACKEND=build/backend-appimage
 
 # The Flatpak: flatpak/build.sh in this clone's flatpak image
 # (docker/flatpak.Dockerfile: flatpak and flatpak-builder; docker/flatpak.sh

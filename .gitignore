@@ -38,6 +38,7 @@ target/
 # image's toolchain, this one is the host's, and the two must never mix.
 src-tauri/target-container/
 src-tauri/target-android/
+src-tauri/target-appimage/
 
 # Editor and OS noise
 *.swp

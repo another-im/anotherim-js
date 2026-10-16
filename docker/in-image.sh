@@ -1,14 +1,16 @@
 #!/usr/bin/env bash
-# The whole build of this clone, inside docker/web.Dockerfile (`make
-# docker-build`, which runs it through docker/run.sh with the checkout at
-# /src). In order:
+# The web image's half of `make docker-build`, inside docker/web.Dockerfile
+# (run through docker/run.sh with the checkout at /src). In order:
 #
 #   1. the backend from the nested libtacky/: libtacky.a and the libwebrtc media
 #      backend into build/backend/root/dist (`make backend`'s native half);
 #   2. the browser client: the wasm backend and the UI into dist/web, and
-#      dist/anotherim-js-<version>.tar.gz (`make web-tar`);
-#   3. the Tauri shell as dist/another-im-tauri-<version>-x86_64.AppImage
-#      (`make appimage`, docker/appimage.sh).
+#      dist/anotherim-js-<version>.tar.gz (`make web-tar`).
+#
+# The AppImage is docker-build's other half, `make bundle-appimage` in
+# docker/appimage.Dockerfile (Rocky Linux 9, for its glibc floor), which the
+# Makefile runs after this script; until 2026-10-15 it was this script's
+# third step, in this image, and the bundle needed Debian's glibc.
 #
 # Every step is the Makefile's own target, so a run is incremental and a
 # failed one resumes where it stopped. JOBS (every core by default) is handed
@@ -36,9 +38,6 @@ step "the browser client: dist/web and its tarball"
 make ui-install
 make -j"$JOBS" web-tar
 
-step "the Tauri shell: the AppImage"
-make appimage
-
 step "done"
-ls -l dist/*.tar.gz dist/*.AppImage build/backend/root/dist/
+ls -l dist/*.tar.gz build/backend/root/dist/
 du -sh dist/web
