@@ -1,6 +1,8 @@
 import type { Store } from './store.js';
 import { Observable, errorText } from './observable.js';
 import { t } from '../i18n/index.js';
+import { DIRECT, routeOf, sameRoute, type Route } from './route.js';
+import type { AccountsState } from './accounts.js';
 
 /**
  * The editable side of one account -- its stored password, where it
@@ -18,6 +20,13 @@ import { t } from '../i18n/index.js';
  * a request, and the one write worth waiting on, so the save is done when it
  * replies.
  *
+ * The route (proxy, Tor, I2P; `state/route.ts`) is the save's last step, as
+ * `AccountSettings::saveProxy` makes it: one `account set` carrying `proxy`,
+ * `tor` and `i2p`, so a changed route restarts an enabled account once, and
+ * awaited (`TackyApi.accountSetRoute`), so libtacky's refusal ("Invalid
+ * proxy: ...") is the save's outcome: "Not saved", and the reason in full
+ * as `routeError`.
+ *
  * The picture is not part of the save. Publishing is a server round trip
  * with its own progress (`avatar <Progress>`), so it happens the moment a
  * picture is picked, and success says nothing: the new picture arriving as
@@ -32,6 +41,8 @@ export class AccountSettings extends Observable {
     #host = '';
     #port = 0;
     #directTls = false;
+    #route: Route = DIRECT;
+    #routeError = '';
     #nick = '';
     #status = '';
     #statusError = false;
@@ -86,6 +97,16 @@ export class AccountSettings extends Observable {
         return this.#directTls;
     }
 
+    /** The stored route: `proxy`, `tor` and `i2p` as the row has them. */
+    get route(): Route {
+        return this.#route;
+    }
+
+    /** libtacky's reason for refusing the route last saved, in full; "" when none. */
+    get routeError(): string {
+        return this.#routeError;
+    }
+
     get nick(): string {
         return this.#nick;
     }
@@ -99,7 +120,7 @@ export class AccountSettings extends Observable {
         return this.#statusError;
     }
 
-    /** A `nick set` is out. */
+    /** A `nick set` or the route's `account set` is out. */
     get saving(): boolean {
         return this.#saving;
     }
@@ -145,6 +166,8 @@ export class AccountSettings extends Observable {
                 this.#host = String(row.host ?? '');
                 this.#port = portOf(row.port);
                 this.#directTls = row.tls === 'direct';
+                // A backend before the route columns: direct.
+                this.#route = routeOf(row);
                 this.#password = String(row.password ?? '');
                 this.changed();
             },
@@ -156,6 +179,7 @@ export class AccountSettings extends Observable {
     /**
      * Write whatever differs from what was loaded. The endpoint arguments
      * left out keep their stored values; `port` 0 and `host` "" clear theirs.
+     * `route` left out keeps the stored one.
      */
     save(
         password: string,
@@ -164,7 +188,10 @@ export class AccountSettings extends Observable {
         host: string = this.#host,
         port: number = this.#port,
         directTls: boolean = this.#directTls,
+        route: Route = this.#route,
     ): void {
+        const nextRoute: Route = { proxy: route.proxy.trim(), tor: route.tor, i2p: !route.tor && route.i2p };
+        const routeChanged = !sameRoute(nextRoute, this.#route);
         const { api } = this.#store;
         let wrote = false;
         // One `account set` for whatever part of the endpoint changed: the
@@ -197,6 +224,10 @@ export class AccountSettings extends Observable {
             api.nickSet(this.acc, nick).then(
                 () => {
                     this.#saving = false;
+                    if (routeChanged) {
+                        this.#saveRoute(nextRoute);
+                        return;
+                    }
                     this.#setStatus(t('Saved'), false);
                     this.#saved();
                 },
@@ -207,8 +238,34 @@ export class AccountSettings extends Observable {
             );
             return;
         }
+        if (routeChanged) {
+            this.#saveRoute(nextRoute);
+            return;
+        }
         this.#setStatus(wrote ? t('Saved') : '', false);
         this.#saved();
+    }
+
+    /** The save's last step: the route, whose answer ends it. */
+    #saveRoute(route: Route): void {
+        this.#saving = true;
+        this.#routeError = '';
+        this.#setStatus(t('Saving'), false);
+        this.#store.api.accountSetRoute(this.acc, route).then(
+            () => {
+                this.#saving = false;
+                this.#route = route;
+                // The rail's "via Tor" follows at once.
+                this.#store.peekFeature<AccountsState>('accounts')?.setRoute(this.acc, route);
+                this.#setStatus(t('Saved'), false);
+                this.#saved();
+            },
+            (err: unknown) => {
+                this.#saving = false;
+                this.#routeError = errorText(err) || t('The proxy was refused');
+                this.#setStatus(t('Not saved'), true);
+            },
+        );
     }
 
     /** Publish a picture `encodeAvatar` made. */

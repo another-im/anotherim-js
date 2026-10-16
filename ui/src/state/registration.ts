@@ -2,6 +2,7 @@ import { fieldVar, type DataForm, type FormField } from '../protocol/model.js';
 import type { Store } from './store.js';
 import { Observable, errorText } from './observable.js';
 import { certificates } from './certificates.js';
+import { DIRECT, routeFields, type Route } from './route.js';
 
 /** `RegistrationController::State`, by name. */
 export type RegistrationState = 'idle' | 'connecting' | 'ready' | 'submitting' | 'registered' | 'failed';
@@ -48,6 +49,7 @@ export class Registration extends Observable {
     #error = '';
     #host = '';
     #url = '';
+    #route: Route = DIRECT;
     #form: DataForm | null = null;
     /** Pictures by field var, as `data:` URLs. */
     #media: Record<string, string> = {};
@@ -132,13 +134,15 @@ export class Registration extends Observable {
     /**
      * Ask a server what it needs. Whatever this sign-up was doing goes:
      * another server asks its own questions. `url` is the WebSocket endpoint
-     * to reach it by, which a browser cannot do without.
+     * to reach it by, which a browser cannot do without. `route` is the way
+     * there (state/route.ts): the sign-up goes the way the account then will.
      */
-    start(host: string, url = ''): void {
+    start(host: string, url = '', route: Route = DIRECT): void {
         if (!host) return;
         this.cancel();
         this.#host = host;
         this.#url = url.trim();
+        this.#route = { ...route, proxy: route.proxy.trim() };
         this.#connect();
     }
 
@@ -213,11 +217,19 @@ export class Registration extends Observable {
         return this.#url;
     }
 
+    /** The route the sign-up went by, for the account to keep: libtacky dials it directly otherwise. */
+    get route(): Route {
+        return this.#route;
+    }
+
     #connect(): void {
         this.#error = '';
         this.#formAsked++;
         this.#media = {};
-        this.#store.api.registerConnect(this.token, this.#host, this.#url ? { url: this.#url } : {});
+        this.#store.api.registerConnect(this.token, this.#host, {
+            ...(this.#url ? { url: this.#url } : {}),
+            ...routeFields(this.#route),
+        });
         this.#set('connecting');
     }
 

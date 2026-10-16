@@ -19,6 +19,9 @@ import logo from './anotherim-logo.svg';
 import './data-form.js';
 import './signin-qr.js';
 import './signin-restore.js';
+import './route-chooser.js';
+import type { RouteChangeDetail } from './route-chooser.js';
+import { DIRECT, routeFields, routesByBrowser, type Route } from '../state/route.js';
 
 /**
  * The card's screens: the menu (the provider, the address and the ways in),
@@ -519,6 +522,8 @@ export class AimSignInCard extends LitElement {
     @state() private serverPort = '';
     @state() private directTls = false;
     @state() private websocketUrl = '';
+    /** The route the provider screen chose (state/route.ts); direct until changed. */
+    @state() private route: Route = DIRECT;
     /** "Another broker…" once touched; until then it follows the stored setting. */
     @state() private otherBroker: boolean | null = null;
     @state() private brokerText: string | null = null;
@@ -562,6 +567,11 @@ export class AimSignInCard extends LitElement {
     /** The server the chooser names: the default, or the one typed. */
     get chosenServer(): string {
         return this.otherServer ? this.serverText.trim().toLowerCase() : this.server;
+    }
+
+    /** The route sign-in and sign-up go by: none in a browser tab, whose page dials for itself. */
+    get chosenRoute(): Route {
+        return routesByBrowser() ? DIRECT : this.route;
     }
 
     /** The account a sign-in is being watched for, for the host. */
@@ -914,7 +924,9 @@ export class AimSignInCard extends LitElement {
     /**
      * The provider for sign-in and sign-up: another.im or any server typed,
      * and the connection by hand (host, port, STARTTLS or direct TLS, a
-     * WebSocket URL for a browser), all optional.
+     * WebSocket URL for a browser), all optional; then the route, directly,
+     * through Tor or I2P or a SOCKS5 proxy (`aim-route-chooser`), which a
+     * browser tab has no use for and does not show.
      */
     #providerScreen() {
         const ok = !this.otherServer || validServer(this.serverText);
@@ -1005,6 +1017,14 @@ export class AimSignInCard extends LitElement {
                 @input=${(e: Event) => (this.websocketUrl = (e.target as HTMLInputElement).value)}
             />
             <p class="hint">${t('Optional. Leave empty to find the server from its name; the WebSocket URL outranks the host.')}</p>
+            ${routesByBrowser()
+                ? nothing
+                : html`<aim-route-chooser
+                      .proxy=${this.route.proxy}
+                      .tor=${this.route.tor}
+                      .i2p=${this.route.i2p}
+                      @route-change=${(e: CustomEvent<RouteChangeDetail>) => (this.route = e.detail)}
+                  ></aim-route-chooser>`}
             <div class="grow"></div>
             <button type="submit" class="btn go provider-go" ?disabled=${!ok}>${t('Use {server}', { server: chosen })}</button>
         </form>`;
@@ -1044,8 +1064,9 @@ export class AimSignInCard extends LitElement {
         const acc = this.pending;
         const store = this.store;
         if (!acc || !store) return t('Connecting…');
-        const state = accountsState(store).connState(acc);
-        return state ? stateText(state, true, true) : t('Connecting…');
+        const accounts = accountsState(store);
+        const state = accounts.connState(acc);
+        return state ? stateText(state, true, true, accounts.routeKind(acc)) : t('Connecting…');
     }
 
     /** The password sign-in from the menu, with the connection the provider screen set. */
@@ -1066,6 +1087,8 @@ export class AimSignInCard extends LitElement {
             host: this.serverHost.trim(),
             port: this.serverPort.trim() === '' ? 0 : Number(this.serverPort),
             directTls: this.directTls,
+            // The route only when there is one, as the store sends it.
+            ...routeFields(this.chosenRoute),
         };
         this.#signIn(target.jid, this.password, this.websocketUrl.trim(), detail);
     };
@@ -1265,8 +1288,9 @@ export class AimSignInCard extends LitElement {
         if (!acc) return;
         this.#signedUp = true;
         // The password went in as an answer, so it is read back out of the
-        // form rather than kept beside it; the new account signs in as any.
-        this.#signIn(acc, reg.registeredPassword, reg.url);
+        // form rather than kept beside it; the new account signs in as any,
+        // by the route the sign-up went (libtacky would dial it directly).
+        this.#signIn(acc, reg.registeredPassword, reg.url, routeFields(reg.route));
         this.#watchingSignUp = true;
     }
 
@@ -1280,7 +1304,7 @@ export class AimSignInCard extends LitElement {
             ${reg.form
                 ? nothing
                 : html`<p class="status">${this.#blurb(reg)}</p>
-                      ${reg.state === 'failed' || (reg.state === 'idle' && this.#asked === server)
+                      ${reg.state === 'failed' || (reg.state === 'idle' && this.#asked === this.#askKey)
                           ? html`<button type="button" class="btn go continue" ?disabled=${busy || !validServer(server)} @click=${() => this.#ask()}>
                                 ${t('Try again')}
                             </button>`
@@ -1410,13 +1434,19 @@ export class AimSignInCard extends LitElement {
             return;
         }
         this.error = '';
-        this.#asked = server;
-        this.#registration?.start(server, this.websocketUrl.trim());
+        this.#asked = this.#askKey;
+        this.#registration?.start(server, this.websocketUrl.trim(), this.chosenRoute);
+    }
+
+    /** What the sign-up asked last: the server and the route, either of which changed asks again. */
+    get #askKey(): string {
+        const r = this.chosenRoute;
+        return `${this.chosenServer}|${r.proxy}|${r.tor ? 1 : 0}|${r.i2p ? 1 : 0}`;
     }
 
     override updated() {
         const reg = this.stage === 'register' ? this.#registration : null;
-        if (reg && reg.state === 'idle' && !reg.form && this.#asked !== this.chosenServer) this.#ask();
+        if (reg && reg.state === 'idle' && !reg.form && this.#asked !== this.#askKey) this.#ask();
     }
 
     #emit(name: string, detail: unknown) {

@@ -2,6 +2,7 @@ import type { Store } from './store.js';
 import type { Push } from './push.js';
 import { Observable } from './observable.js';
 import { t } from '../i18n/index.js';
+import { DIRECT, routeKind, routeOf, sameRoute, type Route, type RouteKind } from './route.js';
 
 /**
  * What the rail says about each account: enabled or not, and what its
@@ -18,6 +19,12 @@ import { t } from '../i18n/index.js';
  * `conn <AuthError>` and `<ConnError>` are states of their own here, as they
  * are in `AccountsModel::setConnState`: one red dot cannot say whether the
  * server is unreachable or the password was rejected.
+ *
+ * Each account's route (proxy, Tor, I2P; `state/route.ts`) is read from its
+ * row (`account get`) as the list is read and as an account is added, once
+ * per account at a time, and set by the account page when it saves one, so
+ * the rail can say "connected via Tor" as `AccountsModel::routeOf` lets
+ * AccountRail.qml say "via proxy".
  */
 export class AccountsState extends Observable {
     #store: Store;
@@ -26,6 +33,9 @@ export class AccountsState extends Observable {
     #conn = new Map<string, string>();
     /** The accounts whose own archive catch-up is walking (LIVENESS.md §4). */
     #catchingUp = new Set<string>();
+    #routes = new Map<string, Route>();
+    /** Accounts whose row is being read, so a burst of Added and a refresh ask once. */
+    #routeAsked = new Set<string>();
 
     constructor(store: Store) {
         super();
@@ -33,12 +43,17 @@ export class AccountsState extends Observable {
         const { backend } = store;
         backend.on('account', 'Enabled', (a) => this.#setEnabled(String(a.acc ?? ''), true));
         backend.on('account', 'Disabled', (a) => this.#setEnabled(String(a.acc ?? ''), false));
-        backend.on('account', 'Added', (a) => this.#pull(String(a.acc ?? '')));
+        backend.on('account', 'Added', (a) => {
+            const acc = String(a.acc ?? '');
+            this.#pull(acc);
+            this.#readRoute(acc);
+        });
         backend.on('account', 'Removed', (a) => {
             const acc = String(a.acc ?? '');
             this.#enabled.delete(acc);
             this.#conn.delete(acc);
             this.#catchingUp.delete(acc);
+            this.#routes.delete(acc);
             this.changed();
         });
         backend.on('conn', 'State', (a) => this.#setConn(String(a.acc ?? ''), String(a.state ?? '')));
@@ -69,7 +84,10 @@ export class AccountsState extends Observable {
         );
         api.accountList().then(
             (jids) => {
-                for (const acc of jids) this.#pull(acc);
+                for (const acc of jids) {
+                    this.#pull(acc);
+                    this.#readRoute(acc);
+                }
             },
             () => undefined,
         );
@@ -94,9 +112,27 @@ export class AccountsState extends Observable {
         return this.#enabledKnown && (!this.#enabled.has(acc) || this.#conn.has(acc));
     }
 
+    /** The account's route as last read or saved; direct until its row is read. */
+    route(acc: string): Route {
+        return this.#routes.get(acc) ?? DIRECT;
+    }
+
+    /** The route's choice, for the words beside the badge. */
+    routeKind(acc: string): RouteKind {
+        return routeKind(this.route(acc));
+    }
+
+    /** The route the account page saved: libtacky took it, so the rail follows without a read. */
+    setRoute(acc: string, route: Route): void {
+        if (!acc || sameRoute(this.route(acc), route)) return;
+        if (routeKind(route) === 'direct') this.#routes.delete(acc);
+        else this.#routes.set(acc, route);
+        this.changed();
+    }
+
     /** The state in words, as `AccountRail.qml`'s `stateText` has it. */
     label(acc: string): string {
-        return stateText(this.connState(acc), this.enabled(acc), this.known(acc));
+        return stateText(this.connState(acc), this.enabled(acc), this.known(acc), this.routeKind(acc));
     }
 
     enable(acc: string): void {
@@ -126,6 +162,20 @@ export class AccountsState extends Observable {
         if (!acc) return;
         this.#store.api.connPull(acc, 'State');
         this.#store.api.connPull(acc, 'ConnError');
+    }
+
+    #readRoute(acc: string): void {
+        if (!acc || this.#routeAsked.has(acc)) return;
+        this.#routeAsked.add(acc);
+        // A row that cannot be read leaves the route as it was: direct, or
+        // what was read before.
+        this.#store.api.accountGet(acc).then(
+            (row) => {
+                this.#routeAsked.delete(acc);
+                this.setRoute(acc, routeOf(row));
+            },
+            () => this.#routeAsked.delete(acc),
+        );
     }
 
     #setEnabled(acc: string, on: boolean): void {
@@ -159,10 +209,15 @@ export function accountsState(store: Store): AccountsState {
 /**
  * The words beside a badge. Spelled out for every state tacky reports, rather
  * than left to the fallback, which would put a protocol word on screen.
+ * `route`: the account's (`AccountsState.routeKind`); through one, the
+ * states on the way up and connected say so, as AccountRail.qml's do, and a
+ * failure is left to name it.
  */
-export function stateText(state: string, enabled: boolean, known: boolean): string {
+export function stateText(state: string, enabled: boolean, known: boolean, route: RouteKind = 'direct'): string {
     if (!known) return t('checking…');
     if (!enabled) return t('disabled');
+    const via = routeText(state, route);
+    if (via) return via;
     switch (state) {
         case 'connected':
             return t('connected');
@@ -185,6 +240,56 @@ export function stateText(state: string, enabled: boolean, known: boolean): stri
             return t('binding…');
         default:
             return state;
+    }
+}
+
+/** The states said with the route, "" for the rest. */
+function routeText(state: string, route: RouteKind): string {
+    switch (route) {
+        case 'tor':
+            switch (state) {
+                case 'connected':
+                    return t('connected via Tor');
+                case 'waiting':
+                    return t('reconnecting via Tor…');
+                case 'connecting':
+                    return t('connecting via Tor…');
+                case 'authenticating':
+                    return t('authenticating via Tor…');
+                case 'binding':
+                    return t('binding via Tor…');
+            }
+            return '';
+        case 'i2p':
+            switch (state) {
+                case 'connected':
+                    return t('connected via I2P');
+                case 'waiting':
+                    return t('reconnecting via I2P…');
+                case 'connecting':
+                    return t('connecting via I2P…');
+                case 'authenticating':
+                    return t('authenticating via I2P…');
+                case 'binding':
+                    return t('binding via I2P…');
+            }
+            return '';
+        case 'proxy':
+            switch (state) {
+                case 'connected':
+                    return t('connected via proxy');
+                case 'waiting':
+                    return t('reconnecting via proxy…');
+                case 'connecting':
+                    return t('connecting via proxy…');
+                case 'authenticating':
+                    return t('authenticating via proxy…');
+                case 'binding':
+                    return t('binding via proxy…');
+            }
+            return '';
+        default:
+            return '';
     }
 }
 

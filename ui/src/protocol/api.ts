@@ -200,6 +200,10 @@ export class TackyApi {
         port?: number;
         tls?: string;
         websocket_url?: string;
+        /** The route (state/route.ts): a SOCKS5 URL, through Tor, through I2P; left out dials directly. */
+        proxy?: string;
+        tor?: boolean;
+        i2p?: boolean;
     }): void {
         this.wire.account.add({ ...fields });
     }
@@ -213,9 +217,46 @@ export class TackyApi {
      */
     accountSet(
         acc: string,
-        fields: { password?: string; websocket_url?: string; host?: string; port?: number | ''; tls?: string },
+        fields: {
+            password?: string;
+            websocket_url?: string;
+            host?: string;
+            port?: number | '';
+            tls?: string;
+            proxy?: string;
+            tor?: boolean;
+            i2p?: boolean;
+        },
     ): void {
         this.wire.account.set({ acc, ...fields });
+    }
+
+    /**
+     * Change the account's route (proxy, tor and i2p in one `account set`,
+     * so an enabled account restarts its connection once), and hear whether
+     * it was taken. `account set` is a notify in the schema: libtacky answers
+     * a token sent with it only when it refuses ("Invalid proxy: ..."), and
+     * that refusal is synchronous. So the set goes as a request and an
+     * `account get` follows it as a fence, as AccountSettings.cpp's saveProxy
+     * does: frames are answered in order, so once the get is answered the set
+     * was either refused before it or taken. Rejects with libtacky's words.
+     */
+    async accountSetRoute(acc: string, route: { proxy: string; tor: boolean; i2p: boolean }): Promise<void> {
+        let refused: unknown = null;
+        let fenced = false;
+        // A taken set is never answered, and its token runs out quietly.
+        this.#backend.request('account', 'set', { acc, proxy: route.proxy, tor: route.tor, i2p: route.i2p }).then(
+            () => undefined,
+            (err: unknown) => {
+                if (!fenced) refused = err;
+            },
+        );
+        try {
+            await this.wire.account.get({ acc, field: 'proxy' });
+        } finally {
+            fenced = true;
+        }
+        if (refused) throw refused;
     }
 
     accountEnable(acc: string): void {
@@ -931,7 +972,11 @@ export class TackyApi {
      * browser's only way in). Sending it again with the same token replaces
      * the session, which is what a retry is.
      */
-    registerConnect(token: string, domain: string, opts: { host?: string; port?: number; tls?: 'starttls' | 'direct'; url?: string } = {}): void {
+    registerConnect(
+        token: string,
+        domain: string,
+        opts: { host?: string; port?: number; tls?: 'starttls' | 'direct'; url?: string; proxy?: string; tor?: boolean; i2p?: boolean } = {},
+    ): void {
         this.wire.register.connect({
             token,
             domain,
@@ -939,6 +984,9 @@ export class TackyApi {
             ...(opts.port ? { port: opts.port } : {}),
             ...(opts.tls === 'direct' ? { tls: 'direct' } : {}),
             ...(opts.url ? { url: opts.url } : {}),
+            // The route, only when there is one (state/route.ts routeFields).
+            ...(opts.proxy ? { proxy: opts.proxy } : {}),
+            ...(opts.tor ? { tor: true } : opts.i2p ? { i2p: true } : {}),
         });
     }
 

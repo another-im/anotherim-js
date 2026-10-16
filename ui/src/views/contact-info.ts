@@ -783,7 +783,7 @@ export class AimContactInfo extends LitElement {
         const name = own.name(acc) || shortJid(acc);
         const a = accountsState(this.store);
         const online = a.connState(acc) === 'connected';
-        const line = online ? own.line(acc) : stateText(a.connState(acc), a.enabled(acc), a.known(acc));
+        const line = online ? own.line(acc) : stateText(a.connState(acc), a.enabled(acc), a.known(acc), a.routeKind(acc));
         const tone = online ? presenceTone(own.of(acc).show) : '';
         const tiles = [
             this.#tile('message', 'bookmark', t('Saved messages'), () => this.#message()),

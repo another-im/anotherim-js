@@ -59,7 +59,7 @@ export function accountLine(store: Store, acc: string): { text: string; tone: ''
     const state = a.connState(acc);
     const enabled = a.enabled(acc);
     const known = a.known(acc);
-    if (state !== 'connected') return { text: stateText(state, enabled, known), tone: stateTone(state, enabled, known) };
+    if (state !== 'connected') return { text: stateText(state, enabled, known, a.routeKind(acc)), tone: stateTone(state, enabled, known) };
     const me = ownPresence(store).of(acc);
     return { text: ownPresence(store).line(acc), tone: presenceTone(me.show) || 'good' };
 }

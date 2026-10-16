@@ -44,6 +44,8 @@ export class MockTransport implements Transport {
     #thumbs = new Map<string, { data: string; mime: string; width: number; height: number }>();
     #ports = new Map<string, number>();
     #tls = new Map<string, string>();
+    /** Each account's route (`proxy`, `tor`, `i2p` columns); absent dials directly. */
+    #routes = new Map<string, { proxy: string; tor: boolean; i2p: boolean }>();
     #settings = new Map<string, string>([['theme', 'duck']]);
     #omemo = new Map<string, boolean>();
 
@@ -443,6 +445,19 @@ export class MockTransport implements Transport {
                 this.#ports.set(acc, n);
             }
         }
+        if ('proxy' in args || 'tor' in args || 'i2p' in args) {
+            // proxy.tcl's checks, in its words, before anything is stored.
+            const was = this.#routes.get(acc) ?? { proxy: '', tor: false, i2p: false };
+            const on = (v: unknown) => v === true || v === 1 || v === '1';
+            const proxy = 'proxy' in args ? String(args.proxy ?? '').trim() : was.proxy;
+            const tor = 'tor' in args ? on(args.tor) : was.tor;
+            const i2p = 'i2p' in args ? on(args.i2p) : was.i2p;
+            if (proxy && !/^socks5:\/\//i.test(proxy)) throw new Error('Invalid proxy: it must start with socks5://');
+            if (proxy && !/:\d+$/.test(proxy)) throw new Error('Invalid proxy: no port');
+            if (tor && i2p) throw new Error('Invalid route: tor and i2p cannot both be set');
+            if (proxy || tor || i2p) this.#routes.set(acc, { proxy, tor, i2p });
+            else this.#routes.delete(acc);
+        }
         if ('tls' in args) {
             const tls = String(args.tls ?? '');
             if (tls !== '' && tls !== 'starttls' && tls !== 'direct') throw new Error(`Invalid tls: ${tls} (starttls or direct)`);
@@ -491,6 +506,7 @@ export class MockTransport implements Transport {
                     host: this.#hosts.get(acc) ?? '',
                     port: this.#ports.get(acc) ?? null,
                     tls: this.#tls.get(acc) ?? '',
+                    ...(this.#routes.get(acc) ?? { proxy: '', tor: false, i2p: false }),
                 };
             case 'account.add':
                 this.#accounts.add(acc);

@@ -11,6 +11,9 @@ import './qr-code.js';
 import { certificates, certificatesByBrowser } from '../state/certificates.js';
 import type { CertificateTrust } from '../protocol/generated/api.js';
 import { certificateSummary } from './certificate-prompt.js';
+import './route-chooser.js';
+import type { AimRouteChooser, RouteChangeDetail } from './route-chooser.js';
+import { DIRECT, routeAddress, routeKind, routesByBrowser, sameRoute, type Route } from '../state/route.js';
 
 // Where it lived first; the preferences' app-wide card shows the same lines.
 export { certificateSummary };
@@ -27,6 +30,14 @@ export { certificateSummary };
  * transports and discovery are the account menu's More (account-menu.ts).
  * The stored credential and the endpoint are edited and then saved; the
  * danger zone's verbs act at once.
+ *
+ * The route (directly, through Tor, I2P or a SOCKS5 proxy;
+ * `aim-route-chooser`, `state/route.ts`) is under the server, with the live
+ * one in words under it ("Connected through Tor at 127.0.0.1:9050.") as
+ * AccountSettingsPage.qml's Connection card has it. Saving a changed route
+ * restarts the account's connection, which a note says while it is edited,
+ * and libtacky's refusal stands under it in full. A browser tab has no
+ * route to choose: its page dials, and no proxy applies there.
  *
  * Certificates lists what the user accepted although it does not verify
  * (CERTPIN, `state/certificates.ts`): per server, a pinned certificate and/or
@@ -64,6 +75,10 @@ export class AimAccountFields extends LitElement {
 
             .status.error {
                 color: var(--negative);
+            }
+
+            .row.note.route-live.connected {
+                color: var(--positive);
             }
 
             .save-row {
@@ -122,6 +137,8 @@ export class AimAccountFields extends LitElement {
     /** The port as typed; "" is the default. */
     @state() private port: string | null = null;
     @state() private directTls: boolean | null = null;
+    /** The route as chosen; null follows the stored one. */
+    @state() private route: Route | null = null;
     /** The WebSocket URL sits under a fold; it opens by itself for an account that has one. */
     @state() private advanced = false;
     @state() private rev = 0;
@@ -163,6 +180,7 @@ export class AimAccountFields extends LitElement {
         this.host = null;
         this.port = null;
         this.directTls = null;
+        this.route = null;
         this.advanced = false;
         const code = new DeviceLinkCode(this.store.backend, this.acc);
         this.#linkCode = code;
@@ -212,6 +230,9 @@ export class AimAccountFields extends LitElement {
         this.host = null;
         this.port = null;
         this.directTls = null;
+        this.route = null;
+        // What was typed under the other choices goes too.
+        this.renderRoot?.querySelector<AimRouteChooser>('aim-route-chooser')?.reset();
     }
 
     /** The values, built once per render: the cards read them, twice each. */
@@ -230,6 +251,7 @@ export class AimAccountFields extends LitElement {
             host: this.host ?? s?.host ?? '',
             port: this.port ?? (s && s.port > 0 ? String(s.port) : ''),
             directTls: this.directTls ?? s?.directTls ?? false,
+            route: this.route ?? s?.route ?? DIRECT,
         };
     }
 
@@ -240,7 +262,7 @@ export class AimAccountFields extends LitElement {
     }
 
     /** Whether the credential or the endpoint differ, which is what waits for the next connect. */
-    get #connectionDirty(): boolean {
+    get #endpointDirty(): boolean {
         const s = this.#settings;
         if (!s) return false;
         const v = this.#values;
@@ -251,6 +273,18 @@ export class AimAccountFields extends LitElement {
             this.#portNumber !== s.port ||
             v.directTls !== s.directTls
         );
+    }
+
+    /** Whether the route as chosen differs from the stored one: saving it reconnects. */
+    get #routeDirty(): boolean {
+        const s = this.#settings;
+        if (!s || routesByBrowser()) return false;
+        return !sameRoute(this.#values.route, s.route);
+    }
+
+    /** Anything to save. */
+    get #connectionDirty(): boolean {
+        return this.#endpointDirty || this.#routeDirty;
     }
 
     override render() {
@@ -351,12 +385,49 @@ export class AimAccountFields extends LitElement {
                           />`,
                       })
                     : nothing,
-                this.#connectionDirty
+                ...this.#routeRows(s),
+                this.#endpointDirty
                     ? noteRow(t('Takes effect the next time this account connects.'), { cls: 'next-connect' })
                     : nothing,
                 this.#connectionDirty || s.status ? this.#saveRow(s) : nothing,
             ],
         );
+    }
+
+    /**
+     * The route: the chooser, the route in use in words, libtacky's refusal
+     * of the last one saved, and what saving a new one does. None in a
+     * browser tab.
+     */
+    #routeRows(s: AccountSettings) {
+        if (routesByBrowser()) return [];
+        const r = this.#values.route;
+        return [
+            html`<div class="row field route">
+                <aim-route-chooser
+                    .proxy=${r.proxy}
+                    .tor=${r.tor}
+                    .i2p=${r.i2p}
+                    @route-change=${(e: CustomEvent<RouteChangeDetail>) => (this.route = e.detail)}
+                ></aim-route-chooser>
+            </div>`,
+            this.#liveRoute(),
+            s.routeError ? noteRow(s.routeError, { cls: 'route-error', error: true }) : nothing,
+            this.#routeDirty
+                ? noteRow(t('Saving reconnects the account, ending any call or transfer it has going.'), { cls: 'route-note' })
+                : nothing,
+        ];
+    }
+
+    /** The route the account's link takes, as the rail knows it, and whether it is up. */
+    #liveRoute() {
+        const accounts = this.#accounts;
+        if (!accounts || !accounts.enabled(this.acc)) return nothing;
+        const live = accounts.route(this.acc);
+        const at = routeAddress(live);
+        if (!at) return nothing;
+        const up = accounts.connState(this.acc) === 'connected';
+        return noteRow(liveRouteText(routeKind(live), at, up), { cls: `route-live ${up ? 'connected' : ''}` });
     }
 
     /** The last save's word, and Cancel and Save while something is edited. */
@@ -527,7 +598,19 @@ export class AimAccountFields extends LitElement {
     #save() {
         const v = this.#values;
         const s = this.#settings;
-        s?.save(v.password, s.nick, v.websocketUrl.trim(), v.host.trim(), this.#portNumber, v.directTls);
+        s?.save(v.password, s.nick, v.websocketUrl.trim(), v.host.trim(), this.#portNumber, v.directTls, routesByBrowser() ? s.route : v.route);
+    }
+}
+
+/** The line under the route chooser: through what, at where, and whether the link is up yet. */
+export function liveRouteText(kind: 'direct' | 'tor' | 'i2p' | 'proxy', at: string, connected: boolean): string {
+    switch (kind) {
+        case 'tor':
+            return connected ? t('Connected through Tor at {address}.', { address: at }) : t('Connecting through Tor at {address}…', { address: at });
+        case 'i2p':
+            return connected ? t('Connected through I2P at {address}.', { address: at }) : t('Connecting through I2P at {address}…', { address: at });
+        default:
+            return connected ? t('Connected through {address}.', { address: at }) : t('Connecting through {address}…', { address: at });
     }
 }
 

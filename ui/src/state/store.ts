@@ -14,6 +14,7 @@ import { messageAttachments, sameChat, storageGating } from '../protocol/model.j
 import { TackyApi, type AlbumShare } from '../protocol/api.js';
 import { t } from '../i18n/index.js';
 import { Attachments } from './attachments.js';
+import { routeFields, routeOf } from './route.js';
 import { saveToDevice } from './backup.js';
 import { androidFiles, openBytes, saveToDownloads, shareBytes } from './android-files.js';
 import { Avatars } from './avatars.js';
@@ -174,12 +175,16 @@ function runOpenHook(fn: (store: Store) => void, store: Store): void {
  */
 export const CANNOT_CALL = t('This contact cannot take a call right now.');
 
-/** The TCP endpoint the sign-in sheet may name beside the JID (see `Store.signIn`). */
+/** The TCP endpoint and the route the sign-in sheet may name beside the JID (see `Store.signIn`). */
 export interface SignInServer {
     host?: string;
     /** 0 or absent: the default (5222, or 5223 under direct TLS). */
     port?: number;
     directTls?: boolean;
+    /** The route (state/route.ts): a SOCKS5 URL, or where Tor or I2P listens; "" or absent for none or the default. */
+    proxy?: string;
+    tor?: boolean;
+    i2p?: boolean;
 }
 
 export class Store {
@@ -530,6 +535,9 @@ export class Store {
         if (server.port && server.port >= 1 && server.port <= 65535) fields.port = server.port;
         // An unset column already means STARTTLS, so only direct TLS is a setting.
         if (server.directTls) fields.tls = 'direct';
+        // The route only when there is one, and in the add, before the
+        // enable: the first connection already goes that way.
+        Object.assign(fields, routeFields(routeOf(server)));
         this.api.accountAdd(fields);
         this.api.accountEnable(acc);
     }

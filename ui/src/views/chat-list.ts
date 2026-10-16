@@ -684,10 +684,11 @@ export class AimChatList extends LitElement {
         const store = this.store;
         const a = store ? accountsState(store) : null;
         const [state, enabled, known] = a ? [a.connState(acc), a.enabled(acc), a.known(acc)] : ['', true, false];
+        const route = a ? a.routeKind(acc) : 'direct';
         const online = state === 'connected';
         const me = store ? ownPresence(store).of(acc) : null;
         const name = (store && ownPresence(store).name(acc)) || shortJid(acc);
-        const line = !acc ? '' : !online ? stateText(state, enabled, known) : me?.status || showText(me?.show ?? 'available');
+        const line = !acc ? '' : !online ? stateText(state, enabled, known, route) : me?.status || showText(me?.show ?? 'available');
         // The dot: the show's colour while online (as a peer's), the connection's otherwise.
         const tone = online ? presenceTone(me?.show ?? 'available') || 'good' : stateTone(state, enabled, known);
         // What waits in the accounts not in front, as Telegram marks its account switcher.

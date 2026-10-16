@@ -4,6 +4,24 @@ What changed in another.im, newest first, in plain words. Each version
 names the libtacky it is built on: that is the library underneath that
 talks to the server.
 
+## Unreleased
+
+**New**
+- Each account can reach its server directly, through Tor, through I2P or
+  through a SOCKS5 proxy: a Connect choice on the Provider screen at sign-in
+  and sign-up, and on the account's page under Settings, Accounts. Through
+  any of them everything the account sends goes that way, files included,
+  the server is named to the proxy and never looked up here, nothing falls
+  back to a direct connection, and calls and direct file transfers are off.
+  Tor and I2P need no address when they listen where they usually do
+  (127.0.0.1:9050 and 127.0.0.1:4447). An account made by signing up keeps
+  the route it signed up by. The account's page says which route is in use
+  ("Connected through Tor at 127.0.0.1:9050."), shows the reason in full
+  when a proxy address is refused, and warns that saving a new route
+  reconnects the account; the account list says "connected via Tor", "via
+  I2P" or "via proxy". Not in the browser edition, where the browser itself
+  connects.
+
 ## 0.5.9 — 2026-10-16
 
 Built on libtacky 1.0.0-rc7, for Linux, Android, Windows and macOS.

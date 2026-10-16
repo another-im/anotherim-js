@@ -55,6 +55,8 @@ export type AccountInfo = {
     tls?: string;
     /** Whether the account's connections go through Tor (account add's `tor`). */
     tor?: boolean;
+    /** Go through I2P's SOCKS proxy: at `proxy`, or at 127.0.0.1:4447 when that is empty; never with `tor`. Hand-added ahead of the schema that carries it. */
+    i2p?: boolean;
     /** The RFC 7395 WebSocket endpoint the backend dials instead of any TCP one; "" means none. */
     websocket_url?: string;
 };
@@ -2042,6 +2044,8 @@ export type AccountAddArgs = {
     'token-mechanism'?: string;
     /** Go through Tor: at `proxy`, or at 127.0.0.1:9050 when that is empty, on circuits of the account's own (a random SOCKS5 login per account unless `proxy` names one). Everything `proxy` says holds. */
     tor?: boolean | 0 | 1;
+    /** Go through I2P's SOCKS proxy: at `proxy`, or at 127.0.0.1:4447 when that is empty; never with `tor`. Hand-added ahead of the schema that carries it. */
+    i2p?: boolean;
     /** The XEP-0388 user-agent id the token is bound to. */
     'user-agent-id'?: string;
     /** Accepted for old hosts and ignored: the local part is the JID's. */
@@ -2184,6 +2188,8 @@ export type AccountSetArgs = {
     tls?: string;
     /** Go through Tor: at `proxy`, or at 127.0.0.1:9050 when that is empty, on circuits of the account's own (a random SOCKS5 login per account unless `proxy` names one). Everything `proxy` says holds. A change restarts an enabled account's connection. */
     tor?: boolean | 0 | 1;
+    /** Go through I2P's SOCKS proxy: at `proxy`, or at 127.0.0.1:4447 when that is empty; never with `tor`. Hand-added ahead of the schema that carries it. */
+    i2p?: boolean;
     /** Accepted and ignored: the local part is the JID's. */
     username?: string;
     /** The RFC 7395 endpoint; empty drops it. */
@@ -5088,6 +5094,8 @@ export type RegisterConnectArgs = {
     token?: string;
     /** Register through Tor, as account add's `tor` (since 1.0.0-rc5): at `proxy`, or at 127.0.0.1:9050 when that is empty, on a circuit of the domain's own unless `proxy` names a login. */
     tor?: boolean | 0 | 1;
+    /** Go through I2P's SOCKS proxy: at `proxy`, or at 127.0.0.1:4447 when that is empty; never with `tor`. Hand-added ahead of the schema that carries it. */
+    i2p?: boolean;
     /** A WebSocket endpoint to dial instead. */
     url?: string;
 };

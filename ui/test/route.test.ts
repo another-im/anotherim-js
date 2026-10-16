@@ -1,0 +1,532 @@
+// @vitest-environment happy-dom
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { Backend } from '../src/protocol/backend.js';
+import { MockTransport } from '../src/protocol/mock/mock-transport.js';
+import { ACCOUNT } from '../src/protocol/mock/fixtures.js';
+import { Store } from '../src/state/store.js';
+import { Registration } from '../src/state/registration.js';
+import { AccountSettings } from '../src/state/account-settings.js';
+import { AccountsState, accountsState, stateText } from '../src/state/accounts.js';
+import { DIRECT, routeAddress, routeFields, routeKind, routeOf, routesByBrowser } from '../src/state/route.js';
+import { liveRouteText, type AimAccountFields } from '../src/views/account-fields.js';
+import type { AimRouteChooser } from '../src/views/route-chooser.js';
+import type { AimSignInCard } from '../src/views/signin-card.js';
+import { fakeBackend, flush } from './fake-transport.js';
+import '../src/views/route-chooser.js';
+import '../src/views/account-fields.js';
+import '../src/views/signin-card.js';
+
+// The desktop and Android shells choose a route; the tests run as one of them.
+vi.mock('../src/state/route.js', async (importOriginal) => ({
+    ...(await importOriginal<typeof import('../src/state/route.js')>()),
+    routesByBrowser: vi.fn(() => false),
+}));
+
+afterEach(() => {
+    document.body.replaceChildren();
+    vi.mocked(routesByBrowser).mockReturnValue(false);
+});
+
+const ACC = 'me@another.im';
+const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+describe('the route on the wire', () => {
+    it('reads a row: absent columns are direct, tor outranks i2p, flags as libtacky encodes them', () => {
+        expect(routeOf(undefined)).toEqual(DIRECT);
+        expect(routeOf({})).toEqual(DIRECT);
+        expect(routeOf({ proxy: ' socks5://h:1080 ', tor: 0 })).toEqual({ proxy: 'socks5://h:1080', tor: false, i2p: false });
+        expect(routeOf({ proxy: '', tor: 1 })).toEqual({ proxy: '', tor: true, i2p: false });
+        expect(routeOf({ proxy: '', i2p: true })).toEqual({ proxy: '', tor: false, i2p: true });
+        expect(routeOf({ tor: true, i2p: true })).toEqual({ proxy: '', tor: true, i2p: false });
+    });
+
+    it('names the choice: tor, i2p, a proxy of its own, else direct', () => {
+        expect(routeKind(DIRECT)).toBe('direct');
+        expect(routeKind({ proxy: '', tor: true, i2p: false })).toBe('tor');
+        expect(routeKind({ proxy: 'socks5://127.0.0.1:4447', tor: false, i2p: true })).toBe('i2p');
+        expect(routeKind({ proxy: 'socks5://h:1', tor: false, i2p: false })).toBe('proxy');
+    });
+
+    it('says where it goes as host:port, the scheme and the login dropped, Tor and I2P at their defaults', () => {
+        expect(routeAddress(DIRECT)).toBe('');
+        expect(routeAddress({ proxy: '', tor: true, i2p: false })).toBe('127.0.0.1:9050');
+        expect(routeAddress({ proxy: '', tor: false, i2p: true })).toBe('127.0.0.1:4447');
+        expect(routeAddress({ proxy: 'socks5://127.0.0.1:9150', tor: true, i2p: false })).toBe('127.0.0.1:9150');
+        expect(routeAddress({ proxy: 'socks5://user:p@ss@proxy.example:1080', tor: false, i2p: false })).toBe('proxy.example:1080');
+        expect(routeAddress({ proxy: 'socks5://[::1]:1080', tor: false, i2p: false })).toBe('[::1]:1080');
+    });
+
+    it('sends only what differs from direct', () => {
+        expect(routeFields(DIRECT)).toEqual({});
+        expect(routeFields({ proxy: '', tor: true, i2p: false })).toEqual({ tor: true });
+        expect(routeFields({ proxy: 'socks5://h:4447', tor: false, i2p: true })).toEqual({ proxy: 'socks5://h:4447', i2p: true });
+        expect(routeFields({ proxy: 'socks5://h:1', tor: false, i2p: false })).toEqual({ proxy: 'socks5://h:1' });
+    });
+});
+
+/** A chooser in a form, rendered. */
+async function chooser(init: Partial<{ proxy: string; tor: boolean; i2p: boolean }> = {}) {
+    const form = document.createElement('form');
+    const el = document.createElement('aim-route-chooser');
+    Object.assign(el, init);
+    form.append(el);
+    document.body.append(form);
+    await el.updateComplete;
+    const changes: unknown[] = [];
+    el.addEventListener('route-change', (e) => changes.push((e as CustomEvent).detail));
+    const pick = async (v: string) => {
+        const select = el.querySelector<HTMLSelectElement>('select')!;
+        select.value = v;
+        select.dispatchEvent(new Event('change'));
+        await el.updateComplete;
+    };
+    const type = async (sel: string, v: string) => {
+        const input = el.querySelector<HTMLInputElement>(sel)!;
+        input.value = v;
+        input.dispatchEvent(new Event('input'));
+        await el.updateComplete;
+    };
+    return { el, form, changes, pick, type };
+}
+
+describe('<aim-route-chooser>', () => {
+    it('offers Directly, Through Tor, Through I2P and Through a SOCKS5 proxy, with no field while direct', async () => {
+        const { el } = await chooser();
+        expect(el.querySelector('label')!.textContent).toBe('Connect');
+        expect([...el.querySelectorAll('option')].map((o) => o.textContent)).toEqual([
+            'Directly',
+            'Through Tor',
+            'Through I2P',
+            'Through a SOCKS5 proxy',
+        ]);
+        expect(el.querySelector('input')).toBeNull();
+        expect(el.querySelector('.route-hint')).toBeNull();
+        expect(el.value).toEqual(DIRECT);
+    });
+
+    it('maps each choice to the wire, the text trimmed, and keeps each choice its own text', async () => {
+        const { el, changes, pick, type } = await chooser();
+        await pick('tor');
+        expect(el.querySelector<HTMLInputElement>('#route-tor')!.placeholder).toBe('socks5://127.0.0.1:9050');
+        expect(el.querySelector('.route-field label')!.textContent).toBe("Tor's SOCKS port");
+        expect(el.querySelector('.route-hint')!.textContent).toContain('Tor Browser listens on socks5://127.0.0.1:9150');
+        expect(el.value).toEqual({ proxy: '', tor: true, i2p: false });
+        await type('#route-tor', ' socks5://127.0.0.1:9150 ');
+        expect(el.value).toEqual({ proxy: 'socks5://127.0.0.1:9150', tor: true, i2p: false });
+        await pick('i2p');
+        expect(el.querySelector<HTMLInputElement>('#route-i2p')!.placeholder).toBe('socks5://127.0.0.1:4447');
+        expect(el.querySelector('.route-field label')!.textContent).toBe("I2P's SOCKS port");
+        expect(el.querySelector('.route-hint')!.textContent).toContain('.i2p address');
+        expect(el.value).toEqual({ proxy: '', tor: false, i2p: true });
+        await pick('proxy');
+        expect(el.querySelector<HTMLInputElement>('#route-proxy')!.placeholder).toBe('socks5://host:port');
+        expect(el.querySelector('.route-hint')!.textContent).toContain('socks5://user:password@host:port');
+        await type('#route-proxy', 'socks5://u:p@h:1080');
+        expect(el.value).toEqual({ proxy: 'socks5://u:p@h:1080', tor: false, i2p: false });
+        // Back to Tor: what was typed there is still there.
+        await pick('tor');
+        expect(el.querySelector<HTMLInputElement>('#route-tor')!.value).toBe(' socks5://127.0.0.1:9150 ');
+        expect(el.value).toEqual({ proxy: 'socks5://127.0.0.1:9150', tor: true, i2p: false });
+        await pick('direct');
+        expect(el.value).toEqual(DIRECT);
+        expect(changes.at(-1)).toEqual(DIRECT);
+        expect(changes).toHaveLength(7);
+    });
+
+    it('takes a route back: tor, then i2p, then a proxy of its own, else direct', async () => {
+        const { el } = await chooser({ proxy: 'socks5://127.0.0.1:9150', tor: true });
+        expect(el.route).toBe('tor');
+        expect(el.querySelector<HTMLInputElement>('#route-tor')!.value).toBe('socks5://127.0.0.1:9150');
+        el.tor = false;
+        el.i2p = true;
+        el.proxy = '';
+        await el.updateComplete;
+        expect(el.route).toBe('i2p');
+        expect(el.querySelector<HTMLInputElement>('#route-i2p')!.value).toBe('');
+        el.i2p = false;
+        el.proxy = 'socks5://h:1080';
+        await el.updateComplete;
+        expect([el.route, el.querySelector<HTMLInputElement>('#route-proxy')!.value]).toEqual(['proxy', 'socks5://h:1080']);
+        el.proxy = '';
+        await el.updateComplete;
+        expect(el.route).toBe('direct');
+    });
+
+    it('submits the form around it on Enter, and says route-submit where there is none', async () => {
+        const { el, form, pick } = await chooser();
+        await pick('proxy');
+        const input = el.querySelector<HTMLInputElement>('#route-proxy')!;
+        expect(input.form).toBe(form);
+        const bare = document.createElement('aim-route-chooser');
+        document.body.append(bare);
+        await bare.updateComplete;
+        const select = bare.querySelector<HTMLSelectElement>('select')!;
+        select.value = 'tor';
+        select.dispatchEvent(new Event('change'));
+        await bare.updateComplete;
+        let submitted = 0;
+        bare.addEventListener('route-submit', () => submitted++);
+        bare.querySelector<HTMLInputElement>('#route-tor')!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+        expect(submitted).toBe(1);
+    });
+});
+
+describe('Store.signIn and the route', () => {
+    it('adds the account with proxy, tor and i2p only when set, before the enable', async () => {
+        const { transport, backend } = await fakeBackend();
+        const store = new Store(backend);
+        store.signIn('a@x.org', 'pw');
+        store.signIn('b@x.org', 'pw', '', { proxy: '', tor: false, i2p: false });
+        store.signIn('c@x.org', 'pw', '', { tor: true });
+        store.signIn('d@x.org', 'pw', '', { proxy: ' socks5://127.0.0.1:4447 ', i2p: true });
+        store.signIn('e@x.org', 'pw', '', { proxy: 'socks5://u:p@h:1080', host: 'xmpp.x.org' });
+        expect(transport.calls('account', 'add').map(([a]) => a)).toEqual([
+            { acc: 'a@x.org', password: 'pw' },
+            { acc: 'b@x.org', password: 'pw' },
+            { acc: 'c@x.org', password: 'pw', tor: true },
+            { acc: 'd@x.org', password: 'pw', proxy: 'socks5://127.0.0.1:4447', i2p: true },
+            { acc: 'e@x.org', password: 'pw', host: 'xmpp.x.org', proxy: 'socks5://u:p@h:1080' },
+        ]);
+        // Each add goes before its enable, so the first connect is on the route.
+        const order = transport.sent.filter((f) => f[0] === 'account').map((f) => `${f[1]} ${(f[2] as { acc: string }).acc}`);
+        expect(order.indexOf('add c@x.org')).toBeLessThan(order.indexOf('enable c@x.org'));
+    });
+});
+
+describe('Registration and the route', () => {
+    it('connects by the route, and keeps it for the account it makes', async () => {
+        const { transport, backend } = await fakeBackend();
+        const store = new Store(backend);
+        const reg = new Registration(store);
+        reg.start('pond.example', '', { proxy: ' socks5://127.0.0.1:9150 ', tor: true, i2p: false });
+        expect(transport.calls('register', 'connect')[0]![0]).toEqual({
+            token: reg.token,
+            domain: 'pond.example',
+            proxy: 'socks5://127.0.0.1:9150',
+            tor: true,
+        });
+        expect(reg.route).toEqual({ proxy: 'socks5://127.0.0.1:9150', tor: true, i2p: false });
+        reg.start('pond.example', '', { proxy: '', tor: false, i2p: true });
+        expect(transport.calls('register', 'connect')[1]![0]).toEqual({ token: reg.token, domain: 'pond.example', i2p: true });
+        reg.start('pond.example');
+        expect(transport.calls('register', 'connect')[2]![0]).toEqual({ token: reg.token, domain: 'pond.example' });
+        expect(reg.route).toEqual(DIRECT);
+    });
+});
+
+describe('AccountSettings and the route', () => {
+    async function loaded(row: Record<string, unknown> = {}) {
+        const { transport, backend } = await fakeBackend();
+        const store = new Store(backend);
+        const s = new AccountSettings(store, ACC);
+        transport.answer('account', 'get', { acc: ACC, enabled: true, password: 'pw', ...row } as never);
+        transport.answer('nick', 'get', 'Me');
+        await flush();
+        return { transport, store, s };
+    }
+
+    it('reads the route from the row, direct when the row has none', async () => {
+        expect((await loaded()).s.route).toEqual(DIRECT);
+        expect((await loaded({ proxy: '', tor: true })).s.route).toEqual({ proxy: '', tor: true, i2p: false });
+        expect((await loaded({ proxy: 'socks5://h:4447', i2p: true })).s.route).toEqual({ proxy: 'socks5://h:4447', tor: false, i2p: true });
+    });
+
+    it('saves a changed route as one account set with proxy, tor and i2p, done when the fence answers', async () => {
+        const { transport, store, s } = await loaded();
+        const rail = accountsState(store);
+        let saved = 0;
+        s.onSaved(() => saved++);
+        // Unchanged: nothing goes.
+        s.save('pw', 'Me');
+        expect(transport.calls('account', 'set')).toHaveLength(0);
+        s.save('pw', 'Me', undefined, undefined, undefined, undefined, { proxy: ' socks5://h:1080 ', tor: false, i2p: false });
+        const sets = transport.calls('account', 'set');
+        expect(sets).toHaveLength(1);
+        expect(sets[0]![0]).toEqual({ acc: ACC, proxy: 'socks5://h:1080', tor: false, i2p: false });
+        // A request, so a refusal has somewhere to land; the get after it is the fence.
+        expect(sets[0]![1]).toBeTypeOf('number');
+        expect(transport.calls('account', 'get').at(-1)![0]).toEqual({ acc: ACC, field: 'proxy' });
+        expect([s.saving, s.status]).toEqual([true, 'Saving']);
+        transport.answer('account', 'get', 'socks5://h:1080');
+        await flush();
+        expect([s.saving, s.status, s.statusError, s.routeError]).toEqual([false, 'Saved', false, '']);
+        expect(s.route).toEqual({ proxy: 'socks5://h:1080', tor: false, i2p: false });
+        expect(saved).toBe(2);
+        // The rail follows without reading the row again.
+        expect(rail.routeKind(ACC)).toBe('proxy');
+    });
+
+    it("surfaces libtacky's refusal: Not saved, and the reason in full", async () => {
+        const { transport, s } = await loaded();
+        let saved = 0;
+        s.onSaved(() => saved++);
+        s.save('pw', 'Me', undefined, undefined, undefined, undefined, { proxy: 'http://h:1', tor: false, i2p: false });
+        transport.fail('account', 'set', 'Invalid proxy: it must start with socks5://');
+        transport.answer('account', 'get', '');
+        await flush();
+        expect([s.saving, s.status, s.statusError]).toEqual([false, 'Not saved', true]);
+        expect(s.routeError).toBe('Invalid proxy: it must start with socks5://');
+        expect(s.route).toEqual(DIRECT);
+        expect(saved).toBe(0);
+    });
+
+    it('sends the nick first and the route last', async () => {
+        const { transport, s } = await loaded();
+        s.save('pw', 'New', undefined, undefined, undefined, undefined, { proxy: '', tor: true, i2p: false });
+        expect(transport.calls('account', 'set')).toHaveLength(0);
+        transport.answer('nick', 'set', null);
+        await flush();
+        expect(transport.calls('account', 'set')[0]![0]).toEqual({ acc: ACC, proxy: '', tor: true, i2p: false });
+    });
+});
+
+describe('the rail and the route', () => {
+    it('says via Tor, via I2P or via proxy on the way up and connected, and leaves failures alone', () => {
+        expect(stateText('connected', true, true, 'tor')).toBe('connected via Tor');
+        expect(stateText('connecting', true, true, 'tor')).toBe('connecting via Tor…');
+        expect(stateText('waiting', true, true, 'i2p')).toBe('reconnecting via I2P…');
+        expect(stateText('authenticating', true, true, 'proxy')).toBe('authenticating via proxy…');
+        expect(stateText('binding', true, true, 'proxy')).toBe('binding via proxy…');
+        expect(stateText('connected', true, true, 'direct')).toBe('connected');
+        expect(stateText('conn-error', true, true, 'tor')).toBe('connection failed');
+        expect(stateText('connected', false, true, 'tor')).toBe('disabled');
+        expect(stateText('connected', true, false, 'proxy')).toBe('checking…');
+    });
+
+    it('reads each account’s route from its row on refresh and on Added, once at a time', async () => {
+        const { transport, backend } = await fakeBackend();
+        const store = new Store(backend);
+        const a = new AccountsState(store);
+        const lists = transport.calls('account', 'list');
+        transport.deliver(['result', lists[0]![1]!, [ACC]]);
+        transport.deliver(['result', lists[1]![1]!, [ACC]]);
+        await flush();
+        expect(transport.calls('account', 'get').map(([x]) => x)).toEqual([{ acc: ACC }]);
+        // An Added while the read is out asks nothing more.
+        transport.event('account', 'Added', { acc: ACC });
+        expect(transport.calls('account', 'get')).toHaveLength(1);
+        transport.answer('account', 'get', { acc: ACC, enabled: true, proxy: '', tor: true });
+        await flush();
+        transport.event('conn', 'State', { acc: ACC, state: 'connecting' });
+        expect(a.route(ACC)).toEqual({ proxy: '', tor: true, i2p: false });
+        expect(a.label(ACC)).toBe('connecting via Tor…');
+        transport.event('account', 'Added', { acc: 'new@x.org' });
+        expect(transport.calls('account', 'get').at(-1)![0]).toEqual({ acc: 'new@x.org' });
+        transport.answer('account', 'get', { acc: 'new@x.org', enabled: true, proxy: 'socks5://127.0.0.1:4447', i2p: true });
+        await flush();
+        expect(a.routeKind('new@x.org')).toBe('i2p');
+    });
+
+    it('words the live route on the account page', () => {
+        expect(liveRouteText('tor', '127.0.0.1:9050', true)).toBe('Connected through Tor at 127.0.0.1:9050.');
+        expect(liveRouteText('tor', '127.0.0.1:9050', false)).toBe('Connecting through Tor at 127.0.0.1:9050…');
+        expect(liveRouteText('i2p', '127.0.0.1:4447', true)).toBe('Connected through I2P at 127.0.0.1:4447.');
+        expect(liveRouteText('proxy', '127.0.0.1:1080', true)).toBe('Connected through 127.0.0.1:1080.');
+        expect(liveRouteText('proxy', '127.0.0.1:1080', false)).toBe('Connecting through 127.0.0.1:1080…');
+    });
+});
+
+/** The mock, opened. */
+async function mockStore(accounts?: string[]) {
+    const backend = new Backend(new MockTransport({ autoScript: false, ...(accounts ? { accounts } : {}) }), { timeoutMs: 2000 });
+    await backend.start();
+    const store = new Store(backend);
+    await store.begin();
+    return { backend, store };
+}
+
+describe('the account page and the route', () => {
+    async function page() {
+        const { backend, store } = await mockStore();
+        accountsState(store);
+        await wait(50);
+        const el = document.createElement('aim-account-fields') as AimAccountFields;
+        el.store = store;
+        el.acc = ACCOUNT;
+        document.body.append(el);
+        await el.updateComplete;
+        await wait(30);
+        await el.updateComplete;
+        const root = el.shadowRoot!;
+        const route = () => root.querySelector<AimRouteChooser>('aim-route-chooser')!;
+        const settle = async () => {
+            await route().updateComplete;
+            await el.updateComplete;
+            await wait(30);
+            await el.updateComplete;
+        };
+        const pick = async (v: string) => {
+            const select = route().querySelector<HTMLSelectElement>('select')!;
+            select.value = v;
+            select.dispatchEvent(new Event('change'));
+            await settle();
+        };
+        const type = async (v: string) => {
+            const input = route().querySelector<HTMLInputElement>('input')!;
+            input.value = v;
+            input.dispatchEvent(new Event('input'));
+            await settle();
+        };
+        const save = async () => {
+            root.querySelector<HTMLButtonElement>('button.save')!.click();
+            await settle();
+        };
+        return { backend, store, el, root, route, pick, type, save, settle };
+    }
+
+    it('draws the chooser in the Account card, notes the reconnect, refuses a bad proxy in full and saves a good one', async () => {
+        const { backend, root, route, pick, type, save } = await page();
+        expect(route()).not.toBeNull();
+        expect(route().closest('.row.field.route')).not.toBeNull();
+        expect(root.querySelector('.route-note')).toBeNull();
+        expect(root.querySelector('.route-live')).toBeNull();
+        await pick('proxy');
+        // A proxy with no address yet is no route to save.
+        expect(root.querySelector('.route-note')).toBeNull();
+        await type('http://127.0.0.1:1080');
+        expect(root.querySelector('.route-note')!.textContent).toBe('Saving reconnects the account, ending any call or transfer it has going.');
+        // The route alone waits for nothing: it reconnects.
+        expect(root.querySelector('.next-connect')).toBeNull();
+        await save();
+        expect(root.querySelector('.status')!.textContent).toBe('Not saved');
+        expect(root.querySelector('.status')!.classList.contains('error')).toBe(true);
+        expect(root.querySelector('.route-error')!.textContent).toBe('Invalid proxy: it must start with socks5://');
+        // The edit stands, to be corrected.
+        expect(route().value.proxy).toBe('http://127.0.0.1:1080');
+        await type('socks5://user:pw@127.0.0.1:1080');
+        await save();
+        expect(root.querySelector('.status')!.textContent).toBe('Saved');
+        expect(root.querySelector('.route-error')).toBeNull();
+        expect(root.querySelector('.route-note')).toBeNull();
+        expect(route().route).toBe('proxy');
+        // The live route: the login and the scheme left out.
+        expect(root.querySelector('.route-live')!.textContent).toMatch(/^(Connected|Connecting) through 127\.0\.0\.1:1080/);
+        await backend.stop();
+    });
+
+    it('says the live route through Tor at its default, connected', async () => {
+        const { backend, store, root, pick, save, settle } = await page();
+        await pick('tor');
+        await save();
+        expect(root.querySelector('.status')!.textContent).toBe('Saved');
+        accountsState(store);
+        // The mock is connected already; the rail's state is the page's word.
+        await settle();
+        expect(root.querySelector('.route-live')!.textContent).toBe('Connected through Tor at 127.0.0.1:9050.');
+        expect(root.querySelector('.route-live')!.classList.contains('connected')).toBe(true);
+        expect(accountsState(store).label(ACCOUNT)).toBe('connected via Tor');
+        await backend.stop();
+    });
+
+    it('has no route in a browser tab', async () => {
+        vi.mocked(routesByBrowser).mockReturnValue(true);
+        const { backend, root } = await page();
+        expect(root.querySelector('aim-route-chooser')).toBeNull();
+        expect(root.querySelector('.route-live')).toBeNull();
+        await backend.stop();
+    });
+});
+
+describe('<aim-signin-card> and the route', () => {
+    async function mount(store: Store) {
+        const el = document.createElement('aim-signin-card') as AimSignInCard;
+        el.store = store;
+        el.sources = ['xmpp'];
+        document.body.append(el);
+        await el.updateComplete;
+        return el;
+    }
+
+    /** Provider: pick a route there, and back to the menu. */
+    async function chooseRoute(el: AimSignInCard, kind: string, text = '') {
+        const root = el.shadowRoot!;
+        root.querySelector<HTMLButtonElement>('.change-provider')!.click();
+        await el.updateComplete;
+        const c = root.querySelector<AimRouteChooser>('aim-route-chooser')!;
+        expect(c).not.toBeNull();
+        const select = c.querySelector<HTMLSelectElement>('select')!;
+        select.value = kind;
+        select.dispatchEvent(new Event('change'));
+        await c.updateComplete;
+        await el.updateComplete;
+        if (text) {
+            const input = c.querySelector<HTMLInputElement>('input')!;
+            input.value = text;
+            input.dispatchEvent(new Event('input'));
+            await el.updateComplete;
+        }
+        root.querySelector<HTMLFormElement>('form.provider')!.dispatchEvent(new Event('submit', { cancelable: true }));
+        await el.updateComplete;
+    }
+
+    it('signs in by the route chosen on the provider screen', async () => {
+        const { backend, store } = await mockStore([]);
+        const signIn = vi.spyOn(store, 'signIn');
+        const el = await mount(store);
+        await chooseRoute(el, 'i2p');
+        const root = el.shadowRoot!;
+        root.querySelector<HTMLButtonElement>('.use-password')?.click();
+        await el.updateComplete;
+        for (const [sel, v] of [
+            ['#address', 'owl'],
+            ['#pw', 'hoot'],
+        ]) {
+            const input = root.querySelector<HTMLInputElement>(sel)!;
+            input.value = v;
+            input.dispatchEvent(new Event('input'));
+            await el.updateComplete;
+        }
+        root.querySelector<HTMLFormElement>('form.oauth-form')!.dispatchEvent(new Event('submit', { cancelable: true }));
+        await el.updateComplete;
+        expect(signIn).toHaveBeenCalledWith('owl@another.im', 'hoot', '', { host: '', port: 0, directTls: false, i2p: true });
+        await backend.stop();
+    });
+
+    it('signs up by the route, and the new account keeps it', async () => {
+        const { backend, store } = await mockStore([]);
+        const connect = vi.spyOn(store.api, 'registerConnect');
+        const signIn = vi.spyOn(store, 'signIn');
+        const el = await mount(store);
+        await chooseRoute(el, 'tor', 'socks5://127.0.0.1:9150');
+        const root = el.shadowRoot!;
+        root.querySelector<HTMLElement>('.register')!.click();
+        await el.updateComplete;
+        expect(connect.mock.calls[0]![2]).toEqual({ proxy: 'socks5://127.0.0.1:9150', tor: true });
+        await wait(400);
+        await el.updateComplete;
+        const form = root.querySelector('aim-data-form')!;
+        await form.updateComplete;
+        const set = async (name: string, value: string) => {
+            const input = form.shadowRoot!.querySelector<HTMLInputElement>(`#f-${name}`)!;
+            input.value = value;
+            input.dispatchEvent(new Event('input'));
+            await form.updateComplete;
+        };
+        await set('username', 'newbie');
+        await set('password', 'secret');
+        const tos = form.shadowRoot!.querySelector<HTMLInputElement>('#f-tos')!;
+        tos.checked = true;
+        tos.dispatchEvent(new Event('change'));
+        await set('password-repeat', 'secret');
+        form.shadowRoot!.querySelector('form')!.dispatchEvent(new Event('submit', { cancelable: true }));
+        await wait(400);
+        await el.updateComplete;
+        expect(signIn).toHaveBeenCalledWith('newbie@another.im', 'secret', '', { proxy: 'socks5://127.0.0.1:9150', tor: true });
+        // The account the mock now holds goes by Tor.
+        const row = await store.api.accountGet('newbie@another.im');
+        expect([row.proxy, row.tor]).toEqual(['socks5://127.0.0.1:9150', true]);
+        await backend.stop();
+    });
+
+    it('has no route to choose in a browser tab', async () => {
+        vi.mocked(routesByBrowser).mockReturnValue(true);
+        const { backend, store } = await mockStore([]);
+        const el = await mount(store);
+        el.shadowRoot!.querySelector<HTMLButtonElement>('.change-provider')!.click();
+        await el.updateComplete;
+        expect(el.shadowRoot!.querySelector('#server-host')).not.toBeNull();
+        expect(el.shadowRoot!.querySelector('aim-route-chooser')).toBeNull();
+        expect(el.chosenRoute).toEqual(DIRECT);
+        await backend.stop();
+    });
+});

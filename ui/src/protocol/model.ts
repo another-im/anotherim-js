@@ -1128,6 +1128,15 @@ export interface AccountInfo {
     host?: string;
     port?: number | null;
     tls?: string;
+    /**
+     * The route (since libtacky 1.0.0-rc5; `i2p` after it): a SOCKS5 URL
+     * every connection goes through, "" to dial directly; through Tor at
+     * it (127.0.0.1:9050 when ""), or through I2P's SOCKS proxy at it
+     * (127.0.0.1:4447 when ""). See state/route.ts.
+     */
+    proxy?: string;
+    tor?: boolean;
+    i2p?: boolean;
 }
 
 /**
