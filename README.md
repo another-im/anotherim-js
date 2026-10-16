@@ -165,7 +165,7 @@ browser is too old" elsewhere.
 | Firefox | 114 | module Web Workers, which the wasm worker is loaded as; `'wasm-unsafe-eval'` from 102 |
 | Safari, iOS and WKWebView | 16 | `'wasm-unsafe-eval'` in the CSP; module workers from 15, the ES2020 syntax from 13.1 |
 | Android app | Android 11 (API 30), Android System WebView 80 or newer | `minSdk = 30` (`src-tauri/tauri.conf.json`); the bundle is ES2020 and the backend native, so Android 11's stock WebView 83 runs it, and an older one gets the guard's message instead of a white page (#2). The layout is written for WebView 88 and later (flex `gap`, `inset`, `aspect-ratio`) and some colours for 111 (`color-mix()`); older ones run without them |
-| Linux AppImage | not in 0.5.6; the last one (0.4.x) needs glibc 2.39 | the libraries the bundle carries, WebKitGTK among them, link the glibc of the image that built it (Debian trixie); a build on a glibc 2.34 base is in progress (forge #3). Use the Flatpak. |
+| Linux AppImage | glibc 2.35, or EL9's 2.34: Ubuntu 22.04, Debian 12, AlmaLinux and Rocky 9 and newer, x86_64 | built on Rocky Linux 9 (forge #3); the host provides its Wayland, EGL/GL/GLES libraries. Tested on Ubuntu 22.04 and AlmaLinux 9 under Xvfb. |
 | Linux Flatpak | any distribution with Flatpak and the GNOME 50 runtime, x86_64 | the runtime brings its own glibc and WebKitGTK |
 | Windows | Windows 10 or 11, x86_64 | the WebView2 Evergreen runtime, which the NSIS installer fetches when it is missing; Tauri 2's NSIS build installs from Windows 7 on, but Microsoft ended WebView2 on 7, 8 and 8.1 in January 2023 |
 | macOS | 11 (Big Sur), Apple silicon | `minimumSystemVersion` in `src-tauri/tauri.macos.conf.json`; the build is aarch64 only |
@@ -180,7 +180,7 @@ target with this checkout mounted at `/src`.
 ```sh
 git clone --recurse-submodules https://dev.another.im/another-im/anotherim-js.git
 cd anotherim-js
-make docker-build                 # the backend, dist/web, the web tarball, the AppImage
+make docker-build                 # the backend, dist/web, the web tarball, then the AppImage
 make test-ui check test-shell     # the tests that need no backend
 ```
 
@@ -188,8 +188,9 @@ Every `make` target runs in the image: on the host, `make <goals>` only
 starts the container (`docker/run.sh make <goals>`, the command line's
 variables with it), in the android or windows image for those targets. The
 `docker-*`, `bundle-*` and `web-image`/`web-up`/`web-down` targets are
-not wrapped again: each is already one container launch, all its work in
-the image. Only `help` runs on the host. On macOS, which has no build image,
+not wrapped again: each is already a container launch, all its work in
+the image (`docker-build` is two: the web image for the backend and
+`dist/web`, then the AppImage's own). Only `help` runs on the host. On macOS, which has no build image,
 every target runs on the Mac instead (see [docs/macos.md](docs/macos.md)). The submodules are
 fetched in the image too, by the targets that need them and only when
 missing, over public https: the backend from the forge, its third-party
@@ -203,12 +204,39 @@ anyway, for a machine set up to build without containers.
 | platform | target | output | status |
 |---|---|---|---|
 | Browser | `make docker-build` (in the image: `make web-tar`) | `dist/web/` and `dist/anotherim-js-<version>.tar.gz`, a static tree any server can host | 🔵 MOSTLY |
-| Linux AppImage | `make docker-build` or `make bundle-appimage` | `dist/another-im-tauri-<version>-x86_64.AppImage` | 🔵 MOSTLY |
+| Linux AppImage | `make docker-build` or `make bundle-appimage` (the appimage image: Rocky Linux 9; runs on Ubuntu 22.04, Debian 12, AlmaLinux and Rocky 9 and newer; see below) | `dist/another-im-tauri-<version>-x86_64.AppImage` | 🔵 MOSTLY |
 | Linux Flatpak | `make bundle-flatpak` (the flatpak image, run privileged; the GNOME 50 runtime) | `dist/another-im-tauri-<version>-x86_64.flatpak` | 🟡 WIP |
 | Windows | `make docker-windows` (with a smoke run under wine) or `make bundle-windows` | `dist/another-im-tauri-<version>-x86_64-setup.exe` (NSIS) | 🟡 WIP: cross-built and run under wine, never on Windows |
 | Android | `make docker-android` or `make bundle-android` | `dist/another-im-tauri-<version>[-unsigned].apk` (arm64-v8a, Android 11 and later), the free build: UnifiedPush, no Google code | 🟡 WIP: built, parts not yet tried on a phone |
 | Android with FCM | `make bundle-android-gms ANOTHER_IM_GOOGLE_SERVICES=<google-services.json>` | `dist/another-im-tauri-<version>-gms[-unsigned].apk`, the gms build: FCM where no UnifiedPush distributor is installed ([docs/push.md](docs/push.md#the-android-apps-gms-build-through-fcm)) | 🟡 WIP: built, FCM not yet tried on a phone |
 | macOS | `make bundle-macos`, on a Mac only, see [docs/macos.md](docs/macos.md) | `src-tauri/target/aarch64-apple-darwin/release/bundle/`: `.app` and `.dmg` (unsigned) | 🟡 WIP: built on Apple silicon, the app starts; sign-in and calls not yet tried |
+
+**The AppImage** is built in its own image, `docker/appimage.Dockerfile`:
+Rocky Linux 9, whose glibc is 2.34, so the bundle runs on any distribution
+with glibc 2.35 or later -- Ubuntu 22.04, Debian 12, openSUSE Leap 15.6 and
+everything newer -- and on AlmaLinux and Rocky 9 themselves (their 2.34
+carries the one 2.35 symbol the media library asks for, `_dl_find_object`,
+as a backport; EL9's own libgcc_eh calls it). Started and rendered under
+Xvfb on Ubuntu 22.04 and AlmaLinux 9. The host provides the libraries that
+must match its display and driver: libwayland-client, -cursor, -egl and
+-server, libEGL, libGL and libGLESv2, which every desktop install has.
+Until 0.5.1 it was built on Debian trixie and asked for glibc 2.39, which
+none of those have (forge issue #3).
+Everything inside it is built there: libtacky, the libwebrtc media backend,
+the shell, and -- since EL9 has no webkit2gtk-4.1 or libsoup3 of its own --
+WebKitGTK 2.54 over libsoup 3.6, GLib 2.78, ICU 76 and GStreamer 1.26,
+compiled from their release tarballs into the image (the same versions as
+the Debian web image's packages, so what the desktop renders and records is
+the same). `docker/appimage.sh` refuses a bundle in which any file asks for
+a `GLIBC_` version above 2.35 or a `GLIBCXX_` above 3.4.29, the libstdc++ of
+EL9 (the host provides that library; Ubuntu 22.04's has 3.4.30). The first
+build of the image compiles WebKitGTK and takes about an hour on a large
+machine; later builds reuse the layers. The AppImage starts GTK with
+`GDK_BACKEND=x11` (linuxdeploy's GTK hook does that, against a crash of the
+bundled GTK on a Wayland compositor it was not built for), so on a Wayland
+session the window runs through Xwayland; `ANOTHERIM_GDK_BACKEND=wayland`
+in the environment tries the native backend instead. The Flatpak is the
+route with no such limits: its runtime brings GTK and WebKitGTK of its own.
 
 The apk is signed when `ANOTHER_QT_ANDROID_KEYSTORE`,
 `ANOTHER_QT_ANDROID_KEY_ALIAS` and `ANOTHER_QT_ANDROID_KEYSTORE_PASS` are set,
@@ -228,9 +256,9 @@ does not upgrade the old one. Testers install it beside the old app, log
 in again (the old app's store, accounts and keys stay in the old app), and
 uninstall the old one when they no longer need it; `adb` commands name the
 new package (`adb logcat --pid=$(adb shell pidof im.another.messenger)`).
-`JOBS=<n>` caps the parallelism. `make docker-shell` (`PROFILE=android` or
-`PROFILE=windows` for those images) is a shell where each target below runs
-as it is:
+`JOBS=<n>` caps the parallelism. `make docker-shell` (`PROFILE=android`,
+`PROFILE=windows`, `PROFILE=flatpak` or `PROFILE=appimage` for those images)
+is a shell where each target below runs as it is:
 
 | target | what it does |
 |---|---|

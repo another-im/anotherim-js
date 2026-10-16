@@ -1,14 +1,21 @@
 #!/usr/bin/env bash
-# The Tauri shell's AppImage, inside docker/web.Dockerfile (`make appimage`,
-# which `make docker-build` runs). It assumes that image's webkit2gtk, node,
+# The Tauri shell's AppImage, inside docker/appimage.Dockerfile (`make
+# appimage`, which `make bundle-appimage` runs there; that image, Rocky
+# Linux 9, is what gives the bundle its glibc 2.34 floor) or inside
+# docker/web.Dockerfile (the same `make appimage` by hand, a Debian-built
+# bundle to compare against). It assumes the image's webkit2gtk-4.1, node,
 # tauri CLI and pinned AppImage tools, and a backend root already built:
-# TACKY_ROOT (the Makefile passes build/backend/root) with embed/, and
-# dist/libtacky.a and dist/libtackymedia_webrtc.so from `make libtacky webrtc`.
+# TACKY_ROOT (the Makefile passes the lane's build/backend*/root) with
+# embed/, and dist/libtacky.a and dist/libtackymedia_webrtc.so from `make
+# libtacky webrtc`. The two images lay their libraries out differently
+# (/usr/lib/x86_64-linux-gnu against /usr/lib64 and /usr/libexec), so every
+# path below is asked of pkg-config or found, not written down.
 #
 # Leaves dist/another-im-tauri-<version>-x86_64.AppImage (the product name;
-# the version is tauri.conf.json's). The superproject's
-# docker/in-image-tauri-appimage.sh is the same packaging over the
-# workspace's backend checkout.
+# the version is tauri.conf.json's). ANOTHER_IM_APPIMAGE_TARGET_DIR names the
+# shell's cargo tree (the Makefile gives each image its own, so the two
+# never share a build). The superproject's docker/in-image-tauri-appimage.sh
+# is the same packaging over the workspace's backend checkout.
 set -euo pipefail
 
 app=$(cd "$(dirname "$0")/.." && pwd)
@@ -86,7 +93,7 @@ npm run build
 # `rust_eh_personality`: two `std`s in one binary. The same rule as
 # docker/in-image-windows.sh's separate tree, for the same reason.
 echo "==> the binary"
-export CARGO_TARGET_DIR=$app/src-tauri/target-container
+export CARGO_TARGET_DIR=${ANOTHER_IM_APPIMAGE_TARGET_DIR:-$app/src-tauri/target-container}
 cd "$app/src-tauri"
 cargo tauri build --features desktop --no-bundle
 
@@ -149,6 +156,16 @@ DESKTOP
 # deliberately not matched by these patterns.
 echo "==> deploy"
 cd "$CARGO_TARGET_DIR"
+# Where this image keeps its libraries (Debian: /usr/lib/x86_64-linux-gnu,
+# EL: /usr/lib64), for the files named below, and where its GStreamer keeps
+# the plugins and the scanner, told to linuxdeploy's gstreamer plugin, whose
+# own guess is Debian's layout alone.
+libdir=$(pkg-config --variable=libdir gtk+-3.0)
+[ -d "$libdir" ] || { echo "appimage.sh: pkg-config gives no library directory ($libdir)" >&2; exit 1; }
+export GSTREAMER_PLUGINS_DIR=$(pkg-config --variable=pluginsdir gstreamer-1.0)
+export GSTREAMER_HELPERS_DIR=$(pkg-config --variable=pluginscannerdir gstreamer-1.0)
+[ -x "$GSTREAMER_HELPERS_DIR/gst-plugin-scanner" ] || {
+    echo "appimage.sh: no gst-plugin-scanner in $GSTREAMER_HELPERS_DIR" >&2; exit 1; }
 # webkit2gtk is bundled -- library, JavaScriptCore and the helper processes
 # of one build, see the webkit step below -- so that the AppImage runs on a
 # host that has none of it. Until 2026-09-23 it was left to the host, because
@@ -186,18 +203,21 @@ for pat in "${host_libs[@]}"; do exclude+=(--exclude-library "$pat"); done
 # linuxdeploy would never find it; named here, it comes with what it links
 # (libayatana-indicator3, libayatana-ido3, libdbusmenu-glib and -gtk3).
 # Without it the app runs with no tray, so a missing one fails the build.
-appindicator=/usr/lib/x86_64-linux-gnu/libayatana-appindicator3.so.1
+appindicator=$libdir/libayatana-appindicator3.so.1
 [ -f "$appindicator" ] || {
     echo "appimage.sh: no $appindicator for the tray (libayatana-appindicator3-1)" >&2
     exit 1
 }
 bundle_libs=(
-    /lib/x86_64-linux-gnu/libfribidi.so.0
-    /lib/x86_64-linux-gnu/libgpg-error.so.0
+    "$libdir/libfribidi.so.0"
+    "$libdir/libgpg-error.so.0"
     "$appindicator"
 )
 include=()
-for lib in "${bundle_libs[@]}"; do include+=(--library "$lib"); done
+for lib in "${bundle_libs[@]}"; do
+    [ -f "$lib" ] || { echo "appimage.sh: no $lib to bundle" >&2; exit 1; }
+    include+=(--library "$lib")
+done
 
 DEPLOY_GTK_VERSION=3 linuxdeploy --appdir "$appdir" \
     --desktop-file "$appdir/usr/share/applications/$ident.desktop" \
@@ -217,8 +237,9 @@ done
 # which the gstreamer plugin above copies whole): without them every H.264
 # or AAC clip is "This file cannot be shown here." in the viewer, and that
 # is a silent loss, so it is checked rather than assumed.
-for f in usr/lib/gstreamer-1.0/libgstlibav.so usr/lib/libavcodec.so.61 usr/lib/libavutil.so.59; do
-    [ -f "$appdir/$f" ] || { echo "appimage.sh: $f was not deployed (the H.264/AAC decoders)" >&2; exit 1; }
+# By name and not soname, which is FFmpeg's and moves with the image's pin.
+for f in usr/lib/gstreamer-1.0/libgstlibav.so 'usr/lib/libavcodec.so.*' 'usr/lib/libavutil.so.*'; do
+    compgen -G "$appdir/$f" >/dev/null || { echo "appimage.sh: $f was not deployed (the H.264/AAC decoders)" >&2; exit 1; }
 done
 
 # The same for what docker/web.Dockerfile takes out of plugins-bad and
@@ -240,25 +261,34 @@ done
 #
 # A release WebKitGTK spawns the helpers from PKGLIBEXECDIR, a path compiled
 # into the library as a string (WEBKIT_EXEC_PATH is honoured only by a
-# developer build), so the string is rewritten in the bundled copy:
-# /usr/lib/x86_64-linux-gnu/webkit2gtk-4.1 becomes
-# /proc/self/cwd/usr/lib/webkit2gtk-4.1, two bytes shorter and NUL-padded to
-# its length, and the AppRun hook below makes $APPDIR the working directory,
-# so the kernel resolves the spawn path to the bundled helpers whatever the
-# host has. The injected bundle's path is the same string with a suffix and
-# is rewritten first, since the bare one is its prefix; the environment
-# variable for it, which release builds do honour, is set too.
+# developer build), so the string is rewritten in the bundled copy to
+# /proc/self/cwd/<the AppDir directory>, NUL-padded to its length, and the
+# AppRun hook below makes $APPDIR the working directory, so the kernel
+# resolves the spawn path to the bundled helpers whatever the host has. The
+# injected bundle's directory is a second compiled-in string (the same
+# directory on Debian, /usr/lib64/webkit2gtk-4.1 against the helpers'
+# /usr/libexec/webkit2gtk-4.1 on EL) and is rewritten first, since on Debian
+# the bare one is its prefix; the environment variable for it, which release
+# builds do honour, is set too. Each replacement has to fit where it goes:
+# the AppDir directory is usr/lib/webkit2gtk-4.1 when the image's path is
+# long enough (Debian's 37 characters) and usr/lib/wk when it is not (EL's
+# 27), the hook and the RUNPATHs following whichever it is.
 #
 # The helpers find the bundled libraries by RUNPATH, as linuxdeploy sets one
 # on every executable it deploys; these are deployed by --deploy-deps-only,
 # which leaves the files where they are, so patchelf sets it here.
 echo "==> webkit"
-wk_src=/usr/lib/x86_64-linux-gnu/webkit2gtk-4.1
-wk=$appdir/usr/lib/webkit2gtk-4.1
-install -Dm755 "$wk_src/WebKitNetworkProcess" "$wk/WebKitNetworkProcess"
-install -Dm755 "$wk_src/WebKitWebProcess" "$wk/WebKitWebProcess"
-[ -e "$wk_src/WebKitGPUProcess" ] && install -Dm755 "$wk_src/WebKitGPUProcess" "$wk/WebKitGPUProcess"
-install -Dm755 "$wk_src/injected-bundle/libwebkit2gtkinjectedbundle.so" \
+wk_helpers=$(dirname "$(find /usr/libexec /usr/lib /usr/lib64 -maxdepth 3 -path '*webkit2gtk-4.1/WebKitWebProcess' -print -quit 2>/dev/null)")
+[ -x "$wk_helpers/WebKitWebProcess" ] || { echo "appimage.sh: no WebKitWebProcess under /usr/libexec or the library directory" >&2; exit 1; }
+wk_bundle_src=$libdir/webkit2gtk-4.1/injected-bundle
+[ -f "$wk_bundle_src/libwebkit2gtkinjectedbundle.so" ] || { echo "appimage.sh: no injected bundle in $wk_bundle_src" >&2; exit 1; }
+wk_rel=usr/lib/webkit2gtk-4.1
+if [ ${#wk_helpers} -lt $(( ${#wk_rel} + 15 )) ]; then wk_rel=usr/lib/wk; fi   # 15: /proc/self/cwd/
+wk=$appdir/$wk_rel
+install -Dm755 "$wk_helpers/WebKitNetworkProcess" "$wk/WebKitNetworkProcess"
+install -Dm755 "$wk_helpers/WebKitWebProcess" "$wk/WebKitWebProcess"
+[ -e "$wk_helpers/WebKitGPUProcess" ] && install -Dm755 "$wk_helpers/WebKitGPUProcess" "$wk/WebKitGPUProcess"
+install -Dm755 "$wk_bundle_src/libwebkit2gtkinjectedbundle.so" \
     "$wk/injected-bundle/libwebkit2gtkinjectedbundle.so"
 linuxdeploy --appdir "$appdir" --deploy-deps-only "$wk" --deploy-deps-only "$wk/injected-bundle" \
     "${exclude[@]}"
@@ -268,37 +298,41 @@ done
 patchelf --set-rpath '$ORIGIN/../..' "$wk/injected-bundle/libwebkit2gtkinjectedbundle.so"
 wk_lib=$appdir/usr/lib/libwebkit2gtk-4.1.so.0
 [ -f "$wk_lib" ] || { echo "appimage.sh: $wk_lib was not deployed" >&2; exit 1; }
-old_dir='/usr/lib/x86_64-linux-gnu/webkit2gtk-4.1'
-new_dir='/proc/self/cwd/usr/lib/webkit2gtk-4.1'
-pad=$(( ${#old_dir} - ${#new_dir} ))
-[ "$pad" -ge 0 ] || { echo "the replacement path is longer than the original" >&2; exit 1; }
-OLD_DIR=$old_dir NEW_DIR=$new_dir PAD=$pad perl -0777 -pi -e '
-    my $nul = "\0" x $ENV{PAD};
-    s/\Q$ENV{OLD_DIR}\E\/injected-bundle\/\0/$ENV{NEW_DIR}\/injected-bundle\/\0$nul/g;
-    s/\Q$ENV{OLD_DIR}\E\0/$ENV{NEW_DIR}\0$nul/g;
-' "$wk_lib"
-grep -c "$new_dir" "$wk_lib" >/dev/null || { echo "the helper path was not rewritten in $wk_lib" >&2; exit 1; }
-if grep -q "$old_dir" "$wk_lib"; then
-    echo "appimage.sh: a compiled-in $old_dir survives in $wk_lib" >&2
-    strings "$wk_lib" | grep "$old_dir" >&2
-    exit 1
-fi
-cat > "$appdir/apprun-hooks/webkit.sh" <<'HOOK'
+# rewrite <old> <new>: every NUL-terminated <old> in the library becomes
+# <new>, padded; <old> must be there and must not survive.
+rewrite() {
+    local old=$1 new=$2 pad=$(( ${#1} - ${#2} ))
+    [ "$pad" -ge 0 ] || { echo "appimage.sh: '$new' is longer than '$old', which it replaces in $wk_lib" >&2; exit 1; }
+    grep -c "$old" "$wk_lib" >/dev/null || { echo "appimage.sh: '$old' is not in $wk_lib" >&2; exit 1; }
+    OLD=$old NEW=$new PAD=$pad perl -0777 -pi -e '
+        my $nul = "\0" x $ENV{PAD};
+        s/\Q$ENV{OLD}\E\0/$ENV{NEW}\0$nul/g;
+    ' "$wk_lib"
+    grep -c "$new" "$wk_lib" >/dev/null || { echo "appimage.sh: '$new' was not written into $wk_lib" >&2; exit 1; }
+    if grep -q "$old" "$wk_lib"; then
+        echo "appimage.sh: a compiled-in '$old' survives in $wk_lib" >&2
+        strings "$wk_lib" | grep "$old" >&2
+        exit 1
+    fi
+}
+rewrite "$wk_bundle_src/" "/proc/self/cwd/$wk_rel/injected-bundle/"
+rewrite "$wk_helpers" "/proc/self/cwd/$wk_rel"
+cat > "$appdir/apprun-hooks/webkit.sh" <<HOOK
 #! /usr/bin/env bash
 # The bundled WebKitGTK: its library spawns the helper processes from
-# /proc/self/cwd/usr/lib/webkit2gtk-4.1 (docker/appimage.sh rewrote
-# the compiled-in path to that), so the working directory is the AppDir.
-# The application takes no relative paths on its command line.
-cd "$APPDIR"
-export WEBKIT_INJECTED_BUNDLE_PATH="$APPDIR/usr/lib/webkit2gtk-4.1/injected-bundle"
+# /proc/self/cwd/$wk_rel (docker/appimage.sh rewrote the compiled-in
+# path to that), so the working directory is the AppDir. The application
+# takes no relative paths on its command line.
+cd "\$APPDIR"
+export WEBKIT_INJECTED_BUNDLE_PATH="\$APPDIR/$wk_rel/injected-bundle"
 # linuxdeploy's gtk hook, sourced before this one, forces GDK_BACKEND=x11
 # ("Crash with Wayland backend on Wayland" -- the bundled libwayland/EGL
 # this script now leaves to the host), so on a Wayland session the app runs
 # through Xwayland, and WebKit's helpers say "Failed to open Wayland
 # display, fallback to X11" on the way. ANOTHERIM_GDK_BACKEND=wayland (or
 # any GDK_BACKEND value) tries the native backend instead.
-if [ -n "${ANOTHERIM_GDK_BACKEND:-}" ]; then
-    export GDK_BACKEND="$ANOTHERIM_GDK_BACKEND"
+if [ -n "\${ANOTHERIM_GDK_BACKEND:-}" ]; then
+    export GDK_BACKEND="\$ANOTHERIM_GDK_BACKEND"
 fi
 HOOK
 chmod 755 "$appdir/apprun-hooks/webkit.sh"
@@ -317,6 +351,16 @@ echo "==> prune"
 for pat in "${host_libs[@]}"; do
     find "$appdir" -type f -name "$pat" -print -delete
 done
+# The gtk plugin copies libgio-2.0.so* and libgobject-2.0.so* by pattern,
+# and on EL9 that takes the system's GLib 2.68 files beside the image's own
+# 2.78 ones. Nothing loads them (the sonames are 2.78's), so a file whose
+# soname names another, different file in usr/lib goes.
+for f in "$appdir"/usr/lib/lib*.so.*.*; do
+    [ -f "$f" ] && [ ! -L "$f" ] || continue
+    so=$(readelf -d "$f" 2>/dev/null | sed -n 's/.*(SONAME).*\[\(.*\)\]/\1/p')
+    [ -n "$so" ] && [ "$so" != "$(basename "$f")" ] && [ -f "$appdir/usr/lib/$so" ] || continue
+    cmp -s "$f" "$appdir/usr/lib/$so" || { echo "$f"; rm -f "$f"; }
+done
 
 # The squashfs records a timestamp and an owner for every entry, plus one for
 # the filesystem itself; left alone they come from the checkout's mtimes and
@@ -324,10 +368,39 @@ done
 # SOURCE_DATE_EPOCH and the equivalent options at once, so `env -u` takes the
 # variable out of the way for this one call -- the options are the half to keep,
 # since the variable alone leaves every regular file's real mtime in place.
+# The floors, when the image states them (docker/appimage.Dockerfile: its
+# glibc, and the libstdc++ it compiles against, which linuxdeploy leaves to
+# the host): no ELF in the bundle may ask for a GLIBC_ or GLIBCXX_ symbol
+# version above them, or the AppImage fails on the very hosts the image
+# exists for (issue #3). Read from each file's version-needs section; the
+# highest of every file is printed, and one over the floor is an error.
+echo "==> floors"
+floor_check() {
+    local prefix=$1 floor=$2 worst=0 over=0 f v
+    while IFS= read -r -d '' f; do
+        [ "$(head -c4 "$f" | tr -d '\0')" = $'\177ELF' ] || continue
+        v=$(readelf -V "$f" 2>/dev/null | sed -n "s/.*Name: ${prefix}_\([0-9.]*\).*/\1/p" | sort -uV | tail -1)
+        [ -n "$v" ] || continue
+        worst=$(printf '%s\n%s\n' "$worst" "$v" | sort -V | tail -1)
+        if [ "$(printf '%s\n%s\n' "$floor" "$v" | sort -V | tail -1)" != "$floor" ]; then
+            echo "appimage.sh: ${f#$appdir/} needs ${prefix}_$v, above the ${prefix}_$floor floor" >&2
+            over=1
+        fi
+    done < <(find "$appdir" -type f -print0)
+    echo "    $prefix: highest ${prefix}_$worst in the bundle, floor ${prefix}_$floor"
+    [ "$over" = 0 ]
+}
+if [ -n "${APPIMAGE_GLIBC_FLOOR-}" ]; then
+    floor_check GLIBC "$APPIMAGE_GLIBC_FLOOR" || exit 1
+    floor_check GLIBCXX "${APPIMAGE_GLIBCXX_FLOOR:-9}" || exit 1
+else
+    echo "    (no APPIMAGE_GLIBC_FLOOR in this image: not a release lane, floors not checked)"
+fi
+
 echo "==> package"
 [ -s "${APPIMAGE_RUNTIME_FILE-}" ] || {
     echo "appimage.sh: no AppImage runtime at '${APPIMAGE_RUNTIME_FILE-}'." >&2
-    echo "    docker/web.Dockerfile stages it; the image predates that step." >&2
+    echo "    docker/appimage.Dockerfile stages it; the image predates that step." >&2
     exit 1
 }
 out=another-im-tauri-$version-x86_64.AppImage

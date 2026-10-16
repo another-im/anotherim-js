@@ -1,15 +1,16 @@
 #!/usr/bin/env bash
 # Run a command inside one of this client's build images.
 #
-#   docker/run.sh [web|android|windows|flatpak] <command...>   # e.g. docker/run.sh make test-ui
-#   make docker-build                   # docker/run.sh docker/in-image.sh
+#   docker/run.sh [web|android|windows|flatpak|appimage] <command...>   # e.g. docker/run.sh make test-ui
+#   make docker-build                   # docker/run.sh docker/in-image.sh, then bundle-appimage
+#   make bundle-appimage                # docker/run.sh appimage make appimage ...
 #   make docker-android                 # docker/run.sh android docker/in-image-android.sh
 #   make docker-windows                 # docker/run.sh windows docker/in-image-windows.sh
 #   make bundle-flatpak                 # docker/run.sh flatpak docker/flatpak.sh
-#   make docker-shell                   # docker/run.sh bash (PROFILE=android|windows likewise)
+#   make docker-shell                   # docker/run.sh bash (PROFILE=android|windows|appimage likewise)
 #
 # Three profiles, one Dockerfile each: `web` (the default: docker/web.Dockerfile,
-# the backend, the browser client and the AppImage), `android`
+# the backend and the browser client), `android`
 # (docker/android.Dockerfile, derived from the web image: the NDK, the SDK,
 # a JDK and Rust's Android targets, for the apk) and `windows`
 # (docker/windows.Dockerfile, derived from the backend's own
@@ -17,8 +18,11 @@
 # Rust's windows-gnu std, node, makensis and the tauri CLI, for the
 # installer). A fourth, `flatpak` (docker/flatpak.Dockerfile, on its own:
 # flatpak and flatpak-builder, the GNOME sdk installed at run time under
-# build/.flatpak by docker/flatpak.sh), builds the Flatpak. The first
-# argument names the profile when it is one of the four. Each image is built as anotherim-js-build:<profile> and labelled
+# build/.flatpak by docker/flatpak.sh), builds the Flatpak. A fifth,
+# `appimage` (docker/appimage.Dockerfile, on its own: Rocky Linux 9, glibc
+# 2.34, with the WebKitGTK stack built from source), builds the AppImage,
+# whose glibc floor is the image's. The first argument names the profile
+# when it is one of the five. Each image is built as anotherim-js-build:<profile> and labelled
 # with its Dockerfile's checksum (a derived one with both), so it is
 # rebuilt when (and only when) those files change. The tags are this
 # client's own: the workspace's another-im-build:* tags are shared by every
@@ -51,10 +55,10 @@ checkout=$(cd "$here/.." && pwd)
 
 profile=web
 case ${1-} in
-    web|android|windows|flatpak) profile=$1; shift ;;
+    web|android|windows|flatpak|appimage) profile=$1; shift ;;
 esac
 if [ "$#" -lt 1 ]; then
-    echo "usage: docker/run.sh [web|android|windows|flatpak] <command...>" >&2
+    echo "usage: docker/run.sh [web|android|windows|flatpak|appimage] <command...>" >&2
     exit 2
 fi
 
@@ -130,6 +134,9 @@ if [ "$profile" = windows ]; then
 elif [ "$profile" = flatpak ]; then
     ensure_image flatpak "$(sha256sum "$here/flatpak.Dockerfile" | cut -d' ' -f1)"
     image=anotherim-js-build:flatpak
+elif [ "$profile" = appimage ]; then
+    ensure_image appimage "$(sha256sum "$here/appimage.Dockerfile" | cut -d' ' -f1)"
+    image=anotherim-js-build:appimage
 else
     web_sum=$(sha256sum "$here/web.Dockerfile" | cut -d' ' -f1)
     ensure_image web "$web_sum"
