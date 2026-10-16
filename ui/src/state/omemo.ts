@@ -303,6 +303,11 @@ export class OmemoDevices extends Observable {
             verified: truthy(m.verified as unknown as JsonValue),
             newFingerprint: String(m.new_fingerprint ?? ''),
         }));
+        // By device id: the backend lists them in its store's own order,
+        // which a trust change rewrites (a row made or dropped moves the
+        // device), so a row moved under the pointer as it was set (the user,
+        // 2026-10-16: "Then I trusting people, they are moving in the list").
+        this.#all.sort((a, b) => a.device - b.device);
         this.#rows = this.#visible(this.#all);
         this.#readOwnLabel();
         this.changed();
