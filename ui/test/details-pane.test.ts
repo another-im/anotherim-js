@@ -167,6 +167,51 @@ describe('the conversation details: sheet or side panel', () => {
         expect(d.shown).toBe(false);
     });
 
+    it('steps out of the way with no room beside the chat, kept, and comes back with the room', async () => {
+        // The window narrowed past list + 380px of chat + the column (the
+        // user, 2026-10-16: "At some point only contacts and people stays").
+        const { store } = await seeded();
+        width(false);
+        const d = details(store);
+        d.togglePeople(ACC, 'tea@rooms.example.net');
+        expect(d.visible).toBe(true);
+        d.setRoom(false);
+        expect(d.shown).toBe(true);
+        expect(d.visible).toBe(false);
+        d.setRoom(true);
+        expect(d.visible).toBe(true);
+        expect(d.panel).toBe('people');
+    });
+
+    it('with no room, the People button opens the sheet rather than putting the hidden column away', async () => {
+        const { store } = await seeded();
+        width(false);
+        const d = details(store);
+        d.togglePeople(ACC, 'tea@rooms.example.net');
+        d.setRoom(false);
+        d.togglePeople(ACC, 'tea@rooms.example.net');
+        expect(kinds(store)).toEqual([['muc-people', { acc: ACC, jid: 'tea@rooms.example.net' }]]);
+        // The column is still up for when the room comes back.
+        expect(d.shown).toBe(true);
+        store.ui.closeAll();
+        // Opened with no room at all, the people are the sheet too.
+        d.close();
+        d.togglePeople(ACC, 'tea@rooms.example.net');
+        expect(d.shown).toBe(false);
+        expect(kinds(store)).toEqual([['muc-people', { acc: ACC, jid: 'tea@rooms.example.net' }]]);
+    });
+
+    it('with no room, the chosen side panel gives way to the sheet as at phone width', async () => {
+        const { store } = await seeded();
+        width(false);
+        store.settings.set(DETAILS_PANE, 'sidebar');
+        const d = details(store);
+        d.setRoom(false);
+        d.open(ACC, 'tea@rooms.example.net', true);
+        expect(d.shown).toBe(false);
+        expect(kinds(store)).toEqual([['muc-details', { acc: ACC, jid: 'tea@rooms.example.net' }]]);
+    });
+
     it("opens a room's people as a sheet at phone width", async () => {
         const { store } = await seeded();
         width(true);
