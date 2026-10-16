@@ -168,6 +168,7 @@ unsafe extern "C" {
     fn tacky_create(backend_args: *const *const c_char, emit: EmitFn, ud: *mut c_void) -> *mut CTacky;
     fn tacky_send(t: *mut CTacky, json: *const c_char, len: usize);
     fn tacky_destroy(t: *mut CTacky);
+    fn tacky_destroy_wait(t: *mut CTacky, max_ms: std::ffi::c_uint);
 }
 
 /// What went wrong before the backend was ever running.
@@ -257,6 +258,23 @@ impl Tacky {
         // for as long as `self` is.
         unsafe { tacky_send(self.handle, frame.as_ptr().cast(), frame.len()) };
         true
+    }
+}
+
+impl Tacky {
+    /// Stop the backend as dropping does, but waiting up to `max_ms` for its
+    /// destroy to end (0: until it has) rather than tacky_destroy's two
+    /// seconds. For the process's way out: a destroy still running when the
+    /// process exits had its last store commit crash under the exit
+    /// handlers (`tacky_destroy_wait`, libtacky embed/tacky.h).
+    pub fn destroy_waiting(self, max_ms: u32) {
+        let this = std::mem::ManuallyDrop::new(self);
+        // SAFETY: as in `drop`: no callback is in flight once the call has
+        // returned, so the sink is ours to free; `drop` does not run again.
+        unsafe {
+            tacky_destroy_wait(this.handle, max_ms);
+            drop(Box::from_raw(this.sink));
+        }
     }
 }
 

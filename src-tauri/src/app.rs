@@ -101,8 +101,18 @@ struct Backend(Mutex<Option<Tacky>>);
 fn stop_backend(app: &AppHandle) {
     let Some(state) = app.try_state::<Backend>() else { return };
     let tacky = state.0.lock().ok().and_then(|mut guard| guard.take());
-    drop(tacky);
+    // Waited for, since the process exits next: tacky_destroy's two seconds
+    // left a slower destroy (three accounts, a request in flight) running
+    // into the exit, and its last store commit crashed in SQLCipher under
+    // the exit handlers on every quit. Bounded all the same, so a wedged
+    // backend cannot hold the quit for good; the windows are gone by now.
+    if let Some(tacky) = tacky {
+        tacky.destroy_waiting(QUIT_WAIT_MS);
+    }
 }
+
+/// How long the way out waits for the backend's destroy (`stop_backend`).
+const QUIT_WAIT_MS: u32 = 10_000;
 
 /// Set once, so the emit callback -- which fires on the backend thread, and
 /// can fire before `Tacky::new` has even returned -- has somewhere to put a
