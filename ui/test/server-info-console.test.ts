@@ -5,7 +5,7 @@ import { MockTransport } from '../src/protocol/mock/mock-transport.js';
 import { ACCOUNT } from '../src/protocol/mock/fixtures.js';
 import { mockServerInfo } from '../src/protocol/mock/server-info.js';
 import { Store } from '../src/state/store.js';
-import { XmlConsole, toMs, xmlRecorder } from '../src/state/xml-console.js';
+import { XmlConsole, toMs } from '../src/state/xml-console.js';
 import { identityText, type AimDiscoBrowser } from '../src/views/sheets/disco-browser.js';
 import { contactAddresses, maxSizeText, serverInfoText, xepLabel } from '../src/views/sheets/server-info.js';
 import type { AimXmlConsole } from '../src/views/sheets/xml-console.js';
@@ -71,8 +71,8 @@ describe('the connection info page', () => {
             root.querySelector<HTMLButtonElement>(`.tab[data-tab="${id}"]`)!.click();
             await el.updateComplete;
         };
-        // Four tabs, Connection in front.
-        expect([...root.querySelectorAll<HTMLElement>('.tab')].map((b) => b.dataset.tab)).toEqual(['connection', 'xeps', 'console', 'notifications']);
+        // Three tabs, Connection in front; the XML console is More's own entry, not a tab here.
+        expect([...root.querySelectorAll<HTMLElement>('.tab')].map((b) => b.dataset.tab)).toEqual(['connection', 'xeps', 'notifications']);
         expect(root.querySelector('.tab[aria-selected="true"]')!.getAttribute('data-tab')).toBe('connection');
         expect(root.querySelector('.xep')).toBeNull();
 
@@ -390,53 +390,6 @@ describe('the XML console', () => {
         } finally {
             vi.useRealTimers();
         }
-    });
-});
-
-describe("Connection info's XML console tab", () => {
-    it('starts the recorder, which goes on with the window closed, shows it again on opening, and stops; Open in a window detaches', async () => {
-        const { backend, store, overlays } = await overMock();
-        const open = async () => {
-            store.ui.open('server-info', { acc: ACCOUNT, tab: 'console' });
-            await wait(20);
-            await overlays.updateComplete;
-            const el = overlays.shadowRoot!.querySelector('aim-server-info') as Shadowed;
-            await el.updateComplete;
-            return el;
-        };
-        let el = await open();
-        let root = el.shadowRoot!;
-        expect(root.querySelector('.tab[aria-selected="true"]')!.getAttribute('data-tab')).toBe('console');
-        expect(root.querySelector('aim-xml-console')).toBeNull();
-        root.querySelector<HTMLButtonElement>('.start-console')!.click();
-        await wait(30);
-        await el.updateComplete;
-        const rec = xmlRecorder(store, ACCOUNT);
-        expect(rec.running).toBe(true);
-        const embedded = root.querySelector('aim-xml-console') as AimXmlConsole & Shadowed;
-        expect(embedded.embedded).toBe(true);
-        expect(embedded.live).toBe(rec);
-        // Closed: the recorder goes on taking the stream.
-        store.ui.closeAll();
-        await overlays.updateComplete;
-        expect(rec.running).toBe(true);
-        // Opened again: the same console, with what it took meanwhile.
-        el = await open();
-        root = el.shadowRoot!;
-        expect((root.querySelector('aim-xml-console') as AimXmlConsole).live).toBe(rec);
-        // Open in a window: this browser blocks the popup, so it is the console's own sheet.
-        const popup = vi.spyOn(window, 'open').mockReturnValue(null);
-        root.querySelector<HTMLButtonElement>('.detach')!.click();
-        await flush();
-        expect(popup).toHaveBeenCalledOnce();
-        expect(store.ui.state.sheets.map((s) => s.kind)).toEqual(['server-info', 'xml-console']);
-        store.ui.close();
-        await overlays.updateComplete;
-        root.querySelector<HTMLButtonElement>('.stop-console')!.click();
-        await el.updateComplete;
-        expect(rec.running).toBe(false);
-        expect(root.querySelector('.start-console')).not.toBeNull();
-        await backend.stop();
     });
 });
 

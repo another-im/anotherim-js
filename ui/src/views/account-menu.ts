@@ -14,6 +14,7 @@ import { shortJid } from './format.js';
 import { contribute, menuItems } from './menus.js';
 import './sheets/server-info.js';
 import './sheets/disco-browser.js';
+import './sheets/xml-console.js';
 
 /*
  * The account menu, opened from the account row at the top of the chat
@@ -31,9 +32,9 @@ import './sheets/disco-browser.js';
  *   front. Then Add account.
  *   Set status, My profile (contact info about oneself), Saved messages,
  *   Contacts (the new-chat picker on its Contacts tab), Settings.
- *   More ›: Connection info (with its XML console), XML console, Server
- *   commands, the transports, Service discovery -- a second menu in the
- *   first one's place -- Night mode, a switch for the theme there and then, as Preferences'
+ *   More ›: Connection info, XML console, Server commands, the
+ *   transports, Service discovery -- a second menu in the first one's
+ *   place -- Night mode, a switch for the theme there and then, as Preferences'
  *   (picking it stops following the system; the user, 2026-10-12)
  *   -- and, in the desktop app, New window: another window on the account
  *   in front (state/windows.ts; the user, 2026-10-12: 'in "More..."

@@ -104,7 +104,7 @@ describe('the chat list header', () => {
         store.ui.state.menu!.items.find((i) => i.label === 'Add an account…')!.run();
         expect(asked).toBe(1);
         store.ui.closeAll();
-        // More opens in its place; Connection info is there, its XML console a tab of it.
+        // More opens in its place; Connection info is there.
         el.shadowRoot!.querySelector<HTMLButtonElement>('.me')!.click();
         store.ui.state.menu!.items.find((i) => i.label === 'More')!.run();
         store.ui.state.menu!.items.find((i) => i.label === 'Connection info')!.run();
