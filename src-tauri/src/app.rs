@@ -425,7 +425,17 @@ fn no_empty_paste(window: &tauri::WebviewWindow) {
             use gtk::gdk::ModifierType;
             let state = event.state() & (ModifierType::CONTROL_MASK | ModifierType::SHIFT_MASK | ModifierType::MOD1_MASK);
             let keyval = event.keyval();
-            let paste = (state == ModifierType::CONTROL_MASK && (keyval == key::v || keyval == key::V))
+            // Ctrl+V on a layout whose V key gives another letter (Cyrillic
+            // em, say) is still a paste to WebKit, which reads the key by
+            // its Latin level; so is the key here, whatever group is on.
+            let is_v = |kv: u32| kv == *key::v || kv == *key::V;
+            let latin_v = || {
+                gtk::gdk::Display::default()
+                    .and_then(|d| gtk::gdk::Keymap::for_display(&d))
+                    .map(|km| km.entries_for_keycode(u32::from(event.hardware_keycode())).iter().any(|(_, kv)| is_v(*kv)))
+                    .unwrap_or(false)
+            };
+            let paste = (state == ModifierType::CONTROL_MASK && (is_v(*keyval) || latin_v()))
                 || (state == ModifierType::SHIFT_MASK && (keyval == key::Insert || keyval == key::KP_Insert));
             if paste && CLIPBOARD_EMPTY.with(|e| e.get()) {
                 gtk::glib::Propagation::Stop
