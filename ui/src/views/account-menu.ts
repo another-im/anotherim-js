@@ -9,6 +9,7 @@ import { openSavedMessages } from '../state/self-chat.js';
 import { modules } from '../edition.js';
 import { canOpenWindows, openWindow } from '../state/windows.js';
 import { chooseTheme, currentTheme } from '../state/theme.js';
+import { openXmlConsole } from '../state/xml-console-window.js';
 import { shortJid } from './format.js';
 import { contribute, menuItems } from './menus.js';
 import './sheets/server-info.js';
@@ -30,9 +31,9 @@ import './sheets/disco-browser.js';
  *   front. Then Add account.
  *   Set status, My profile (contact info about oneself), Saved messages,
  *   Contacts (the new-chat picker on its Contacts tab), Settings.
- *   More ›: Connection info (with its XML console), Server commands, the
- *   transports, Service discovery -- a second menu in the first one's place
- *   -- Night mode, a switch for the theme there and then, as Preferences'
+ *   More ›: Connection info (with its XML console), XML console, Server
+ *   commands, the transports, Service discovery -- a second menu in the
+ *   first one's place -- Night mode, a switch for the theme there and then, as Preferences'
  *   (picking it stops following the system; the user, 2026-10-12)
  *   -- and, in the desktop app, New window: another window on the account
  *   in front (state/windows.ts; the user, 2026-10-12: 'in "More..."
@@ -40,6 +41,12 @@ import './sheets/disco-browser.js';
  *   for opening 2 accounts)'). There each account also has, on a
  *   right-click, "Open in this window" and "Open in new window", as
  *   upstream tacky's account menu has.
+ *   XML console is its own entry again, as the old account menu had it
+ *   before this one (the user, 2026-10-16: "I also guess we need to move
+ *   back XML console to separate button under 'More...'"): its own window
+ *   where there can be one, the sheet on Android or when the window would
+ *   not open (state/xml-console-window.ts), as Connection info's Open in a
+ *   window does; the console's tab there stays.
  *
  * Then whatever the app adds at the end (`contribute('settings', …)`:
  * Install app, while a browser offers it).
@@ -103,12 +110,13 @@ export function accountWindowItems(store: Store, acc: string): MenuItem[] {
     ];
 }
 
-/** The server's own: its connection, its commands, the networks it reaches, what it hosts. */
+/** The server's own: its connection and its stream, its commands, the networks it reaches, what it hosts. */
 export function moreMenuItems(store: Store, acc: string, addAccount: () => void, at: { x: number; y: number }): MenuItem[] {
     const domain = domainOf(acc);
     const items: Array<MenuItem | false> = [
         { label: t('Back'), icon: 'arrowBack', run: () => store.ui.menu({ ...at, items: accountMenuItems(store, acc, addAccount, at) }) },
         { label: t('Connection info'), icon: 'globe', separator: true, run: () => store.ui.open('server-info', { acc }) },
+        { label: t('XML console'), icon: 'code', run: () => void openXmlConsole(store, acc) },
         { label: t('Server commands'), icon: 'terminal', run: () => store.ui.open('adhoc', { acc, jid: domain, name: domain }) },
         modules.transports && { label: t('Transports'), icon: 'openInNew', run: () => store.ui.open('transports', { acc }) },
         { label: t('Service discovery'), icon: 'search', run: () => store.ui.open('disco', { acc, jid: domain }) },

@@ -96,18 +96,19 @@ describe('the account menu', () => {
         await backend.stop();
     });
 
-    it('opens More in its place: Back, Connection info, Server commands, Transports, Service discovery', async () => {
+    it('opens More in its place: Back, Connection info, XML console, Server commands, Transports, Service discovery', async () => {
         const { backend, store } = await opened();
         const at = { x: 0, y: 0 };
         accountMenuItems(store, ACCOUNT, () => {}, at).at(-1)!.run();
         const more = store.ui.state.menu!;
         expect(more.title).toBe('More');
-        expect(more.items.map((i) => i.label)).toEqual(['Back', 'Connection info', 'Server commands', 'Transports', 'Service discovery', 'Night mode']);
+        expect(more.items.map((i) => i.label)).toEqual(['Back', 'Connection info', 'XML console', 'Server commands', 'Transports', 'Service discovery', 'Night mode']);
+        expect(more.items[2]).toMatchObject({ icon: 'code' });
         more.items[1]!.run();
         expect(store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'server-info', props: { acc: ACCOUNT } });
-        more.items[2]!.run();
+        more.items[3]!.run();
         expect(store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'adhoc', props: { acc: ACCOUNT, jid: 'another.im' } });
-        more.items[4]!.run();
+        more.items[5]!.run();
         expect(store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'disco', props: { acc: ACCOUNT, jid: 'another.im' } });
         more.items[0]!.run();
         expect(store.ui.state.menu!.items.map((i) => i.label)).toContain('My profile');
@@ -121,7 +122,33 @@ describe('the account menu', () => {
         night().run();
         expect(document.documentElement.dataset.theme).toBe(before);
         forgetTheme();
-        expect(moreMenuItems(store, ACCOUNT, () => {}, at)).toHaveLength(6);
+        expect(moreMenuItems(store, ACCOUNT, () => {}, at)).toHaveLength(7);
+        await backend.stop();
+    });
+
+    it("More's XML console asks the desktop shell for the console's own window, and is the sheet where a browser blocks the popup", async () => {
+        const { backend, store } = await opened();
+        const at = { x: 0, y: 0 };
+        const xml = () => moreMenuItems(store, ACCOUNT, () => {}, at).find((i) => i.label === 'XML console')!;
+        // The desktop shell: its window, made or focused (xml_console_window).
+        const g = globalThis as { __TAURI_INTERNALS__?: unknown };
+        const invoke = vi.fn(async () => null);
+        g.__TAURI_INTERNALS__ = { invoke };
+        try {
+            xml().run();
+            await vi.waitFor(() => expect(invoke.mock.calls.map((c) => (c as unknown[])[0])).toContain('xml_console_window'));
+            const args = (invoke.mock.calls.find((c) => (c as unknown[])[0] === 'xml_console_window') as unknown[])[1];
+            expect(args).toMatchObject({ acc: ACCOUNT, title: `XML console — ${ACCOUNT}` });
+            expect(store.ui.state.sheets).toEqual([]);
+        } finally {
+            delete g.__TAURI_INTERNALS__;
+        }
+        // A browser that blocks the popup: the console's sheet.
+        const popup = vi.spyOn(window, 'open').mockReturnValue(null);
+        xml().run();
+        await vi.waitFor(() => expect(store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'xml-console', props: { acc: ACCOUNT } }));
+        expect(popup).toHaveBeenCalledOnce();
+        popup.mockRestore();
         await backend.stop();
     });
 });
