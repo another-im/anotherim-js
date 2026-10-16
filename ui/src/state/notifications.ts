@@ -270,16 +270,67 @@ export class Notifications {
      * A notice was clicked: raise the window and open that chat, on its
      * account (which comes to the front with it). A notice with no chat
      * brings its account forward alone.
+     *
+     * A tap that started the app arrives before the accounts and their
+     * chat lists are in (the user, 2026-10-16: a room's push opened an
+     * empty chat): opened then, the chat would have no account to open on
+     * and no row to be placed by, so the tap waits for them. The newest tap
+     * is the one carried out.
      */
     activate(acc: string, jid: string): void {
-        const { accounts, accountsKnown } = this.#store.state;
-        // A push's notice names the account as the server writes it, lower
-        // case (push/notice.ts noticeJid): the account is ours as typed.
+        this.#pendingTap?.();
+        this.#pendingTap = undefined;
+        if (this.#settled(acc)) {
+            this.#openTapped(acc, jid);
+            return;
+        }
+        const off = this.#store.subscribe(() => {
+            if (!this.#settled(acc)) return;
+            off();
+            this.#pendingTap = undefined;
+            this.#openTapped(acc, jid);
+        });
+        this.#pendingTap = off;
+    }
+
+    /** Stops waiting for the store on behalf of the last tap. */
+    #pendingTap?: () => void;
+
+    /** Whether the store can place the notice's chat: the accounts are in, and the chat list of its account when that is ours. */
+    #settled(acc: string): boolean {
+        const { accountsKnown, chatsListed } = this.#store.state;
+        if (!accountsKnown) return false;
+        const ours = this.#ours(acc);
+        return !ours || chatsListed.includes(ours);
+    }
+
+    /**
+     * The notice's account as typed here, or undefined for one that is not
+     * ours. A push's notice names the account as the server writes it,
+     * lower case (push/notice.ts noticeJid).
+     */
+    #ours(acc: string): string | undefined {
+        if (!acc) return undefined;
+        const { accounts } = this.#store.state;
         const lower = noticeJid(acc);
-        const ours = accounts.find((a) => a === acc) ?? accounts.find((a) => noticeJid(a) === lower) ?? acc;
-        const known = !!acc && (!accountsKnown || accounts.includes(ours));
-        if (jid) void this.#store.openChat(jid, known ? ours : undefined);
-        else if (known && ours !== this.#store.state.activeAccount) this.#store.selectAccount(ours);
+        return accounts.find((a) => a === acc) ?? accounts.find((a) => noticeJid(a) === lower);
+    }
+
+    #openTapped(acc: string, jid: string): void {
+        const ours = this.#ours(acc) ?? acc;
+        const known = !!acc && this.#store.state.accounts.includes(ours);
+        if (jid) {
+            // A push names a room by its bare address (mod_apush's chat);
+            // the list's row for it is the bookmark's `room?join`, and that
+            // is the chat to open. Opened by the bare address, a 1:1 with
+            // the room's address came up, empty.
+            const chats = this.#store.state.chats;
+            const on = known ? ours : undefined;
+            const row = on ? (chats.find((c) => sameChat(c, on, jid)) ?? chats.find((c) => sameChat(c, on, `${jid}?join`))) : undefined;
+            void this.#store.openChat(row?.jid ?? jid, on);
+        } else if (known && ours !== this.#store.state.activeAccount) {
+            this.#store.selectAccount(ours);
+        }
     }
 }
 

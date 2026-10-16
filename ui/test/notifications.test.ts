@@ -20,8 +20,9 @@ vi.mock('@tauri-apps/api/event', () => ({
 const invoke = vi.fn(async (_cmd: string, _args?: unknown) => undefined as unknown);
 
 import { Notifications, TauriNotifier, WebNotifier, keyFor, type Alert, type Notifier } from '../src/state/notifications.js';
-import { chatRow, seededStore } from './seeded-store.js';
-import { flush } from './fake-transport.js';
+import { Store } from '../src/state/store.js';
+import { answerLists, chatRow, seededStore } from './seeded-store.js';
+import { fakeBackend, flush } from './fake-transport.js';
 
 /*
  * Notices from the live session (state/notifications.ts): which `<Notify>`
@@ -205,6 +206,69 @@ describe('Notifications.activate: a notice clicked', () => {
         notifications.activate(WORK, '');
         expect(select).toHaveBeenCalledWith(WORK);
         expect(open).not.toHaveBeenCalled();
+    });
+
+    it("opens a push's bare room as the list's `room?join` row, not a 1:1 with the room's address", async () => {
+        const { store, notifications } = await wired({ [ANN]: [], [WORK]: [chatRow({ jid: `${ROOM}?join`, groupchat: true })] });
+        const open = vi.spyOn(store, 'openChat').mockResolvedValue();
+        // mod_apush's summary names the room bare; the list's row is the bookmark's.
+        notifications.activate(WORK, ROOM);
+        expect(open).toHaveBeenCalledWith(`${ROOM}?join`, WORK);
+        // A room with no row (not bookmarked here) opens by its address, as before.
+        notifications.activate(WORK, 'other@rooms.example.net');
+        expect(open).toHaveBeenLastCalledWith('other@rooms.example.net', WORK);
+    });
+
+    it('a tap that started the app waits for the accounts and the chat list, then opens the row on its account', async () => {
+        const { transport, backend } = await fakeBackend();
+        const store = new Store(backend);
+        const open = vi.spyOn(store, 'openChat').mockResolvedValue();
+        const notifications = new Notifications(store, new Recorder(), () => false);
+        const begun = store.begin();
+        // The Android shell hands the tap over as soon as the page asks (AndroidNotifier's constructor), before anything is in.
+        notifications.activate(WORK, ROOM);
+        transport.answer('storage', 'status', 'plaintext');
+        await flush();
+        for (const [, token] of transport.calls('setting', 'get')) transport.deliver(['result', token!, '']);
+        await flush();
+        transport.answer('audio', 'engine', 'native');
+        await flush();
+        expect(open).not.toHaveBeenCalled();
+        transport.answer('account', 'list', [ANN, WORK]);
+        await flush();
+        // The accounts are in, the chat list is not: the row cannot be placed yet.
+        expect(open).not.toHaveBeenCalled();
+        answerLists(transport, { [ANN]: [], [WORK]: [chatRow({ jid: `${ROOM}?join`, groupchat: true })] });
+        transport.answer('roster', 'get', []);
+        await flush();
+        transport.answer('calls', 'list', []);
+        await begun;
+        expect(open).toHaveBeenCalledTimes(1);
+        expect(open).toHaveBeenCalledWith(`${ROOM}?join`, WORK);
+    });
+
+    it('a second tap while the first waits replaces it', async () => {
+        const { transport, backend } = await fakeBackend();
+        const store = new Store(backend);
+        const open = vi.spyOn(store, 'openChat').mockResolvedValue();
+        const notifications = new Notifications(store, new Recorder(), () => false);
+        const begun = store.begin();
+        notifications.activate(WORK, ROOM);
+        notifications.activate(WORK, MIRA);
+        transport.answer('storage', 'status', 'plaintext');
+        await flush();
+        for (const [, token] of transport.calls('setting', 'get')) transport.deliver(['result', token!, '']);
+        await flush();
+        transport.answer('audio', 'engine', 'native');
+        await flush();
+        transport.answer('account', 'list', [ANN, WORK]);
+        await flush();
+        answerLists(transport, { [ANN]: [], [WORK]: [] });
+        transport.answer('roster', 'get', []);
+        await flush();
+        transport.answer('calls', 'list', []);
+        await begun;
+        expect(open.mock.calls).toEqual([[MIRA, WORK]]);
     });
 });
 

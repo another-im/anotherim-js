@@ -57,6 +57,13 @@ export interface AppState {
      * two accounts may both have one with the same JID.
      */
     chats: ChatEntry[];
+    /**
+     * The accounts whose chat list (`chatlist get`) has been answered since
+     * the page began: whoever has to place a chat on the list -- a notice
+     * tapped before the page was up (`state/notifications.ts`) -- waits for
+     * the account's name here rather than finding the list still empty.
+     */
+    chatsListed: string[];
     /** The account in front's roster. */
     roster: RosterItem[];
     /** The open chat's JID, or empty for none. Always a chat of `activeAccount`. */
@@ -225,6 +232,7 @@ export class Store {
         connState: {},
         connError: {},
         chats: [],
+        chatsListed: [],
         roster: [],
         openChat: '',
         messages: [],
@@ -1049,7 +1057,11 @@ export class Store {
         // which the backend made after them: it has them already.
         this.#rowsIn.deleteWhere((_k, r) => r.acc === acc);
         const others = this.#state.chats.filter((c) => c.acc !== acc);
-        this.#patch({ chats: byActivity([...others, ...rows.map((r) => ({ ...r, acc }))]) });
+        const listed = this.#state.chatsListed;
+        this.#patch({
+            chats: byActivity([...others, ...rows.map((r) => ({ ...r, acc }))]),
+            chatsListed: listed.includes(acc) ? listed : [...listed, acc],
+        });
     }
 
     // -- calls ---------------------------------------------------------
@@ -1608,15 +1620,16 @@ export class Store {
         const was = this.#state.activeAccount;
         // A removed account's chats are not ones to keep showing.
         const chats = this.#state.chats.filter((c) => !c.acc || accounts.includes(c.acc));
+        const chatsListed = this.#state.chatsListed.filter((a) => accounts.includes(a));
         if (was && !accounts.includes(was)) {
-            this.#patch({ accounts, accountsKnown: true, chats });
+            this.#patch({ accounts, accountsKnown: true, chats, chatsListed });
             // The open chat went with its account. The new front's roster is
             // read with every account's chats below.
             this.#toFront(accounts[0] ?? '', false);
             this.#closeOpen();
         } else {
             // In one patch, so whoever waits for the list finds the account in front with it.
-            this.#patch({ accounts, accountsKnown: true, chats, activeAccount: was || accounts[0] || '' });
+            this.#patch({ accounts, accountsKnown: true, chats, chatsListed, activeAccount: was || accounts[0] || '' });
         }
         // Every account's chats, side by side: one that does not answer
         // shows none rather than holding up the others.
