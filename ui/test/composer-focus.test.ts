@@ -371,9 +371,14 @@ describe('a stray key on a desktop chat', () => {
             expect(press(' ').defaultPrevented).toBe(true);
             expect(deepActiveElement()).toBe(a);
             expect(a.selectionStart).toBe(a.value.length);
-            // Another letter, a chord, or a menu over the chat: left alone.
+            // Any other character starts the message: the caret goes in and
+            // the key goes through to it (the user, 2026-10-16: "make
+            // deselecting on type start").
             a.blur();
             expect(press('x').defaultPrevented).toBe(false);
+            expect(deepActiveElement()).toBe(a);
+            // A chord, or a menu over the chat: left alone.
+            a.blur();
             expect(new KeyboardEvent('keydown', { key: ' ', ctrlKey: true }).defaultPrevented).toBe(false);
             store.ui.menu({ x: 0, y: 0, items: [{ label: 'One', run: () => {} }] });
             expect(press(' ').defaultPrevented).toBe(false);

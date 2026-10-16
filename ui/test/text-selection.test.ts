@@ -138,3 +138,93 @@ describe('a click in the feed', () => {
     });
 });
 
+/** A stand-in Selection whose words are picked or let go of by the test. */
+function switchableSelection() {
+    let picked = false;
+    const sel = {
+        isCollapsed: true,
+        rangeCount: 0,
+        toString: () => '',
+        removeAllRanges() {},
+        getComposedRanges: composed(() => picked),
+    } as unknown as Selection;
+    vi.spyOn(document, 'getSelection').mockReturnValue(sel);
+    const set = async (on: boolean) => {
+        picked = on;
+        document.dispatchEvent(new Event('selectionchange'));
+        await new Promise((r) => setTimeout(r, 10));
+    };
+    return set;
+}
+
+const key = (k: string, init: KeyboardEventInit = {}) => {
+    const e = new KeyboardEvent('keydown', { key: k, bubbles: true, composed: true, cancelable: true, ...init });
+    document.body.dispatchEvent(e);
+    return e;
+};
+
+const press = (type: 'pointerdown' | 'pointerup') => window.dispatchEvent(new PointerEvent(type, { bubbles: true, pointerId: 1, button: 0 }));
+
+describe('typing with the focus off the field', () => {
+    it('a character puts the caret in the field and is let through, so it lands there', async () => {
+        const { area } = await chat();
+        const e = key('h');
+        expect(deepActiveElement()).toBe(area);
+        expect(e.defaultPrevented).toBe(false);
+    });
+
+    it('so does a letter of another alphabet', async () => {
+        const { area } = await chat();
+        expect(key('ж').defaultPrevented).toBe(false);
+        expect(deepActiveElement()).toBe(area);
+    });
+
+    it('a shortcut is not typing: Ctrl+C leaves the picked words and the focus alone', async () => {
+        const { area } = await chat();
+        const e = key('c', { ctrlKey: true });
+        expect(deepActiveElement()).not.toBe(area);
+        expect(e.defaultPrevented).toBe(false);
+    });
+
+    it('a dead key or an input method key names no character and is left alone', async () => {
+        const { area } = await chat();
+        key('Dead');
+        key('Process');
+        expect(deepActiveElement()).not.toBe(area);
+    });
+});
+
+describe('letting go of picked words', () => {
+    it('gives the caret back to the field', async () => {
+        const { area } = await chat();
+        const set = switchableSelection();
+        await set(true);
+        expect(deepActiveElement()).not.toBe(area);
+        await set(false);
+        expect(deepActiveElement()).toBe(area);
+    });
+
+    it('not mid-press, where a new sweep starts: the release decides, and a new sweep keeps the focus off', async () => {
+        const { area } = await chat();
+        const set = switchableSelection();
+        await set(true);
+        press('pointerdown');
+        await set(false);
+        expect(deepActiveElement()).not.toBe(area);
+        await set(true);
+        press('pointerup');
+        await new Promise((r) => setTimeout(r, 10));
+        expect(deepActiveElement()).not.toBe(area);
+    });
+
+    it('a press that only let go of them gives the caret back at its release', async () => {
+        const { area } = await chat();
+        const set = switchableSelection();
+        await set(true);
+        press('pointerdown');
+        await set(false);
+        press('pointerup');
+        await new Promise((r) => setTimeout(r, 10));
+        expect(deepActiveElement()).toBe(area);
+    });
+});
