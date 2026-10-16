@@ -20,7 +20,7 @@ import { withSelfRow } from '../state/self-chat.js';
 import { subscriptionRequests, withRequestRows } from '../state/requests.js';
 import { withPmRow } from '../state/muc-pm.js';
 import { sameChat, type ChatEntry } from '../protocol/model.js';
-import { details } from '../state/details.js';
+import { MIN_CHAT_BESIDE_COLUMN, details } from '../state/details.js';
 import { classify, takeDeepLink, type DeepLink } from '../state/deep-link.js';
 import { reason } from '../state/reason.js';
 import { deviceLoginUri, invitationFromUri, type DeviceLoginUri } from '../protocol/xmpp-uri.js';
@@ -227,6 +227,8 @@ export class AimAppShell extends LitElement {
     #offLayer: (() => void) | undefined;
     #offLock: (() => void) | undefined;
     #offDetails: (() => void) | undefined;
+    /** Watches the panes and the list (its divider) for the room the details column needs. */
+    #roomWatch: ResizeObserver | undefined;
     #offRequests: (() => void) | undefined;
     #offLinkVerified: (() => void) | undefined;
 
@@ -244,7 +246,7 @@ export class AimAppShell extends LitElement {
             // The welcome screen's way in goes back to its first screen.
             if (this.renderRoot.querySelector('aim-welcome')?.back()) return true;
             const d = details(this.store);
-            if (!d.shown) return false;
+            if (!d.visible) return false;
             d.close();
             return true;
         });
@@ -289,6 +291,8 @@ export class AimAppShell extends LitElement {
         window.removeEventListener('keydown', this.#onKey);
         this.#offLayer?.();
         this.#offDetails?.();
+        this.#roomWatch?.disconnect();
+        this.#roomWatch = undefined;
         this.#offRequests?.();
         this.#offLock?.();
         this.#unsubscribe?.();
@@ -430,7 +434,7 @@ export class AimAppShell extends LitElement {
      */
     #detailsPane(s: AppState, chat: ChatEntry | null) {
         const d = details(this.store);
-        if (!d.shown || !chat) return nothing;
+        if (!d.visible || !chat) return nothing;
         const acc = s.activeAccount;
         // A room's people: no page for a chat that is not a room.
         const people = d.panel === 'people';
@@ -479,6 +483,7 @@ export class AimAppShell extends LitElement {
     }
 
     override updated() {
+        this.#watchRoom();
         // No header bar on screen: the window buttons float over its corner (window-controls.ts).
         const s = this.snapshot;
         if (s) windowFrame()?.setBare('shell', !!s.fatal || s.storageBlocked || this.#welcomePhase(s) !== 'done');
@@ -489,6 +494,31 @@ export class AimAppShell extends LitElement {
         for (const el of this.renderRoot.children) {
             if (el instanceof HTMLElement && el.localName !== 'aim-app-lock') el.inert = behind;
         }
+    }
+
+    /**
+     * Whether the details column fits beside the chat: the panes' width
+     * less the list's, the divider's and the column's own leaves the chat
+     * MIN_CHAT_BESIDE_COLUMN. Read as the window or the list's divider moves,
+     * so the column steps out of the way and back (state/details.ts).
+     */
+    #watchRoom(): void {
+        if (this.#roomWatch || typeof ResizeObserver !== 'function') return;
+        const panes = this.renderRoot.querySelector<HTMLElement>('.panes');
+        const list = this.renderRoot.querySelector<HTMLElement>('aim-chat-list');
+        if (!panes || !list) return;
+        this.#roomWatch = new ResizeObserver(() => this.#measureRoom());
+        this.#roomWatch.observe(panes);
+        this.#roomWatch.observe(list);
+    }
+
+    #measureRoom(): void {
+        const panes = this.renderRoot.querySelector<HTMLElement>('.panes');
+        const list = this.renderRoot.querySelector<HTMLElement>('aim-chat-list');
+        if (!panes || !list) return;
+        const divider = this.renderRoot.querySelector<HTMLElement>('aim-pane-divider')?.offsetWidth ?? 0;
+        const column = parseFloat(getComputedStyle(this).getPropertyValue('--details-width')) || 340;
+        details(this.store).setRoom(panes.clientWidth - list.offsetWidth - divider - column >= MIN_CHAT_BESIDE_COLUMN);
     }
 
     #welcome(s: AppState) {

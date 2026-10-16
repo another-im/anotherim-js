@@ -2872,7 +2872,7 @@ export class AimChatView extends LitElement {
         const store = this.store;
         if (!store) return nothing;
         const d = details(store);
-        const up = d.shown && d.panel === 'people';
+        const up = d.visible && d.panel === 'people';
         return html`<button
             class="tool people"
             title=${t('People')}

@@ -28,10 +28,21 @@ import { DETAILS_PANE } from './preferences.js';
 /** Which page the column shows: the open chat's details, or a room's people. */
 export type DetailsPanel = 'info' | 'people';
 
+/**
+ * The narrowest the chat is let get beside the column. Narrower, the column
+ * steps out of the way until the window is wide again, rather than leaving a
+ * sliver of chat between the list and the column (the user, 2026-10-16:
+ * "Then I open people in group chat and resize window it is overlaying the
+ * chat. At some point only contacts and people stays").
+ */
+export const MIN_CHAT_BESIDE_COLUMN = 380;
+
 export class Details extends Observable {
     #store: Store;
     #shown = false;
     #panel: DetailsPanel = 'info';
+    /** Whether the window has room for the column beside the chat (the shell measures it, `setRoom`). */
+    #room = true;
 
     constructor(store: Store) {
         super();
@@ -46,6 +57,22 @@ export class Details extends Observable {
     /** Whether the side column is up. It shows `store.state.openChat` on `store.state.activeAccount`. */
     get shown(): boolean {
         return this.#shown;
+    }
+
+    /**
+     * Whether the column is on screen: up, and room for it beside the chat.
+     * Up but without room it is kept, out of sight, and comes back with the
+     * room; meanwhile what opens a page opens it as the sheet.
+     */
+    get visible(): boolean {
+        return this.#shown && this.#room;
+    }
+
+    /** The shell's measure of whether the column fits beside the chat (MIN_CHAT_BESIDE_COLUMN). */
+    setRoom(room: boolean): void {
+        if (room === this.#room) return;
+        this.#room = room;
+        this.changed();
     }
 
     /** The column's page while it is up. */
@@ -70,15 +97,15 @@ export class Details extends Observable {
         this.changed();
     }
 
-    /** The header's tap with the details up puts them away; otherwise as `open`. */
+    /** The header's tap with the details on screen puts them away; otherwise as `open`. */
     toggle(acc: string, jid: string, groupchat: boolean): void {
-        if (this.#shown && this.#panel === 'info') this.close();
+        if (this.visible && this.#panel === 'info') this.close();
         else this.open(acc, jid, groupchat);
     }
 
     /** The People button: the room's people in the column, put away by a second tap; a sheet on a phone. */
     togglePeople(acc: string, jid: string): void {
-        if (this.#shown && this.#panel === 'people') {
+        if (this.visible && this.#panel === 'people') {
             this.close();
             return;
         }
@@ -98,10 +125,10 @@ export class Details extends Observable {
         return this.#store.settings.get(DETAILS_PANE, 'modal') === 'sidebar' && this.#wide();
     }
 
-    /** Wider than a phone (the shell's own 720px): a column fits beside the chat. */
+    /** Wider than a phone (the shell's own 720px), and room beside the chat: a column fits there. */
     #wide(): boolean {
         const mm = typeof window === 'undefined' ? undefined : window.matchMedia;
-        return !(typeof mm === 'function' && mm.call(window, '(max-width: 720px)').matches);
+        return this.#room && !(typeof mm === 'function' && mm.call(window, '(max-width: 720px)').matches);
     }
 }
 

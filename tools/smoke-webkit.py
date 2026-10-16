@@ -2210,6 +2210,29 @@ else:
     print(' --   system font: no face installed besides the default sans to tell apart; skipped')
 
 
+# A room's people beside the chat, and a window too narrow for them (the
+# user, 2026-10-16: "Then I open people in group chat and resize window it is
+# overlaying the chat. At some point only contacts and people stays"): with
+# no room for 380px of chat beside the column, the column steps out of the
+# way (state/details.ts setRoom, app-shell.ts measuring) and the chat keeps
+# its width; at 1300px it is there.
+SHELL_ROOT = "document.querySelector('aim-app-shell').shadowRoot"
+PEOPLE_BUTTON = f"{CHAT}.querySelector('header .tool.people')"
+SCREENS += [
+    ('people beside the chat', 1300, 720, [
+        OPEN_ROOM,
+        f"{PEOPLE_BUTTON}.click()",
+        ('the column is up', f"!!{SHELL_ROOT}.querySelector('aside.details')"),
+        ('the chat keeps room beside it', f"{SHELL_ROOT}.querySelector('aim-chat-view').getBoundingClientRect().width >= 380"),
+    ]),
+    ('people in a narrow window', 900, 720, [
+        OPEN_ROOM,
+        f"{PEOPLE_BUTTON}.click()",
+        ('the column stepped out of the way', f"!{SHELL_ROOT}.querySelector('aside.details')"),
+        ('the chat is not a sliver', f"{SHELL_ROOT}.querySelector('aim-chat-view').getBoundingClientRect().width >= 380"),
+    ]),
+]
+
 def check(name, ok, detail=''):
     global failures
     print(f"{' ok ' if ok else 'FAIL'}  {name}{f' -- {detail}' if detail else ''}")
