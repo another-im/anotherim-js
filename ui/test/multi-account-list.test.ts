@@ -31,6 +31,10 @@ function chat(over: Partial<ChatEntry> & Pick<ChatEntry, 'jid'>): ChatEntry {
     };
 }
 
+// The account in front is kept between starts (store.ts, `anotherim.front`):
+// each test starts as a first run, on the first account.
+afterEach(() => localStorage.clear());
+
 /** A store begun on `lists`' accounts, the first in front, each answered its own list. */
 async function seeded(lists: Record<string, ChatEntry[]>) {
     const { transport, backend } = await fakeBackend();

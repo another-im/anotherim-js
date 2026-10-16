@@ -362,10 +362,16 @@ export class Store {
      * Wire the event handlers, clear the storage gate, then load. `front`:
      * the account to put in front once the accounts are read, when it is one
      * of them (a desktop window opened on it, state/windows.ts); else the
-     * first, as always.
+     * one in front when the app last ran (`anotherim.front`), else the first.
+     * Only the main window -- the one begun with no `front` -- remembers its
+     * account in front, so a window opened beside it on another account
+     * does not change where the next start opens (the user, 2026-10-16:
+     * "Can I switch default account then application starts? For me it is
+     * always asx@another.im").
      */
     async begin(front = ''): Promise<void> {
         if (front) this.#patch({ activeAccount: front });
+        else this.#remembersFront = true;
         this.#wire();
         try {
             // A bare string, not an object -- `storage.tcl`'s `status` returns
@@ -1452,6 +1458,14 @@ export class Store {
             transfers: {},
         });
         if (acc && read) detach(this.#reseedFront(acc), 'reseed');
+        this.#keepFront();
+    }
+
+    /** The main window keeps its account in front for the next start (`begin`). */
+    #remembersFront = false;
+
+    #keepFront(): void {
+        if (this.#remembersFront && this.#state.activeAccount) writeFront(this.#state.activeAccount);
     }
 
     // -- event wiring --------------------------------------------------
@@ -1617,7 +1631,8 @@ export class Store {
             this.#patch({ mediaEngine });
         }
         const accounts = await this.api.accountList();
-        const was = this.#state.activeAccount;
+        const last = this.#remembersFront ? readFront() : '';
+        const was = this.#state.activeAccount || (accounts.includes(last) ? last : '');
         // A removed account's chats are not ones to keep showing.
         const chats = this.#state.chats.filter((c) => !c.acc || accounts.includes(c.acc));
         const chatsListed = this.#state.chatsListed.filter((a) => accounts.includes(a));
@@ -1630,6 +1645,7 @@ export class Store {
         } else {
             // In one patch, so whoever waits for the list finds the account in front with it.
             this.#patch({ accounts, accountsKnown: true, chats, chatsListed, activeAccount: was || accounts[0] || '' });
+            this.#keepFront();
         }
         // Every account's chats, side by side: one that does not answer
         // shows none rather than holding up the others.
@@ -1739,4 +1755,23 @@ function failedOnly(transfers: Record<string, Transfer>): Record<string, Transfe
     const out: Record<string, Transfer> = {};
     for (const [url, t] of Object.entries(transfers)) if (t.state === 'failed') out[url] = t;
     return out;
+}
+
+/** Where the account in front is kept between starts: this browser's, or this app's, storage. */
+const FRONT_KEY = 'anotherim.front';
+
+function readFront(): string {
+    try {
+        return localStorage.getItem(FRONT_KEY) ?? '';
+    } catch {
+        return '';
+    }
+}
+
+function writeFront(acc: string): void {
+    try {
+        localStorage.setItem(FRONT_KEY, acc);
+    } catch {
+        // A private window or blocked storage: the next start opens on the first account.
+    }
 }
