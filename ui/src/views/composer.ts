@@ -135,6 +135,15 @@ export class AimComposer extends LitElement {
                 font: inherit;
                 resize: none;
                 overflow-y: auto;
+                /* The words wrap, so nothing is ever to be scrolled to sideways.
+                   Under the interface scale's zoom (125 % and up) WebKitGTK
+                   lays an empty field's placeholder out wider than the box --
+                   531px of scroll in a 430px field at 125 %, even for an
+                   empty placeholder -- and drew a horizontal scrollbar under
+                   the empty field until the first key (the user, 2026-10-16).
+                   The chat's field has no placeholder, so no attribute is set
+                   for it at all; this covers the ones that do (the thread's). */
+                overflow-x: hidden;
             }
 
             textarea[hidden] {
@@ -626,7 +635,7 @@ export class AimComposer extends LitElement {
                 ?hidden=${!!this.rec}
                 id="draft"
                 rows="1"
-                placeholder=${this.placeholder}
+                placeholder=${this.placeholder || nothing}
                 aria-label=${this.label || this.placeholder || nothing}
                 ?disabled=${this.disabled}
                 .value=${this.draft}
@@ -1007,6 +1016,11 @@ export class AimComposer extends LitElement {
      * it; Escape drops the edit or the reply outright. The field keeps a key
      * the page had no use for: `edit-newest` is cancelable, and only a
      * listener that took it stops the caret moving.
+     *
+     * Tab types a tab into the message instead of moving the focus on to
+     * the mic or Send (the user, 2026-10-16: "TAB is not working in chat");
+     * Shift+Tab still leaves the field, so the keyboard is never trapped in
+     * it, and Ctrl+Tab still goes to the next chat.
      */
     #onKeydown(e: KeyboardEvent) {
         if (e.isComposing) return;
@@ -1016,7 +1030,10 @@ export class AimComposer extends LitElement {
             return;
         }
         if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
-        if (e.key === 'ArrowUp' && !this.editing && this.draft === '') {
+        if (e.key === 'Tab') {
+            e.preventDefault();
+            this.#insertTab();
+        } else if (e.key === 'ArrowUp' && !this.editing && this.draft === '') {
             const asked = new CustomEvent('edit-newest', { bubbles: true, composed: true, cancelable: true });
             this.dispatchEvent(asked);
             if (asked.defaultPrevented) e.preventDefault();
@@ -1035,6 +1052,19 @@ export class AimComposer extends LitElement {
             e.stopPropagation();
             for (const f of this.tray) this.#fire('unattach', { id: f.id });
         }
+    }
+
+    /**
+     * A tab where the caret is, over what is selected. insertText keeps the
+     * field's own undo (Ctrl+Z takes the tab back); where the engine has no
+     * such command, the words are set by hand and the field told of it.
+     */
+    #insertTab() {
+        const el = this.area;
+        if (!el) return;
+        if (typeof document.execCommand === 'function' && document.execCommand('insertText', false, '\t')) return;
+        el.setRangeText('\t', el.selectionStart ?? el.value.length, el.selectionEnd ?? el.value.length, 'end');
+        el.dispatchEvent(new Event('input', { bubbles: true }));
     }
 
     /**

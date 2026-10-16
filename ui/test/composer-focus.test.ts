@@ -404,3 +404,64 @@ describe('a stray key on a desktop chat', () => {
         await done();
     });
 });
+
+describe('Tab in the field', () => {
+    // A tab is typed into the message (the user, 2026-10-16: "TAB is not
+    // working in chat"); Shift+Tab still leaves, Ctrl+Tab is the next chat.
+    const tab = (a: HTMLTextAreaElement, init: KeyboardEventInit = {}) => {
+        const e = new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, composed: true, cancelable: true, ...init });
+        a.dispatchEvent(e);
+        return e;
+    };
+
+    it('types a tab where the caret is, and the focus stays', async () => {
+        const c = await composer();
+        const a = area(c);
+        a.focus();
+        type(c, 'if x:done');
+        a.setSelectionRange(5, 5);
+        expect(tab(a).defaultPrevented).toBe(true);
+        expect(a.value).toBe('if x:\tdone');
+        // Where the caret lands is not read here: happy-dom has no
+        // execCommand, and its setRangeText(..., 'end') puts the caret at
+        // the end of the whole value rather than after the tab.
+        await c.updateComplete;
+        expect(c.empty).toBe(false);
+        expect(deepActiveElement()).toBe(a);
+    });
+
+    it('over picked words, in their place', async () => {
+        const c = await composer();
+        const a = area(c);
+        a.focus();
+        type(c, 'a  b');
+        a.setSelectionRange(1, 3);
+        tab(a);
+        expect(a.value).toBe('a\tb');
+    });
+
+    it('Shift+Tab and Ctrl+Tab are left to the page', async () => {
+        const c = await composer();
+        const a = area(c);
+        a.focus();
+        expect(tab(a, { shiftKey: true }).defaultPrevented).toBe(false);
+        expect(tab(a, { ctrlKey: true }).defaultPrevented).toBe(false);
+        expect(a.value).toBe('');
+    });
+});
+
+describe('the placeholder', () => {
+    // WebKitGTK under the interface scale's zoom lays out even an empty
+    // placeholder wider than the field, which drew a horizontal scrollbar
+    // under the empty chat field (the user, 2026-10-16): none is set when
+    // there are no words for it.
+    it('is no attribute at all when it has no words', async () => {
+        const c = await composer({ placeholder: '' });
+        expect(area(c).hasAttribute('placeholder')).toBe(false);
+    });
+
+    it('is there when it has', async () => {
+        const c = await composer({ placeholder: 'Reply in thread' });
+        expect(area(c).getAttribute('placeholder')).toBe('Reply in thread');
+    });
+});
