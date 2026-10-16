@@ -42,6 +42,17 @@
   </developer>
 
   <releases>
+    <release version="0.5.3" date="2026-10-16">
+      <description>
+        <p>
+          Built on libtacky 1.0.0-rc5. Words selected in a message stay
+          selected on Linux, typing puts the caret back in the message field,
+          Tab types a tab, a selection dragged out of the window no longer
+          paints the margin, and the Android status bar shows the app's icon
+          at its proper size.
+        </p>
+      </description>
+    </release>
     <release version="0.5.2" date="2026-10-15">
       <description>
         <p>

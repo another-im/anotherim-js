@@ -4,6 +4,23 @@ What changed in another.im, newest first, in plain words. Each version
 names the libtacky it is built on: that is the library underneath that
 talks to the server.
 
+## 0.5.3 — 2026-10-16
+
+Built on libtacky 1.0.0-rc5, for Linux, Android, Windows and macOS.
+
+**Fixed**
+- Linux: words selected in a message stayed selected only until the mouse
+  was released, when the caret jumped back to the message field. They stay
+  selected now; Ctrl+C copies them, and typing a character or clicking the
+  selection away puts the caret back in the field.
+- Tab types a tab in the message field (Shift+Tab still leaves it).
+- The empty message field no longer shows a horizontal scrollbar at 125 %
+  interface scale and above.
+- Linux, the app's own title bar: a selection dragged below the window no
+  longer paints a dark strip over the window's shadow margin.
+- Android: the icon in the status bar is the app's glyph at its proper
+  size, not a speck.
+
 ## 0.5.2 — 2026-10-15
 
 Built on libtacky 1.0.0-rc5, for Linux, Android, Windows and macOS. 0.4.8
