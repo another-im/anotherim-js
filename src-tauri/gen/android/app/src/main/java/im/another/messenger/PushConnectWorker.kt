@@ -56,7 +56,7 @@ class PushConnectWorker(context: Context, params: WorkerParameters) : Worker(con
     val ctx = applicationContext
     ConnectedService.channel(ctx)
     val n = NotificationCompat.Builder(ctx, Background.CHANNEL)
-      .setSmallIcon(R.mipmap.ic_launcher_foreground)
+      .setSmallIcon(R.drawable.ic_stat_notify)
       .setContentTitle("Checking for new messages")
       .setPriority(NotificationCompat.PRIORITY_LOW)
       .setOngoing(true)

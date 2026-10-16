@@ -137,7 +137,7 @@ class ConnectedService : Service() {
         context, Background.NOTICE_ID, open, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
       )
       return NotificationCompat.Builder(context, Background.CHANNEL)
-        .setSmallIcon(R.mipmap.ic_launcher_foreground)
+        .setSmallIcon(R.drawable.ic_stat_notify)
         .setContentTitle("another.im is connected")
         .setContentText("Messages arrive while the app is in the background.")
         .setCategory(Notification.CATEGORY_SERVICE)

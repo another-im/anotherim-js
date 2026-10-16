@@ -97,7 +97,7 @@ object SavedFiles {
       PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
     )
     val n = NotificationCompat.Builder(context, CHANNEL)
-      .setSmallIcon(R.mipmap.ic_launcher_foreground)
+      .setSmallIcon(R.drawable.ic_stat_notify)
       .setContentTitle(title)
       .setContentText(name)
       .setPriority(NotificationCompat.PRIORITY_LOW)

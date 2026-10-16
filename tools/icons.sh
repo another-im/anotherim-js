@@ -29,7 +29,11 @@
 #                             and whose background is the slate gradient
 #                             (drawable/ic_launcher_background.xml, written
 #                             below), and the legacy ic_launcher.png and
-#                             ic_launcher_round.png, the round icon itself
+#                             ic_launcher_round.png, the round icon itself;
+#                             and drawable/ic_stat_notify.xml, the status
+#                             bar's notification icon (drawn from its alpha,
+#                             24 dp), a vector of the symbolic glyph written
+#                             by icons/stat-icon.py
 set -euo pipefail
 
 here=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
@@ -101,4 +105,5 @@ cat > "$res/values/ic_launcher_background.xml" <<XML
   <color name="ic_launcher_background">#2c353b</color>
 </resources>
 XML
+python3 "$here/icons/stat-icon.py" "$design/another-im-symbolic.svg" "$res/drawable/ic_stat_notify.xml"
 echo "icons written"

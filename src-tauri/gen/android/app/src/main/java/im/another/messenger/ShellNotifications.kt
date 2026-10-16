@@ -84,7 +84,7 @@ object ShellNotifications {
       context, id(key), openIntent(context, acc, jid), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
     )
     val n = NotificationCompat.Builder(context, CHANNEL)
-      .setSmallIcon(R.mipmap.ic_launcher_foreground)
+      .setSmallIcon(R.drawable.ic_stat_notify)
       .setContentTitle(title)
       .setContentText(body)
       .setStyle(NotificationCompat.BigTextStyle().bigText(body))
@@ -146,7 +146,7 @@ object ShellNotifications {
       context, SUMMARY_ID, open, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
     )
     val n = NotificationCompat.Builder(context, CHANNEL)
-      .setSmallIcon(R.mipmap.ic_launcher_foreground)
+      .setSmallIcon(R.drawable.ic_stat_notify)
       .setContentTitle(summary.title)
       .setContentText(summary.lines.joinToString(", "))
       .setStyle(inbox)
