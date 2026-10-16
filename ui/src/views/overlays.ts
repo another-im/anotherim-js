@@ -352,6 +352,8 @@ export class AimOverlays extends LitElement {
         this.#unsubscribe = this.store.ui.subscribe((s) => (this.ui = s));
         window.addEventListener('keydown', this.#onMediaEscape, true);
         document.addEventListener('keydown', this.#onEscape);
+        this.#width = innerWidth;
+        window.addEventListener('resize', this.#onResize);
     }
 
     override disconnectedCallback() {
@@ -359,7 +361,30 @@ export class AimOverlays extends LitElement {
         this.#unsubscribe?.();
         window.removeEventListener('keydown', this.#onMediaEscape, true);
         document.removeEventListener('keydown', this.#onEscape);
+        window.removeEventListener('resize', this.#onResize);
     }
+
+    /** The window's width at the last resize, to tell a keyboard's coming and going from a resize. */
+    #width = 0;
+
+    /*
+     * A popup menu closes as the window is resized, as a desktop's own menus
+     * do: it opens at the point pressed, and the button it came from moves
+     * with the layout, so it stayed behind where nothing was (the user,
+     * 2026-10-16: "I press '...' in the chat to open menu and start resizing
+     * the window and it is staying in the same place"). On a touch screen
+     * the on-screen keyboard's coming and going resizes the page too --
+     * opening a menu often puts the keyboard down -- so there only a change
+     * of width (a turn of the phone) closes it.
+     */
+    #onResize = () => {
+        const widthChanged = innerWidth !== this.#width;
+        this.#width = innerWidth;
+        if (!this.ui.menu) return;
+        const coarse = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
+        if (coarse && !widthChanged) return;
+        this.store.ui.closeMenu();
+    };
 
     /*
      * Esc pressed on a <video> or <audio> (its own controls have the focus,
