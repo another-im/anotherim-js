@@ -156,6 +156,62 @@ describe('the console-only page', () => {
         expect(asked).toEqual([true, false]);
     });
 
+    it('saves through the window\'s source where it has a save, says so in the bar, and keeps quiet about a closed dialog', async () => {
+        const { source, emit } = fakeSource();
+        const save = vi.fn(async () => '/home/ann/Downloads/c.txt');
+        source.save = save;
+        const el = mountConsoleWindow(ACC, source);
+        await el.updateComplete;
+        const root = el.shadowRoot!;
+        const button = root.querySelector<HTMLButtonElement>('.save')!;
+        expect(button.disabled).toBe(true);
+        emit({ xml: '<a/>' });
+        emit({ dir: 'out', xml: '<b/>', bytes: 4 });
+        await el.updateComplete;
+        expect(button.disabled).toBe(false);
+        button.click();
+        await flush();
+        await el.updateComplete;
+        expect(save).toHaveBeenCalledTimes(1);
+        const [name, bytes] = save.mock.calls[0] as unknown as [string, Uint8Array];
+        expect(name).toMatch(/^another-im-xml-ann@another\.im-\d{8}-\d{6}\.txt$/);
+        const text = new TextDecoder().decode(bytes);
+        expect(text).toContain('<-- 4 bytes\n<a/>');
+        expect(text).toContain('--> 4 bytes\n<b/>');
+        expect(root.querySelector('.copied')!.textContent).toBe('Saved to /home/ann/Downloads/c.txt.');
+
+        save.mockRejectedValueOnce(new Error('cancelled'));
+        button.click();
+        await flush();
+        await el.updateComplete;
+        // Still the earlier word, not a complaint.
+        expect(root.querySelector('.copied')!.textContent).toBe('Saved to /home/ann/Downloads/c.txt.');
+        save.mockRejectedValueOnce(new Error('no space'));
+        button.click();
+        await flush();
+        await el.updateComplete;
+        expect(root.querySelector('.copied')!.textContent).toBe('Could not save the file.');
+        el.remove();
+    });
+
+    it('saves as the page\'s own download in a browser popup, whose source has no save', async () => {
+        const { source, emit } = fakeSource();
+        const el = mountConsoleWindow(ACC, source);
+        await el.updateComplete;
+        emit({ xml: '<a/>' });
+        await el.updateComplete;
+        const url = vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:x');
+        vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {});
+        const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+        el.shadowRoot!.querySelector<HTMLButtonElement>('.save')!.click();
+        await flush();
+        await el.updateComplete;
+        expect(url).toHaveBeenCalledTimes(1);
+        expect(click).toHaveBeenCalledTimes(1);
+        expect(el.shadowRoot!.querySelector('.copied')!.textContent).toBe('Saved');
+        el.remove();
+    });
+
     it('keeps its size for the next window and follows the palette picked in the main window', async () => {
         const { source } = fakeSource();
         mountConsoleWindow(ACC, source);
@@ -375,6 +431,14 @@ describe("the desktop console window's source", () => {
         expect(seen).toEqual(['<a/>']);
         await expect(src.accountXmlConsole(ACC, false)).resolves.toEqual({ enabled: false });
         expect(invoke).toHaveBeenLastCalledWith('xml_console_detach');
+    });
+
+    it("saves the console's text through the shell's file_save, the name and size in the headers", async () => {
+        const invoke = vi.fn(async () => '/home/ann/Downloads/c.txt');
+        const src = new TauriConsoleSource(invoke, async () => ({ onmessage: () => {} }));
+        const bytes = new TextEncoder().encode('# ...\n<a/>\n\n');
+        await expect(src.save('c.txt', bytes)).resolves.toBe('/home/ann/Downloads/c.txt');
+        expect(invoke).toHaveBeenCalledWith('file_save', bytes, { headers: { 'x-name': 'c.txt', 'x-size': String(bytes.byteLength) } });
     });
 
     it("carries the shell's refusal to the console", async () => {

@@ -21,6 +21,10 @@ talks to the server.
   reconnects the account; the account list says "connected via Tor", "via
   I2P" or "via proxy". Not in the browser edition, where the browser itself
   connects.
+- XML console: a Save… button writes what the console shows (the filter
+  and the direction applied) to a text file, each element under a line with
+  its time, direction and size. On the desktop the save dialog asks where,
+  from the console's own window too; on Android the file goes to Downloads.
 
 ## 0.5.9 — 2026-10-16
 
