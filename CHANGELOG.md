@@ -31,6 +31,9 @@ talks to the server.
   timed mute's end left rooms before libtacky rc4) can be put back on
   mentions only from its menu, so its messages stop being pushed and
   announced one by one.
+- A message sent from another device while this one slept keeps the time
+  it was sent (libtacky rc9): it used to take the time this device woke,
+  and so sat below what the other side wrote in between.
 
 ## 0.5.9 — 2026-10-16
 
