@@ -8,6 +8,7 @@ import { certificates } from '../state/certificates.js';
 import { chatSearch } from '../state/chat-search.js';
 import { chatScreen } from '../state/chat-screen.js';
 import { drafts } from '../state/drafts.js';
+import { onShellDrop, readDropped, shellDrops, type ShellDrop } from '../state/file-drop.js';
 import type { HistoryState } from '../state/history.js';
 import { omemoChats } from '../state/omemo-chat.js';
 import { omemoDevices, type OmemoDevices } from '../state/omemo.js';
@@ -919,6 +920,7 @@ export class AimChatView extends LitElement {
 
     #unsubscribe: Array<() => void> = [];
     #offWallpaper: (() => void) | null = null;
+    #offShellDrop: (() => void) | null = null;
 
     /** Sweeping over rows to pick them, by mouse or by finger (drag-select.ts). */
     #sweep = (() => {
@@ -969,6 +971,7 @@ export class AimChatView extends LitElement {
         this.addEventListener('dragover', this.#onDragOver);
         this.addEventListener('dragleave', this.#onDragLeave);
         this.addEventListener('drop', this.#onDrop);
+        this.#offShellDrop = onShellDrop(this.#onShellDrop);
     }
 
     override disconnectedCallback() {
@@ -997,6 +1000,8 @@ export class AimChatView extends LitElement {
         this.removeEventListener('dragover', this.#onDragOver);
         this.removeEventListener('dragleave', this.#onDragLeave);
         this.removeEventListener('drop', this.#onDrop);
+        this.#offShellDrop?.();
+        this.#offShellDrop = null;
         this.#cancelLockPress();
     }
 
@@ -2861,6 +2866,31 @@ export class AimChatView extends LitElement {
         if (!files?.length) return;
         e.preventDefault();
         drafts(this.store).attach(this.acc, this.chat.jid, [...files]);
+    };
+
+    /**
+     * A drop the desktop shell took (Linux, where WebKitGTK gives the page
+     * no dropped file's contents; `state/file-drop.ts`): the same outline
+     * while files are over the window, and the files read through the
+     * shell into the open chat's draft, as `#onDrop` puts a browser's. With
+     * no chat open, nothing, as there.
+     */
+    #onShellDrop = (d: ShellDrop) => {
+        const store = this.store;
+        const chat = this.chat;
+        if (d.stage !== 'drop') {
+            this.toggleAttribute('dragging', d.stage === 'enter' && !!store && !!chat);
+            return;
+        }
+        this.toggleAttribute('dragging', false);
+        const shell = shellDrops();
+        if (!store || !chat || !shell || !d.paths.length) return;
+        const acc = this.acc;
+        const jid = chat.jid;
+        void readDropped(shell, d.paths).then(({ files, failed }) => {
+            if (files.length) drafts(store).attach(acc, jid, files);
+            if (failed.length) store.ui.toast(t('Could not read {name}', { name: failed.join(', ') }), 5000);
+        });
     };
 
     /**

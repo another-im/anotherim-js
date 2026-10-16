@@ -4,6 +4,16 @@ What changed in another.im, newest first, in plain words. Each version
 names the libtacky it is built on: that is the library underneath that
 talks to the server.
 
+## Unreleased
+
+**Fixed**
+- Linux: dropping a file on the window attaches it to the open chat
+  instead of the window going blank with "Error opening file … No such
+  file or directory" (newer WebKitGTK no longer hands dropped files to the
+  page, so the app now takes the drop itself). Dropping a file or a link
+  anywhere the app does not take it, on any system, does nothing, and the
+  app's window never loads anything but the app.
+
 ## 0.5.7 — 2026-10-16
 
 Built on libtacky 1.0.0-rc6, for Linux, Android, Windows and macOS.

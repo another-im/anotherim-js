@@ -27,6 +27,7 @@ import { installWindowFrame } from './views/window-controls.js';
 import { installWindowTitle, unreadTotal } from './state/unread.js';
 import { askToOpen, installLinkGuard, platformOpener } from './state/links.js';
 import { installOsLinks, tauriOsLinks } from './state/os-links.js';
+import { installDropGuard, shellTakesDrops, tauriDrops, useShellDrops } from './state/file-drop.js';
 
 /**
  * Boot, the second half: `main.ts` has put the palette and the language in
@@ -203,6 +204,12 @@ export async function main(): Promise<void> {
     // closed", which acts only while the icon is shown: re-read whenever
     // the tray changes (a setting, a tray host coming or going).
     trayOf(store)?.subscribe(() => void delivery.refresh());
+    // A file or a link dropped where nothing on the page takes it never
+    // loads in the window; and in the desktop app on Linux, where WebKitGTK
+    // gives the page no dropped file's contents, the shell takes the drop
+    // and the chat view reads the files through it (state/file-drop.ts).
+    if (inTauri && !android && shellTakesDrops(navigator.userAgent)) useShellDrops(tauriDrops);
+    installDropGuard(document);
     const shell = document.createElement('aim-app-shell');
     shell.store = store;
     document.body.textContent = '';

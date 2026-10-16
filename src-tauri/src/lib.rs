@@ -101,6 +101,13 @@ pub mod loopback;
 // The check behind `file_open` (`src/files.rs`): plain `std`, tested alone
 // under `make test-shell` like the loopback.
 pub mod open;
+// The files just dropped on a page window, which `src/files.rs`'s
+// `file_dropped` reads back to its page and nothing else: plain `std`,
+// tested alone under `make test-shell` like the two above.
+pub mod dropped;
+// Which addresses a page window may load (the app's own page; `app.rs`
+// refuses the rest): plain `std`, tested alone under `make test-shell`.
+pub mod navigation;
 // The bound on the outbox (`src/files.rs`'s `file_keep`): plain `std`,
 // tested alone under `make test-shell` like the two above.
 pub mod outbox;
