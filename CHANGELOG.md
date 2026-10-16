@@ -4,6 +4,13 @@ What changed in another.im, newest first, in plain words. Each version
 names the libtacky it is built on: that is the library underneath that
 talks to the server.
 
+## Unreleased
+
+**Changed**
+- Connection info no longer has an XML console tab: the console's own
+  entry in the account menu's More is the way to it. With the tab goes its
+  recording in the background; the console records while it is open.
+
 ## 0.5.8 — 2026-10-16
 
 Built on libtacky 1.0.0-rc7, for Linux, Android, Windows and macOS.
