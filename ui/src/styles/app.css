@@ -68,6 +68,22 @@ html[data-csd-frame] body {
         0 calc(3px * var(--csd-k, 1)) calc(20px * var(--csd-k, 1)) calc(4px * var(--csd-k, 1)) rgb(0 0 6 / 9%);
 }
 
+/* A selection dragged out of the window ends in the body, never in the
+   root: ending in html's padding, it painted a dark strip over the shadow
+   margin under the window until the selection was cleared. Not on a coarse
+   pointer, whose rule below keeps a touch from selecting anything. */
+@media not all and (pointer: coarse) {
+    html[data-csd-frame] {
+        -webkit-user-select: none;
+        user-select: none;
+    }
+
+    html[data-csd-frame] body {
+        -webkit-user-select: text;
+        user-select: text;
+    }
+}
+
 /* The hairline over everything at the edge, not under the header bars. */
 html[data-csd-frame] body::before {
     content: '';

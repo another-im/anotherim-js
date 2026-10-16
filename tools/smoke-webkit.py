@@ -1040,6 +1040,14 @@ SCREENS += [
         ('rounded at 12px', "getComputedStyle(document.body).borderTopLeftRadius === '12px' && getComputedStyle(document.body).borderBottomRightRadius === '12px'"),
         ('with a shadow, on a clear page', "getComputedStyle(document.body).boxShadow.includes('rgba') && getComputedStyle(document.documentElement).backgroundColor === 'rgba(0, 0, 0, 0)'"),
         ('and a hairline inside the edge', "getComputedStyle(document.body, '::before').boxShadow.includes('inset')"),
+        # A selection dragged out of the window painted a dark strip over the
+        # margin under it until cleared (the user, 2026-10-16): it ends in the
+        # body now, the root being unselectable. Broadway has no mouse, so the
+        # page matches (pointer: coarse) here and the rule is read, not applied.
+        ('a mouse selection cannot end in the margin',
+         "[...document.styleSheets].flatMap((s) => [...s.cssRules]).some((r) => r.media && r.media.mediaText.includes('not all and (pointer: coarse)')"
+         " && [...r.cssRules].some((x) => x.selectorText === 'html[data-csd-frame]' && x.cssText.includes('user-select: none'))"
+         " && [...r.cssRules].some((x) => x.selectorText === 'html[data-csd-frame] body' && x.cssText.includes('user-select: text')))"),
         f"{LIST}.querySelectorAll('li button')[0].dispatchEvent(new MouseEvent('contextmenu', {{bubbles: true, composed: true, clientX: 1060, clientY: 690}}))",
         ('a fixed scrim fills the window, not the margin',
          f"(() => {{ const s = [...{OVERLAYS}.querySelectorAll('*')].find((e) => getComputedStyle(e).position === 'fixed'); if (!s) return false; const r = s.getBoundingClientRect(), b = {BODY_RECT}; return Math.abs(r.left - b.left) < 1 && Math.abs(r.top - b.top) < 1 && Math.abs(r.right - b.right) < 1 && Math.abs(r.bottom - b.bottom) < 1; }})()"),
