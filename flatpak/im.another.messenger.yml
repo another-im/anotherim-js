@@ -44,6 +44,11 @@ finish-args:
   # The single-instance plugin and the UnifiedPush connector own the app's
   # name on the session bus (src-tauri/dbus/im.another.messenger.service).
   - --own-name=im.another.messenger
+  # A UnifiedPush distributor, found by its name on the session bus and
+  # registered with there (src-tauri/src/unifiedpush.rs): the proxy lists
+  # and passes only the names the app may talk to, so without this no
+  # distributor was ever seen and push was "no distributor" on every desktop.
+  - --talk-name=org.unifiedpush.Distributor.*
   # The tray (src-tauri/src/tray.rs): the icon is a StatusNotifierItem the
   # watcher is told about, and the shell asks whether one runs at all (no
   # watcher, no tray and no "Close to tray"). The icon's picture is a file

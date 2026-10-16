@@ -1,6 +1,11 @@
 # The Flatpak spelling of src-tauri/dbus/im.another.messenger.service: a
-# UnifiedPush distributor starts the app for a push while it is not running;
-# inside the sandbox the executable is reached through flatpak run.
+# UnifiedPush distributor starts the app for a push while it is not running.
+# Exec names the command inside the sandbox, as `--command` does: flatpak
+# rewrites it on export to `flatpak run --command=anotherim
+# im.another.messenger --unifiedpush` with the host's own flatpak. Naming
+# /usr/bin/flatpak here made the export run that path inside the sandbox,
+# where it is not, and every activation failed (bwrap: execvp
+# /usr/bin/flatpak: No such file or directory).
 [D-BUS Service]
 Name=im.another.messenger
-Exec=/usr/bin/flatpak run --command=anotherim im.another.messenger --unifiedpush
+Exec=anotherim --unifiedpush
