@@ -1786,5 +1786,6 @@
     "another.im can encrypt your data with a key kept by this device; your recovery key opens it anywhere else. Keep the recovery key safe: without it and this device, your data cannot be recovered.": "another.im может зашифровать ваши данные ключом, который хранится на этом устройстве; ключ восстановления открывает их где угодно ещё. Храните ключ восстановления надёжно: без него и без этого устройства данные не восстановить.",
     "OMEMO": "OMEMO",
     "Enable OMEMO 2": "Включить OMEMO 2",
-    "Enable legacy OMEMO": "Включить устаревший OMEMO"
+    "Enable legacy OMEMO": "Включить устаревший OMEMO",
+    "Could not read {name}": "Не удалось прочитать {name}"
 }

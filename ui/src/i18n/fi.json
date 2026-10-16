@@ -1694,5 +1694,6 @@
     "another.im can encrypt your data with a key kept by this device; your recovery key opens it anywhere else. Keep the recovery key safe: without it and this device, your data cannot be recovered.": "another.im voi salata tietosi avaimella, jota tämä laite säilyttää; palautusavain avaa ne missä tahansa muualla. Säilytä palautusavain tallessa: ilman sitä ja tätä laitetta tietojasi ei voi palauttaa.",
     "OMEMO": "OMEMO",
     "Enable OMEMO 2": "Ota OMEMO 2 käyttöön",
-    "Enable legacy OMEMO": "Ota vanha OMEMO käyttöön"
+    "Enable legacy OMEMO": "Ota vanha OMEMO käyttöön",
+    "Could not read {name}": "Tiedostoa {name} ei voitu lukea"
 }

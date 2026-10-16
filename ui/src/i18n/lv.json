@@ -1740,5 +1740,6 @@
     "another.im can encrypt your data with a key kept by this device; your recovery key opens it anywhere else. Keep the recovery key safe: without it and this device, your data cannot be recovered.": "another.im var šifrēt jūsu datus ar atslēgu, ko glabā šī ierīce; atkopšanas atslēga tos atver jebkur citur. Glabājiet atkopšanas atslēgu drošībā: bez tās un bez šīs ierīces datus nevar atgūt.",
     "OMEMO": "OMEMO",
     "Enable OMEMO 2": "Ieslēgt OMEMO 2",
-    "Enable legacy OMEMO": "Ieslēgt veco OMEMO"
+    "Enable legacy OMEMO": "Ieslēgt veco OMEMO",
+    "Could not read {name}": "Neizdevās nolasīt {name}"
 }

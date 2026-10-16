@@ -4,21 +4,30 @@ What changed in another.im, newest first, in plain words. Each version
 names the libtacky it is built on: that is the library underneath that
 talks to the server.
 
-## Unreleased
+## 0.5.8 — 2026-10-16
 
-**Back**
-- XML console has its own entry in the account menu's More again, next to
-  Connection info. On the desktop it opens the console in a window of its
-  own; on Android, or in a browser that blocks the popup, it opens as a
-  sheet. The console tab in Connection info stays.
+Built on libtacky 1.0.0-rc7, for Linux, Android, Windows and macOS.
 
 **Fixed**
+- The desktop app no longer crashes on quit. Closing the window ended in
+  a segfault while the backend was still writing its store, and the last
+  changes could be lost; the way out now waits for the backend to finish,
+  up to ten seconds (PR #17, libtacky PR #7).
 - Linux: dropping a file on the window attaches it to the open chat
   instead of the window going blank with "Error opening file … No such
   file or directory" (newer WebKitGTK no longer hands dropped files to the
   page, so the app now takes the drop itself). Dropping a file or a link
   anywhere the app does not take it, on any system, does nothing, and the
   app's window never loads anything but the app.
+- A device whose key has not arrived yet can no longer be marked trusted;
+  a refusal given ahead of the key is kept across restarts and applied
+  when the key comes (libtacky #5).
+
+**Back**
+- XML console has its own entry in the account menu's More again, next to
+  Connection info. On the desktop it opens the console in a window of its
+  own; on Android, or in a browser that blocks the popup, it opens as a
+  sheet. The console tab in Connection info stays.
 
 ## 0.5.7 — 2026-10-16
 
