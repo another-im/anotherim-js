@@ -75,6 +75,7 @@ import { modules } from '../edition.js';
 import { typing, typingText } from '../state/typing.js';
 import { typingDots, typingStyles } from './typing-dots.js';
 import { details } from '../state/details.js';
+import { hasTextSelection } from './text-selection.js';
 
 /**
  * One conversation: a header, the messages, the composer -- `ChatPage.qml`.
@@ -1353,9 +1354,7 @@ export class AimChatView extends LitElement {
      * something that takes the focus or the press itself.
      */
     #refocus = (e: MouseEvent) => {
-        if (!this.store || selection(this.store).count) return;
-        const text = document.getSelection();
-        if (text && !text.isCollapsed && String(text).trim() !== '') return;
+        if (!this.store || selection(this.store).count || hasTextSelection()) return;
         const takes = 'a, button, input, textarea, select, [contenteditable], video, audio, [role="button"], [tabindex]';
         if (e.composedPath().some((n) => n instanceof Element && n.matches(takes))) return;
         this.focusComposer();
