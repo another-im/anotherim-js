@@ -36,6 +36,8 @@ export type AccountInfo = {
     fast_token_count?: number;
     /** A TCP endpoint named by hand (schema v8), for a server whose XMPP host is not its domain: the host dialled in place of the domain ("" for none), its port (a number; null or absent for the default, 5222 or 5223 under direct TLS) and `tls`, `starttls` or `direct`, "" meaning STARTTLS. The URL above outranks them; with all of them unset the backend looks the domain up (SRV) and falls back to the domain. */
     host?: string;
+    /** Since 1.0.0-rc8. Whether the account's connections go through I2P (account add's `i2p`). */
+    i2p?: boolean;
     jid?: Jid;
     /** The OAuth client id the account's tokens were issued to (XEP-0493; RFC 7591 registration or the host's); "" for none. */
     oauth_client_id?: string;
@@ -55,8 +57,6 @@ export type AccountInfo = {
     tls?: string;
     /** Whether the account's connections go through Tor (account add's `tor`). */
     tor?: boolean;
-    /** Go through I2P's SOCKS proxy: at `proxy`, or at 127.0.0.1:4447 when that is empty; never with `tor`. Hand-added ahead of the schema that carries it. */
-    i2p?: boolean;
     /** The RFC 7395 WebSocket endpoint the backend dials instead of any TCP one; "" means none. */
     websocket_url?: string;
 };
@@ -1354,6 +1354,8 @@ export type OmemoTrust = {
     last_active?: TimestampS;
     /** The fingerprint of the key the device now claims when its identity key changed: a `compromised` device, or a `trusted` or `untrusted` one, which keeps its trust while the change waits for the user (what accept_identity would accept); empty otherwise. */
     new_fingerprint?: string;
+    /** Since 1.0.0-rc7: `untrusted` when the user refused the device before its key was in (trust), kept for it and made its trust when its key first arrives, by a bundle or a message; `trust` still reads `undecided` meanwhile. Empty otherwise. */
+    pending?: string;
     /** The OMEMO versions the device speaks, newest first: `v2` (urn:xmpp:omemo:2) and `legacy` (eu.siacs.conversations.axolotl, OMEMO 0.3). From its device lists this connection and, kept for good, from a bundle that verified or a message that decrypted under that version. A message goes to each device under the newest version it speaks that the chat's mode allows (one key per device), so a chat with a `v2`-only device and a `legacy`-only one carries both elements. Identity, pin and trust are one whichever versions it speaks. */
     profiles?: string[];
     /** `undecided`, `trusted`, `untrusted`, or `compromised` (its identity key changed while it was undecided; only accept_identity clears it). */
@@ -2020,6 +2022,8 @@ export type AccountAddArgs = {
     fast_token?: string;
     /** A host to dial in place of the domain (the certificate is still the domain's). */
     host?: string;
+    /** Go through I2P: its router's SOCKS proxy at `proxy`, or at 127.0.0.1:4447 (i2pd's and Java I2P's default) when that is empty. The server is named to it, so an .i2p or .b32.i2p address resolves there. No login is made up (I2P's SOCKS proxies take none and keep no streams apart by one); one in `proxy` is used as given. Everything `proxy` says holds (no SRV, no direct fallback, calls refused). `tor` and `i2p` are not both set: an account that would have both is refused. Since 1.0.0-rc8. */
+    i2p?: boolean | 0 | 1;
     /** The OAuth form: the client id the tokens were issued to, for renewing them. */
     oauth_client_id?: string;
     /** The OAuth form: the client's secret, when it is not a public client. */
@@ -2042,10 +2046,8 @@ export type AccountAddArgs = {
     token?: string;
     /** The HT-SHA-256-* mechanism the token was issued for. */
     'token-mechanism'?: string;
-    /** Go through Tor: at `proxy`, or at 127.0.0.1:9050 when that is empty, on circuits of the account's own (a random SOCKS5 login per account unless `proxy` names one). Everything `proxy` says holds. */
+    /** Go through Tor: at `proxy`, or at 127.0.0.1:9050 when that is empty, on circuits of the account's own (a random SOCKS5 login per account unless `proxy` names one). Everything `proxy` says holds. Not with `i2p` (since 1.0.0-rc8). */
     tor?: boolean | 0 | 1;
-    /** Go through I2P's SOCKS proxy: at `proxy`, or at 127.0.0.1:4447 when that is empty; never with `tor`. Hand-added ahead of the schema that carries it. */
-    i2p?: boolean;
     /** The XEP-0388 user-agent id the token is bound to. */
     'user-agent-id'?: string;
     /** Accepted for old hosts and ignored: the local part is the JID's. */
@@ -2178,6 +2180,8 @@ export type AccountSetArgs = {
     domain?: string;
     /** The host to dial; empty goes back to the domain. */
     host?: string;
+    /** Go through I2P: its router's SOCKS proxy at `proxy`, or at 127.0.0.1:4447 (i2pd's and Java I2P's default) when that is empty. The server is named to it, so an .i2p or .b32.i2p address resolves there. No login is made up (I2P's SOCKS proxies take none and keep no streams apart by one); one in `proxy` is used as given. Everything `proxy` says holds (no SRV, no direct fallback, calls refused). `tor` and `i2p` are not both set: an account that would have both is refused. Since 1.0.0-rc8. A change restarts an enabled account's connection. */
+    i2p?: boolean | 0 | 1;
     /** A new stored password. */
     password?: string;
     /** The TCP port; empty goes back to the default. */
@@ -2186,10 +2190,8 @@ export type AccountSetArgs = {
     proxy?: string;
     /** `starttls` or `direct`; empty is starttls. */
     tls?: string;
-    /** Go through Tor: at `proxy`, or at 127.0.0.1:9050 when that is empty, on circuits of the account's own (a random SOCKS5 login per account unless `proxy` names one). Everything `proxy` says holds. A change restarts an enabled account's connection. */
+    /** Go through Tor: at `proxy`, or at 127.0.0.1:9050 when that is empty, on circuits of the account's own (a random SOCKS5 login per account unless `proxy` names one). Everything `proxy` says holds. Not with `i2p` (since 1.0.0-rc8). A change restarts an enabled account's connection. */
     tor?: boolean | 0 | 1;
-    /** Go through I2P's SOCKS proxy: at `proxy`, or at 127.0.0.1:4447 when that is empty; never with `tor`. Hand-added ahead of the schema that carries it. */
-    i2p?: boolean;
     /** Accepted and ignored: the local part is the JID's. */
     username?: string;
     /** The RFC 7395 endpoint; empty drops it. */
@@ -5082,6 +5084,8 @@ export type RegisterConnectArgs = {
     domain?: string;
     /** With domain, a host to dial in place of the domain (the certificate is still the domain's), as account add's. Without domain, deprecated: the old spelling of domain, accepted for one release. */
     host?: string;
+    /** Register through I2P, as account add's `i2p` (since 1.0.0-rc8): its SOCKS proxy at `proxy`, or at 127.0.0.1:4447 when that is empty; the server is named to it (an .i2p or .b32.i2p address resolves there), no login is made up, and everything `proxy` says holds. Not with `tor`. */
+    i2p?: boolean | 0 | 1;
     /** The TCP port to dial; 5222, or 5223 under direct TLS, when a host or direct TLS is named, and the SRV lookup when nothing is (until 1.0.0-beta2 it defaulted to 5222). */
     port?: number;
     /** An XEP-0445 invitation token (since 1.0.0-beta2): presented as <preauth xmlns='urn:xmpp:pars:0'/> before the form is asked for, when the server advertises the urn:xmpp:ibr-token:0 stream feature (a refused token is the <Error>, in the server's words); a server without it is asked without the token. Left out, the one `account add_from_uri` holds for the domain, if any. */
@@ -5092,10 +5096,8 @@ export type RegisterConnectArgs = {
     tls?: string;
     /** The session's token; the only session when left out. */
     token?: string;
-    /** Register through Tor, as account add's `tor` (since 1.0.0-rc5): at `proxy`, or at 127.0.0.1:9050 when that is empty, on a circuit of the domain's own unless `proxy` names a login. */
+    /** Register through Tor, as account add's `tor` (since 1.0.0-rc5): at `proxy`, or at 127.0.0.1:9050 when that is empty, on a circuit of the domain's own unless `proxy` names a login. Not with `i2p`. */
     tor?: boolean | 0 | 1;
-    /** Go through I2P's SOCKS proxy: at `proxy`, or at 127.0.0.1:4447 when that is empty; never with `tor`. Hand-added ahead of the schema that carries it. */
-    i2p?: boolean;
     /** A WebSocket endpoint to dial instead. */
     url?: string;
 };
@@ -9427,7 +9429,7 @@ export class OmemoWire {
         return this.#backend.request<T>('omemo', 'set_mode', args);
     }
 
-    /** Set a device's trust: undecided, trusted or untrusted. trusted alone is the user's own verification (OmemoTrust's verified); with blind 1, the device is trusted without being verified (blind trust for that one device, the new-device prompt's "Blind trust"), and does not end blind trust for that JID's other devices as a verified one does. untrusted is the prompt's "Decline". Since 1.0.0-beta4 the decision (not a blind one) goes to the account's other devices bound to the device's key (pte_seal), and applies there to that key alone; one made there arrives as <TrustChanged> and <TrustList>. */
+    /** Set a device's trust: undecided, trusted or untrusted. trusted alone is the user's own verification (OmemoTrust's verified); with blind 1, the device is trusted without being verified (blind trust for that one device, the new-device prompt's "Blind trust"), and does not end blind trust for that JID's other devices as a verified one does. untrusted is the prompt's "Decline". A device listed whose key is not in yet cannot be trusted, blind or not ({OMEMO TRUST_NO_KEY}): the key would be one the user was never shown; untrusted is kept for it (OmemoTrust's pending) and becomes its trust when the key comes, and undecided takes that back. Since 1.0.0-beta4 the decision (not a blind one) goes to the account's other devices bound to the device's key (pte_seal), and applies there to that key alone; one made there arrives as <TrustChanged> and <TrustList>. */
     trust<T = string>(args: OmemoTrustArgs): Promise<T> {
         return this.#backend.request<T>('omemo', 'trust', args);
     }

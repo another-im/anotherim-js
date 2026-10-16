@@ -26,6 +26,12 @@ talks to the server.
   its time, direction and size. On the desktop the save dialog asks where,
   from the console's own window too; on Android the file goes to Downloads.
 
+**Fixed**
+- A room left on "every message" (the bell in the chat list: where a
+  timed mute's end left rooms before libtacky rc4) can be put back on
+  mentions only from its menu, so its messages stop being pushed and
+  announced one by one.
+
 ## 0.5.9 — 2026-10-16
 
 Built on libtacky 1.0.0-rc7, for Linux, Android, Windows and macOS.

@@ -1776,5 +1776,6 @@
     "OMEMO": "OMEMO",
     "Enable OMEMO 2": "Ieslēgt OMEMO 2",
     "Enable legacy OMEMO": "Ieslēgt veco OMEMO",
-    "Could not read {name}": "Neizdevās nolasīt {name}"
+    "Could not read {name}": "Neizdevās nolasīt {name}",
+    "Mentions only": "Tikai pieminējumi"
 }

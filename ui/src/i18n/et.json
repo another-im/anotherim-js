@@ -1730,5 +1730,6 @@
     "OMEMO": "OMEMO",
     "Enable OMEMO 2": "Luba OMEMO 2",
     "Enable legacy OMEMO": "Luba vana OMEMO",
-    "Could not read {name}": "Faili {name} ei saanud lugeda"
+    "Could not read {name}": "Faili {name} ei saanud lugeda",
+    "Mentions only": "Ainult mainimised"
 }

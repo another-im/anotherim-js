@@ -1822,5 +1822,6 @@
     "OMEMO": "OMEMO",
     "Enable OMEMO 2": "Увімкнути OMEMO 2",
     "Enable legacy OMEMO": "Увімкнути застарілий OMEMO",
-    "Could not read {name}": "Не вдалося прочитати {name}"
+    "Could not read {name}": "Не вдалося прочитати {name}",
+    "Mentions only": "Лише згадки"
 }

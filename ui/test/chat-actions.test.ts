@@ -163,6 +163,17 @@ describe('the row menu', () => {
         ]);
     });
 
+    it('offers a room on every message the way back to mentions only, which is the unmute', async () => {
+        const { store, transport } = await seeded();
+        const loud = chat({ jid: 'r@x?join', groupchat: true, source: 'bookmarks', notify: 'all' });
+        expect(labels(store, loud)).toContain('Mentions only');
+        expect(labels(store, chat({ jid: 'r@x?join', groupchat: true, source: 'bookmarks', notify: 'mentions' }))).not.toContain('Mentions only');
+        expect(labels(store, chat({ jid: 'r@x?join', groupchat: true, source: 'bookmarks', notify: 'all', muted: 1, muted_until: 'never' }))).not.toContain('Mentions only');
+        expect(labels(store, chat({ jid: 'p@x', source: 'roster', notify: 'all' }))).not.toContain('Mentions only');
+        menuItems('chat-row', { acc: ACC, chat: loud }, store).find((i) => i.label === 'Mentions only')!.run();
+        expect(transport.calls('chats', 'unmute')[0]![0]).toEqual({ acc: ACC, jid: 'r@x?join' });
+    });
+
     // A peer none of whose online resources can take a call -- a text-only
     // client, nothing online, an older backend that sends no `callable` -- is
     // not offered one that would ring out unanswered.

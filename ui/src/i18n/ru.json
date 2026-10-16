@@ -1822,5 +1822,6 @@
     "OMEMO": "OMEMO",
     "Enable OMEMO 2": "Включить OMEMO 2",
     "Enable legacy OMEMO": "Включить устаревший OMEMO",
-    "Could not read {name}": "Не удалось прочитать {name}"
+    "Could not read {name}": "Не удалось прочитать {name}",
+    "Mentions only": "Только упоминания"
 }

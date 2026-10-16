@@ -1730,5 +1730,6 @@
     "OMEMO": "OMEMO",
     "Enable OMEMO 2": "Ota OMEMO 2 käyttöön",
     "Enable legacy OMEMO": "Ota vanha OMEMO käyttöön",
-    "Could not read {name}": "Tiedostoa {name} ei voitu lukea"
+    "Could not read {name}": "Tiedostoa {name} ei voitu lukea",
+    "Mentions only": "Vain maininnat"
 }

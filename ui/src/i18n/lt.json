@@ -1822,5 +1822,6 @@
     "OMEMO": "OMEMO",
     "Enable OMEMO 2": "Įjungti OMEMO 2",
     "Enable legacy OMEMO": "Įjungti senąjį OMEMO",
-    "Could not read {name}": "Nepavyko perskaityti {name}"
+    "Could not read {name}": "Nepavyko perskaityti {name}",
+    "Mentions only": "Tik paminėjimai"
 }

@@ -47,8 +47,22 @@ function muteEntry(acc: string, chat: ChatEntry, store: Store): MenuItem {
     };
 }
 
-contribute('chat-row', 155, ({ acc, chat }, store) => [muteEntry(acc, chat, store)]);
-contribute('chat-header', 155, ({ acc, chat }, store) => [muteEntry(acc, chat, store)]);
+/**
+ * A room on every message (the chat list's bell, `notify` `all`): the state
+ * a timed mute's lapse left rooms in before libtacky rc4, and what the Qt
+ * app's Unmute still writes, with every message of the room pushed and
+ * alerted since the room is then on neither mute list (the user, 2026-10-16:
+ * "I still receiving notifications from muc"). The wire's `notify set` can
+ * only say muted or not, and a room's "mentions only" is its default, which
+ * `chats unmute` restores since rc4 -- so that is what this does.
+ */
+function mentionsOnlyEntry(acc: string, chat: ChatEntry, store: Store): MenuItem | false {
+    if (!chat.groupchat || chat.notify !== 'all' || isMuted(chat)) return false;
+    return { label: t('Mentions only'), icon: 'notifications', run: () => mutes(store).unmute(acc, chat.jid) };
+}
+
+contribute('chat-row', 155, ({ acc, chat }, store) => [muteEntry(acc, chat, store), mentionsOnlyEntry(acc, chat, store)]);
+contribute('chat-header', 155, ({ acc, chat }, store) => [muteEntry(acc, chat, store), mentionsOnlyEntry(acc, chat, store)]);
 
 function blockEntry(acc: string, jid: string, store: Store, name: string): MenuItem | false {
     const b = blocking(store);
