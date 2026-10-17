@@ -42,13 +42,16 @@
   </developer>
 
   <releases>
-    <release version="0.6.0" date="2026-10-16">
+    <release version="0.6.0" date="2026-10-17">
       <description>
         <p>
-          Built on libtacky 1.0.0-rc8. Each account can reach its server
+          Built on libtacky 1.0.0. Each account can reach its server
           directly, through Tor, through I2P or through a SOCKS5 proxy; the
-          XML console saves its list to a text file; a room left on every
-          message can be put back on mentions only.
+          XML console saves its list to a text file; muting a room works and
+          a room left on every message can be put back on mentions only;
+          video calls show their picture again, on Android too, and can be
+          pinched to fit; a call whose media path drops tells the other
+          side; one of your accounts can call another on the same app.
         </p>
       </description>
     </release>

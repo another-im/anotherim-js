@@ -4,66 +4,73 @@ What changed in another.im, newest first, in plain words. Each version
 names the libtacky it is built on: that is the library underneath that
 talks to the server.
 
-## Unreleased
+## 0.6.0 — 2026-10-17
 
-**New**
-- Each account can reach its server directly, through Tor, through I2P or
-  through a SOCKS5 proxy: a Connect choice on the Provider screen at sign-in
-  and sign-up, and on the account's page under Settings, Accounts. Through
-  any of them everything the account sends goes that way, files included,
-  the server is named to the proxy and never looked up here, nothing falls
-  back to a direct connection, and calls and direct file transfers are off.
-  Tor and I2P need no address when they listen where they usually do
-  (127.0.0.1:9050 and 127.0.0.1:4447). An account made by signing up keeps
-  the route it signed up by. The account's page says which route is in use
-  ("Connected through Tor at 127.0.0.1:9050."), shows the reason in full
-  when a proxy address is refused, and warns that saving a new route
-  reconnects the account; the account list says "connected via Tor", "via
-  I2P" or "via proxy". Not in the browser edition, where the browser itself
-  connects.
-- XML console: a Save… button writes what the console shows (the filter
-  and the direction applied) to a text file, each element under a line with
-  its time, direction and size. On the desktop the save dialog asks where,
-  from the console's own window too; on Android the file goes to Downloads.
-- Video calls: pinch the picture to fit the screen or to fill it, or
-  double-tap it; the call opens filling the screen as before.
-- The sign-in page's hint about the connection sits above the connection
-  fields, where it applies.
+Built on libtacky 1.0.0. The first public release; this entry gathers
+everything since 0.5, and the 0.5.x entries below keep the detail.
 
-**Fixed**
-- Video calls showed no picture: the page's own content policy blocked the
-  frames the shell serves, on every platform. Both pictures show again, on
-  Android too, where the shell could not create its frame streams at all
-  (libtacky: SELinux denies the hard link; the socket is renamed instead).
-- One of our accounts calling another on this same app: the two legs no
-  longer share one card, and the camera button works on both.
-- A call whose media path dropped tells the other side so (libtacky:
-  session-terminate beside the finish), so a phone that ends calls only on
-  that no longer keeps a dead call up with its picture frozen.
-- Android: a server whose XMPP host is not its domain (an SRV record) can
-  be signed in to with the host left empty (libtacky looks SRV up through
-  Android's own resolver; before, every lookup fell back to the domain).
-- OMEMO between your own devices: once two of them had verified each other
-  they republished their trust decisions to each other without end
-  (libtacky); and a chat's OMEMO mode chosen on another device now shows
-  here at once rather than after a reconnect. The on/off choice itself is
-  taken from another device only once you have verified that device by
-  hand (My OMEMO keys), which is libtacky's rule, not a fault.
-- A room left on "every message" (the bell in the chat list: where a
-  timed mute's end left rooms before libtacky rc4) can be put back on
-  mentions only from its menu, so its messages stop being pushed and
-  announced one by one.
-- A message sent from another device while this one slept keeps the time
-  it was sent (libtacky rc9): it used to take the time this device woke,
-  and so sat below what the other side wrote in between.
-- Muting a room works: Mute… on a room now quiets it outright, mentions
-  included, and the room's menu offers it. Every room starts muted with
-  mentions through (that is what Unmute returns a room to), and the app read
-  that default as a mute, so a room's menu only ever offered Unmute, which
-  changed nothing, and every room wore the crossed bell. The bell now marks
-  only a chat you muted; a room at its default shows no mark. Needs the
-  libtacky this build carries for the mute itself: an older one kept a
-  muted room's mentions alerting.
+**Connection**
+- Each account connects directly, through Tor, through I2P or through a
+  SOCKS5 proxy, chosen at sign-in and on the account's page.
+- Sign-in continues on the provider's own page, or asks for a password;
+  the provider screen takes any server.
+- Android: a server named by an SRV record signs in with the host left
+  empty.
+
+**Calls**
+- Audio and video calls on desktop and Android: the other side's video or
+  picture, your camera in a corner, device switching during the call,
+  connection details, the security code to compare.
+- Calls show in the chat as bubbles with a call-back button.
+- The video shows on every platform; pinch or double-tap it to fit or
+  fill the screen.
+- A call whose media path drops ends on both sides. Two of your own
+  accounts can call each other on the same app.
+
+**Rooms and notifications**
+- Mute… quiets a room outright; Unmute returns it to mentions only; a
+  room on every message offers "Mentions only". The crossed bell marks
+  only chats you muted.
+- A timed mute ends in mentions only, not every message, and the server's
+  push filter follows the same lists.
+- A push from a room opens the room. Push works in the Flatpak.
+- A notification sound, optional throttling, and a delivery check under
+  Connection info.
+
+**Encryption**
+- OMEMO 2 beside OMEMO 0.3 under one identity; the padlock menu chooses.
+- Each message's shield shows the key's trust and the OMEMO version. A
+  message from a refused key, or an unencrypted one in an encrypted chat,
+  is red.
+- Keys to review sit in a card at the top of the chat. A device whose key
+  has not arrived cannot be trusted ahead of it.
+- Your own devices sync trust decisions and chat choices once you have
+  verified each other; two verified devices no longer republish their
+  lists to each other without end. A mode chosen elsewhere shows at once.
+- Data encryption at first start, with a recovery key shown once. The app
+  lock is the device's own: fingerprint, face or screen lock, Windows
+  Hello, Touch ID.
+
+**Chats**
+- Messages keep their own dates after the phone slept, and one sent from
+  another device meanwhile keeps the time it was sent.
+- Contact info on one page; Saved messages; sorting and filters in the
+  chat list; one status text for all your devices.
+- A thread opens beside the chat on a wide screen; the People column
+  steps aside when the window is narrow.
+- Linux: no crash on an empty paste, on quit, or on touching the window's
+  edge; dropped files attach; selected text stays selected.
+
+**Accounts and settings**
+- An account menu after Telegram's; New window on the desktop; Connection
+  info with tabs; Service discovery; Settings starts with Accounts.
+- The XML console opens in its own window and saves to a file.
+- The app opens on the account last in front.
+
+**Platforms**
+- Linux: Flatpak, and an AppImage that runs from glibc 2.34 (Ubuntu
+  22.04, Debian 12, EL9). Android: apk, and a build with Google services.
+  Windows: an installer. macOS: from the Mac build.
 
 ## 0.5.9 — 2026-10-16
 
