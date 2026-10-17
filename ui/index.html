@@ -21,11 +21,13 @@
             - connect-src https: wss:: XEP-0363 uploads and downloads by XHR,
               and the XMPP WebSocket; ipc: and http://ipc.localhost are the
               desktop shell's IPC, which shares this page and whose own policy
-              (src-tauri/tauri.conf.json) applies alongside.
+              (src-tauri/tauri.conf.json) applies alongside; tackyvideo: and
+              http://tackyvideo.localhost are the shell's video frames
+              (protocol/video-frames.ts), which both policies must allow.
         -->
         <meta
             http-equiv="Content-Security-Policy"
-            content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self' https: wss: ipc: http://ipc.localhost; worker-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'"
+            content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self' https: wss: ipc: http://ipc.localhost tackyvideo: http://tackyvideo.localhost; worker-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'"
         />
         <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
         <meta name="color-scheme" content="light dark" />
