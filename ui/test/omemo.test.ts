@@ -421,3 +421,26 @@ describe('the order of the devices', () => {
         expect(d.rows[1]!.trust).toBe('trusted');
     });
 });
+
+describe('OmemoChat mode after a change on another device', () => {
+    it('reads the mode again on <ChatState>, keeping what it showed until the answer', async () => {
+        const { omemoChats } = await import('../src/state/omemo-chat.js');
+        const { transport, store } = await setup();
+        const oc = omemoChats(store);
+        expect(oc.mode(ACC, PEER)).toBeNull();
+        transport.answer('omemo', 'mode', 'legacy');
+        await flush();
+        expect(oc.mode(ACC, PEER)).toBe('legacy');
+        expect(transport.calls('omemo', 'mode')).toHaveLength(1);
+        // Another device chose modern: libtacky applies the list and says <ChatState>, which carries no mode.
+        transport.event('omemo', 'ChatState', { acc: ACC, jid: PEER, state: { enabled: 1, reason: 'explicit' } });
+        expect(transport.calls('omemo', 'mode')).toHaveLength(2);
+        expect(oc.mode(ACC, PEER)).toBe('legacy');
+        transport.answer('omemo', 'mode', 'modern');
+        await flush();
+        expect(oc.mode(ACC, PEER)).toBe('modern');
+        // A chat whose mode was never asked for is not read for it.
+        transport.event('omemo', 'ChatState', { acc: ACC, jid: 'nobody@another.im', state: { enabled: 1, reason: 'default' } });
+        expect(transport.calls('omemo', 'mode')).toHaveLength(2);
+    });
+});

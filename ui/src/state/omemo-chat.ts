@@ -99,6 +99,7 @@ export class OmemoChats {
             if (!acc || !jid) return;
             this.#reading.delete(key(acc, jid));
             this.#set(acc, jid, chatStateFrom(args.state));
+            this.#rereadMode(acc, jid);
         });
         store.backend.on('omemo', 'Enabled', (args) => {
             const acc = String(args.acc ?? '');
@@ -196,6 +197,29 @@ export class OmemoChats {
             );
         }
         return null;
+    }
+
+    /**
+     * The mode read again behind what is shown: a choice made on another
+     * device arrives as `<ChatState>` (libtacky applyRemoteChats), which
+     * carries the switch but not the mode, so a mode on record here would
+     * otherwise stand until the next connect. A chat whose mode was never
+     * asked for is left alone; a `setMode` meanwhile wins (it drops the read).
+     */
+    #rereadMode(acc: string, jid: string): void {
+        const k = key(acc, jid);
+        if (!this.#modes.has(k)) return;
+        this.#modeReading.add(k);
+        this.#store.api.omemoMode(acc, jid).then(
+            (mode) => {
+                if (!this.#modeReading.delete(k)) return;
+                const m: OmemoMode = mode === 'legacy' || mode === 'modern' ? mode : 'auto';
+                if (this.#modes.get(k) === m) return;
+                this.#modes.set(k, m);
+                this.#changed();
+            },
+            () => void this.#modeReading.delete(k),
+        );
     }
 
     /**
