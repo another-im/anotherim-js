@@ -785,6 +785,42 @@ describe('the call screen', () => {
         expect(root(w).querySelector('[data-action=camera]')!.classList.contains('cbtn--off')).toBe(true);
     });
 
+    it('a pinch in shows the peer whole, a pinch out fills the stage again, and a double tap swaps them', async () => {
+        const w = await window_();
+        w.transport.event('calls', 'Outgoing', { acc: ACC, sid: 's', to: 'pavel@example.test' });
+        w.transport.event('calls', 'Active', { acc: ACC, sid: 's' });
+        await w.settle();
+        w.store.callEngine.showStreams('s', stream(1), stream(1));
+        await w.settle();
+        const sinks = root(w).querySelector<HTMLElement>('.sinks')!;
+        const stage = () => root(w).querySelector('.stage')!;
+        const finger = (type: string, id: number, x: number) =>
+            sinks.dispatchEvent(new PointerEvent(type, { pointerId: id, clientX: x, clientY: 100, bubbles: true, composed: true }));
+        const pinch = async (from: number, to: number) => {
+            finger('pointerdown', 1, 200 - from / 2);
+            finger('pointerdown', 2, 200 + from / 2);
+            finger('pointermove', 2, 200 - from / 2 + to);
+            finger('pointerup', 1, 0);
+            finger('pointerup', 2, 0);
+            await w.settle();
+        };
+        expect(stage().classList.contains('fit-contain')).toBe(false);
+        await pinch(200, 100);
+        expect(stage().classList.contains('fit-contain')).toBe(true);
+        // A wobble inside the margin picks nothing.
+        await pinch(200, 220);
+        expect(stage().classList.contains('fit-contain')).toBe(true);
+        await pinch(100, 200);
+        expect(stage().classList.contains('fit-contain')).toBe(false);
+        sinks.dispatchEvent(new MouseEvent('dblclick', { bubbles: true, composed: true }));
+        await w.settle();
+        expect(stage().classList.contains('fit-contain')).toBe(true);
+        // On our own tile it is not the peer's picture.
+        callSinks('s').self.dispatchEvent(new MouseEvent('dblclick', { bubbles: true, composed: true }));
+        await w.settle();
+        expect(stage().classList.contains('fit-contain')).toBe(true);
+    });
+
     it('never fades the controls without video', async () => {
         const w = await window_();
         vi.useFakeTimers();

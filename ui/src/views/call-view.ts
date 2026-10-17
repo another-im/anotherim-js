@@ -167,10 +167,12 @@ export class AimCallView extends LitElement {
                 --size: 136px;
             }
 
-            /* The adopted sinks' box: the whole stage. */
+            /* The adopted sinks' box: the whole stage. Its gestures are the
+               page's: a pinch picks the picture's fit, not the zoom. */
             .sinks {
                 position: absolute;
                 inset: 0;
+                touch-action: none;
             }
 
             .remote {
@@ -227,6 +229,13 @@ export class AimCallView extends LitElement {
             .stage[data-corner='tl'] .self {
                 left: 16px;
                 top: 96px;
+            }
+
+            /* Pinched in (or double-tapped): the peer's whole picture, bars
+               beside it, rather than the stage filled and the edges cut, which
+               on a phone held upright loses most of a landscape camera. */
+            .stage.fit-contain .remote {
+                object-fit: contain;
             }
 
             .remote[hidden],
@@ -740,6 +749,8 @@ export class AimCallView extends LitElement {
     @state() private idle = false;
     /** Where the self-view sits. */
     @state() private corner: 'br' | 'bl' | 'tr' | 'tl' = 'br';
+    /** The peer's picture filling the stage (its edges cut) or whole inside it. */
+    @state() private fit: 'cover' | 'contain' = 'cover';
     @state() private stats: CallStats | null = null;
     @state() private media: MediaStatus | null = null;
     @state() private row: Partial<CallRow> | null = null;
@@ -754,6 +765,10 @@ export class AimCallView extends LitElement {
     #sample: StatsSample | null = null;
     #seen = false;
     #drag: { id: number; x: number; y: number; el: HTMLElement } | null = null;
+    /** The fingers on the stage beside the tile, for a pinch. */
+    #fingers = new Map<number, { x: number; y: number }>();
+    /** Their spread when the second came down; 0 once this pinch has picked. */
+    #spread = 0;
 
     override connectedCallback() {
         super.connectedCallback();
@@ -905,19 +920,40 @@ export class AimCallView extends LitElement {
 
     #dragStart = (e: PointerEvent) => {
         const el = e.composedPath()[0];
-        if (!(el instanceof HTMLElement) || !el.classList.contains('self')) return;
+        if (!(el instanceof HTMLElement)) return;
+        if (!el.classList.contains('self')) {
+            this.#fingers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+            this.#spread = this.#fingers.size === 2 ? spreadOf(this.#fingers) : 0;
+            return;
+        }
         el.setPointerCapture?.(e.pointerId);
         el.classList.add('dragging');
         this.#drag = { id: e.pointerId, x: e.clientX, y: e.clientY, el };
     };
 
     #dragMove = (e: PointerEvent) => {
+        if (this.#fingers.has(e.pointerId)) {
+            this.#fingers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+            if (this.#fingers.size !== 2 || !this.#spread) return;
+            // Fingers together: the whole picture; apart: the stage filled.
+            // One pick per pinch, past a margin a hand's wobble stays inside.
+            const ratio = spreadOf(this.#fingers) / this.#spread;
+            if (ratio < PINCH_IN) this.fit = 'contain';
+            else if (ratio > PINCH_OUT) this.fit = 'cover';
+            else return;
+            this.#spread = 0;
+            return;
+        }
         const d = this.#drag;
         if (!d || d.id !== e.pointerId) return;
         d.el.style.translate = `${e.clientX - d.x}px ${e.clientY - d.y}px`;
     };
 
     #dragEnd = (e: PointerEvent) => {
+        if (this.#fingers.delete(e.pointerId)) {
+            this.#spread = 0;
+            return;
+        }
         const d = this.#drag;
         if (!d || d.id !== e.pointerId) return;
         this.#drag = null;
@@ -944,7 +980,7 @@ export class AimCallView extends LitElement {
         const name = this.peerName || c.peer;
         const pulse = c.state === 'calling' || c.state === 'ringing';
         return html`<div
-            class="stage ${video ? 'stage--video' : ''} ${this.idle ? 'idle' : ''}"
+            class="stage ${video ? 'stage--video' : ''} ${this.idle ? 'idle' : ''} ${this.fit === 'contain' ? 'fit-contain' : ''}"
             data-corner=${this.corner}
             @click=${(e: Event) => this.#stageClick(e)}
         >
@@ -965,6 +1001,7 @@ export class AimCallView extends LitElement {
                 @pointermove=${this.#dragMove}
                 @pointerup=${this.#dragEnd}
                 @pointercancel=${this.#dragEnd}
+                @dblclick=${(e: Event) => this.#fitToggle(e)}
             ></div>
             ${terminal || ringingIn
                 ? nothing
@@ -990,6 +1027,13 @@ export class AimCallView extends LitElement {
             ${this.panel === 'stats' && !terminal ? this.#statsPanel(c) : nothing}
             ${this.panel === 'keys' && !terminal ? this.#keysPanel(c) : nothing}
         </div>`;
+    }
+
+    /** A double tap or click on the peer's picture: the other fit, for a mouse or one finger. */
+    #fitToggle(e: Event) {
+        const el = e.composedPath()[0];
+        if (el instanceof HTMLElement && el.classList.contains('self')) return;
+        this.fit = this.fit === 'cover' ? 'contain' : 'cover';
     }
 
     /** A tap on the bare stage (not a button, not a panel) closes the panel; over video it also brings the controls back. */
@@ -1264,6 +1308,16 @@ export function remoteVideo(c: Pick<Call, 'video' | 'remoteStream'> & Partial<Pi
 /** Whether our own camera is on, for the self-view. */
 export function selfView(c: Pick<Call, 'video' | 'localStream' | 'cameraOff'> & Partial<Pick<Call, 'selfVideoName'>>): boolean {
     return c.video && (!!c.localStream || !!c.selfVideoName) && !c.cameraOff;
+}
+
+/** How far two fingers must close (or open) on the stage before the fit changes. */
+const PINCH_IN = 0.8;
+const PINCH_OUT = 1.25;
+
+/** The distance between the two fingers on the stage. */
+function spreadOf(fingers: Map<number, { x: number; y: number }>): number {
+    const [a, b] = [...fingers.values()];
+    return a && b ? Math.hypot(a.x - b.x, a.y - b.y) : 0;
 }
 
 /** The corner of a w×h box nearest to a point in it. */

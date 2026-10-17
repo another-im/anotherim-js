@@ -400,6 +400,12 @@ export class AimSignInCard extends LitElement {
                 accent-color: var(--accent);
             }
 
+            /* The connection fields' hint, above them: read before they are filled. */
+            .section + .hint {
+                margin: -2px 0 2px;
+                text-align: start;
+            }
+
             .section {
                 margin: 8px 0 0;
                 color: var(--text-dim);
@@ -975,6 +981,7 @@ export class AimSignInCard extends LitElement {
                 </label>
             </div>
             <p class="section">${t('Connection')}</p>
+            <p class="hint">${t('Optional. Leave empty to find the server from its name; the WebSocket URL outranks the host.')}</p>
             <div class="row host-port">
                 <label class="sr-only" for="server-host">${t('Host')}</label>
                 <input
@@ -1016,7 +1023,6 @@ export class AimSignInCard extends LitElement {
                 .value=${this.websocketUrl}
                 @input=${(e: Event) => (this.websocketUrl = (e.target as HTMLInputElement).value)}
             />
-            <p class="hint">${t('Optional. Leave empty to find the server from its name; the WebSocket URL outranks the host.')}</p>
             ${routesByBrowser()
                 ? nothing
                 : html`<aim-route-chooser
