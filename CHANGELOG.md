@@ -25,8 +25,30 @@ talks to the server.
   and the direction applied) to a text file, each element under a line with
   its time, direction and size. On the desktop the save dialog asks where,
   from the console's own window too; on Android the file goes to Downloads.
+- Video calls: pinch the picture to fit the screen or to fill it, or
+  double-tap it; the call opens filling the screen as before.
+- The sign-in page's hint about the connection sits above the connection
+  fields, where it applies.
 
 **Fixed**
+- Video calls showed no picture: the page's own content policy blocked the
+  frames the shell serves, on every platform. Both pictures show again, on
+  Android too, where the shell could not create its frame streams at all
+  (libtacky: SELinux denies the hard link; the socket is renamed instead).
+- One of our accounts calling another on this same app: the two legs no
+  longer share one card, and the camera button works on both.
+- A call whose media path dropped tells the other side so (libtacky:
+  session-terminate beside the finish), so a phone that ends calls only on
+  that no longer keeps a dead call up with its picture frozen.
+- Android: a server whose XMPP host is not its domain (an SRV record) can
+  be signed in to with the host left empty (libtacky looks SRV up through
+  Android's own resolver; before, every lookup fell back to the domain).
+- OMEMO between your own devices: once two of them had verified each other
+  they republished their trust decisions to each other without end
+  (libtacky); and a chat's OMEMO mode chosen on another device now shows
+  here at once rather than after a reconnect. The on/off choice itself is
+  taken from another device only once you have verified that device by
+  hand (My OMEMO keys), which is libtacky's rule, not a fault.
 - A room left on "every message" (the bell in the chat list: where a
   timed mute's end left rooms before libtacky rc4) can be put back on
   mentions only from its menu, so its messages stop being pushed and
