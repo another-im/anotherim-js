@@ -489,6 +489,25 @@ describe('closing', () => {
         expect(calls()[sid]).toBeUndefined();
     });
 
+    it('one of our accounts calling another on this app: the ring does not take our call, and our hangup is ours', async () => {
+        const { transport, eng, calls } = await engine();
+        const OTHER = 'pavel@example.test';
+        const key = await eng.start(ACC, OTHER, true);
+        const sid = calls()[key]!.sid;
+        // The other account rings here under the same sid, and its phone takes the call.
+        transport.emit('calls', 'Incoming', { acc: OTHER, sid, from: ACC, video: true });
+        transport.emit('calls', 'Ended', { acc: OTHER, sid, outcome: 'other_device' });
+        transport.emit('calls', 'Active', { acc: ACC, sid });
+        expect(calls()[key]).toMatchObject({ acc: ACC, sid, direction: 'outgoing', state: 'active' });
+        const ring = Object.values(calls()).find((c) => c.acc === OTHER)!;
+        expect(ring).toMatchObject({ sid, direction: 'incoming', state: 'ended' });
+        expect(ring.key).not.toBe(key);
+        eng.hangup(key);
+        expect(transport.notifies('calls', 'hangup')).toEqual([{ acc: ACC, sid, reason: 'success' }]);
+        eng.dismiss(ring.key);
+        expect(calls()[key]?.state).toBe('ended');
+    });
+
     it('a hangup while the permission prompt is up stops the devices it then gets', async () => {
         const { transport, eng } = await engine();
         let grant!: (s: MediaStream) => void;

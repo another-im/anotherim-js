@@ -140,7 +140,7 @@ export class NativeCalls {
         this.#previous = calls;
         if (calls === before) return;
         for (const c of Object.values(calls)) {
-            const was = before[c.sid];
+            const was = before[c.key];
             if (!was) {
                 // A call that just appeared: ringing here, or ours going
                 // out. The microphone is asked for now, while there is time.

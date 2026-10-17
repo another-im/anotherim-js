@@ -220,17 +220,17 @@ export class AimCallDock extends LitElement {
         this.snapshot = s;
         const live = new Set(Object.keys(s.calls));
         for (const c of Object.values(s.calls)) {
-            feedSinks(c.sid, c.remoteStream, c.localStream);
-            feedNative(c.sid, c.remoteVideoName, c.cameraOff ? '' : c.selfVideoName);
-            if (!this.#opened.has(c.sid)) {
-                this.#opened.add(c.sid);
-                this.store.ui.open('call', { sid: c.sid });
+            feedSinks(c.key, c.remoteStream, c.localStream);
+            feedNative(c.key, c.remoteVideoName, c.cameraOff ? '' : c.selfVideoName);
+            if (!this.#opened.has(c.key)) {
+                this.#opened.add(c.key);
+                this.store.ui.open('call', { sid: c.key });
             }
             const over = c.state === 'ended' || c.state === 'failed';
-            if (over && !this.#dismiss.has(c.sid)) {
+            if (over && !this.#dismiss.has(c.key)) {
                 this.#dismiss.set(
-                    c.sid,
-                    setTimeout(() => this.store.callAction(c.sid, 'dismiss'), AimCallDock.DISMISS_DELAY),
+                    c.key,
+                    setTimeout(() => this.store.callAction(c.key, 'dismiss'), AimCallDock.DISMISS_DELAY),
                 );
             }
         }
@@ -255,7 +255,7 @@ export class AimCallDock extends LitElement {
     /** The calls with no sheet open on them: the ones that get a strip. */
     #minimized(): Call[] {
         const shown = new Set(this.sheets.filter((s) => s.kind === 'call').map((s) => String(s.props.sid ?? '')));
-        return Object.values(this.snapshot.calls).filter((c) => !shown.has(c.sid));
+        return Object.values(this.snapshot.calls).filter((c) => !shown.has(c.key));
     }
 
     override render() {
@@ -264,7 +264,7 @@ export class AimCallDock extends LitElement {
         return html`<div class="media" aria-hidden="true"></div>
             ${repeat(
                 strips,
-                (c) => c.sid,
+                (c) => c.key,
                 (c) => this.#strip(c),
             )}`;
     }
@@ -273,12 +273,12 @@ export class AimCallDock extends LitElement {
         const over = c.state === 'ended' || c.state === 'failed';
         const name = shortJid(c.peer);
         const word = stripStatus(c);
-        return html`<div class="strip ${over ? 'strip--over' : ''}" data-sid=${c.sid}>
+        return html`<div class="strip ${over ? 'strip--over' : ''}" data-sid=${c.key}>
             <button
                 class="restore"
                 title=${t('Show the call')}
                 aria-label=${t('Show the call with {peer}', { peer: name })}
-                @click=${() => this.store.callAction(c.sid, 'expand')}
+                @click=${() => this.store.callAction(c.key, 'expand')}
             >
                 <aim-avatar style="--size:28px" .acc=${c.acc} .jid=${c.peer} .name=${name}></aim-avatar>
                 <span class="who">
@@ -304,7 +304,7 @@ export class AimCallDock extends LitElement {
     }
 
     #button(c: Call, action: string, glyph: IconName, label: string, tone: '' | 'positive' | 'negative' | 'warning') {
-        return html`<button class=${tone} data-action=${action} title=${label} @click=${() => this.store.callAction(c.sid, action)}>
+        return html`<button class=${tone} data-action=${action} title=${label} @click=${() => this.store.callAction(c.key, action)}>
             ${icon(glyph, 18)}<span class="sr-only">${label}</span>
         </button>`;
     }

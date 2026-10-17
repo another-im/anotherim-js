@@ -31,6 +31,7 @@ function report(over: { bytesIn?: number; bytesOut?: number; relay?: boolean } =
 }
 
 const call = (over: Partial<Call> = {}): Call => ({
+    key: 'tk-1',
     sid: 'tk-1',
     acc: 'ann@example.test',
     peer: 'pavel@example.test',

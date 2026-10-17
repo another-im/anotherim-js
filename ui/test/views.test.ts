@@ -816,6 +816,7 @@ describe('calls in the chat view', () => {
     const room: ChatEntry = CHATS.find((c) => c.groupchat)!;
 
     const call = (over: Partial<Call> = {}): Call => ({
+        key: 'tk-1',
         sid: 'tk-1',
         acc: 'ann@another.im',
         peer: contact.jid,
