@@ -743,6 +743,28 @@ describe('the store', () => {
         expect(transport.sent.find((f) => f[1] === 'start')?.[2]).toMatchObject({ video: 1 });
     });
 
+    // The camera action names the call by its key, which is not the sid
+    // once another of our accounts holds the same sid: the backend must
+    // still be told the sid.
+    it('with a native engine the camera toggle sends the call\'s sid, not its key', async () => {
+        const transport = new StubTransport();
+        transport.engine = 'native';
+        const backend = new Backend(transport, { timeoutMs: 1000 });
+        const store = new Store(backend);
+        await backend.start();
+        await store.begin();
+        const OTHER = 'pavel@example.test';
+        transport.emit('calls', 'Outgoing', { acc: ACC, sid: 'tk-same', to: OTHER, video: true });
+        transport.emit('calls', 'Incoming', { acc: OTHER, sid: 'tk-same', from: ACC, video: true });
+        await settle();
+        const ring = Object.values(store.state.calls).find((c) => c.acc === OTHER)!;
+        expect(ring.key).not.toBe('tk-same');
+        store.callAction(ring.key, 'camera');
+        await settle();
+        const sent = transport.sent.find((f) => f[1] === 'set_video');
+        expect(sent?.[2]).toMatchObject({ acc: OTHER, sid: 'tk-same' });
+    });
+
     // A peer the list says cannot take a call is not rung, from either path:
     // `startCall` (a logged call's "Call again") and the card's own "again".
     // The chat is told instead, as for a start the backend refused.

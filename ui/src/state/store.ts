@@ -1166,7 +1166,7 @@ export class Store {
             case 'camera':
                 // Where the backend holds the camera it is `calls set_video`,
                 // which also tells the peer; the page's own track otherwise.
-                if (this.#state.mediaEngine === 'native') detach(this.api.callsSetVideo(call.acc, sid, call.cameraOff), 'calls.set_video');
+                if (this.#state.mediaEngine === 'native') detach(this.api.callsSetVideo(call.acc, call.sid, call.cameraOff), 'calls.set_video');
                 this.#calls.setCameraOff(sid, !call.cameraOff);
                 return;
             case 'dismiss':
