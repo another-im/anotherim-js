@@ -4,7 +4,7 @@ import type { ChatEntry } from '../src/protocol/model.js';
 import { blocking } from '../src/state/blocking.js';
 import { Drafts, drafts } from '../src/state/drafts.js';
 import { attachDraftSync, DRAFT_SYNC_MS } from '../src/state/draft-sync.js';
-import { isMuted, mutes } from '../src/state/mute.js';
+import { isMuted, isMutedByUser, mutes } from '../src/state/mute.js';
 import { Notifications, type Alert, type Notifier } from '../src/state/notifications.js';
 import { Store } from '../src/state/store.js';
 import { composerGate } from '../src/views/composer-gates.js';
@@ -103,6 +103,39 @@ describe('mute (NOTIFY.md §2)', () => {
         const head = menuItems('chat-header', { acc: ACC, chat: store.state.chats.find((c) => c.jid === MOLE)! }, store);
         expect(head.map((i) => i.label)).toContain('Unmute');
         expect(head.map((i) => i.label)).not.toContain('Mute…');
+    });
+
+    it('a room at its default (muted with mentions through) is offered Mute…, not Unmute, and draws no crossed bell; muted outright it is offered Unmute and draws it', async () => {
+        const ROOM = 'lobby@rooms.example.net?join';
+        const QUIET = 'quiet@rooms.example.net?join';
+        const TIMED = 'timed@rooms.example.net?join';
+        const { store } = await seeded([
+            chat({ jid: ROOM, groupchat: true, muted: 1, muted_until: '', notify: 'mentions', unread: 2 }),
+            chat({ jid: QUIET, groupchat: true, muted: 1, muted_until: 'never', notify: 'none', unread: 1 }),
+            chat({ jid: TIMED, groupchat: true, muted: 1, muted_until: '2999-01-01T00:00:00Z', notify: 'mentions' }),
+        ]);
+        const row = (jid: string) => store.state.chats.find((c) => c.jid === jid)!;
+        const labels = (jid: string) => menuItems('chat-row', { acc: ACC, chat: row(jid) }, store).map((i) => i.label);
+        expect(isMuted(row(ROOM))).toBe(true);
+        expect(isMutedByUser(row(ROOM))).toBe(false);
+        expect(labels(ROOM)).toContain('Mute…');
+        expect(labels(ROOM)).not.toContain('Unmute');
+        expect(isMutedByUser(row(QUIET))).toBe(true);
+        expect(labels(QUIET)).toContain('Unmute');
+        expect(isMutedByUser(row(TIMED))).toBe(true);
+        expect(labels(TIMED)).toContain('Unmute');
+        const el = document.createElement('aim-chat-list');
+        el.store = store;
+        el.acc = ACC;
+        el.chats = store.state.chats;
+        document.body.appendChild(el);
+        await el.updateComplete;
+        const marks = [...el.shadowRoot!.querySelectorAll('li')].map((li) => [li.textContent?.includes('lobby') ? 'lobby' : li.textContent?.includes('quiet') ? 'quiet' : 'timed', !!li.querySelector('.marks .muted')]);
+        expect(marks.find(([n]) => n === 'lobby')![1]).toBe(false);
+        expect(marks.find(([n]) => n === 'quiet')![1]).toBe(true);
+        expect(marks.find(([n]) => n === 'timed')![1]).toBe(true);
+        // The default room's badge still dims: its count is quiet.
+        expect(el.shadowRoot!.querySelectorAll('.badge--muted')).toHaveLength(2);
     });
 
     it('sends the verbs, and the sheet sends the chosen duration', async () => {

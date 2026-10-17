@@ -8118,7 +8118,7 @@ export class ChatsWire {
         return this.#backend.request<T>('chats', 'looking', args);
     }
 
-    /** Mute a chat until -until (`never`, or seconds from now), synced to our other devices. */
+    /** Mute a chat until -until (`never`, or seconds from now), synced to our other devices. A room muted this way is quiet, mentions included (its default is muted with mentions through); `unmute` puts it back on mentions only. */
     mute<T = string>(args: ChatsMuteArgs): Promise<T> {
         return this.#backend.request<T>('chats', 'mute', args);
     }

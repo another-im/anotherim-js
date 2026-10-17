@@ -57,6 +57,27 @@ export function pushMute(
     return null;
 }
 
+/**
+ * Whether the user muted the chat beyond what its kind starts with: what
+ * the menu's Unmute and the row's crossed bell answer to. A 1:1 chat starts
+ * unmuted, so muted is muted. A room starts muted with mentions through
+ * (libtacky's default for every room, `notify` `mentions`), which `isMuted`
+ * rightly reads as quiet for the counts and the push filters -- but as a
+ * choice it is none, so a room counts only muted outright (`notify`
+ * `none`, what `chats mute` makes of a room since libtacky rc10) or under
+ * a mute with an end (`muted_until`, which only a mute sets). A room at its
+ * default is offered Mute…, and Unmute lands back on that default (`chats
+ * unmute`).
+ */
+export function isMutedByUser(
+    c: Pick<ChatEntry, 'muted' | 'muted_until' | 'notify' | 'groupchat'> | undefined,
+    now = Date.now(),
+): boolean {
+    if (!c || !isMuted(c, now)) return false;
+    if (!c.groupchat) return true;
+    return c.notify === 'none' || !!c.muted_until;
+}
+
 export class Mutes {
     #store: Store;
     /** acc\u001fjid -> `muted_until` as the row carried it, and whether a mention still alerts. */

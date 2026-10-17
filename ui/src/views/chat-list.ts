@@ -13,7 +13,7 @@ import { isPm, pmNick, pmRoomName } from '../state/muc-pm.js';
 import { blocking } from '../state/blocking.js';
 import { draftShown, drafts } from '../state/drafts.js';
 import { stampMs } from '../state/draft-sync.js';
-import { isMuted } from '../state/mute.js';
+import { isMuted, isMutedByUser } from '../state/mute.js';
 import { mutedMark } from './quiet-actions.js';
 import { icon } from './icon.js';
 import { menuItems, openMenu } from './menus.js';
@@ -957,7 +957,7 @@ export class AimChatList extends LitElement {
                                 : nothing}
                             ${c.pinned
                                 ? html`<span class="state pin" title=${t('Pinned')}>${icon('pushPin', 15)}</span>`
-                                : muted
+                                : isMutedByUser(c)
                                   ? mutedMark(c)
                                   : c.groupchat && c.notify === 'all'
                                     ? html`<span class="state bell" title=${t('Notifies on every message')}>${icon('notifications', 14)}</span>`

@@ -34,6 +34,14 @@ talks to the server.
 - A message sent from another device while this one slept keeps the time
   it was sent (libtacky rc9): it used to take the time this device woke,
   and so sat below what the other side wrote in between.
+- Muting a room works: Mute… on a room now quiets it outright, mentions
+  included, and the room's menu offers it. Every room starts muted with
+  mentions through (that is what Unmute returns a room to), and the app read
+  that default as a mute, so a room's menu only ever offered Unmute, which
+  changed nothing, and every room wore the crossed bell. The bell now marks
+  only a chat you muted; a room at its default shows no mark. Needs the
+  libtacky this build carries for the mute itself: an older one kept a
+  muted room's mentions alerting.
 
 ## 0.5.9 — 2026-10-16
 

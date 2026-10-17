@@ -4,7 +4,7 @@ import { t } from '../i18n/index.js';
 import type { ChatEntry } from '../protocol/model.js';
 import { blocking } from '../state/blocking.js';
 import { isPm } from '../state/muc-pm.js';
-import { MUTE_CHOICES, isMuted, mutes } from '../state/mute.js';
+import { MUTE_CHOICES, isMuted, isMutedByUser, mutes } from '../state/mute.js';
 import type { Store } from '../state/store.js';
 import type { MenuItem } from '../state/ui.js';
 import { registerComposerGate } from './composer-gates.js';
@@ -36,8 +36,13 @@ function muteChoiceLabel(id: string): string {
     }
 }
 
+/**
+ * Unmute for a chat the user muted (`isMutedByUser`: a room at its default,
+ * muted with mentions through, is not one and gets Mute…, which quiets it
+ * outright), Mute… for the rest.
+ */
 function muteEntry(acc: string, chat: ChatEntry, store: Store): MenuItem {
-    if (isMuted(chat)) {
+    if (isMutedByUser(chat)) {
         return { label: t('Unmute'), icon: 'volumeUp', run: () => mutes(store).unmute(acc, chat.jid) };
     }
     return {
@@ -272,9 +277,9 @@ registerSheet('blocked-contacts', (props, { store }) => {
     return html`<aim-blocked-sheet .store=${store} .acc=${acc}></aim-blocked-sheet>`;
 });
 
-/** The crossed bell a muted row shows in its marks. */
+/** The crossed bell a row the user muted shows in its marks (`isMutedByUser`: not a room at its default). */
 export function mutedMark(c: ChatEntry) {
-    return isMuted(c) ? html`<span class="muted" title=${t('Muted')}>${icon('notificationsOff', 14)}</span>` : nothing;
+    return isMutedByUser(c) ? html`<span class="muted" title=${t('Muted')}>${icon('notificationsOff', 14)}</span>` : nothing;
 }
 
 declare global {
