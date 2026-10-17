@@ -203,6 +203,20 @@ describe('mute (NOTIFY.md §2)', () => {
     });
 });
 
+describe('a pinned and muted row', () => {
+    it('draws the pin and the crossed bell both', async () => {
+        const { store } = await seeded([chat({ jid: REED, pinned: 1, muted: 1, muted_until: 'never', unread: 1 })]);
+        const el = document.createElement('aim-chat-list');
+        el.store = store;
+        el.acc = ACC;
+        el.chats = store.state.chats;
+        document.body.appendChild(el);
+        await el.updateComplete;
+        expect(el.shadowRoot!.querySelector('.marks .pin')).not.toBeNull();
+        expect(el.shadowRoot!.querySelector('.marks .muted')).not.toBeNull();
+    });
+});
+
 describe('drafts (NOTIFY.md §3)', () => {
     async function synced() {
         const { store, transport } = await seeded([chat({ jid: REED }), chat({ jid: MOLE })]);

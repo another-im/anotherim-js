@@ -4,6 +4,12 @@ What changed in another.im, newest first, in plain words. Each version
 names the libtacky it is built on: that is the library underneath that
 talks to the server.
 
+## Unreleased
+
+**Fixed**
+- A chat that is both pinned and muted shows the pin and the crossed bell;
+  it showed the pin alone.
+
 ## 0.6.0 — 2026-10-17
 
 Built on libtacky 1.0.0. The first public release; this entry gathers

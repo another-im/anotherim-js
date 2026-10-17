@@ -955,13 +955,12 @@ export class AimChatList extends LitElement {
                                       >${tick === 'pending' ? icon('schedule', 14) : tick === 'failed' ? icon('close', 14) : tick === 'sent' ? icon('check', 14) : icon('doneAll', 14)}</span
                                   >`
                                 : nothing}
-                            ${c.pinned
-                                ? html`<span class="state pin" title=${t('Pinned')}>${icon('pushPin', 15)}</span>`
-                                : isMutedByUser(c)
-                                  ? mutedMark(c)
-                                  : c.groupchat && c.notify === 'all'
-                                    ? html`<span class="state bell" title=${t('Notifies on every message')}>${icon('notifications', 14)}</span>`
-                                    : nothing}
+                            ${c.pinned ? html`<span class="state pin" title=${t('Pinned')}>${icon('pushPin', 15)}</span>` : nothing}
+                            ${isMutedByUser(c)
+                                ? mutedMark(c)
+                                : c.groupchat && c.notify === 'all'
+                                  ? html`<span class="state bell" title=${t('Notifies on every message')}>${icon('notifications', 14)}</span>`
+                                  : nothing}
                             ${c.unread
                                 ? html`<span class="badge ${c.unread_mentions ? 'badge--mention' : ''} ${muted ? 'badge--muted' : ''}"
                                       >${c.unread > 99 ? '99+' : c.unread}</span
