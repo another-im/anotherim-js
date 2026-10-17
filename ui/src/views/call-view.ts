@@ -815,7 +815,7 @@ export class AimCallView extends LitElement {
         const c = this.call;
         const box = this.sinks;
         if (!c || !box) return;
-        const s = adoptVideo(c.sid, box);
+        const s = adoptVideo(c.key, box);
         // The page's own streams, or the native engine's frame streams on
         // the canvases: whichever the call has.
         const nativeRemote = !!c.remoteVideoName && !streamVideo(c.remoteStream);
@@ -867,7 +867,7 @@ export class AimCallView extends LitElement {
         const c = this.call;
         if (!c || c.state === 'ended' || c.state === 'failed') return;
         if (this.engine === 'remote') {
-            const report = await this.store.callEngine.stats(c.sid);
+            const report = await this.store.callEngine.stats(c.key);
             if (!report) return;
             const { stats, sample } = mapStats(report.values() as Iterable<StatsEntry>, this.#sample, Date.now());
             this.#sample = sample;
@@ -1145,7 +1145,7 @@ export class AimCallView extends LitElement {
                         .muted=${c.muted}
                         .adjustable=${capture.adjustable}
                         .pickable=${capture.pickable}
-                        @mute-toggled=${() => this.store.callAction(c.sid, 'mute')}
+                        @mute-toggled=${() => this.store.callAction(c.key, 'mute')}
                         @volume-picked=${(e: CustomEvent<{ volume: number }>) => d.setVolume('capture', e.detail.volume)}
                         @device-picked=${(e: CustomEvent<{ id: string }>) => d.setDevice('capture', e.detail.id)}
                     ></aim-audio-level-row>

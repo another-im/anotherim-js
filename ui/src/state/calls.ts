@@ -52,6 +52,16 @@ export { mediaErrorText };
 export type CallState = 'calling' | 'ringing' | 'connecting' | 'active' | 'ended' | 'failed';
 
 export interface Call {
+    /**
+     * What the store, the sheets and the sinks know the call by: its sid,
+     * or, when another of our accounts already holds that sid, the account
+     * and the sid (`callKey`). One account calling another on this same app
+     * gives both legs one sid -- ours going out and the other account's ring
+     * -- and keyed by the sid alone the ring took the place of our call, so
+     * its `<Ended>` closed our screen and our hang-up went to the account
+     * that was not in the call.
+     */
+    key: string;
     sid: string;
     acc: string;
     /** Bare JID, as the backend reports it. */
@@ -137,6 +147,11 @@ export function noticeFor(notices: Record<string, string>, acc: string, jid: str
     return notices[noticeKey(acc, jid)] ?? '';
 }
 
+/** The key of a call whose sid another of our accounts holds too. */
+export function callKey(acc: string, sid: string): string {
+    return `${acc}\n${sid}`;
+}
+
 /**
  * The data channel's low mark (JINGLE-FT.md §2): the backend hands over
  * 256 KiB per window and waits for `data_low`, which fires when the send
@@ -165,9 +180,12 @@ type Args = Record<string, JsonValue | undefined>;
 
 export class Calls {
     #calls: Record<string, Call> = {};
+    /** By call key, as `#calls`. */
     #peers = new Map<string, Peer>();
-    /** The account each data pc was opened under, for the reports `#sendData` makes. */
-    #dataAcc = new Map<string, string>();
+    /** The account and sid each data pc was opened under, for the reports `#sendData` makes. */
+    #dataAcc = new Map<string, { acc: string; sid: string }>();
+    /** The key each account's sid goes by (`callKey` to key), from its first event on. */
+    #keys = new Map<string, string>();
     readonly #deps: CallDeps;
     #inputs: () => { capture: string; camera: string } = () => ({ capture: '', camera: '' });
     #notices: Record<string, string> = {};
@@ -202,12 +220,13 @@ export class Calls {
 
     // -- what the user does --------------------------------------------
 
-    /** Ring someone. Resolves to the sid once the backend has one. */
+    /** Ring someone. Resolves to the call's key once the backend has a sid. */
     async start(acc: string, peer: string, video = false): Promise<string> {
         const sid = await this.api.callsStart(acc, peer, video);
         // `<Outgoing>` has usually arrived by now and knows nothing of video.
-        this.#update(sid, (c) => ({ ...c, video: c.video || video }));
-        return sid;
+        const key = this.#keyOf(acc, sid);
+        this.#update(key, (c) => ({ ...c, video: c.video || video }));
+        return key;
     }
 
     /**
@@ -264,18 +283,18 @@ export class Calls {
      * account, and the old card goes -- `CallWindow.qml`'s retry, whose new
      * `<Outgoing>` brings its own card.
      */
-    async again(sid: string, checkMic: boolean, allowVideo: boolean): Promise<string | null> {
-        const c = this.#calls[sid];
+    async again(key: string, checkMic: boolean, allowVideo: boolean): Promise<string | null> {
+        const c = this.#calls[key];
         if (!c || (c.state !== 'ended' && c.state !== 'failed')) return null;
-        this.dismiss(sid);
+        this.dismiss(key);
         return this.place(c.acc, c.peer, c.video && allowVideo, checkMic);
     }
 
-    accept(sid: string): void {
-        const c = this.#calls[sid];
+    accept(key: string): void {
+        const c = this.#calls[key];
         if (!c) return;
-        this.api.callsAccept(c.acc, sid);
-        this.#update(sid, (x) => ({ ...x, state: 'connecting' }));
+        this.api.callsAccept(c.acc, c.sid);
+        this.#update(key, (x) => ({ ...x, state: 'connecting' }));
     }
 
     /*
@@ -285,23 +304,23 @@ export class Calls {
      * waiting for that event would ring -- or hold the microphone -- for ever.
      */
 
-    reject(sid: string): void {
-        const c = this.#calls[sid];
+    reject(key: string): void {
+        const c = this.#calls[key];
         if (!c) return;
-        this.api.callsReject(c.acc, sid);
-        this.#endLocally(sid);
+        this.api.callsReject(c.acc, c.sid);
+        this.#endLocally(key);
     }
 
-    hangup(sid: string): void {
-        const c = this.#calls[sid];
+    hangup(key: string): void {
+        const c = this.#calls[key];
         if (!c) return;
-        this.api.callsHangup(c.acc, sid);
-        this.#endLocally(sid);
+        this.api.callsHangup(c.acc, c.sid);
+        this.#endLocally(key);
     }
 
-    #endLocally(sid: string): void {
-        this.#close(sid);
-        this.#update(sid, (c) =>
+    #endLocally(key: string): void {
+        this.#close(key);
+        this.#update(key, (c) =>
             c.state === 'ended' || c.state === 'failed' ? c : { ...c, state: 'ended', remoteVideoName: '', selfVideoName: '' },
         );
     }
@@ -310,14 +329,14 @@ export class Calls {
      * Mute is local: a disabled track sends silence, the peer connection stays
      * as negotiated, and nothing crosses to the backend. Same for the camera.
      */
-    setMuted(sid: string, muted: boolean): void {
-        this.#update(sid, (c) => ({ ...c, muted }));
-        this.#applyTracks(sid);
+    setMuted(key: string, muted: boolean): void {
+        this.#update(key, (c) => ({ ...c, muted }));
+        this.#applyTracks(key);
     }
 
-    setCameraOff(sid: string, off: boolean): void {
-        this.#update(sid, (c) => ({ ...c, cameraOff: off }));
-        this.#applyTracks(sid);
+    setCameraOff(key: string, off: boolean): void {
+        this.#update(key, (c) => ({ ...c, cameraOff: off }));
+        this.#applyTracks(key);
     }
 
     /**
@@ -326,7 +345,7 @@ export class Calls {
      * what muted means (`AudioDevices`).
      */
     markMuted(muted: boolean): void {
-        for (const sid of Object.keys(this.#calls)) this.#update(sid, (c) => (c.muted === muted ? c : { ...c, muted }));
+        for (const key of Object.keys(this.#calls)) this.#update(key, (c) => (c.muted === muted ? c : { ...c, muted }));
     }
 
     /**
@@ -341,20 +360,20 @@ export class Calls {
      */
     swapInput(kind: 'capture' | 'camera'): void {
         const trackKind = kind === 'capture' ? 'audio' : 'video';
-        for (const [sid, peer] of this.#peers) {
+        for (const [key, peer] of this.#peers) {
             const old = peer.local?.getTracks().find((t) => t.kind === trackKind);
             if (!old) continue;
-            this.#enqueue(sid, async () => {
+            this.#enqueue(key, async () => {
                 const sender = peer.pc.getSenders?.().find((s) => s.track?.kind === trackKind);
                 if (!sender?.replaceTrack) {
-                    this.#update(sid, (c) => ({ ...c, warning: t('The new device is used from the next call.') }));
+                    this.#update(key, (c) => ({ ...c, warning: t('The new device is used from the next call.') }));
                     return;
                 }
                 let fresh: MediaStream;
                 try {
                     fresh = await this.#deps.userMedia(this.#constraints(kind === 'camera', kind));
                 } catch (err) {
-                    this.#update(sid, (c) => ({ ...c, warning: mediaErrorText(err, kind === 'camera') }));
+                    this.#update(key, (c) => ({ ...c, warning: mediaErrorText(err, kind === 'camera') }));
                     return;
                 }
                 const track = fresh.getTracks().find((t) => t.kind === trackKind);
@@ -366,7 +385,7 @@ export class Calls {
                 peer.local.removeTrack(old);
                 old.stop();
                 peer.local.addTrack(track);
-                this.#applyTracks(sid);
+                this.#applyTracks(key);
             });
         }
     }
@@ -392,8 +411,8 @@ export class Calls {
      * it (the remote engine); null with the native engine, for a call with
      * no pc (yet, or any more), and where the browser refuses.
      */
-    async stats(sid: string): Promise<RTCStatsReport | null> {
-        const peer = this.#peers.get(sid);
+    async stats(key: string): Promise<RTCStatsReport | null> {
+        const peer = this.#peers.get(key);
         if (!peer || peer.closed || peer.channel || typeof peer.pc.getStats !== 'function') return null;
         try {
             return await peer.pc.getStats();
@@ -408,17 +427,18 @@ export class Calls {
      * (`tools/smoke-webkit.py`), which runs on the mock backend with no
      * WebRTC to connect a call with. Neither engine calls it.
      */
-    showStreams(sid: string, remote: MediaStream | null, local: MediaStream | null): void {
-        this.#update(sid, (c) => ({ ...c, video: true, remoteStream: remote, localStream: local }));
+    showStreams(key: string, remote: MediaStream | null, local: MediaStream | null): void {
+        this.#update(key, (c) => ({ ...c, video: true, remoteStream: remote, localStream: local }));
     }
 
     /** Take an ended or failed card down. */
-    dismiss(sid: string): void {
-        const c = this.#calls[sid];
+    dismiss(key: string): void {
+        const c = this.#calls[key];
         if (!c || (c.state !== 'ended' && c.state !== 'failed')) return;
-        this.#close(sid);
-        const { [sid]: _gone, ...rest } = this.#calls;
+        this.#close(key);
+        const { [key]: _gone, ...rest } = this.#calls;
         this.#calls = rest;
+        this.#keys.delete(callKey(c.acc, c.sid));
         this.onChange(this.#calls);
     }
 
@@ -430,10 +450,12 @@ export class Calls {
      */
     seed(acc: string, rows: CallRow[]): void {
         for (const row of rows) {
-            if (!row.sid || this.#calls[row.sid]) continue;
+            if (!row.sid) continue;
+            const key = this.#keyOf(acc, row.sid);
+            if (this.#calls[key]) continue;
             const incoming = row.direction === 'incoming';
             this.#set({
-                ...blank(row.sid, acc),
+                ...blank(key, row.sid, acc),
                 peer: row.peer ?? '',
                 direction: incoming ? 'incoming' : 'outgoing',
                 state: seededState(row.state ?? '', incoming, row.peer_ringing),
@@ -447,7 +469,7 @@ export class Calls {
 
     /** Close every peer connection; the cards stay until dismissed. */
     release(): void {
-        for (const sid of [...this.#peers.keys()]) this.#close(sid);
+        for (const key of [...this.#peers.keys()]) this.#close(key);
     }
 
     // -- what the backend says -----------------------------------------
@@ -457,10 +479,11 @@ export class Calls {
         const sid = str(args.sid);
         const acc = str(args.acc);
         if (!sid) return;
+        const key = this.#keyOf(acc, sid);
         switch (name) {
             case 'Outgoing':
                 this.#set({
-                    ...blank(sid, acc),
+                    ...blank(key, sid, acc),
                     peer: str(args.to),
                     direction: 'outgoing',
                     state: 'calling',
@@ -468,7 +491,7 @@ export class Calls {
                 return;
             case 'Incoming':
                 this.#set({
-                    ...blank(sid, acc),
+                    ...blank(key, sid, acc),
                     peer: str(args.from),
                     direction: 'incoming',
                     state: 'ringing',
@@ -476,30 +499,30 @@ export class Calls {
                 });
                 return;
             case 'Ringing':
-                this.#update(sid, (c) => ({ ...c, state: 'ringing' }));
+                this.#update(key, (c) => ({ ...c, state: 'ringing' }));
                 return;
             case 'Active':
-                this.#update(sid, (c) => ({ ...c, state: 'active', reconnecting: false, startedAt: c.startedAt || Date.now() }));
+                this.#update(key, (c) => ({ ...c, state: 'active', reconnecting: false, startedAt: c.startedAt || Date.now() }));
                 return;
             case 'Ended':
-                this.#close(sid);
-                this.#update(sid, (c) => (c.state === 'failed' ? c : { ...c, state: 'ended', remoteVideoName: '', selfVideoName: '' }));
+                this.#close(key);
+                this.#update(key, (c) => (c.state === 'failed' ? c : { ...c, state: 'ended', remoteVideoName: '', selfVideoName: '' }));
                 return;
             case 'Failed':
-                this.#close(sid);
-                this.#update(sid, (c) => ({ ...c, state: 'failed', endedReason: str(args.reason), remoteVideoName: '', selfVideoName: '' }));
+                this.#close(key);
+                this.#update(key, (c) => ({ ...c, state: 'failed', endedReason: str(args.reason), remoteVideoName: '', selfVideoName: '' }));
                 return;
             case 'Warning':
                 // The path dropping is a state the screen shows ("Reconnecting…"),
                 // not a warning line under it.
                 if (str(args.reason) === INTERRUPTED) {
-                    this.#update(sid, (c) => (c.state === 'active' ? { ...c, reconnecting: true } : c));
+                    this.#update(key, (c) => (c.state === 'active' ? { ...c, reconnecting: true } : c));
                     return;
                 }
-                this.#update(sid, (c) => ({ ...c, warning: str(args.reason) }));
+                this.#update(key, (c) => ({ ...c, warning: str(args.reason) }));
                 return;
             case 'Encryption':
-                this.#update(sid, (c) =>
+                this.#update(key, (c) =>
                     str(args.encryption) === 'omemo'
                         ? { ...c, encryption: 'omemo', trust: str(args.trust) }
                         : { ...c, encryption: 'none', trust: '' },
@@ -508,7 +531,7 @@ export class Calls {
             case 'Security':
                 // Both fingerprints known: the emoji, with the verdict as it
                 // stands (`none` for a fingerprint that came in the clear).
-                this.#update(sid, (c) => {
+                this.#update(key, (c) => {
                     const dtlsLocal = str(args.dtls_local) || c.dtlsLocal;
                     const dtlsRemote = str(args.dtls_remote) || c.dtlsRemote;
                     return {
@@ -524,39 +547,39 @@ export class Calls {
             case 'VideoTrack':
                 // The native engine's peer video, on a frame stream.
                 if (!str(args.name)) return;
-                this.#update(sid, (c) => ({ ...c, video: true, remoteVideoName: str(args.name) }));
+                this.#update(key, (c) => ({ ...c, video: true, remoteVideoName: str(args.name) }));
                 return;
             case 'VideoPreview':
                 if (!str(args.name)) return;
-                this.#update(sid, (c) => ({ ...c, video: true, selfVideoName: str(args.name) }));
+                this.#update(key, (c) => ({ ...c, video: true, selfVideoName: str(args.name) }));
                 return;
             case 'VideoEnded':
-                this.#update(sid, (c) => (c.remoteVideoName || c.selfVideoName ? { ...c, remoteVideoName: '', selfVideoName: '' } : c));
+                this.#update(key, (c) => (c.remoteVideoName || c.selfVideoName ? { ...c, remoteVideoName: '', selfVideoName: '' } : c));
                 return;
             case 'MediaOpen':
                 // A pc opened for a file (JINGLE-FT.md §2.3): no card, no
                 // devices, one data channel.
                 if (bool(args.data)) {
-                    this.#openData(sid, acc, str(args.role) === 'offer', servers(args.ice_servers));
+                    this.#openData(key, sid, acc, str(args.role) === 'offer', servers(args.ice_servers));
                     return;
                 }
-                this.#update(sid, (c) => ({ ...c, state: 'connecting', video: c.video || bool(args.video) }));
-                this.#open(sid, acc, str(args.role) === 'offer', bool(args.video), servers(args.ice_servers));
+                this.#update(key, (c) => ({ ...c, state: 'connecting', video: c.video || bool(args.video) }));
+                this.#open(key, sid, acc, str(args.role) === 'offer', bool(args.video), servers(args.ice_servers));
                 return;
             case 'MediaRemote':
-                this.#remote(sid, acc, str(args.type) as RTCSdpType, str(args.sdp));
+                this.#remote(key, sid, acc, str(args.type) as RTCSdpType, str(args.sdp));
                 return;
             case 'MediaCandidate':
-                this.#candidate(sid, str(args.candidate), str(args.mid));
+                this.#candidate(key, str(args.candidate), str(args.mid));
                 return;
             case 'MediaClose':
-                this.#close(sid);
+                this.#close(key);
                 return;
             case 'MediaData':
-                this.#sendData(sid, str(args.b64));
+                this.#sendData(key, str(args.b64));
                 return;
             case 'MediaDataClose':
-                this.#peers.get(sid)?.channel?.close();
+                this.#peers.get(key)?.channel?.close();
                 return;
             default:
                 return;
@@ -574,8 +597,8 @@ export class Calls {
      * the answerer takes the one the offer brings, whatever its label, as
      * Conversations does.
      */
-    #openData(sid: string, acc: string, offer: boolean, iceServers: RTCIceServer[]): void {
-        this.#close(sid);
+    #openData(key: string, sid: string, acc: string, offer: boolean, iceServers: RTCIceServer[]): void {
+        this.#close(key);
         let pc: RTCPeerConnection;
         try {
             pc = this.#deps.peerConnection({ iceServers });
@@ -593,8 +616,8 @@ export class Calls {
             }
         }
         const peer: Peer = { pc, remote: null, local: null, channel: null, lowQueued: false, queue: Promise.resolve(), closed: false };
-        this.#peers.set(sid, peer);
-        this.#dataAcc.set(sid, acc);
+        this.#peers.set(key, peer);
+        this.#dataAcc.set(key, { acc, sid });
 
         const wire = (ch: RTCDataChannel) => {
             peer.channel = ch;
@@ -631,7 +654,7 @@ export class Calls {
                 wire(pc.createDataChannel('file', { protocol: 'xmpp-jingle', ordered: true }));
             } catch (err) {
                 this.api.callsMediaFailed(acc, sid, `data channel unavailable: ${message(err)}`);
-                this.#close(sid);
+                this.#close(key);
                 return;
             }
         } else {
@@ -649,7 +672,7 @@ export class Calls {
         };
 
         if (!offer) return;
-        this.#enqueue(sid, async () => {
+        this.#enqueue(key, async () => {
             if (peer.closed) return;
             const description = await pc.createOffer();
             await pc.setLocalDescription(description);
@@ -658,12 +681,12 @@ export class Calls {
     }
 
     /** One chunk from the backend onto the channel. */
-    #sendData(sid: string, b64: string): void {
-        const peer = this.#peers.get(sid);
+    #sendData(key: string, b64: string): void {
+        const peer = this.#peers.get(key);
         const ch = peer?.channel;
         if (!peer || peer.closed || !ch) return;
         if (ch.readyState !== 'open') {
-            console.warn('anotherim: data channel not open', sid, ch.readyState);
+            console.warn('anotherim: data channel not open', key, ch.readyState);
             return;
         }
         try {
@@ -686,23 +709,23 @@ export class Calls {
             queueMicrotask(() => {
                 peer.lowQueued = false;
                 if (peer.closed || ch.readyState !== 'open') return;
-                if (ch.bufferedAmount <= DATA_LOW_MARK) this.#dataLow(sid);
+                if (ch.bufferedAmount <= DATA_LOW_MARK) this.#dataLow(key);
             });
         }
     }
 
     /** `data_low` for the account the pc was opened under. */
-    #dataLow(sid: string): void {
-        const acc = this.#dataAcc.get(sid);
-        if (acc !== undefined) this.api.callsDataLow(acc, sid);
+    #dataLow(key: string): void {
+        const to = this.#dataAcc.get(key);
+        if (to !== undefined) this.api.callsDataLow(to.acc, to.sid);
     }
 
     // -- the peer connection -------------------------------------------
 
-    #open(sid: string, acc: string, offer: boolean, video: boolean, iceServers: RTCIceServer[]): void {
+    #open(key: string, sid: string, acc: string, offer: boolean, video: boolean, iceServers: RTCIceServer[]): void {
         // The backend never opens twice, but a page that missed a close
         // would otherwise leak a live microphone.
-        this.#close(sid);
+        this.#close(key);
         // The constructor itself can refuse. Firefox throws NS_ERROR_UNEXPECTED
         // when WebRTC is switched off (media.peerconnection.enabled, or an
         // extension that does the same), and either browser can object to an
@@ -729,7 +752,7 @@ export class Calls {
         }
         const remote = new MediaStream();
         const peer: Peer = { pc, remote, local: null, channel: null, lowQueued: false, queue: Promise.resolve(), closed: false };
-        this.#peers.set(sid, peer);
+        this.#peers.set(key, peer);
 
         pc.onicecandidate = (e) => {
             // The null candidate is end-of-candidates, which the backend
@@ -741,16 +764,16 @@ export class Calls {
             if (peer.closed) return;
             this.api.callsMediaState(acc, sid, pc.connectionState);
             // Seen here first; the backend's warning follows after its grace.
-            if (pc.connectionState === 'disconnected') this.#update(sid, (c) => (c.state === 'active' && !c.reconnecting ? { ...c, reconnecting: true } : c));
-            if (pc.connectionState === 'connected') this.#update(sid, (c) => (c.reconnecting ? { ...c, reconnecting: false } : c));
+            if (pc.connectionState === 'disconnected') this.#update(key, (c) => (c.state === 'active' && !c.reconnecting ? { ...c, reconnecting: true } : c));
+            if (pc.connectionState === 'connected') this.#update(key, (c) => (c.reconnecting ? { ...c, reconnecting: false } : c));
         };
         pc.ontrack = (e) => {
             remote.addTrack(e.track);
             // A new object, or lit sees the same stream and draws nothing new.
-            this.#update(sid, (c) => ({ ...c, remoteStream: remote }));
+            this.#update(key, (c) => ({ ...c, remoteStream: remote }));
         };
 
-        this.#enqueue(sid, async () => {
+        this.#enqueue(key, async () => {
             let local: MediaStream;
             try {
                 local = await this.#deps.userMedia(this.#constraints(video));
@@ -767,8 +790,8 @@ export class Calls {
             }
             peer.local = local;
             for (const t of local.getTracks()) pc.addTrack(t, local);
-            this.#update(sid, (c) => ({ ...c, localStream: video ? local : null }));
-            this.#applyTracks(sid);
+            this.#update(key, (c) => ({ ...c, localStream: video ? local : null }));
+            this.#applyTracks(key);
             if (!offer) return;
             const description = await pc.createOffer();
             await pc.setLocalDescription(description);
@@ -776,9 +799,9 @@ export class Calls {
         });
     }
 
-    #remote(sid: string, acc: string, type: RTCSdpType, sdp: string): void {
-        this.#enqueue(sid, async () => {
-            const peer = this.#peers.get(sid);
+    #remote(key: string, sid: string, acc: string, type: RTCSdpType, sdp: string): void {
+        this.#enqueue(key, async () => {
+            const peer = this.#peers.get(key);
             if (!peer || peer.closed) return;
             const { pc } = peer;
             try {
@@ -793,9 +816,9 @@ export class Calls {
         });
     }
 
-    #candidate(sid: string, candidate: string, mid: string): void {
-        this.#enqueue(sid, async () => {
-            const peer = this.#peers.get(sid);
+    #candidate(key: string, candidate: string, mid: string): void {
+        this.#enqueue(key, async () => {
+            const peer = this.#peers.get(key);
             if (!peer || peer.closed) return;
             try {
                 await peer.pc.addIceCandidate({ candidate, sdpMid: mid });
@@ -807,12 +830,15 @@ export class Calls {
         });
     }
 
-    #close(sid: string): void {
-        const peer = this.#peers.get(sid);
+    #close(key: string): void {
+        const peer = this.#peers.get(key);
         if (!peer) return;
         peer.closed = true;
-        this.#peers.delete(sid);
-        this.#dataAcc.delete(sid);
+        this.#peers.delete(key);
+        const data = this.#dataAcc.get(key);
+        this.#dataAcc.delete(key);
+        // A file's pc has no card to be dismissed with: its key goes with it.
+        if (data && !this.#calls[key]) this.#keys.delete(callKey(data.acc, data.sid));
         for (const t of peer.local?.getTracks() ?? []) t.stop();
         peer.pc.onicecandidate = null;
         peer.pc.onconnectionstatechange = null;
@@ -830,22 +856,22 @@ export class Calls {
             }
         }
         peer.pc.close();
-        this.#update(sid, (c) => ({ ...c, remoteStream: null, localStream: null }));
+        this.#update(key, (c) => ({ ...c, remoteStream: null, localStream: null }));
     }
 
     /** Mute and camera state onto the tracks, whenever either changes. */
-    #applyTracks(sid: string): void {
-        const peer = this.#peers.get(sid);
+    #applyTracks(key: string): void {
+        const peer = this.#peers.get(key);
         const local = peer?.local;
         if (!peer || !local) return;
-        const c = this.#calls[sid];
+        const c = this.#calls[key];
         if (!c) return;
         for (const t of local.getAudioTracks()) t.enabled = !c.muted;
         for (const t of local.getVideoTracks()) t.enabled = !c.cameraOff;
     }
 
-    #enqueue(sid: string, work: () => Promise<void>): void {
-        const peer = this.#peers.get(sid);
+    #enqueue(key: string, work: () => Promise<void>): void {
+        const peer = this.#peers.get(key);
         if (!peer) return;
         peer.queue = peer.queue.then(work).catch((err: unknown) => {
             console.error('anotherim: call media step failed', message(err));
@@ -854,13 +880,27 @@ export class Calls {
 
     // -- state ---------------------------------------------------------
 
+    /**
+     * The key `acc`'s `sid` goes by: the sid itself, unless another of our
+     * accounts already has a call or a file's pc under it.
+     */
+    #keyOf(acc: string, sid: string): string {
+        const pair = callKey(acc, sid);
+        let key = this.#keys.get(pair);
+        if (key === undefined) {
+            key = [...this.#keys.values()].includes(sid) ? pair : sid;
+            this.#keys.set(pair, key);
+        }
+        return key;
+    }
+
     #set(call: Call): void {
-        this.#calls = { ...this.#calls, [call.sid]: call };
+        this.#calls = { ...this.#calls, [call.key]: call };
         this.onChange(this.#calls);
     }
 
-    #update(sid: string, fn: (c: Call) => Call): void {
-        const c = this.#calls[sid];
+    #update(key: string, fn: (c: Call) => Call): void {
+        const c = this.#calls[key];
         if (!c) return;
         const next = fn(c);
         if (next === c) return;
@@ -908,8 +948,9 @@ function seededState(state: string, incoming: boolean, peerRinging: boolean): Ca
     }
 }
 
-function blank(sid: string, acc: string): Call {
+function blank(key: string, sid: string, acc: string): Call {
     return {
+        key,
         sid,
         acc,
         peer: '',
