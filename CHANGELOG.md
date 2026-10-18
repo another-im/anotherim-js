@@ -9,6 +9,9 @@ talks to the server.
 **Fixed**
 - A chat that is both pinned and muted shows the pin and the crossed bell;
   it showed the pin alone.
+- A file whose name is not plain English letters (Cyrillic, an emoji,
+  accented letters) sends again in the app; it failed with "Failed to
+  construct 'Headers'" (#23).
 
 ## 0.6.0 — 2026-10-17
 

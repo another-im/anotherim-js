@@ -34,9 +34,13 @@ type Invoke = typeof import('@tauri-apps/api/core').invoke;
  * The headers of a file's bytes on their way to `files.rs`: its name, and
  * how many bytes the page sent (`src-tauri/src/ipc_body.rs` checks the body
  * against it, so bytes lost on the way are an error, not an empty file).
+ * The name is percent-encoded, and `ipc_body::name` decodes it: Tauri's
+ * `invoke` makes its request with `fetch`, whose headers take ISO-8859-1
+ * alone, so a Cyrillic name threw before anything was sent (#23). The name
+ * the backend sends over XMPP is `File.name` itself, never this one.
  */
 export function bodyHeaders(name: string, bytes: Uint8Array): Record<string, string> {
-    return { 'x-name': name, 'x-size': String(bytes.byteLength) };
+    return { 'x-name': encodeURIComponent(name), 'x-size': String(bytes.byteLength) };
 }
 
 /**

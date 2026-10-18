@@ -14,6 +14,11 @@
 //! and the body must have exactly that many: an empty file is written only
 //! when the page said so (`x-size: 0`), never because the bytes went missing
 //! on the way.
+//!
+//! The file's name comes in `x-name`, percent-encoded by the page
+//! (`encodeURIComponent`, ui/src/protocol/tauri-transport.ts): a header is
+//! ISO-8859-1 to the webview's `fetch`, which threw on a Cyrillic name before
+//! the request was made, and visible ASCII to the shell's `to_str` (#23).
 
 /// A request body as `files.rs` sees it, Tauri's types left out.
 #[derive(Debug, PartialEq, Eq)]
@@ -53,6 +58,26 @@ pub fn bytes(body: Body, size: Option<&str>) -> Result<Vec<u8>, String> {
         None => {}
     }
     Ok(bytes)
+}
+
+/// The file's name out of the `x-name` header: `%XX` decoded as UTF-8; a
+/// malformed escape or bytes that are not UTF-8 refused.
+pub fn name(header: &str) -> Result<String, String> {
+    let bad = || format!("x-name {header:?} is not a percent-encoded name");
+    let b = header.as_bytes();
+    let mut out = Vec::with_capacity(b.len());
+    let mut i = 0;
+    while i < b.len() {
+        if b[i] == b'%' {
+            let hex = b.get(i + 1..i + 3).and_then(|h| std::str::from_utf8(h).ok()).ok_or_else(bad)?;
+            out.push(u8::from_str_radix(hex, 16).map_err(|_| bad())?);
+            i += 3;
+        } else {
+            out.push(b[i]);
+            i += 1;
+        }
+    }
+    String::from_utf8(out).map_err(|_| bad())
 }
 
 #[cfg(test)]
@@ -111,6 +136,23 @@ mod tests {
     fn an_x_size_that_is_not_a_count_is_refused() {
         for size in ["", "-1", "two", "1.0"] {
             assert!(bytes(Body::Raw(vec![1]), Some(size)).is_err(), "{size:?}");
+        }
+    }
+
+    #[test]
+    fn a_name_comes_back_as_the_page_encoded_it() {
+        // encodeURIComponent of each, as the page sends them.
+        assert_eq!(name("a.txt").unwrap(), "a.txt");
+        assert_eq!(name("%D0%9E%D1%82%D1%87%D1%91%D1%82.pdf").unwrap(), "Отчёт.pdf");
+        assert_eq!(name("%F0%9F%90%88%20cat.png").unwrap(), "🐈 cat.png");
+        assert_eq!(name("a%22b%22%3B%20c%3D'd'.txt").unwrap(), "a\"b\"; c='d'.txt");
+        assert_eq!(name("100%25.txt").unwrap(), "100%.txt");
+    }
+
+    #[test]
+    fn a_name_that_is_not_percent_encoded_utf8_is_refused() {
+        for bad in ["%", "%4", "%zz.txt", "%FF.txt", "%D0"] {
+            assert!(name(bad).is_err(), "{bad:?}");
         }
     }
 }
