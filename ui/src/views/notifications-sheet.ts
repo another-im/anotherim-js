@@ -327,9 +327,15 @@ export class AimAccountPush extends LitElement {
     }
 }
 
-/** The account's push in one line, for Connection info's Notifications tab. */
+/**
+ * The account's push in one line, for Connection info's Notifications tab.
+ * In the desktop or Android shell `unsupported` means no distributor (macOS
+ * never has one), not a browser: the shell's own notices still come while
+ * the app runs, and the Delivery row above says what is missing.
+ */
 export function pushLine(p: PushState, acc: string): string {
-    if (!p.enabled || p.permission !== 'granted') return STATUS[p.permission === 'denied' ? 'denied' : p.permission === 'unsupported' ? 'unsupported' : 'off'];
+    if (p.permission === 'unsupported') return TauriTransport.available() ? t('Not available') : STATUS.unsupported;
+    if (!p.enabled || p.permission !== 'granted') return STATUS[p.permission === 'denied' ? 'denied' : 'off'];
     const a = p.accounts[acc];
     if (!a) return STATUS.off;
     const word = STATUS[a.status];
