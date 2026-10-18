@@ -42,6 +42,17 @@
   </developer>
 
   <releases>
+    <release version="0.6.2" date="2026-10-18">
+      <description>
+        <p>
+          Built on libtacky 1.0.2. Reconnecting no longer downloads days of
+          old messages; an encrypted message that cannot get the contact's
+          keys shows as not sent after a few reconnects instead of waiting
+          for ever; on macOS the app no longer freezes after a wake from
+          sleep.
+        </p>
+      </description>
+    </release>
     <release version="0.6.1" date="2026-10-18">
       <description>
         <p>

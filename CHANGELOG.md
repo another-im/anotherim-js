@@ -4,6 +4,25 @@ What changed in another.im, newest first, in plain words. Each version
 names the libtacky it is built on: that is the library underneath that
 talks to the server.
 
+## 0.6.2 — 2026-10-18
+
+Built on libtacky 1.0.2.
+
+**Fixed**
+- macOS: the app no longer freezes for good after the Mac wakes from
+  sleep. Showing a notification could wait on itself when the next one
+  came right behind it, as everything missed during the sleep does, and
+  only Force Quit got the window back.
+- Waking up or reconnecting no longer downloads days of old messages. An
+  encrypted message still waiting for the contact's keys made every
+  connect read your whole message history since it was written again: a
+  week of it, 36 MB, after five minutes asleep. Now only what is new comes.
+- An encrypted message that cannot get the contact's keys (a contact
+  behind a gateway such as a Telegram bridge that has none) no longer
+  waits for ever. After a few reconnects it shows as not sent, with Retry
+  and Send without encryption. Turning encryption off for the chat marks
+  such waiting messages not sent at once.
+
 ## 0.6.1 — 2026-10-18
 
 Built on libtacky 1.0.1.
