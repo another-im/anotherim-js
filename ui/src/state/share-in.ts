@@ -1,0 +1,224 @@
+import { t, tn } from '../i18n/index.js';
+import { fromBase64 } from '../protocol/bytes.js';
+import { androidCallbacks, type AndroidShell } from './android-shell.js';
+import { drafts } from './drafts.js';
+import { typeOf } from './file-drop.js';
+import type { Store } from './store.js';
+
+/**
+ * What another app shares with us from its share sheet, in the Android app
+ * (the user, 2026-10-18: "in android, the app does not appear in 'share
+ * with..' menu"). The shell takes the ACTION_SEND or ACTION_SEND_MULTIPLE
+ * intent, copies its files into its cache while the sender's grant holds,
+ * and says one waits (`__anotherShare`); the page takes it once
+ * (`takeShare`) at start and on each announcement, as an `xmpp:` link
+ * (`os-links.ts`), so a share is offered exactly once whichever came first
+ * (MainActivity.kt, ShareInbox.kt).
+ *
+ * Once the accounts are known -- at once in a running app, after the start
+ * and any unlock in a cold one -- the "Share to…" picker comes up (the chat
+ * picker's `share` mode, `views/chat-picker.ts`). A chat picked opens with
+ * the files in the composer's tray and the words in its field, nothing
+ * sent: the user looks it over and sends. Cancelled, the share is dropped
+ * and the shell removes its copies. With no account signed in, the
+ * sign-in shows as it does anyway and the share is dropped with a word.
+ */
+
+/** A file the shell copied in: where it keeps it, the sender's name and type, its size. */
+export interface SharedFile {
+    path: string;
+    name: string;
+    mime: string;
+    size: number;
+}
+
+/** A share as the shell describes it. */
+export interface IncomingShare {
+    id: string;
+    text: string;
+    subject: string;
+    files: SharedFile[];
+    /** Streams the shell refused or could not copy (not another app's, unreadable, past its caps). */
+    skipped: number;
+}
+
+/** The shell's half (MainActivity's `takeShare`, `shareRead`, `shareDiscard`). */
+export type ShareShell = Pick<AndroidShell, 'takeShare' | 'shareRead' | 'shareDiscard'>;
+
+/** The shell's description, or null for "" or anything that is not one. */
+export function parseShare(json: string): IncomingShare | null {
+    if (!json) return null;
+    let v: unknown;
+    try {
+        v = JSON.parse(json);
+    } catch {
+        return null;
+    }
+    if (!v || typeof v !== 'object') return null;
+    const o = v as Record<string, unknown>;
+    if (typeof o.id !== 'string' || !o.id) return null;
+    const files = (Array.isArray(o.files) ? o.files : [])
+        .filter((f): f is Record<string, unknown> => !!f && typeof f === 'object' && typeof (f as { path?: unknown }).path === 'string')
+        .map((f) => ({
+            path: f.path as string,
+            name: typeof f.name === 'string' && f.name ? f.name : 'file',
+            mime: typeof f.mime === 'string' ? f.mime : '',
+            size: typeof f.size === 'number' ? f.size : 0,
+        }));
+    return {
+        id: o.id,
+        text: typeof o.text === 'string' ? o.text : '',
+        subject: typeof o.subject === 'string' ? o.subject : '',
+        files,
+        skipped: typeof o.skipped === 'number' ? o.skipped : 0,
+    };
+}
+
+/**
+ * The words for the field: the text, with the subject over it when the
+ * text does not already say it (a browser shares a page's title as the
+ * subject and its address as the text).
+ */
+export function shareText(s: Pick<IncomingShare, 'text' | 'subject'>): string {
+    const text = s.text.trim();
+    const subject = s.subject.trim();
+    if (!subject || text.includes(subject)) return text;
+    return text ? `${subject}\n${text}` : subject;
+}
+
+/**
+ * A shared file read back from the shell in base64 pieces, as a File under
+ * the sender's name and type (by the name's extension where the sender
+ * gave none, as a dropped file's, `file-drop.ts`).
+ */
+export async function readShared(shell: Pick<ShareShell, 'shareRead'>, f: SharedFile): Promise<File> {
+    const parts: Uint8Array<ArrayBuffer>[] = [];
+    for (let piece = 0; ; piece++) {
+        const answer = shell.shareRead(f.path, piece);
+        if (answer.startsWith('error:')) throw new Error(answer.slice('error:'.length) || 'failed');
+        if (!answer) break;
+        parts.push(fromBase64(answer));
+        // A turn of the event loop between pieces, so the page keeps drawing.
+        await new Promise((r) => setTimeout(r, 0));
+    }
+    const type = f.mime && f.mime !== 'application/octet-stream' ? f.mime : typeOf(f.name) || f.mime;
+    return new File(parts, f.name, { type });
+}
+
+export class ShareIn {
+    #store: Store;
+    #shell: ShareShell;
+    #pending: IncomingShare | null = null;
+    /** The share the picker was opened for, so a redraw does not open it again. */
+    #offered = '';
+
+    constructor(store: Store, shell: ShareShell) {
+        this.#store = store;
+        this.#shell = shell;
+        store.subscribe(() => this.#offer());
+    }
+
+    /** The share waiting for a chat, if any. */
+    get pending(): IncomingShare | null {
+        return this.#pending;
+    }
+
+    /** Take whatever the shell holds: at start, and when it says one waits. */
+    take(): void {
+        const s = parseShare(this.#shell.takeShare());
+        if (s) this.arrive(s);
+    }
+
+    /** A new share; one still waiting for a chat gives way to it. */
+    arrive(s: IncomingShare): void {
+        if (this.#pending) this.#discard(this.#pending);
+        this.#pending = s;
+        this.#offered = '';
+        // The picker of the share it replaces goes.
+        const ui = this.#store.ui;
+        for (const sheet of ui.state.sheets) if (sheet.kind === 'share-to') ui.close(sheet.id);
+        this.#offer();
+    }
+
+    /** The picker, once the accounts are known; with none, the share goes with a word. */
+    #offer(): void {
+        const s = this.#pending;
+        if (!s || this.#offered === s.id) return;
+        const st = this.#store.state;
+        if (!st.accountsKnown) return;
+        if (!st.accounts.length) {
+            this.#discard(s);
+            this.#pending = null;
+            this.#store.ui.toast(t('Sign in first, then share again.'), 5000);
+            return;
+        }
+        this.#offered = s.id;
+        this.#store.ui.open('share-to', { id: s.id });
+    }
+
+    /**
+     * The chat picked for share `id`: opened on its account, the words put
+     * in its field after any it holds and the files read into its tray.
+     * Nothing is sent. The shell's copies go once read.
+     */
+    async pick(id: string, acc: string, jid: string): Promise<void> {
+        const s = this.#pending;
+        if (!s || s.id !== id) return;
+        this.#pending = null;
+        // The chat first, so it is there while the files are read in.
+        await this.#store.openChat(jid, acc).catch(() => undefined);
+        const on = this.#store.state.activeAccount || acc;
+        const d = drafts(this.#store);
+        const words = shareText(s);
+        if (words) {
+            const had = d.get(on, jid).text;
+            d.setText(on, jid, had.trim() ? `${had.replace(/\s+$/, '')}\n${words}` : words);
+        }
+        const files: File[] = [];
+        const failed: string[] = [];
+        try {
+            for (const f of s.files) {
+                try {
+                    files.push(await readShared(this.#shell, f));
+                } catch (err) {
+                    console.warn('anotherim: a shared file could not be read', f.name, err);
+                    failed.push(f.name);
+                }
+            }
+        } finally {
+            this.#shell.shareDiscard(s.id);
+        }
+        if (files.length) d.attach(on, jid, files);
+        if (failed.length) this.#store.ui.toast(t('Could not read {name}', { name: failed.join(', ') }), 5000);
+        else if (s.skipped) this.#store.ui.toast(tn('{n} file could not be shared.', '{n} files could not be shared.', s.skipped), 5000);
+    }
+
+    /** The picker closed without a chat: the share and its copies go. */
+    cancel(id: string): void {
+        const s = this.#pending;
+        if (!s || s.id !== id) return;
+        this.#pending = null;
+        this.#discard(s);
+    }
+
+    #discard(s: IncomingShare): void {
+        try {
+            this.#shell.shareDiscard(s.id);
+        } catch {
+            // The shell removes what is left at its next share.
+        }
+    }
+}
+
+/** The page's share intake, where the Android shell made one (`installShareIn`). */
+export function shareIn(store: Store): ShareIn | undefined {
+    return store.peekFeature<ShareIn>('share-in');
+}
+
+/** Take shares from the Android shell: what waits now, and each one it announces. */
+export function installShareIn(store: Store, shell: ShareShell): ShareIn {
+    const inbox = store.feature('share-in', (s) => new ShareIn(s, shell));
+    androidCallbacks().__anotherShare = () => inbox.take();
+    inbox.take();
+    return inbox;
+}

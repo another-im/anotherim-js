@@ -947,6 +947,7 @@
     "Share": "Kopīgot",
     "Share ({what})": "Kopīgot ({what})",
     "Share log": "Kopīgot žurnālu",
+    "Share to…": "Kopīgot ar…",
     "Share when I was last active": "Rādīt, kad biju pēdējo reizi aktīvs",
     "Show": "Rādīt",
     "Show avatars in chats": "Rādīt avatārus tērzēšanās",
@@ -965,6 +966,7 @@
     "Shows a code for the other device to scan.": "Parāda kodu, ko noskenēt otrai ierīcei.",
     "Sign in": "Pieteikties",
     "Sign in as {jid}?": "Pieteikties kā {jid}?",
+    "Sign in first, then share again.": "Vispirms pierakstieties, tad kopīgojiet vēlreiz.",
     "Sign in first; the invitation is accepted once you are connected.": "Vispirms pierakstieties; uzaicinājums tiks pieņemts, kad būsiet savienots.",
     "Sign in through your organisation": "Pieteikties ar savas organizācijas kontu",
     "Sign in with a QR code": "Pieteikties ar QR kodu",
@@ -1592,6 +1594,11 @@
         "zero": "{n} failu",
         "one": "{n} fails",
         "other": "{n} faili"
+    },
+    "{n} file could not be shared.": {
+        "zero": "{n} failus neizdevās kopīgot.",
+        "one": "{n} failu neizdevās kopīgot.",
+        "other": "{n} failus neizdevās kopīgot."
     },
     "{n} link": {
         "zero": "{n} saišu",

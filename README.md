@@ -35,7 +35,7 @@ Version 0.6.1, alpha: breaking changes may still be made. Licence MPL-2.0
 |---|---|---|---:|---:|---|
 | `ui/` | TypeScript | the client: `views/` (lit components, 23,158), `state/` (one controller per feature, 13,257), `protocol/` (frames, the transports, the in-page mock backend, 5,794), `push/` (the service worker, 367), boot and i18n (946) | 43,762 | 29,894 | 90.3% of lines |
 | `src-tauri/` | Rust | the Tauri shell: the binding over libtacky's `tacky.h`, the file bridge, D-Bus notices, UnifiedPush, the system tray, the XML console windows, the Android call surface's Rust half | 3,640 | 1,174 | 95.6% of the lines of its 15 plain-std modules; the binding and the Tauri glue not measured |
-| `src-tauri/gen/android/` | Kotlin | the Android half: push, notifications, the call surface, Save/Share/Open of files, the network watch | 2,406 | 1,582 | not measured |
+| `src-tauri/gen/android/` | Kotlin | the Android half: push, notifications, the call surface, Save/Share/Open of files, the Share menu's target, the network watch | 2,406 | 1,582 | not measured |
 | `worker/` | C, JS, Tcl, make | the browser backend: Tacky booted under Emscripten behind a `postMessage` pipe | 1,756 | 1,244 | 86.9% of the lines of `web/` |
 | **total** | TypeScript 43,762, Rust 3,651, Kotlin 2,406, JS 907, C 603, make/TOML/Tcl 235 | | **51,564** | **33,894** | |
 | everything else | Python, JS, sh, make | `tools/` (the smoke tests, the i18n extractor, the icon scripts), `docker/`, `flatpak/`, the Makefiles; not in the total | 4,473 | -- | -- |

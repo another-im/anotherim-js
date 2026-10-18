@@ -937,6 +937,7 @@
     "Share": "Jaa",
     "Share ({what})": "Jaa ({what})",
     "Share log": "Jaa loki",
+    "Share to…": "Jaa…",
     "Share when I was last active": "Näytä, milloin olin viimeksi aktiivinen",
     "Show": "Näytä",
     "Show avatars in chats": "Näytä kuvat keskusteluissa",
@@ -954,6 +955,7 @@
     "Shows a code for the other device to scan.": "Näyttää koodin, jonka toinen laite skannaa.",
     "Sign in": "Kirjaudu",
     "Sign in as {jid}?": "Kirjaudutaanko tilillä {jid}?",
+    "Sign in first, then share again.": "Kirjaudu ensin sisään ja jaa sitten uudelleen.",
     "Sign in first; the invitation is accepted once you are connected.": "Kirjaudu ensin sisään; kutsu hyväksytään, kun yhteys on muodostettu.",
     "Sign in through your organisation": "Kirjaudu organisaatiosi kautta",
     "Sign in with a QR code": "Kirjaudu QR-koodilla",
@@ -1557,6 +1559,10 @@
     "{n} file": {
         "one": "{n} tiedosto",
         "other": "{n} tiedostoa"
+    },
+    "{n} file could not be shared.": {
+        "one": "{n} tiedostoa ei voitu jakaa.",
+        "other": "{n} tiedostoa ei voitu jakaa."
     },
     "{n} link": {
         "one": "{n} linkki",

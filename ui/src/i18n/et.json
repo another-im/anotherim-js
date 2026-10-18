@@ -937,6 +937,7 @@
     "Share": "Jaga",
     "Share ({what})": "Jaga ({what})",
     "Share log": "Jaga logi",
+    "Share to…": "Jaga…",
     "Share when I was last active": "Jaga, millal olin viimati aktiivne",
     "Show": "Näita",
     "Show avatars in chats": "Näita vestlustes profiilipilte",
@@ -954,6 +955,7 @@
     "Shows a code for the other device to scan.": "Näitab koodi, mille teine seade skannib.",
     "Sign in": "Logi sisse",
     "Sign in as {jid}?": "Kas logida sisse kontoga {jid}?",
+    "Sign in first, then share again.": "Logi esmalt sisse ja jaga siis uuesti.",
     "Sign in first; the invitation is accepted once you are connected.": "Logige kõigepealt sisse; kutse võetakse vastu, kui olete ühendatud.",
     "Sign in through your organisation": "Logi sisse oma organisatsiooni kaudu",
     "Sign in with a QR code": "Logi sisse QR-koodiga",
@@ -1557,6 +1559,10 @@
     "{n} file": {
         "one": "{n} fail",
         "other": "{n} faili"
+    },
+    "{n} file could not be shared.": {
+        "one": "{n} faili ei õnnestunud jagada.",
+        "other": "{n} faili ei õnnestunud jagada."
     },
     "{n} link": {
         "one": "{n} link",

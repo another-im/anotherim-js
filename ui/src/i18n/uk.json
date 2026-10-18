@@ -959,6 +959,7 @@
     "Share": "Поділитися",
     "Share ({what})": "Поділитися ({what})",
     "Share log": "Поділитися журналом",
+    "Share to…": "Поділитися в…",
     "Share when I was last active": "Показувати, коли я був активний востаннє",
     "Show": "Показати",
     "Show avatars in chats": "Показувати аватари в чатах",
@@ -978,6 +979,7 @@
     "Shows a code for the other device to scan.": "Показує код, який зіскануватиме інший пристрій.",
     "Sign in": "Увійти",
     "Sign in as {jid}?": "Увійти як {jid}?",
+    "Sign in first, then share again.": "Спершу увійдіть, потім поділіться знову.",
     "Sign in first; the invitation is accepted once you are connected.": "Спершу увійдіть; запрошення буде прийнято, щойно ви з’єднаєтеся.",
     "Sign in through your organisation": "Увійти через свою організацію",
     "Sign in with a QR code": "Увійти за QR-кодом",
@@ -1627,6 +1629,12 @@
         "few": "{n} файли",
         "many": "{n} файлів",
         "other": "{n} файлу"
+    },
+    "{n} file could not be shared.": {
+        "one": "{n} файл не вдалося передати.",
+        "few": "{n} файли не вдалося передати.",
+        "many": "{n} файлів не вдалося передати.",
+        "other": "{n} файлу не вдалося передати."
     },
     "{n} link": {
         "one": "{n} посилання",

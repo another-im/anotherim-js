@@ -13,6 +13,10 @@ Built on libtacky 1.0.1.
   Android apps do: Continue on the provider opens its page in a small
   window, and you come back signed in. If the browser blocks the window, it
   says so and offers the password.
+- Android: another.im is in the Share menu of other apps. Share a link, some
+  text, a photo, a video or any files, one or many, pick the chat, and it
+  opens with the files ready to go and the text in the field; nothing is
+  sent until you send it. Cancel drops the share.
 
 **Changed**
 - Esc closes the open chat and leaves the empty pane of the start screen.

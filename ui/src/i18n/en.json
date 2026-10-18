@@ -1012,6 +1012,7 @@
   "Share": "",
   "Share ({what})": "",
   "Share log": "",
+  "Share to…": "",
   "Share when I was last active": "",
   "Show": "",
   "Show avatars in chats": "",
@@ -1035,6 +1036,7 @@
   "Shows what the camera sees. Nothing is sent.": "",
   "Sign in": "",
   "Sign in as {jid}?": "",
+  "Sign in first, then share again.": "",
   "Sign in first; the invitation is accepted once you are connected.": "",
   "Sign in through your organisation": "",
   "Sign in with a QR code": "",
@@ -1567,6 +1569,10 @@
   "{n} file": {
     "one": "{n} file",
     "other": "{n} files"
+  },
+  "{n} file could not be shared.": {
+    "one": "{n} file could not be shared.",
+    "other": "{n} files could not be shared."
   },
   "{n} key in {name} to review": {
     "one": "{n} key in {name} to review",

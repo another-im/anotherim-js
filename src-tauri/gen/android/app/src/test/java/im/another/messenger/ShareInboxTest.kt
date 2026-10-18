@@ -1,0 +1,180 @@
+package im.another.messenger
+
+import java.io.ByteArrayInputStream
+import java.io.File
+import java.io.IOException
+import java.util.Base64
+import org.json.JSONObject
+import org.junit.Assert.assertArrayEquals
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Assert.fail
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+
+class ShareInboxTest {
+  @get:Rule val tmp = TemporaryFolder()
+
+  private val pkg = "im.another.messenger"
+
+  private fun src(name: String, mime: String, bytes: ByteArray) = ShareInbox.Source(name, mime) { ByteArrayInputStream(bytes) }
+
+  private fun req(uris: Int, text: String = "") = ShareInbox.Request(text, "", List(uris) { "content://x/$it" }, 0)
+
+  // -- the intent -------------------------------------------------------------
+
+  @Test fun onlyTheTwoShareActionsAreAShare() {
+    assertNull(ShareInbox.request("android.intent.action.VIEW", "hi", null, emptyList(), pkg))
+    assertNull(ShareInbox.request(null, "hi", null, emptyList(), pkg))
+    assertEquals("hi", ShareInbox.request(ShareInbox.ACTION_SEND, " hi \n", null, emptyList(), pkg)!!.text)
+    assertEquals(1, ShareInbox.request(ShareInbox.ACTION_SEND_MULTIPLE, null, null, listOf("content://media/1"), pkg)!!.uris.size)
+  }
+
+  @Test fun aShareWithNothingInItIsNone() {
+    assertNull(ShareInbox.request(ShareInbox.ACTION_SEND, "  ", "", emptyList(), pkg))
+    assertNull(ShareInbox.request(ShareInbox.ACTION_SEND, null, null, listOf("file:///data/data/im.another.messenger/x"), pkg))
+  }
+
+  @Test fun textAndSubjectAreKept() {
+    val r = ShareInbox.request(ShareInbox.ACTION_SEND, "https://example.org/a", "A page", emptyList(), pkg)!!
+    assertEquals("https://example.org/a", r.text)
+    assertEquals("A page", r.subject)
+    assertTrue(r.uris.isEmpty())
+  }
+
+  @Test fun onlyAnotherAppsContentUrisAreTaken() {
+    assertTrue(ShareInbox.accepts("content://com.android.providers.media.documents/document/image%3A12", pkg))
+    assertTrue(ShareInbox.accepts("CONTENT://media/external/images/media/5", pkg))
+    // A cross-profile URI carries the user id before the authority.
+    assertTrue(ShareInbox.accepts("content://10@media/external/images/media/5", pkg))
+    assertFalse(ShareInbox.accepts("file:///data/data/im.another.messenger/databases/store", pkg))
+    assertFalse(ShareInbox.accepts("file:///sdcard/a.jpg", pkg))
+    assertFalse(ShareInbox.accepts("https://example.org/a.jpg", pkg))
+    assertFalse(ShareInbox.accepts("content://im.another.messenger.logs/logs/log.txt", pkg))
+    assertFalse(ShareInbox.accepts("content://im.another.messenger.shared/shared/a.jpg", pkg))
+    assertFalse(ShareInbox.accepts("content://0@im.another.messenger.shared/shared/a.jpg", pkg))
+    assertFalse(ShareInbox.accepts("content://im.another.messenger/x", pkg))
+    assertFalse(ShareInbox.accepts("content:///x", pkg))
+  }
+
+  @Test fun refusedAndRepeatedUrisAreCountedOnceAndTheCountIsCapped() {
+    val r = ShareInbox.request(
+      ShareInbox.ACTION_SEND_MULTIPLE,
+      null,
+      null,
+      listOf("content://media/1", "content://media/1", "file:///etc/passwd", "content://media/2", "content://media/3"),
+      pkg,
+      maxFiles = 2,
+    )!!
+    assertEquals(listOf("content://media/1", "content://media/2"), r.uris)
+    // The file:// one and the third over the cap.
+    assertEquals(2, r.refused)
+  }
+
+  @Test fun longTextIsCappedNeverInsideASurrogatePair() {
+    val emoji = "😀"
+    val long = "a".repeat(ShareInbox.MAX_TEXT - 1) + emoji + "tail"
+    val r = ShareInbox.request(ShareInbox.ACTION_SEND, long, null, emptyList(), pkg)!!
+    assertEquals(ShareInbox.MAX_TEXT - 1, r.text.length)
+  }
+
+  // -- the copies -------------------------------------------------------------
+
+  @Test fun filesAreCopiedInWithTheirNamesAndTypes() {
+    val inbox = ShareInbox(tmp.root)
+    val photo = ByteArray(10) { it.toByte() }
+    val share = inbox.take(
+      req(2, "look"),
+      listOf(src("Фото пляжа 🌊.jpg", "image/jpeg", photo), src("notes", "text/plain; charset=utf-8", "hi".toByteArray())),
+    )!!
+    assertEquals(2, share.files.size)
+    assertEquals("Фото пляжа 🌊.jpg", share.files[0].name)
+    assertEquals("image/jpeg", share.files[0].mime)
+    assertEquals(10L, share.files[0].size)
+    assertEquals("text/plain", share.files[1].mime)
+    assertArrayEquals(photo, File(share.files[0].path).readBytes())
+    assertTrue(File(share.files[0].path).path.startsWith(File(tmp.root, ShareInbox.INCOMING_DIR).path))
+    val json = JSONObject(share.toJson().toString())
+    assertEquals("look", json.getString("text"))
+    assertEquals("Фото пляжа 🌊.jpg", json.getJSONArray("files").getJSONObject(0).getString("name"))
+    assertEquals(share.files[1].path, json.getJSONArray("files").getJSONObject(1).getString("path"))
+    assertEquals(0, json.getInt("skipped"))
+  }
+
+  @Test fun aStreamThatCannotBeReadIsSkippedAndTheRestKept() {
+    val inbox = ShareInbox(tmp.root)
+    val share = inbox.take(
+      req(3),
+      listOf(
+        ShareInbox.Source("gone.jpg", "image/jpeg") { null },
+        ShareInbox.Source("denied.jpg", "image/jpeg") { throw SecurityException("no grant") },
+        src("ok.png", "image/png", byteArrayOf(1)),
+      ),
+    )!!
+    assertEquals(listOf("ok.png"), share.files.map { it.name })
+    assertEquals(2, share.skipped)
+  }
+
+  @Test fun theSharesCapsSkipWhatDoesNotFit() {
+    val inbox = ShareInbox(tmp.root, maxFiles = 2, maxBytes = 10)
+    val share = inbox.take(
+      req(4),
+      listOf(src("a", "", ByteArray(6)), src("b", "", ByteArray(6)), src("c", "", ByteArray(4)), src("d", "", ByteArray(1))),
+    )!!
+    // b overflows the bytes, d the count.
+    assertEquals(listOf("a", "c"), share.files.map { it.name })
+    assertEquals(2, share.skipped)
+    assertEquals("application/octet-stream", share.files[0].mime)
+    assertEquals(2, File(tmp.root, "${ShareInbox.INCOMING_DIR}/${share.id}").listFiles()!!.size)
+  }
+
+  @Test fun nothingLeftIsNoShareAndLeavesNoDirectory() {
+    val inbox = ShareInbox(tmp.root)
+    assertNull(inbox.take(req(1), listOf(ShareInbox.Source("x", "") { null })))
+    assertEquals(0, File(tmp.root, ShareInbox.INCOMING_DIR).listFiles()!!.size)
+  }
+
+  @Test fun piecesReadBackTheWholeFile() {
+    val inbox = ShareInbox(tmp.root)
+    val bytes = ByteArray(ShareInbox.PIECE + 100) { (it % 251).toByte() }
+    val share = inbox.take(req(1), listOf(src("v.mp4", "video/mp4", bytes)))!!
+    val path = share.files[0].path
+    val first = Base64.getDecoder().decode(inbox.read(path, 0))
+    val second = Base64.getDecoder().decode(inbox.read(path, 1))
+    assertEquals(ShareInbox.PIECE, first.size)
+    assertEquals(100, second.size)
+    assertArrayEquals(bytes, first + second)
+    assertEquals("", inbox.read(path, 2))
+  }
+
+  @Test fun onlyALiveSharesFilesAreRead() {
+    val inbox = ShareInbox(tmp.root)
+    val secret = tmp.newFile("secret").apply { writeText("x") }
+    try {
+      inbox.read(secret.path, 0)
+      fail("read a file that is not a share's")
+    } catch (_: IOException) {
+    }
+    val share = inbox.take(req(1), listOf(src("a", "", byteArrayOf(1))))!!
+    inbox.discard(share.id)
+    assertFalse(File(share.files[0].path).exists())
+    try {
+      inbox.read(share.files[0].path, 0)
+      fail("read a discarded share")
+    } catch (_: IOException) {
+    }
+  }
+
+  @Test fun aNewShareRemovesWhatADeadProcessLeftButNotALiveShare() {
+    val stale = File(tmp.root, "${ShareInbox.INCOMING_DIR}/old").apply { mkdirs() }
+    File(stale, "0").writeText("left")
+    val inbox = ShareInbox(tmp.root)
+    val first = inbox.take(req(1), listOf(src("a", "", byteArrayOf(1))))!!
+    assertFalse(stale.exists())
+    inbox.take(req(1), listOf(src("b", "", byteArrayOf(2))))!!
+    assertTrue(File(first.files[0].path).exists())
+  }
+}
