@@ -478,8 +478,9 @@ export class Store {
 
     /**
      * Back to the list with no chat open: the phone-width pane switch
-     * (`app-shell.ts`, `data-pane`) and Android's back gesture (`state/shell.ts`).
-     * The desktop layout keeps a chat open; nothing there calls this.
+     * (`app-shell.ts`, `data-pane`), Android's back gesture (`state/shell.ts`)
+     * and, at any width, Esc with nothing over the chat (`chat-actions.ts`,
+     * #25), which leaves the start screen's empty pane beside the list.
      */
     closeChat(): void {
         if (!this.#state.openChat) return;

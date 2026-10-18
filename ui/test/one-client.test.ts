@@ -366,4 +366,29 @@ describe('a broker sign-in, end to end on the mock', () => {
         expect(shell.shadowRoot!.querySelector('aim-welcome')).toBeNull();
         await backend.stop();
     });
+
+    it('puts an account added from the sheet in front once it connected (#22)', async () => {
+        build();
+        edition.brokerUrl = 'http://localhost/mock-sso';
+        const backend = new Backend(new MockTransport({ autoScript: false }), { timeoutMs: 2000 });
+        const store = new Store(backend);
+        ssoLogin(store, brokerHost(new MockBroker()));
+        const shell = new AimAppShell();
+        shell.store = store;
+        document.body.replaceChildren(shell);
+        await backend.start();
+        await store.begin();
+        await settle();
+        expect(store.state.activeAccount).toBe(ACC);
+        const card = await sheetCardOf(shell);
+        card.shadowRoot!.querySelector<HTMLButtonElement>('.sso')!.click();
+        await card.updateComplete;
+        card.shadowRoot!.querySelector<HTMLButtonElement>('.sso-go')!.click();
+        await settle();
+        expect(ssoLogin(store).stage).toBe('done');
+        await new Promise((r) => setTimeout(r, 650));
+        expect(store.state.accounts).toContain(MOCK_PERSON.jid);
+        expect(store.state.activeAccount).toBe(MOCK_PERSON.jid);
+        await backend.stop();
+    });
 });

@@ -273,8 +273,9 @@ export class AimAppShell extends LitElement {
             this.#followDeepLink(acc);
         });
         this.#deepLink = takeDeepLink();
-        // A new account made by a sign-up that never met the question about
-        // encrypting the store (a registration link's sheet): asked now.
+        // A new account in front, and one made by a sign-up that never met
+        // the question about encrypting the store (a registration link's
+        // sheet) asked about it now.
         this.addEventListener('signed-in', this.#onSignedIn);
         // Both sides of a QR link: the showing device and the scanning one.
         this.#offLinkVerified = watchLinkVerified(this.store.backend, (verified, args) => {
@@ -330,8 +331,17 @@ export class AimAppShell extends LitElement {
         if (ownDevicesToReview(own).length) this.store.ui.open('own-review', { acc });
     }
 
+    /**
+     * A sign-in the card watched has connected: the account is put in
+     * front (#22: "adding an account doesn't switch to it"), whichever way
+     * in it took -- the password, the provider's own page, a sign-up. The
+     * first account is in front already; one added from the sheet would
+     * otherwise stay behind the one the reader was on. A refused or
+     * abandoned sign-in never says `signed-in`, so it leaves the front alone.
+     */
     #onSignedIn = (e: Event) => {
         const detail = (e as CustomEvent<{ acc: string; signedUp?: boolean }>).detail;
+        if (detail?.acc) this.store.selectAccount(detail.acc);
         if (detail?.signedUp && encryptionOffer(this.store).dueAfterSignUp) this.store.ui.open('encrypt-storage', {});
     };
 

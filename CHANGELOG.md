@@ -6,6 +6,12 @@ talks to the server.
 
 ## Unreleased
 
+**Changed**
+- Esc closes the open chat and leaves the empty pane of the start screen.
+  Whatever is open over the chat goes first: a menu, a dialog, a window
+  such as Settings, the search bar, a thread, a reply or an edit in the
+  field. What you typed stays in the field for when you come back (#25).
+
 **Fixed**
 - A chat that is both pinned and muted shows the pin and the crossed bell;
   it showed the pin alone.
@@ -20,6 +26,9 @@ talks to the server.
 - Selected text is clearly marked in both themes, in the bubbles, the
   message field and everywhere else; in Night it was all but invisible on
   incoming messages and in the field, in Day in the field (#24).
+- An account added from the account menu opens as soon as it is signed in,
+  whichever way in it took (password, the provider's page, a sign-up, an
+  organisation's sign-in); it stayed behind the account you were on (#22).
 
 ## 0.6.0 — 2026-10-17
 

@@ -4,6 +4,8 @@ import { chatSearch } from '../state/chat-search.js';
 import { drafts, label } from '../state/drafts.js';
 import { reason } from '../state/reason.js';
 import { selection } from '../state/selection.js';
+import { threads } from '../state/threads.js';
+import { modules } from '../edition.js';
 import type { Store } from '../state/store.js';
 import { failure, saveAttachment, shareAttachment } from './file-actions.js';
 import { callText } from './call-log-row.js';
@@ -362,4 +364,30 @@ shortcut('Escape', (_e, store) => {
     const sel = selection(store);
     if (!sel.count) return false;
     sel.clear();
+});
+
+/**
+ * Esc that nothing above took closes the open chat (#25: "close open chat
+ * on esc"), one layer at a time: what floats over the window -- a menu, a
+ * dialog, a sheet, the media viewer, the details panel, the add-account
+ * sheet -- went first (`overlays.ts`, `dismissTopLayer`), and a field that
+ * keeps its own Esc took it before (the composer's banner, the search bar,
+ * a list filter). Then, in the chat: its search bar, its thread pane, the
+ * edit or the reply waiting in the field, and only then the chat itself,
+ * back to the start screen's empty pane with no row picked. The draft --
+ * the words and the files on the tray -- stays: closing is the switch to
+ * no chat, which publishes it as any switch does (`draft-sync.ts`). A key that is still
+ * composing (an IME's candidate list) is the input method's.
+ */
+shortcut('Escape', (e, store) => {
+    const { activeAccount: acc, openChat: jid } = store.state;
+    if (!jid || e.isComposing) return false;
+    const search = chatSearch(store);
+    if (search.state.open) return void search.close();
+    if (modules.threads && threads(store).pane) return void threads(store).close();
+    const d = drafts(store);
+    const draft = d.get(acc, jid);
+    if (draft.editing) return void d.cancelEdit(acc, jid);
+    if (draft.reply) return void d.cancelReply(acc, jid);
+    store.closeChat();
 });

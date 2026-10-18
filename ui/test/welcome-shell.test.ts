@@ -4,6 +4,7 @@ import { Backend } from '../src/protocol/backend.js';
 import { MockTransport } from '../src/protocol/mock/mock-transport.js';
 import { ACCOUNT } from '../src/protocol/mock/fixtures.js';
 import type { StorageStatus } from '../src/protocol/model.js';
+import type { InboundFrame, JsonValue } from '../src/protocol/frames.js';
 import { Store } from '../src/state/store.js';
 import { deviceLoginUri } from '../src/protocol/xmpp-uri.js';
 import { AimAppShell } from '../src/views/app-shell.js';
@@ -13,6 +14,14 @@ import type { AimAddAccount } from '../src/views/add-account.js';
 /** The client booted as `main.ts` boots it, over a mock with these accounts. */
 async function boot(options: { accounts?: string[]; storageStatus?: StorageStatus } = {}) {
     const transport = new MockTransport({ autoScript: false, ...options });
+    // A way to put an event on the rail that the mock would not send by itself.
+    let deliver: ((frame: InboundFrame) => void) | null = null;
+    const start = transport.start.bind(transport);
+    transport.start = (onFrame: (frame: InboundFrame) => void) => {
+        deliver = onFrame;
+        return start(onFrame);
+    };
+    const event = (module: string, name: string, args: Record<string, JsonValue>) => deliver?.(['event', module, name, args]);
     const backend = new Backend(transport, { timeoutMs: 2000 });
     const store = new Store(backend);
     const shell = new AimAppShell();
@@ -22,7 +31,7 @@ async function boot(options: { accounts?: string[]; storageStatus?: StorageStatu
     await backend.start();
     await store.begin();
     await shell.updateComplete;
-    return { transport, backend, store, shell };
+    return { transport, backend, store, shell, event };
 }
 
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -131,6 +140,65 @@ describe('the welcome screen in the shell', () => {
         await settled(shell, 650);
         expect(store.state.accounts).toEqual(['me@another.im']);
         expect(welcomeOf(shell)).toBeNull();
+        await backend.stop();
+    });
+
+    /** The add-account sheet opened from the list header, its card on the password form. */
+    async function sheetCard(shell: AimAppShell) {
+        shell.shadowRoot!.querySelector('aim-chat-list')!.dispatchEvent(new CustomEvent('add-account', { bubbles: true, composed: true }));
+        await shell.updateComplete;
+        const sheet = sheetOf(shell)!;
+        await sheet.updateComplete;
+        const card = sheet.shadowRoot!.querySelector('aim-signin-card')!;
+        await card.updateComplete;
+        card.shadowRoot!.querySelector<HTMLButtonElement>('.use-password')?.click();
+        await card.updateComplete;
+        const set = async (sel: string, value: string) => {
+            const input = card.shadowRoot!.querySelector<HTMLInputElement>(sel)!;
+            input.value = value;
+            input.dispatchEvent(new Event('input'));
+            await card.updateComplete;
+        };
+        const signIn = async (address: string, password: string) => {
+            await set('#address', address);
+            await set('#pw', password);
+            card.shadowRoot!.querySelector<HTMLFormElement>('form.oauth-form')!.dispatchEvent(new Event('submit', { cancelable: true }));
+            await shell.updateComplete;
+        };
+        return { card, signIn };
+    }
+
+    it('puts an account added from the sheet in front once it connected (#22)', async () => {
+        const { shell, store, backend } = await boot();
+        await store.openChat('pavel@another.im');
+        expect(store.state.activeAccount).toBe(ACCOUNT);
+        const { signIn } = await sheetCard(shell);
+        await signIn('me', 'pw');
+        // Still the account the reader was on while the new one connects.
+        expect(store.state.activeAccount).toBe(ACCOUNT);
+        await settled(shell, 650);
+        expect(store.state.accounts).toEqual([ACCOUNT, 'me@another.im']);
+        expect(store.state.activeAccount).toBe('me@another.im');
+        // The chat of the account left behind is not the new one's to show.
+        expect(store.state.openChat).toBe('');
+        expect(sheetOf(shell)).toBeNull();
+        await backend.stop();
+    });
+
+    it('leaves the account in front alone when the added one is refused', async () => {
+        const { shell, store, backend, event } = await boot();
+        await store.openChat('pavel@another.im');
+        const { card, signIn } = await sheetCard(shell);
+        await signIn('me', 'wrong');
+        expect(card.pendingAccount).toBe('me@another.im');
+        // Refused before the mock would connect it.
+        event('conn', 'AuthError', { acc: 'me@another.im', reason: 'not-authorized' });
+        await settled(shell, 650);
+        expect(card.pendingAccount).toBe('');
+        expect(store.state.activeAccount).toBe(ACCOUNT);
+        expect(store.state.openChat).toBe('pavel@another.im');
+        // The sheet stays, with the form to correct.
+        expect(sheetOf(shell)).not.toBeNull();
         await backend.stop();
     });
 
