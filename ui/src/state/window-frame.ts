@@ -346,10 +346,8 @@ export class WindowFrame extends Observable {
 
     /**
      * For the header bars' CSS inside their shadow roots, which a custom
-     * property reaches (the list's account button and the chat header's
-     * contact button each take their whole bar and leave a strip around
-     * it to drag by, chat-list.ts and chat-view.ts); an empty
-     * chat pane gets a bar of its own for the buttons (--csd-bar, Linux);
+     * property reaches: an empty chat pane gets a bar of its own for the
+     * buttons and to drag by (--csd-bar, Linux and macOS's overlay);
      * the leftmost bar leaves the traffic lights their room
      * (--traffic-lights, macOS, not in full screen); and while the window
      * is drawn as libadwaita's, the margin for its shadow and the resize
@@ -367,7 +365,7 @@ export class WindowFrame extends Observable {
         root.toggleAttribute('data-overlay', overlay);
         root.toggleAttribute('data-csd-frame', framed);
         const props: Array<[string, string, boolean]> = [
-            ['--csd-bar', 'flex', csd],
+            ['--csd-bar', 'flex', csd || overlay],
             ['--traffic-lights', trafficLightsInset ? `${trafficLightsInset}px` : TRAFFIC_LIGHTS_INSET, overlay && !this.#fullscreen],
             ['--csd-inset', `${CSD_SHADOW_INSET / zoom}px`, framed],
             ['--csd-grip', `${CSD_RESIZE_GRIP / zoom}px`, framed],

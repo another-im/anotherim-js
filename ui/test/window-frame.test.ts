@@ -500,6 +500,137 @@ describe('"Use the system title bar"', () => {
     });
 });
 
+/*
+ * Forge #27: "the window can only be dragged by thin strips along the
+ * outlines of header elements ... the large empty part of the chat header,
+ * next to the contact name, doesn't drag at all. On the start screen with
+ * no chat selected only the roster header (top left) is draggable." The
+ * account and contact buttons take their whole bars: a press on them that
+ * moves drags, one that does not is their click.
+ */
+describe('dragging by the buttons that take a header bar', () => {
+    const chat: ChatEntry = {
+        jid: 'owl@example.net',
+        name: 'owl',
+        groupchat: false,
+        autojoin: false,
+        last_activity: 1,
+        unread: 0,
+        unread_mentions: 0,
+        approved: true,
+        groups: [],
+    };
+    const mouse = (type: string, init: MouseEventInit = {}) => new MouseEvent(type, { bubbles: true, composed: true, button: 0, buttons: 1, detail: 1, ...init });
+
+    /** A press at `el`, moved `dx` pixels, released, and the click the browser sends after. */
+    function press(el: Element, dx: number) {
+        el.dispatchEvent(mouse('mousedown', { clientX: 100, clientY: 10 }));
+        el.dispatchEvent(mouse('mousemove', { clientX: 100 + dx, clientY: 10 }));
+        el.dispatchEvent(mouse('mouseup', { clientX: 100 + dx, clientY: 10, buttons: 0 }));
+        el.dispatchEvent(mouse('click', { clientX: 100 + dx, clientY: 10, buttons: 0 }));
+    }
+
+    async function chatView() {
+        const el = await mount<Lit & { acc: string; chat: ChatEntry | null; messages: unknown[] }>('aim-chat-view', (e) => {
+            e.acc = 'ann@another.im';
+            e.chat = chat;
+            e.messages = [];
+        });
+        return el.shadowRoot!.querySelector('header')!;
+    }
+
+    it('takes the contact button\'s name, picture and empty space for the bar\'s, a control inside it not', async () => {
+        const header = await chatView();
+        const who = header.querySelector('.who-button')!;
+        expect(who.hasAttribute('data-window-drag-through')).toBe(true);
+        const on = (el: Element, through: boolean) => {
+            let hit = false;
+            el.addEventListener('mousedown', (e) => (hit = onDragRegion(e, through)), { once: true });
+            el.dispatchEvent(mouse('mousedown'));
+            return hit;
+        };
+        for (const el of [who, who.querySelector('.name')!, who.querySelector('.who')!, who.querySelector('aim-avatar')!]) {
+            expect(on(el, true)).toBe(true);
+            // Its double-click is its own.
+            expect(on(el, false)).toBe(false);
+        }
+        const inner = document.createElement('button');
+        who.append(inner);
+        expect(on(inner, true)).toBe(false);
+        for (const b of header.querySelectorAll('.tools button')) expect(on(b, true)).toBe(false);
+    });
+
+    it('moves the window by the chat header\'s contact button, and opens the info on a plain click', async () => {
+        const { st, frame } = await frameOver();
+        const header = await chatView();
+        const off = installWindowDrag(document, frame);
+        const who = header.querySelector('.who-button')!;
+        let clicks = 0;
+        who.addEventListener('click', () => clicks++);
+        press(who.querySelector('.name')!, 30);
+        await flush();
+        expect(st.calls).toEqual(['drag']);
+        // The release after the move is no click on the button.
+        expect(clicks).toBe(0);
+        press(who.querySelector('.name')!, 0);
+        press(who, 1);
+        await flush();
+        expect(st.calls).toEqual(['drag']);
+        expect(clicks).toBe(2);
+        // No title bar's double-click on it.
+        who.dispatchEvent(mouse('dblclick', { detail: 2 }));
+        // The tools stay buttons.
+        const tool = header.querySelector('.tools button')!;
+        let toolClicks = 0;
+        tool.addEventListener('click', () => toolClicks++);
+        press(tool, 30);
+        await flush();
+        expect(st.calls).toEqual(['drag']);
+        expect(toolClicks).toBe(1);
+        off();
+    });
+
+    it('moves the window by the list\'s account button, and opens its menu on a plain click', async () => {
+        const { st, frame } = await frameOver({ platform: 'macos' });
+        const el = await mount<Lit & { acc: string; chats: ChatEntry[] }>('aim-chat-list', (e) => {
+            e.acc = 'ann@another.im';
+            e.chats = [];
+        });
+        const off = installWindowDrag(document, frame);
+        const me = el.shadowRoot!.querySelector('.me')!;
+        expect(me.hasAttribute('data-window-drag-through')).toBe(true);
+        let clicks = 0;
+        me.addEventListener('click', () => clicks++);
+        press(me.querySelector('strong')!, 20);
+        await flush();
+        expect(st.calls).toEqual(['drag']);
+        expect(clicks).toBe(0);
+        press(me.querySelector('strong')!, 0);
+        expect(clicks).toBe(1);
+        // A keyboard's click after a move is the button's all the same.
+        press(me, 20);
+        me.dispatchEvent(new MouseEvent('click', { bubbles: true, composed: true, detail: 0 }));
+        expect(clicks).toBe(2);
+        off();
+    });
+
+    it('drags by the empty chat pane\'s bar on macOS too', async () => {
+        const { st, frame } = await frameOver({ platform: 'macos' });
+        const el = await mount<Lit & { acc: string; chat: ChatEntry | null }>('aim-chat-view', (e) => {
+            e.acc = 'ann@another.im';
+            e.chat = null;
+        });
+        expect(document.documentElement.style.getPropertyValue('--csd-bar')).toBe('flex');
+        const css = (el.constructor as unknown as { elementStyles: Array<{ cssText: string }> }).elementStyles.map((x) => x.cssText).join('\n');
+        expect(css).toMatch(/header\.bare-bar\s*\{[^}]*display:\s*var\(--csd-bar, none\)/);
+        const off = installWindowDrag(document, frame);
+        press(el.shadowRoot!.querySelector('header.bare-bar')!, 30);
+        await flush();
+        expect(st.calls).toEqual(['drag']);
+        off();
+    });
+});
+
 describe('macOS: the overlay title bar', () => {
     const mac = (opts: Parameters<typeof fakeShell>[0] = {}) => frameOver({ platform: 'macos', ...opts });
     const root = () => document.documentElement;
@@ -516,9 +647,9 @@ describe('macOS: the overlay title bar', () => {
         expect(end.hidden).toBe(true);
         expect(root().hasAttribute('data-overlay')).toBe(true);
         expect(root().hasAttribute('data-csd')).toBe(false);
-        // The header buttons take their bars, a strip left to drag by; no bar over an empty chat pane.
         expect(root().style.getPropertyValue('--csd-flex')).toBe('');
-        expect(root().style.getPropertyValue('--csd-bar')).toBe('');
+        // An empty chat pane has a bar to drag by here too (forge #27).
+        expect(root().style.getPropertyValue('--csd-bar')).toBe('flex');
     });
 
     it('leaves the traffic lights their room, but not in full screen', async () => {
