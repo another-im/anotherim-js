@@ -56,17 +56,23 @@ impl Notices {
 
 /// Show or replace this chat's notice, with the chat's picture beside it
 /// when the page has one (`icon`, a `data:` URL; notify_icon.rs).
+///
+/// Async, and the show on a blocking thread: never on the main thread. On
+/// macOS mac-notification-sys, called there, waits for the delivery by
+/// spinning the main run loop (up to 2 s), which hands the webview's next
+/// IPC message -- after a wake from sleep, the next chat's notice -- to a
+/// nested `notify_show`, whose `ids.lock()` then waited forever on the
+/// outer one: the app hung on resume (0.5.7, 0.6.0 hang reports, the user,
+/// 2026-10-18). Off the main thread it waits on a condvar instead.
 #[tauri::command]
-pub fn notify_show(
-    app: AppHandle,
-    key: String,
-    title: String,
-    body: String,
-    icon: Option<String>,
-    notices: State<'_, Notices>,
-) -> Result<(), String> {
-    let image = icon.as_deref().and_then(|url| icon_file(&app, url));
-    show_with(&notices, key, &title, &body, false, image.as_deref())
+pub async fn notify_show(app: AppHandle, key: String, title: String, body: String, icon: Option<String>) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        use tauri::Manager;
+        let image = icon.as_deref().and_then(|url| icon_file(&app, url));
+        show_with(&app.state::<Notices>(), key, &title, &body, false, image.as_deref())
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 /// The picture of a `data:` URL as a file in the app's cache, written once
