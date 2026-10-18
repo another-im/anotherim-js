@@ -42,6 +42,20 @@
   </developer>
 
   <releases>
+    <release version="0.6.1" date="2026-10-18">
+      <description>
+        <p>
+          Built on libtacky 1.0.1. A device signed in later gets your chat
+          pins, drafts and pinned messages; typing no longer lags or keeps
+          the app busy; a room you cannot get into says why and the field
+          waits; chats you cannot read yet are listed; Esc closes the chat;
+          a click around a picture closes the viewer; adding an account
+          opens it; files with non-Latin names send; selected text is
+          visible; the window drags by its header; the web version signs
+          in on the provider's page.
+        </p>
+      </description>
+    </release>
     <release version="0.6.0" date="2026-10-17">
       <description>
         <p>

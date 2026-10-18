@@ -4,7 +4,9 @@ What changed in another.im, newest first, in plain words. Each version
 names the libtacky it is built on: that is the library underneath that
 talks to the server.
 
-## Unreleased
+## 0.6.1 — 2026-10-18
+
+Built on libtacky 1.0.1.
 
 **Added**
 - The web version signs in on the provider's page too, as the desktop and
@@ -24,6 +26,18 @@ talks to the server.
   a drag that ends off it do not close.
 
 **Fixed**
+- Linux: on a Wayland session with an NVIDIA graphics driver the desktop
+  app starts again; it died at once with a Wayland protocol error. It now
+  turns NVIDIA's explicit sync off for itself there (unless you set
+  __NV_DISABLE_EXPLICIT_SYNC yourself).
+- A device you sign in on later now gets your chat pins, drafts, pinned
+  messages, mutes and the other settings your devices share: your other
+  devices seal them again for it once it is there (and, if you verify
+  your devices, once you have verified it). Before, it got none of them
+  until each was changed again.
+- A chat whose messages this device cannot read (sent before it was
+  signed in) is in the chat list, dated by its newest message; it was
+  missing until a readable message came (#26).
 - Typing in the message field no longer lags or keeps the desktop app's
   page at full CPU: each key redrew the whole chat with every message in
   it, and a chat too short to scroll asked for older messages hundreds of
