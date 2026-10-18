@@ -1826,5 +1826,16 @@
     "Enable OMEMO 2": "Включить OMEMO 2",
     "Enable legacy OMEMO": "Включить устаревший OMEMO",
     "Could not read {name}": "Не удалось прочитать {name}",
-    "Mentions only": "Только упоминания"
+    "Mentions only": "Только упоминания",
+    "This room is for members only.": "Эта комната только для участников.",
+    "You are banned from this room.": "Вам запрещён вход в эту комнату.",
+    "Someone in this room already uses your nickname.": "Кто-то в этой комнате уже использует ваш ник.",
+    "This room needs a password, or the one saved is wrong.": "Для этой комнаты нужен пароль, или сохранённый пароль неверен.",
+    "The room is full or not taking anyone now.": "Комната заполнена или сейчас никого не принимает.",
+    "This room does not exist.": "Такой комнаты нет.",
+    "This room no longer exists.": "Этой комнаты больше нет.",
+    "The room's server did not answer.": "Сервер комнаты не ответил.",
+    "The room does not take this nickname.": "Комната не принимает этот ник.",
+    "The room did not let you in.": "Комната вас не впустила.",
+    "You are not in this room.": "Вы не в этой комнате."
 }

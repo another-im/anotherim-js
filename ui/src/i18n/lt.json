@@ -1826,5 +1826,16 @@
     "Enable OMEMO 2": "Įjungti OMEMO 2",
     "Enable legacy OMEMO": "Įjungti senąjį OMEMO",
     "Could not read {name}": "Nepavyko perskaityti {name}",
-    "Mentions only": "Tik paminėjimai"
+    "Mentions only": "Tik paminėjimai",
+    "This room is for members only.": "Šis kambarys tik nariams.",
+    "You are banned from this room.": "Jums uždrausta lankytis šiame kambaryje.",
+    "Someone in this room already uses your nickname.": "Kažkas šiame kambaryje jau naudoja jūsų slapyvardį.",
+    "This room needs a password, or the one saved is wrong.": "Šiam kambariui reikia slaptažodžio arba išsaugotas slaptažodis neteisingas.",
+    "The room is full or not taking anyone now.": "Kambarys pilnas arba dabar nieko nepriima.",
+    "This room does not exist.": "Šio kambario nėra.",
+    "This room no longer exists.": "Šio kambario nebėra.",
+    "The room's server did not answer.": "Kambario serveris neatsakė.",
+    "The room does not take this nickname.": "Kambarys nepriima šio slapyvardžio.",
+    "The room did not let you in.": "Kambarys jūsų neįleido.",
+    "You are not in this room.": "Jūs nesate šiame kambaryje."
 }

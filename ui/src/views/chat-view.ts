@@ -23,7 +23,7 @@ import { threads, type ThreadSummary } from '../state/threads.js';
 import { onWallpaperChange, wallpaperImage, wallpaperKind } from '../state/wallpaper.js';
 import pattern from '../styles/wallpaper-pattern.png';
 import { formIcon, peerPresence, showText, type PeerPresenceState } from '../state/peer-presence.js';
-import { presenceTone, roomOf } from '../state/chat-actions.js';
+import { presenceTone, roomGate, roomOf } from '../state/chat-actions.js';
 import { seenShow, seenText } from '../state/idle.js';
 import { isSelfChat } from '../state/self-chat.js';
 import { isPm, pmNick, pmRoom, pmRoomName } from '../state/muc-pm.js';
@@ -68,6 +68,7 @@ import './key-review-bar.js';
 import './chat-search-bar.js';
 import './composer.js';
 import { composerGate } from './composer-gates.js';
+import './room-gate.js';
 import './message-row.js';
 import type { ThreadFooter } from './message-row.js';
 import { DragSelect } from './drag-select.js';
@@ -1006,6 +1007,16 @@ export class AimChatView extends LitElement {
         this.#cancelLockPress();
     }
 
+    #onConnState(store: Store, fn: () => void): () => void {
+        let was = store.state.connState[this.acc];
+        return store.subscribe(() => {
+            const now = store.state.connState[this.acc];
+            if (now === was) return;
+            was = now;
+            fn();
+        });
+    }
+
     #subscribe() {
         this.#unsubscribeAll();
         const store = this.store;
@@ -1041,6 +1052,8 @@ export class AimChatView extends LitElement {
             // in front, unlocked), it hears how far down the feed is.
             chatScreen(store).attach(),
             chatScreen(store).subscribe(() => this.#reading()),
+            // A room's composer follows the account's connection (`roomGate`).
+            this.#onConnState(store, bump),
             store.settings.subscribe((key) => {
                 // `contacts_first` moves the composer gate (`composer-gates.ts`).
                 if (key === 'chat_avatars' || key === 'contacts_first' || key === 'message_styling') bump();
@@ -2377,9 +2390,15 @@ export class AimChatView extends LitElement {
         const gate = composerGate({ store, acc: this.acc, chat, messages: this.messages });
         if (gate) return gate;
         const d = drafts(store).get(this.acc, chat.jid);
-        return html`<aim-composer
+        // A room we cannot write to: why, and the way in, over a composer
+        // that keeps the draft but sends nothing (`roomGate`).
+        const out = roomGate(chat, store.state.connState[this.acc] === 'connected');
+        return html`${out
+                ? html`<aim-room-gate .store=${store} .acc=${this.acc} .jid=${chat.jid} .gate=${out} .nick=${chat.nick ?? ''}></aim-room-gate>`
+                : nothing}<aim-composer
             .placeholder=${''}
             .label=${t('Message {name}', { name })}
+            ?disabled=${!!out}
             .value=${d.text}
             .banner=${this.#banner(name)}
             ?editing=${!!d.editing}

@@ -751,10 +751,16 @@ export interface ChatEntry {
     ask?: string;
     /**
      * Rooms only: `joined`, `joining`, `idle`, `disconnected` or `error`,
-     * and when it is `error`, the server's words for why.
+     * and when it is `error`, room_reason (English) and room_error say why.
      */
     room_state?: string;
     room_reason?: string;
+    /**
+     * The stanza error condition a failed join came back with
+     * (`registration-required`, `conflict`, ...; libtacky 1.0.1), which
+     * {@link joinFailure} words; "" or absent unless room_state is `error`.
+     */
+    room_error?: string;
     /**
      * The chat's newest message, whole, in the shape `message/history`
      * returns; absent when the chat has no history. What the row previews

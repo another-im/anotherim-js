@@ -1734,5 +1734,16 @@
     "Enable OMEMO 2": "Ota OMEMO 2 käyttöön",
     "Enable legacy OMEMO": "Ota vanha OMEMO käyttöön",
     "Could not read {name}": "Tiedostoa {name} ei voitu lukea",
-    "Mentions only": "Vain maininnat"
+    "Mentions only": "Vain maininnat",
+    "This room is for members only.": "Tämä huone on vain jäsenille.",
+    "You are banned from this room.": "Sinulla on porttikielto tähän huoneeseen.",
+    "Someone in this room already uses your nickname.": "Joku tässä huoneessa käyttää jo nimimerkkiäsi.",
+    "This room needs a password, or the one saved is wrong.": "Tämä huone vaatii salasanan, tai tallennettu salasana on väärä.",
+    "The room is full or not taking anyone now.": "Huone on täynnä tai ei ota ketään vastaan nyt.",
+    "This room does not exist.": "Tätä huonetta ei ole olemassa.",
+    "This room no longer exists.": "Tätä huonetta ei ole enää olemassa.",
+    "The room's server did not answer.": "Huoneen palvelin ei vastannut.",
+    "The room does not take this nickname.": "Huone ei hyväksy tätä nimimerkkiä.",
+    "The room did not let you in.": "Huone ei päästänyt sinua sisään.",
+    "You are not in this room.": "Et ole tässä huoneessa."
 }

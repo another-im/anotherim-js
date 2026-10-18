@@ -4,7 +4,7 @@ import { t, tn } from '../i18n/index.js';
 import type { Occupant } from '../protocol/model.js';
 import type { Store } from '../state/store.js';
 import type { MenuItem } from '../state/ui.js';
-import { chatActions } from '../state/chat-actions.js';
+import { chatActions, roomGate } from '../state/chat-actions.js';
 import { omemoRooms } from '../state/omemo-room.js';
 import {
     MucRoom,
@@ -24,6 +24,7 @@ import { bareJid } from './jid.js';
 import { openPm } from '../state/muc-pm.js';
 import './avatar.js';
 import './media-browser.js';
+import './room-gate.js';
 import './sheet.js';
 import { openRoomEncryptionInfo } from './encryption-info.js';
 
@@ -328,6 +329,12 @@ export class AimMucDetails extends LitElement {
             }
 
             /* The bookmark's autojoin flag, as a switch row under the subject. */
+            /* A refused join's line sits in the card, not on a rule of its own. */
+            aim-room-gate.join-failed {
+                border-top: none;
+                padding: 4px 0 8px;
+                color: var(--warning, var(--text-dim));
+            }
             .autojoin {
                 display: flex;
                 align-items: center;
@@ -525,9 +532,24 @@ export class AimMucDetails extends LitElement {
                 : html`<p class="caption no-subject">
                       ${r.joined ? t('No subject set.') : t('Nothing is known about this room until you are in it.')}
                   </p>`}
-            ${this.#autojoinRow()}
+            ${this.#joinFailed()} ${this.#autojoinRow()}
         </section>
         <aim-media-rows class="media-card" .store=${this.store} .acc=${this.acc} .jid=${this.jid} .name=${title}></aim-media-rows>`;
+    }
+
+    /** A join the room refused: why, and Try again (`views/room-gate.ts`). */
+    #joinFailed() {
+        const row = this.#row();
+        const gate = row ? roomGate(row, true) : null;
+        if (!row || !gate?.failed) return nothing;
+        return html`<aim-room-gate
+            class="join-failed"
+            .store=${this.store}
+            .acc=${this.acc}
+            .jid=${this.jid}
+            .gate=${gate}
+            .nick=${row.nick ?? ''}
+        ></aim-room-gate>`;
     }
 
     /**

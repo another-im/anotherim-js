@@ -407,13 +407,79 @@ export function chatActions(store: Store): ChatActions {
 export function roomStatusLine(chat: ChatEntry): string {
     if (!chat.groupchat) return '';
     switch (chat.room_state) {
-        case 'error':
-            return chat.room_reason ? t('Join failed: {reason}', { reason: chat.room_reason }) : t('Join failed');
+        case 'error': {
+            const reason = joinFailure(chat);
+            return reason ? t('Join failed: {reason}', { reason }) : t('Join failed');
+        }
         case 'joining':
             return t('Joining…');
         case 'disconnected':
             return t('Not connected');
         default:
             return '';
+    }
+}
+
+/**
+ * Why a room's join failed, in the interface's words: the stanza error
+ * condition libtacky keeps on the row (`room_error`, since 1.0.1), else its
+ * own English words for it (`room_reason`), else ''.
+ */
+export function joinFailure(chat: ChatEntry): string {
+    switch (chat.room_error) {
+        case 'registration-required':
+            return t('This room is for members only.');
+        case 'forbidden':
+            return t('You are banned from this room.');
+        case 'conflict':
+            return t('Someone in this room already uses your nickname.');
+        case 'not-authorized':
+            return t('This room needs a password, or the one saved is wrong.');
+        case 'service-unavailable':
+            return t('The room is full or not taking anyone now.');
+        case 'item-not-found':
+            return t('This room does not exist.');
+        case 'gone':
+            return t('This room no longer exists.');
+        case 'remote-server-not-found':
+        case 'remote-server-timeout':
+            return t("The room's server did not answer.");
+        case 'jid-malformed':
+            return t('The room does not take this nickname.');
+        default:
+            return chat.room_reason ?? '';
+    }
+}
+
+/**
+ * What stands in the way of writing to a room, or null when nothing does:
+ * a join that failed (with its reason, and for a nickname in use the offer
+ * of another), or a room we are out of and not set to join. A room on its
+ * way in, or set to join (autojoin, which the next connect or the bookmark
+ * fetch joins), takes the composer as ever: libtacky writes a message after
+ * the join presence, so the room takes it once we are in, and an OMEMO one
+ * waits for the members' keys. An account that is not connected is no
+ * room's business: its sends wait, a room's for the join (RetryPending).
+ */
+export interface RoomGate {
+    why: string;
+    /** The join was tried and refused: "Try again" rather than "Join". */
+    failed: boolean;
+    /** The nickname was in use: another can be picked. */
+    nick: boolean;
+}
+
+export function roomGate(chat: ChatEntry, connected: boolean): RoomGate | null {
+    if (!chat.groupchat || !connected) return null;
+    switch (chat.room_state) {
+        case 'error':
+            return { why: joinFailure(chat) || t('The room did not let you in.'), failed: true, nick: chat.room_error === 'conflict' };
+        case 'disconnected':
+            return { why: t('You are not in this room.'), failed: false, nick: false };
+        case 'idle':
+            if (chat.autojoin === true || (chat.autojoin as unknown) === 1) return null;
+            return { why: t('You are not in this room.'), failed: false, nick: false };
+        default:
+            return null;
     }
 }
