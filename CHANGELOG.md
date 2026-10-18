@@ -9,6 +9,11 @@ talks to the server.
 **Fixed**
 - A chat that is both pinned and muted shows the pin and the crossed bell;
   it showed the pin alone.
+- The window drags by the whole of the header bars: the chat header's
+  contact button and the list's account button move it when pressed and
+  dragged (a plain click still opens the contact's info or the account
+  menu), and on macOS the empty chat pane has a bar to drag by too; only
+  thin strips around them moved it (#27).
 
 ## 0.6.0 — 2026-10-17
 

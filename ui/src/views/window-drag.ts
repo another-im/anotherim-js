@@ -8,6 +8,14 @@ import type { WindowFrame } from '../state/window-frame.js';
  * what the desktop's title bar does (maximise, as a rule; on macOS zoom or
  * minimise, as System Settings has it).
  *
+ * A control that takes most of its bar -- the list's account button, the
+ * chat header's contact button, each the whole row up to the tools -- is
+ * marked `data-window-drag-through`: a press on it that moves drags the
+ * window as the bar around it does, one that does not is its click, and
+ * the click that may follow a move is dropped (forge #27: "the large empty
+ * part of the chat header, next to the contact name, doesn't drag at all").
+ * A double-click there is the control's, not the title bar's.
+ *
  * The same on Linux, where the page draws the title bar, and on macOS under
  * the overlay title bar (`WindowFrame.titleBar`), threshold and all; the
  * double-click acts on the `dblclick` after the second release, which is
@@ -25,6 +33,7 @@ import type { WindowFrame } from '../state/window-frame.js';
  */
 
 const DRAG_ATTR = 'data-window-drag';
+const THROUGH_ATTR = 'data-window-drag-through';
 
 /** How far the pointer goes, held, before the press is a move (CSS pixels). */
 const THRESHOLD = 4;
@@ -32,11 +41,17 @@ const THRESHOLD = 4;
 const INTERACTIVE =
     'button, a[href], input, select, textarea, label, summary, [role="button"], [role="link"], [role="switch"], [role="menuitem"], [role="tab"], [contenteditable=""], [contenteditable="true"], [draggable="true"]';
 
-/** Whether an event landed on a drag region's own empty space rather than a control in it. */
-export function onDragRegion(e: Event): boolean {
+/**
+ * Whether an event landed on a drag region's own empty space rather than a
+ * control in it; with `through`, a `data-window-drag-through` control in
+ * the region counts as its space (a press that moves), a control inside
+ * that control still not.
+ */
+export function onDragRegion(e: Event, through = false): boolean {
     for (const node of e.composedPath()) {
         if (!(node instanceof Element)) continue;
         if (node.hasAttribute(DRAG_ATTR)) return true;
+        if (through && node.hasAttribute(THROUGH_ATTR)) continue;
         if (node.matches(INTERACTIVE)) return false;
     }
     return false;
@@ -45,9 +60,12 @@ export function onDragRegion(e: Event): boolean {
 /** Listens on `doc` while the header bars are the title bar; returns the remover. */
 export function installWindowDrag(doc: Document, frame: WindowFrame): () => void {
     let pressed: { x: number; y: number } | null = null;
+    // The press moved the window: its release, if the page sees one, is no click.
+    let moved = false;
     const down = (e: MouseEvent) => {
         pressed = null;
-        if (!frame.titleBar || e.button !== 0 || e.detail > 1 || !onDragRegion(e)) return;
+        moved = false;
+        if (!frame.titleBar || e.button !== 0 || e.detail > 1 || !onDragRegion(e, true)) return;
         pressed = { x: e.clientX, y: e.clientY };
     };
     const move = (e: MouseEvent) => {
@@ -58,10 +76,18 @@ export function installWindowDrag(doc: Document, frame: WindowFrame): () => void
         }
         if (Math.abs(e.clientX - pressed.x) < THRESHOLD && Math.abs(e.clientY - pressed.y) < THRESHOLD) return;
         pressed = null;
+        moved = true;
         void frame.startDragging().catch(() => undefined);
     };
     const up = () => {
         pressed = null;
+    };
+    const click = (e: MouseEvent) => {
+        // A click from the keyboard (no press) is never the move's.
+        if (!moved || e.detail === 0) return;
+        moved = false;
+        e.preventDefault();
+        e.stopImmediatePropagation();
     };
     const dbl = (e: MouseEvent) => {
         if (!frame.titleBar || e.button !== 0 || !onDragRegion(e)) return;
@@ -74,7 +100,7 @@ export function installWindowDrag(doc: Document, frame: WindowFrame): () => void
     let finger: { id: number; x: number; y: number } | null = null;
     const fingerDown = (e: PointerEvent) => {
         if (e.pointerType !== 'touch' || !e.isPrimary) return;
-        finger = frame.titleBar && onDragRegion(e) ? { id: e.pointerId, x: e.clientX, y: e.clientY } : null;
+        finger = frame.titleBar && onDragRegion(e, true) ? { id: e.pointerId, x: e.clientX, y: e.clientY } : null;
     };
     const fingerMove = (e: PointerEvent) => {
         if (!finger || e.pointerId !== finger.id) return;
@@ -90,7 +116,7 @@ export function installWindowDrag(doc: Document, frame: WindowFrame): () => void
     // a drag region. Held back at its first move, so a tap still clicks.
     let holding = false;
     const touchStart = (e: TouchEvent) => {
-        holding = frame.titleBar && e.touches.length === 1 && onDragRegion(e);
+        holding = frame.titleBar && e.touches.length === 1 && onDragRegion(e, true);
     };
     const noPan = (e: TouchEvent) => {
         if (holding && e.cancelable) e.preventDefault();
@@ -101,6 +127,7 @@ export function installWindowDrag(doc: Document, frame: WindowFrame): () => void
     doc.addEventListener('mousedown', down, true);
     doc.addEventListener('mousemove', move, true);
     doc.addEventListener('mouseup', up, true);
+    doc.addEventListener('click', click, true);
     doc.addEventListener('dblclick', dbl, true);
     doc.addEventListener('pointerdown', fingerDown, true);
     doc.addEventListener('pointermove', fingerMove, true);
@@ -114,6 +141,7 @@ export function installWindowDrag(doc: Document, frame: WindowFrame): () => void
         doc.removeEventListener('mousedown', down, true);
         doc.removeEventListener('mousemove', move, true);
         doc.removeEventListener('mouseup', up, true);
+        doc.removeEventListener('click', click, true);
         doc.removeEventListener('dblclick', dbl, true);
         doc.removeEventListener('pointerdown', fingerDown, true);
         doc.removeEventListener('pointermove', fingerMove, true);

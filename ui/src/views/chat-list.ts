@@ -231,8 +231,8 @@ export class AimChatList extends LitElement {
             /* The whole row up to the tools is the button, with the app's
                own title bar too (the user, 2026-10-12: "it should be
                clickable along full width. now clickable only in nickname");
-               the header's padding around it is the strip the window is
-               dragged by, as the chat header leaves one (chat-view.ts). */
+               a press on it that moves drags the window, as the header's
+               padding around it does (window-drag.ts, forge #27). */
             .me {
                 flex: 1;
                 min-width: 0;
@@ -695,7 +695,7 @@ export class AimChatList extends LitElement {
         const others = store ? this.#othersUnread(store) : 0;
         return html`<div class="title" data-window-drag>
             <aim-window-controls side="start"></aim-window-controls>
-            <button class="me" title=${`${acc} \u2014 ${line}`} @click=${this.#meMenu}>
+            <button class="me" data-window-drag-through title=${`${acc} \u2014 ${line}`} @click=${this.#meMenu}>
                 <span class="face">
                     <aim-avatar style="--size:36px" .acc=${acc} .jid=${acc} .name=${name}></aim-avatar>
                     <span class="state state--${tone}"></span>

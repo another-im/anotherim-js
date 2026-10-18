@@ -371,8 +371,9 @@ export class AimChatView extends LitElement {
                 }
             }
 
-            /* No chat open, with the app's own title bar: a bar of the
-               header's height for the window buttons and to drag by. */
+            /* No chat open, with the app's own title bar or macOS's overlay
+               (forge #27): a bar of the header's height for the window
+               buttons and to drag by. */
             header.bare-bar {
                 display: var(--csd-bar, none);
                 justify-content: flex-end;
@@ -403,10 +404,10 @@ export class AimChatView extends LitElement {
                the app's own title bar too (the user, 2026-10-12: "let to open
                contact info not only with clicking on exact chat name but in
                whole header.. but we need to leave few pixels for movement of
-               window"). What drags the window (window-frame.ts) is the bar
-               around it: a strip of 4px above and below (the header's 6px
-               padding less the button's 2px reach), the gutter at its start,
-               the gap before the tools and the tools' own spaces. */
+               window"). A press on it that moves drags the window, as the bar
+               around it does; one that does not opens the info
+               (window-drag.ts, forge #27: "the large empty part of the chat
+               header, next to the contact name, doesn't drag at all"). */
             .who-button {
                 flex: 1;
                 min-width: 0;
@@ -1672,7 +1673,7 @@ export class AimChatView extends LitElement {
         return html`<button class="tool back" title=${t('Back')} @click=${() => store?.closeChat()}>
                 ${icon('arrowBack', 20)}<span class="sr-only">${t('Back')}</span>
             </button>
-            <button class="who-button" title=${plain ? info : nothing} @click=${this.#openInfo}>
+            <button class="who-button" data-window-drag-through title=${plain ? info : nothing} @click=${this.#openInfo}>
                 <aim-avatar
                     .acc=${this.acc}
                     .jid=${chat.jid}
