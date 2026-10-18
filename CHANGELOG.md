@@ -24,6 +24,10 @@ talks to the server.
   a drag that ends off it do not close.
 
 **Fixed**
+- Typing in the message field no longer lags or keeps the desktop app's
+  page at full CPU: each key redrew the whole chat with every message in
+  it, and a chat too short to scroll asked for older messages hundreds of
+  times a second for as long as it was open.
 - A chat that is both pinned and muted shows the pin and the crossed bell;
   it showed the pin alone.
 - The window drags by the whole of the header bars: the chat header's

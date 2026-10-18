@@ -1,13 +1,14 @@
 import { LitElement, css, html, nothing, unsafeCSS, type PropertyValues } from 'lit';
 import { customElement, property, query, state } from 'lit/decorators.js';
-import type { ChatEntry, Message, Transfer } from '../protocol/model.js';
+import { live } from 'lit/directives/live.js';
+import type { ChatEntry, Message, TextRange, Transfer } from '../protocol/model.js';
 import { isNotice, messageAttachments, omemoSession } from '../protocol/model.js';
 import { authors } from '../state/authors.js';
 import type { Call } from '../state/calls.js';
 import { certificates } from '../state/certificates.js';
 import { chatSearch } from '../state/chat-search.js';
 import { chatScreen } from '../state/chat-screen.js';
-import { drafts } from '../state/drafts.js';
+import { drafts, type Draft } from '../state/drafts.js';
 import { onShellDrop, readDropped, shellDrops, type ShellDrop } from '../state/file-drop.js';
 import type { HistoryState } from '../state/history.js';
 import { omemoChats } from '../state/omemo-chat.js';
@@ -872,6 +873,35 @@ export class AimChatView extends LitElement {
     /** The reply or edit the composer last took the caret for. */
     #composing = '';
 
+    /** The open chat's draft as the composer was last drawn with it (`#onDrafts`). */
+    #drawnDraft: { acc: string; jid: string; draft: Draft } | null = null;
+
+    /**
+     * A draft changed. Words typed into the field are already on screen,
+     * so a change that is only those words redraws nothing here: each key
+     * redrew the whole pane, and with it every row of the feed -- a few
+     * hundred rows made each key cost tens of milliseconds and kept the
+     * renderer busy for as long as one typed (the user, 2026-10-18: "when
+     * i typing in the desktop, it is lagging very hardly and WebKitProcess
+     * uses 100% CPU"). Anything else -- a reply or an edit begun or ended,
+     * files queued, a send, another chat's draft becoming this one's,
+     * another device's words -- redraws as before.
+     */
+    #onDrafts() {
+        const store = this.store;
+        const chat = this.chat;
+        const was = this.#drawnDraft;
+        if (store && chat && was && was.acc === this.acc && was.jid === chat.jid) {
+            const d = drafts(store).get(this.acc, chat.jid);
+            const typed = this.composer?.value;
+            if (d.reply === was.draft.reply && d.editing === was.draft.editing && d.tray === was.draft.tray && d.text === typed) {
+                this.#drawnDraft = { acc: was.acc, jid: was.jid, draft: d };
+                return;
+            }
+        }
+        this.rev++;
+    }
+
     /**
      * The media viewer, or the media browser it opens from, is up over this
      * chat: which chat, and whether the composer had the caret just before
@@ -1026,7 +1056,7 @@ export class AimChatView extends LitElement {
             }),
             store.onSent((acc, jid) => this.#sentFromHere(acc, jid)),
             store.ui.subscribe(() => this.#onUi()),
-            drafts(store).subscribe(bump),
+            drafts(store).subscribe(() => this.#onDrafts()),
             typing(store).subscribe(bump),
             selection(store).subscribe(bump),
             chatSearch(store).subscribe(bump),
@@ -2001,7 +2031,7 @@ export class AimChatView extends LitElement {
                     .senderTrust=${this.#senderTrust(chat, m)}
                     ?exposed=${secret && m.encryption !== 'omemo'}
                     ?pinned=${store ? pins(store).isPinned(this.acc, chat.jid, m.timestamp) : false}
-                    .marks=${marks.ts === m.timestamp ? marks.ranges : []}
+                    .marks=${marks.ts === m.timestamp ? marks.ranges : NO_MARKS}
                 ></aim-message-row>`,
             );
         }
@@ -2032,6 +2062,9 @@ export class AimChatView extends LitElement {
     }
 
     /** "You" for our own words, else the name tacky resolved, else the JID. */
+    /** The footers last handed to the rows, by thread, so an unchanged one is the same object. */
+    #footers = new Map<string, ThreadFooter>();
+
     /**
      * A root's thread footer (`threads(store).summaryFor`), its repliers
      * named for their faces' initials: a contact's or an occupant's name as
@@ -2039,11 +2072,15 @@ export class AimChatView extends LitElement {
      */
     #threadFooter(f: ThreadSummary | null, names: Record<string, string>): ThreadFooter | null {
         if (!f) return null;
-        return {
+        const footer: ThreadFooter = {
             count: f.count,
             lastTs: f.lastTs,
             repliers: f.repliers.map((jid) => ({ jid, name: names[jid] || nickOf(jid) || shortJid(jid) })),
         };
+        const was = this.#footers.get(f.thread);
+        if (was && JSON.stringify(was) === JSON.stringify(footer)) return was;
+        this.#footers.set(f.thread, footer);
+        return footer;
     }
 
     #replyAuthor(m: Message, names: Record<string, string>): string {
@@ -2227,6 +2264,9 @@ export class AimChatView extends LitElement {
         details(store).open(this.acc, chat.jid, chat.groupchat);
     };
 
+    /** The chat and oldest row whose dry archive was last tried again at the top (`#edges`); '' once the feed leaves the top. */
+    #edgeTried = '';
+
     /**
      * Page when an edge is near: older while there is less than a screenful
      * of slack above -- which also tops up a first page too short to fill
@@ -2234,7 +2274,13 @@ export class AimChatView extends LitElement {
      * controller refuses a second request in a direction, so this can be
      * asked on every scroll. An empty older page latched the archive as dry;
      * reaching the very edge is worth one more try, since a `before` cursor
-     * is what reaches past the local rows into the archive.
+     * is what reaches past the local rows into the archive -- one try each
+     * time the edge is reached, not one per redraw while the feed sits
+     * there. A chat too short to scroll sits at its top for good, and every
+     * try's answer redrew the pane, which asked again: two hundred and fifty
+     * pages a second, and the renderer at full load with nobody touching it
+     * (the user, 2026-10-18: "WebKitProcess uses 100% CPU"). A try that
+     * brought rows moves the oldest row, which allows the next.
      */
     #edges() {
         const el = this.scroller;
@@ -2243,7 +2289,15 @@ export class AimChatView extends LitElement {
         // Not while rows are still drawing: the viewport is not where it will be.
         if (!el || !store || !h || !this.messages.length || this.#place) return;
         const threshold = Math.max(400, el.clientHeight);
-        if (el.scrollTop < threshold && (!h.olderExhausted || el.scrollTop <= 0)) store.history.loadOlder();
+        // Tried again from this oldest row: a try that brought older rows
+        // earns the next one, an empty one waits for the reader to come back.
+        const here = `${this.acc}\n${this.chat?.jid ?? ''}\n${this.messages[0]!.timestamp}`;
+        if (el.scrollTop > 0 || !h.olderExhausted) this.#edgeTried = '';
+        if (el.scrollTop < threshold && !h.olderExhausted) store.history.loadOlder();
+        else if (el.scrollTop <= 0 && h.olderExhausted && this.#edgeTried !== here) {
+            this.#edgeTried = here;
+            store.history.loadOlder();
+        }
         if (!h.atTail && el.scrollHeight - el.scrollTop - el.clientHeight < threshold) store.history.loadNewer();
         this.#reading();
     }
@@ -2377,10 +2431,13 @@ export class AimChatView extends LitElement {
         const gate = composerGate({ store, acc: this.acc, chat, messages: this.messages });
         if (gate) return gate;
         const d = drafts(store).get(this.acc, chat.jid);
+        this.#drawnDraft = { acc: this.acc, jid: chat.jid, draft: d };
+        // Against what the field holds now, not what was last drawn: typing
+        // no longer redraws this pane, so the two part ways as one types.
         return html`<aim-composer
             .placeholder=${''}
             .label=${t('Message {name}', { name })}
-            .value=${d.text}
+            .value=${live(d.text)}
             .banner=${this.#banner(name)}
             ?editing=${!!d.editing}
             .tray=${d.tray}
@@ -2996,6 +3053,13 @@ export function callMenu(videoCalls: boolean, start: (video: boolean) => void): 
 export function phoneLayout(): boolean {
     return typeof window !== 'undefined' && window.innerWidth < 600;
 }
+
+/**
+ * The marks of a row with no search hits: one array for all of them, so a
+ * redraw of the pane hands each row the value it already has and the row
+ * is not drawn again (a fresh `[]` per row per redraw redrew them all).
+ */
+const NO_MARKS: TextRange[] = [];
 
 /** The keys that scroll a feed up (Space only with Shift); `#unpinListener`. */
 const UP_KEYS = new Set(['ArrowUp', 'PageUp', 'Home', ' ']);
