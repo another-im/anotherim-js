@@ -1183,6 +1183,7 @@
     "Turned off by you. Messages to {name} are sent without end-to-end encryption.": "Sinu poolt välja lülitatud. Sõnumid kasutajale {name} saadetakse ilma otspunktkrüpteeringuta.",
     "Turned on by you. Messages to {name} are end-to-end encrypted.": "Sinu poolt sisse lülitatud. Sõnumid kasutajale {name} on otspunktkrüpteeritud.",
     "Type a room address, or Discover what a service hosts.": "Sisestage ruumi aadress või avastage, mida teenus pakub.",
+    "Type the server's name: the part of your address after @.": "Sisestage serveri nimi: aadressi osa pärast @-märki.",
     "Unavailable device": "Seade pole saadaval",
     "Unblock": "Eemalda blokeering",
     "Undecided": "Otsustamata",

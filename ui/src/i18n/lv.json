@@ -1192,6 +1192,7 @@
     "Turned off by you. Messages to {name} are sent without end-to-end encryption.": "Atspējojāt jūs. Ziņas kontaktam {name} tiek sūtītas bez pilnīgas šifrēšanas.",
     "Turned on by you. Messages to {name} are end-to-end encrypted.": "Iespējojāt jūs. Ziņas kontaktam {name} ir pilnībā šifrētas.",
     "Type a room address, or Discover what a service hosts.": "Ievadiet istabas adresi vai izvēlieties Atrast, lai redzētu, ko pakalpojums mitina.",
+    "Type the server's name: the part of your address after @.": "Ievadiet servera nosaukumu: adreses daļu pēc @.",
     "Unavailable device": "Nepieejama ierīce",
     "Unblock": "Atbloķēt",
     "Undecided": "Neizlemts",

@@ -1183,6 +1183,7 @@
     "Turned off by you. Messages to {name} are sent without end-to-end encryption.": "Sinä poistit sen käytöstä. Viestit käyttäjälle {name} lähetetään ilman päästä päähän -salausta.",
     "Turned on by you. Messages to {name} are end-to-end encrypted.": "Sinä otit sen käyttöön. Viestit käyttäjälle {name} on päästä päähän salattu.",
     "Type a room address, or Discover what a service hosts.": "Kirjoita huoneen osoite tai selaa, mitä palvelu tarjoaa.",
+    "Type the server's name: the part of your address after @.": "Kirjoita palvelimen nimi: osoitteesi @-merkin jälkeinen osa.",
     "Unavailable device": "Laite ei ole käytettävissä",
     "Unblock": "Poista esto",
     "Undecided": "Ei päätetty",

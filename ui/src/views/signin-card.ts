@@ -938,7 +938,10 @@ export class AimSignInCard extends LitElement {
      */
     #providerScreen() {
         const ok = !this.otherServer || validServer(this.serverText);
-        const chosen = this.chosenServer || DEFAULT_SERVER;
+        // Another server is named only once its name is one: never another.im
+        // in its place (a host typed below is not the server's name).
+        const go = !this.otherServer ? t('Use {server}', { server: this.server || DEFAULT_SERVER }) : ok ? t('Use {server}', { server: this.chosenServer }) : t('Use this provider');
+        const nameNeeded = this.otherServer && !this.serverText.trim() && !!(this.serverHost.trim() || this.websocketUrl.trim());
         return html`<form
             class="card provider"
             @submit=${(e: Event) => {
@@ -971,7 +974,8 @@ export class AimSignInCard extends LitElement {
                         autocapitalize="off"
                         spellcheck="false"
                         placeholder=${t('Another server')}
-                        aria-invalid=${this.serverText.trim() && !validServer(this.serverText) ? 'true' : 'false'}
+                        aria-invalid=${nameNeeded || (this.serverText.trim() && !validServer(this.serverText)) ? 'true' : 'false'}
+                        aria-describedby=${nameNeeded ? 'name-needed' : nothing}
                         .value=${this.serverText}
                         @focus=${() => (this.otherServer = true)}
                         @input=${(e: Event) => {
@@ -982,6 +986,7 @@ export class AimSignInCard extends LitElement {
                     <input type="radio" name="provider" class="pick-other" aria-label=${t('Another server')} .checked=${this.otherServer} @change=${() => (this.otherServer = true)} />
                 </label>
             </div>
+            ${nameNeeded ? html`<p class="hint name-needed" id="name-needed">${t("Type the server's name: the part of your address after @.")}</p>` : nothing}
             <p class="section">${t('Connection')}</p>
             ${webSocketOnly() ? this.#webSocketField() : this.#tcpFields()}
             ${routesByBrowser()
@@ -993,7 +998,7 @@ export class AimSignInCard extends LitElement {
                       @route-change=${(e: CustomEvent<RouteChangeDetail>) => (this.route = e.detail)}
                   ></aim-route-chooser>`}
             <div class="grow"></div>
-            <button type="submit" class="btn go provider-go" ?disabled=${!ok}>${t('Use {server}', { server: chosen })}</button>
+            <button type="submit" class="btn go provider-go" ?disabled=${!ok}>${go}</button>
         </form>`;
     }
 

@@ -38,6 +38,10 @@ talks to the server.
   host, port and STARTTLS or direct TLS choices, which a browser cannot
   use, are gone from account settings and the sign-in screen, and saving
   leaves any stored for the account (by the app) as they were.
+- On the Provider screen, with Another server picked but its name not
+  typed yet, the button says "Use this provider" (and waits for the name)
+  instead of "Use another.im"; when only a host was typed, a line asks for
+  the server's name, the part of your address after @.
 
 ## 0.6.0 — 2026-10-17
 

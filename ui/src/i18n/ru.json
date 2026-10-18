@@ -1208,6 +1208,7 @@
     "Turned off by you. Messages to {name} are sent without end-to-end encryption.": "Отключено вами. Сообщения для {name} отправляются без сквозного шифрования.",
     "Turned on by you. Messages to {name} are end-to-end encrypted.": "Включено вами. Сообщения для {name} защищены сквозным шифрованием.",
     "Type a room address, or Discover what a service hosts.": "Введите адрес комнаты или нажмите «Обзор», чтобы увидеть комнаты службы.",
+    "Type the server's name: the part of your address after @.": "Введите имя сервера: часть адреса после @.",
     "Unavailable device": "Устройство недоступно",
     "Unblock": "Разблокировать",
     "Undecided": "Не решено",

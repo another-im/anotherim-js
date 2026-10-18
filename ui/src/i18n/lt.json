@@ -1208,6 +1208,7 @@
     "Turned off by you. Messages to {name} are sent without end-to-end encryption.": "Išjungėte jūs. Žinutės, skirtos {name}, siunčiamos be ištisinio šifravimo.",
     "Turned on by you. Messages to {name} are end-to-end encrypted.": "Įjungėte jūs. Žinutės, skirtos {name}, šifruojamos ištisai.",
     "Type a room address, or Discover what a service hosts.": "Įveskite kambario adresą arba naršykite, ką siūlo paslauga.",
+    "Type the server's name: the part of your address after @.": "Įveskite serverio pavadinimą: adreso dalį po @.",
     "Unavailable device": "Nepasiekiamas įrenginys",
     "Unblock": "Atblokuoti",
     "Undecided": "Nenuspręsta",
