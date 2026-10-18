@@ -1,5 +1,6 @@
 import { LitElement, css, html, nothing, type PropertyValues } from 'lit';
 import { customElement, property, query, state } from 'lit/decorators.js';
+import { live } from 'lit/directives/live.js';
 import type { Message, Transfer } from '../protocol/model.js';
 import { authors } from '../state/authors.js';
 import { roomOf } from '../state/chat-actions.js';
@@ -258,7 +259,7 @@ export class AimThreadPane extends LitElement {
             </div>
             <aim-composer
                 .placeholder=${t('Reply in thread')}
-                .value=${th.text}
+                .value=${live(th.text)}
                 .banner=${this.#banner(pane, names)}
                 .tray=${[]}
                 .lock=${null}

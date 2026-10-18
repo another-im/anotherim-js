@@ -277,10 +277,14 @@ export class Threads {
         this.#notify();
     }
 
+    /**
+     * The pane's words as typed. Nobody is told: they are on screen in the
+     * pane's field already, and each key redrew the pane and the whole
+     * chat beside it, every row of its feed (the user, 2026-10-18: typing
+     * "lagging very hardly").
+     */
     setText(text: string): void {
-        if (text === this.#text) return;
         this.#text = text;
-        this.#notify();
     }
 
     /** Answer one of the thread's own rows rather than the root. */

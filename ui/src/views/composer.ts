@@ -453,7 +453,11 @@ export class AimComposer extends LitElement {
 
     @property({ type: Boolean }) disabled = false;
 
-    /** The chat's draft, which seeds the field whenever it changes from outside. */
+    /**
+     * The chat's draft, which seeds the field whenever it changes from
+     * outside; typing keeps it in step, so the host can bind it with
+     * `live()` and leave itself undrawn while the words come.
+     */
     @property({ type: String }) value = '';
 
     @property({ attribute: false }) banner: ComposerBanner | null = null;
@@ -984,6 +988,7 @@ export class AimComposer extends LitElement {
     #onInput(e: Event) {
         const el = e.target as HTMLTextAreaElement;
         this.draft = el.value;
+        this.value = el.value;
         this.#fit();
         this.#fire('draft-input', { text: el.value });
     }
@@ -1094,6 +1099,7 @@ export class AimComposer extends LitElement {
         const body = this.draft.trim();
         if (!body && (!this.tray.length || this.editing)) return;
         this.draft = '';
+        this.value = '';
         if (this.area) this.area.style.height = 'auto';
         this.#fire('compose', { body });
     }
