@@ -6,6 +6,12 @@ talks to the server.
 
 ## Unreleased
 
+**Changed**
+- Esc closes the open chat and leaves the empty pane of the start screen.
+  Whatever is open over the chat goes first: a menu, a dialog, a window
+  such as Settings, the search bar, a thread, a reply or an edit in the
+  field. What you typed stays in the field for when you come back (#25).
+
 **Fixed**
 - A chat that is both pinned and muted shows the pin and the crossed bell;
   it showed the pin alone.
