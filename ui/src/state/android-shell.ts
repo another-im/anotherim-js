@@ -25,6 +25,16 @@ export interface AndroidShell {
     buildKind(): string;
     /** The OAuth sign-in's redirect the browser came back with (`im.another.messenger:/oauth?…`), once, or ""; announced by `__anotherOAuthRedirect`. */
     takeOAuthRedirect(): string;
+    // -- a share from another app (state/share-in.ts, ShareInbox.kt) --
+    /**
+     * What another app shared, once: `{id, text, subject, files: [{path,
+     * name, mime, size}], skipped}` as JSON, or ""; announced by `__anotherShare`.
+     */
+    takeShare(): string;
+    /** One piece of a shared file as base64 (768 KiB from `piece` × 768 KiB), "" past its end, or `error:<why>`. */
+    shareRead(path: string, piece: number): string;
+    /** The share's copies removed: read into the composer, or cancelled. */
+    shareDiscard(id: string): void;
     // -- push (the UnifiedPush connector, or FCM in the gms build) --
     /**
      * JSON: `available` (a distributor is installed, or FCM can be used),
@@ -126,6 +136,8 @@ export interface AndroidCallbacks {
     __anotherDeepLink?: () => void;
     /** The browser came back from an OAuth sign-in: take it with `takeOAuthRedirect`. */
     __anotherOAuthRedirect?: () => void;
+    /** Another app shared something: take it with `takeShare`. */
+    __anotherShare?: () => void;
     /** A call answered on the native surface: show it. */
     __anotherCallOpen?: (sid: string) => void;
     /** Where the call's sound goes: `earpiece`, `speaker`, `wired`, `bluetooth`. */

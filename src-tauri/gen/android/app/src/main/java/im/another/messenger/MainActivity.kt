@@ -14,12 +14,14 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.provider.OpenableColumns
 import android.provider.Settings
 import android.util.Log
 import android.view.View
 import android.view.ViewGroup
 import android.view.WindowManager
 import android.webkit.JavascriptInterface
+import android.webkit.MimeTypeMap
 import android.webkit.WebView
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.enableEdgeToEdge
@@ -47,6 +49,10 @@ class MainActivity : TauriActivity() {
   private var pendingDeepLink: String? = null
   /** The OAuth sign-in's way back from the browser (OAUTH_REDIRECT?…), until the page takes it (takeOAuthRedirect). */
   private var pendingOAuth: String? = null
+  /** What another app shared with us (ShareInbox), copied in, until the page takes it (takeShare). */
+  private val pendingShare = AtomicReference<ShareInbox.Share?>(null)
+  /** The shares' copies under the cache, read back by the page (ShareInbox). */
+  private val shares by lazy { ShareInbox(cacheDir) }
   private val askNotifications = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
     page("window.__anotherNotificationPermission && window.__anotherNotificationPermission(" + (if (granted) "true" else "false") + ")")
   }
@@ -201,7 +207,8 @@ class MainActivity : TauriActivity() {
    * (ShellNotifications.ACTION_OPEN: the chat to open, to the page now or
    * when it is up), Answer on a ringing call (CallNotifier.ACTION_ANSWER),
    * or the ongoing call's notification (ACTION_OPEN_CALL) -- those three
-   * only from the shell itself (ShellIntents) -- or an xmpp: link.
+   * only from the shell itself (ShellIntents) -- an xmpp: link, or what
+   * another app shares from its share sheet (receiveShare).
    */
   private fun takeIntent(intent: Intent?) {
     val action = intent?.action ?: return
@@ -235,7 +242,93 @@ class MainActivity : TauriActivity() {
       }
       CallNotifier.ACTION_ANSWER -> answerCall(intent)
       CallNotifier.ACTION_OPEN_CALL -> openCall(intent.getStringExtra(CallNotifier.EXTRA_SID) ?: "")
+      Intent.ACTION_SEND, Intent.ACTION_SEND_MULTIPLE -> receiveShare(intent)
     }
+  }
+
+  /**
+   * A share from another app's share sheet (ShareInbox): its words, and its
+   * streams copied into the cache off the UI thread straight away, while
+   * the sender's read grant (FLAG_GRANT_READ_URI_PERMISSION, on the intent
+   * or its ClipData) holds; then the page is told one waits, an earlier
+   * share it never took removed. Which chat it goes to is the page's
+   * (ui/src/state/share-in.ts), and nothing is sent without the user.
+   */
+  private fun receiveShare(intent: Intent) {
+    val streams = ArrayList<String>()
+    if (intent.action == Intent.ACTION_SEND) {
+      streamExtra(intent)?.let { streams.add(it.toString()) }
+    } else {
+      streamsExtra(intent)?.forEach { streams.add(it.toString()) }
+    }
+    // A sender that puts its files only in the ClipData.
+    if (streams.isEmpty()) {
+      val clip = intent.clipData
+      if (clip != null) for (i in 0 until clip.itemCount) clip.getItemAt(i).uri?.let { streams.add(it.toString()) }
+    }
+    val request = ShareInbox.request(
+      intent.action,
+      intent.getCharSequenceExtra(Intent.EXTRA_TEXT),
+      intent.getCharSequenceExtra(Intent.EXTRA_SUBJECT),
+      streams,
+      packageName,
+    ) ?: return
+    // The intent's own type stands in for a stream's only when it names one type.
+    val given = intent.type?.takeIf { !it.contains('*') } ?: ""
+    shareWork.execute {
+      val share = try {
+        shares.take(request, request.uris.map { sourceOf(Uri.parse(it), given) })
+      } catch (e: Exception) {
+        Log.w(TAG, "a share could not be copied in: $e")
+        null
+      } ?: return@execute
+      pendingShare.getAndSet(share)?.let { shares.discard(it.id) }
+      page("window.__anotherShare && window.__anotherShare()")
+    }
+  }
+
+  @Suppress("DEPRECATION")
+  private fun streamExtra(intent: Intent): Uri? =
+    if (Build.VERSION.SDK_INT >= 33) intent.getParcelableExtra(Intent.EXTRA_STREAM, Uri::class.java)
+    else intent.getParcelableExtra(Intent.EXTRA_STREAM) as? Uri
+
+  @Suppress("DEPRECATION")
+  private fun streamsExtra(intent: Intent): List<Uri>? =
+    if (Build.VERSION.SDK_INT >= 33) intent.getParcelableArrayListExtra(Intent.EXTRA_STREAM, Uri::class.java)
+    else intent.getParcelableArrayListExtra<Uri>(Intent.EXTRA_STREAM)
+
+  /**
+   * A shared content:// URI as ShareInbox copies it: the sender's display
+   * name (OpenableColumns.DISPLAY_NAME, as it is, Unicode and all; else the
+   * URI's last segment), its type from the provider, else the intent's,
+   * else by the name's extension, and the stream to read. On the copying
+   * thread: a provider may take its time to answer.
+   */
+  private fun sourceOf(uri: Uri, given: String): ShareInbox.Source {
+    val resolver = contentResolver
+    var name = ""
+    try {
+      resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
+        if (c.moveToFirst()) {
+          val i = c.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+          if (i >= 0 && !c.isNull(i)) name = c.getString(i) ?: ""
+        }
+      }
+    } catch (e: Exception) {
+      Log.w(TAG, "a shared file's name could not be read: $e")
+    }
+    if (name.isEmpty()) name = uri.lastPathSegment ?: ""
+    var mime = try {
+      resolver.getType(uri) ?: ""
+    } catch (_: Exception) {
+      ""
+    }
+    if (mime.isEmpty()) mime = given
+    if (mime.isEmpty()) {
+      val ext = name.substringAfterLast('.', "").lowercase()
+      if (ext.isNotEmpty()) mime = MimeTypeMap.getSingleton().getMimeTypeFromExtension(ext) ?: ""
+    }
+    return ShareInbox.Source(name, mime) { resolver.openInputStream(uri) }
   }
 
   /**
@@ -365,6 +458,25 @@ class MainActivity : TauriActivity() {
       pendingOAuth = null
       return uri
     }
+
+    // -- a share from another app (state/share-in.ts, ShareInbox) --------------
+
+    /** What another app shared, once: `{id, text, subject, files: [{path, name, mime, size}], skipped}` JSON, or "". */
+    @JavascriptInterface
+    fun takeShare(): String = pendingShare.getAndSet(null)?.toJson()?.toString() ?: ""
+
+    /** One piece of a shared file as base64 (ShareInbox.PIECE bytes from piece × PIECE), "" past its end, or `error:<why>`. */
+    @JavascriptInterface
+    fun shareRead(path: String, piece: Int): String =
+      try {
+        shares.read(path, piece)
+      } catch (e: Exception) {
+        "error:" + (e.message ?: e.javaClass.simpleName)
+      }
+
+    /** The share's copies removed: read into the composer, or cancelled. */
+    @JavascriptInterface
+    fun shareDiscard(id: String) = shares.discard(id)
 
     /** The notice tapped to open the app, once: `{"acc","jid"}` JSON, or "". */
     @JavascriptInterface
@@ -844,6 +956,9 @@ class MainActivity : TauriActivity() {
 
     /** The UnifiedPush connector's calls from the bridge, in order, off the main thread. */
     private val pushWork = Executors.newSingleThreadExecutor { r -> Thread(r, "anotherim-push") }
+
+    /** A share's streams copied in (MainActivity.takeShare), in order, off the main thread. */
+    private val shareWork = Executors.newSingleThreadExecutor { r -> Thread(r, "anotherim-share") }
 
     /** The device key's actions from the bridge, in order, off the main thread. */
     private val deviceWork = Executors.newSingleThreadExecutor { r -> Thread(r, "anotherim-deviceunlock") }

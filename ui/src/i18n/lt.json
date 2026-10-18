@@ -959,6 +959,7 @@
     "Share": "Bendrinti",
     "Share ({what})": "Bendrinti ({what})",
     "Share log": "Bendrinti žurnalą",
+    "Share to…": "Bendrinti į…",
     "Share when I was last active": "Rodyti, kada paskutinį kartą buvau aktyvus",
     "Show": "Rodyti",
     "Show avatars in chats": "Rodyti avatarus pokalbiuose",
@@ -978,6 +979,7 @@
     "Shows a code for the other device to scan.": "Rodo kodą, kurį nuskaitys kitas įrenginys.",
     "Sign in": "Prisijungti",
     "Sign in as {jid}?": "Prisijungti kaip {jid}?",
+    "Sign in first, then share again.": "Pirmiausia prisijunkite, tada bendrinkite dar kartą.",
     "Sign in first; the invitation is accepted once you are connected.": "Pirmiausia prisijunkite; pakvietimas bus priimtas, kai būsite prisijungę.",
     "Sign in through your organisation": "Prisijungti per savo organizaciją",
     "Sign in with a QR code": "Prisijungti QR kodu",
@@ -1627,6 +1629,12 @@
         "few": "{n} failai",
         "many": "{n} failo",
         "other": "{n} failų"
+    },
+    "{n} file could not be shared.": {
+        "one": "{n} failo nepavyko bendrinti.",
+        "few": "{n} failų nepavyko bendrinti.",
+        "many": "{n} failo nepavyko bendrinti.",
+        "other": "{n} failų nepavyko bendrinti."
     },
     "{n} link": {
         "one": "{n} nuoroda",

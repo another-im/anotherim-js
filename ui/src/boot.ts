@@ -28,6 +28,7 @@ import { installWindowFrame } from './views/window-controls.js';
 import { installWindowTitle, unreadTotal } from './state/unread.js';
 import { askToOpen, installLinkGuard, platformOpener } from './state/links.js';
 import { installOsLinks, tauriOsLinks } from './state/os-links.js';
+import { installShareIn } from './state/share-in.js';
 import { installDropGuard, shellTakesDrops, tauriDrops, useShellDrops } from './state/file-drop.js';
 
 /**
@@ -233,6 +234,8 @@ export async function main(): Promise<void> {
     // An xmpp: link the system opened the app with goes the same way.
     // The main window's alone.
     if (!beside) installOsLinks({ tauri: inTauri && !android ? tauriOsLinks : null, android }, (uri) => shell.followUri(uri));
+    // What another app shares from its share sheet: the Android app's alone (state/share-in.ts).
+    if (!beside && android) installShareIn(store, android);
 
     await backend.start();
     // `(N) another.im`: the tab's title, the desktop window's, and the

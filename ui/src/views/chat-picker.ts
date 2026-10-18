@@ -10,6 +10,7 @@ import { typing } from '../state/typing.js';
 import { isSelfChat, selfEntry } from '../state/self-chat.js';
 import { registerSheet } from './sheets/registry.js';
 import { showStatusDots } from '../state/preferences.js';
+import { shareIn } from '../state/share-in.js';
 import { sharedStyles } from './shared-styles.js';
 import { chatRowStyles } from './chat-row-styles.js';
 import { icon } from './icon.js';
@@ -54,8 +55,8 @@ export function addressShaped(text: string): boolean {
 }
 
 /**
- * The chat picker: one full-height sheet for "Forward to" and "New chat"
- * (`ChatPicker.qml`). A search field, the accounts as a row of avatars, and
+ * The chat picker: one full-height sheet for "Forward to", "New chat" and
+ * "Share to…" (`ChatPicker.qml`). A search field, the accounts as a row of avatars, and
  * the rows of the account picked under two strips: "Chats" -- Saved messages
  * first, then the conversations in the list's order, and the bookmarked
  * rooms -- and "Contacts", the address book: the roster rows the chat list
@@ -77,6 +78,12 @@ export function addressShaped(text: string): boolean {
  * gateway is the gateway's own search (Find people, XEP-0055 on the
  * gateway), and an address typed here is whatever the server resolves it
  * to. A second tap on the chosen row confirms; Enter confirms.
+ *
+ * Share to… is what another app shared with the Android app
+ * (`state/share-in.ts`): single-select as New chat, over every account's
+ * rows with no tabs and no address, and the chat picked opens with the
+ * files in its tray and the words in its field, for the user to send.
+ * Closed any other way -- Cancel, Esc, Back -- the share is dropped.
  *
  * The store holds only the active account's chats and roster, so another
  * account's are read once through the API for the sheet's life; picking a
@@ -340,7 +347,7 @@ export class AimChatPicker extends LitElement {
 
     @property({ attribute: false }) store!: Store;
 
-    @property({ type: String }) mode: 'forward' | 'new-chat' = 'new-chat';
+    @property({ type: String }) mode: 'forward' | 'new-chat' | 'share' = 'new-chat';
 
     /** The account the picker was opened from: the message's for a forward. */
     @property({ type: String }) acc = '';
@@ -354,6 +361,10 @@ export class AimChatPicker extends LitElement {
      * multi-selection). Empty for the one `timestamp`.
      */
     @property({ attribute: false }) timestamps: number[] = [];
+
+    /** Share: the share's id (`ShareIn`), dropped unless a chat is picked. */
+    @property({ type: String }) share = '';
+    #shared = false;
 
     /** The account whose chats are listed. */
     @state() private account = '';
@@ -384,6 +395,12 @@ export class AimChatPicker extends LitElement {
 
     override disconnectedCallback() {
         super.disconnectedCallback();
+        // Dropped once it is gone for good, not when a redraw moves it.
+        if (this.mode === 'share' && !this.#shared) {
+            queueMicrotask(() => {
+                if (!this.isConnected && !this.#shared) shareIn(this.store)?.cancel(this.share);
+            });
+        }
         this.#unsubscribe?.();
         this.#resolver?.dispose();
         this.#resolver = undefined;
@@ -512,9 +529,9 @@ export class AimChatPicker extends LitElement {
         return c.groupchat ? t('Room') : c.jid;
     }
 
-    /** The rows the segmented control lets through (every row in a forward). */
+    /** The rows the segmented control lets through (every row in a forward or a share). */
     #inTab(r: Row): boolean {
-        if (this.mode === 'forward') return true;
+        if (this.mode !== 'new-chat') return true;
         switch (this.tab) {
             case 'chats':
                 return r.section === 'chats' && !r.groupchat;
@@ -574,6 +591,7 @@ export class AimChatPicker extends LitElement {
             return { label: tn('Send to {n} chat', 'Send to {n} chats', n), enabled: true };
         }
         const c = this.chosen;
+        if (this.mode === 'share') return { label: t('Open chat'), enabled: c?.kind === 'row' };
         const enabled = !this.starting && (c?.kind === 'row' || (c?.kind === 'address' && !!this.resolving.resolution?.ok));
         return { label: t('Start chat'), enabled };
     }
@@ -582,10 +600,11 @@ export class AimChatPicker extends LitElement {
 
     override render() {
         const forward = this.mode === 'forward';
-        const heading = forward ? t('Forward to') : t('New chat');
+        const sharing = this.mode === 'share';
+        const heading = forward ? t('Forward to') : sharing ? t('Share to…') : t('New chat');
         const action = this.#action();
         const rows = this.#visible();
-        const address = !forward && addressShaped(this.query);
+        const address = this.mode === 'new-chat' && addressShaped(this.query);
         return html`<aim-sheet
             heading=${heading}
             close-first
@@ -601,7 +620,7 @@ export class AimChatPicker extends LitElement {
                     autocomplete="off"
                     autocapitalize="off"
                     spellcheck="false"
-                    placeholder=${forward ? t('Search') : t('Search, or type an address')}
+                    placeholder=${this.mode === 'new-chat' ? t('Search, or type an address') : t('Search')}
                     .value=${this.query}
                     @input=${this.#typed}
                 />
@@ -624,7 +643,7 @@ export class AimChatPicker extends LitElement {
                     </button>`,
                 )}
             </div>
-            ${forward ? nothing : this.#segments()}
+            ${this.mode === 'new-chat' ? this.#segments() : nothing}
             <ul class="picker-list">
                 ${address ? this.#addressRow() : nothing}
                 ${this.#sections(rows)}
@@ -814,6 +833,12 @@ export class AimChatPicker extends LitElement {
         }
         const c = this.chosen;
         if (!c || this.starting) return;
+        if (c.kind === 'row' && this.mode === 'share') {
+            this.#shared = true;
+            void shareIn(this.store)?.pick(this.share, c.acc, c.jid);
+            this.#close();
+            return;
+        }
         if (c.kind === 'row') {
             this.#openOn(c.acc, c.jid);
             this.#close();
@@ -872,6 +897,11 @@ registerSheet(
         .timestamp=${Number(props.timestamp ?? 0)}
         .timestamps=${Array.isArray(props.timestamps) ? (props.timestamps as unknown[]).map(Number) : []}
     ></aim-chat-picker>`,
+);
+
+registerSheet(
+    'share-to',
+    (props, { store }) => html`<aim-chat-picker mode="share" .store=${store} .share=${String(props.id ?? '')}></aim-chat-picker>`,
 );
 
 registerSheet('new-chat', (props, { store }) => {
