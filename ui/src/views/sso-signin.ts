@@ -48,5 +48,27 @@ function signedIn(store: Store, account: SsoAccount): void {
     // A browser account has no TCP to dial, so it is given the WebSocket
     // this deployment names; the desktop connects to the domain as Qt does.
     store.signIn(account.jid, account.secret, TauriTransport.available() ? '' : sso.websocketUrl);
+    frontOnceConnected(store, account.jid);
     void profileSetup(store).begin(account.jid, account.profile);
+}
+
+/**
+ * The account a broker handed back comes to the front once it connected,
+ * as one the sign-in card watched does (`app-shell.ts`, #22): the sheet
+ * went when the browser opened, so nothing else watches this one. A
+ * refused sign-in stops the watch and leaves the front where it was.
+ */
+function frontOnceConnected(store: Store, jid: string): void {
+    const offConnected = store.onConnected((acc) => {
+        if (acc !== jid) return;
+        done();
+        store.selectAccount(acc);
+    });
+    const offRefused = store.backend.on('conn', 'AuthError', (args) => {
+        if (String(args.acc ?? '') === jid) done();
+    });
+    function done() {
+        offConnected();
+        offRefused();
+    }
 }

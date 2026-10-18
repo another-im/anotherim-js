@@ -9,6 +9,9 @@ talks to the server.
 **Fixed**
 - A chat that is both pinned and muted shows the pin and the crossed bell;
   it showed the pin alone.
+- An account added from the account menu opens as soon as it is signed in,
+  whichever way in it took (password, the provider's page, a sign-up, an
+  organisation's sign-in); it stayed behind the account you were on (#22).
 
 ## 0.6.0 — 2026-10-17
 
