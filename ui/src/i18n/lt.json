@@ -1048,6 +1048,7 @@
     "The backend stopped: {reason}": "Vidinė sistema sustojo: {reason}",
     "The broker sign-in needs the backend.": "Prisijungimui per tarpininką reikia vidinės dalies.",
     "The broker signs you in on its own page and hands the account back here.": "Tarpininkas jus prijungia savo puslapyje ir grąžina paskyrą čia.",
+    "The browser blocked the sign-in window. Allow pop-ups for this site and try again, or sign in with your password.": "Naršyklė užblokavo prisijungimo langą. Leiskite iššokančiuosius langus šioje svetainėje ir bandykite dar kartą arba prisijunkite slaptažodžiu.",
     "The call could not be started.": "Nepavyko pradėti skambučio.",
     "The camera could not be opened. Paste the code instead.": "Nepavyko atidaryti kameros. Vietoj to įklijuokite kodą.",
     "The camera could not be opened. Paste the link instead.": "Nepavyko atverti kameros. Vietoj to įklijuokite nuorodą.",

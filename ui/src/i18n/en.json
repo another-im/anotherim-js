@@ -1120,6 +1120,7 @@
   "The backend stopped: {reason}": "",
   "The broker sign-in needs the backend.": "",
   "The broker signs you in on its own page and hands the account back here.": "",
+  "The browser blocked the sign-in window. Allow pop-ups for this site and try again, or sign in with your password.": "",
   "The call could not be started.": "",
   "The camera could not be opened. Paste the code instead.": "",
   "The camera could not be opened. Paste the link instead.": "",

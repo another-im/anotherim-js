@@ -6,6 +6,12 @@ talks to the server.
 
 ## Unreleased
 
+**Added**
+- The web version signs in on the provider's page too, as the desktop and
+  Android apps do: Continue on the provider opens its page in a small
+  window, and you come back signed in. If the browser blocks the window, it
+  says so and offers the password.
+
 **Changed**
 - Esc closes the open chat and leaves the empty pane of the start screen.
   Whatever is open over the chat goes first: a menu, a dialog, a window

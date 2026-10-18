@@ -1035,6 +1035,7 @@
     "The backend stopped: {reason}": "Aizmugursistēma apstājās: {reason}",
     "The broker sign-in needs the backend.": "Pieteikšanās caur starpnieku prasa aizmugursistēmu.",
     "The broker signs you in on its own page and hands the account back here.": "Starpnieks jūs pierakstina savā lapā un nodod kontu atpakaļ šeit.",
+    "The browser blocked the sign-in window. Allow pop-ups for this site and try again, or sign in with your password.": "Pārlūks bloķēja pieteikšanās logu. Atļaujiet šai vietnei uznirstošos logus un mēģiniet vēlreiz vai piesakieties ar paroli.",
     "The call could not be started.": "Zvanu neizdevās sākt.",
     "The camera could not be opened. Paste the code instead.": "Kameru neizdevās atvērt. Tā vietā ielīmējiet kodu.",
     "The camera could not be opened. Paste the link instead.": "Neizdevās atvērt kameru. Tā vietā ielīmējiet saiti.",

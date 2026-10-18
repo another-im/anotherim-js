@@ -1,0 +1,20 @@
+<!doctype html>
+<!--
+    Where a browser tab's OAuth sign-in comes back to (ui/src/state/oauth-signin.ts,
+    popupHost): the server's page sends the popup here, at /oauth/callback
+    (docker/web-image.nginx.conf, tools/serve.py and the dev server map that
+    path to this file). callback.js posts the whole URL to the window that
+    opened the popup and closes it; the CSP allows no inline script.
+-->
+<html lang="en">
+    <head>
+        <meta charset="utf-8" />
+        <meta name="viewport" content="width=device-width, initial-scale=1" />
+        <meta name="referrer" content="no-referrer" />
+        <title>another.im</title>
+        <script src="/oauth/callback.js"></script>
+    </head>
+    <body style="font: 16px/1.5 system-ui, sans-serif; margin: 15vh auto; max-width: 28em; padding: 0 1.5em">
+        <p id="msg">Signing in…</p>
+    </body>
+</html>

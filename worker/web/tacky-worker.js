@@ -223,16 +223,17 @@ async function main() {
      * says pc or phone for itself (src-tauri/src/app.rs).
      */
     /*
-     * -transfer none: the page moves a file's bytes itself (message
-     * upload_slot, its own PUT and GET), so the backend must not wait for a
-     * host answering `file <Transfer>` (docs/TRANSFER.md §4). This worker
-     * has no sockets, so `http upload` / `http download` / `http request`,
-     * which carry every other host's HTTP (the Tauri shells', TRANSFER.md
-     * §10), fail here with "no transfer backend": the browser tab is the one
-     * host whose HTTP is the page's (XMLHttpRequest and fetch, under the
-     * browser's TLS), and ui/src/protocol/http.ts routes to it only there.
+     * -transfer memory: the page moves a file's bytes itself (message
+     * upload_slot, its own PUT and GET), so a transfer of a file fails here
+     * with "no transfer backend" rather than wait for a host (docs/TRANSFER.md
+     * §4); this worker has no sockets, and the browser tab is the one host
+     * whose HTTP is the page's (XMLHttpRequest and fetch, under the
+     * browser's TLS), which ui/src/protocol/http.ts routes to only there.
+     * What Tacky itself asks and keeps in memory (OAuth's metadata,
+     * registration and token, ejabberd's sign-in page) comes to the page as
+     * `file <Transfer>`, and ui/src/protocol/worker-http.ts fetches it.
      */
-    const args = `${dirs} -media remote -transfer none -client-name {another.im (Js)} -client-form web`;
+    const args = `${dirs} -media remote -transfer memory -client-name {another.im (Js)} -client-form web`;
     if (Module.ccall('tacky_start', 'number', ['string'], [args]) !== 0) {
         return; // the `fatal` from tackyReport rejects the page's start()
     }

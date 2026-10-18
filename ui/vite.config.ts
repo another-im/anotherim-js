@@ -21,6 +21,26 @@ import { extname, join, resolve, sep } from 'node:path';
 const BUILD_TARGET = 'es2020';
 
 /**
+ * `make dev` serves a browser tab's OAuth callback at /oauth/callback, as
+ * the web image's nginx and tools/serve.py do: the file is
+ * public/oauth/callback.html, and the redirect the servers allow names the
+ * path without its extension (state/oauth-signin.ts POPUP_CALLBACK_PATH).
+ */
+function oauthCallback(): Plugin {
+    return {
+        name: 'anotherim-oauth-callback',
+        apply: 'serve',
+        configureServer(server) {
+            server.middlewares.use((req, _res, next) => {
+                const [path, query] = (req.url ?? '').split('?', 2);
+                if (path === '/oauth/callback') req.url = `/oauth/callback.html${query ? `?${query}` : ''}`;
+                next();
+            });
+        },
+    };
+}
+
+/**
  * The service worker (`src/push/sw.ts`), bundled on its own into `sw.js` at
  * the root of the output.
  *
@@ -429,7 +449,7 @@ export default defineConfig({
         __BUILD_DATE__: JSON.stringify(BUILD.date),
         ...moduleDefines(process.env.VITE_MODULES),
     },
-    plugins: [optionalModules(process.env.VITE_MODULES), mockUploadHost(), mockSsoBroker(), serviceWorkerPlugin(), devBackend()],
+    plugins: [optionalModules(process.env.VITE_MODULES), mockUploadHost(), mockSsoBroker(), serviceWorkerPlugin(), devBackend(), oauthCallback()],
     server: {
         watch: process.env.DEV_POLL ? { usePolling: true, interval: 300 } : {},
     },

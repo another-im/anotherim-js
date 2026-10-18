@@ -196,7 +196,7 @@ for (const [pkg, version] of [['tacky::core', '0.1'], ['tacky::omemo', '0.2'], [
  * a linked-in extension: `package require tacky::http` resolves to its 0.2
  * from source. Its https would need tacky::core::net::tls, which the
  * worker's core does not have and never needs: the page moves the bytes
- * (-transfer none), so nothing here asks for it.
+ * (-transfer memory: the page fetches), so nothing here asks for it.
  */
 check('tacky::http is the Tcl package', evalTcl('package require tacky::http') === 'ok 0.2', log.at(-1));
 check('and brings no TLS with it', evalTcl('package provide tacky::core::net::tls') === 'ok ', log.at(-1));

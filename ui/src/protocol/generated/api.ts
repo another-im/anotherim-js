@@ -322,8 +322,9 @@ export type ChatEntry = {
     jid: Jid;
     /** What kind of conversation the row is: `muc` for a XEP-0045 room, `chat` for anyone else. Reserved at 0.9.9-alpha6, never set yet: `secret` for an OTR v3 secret chat (module `otr`), a row of its own beside the contact's `chat` row, its `jid` the peer's full JID. */
     kind?: string;
+    /** The stamp of `last_message`; for a chat whose every message this device cannot read (Message.unreadable), the newest of those, so the chat is listed with no preview; 0 for a chat with no history. */
     last_activity: TimestampUs;
-    /** The chat's newest message, whole, in the shape `message/history` returns; absent when the chat has no history. */
+    /** The chat's newest message this device can read, whole, in the shape `message/history` returns; absent when the chat has no such history. */
     last_message?: Message;
     muted_until?: string;
     /** The contact's roster name or the room's bookmark name; for a MUC PM the nick when nothing else names it. */
@@ -2136,9 +2137,9 @@ export type AccountOauthBeginArgs = {
     client_id?: string;
     /** The client's name shown on the consent page; the installation's client name, else libtacky. */
     client_name?: string;
-    /** The client's home page (https); the installation's client URI (backend -client-uri), else libtacky's home page. */
+    /** The client's home page (https); the installation's client URI (backend -client-uri), else libtacky's home page. With an https redirect_uri, Prosody's mod_http_oauth2 wants the redirect on this URL's host: a browser tab names its own origin (since 1.0.1). */
     client_uri?: string;
-    /** Where the authorization server sends the browser back: a loopback http URL (any port; the host listens on it), a private scheme the host catches, or urn:ietf:wg:oauth:2.0:oob (the default), which Prosody shows as a code to copy and which only a host intercepting the window's navigation can use with ejabberd. */
+    /** Where the authorization server sends the browser back: a loopback http URL (any port; the host listens on it), a private scheme the host catches, an https URL of the host's own (a browser tab's page on its origin; on XEP-0493 a web client is registered for it, since 1.0.1), or urn:ietf:wg:oauth:2.0:oob (the default), which Prosody shows as a code to copy and which only a host intercepting the window's navigation can use with ejabberd. */
     redirect_uri?: string;
 };
 
@@ -6158,13 +6159,27 @@ export type ErrorMethodErrorEvent = {
     module?: string;
 };
 
-/** The host backend: move these bytes. */
+/** The host backend: move these bytes. Under -transfer memory (the browser worker, since 1.0.1) only exchanges answered in memory come: path is empty and the host answers the response's text as transfer_done's body. */
 export type FileTransferEvent = {
     /** The account the event is about. */
     acc: Jid;
+    /** The request's body as text, '' for none (since 1.0.1). */
+    body?: string;
+    /** A PEM bundle to trust beside the platform's roots, '' for none (since 1.0.1). */
+    ca_file?: string;
     headers?: Record<string, string>;
+    /** The transfer's id: transfer_progress, transfer_done and <TransferCancel> name it (since 1.0.1). */
+    id?: string;
     max_bytes?: number;
+    /** GET, PUT or POST (since 1.0.1). */
+    method?: string;
+    /** The file a GET writes to or a PUT or POST sends; '' when the answer is kept in memory (since 1.0.1). */
+    path?: string;
     timeout_ms?: number;
+    /** The request's Content-Type, '' for none (since 1.0.1). */
+    type?: string;
+    /** The URL (since 1.0.1). */
+    url?: string;
 };
 
 /** The host backend: stop this transfer. */

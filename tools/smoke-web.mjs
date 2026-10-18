@@ -214,6 +214,11 @@ try {
         worker.some((u) => u.endsWith('/tacky/tacky-worker.js')),
         worker.join(' ') || requested.join(' '));
 
+    // A browser tab's OAuth sign-in comes back to /oauth/callback, the
+    // static page that hands the URL to the tab (public/oauth/callback.html).
+    const callback = await fetch(new URL('oauth/callback?code=c&state=s', pageUrl)).then(async (r) => [r.status, await r.text()]);
+    check('the OAuth callback page is served at /oauth/callback', callback[0] === 200 && callback[1].includes('/oauth/callback.js'), String(callback[0]));
+
     /*
      * The store is one tab's (worker/web/store.js): its OPFS handles and its
      * Web Lock are held by the backend above. A second tab must say so and
@@ -225,7 +230,7 @@ try {
     const { sessionId: s2 } = await send('Target.attachToTarget', { targetId: second.targetId, flatten: true });
     await send('Page.enable', {}, s2);
     const loaded2 = waitFor('Page.loadEventFired', 60_000);
-    await send('Page.navigate', { url: `http://localhost:${port}/` }, s2);
+    await send('Page.navigate', { url: pageUrl }, s2);
     await loaded2;
     const { result: tab2 } = await send('Runtime.evaluate', {
         awaitPromise: true,

@@ -1026,6 +1026,7 @@
     "The backend stopped: {reason}": "Taustajärjestelmä pysähtyi: {reason}",
     "The broker sign-in needs the backend.": "Välittäjäkirjautuminen tarvitsee taustaosan.",
     "The broker signs you in on its own page and hands the account back here.": "Välittäjä kirjaa sinut sisään omalla sivullaan ja palauttaa tilin tänne.",
+    "The browser blocked the sign-in window. Allow pop-ups for this site and try again, or sign in with your password.": "Selain esti kirjautumisikkunan. Salli ponnahdusikkunat tälle sivustolle ja yritä uudelleen, tai kirjaudu salasanalla.",
     "The call could not be started.": "Puhelua ei voitu aloittaa.",
     "The camera could not be opened. Paste the code instead.": "Kameraa ei voitu avata. Liitä koodi sen sijaan.",
     "The camera could not be opened. Paste the link instead.": "Kameraa ei voitu avata. Liitä linkki sen sijaan.",

@@ -1,5 +1,6 @@
 import { Backend } from './protocol/backend.js';
 import { routeHttpThroughBackend } from './protocol/http.js';
+import { serveWorkerHttp } from './protocol/worker-http.js';
 import { TauriTransport } from './protocol/tauri-transport.js';
 import { WorkerTransport } from './protocol/worker-transport.js';
 import type { Transport } from './protocol/transport.js';
@@ -105,6 +106,8 @@ export async function main(): Promise<void> {
     // certificate answers); a browser tab's worker has no sockets and keeps
     // the page's own fetch.
     if (transport instanceof TauriTransport) routeHttpThroughBackend({ api: store.api, files: transport.files });
+    // The wasm worker's own HTTP (OAuth's exchanges) is the page's fetch.
+    if (transport instanceof WorkerTransport) serveWorkerHttp(backend);
     installShellBack(store);
     installShellLiveness(store);
     // The Android app's native call surface (docs/android-calls.md): a

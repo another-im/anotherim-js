@@ -1026,6 +1026,7 @@
     "The backend stopped: {reason}": "Taustsüsteem peatus: {reason}",
     "The broker sign-in needs the backend.": "Vahendaja kaudu sisselogimine vajab taustaprogrammi.",
     "The broker signs you in on its own page and hands the account back here.": "Vahendaja logib sind sisse oma lehel ja annab konto siia tagasi.",
+    "The browser blocked the sign-in window. Allow pop-ups for this site and try again, or sign in with your password.": "Brauser blokeeris sisselogimisakna. Luba sellel saidil hüpikaknad ja proovi uuesti või logi sisse parooliga.",
     "The call could not be started.": "Kõnet ei õnnestunud alustada.",
     "The camera could not be opened. Paste the code instead.": "Kaamerat ei õnnestunud avada. Kleebi kood selle asemel.",
     "The camera could not be opened. Paste the link instead.": "Kaamerat ei õnnestunud avada. Kleepige link selle asemel.",
