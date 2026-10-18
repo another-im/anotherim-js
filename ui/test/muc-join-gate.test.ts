@@ -1,0 +1,220 @@
+// @vitest-environment happy-dom
+import { describe, expect, it, vi } from 'vitest';
+import { Backend } from '../src/protocol/backend.js';
+import type { Args, InboundFrame, JsonValue } from '../src/protocol/frames.js';
+import type { ChatEntry } from '../src/protocol/model.js';
+import { MockTransport } from '../src/protocol/mock/mock-transport.js';
+import { joinFailure, roomGate } from '../src/state/chat-actions.js';
+import { drafts } from '../src/state/drafts.js';
+import { Store } from '../src/state/store.js';
+import type { AimChatView } from '../src/views/chat-view.js';
+import type { AimMucDetails } from '../src/views/muc-details.js';
+import '../src/views/features.js';
+import '../src/views/chat-view.js';
+import '../src/views/composer.js';
+import '../src/views/muc-details.js';
+
+/*
+ * A room we cannot write to (the user, 2026-10-18: a friend's join failed,
+ * the room said "Not joined", and the composer took a message that then
+ * failed): a refused join says why over the composer, in our words for
+ * libtacky's `room_error`, with Try again; the composer is disabled with the
+ * draft kept; a room on its way in keeps the composer as ever, since
+ * libtacky writes a message after the join presence; the room page says
+ * the same reason.
+ */
+
+const ROOM = 'tacky@conference.another.im';
+
+const settle = (ms = 20) => new Promise((r) => setTimeout(r, ms));
+
+type Shadowed = HTMLElement & { updateComplete: Promise<unknown>; shadowRoot: ShadowRoot };
+
+function room(over: Partial<ChatEntry> = {}): ChatEntry {
+    return {
+        jid: `${ROOM}?join`,
+        name: 'tacky',
+        groupchat: true,
+        autojoin: true,
+        approved: true,
+        groups: [],
+        last_activity: 1,
+        unread: 0,
+        unread_mentions: 0,
+        ...over,
+    } as ChatEntry;
+}
+
+describe('the words for a failed join', () => {
+    it('names each condition, and falls back to libtacky words', () => {
+        expect(joinFailure(room({ room_state: 'error', room_error: 'registration-required' }))).toBe('This room is for members only.');
+        expect(joinFailure(room({ room_state: 'error', room_error: 'forbidden' }))).toBe('You are banned from this room.');
+        expect(joinFailure(room({ room_state: 'error', room_error: 'conflict' }))).toBe('Someone in this room already uses your nickname.');
+        expect(joinFailure(room({ room_state: 'error', room_error: 'remote-server-timeout' }))).toBe("The room's server did not answer.");
+        expect(joinFailure(room({ room_state: 'error', room_reason: 'Could not join room' }))).toBe('Could not join room');
+    });
+
+    it('gates a failed or left room, never one joining, set to join, or offline', () => {
+        expect(roomGate(room({ room_state: 'error', room_error: 'forbidden' }), true)).toEqual({
+            why: 'You are banned from this room.',
+            failed: true,
+            nick: false,
+        });
+        expect(roomGate(room({ room_state: 'error', room_error: 'conflict' }), true)?.nick).toBe(true);
+        expect(roomGate(room({ room_state: 'error' }), true)?.why).toBe('The room did not let you in.');
+        expect(roomGate(room({ room_state: 'idle', autojoin: false }), true)).toEqual({ why: 'You are not in this room.', failed: false, nick: false });
+        expect(roomGate(room({ room_state: 'disconnected' }), true)?.failed).toBe(false);
+        expect(roomGate(room({ room_state: 'joining' }), true)).toBeNull();
+        expect(roomGate(room({ room_state: 'joined' }), true)).toBeNull();
+        expect(roomGate(room({ room_state: 'idle', autojoin: true }), true)).toBeNull();
+        expect(roomGate(room({ room_state: 'error', room_error: 'forbidden' }), false)).toBeNull();
+        expect(roomGate(room({ groupchat: false, jid: 'a@b', room_state: 'error' }), true)).toBeNull();
+    });
+});
+
+/** The mock backend with the room open, the frames the page sent, and a way to restate the room's row. */
+async function page() {
+    const transport = new MockTransport({ autoScript: false });
+    let inject: (f: InboundFrame) => void = () => undefined;
+    const start = transport.start.bind(transport);
+    transport.start = (fn) => {
+        inject = fn;
+        return start(fn);
+    };
+    const backend = new Backend(transport, { timeoutMs: 2000 });
+    await backend.start();
+    const store = new Store(backend);
+    await store.begin();
+    await store.openChat(ROOM);
+    // The mock's row is the room's bare JID; libtacky's carries `?join`.
+    const chat = store.state.openChat;
+    const sent: Array<[string, string, Args]> = [];
+    const notify = backend.notify.bind(backend);
+    vi.spyOn(backend, 'notify').mockImplementation((m, n, a) => {
+        sent.push([m, n, a ?? {}]);
+        notify(m, n, a);
+    });
+    const request = backend.request.bind(backend);
+    vi.spyOn(backend, 'request').mockImplementation((m, n, a) => {
+        sent.push([m, n, a ?? {}]);
+        return request(m, n, a);
+    });
+    const frames = (m: string, n: string) => sent.filter((f) => f[0] === m && f[1] === n).map((f) => f[2]);
+    const view = document.createElement('aim-chat-view') as AimChatView;
+    const draw = () => {
+        const s = store.state;
+        view.acc = s.activeAccount;
+        view.chat = s.chats.find((c) => c.jid === s.openChat) ?? null;
+        view.messages = s.messages;
+    };
+    view.store = store;
+    draw();
+    store.subscribe(draw);
+    document.body.appendChild(view);
+    // Connected, as the mock says after its start-up.
+    for (let i = 0; i < 50 && store.state.connState[store.state.activeAccount] !== 'connected'; i++) await settle();
+    const acc = store.state.activeAccount;
+    const redraw = async () => {
+        await settle(60);
+        await view.updateComplete;
+        await composer()?.updateComplete;
+        await gate()?.updateComplete;
+    };
+    const composer = () => view.shadowRoot!.querySelector('aim-composer') as (Shadowed & { disabled: boolean; value: string }) | null;
+    const gate = () => view.shadowRoot!.querySelector('aim-room-gate') as Shadowed | null;
+    const row = (over: Partial<ChatEntry>) => {
+        const now = store.state.chats.find((c) => c.jid === chat)!;
+        const { acc: _acc, ...item } = { ...now, ...over } as ChatEntry & { acc?: string };
+        inject(['event', 'chatlist', 'Item', { acc, item: item as unknown as JsonValue }]);
+    };
+    const done = async () => {
+        await backend.stop();
+        view.remove();
+    };
+    await redraw();
+    return { store, acc, chat, view, frames, composer, gate, row, redraw, done };
+}
+
+describe('a room we cannot write to', () => {
+    it('says why a join failed over a disabled composer that keeps the draft, and Try again joins', async () => {
+        const p = await page();
+        expect(p.store.state.connState[p.acc]).toBe('connected');
+        drafts(p.store).setText(p.acc, p.chat, 'hello room');
+        p.row({ room_state: 'error', room_error: 'registration-required', room_reason: 'Membership required to join' });
+        await p.redraw();
+        const gate = p.gate()!;
+        expect(gate).not.toBeNull();
+        expect(gate.shadowRoot.querySelector('.why')!.textContent).toBe('This room is for members only.');
+        const composer = p.composer()!;
+        expect(composer.disabled).toBe(true);
+        const area = composer.shadowRoot.querySelector('textarea')!;
+        expect(area.disabled).toBe(true);
+        expect(area.value).toBe('hello room');
+        // Submitted anyway, nothing goes and the text stays.
+        const composed = vi.fn();
+        composer.addEventListener('compose', composed);
+        composer.shadowRoot.querySelector('form')!.dispatchEvent(new Event('submit', { cancelable: true }));
+        expect(composed).not.toHaveBeenCalled();
+        expect(drafts(p.store).get(p.acc, p.chat).text).toBe('hello room');
+
+        const retry = gate.shadowRoot.querySelector<HTMLButtonElement>('.join')!;
+        expect(retry.textContent!.trim()).toBe('Try again');
+        expect(gate.shadowRoot.querySelector('.nick')).toBeNull();
+        retry.click();
+        expect(p.frames('bookmarks', 'item')).toContainEqual(expect.objectContaining({ jid: p.chat, autojoin: 1 }));
+        // The mock joins it: the line goes, the composer comes back with the draft.
+        p.row({ room_state: 'joining', room_error: '', room_reason: '' });
+        await p.redraw();
+        expect(p.gate()).toBeNull();
+        expect(p.composer()!.disabled).toBe(false);
+        expect(p.composer()!.shadowRoot.querySelector('textarea')!.value).toBe('hello room');
+        await p.done();
+    });
+
+    it('keeps the composer while the room is joining, with nothing over it', async () => {
+        const p = await page();
+        p.row({ room_state: 'joining' });
+        await p.redraw();
+        expect(p.gate()).toBeNull();
+        expect(p.composer()!.disabled).toBe(false);
+        await p.done();
+    });
+
+    it('offers Join for a room we left, and another nickname for one in use', async () => {
+        const p = await page();
+        p.row({ room_state: 'idle', autojoin: false });
+        await p.redraw();
+        expect(p.gate()!.shadowRoot.querySelector('.why')!.textContent).toBe('You are not in this room.');
+        expect(p.gate()!.shadowRoot.querySelector('.join')!.textContent!.trim()).toBe('Join');
+        expect(p.composer()!.disabled).toBe(true);
+
+        p.row({ room_state: 'error', autojoin: true, nick: 'ann', room_error: 'conflict' });
+        await p.redraw();
+        const prompt = vi.spyOn(p.store.ui, 'prompt').mockResolvedValue(' ann2 ');
+        p.gate()!.shadowRoot.querySelector<HTMLButtonElement>('.nick')!.click();
+        await settle();
+        expect(prompt).toHaveBeenCalledWith(expect.objectContaining({ value: 'ann' }));
+        expect(p.frames('bookmarks', 'item')).toContainEqual(expect.objectContaining({ jid: p.chat, autojoin: 1, nick: 'ann2' }));
+        await p.done();
+    });
+
+    it('says the reason on the room page too, with Try again', async () => {
+        const p = await page();
+        p.row({ room_state: 'error', room_error: 'forbidden' });
+        await p.redraw();
+        const el = document.createElement('aim-muc-details') as AimMucDetails;
+        el.store = p.store;
+        el.acc = p.acc;
+        el.jid = p.chat;
+        document.body.appendChild(el);
+        await settle();
+        await el.updateComplete;
+        const gate = el.shadowRoot!.querySelector('aim-room-gate') as Shadowed;
+        await gate.updateComplete;
+        expect(gate.shadowRoot.querySelector('.why')!.textContent).toBe('You are banned from this room.');
+        gate.shadowRoot.querySelector<HTMLButtonElement>('.join')!.click();
+        expect(p.frames('bookmarks', 'item')).toContainEqual(expect.objectContaining({ autojoin: 1 }));
+        el.remove();
+        await p.done();
+    });
+});

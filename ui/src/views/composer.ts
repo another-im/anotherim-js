@@ -1096,6 +1096,8 @@ export class AimComposer extends LitElement {
     }
 
     #send() {
+        // A disabled field (a room we are not in) keeps what was typed.
+        if (this.disabled) return;
         const body = this.draft.trim();
         if (!body && (!this.tray.length || this.editing)) return;
         this.draft = '';

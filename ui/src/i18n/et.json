@@ -1734,5 +1734,16 @@
     "Enable OMEMO 2": "Luba OMEMO 2",
     "Enable legacy OMEMO": "Luba vana OMEMO",
     "Could not read {name}": "Faili {name} ei saanud lugeda",
-    "Mentions only": "Ainult mainimised"
+    "Mentions only": "Ainult mainimised",
+    "This room is for members only.": "See ruum on ainult liikmetele.",
+    "You are banned from this room.": "Sul on sellesse ruumi pääs keelatud.",
+    "Someone in this room already uses your nickname.": "Keegi selles ruumis juba kasutab sinu hüüdnime.",
+    "This room needs a password, or the one saved is wrong.": "See ruum nõuab parooli või salvestatud parool on vale.",
+    "The room is full or not taking anyone now.": "Ruum on täis või ei võta praegu kedagi vastu.",
+    "This room does not exist.": "Seda ruumi pole olemas.",
+    "This room no longer exists.": "Seda ruumi pole enam olemas.",
+    "The room's server did not answer.": "Ruumi server ei vastanud.",
+    "The room does not take this nickname.": "Ruum ei luba seda hüüdnime.",
+    "The room did not let you in.": "Ruum ei lasknud sind sisse.",
+    "You are not in this room.": "Sa ei ole selles ruumis."
 }

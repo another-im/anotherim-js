@@ -1780,5 +1780,16 @@
     "Enable OMEMO 2": "Ieslēgt OMEMO 2",
     "Enable legacy OMEMO": "Ieslēgt veco OMEMO",
     "Could not read {name}": "Neizdevās nolasīt {name}",
-    "Mentions only": "Tikai pieminējumi"
+    "Mentions only": "Tikai pieminējumi",
+    "This room is for members only.": "Šī istaba ir tikai dalībniekiem.",
+    "You are banned from this room.": "Tev ir liegta piekļuve šai istabai.",
+    "Someone in this room already uses your nickname.": "Kāds šajā istabā jau izmanto tavu segvārdu.",
+    "This room needs a password, or the one saved is wrong.": "Šai istabai vajag paroli, vai saglabātā parole ir nepareiza.",
+    "The room is full or not taking anyone now.": "Istaba ir pilna vai šobrīd nevienu neuzņem.",
+    "This room does not exist.": "Šīs istabas nav.",
+    "This room no longer exists.": "Šīs istabas vairs nav.",
+    "The room's server did not answer.": "Istabas serveris neatbildēja.",
+    "The room does not take this nickname.": "Istaba nepieņem šo segvārdu.",
+    "The room did not let you in.": "Istaba tevi neielaida.",
+    "You are not in this room.": "Tu neesi šajā istabā."
 }

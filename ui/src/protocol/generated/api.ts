@@ -344,10 +344,13 @@ export type ChatEntry = {
     presence?: string;
     /** A MUC PM's (`pm`): the room's chat JID (`room@muc?join`), the chat to open for the room itself; absent on other rows. */
     room?: Jid;
+    /** Rooms only: the stanza error condition the join failed with (`registration-required`, `forbidden`, `conflict`, `not-authorized`, `service-unavailable`, `item-not-found`, `remote-server-not-found`, `remote-server-timeout` when the room never answered, `jid-malformed`, `gone`, ...), for a host that words the reason itself; "" unless room_state is `error` (since 1.0.1). */
+    room_error?: string;
     /** A MUC PM's (`pm`): the room's bookmark name, `""` for a room without one (a front end falls back to the room's address); absent on other rows. */
     room_name?: string;
+    /** Rooms only: room_error in English words, "" unless room_state is `error`. */
     room_reason?: string;
-    /** Rooms only: `joined`, `joining`, `idle`, `disconnected` or `error`, and when it is `error`, the server's words for why. */
+    /** Rooms only: `joined`, `joining`, `idle`, `disconnected` or `error`, and when it is `error`, room_reason and room_error say why. A refusal in a room we are in (a nick change the room turned down) leaves it `joined`. */
     room_state?: string;
     /** Which list the chat is in: `roster` (a contact), `bookmarks` (a room), or `free` -- history with someone in neither, who has no roster item to rename or remove and is offered "Add to contacts" instead (`ChatRowMenu.qml`). */
     source?: string;
@@ -5795,6 +5798,8 @@ export type BookmarksChangedEvent = {
 export type BookmarksRoomStateEvent = {
     /** The account the event is about. */
     acc: Jid;
+    /** The stanza error condition the join failed with, as ChatEntry.room_error; "" unless state is `error` (since 1.0.1). */
+    error?: string;
     jid?: Jid;
     reason?: string;
     state?: string;

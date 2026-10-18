@@ -1826,5 +1826,16 @@
     "Enable OMEMO 2": "Увімкнути OMEMO 2",
     "Enable legacy OMEMO": "Увімкнути застарілий OMEMO",
     "Could not read {name}": "Не вдалося прочитати {name}",
-    "Mentions only": "Лише згадки"
+    "Mentions only": "Лише згадки",
+    "This room is for members only.": "Ця кімната лише для учасників.",
+    "You are banned from this room.": "Вам заборонено вхід до цієї кімнати.",
+    "Someone in this room already uses your nickname.": "Хтось у цій кімнаті вже використовує ваш нік.",
+    "This room needs a password, or the one saved is wrong.": "Для цієї кімнати потрібен пароль, або збережений пароль неправильний.",
+    "The room is full or not taking anyone now.": "Кімната заповнена або зараз нікого не приймає.",
+    "This room does not exist.": "Такої кімнати немає.",
+    "This room no longer exists.": "Цієї кімнати більше немає.",
+    "The room's server did not answer.": "Сервер кімнати не відповів.",
+    "The room does not take this nickname.": "Кімната не приймає цей нік.",
+    "The room did not let you in.": "Кімната вас не впустила.",
+    "You are not in this room.": "Ви не в цій кімнаті."
 }

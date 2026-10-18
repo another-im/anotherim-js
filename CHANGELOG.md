@@ -28,6 +28,15 @@ talks to the server.
   page at full CPU: each key redrew the whole chat with every message in
   it, and a chat too short to scroll asked for older messages hundreds of
   times a second for as long as it was open.
+- A room you could not get into now says why, over the message field and
+  in Room details: members only, banned, nickname taken, password needed,
+  room full, room gone or its server not answering, with Try again (and
+  Change my nickname when yours is taken). While you are not in a room the
+  field is disabled, with Join, and what you typed stays in it; nothing is
+  sent into a room that would refuse it. A room that is still joining
+  takes messages as before. Built on libtacky 1.0.1, which now tells the
+  app the refusal itself and no longer marks a room failed when it only
+  turned down a nickname change.
 - A chat that is both pinned and muted shows the pin and the crossed bell;
   it showed the pin alone.
 - The window drags by the whole of the header bars: the chat header's
