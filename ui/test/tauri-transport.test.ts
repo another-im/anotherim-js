@@ -96,6 +96,27 @@ describe('TauriTransport files', () => {
         expect(invoke).toHaveBeenCalledWith('file_put', new Uint8Array(0), { headers: { 'x-name': 'empty.txt', 'x-size': '0' } });
     });
 
+    /*
+     * #23: Tauri's invoke makes its request with fetch, whose Headers take
+     * ISO-8859-1 alone: "Failed to construct 'Headers': String contains non
+     * ISO-8859-1 code point" for a Cyrillic name, before anything was sent.
+     * The name goes percent-encoded; the shell's ipc_body::name decodes it.
+     */
+    it.each(['Отчёт за 2026.pdf', '🐈 кот.png', 'a "quoted"; name=\'x\'.txt', '100% done,é.txt'])(
+        'sends %s in a header fetch accepts, and the shell gets it back exactly',
+        async (name) => {
+            const bytes = new Uint8Array([1, 2]);
+            // As it was sent before: fetch refused anything past Latin-1.
+            if ([...name].some((c) => c.codePointAt(0)! > 0xff)) expect(() => new Headers({ 'x-name': name })).toThrow();
+            const headers = bodyHeaders(name, bytes);
+            expect(() => new Headers(headers)).not.toThrow();
+            expect(headers['x-name']).toMatch(/^[\x21-\x7e]+$/);
+            expect(decodeURIComponent(headers['x-name']!)).toBe(name);
+            await new TauriTransport().files.keep!(name, bytes);
+            expect(invoke).toHaveBeenLastCalledWith('file_keep', bytes, { headers: headers });
+        },
+    );
+
     it('counts the bytes of a view, not of the buffer under it', () => {
         const view = new Uint8Array(new ArrayBuffer(10), 2, 3);
         expect(bodyHeaders('v.bin', view)).toEqual({ 'x-name': 'v.bin', 'x-size': '3' });

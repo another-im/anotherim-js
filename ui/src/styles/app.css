@@ -105,8 +105,12 @@ body:empty::after {
     color: var(--text-dim);
 }
 
+/* Selected text (theme.css, `--text-selection`); the components' shadow
+   roots have the same rule in sharedStyles, which this one does not reach
+   in every engine. */
 ::selection {
-    background: var(--selection);
+    background: var(--text-selection);
+    color: var(--text-selection-text);
 }
 
 /* A finger's long press is the app's own menu (the chat row's, the bubble's,

@@ -4,6 +4,7 @@ import type { XmlConsoleBacklogEntry, XmlConsoleReply } from '../protocol/api.js
 import type { ConsoleSource } from './xml-console.js';
 import { androidShell } from './android-shell.js';
 import { t } from '../i18n/index.js';
+import { bodyHeaders } from '../protocol/tauri-transport.js';
 
 /**
  * The XML console in a window of its own (the user, 2026-10-02: "I guess XML
@@ -383,7 +384,7 @@ export class TauriConsoleSource implements ConsoleSource {
      * (capabilities/xml-console.json). The path it went to.
      */
     async save(name: string, bytes: Uint8Array): Promise<string> {
-        return String((await this.#invoke('file_save', bytes, { headers: { 'x-name': name, 'x-size': String(bytes.byteLength) } })) ?? '');
+        return String((await this.#invoke('file_save', bytes, { headers: bodyHeaders(name, bytes) })) ?? '');
     }
 
     #frame(frame: string): void {

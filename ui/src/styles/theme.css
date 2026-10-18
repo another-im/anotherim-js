@@ -28,7 +28,16 @@
  * properties on <html>, the accent family and the tokens drawn from it on
  * both sides; with the theme's own accent nothing is written.
  *
- * Do not add a token to one theme only: every view reads all twenty-seven.
+ * Do not add a token to one theme only: every view reads all twenty-nine.
+ *
+ * `--text-selection` and `--text-selection-text` are selected text (the
+ * `::selection` rules in styles/app.css and views/shared-styles.ts), apart
+ * from `--selection`, which is a picked row's quiet tint: a mark for text
+ * must stand 3:1 off every ground it is drawn on -- the window, a field,
+ * the incoming bubble, the red one -- and its words 4.5:1 off it (#24 of
+ * 0.6.0 was Night's selection #2e2e2e on its #2c2c2c bubble). Our own
+ * bubble selects in its own two colours swapped (views/message-row.ts),
+ * which already stand 4.5:1 apart whatever the accent.
  *
  * `--bubble-danger` and `--bubble-danger-text` are a bubble that must not
  * be trusted at a glance (the user, 2026-10-12: "if refused key - the
@@ -82,6 +91,8 @@
     --chat-warning: var(--warning);
     --chat-text-on-accent: var(--text-on-accent);
     --chat-selection: var(--selection);
+    --chat-text-selection: var(--text-selection);
+    --chat-text-selection-text: var(--text-selection-text);
     --chat-menu-hover: var(--menu-hover);
     --chat-wallpaper-fill: var(--wallpaper-fill);
     --chat-wallpaper-ink: var(--wallpaper-ink);
@@ -115,6 +126,8 @@
     --warning: #f0b04b;
     --text-on-accent: #ffffff;
     --selection: #2e2e2e;
+    --text-selection: #8ab4f8;
+    --text-selection-text: #121212;
     --menu-hover: #2a2a2a;
     --wallpaper-fill: #242424;
     --wallpaper-ink: #ffffff;
@@ -148,6 +161,8 @@
     --warning: #d98c00;
     --text-on-accent: #ffffff;
     --selection: #e9e9e9;
+    --text-selection: #1d4fc4;
+    --text-selection-text: #ffffff;
     --menu-hover: #f0f0f0;
     --wallpaper-fill: #e8eefb;
     --wallpaper-ink: #2c6bed;
@@ -179,6 +194,8 @@
     --chat-warning: #dda01f;
     --chat-text-on-accent: #ffffff;
     --chat-selection: #a9cdf2;
+    --chat-text-selection: #2c6aa6;
+    --chat-text-selection-text: #ffffff;
     --chat-menu-hover: #e8f0f9;
     --chat-wallpaper-fill: #e8eefb;
     --chat-wallpaper-ink: #2c6bed;

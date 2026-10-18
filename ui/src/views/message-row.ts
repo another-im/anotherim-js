@@ -232,6 +232,11 @@ export class AimMessageRow extends LitElement {
                    bubble itself, not the palette's field colour, which on
                    an accent-filled bubble would be white under white text. */
                 --field: rgb(0 0 0 / 14%);
+                /* Selected text in the bubble's two colours swapped: they
+                   stand 4.5:1 apart on any accent, where the theme's mark
+                   could sit on the accent's own blue (#24). */
+                --text-selection: var(--bubble-out-text);
+                --text-selection-text: var(--bubble-out);
             }
 
             /* The XEP-0392 colour of the nick, tacky's; the accent until it lands. */

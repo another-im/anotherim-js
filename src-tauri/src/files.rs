@@ -106,7 +106,7 @@ fn xfer_path(app: &AppHandle, path: String) -> Result<PathBuf, String> {
 /// Leave the request's bytes where the backend can open them; the path.
 #[tauri::command]
 pub fn file_put(app: AppHandle, request: Request<'_>) -> Result<String, String> {
-    let name = header(&request, "x-name")?.to_owned();
+    let name = ipc_body::name(header(&request, "x-name")?)?;
     let bytes = body(&request)?;
     write_fresh(&xfer_dir(&app)?, &name, &bytes)
 }
@@ -128,7 +128,7 @@ fn outbox_dir(app: &AppHandle) -> Result<PathBuf, String> {
 /// Keep the request's bytes for the backend to send and retry from; the path.
 #[tauri::command]
 pub fn file_keep(app: AppHandle, request: Request<'_>) -> Result<String, String> {
-    let name = header(&request, "x-name")?.to_owned();
+    let name = ipc_body::name(header(&request, "x-name")?)?;
     let bytes = body(&request)?;
     write_fresh(&outbox_dir(&app)?, &name, &bytes)
 }
@@ -218,7 +218,7 @@ pub const CANCELLED: &str = "cancelled";
 /// `file_open` takes it wherever it is.
 #[tauri::command]
 pub async fn file_save(app: AppHandle, window: tauri::WebviewWindow, saved: State<'_, Saved>, request: Request<'_>) -> Result<String, String> {
-    let name = header(&request, "x-name")?.to_owned();
+    let name = ipc_body::name(header(&request, "x-name")?)?;
     let quiet = request.headers().contains_key("x-quiet");
     let bytes = body(&request)?;
     let dir = downloads_dir(&app)?;
