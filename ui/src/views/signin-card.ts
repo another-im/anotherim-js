@@ -596,6 +596,8 @@ export class AimSignInCard extends LitElement {
             this.open('menu');
             this.notice = t('{server} has no sign-in page of its own. Sign in with your password.', { server: domain });
         }
+        // The sign-in window closed before the server sent it back: the menu again.
+        if (this.stage === 'oauth' && o?.stage === 'idle' && !this.pending) this.open('menu');
         if (changed.has('presetServer') && this.presetServer) {
             const host = this.presetServer.trim().toLowerCase();
             this.otherServer = host !== DEFAULT_SERVER;
@@ -852,7 +854,7 @@ export class AimSignInCard extends LitElement {
             return;
         }
         this.addressProblem = '';
-        // A browser tab has no way back from the server's page: the password.
+        // No way back from the server's page here: the password.
         if (!o.available) {
             this.passwordMode = true;
             return;

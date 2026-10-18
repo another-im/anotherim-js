@@ -5,6 +5,7 @@ import { androidCallbacks, androidShell, type AndroidShell } from './android-she
 import { loopbackHost, type SsoHost } from './sso.js';
 import { oauthUnsupported } from './signin-methods.js';
 import { APP_NAME } from '../edition.js';
+import { t } from '../i18n/index.js';
 
 /**
  * Signing in on the server's own page (OAuth), the sign-in screen's default
@@ -15,8 +16,8 @@ import { APP_NAME } from '../edition.js';
  * for the account's tokens, adding and enabling the account). The way back
  * is the broker sign-in's host (`state/sso.ts`): the apps' loopback on the
  * desktop, and on Android the private scheme `im.another.messenger:/oauth`
- * the activity hands over. A browser tab has neither: it signs in with the
- * password instead.
+ * the activity hands over. A browser tab opens the page in a popup that
+ * comes back to this origin's callback page (`popupHost`).
  */
 
 export type OAuthStage = 'idle' | 'asking' | 'browser' | 'finishing' | 'done' | 'error' | 'unsupported';
@@ -59,6 +60,94 @@ export function androidSchemeHost(shell: Pick<AndroidShell, 'openLink' | 'takeOA
     };
 }
 
+/**
+ * The page a browser tab's sign-in comes back to: `public/oauth/callback.html`,
+ * served at this path by the web image's nginx, tools/serve.py and the dev
+ * server. It posts its own URL to the window that opened it and closes.
+ */
+export const POPUP_CALLBACK_PATH = '/oauth/callback';
+
+/** What the popup host needs of the tab's window. */
+export type PopupWindow = Pick<Window, 'open' | 'addEventListener' | 'removeEventListener'> & { location: { origin: string } };
+
+/**
+ * A browser tab: the server's page in a popup, back at this origin's
+ * callback page. The popup is opened blank in `prepare`, while the click
+ * that started the sign-in is still running (`start` calls it before its
+ * first await): one opened once oauth_begin has answered would be blocked.
+ * `open` sends it to the page and takes only a message from this origin,
+ * from that popup, naming the callback and the state libtacky made
+ * (`oauth_finish` checks the state too). A popup the user closes is a
+ * cancel; a blocked one an error, which offers the password.
+ */
+export function popupHost(win: PopupWindow, pollMs = 500): OAuthHost {
+    let popup: Window | null = null;
+    let state = '';
+    let stop: (() => void) | null = null;
+    const origin = () => win.location.origin;
+    const close = () => {
+        stop?.();
+        stop = null;
+        try {
+            popup?.close();
+        } catch {
+            // Gone already.
+        }
+        popup = null;
+    };
+    const ours = (data: unknown): data is string => {
+        if (typeof data !== 'string') return false;
+        let back: URL;
+        try {
+            back = new URL(data);
+        } catch {
+            return false;
+        }
+        if (back.origin !== origin() || back.pathname !== POPUP_CALLBACK_PATH) return false;
+        const got = back.searchParams.get('state') ?? new URLSearchParams(back.hash.slice(1)).get('state');
+        return got === state;
+    };
+    return {
+        async prepare() {
+            close();
+            state = '';
+            popup = win.open('about:blank', '_blank', 'popup,width=520,height=720');
+            if (!popup) throw new Error(t('The browser blocked the sign-in window. Allow pop-ups for this site and try again, or sign in with your password.'));
+            return `${origin()}${POPUP_CALLBACK_PATH}`;
+        },
+        async expect(s) {
+            state = s;
+        },
+        open(url) {
+            const w = popup;
+            if (!w || w.closed) return Promise.resolve(null);
+            return new Promise<string | null>((resolve) => {
+                const finish = (back: string | null) => {
+                    win.removeEventListener('message', onMessage);
+                    clearInterval(timer);
+                    stop = null;
+                    resolve(back);
+                };
+                const onMessage = (e: MessageEvent) => {
+                    if (e.origin !== origin() || e.source !== w || !ours(e.data)) return;
+                    finish(e.data);
+                    close();
+                };
+                const timer = setInterval(() => {
+                    if (w.closed) finish(null);
+                }, pollMs);
+                stop = () => finish(null);
+                win.addEventListener('message', onMessage as EventListener);
+                w.location.replace(url);
+            });
+        },
+        async show() {
+            popup?.focus();
+        },
+        cancel: close,
+    };
+}
+
 /** One sign-in at a time; `onSignedIn` hears the JID of the account it added. */
 export class OAuthSignIn extends Observable {
     #api: Pick<TackyApi, 'accountOauthBegin' | 'accountOauthFinish'>;
@@ -70,7 +159,7 @@ export class OAuthSignIn extends Observable {
     #run = 0;
     #signedIn = new Set<(jid: string) => void>();
 
-    /** `host` null: no way back from the browser here (a browser tab). */
+    /** `host` null: no way back from the browser here. */
     constructor(api: Pick<TackyApi, 'accountOauthBegin' | 'accountOauthFinish'>, host: OAuthHost | null) {
         super();
         this.#api = api;
@@ -89,7 +178,7 @@ export class OAuthSignIn extends Observable {
         return this.#acc;
     }
 
-    /** Whether there is a way back from the browser here (not in a browser tab). */
+    /** Whether there is a way back from the browser here. */
     get available(): boolean {
         return this.#host !== null;
     }
@@ -118,13 +207,21 @@ export class OAuthSignIn extends Observable {
         try {
             const redirect = await host.prepare('', '');
             if (run !== this.#run) return;
-            const begun = await this.#api.accountOauthBegin({ acc, client_name: APP_NAME, client_id: OAUTH_CLIENT_ID, redirect_uri: redirect });
+            // An https redirect is a page's own (a browser tab): Prosody's
+            // mod_http_oauth2 takes it only on the client_uri's host.
+            const page = redirect.startsWith('https://') ? { client_uri: new URL(redirect).origin } : {};
+            const begun = await this.#api.accountOauthBegin({ acc, client_name: APP_NAME, client_id: OAUTH_CLIENT_ID, redirect_uri: redirect, ...page });
             if (run !== this.#run) return;
             await host.expect?.(begun.state);
             this.#url = begun.url;
             this.#set('browser');
             const back = await host.open(begun.url);
-            if (back === null || run !== this.#run) return;
+            if (run !== this.#run) return;
+            // Nothing came back: the popup was closed.
+            if (back === null) {
+                this.#set('idle');
+                return;
+            }
             this.#set('finishing');
             const jid = await this.#api.accountOauthFinish({ acc, url: back });
             if (run !== this.#run) return;
@@ -163,5 +260,6 @@ export function oauthSignIn(store: Store, host?: OAuthHost | null): OAuthSignIn 
 function defaultHost(store: Store): OAuthHost | null {
     const shell = androidShell();
     if (shell) return androidSchemeHost(shell);
-    return '__TAURI_INTERNALS__' in globalThis ? loopbackHost(store.api) : null;
+    if ('__TAURI_INTERNALS__' in globalThis) return loopbackHost(store.api);
+    return typeof window !== 'undefined' && typeof window.open === 'function' ? popupHost(window) : null;
 }

@@ -65,6 +65,11 @@ class Handler(http.server.SimpleHTTPRequestHandler):
     # Single-page app: the UI has no routes yet, but a 404 on a reload is a
     # trap worth closing before it is one.
     def send_head(self):
+        # A browser tab's OAuth sign-in comes back to /oauth/callback, which
+        # is oauth/callback.html (docker/web-image.nginx.conf does the same).
+        bare, _, query = self.path.partition("?")
+        if bare == "/oauth/callback":
+            self.path = "/oauth/callback.html" + ("?" + query if query else "")
         path = self.translate_path(self.path)
         if not os.path.exists(path) and "." not in os.path.basename(path):
             self.path = "/"

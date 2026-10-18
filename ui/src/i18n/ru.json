@@ -1048,6 +1048,7 @@
     "The backend stopped: {reason}": "Бэкенд остановился: {reason}",
     "The broker sign-in needs the backend.": "Для входа через брокер нужна серверная часть.",
     "The broker signs you in on its own page and hands the account back here.": "Брокер выполняет вход на своей странице и возвращает учётную запись сюда.",
+    "The browser blocked the sign-in window. Allow pop-ups for this site and try again, or sign in with your password.": "Браузер заблокировал окно входа. Разрешите всплывающие окна для этого сайта и попробуйте снова или войдите с паролем.",
     "The call could not be started.": "Не удалось начать звонок.",
     "The camera could not be opened. Paste the code instead.": "Не удалось открыть камеру. Вставьте код вручную.",
     "The camera could not be opened. Paste the link instead.": "Не удалось открыть камеру. Вставьте ссылку.",

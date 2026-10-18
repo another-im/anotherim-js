@@ -1608,8 +1608,9 @@ SCREENS += [
         "anotherim.store.ui.closeAll()",
         f"{WELCOME}.querySelector('.have').click()",
         f"(() => {{ const i = {CARD}.querySelector('#address'); i.value = 'ann'; i.dispatchEvent(new Event('input')); }})()",
-        # A page has no way back from the server's page: the password field, in place.
-        f"{CARD}.querySelector('form.oauth-form').requestSubmit()",
+        # A page signs in on the server's page too (a popup), and offers the password beside it.
+        ('Continue on another.im is the way in', f"{CARD}.querySelector('.oauth-go').textContent.includes('Continue on another.im') && !{CARD}.querySelector('#pw')"),
+        f"{CARD}.querySelector('.use-password').click()",
         ('the password field in place of Continue', f"!!{CARD}.querySelector('#pw') && !!{CARD}.querySelector('.login') && {CARD}.querySelector('#address').value === 'ann'"),
     ], '', None, 'night'),
     ('signin provider', 380, 760, [

@@ -203,7 +203,7 @@ describe('the OAuth sign-in', () => {
         expect(o.stage).toBe('unsupported');
         await o.start('ann@down.example');
         expect(o.stage).toBe('error');
-        // No way back from the browser (a browser tab): nothing to start.
+        // No way back from the browser: nothing to start.
         const tab = new OAuthSignIn(store.api, null);
         expect(tab.available).toBe(false);
         await backend.stop();
@@ -279,7 +279,7 @@ describe('the sign-in card: OAuth by default', () => {
         await backend.stop();
     });
 
-    it('in a browser tab, with no way back from the server’s page, the menu asks for the password', async () => {
+    it('with no way back from the server’s page, the menu asks for the password', async () => {
         const { backend, store } = await freshStore();
         oauthSignIn(store, null);
         const el = await card(store);
