@@ -1109,24 +1109,16 @@ def account_screens(theme):
         (f'account menu more {theme}', 1100, 720, [
             f"{LIST}.querySelector('.title .me').click()",
             f"[...{MENU}.querySelectorAll('button.item')].at(-1).click()",
-            ('More is a menu of its own: Back, Connection info, Server commands, Transports, Service discovery, Night mode', f"[...{MENU}.querySelectorAll('button.item .label')].map((l) => l.textContent.trim()).join('|') === 'Back|Connection info|Server commands|Transports|Service discovery|Night mode'"),
+            ('More is a menu of its own: Back, Connection info, XML console, Server commands, Transports, Service discovery, Night mode', f"[...{MENU}.querySelectorAll('button.item .label')].map((l) => l.textContent.trim()).join('|') === 'Back|Connection info|XML console|Server commands|Transports|Service discovery|Night mode'"),
         ], '', None, theme),
         (f'connection info {theme}', 1100, 800, [
             "anotherim.store.ui.open('server-info', { acc: 'ann@another.im' })",
-            ('four tabs, Connection in front', f"[...{SI}.querySelectorAll('.tab')].map((t) => t.dataset.tab).join() === 'connection,xeps,console,notifications' && {SI}.querySelector('.tab[aria-selected=true]').dataset.tab === 'connection'"),
+            ('three tabs, Connection in front', f"[...{SI}.querySelectorAll('.tab')].map((t) => t.dataset.tab).join() === 'connection,xeps,notifications' && {SI}.querySelector('.tab[aria-selected=true]').dataset.tab === 'connection'"),
             ('the connection and our caps on it, no XEP checklist', f"!!{SI}.querySelector('.card.connection') && !!{SI}.querySelector('.card.caps') && !{SI}.querySelector('.xep')"),
         ], '', None, theme),
         (f'connection info xeps {theme}', 1100, 800, [
             "anotherim.store.ui.open('server-info', { acc: 'ann@another.im', tab: 'xeps' })",
             ('the checklist with HTTP upload under it', f"{SI}.querySelectorAll('.xep').length > 10 && !!{SI}.querySelector('.card.upload .max-size')"),
-        ], '', None, theme),
-        (f'connection info console {theme}', 1100, 800, [
-            "anotherim.store.ui.open('server-info', { acc: 'ann@another.im', tab: 'console' })",
-            f"{SI}.querySelector('.start-console').click()",
-            ('the tiny console records, with Stop and Open in a window', f"!!{SI}.querySelector('aim-xml-console[embedded]') && !!{SI}.querySelector('.stop-console') && !!{SI}.querySelector('.detach')"),
-            "void 0",
-            ('the stream comes in', f"{SI}.querySelector('aim-xml-console').shadowRoot.querySelectorAll('.entry').length > 0"),
-            ('the console fits the sheet', f"(() => {{ const c = {SI}.querySelector('aim-xml-console').getBoundingClientRect(); return c.right <= innerWidth && c.height > 200; }})()"),
         ], '', None, theme),
         (f'connection info notifications {theme}', 1100, 800, [
             "anotherim.store.ui.open('server-info', { acc: 'ann@another.im', tab: 'notifications' })",
@@ -1619,9 +1611,8 @@ SCREENS += [
         f"{WELCOME}.querySelector('.have').click()",
         f"{CARD}.querySelector('.change-provider').click()",
         ('Provider: another.im chosen', f"{CARD}.querySelector('h2').textContent.trim() === 'Provider' && {CARD}.querySelector('.pick-default').checked"),
-        ('the connection by hand', f"!!{CARD}.querySelector('#server-host') && !!{CARD}.querySelector('#server-port') && !!{CARD}.querySelector('.segmented')"),
+        ('a browser tab asks only for a WebSocket URL', f"!!{CARD}.querySelector('#ws') && !{CARD}.querySelector('#server-host') && !{CARD}.querySelector('#server-port') && !{CARD}.querySelector('.segmented')"),
         f"(() => {{ const i = {CARD}.querySelector('#server-name'); i.value = 'jabber.example'; i.dispatchEvent(new Event('input')); }})()",
-        f"{CARD}.querySelector('.tls-direct').click()",
         ('typing a server picks it', f"{CARD}.querySelector('.pick-other').checked && {CARD}.querySelector('.provider-go').textContent.trim() === 'Use jabber.example'"),
     ], '', None, 'night'),
     ('signin provider day', 380, 760, [
@@ -1950,9 +1941,9 @@ def viewer_screens(width):
             ('and fitted inside the stage', inside(VIEWER_STAGE, 'img.photo')),
             *common,
             ('Previous is disabled on the first', f"{VIEWER}.querySelector('.prev').disabled && !{VIEWER}.querySelector('.next').disabled"),
-            f"{VIEWER}.querySelector('.stage').dispatchEvent(new MouseEvent('dblclick', {{ bubbles: true, clientX: innerWidth / 2, clientY: innerHeight / 2 }}))",
+            f"{VIEWER}.querySelector('img.photo').dispatchEvent(new MouseEvent('dblclick', {{ bubbles: true, composed: true, clientX: innerWidth / 2, clientY: innerHeight / 2 }}))",
             ('a double click shows the picture at its own pixels', f"!{VIEWER}.querySelector('img.photo').style.transform.includes('scale(1)')"),
-            f"{VIEWER}.querySelector('.stage').dispatchEvent(new MouseEvent('dblclick', {{ bubbles: true }}))",
+            f"{VIEWER}.querySelector('img.photo').dispatchEvent(new MouseEvent('dblclick', {{ bubbles: true, composed: true }}))",
             ('and another fits it again', f"{VIEWER}.querySelector('img.photo').style.transform.includes('scale(1)')"),
         ]),
         (f'media viewer video{phone}', width, 720, [
