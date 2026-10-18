@@ -139,6 +139,10 @@ export function viewable(item: Pick<ViewerItem, 'kind' | 'mime'>): boolean {
 
 const MAX_ZOOM = 8;
 const SWIPE = 60;
+/** How far from a side of the stage a tap on the backdrop steps rather than closes: the arrow's own strip. */
+const EDGE = 64;
+/** How far a press may wander and still be a tap. */
+const TAP = 6;
 
 type Failure = 'fetch' | 'show';
 
@@ -290,6 +294,8 @@ export class AimMediaViewer extends LitElement {
             .step:disabled {
                 opacity: 0.25;
                 cursor: default;
+                /* A tap on a spent arrow is a tap on the backdrop: it closes. */
+                pointer-events: none;
             }
 
             .prev {
@@ -370,6 +376,10 @@ export class AimMediaViewer extends LitElement {
     #pointers = new Map<number, { x: number; y: number }>();
     #gesture: { x: number; y: number; t: number; zoom: number; tx: number; ty: number; dist: number } | null = null;
     #pinched = false;
+    /** The press began on the empty stage around the item, with the main button. */
+    #onBackdrop = false;
+    /** The last press was a tap on the backdrop: the click that follows it acts. */
+    #backdropTapped = false;
     #lastTap = { t: 0, x: 0, y: 0 };
     #onKey = (e: KeyboardEvent) => this.#key(e);
     #onFullscreen = () => (this.fullscreen = !!document.fullscreenElement);
@@ -604,8 +614,10 @@ export class AimMediaViewer extends LitElement {
 
     #down(e: PointerEvent) {
         const target = e.composedPath()[0] as Element | undefined;
+        this.#backdropTapped = false;
         // The controls are their own: a press on a button or a sound's player is not a gesture.
         if (target?.closest?.('button, audio')) return;
+        if (!this.#pointers.size) this.#onBackdrop = target === e.currentTarget && e.button === 0;
         this.#pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
         if (this.items[this.at]?.kind === 'image') (e.currentTarget as Element).setPointerCapture?.(e.pointerId);
         this.#begin(e.timeStamp);
@@ -657,6 +669,14 @@ export class AimMediaViewer extends LitElement {
         const dy = e.clientY - g.y;
         const dt = e.timeStamp - g.t;
         const kind = this.items[this.at]?.kind;
+        // A tap on the backdrop, not the item: pressed and let go there
+        // without a drag (a pan of a zoomed picture that ends off it is not
+        // one). It acts on the click that follows, as the sheet's scrim
+        // does, so a touch's click does not land on the chat underneath.
+        if (this.#onBackdrop && Math.hypot(dx, dy) < TAP) {
+            this.#backdropTapped = true;
+            return;
+        }
         if (this.zoom === 1 || kind !== 'image') {
             if (Math.abs(dx) > SWIPE && Math.abs(dx) > 1.5 * Math.abs(dy) && dt < 800) {
                 this.go(this.at + (dx < 0 ? 1 : -1));
@@ -677,6 +697,29 @@ export class AimMediaViewer extends LitElement {
                 this.#lastTap = { t: e.timeStamp, x: e.clientX, y: e.clientY };
             }
         }
+    }
+
+    /**
+     * The empty stage around the item closes the viewer, as Telegram's does;
+     * only a strip at each side, the arrow's, steps instead, and closes too
+     * where there is nothing more that way.
+     */
+    #backdropClick(e: MouseEvent) {
+        if (!this.#backdropTapped || e.composedPath()[0] !== e.currentTarget) return;
+        this.#backdropTapped = false;
+        const clientX = e.clientX;
+        const r = this.renderRoot.querySelector('.stage')?.getBoundingClientRect();
+        if (r && this.items.length > 1) {
+            if (clientX - r.left < EDGE && this.at > 0) {
+                this.go(this.at - 1);
+                return;
+            }
+            if (r.right - clientX < EDGE && this.at < this.items.length - 1) {
+                this.go(this.at + 1);
+                return;
+            }
+        }
+        this.#close();
     }
 
     // -- the host's doors -----------------------------------------------
@@ -790,8 +833,9 @@ export class AimMediaViewer extends LitElement {
                 @pointermove=${this.#move}
                 @pointerup=${this.#up}
                 @pointercancel=${this.#up}
+                @click=${this.#backdropClick}
                 @wheel=${this.#wheel}
-                @dblclick=${(e: MouseEvent) => item?.kind === 'image' && this.#toggleZoom(e.clientX, e.clientY)}
+                @dblclick=${(e: MouseEvent) => item?.kind === 'image' && e.composedPath()[0] !== e.currentTarget && this.#toggleZoom(e.clientX, e.clientY)}
             >
                 ${item ? this.#content(item) : nothing}
                 ${n > 1
