@@ -8,6 +8,12 @@ import { fakeBackend, flush } from './fake-transport.js';
 import { REPEAT_VAR, brokerLabel, jidOf, validServer, type AimSignInCard } from '../src/views/signin-card.js';
 import '../src/views/signin-card.js';
 
+// The connection by hand (host, port, TLS mode) is the shells'; these tests run as one.
+vi.mock('../src/state/route.js', async (importOriginal) => ({
+    ...(await importOriginal<typeof import('../src/state/route.js')>()),
+    webSocketOnly: () => false,
+}));
+
 const saved = { ...edition };
 afterEach(() => {
     Object.assign(edition, saved);

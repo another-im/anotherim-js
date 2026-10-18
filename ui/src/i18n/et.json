@@ -712,6 +712,7 @@
     "Opening your message store…": "Sõnumihoidla avamine…",
     "Optional, for a browser: the account keeps it.": "Valikuline, brauseri jaoks: konto jätab selle meelde.",
     "Optional. Leave empty to find the server from its name; the WebSocket URL outranks the host.": "Valikuline. Jäta tühjaks, et server leitaks nime järgi; WebSocketi URL on hosti ees.",
+    "Optional. Leave empty to find the address from the domain.": "Valikuline. Jätke tühjaks, et aadress leitaks domeeni järgi.",
     "Optional. Leave empty to find the server from the domain.": "Valikuline. Jätke tühjaks, et server leitaks domeeni järgi.",
     "Optional. Used instead of the host above when given.": "Valikuline. Kui on antud, kasutatakse seda ülaloleva hosti asemel.",
     "Or let another.im stay connected while it is out of sight. It shows a quiet \"connected\" notice and asks the system not to stop it to save battery; this uses more battery than push.": "Või laske another.im-il jääda ühendatuks ka siis, kui see on silmist. See näitab vaikset teadet „ühendatud“ ja palub süsteemil end aku säästmiseks mitte peatada; see kulutab rohkem akut kui tõuketeavitused.",

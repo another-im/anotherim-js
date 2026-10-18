@@ -729,6 +729,7 @@
     "Opening your message store…": "Открытие хранилища сообщений…",
     "Optional, for a browser: the account keeps it.": "Необязательно, для браузера: учётная запись его сохраняет.",
     "Optional. Leave empty to find the server from its name; the WebSocket URL outranks the host.": "Необязательно. Оставьте пустым, чтобы найти сервер по имени; URL WebSocket важнее хоста.",
+    "Optional. Leave empty to find the address from the domain.": "Необязательно. Оставьте пустым, чтобы найти адрес по домену.",
     "Optional. Leave empty to find the server from the domain.": "Необязательно. Оставьте пустым, чтобы найти сервер по домену.",
     "Optional. Used instead of the host above when given.": "Необязательно. Если указан, используется вместо хоста выше.",
     "Or let another.im stay connected while it is out of sight. It shows a quiet \"connected\" notice and asks the system not to stop it to save battery; this uses more battery than push.": "Или позвольте another.im оставаться на связи, пока он не на виду. Он показывает тихое уведомление «подключено» и просит систему не останавливать его ради экономии батареи; это расходует больше батареи, чем push.",

@@ -768,6 +768,7 @@
   "Open thread": "",
   "Open with": "",
   "Opening your message store…": "",
+  "Optional. Leave empty to find the address from the domain.": "",
   "Optional. Leave empty to find the server from its name; the WebSocket URL outranks the host.": "",
   "Optional. Leave empty to find the server from the domain.": "",
   "Optional. Used instead of the host above when given.": "",

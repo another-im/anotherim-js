@@ -33,6 +33,11 @@ talks to the server.
   its picture, video, file, link or quoted reply included, selects it;
   on a picture it opened the viewer instead, and a file, a video or a link
   did their own thing.
+- In the web version the connection settings ask only for what a browser
+  can use: a WebSocket URL, found from the domain when left empty. The
+  host, port and STARTTLS or direct TLS choices, which a browser cannot
+  use, are gone from account settings and the sign-in screen, and saving
+  leaves any stored for the account (by the app) as they were.
 
 ## 0.6.0 — 2026-10-17
 

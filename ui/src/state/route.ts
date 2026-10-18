@@ -83,6 +83,17 @@ export function routesByBrowser(g: object = globalThis): boolean {
     return certificatesByBrowser(g);
 }
 
+/**
+ * Whether the account reaches its server only by a WebSocket (RFC 7395):
+ * the browser tab again, the same test. There no host, port or TLS mode
+ * applies -- libtacky dials the WebSocket URL given, or the one the
+ * domain's host-meta names -- so the forms ask for the URL alone and keep
+ * whatever host, port and mode an account has stored as they are.
+ */
+export function webSocketOnly(g: object = globalThis): boolean {
+    return certificatesByBrowser(g);
+}
+
 function flag(v: unknown): boolean {
     return v === true || v === 1 || v === '1' || v === 'true';
 }

@@ -14,6 +14,12 @@ import '../src/views/contact-info.js';
 import '../src/views/overlays.js';
 import type { AimOverlays } from '../src/views/overlays.js';
 
+// The connection by hand (host, port, TLS mode) is the shells'; these tests run as one.
+vi.mock('../src/state/route.js', async (importOriginal) => ({
+    ...(await importOriginal<typeof import('../src/state/route.js')>()),
+    webSocketOnly: () => false,
+}));
+
 /** A store over the mock, opened, with the overlays drawn -- the sheets live there. */
 async function opened(options: ConstructorParameters<typeof MockTransport>[0] = {}) {
     const backend = new Backend(new MockTransport({ autoScript: false, ...options }), { timeoutMs: 2000 });

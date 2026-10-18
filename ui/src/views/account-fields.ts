@@ -13,7 +13,7 @@ import type { CertificateTrust } from '../protocol/generated/api.js';
 import { certificateSummary } from './certificate-prompt.js';
 import './route-chooser.js';
 import type { AimRouteChooser, RouteChangeDetail } from './route-chooser.js';
-import { DIRECT, routeAddress, routeKind, routesByBrowser, sameRoute, type Route } from '../state/route.js';
+import { DIRECT, routeAddress, routeKind, routesByBrowser, sameRoute, webSocketOnly, type Route } from '../state/route.js';
 
 // Where it lived first; the preferences' app-wide card shows the same lines.
 export { certificateSummary };
@@ -266,12 +266,13 @@ export class AimAccountFields extends LitElement {
         const s = this.#settings;
         if (!s) return false;
         const v = this.#values;
+        if (v.password !== s.password || v.websocketUrl.trim() !== s.websocketUrl) return true;
+        // A browser tab has no host, port or mode to edit (`webSocketOnly`).
         return (
-            v.password !== s.password ||
-            v.websocketUrl.trim() !== s.websocketUrl ||
-            v.host.trim() !== s.host ||
-            this.#portNumber !== s.port ||
-            v.directTls !== s.directTls
+            !webSocketOnly() &&
+            (v.host.trim() !== s.host ||
+                this.#portNumber !== s.port ||
+                v.directTls !== s.directTls)
         );
     }
 
@@ -298,7 +299,6 @@ export class AimAccountFields extends LitElement {
     /** The address, the credential and where the server is. */
     #accountCard(s: AccountSettings) {
         const v = this.#values;
-        const advanced = this.advanced || !!s.websocketUrl;
         return card(
             {
                 title: t('Account'),
@@ -318,73 +318,7 @@ export class AimAccountFields extends LitElement {
                         @input=${(e: Event) => (this.password = (e.target as HTMLInputElement).value)}
                     />`,
                 }),
-                fieldRow({
-                    label: t('Custom server'),
-                    htmlFor: 'host',
-                    cls: 'custom-server',
-                    hint: t('Optional. Leave empty to find the server from the domain.'),
-                    control: html`<input
-                            id="host"
-                            type="text"
-                            inputmode="url"
-                            autocomplete="off"
-                            placeholder="xmpp.example.com"
-                            .value=${v.host}
-                            @input=${(e: Event) => (this.host = (e.target as HTMLInputElement).value)}
-                        />
-                        <div class="pair">
-                            <label>
-                                <span class="label">${t('Port')}</span>
-                                <input
-                                    id="port"
-                                    type="number"
-                                    inputmode="numeric"
-                                    min="1"
-                                    max="65535"
-                                    placeholder=${v.directTls ? '5223' : '5222'}
-                                    .value=${v.port}
-                                    @input=${(e: Event) => (this.port = (e.target as HTMLInputElement).value)}
-                                />
-                            </label>
-                            <label>
-                                <span class="label">${t('Encryption')}</span>
-                                <select
-                                    id="tls"
-                                    .value=${v.directTls ? 'direct' : 'starttls'}
-                                    @change=${(e: Event) =>
-                                        (this.directTls = (e.target as HTMLSelectElement).value === 'direct')}
-                                >
-                                    <option value="starttls" ?selected=${!v.directTls}>STARTTLS</option>
-                                    <option value="direct" ?selected=${v.directTls}>${t('Direct TLS')}</option>
-                                </select>
-                            </label>
-                        </div>`,
-                }),
-                actionRow({
-                    id: 'advanced',
-                    title: t('Advanced'),
-                    subtitle: t('A WebSocket endpoint, used instead of the host above.'),
-                    expanded: advanced,
-                    controls: 'advanced-fields',
-                    onClick: () => (this.advanced = !advanced),
-                }),
-                advanced
-                    ? fieldRow({
-                          id: 'advanced-fields',
-                          label: t('WebSocket URL'),
-                          htmlFor: 'websocket-url',
-                          hint: t('Optional. Used instead of the host above when given.'),
-                          control: html`<input
-                              id="websocket-url"
-                              type="url"
-                              inputmode="url"
-                              autocomplete="off"
-                              placeholder="wss://example.com/xmpp-websocket"
-                              .value=${v.websocketUrl}
-                              @input=${(e: Event) => (this.websocketUrl = (e.target as HTMLInputElement).value)}
-                          />`,
-                      })
-                    : nothing,
+                ...this.#endpointRows(s),
                 ...this.#routeRows(s),
                 this.#endpointDirty
                     ? noteRow(t('Takes effect the next time this account connects.'), { cls: 'next-connect' })
@@ -392,6 +326,97 @@ export class AimAccountFields extends LitElement {
                 this.#connectionDirty || s.status ? this.#saveRow(s) : nothing,
             ],
         );
+    }
+
+    /**
+     * Where the server is: a host, port and TLS mode by hand, with a
+     * WebSocket URL under a fold; in a browser tab, which reaches the
+     * server only by a WebSocket, the URL alone.
+     */
+    #endpointRows(s: AccountSettings) {
+        const v = this.#values;
+        const urlInput = html`<input
+            id="websocket-url"
+            type="url"
+            inputmode="url"
+            autocomplete="off"
+            placeholder="wss://example.com/xmpp-websocket"
+            .value=${v.websocketUrl}
+            @input=${(e: Event) => (this.websocketUrl = (e.target as HTMLInputElement).value)}
+        />`;
+        if (webSocketOnly()) {
+            return [
+                fieldRow({
+                    label: t('WebSocket URL'),
+                    htmlFor: 'websocket-url',
+                    cls: 'websocket',
+                    hint: t('Optional. Leave empty to find the address from the domain.'),
+                    control: urlInput,
+                }),
+            ];
+        }
+        const advanced = this.advanced || !!s.websocketUrl;
+        return [
+            fieldRow({
+                label: t('Custom server'),
+                htmlFor: 'host',
+                cls: 'custom-server',
+                hint: t('Optional. Leave empty to find the server from the domain.'),
+                control: html`<input
+                        id="host"
+                        type="text"
+                        inputmode="url"
+                        autocomplete="off"
+                        placeholder="xmpp.example.com"
+                        .value=${v.host}
+                        @input=${(e: Event) => (this.host = (e.target as HTMLInputElement).value)}
+                    />
+                    <div class="pair">
+                        <label>
+                            <span class="label">${t('Port')}</span>
+                            <input
+                                id="port"
+                                type="number"
+                                inputmode="numeric"
+                                min="1"
+                                max="65535"
+                                placeholder=${v.directTls ? '5223' : '5222'}
+                                .value=${v.port}
+                                @input=${(e: Event) => (this.port = (e.target as HTMLInputElement).value)}
+                            />
+                        </label>
+                        <label>
+                            <span class="label">${t('Encryption')}</span>
+                            <select
+                                id="tls"
+                                .value=${v.directTls ? 'direct' : 'starttls'}
+                                @change=${(e: Event) =>
+                                    (this.directTls = (e.target as HTMLSelectElement).value === 'direct')}
+                            >
+                                <option value="starttls" ?selected=${!v.directTls}>STARTTLS</option>
+                                <option value="direct" ?selected=${v.directTls}>${t('Direct TLS')}</option>
+                            </select>
+                        </label>
+                    </div>`,
+            }),
+            actionRow({
+                id: 'advanced',
+                title: t('Advanced'),
+                subtitle: t('A WebSocket endpoint, used instead of the host above.'),
+                expanded: advanced,
+                controls: 'advanced-fields',
+                onClick: () => (this.advanced = !advanced),
+            }),
+            advanced
+                ? fieldRow({
+                      id: 'advanced-fields',
+                      label: t('WebSocket URL'),
+                      htmlFor: 'websocket-url',
+                      hint: t('Optional. Used instead of the host above when given.'),
+                      control: urlInput,
+                  })
+                : nothing,
+        ];
     }
 
     /**
@@ -594,11 +619,21 @@ export class AimAccountFields extends LitElement {
         if (this.#connectionDirty) this.#save();
     };
 
-    /** The credential and the endpoint as edited; the name goes as stored (contact info edits it). */
+    /**
+     * The credential and the endpoint as edited; the name goes as stored
+     * (contact info edits it). A browser tab shows no host, port or mode, so
+     * the stored ones go back as they are, as does the route it has no
+     * chooser for.
+     */
     #save() {
         const v = this.#values;
         const s = this.#settings;
-        s?.save(v.password, s.nick, v.websocketUrl.trim(), v.host.trim(), this.#portNumber, v.directTls, routesByBrowser() ? s.route : v.route);
+        if (!s) return;
+        if (webSocketOnly()) {
+            s.save(v.password, s.nick, v.websocketUrl.trim(), s.host, s.port, s.directTls, routesByBrowser() ? s.route : v.route);
+            return;
+        }
+        s.save(v.password, s.nick, v.websocketUrl.trim(), v.host.trim(), this.#portNumber, v.directTls, routesByBrowser() ? s.route : v.route);
     }
 }
 

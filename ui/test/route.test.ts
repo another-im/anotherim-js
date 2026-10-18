@@ -7,7 +7,7 @@ import { Store } from '../src/state/store.js';
 import { Registration } from '../src/state/registration.js';
 import { AccountSettings } from '../src/state/account-settings.js';
 import { AccountsState, accountsState, stateText } from '../src/state/accounts.js';
-import { DIRECT, routeAddress, routeFields, routeKind, routeOf, routesByBrowser } from '../src/state/route.js';
+import { DIRECT, routeAddress, routeFields, routeKind, routeOf, routesByBrowser, webSocketOnly } from '../src/state/route.js';
 import { liveRouteText, type AimAccountFields } from '../src/views/account-fields.js';
 import type { AimRouteChooser } from '../src/views/route-chooser.js';
 import type { AimSignInCard } from '../src/views/signin-card.js';
@@ -16,15 +16,23 @@ import '../src/views/route-chooser.js';
 import '../src/views/account-fields.js';
 import '../src/views/signin-card.js';
 
-// The desktop and Android shells choose a route; the tests run as one of them.
+// The desktop and Android shells choose a route and the connection by hand; the tests run as one of them.
 vi.mock('../src/state/route.js', async (importOriginal) => ({
     ...(await importOriginal<typeof import('../src/state/route.js')>()),
     routesByBrowser: vi.fn(() => false),
+    webSocketOnly: vi.fn(() => false),
 }));
+
+/** The browser tab: no route, and the WebSocket alone. */
+function asBrowserTab() {
+    vi.mocked(routesByBrowser).mockReturnValue(true);
+    vi.mocked(webSocketOnly).mockReturnValue(true);
+}
 
 afterEach(() => {
     document.body.replaceChildren();
     vi.mocked(routesByBrowser).mockReturnValue(false);
+    vi.mocked(webSocketOnly).mockReturnValue(false);
 });
 
 const ACC = 'me@another.im';
@@ -336,8 +344,10 @@ async function mockStore(accounts?: string[]) {
 }
 
 describe('the account page and the route', () => {
-    async function page() {
+    /** The account page; `before` sets up the stored account first. */
+    async function page(before?: (store: Store) => void) {
         const { backend, store } = await mockStore();
+        before?.(store);
         accountsState(store);
         await wait(50);
         const el = document.createElement('aim-account-fields') as AimAccountFields;
@@ -350,7 +360,7 @@ describe('the account page and the route', () => {
         const root = el.shadowRoot!;
         const route = () => root.querySelector<AimRouteChooser>('aim-route-chooser')!;
         const settle = async () => {
-            await route().updateComplete;
+            await route()?.updateComplete;
             await el.updateComplete;
             await wait(30);
             await el.updateComplete;
@@ -423,6 +433,44 @@ describe('the account page and the route', () => {
         const { backend, root } = await page();
         expect(root.querySelector('aim-route-chooser')).toBeNull();
         expect(root.querySelector('.route-live')).toBeNull();
+        await backend.stop();
+    });
+
+    it('asks a shell for host, port and encryption, with the WebSocket URL under Advanced', async () => {
+        const { backend, root } = await page();
+        expect(root.querySelector('#host')).not.toBeNull();
+        expect(root.querySelector('#port')).not.toBeNull();
+        expect(root.querySelector('#tls')).not.toBeNull();
+        expect(root.querySelector('#advanced')).not.toBeNull();
+        expect(root.querySelector('#websocket-url')).toBeNull();
+        await backend.stop();
+    });
+
+    it('asks a browser tab for the WebSocket URL alone, and saving keeps the stored host, port and mode', async () => {
+        asBrowserTab();
+        // Stored elsewhere (a shell, an import): nothing the tab can use or show.
+        const { backend, store, root, save, settle } = await page((s) => s.api.accountSet(ACCOUNT, { host: 'xmpp.another.im', port: 5223, tls: 'direct' }));
+        expect(root.querySelector('#host')).toBeNull();
+        expect(root.querySelector('#port')).toBeNull();
+        expect(root.querySelector('#tls')).toBeNull();
+        expect(root.querySelector('.custom-server')).toBeNull();
+        expect(root.querySelector('#advanced')).toBeNull();
+        const url = root.querySelector<HTMLInputElement>('#websocket-url')!;
+        expect(url).not.toBeNull();
+        expect(url.closest('.row')!.textContent).toContain('Optional. Leave empty to find the address from the domain.');
+        // The stored host is no edit and no error.
+        expect(root.querySelector('.next-connect')).toBeNull();
+        expect(root.querySelector('.status')).toBeNull();
+        const set = vi.spyOn(store.api, 'accountSet');
+        url.value = 'wss://another.im/xmpp-websocket';
+        url.dispatchEvent(new Event('input'));
+        await settle();
+        expect(root.querySelector('.next-connect')).not.toBeNull();
+        await save();
+        expect(set).toHaveBeenCalledWith(ACCOUNT, { websocket_url: 'wss://another.im/xmpp-websocket' });
+        const row = await store.api.accountGet(ACCOUNT);
+        expect([row.websocket_url, row.host, row.port, row.tls]).toEqual(['wss://another.im/xmpp-websocket', 'xmpp.another.im', 5223, 'direct']);
+        expect(root.querySelector('.status')!.classList.contains('error')).toBe(false);
         await backend.stop();
     });
 });
@@ -518,15 +566,29 @@ describe('<aim-signin-card> and the route', () => {
         await backend.stop();
     });
 
-    it('has no route to choose in a browser tab', async () => {
-        vi.mocked(routesByBrowser).mockReturnValue(true);
+    it('has no route to choose in a browser tab, and asks for the WebSocket URL alone', async () => {
+        asBrowserTab();
         const { backend, store } = await mockStore([]);
         const el = await mount(store);
-        el.shadowRoot!.querySelector<HTMLButtonElement>('.change-provider')!.click();
+        const root = el.shadowRoot!;
+        root.querySelector<HTMLButtonElement>('.change-provider')!.click();
         await el.updateComplete;
-        expect(el.shadowRoot!.querySelector('#server-host')).not.toBeNull();
-        expect(el.shadowRoot!.querySelector('aim-route-chooser')).toBeNull();
+        expect(root.querySelector('aim-route-chooser')).toBeNull();
         expect(el.chosenRoute).toEqual(DIRECT);
+        for (const sel of ['#server-host', '#server-port', '.segmented', '.tls-start', '.tls-direct']) expect(root.querySelector(sel)).toBeNull();
+        expect(root.querySelector('#ws')).not.toBeNull();
+        expect(root.querySelector('form.provider')!.textContent).toContain('Optional. Leave empty to find the address from the domain.');
+        expect(root.querySelector('form.provider')!.textContent).not.toContain('outranks the host');
+        await backend.stop();
+    });
+
+    it('asks a shell for host, port, encryption and the WebSocket URL on the provider screen', async () => {
+        const { backend, store } = await mockStore([]);
+        const el = await mount(store);
+        const root = el.shadowRoot!;
+        root.querySelector<HTMLButtonElement>('.change-provider')!.click();
+        await el.updateComplete;
+        for (const sel of ['#server-host', '#server-port', '.tls-start', '.tls-direct', '#ws']) expect(root.querySelector(sel)).not.toBeNull();
         await backend.stop();
     });
 });
