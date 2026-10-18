@@ -111,10 +111,12 @@ describe('theme', () => {
         expect([...palettes().keys()]).toEqual(['night', 'day']);
     });
 
-    it('gives both themes the same twenty-seven tokens, and Day a chat-side twin of each', () => {
+    it('gives both themes the same twenty-nine tokens, and Day a chat-side twin of each', () => {
         const all = palettes();
         const reference = [...(all.get('night') as Set<string>)].sort();
-        expect(reference).toHaveLength(27);
+        expect(reference).toHaveLength(29);
+        expect(reference).toContain('--text-selection');
+        expect(reference).toContain('--text-selection-text');
         expect(reference).toContain('--bubble-danger');
         expect(reference).toContain('--bubble-danger-text');
         expect(reference).toContain('--bubble-out-text');
@@ -207,6 +209,46 @@ describe('theme', () => {
         }
         // And red: the red channel leads.
         for (const [name, bg] of pairs) expect(parseInt(bg.slice(1, 3), 16), name).toBeGreaterThan(parseInt(bg.slice(3, 5), 16));
+    });
+
+    /*
+     * #24 (0.6.0, Windows): selected text was all but invisible in Night's
+     * incoming bubbles and message field (the selection #2e2e2e on #2c2c2c
+     * and #272727) and in Day's message field (WebView2's pale default, or
+     * #a9cdf2 on #f4f7fb). The mark must stand 3:1 off every ground it sits
+     * on, and the selected words 4.5:1 off the mark, in every theme and on
+     * both of Day's sides.
+     */
+    it('marks selected text 3:1 off every ground and keeps its words 4.5:1 off the mark, in every theme', async () => {
+        const { contrast } = await import('../src/state/accent.js');
+        const { THEMES } = await import('../src/state/theme.js');
+        const grounds = ['--background', '--background2', '--surface', '--field', '--bubble-in', '--bubble-danger'];
+        const failing: string[] = [];
+        for (const theme of THEMES) {
+            const v = themeValues().get(theme) as Map<string, string>;
+            for (const side of ['', 'chat-']) {
+                const token = (k: string) => v.get(`--${side}${k.slice(2)}`) ?? v.get(k)!;
+                const mark = token('--text-selection');
+                const words = token('--text-selection-text');
+                const where = `${theme}${side ? ' chat side' : ''}`;
+                expect(mark, where).toMatch(/^#[0-9a-f]{6}$/);
+                expect(words, where).toMatch(/^#[0-9a-f]{6}$/);
+                if (contrast(mark, words) < 4.5) failing.push(`${where}: words ${words} on ${mark}`);
+                for (const g of grounds) {
+                    if (contrast(mark, token(g)) < 3) failing.push(`${where}: ${mark} on ${g} ${token(g)} is ${contrast(mark, token(g)).toFixed(2)}:1`);
+                }
+            }
+        }
+        expect(failing).toEqual([]);
+    });
+
+    it('draws selected text in those colours in the page and in every component, and swapped on our own bubble', () => {
+        const rule = /::selection\s*\{\s*background:\s*var\(--text-selection\);\s*color:\s*var\(--text-selection-text\);\s*\}/;
+        expect(readFileSync(join(root, 'styles', 'app.css'), 'utf8')).toMatch(rule);
+        expect(readFileSync(join(root, 'views', 'shared-styles.ts'), 'utf8')).toMatch(rule);
+        const own = readFileSync(join(root, 'views', 'message-row.ts'), 'utf8').match(/\.row--own \.bubble \{([^}]*)\}/)?.[1] ?? '';
+        expect(own).toContain('--text-selection: var(--bubble-out-text);');
+        expect(own).toContain('--text-selection-text: var(--bubble-out);');
     });
 
     it('declares every token a component reads', () => {

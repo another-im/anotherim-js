@@ -23,6 +23,14 @@ export const sharedStyles = css`
         box-sizing: inherit;
     }
 
+    /* Selected text in the theme's own mark (theme.css), in every shadow
+       root: an engine's default, WebView2's pale blue above all, was all
+       but invisible on Night's bubbles and Day's message field (#24). */
+    ::selection {
+        background: var(--text-selection);
+        color: var(--text-selection-text);
+    }
+
     /* What is typed into stays selectable where app.css turns selection off
        for a touch screen (the long-press handles). */
     input,

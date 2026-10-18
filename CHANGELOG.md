@@ -12,6 +12,9 @@ talks to the server.
 - A file whose name is not plain English letters (Cyrillic, an emoji,
   accented letters) sends again in the app; it failed with "Failed to
   construct 'Headers'" (#23).
+- Selected text is clearly marked in both themes, in the bubbles, the
+  message field and everywhere else; in Night it was all but invisible on
+  incoming messages and in the field, in Day in the field (#24).
 
 ## 0.6.0 — 2026-10-17
 
