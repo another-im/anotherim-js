@@ -157,6 +157,13 @@ export class AimMessageRow extends LitElement {
                 cursor: pointer;
             }
 
+            /* While selecting, nothing inside the bubble takes the pointer: a
+               player's own controls, a voice note's scrub, a link's hover are
+               all the tap that picks the row (#onPick). */
+            :host([selecting]) .bubble * {
+                pointer-events: none;
+            }
+
             /* While selecting, a circle at the row's end, ticked when the
                message is in (the user, 2026-10-12: "display the checkboxes
                near selected messages like tg"). */
@@ -1024,6 +1031,15 @@ export class AimMessageRow extends LitElement {
     /** The touch that may become a reply swipe: where it started, and how far it has pulled. */
     #swipe: { id: number; x: number; y: number; pull: number; decided: boolean } | null = null;
 
+    constructor() {
+        super();
+        // On the host and in the capture phase, ahead of everything the row
+        // draws: a picture, a file card, a link or a quote has its own click,
+        // and in selection mode none of them may act before the pick does.
+        this.addEventListener('click', this.#onPick, true);
+        this.addEventListener('keydown', this.#onPickKey, true);
+    }
+
     override connectedCallback() {
         super.connectedCallback();
         watchTints(this); // the nick's colour lands after the first paint
@@ -1143,7 +1159,7 @@ export class AimMessageRow extends LitElement {
               >`
             : nothing;
         const danger = this.#danger(m);
-        return html`<div class="row ${own ? 'row--own' : ''}" style="--pull:${this.#swipe?.pull ?? 0}" @click=${this.#onClick}>
+        return html`<div class="row ${own ? 'row--own' : ''}" style="--pull:${this.#swipe?.pull ?? 0}">
             ${own ? nothing : gutter}
             <div
                 class="bubble ${danger ? 'bubble--danger' : ''}"
@@ -1152,7 +1168,6 @@ export class AimMessageRow extends LitElement {
                 @pointerup=${this.#onPointerUp}
                 @pointercancel=${this.#onPointerCancel}
                 @pointermove=${this.#onPointerMove}
-                @click=${this.#onClick}
             >
                 ${this.showNick && !own && author ? this.#nickLine(m, author) : nothing}
                 ${(m.forward_author || m.forward_from) && !m.retracted ? this.#forwarded(m) : nothing}
@@ -1352,12 +1367,32 @@ export class AimMessageRow extends LitElement {
         this.#press = undefined;
     };
 
-    #onClick(e: Event) {
+    /**
+     * In selection mode a tap anywhere on the row picks it, and does nothing
+     * else (the user, 2026-10-18: "clicking to a message with image attached
+     * - opens an image instead of selecting a message"). Caught on the way
+     * down, so the picture's viewer, the file's download, the link, the
+     * player or the quote's jump never hear it.
+     */
+    #onPick = (e: Event) => {
         if (!this.selecting || !this.message) return;
         e.preventDefault();
         e.stopPropagation();
         this.#fire('toggle-select', { ts: this.message.timestamp });
-    }
+    };
+
+    /**
+     * The keyboard's tap: Enter or Space on whatever has the focus in the row
+     * picks it too, rather than opening or playing what is focused. Held
+     * down, it picks once.
+     */
+    #onPickKey = (e: KeyboardEvent) => {
+        if (!this.selecting || !this.message) return;
+        if (e.key !== 'Enter' && e.key !== ' ') return;
+        e.preventDefault();
+        e.stopPropagation();
+        if (!e.repeat) this.#fire('toggle-select', { ts: this.message.timestamp });
+    };
 
     #menu(x: number, y: number, long: boolean) {
         if (!this.message) return;

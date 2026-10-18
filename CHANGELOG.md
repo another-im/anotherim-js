@@ -29,6 +29,10 @@ talks to the server.
 - An account added from the account menu opens as soon as it is signed in,
   whichever way in it took (password, the provider's page, a sign-up, an
   organisation's sign-in); it stayed behind the account you were on (#22).
+- While messages are being selected, a click or tap anywhere on a message,
+  its picture, video, file, link or quoted reply included, selects it;
+  on a picture it opened the viewer instead, and a file, a video or a link
+  did their own thing.
 
 ## 0.6.0 — 2026-10-17
 
