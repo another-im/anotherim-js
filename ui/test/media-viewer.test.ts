@@ -255,13 +255,91 @@ describe('the media viewer: moving through a chat', () => {
         root.querySelector('.stage')!.dispatchEvent(new WheelEvent('wheel', { deltaY: -200, bubbles: true, cancelable: true }));
         await el.updateComplete;
         expect(transform()).not.toContain('scale(1)');
-        root.querySelector('.stage')!.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
+        root.querySelector('img.photo')!.dispatchEvent(new MouseEvent('dblclick', { bubbles: true, composed: true }));
         await el.updateComplete;
         expect(transform()).toContain('scale(1)');
         // Never below fit.
         key(el, '-');
         await el.updateComplete;
         expect(transform()).toContain('scale(1)');
+    });
+});
+
+describe('the media viewer: a click around the item', () => {
+    /** The stage, 1000 by 600, and a press let go on `to` (the press's own target when not given). */
+    async function stageOf(items: ViewerItem[], index: number) {
+        const { store } = fakeStore();
+        const el = await mountViewer(store, items, index);
+        const stage = el.shadowRoot!.querySelector<HTMLElement>('.stage')!;
+        stage.getBoundingClientRect = () => ({ left: 0, top: 0, right: 1000, bottom: 600, width: 1000, height: 600, x: 0, y: 0, toJSON: () => ({}) });
+        let closed = 0;
+        el.addEventListener('close', () => closed++);
+        const press = (on: Element, x: number, y: number, to = { x, y }, pointerType = 'mouse') => {
+            const at = { pointerId: 1, pointerType, button: 0, bubbles: true, composed: true };
+            on.dispatchEvent(new PointerEvent('pointerdown', { ...at, clientX: x, clientY: y }));
+            stage.dispatchEvent(new PointerEvent('pointermove', { ...at, clientX: to.x, clientY: to.y }));
+            // Captured by the stage: the rest goes to it, wherever the pointer is.
+            stage.dispatchEvent(new PointerEvent('pointerup', { ...at, clientX: to.x, clientY: to.y }));
+            stage.dispatchEvent(new MouseEvent('click', { bubbles: true, composed: true, clientX: to.x, clientY: to.y }));
+        };
+        return { el, stage, press, closed: () => closed };
+    }
+
+    it('closes on a click or a tap on the backdrop left, right, above and below the picture', async () => {
+        for (const [x, y] of [
+            [150, 300],
+            [850, 300],
+            [500, 20],
+            [500, 580],
+        ] as const) {
+            const v = await stageOf(photos(3), 1);
+            v.press(v.stage, x, y);
+            expect(v.closed(), `${x},${y}`).toBe(1);
+            expect(v.el.current!.key).toBe('k1');
+            document.body.replaceChildren();
+        }
+        const v = await stageOf(photos(1), 0);
+        v.press(v.stage, 300, 300, undefined, 'touch');
+        expect(v.closed()).toBe(1);
+    });
+
+    it("steps on a click in the arrow's strip at either side", async () => {
+        const v = await stageOf(photos(3), 1);
+        v.press(v.stage, 990, 300);
+        await v.el.updateComplete;
+        expect(v.el.current!.key).toBe('k2');
+        v.press(v.stage, 20, 100);
+        await v.el.updateComplete;
+        expect(v.el.current!.key).toBe('k1');
+        expect(v.closed()).toBe(0);
+    });
+
+    it('closes from the strip where there is nothing more that way', async () => {
+        const v = await stageOf(photos(3), 2);
+        v.press(v.stage, 990, 300);
+        expect(v.closed()).toBe(1);
+        expect(v.el.current!.key).toBe('k2');
+        const first = await stageOf(photos(3), 0);
+        first.press(first.stage, 10, 300);
+        expect(first.closed()).toBe(1);
+        expect(first.el.current!.key).toBe('k0');
+    });
+
+    it('does not close on a click on the picture, nor on a drag from the picture or the backdrop', async () => {
+        const v = await stageOf(photos(3), 1);
+        const img = v.el.shadowRoot!.querySelector('img.photo')!;
+        v.press(img, 500, 300);
+        v.press(img, 500, 300, { x: 150, y: 300 });
+        v.press(img, 500, 300, { x: 990, y: 300 });
+        v.press(v.stage, 150, 300, { x: 170, y: 310 });
+        await v.el.updateComplete;
+        expect(v.closed()).toBe(0);
+        expect(v.el.current!.key).toBe('k1');
+        // Nor on a press with another button, or a click with no press before it.
+        v.stage.dispatchEvent(new PointerEvent('pointerdown', { pointerId: 2, pointerType: 'mouse', button: 2, bubbles: true, composed: true, clientX: 150, clientY: 300 }));
+        v.stage.dispatchEvent(new PointerEvent('pointerup', { pointerId: 2, pointerType: 'mouse', button: 2, bubbles: true, composed: true, clientX: 150, clientY: 300 }));
+        v.stage.dispatchEvent(new MouseEvent('click', { bubbles: true, composed: true, clientX: 150, clientY: 300 }));
+        expect(v.closed()).toBe(0);
     });
 });
 

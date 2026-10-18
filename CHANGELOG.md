@@ -11,6 +11,11 @@ talks to the server.
   Whatever is open over the chat goes first: a menu, a dialog, a window
   such as Settings, the search bar, a thread, a reply or an edit in the
   field. What you typed stays in the field for when you come back (#25).
+- In the media viewer a click or a tap on the dark space around the
+  picture closes it, as in Telegram. Only a narrow strip at each side,
+  where the arrow is, goes to the previous or next item, and closes too
+  when there is nothing more that way. A click on the picture itself and
+  a drag that ends off it do not close.
 
 **Fixed**
 - A chat that is both pinned and muted shows the pin and the crossed bell;
