@@ -139,8 +139,8 @@ export function viewable(item: Pick<ViewerItem, 'kind' | 'mime'>): boolean {
 
 const MAX_ZOOM = 8;
 const SWIPE = 60;
-/** How far from a side of the stage a tap on the backdrop steps rather than closes: the arrow's own strip. */
-const EDGE = 64;
+/** How far from a side of the stage a tap on the backdrop steps rather than closes (the user: 20-30 px); the arrow buttons step by themselves. */
+const EDGE = 30;
 /** How far a press may wander and still be a tap. */
 const TAP = 6;
 
