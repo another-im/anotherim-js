@@ -654,6 +654,13 @@ pub(crate) fn started_for_a_push() -> bool {
 /// The application. On Android this is what the activity calls.
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    // Before GTK, WebKit or any thread: on Wayland with NVIDIA's driver the
+    // page dies with a Wayland protocol error unless explicit sync is off
+    // (nvidia_wayland.rs).
+    #[cfg(all(unix, not(target_os = "macos"), not(target_os = "android")))]
+    if crate::nvidia_wayland::apply() {
+        eprintln!("anotherim: NVIDIA under Wayland: __NV_DISABLE_EXPLICIT_SYNC=1");
+    }
     // The directories of the app's old ID (im.another.desktop, up to 0.4.5)
     // under the new one's names, before the window or the backend opens
     // anything there (id_migrate.rs).

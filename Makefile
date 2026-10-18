@@ -401,7 +401,7 @@ test-ui: $(UI_MODULES)
 COV_DIR := build/coverage
 LLVM_PROFDATA ?= $(shell command -v llvm-profdata || command -v llvm-profdata-19)
 LLVM_COV ?= $(shell command -v llvm-cov || command -v llvm-cov-19)
-SHELL_TEST_MODULES := loopback device_key args open dropped navigation links deep_link shell_frames call_events outbox push_notice notify_icon push_mutes ipc_body media_permission tray_logic console_windows launcher clipboard_pick frame_logic id_migrate frame_batch config_file page_windows video_frames
+SHELL_TEST_MODULES := loopback device_key args open dropped navigation links deep_link shell_frames call_events outbox push_notice notify_icon push_mutes ipc_body media_permission tray_logic console_windows launcher clipboard_pick frame_logic id_migrate frame_batch config_file page_windows video_frames nvidia_wayland
 
 ## coverage: coverage-ui and coverage-shell
 coverage: coverage-ui coverage-shell

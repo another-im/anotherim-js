@@ -127,6 +127,10 @@ pub mod deep_link;
 // The shell's settings files, each written whole or not at all: plain
 // `std` but for finding the directory (`make test-shell`).
 pub mod config_file;
+// NVIDIA's explicit sync off under Wayland, before WebKitGTK starts:
+// plain `std`, tested alone under `make test-shell`.
+#[cfg(all(unix, not(target_os = "macos"), not(target_os = "android")))]
+pub mod nvidia_wayland;
 #[cfg(feature = "desktop")]
 mod sso;
 // The message store's device key in the platform's credential store: its
