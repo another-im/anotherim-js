@@ -21,7 +21,7 @@ import './signin-qr.js';
 import './signin-restore.js';
 import './route-chooser.js';
 import type { RouteChangeDetail } from './route-chooser.js';
-import { DIRECT, routeFields, routesByBrowser, type Route } from '../state/route.js';
+import { DIRECT, routeFields, routesByBrowser, webSocketOnly, type Route } from '../state/route.js';
 
 /**
  * The card's screens: the menu (the provider, the address and the ways in),
@@ -932,13 +932,18 @@ export class AimSignInCard extends LitElement {
     /**
      * The provider for sign-in and sign-up: another.im or any server typed,
      * and the connection by hand (host, port, STARTTLS or direct TLS, a
-     * WebSocket URL for a browser), all optional; then the route, directly,
+     * WebSocket URL), all optional, of which a browser tab, which reaches
+     * the server only by a WebSocket, shows the URL alone (`webSocketOnly`);
+     * then the route, directly,
      * through Tor or I2P or a SOCKS5 proxy (`aim-route-chooser`), which a
      * browser tab has no use for and does not show.
      */
     #providerScreen() {
         const ok = !this.otherServer || validServer(this.serverText);
-        const chosen = this.chosenServer || DEFAULT_SERVER;
+        // Another server is named only once its name is one: never another.im
+        // in its place (a host typed below is not the server's name).
+        const go = !this.otherServer ? t('Use {server}', { server: this.server || DEFAULT_SERVER }) : ok ? t('Use {server}', { server: this.chosenServer }) : t('Use this provider');
+        const nameNeeded = this.otherServer && !this.serverText.trim() && !!(this.serverHost.trim() || this.websocketUrl.trim());
         return html`<form
             class="card provider"
             @submit=${(e: Event) => {
@@ -971,7 +976,8 @@ export class AimSignInCard extends LitElement {
                         autocapitalize="off"
                         spellcheck="false"
                         placeholder=${t('Another server')}
-                        aria-invalid=${this.serverText.trim() && !validServer(this.serverText) ? 'true' : 'false'}
+                        aria-invalid=${nameNeeded || (this.serverText.trim() && !validServer(this.serverText)) ? 'true' : 'false'}
+                        aria-describedby=${nameNeeded ? 'name-needed' : nothing}
                         .value=${this.serverText}
                         @focus=${() => (this.otherServer = true)}
                         @input=${(e: Event) => {
@@ -982,8 +988,25 @@ export class AimSignInCard extends LitElement {
                     <input type="radio" name="provider" class="pick-other" aria-label=${t('Another server')} .checked=${this.otherServer} @change=${() => (this.otherServer = true)} />
                 </label>
             </div>
+            ${nameNeeded ? html`<p class="hint name-needed" id="name-needed">${t("Type the server's name: the part of your address after @.")}</p>` : nothing}
             <p class="section">${t('Connection')}</p>
-            <p class="hint">${t('Optional. Leave empty to find the server from its name; the WebSocket URL outranks the host.')}</p>
+            ${webSocketOnly() ? this.#webSocketField() : this.#tcpFields()}
+            ${routesByBrowser()
+                ? nothing
+                : html`<aim-route-chooser
+                      .proxy=${this.route.proxy}
+                      .tor=${this.route.tor}
+                      .i2p=${this.route.i2p}
+                      @route-change=${(e: CustomEvent<RouteChangeDetail>) => (this.route = e.detail)}
+                  ></aim-route-chooser>`}
+            <div class="grow"></div>
+            <button type="submit" class="btn go provider-go" ?disabled=${!ok}>${go}</button>
+        </form>`;
+    }
+
+    /** The host, port and TLS mode by hand, and the WebSocket URL that outranks them. */
+    #tcpFields() {
+        return html`<p class="hint">${t('Optional. Leave empty to find the server from its name; the WebSocket URL outranks the host.')}</p>
             <div class="row host-port">
                 <label class="sr-only" for="server-host">${t('Host')}</label>
                 <input
@@ -1015,7 +1038,17 @@ export class AimSignInCard extends LitElement {
                     ${t('Direct TLS')}
                 </button>
             </div>
-            <label class="sr-only" for="ws">${t('WebSocket URL')}</label>
+            ${this.#wsInput()}`;
+    }
+
+    /** A browser tab's whole connection: the WebSocket URL, else host-meta's. */
+    #webSocketField() {
+        return html`<p class="hint">${t('Optional. Leave empty to find the address from the domain.')}</p>
+            ${this.#wsInput()}`;
+    }
+
+    #wsInput() {
+        return html`<label class="sr-only" for="ws">${t('WebSocket URL')}</label>
             <input
                 id="ws"
                 type="url"
@@ -1024,18 +1057,7 @@ export class AimSignInCard extends LitElement {
                 placeholder=${t('WebSocket URL')}
                 .value=${this.websocketUrl}
                 @input=${(e: Event) => (this.websocketUrl = (e.target as HTMLInputElement).value)}
-            />
-            ${routesByBrowser()
-                ? nothing
-                : html`<aim-route-chooser
-                      .proxy=${this.route.proxy}
-                      .tor=${this.route.tor}
-                      .i2p=${this.route.i2p}
-                      @route-change=${(e: CustomEvent<RouteChangeDetail>) => (this.route = e.detail)}
-                  ></aim-route-chooser>`}
-            <div class="grow"></div>
-            <button type="submit" class="btn go provider-go" ?disabled=${!ok}>${t('Use {server}', { server: chosen })}</button>
-        </form>`;
+            />`;
     }
 
     #screen(title: string, body: TemplateResult) {

@@ -26,6 +26,12 @@ import '../src/views/message-row.js';
 import '../src/views/data-form.js';
 import '../src/views/add-account.js';
 
+// The connection by hand (host, port, TLS mode) is the shells'; these tests run as one.
+vi.mock('../src/state/route.js', async (importOriginal) => ({
+    ...(await importOriginal<typeof import('../src/state/route.js')>()),
+    webSocketOnly: () => false,
+}));
+
 /** Mount an element, let lit render, and hand back its shadow root's text. */
 async function mount<T extends HTMLElement>(el: T): Promise<T> {
     document.body.appendChild(el);

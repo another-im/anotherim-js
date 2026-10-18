@@ -8,6 +8,12 @@ import { fakeBackend, flush } from './fake-transport.js';
 import { REPEAT_VAR, brokerLabel, jidOf, validServer, type AimSignInCard } from '../src/views/signin-card.js';
 import '../src/views/signin-card.js';
 
+// The connection by hand (host, port, TLS mode) is the shells'; these tests run as one.
+vi.mock('../src/state/route.js', async (importOriginal) => ({
+    ...(await importOriginal<typeof import('../src/state/route.js')>()),
+    webSocketOnly: () => false,
+}));
+
 const saved = { ...edition };
 afterEach(() => {
     Object.assign(edition, saved);
@@ -155,6 +161,35 @@ describe('<aim-signin-card>: the provider and the password', () => {
         expect(stages).toEqual(['provider', 'menu']);
         expect(root(el).querySelector('.provider-name')!.textContent).toBe('pond.example');
         expect(root(el).querySelector('.suffix')!.textContent).toBe('@pond.example');
+    });
+
+    it('never names another.im on the button once another server is picked, and asks for its name when only a host was typed', async () => {
+        const el = await mount(null, { sources: ['xmpp'] });
+        root(el).querySelector<HTMLButtonElement>('.change-provider')!.click();
+        await el.updateComplete;
+        const go = () => root(el).querySelector<HTMLButtonElement>('.provider-go')!;
+        expect(go().textContent!.trim()).toBe('Use another.im');
+        const other = root(el).querySelector<HTMLInputElement>('.pick-other')!;
+        other.checked = true;
+        other.dispatchEvent(new Event('change'));
+        await el.updateComplete;
+        // Picked with no name yet: nothing to use, and not another.im either.
+        expect(go().textContent).not.toContain('another.im');
+        expect(go().textContent!.trim()).toBe('Use this provider');
+        expect(go().disabled).toBe(true);
+        expect(root(el).querySelector('.name-needed')).toBeNull();
+        // The server's address typed as the host: the name field is the one to fill.
+        await type(el, '#server-host', 'ow1.lv');
+        expect(go().textContent).not.toContain('another.im');
+        expect(root(el).querySelector('.name-needed')!.textContent).toBe("Type the server's name: the part of your address after @.");
+        expect(root(el).querySelector('#server-name')!.getAttribute('aria-invalid')).toBe('true');
+        await type(el, '#server-name', 'ow1');
+        expect(go().textContent!.trim()).toBe('Use this provider');
+        await type(el, '#server-name', 'ow1.lv');
+        expect(go().textContent!.trim()).toBe('Use ow1.lv');
+        expect(go().disabled).toBe(false);
+        expect(root(el).querySelector('.name-needed')).toBeNull();
+        expect(root(el).querySelector('#server-name')!.getAttribute('aria-invalid')).toBe('false');
     });
 
     it('signs in through the store with the connection set by hand, shows it while it runs, and reports signed-in once connected', async () => {
