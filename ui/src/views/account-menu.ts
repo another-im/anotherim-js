@@ -12,6 +12,7 @@ import { chooseTheme, currentTheme } from '../state/theme.js';
 import { openXmlConsole } from '../state/xml-console-window.js';
 import { shortJid } from './format.js';
 import { contribute, menuItems } from './menus.js';
+import './find-people-sheet.js';
 import './sheets/server-info.js';
 import './sheets/disco-browser.js';
 import './sheets/xml-console.js';
@@ -32,7 +33,7 @@ import './sheets/xml-console.js';
  *   front. Then Add account.
  *   Set status, My profile (contact info about oneself), Saved messages,
  *   Contacts (the new-chat picker on its Contacts tab), Settings.
- *   More ›: Connection info, XML console, Server commands, the
+ *   More ›: Connection info, XML console, Find people, the
  *   transports, Service discovery -- a second menu in the first one's
  *   place -- Night mode, a switch for the theme there and then, as Preferences'
  *   (picking it stops following the system; the user, 2026-10-12)
@@ -48,6 +49,16 @@ import './sheets/xml-console.js';
  *   where there can be one, the sheet on Android or when the window would
  *   not open (state/xml-console-window.ts), as Connection info's Open in a
  *   window does; the console's tab there stays.
+ *
+ * Server commands left More for Service discovery, where the server's
+ * commands are a card of their own (the user, 2026-10-19: "Server commands
+ * should run into service discovery as it does similar or same thing"), and
+ * Find people came in, right before the transports: the directory search
+ * (XEP-0055) and the lookup through a gateway (XEP-0100) had no way in from
+ * here, so nobody knew they were there (the user, 2026-10-19: "we should
+ * also add command to discover people in jabber", and "there should be
+ * possibility to add for example telegram contact if the transport supports
+ * needed XEP"). docs/discovery.md has the four screens.
  *
  * Then whatever the app adds at the end (`contribute('settings', …)`:
  * Install app, while a browser offers it).
@@ -111,14 +122,14 @@ export function accountWindowItems(store: Store, acc: string): MenuItem[] {
     ];
 }
 
-/** The server's own: its connection and its stream, its commands, the networks it reaches, what it hosts. */
+/** The server's own: its connection and its stream, the people it can find, the networks it reaches, what it hosts. */
 export function moreMenuItems(store: Store, acc: string, addAccount: () => void, at: { x: number; y: number }): MenuItem[] {
     const domain = domainOf(acc);
     const items: Array<MenuItem | false> = [
         { label: t('Back'), icon: 'arrowBack', run: () => store.ui.menu({ ...at, items: accountMenuItems(store, acc, addAccount, at) }) },
         { label: t('Connection info'), icon: 'globe', separator: true, run: () => store.ui.open('server-info', { acc }) },
         { label: t('XML console'), icon: 'code', run: () => void openXmlConsole(store, acc) },
-        { label: t('Server commands'), icon: 'terminal', run: () => store.ui.open('adhoc', { acc, jid: domain, name: domain }) },
+        { label: t('Find people'), icon: 'personAdd', run: () => store.ui.open('find-people', { acc }) },
         modules.transports && { label: t('Transports'), icon: 'openInNew', run: () => store.ui.open('transports', { acc }) },
         { label: t('Service discovery'), icon: 'search', run: () => store.ui.open('disco', { acc, jid: domain }) },
         { label: t('Night mode'), icon: 'moon', toggle: true, checked: currentTheme() === 'night', separator: true, run: () => chooseTheme(currentTheme() === 'night' ? 'day' : 'night') },

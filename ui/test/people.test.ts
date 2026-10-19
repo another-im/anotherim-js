@@ -505,6 +505,9 @@ describe('<aim-find-people-sheet>', () => {
         const root = el.shadowRoot!;
         const form = root.querySelector<AimDataForm>('aim-data-form')!;
         expect(form.form!.fields.map((f) => f.name)).toEqual(['_fixed1', 'fn', 'tags']);
+        // A server with a directory: the intro, the form, no word about a missing one.
+        expect(root.querySelector('.intro')!.textContent).toContain('people directory');
+        expect(root.querySelector('.no-directory')).toBeNull();
         const gw = root.querySelector('.gateway .l1')!;
         expect(gw.textContent).toBe('Telegram…');
         expect(root.querySelector('.gateway [data-icon]')!.getAttribute('data-icon')).toBe('telegram');
@@ -561,7 +564,11 @@ describe('<aim-find-people-sheet>', () => {
         transport.answer('search', 'services', [SERVICES[2]] as never);
         await flush();
         await el.updateComplete;
-        expect(el.shadowRoot!.querySelector('.no-directory')).toBeTruthy();
+        // another.im lists no directory: one dim line says so, no form, and the ways in lead.
+        expect(el.shadowRoot!.querySelector('.no-directory')!.textContent!.trim()).toBe('another.im has no people directory.');
+        expect(el.shadowRoot!.querySelector('aim-data-form')).toBeNull();
+        expect(el.shadowRoot!.querySelector('.rule')).toBeNull();
+        expect([...el.shadowRoot!.querySelectorAll('.ways .pick')].map((b) => b.classList[1])).toEqual(['gateway', 'invite', 'transports']);
         el.shadowRoot!.querySelector<HTMLButtonElement>('.gateway')!.click();
         expect(store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'adhoc', props: { acc: ACC, jid: 'tg.x', name: 'Telegram' } });
         el.remove();
@@ -586,7 +593,14 @@ describe('<aim-find-people-sheet>', () => {
         expect(rows.map((r) => r.querySelector('[data-icon]')!.getAttribute('data-icon'))).toEqual(['telegram', 'matrix', 'sip']);
         expect(rows.map((r) => r.querySelector('.l1')!.textContent)).toEqual(['Telegram…', 'Matrix…', 'Telephone…']);
         expect(rows[0]!.querySelector('.status')!.textContent).toBe('locked: unlock with your passphrase');
-        expect(rows[1]!.querySelector('.status')!.textContent).toBe('matrix.x');
+        // Neither commands, a lookup nor a search: reached by address, with a quiet New chat beside it.
+        expect(rows.map((r) => r.dataset.way)).toEqual(['commands', 'address', 'address']);
+        expect(rows[1]!.querySelector('.status')!.textContent).toBe('Reached by address');
+        expect(rows[2]!.querySelector('.status')!.textContent).toBe('Reached by address');
+        const newChat = [...root.querySelectorAll<HTMLButtonElement>('.new-chat')];
+        expect(newChat.map((b) => b.textContent!.trim())).toEqual(['New chat…', 'New chat…']);
+        newChat[0]!.click();
+        expect(store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'new-chat', props: { acc: ACC } });
 
         // Locked: an Unlock beside the row runs the unlock command.
         root.querySelector<HTMLButtonElement>('.unlock')!.click();
@@ -628,6 +642,7 @@ describe('gateway search (XEP-0055 on the gateway)', () => {
         await flush();
         await el.updateComplete;
         const root = el.shadowRoot!;
+        expect(root.querySelector('.gateway[data-jid="tg.x"] .l1')!.textContent).toBe('Find people on Telegram…');
         // The gateway is a directory too, so nothing was picked for it yet... the
         // first directory is; then the gateway row picks the gateway.
         expect(transport.calls('search', 'form').map(([a]) => a.service)).toEqual(['tg.x']);
@@ -759,17 +774,28 @@ describe('gateway lookup (XEP-0100 jabber:iq:gateway)', () => {
         transport.answer('search', 'services', [TRANSLATING] as never);
         await flush();
         await el.updateComplete;
-        el.shadowRoot!.querySelector<HTMLButtonElement>('.gateway')!.click();
+        const root = el.shadowRoot!;
+        expect(root.querySelector('.gateway .l1')!.textContent).toBe('Add a contact on Telegram…');
+        expect(root.querySelector('.gateway')!.getAttribute('data-way')).toBe('lookup');
+        root.querySelector<HTMLButtonElement>('.gateway')!.click();
         expect(store.ui.state.sheets.at(-1)).toMatchObject({
             kind: 'gateway-lookup',
             props: { acc: ACC, jid: 'tg.x', name: 'Telegram', kind: 'telegram' },
         });
-        // Offline to us: not linked, so the row leads to the commands that link it.
+        // Offline to us: not linked, so linking comes first -- the row and its Link… run the Link command.
         transport.deliver(['result', transport.calls('presence', 'get')[0]![1]!, PRESENCE('', 'offline')]);
         await flush();
         await el.updateComplete;
-        el.shadowRoot!.querySelector<HTMLButtonElement>('.gateway')!.click();
-        expect(store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'adhoc', props: { acc: ACC, jid: 'tg.x', name: 'Telegram' } });
+        expect(root.querySelector('.gateway .l1')!.textContent).toBe('Add a contact on Telegram…');
+        expect(root.querySelector('.gateway .status')!.textContent).toBe('Link your Telegram account first');
+        root.querySelector<HTMLButtonElement>('.gateway')!.click();
+        expect(store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'adhoc', props: { acc: ACC, jid: 'tg.x', name: 'Telegram', node: 'register' } });
+        const link = root.querySelector<HTMLButtonElement>('.link')!;
+        expect(link.textContent!.trim()).toBe('Link…');
+        store.ui.close();
+        expect(store.ui.state.sheets.some((x) => x.props.node === 'register')).toBe(false);
+        link.click();
+        expect(store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'adhoc', props: { acc: ACC, jid: 'tg.x', node: 'register' } });
         el.remove();
     });
 
@@ -800,10 +826,10 @@ describe('gateway lookup (XEP-0100 jabber:iq:gateway)', () => {
         return { transport, store, el, root, closed, type, submit };
     }
 
-    it('asks the gateway what to type, shows its refusal, and offers the JID it answers as a chat and a contact', async () => {
+    it('asks the gateway what to type, shows its refusal as it came, and adds the JID it answers as a contact', async () => {
         const { transport, store, el, root, closed, type, submit } = await lookup('tg.x', 'telegram', 'Telegram');
         expect(transport.calls('gateway', 'prompt')).toEqual([[{ acc: ACC, jid: 'tg.x' }, expect.any(Number)]]);
-        expect(root.querySelector('aim-sheet')!.getAttribute('heading')).toBe('Look up on Telegram');
+        expect(root.querySelector('aim-sheet')!.getAttribute('heading')).toBe('Add a contact on Telegram');
         // Until the gateway says, the field is named after the network.
         expect(root.querySelector('.prompt')!.textContent).toBe('Name on Telegram');
         transport.answer('gateway', 'prompt', { desc: 'A public username.', prompt: 'Telegram username' });
@@ -831,22 +857,24 @@ describe('gateway lookup (XEP-0100 jabber:iq:gateway)', () => {
         await flush();
         await el.updateComplete;
         expect(root.querySelector('.error')).toBeNull();
-        const found = root.querySelector<HTMLButtonElement>('.found')!;
+        const found = root.querySelector('.found')!;
         expect(found.querySelector('.l1')!.textContent).toBe('alice_example');
         expect(found.querySelector('.l2')!.textContent).toBe('100200300@tg.x');
-        // The row is the chat to open, and the contact, named as typed.
+        // Two plain actions under it.
+        expect([...root.querySelectorAll('.found-actions button')].map((b) => b.textContent!.trim())).toEqual(['Open chat', 'Add to my contacts']);
+        // Add to my contacts: the roster item, named as typed, then the chat.
         const open = vi.spyOn(store, 'openChat').mockResolvedValue();
         transport.sent = [];
-        found.click();
+        root.querySelector<HTMLButtonElement>('.add-contact')!.click();
         expect(transport.sent).toEqual([['roster', 'add', { acc: ACC, jid: '100200300@tg.x', name: 'alice_example' }]]);
         expect(open).toHaveBeenCalledWith('100200300@tg.x', ACC);
         expect(closed.n).toBe(1);
         el.remove();
     });
 
-    it('opens the chat without a contact when the tick is off, and says when the gateway does not translate', async () => {
+    it('opens the chat without a contact on Open chat, and says when the gateway does not translate', async () => {
         const { transport, store, el, root, closed, type, submit } = await lookup('sip.x', 'sip');
-        expect(root.querySelector('aim-sheet')!.getAttribute('heading')).toBe('Look up on Telephone');
+        expect(root.querySelector('aim-sheet')!.getAttribute('heading')).toBe('Add a contact on Telephone');
         transport.fail('gateway', 'prompt', 'The gateway does not translate addresses');
         await flush();
         await el.updateComplete;
@@ -857,11 +885,9 @@ describe('gateway lookup (XEP-0100 jabber:iq:gateway)', () => {
         await flush();
         await el.updateComplete;
         expect(root.querySelector('.error')).toBeNull();
-        root.querySelector<HTMLInputElement>('#lookup-add')!.click();
-        await el.updateComplete;
         const open = vi.spyOn(store, 'openChat').mockResolvedValue();
         transport.sent = [];
-        root.querySelector<HTMLButtonElement>('.found')!.click();
+        root.querySelector<HTMLButtonElement>('.open-chat')!.click();
         expect(transport.sent).toEqual([]);
         expect(open).toHaveBeenCalledWith('+37255500002@sip.x', ACC);
         expect(closed.n).toBe(1);
