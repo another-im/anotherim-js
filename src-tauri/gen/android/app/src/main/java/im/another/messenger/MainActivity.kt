@@ -67,6 +67,9 @@ class MainActivity : TauriActivity() {
    * (takeOverLockScreen).
    */
   @Volatile private var overLockScreen = false
+  /** The presence prompt's texts, from the page (deviceUnlockPrompt); the defaults serve an old page. */
+  @Volatile private var promptTitle = "another.im"
+  @Volatile private var promptSubtitle = ""
   /** A call answered on the native surface before the page was up: the sid to show when it asks (takeCallOpen). */
   private var pendingCallOpen: String = ""
   /** What to do once the microphone (and camera) permission dialog has been answered. */
@@ -614,32 +617,98 @@ class MainActivity : TauriActivity() {
       }
     }
 
-    // -- unlock with this device (state/storage.ts, DeviceUnlock.kt) -----------
+    // -- unlock with this device (state/storage.ts, DeviceUnlock.kt, PresenceUnlock.kt) --
 
     /** Whether this device keeps a sealed store key; the store's `device` slot is the other half. */
     @JavascriptInterface
     fun deviceUnlockSaved(): Boolean = DeviceUnlock.saved(this@MainActivity)
 
     /**
-     * `on`, `off` or `open` (the locked store, at start), answered as
+     * Whether the presence key (K2, the main tier's) is released by this
+     * phone's hardware only to the person: false where no secure lock
+     * screen exists, and the page then says the lock is not
+     * hardware-enforced here (the split-vault design, 2026-10-20).
+     */
+    @JavascriptInterface
+    fun deviceUnlockHardware(): Boolean = PresenceUnlock.hardware(this@MainActivity)
+
+    /**
+     * The texts the next presence prompt shows, in the page's language
+     * (its i18n has them, res/values does not); kept until changed. An old
+     * page that never calls this gets "another.im" and no subtitle.
+     */
+    @JavascriptInterface
+    fun deviceUnlockPrompt(title: String, subtitle: String) {
+      promptTitle = title.ifEmpty { "another.im" }
+      promptSubtitle = subtitle
+    }
+
+    /**
+     * `on`, `off`, `open`, `open-main` or `split`, answered as
      * `__anotherDeviceUnlock(error)`, "" when done. Off the main thread and
-     * the page's: the Keystore and the backend's reply both take a moment.
-     * The requests go to the backend from Kotlin, so the key stays out of
-     * the page.
+     * the page's: the Keystore, the prompt and the backend's reply all take
+     * a moment, and deviceWork keeps the actions in order. The requests go
+     * to the backend from Kotlin, so neither key enters the page.
+     *
+     * The split vault (the split-vault design, 2026-10-20): `open` is K1
+     * alone and lands a split store in `call` (still ""); `open-main` and
+     * `split` release K2 through one BiometricPrompt, and `on` does too on
+     * a split store (DeviceUnlock.turnOn reads `storage info` first). A
+     * prompt the person backed out of answers `cancelled`
+     * (PresenceUnlock.CANCELLED), a prompt that failed `error:<why>`, so the
+     * page shows its gate again; everything else is libtacky's or the
+     * Keystore's own words.
      */
     @JavascriptInterface
     fun deviceUnlock(action: String) {
       deviceWork.execute {
-        val request = DeviceUnlock.Request { module, method, args -> NativeCalls.requestOrError(module, method, args) }
+        val request = deviceRequest()
         val err = when (action) {
-          "on" -> DeviceUnlock.turnOn(this@MainActivity, request)
+          "on" -> DeviceUnlock.turnOn(this@MainActivity, request, presence(make = true))
           "off" -> DeviceUnlock.turnOff(this@MainActivity, request)
           "open" -> DeviceUnlock.open(this@MainActivity, request)
+          "open-main" -> DeviceUnlock.openMain(this@MainActivity, request, presence(make = false))
+          "split" -> DeviceUnlock.split(request, presence(make = true), null)
           else -> "unknown action $action"
         }
-        if (err.isNotEmpty()) Log.w(DeviceUnlock.TAG, "$action: $err")
-        page("window.__anotherDeviceUnlock && window.__anotherDeviceUnlock(" + JSONObject.quote(err) + ")")
+        deviceUnlockAnswer(action, err)
       }
+    }
+
+    /**
+     * Split the store with K2, made or released through the prompt, and the
+     * passphrase as the main tier's escrow slot when the page has it ("" is
+     * none): `storage split {passphrase, mainKey}`. Answered as
+     * `__anotherDeviceUnlock(error)` like [deviceUnlock].
+     */
+    @JavascriptInterface
+    fun deviceUnlockSplit(passphrase: String) {
+      deviceWork.execute {
+        val err = DeviceUnlock.split(deviceRequest(), presence(make = true), passphrase.ifEmpty { null })
+        deviceUnlockAnswer("split", err)
+      }
+    }
+
+    private fun deviceRequest() = DeviceUnlock.Request { module, method, args -> NativeCalls.requestOrError(module, method, args) }
+
+    /**
+     * K2 through one prompt with the page's texts: made when this phone
+     * keeps none that opens ([make], for `on` and `split`), else only the
+     * kept one (`open-main`: a missing key is an error, never a new one).
+     */
+    private fun presence(make: Boolean): DeviceUnlock.MainKey {
+      val prompt = PresenceUnlock.SystemPrompt(this@MainActivity)
+      val title = promptTitle
+      val subtitle = promptSubtitle
+      return DeviceUnlock.MainKey { use ->
+        if (make) PresenceUnlock.turnOnWith(this@MainActivity, prompt, title, subtitle, use)
+        else PresenceUnlock.withKey(this@MainActivity, prompt, title, subtitle, use)
+      }
+    }
+
+    private fun deviceUnlockAnswer(action: String, err: String) {
+      if (err.isNotEmpty()) Log.w(DeviceUnlock.TAG, "$action: $err")
+      page("window.__anotherDeviceUnlock && window.__anotherDeviceUnlock(" + JSONObject.quote(err) + ")")
     }
 
     // -- the background path (state/delivery.ts, ConnectedService.kt) ---------

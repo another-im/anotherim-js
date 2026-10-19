@@ -46,7 +46,9 @@ object PushConnect {
    * device"): `storage unlock`'s arguments for this device, the key
    * DeviceUnlock keeps, or null when it keeps none (strict passphrase mode)
    * or the Keystore will not open it. With null, the store stays shut and
-   * the run ends in the fallback.
+   * the run ends in the fallback. On a split store (the split-vault design,
+   * 2026-10-20) this key opens the call tier only, so the run ends in the
+   * fallback too ([CALL_ONLY]); the messages' key is never passed here.
    */
   @Volatile
   var unlock: (Context) -> JSONObject? = { DeviceUnlock.args(it) }
@@ -152,8 +154,36 @@ object PushConnect {
     return a.toString()
   }
 
-  /** What the storage status means for a run: a gated store has to be unlocked first (model.ts storageGating). */
-  fun gated(status: String): Boolean = status == "locked" || status == "pending-encrypt" || status == "pending-decrypt"
+  /**
+   * What the storage status means for a run: a gated store has to be
+   * unlocked first (model.ts storageGating). `call` is gated too (the
+   * split-vault design, 2026-10-20): the call tier is open, but the
+   * messages' stores are not, and only the person can open them.
+   */
+  fun gated(status: String): Boolean =
+    status == "locked" || status == "call" || status == "pending-encrypt" || status == "pending-decrypt"
+
+  /**
+   * Why a run is broken when its store opened for calls only: a split
+   * store opens with this device's key (K1) to the call tier and no further,
+   * because the messages' key (K2, PresenceUnlock) needs the person, who is
+   * not there for a push. The run can then read no archive, so it ends at
+   * once and the push's summaries show (the fallback). Calls are not
+   * affected: their push rings from the summary and the backend comes up
+   * when the person answers (docs/android-calls.md).
+   */
+  const val CALL_ONLY = "the store opened for calls only"
+
+  /**
+   * After the run's `storage unlock`, the status the backend answers
+   * again: null when the run can go on (`unlocked`, or a store that was
+   * never gated), [CALL_ONLY] for `call`, else why the store stays shut.
+   */
+  fun afterUnlock(status: String): String? = when {
+    status == "call" -> CALL_ONLY
+    gated(status) -> "the store is locked ($status)"
+    else -> null
+  }
 
   // -- notices ----------------------------------------------------------------
 

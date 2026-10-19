@@ -208,23 +208,65 @@ the pushes:
   run again if the process dies. On API 30 WorkManager runs it as a
   foreground service with a quiet "Checking for new messages" notice.
 - **Unlocked by this device.** An encrypted store may also be opened by
-  a key this phone keeps: Preferences, Lock and encryption, "Unlock with
-  this device" (Android only, on an encrypted store). It is libtacky's
-  `device` slot beside the passphrase slot, both wrapping the store's
-  random key, so turning it on or off rewrites the keyring and nothing
-  else, and the passphrase keeps working. The slot's 32 bytes are random,
-  made by `DeviceUnlock.kt` and sealed (AES-256-GCM) under an Android
-  Keystore key, StrongBox-backed where the phone has StrongBox, the TEE
-  otherwise, that asks for no user authentication: the user's ruling is
-  that the OS-encrypted phone is protection enough. The sealed key is in
-  `noBackupFilesDir`, out of auto-backup. Kotlin sends `storage
-  set_device_key`, `clear_device_key` and `unlock {key}` itself
-  (`NativeCalls.request`), so the key never enters the page. The storage
-  gate tries it once at start and asks for the passphrase only when it
-  fails (a wiped Keystore, a restored phone); the push job passes it as
-  `PushConnect.unlock`'s arguments, so a push on a locked store connects
-  as on a plaintext one. With the switch off (strict passphrase mode) a
-  push shows only the summary.
+  keys this phone keeps: Preferences, Lock and encryption, "Unlock with
+  this device" (Android only, on an encrypted store). Since the split
+  vault (the split-vault design, 2026-10-20) the store has two tiers and
+  the phone two keys. The **call tier** is `accounts.db` (the accounts and
+  their credentials, the installation settings), its keyring
+  `accounts.db.keys` with the `passphrase` slot and the `device` slot of
+  **K1**: 32 random bytes made by `DeviceUnlock.kt` and sealed
+  (AES-256-GCM) under an Android Keystore key, StrongBox-backed where the
+  phone has StrongBox, the TEE otherwise, that asks for no user
+  authentication, so the push job and a call answered over the lock
+  screen can open it with nobody there. The **main tier** is every
+  account's `<jid>.aps` (messages, roster, OMEMO identity), under its own
+  key in the keyring `data.keys`, with the same `passphrase` slot and the
+  `device` slot of **K2**: 32 random bytes made by `PresenceUnlock.kt` and
+  sealed under a Keystore key with `setUserAuthenticationRequired(true)`
+  (a strong fingerprint or face, or the phone's PIN, pattern or password,
+  for every use; `setUnlockedDeviceRequired(true)`; not invalidated by a
+  new fingerprint, since the key is the only one this phone has to the
+  messages), released through one BiometricPrompt with the cipher as its
+  CryptoObject: it is the Keystore that refuses it to code that did not
+  ask the person. Both sealed files are in `noBackupFilesDir`, out of
+  auto-backup. Kotlin sends `storage set_device_key {key, mainKey}`,
+  `clear_device_key`, `unlock {key}`, `unlock {key, mainKey}` / `{mainKey}`
+  and `split {passphrase?, mainKey}` itself (`NativeCalls.request`), so
+  neither key enters the page; the page asks through the bridge
+  (`deviceUnlock('on'|'off'|'open'|'open-main'|'split')`,
+  `deviceUnlockSplit(passphrase)`, `deviceUnlockPrompt(title, subtitle)`
+  for the prompt's texts, `deviceUnlockHardware()`), answered by
+  `__anotherDeviceUnlock(error)`: "" when done, `cancelled` when the
+  person backed out of the prompt, `error:<why>` when the prompt failed,
+  else libtacky's or the Keystore's words. The storage gate tries `open`
+  at start (K1: status `call` on a split store, `unlocked` on an unsplit
+  one) and then `open-main` (the one prompt; the app lock takes it as its
+  own), and asks for the passphrase only when the keys fail (a wiped
+  Keystore, a restored phone); an unsplit store found open is split
+  there, once, through the same prompt.
+
+  What a push can do once the store is split: the push job passes K1 as
+  `PushConnect.unlock`'s arguments and asks `storage status` again after
+  the unlock; a split store answers `call`, the run ends at once as
+  broken ("the store opened for calls only") and the push's own summary
+  shows, as in strict passphrase mode. So while the app is not open, a
+  message push is a summary ("who and how many"), never the fetched
+  message: the messages need the person, who is not there for a push.
+  Full notices come while the app is open. Calls are unaffected: a call
+  push rings from its summary on the native surface, and when the person
+  answers, the backend comes up with K1 in the call tier, where the
+  propose arrives and the call connects (docs/android-calls.md). An
+  unsplit store (an old install before its first unlock by the person)
+  behaves as before: the push job opens it whole and posts real notices.
+
+  A phone with no secure lock screen (an emulator, a phone set to swipe or
+  none) cannot make a key bound to the person: K2 is then sealed under a
+  plain Keystore key like K1, no prompt is shown, `deviceUnlockHardware()`
+  answers false and the page says that the lock there is not
+  hardware-enforced. The passphrase (the recovery phrase) is the escrow of
+  both tiers and the way in when K2 is lost. With the switch off (strict
+  passphrase mode) both keys and both Keystore entries are gone and a push
+  shows only the summary.
 - No distributor installed: the Notifications sheet says so, as on the
   desktop without one on the bus (the gms build first tries FCM, below). A
   picker among several distributors is not offered yet; the first installed
