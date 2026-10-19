@@ -216,10 +216,11 @@ describe('the preferences sheet', () => {
         await go(el, 'accounts');
         expect(labels()).toEqual(['Accounts']);
         await go(el, 'notifications');
-        // The notices' own cards are drawn by <aim-notification-settings>; no push state, no delivery row here.
-        expect(labels()).toEqual([]);
+        // The notices' own cards are drawn by <aim-notification-settings>, then the delivery check; no push state here.
+        expect(labels()).toEqual(['Delivery']);
         expect(root.querySelector('aim-notification-settings')).not.toBeNull();
-        expect(root.querySelector('.row.delivery, .row.notifications')).toBeNull();
+        expect(root.querySelector('.row.delivery')).not.toBeNull();
+        expect(root.querySelector('.row.notifications')).toBeNull();
         await go(el, 'chats');
         expect(labels()).toEqual(['Appearance', 'Chats']);
         await go(el, 'calls');
@@ -821,7 +822,7 @@ describe('the settings categories', () => {
         // A browser tab: no tray, no sent-file copies.
         expect(sub('chats')).toBe('Theme, scale, wallpaper, language, avatars, message styling, details');
         expect(sub('accounts')).toBe('Add, edit or remove accounts; push');
-        expect(sub('notifications')).toBe('Alerts');
+        expect(sub('notifications')).toBe('Alerts, delivery');
         // The mock's engine is native, which picks its own speaker.
         expect(sub('calls')).toBe('Microphone, speaker, camera, test');
         expect(sub('privacy')).toBe('Strangers, contact requests, typing, last active, blocked, app lock, encryption');

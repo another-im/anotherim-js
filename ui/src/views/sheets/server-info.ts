@@ -4,14 +4,10 @@ import type { Store } from '../../state/store.js';
 import type { ServerForm, ServerInfo, XepSupport } from '../../protocol/generated/api.js';
 import { errorText } from '../../state/observable.js';
 import { toMs } from '../../state/xml-console.js';
-import type { PushState } from '../../state/push.js';
 import { sharedStyles } from '../shared-styles.js';
 import { card, infoRow, noteRow, blockRow, actionRow, settingsStyles } from '../settings-rows.js';
 import { sizeText } from '../format.js';
 import { registerSheet } from './registry.js';
-import { deliveryOf } from '../../state/delivery.js';
-import { deliveryLine } from '../delivery-sheet.js';
-import { pushLine, pushOf } from '../notifications-sheet.js';
 import { t } from '../../i18n/index.js';
 import '../sheet.js';
 
@@ -24,17 +20,15 @@ import '../sheet.js';
  * advertise ourselves (our caps). One `account server_info` read; Copy
  * takes it all as text.
  *
- * Tabs since 2026-10-12 (the user: "Connection info -- here is tabbed menu
- * with Connection info (caps go here), Supported XEPs (http upload info go
- * here), ...", and "Notifications system information is going to
- * Connection info"): Connection (the connection, the server, its contact
- * addresses, our caps, its features), Supported XEPs (the checklist, HTTP
- * upload, push), and Notifications (whether messages reach this device
- * while the app is closed, with the Fix, and this account's push). The XML
- * console was a tab here too until 2026-10-16, when it had its own entry
- * under the account menu's More › again (the user: "Why do we keeping XML
- * console tab in a connection info if we have separate menu entry for
- * it?"); that entry is the one way to it.
+ * One page, no tabs, since 2026-10-19 (the user: "in the Connection info
+ * there shouldn't be any tabs"): the connection, the server, the XEP
+ * checklist, HTTP upload, push, the contact addresses, our caps and the
+ * server's features. The Notifications tab it had from 2026-10-12 (whether
+ * messages reach this device while the app is closed, with the Fix) went
+ * to Settings, Notifications the same day ("These Notifications stuff from
+ * Connection info should go to the Settings"); an account's own push is on
+ * its page under Settings, Accounts. The XML console has its own entry
+ * under the account menu's More ›.
  */
 
 /**
@@ -154,8 +148,6 @@ export function serverInfoText(acc: string, info: ServerInfo): string {
 }
 
 /** Connection info's pages. */
-type InfoTab = 'connection' | 'xeps' | 'notifications';
-
 @customElement('aim-server-info')
 export class AimServerInfo extends LitElement {
     static override styles = [
@@ -169,32 +161,6 @@ export class AimServerInfo extends LitElement {
             aim-sheet {
                 --sheet-width: 720px;
                 --sheet-body: var(--background);
-            }
-
-            /* The tabs over the pages, as the media browser has them. */
-            .tabs {
-                display: flex;
-                gap: 4px;
-                margin-bottom: 12px;
-                overflow-x: auto;
-            }
-
-            .tab {
-                flex: 1 0 auto;
-                padding: 8px 10px;
-                border-radius: var(--radius-control);
-                color: var(--text-dim);
-                white-space: nowrap;
-            }
-
-            .tab[aria-selected='true'] {
-                background: var(--field);
-                color: var(--text-primary);
-                font-weight: 600;
-            }
-
-            .delivery--warn .sub {
-                color: var(--warning);
             }
 
             .settings {
@@ -271,24 +237,10 @@ export class AimServerInfo extends LitElement {
     @state() private failed = '';
     @state() private showCaps = false;
     @state() private showFeatures = false;
-    @state() private tab: InfoTab = 'connection';
-    @state() private rev = 0;
-    @state() private push!: PushState;
-
-    #off: Array<() => void> = [];
 
     override connectedCallback() {
         super.connectedCallback();
-        const bump = () => this.rev++;
-        const push = pushOf(this.store);
-        this.push = push.state;
-        this.#off = [deliveryOf(this.store).subscribe(bump), push.subscribe((p) => (this.push = p))];
         void this.refresh();
-    }
-
-    override disconnectedCallback() {
-        super.disconnectedCallback();
-        for (const off of this.#off.splice(0)) off();
     }
 
     async refresh(): Promise<void> {
@@ -422,66 +374,21 @@ export class AimServerInfo extends LitElement {
     }
 
     #body() {
-        if (this.tab === 'notifications') return this.#notifications();
         if (this.failed && !this.info) return html`<p class="dim failed">${this.failed}</p>`;
         const info = this.info;
         if (!info) return html`<p class="dim">${t('Reading…')}</p>`;
-        if (this.tab === 'xeps') {
-            return html`<div class="settings">${this.#xeps(info)} ${this.#upload(info)} ${this.#push(info)}</div>`;
-        }
         return html`<div class="settings">
-            ${this.#connection(info)} ${this.#server(info)} ${this.#contacts(info)} ${this.#caps(info)} ${this.#features(info)}
-        </div>`;
-    }
-
-    #tabs() {
-        const tabs: Array<[InfoTab, string]> = [
-            ['connection', t('Connection')],
-            ['xeps', t('Supported XEPs')],
-            ['notifications', t('Notifications')],
-        ];
-        return html`<div class="tabs" role="tablist" aria-label=${t('Connection info')}>
-            ${tabs.map(
-                ([id, label]) => html`<button
-                    type="button"
-                    role="tab"
-                    class="tab"
-                    data-tab=${id}
-                    aria-selected=${this.tab === id ? 'true' : 'false'}
-                    @click=${() => (this.tab = id)}
-                >
-                    ${label}
-                </button>`,
-            )}
-        </div>`;
-    }
-
-    /** Whether messages reach this device while the app is closed (the delivery check, its Fix), and this account's push. */
-    #notifications() {
-        const a = deliveryOf(this.store).assessment;
-        return html`<div class="settings">
-            ${card({ title: t('Delivery'), cls: 'delivery-card' }, [
-                actionRow({
-                    title: t('Delivery'),
-                    subtitle: deliveryLine(a),
-                    cls: `delivery ${a.warn ? 'delivery--warn' : ''}`,
-                    trailing: { button: t('Fix…') },
-                    onClick: () => this.store.ui.open('delivery'),
-                }),
-                infoRow({ label: t('Push'), value: pushLine(this.push, this.acc), cls: 'push-state' }),
-            ])}
+            ${this.#connection(info)} ${this.#server(info)} ${this.#xeps(info)} ${this.#upload(info)} ${this.#push(info)} ${this.#contacts(info)}
+            ${this.#caps(info)} ${this.#features(info)}
         </div>`;
     }
 
     override render() {
         const info = this.info;
-        const data = this.tab === 'connection' || this.tab === 'xeps';
         return html`<aim-sheet heading=${t('Connection info')}>
-            ${this.#tabs()} ${this.#body()}
-            ${data
-                ? html`<button slot="actions" class="btn btn--quiet refresh" @click=${() => void this.refresh()}>${t('Refresh')}</button>`
-                : nothing}
-            ${data && info
+            ${this.#body()}
+            <button slot="actions" class="btn btn--quiet refresh" @click=${() => void this.refresh()}>${t('Refresh')}</button>
+            ${info
                 ? html`<button slot="actions" class="btn copy" @click=${() => void this.store.ui.copy(serverInfoText(this.acc, info))}>
                       ${t('Copy')}
                   </button>`
@@ -493,7 +400,7 @@ export class AimServerInfo extends LitElement {
 registerSheet(
     'server-info',
     (props, { store }) =>
-        html`<aim-server-info .store=${store} .acc=${String(props.acc ?? '')} .tab=${(String(props.tab ?? 'connection') as InfoTab)}></aim-server-info>`,
+        html`<aim-server-info .store=${store} .acc=${String(props.acc ?? '')}></aim-server-info>`,
 );
 
 declare global {

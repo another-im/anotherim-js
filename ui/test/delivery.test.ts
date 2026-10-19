@@ -620,10 +620,10 @@ describe('the delivery step', () => {
         expect(textOf(sheet.shadowRoot!.querySelector('.verdict')!)).toBe('Messages arrive only while another.im is open.');
     });
 
-    it("is reachable from Connection info's Notifications tab as a Delivery row with the same Fix", async () => {
+    it("is reachable from Settings' Notifications page as a Delivery row with the same Fix", async () => {
         const { store, overlays } = await opened({ platform: 'browser', pushSupported: () => false, seen: memorySeen() });
-        store.ui.open('server-info', { acc: store.state.activeAccount, tab: 'notifications' });
-        const info = await sheetOf<HTMLElement & { updateComplete: Promise<unknown> }>(overlays, 'aim-server-info');
+        store.ui.open('preferences', { section: 'notifications' });
+        const info = await sheetOf<HTMLElement & { updateComplete: Promise<unknown> }>(overlays, 'aim-preferences');
         await info.updateComplete;
         const row = info.shadowRoot!.querySelector<HTMLButtonElement>('.row.delivery')!;
         expect(row.classList.contains('delivery--warn')).toBe(true);
@@ -631,7 +631,7 @@ describe('the delivery step', () => {
         expect(textOf(row)).toContain('Fix…');
         row.click();
         await overlays.updateComplete;
-        expect(store.ui.state.sheets.map((s) => s.kind)).toEqual(['server-info', 'delivery']);
+        expect(store.ui.state.sheets.map((s) => s.kind)).toEqual(['preferences', 'delivery']);
     });
 
     it('words each answer', () => {

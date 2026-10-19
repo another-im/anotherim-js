@@ -1585,6 +1585,8 @@
     "Add, edit or remove accounts; push": "Kontode lisamine, muutmine ja eemaldamine; tõuketeavitused",
     "Alerts": "Märguanded",
     "Alerts, close to tray": "Märguanded, sulgemine salve",
+    "Alerts, delivery": "Märguanded, kohaletoimetamine",
+    "Alerts, delivery, close to tray": "Märguanded, kohaletoimetamine, sulgemine salve",
     "Features": "Võimalused",
     "It did not answer.": "See ei vastanud.",
     "Items": "Elemendid",

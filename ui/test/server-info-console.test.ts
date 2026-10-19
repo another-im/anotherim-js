@@ -67,16 +67,12 @@ describe('the connection info page', () => {
         await el.updateComplete;
         const root = el.shadowRoot!;
         const info = mockServerInfo(ACCOUNT);
-        const tab = async (id: string) => {
-            root.querySelector<HTMLButtonElement>(`.tab[data-tab="${id}"]`)!.click();
-            await el.updateComplete;
-        };
-        // Three tabs, Connection in front; the XML console is More's own entry, not a tab here.
-        expect([...root.querySelectorAll<HTMLElement>('.tab')].map((b) => b.dataset.tab)).toEqual(['connection', 'xeps', 'notifications']);
-        expect(root.querySelector('.tab[aria-selected="true"]')!.getAttribute('data-tab')).toBe('connection');
-        expect(root.querySelector('.xep')).toBeNull();
+        // One page, no tabs, and nothing of notifications: that is Settings'.
+        expect(root.querySelector('[role="tablist"], .tab')).toBeNull();
+        expect(root.querySelector('.delivery, .push-state')).toBeNull();
+        const cards = [...root.querySelectorAll('.card')].map((c) => c.getAttribute('aria-label'));
+        expect(cards.slice(0, 5)).toEqual(['Connection', 'Server', 'Supported XEPs', 'HTTP upload', 'Push']);
 
-        await tab('xeps');
         const rows = [...root.querySelectorAll('.xep')];
         expect(rows).toHaveLength(info.xeps.length);
         const sm = root.querySelector('.xep[data-xep="0198"]')!;
@@ -95,10 +91,8 @@ describe('the connection info page', () => {
         expect(roster.querySelector('.detail')).toBeNull();
         expect(root.querySelector('.xep[data-xep="0045"] .detail')!.textContent).toBe('conference.another.im');
         expect(root.querySelector('.xep[data-xep="0363"] .detail')!.textContent).toContain('upload.another.im');
-        // HTTP upload sits with the XEPs.
         expect(root.querySelector('.upload .max-size .value')!.textContent).toBe('100.0 MB');
 
-        await tab('connection');
         expect(root.querySelector('.connection .direct-tls .value')!.textContent).toBe('Yes');
         expect(root.querySelector('.connection .endpoint-source .value')!.textContent).toBe('SRV records');
         expect(root.querySelector('.connection .sm .value')!.textContent).toBe('Enabled');
@@ -155,8 +149,6 @@ describe('the connection info page, with what the schema leaves out', () => {
         await el.updateComplete;
         const root = el.shadowRoot!;
         expect(root.querySelector('.software .value')!.textContent).toBe('Not told');
-        root.querySelector<HTMLButtonElement>('.tab[data-tab="xeps"]')!.click();
-        await el.updateComplete;
         expect(root.querySelector('.upload .max-size .value')!.textContent).toBe('No limit given');
         await backend.stop();
     });

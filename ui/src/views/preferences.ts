@@ -39,7 +39,8 @@ import {
     type Wallpaper,
 } from '../state/wallpaper.js';
 import { LANGUAGE_NAMES, SUPPORTED, chooseLanguage, storedLanguage, systemLanguage, t, type Language } from '../i18n/index.js';
-import { stayConnectedRow } from './delivery-sheet.js';
+import { deliveryLine, stayConnectedRow } from './delivery-sheet.js';
+import { deliveryOf } from '../state/delivery.js';
 import { accountsState } from '../state/accounts.js';
 import { ownPresence } from '../state/own-presence.js';
 import { accountLine } from './account-menu.js';
@@ -293,6 +294,10 @@ export class AimPreferences extends LitElement {
                 background: var(--negative);
             }
 
+            .delivery--warn .sub {
+                color: var(--warning);
+            }
+
             /* An account's page: back to the list, its name and address. */
             .account-head {
                 display: flex;
@@ -492,6 +497,7 @@ export class AimPreferences extends LitElement {
                 (key) => (key === CONTACTS_FIRST || key === SEND_CHAT_STATES || key === SEND_IDLE || key === SERVER_MUTE_LISTS) && bump(),
             ),
             trayOf(this.store)?.subscribe(bump) ?? (() => undefined),
+            deliveryOf(this.store).subscribe(bump),
             accountsState(this.store).subscribe(bump),
             ownPresence(this.store).subscribe(bump),
             onThemeChange(bump),
@@ -612,9 +618,9 @@ export class AimPreferences extends LitElement {
             {
                 id: 'notifications',
                 title: t('Notifications'),
-                subtitle: tray ? t('Alerts, close to tray') : t('Alerts'),
+                subtitle: tray ? t('Alerts, delivery, close to tray') : t('Alerts, delivery'),
                 icon: 'notifications',
-                cards: () => [this.#notifications(), this.#closeToTray()],
+                cards: () => [this.#notifications(), this.#delivery(), this.#closeToTray()],
             },
             {
                 id: 'privacy',
@@ -1030,13 +1036,31 @@ export class AimPreferences extends LitElement {
     /**
      * Settings, Notifications: the notices themselves on this device (may it
      * show them, calls over the lock screen) -- not the push state, which is
-     * each account's, on its page under Accounts, nor the delivery check,
-     * which is Connection info's (the user, 2026-10-12: "we may configure
-     * here notification settings itself, not the push state - pushes go into
-     * accounts and connection info").
+     * each account's, on its page under Accounts (the user, 2026-10-12: "we
+     * may configure here notification settings itself, not the push state -
+     * pushes go into accounts and connection info").
      */
     #notifications() {
         return html`<aim-notification-settings class="notification-settings" .store=${this.store} ?paned=${this.wide}></aim-notification-settings>`;
+    }
+
+    /**
+     * Whether messages reach this device while the app is closed, with the
+     * Fix (the delivery sheet). Connection info's Notifications tab until
+     * 2026-10-19 (the user: "These Notifications stuff from Connection info
+     * should go to the Settings").
+     */
+    #delivery() {
+        const a = deliveryOf(this.store).assessment;
+        return card({ title: t('Delivery'), cls: 'delivery-card' }, [
+            actionRow({
+                title: t('Delivery'),
+                subtitle: deliveryLine(a),
+                cls: `delivery ${a.warn ? 'delivery--warn' : ''}`,
+                trailing: { button: t('Fix…') },
+                onClick: () => this.store.ui.open('delivery'),
+            }),
+        ]);
     }
 
     /** "Stay connected when closed", where the desktop has a tray to stay in. */
