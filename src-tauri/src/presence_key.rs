@@ -40,6 +40,16 @@
 //! A lost K2 (a Hello reset, a removed Keychain item, a new Mac) is not a lost
 //! store: the recovery phrase is the main keyring's passphrase slot too, and
 //! the gate asks for it when the presence key is gone.
+//!
+//! K2 in memory (the review of 2026-10-20): every copy this side makes -- the
+//! fresh bytes, what a credential store or the enclave hands back, a Hello
+//! signature -- is overwritten with [`wipe`] once it has been used, where the
+//! code holds it by value. What cannot be wiped is said here rather than
+//! pretended: the base64 `String` the command hands to the page goes through
+//! serde and Tauri's IPC buffers, which this file does not own, and the page
+//! keeps its copy in a JavaScript string until the collector takes it; a
+//! `[u8; 32]` returned by value is copied by the compiler where it likes.
+//! The wipes narrow the window, they do not close it.
 
 /// The key's length: what `storage unlock -mainKey` and `split -mainKey` take.
 pub const KEY_LEN: usize = 32;
@@ -118,9 +128,27 @@ impl std::fmt::Display for PresenceError {
     }
 }
 
+/// Overwrite secret bytes before they are dropped, in a way the optimiser
+/// may not elide (volatile writes, then a fence). Plain `std`, as the rest of
+/// this file; the `zeroize` crate does the same.
+pub fn wipe(bytes: &mut [u8]) {
+    for b in bytes.iter_mut() {
+        // SAFETY: `b` is a valid, aligned, exclusive reference into `bytes`.
+        unsafe { std::ptr::write_volatile(b, 0) };
+    }
+    std::sync::atomic::compiler_fence(std::sync::atomic::Ordering::SeqCst);
+}
+
 /// The page's four commands, whatever the platform.
 pub trait Presence {
     fn probe(&self) -> Probe;
+    /// Whether handing K2 out (or making it) puts the platform's prompt in
+    /// front of the person: the enclave, the Keychain's access control, the
+    /// LocalAuthentication gate, Windows Hello. False for the plain entry
+    /// with no gate (Linux, Windows without Hello), where nobody is asked and
+    /// the page must not let the app lock take the answer as the person's
+    /// (the review of 2026-10-20, finding 4).
+    fn prompts(&self) -> bool;
     /// A new K2 (replacing any), kept, and answered after the person's proof.
     fn create(&self, reason: &str) -> Result<[u8; KEY_LEN], PresenceError>;
     /// The kept K2 after the person's proof, or `None` when none is kept.
@@ -155,8 +183,12 @@ pub trait Sealer {
 pub trait Signer {
     /// `Err` when it could not be asked, `Ok(false)` when Hello is not set up.
     fn supported(&self) -> Result<bool, PresenceError>;
-    /// Prompts; makes the signing key on first use.
-    fn sign(&self, challenge: &[u8], reason: &str) -> Result<Vec<u8>, PresenceError>;
+    /// Prompts. `create`: make the signing key when there is none (only
+    /// [`Presence::create`] passes true); otherwise a missing key answers
+    /// `Ok(None)` and nothing is made -- a read that made a new Hello key
+    /// would sign to another K2 and read as a refused key rather than a
+    /// lost one (the review of 2026-10-20, finding 6).
+    fn sign(&self, challenge: &[u8], reason: &str, create: bool) -> Result<Option<Vec<u8>>, PresenceError>;
     fn forget(&self) -> Result<(), PresenceError>;
 }
 
@@ -203,6 +235,10 @@ pub struct Plain<K, G> {
     pub kept: K,
     pub kind: Kind,
     pub gate: G,
+    /// Whether reading it prompts: the gate does, or the item's own access
+    /// control does (the ACL'd Keychain item, whose gate is a no-op). False
+    /// for Linux's and Windows's plain entry.
+    pub prompts: bool,
 }
 
 impl<K: Kept, G: Fn(&str) -> Result<(), PresenceError>> Presence for Plain<K, G> {
@@ -213,19 +249,29 @@ impl<K: Kept, G: Fn(&str) -> Result<(), PresenceError>> Presence for Plain<K, G>
         }
     }
 
+    fn prompts(&self) -> bool {
+        self.prompts
+    }
+
     fn create(&self, reason: &str) -> Result<[u8; KEY_LEN], PresenceError> {
         (self.gate)(reason)?;
-        create_plain(&self.kept, &crate_fresh())
+        let mut fresh = crate_fresh();
+        let made = create_plain(&self.kept, &fresh);
+        wipe(&mut fresh);
+        made
     }
 
     fn read(&self, reason: &str) -> Result<Option<[u8; KEY_LEN]>, PresenceError> {
+        // Read once (the review of 2026-10-20, finding 7): on the ACL'd
+        // Keychain item every read is a Touch ID prompt, and reading it once
+        // to see whether it is there and again after the gate asked twice.
         // Asked only when there is something to hand out: no prompt for a
         // key that is not there.
-        if self.kept.get()?.is_none() {
-            return Ok(None);
-        }
-        (self.gate)(reason)?;
-        self.kept.get()?.map(|b| exactly(&b)).transpose()
+        let Some(mut bytes) = self.kept.get()? else { return Ok(None) };
+        let gated = (self.gate)(reason);
+        let key = gated.and_then(|()| exactly(&bytes));
+        wipe(&mut bytes);
+        key.map(Some)
     }
 
     fn delete(&self) -> Result<(), PresenceError> {
@@ -238,8 +284,15 @@ impl<K: Kept, G: Fn(&str) -> Result<(), PresenceError>> Presence for Plain<K, G>
 pub fn create_plain(kept: &dyn Kept, fresh: &[u8; KEY_LEN]) -> Result<[u8; KEY_LEN], PresenceError> {
     kept.set(fresh)?;
     match kept.get()? {
-        Some(back) if back.as_slice() == fresh.as_slice() => Ok(*fresh),
-        Some(_) => Err(PresenceError::Failed("the credential store gave back another presence key than it was given".into())),
+        Some(mut back) => {
+            let same = back.as_slice() == fresh.as_slice();
+            wipe(&mut back);
+            if same {
+                Ok(*fresh)
+            } else {
+                Err(PresenceError::Failed("the credential store gave back another presence key than it was given".into()))
+            }
+        }
         None => Err(PresenceError::Failed("the credential store did not keep the presence key".into())),
     }
 }
@@ -260,8 +313,10 @@ impl<K: Kept, S: Sealer> Sealed<K, S> {
         self.sealer.renew()?;
         let blob = seal_blob(&self.sealer.seal(fresh)?);
         self.kept.set(&blob)?;
-        let back = self.sealer.open(open_blob(&self.kept.get()?.unwrap_or_default())?, reason)?;
-        if back.as_slice() != fresh.as_slice() {
+        let mut back = self.sealer.open(open_blob(&self.kept.get()?.unwrap_or_default())?, reason)?;
+        let same = back.as_slice() == fresh.as_slice();
+        wipe(&mut back);
+        if !same {
             return Err(PresenceError::Failed("the sealed presence key did not open to itself".into()));
         }
         Ok(*fresh)
@@ -276,13 +331,23 @@ impl<K: Kept, S: Sealer> Presence for Sealed<K, S> {
         Probe { available: true, hardware: true, kind: Kind::SecureEnclave }
     }
 
+    fn prompts(&self) -> bool {
+        true
+    }
+
     fn create(&self, reason: &str) -> Result<[u8; KEY_LEN], PresenceError> {
-        self.create_with(reason, &crate_fresh())
+        let mut fresh = crate_fresh();
+        let made = self.create_with(reason, &fresh);
+        wipe(&mut fresh);
+        made
     }
 
     fn read(&self, reason: &str) -> Result<Option<[u8; KEY_LEN]>, PresenceError> {
         let Some(blob) = self.kept.get()? else { return Ok(None) };
-        exactly(&self.sealer.open(open_blob(&blob)?, reason)?).map(Some)
+        let mut opened = self.sealer.open(open_blob(&blob)?, reason)?;
+        let key = exactly(&opened);
+        wipe(&mut opened);
+        key.map(Some)
     }
 
     fn delete(&self) -> Result<(), PresenceError> {
@@ -306,9 +371,14 @@ impl<K: Kept, S: Signer> Signed<K, S> {
         }
         // Signed before the challenge is kept, so a cancel leaves the old
         // challenge, and the K2 the store's main slot was made with, as it was.
-        let signature = self.signer.sign(challenge, reason)?;
-        create_plain(&self.kept, challenge)?;
-        Ok(derive_k2(&signature, challenge))
+        let mut signature = self
+            .signer
+            .sign(challenge, reason, true)?
+            .ok_or_else(|| PresenceError::Failed("Windows Hello made no key".into()))?;
+        let kept = create_plain(&self.kept, challenge);
+        let k2 = derive_k2(&signature, challenge);
+        wipe(&mut signature);
+        kept.map(|_| k2)
     }
 }
 
@@ -323,14 +393,24 @@ impl<K: Kept, S: Signer> Presence for Signed<K, S> {
         }
     }
 
+    fn prompts(&self) -> bool {
+        true
+    }
+
     fn create(&self, reason: &str) -> Result<[u8; KEY_LEN], PresenceError> {
         self.create_with(reason, &crate_fresh())
     }
 
+    /// A challenge with no Hello key to sign it (Hello reset, the key
+    /// removed) is no K2: `None`, so the gate says the key is gone and asks
+    /// for the recovery key, which re-creates it.
     fn read(&self, reason: &str) -> Result<Option<[u8; KEY_LEN]>, PresenceError> {
         let Some(challenge) = self.kept.get()? else { return Ok(None) };
         let challenge = exactly(&challenge)?;
-        Ok(Some(derive_k2(&self.signer.sign(&challenge, reason)?, &challenge)))
+        let Some(mut signature) = self.signer.sign(&challenge, reason, false)? else { return Ok(None) };
+        let k2 = derive_k2(&signature, &challenge);
+        wipe(&mut signature);
+        Ok(Some(k2))
     }
 
     fn delete(&self) -> Result<(), PresenceError> {
@@ -572,14 +652,14 @@ mod tests {
     #[test]
     fn plain_keeps_reads_and_forgets_without_a_prompt_and_says_it_is_not_hardware() {
         set_fresh(|| [5; KEY_LEN]);
-        let p = Plain { kept: Memory::default(), kind: Kind::SecretService, gate: no_gate };
+        let p = Plain { kept: Memory::default(), kind: Kind::SecretService, gate: no_gate, prompts: false };
         assert_eq!(p.probe(), Probe { available: true, hardware: false, kind: Kind::SecretService });
         assert_eq!(p.read("r"), Ok(None));
         let k = create_plain(&p.kept, &[0xab; KEY_LEN]).unwrap();
         assert_eq!(p.read("r"), Ok(Some(k)));
         p.delete().unwrap();
         assert_eq!(p.read("r"), Ok(None));
-        let down = Plain { kept: Memory { down: true, ..Default::default() }, kind: Kind::SecretService, gate: no_gate };
+        let down = Plain { kept: Memory { down: true, ..Default::default() }, kind: Kind::SecretService, gate: no_gate, prompts: false };
         assert_eq!(down.probe(), Probe::NONE);
         assert!(matches!(down.read("r"), Err(PresenceError::Unavailable(_))));
     }
@@ -593,7 +673,7 @@ mod tests {
             asked.borrow_mut().push(reason.to_string());
             if answer.get() { Ok(()) } else { Err(PresenceError::Cancelled) }
         };
-        let p = Plain { kept: Memory::default(), kind: Kind::KeychainAcl, gate };
+        let p = Plain { kept: Memory::default(), kind: Kind::KeychainAcl, gate, prompts: true };
         assert_eq!(p.read("Unlock"), Ok(None));
         assert!(asked.borrow().is_empty());
         let k = p.create("Protect").unwrap();
@@ -628,7 +708,7 @@ mod tests {
 
     #[test]
     fn a_kept_key_of_the_wrong_length_is_not_handed_on() {
-        let p = Plain { kept: Memory::default(), kind: Kind::SecretService, gate: no_gate };
+        let p = Plain { kept: Memory::default(), kind: Kind::SecretService, gate: no_gate, prompts: false };
         p.kept.set(&[1, 2, 3]).unwrap();
         assert!(p.read("r").unwrap_err().to_string().contains("3 bytes"));
     }
@@ -700,6 +780,8 @@ mod tests {
     struct Hello {
         set_up: bool,
         cancel: Cell<bool>,
+        /// No Hello key (a reset): made again only when `create` asks.
+        gone: Cell<bool>,
         signed: RefCell<Vec<Vec<u8>>>,
     }
 
@@ -707,13 +789,19 @@ mod tests {
         fn supported(&self) -> Result<bool, PresenceError> {
             Ok(self.set_up)
         }
-        fn sign(&self, challenge: &[u8], _reason: &str) -> Result<Vec<u8>, PresenceError> {
+        fn sign(&self, challenge: &[u8], _reason: &str, create: bool) -> Result<Option<Vec<u8>>, PresenceError> {
             if self.cancel.get() {
                 return Err(PresenceError::Cancelled);
             }
+            if self.gone.get() {
+                if !create {
+                    return Ok(None);
+                }
+                self.gone.set(false);
+            }
             self.signed.borrow_mut().push(challenge.to_vec());
             // Deterministic, as RSA PKCS#1 v1.5 is.
-            Ok(sha256(challenge).repeat(8))
+            Ok(Some(sha256(challenge).repeat(8)))
         }
         fn forget(&self) -> Result<(), PresenceError> {
             Ok(())
@@ -721,7 +809,10 @@ mod tests {
     }
 
     fn hello(set_up: bool) -> Signed<Memory, Hello> {
-        Signed { kept: Memory::default(), signer: Hello { set_up, cancel: Cell::new(false), signed: RefCell::new(vec![]) } }
+        Signed {
+            kept: Memory::default(),
+            signer: Hello { set_up, cancel: Cell::new(false), gone: Cell::new(false), signed: RefCell::new(vec![]) },
+        }
     }
 
     #[test]
@@ -745,6 +836,56 @@ mod tests {
         assert_eq!(h.create_with("Protect", &[2; KEY_LEN]), Err(PresenceError::Cancelled));
         h.signer.cancel.set(false);
         assert_eq!(h.read("Unlock"), Ok(Some(old)));
+    }
+
+    #[test]
+    fn a_hello_key_gone_reads_as_no_key_and_is_made_again_only_by_create() {
+        let h = hello(true);
+        h.create_with("Protect", &[3; KEY_LEN]).unwrap();
+        h.signer.gone.set(true);
+        // The read neither makes a Hello key nor signs: the gate hears "gone".
+        assert_eq!(h.read("Unlock"), Ok(None));
+        assert!(h.signer.gone.get());
+        assert_eq!(h.signer.signed.borrow().len(), 1);
+        // The re-creation after the recovery key does make one.
+        let k = h.create_with("Protect", &[4; KEY_LEN]).unwrap();
+        assert!(!h.signer.gone.get());
+        assert_eq!(h.read("Unlock"), Ok(Some(k)));
+        assert!(h.prompts());
+    }
+
+    #[test]
+    fn plain_reads_its_entry_once_per_read_and_says_whether_it_prompts() {
+        struct Counted(Memory, Cell<u32>);
+        impl Kept for Counted {
+            fn get(&self) -> Result<Option<Vec<u8>>, PresenceError> {
+                self.1.set(self.1.get() + 1);
+                self.0.get()
+            }
+            fn set(&self, b: &[u8]) -> Result<(), PresenceError> {
+                self.0.set(b)
+            }
+            fn delete(&self) -> Result<(), PresenceError> {
+                self.0.delete()
+            }
+        }
+        let acl = Plain { kept: Counted(Memory::default(), Cell::new(0)), kind: Kind::KeychainAcl, gate: no_gate, prompts: true };
+        acl.kept.0.set(&[9; KEY_LEN]).unwrap();
+        assert_eq!(acl.read("Unlock"), Ok(Some([9; KEY_LEN])));
+        // One read of the ACL'd item is one Touch ID prompt, not two.
+        assert_eq!(acl.kept.1.get(), 1);
+        assert!(acl.prompts());
+        let linux = Plain { kept: Memory::default(), kind: Kind::SecretService, gate: no_gate, prompts: false };
+        assert!(!linux.prompts());
+        let s = Sealed { kept: Memory::default(), sealer: Enclave::default() };
+        assert!(s.prompts());
+    }
+
+    #[test]
+    fn wipe_zeroes_the_bytes() {
+        let mut k = vec![0xa5u8; KEY_LEN];
+        wipe(&mut k);
+        assert!(k.iter().all(|&b| b == 0));
     }
 
     #[test]

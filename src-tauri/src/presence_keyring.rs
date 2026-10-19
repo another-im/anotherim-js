@@ -41,7 +41,7 @@
 //! reading). The first Developer ID build must be checked by hand: Preferences
 //! should say `secure-enclave`.
 
-use crate::presence_key::{self, KEY_LEN, Kept, Kind, Presence, PresenceError, Probe};
+use crate::presence_key::{self, KEY_LEN, Kept, Presence, PresenceError, Probe};
 use base64::Engine;
 
 #[cfg(not(target_os = "android"))]
@@ -106,7 +106,8 @@ fn no_gate(_: &str) -> Result<(), PresenceError> {
 
 #[cfg(all(unix, not(target_os = "macos"), not(target_os = "android")))]
 fn platform() -> Result<Box<dyn Presence>, PresenceError> {
-    Ok(Box::new(presence_key::Plain { kept: entry(PRESENCE_ENTRY)?, kind: Kind::SecretService, gate: no_gate }))
+    // No prompt in front of it: the page does not take it as the person's.
+    Ok(Box::new(presence_key::Plain { kept: entry(PRESENCE_ENTRY)?, kind: presence_key::Kind::SecretService, gate: no_gate, prompts: false }))
 }
 
 // -- Windows -------------------------------------------------------------------------
@@ -117,7 +118,9 @@ fn platform() -> Result<Box<dyn Presence>, PresenceError> {
     let plain = entry(PRESENCE_ENTRY)?;
     let challenge = entry(CHALLENGE_ENTRY)?;
     // What holds a K2 already decides; with none, Hello where it is set up.
-    let hello = if plain.get()?.is_some() {
+    let hello = if let Some(mut k2) = plain.get()? {
+        // K2 itself, looked at only to know it is there.
+        presence_key::wipe(&mut k2);
         false
     } else if challenge.get()?.is_some() {
         true
@@ -127,7 +130,7 @@ fn platform() -> Result<Box<dyn Presence>, PresenceError> {
     if hello {
         Ok(Box::new(presence_key::Signed { kept: challenge, signer: hello::Hello }))
     } else {
-        Ok(Box::new(presence_key::Plain { kept: plain, kind: Kind::SecretService, gate: no_gate }))
+        Ok(Box::new(presence_key::Plain { kept: plain, kind: presence_key::Kind::SecretService, gate: no_gate, prompts: false }))
     }
 }
 
@@ -168,12 +171,20 @@ mod hello {
         }
 
         /// RSA-2048 PKCS#1 v1.5 over SHA-256, the credential's only kind:
-        /// deterministic, so one challenge always signs to one K2. The first
-        /// use makes the credential, which is Hello's own prompt too.
-        fn sign(&self, challenge: &[u8], _reason: &str) -> Result<Vec<u8>, PresenceError> {
+        /// deterministic, so one challenge always signs to one K2. Only
+        /// `create` makes the credential (Hello's own prompt too); a read
+        /// that finds none answers `None` and makes nothing (the review of
+        /// 2026-10-20, finding 6: a credential made by a read signs to
+        /// another K2, which the store refuses as if it were a wrong key,
+        /// when the truth is that the key is gone and the recovery key is
+        /// the way in).
+        fn sign(&self, challenge: &[u8], _reason: &str, create: bool) -> Result<Option<Vec<u8>>, PresenceError> {
             let name = HSTRING::from(NAME);
             let mut found = KeyCredentialManager::OpenAsync(&name).and_then(|op| op.get()).map_err(failed)?;
             if found.Status().map_err(failed)? == KeyCredentialStatus::NotFound {
+                if !create {
+                    return Ok(None);
+                }
                 found = KeyCredentialManager::RequestCreateAsync(&name, KeyCredentialCreationOption::FailIfExists)
                     .and_then(|op| op.get())
                     .map_err(failed)?;
@@ -184,11 +195,15 @@ mod hello {
             writer.WriteBytes(challenge).map_err(failed)?;
             let data = writer.DetachBuffer().map_err(failed)?;
             let signed = credential.RequestSignAsync(&data).and_then(|op| op.get()).map_err(failed)?;
-            status(signed.Status().map_err(failed)?)?;
+            let answered = signed.Status().map_err(failed)?;
+            if answered == KeyCredentialStatus::NotFound && !create {
+                return Ok(None);
+            }
+            status(answered)?;
             let out = signed.Result().map_err(failed)?;
             let mut bytes = vec![0u8; out.Length().map_err(failed)? as usize];
             DataReader::FromBuffer(&out).and_then(|r| r.ReadBytes(&mut bytes)).map_err(failed)?;
-            Ok(bytes)
+            Ok(Some(bytes))
         }
 
         fn forget(&self) -> Result<(), PresenceError> {
@@ -209,7 +224,7 @@ fn platform() -> Result<Box<dyn Presence>, PresenceError> {
 #[cfg(target_os = "macos")]
 mod mac {
     use super::{Entry, fresh, no_gate};
-    use crate::presence_key::{self, KEY_LEN, Kept, Kind, Presence, PresenceError, Probe, Sealer};
+    use crate::presence_key::{self, KEY_LEN, Kept, Kind, Presence, PresenceError, Probe, Sealer, wipe};
     use security_framework::access_control::{ProtectionMode, SecAccessControl};
     use security_framework::item::{ItemClass, ItemSearchOptions, KeyClass, Location, Reference, SearchResult};
     use security_framework::key::{Algorithm, GenerateKeyOptions, KeyType, SecKey, Token};
@@ -226,19 +241,27 @@ mod mac {
     // OSStatus values the Security framework answers with.
     const ERR_SEC_ITEM_NOT_FOUND: i32 = -25300;
     const ERR_SEC_USER_CANCELED: i32 = -128;
-    const ERR_SEC_AUTH_FAILED: i32 = -25293;
 
-    fn cancelled(code: i64) -> bool {
-        code == ERR_SEC_USER_CANCELED as i64
-            // LAError.userCancel, .systemCancel, .appCancel as the enclave reports them.
-            || code == -2
-            || code == -4
-            || code == -9
+    /// LocalAuthentication's error domain (LAErrorDomain).
+    const LA_DOMAIN: &str = "com.apple.LocalAuthentication";
+    /// LAError.userCancel and .systemCancel.
+    const LA_USER_CANCEL: isize = -2;
+    const LA_SYSTEM_CANCEL: isize = -4;
+
+    /// Whether a CFError from the enclave's key calls is the person backing
+    /// out. Only the real cancel codes (the review of 2026-10-20, finding
+    /// 13): errSecUserCanceled, and LAError's userCancel / systemCancel only
+    /// when the error says it is LocalAuthentication's -- in the OSStatus
+    /// domain -4 is errSecUnimplemented, a failure the person must hear
+    /// about, not a cancel to swallow.
+    fn cancelled(domain: &str, code: isize) -> bool {
+        code == ERR_SEC_USER_CANCELED as isize || (domain == LA_DOMAIN && (code == LA_USER_CANCEL || code == LA_SYSTEM_CANCEL))
     }
 
-    /// A CFError from the key calls, by its code and words.
-    fn cf_failed(code: isize, description: String) -> PresenceError {
-        if cancelled(code as i64) { PresenceError::Cancelled } else { PresenceError::Failed(format!("{description} ({code})")) }
+    /// A CFError from the key calls, by its domain, code and words (taken
+    /// apart at the call, so core-foundation need not be named here).
+    fn cf_failed(domain: String, code: isize, description: String) -> PresenceError {
+        if cancelled(&domain, code) { PresenceError::Cancelled } else { PresenceError::Failed(format!("{description} ({domain} {code})")) }
     }
 
     fn access(flags: AccessControlOptions) -> Result<SecAccessControl, PresenceError> {
@@ -297,11 +320,11 @@ mod mac {
 
         fn seal(&self, plain: &[u8]) -> Result<Vec<u8>, PresenceError> {
             let public = self.key()?.public_key().ok_or_else(|| PresenceError::Failed("the enclave key has no public half".into()))?;
-            public.encrypt_data(ALGORITHM, plain).map_err(|e| cf_failed(e.code(), e.description().to_string()))
+            public.encrypt_data(ALGORITHM, plain).map_err(|e| cf_failed(e.domain().to_string(), e.code(), e.description().to_string()))
         }
 
         fn open(&self, sealed: &[u8], _reason: &str) -> Result<Vec<u8>, PresenceError> {
-            self.key()?.decrypt_data(ALGORITHM, sealed).map_err(|e| cf_failed(e.code(), e.description().to_string()))
+            self.key()?.decrypt_data(ALGORITHM, sealed).map_err(|e| cf_failed(e.domain().to_string(), e.code(), e.description().to_string()))
         }
 
         fn forget(&self) -> Result<(), PresenceError> {
@@ -328,7 +351,9 @@ mod mac {
             match generic_password(acl_options()) {
                 Ok(bytes) => Ok(Some(bytes)),
                 Err(e) if e.code() == ERR_SEC_ITEM_NOT_FOUND => Ok(None),
-                Err(e) if e.code() == ERR_SEC_USER_CANCELED || e.code() == ERR_SEC_AUTH_FAILED => Err(PresenceError::Cancelled),
+                // Only the person's own cancel is one (finding 13); a failed
+                // authentication is said.
+                Err(e) if e.code() == ERR_SEC_USER_CANCELED => Err(PresenceError::Cancelled),
                 Err(e) => Err(PresenceError::Failed(e.to_string())),
             }
         }
@@ -364,8 +389,9 @@ mod mac {
             let answer = if ok.as_bool() {
                 Ok(())
             } else if let Some(error) = unsafe { error.as_ref() } {
+                // The LA domain is certain here: evaluatePolicy answers only LAErrors.
                 let code = error.code();
-                if code == LAError::UserCancel.0 || code == LAError::SystemCancel.0 || code == LAError::AppCancel.0 {
+                if code == LAError::UserCancel.0 || code == LAError::SystemCancel.0 {
                     Err(PresenceError::Cancelled)
                 } else {
                     Err(PresenceError::Failed(error.localizedDescription().to_string()))
@@ -402,30 +428,18 @@ mod mac {
             Ok(match kept()?.get()? {
                 None => Held::Nothing,
                 Some(b) if b == ACL_MARKER => Held::Acl,
-                Some(b) if b.len() == KEY_LEN => Held::Plain,
+                Some(mut b) if b.len() == KEY_LEN => {
+                    // K2 itself: looked at for its length only.
+                    wipe(&mut b);
+                    Held::Plain
+                }
                 Some(_) => Held::Sealed,
             })
         }
-    }
 
-    impl Presence for Mac {
-        /// Without a key yet, whether the enclave would take one is asked
-        /// with a throwaway key (`enclave_possible`); a signed build says
-        /// `secure-enclave`, an ad-hoc one the keychain's access control,
-        /// which is where `create` will land.
-        fn probe(&self) -> Probe {
-            match self.held() {
-                Err(PresenceError::Unavailable(_)) => Probe::NONE,
-                Ok(Held::Sealed) => Probe { available: true, hardware: true, kind: Kind::SecureEnclave },
-                Ok(Held::Nothing) if enclave_possible() => Probe { available: true, hardware: true, kind: Kind::SecureEnclave },
-                Ok(Held::Plain) => Probe { available: true, hardware: false, kind: Kind::SecretService },
-                _ => Probe { available: true, hardware: false, kind: Kind::KeychainAcl },
-            }
-        }
-
-        fn create(&self, reason: &str) -> Result<[u8; KEY_LEN], PresenceError> {
-            let k = fresh();
-            match (presence_key::Sealed { kept: kept()?, sealer: Enclave }).create_with(reason, &k) {
+        /// The fallback chain behind `create`, for the one fresh K2.
+        fn create_from(&self, reason: &str, k: &[u8; KEY_LEN]) -> Result<[u8; KEY_LEN], PresenceError> {
+            match (presence_key::Sealed { kept: kept()?, sealer: Enclave }).create_with(reason, k) {
                 Ok(k) => {
                     let _ = AclItem.delete();
                     return Ok(k);
@@ -434,7 +448,7 @@ mod mac {
                 Err(e) => eprintln!("anotherim: no Secure Enclave key ({e}); trying the keychain's access control"),
             }
             let _ = Enclave.forget();
-            match presence_key::create_plain(&AclItem, &k) {
+            match presence_key::create_plain(&AclItem, k) {
                 Ok(k) => {
                     kept()?.set(ACL_MARKER)?;
                     return Ok(k);
@@ -444,15 +458,50 @@ mod mac {
             }
             let _ = AclItem.delete();
             la_gate(reason)?;
-            presence_key::create_plain(&kept()?, &k)
+            presence_key::create_plain(&kept()?, k)
+        }
+    }
+
+    impl Presence for Mac {
+        /// What is kept decides (the review of 2026-10-20, finding 10): the
+        /// sealed blob is the enclave, the marker the keychain's access
+        /// control, the bare 32 bytes the plain entry -- whatever a
+        /// throwaway key would say today, since `create` may have fallen
+        /// back on the day it ran. Only with nothing kept is the enclave
+        /// asked with a throwaway key (`enclave_possible`): a signed build
+        /// says `secure-enclave`, an ad-hoc one the keychain's access
+        /// control, which is where `create` is expected to land; the page
+        /// probes again after `create` and reads the kept kind then.
+        fn probe(&self) -> Probe {
+            match self.held() {
+                Err(PresenceError::Unavailable(_)) => Probe::NONE,
+                Ok(Held::Sealed) => Probe { available: true, hardware: true, kind: Kind::SecureEnclave },
+                Ok(Held::Acl) => Probe { available: true, hardware: false, kind: Kind::KeychainAcl },
+                Ok(Held::Plain) => Probe { available: true, hardware: false, kind: Kind::SecretService },
+                Ok(Held::Nothing) if enclave_possible() => Probe { available: true, hardware: true, kind: Kind::SecureEnclave },
+                _ => Probe { available: true, hardware: false, kind: Kind::KeychainAcl },
+            }
+        }
+
+        /// Every way K2 is kept on a Mac puts a prompt up: the enclave's
+        /// sheet, the item's access control, or LocalAuthentication.
+        fn prompts(&self) -> bool {
+            true
+        }
+
+        fn create(&self, reason: &str) -> Result<[u8; KEY_LEN], PresenceError> {
+            let mut k = fresh();
+            let made = self.create_from(reason, &k);
+            wipe(&mut k);
+            made
         }
 
         fn read(&self, reason: &str) -> Result<Option<[u8; KEY_LEN]>, PresenceError> {
             match self.held()? {
                 Held::Nothing => Ok(None),
                 Held::Sealed => (presence_key::Sealed { kept: kept()?, sealer: Enclave }).read(reason),
-                Held::Acl => (presence_key::Plain { kept: AclItem, kind: Kind::KeychainAcl, gate: no_gate }).read(reason),
-                Held::Plain => (presence_key::Plain { kept: kept()?, kind: Kind::SecretService, gate: la_gate }).read(reason),
+                Held::Acl => (presence_key::Plain { kept: AclItem, kind: Kind::KeychainAcl, gate: no_gate, prompts: true }).read(reason),
+                Held::Plain => (presence_key::Plain { kept: kept()?, kind: Kind::SecretService, gate: la_gate, prompts: true }).read(reason),
             }
         }
 
@@ -521,18 +570,48 @@ pub async fn presence_key_probe() -> ProbeReply {
         .into()
 }
 
-/// A new K2 after the person's proof, kept (replacing any), in base64 for
-/// `storage split -mainKey` / `set_device_key -mainKey`. `cancelled` when
-/// the person backed out.
-#[tauri::command]
-pub async fn presence_key_create(reason: String) -> Result<String, String> {
-    blocking(move || presence()?.create(&reason).map(|k| b64(&k)).map_err(|e| e.to_string())).await
+/// K2 for the page, with whether a prompt stood in front of it (the review
+/// of 2026-10-20, finding 4): the page lets the app lock take the answer as
+/// the person's own only when `prompted` is true -- the enclave, the
+/// keychain's access control, the LocalAuthentication gate, Windows Hello --
+/// and never for the plain entry Linux and a Windows without Hello keep,
+/// which nobody was asked for.
+#[derive(serde::Serialize)]
+pub struct KeyReply {
+    key: String,
+    prompted: bool,
 }
 
-/// The kept K2 after the person's proof, in base64, or null when none is kept.
+/// The base64 the page gets, and the bytes wiped behind it. The `String`
+/// itself cannot be: serde and the IPC copy it on their way (see
+/// presence_key.rs on what is and is not zeroised).
+fn reply(mut k: [u8; KEY_LEN], prompted: bool) -> KeyReply {
+    let key = b64(&k);
+    presence_key::wipe(&mut k);
+    KeyReply { key, prompted }
+}
+
+/// A new K2 after the person's proof, kept (replacing any), `{key, prompted}`
+/// with the key in base64 for `storage split -mainKey` / `set_device_key
+/// -mainKey`. Exactly `cancelled` when the person backed out.
 #[tauri::command]
-pub async fn presence_key_read(reason: String) -> Result<Option<String>, String> {
-    blocking(move || presence()?.read(&reason).map(|k| k.map(|k| b64(&k))).map_err(|e| e.to_string())).await
+pub async fn presence_key_create(reason: String) -> Result<KeyReply, String> {
+    blocking(move || {
+        let p = presence()?;
+        p.create(&reason).map(|k| reply(k, p.prompts())).map_err(|e| e.to_string())
+    })
+    .await
+}
+
+/// The kept K2 after the person's proof, `{key, prompted}`, or null when
+/// none is kept (a Hello key gone included: nothing is made on a read).
+#[tauri::command]
+pub async fn presence_key_read(reason: String) -> Result<Option<KeyReply>, String> {
+    blocking(move || {
+        let p = presence()?;
+        p.read(&reason).map(|k| k.map(|k| reply(k, p.prompts()))).map_err(|e| e.to_string())
+    })
+    .await
 }
 
 #[tauri::command]
