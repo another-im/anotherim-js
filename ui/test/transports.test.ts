@@ -107,17 +107,22 @@ describe('<aim-transports-sheet>', () => {
         expect(cards.map((c) => c.dataset.kind)).toEqual(['telegram', 'matrix', 'sip']);
         expect(cards.map((c) => c.querySelector('.head [data-icon]')!.getAttribute('data-icon'))).toEqual(['telegram', 'matrix', 'sip']);
         expect(cards.map((c) => c.querySelector('.l1')!.textContent)).toEqual(['Telegram', 'Matrix', 'Telephone']);
-        // The gateway with commands is asked for them; the others say how they are reached, with a quiet New chat.
+        // The gateway with commands is asked for them.
         expect(transport.calls('adhoc', 'list').map(([a]) => a.jid)).toEqual(['telegram.another.im']);
-        const matrixNew = cards[1]!.querySelector('.new-chat')!;
-        expect(matrixNew.textContent!.trim()).toBe('New chat…');
-        expect(matrixNew.classList.contains('btn--quiet')).toBe(true);
-        expect(cards[1]!.querySelector('.how')!.textContent!.trim()).toBe(
-            "This gateway does not say how to find people on it. If you know someone's address at matrix.another.im, type it in New chat.",
-        );
+        // Matrix advertises nothing, but its IDs are translated here: Add a contact, enabled whatever its presence.
+        const matrixLookup = cards[1]!.querySelector<HTMLButtonElement>('.lookup')!;
+        expect(matrixLookup.textContent!.trim()).toBe('Add a contact on Matrix…');
+        expect(matrixLookup.disabled).toBe(false);
+        expect(cards[1]!.querySelector('.how')).toBeNull();
+        expect(cards[1]!.querySelector('.lookup-hint')).toBeNull();
         expect(cards[1]!.querySelector('.find-people')).toBeNull();
-        expect(cards[1]!.querySelector('.lookup')).toBeNull();
         expect(cards[1]!.querySelector('.chip')!.textContent).toBe('Reached by address');
+        // SIP offers nothing we can act on: the dim line, and no New chat.
+        expect(cards[2]!.querySelector('.how')!.textContent!.trim()).toBe(
+            "This gateway does not say how to find people on it. If you know someone's address at sip.another.im, type it in New chat.",
+        );
+        expect(cards[2]!.querySelector('.actions')!.children).toHaveLength(0);
+        expect(root.querySelector('.new-chat')).toBeNull();
         // No lookup without jabber:iq:gateway, and no explanation on a gateway with commands.
         expect(cards[0]!.querySelector('.lookup')).toBeNull();
         expect(cards[0]!.querySelector('.how')).toBeNull();
@@ -143,9 +148,11 @@ describe('<aim-transports-sheet>', () => {
             kind: 'adhoc',
             props: { acc: ACC, jid: 'telegram.another.im', name: 'Telegram', node: 'unlock' },
         });
-        cards[1]!.querySelector<HTMLButtonElement>('.new-chat')!.click();
-        expect(store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'new-chat', props: { acc: ACC, gateway: 'matrix.another.im' } });
-        expect(store.ui.state.sheets.at(-1)!.props).not.toHaveProperty('network');
+        matrixLookup.click();
+        expect(store.ui.state.sheets.at(-1)).toMatchObject({
+            kind: 'gateway-lookup',
+            props: { acc: ACC, jid: 'matrix.another.im', name: 'Matrix', kind: 'matrix' },
+        });
         server.querySelector<HTMLButtonElement>('.look-inside')!.click();
         expect(store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'disco', props: { acc: ACC, jid: 'another.im' } });
         expect(Object.keys(store.ui.state.sheets.at(-1)!.props).sort()).toEqual(['acc', 'jid']);
@@ -185,7 +192,12 @@ describe('<aim-transports-sheet>', () => {
         expect(tg.querySelector<HTMLButtonElement>('.lookup')!.disabled).toBe(true);
         expect(tg.querySelector('.lookup-hint')!.textContent).toBe('Link your account first.');
         expect(tg.querySelector('.chip')!.textContent).toBe('Not linked');
-        expect(root.querySelector('.card.gateway[data-kind=matrix] .lookup')).toBeNull();
+        // Matrix's own lookup, enabled: it needs no link, and its presence (a component's: offline, often) does not gate it.
+        transport.deliver(['result', transport.calls('presence', 'get')[1]![1]!, PRESENCE('', 'offline')]);
+        await flush();
+        await el.updateComplete;
+        expect(root.querySelector<HTMLButtonElement>('.card.gateway[data-kind=matrix] .lookup')!.disabled).toBe(false);
+        expect(root.querySelector('.card.gateway[data-kind=matrix] .lookup-hint')).toBeNull();
 
         // Linked: the lookup opens the gateway-lookup sheet, and Link is no longer the primary verb.
         transport.event('presence', 'Changed', { acc: ACC, jid: 'telegram.another.im' });

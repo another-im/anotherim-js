@@ -33,9 +33,14 @@ import './sheet.js';
  * contact on Telegram…", which opens the lookup sheet -- or, while the
  * gateway is offline to us (a Telegram account not linked yet), "Link your
  * Telegram account first" and its Link… command; commands alone (the
- * command sheet); or none of these, "Reached by address" and New chat…,
- * since a Matrix or SIP gateway is reached by typing an address. Unlock
- * sits beside a row whose status says it is locked.
+ * command sheet); or none of these, "Reached by address" and nothing to
+ * press. A Matrix gateway that advertises none of these is a lookup too,
+ * "Add a contact on Matrix…": the client translates a Matrix ID itself
+ * (`translatesLocally`), a person to chat with or a room to join. The row
+ * used to offer New chat…, which only asked the server to resolve the ID
+ * and failed -- the user, 2026-10-19: "in find people there is a button
+ * Matrix [New chat], and [New chat] goes into normal xmpp chat open - whats
+ * the logic". Unlock sits beside a row whose status says it is locked.
  *
  * Picking a person opens the chat and asks for their presence, which is what
  * starting a conversation with a stranger is here (docs/discovery.md).
@@ -88,6 +93,14 @@ export class AimFindPeopleSheet extends LitElement {
 
             .rows .side {
                 flex: none;
+            }
+
+            /* A gateway reached by address only: laid out as a row, nothing to press. */
+            .rows .pick.inert {
+                display: flex;
+                align-items: center;
+                gap: 10px;
+                padding: 8px 6px;
             }
         `,
     ];
@@ -212,8 +225,9 @@ export class AimFindPeopleSheet extends LitElement {
      * Telegram…") with its presence status text under it, else its JID; the
      * lookup while not linked, with "Link your Telegram account first" and a
      * Link… beside it; its commands under its name; or, with none of these,
-     * "Reached by address" and a quiet New chat… beside it. Unlock sits
-     * beside any of them while its status says it is locked.
+     * "Reached by address" on a row that is not a button: nothing here can
+     * act on it. Unlock sits beside any of them while its status says it is
+     * locked.
      */
     #gateway(g: Gateway) {
         const network = networkName(g.kind);
@@ -245,11 +259,17 @@ export class AimFindPeopleSheet extends LitElement {
               ? html`<button class="btn side link" @click=${() => this.#elsewhere('adhoc', { jid: g.jid, name, node: LINK_NODE })}>
                     ${t('Link…')}
                 </button>`
-              : way === 'address'
-                ? html`<button class="btn btn--quiet side new-chat" @click=${() => this.#elsewhere('new-chat', {})}>
-                      ${t('New chat…')}
-                  </button>`
-                : nothing;
+              : nothing;
+        const body = html`${icon(gatewayIcon(g.kind))}
+            <span class="two">
+                <span class="l1">${title}</span>
+                <span class="l2 status">${sub}</span>
+            </span>`;
+        if (way === 'address' && !locked) {
+            return html`<li>
+                <div class="pick gateway inert" data-kind=${g.kind} data-jid=${g.jid} data-way=${way}>${body}</div>
+            </li>`;
+        }
         return html`<li class=${side === nothing ? '' : 'with-side'}>
             <button
                 class="pick gateway"
@@ -259,11 +279,7 @@ export class AimFindPeopleSheet extends LitElement {
                 aria-current=${g.jid === this.people.service ? 'true' : 'false'}
                 @click=${() => this.#openGateway(g)}
             >
-                ${icon(gatewayIcon(g.kind))}
-                <span class="two">
-                    <span class="l1">${title}</span>
-                    <span class="l2 status">${sub}</span>
-                </span>
+                ${body}
             </button>
             ${side}
         </li>`;
@@ -273,9 +289,9 @@ export class AimFindPeopleSheet extends LitElement {
      * Where a gateway row leads: its own search when it answers XEP-0055
      * (the people behind it are found there, by whatever that network goes
      * by), else the lookup when it translates names into addresses and the
-     * account is linked to it (jabber:iq:gateway, #6), else its Link… while
-     * it translates but is offline to us, else its commands, else New chat,
-     * where an address typed is resolved by the server.
+     * account is linked to it (jabber:iq:gateway, #6) or the client
+     * translates its addresses (Matrix), else its Link… while it translates
+     * but is offline to us, else its commands, else nowhere.
      */
     #openGateway(g: Gateway) {
         const name = g.name || networkName(g.kind);
@@ -291,7 +307,7 @@ export class AimFindPeopleSheet extends LitElement {
             case 'commands':
                 return this.#elsewhere('adhoc', { jid: g.jid, name });
             default:
-                return this.#elsewhere('new-chat', {});
+                return;
         }
     }
 

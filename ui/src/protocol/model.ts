@@ -1087,6 +1087,9 @@ export interface DiscoItem {
  * once resolved; `gateway` the gateway's own JID; `label` the words to show
  * ("+372 5550 0001 by telephone"); `ok` false with `error` (`no-gateway`,
  * `lookup-unsupported`, ...) when the address leads nowhere on this server.
+ * `room` is the client's own: set on a Matrix room alias translated locally
+ * (`#room:server` → `#room%server@gateway`), which is joined as a MUC, not
+ * chatted with; tacky's answers never carry it.
  */
 export interface GatewayResolution {
     kind: string;
@@ -1095,6 +1098,7 @@ export interface GatewayResolution {
     label: string;
     ok: boolean;
     error: string;
+    room?: boolean;
 }
 
 /** A field's name, whichever key carried it. */

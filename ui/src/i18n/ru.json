@@ -567,6 +567,7 @@
     "Make moderator": "Назначить модератором",
     "Making a code…": "Создание кода…",
     "Mark read": "Отметить прочитанным",
+    "Matrix ID": "Matrix ID",
     "Maximize": "Развернуть",
     "Maximum file size": "Максимальный размер файла",
     "Me": "Я",
@@ -1222,6 +1223,7 @@
     "Turned off by you. Messages in this room are sent without end-to-end encryption.": "Отключено вами. Сообщения в этой комнате отправляются без сквозного шифрования.",
     "Turned off by you. Messages to {name} are sent without end-to-end encryption.": "Отключено вами. Сообщения для {name} отправляются без сквозного шифрования.",
     "Turned on by you. Messages to {name} are end-to-end encrypted.": "Включено вами. Сообщения для {name} защищены сквозным шифрованием.",
+    "Type a Matrix ID: @name:matrix.org for a person, #room:matrix.org for a room.": "Введите Matrix ID: @name:matrix.org — для человека, #room:matrix.org — для комнаты.",
     "Type a room address, or Discover what a service hosts.": "Введите адрес комнаты или нажмите «Обзор», чтобы увидеть комнаты службы.",
     "Type the server's name: the part of your address after @.": "Введите имя сервера: часть адреса после @.",
     "Unavailable device": "Устройство недоступно",
@@ -1553,6 +1555,7 @@
     "{name}'s device {device} uses the older OMEMO 0.3": "{name}: устройство {device} использует устаревший OMEMO 0.3",
     "New messages": "Новые сообщения",
     "That code is for {jid}, not {account}.": "Этот код для {jid}, а не для {account}.",
+    "That is not a Matrix ID.": "Это не Matrix ID.",
     "Last seen recently": "В последний раз в сети недавно",
     "Last seen {date}": "В последний раз в сети {date}",
     "{n} unread in your other accounts": {

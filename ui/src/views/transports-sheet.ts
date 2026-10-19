@@ -3,7 +3,7 @@ import { customElement, property, state } from 'lit/decorators.js';
 import { t, tn } from '../i18n/index.js';
 import type { DiscoItem } from '../protocol/model.js';
 import type { Store } from '../state/store.js';
-import { gatewayIcon, isLocked, networkName, offersLookup, translates, type Service } from '../state/gateways.js';
+import { gatewayIcon, isLocked, networkName, offersLookup, translates, translatesLocally, type Service } from '../state/gateways.js';
 import { searchable } from '../state/people.js';
 import { Transports, linkKind, linkState, notableFeatures, type ServerCard, type TransportCard, type TransportsState } from '../state/transports.js';
 import { registerSheet } from './sheets/registry.js';
@@ -34,12 +34,15 @@ import './sheet.js';
  * gateway-lookup sheet: "there should be possibility to add for example
  * telegram contact if the transport supports needed XEP"), shown disabled
  * with "Link your account first." while the gateway is offline to us;
- * "Find people on <network>..." when it answers jabber:iq:search. A gateway
- * that offers none of these (Matrix today) gets no big New chat button --
- * "in transports in matrix there is button Start chat which opens just
- * normal start chat" -- but a dim line saying it does not tell how to find
- * people on it, and a quiet New chat that names the gateway under the
- * address field. Folded under "Browse" is what it lists as disco#items --
+ * "Find people on <network>..." when it answers jabber:iq:search. A Matrix
+ * gateway that advertises none of these (ejabberd's mod_matrix_gw) gets
+ * "Add a contact on Matrix..." all the same: the client translates a Matrix
+ * ID itself (`translatesLocally`), whatever the gateway's presence says. A
+ * gateway that offers nothing we can act on gets no button at all -- "in
+ * transports in matrix there is button Start chat which opens just normal
+ * start chat", and then "[New chat] goes into normal xmpp chat open - whats
+ * the logic" -- only a dim line saying it does not tell how to find people
+ * on it. Folded under "Browse" is what it lists as disco#items --
  * the Telegram gateway lists your chats -- each to open as a chat or add as
  * a contact.
  *
@@ -265,12 +268,13 @@ export class AimTransportsSheet extends LitElement {
     /**
      * A gateway's verbs, in this order: its commands; Add a contact on it
      * when it translates names (XEP-0100), disabled while it is offline to
-     * us; Find people on it when it answers XEP-0055; a quiet New chat when
-     * it offers none of these (an address typed there is the only way in).
+     * us, or the client's own Matrix ID lookup (`translatesLocally`); Find
+     * people on it when it answers XEP-0055. A gateway with none of these
+     * has no button: its dim line says why.
      */
     #actions(c: TransportCard) {
         const network = networkName(c.kind);
-        const lookup = translates(c)
+        const lookup = translates(c) || translatesLocally(c)
             ? html`<button
                   class="btn lookup"
                   ?disabled=${!offersLookup(c)}
@@ -284,11 +288,7 @@ export class AimTransportsSheet extends LitElement {
                   ${t('Find people on {network}…', { network })}
               </button>`
             : nothing;
-        if (!c.commands) {
-            return html`${lookup}${search}${unreachable(c)
-                ? html`<button class="btn btn--quiet new-chat" @click=${() => this.#elsewhere('new-chat', { gateway: c.jid })}>${t('New chat…')}</button>`
-                : nothing}`;
-        }
+        if (!c.commands) return html`${lookup}${search}`;
         const linked = linkKind(c) === 'linked' || linkKind(c) === 'locked';
         const commands =
             c.actions === null
@@ -371,9 +371,9 @@ export class AimTransportsSheet extends LitElement {
     };
 }
 
-/** A gateway with no commands, no lookup and no search: reached only by an address typed in New chat. */
+/** A gateway with no commands, no lookup and no search: reached only by an address someone already has. */
 function unreachable(c: TransportCard): boolean {
-    return !c.commands && !translates(c) && !searchable(c);
+    return !c.commands && !translates(c) && !translatesLocally(c) && !searchable(c);
 }
 
 /** The button word for a gateway command: the node's verb where we know it, else its name. */

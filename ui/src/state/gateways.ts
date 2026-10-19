@@ -4,6 +4,7 @@ import { t } from '../i18n/index.js';
 import type { Store } from './store.js';
 import { bareJid, plausibleJid } from '../views/jid.js';
 import { reason } from './reason.js';
+import { chatActions } from './chat-actions.js';
 
 export const COMMANDS_NS = 'http://jabber.org/protocol/commands';
 /** XEP-0100 jabber:iq:gateway: the gateway translates what its network goes by into a JID. */
@@ -92,12 +93,27 @@ export function translates(s: Pick<Service, 'features'>): boolean {
 }
 
 /**
+ * The client translates this gateway's addresses itself: a Matrix gateway
+ * that does not say how (no jabber:iq:gateway). ejabberd's mod_matrix_gw
+ * advertises no lookup, and its addresses are fixed: `@user:server` is
+ * `user%server@<gateway>`, a room `#room:server` the MUC
+ * `#room%server@<gateway>` (`matrixResolution`). The user, 2026-10-19: "in
+ * find people there is a button Matrix [New chat], and [New chat] goes into
+ * normal xmpp chat open - whats the logic".
+ */
+export function translatesLocally(g: Pick<Service, 'features'> & { kind?: string }): boolean {
+    return g.kind === 'matrix' && !translates(g);
+}
+
+/**
  * A lookup can be offered on this gateway (#6): it translates, and it is
  * not offline to us -- a Telegram gateway is offline until the account is
- * linked, and has nobody to look up before.
+ * linked, and has nobody to look up before -- or the client translates its
+ * addresses itself (`translatesLocally`), which needs nothing of its
+ * presence: the Matrix gateway is a component, often with none to show.
  */
-export function offersLookup(g: Pick<Gateway, 'features' | 'show'>): boolean {
-    return translates(g) && g.show !== 'offline';
+export function offersLookup(g: Pick<Gateway, 'features' | 'show'> & { kind?: string }): boolean {
+    return (translates(g) && g.show !== 'offline') || translatesLocally(g);
 }
 
 /** The gateway's icon: the network's, or a plain arrow out for one we do not know. */
@@ -153,6 +169,11 @@ export class Gateways {
     /** The Telegram gateway a typed `@name` is asked of: one that translates and the account is linked to (`offersLookup`). */
     telegramLookup(acc: string): Gateway | undefined {
         return this.list(acc).find((g) => g.kind === 'telegram' && offersLookup(g));
+    }
+
+    /** The Matrix gateway a typed Matrix ID is translated for, locally (`translatesLocally`). */
+    matrixLookup(acc: string): Gateway | undefined {
+        return this.list(acc).find((g) => translatesLocally(g));
     }
 
     /** The gateway that serves this peer: `alice%matrix.org@matrix.example` is one of matrix.example's. */
@@ -271,6 +292,38 @@ export function atName(address: string): boolean {
     return /^@[A-Za-z0-9_]+$/.test(address);
 }
 
+/** A Matrix user ID, `@user:server`; a room alias, `#room:server`. No port: a colon has no place in a JID's local part. */
+const MATRIX_ID = /^([@#])([^\s:@/"&'<>%]+):([A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+)$/;
+
+/** Text shaped like a Matrix user ID or room alias. */
+export function matrixId(address: string): boolean {
+    return MATRIX_ID.test(address.trim());
+}
+
+/**
+ * A Matrix ID as the address mod_matrix_gw gives it (matrix_id_as_jid
+ * false, its default): `@alice:matrix.org` is `alice%matrix.org@<gateway>`,
+ * a person to chat with; `#room:matrix.org` is the MUC
+ * `#room%matrix.org@<gateway>`, a room to join. Anything else is null.
+ */
+export function matrixResolution(gateway: string, address: string): GatewayResolution | null {
+    const text = address.trim();
+    const m = MATRIX_ID.exec(text);
+    if (!m || !gateway) return null;
+    const [, sigil, local, server] = m;
+    const room = sigil === '#';
+    const jid = `${room ? '#' : ''}${local}%${server!.toLowerCase()}@${gateway}`;
+    const r: GatewayResolution = {
+        kind: 'matrix',
+        jid,
+        gateway,
+        label: t('{name} on {network}', { name: text, network: networkName('matrix') }),
+        ok: true,
+        error: '',
+    };
+    return room ? { ...r, room: true } : r;
+}
+
 /**
  * What a typed address is, asked of tacky's `gateway resolve` as the user
  * types (debounced) and once more on submit when the text moved since. A
@@ -278,7 +331,11 @@ export function atName(address: string): boolean {
  * gateway and no round trip to be chatted with -- and tacky's answer, when it
  * comes, refines the words (an address at the Telegram gateway says so). A
  * `@name` with a linked Telegram gateway that translates names (#6) is asked
- * of the gateway instead, `gateway translate`, whose answer is the JID.
+ * of the gateway instead, `gateway translate`, whose answer is the JID. A
+ * Matrix ID (`@alice:matrix.org`, `#room:matrix.org`) with a Matrix gateway
+ * on the domain that does not translate is translated here, at once and
+ * with no request (`matrixResolution`): tacky's `gateway resolve` knows
+ * nothing of Matrix, and the picker used to accept the ID and then fail.
  */
 export class AddressResolver {
     #store: Store;
@@ -291,10 +348,13 @@ export class AddressResolver {
     #resolved = '';
     #inflight: Promise<GatewayResolution | null> | null = null;
     #inflightFor = '';
+    #off: () => void;
 
     constructor(store: Store, acc: string) {
         this.#store = store;
         this.#acc = acc;
+        // The gateways may be listed after the ID was typed: it is translated then.
+        this.#off = gateways(store).subscribe(() => this.#gatewaysMoved());
     }
 
     get state(): ResolveState {
@@ -310,6 +370,7 @@ export class AddressResolver {
         this.#clearTimer();
         this.#gen++;
         this.#listeners.clear();
+        this.#off();
     }
 
     /** The field changed. */
@@ -318,13 +379,12 @@ export class AddressResolver {
         if (address === this.#state.address) return;
         this.#clearTimer();
         this.#gen++;
-        const local = localResolution(address);
+        const matrix = this.#matrix(address);
+        const local = localResolution(address) ?? matrix;
         this.#resolved = local ? address : '';
-        this.#patch({ address, resolution: local, error: '', busy: address !== '' });
-        if (!address) {
-            this.#patch({ busy: false });
-            return;
-        }
+        this.#patch({ address, resolution: local, error: '', busy: address !== '' && !matrix });
+        // A Matrix ID translated here is the whole answer: nothing to ask.
+        if (!address || matrix) return;
         this.#timer = setTimeout(
             () => {
                 this.#timer = null;
@@ -355,10 +415,17 @@ export class AddressResolver {
         const address = this.#state.address;
         const r = this.#state.resolution;
         if (!address || !r || this.#resolved !== address) return null;
-        return r.kind === 'xmpp' || (!this.#timer && !this.#inflight) ? r : null;
+        // An answer still out for older text does not hold this one up.
+        return r.kind === 'xmpp' || (!this.#timer && (!this.#inflight || this.#inflightFor !== address)) ? r : null;
     }
 
     #ask(address: string): Promise<GatewayResolution | null> {
+        const matrix = this.#matrix(address);
+        if (matrix) {
+            this.#resolved = address;
+            this.#patch({ resolution: matrix, busy: false, error: '' });
+            return Promise.resolve(matrix);
+        }
         const gen = this.#gen;
         this.#patch({ busy: true });
         this.#inflightFor = address;
@@ -400,6 +467,24 @@ export class AddressResolver {
             });
         this.#inflight = p;
         return p;
+    }
+
+    /** A Matrix ID, translated for the domain's Matrix gateway; null when it is not one or there is none. */
+    #matrix(address: string): GatewayResolution | null {
+        if (!matrixId(address)) return null;
+        const gw = gateways(this.#store).matrixLookup(this.#acc);
+        return gw ? matrixResolution(gw.jid, address) : null;
+    }
+
+    #gatewaysMoved(): void {
+        const address = this.#state.address;
+        if (!address || this.#resolved === address) return;
+        const matrix = this.#matrix(address);
+        if (!matrix) return;
+        this.#clearTimer();
+        this.#gen++;
+        this.#resolved = address;
+        this.#patch({ resolution: matrix, busy: false, error: '' });
     }
 
     #clearTimer(): void {
@@ -444,7 +529,9 @@ export function resolutionOf(v: JsonValue | Record<string, JsonValue> | null | u
  * Start a chat with a resolved address: whatever network it is on, the peer
  * is a roster item (`roster add`, when asked to add; the chat opens either
  * way) -- an XMPP JID, or the JID a gateway (XEP-0100) gives the address.
- * Resolves to the JID of the chat opened.
+ * A room (a Matrix room alias, `room` set) is joined instead -- a bookmark
+ * with autojoin, as Join room does -- and its chat opened; `add` has no
+ * meaning there. Resolves to the JID of the chat opened.
  */
 export async function startResolved(
     store: Store,
@@ -453,6 +540,11 @@ export async function startResolved(
     o: { name?: string; add?: boolean } = {},
 ): Promise<string> {
     if (!r.ok || !r.jid) throw new Error(resolutionText(r) || t('That address leads nowhere.'));
+    if (r.room) {
+        chatActions(store).joinRoom(acc, r.jid);
+        await store.openChat(r.jid, acc);
+        return r.jid;
+    }
     if (o.add !== false) {
         const name = (o.name ?? '').trim();
         store.backend.notify('roster', 'add', name ? { acc, jid: r.jid, name } : { acc, jid: r.jid });

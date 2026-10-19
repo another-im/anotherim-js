@@ -5,6 +5,7 @@ import type { ChatEntry } from '../src/protocol/model.js';
 import { MockTransport } from '../src/protocol/mock/mock-transport.js';
 import { CHATS } from '../src/protocol/mock/fixtures.js';
 import { Store } from '../src/state/store.js';
+import { gateways } from '../src/state/gateways.js';
 import { addressShaped, type AimChatPicker } from '../src/views/chat-picker.js';
 import { flush } from './fake-transport.js';
 
@@ -40,8 +41,9 @@ async function seeded() {
     return { store, chatList };
 }
 
-async function mounted(mode: 'forward' | 'new-chat', over: Partial<AimChatPicker> = {}) {
+async function mounted(mode: 'forward' | 'new-chat', over: Partial<AimChatPicker> = {}, before?: (store: Store) => void) {
     const { store, chatList } = await seeded();
+    before?.(store);
     const el = document.createElement('aim-chat-picker');
     el.mode = mode;
     el.store = store;
@@ -427,6 +429,57 @@ describe('the new chat picker', () => {
         await type('alice');
         expect(root.querySelector('.picker-address')).toBeNull();
         el.remove();
+    });
+
+    it('translates a Matrix ID at once where the domain lists a Matrix gateway, and asks tacky where it lists none', async () => {
+        const MATRIX = {
+            jid: 'matrix.another.im',
+            name: 'Matrix',
+            category: 'gateway',
+            type: 'matrix',
+            features: [],
+            identities: [{ category: 'gateway', type: 'matrix', name: 'Matrix' }],
+        };
+        const { store, el, root, action, type, closed } = await mounted('new-chat', {}, (s) => gateways(s).apply(ACC, [MATRIX]));
+        const request = vi.spyOn(store.backend, 'request');
+        await type('@alice:matrix.org');
+        expect(root.querySelector('.picker-address .name')!.textContent).toBe('Start a chat with @alice:matrix.org');
+        const verdict = root.querySelector<HTMLElement>('.picker-address .resolution')!;
+        expect(verdict.textContent!.trim()).toBe('@alice:matrix.org on Matrix via matrix.another.im');
+        expect(verdict.querySelector('[data-icon=matrix]')).not.toBeNull();
+        expect(verdict.dataset.kind).toBe('matrix');
+        expect(root.querySelector('#new-chat-add')).not.toBeNull();
+        expect(action().disabled).toBe(false);
+        await new Promise((done) => setTimeout(done, 300));
+        expect(request.mock.calls.filter(([m, f]) => m === 'gateway' && f === 'resolve')).toEqual([]);
+        // A room: joined, not added -- the roster tick goes.
+        await type('#tcl:matrix.org');
+        expect(root.querySelector('.picker-address .resolution')!.textContent!.trim()).toBe('#tcl:matrix.org on Matrix via matrix.another.im');
+        expect(root.querySelector('#new-chat-add')).toBeNull();
+        const open = vi.spyOn(store, 'openChat').mockResolvedValue();
+        const notify = vi.spyOn(store.backend, 'notify');
+        action().click();
+        await flush();
+        expect(notify.mock.calls.filter(([m]) => m === 'roster')).toEqual([]);
+        expect(notify.mock.calls.filter(([m, f]) => m === 'bookmarks' && f === 'item').map((c) => c[2])).toEqual([
+            { acc: ACC, jid: '#tcl%matrix.org@matrix.another.im', autojoin: 1 },
+        ]);
+        expect(open).toHaveBeenCalledWith('#tcl%matrix.org@matrix.another.im', ACC);
+        expect(closed()).toBe(1);
+        expect(request.mock.calls.filter(([m, f]) => m === 'gateway' && f === 'resolve')).toEqual([]);
+        el.remove();
+        document.body.replaceChildren();
+
+        // No Matrix gateway: tacky is asked, as before.
+        const plain = await mounted('new-chat');
+        const asked = vi.spyOn(plain.store.backend, 'request');
+        await plain.type('@alice:matrix.org');
+        expect(plain.root.querySelector('.picker-address .resolution')!.textContent).toBe('Looking up…');
+        await new Promise((done) => setTimeout(done, 300));
+        expect(asked.mock.calls.filter(([m, f]) => m === 'gateway' && f === 'resolve').map((c) => (c[2] as { address: string }).address)).toEqual([
+            '@alice:matrix.org',
+        ]);
+        plain.el.remove();
     });
 
     it('names the gateway it was opened from under the address field, and nothing otherwise', async () => {

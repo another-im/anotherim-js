@@ -567,6 +567,7 @@
     "Make moderator": "Зробити модератором",
     "Making a code…": "Створюємо код…",
     "Mark read": "Позначити прочитаним",
+    "Matrix ID": "Matrix ID",
     "Maximize": "Розгорнути",
     "Maximum file size": "Максимальний розмір файлу",
     "Me": "Я",
@@ -1222,6 +1223,7 @@
     "Turned off by you. Messages in this room are sent without end-to-end encryption.": "Вимкнено вами. Повідомлення в цій кімнаті надсилаються без наскрізного шифрування.",
     "Turned off by you. Messages to {name} are sent without end-to-end encryption.": "Вимкнено вами. Повідомлення для {name} надсилаються без наскрізного шифрування.",
     "Turned on by you. Messages to {name} are end-to-end encrypted.": "Увімкнено вами. Повідомлення для {name} захищені наскрізним шифруванням.",
+    "Type a Matrix ID: @name:matrix.org for a person, #room:matrix.org for a room.": "Введіть Matrix ID: @name:matrix.org — для людини, #room:matrix.org — для кімнати.",
     "Type a room address, or Discover what a service hosts.": "Введіть адресу кімнати або натисніть «Знайти», щоб побачити, що є на службі.",
     "Type the server's name: the part of your address after @.": "Введіть назву сервера: частину адреси після @.",
     "Unavailable device": "Недоступний пристрій",
@@ -1553,6 +1555,7 @@
     "{name}'s device {device} uses the older OMEMO 0.3": "{name}: пристрій {device} використовує застарілий OMEMO 0.3",
     "New messages": "Нові повідомлення",
     "That code is for {jid}, not {account}.": "Цей код призначений для {jid}, а не для {account}.",
+    "That is not a Matrix ID.": "Це не Matrix ID.",
     "Last seen recently": "Востаннє в мережі нещодавно",
     "Last seen {date}": "Востаннє в мережі {date}",
     "{n} unread in your other accounts": {

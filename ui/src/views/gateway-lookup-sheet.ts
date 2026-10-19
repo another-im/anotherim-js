@@ -3,7 +3,7 @@ import { customElement, property, state } from 'lit/decorators.js';
 import type { JsonValue } from '../protocol/frames.js';
 import { t } from '../i18n/index.js';
 import type { Store } from '../state/store.js';
-import { networkName, startResolved } from '../state/gateways.js';
+import { gateways, matrixResolution, networkName, startResolved, translatesLocally } from '../state/gateways.js';
 import { reason } from '../state/reason.js';
 import { registerSheet } from './sheets/registry.js';
 import { sharedStyles } from './shared-styles.js';
@@ -26,6 +26,17 @@ import './sheet.js';
  * `startResolved`, the path a resolved address takes in New chat. The
  * gateway's refusal (nobody by that name, not linked, locked) is shown as it
  * came.
+ *
+ * A Matrix gateway that does not translate (ejabberd's mod_matrix_gw
+ * advertises no jabber:iq:gateway) is looked up here all the same, with
+ * nothing asked of it: one line says what to type, the field is "Matrix
+ * ID", and `matrixResolution` makes `@alice:matrix.org` the person
+ * `alice%matrix.org@<gateway>` (Open chat, Add to my contacts) and
+ * `#room:matrix.org` the room `#room%matrix.org@<gateway>` (Join room, a
+ * MUC join). Anything else is refused in one line. Before, the Matrix row
+ * led to New chat, which asked the server and failed -- the user,
+ * 2026-10-19: "in find people there is a button Matrix [New chat], and [New
+ * chat] goes into normal xmpp chat open - whats the logic".
  *
  * Sheet kind `gateway-lookup` `{acc, jid, name?, kind?}`: the gateway's JID,
  * its name (for the heading where its kind names no network) and its kind.
@@ -87,14 +98,25 @@ export class AimGatewayLookupSheet extends LitElement {
     @state() private busy = false;
     @state() private error = '';
     /** The gateway's answer for the text looked up. */
-    @state() private found: { address: string; jid: string } | null = null;
+    @state() private found: { address: string; jid: string; room?: boolean } | null = null;
 
     #gen = 0;
     #asked = 0;
 
+    /** The client translates this gateway's addresses itself (a Matrix gateway with no XEP-0100). */
+    get #local(): boolean {
+        const g = gateways(this.store).find(this.acc, this.jid);
+        return translatesLocally({ kind: this.kind, features: g?.features ?? [] });
+    }
+
     override connectedCallback() {
         super.connectedCallback();
         const gen = ++this.#gen;
+        if (this.#local) {
+            this.prompt = t('Matrix ID');
+            this.desc = t('Type a Matrix ID: @name:matrix.org for a person, #room:matrix.org for a room.');
+            return;
+        }
         this.store.backend.request<Record<string, JsonValue>>('gateway', 'prompt', { acc: this.acc, jid: this.jid }).then(
             (v) => {
                 if (gen !== this.#gen) return;
@@ -145,10 +167,14 @@ export class AimGatewayLookupSheet extends LitElement {
                           </span>
                       </div>
                       <div class="found-actions">
-                          <button type="button" class="btn btn--quiet open-chat" @click=${() => this.#start(false)}>${t('Open chat')}</button>
-                          <button type="button" class="btn add-contact" @click=${() => this.#start(true)}>
-                              ${icon('personAdd')} ${t('Add to my contacts')}
-                          </button>
+                          ${this.found.room
+                              ? html`<button type="button" class="btn join-room" @click=${() => this.#start(false)}>
+                                    ${icon('login')} ${t('Join room')}
+                                </button>`
+                              : html`<button type="button" class="btn btn--quiet open-chat" @click=${() => this.#start(false)}>${t('Open chat')}</button>
+                                    <button type="button" class="btn add-contact" @click=${() => this.#start(true)}>
+                                        ${icon('personAdd')} ${t('Add to my contacts')}
+                                    </button>`}
                       </div>`
                 : nothing}
             <div class="actions" slot="actions">
@@ -163,9 +189,16 @@ export class AimGatewayLookupSheet extends LitElement {
         const address = this.text.trim();
         if (!address || this.busy) return;
         const asked = ++this.#asked;
-        this.busy = true;
         this.error = '';
         this.found = null;
+        if (this.#local) {
+            // Translated here: nothing to ask the gateway.
+            const r = matrixResolution(this.jid, address);
+            if (r) this.found = { address, jid: r.jid, ...(r.room ? { room: true } : {}) };
+            else this.error = t('That is not a Matrix ID.');
+            return;
+        }
+        this.busy = true;
         this.store.backend.request<JsonValue>('gateway', 'translate', { acc: this.acc, jid: this.jid, address }).then(
             (v) => {
                 if (asked !== this.#asked) return;
@@ -182,11 +215,11 @@ export class AimGatewayLookupSheet extends LitElement {
         );
     };
 
-    /** The JID found is a chat to open; with `add`, first a contact named as typed. */
+    /** The JID found is a chat to open; with `add`, first a contact named as typed. A room is joined. */
     #start(add: boolean) {
         const f = this.found;
         if (!f) return;
-        const r = { kind: this.kind, jid: f.jid, gateway: this.jid, label: f.address, ok: true, error: '' };
+        const r = { kind: this.kind, jid: f.jid, gateway: this.jid, label: f.address, ok: true, error: '', ...(f.room ? { room: true } : {}) };
         void startResolved(this.store, this.acc, r, { name: f.address, add }).catch(() => {
             // The chat is open; a roster refusal shows up on its row.
         });

@@ -30,8 +30,9 @@ in the same verbs Transports uses:
 | XEP-0055 search | Find people on Telegram… | its own form, in this sheet |
 | XEP-0100 `jabber:iq:gateway`, linked | Add a contact on Telegram… | the lookup sheet |
 | XEP-0100, offline to us (not linked yet) | Add a contact on Telegram…, "Link your Telegram account first" | its Link… command |
+| a Matrix gateway with none of these (mod_matrix_gw) | Add a contact on Matrix… | the lookup sheet, translating the Matrix ID itself |
 | ad-hoc commands only | its name | its commands |
-| none of these (Matrix, SIP) | Reached by address | New chat…, where the address is typed |
+| none of these (a SIP gateway that does not translate) | Reached by address | nothing: the row is not a button |
 
 Then an invitation to hand over in person, and Transports.
 
@@ -43,6 +44,30 @@ actions, Open chat and Add to my contacts. A refusal ("No Telegram user
 @nobody_here") is shown as the gateway worded it. The Telegram gateway,
 tackygram, implements both sides.
 
+The Matrix gateway is ejabberd's mod_matrix_gw, which advertises neither
+commands, XEP-0055 nor XEP-0100, so its row used to say Reached by address
+and lead to New chat, which asked tacky's `gateway resolve` -- it knows
+nothing of Matrix -- and failed (the user, 2026-10-19: "in find people
+there is a button Matrix [New chat], and [New chat] goes into normal xmpp
+chat open - whats the logic"). Its addresses are fixed, though (with the
+default `matrix_id_as_jid: false`), so the client translates them itself
+(`translatesLocally` and `matrixResolution` in `ui/src/state/gateways.ts`),
+asking the gateway nothing and whatever its presence says (a component's
+presence is often none or offline):
+
+| typed | becomes | the sheet offers |
+|---|---|---|
+| `@alice:matrix.org` | `alice%matrix.org@matrix.another.im`, a person | Open chat, Add to my contacts |
+| `#room:matrix.org` | `#room%matrix.org@matrix.another.im`, a MUC (the gateway is a MUC service too) | Join room: a bookmark with autojoin, as Join room does, and the room opens |
+| anything else | -- | "That is not a Matrix ID." |
+
+The lookup sheet then says what to type in one line and names the field
+Matrix ID. New chat does the same for a Matrix ID typed there when the
+account's domain lists a Matrix gateway: it resolves at once, with no
+request ("@alice:matrix.org on Matrix via matrix.another.im"), and a room
+is joined rather than added, so the roster tick goes. With no Matrix
+gateway listed, the ID is asked of tacky as before.
+
 ## Transports
 
 More › Transports. `ui/src/views/transports-sheet.ts` over
@@ -52,10 +77,12 @@ link state -- Linked, Linked, locked, Not linked, Reached by address -- and
 its actions: the Telegram gateway's commands (Link…, Unlock…, Lock, Unlink),
 "Add a contact on Telegram…" (the XEP-0100 lookup, shown but disabled with
 "Link your account first." until the account is linked), "Find people on
-…" where the gateway answers XEP-0055, and, where it offers none of these
-(the Matrix gateway today), a line saying the gateway does not say how to
-find people on it and a quiet New chat… whose address row names the
-gateway. A sentence under the heading says what the screen is. The server's
+…" where the gateway answers XEP-0055. The Matrix gateway's card offers
+"Add a contact on Matrix…" too, enabled whatever its presence, since the
+client translates Matrix IDs itself (above). A gateway that offers nothing
+we can act on keeps only a dim line saying it does not say how to find
+people on it; it has no button, New chat… included. A sentence under the
+heading says what the screen is. The server's
 own card keeps its identities and features and leads with "Look inside…"
 into Service discovery, where its commands now live; a People row under it
 offers "Find people on <domain>…" for every non-gateway service answering

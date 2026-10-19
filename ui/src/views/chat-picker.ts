@@ -3,7 +3,7 @@ import { customElement, property, state } from 'lit/decorators.js';
 import { t, tn } from '../i18n/index.js';
 import { chatAcc, type ChatEntry, type GatewayResolution, type RosterItem } from '../protocol/model.js';
 import type { Store } from '../state/store.js';
-import { AddressResolver, resolutionText, startResolved, type ResolveState } from '../state/gateways.js';
+import { AddressResolver, gateways, resolutionText, startResolved, type ResolveState } from '../state/gateways.js';
 import { isActive, presenceTone } from '../state/chat-actions.js';
 import { seenShow } from '../state/idle.js';
 import { typing } from '../state/typing.js';
@@ -77,7 +77,10 @@ export function addressShaped(text: string): boolean {
  * gateway, with the "Add to my contacts" tick). There is no per-network mode: finding someone behind a
  * gateway is the gateway's own search (Find people, XEP-0055 on the
  * gateway), and an address typed here is whatever the server resolves it
- * to. A second tap on the chosen row confirms; Enter confirms.
+ * to -- except a Matrix ID where the domain lists a Matrix gateway, which the
+ * resolver translates itself, at once ("@alice:matrix.org on Matrix via
+ * matrix.another.im"; a `#room:server` alias is joined as a room, and the
+ * roster tick goes). A second tap on the chosen row confirms; Enter confirms.
  *
  * Share to… is what another app shared with the Android app
  * (`state/share-in.ts`): single-select as New chat, over every account's
@@ -369,8 +372,9 @@ export class AimChatPicker extends LitElement {
     @property({ attribute: false }) timestamps: number[] = [];
 
     /**
-     * New chat opened from a gateway's card (Transports): the gateway's JID,
-     * named in one dim line under the address field.
+     * New chat opened for a gateway: the gateway's JID, named in one dim
+     * line under the address field. Transports passed it from a gateway's
+     * card; no card offers New chat any more, so nothing does today.
      */
     @property({ type: String }) gateway = '';
 
@@ -753,7 +757,7 @@ export class AimChatPicker extends LitElement {
         const on = this.chosen?.kind === 'address';
         let verdict;
         if (r) {
-            const glyph = r.kind === 'telegram' || r.kind === 'sip' ? icon(r.kind, 14) : nothing;
+            const glyph = r.kind === 'telegram' || r.kind === 'sip' || r.kind === 'matrix' ? icon(r.kind, 14) : nothing;
             verdict = html`<span class="sub resolution ${r.ok ? '' : 'bad'}" data-kind=${r.kind}>${glyph}<span>${resolutionText(r)}</span></span>`;
         } else if (busy) {
             verdict = html`<span class="sub resolution">${t('Looking up…')}</span>`;
@@ -777,7 +781,13 @@ export class AimChatPicker extends LitElement {
                 </span>
                 <span class="picker-check">${icon('check', 14)}</span>
             </button>
-            <label class="tick">
+            ${r?.room ? nothing : this.#tick()}
+        </li>`;
+    }
+
+    /** "Add to my contacts", under an address that is a person: a room is joined, not added. */
+    #tick() {
+        return html`<label class="tick">
                 <input
                     id="new-chat-add"
                     type="checkbox"
@@ -785,8 +795,7 @@ export class AimChatPicker extends LitElement {
                     @change=${(e: Event) => (this.add = (e.target as HTMLInputElement).checked)}
                 />
                 ${t('Add to my contacts')}
-            </label>
-        </li>`;
+            </label>`;
     }
 
     // -- handlers ---------------------------------------------------------------
@@ -813,6 +822,8 @@ export class AimChatPicker extends LitElement {
 
     #useResolver(acc: string) {
         this.#resolver?.dispose();
+        // A Matrix ID is translated against the domain's gateways: have them listed.
+        gateways(this.store).ensure(acc);
         this.#resolver = new AddressResolver(this.store, acc);
         this.resolving = this.#resolver.state;
         this.#resolver.subscribe((s) => (this.resolving = s));
@@ -923,7 +934,7 @@ registerSheet('new-chat', (props, { store }) => {
     const acc = String(props.acc ?? store.state.activeAccount);
     // `tab` opens it on one of its tabs: Contacts, from the account menu.
     const tab = ['all', 'chats', 'contacts', 'rooms'].includes(String(props.tab)) ? (String(props.tab) as PickerTab) : 'all';
-    // `gateway`: opened from that gateway's card in Transports, which the address field names.
+    // `gateway`: opened for that gateway, which the address field names (nothing passes it today).
     return html`<aim-chat-picker mode="new-chat" .store=${store} .acc=${acc} .tab=${tab} .gateway=${String(props.gateway ?? '')}></aim-chat-picker>`;
 });
 

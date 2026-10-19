@@ -43,15 +43,17 @@ export function searchable(s: Pick<Service, 'features'>): boolean {
  * How a gateway's people are reached, in the order Find people tries:
  * `search`, its own XEP-0055 form ("Find people on Telegram…"); `lookup`,
  * a name translated into an address (XEP-0100, "Add a contact on
- * Telegram…"); `link`, the same lookup while the gateway is offline to us
- * -- a Telegram one is until the account is linked, so linking comes first
- * and its Link… command is the way; `commands`, its ad-hoc commands and
- * nothing else; `address`, none of these -- a Matrix or SIP gateway is
- * reached by typing an address under New chat.
+ * Telegram…"), or a Matrix ID the client translates itself
+ * (`translatesLocally`: "Add a contact on Matrix…"); `link`, the XEP-0100
+ * lookup while the gateway is offline to us -- a Telegram one is until the
+ * account is linked, so linking comes first and its Link… command is the
+ * way; `commands`, its ad-hoc commands and nothing else; `address`, none of
+ * these -- a SIP gateway that does not translate is reached by an address
+ * someone already has, and its row offers nothing to press.
  */
 export type GatewayWay = 'search' | 'lookup' | 'link' | 'commands' | 'address';
 
-export function gatewayWay(g: Pick<Gateway, 'features' | 'show' | 'commands'>): GatewayWay {
+export function gatewayWay(g: Pick<Gateway, 'features' | 'show' | 'commands'> & { kind?: string }): GatewayWay {
     if (searchable(g)) return 'search';
     if (offersLookup(g)) return 'lookup';
     if (translates(g) && g.commands) return 'link';
@@ -70,9 +72,10 @@ export const LINK_NODE = 'register';
  * vjud, Prosody's mod_vjud, a personal-code component. Its own form is the
  * search. Gateways are the services with a `gateway` identity (`gateways.ts`
  * classifies them and reads their presence): a Telegram one is reached
- * through its commands (`adhoc.ts`), a Matrix or SIP one by typing an
- * address. Services are re-read on connect, since tacky discovers them per
- * session; a search is the user's doing, so it is not.
+ * through its commands (`adhoc.ts`), a Matrix one by a Matrix ID the client
+ * translates (`gateway-lookup-sheet.ts`), a SIP one by its address.
+ * Services are re-read on connect, since tacky discovers them per session; a
+ * search is the user's doing, so it is not.
  */
 export class PeopleSearch {
     #store: Store;

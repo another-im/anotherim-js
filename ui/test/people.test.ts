@@ -588,29 +588,32 @@ describe('<aim-find-people-sheet>', () => {
         await flush();
         await el.updateComplete;
         const root = el.shadowRoot!;
-        const rows = [...root.querySelectorAll<HTMLButtonElement>('.gateway')];
+        const rows = [...root.querySelectorAll<HTMLElement>('.gateway')];
         expect(rows.map((r) => r.dataset.kind)).toEqual(['telegram', 'matrix', 'sip']);
         expect(rows.map((r) => r.querySelector('[data-icon]')!.getAttribute('data-icon'))).toEqual(['telegram', 'matrix', 'sip']);
-        expect(rows.map((r) => r.querySelector('.l1')!.textContent)).toEqual(['Telegram…', 'Matrix…', 'Telephone…']);
+        expect(rows.map((r) => r.querySelector('.l1')!.textContent)).toEqual(['Telegram…', 'Add a contact on Matrix…', 'Telephone…']);
         expect(rows[0]!.querySelector('.status')!.textContent).toBe('locked: unlock with your passphrase');
-        // Neither commands, a lookup nor a search: reached by address, with a quiet New chat beside it.
-        expect(rows.map((r) => r.dataset.way)).toEqual(['commands', 'address', 'address']);
-        expect(rows[1]!.querySelector('.status')!.textContent).toBe('Reached by address');
+        // Matrix advertises nothing, but its IDs are translated here: a lookup, whatever its presence.
+        expect(rows.map((r) => r.dataset.way)).toEqual(['commands', 'lookup', 'address']);
+        expect(rows[1]!.querySelector('.status')!.textContent).toBe('matrix.x');
+        // Neither commands, a lookup nor a search: reached by address, and nothing to press -- no New chat.
         expect(rows[2]!.querySelector('.status')!.textContent).toBe('Reached by address');
-        const newChat = [...root.querySelectorAll<HTMLButtonElement>('.new-chat')];
-        expect(newChat.map((b) => b.textContent!.trim())).toEqual(['New chat…', 'New chat…']);
-        newChat[0]!.click();
-        expect(store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'new-chat', props: { acc: ACC } });
+        expect(rows[2]!.tagName).toBe('DIV');
+        expect(root.querySelector('.new-chat')).toBeNull();
+        expect(root.textContent).not.toContain('New chat…');
 
         // Locked: an Unlock beside the row runs the unlock command.
         root.querySelector<HTMLButtonElement>('.unlock')!.click();
         expect(store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'adhoc', props: { acc: ACC, jid: 'tg.x', node: 'unlock' } });
-        // Neither commands nor a search: New chat, where an address typed is resolved.
+        // The Matrix row opens the lookup.
         rows[1]!.click();
-        expect(store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'new-chat', props: { acc: ACC } });
-        expect(store.ui.state.sheets.at(-1)!.props).not.toHaveProperty('network');
+        expect(store.ui.state.sheets.at(-1)).toMatchObject({
+            kind: 'gateway-lookup',
+            props: { acc: ACC, jid: 'matrix.x', name: 'Matrix', kind: 'matrix' },
+        });
+        const open = store.ui.state.sheets.length;
         rows[2]!.click();
-        expect(store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'new-chat', props: { acc: ACC } });
+        expect(store.ui.state.sheets).toHaveLength(open);
         root.querySelector<HTMLButtonElement>('.transports')!.click();
         expect(store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'transports', props: { acc: ACC } });
 
@@ -894,6 +897,83 @@ describe('gateway lookup (XEP-0100 jabber:iq:gateway)', () => {
         root.querySelector<HTMLButtonElement>('.cancel')!.click();
         expect(closed.n).toBe(2);
         el.remove();
+    });
+
+    it('translates a Matrix ID itself for a Matrix gateway with no lookup: a person to chat with or add, a room to join', async () => {
+        const { transport, store, el, root, closed, type, submit } = await lookup('matrix.x', 'matrix', 'Matrix');
+        // Nothing is asked of the gateway: it says nothing of how.
+        expect(transport.calls('gateway', 'prompt')).toEqual([]);
+        expect(root.querySelector('aim-sheet')!.getAttribute('heading')).toBe('Add a contact on Matrix');
+        expect(root.querySelector('.prompt')!.textContent).toBe('Matrix ID');
+        expect(root.querySelector('.desc')!.textContent).toBe('Type a Matrix ID: @name:matrix.org for a person, #room:matrix.org for a room.');
+
+        // A bad ID: refused in one line.
+        await type('alice');
+        await submit();
+        expect(root.querySelector('.error')!.textContent).toBe('That is not a Matrix ID.');
+        expect(root.querySelector('.found')).toBeNull();
+        await type('@alice');
+        await submit();
+        expect(root.querySelector('.error')!.textContent).toBe('That is not a Matrix ID.');
+
+        // A person: alice%matrix.org at the gateway, Open chat and Add to my contacts.
+        await type(' @alice:Matrix.org ');
+        await submit();
+        expect(root.querySelector('.error')).toBeNull();
+        expect(root.querySelector('.found .l1')!.textContent).toBe('@alice:Matrix.org');
+        expect(root.querySelector('.found .l2')!.textContent).toBe('alice%matrix.org@matrix.x');
+        expect([...root.querySelectorAll('.found-actions button')].map((b) => b.textContent!.trim())).toEqual(['Open chat', 'Add to my contacts']);
+        const open = vi.spyOn(store, 'openChat').mockResolvedValue();
+        root.querySelector<HTMLButtonElement>('.add-contact')!.click();
+        expect(transport.sent.filter((f) => f[0] === 'roster')).toEqual([
+            ['roster', 'add', { acc: ACC, jid: 'alice%matrix.org@matrix.x', name: '@alice:Matrix.org' }],
+        ]);
+        expect(open).toHaveBeenCalledWith('alice%matrix.org@matrix.x', ACC);
+        expect(closed.n).toBe(1);
+
+        // A room: the MUC #room%server at the gateway, one action, a join.
+        await type('#ejabberd-matrix-bridge:matrix.org');
+        await submit();
+        expect(root.querySelector('.found .l2')!.textContent).toBe('#ejabberd-matrix-bridge%matrix.org@matrix.x');
+        expect([...root.querySelectorAll('.found-actions button')].map((b) => b.textContent!.trim())).toEqual(['Join room']);
+        transport.sent = [];
+        root.querySelector<HTMLButtonElement>('.join-room')!.click();
+        await flush();
+        expect(transport.sent.filter((f) => f[0] === 'roster')).toEqual([]);
+        expect(transport.calls('bookmarks', 'item').map(([a]) => a)).toEqual([
+            { acc: ACC, jid: '#ejabberd-matrix-bridge%matrix.org@matrix.x', autojoin: 1 },
+        ]);
+        expect(open).toHaveBeenLastCalledWith('#ejabberd-matrix-bridge%matrix.org@matrix.x', ACC);
+        expect(closed.n).toBe(2);
+        expect(transport.calls('gateway', 'translate')).toEqual([]);
+        el.remove();
+    });
+
+    it('resolves a Matrix ID at once, with no request, where the domain lists a Matrix gateway', async () => {
+        const { transport, backend } = await fakeBackend();
+        const store = new Store(backend);
+        gateways(store);
+        const r = new AddressResolver(store, ACC);
+        // No gateway yet: tacky is asked, as before.
+        r.set('@alice:matrix.org');
+        expect(r.state).toMatchObject({ resolution: null, busy: true });
+        // The services arrive: translated here, whatever the gateway's presence.
+        transport.event('search', 'Services', { acc: ACC, services: GATEWAYS as never });
+        transport.deliver(['result', transport.calls('presence', 'get')[1]![1]!, PRESENCE('', 'offline')]);
+        await flush();
+        expect(r.state).toMatchObject({ busy: false, resolution: { kind: 'matrix', jid: 'alice%matrix.org@matrix.x', gateway: 'matrix.x', ok: true } });
+        expect(resolutionText(r.state.resolution)).toBe('@alice:matrix.org on Matrix via matrix.x');
+        await new Promise((done) => setTimeout(done, 300));
+        expect(transport.calls('gateway', 'resolve')).toEqual([]);
+        expect(await r.resolve()).toBe(r.state.resolution);
+        r.set('#tcl:matrix.org');
+        expect(r.ready()).toMatchObject({ jid: '#tcl%matrix.org@matrix.x', room: true });
+        // Not Matrix-shaped: tacky's, as before.
+        r.set('#tcl');
+        expect(r.state.resolution).toBeNull();
+        void r.resolve();
+        expect(transport.calls('gateway', 'resolve').map(([a]) => a.address)).toEqual(['#tcl']);
+        r.dispose();
     });
 });
 

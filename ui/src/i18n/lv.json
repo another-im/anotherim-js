@@ -558,6 +558,7 @@
     "Make moderator": "Iecelt moderatoru",
     "Making a code…": "Veido kodu…",
     "Mark read": "Atzīmēt kā lasītu",
+    "Matrix ID": "Matrix ID",
     "Maximize": "Maksimizēt",
     "Maximum file size": "Maksimālais faila izmērs",
     "Me": "Es",
@@ -1206,6 +1207,7 @@
     "Turned off by you. Messages in this room are sent without end-to-end encryption.": "Atspējojāt jūs. Ziņas šajā istabā tiek sūtītas bez pilnīgas šifrēšanas.",
     "Turned off by you. Messages to {name} are sent without end-to-end encryption.": "Atspējojāt jūs. Ziņas kontaktam {name} tiek sūtītas bez pilnīgas šifrēšanas.",
     "Turned on by you. Messages to {name} are end-to-end encrypted.": "Iespējojāt jūs. Ziņas kontaktam {name} ir pilnībā šifrētas.",
+    "Type a Matrix ID: @name:matrix.org for a person, #room:matrix.org for a room.": "Ievadiet Matrix ID: cilvēkam – @name:matrix.org, istabai – #room:matrix.org.",
     "Type a room address, or Discover what a service hosts.": "Ievadiet istabas adresi vai izvēlieties Atrast, lai redzētu, ko pakalpojums mitina.",
     "Type the server's name: the part of your address after @.": "Ievadiet servera nosaukumu: adreses daļu pēc @.",
     "Unavailable device": "Nepieejama ierīce",
@@ -1520,6 +1522,7 @@
     "{name}'s device {device} uses the older OMEMO 0.3": "Lietotāja {name} ierīce {device} izmanto vecāko OMEMO 0.3",
     "New messages": "Jaunas ziņas",
     "That code is for {jid}, not {account}.": "Šis kods ir paredzēts {jid}, nevis {account}.",
+    "That is not a Matrix ID.": "Tas nav Matrix ID.",
     "Last seen recently": "Pēdējo reizi redzēts nesen",
     "Last seen {date}": "Pēdējo reizi redzēts {date}",
     "{n} unread in your other accounts": {
