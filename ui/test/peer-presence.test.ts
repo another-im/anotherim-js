@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { Store } from '../src/state/store.js';
-import { peerPresence } from '../src/state/peer-presence.js';
+import { deviceTag, peerPresence } from '../src/state/peer-presence.js';
 import { fakeBackend, flush } from './fake-transport.js';
 
 const ACC = 'ann@another.im';
@@ -82,5 +82,25 @@ describe("a contact's status line (state/peer-presence.ts)", () => {
         transport.answer('presence', 'get', { show: 'dnd', status: 'Recording', priority: 0, idle_since: 0 });
         await flush();
         expect(peer.state).toMatchObject({ show: 'dnd', status: 'Recording', moodText: '' });
+    });
+});
+
+/*
+ * Five devices of one client: the same caps name, told apart by the
+ * resource past it (the user, 2026-10-19: "i 5 devices they are with same
+ * name"). ejabberd's Bind 2 resource is the client's tag, a dot and ten
+ * characters of its own for the device.
+ */
+describe('deviceTag', () => {
+    it("is the resource's own part after the client's name", () => {
+        expect(deviceTag('another.im (Js)', 'another.im (Js).vIRzbUtBlU')).toBe('vIRzbUtBlU');
+        expect(deviceTag('another.im (iOS)', 'another.im (iOS).Q2x-9fLmNa')).toBe('Q2x-9fLmNa');
+    });
+
+    it('is the whole resource where it does not start with the name, and nothing without a name or when they are one', () => {
+        expect(deviceTag('Gajim', 'laptop')).toBe('laptop');
+        expect(deviceTag('another.im (Js)', 'another.im (Js)x')).toBe('another.im (Js)x');
+        expect(deviceTag('', 'another.im (Js).vIRzbUtBlU')).toBe('');
+        expect(deviceTag('Conversations', 'Conversations')).toBe('');
     });
 });

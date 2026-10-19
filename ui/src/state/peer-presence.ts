@@ -98,6 +98,21 @@ export function showText(show: string | undefined): string {
     }
 }
 
+/**
+ * What tells a device apart from another of the same client: the resource
+ * past the client's name. A server binding with XEP-0386 makes the resource
+ * the client's tag, a dot and its own few characters for that device
+ * (ejabberd: ten, from a hash of the account and the device's SASL2 id), so
+ * five of one client are "another.im (Js)" by their caps name and differ
+ * only there (the user, 2026-10-19: "i 5 devices they are with same name").
+ * The whole resource where it does not start with the name, "" where there
+ * is no name or it is the resource itself.
+ */
+export function deviceTag(client: string, resource: string): string {
+    if (!client || client === resource) return '';
+    return resource.startsWith(`${client}.`) ? resource.slice(client.length + 1) : resource;
+}
+
 /** The device glyph for a client form (icons.ts: desktop, smartphone, globe). */
 export function formIcon(form: string): 'desktop' | 'smartphone' | 'globe' {
     switch (form) {

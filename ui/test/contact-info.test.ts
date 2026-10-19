@@ -214,7 +214,7 @@ describe('<aim-contact-info> about a contact', () => {
         expect(rows.map(line)).toEqual([
             { name: 'another.im (Js) web.vIRz', show: 'Free to chat' },
             { name: 'laptop', show: 'Online · Writing tests' },
-            { name: 'another.im another.im.xac1wFQW-x', show: 'Away · On the bus' },
+            { name: 'another.im xac1wFQW-x', show: 'Away · On the bus' },
             { name: 'Desktop.fbf0e0e2', show: 'Do not disturb' },
             { name: 'zz', show: 'Away' },
         ]);
