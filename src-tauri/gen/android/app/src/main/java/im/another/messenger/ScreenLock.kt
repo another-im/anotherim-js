@@ -16,9 +16,17 @@ import android.os.CancellationSignal
  * the tries and makes the waits, in its own hardware where it has it, so the
  * app keeps no PIN of its own here.
  *
- * It gates the screen, as the app PIN did: the store's key is not bound to it
- * (DeviceUnlock.kt), so a push still opens the store while the phone is
- * locked. The framework's BiometricPrompt, not androidx.biometric: minSdk 30
+ * It gates the screen, as the app PIN did. The store's call-tier key (K1,
+ * DeviceUnlock.kt) is not bound to it, so a push and a call answered over
+ * the lock screen still open accounts.db while the phone is locked. Since
+ * the split vault (the split-vault design, 2026-10-20) the main tier's key
+ * (K2, PresenceUnlock.kt) is bound to this same prompt -- the same
+ * authenticators, BIOMETRIC_STRONG | DEVICE_CREDENTIAL, but through a
+ * CryptoObject, so the Keystore and not this app enforces it -- and the
+ * page lifts its app lock when the bridge's `open-main` succeeds (app-lock.ts
+ * grantFromStore), so the person sees one prompt at start, not two. This
+ * prompt stays the app lock's after time away, which drops no key.
+ * The framework's BiometricPrompt, not androidx.biometric: minSdk 30
  * has BIOMETRIC_STRONG | DEVICE_CREDENTIAL together.
  */
 object ScreenLock {

@@ -167,6 +167,45 @@ anyway (the stream hibernated), the coordinator also pokes the backend
 with `conn network_changed`, so it re-dials and the propose comes through
 the live session; the push's ring and the propose's are one notification.
 
+## The store over the lock screen: the call tier only
+
+Since the split vault (the split-vault design, 2026-10-20; docs/push.md,
+"Unlocked by this device") an encrypted store has two tiers: the call
+tier, `accounts.db`, opened by this phone's ungated key K1
+(`DeviceUnlock.kt`), and the main tier, every account's `<jid>.aps`,
+opened only by the presence key K2 (`PresenceUnlock.kt`), which the
+Keystore releases only through the person's fingerprint, face or screen
+lock. Answering over the lock screen opens the call tier and nothing
+more:
+
+- Answer (on `IncomingCallActivity` or the notification) starts
+  `MainActivity` over the lock screen (`answerCall`: `showWhenLocked`,
+  `__anotherOverLockScreen`), which starts the backend; the page's storage
+  gate asks the bridge for `open` (K1, no prompt), and a split store lands
+  in status `call`: libtacky builds call-only clients (presence, caps,
+  external services, calls) over a throwaway store, they sign in with the
+  credentials accounts.db holds, the held XEP-0353 propose arrives and the
+  coordinator sends `calls accept` as before.
+- The page's gate stays up: `call` gates the chat UI as `locked` does, so
+  over the lock screen the person sees the call view and the gate, never a
+  chat. No BiometricPrompt is shown for the call, and none can be: K2's
+  Keystore key also needs an unlocked device.
+- What the call tier lacks: the OMEMO identity is in the `.aps`, so no
+  OMEMO device is announced and the peer sends its DTLS fingerprint in the
+  clear (DTLS still encrypts the media; the call's security line says
+  `encryption none` and the SAS is shown), a peer that insists on a
+  sealed fingerprint fails closed; the roster is not there to hold back a
+  stranger's propose (the push rang it already); the call's history row is
+  kept in memory and written when the messages open.
+- When the person later unlocks the phone and passes the gate (`open-main`,
+  one prompt, `unlock {mainKey}` from `call`), libtacky opens the main tier
+  without dropping the call: the account on the call keeps its call-only
+  session until the call ends, then comes up whole and MAM catches up;
+  every other account and the UI open at once.
+
+An unsplit store (an old install before the person's first unlock after
+the update) is opened whole by `open`, as before the split.
+
 ## The push → call flow, as a table
 
 | moment | key | what shows | what the backend is told |
@@ -241,6 +280,12 @@ routing: `setCommunicationDevice` on Android 12+ for the speaker,
   propose (replaced in place; Answer and Decline before the propose carried
   out when it comes; the 30 s deadline with and without Answer/Decline;
   ignored for a call already known; kept quiet in front), listeners.
+- the same gradle task: `DeviceUnlockTest` and `PresenceUnlockTest` -- the
+  two keys and the bridge's request shapes (`open` sends `unlock {key}`,
+  `open-main` sends `{key, mainKey}` from `locked` and `{mainKey}` from
+  `call`, `on` on a split store `set_device_key {key, mainKey}`, `split`
+  with and without the passphrase, `off` forgets both); `PushConnectTest`
+  -- a push run whose store opened for calls only ends in the summaries.
 - `make test-ui`: `ui/test/native-calls.test.ts` -- the null object
   without a shell, the bridge needing the whole call half, `callAccepted`
   on the page's own answer and not on the backend's, the microphone asked

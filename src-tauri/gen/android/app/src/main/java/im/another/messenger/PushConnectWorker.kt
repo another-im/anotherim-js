@@ -171,13 +171,23 @@ class PushConnectWorker(context: Context, params: WorkerParameters) : Worker(con
         STATUS -> {
           val status = data as? String ?: ""
           if (!PushConnect.gated(status)) return accounts()
+          // Already in the call tier: nothing this job may open further.
+          if (status == "call") return run.broke(PushConnect.CALL_ONLY)
           // A locked store opens with this device's key, where it keeps one;
           // a migration waits for the app's own start.
           val unlock = if (status == "locked") PushConnect.unlock(ctx) else null
           if (unlock == null) run.broke("the store is locked ($status)")
           else send(PushConnect.request("storage", "unlock", unlock, UNLOCK))
         }
-        UNLOCK -> accounts()
+        // The split vault (the split-vault design, 2026-10-20): the same
+        // `unlock {key}` answers "" whether it opened everything (an
+        // unsplit store) or only the call tier (a split one), so the status
+        // is asked again to tell `unlocked` from `call`.
+        UNLOCK -> send(PushConnect.request("storage", "status", JSONObject(), RESTATUS))
+        RESTATUS -> {
+          val why = PushConnect.afterUnlock(data as? String ?: "")
+          if (why != null) run.broke(why) else accounts()
+        }
         ACCOUNTS -> {
           val list = (data as? JSONArray)?.let { a -> (0 until a.length()).map { a.optString(it) }.filter { it.isNotEmpty() } } ?: emptyList()
           run.expect(list)
@@ -198,7 +208,7 @@ class PushConnectWorker(context: Context, params: WorkerParameters) : Worker(con
 
     private fun refused(token: String, message: String) {
       when (token) {
-        STATUS, UNLOCK, ACCOUNTS -> run.broke("$token: $message")
+        STATUS, UNLOCK, RESTATUS, ACCOUNTS -> run.broke("$token: $message")
         else -> chatTokens.remove(token)?.let { acc ->
           chats[acc] = emptyMap()
           flush(acc)
@@ -272,6 +282,7 @@ class PushConnectWorker(context: Context, params: WorkerParameters) : Worker(con
     private const val POLL_MS = 250L
     private const val STATUS = PushConnect.TOKEN_PREFIX + "status"
     private const val UNLOCK = PushConnect.TOKEN_PREFIX + "unlock"
+    private const val RESTATUS = PushConnect.TOKEN_PREFIX + "status-after-unlock"
     private const val ACCOUNTS = PushConnect.TOKEN_PREFIX + "accounts"
     private const val CHATS = PushConnect.TOKEN_PREFIX + "chats-"
 

@@ -62,14 +62,47 @@ class DeviceUnlockTest {
   private val ctx = FakeContext()
   private val sealer = PlainSealer()
   private val before = DeviceUnlock.sealer
+  private val presence = PlainPresenceSealer()
+  private val presenceBefore = PresenceUnlock.sealer
 
   @Before fun useThePlainSealer() {
     DeviceUnlock.sealer = sealer
+    PresenceUnlock.sealer = presence
   }
 
   @After fun putTheKeystoreBack() {
     DeviceUnlock.sealer = before
+    PresenceUnlock.sealer = presenceBefore
     ctx.dir.listFiles()?.forEach { it.delete() }
+  }
+
+  /** K2 as the bridge's prompt would release it: a fixed key, counted, zeroed after use; or the person backing out. */
+  private class Main(val k2: ByteArray = ByteArray(32) { (it + 1).toByte() }, var cancel: Boolean = false) : DeviceUnlock.MainKey {
+    var asked = 0
+
+    override fun with(use: (ByteArray) -> String): String {
+      asked++
+      if (cancel) return PresenceUnlock.CANCELLED
+      val k = k2.copyOf()
+      try {
+        return use(k)
+      } finally {
+        k.fill(0)
+      }
+    }
+  }
+
+  private fun b64(o: JSONObject, name: String): ByteArray = Base64.getDecoder().decode(o.getString(name))
+
+  private fun keys(o: JSONObject) = o.keys().asSequence().toSet()
+
+  /** A backend that answers `storage info` and `storage status` as a store in that state would. */
+  private fun store(status: String = "unlocked", split: Any? = true) = Backend { method ->
+    when (method) {
+      "info" -> JSONObject().put("ok", JSONObject().put("status", status).apply { if (split != null) put("split", split) }).toString()
+      "status" -> JSONObject().put("ok", status).toString()
+      else -> """{"ok":""}"""
+    }
   }
 
   @Test fun turningOnGivesTheStoreARandomKeyAndKeepsItSealed() {
@@ -156,7 +189,154 @@ class DeviceUnlockTest {
     assertFalse(DeviceUnlock.saved(ctx))
   }
 
+  // -- the split vault (the split-vault design, 2026-10-20) -------------------
+
+  @Test fun turningOnASplitStoreGivesItBothDeviceKeysAfterOnePrompt() {
+    val backend = store(split = true)
+    val main = Main()
+    assertEquals("", DeviceUnlock.turnOn(ctx, backend.request, main))
+    assertEquals(listOf("info", "set_device_key"), backend.sent.map { it.second })
+    val args = backend.sent[1].third
+    assertEquals(setOf("key", "mainKey"), keys(args))
+    assertArrayEquals(main.k2, b64(args, "mainKey"))
+    assertArrayEquals(b64(args, "key"), DeviceUnlock.key(ctx))
+    assertEquals(1, main.asked)
+
+    // the wire's other spellings of true
+    for (yes in listOf<Any>(1, "1", "true")) {
+      val b = store(split = yes)
+      DeviceUnlock.turnOn(ctx, b.request, main)
+      assertTrue(b.sent[1].third.has("mainKey"))
+    }
+  }
+
+  @Test fun turningOnAnUnsplitStoreSendsTheDeviceKeyAloneWithNoPrompt() {
+    for (split in listOf<Any?>(false, 0, null)) {
+      val backend = store(split = split)
+      val main = Main()
+      assertEquals("", DeviceUnlock.turnOn(ctx, backend.request, main))
+      assertEquals(listOf("info", "set_device_key"), backend.sent.map { it.second })
+      assertEquals(setOf("key"), keys(backend.sent[1].third))
+      assertEquals(0, main.asked)
+    }
+  }
+
+  @Test fun turningOnASplitStoreTheBackendRefusesOrThePersonCancelsKeepsNothing() {
+    val cancelled = store(split = true)
+    assertEquals(PresenceUnlock.CANCELLED, DeviceUnlock.turnOn(ctx, cancelled.request, Main(cancel = true)))
+    assertEquals(listOf("info"), cancelled.sent.map { it.second })
+    assertFalse(DeviceUnlock.saved(ctx))
+
+    val refused = Backend { """{"error":"storage is locked"}""" }
+    assertEquals("storage is locked", DeviceUnlock.turnOn(ctx, refused.request, Main()))
+    assertFalse(DeviceUnlock.saved(ctx))
+  }
+
+  @Test fun openSendsTheCallTierKeyAlone() {
+    DeviceUnlock.turnOn(ctx, Backend().request)
+    val backend = store(status = "locked")
+    assertEquals("", DeviceUnlock.open(ctx, backend.request))
+    assertEquals(listOf("unlock"), backend.sent.map { it.second })
+    assertEquals(setOf("key"), keys(backend.sent[0].third))
+  }
+
+  @Test fun openMainFromLockedSendsBothKeysAndFromCallTheMainKeyAlone() {
+    DeviceUnlock.turnOn(ctx, Backend().request)
+    val k1 = DeviceUnlock.key(ctx)!!
+
+    val locked = store(status = "locked")
+    val main = Main()
+    assertEquals("", DeviceUnlock.openMain(ctx, locked.request, main))
+    assertEquals(listOf("status", "unlock"), locked.sent.map { it.second })
+    assertEquals(setOf("key", "mainKey"), keys(locked.sent[1].third))
+    assertArrayEquals(k1, b64(locked.sent[1].third, "key"))
+    assertArrayEquals(main.k2, b64(locked.sent[1].third, "mainKey"))
+    assertEquals(1, main.asked)
+
+    val call = store(status = "call")
+    assertEquals("", DeviceUnlock.openMain(ctx, call.request, main))
+    assertEquals(listOf("status", "unlock"), call.sent.map { it.second })
+    assertEquals(setOf("mainKey"), keys(call.sent[1].third))
+    assertArrayEquals(main.k2, b64(call.sent[1].third, "mainKey"))
+    assertEquals(2, main.asked)
+  }
+
+  @Test fun openMainOnAStoreThatIsNotLockedOrWithoutTheCallKeyAsksNobody() {
+    val main = Main()
+    val open = store(status = "unlocked")
+    assertEquals("storage is not locked", DeviceUnlock.openMain(ctx, open.request, main))
+    assertEquals(listOf("status"), open.sent.map { it.second })
+    val plain = store(status = "plaintext")
+    assertEquals("storage is plaintext", DeviceUnlock.openMain(ctx, plain.request, main))
+    // locked, and no K1 kept: no prompt for a key that cannot help alone
+    val locked = store(status = "locked")
+    assertEquals(DeviceUnlock.NO_KEY, DeviceUnlock.openMain(ctx, locked.request, main))
+    assertEquals(0, main.asked)
+  }
+
+  @Test fun openMainPassesTheCancelAndTheStoresWordsThrough() {
+    DeviceUnlock.turnOn(ctx, Backend().request)
+    val call = store(status = "call")
+    assertEquals(PresenceUnlock.CANCELLED, DeviceUnlock.openMain(ctx, call.request, Main(cancel = true)))
+    assertEquals(listOf("status"), call.sent.map { it.second })
+
+    val wrong = Backend { m -> if (m == "status") """{"ok":"call"}""" else """{"error":"incorrect key"}""" }
+    assertEquals("incorrect key", DeviceUnlock.openMain(ctx, wrong.request, Main()))
+  }
+
+  @Test fun splitSendsTheMainKeyAndThePassphraseWhenThereIsOne() {
+    val k2 = ByteArray(32) { 9 }
+    val bare = DeviceUnlock.splitArgs(null, k2)
+    assertEquals(setOf("mainKey"), keys(bare))
+    assertArrayEquals(k2, b64(bare, "mainKey"))
+    assertEquals(setOf("mainKey"), keys(DeviceUnlock.splitArgs("", k2)))
+    val withPhrase = DeviceUnlock.splitArgs("correct horse", k2)
+    assertEquals(setOf("passphrase", "mainKey"), keys(withPhrase))
+    assertEquals("correct horse", withPhrase.getString("passphrase"))
+
+    val backend = store()
+    val main = Main()
+    assertEquals("", DeviceUnlock.split(backend.request, main, "correct horse"))
+    assertEquals("storage" to "split", backend.sent[0].first to backend.sent[0].second)
+    assertEquals(setOf("passphrase", "mainKey"), keys(backend.sent[0].third))
+    assertArrayEquals(main.k2, b64(backend.sent[0].third, "mainKey"))
+    val refused = Backend { """{"error":"storage is already split"}""" }
+    assertEquals("storage is already split", DeviceUnlock.split(refused.request, main, null))
+    assertEquals(setOf("mainKey"), keys(refused.sent[0].third))
+  }
+
+  @Test fun theOtherRequestShapes() {
+    val k1 = ByteArray(32) { 1 }
+    val k2 = ByteArray(32) { 2 }
+    assertEquals(setOf("key"), keys(DeviceUnlock.setDeviceKeyArgs(k1, null)))
+    assertEquals(setOf("key", "mainKey"), keys(DeviceUnlock.setDeviceKeyArgs(k1, k2)))
+    assertEquals(setOf("key"), keys(DeviceUnlock.unlockArgs(k1, null)))
+    assertEquals(setOf("mainKey"), keys(DeviceUnlock.unlockArgs(null, k2)))
+    assertEquals(setOf("key", "mainKey"), keys(DeviceUnlock.unlockArgs(k1, k2)))
+    assertArrayEquals(k2, b64(DeviceUnlock.unlockArgs(k1, k2), "mainKey"))
+  }
+
+  @Test fun turningOffForgetsBothKeys() {
+    DeviceUnlock.turnOn(ctx, Backend().request)
+    PresenceUnlock.turnOnWith(ctx, FakePresencePrompt(), "t", "s") { "" }
+    assertTrue(PresenceUnlock.saved(ctx))
+
+    val backend = Backend()
+    assertEquals("", DeviceUnlock.turnOff(ctx, backend.request))
+    assertEquals(listOf("clear_device_key"), backend.sent.map { it.second })
+    assertFalse(DeviceUnlock.saved(ctx))
+    assertFalse(PresenceUnlock.saved(ctx))
+    assertNull(sealer.key)
+    assertNull(presence.key)
+    assertEquals(0, ctx.dir.list()!!.size)
+  }
+
   @Test fun theBackendsRepliesAsNativeCallsGivesThem() {
+    assertEquals("locked", DeviceUnlock.answer("""{"ok":"locked"}"""))
+    assertEquals("incorrect key", (DeviceUnlock.answer("""{"error":"incorrect key"}""") as DeviceUnlock.Failed).error)
+    assertTrue(DeviceUnlock.isSplit(JSONObject().put("split", true)))
+    assertFalse(DeviceUnlock.isSplit(JSONObject()))
+    assertFalse(DeviceUnlock.isSplit("locked"))
     assertEquals("", DeviceUnlock.refusal("""{"ok":null}"""))
     assertEquals("", DeviceUnlock.refusal("""{"ok":""}"""))
     assertEquals("incorrect key", DeviceUnlock.refusal("""{"error":"incorrect key"}"""))

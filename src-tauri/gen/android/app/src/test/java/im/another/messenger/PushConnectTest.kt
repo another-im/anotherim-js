@@ -63,6 +63,8 @@ class PushConnectTest {
     assertTrue(PushConnect.gated("pending-encrypt"))
     assertFalse(PushConnect.gated("plaintext"))
     assertFalse(PushConnect.gated("unlocked"))
+    // the split vault (2026-10-20): the call tier open is still shut for a run
+    assertTrue(PushConnect.gated("call"))
   }
 
   private fun notify(json: String) = JSONObject(json)
@@ -222,6 +224,21 @@ class PushConnectTest {
     val none = PushConnect.Run(t0)
     none.expect(emptyList())
     assertEquals("no enabled account", none.over(t0 + 10, false))
+  }
+
+  @Test fun aRunWhoseStoreOpenedForCallsOnlyIsBrokenAndShowsTheSummaries() {
+    // the status asked again after `unlock {key}`: a split store says `call`
+    assertEquals(PushConnect.CALL_ONLY, PushConnect.afterUnlock("call"))
+    assertEquals("the store opened for calls only", PushConnect.CALL_ONLY)
+    assertNull(PushConnect.afterUnlock("unlocked"))
+    assertNull(PushConnect.afterUnlock("plaintext"))
+    assertEquals("the store is locked (locked)", PushConnect.afterUnlock("locked"))
+
+    val run = PushConnect.Run(t0)
+    run.broke(PushConnect.afterUnlock("call")!!)
+    assertEquals(PushConnect.CALL_ONLY, run.over(t0 + 10, false))
+    val left = run.fallback(listOf(pending("ann@example.org", "bob@example.org"), pending("ann@example.org", "carol@example.org")), t0 + 10)
+    assertEquals(listOf("bob@example.org", "carol@example.org"), left.map { it.jid })
   }
 
   @Test fun aStoreBehindThePassphraseAloneHasNoUnlockArguments() {
