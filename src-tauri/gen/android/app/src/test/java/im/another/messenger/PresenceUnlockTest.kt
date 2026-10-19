@@ -20,23 +20,40 @@ import javax.crypto.spec.GCMParameterSpec
  * AES-GCM under a key of the JVM's, made at the first seal: what
  * PresenceUnlock.KeystoreSealer does, minus the Keystore. [bound] stands
  * for a key bound to the person (a phone with a secure lock screen); false
- * is the phone without one. Used by DeviceUnlockTest too; not a test itself.
+ * is the phone without one. A missing key and [invalidated] throw
+ * PresenceUnlock.KeyGone as the Keystore's do; [passing] is thrown once by
+ * the next decrypter, a Keystore that fails for a moment (a locked device).
+ * Used by DeviceUnlockTest too; not a test itself.
  */
 class PlainPresenceSealer(var bound: Boolean = true) : PresenceUnlock.Sealer {
   var key: SecretKey? = null
+  var invalidated = false
+  var passing: Exception? = null
+  var asked = 0
 
-  override fun authBound(context: Context): Boolean = bound
+  override fun authBound(context: Context): Boolean {
+    asked++
+    return bound
+  }
 
   override fun encrypter(context: Context): Cipher {
     val k = key ?: KeyGenerator.getInstance("AES").apply { init(256) }.generateKey().also { key = it }
     return Cipher.getInstance("AES/GCM/NoPadding").apply { init(Cipher.ENCRYPT_MODE, k) }
   }
 
-  override fun decrypter(iv: ByteArray): Cipher =
-    Cipher.getInstance("AES/GCM/NoPadding").apply { init(Cipher.DECRYPT_MODE, key ?: error("no key"), GCMParameterSpec(128, iv)) }
+  override fun decrypter(iv: ByteArray): Cipher {
+    passing?.let {
+      passing = null
+      throw it
+    }
+    if (invalidated) throw PresenceUnlock.KeyGone("the presence key's Keystore entry was invalidated")
+    val k = key ?: throw PresenceUnlock.KeyGone("no Keystore key for the presence key")
+    return Cipher.getInstance("AES/GCM/NoPadding").apply { init(Cipher.DECRYPT_MODE, k, GCMParameterSpec(128, iv)) }
+  }
 
   override fun forget() {
     key = null
+    invalidated = false
   }
 }
 
@@ -202,6 +219,84 @@ class PresenceUnlockTest {
     assertEquals("", PresenceUnlock.turnOnWith(ctx, prompt, "t", "s") { k -> second = k.copyOf(); "" })
     assertFalse(first!!.contentEquals(second!!))
     assertArrayEquals(second, opened().first)
+  }
+
+  /*
+   * The review of 2026-10-20: `on` over a kept key that failed to open for
+   * a passing reason must not drop the sealing key before the person has
+   * answered; only a key that is gone for good is replaced.
+   */
+  @Test fun aPassingFailureOnAKeptKeyIsAnsweredAndTheKeptKeyStays() {
+    var first: ByteArray? = null
+    PresenceUnlock.turnOnWith(ctx, prompt, "t", "s") { k -> first = k.copyOf(); "" }
+    val kept = sealed().readBytes()
+    val sealing = sealer.key
+    val asked = prompt.asked
+
+    sealer.passing = IllegalStateException("Key user not authenticated")
+    var used = false
+    assertEquals("Key user not authenticated", PresenceUnlock.turnOnWith(ctx, prompt, "t", "s") { used = true; "" })
+    assertFalse(used)
+    // no prompt for a new key, the file and the Keystore's key untouched
+    assertEquals(asked, prompt.asked)
+    assertArrayEquals(kept, sealed().readBytes())
+    assertTrue(sealing === sealer.key)
+    assertEquals(listOf(PresenceUnlock.FILE), ctx.dir.list()!!.toList())
+    // and the kept key opens once the Keystore does again
+    assertArrayEquals(first, opened().first)
+
+    // a prompt that failed (`error:`) leaves it too
+    val failing = PresenceUnlock.Prompt { _, _, _ -> PresenceUnlock.Answer(null, "error:too many attempts") }
+    assertEquals("error:too many attempts", PresenceUnlock.turnOnWith(ctx, failing, "t", "s") { used = true; "" })
+    assertFalse(used)
+    assertTrue(sealing === sealer.key)
+    assertArrayEquals(first, opened().first)
+  }
+
+  @Test fun anInvalidatedKeyIsReplaced() {
+    var first: ByteArray? = null
+    PresenceUnlock.turnOnWith(ctx, prompt, "t", "s") { k -> first = k.copyOf(); "" }
+    // the screen lock removed: KeyPermanentlyInvalidatedException on a phone
+    sealer.invalidated = true
+    assertEquals("the presence key's Keystore entry was invalidated", opened().second)
+    var second: ByteArray? = null
+    assertEquals("", PresenceUnlock.turnOnWith(ctx, prompt, "t", "s") { k -> second = k.copyOf(); "" })
+    assertFalse(first!!.contentEquals(second!!))
+    assertFalse(sealer.invalidated)
+    assertArrayEquals(second, opened().first)
+  }
+
+  @Test fun aCorruptFileIsReplacedButACancelOverItMakesNothing() {
+    PresenceUnlock.turnOnWith(ctx, prompt, "t", "s") { "" }
+    sealed().writeBytes(byteArrayOf(2, 0, 0))
+    // gone, but the new key needs the person too: a cancel makes nothing
+    prompt.yes = false
+    assertEquals(PresenceUnlock.CANCELLED, PresenceUnlock.turnOnWith(ctx, prompt, "t", "s") { "" })
+    assertArrayEquals(byteArrayOf(2, 0, 0), sealed().readBytes())
+    prompt.yes = true
+    var made: ByteArray? = null
+    assertEquals("", PresenceUnlock.turnOnWith(ctx, prompt, "t", "s") { k -> made = k.copyOf(); "" })
+    assertArrayEquals(made, opened().first)
+  }
+
+  @Test fun theHardwareAnswerIsKeptOnceAKeyExistsAndDroppedWithIt() {
+    // no key yet: asked afresh each time (a screen lock may come or go)
+    PresenceUnlock.hardware(ctx)
+    PresenceUnlock.hardware(ctx)
+    assertEquals(2, sealer.asked)
+
+    PresenceUnlock.turnOnWith(ctx, prompt, "t", "s") { "" }
+    val after = sealer.asked
+    assertTrue(PresenceUnlock.hardware(ctx))
+    assertTrue(PresenceUnlock.hardware(ctx))
+    assertTrue(PresenceUnlock.hardware(ctx))
+    assertEquals(after + 1, sealer.asked)
+
+    // forgotten: asked again, and the new word counts
+    PresenceUnlock.forget(ctx)
+    sealer.bound = false
+    assertFalse(PresenceUnlock.hardware(ctx))
+    assertEquals(after + 2, sealer.asked)
   }
 
   @Test fun forgettingRemovesTheFileAndTheSealingKey() {

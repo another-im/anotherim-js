@@ -235,7 +235,8 @@ the pushes:
   neither key enters the page; the page asks through the bridge
   (`deviceUnlock('on'|'off'|'open'|'open-main'|'split')`,
   `deviceUnlockSplit(passphrase)`, `deviceUnlockPrompt(title, subtitle)`
-  for the prompt's texts, `deviceUnlockHardware()`), answered by
+  for the prompt's texts, `deviceUnlockHardware()`, `deviceLocked()`),
+  answered by
   `__anotherDeviceUnlock(error)`: "" when done, `cancelled` when the
   person backed out of the prompt, `error:<why>` when the prompt failed,
   else libtacky's or the Keystore's words. The storage gate tries `open`
@@ -245,11 +246,24 @@ the pushes:
   Keystore, a restored phone); an unsplit store found open is split
   there, once, through the same prompt.
 
-  What a push can do once the store is split: the push job passes K1 as
-  `PushConnect.unlock`'s arguments and asks `storage status` again after
-  the unlock; a split store answers `call`, the run ends at once as
-  broken ("the store opened for calls only") and the push's own summary
-  shows, as in strict passphrase mode. So while the app is not open, a
+  `deviceUnlockHardware()` false also means no prompt is ever shown for
+  K2, so the page grants its app lock after `open-main` or `split` only
+  when it answers true; it is cheap to ask (the Keystore's answer is kept
+  for the process once a key exists, dropped on `off` and on a new key).
+  `deviceLocked()` is the keyguard right now (`isKeyguardLocked`), for the
+  page to ask before it prompts on its own while the activity may be over
+  the lock screen. `on` makes a new K2 only when the kept one is gone for
+  good (no sealed file, a corrupt one, a Keystore entry missing or
+  invalidated); a cancel, a failed prompt or a passing Keystore error is
+  answered as it is and the kept key stays (the review of 2026-10-20).
+
+  What a push can do once the store is split: the push job asks `storage
+  info` first and, when `split` is true, ends the run at once as broken
+  ("the store opened for calls only") before any unlock, so nothing
+  connects; the push's own summary shows, as in strict passphrase mode.
+  On an unsplit store it goes on as before (K1 as `PushConnect.unlock`'s
+  arguments, `storage status` asked again after the unlock, where a `call`
+  still breaks the run). So while the app is not open, a
   message push is a summary ("who and how many"), never the fetched
   message: the messages need the person, who is not there for a push.
   Full notices come while the app is open. Calls are unaffected: a call

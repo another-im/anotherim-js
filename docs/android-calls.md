@@ -284,8 +284,12 @@ routing: `setCommunicationDevice` on Android 12+ for the speaker,
   two keys and the bridge's request shapes (`open` sends `unlock {key}`,
   `open-main` sends `{key, mainKey}` from `locked` and `{mainKey}` from
   `call`, `on` on a split store `set_device_key {key, mainKey}`, `split`
-  with and without the passphrase, `off` forgets both); `PushConnectTest`
-  -- a push run whose store opened for calls only ends in the summaries.
+  with and without the passphrase, `off` forgets both; a passing Keystore
+  failure or a failed prompt on `on` leaves the kept K2, an invalidated or
+  corrupt one is replaced; `deviceUnlockHardware`'s answer kept once a key
+  exists); `PushConnectTest` -- a push run on a split store is broken by
+  `storage info` before any unlock, and one whose store opened for calls
+  only ends in the summaries.
 - `make test-ui`: `ui/test/native-calls.test.ts` -- the null object
   without a shell, the bridge needing the whole call half, `callAccepted`
   on the page's own answer and not on the backend's, the microphone asked

@@ -110,11 +110,41 @@ object PresenceUnlock {
     /** An AES-GCM cipher in ENCRYPT_MODE under the sealing key, made if missing; its IV is its own. */
     fun encrypter(context: Context): Cipher
 
-    /** An AES-GCM cipher in DECRYPT_MODE for a blob sealed with `iv`. */
+    /**
+     * An AES-GCM cipher in DECRYPT_MODE for a blob sealed with `iv`.
+     * Throws [KeyGone] when the sealing key will never open anything again
+     * (no Keystore entry, or the entry permanently invalidated because the
+     * screen lock was removed); anything else it throws is taken as a
+     * passing failure that leaves the kept key alone (see [turnOnWith]).
+     */
     fun decrypter(iv: ByteArray): Cipher
 
     /** Drop the sealing key itself. */
     fun forget()
+  }
+
+  /**
+   * What a [Sealer] throws when its key is gone for good: the Keystore has
+   * no entry under [ALIAS], or the entry was permanently invalidated (the
+   * screen lock was removed). The one failure, with a missing or corrupt
+   * sealed file, after which [turnOnWith] may make a new K2 (the review of
+   * 2026-10-20).
+   */
+  class KeyGone(why: String) : Exception(why)
+
+  /**
+   * What [unseal] found (the review of 2026-10-20): the kept K2 ([Key]);
+   * a kept key that is [Gone] and opens nothing ever again (no sealed file,
+   * a file of another version or the wrong length, a missing or
+   * invalidated Keystore entry), the only case in which [turnOnWith] makes
+   * a new one; or a [Failed] attempt (the person backed out, the prompt
+   * said `error:`, the Keystore refused for a passing reason such as a
+   * locked device), which leaves the kept key exactly as it is.
+   */
+  private sealed class Unsealed {
+    class Key(val bytes: ByteArray) : Unsealed()
+    class Gone(val why: String) : Unsealed()
+    class Failed(val why: String) : Unsealed()
   }
 
   /** The prompt's answer: the cipher it authorised, or null and why not ([CANCELLED], `error:<why>`). */
@@ -129,8 +159,17 @@ object PresenceUnlock {
     fun ask(cipher: Cipher, title: String, subtitle: String): Answer
   }
 
+  /** Swapping it (src/test) also drops [hardware]'s remembered answer. */
   @Volatile
   var sealer: Sealer = KeystoreSealer
+    set(value) {
+      field = value
+      hardwareKnown = null
+    }
+
+  /** [hardware]'s answer once a sealed key exists, for the life of the process; null until then. */
+  @Volatile
+  private var hardwareKnown: Boolean? = null
 
   private fun file(context: Context) = File(context.noBackupFilesDir, FILE)
 
@@ -139,13 +178,30 @@ object PresenceUnlock {
 
   /**
    * Whether K2 here is released by the phone's hardware only to the person
-   * (`deviceUnlockHardware`, the page's honest note when false).
+   * (`deviceUnlockHardware`, the page's honest note when false). False is
+   * also the promise that no prompt is ever shown for K2 on this phone:
+   * [authorised] asks the person only when the sealing key needs them, and
+   * this is the sealing key's own word. The page grants its app lock after
+   * `open-main` or `split` only when this is true, i.e. only when a prompt
+   * was really shown (the review of 2026-10-20).
+   *
+   * Cheap enough to ask often: the Keystore lookup behind it (a binder
+   * round trip and a KeyInfo) is done once and the answer kept for the
+   * process as soon as a sealed key exists, because a made key's binding
+   * never changes for its life; [forget] and every new key ([make]) drop
+   * the kept answer, and so does an [unseal] that finds the key gone.
+   * Without a sealed key the answer is whether a bound key could be made
+   * now (a secure lock screen), which the person may change at any time, so
+   * it is asked afresh (the file check first is a stat).
    */
-  fun hardware(context: Context): Boolean = try {
-    sealer.authBound(context)
-  } catch (e: Exception) {
-    Log.w(TAG, "could not tell whether the presence key is hardware-bound: $e")
-    false
+  fun hardware(context: Context): Boolean {
+    hardwareKnown?.let { return it }
+    return try {
+      sealer.authBound(context).also { if (saved(context)) hardwareKnown = it }
+    } catch (e: Exception) {
+      Log.w(TAG, "could not tell whether the presence key is hardware-bound: $e")
+      false
+    }
   }
 
   /**
@@ -155,12 +211,14 @@ object PresenceUnlock {
    * uses them there and keeps no reference.
    */
   fun open(context: Context, prompt: Prompt, title: String, subtitle: String, done: (ByteArray?, String) -> Unit) {
-    val opened = unseal(context, prompt, title, subtitle)
-    val key = opened.first
-    try {
-      done(key, opened.second)
-    } finally {
-      key?.fill(0)
+    when (val opened = unseal(context, prompt, title, subtitle)) {
+      is Unsealed.Key -> try {
+        done(opened.bytes, "")
+      } finally {
+        opened.bytes.fill(0)
+      }
+      is Unsealed.Gone -> done(null, opened.why)
+      is Unsealed.Failed -> done(null, opened.why)
     }
   }
 
@@ -180,20 +238,33 @@ object PresenceUnlock {
    * a key the store did not take. One prompt either way. [use]'s answer,
    * or why there was no key; a prompt the person backed out of is
    * [CANCELLED] and makes nothing new.
+   *
+   * A new key is made only when the kept one is truly gone ([Unsealed.Gone]:
+   * no sealed file, a file of another version or length, a Keystore entry
+   * missing or permanently invalidated). Every other failure -- the person
+   * backed out, the prompt said `error:`, the Keystore refused for a passing
+   * reason (the device locked, a busy or briefly failing Keystore) -- is
+   * answered as it is and the kept key, its file and its Keystore entry are
+   * left alone. The review of 2026-10-20 found the old rule (anything but
+   * a cancel or `error:` made a new key) wrong: [make] drops the old
+   * Keystore entry before the person has answered, so a passing exception
+   * on `on`, followed by a cancel or a store that refused the new key,
+   * left the store's main `device` slot holding a K2 that nothing on this
+   * phone could open any more. A tag that does not match (a file sealed
+   * under another key) is a failure too, on purpose: `off` then `on` is the
+   * way out of it, and nothing kept is destroyed by a guess.
    */
   fun turnOnWith(context: Context, prompt: Prompt, title: String, subtitle: String, use: (ByteArray) -> String): String {
-    if (saved(context)) {
-      val (kept, err) = unseal(context, prompt, title, subtitle)
-      if (kept != null) {
-        try {
-          return use(kept)
-        } finally {
-          kept.fill(0)
-        }
+    when (val kept = unseal(context, prompt, title, subtitle)) {
+      is Unsealed.Key -> try {
+        return use(kept.bytes)
+      } finally {
+        kept.bytes.fill(0)
       }
-      // The person said no, or the prompt failed: nothing new behind their back.
-      if (err == CANCELLED || err.startsWith("error:")) return err
-      Log.w(TAG, "the kept presence key will not open ($err); making a new one")
+      // The person said no, the prompt failed, or the Keystore will not
+      // now: nothing new behind their back, the kept key stays.
+      is Unsealed.Failed -> return kept.why
+      is Unsealed.Gone -> if (saved(context)) Log.w(TAG, "the kept presence key is gone (${kept.why}); making a new one")
     }
     return make(context, prompt, title, subtitle, use)
   }
@@ -207,6 +278,7 @@ object PresenceUnlock {
     } catch (e: Exception) {
       Log.w(TAG, "the Keystore entry stays: $e")
     }
+    hardwareKnown = null
   }
 
   /**
@@ -214,6 +286,9 @@ object PresenceUnlock {
    * is none, and a new one is made with what the phone can do now: bound to
    * the person once a lock screen exists), sealed through the prompt into
    * `presence-key.sealed.new`, given to [use], renamed into place on "".
+   * Only ever reached when the kept key is gone ([turnOnWith]): the old
+   * Keystore entry is dropped right before the new key is generated, and
+   * that is safe only because nothing it sealed can be opened any more.
    */
   private fun make(context: Context, prompt: Prompt, title: String, subtitle: String, use: (ByteArray) -> String): String {
     val key = ByteArray(KEY_BYTES).also { SecureRandom().nextBytes(it) }
@@ -225,6 +300,7 @@ object PresenceUnlock {
       } catch (e: Exception) {
         Log.w(TAG, "the old Keystore entry stays: $e")
       }
+      hardwareKnown = null
       val cipher = authorised(context, sealer.encrypter(context), prompt, title, subtitle)
       if (cipher.first == null) return cipher.second
       val c = cipher.first!!
@@ -241,6 +317,7 @@ object PresenceUnlock {
         next.delete()
         return "could not keep the presence key"
       }
+      hardwareKnown = null
       return ""
     } catch (e: Exception) {
       next.delete()
@@ -250,28 +327,39 @@ object PresenceUnlock {
     }
   }
 
-  /** The kept K2 and "", or null and why not. The caller zeroes the bytes. */
-  private fun unseal(context: Context, prompt: Prompt, title: String, subtitle: String): Pair<ByteArray?, String> {
+  /**
+   * The kept K2, or why not, sorted into gone for good and failed this
+   * time ([Unsealed]). The caller zeroes the bytes.
+   */
+  private fun unseal(context: Context, prompt: Prompt, title: String, subtitle: String): Unsealed {
     val f = file(context)
-    if (!f.isFile) return null to NO_KEY
+    if (!f.isFile) return Unsealed.Gone(NO_KEY)
     return try {
       val blob = f.readBytes()
-      if (blob.isEmpty() || blob[0] != VERSION) return null to "the presence key's file is of another version"
-      if (blob.size < 1 + IV_BYTES + 16) return null to "the presence key's file is too short"
+      if (blob.isEmpty() || blob[0] != VERSION) return gone("the presence key's file is of another version")
+      if (blob.size < 1 + IV_BYTES + 16) return gone("the presence key's file is too short")
       val iv = blob.copyOfRange(1, 1 + IV_BYTES)
       val (c, err) = authorised(context, sealer.decrypter(iv), prompt, title, subtitle)
-      if (c == null) return null to err
+      if (c == null) return Unsealed.Failed(err)
       c.updateAAD(AAD)
       val key = c.doFinal(blob, 1 + IV_BYTES, blob.size - 1 - IV_BYTES)
       if (key.size != KEY_BYTES) {
         key.fill(0)
-        return null to "the presence key is not $KEY_BYTES bytes"
+        return gone("the presence key is not $KEY_BYTES bytes")
       }
-      key to ""
+      Unsealed.Key(key)
+    } catch (e: KeyGone) {
+      Log.w(TAG, "the presence key's Keystore entry is gone: ${e.message}")
+      gone(e.message ?: "the presence key's Keystore entry is gone")
     } catch (e: Exception) {
       Log.w(TAG, "the presence key would not open: $e")
-      null to (e.message ?: e.toString())
+      Unsealed.Failed(e.message ?: e.toString())
     }
+  }
+
+  private fun gone(why: String): Unsealed {
+    hardwareKnown = null
+    return Unsealed.Gone(why)
   }
 
   /**
@@ -418,14 +506,21 @@ object PresenceUnlock {
       return c
     }
 
+    /**
+     * [KeyGone] for the two ways the key is lost for good: no entry, or one
+     * the Keystore invalidated for ever (the screen lock was removed).
+     * Anything else -- a locked device (`setUnlockedDeviceRequired`), a
+     * Keystore that fails for a moment -- is thrown as it is, a passing
+     * failure that must not cost the person their key.
+     */
     override fun decrypter(iv: ByteArray): Cipher {
-      val key = existing() ?: error("no Keystore key for the presence key")
+      val key = existing() ?: throw KeyGone("no Keystore key for the presence key")
       val c = Cipher.getInstance(TRANSFORM)
       try {
         c.init(Cipher.DECRYPT_MODE, key, GCMParameterSpec(128, iv))
       } catch (e: KeyPermanentlyInvalidatedException) {
         // The screen lock was removed: the key is gone for good.
-        error("the presence key's Keystore entry was invalidated")
+        throw KeyGone("the presence key's Keystore entry was invalidated")
       }
       return c
     }
