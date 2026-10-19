@@ -87,6 +87,15 @@ describe('saying we are typing', () => {
         expect(states()).toHaveLength(4);
     });
 
+    it('drops the pause quietly when the backend stopped before it fired (quit, lock)', async () => {
+        const { store, typer, states } = await setup();
+        typer.typed(ACC, PAVEL, 'h');
+        expect(states()).toEqual([`${PAVEL}:composing`]);
+        await store.backend.stop();
+        expect(() => vi.advanceTimersByTime(PAUSE_MS)).not.toThrow();
+        expect(states()).toEqual([`${PAVEL}:composing`]);
+    });
+
     it('a sent message says active itself; a chat left mid-word is told inactive', async () => {
         const { typer, store, states } = await setup();
         typer.typed(ACC, PAVEL, 'hi');

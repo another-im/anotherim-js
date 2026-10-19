@@ -150,7 +150,13 @@ export class Typing extends Observable {
     #send(acc: string, jid: string, state: Sent | 'active' | 'inactive'): void {
         if (state !== 'paused') clearTimeout(this.#pause);
         this.#out = state === 'composing' || state === 'paused' ? { acc, jid, state } : null;
-        this.#store.backend.notify('message', 'chat_state', { acc, chat: jid, state });
+        // A courtesy: the pause timer can fire after the backend stopped
+        // (quit, lock), and a chat state then is simply not sent.
+        try {
+            this.#store.backend.notify('message', 'chat_state', { acc, chat: jid, state });
+        } catch {
+            // not started or stopped: nothing to tell
+        }
     }
 
     #start(acc: string, jid: string, nick: string): void {
