@@ -356,7 +356,12 @@ export class AimAppShell extends LitElement {
             // In `call` (the split-vault design, 2026-10-20) the accounts are
             // open and a call rings, connects and is drawn -- its sheet and
             // the dock's strip -- over the gate, which keeps the chats shut.
-            if (s.storageStatus === 'call') {
+            // Likewise an `unlocked` store the gate still holds (the review
+            // of 2026-10-20, finding 2): an unsplit store held for its split
+            // -- a start hidden in the tray, a cancelled split prompt, a
+            // call answered over the phone's lock screen -- is connected and
+            // rings, and a call nobody can see could not be answered.
+            if (s.storageStatus === 'call' || s.storageStatus === 'unlocked') {
                 return html`<aim-storage-gate .store=${this.store} .status=${s.storageStatus}></aim-storage-gate>
                     <aim-call-dock .store=${this.store}></aim-call-dock>
                     <aim-overlays .store=${this.store}></aim-overlays>`;

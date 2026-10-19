@@ -1545,9 +1545,16 @@ export class AimPreferences extends LitElement {
                       ),
                       checked: c.deviceOn,
                       cls: 'device-unlock',
-                      disabled: c.busy,
+                      // Not off while this device's key is the only way into
+                      // the messages (the review of 2026-10-20, finding 11):
+                      // a store split by the presence key alone has no
+                      // recovery key slot on its main tier yet.
+                      disabled: c.busy || (c.deviceOn && c.phraseMissing),
                       onChange: (on) => void c.setDeviceUnlock(on),
                   })
+                : nothing,
+            status === 'unlocked' && c.deviceAvailable && c.deviceOn && c.phraseMissing
+                ? noteRow(t('Enter your recovery key first: until then this device is the only way into your messages.'), { cls: 'device-unlock-hint' })
                 : nothing,
         ];
     }

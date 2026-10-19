@@ -1,7 +1,8 @@
 import type { Store } from './store.js';
 import { Observable, errorText } from './observable.js';
 import { androidShell } from './android-shell.js';
-import { cancelled, storageControl } from './storage.js';
+import { cancelled, storageControl, type MainFailure } from './storage.js';
+import { appLock } from './app-lock.js';
 import { t } from '../i18n/index.js';
 
 /**
@@ -37,6 +38,25 @@ export interface PresenceProbe {
 
 const NO_PRESENCE: PresenceProbe = { available: false, hardware: false, kind: 'none' };
 
+/**
+ * K2 as `presence_key_read` / `presence_key_create` answer it: the key in
+ * base64 and whether a prompt stood in front of it (the review of
+ * 2026-10-20, finding 4). Only a prompted key is the person's yes, which
+ * the app lock may take as its own; the plain entry of Linux and of a
+ * Windows without Hello hands the key out to anybody at the session.
+ */
+export interface PresenceKey {
+    key: string;
+    prompted: boolean;
+}
+
+function presenceKey(v: unknown): PresenceKey | null {
+    if (typeof v === 'string') return v ? { key: v, prompted: false } : null;
+    if (!v || typeof v !== 'object') return null;
+    const o = v as Record<string, unknown>;
+    return typeof o.key === 'string' && o.key ? { key: o.key, prompted: o.prompted === true } : null;
+}
+
 function presenceProbe(v: unknown): PresenceProbe {
     if (!v || typeof v !== 'object') return NO_PRESENCE;
     const o = v as Record<string, unknown>;
@@ -67,7 +87,7 @@ export class DesktopKey extends Observable {
     #error = '';
     #presence: PresenceProbe | null = null;
     #mainTrying = false;
-    #mainError = '';
+    #mainFailure: MainFailure = '';
     #migrating = false;
 
     /** `load` null: not the desktop app, nothing is ever kept. */
@@ -100,7 +120,12 @@ export class DesktopKey extends Observable {
 
     /** Why the presence key did not open the messages, '' when it did or was cancelled. */
     get mainError(): string {
-        return this.#mainError;
+        return storageControl(this.#store).mainFailureText(this.#mainFailure);
+    }
+
+    /** The same as a word: `failed`, `gone`, or '' (storage.ts words it). */
+    get mainFailure(): MainFailure {
+        return this.#mainFailure;
     }
 
     /** The split of a store from before it is running (a staged re-encryption of every account's store). */
@@ -123,9 +148,23 @@ export class DesktopKey extends Observable {
         return p;
     }
 
-    /** A new presence key after the person's proof, kept by the shell and answered (base64). Rejects with `cancelled` on a cancel. */
-    createPresence(reason: string): Promise<string> {
-        return this.#call<string>('presence_key_create', { reason });
+    /**
+     * A new presence key after the person's proof, kept by the shell and
+     * answered with whether it prompted. Rejects with `cancelled` on a
+     * cancel. The probe is asked afresh afterwards, whatever the answer
+     * (the review of 2026-10-20, finding 10): on a Mac the throwaway key of
+     * the first probe may have said the enclave while `create` fell back to
+     * the keychain, and the gate and Preferences must name the kind kept.
+     */
+    async createPresence(reason: string): Promise<PresenceKey> {
+        try {
+            const made = presenceKey(await this.#call<unknown>('presence_key_create', { reason }));
+            if (!made) throw new Error('the presence key failed: no key answered');
+            return made;
+        } finally {
+            this.#presence = null;
+            void this.probePresence();
+        }
     }
 
     /** Whether there is a credential store; null until asked. */
@@ -197,7 +236,11 @@ export class DesktopKey extends Observable {
         // before any chat is drawn.
         const control = storageControl(this.#store);
         await control.readSlots();
-        if (!control.split && control.slots.includes('device') && (await this.probePresence()).available) control.hold();
+        // Only where `storage info` says `split` at all (the review of
+        // 2026-10-20, finding 5): an older libtacky has no such field, and
+        // reading its silence as "unsplit" would prompt, make a presence
+        // key and fail `split` as an unknown method at every start.
+        if (control.splitKnown && !control.split && control.slots.includes('device') && (await this.probePresence()).available) control.hold();
         try {
             await this.#store.api.storageUnlockWithKey(key);
         } catch (err) {
@@ -226,42 +269,73 @@ export class DesktopKey extends Observable {
     async unlockMainOnce(reason: string): Promise<boolean> {
         if (!this.#load || this.#mainTrying) return false;
         this.#mainTrying = true;
-        this.#mainError = '';
+        this.#mainFailure = '';
         this.changed();
-        const fail = (text: string, why: unknown) => {
+        const lock = appLock(this.#store);
+        const fail = (failure: MainFailure, why: unknown) => {
             console.warn('anotherim: the presence key did not open the messages', errorText(why));
-            this.#mainError = text;
+            lock.dropGrant();
+            this.#mainFailure = failure;
             this.#mainTrying = false;
             this.changed();
             return false;
         };
-        let mainKey: string | null;
+        let main: PresenceKey | null;
         try {
-            mainKey = await this.#call<string | null>('presence_key_read', { reason });
+            main = presenceKey(await this.#call<unknown>('presence_key_read', { reason }));
         } catch (err) {
             if (cancelled(errorText(err))) {
                 this.#mainTrying = false;
                 this.changed();
                 return false;
             }
-            return fail(t('This device could not open your messages. Enter your recovery key.'), err);
+            return fail('failed', err);
         }
-        if (!mainKey) return fail(t('This device no longer has the key that opens your messages. Enter your recovery key.'), 'none kept');
+        if (!main) return fail('gone', 'none kept');
+        // The person answered the prompt: the app lock's start waits for
+        // this unlock instead of asking again (finding 1), and only for a
+        // prompt that was there (finding 4).
+        if (main.prompted) lock.expectGrant();
         try {
             if (this.#store.state.storageStatus === 'locked') {
                 const key = await this.#call<string | null>('device_key_read').catch(() => null);
-                if (!key) return fail(t('This device could not open your messages. Enter your recovery key.'), 'no device key');
-                await this.#store.api.storageUnlockWithKey(key, mainKey);
+                if (!key) return fail('failed', 'no device key');
+                await this.#store.api.storageUnlockWithKey(key, main.key);
             } else {
-                await this.#store.api.storageUnlockMain({ mainKey });
+                await this.#store.api.storageUnlockMain({ mainKey: main.key });
             }
         } catch (err) {
-            return fail(t('This device could not open your messages. Enter your recovery key.'), err);
+            return fail('failed', err);
         }
+        if (main.prompted) lock.grantFromStore();
         await this.#store.recheckStorage().catch(() => undefined);
         this.#mainTrying = false;
         this.changed();
         return true;
+    }
+
+    /**
+     * A presence key made again after the recovery key opened a split store
+     * (the review of 2026-10-20, finding 6): the old one is gone or refused
+     * (a Hello reset, a new Mac, a removed keychain item), so the store's
+     * main device slot is written anew with a new K2 beside this device's
+     * K1, and the next start asks for Touch ID or Hello again instead of the
+     * recovery key. Quiet: a prompt where the platform has one, a log line
+     * when anything fails, never in the person's way.
+     */
+    async healPresence(): Promise<boolean> {
+        if (!this.#load) return false;
+        try {
+            if (!(await this.probePresence()).available) return false;
+            const key = await this.#call<string | null>('device_key_read').catch(() => null);
+            if (!key) return false;
+            const main = await this.createPresence(t('Protect your messages'));
+            await this.#store.api.storageSetDeviceKey(key, main.key);
+            return true;
+        } catch (err) {
+            console.warn('anotherim: the presence key was not made again; the recovery key still opens the messages', errorText(err));
+            return false;
+        }
     }
 
     /**
@@ -277,12 +351,17 @@ export class DesktopKey extends Observable {
     async migrate(reason: string, passphrase = ''): Promise<boolean> {
         if (!this.#load || this.#mainTrying) return false;
         const control = storageControl(this.#store);
+        const lock = appLock(this.#store);
         this.#mainTrying = true;
-        this.#mainError = '';
+        this.#mainFailure = '';
         this.changed();
         let mainKey: string;
+        let prompted = false;
         try {
-            mainKey = await this.createPresence(reason);
+            const made = await this.createPresence(reason);
+            mainKey = made.key;
+            prompted = made.prompted;
+            if (prompted) lock.expectGrant();
         } catch (err) {
             this.#mainTrying = false;
             if (!cancelled(errorText(err))) {
@@ -298,12 +377,15 @@ export class DesktopKey extends Observable {
             await this.#store.api.storageSplit(passphrase ? { passphrase, mainKey } : { mainKey });
         } catch (err) {
             console.warn('anotherim: the store was not split; it opens as it was', errorText(err));
+            lock.dropGrant();
             this.#migrating = false;
             this.#mainTrying = false;
             this.changed();
             control.release();
             return false;
         }
+        // Before the gate lets go: its prompt was the start's.
+        if (prompted) lock.grantFromStore();
         this.#migrating = false;
         this.#mainTrying = false;
         this.changed();
@@ -314,4 +396,22 @@ export class DesktopKey extends Observable {
 
 export function desktopKey(store: Store, load?: (() => Promise<Invoke>) | null): DesktopKey {
     return store.feature('desktop-key', (s) => new DesktopKey(s, load));
+}
+
+/**
+ * After the recovery key opened a split store (the review of 2026-10-20,
+ * finding 6): where the call keyring has this device's slot and a presence
+ * key can be kept here, make the presence key again, quietly -- on the
+ * desktop through the shell's commands (`healPresence`), on Android
+ * through the bridge's `on` (`healDevice`). The person typed the recovery
+ * key because the old one was gone or refused; without this every start
+ * after would ask for the recovery key again.
+ */
+export async function healAfterRecovery(store: Store): Promise<boolean> {
+    const control = storageControl(store);
+    await control.readSlots();
+    if (!control.split || !control.slots.includes('device')) return false;
+    const dk = desktopKey(store);
+    if (dk.present && !control.deviceAvailable) return dk.healPresence();
+    return control.healDevice();
 }

@@ -57,6 +57,8 @@ export class AppLock extends Observable {
     #promptDue = false;
     /** Down for a call answered over the phone's lock screen, whatever the switch says. */
     #forced = false;
+    /** The storage gate's presence prompt answered and its unlock is out (`expectGrant`). */
+    #grantPending = false;
     /** The person's last key, tap or pointer move on the page (s). */
     #activeAt = now();
 
@@ -196,6 +198,7 @@ export class AppLock extends Observable {
      * The lock after time away is untouched: it comes back as before.
      */
     grantFromStore(): void {
+        this.#grantPending = false;
         this.#startupDone = true;
         this.#forced = false;
         this.#promptDue = false;
@@ -203,6 +206,34 @@ export class AppLock extends Observable {
         this.#activeAt = now();
         this.#setError('');
         this.#setLocked(false);
+    }
+
+    /**
+     * The presence prompt said yes and the unlock it opens is on its way
+     * (the review of 2026-10-20, finding 1): marked before the request is
+     * sent, because the backend's `<Unlocked>` comes before its reply -- on
+     * Android before the bridge even answers -- and the store opening runs
+     * `refresh`, whose stored switch would put the start's lock down and
+     * its own prompt up before `grantFromStore` lands. While it is out the
+     * start's lock waits; `grantFromStore` settles it, `dropGrant` lets it
+     * fall as it would have.
+     */
+    expectGrant(): void {
+        this.#grantPending = true;
+    }
+
+    /**
+     * The unlock the presence prompt was for did not happen: the start's
+     * lock is what it would have been, down if the stored switch already
+     * came to light meanwhile.
+     */
+    dropGrant(): void {
+        if (!this.#grantPending) return;
+        this.#grantPending = false;
+        if (this.#known && this.#on && !this.#startupDone) {
+            this.#startupDone = true;
+            this.#setLocked(true);
+        }
     }
 
     /**
@@ -357,8 +388,9 @@ export class AppLock extends Observable {
                 this.#on = on;
                 // The one-time startup lock: the switch coming to light on for
                 // the first time in this page puts the gate down. A switch the
-                // reader turned on just now is not that.
-                if (fromStore && on && !this.#startupDone) {
+                // reader turned on just now is not that, nor a start whose
+                // presence prompt has just answered for it (`expectGrant`).
+                if (fromStore && on && !this.#startupDone && !this.#grantPending) {
                     this.#startupDone = true;
                     this.#setLocked(true);
                 }

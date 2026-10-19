@@ -2,18 +2,33 @@ import type { Store } from './store.js';
 import { Observable, errorText } from './observable.js';
 import { androidCallbacks, androidShell, type AndroidShell, type DeviceUnlockAction } from './android-shell.js';
 import type { StorageInfoReply } from '../protocol/generated/api.js';
+import { appLock } from './app-lock.js';
 import { t } from '../i18n/index.js';
 
 /** The Android shell's half of "unlock with this device" (DeviceUnlock.kt, PresenceUnlock.kt). */
 export type DeviceUnlockShell = Pick<
     AndroidShell,
-    'deviceUnlockSaved' | 'deviceUnlock' | 'deviceUnlockSplit' | 'deviceUnlockPrompt' | 'deviceUnlockHardware'
+    'deviceUnlockSaved' | 'deviceUnlock' | 'deviceUnlockSplit' | 'deviceUnlockPrompt' | 'deviceUnlockHardware' | 'deviceLocked'
 >;
 
-/** Whether a prompt's answer was the person backing out rather than a failure. */
+/**
+ * Whether a prompt's answer was the person backing out rather than a
+ * failure. Exactly the word (the review of 2026-10-20, finding 13): the
+ * Kotlin bridge and the desktop shell's commands both answer `cancelled`
+ * and nothing else for a cancel, and a failure whose words merely contain
+ * it ("the operation was cancelled by the system because the key is gone")
+ * must not be swallowed as one.
+ */
 export function cancelled(error: string): boolean {
-    return /cancel/i.test(error);
+    return error === 'cancelled';
 }
+
+/**
+ * Why the presence key did not open the messages, as a word the gate words
+ * (`mainFailureText`): `failed` (refused, broken), `gone` (no key kept
+ * here any more), or '' (it did, or the person cancelled).
+ */
+export type MainFailure = '' | 'failed' | 'gone';
 
 /**
  * The gate's split-vault step (the design of 2026-10-20): '' none; `migrate`
@@ -76,7 +91,11 @@ export class StorageControl extends Observable {
     /** The main tier's unlock through the shell is out. */
     #mainTrying = false;
     /** Why the shell's presence key did not open the messages ('' when it did, or was cancelled). */
-    #mainError = '';
+    #mainFailure: MainFailure = '';
+    /** `deviceUnlockHardware()` as last asked; undefined before (asked again after `on` and `split`). */
+    #hardware: boolean | null | undefined = undefined;
+    /** A call was answered over the lock screen and the page has not been hidden since (an older shell without `deviceLocked`). */
+    #overLockSeen = false;
 
     constructor(store: Store, device: DeviceUnlockShell | null = deviceUnlockShell()) {
         super();
@@ -133,6 +152,18 @@ export class StorageControl extends Observable {
         return !!this.#info?.split;
     }
 
+    /**
+     * `storage info` said whether the store is split at all: false before
+     * it answered and from a libtacky from before the split, which has no
+     * such field. Only then is an unsplit store held and split (the review
+     * of 2026-10-20, finding 5): an older backend read as "unsplit" would
+     * prompt for a presence key at every start and fail `split` as an
+     * unknown method.
+     */
+    get splitKnown(): boolean {
+        return typeof this.#info?.split === 'boolean';
+    }
+
     /** Which tier is open as last read: `none`, `call`, `main`, or '' before. */
     get tier(): string {
         return this.#info?.tier ?? '';
@@ -159,8 +190,19 @@ export class StorageControl extends Observable {
         return !!d && typeof d.deviceUnlockSplit === 'function' && typeof d.deviceUnlockPrompt === 'function';
     }
 
-    /** Whether the shell's presence key is held to the screen lock by hardware; null where it cannot say. */
+    /**
+     * Whether the shell's presence key is held to the screen lock by
+     * hardware; null where it cannot say. Asked once and kept (the review
+     * of 2026-10-20, finding 15: it was asked at every draw), and asked
+     * again after `on` and `split`, which may have made the key. False
+     * means the shell shows no prompt for the presence key at all.
+     */
     get deviceHardware(): boolean | null {
+        if (this.#hardware === undefined) this.#hardware = this.#askHardware();
+        return this.#hardware;
+    }
+
+    #askHardware(): boolean | null {
         const d = this.#device;
         if (!d || typeof d.deviceUnlockHardware !== 'function') return null;
         try {
@@ -168,6 +210,47 @@ export class StorageControl extends Observable {
         } catch {
             return null;
         }
+    }
+
+    /**
+     * The phone is locked right now and the page shows over the lock screen
+     * (a call answered there, MainActivity's showWhenLocked). The presence
+     * key cannot be had then -- PresenceUnlock.kt's key needs an unlocked
+     * device (setUnlockedDeviceRequired) -- so nothing prompts, holds or
+     * splits while it is (the review of 2026-10-20, finding 3). The shell's
+     * synchronous `deviceLocked()` says it; a shell without it is taken at
+     * the word of `__anotherOverLockScreen` until the page is next hidden.
+     */
+    get overLockScreen(): boolean {
+        const d = this.#device;
+        if (!d) return false;
+        if (typeof d.deviceLocked === 'function') {
+            try {
+                return !!d.deviceLocked();
+            } catch {
+                return false;
+            }
+        }
+        return this.#overLockSeen;
+    }
+
+    /** Whether `overLockScreen` is the shell's live answer (and so worth asking again) rather than the page's guess. */
+    get overLockScreenLive(): boolean {
+        return typeof this.#device?.deviceLocked === 'function';
+    }
+
+    /** A call was just answered over the lock screen (`__anotherOverLockScreen`). */
+    noteOverLockScreen(): void {
+        if (this.#overLockSeen) return;
+        this.#overLockSeen = true;
+        this.changed();
+    }
+
+    /** The page was hidden: an older shell's over-the-lock-screen guess ends. */
+    pageHidden(): void {
+        if (!this.#overLockSeen) return;
+        this.#overLockSeen = false;
+        this.changed();
     }
 
     /** The gate's split-vault step. */
@@ -182,7 +265,30 @@ export class StorageControl extends Observable {
 
     /** Why the presence key did not open the messages; the gate then asks for the recovery key. */
     get mainError(): string {
-        return this.#mainError;
+        return this.mainFailureText(this.#mainFailure);
+    }
+
+    /** The same as a word. */
+    get mainFailure(): MainFailure {
+        return this.#mainFailure;
+    }
+
+    /**
+     * A presence key's failure in words. Not "enter your recovery key"
+     * while the recovery key does not open the messages yet (the review of
+     * 2026-10-20, finding 15: a store split by the presence key alone, whose
+     * main keyring has no passphrase slot): it could not.
+     */
+    mainFailureText(failure: MainFailure): string {
+        if (!failure) return '';
+        if (this.phraseMissing) {
+            return failure === 'gone'
+                ? t('This device no longer has the key that opens your messages.')
+                : t('This device could not open your messages. Try again.');
+        }
+        return failure === 'gone'
+            ? t('This device no longer has the key that opens your messages. Enter your recovery key.')
+            : t('This device could not open your messages. Enter your recovery key.');
     }
 
     /** Read the keyring again (`storage info`, answered in every state). */
@@ -255,10 +361,37 @@ export class StorageControl extends Observable {
 
     /** Add the device slot (a new key) or remove it, the passphrase left as it is. */
     async setDeviceUnlock(on: boolean): Promise<void> {
+        // Never off while the device slot is the only way into the messages
+        // (the review of 2026-10-20, finding 11); Preferences disables the
+        // switch and says why, this is the backstop.
+        if (!on && this.phraseMissing) return;
         // On a split store the shell prompts for the presence key as well.
         if (on) this.setDevicePrompt();
         await this.#act(() => this.#askDevice(on ? 'on' : 'off'));
+        // `on` may have made the presence key: hardware is asked again.
+        this.#hardware = undefined;
         await this.readSlots();
+    }
+
+    /**
+     * The presence key made again after the recovery key opened a split
+     * store (the review of 2026-10-20, finding 6): the shell's `on` writes
+     * K1 and a new K2 into both device slots, one prompt. Only where the
+     * shell keeps a device key already; quiet, logged when it fails.
+     */
+    async healDevice(): Promise<boolean> {
+        const d = this.#device;
+        if (!d || !this.deviceTiers || !d.deviceUnlockSaved() || this.overLockScreen) return false;
+        this.setDevicePrompt();
+        try {
+            await this.#askDevice('on');
+        } catch (err) {
+            console.warn('anotherim: the presence key was not made again; the recovery key still opens the messages', errorText(err));
+            return false;
+        }
+        this.#hardware = undefined;
+        await this.readSlots();
+        return true;
     }
 
     /** The words the shell's next prompt shows, in the page's language; nothing on an older shell. */
@@ -276,21 +409,30 @@ export class StorageControl extends Observable {
     async unlockMainWithDevice(): Promise<boolean> {
         if (!this.deviceTiers || this.#mainTrying) return false;
         this.#mainTrying = true;
-        this.#mainError = '';
+        this.#mainFailure = '';
         this.changed();
         this.setDevicePrompt();
+        // Marked before the shell is asked (the review of 2026-10-20,
+        // finding 1): libtacky's `<Unlocked>` reaches the page before the
+        // bridge answers, and the store opening would put the app lock's own
+        // prompt up. Only where the shell prompts at all (finding 4).
+        const prompted = this.deviceHardware === true;
+        const lock = appLock(this.#store);
+        if (prompted) lock.expectGrant();
         try {
             await this.#askDevice('open-main');
         } catch (err) {
+            lock.dropGrant();
             this.#mainTrying = false;
             const why = errorText(err);
             if (!cancelled(why)) {
                 console.warn('anotherim: the presence key did not open the messages', why);
-                this.#mainError = t('This device could not open your messages. Enter your recovery key.');
+                this.#mainFailure = 'failed';
             }
             this.changed();
             return false;
         }
+        if (prompted) lock.grantFromStore();
         await this.#store.recheckStorage().catch(() => undefined);
         this.#mainTrying = false;
         this.changed();
@@ -307,12 +449,16 @@ export class StorageControl extends Observable {
     async splitWithDevice(passphrase = ''): Promise<boolean> {
         if (!this.deviceTiers || this.#mainTrying) return false;
         this.#mainTrying = true;
-        this.#mainError = '';
+        this.#mainFailure = '';
         this.changed();
         this.setDevicePrompt();
+        const prompted = this.deviceHardware === true;
+        const lock = appLock(this.#store);
+        if (prompted) lock.expectGrant();
         try {
             await (passphrase ? this.#askDeviceSplit(passphrase) : this.#askDevice('split'));
         } catch (err) {
+            lock.dropGrant();
             this.#mainTrying = false;
             const why = errorText(err);
             if (cancelled(why)) {
@@ -323,6 +469,9 @@ export class StorageControl extends Observable {
             }
             return false;
         }
+        // `split` may have made the presence key: hardware is asked again.
+        this.#hardware = undefined;
+        if (prompted) lock.grantFromStore();
         this.#mainTrying = false;
         await this.afterSplit();
         return true;
@@ -349,7 +498,11 @@ export class StorageControl extends Observable {
         }
         // An unsplit store this shell can split: held behind the gate from
         // before it opens, so the split (one prompt) comes before any chat.
-        if (this.deviceTiers && !this.split) this.hold();
+        // Not from a libtacky that does not say `split` (finding 5), and not
+        // over the lock screen (finding 3): the presence key cannot be had
+        // there, so the store opens as before, under the app lock the call
+        // forces, and is split at a later start.
+        if (this.deviceTiers && this.splitKnown && !this.split && !this.overLockScreen) this.hold();
         try {
             await this.#askDevice('open');
         } catch {

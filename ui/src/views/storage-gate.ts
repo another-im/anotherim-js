@@ -2,8 +2,9 @@ import { LitElement, css, html, nothing } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
 import type { Store } from '../state/store.js';
 import { storageControl, type StorageControl } from '../state/storage.js';
-import { desktopKey, type DesktopKey } from '../state/desktop-key.js';
+import { desktopKey, healAfterRecovery, type DesktopKey } from '../state/desktop-key.js';
 import { appLock } from '../state/app-lock.js';
+import { androidCallbacks } from '../state/android-shell.js';
 import { sharedStyles } from './shared-styles.js';
 import { icon } from './icon.js';
 import { t } from '../i18n/index.js';
@@ -36,7 +37,16 @@ import { t } from '../i18n/index.js';
  * split (the person's first unlock after the update, never a background
  * one), and a store split without the recovery key asks for it once, with
  * Later. Where no hardware holds the key, it says so. A successful prompt
- * here is the app lock's too (`grantFromStore`), so the start asks once.
+ * here is the app lock's too (`grantFromStore`, marked pending before the
+ * unlock is sent, state/desktop-key.ts and state/storage.ts), so the start
+ * asks once.
+ *
+ * Over the phone's lock screen (a call answered there) nothing prompts,
+ * holds or splits: the presence key needs an unlocked phone (the review of
+ * 2026-10-20, finding 3). The one-time prompt is armed again when the phone
+ * is unlocked, and whenever the page comes back into sight after it was.
+ * After the recovery key opened a split store, the presence key is made
+ * again quietly (`healAfterRecovery`, finding 6).
  *
  * A migration can be abandoned (Cancel, `cancel_pending`) and retried in place
  * after a failure; a locked store cannot be walked past. The status itself is
@@ -174,7 +184,21 @@ export class AimStorageGate extends LitElement {
     /** The prompt was put up by itself for this `call` / this split; Unlock asks again. */
     #autoCall = false;
     #autoMigrate = false;
-    #onVisible = () => this.rev++;
+    /** The phone was seen locked under the page since the one-time prompts were last armed. */
+    #lockSeen = false;
+    /** Asks the shell again while the phone is locked under the page, to see it unlocked. */
+    #lockPoll: ReturnType<typeof setInterval> | undefined;
+    #onVisible = () => {
+        if (typeof document !== 'undefined' && document.visibilityState === 'hidden') this.#control?.pageHidden();
+        else this.#rearm();
+        this.rev++;
+    };
+    /** `__anotherOverLockScreen` as it was before the gate took it (the app lock's, if any). */
+    #prevOverLock: (() => void) | undefined;
+    #onOverLock = () => {
+        this.#control?.noteOverLockScreen();
+        this.#prevOverLock?.();
+    };
     #control: StorageControl | null = null;
     #off: (() => void) | undefined;
     /** The desktop app's kept device key, tried before the passphrase is asked for. */
@@ -189,6 +213,11 @@ export class AimStorageGate extends LitElement {
         this.#offKey = this.#key.subscribe(() => this.rev++);
         if (this.#key.present) void this.#key.probePresence();
         if (typeof document !== 'undefined') document.addEventListener('visibilitychange', this.#onVisible);
+        // A call answered over the lock screen while the gate is up: told
+        // to the gate, and on to whoever listened before.
+        const cbs = androidCallbacks();
+        this.#prevOverLock = cbs.__anotherOverLockScreen;
+        cbs.__anotherOverLockScreen = this.#onOverLock;
     }
 
     override disconnectedCallback() {
@@ -196,6 +225,26 @@ export class AimStorageGate extends LitElement {
         this.#off?.();
         this.#offKey?.();
         if (typeof document !== 'undefined') document.removeEventListener('visibilitychange', this.#onVisible);
+        const cbs = androidCallbacks();
+        if (cbs.__anotherOverLockScreen === this.#onOverLock) {
+            if (this.#prevOverLock) cbs.__anotherOverLockScreen = this.#prevOverLock;
+            else delete cbs.__anotherOverLockScreen;
+        }
+        this.#prevOverLock = undefined;
+        this.#stopLockPoll();
+    }
+
+    /** The one-time prompts again, once the phone that was locked under the page is not. */
+    #rearm() {
+        if (!this.#lockSeen || this.#control?.overLockScreen) return;
+        this.#lockSeen = false;
+        this.#autoCall = false;
+        this.#autoMigrate = false;
+    }
+
+    #stopLockPoll() {
+        clearInterval(this.#lockPoll);
+        this.#lockPoll = undefined;
     }
 
     override willUpdate(changed: Map<string, unknown>) {
@@ -212,15 +261,29 @@ export class AimStorageGate extends LitElement {
         if (changed.has('status') && this.status !== 'call') this.#autoCall = false;
         // The person's prompts, once by themselves and only in sight: a start
         // hidden in the tray waits in `call`, reachable for calls, until the
-        // window is shown.
+        // window is shown. Never over the phone's lock screen, where the
+        // presence key cannot be had (finding 3): the prompt waits until the
+        // phone is unlocked, which the shell is asked about every second.
+        const overLock = !!this.#control?.overLockScreen;
+        if (overLock) {
+            this.#lockSeen = true;
+            if (!this.#lockPoll && this.#control?.overLockScreenLive) {
+                this.#lockPoll = setInterval(() => {
+                    if (!this.#control?.overLockScreen) this.rev++;
+                }, 1000);
+            }
+        } else {
+            this.#stopLockPoll();
+            this.#rearm();
+        }
         const inSight = typeof document === 'undefined' || document.visibilityState !== 'hidden';
         const step = this.#control?.tierStep ?? '';
-        if (inSight && this.status === 'call' && !this.#autoCall && this.#presenceReady()) {
+        if (inSight && !overLock && this.status === 'call' && !this.#autoCall && this.#presenceReady()) {
             this.#autoCall = true;
             void this.#unlockMain();
         }
         if (step !== 'migrate') this.#autoMigrate = false;
-        if (inSight && step === 'migrate' && this.status === 'unlocked' && !this.#autoMigrate) {
+        if (inSight && !overLock && step === 'migrate' && this.status === 'unlocked' && !this.#autoMigrate) {
             this.#autoMigrate = true;
             void this.#migrate();
         }
@@ -271,10 +334,10 @@ export class AimStorageGate extends LitElement {
         return t('Unlock');
     }
 
-    /** The presence key's prompt, then the messages; the app lock takes its yes. */
+    /** The presence key's prompt, then the messages; the app lock takes its yes (in the state, before the store opens). */
     async #unlockMain(): Promise<void> {
-        const ok = this.#desktop() ? await this.#key!.unlockMainOnce(t('Unlock another.im')) : await this.#control!.unlockMainWithDevice();
-        if (ok) appLock(this.store).grantFromStore();
+        if (this.#desktop()) await this.#key!.unlockMainOnce(t('Unlock another.im'));
+        else await this.#control!.unlockMainWithDevice();
     }
 
     /** Split the store from before the split; its prompt is the app lock's yes too. */
@@ -283,10 +346,7 @@ export class AimStorageGate extends LitElement {
         const ok = this.#desktop()
             ? await this.#key!.migrate(t('Protect your messages'), passphrase)
             : await this.#control!.splitWithDevice(passphrase);
-        if (ok) {
-            this.#migratePassphrase = '';
-            appLock(this.store).grantFromStore();
-        }
+        if (ok) this.#migratePassphrase = '';
     }
 
     /**
@@ -298,7 +358,7 @@ export class AimStorageGate extends LitElement {
     async #unlockWithPassphrase(c: StorageControl, passphrase: string): Promise<void> {
         await c.readSlots();
         const presence = this.#desktop() ? !!(await this.#key!.probePresence()).available : c.deviceTiers;
-        const migrate = presence && !c.split && c.slots.includes('device');
+        const migrate = presence && c.splitKnown && !c.split && c.slots.includes('device') && !c.overLockScreen;
         if (migrate) {
             this.#migratePassphrase = passphrase;
             c.hold();
@@ -308,6 +368,8 @@ export class AimStorageGate extends LitElement {
             this.#migratePassphrase = '';
             c.release();
         }
+        // A split store opened by the recovery key: its presence key again.
+        if (!migrate && !c.error && c.split) void healAfterRecovery(this.store);
     }
 
     override updated(changed: Map<string, unknown>) {
@@ -417,21 +479,30 @@ export class AimStorageGate extends LitElement {
             </div>`;
         }
         const why = this.#presenceError() || (call ? c.error : '');
-        // The recovery key: only when the presence key failed or there is none here.
-        const wantsPassphrase = call && (!!this.#presenceError() || !this.#presenceReady());
+        // The desktop's probe has not answered yet: neither the button nor
+        // the field, so the field does not flash up for a computer whose
+        // presence key is about to prompt (finding 15).
+        const probing = this.#desktop() && this.#key!.presence === null;
+        // The recovery key: only when the presence key failed or there is
+        // none here, and only where it opens the messages at all -- not on a
+        // store split by the presence key alone (`phraseMissing`).
+        const wantsPassphrase = call && !probing && !c.phraseMissing && (!!this.#presenceError() || !this.#presenceReady());
         const note = this.#notHardware();
+        // Over the phone's lock screen the prompt cannot be had: said, and the button waits.
+        const overLock = c.overLockScreen;
         return html`<form class="card" role="dialog" aria-modal="true" aria-label=${t('Your messages are locked')} @submit=${this.#submitMain}>
             <div class="title">${icon('lock', 22)}<h2>${t('Your messages are locked')}</h2></div>
             ${call ? html`<p class="blurb calls">${t('Calls still reach you while your messages are locked.')}</p>` : nothing}
+            ${overLock ? html`<p class="blurb over-lock">${t('Unlock your phone to open your messages.')}</p>` : nothing}
             ${note ? html`<p class="blurb not-hardware">${note}</p>` : nothing}
             ${why ? html`<p class="why" role="alert">${why}</p>` : nothing}
             ${wantsPassphrase
-                ? html`<label class="sr-only" for="pass">${t('Passphrase')}</label>
+                ? html`<label class="sr-only" for="pass">${t('Recovery key')}</label>
                       <input
                           id="pass"
                           type=${this.reveal ? 'text' : 'password'}
                           autocomplete="current-password"
-                          placeholder=${t('passphrase')}
+                          placeholder=${t('Recovery key')}
                           ?disabled=${c.busy}
                           .value=${this.entry}
                           @input=${(e: Event) => (this.entry = (e.target as HTMLInputElement).value)}
@@ -442,7 +513,7 @@ export class AimStorageGate extends LitElement {
                     ? html`<button
                           type="button"
                           class="btn ${wantsPassphrase ? 'btn--quiet' : ''} presence"
-                          ?disabled=${c.busy}
+                          ?disabled=${c.busy || overLock}
                           @click=${() => void (call ? this.#unlockMain() : this.#migrate())}
                       >
                           ${this.#unlockLabel()}
@@ -482,7 +553,10 @@ export class AimStorageGate extends LitElement {
         e.preventDefault();
         const c = this.#control;
         if (!c || c.busy || !this.entry) return;
-        void c.unlockMain(this.entry);
+        void c.unlockMain(this.entry).then(() => {
+            // The recovery key opened the messages: the presence key again.
+            if (!c.error) void healAfterRecovery(this.store);
+        });
     }
 
     #submitPhrase(e: Event) {
