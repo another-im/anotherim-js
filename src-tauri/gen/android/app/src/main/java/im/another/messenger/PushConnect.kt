@@ -175,6 +175,18 @@ object PushConnect {
   const val CALL_ONLY = "the store opened for calls only"
 
   /**
+   * Before any unlock, `storage info`'s answer: [CALL_ONLY] for a split
+   * store (DeviceUnlock.isSplit), null for an unsplit one, or for an
+   * answer that is not an object (an older backend), where the run goes on
+   * to `storage status` and [afterUnlock] still catches a `call`. The review
+   * of 2026-10-20 found the run opening the call tier on every message push
+   * to a split store only to break at the status after the unlock -- K1
+   * used and the call-tier clients signing in for nothing; asked first,
+   * nothing is unlocked and nothing connects.
+   */
+  fun beforeUnlock(info: Any?): String? = if (DeviceUnlock.isSplit(info)) CALL_ONLY else null
+
+  /**
    * After the run's `storage unlock`, the status the backend answers
    * again: null when the run can go on (`unlocked`, or a store that was
    * never gated), [CALL_ONLY] for `call`, else why the store stays shut.

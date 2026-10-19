@@ -241,6 +241,23 @@ class PushConnectTest {
     assertEquals(listOf("bob@example.org", "carol@example.org"), left.map { it.jid })
   }
 
+  @Test fun aSplitStoreBreaksTheRunBeforeAnyUnlock() {
+    // `storage info` asked first (the review of 2026-10-20): split means
+    // the call tier at most, so nothing is unlocked and nothing connects
+    assertEquals(PushConnect.CALL_ONLY, PushConnect.beforeUnlock(JSONObject().put("status", "locked").put("split", true)))
+    assertEquals(PushConnect.CALL_ONLY, PushConnect.beforeUnlock(JSONObject().put("split", 1)))
+    assertNull(PushConnect.beforeUnlock(JSONObject().put("status", "locked").put("split", false)))
+    // an older backend's answer without `split`, or none at all: on to the status
+    assertNull(PushConnect.beforeUnlock(JSONObject().put("status", "locked")))
+    assertNull(PushConnect.beforeUnlock(null))
+    assertNull(PushConnect.beforeUnlock("locked"))
+
+    val run = PushConnect.Run(t0)
+    run.broke(PushConnect.beforeUnlock(JSONObject().put("split", true))!!)
+    assertEquals(PushConnect.CALL_ONLY, run.over(t0 + 1, false))
+    assertEquals(1, run.fallback(listOf(pending("ann@example.org", "bob@example.org")), t0 + 1).size)
+  }
+
   @Test fun aStoreBehindThePassphraseAloneHasNoUnlockArguments() {
     // strict passphrase mode: no key kept (DeviceUnlockTest has the rest)
     assertNull(PushConnect.unlock(ctx))

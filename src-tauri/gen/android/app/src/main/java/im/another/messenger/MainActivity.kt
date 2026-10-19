@@ -628,9 +628,29 @@ class MainActivity : TauriActivity() {
      * phone's hardware only to the person: false where no secure lock
      * screen exists, and the page then says the lock is not
      * hardware-enforced here (the split-vault design, 2026-10-20).
+     *
+     * False also means that no prompt is ever shown for K2 on this phone:
+     * `open-main`, `split` and `on` then release it without asking anyone.
+     * So the page grants its app lock after `open-main` or `split` only when
+     * this answers true, i.e. only when the person really passed a prompt
+     * (the review of 2026-10-20). Cheap to call as often as the page likes:
+     * PresenceUnlock.hardware keeps the Keystore's answer for the process
+     * once a key exists, and drops it on `off` and on every new key; ask
+     * again after `on` or `split`, which may have made the key.
      */
     @JavascriptInterface
     fun deviceUnlockHardware(): Boolean = PresenceUnlock.hardware(this@MainActivity)
+
+    /**
+     * Whether the keyguard is up right now (KeyguardManager.isKeyguardLocked):
+     * the page's synchronous question before it prompts on its own, since
+     * the activity may be shown over the lock screen for a call and K2's
+     * Keystore key refuses a locked device anyway (the review of 2026-10-20).
+     * `__anotherOverLockScreen` and [takeOverLockScreen] only say that a
+     * call was answered over the lock screen, once; this says what is so now.
+     */
+    @JavascriptInterface
+    fun deviceLocked(): Boolean = getSystemService(KeyguardManager::class.java)?.isKeyguardLocked == true
 
     /**
      * The texts the next presence prompt shows, in the page's language

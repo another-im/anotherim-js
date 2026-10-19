@@ -122,7 +122,9 @@ class PushConnectWorker(context: Context, params: WorkerParameters) : Worker(con
     }
 
     private fun loop() {
-      send(PushConnect.request("storage", "status", JSONObject(), STATUS))
+      // `storage info` first: a split store breaks the run before any
+      // unlock (PushConnect.beforeUnlock), then `storage status` as before.
+      send(PushConnect.request("storage", "info", JSONObject(), INFO))
       // Nobody is looking (XEP-0352): the server may hold presence and chat
       // states back. Never answered, so no token.
       send(PushConnect.request("conn", "set_active", JSONObject().put("active", 0)))
@@ -168,6 +170,10 @@ class PushConnectWorker(context: Context, params: WorkerParameters) : Worker(con
 
     private fun answered(token: String, data: Any?) {
       when (token) {
+        INFO -> {
+          val why = PushConnect.beforeUnlock(data)
+          if (why != null) run.broke(why) else status()
+        }
         STATUS -> {
           val status = data as? String ?: ""
           if (!PushConnect.gated(status)) return accounts()
@@ -208,12 +214,19 @@ class PushConnectWorker(context: Context, params: WorkerParameters) : Worker(con
 
     private fun refused(token: String, message: String) {
       when (token) {
+        // A backend without `storage info` can still be asked the status;
+        // a split store is then caught after the unlock (RESTATUS).
+        INFO -> status()
         STATUS, UNLOCK, RESTATUS, ACCOUNTS -> run.broke("$token: $message")
         else -> chatTokens.remove(token)?.let { acc ->
           chats[acc] = emptyMap()
           flush(acc)
         }
       }
+    }
+
+    private fun status() {
+      send(PushConnect.request("storage", "status", JSONObject(), STATUS))
     }
 
     private fun accounts() {
@@ -280,6 +293,7 @@ class PushConnectWorker(context: Context, params: WorkerParameters) : Worker(con
     const val WORK = "push-connect"
 
     private const val POLL_MS = 250L
+    private const val INFO = PushConnect.TOKEN_PREFIX + "info"
     private const val STATUS = PushConnect.TOKEN_PREFIX + "status"
     private const val UNLOCK = PushConnect.TOKEN_PREFIX + "unlock"
     private const val RESTATUS = PushConnect.TOKEN_PREFIX + "status-after-unlock"
