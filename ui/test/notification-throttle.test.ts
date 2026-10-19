@@ -160,3 +160,84 @@ describe('Sound', () => {
         expect(sounds()).toBe(0);
     });
 });
+
+/*
+ * The sound for the chat on screen. The user, 2026-10-19, choosing the
+ * sounds: "pair-rise i guess, but in open (current) chat its pop-soft".
+ */
+describe('The sound for the chat on screen', () => {
+    const ROOM = 'lobby@rooms.example.net';
+
+    /** Mira's chat open on Ann's account, a counted notice sound and chat sound, the page's timers faked. */
+    async function onScreen(opts: { focused?: () => boolean; rows?: ReturnType<typeof chatRow>[]; open?: string } = {}) {
+        const rows = opts.rows ?? [chatRow({ jid: MIRA, name: 'Mira' }), chatRow({ jid: PAVEL, name: 'Pavel' })];
+        const seeded = await seededStore({ [ANN]: rows });
+        // The chat is on screen at once; its history, which the fake backend
+        // never answers, does not matter here.
+        void seeded.store.openChat(opts.open ?? MIRA, ANN);
+        expect(seeded.store.state.openChat).toBe(opts.open ?? MIRA);
+        vi.useFakeTimers();
+        vi.setSystemTime(new Date('2026-10-19T12:00:00Z'));
+        const n = new Recorder();
+        let sounds = 0;
+        let pops = 0;
+        new Notifications(seeded.store, n, opts.focused ?? (() => true), { sound: () => void sounds++, chatSound: () => void pops++ });
+        const arrive = (jid: string, message: Record<string, unknown> = {}) =>
+            seeded.transport.event('message', 'New', {
+                acc: ANN,
+                jid,
+                message: { is_outgoing: false, timestamp: Date.now() * 1000, content: { type: 'text', body: 'hi' }, ...message },
+            });
+        return { ...seeded, n, arrive, sounds: () => sounds, pops: () => pops };
+    }
+
+    it("pops for a message from someone else into the chat on screen, and plays no notice's sound", async () => {
+        const { arrive, pops, sounds, n } = await onScreen();
+        arrive(MIRA);
+        expect(pops()).toBe(1);
+        expect(sounds()).toBe(0);
+        expect(n.shown).toEqual([]);
+    });
+
+    it('is quiet for our own message, another chat, and with the window behind', async () => {
+        let focused = true;
+        const { arrive, pops } = await onScreen({ focused: () => focused });
+        arrive(MIRA, { is_outgoing: true });
+        arrive(PAVEL);
+        focused = false;
+        vi.advanceTimersByTime(2_000);
+        arrive(MIRA);
+        expect(pops()).toBe(0);
+    });
+
+    it('is quiet for a catch-up after a reconnect, and pops at most once a second', async () => {
+        const { arrive, pops } = await onScreen();
+        arrive(MIRA, { timestamp: (Date.now() - 5 * 60_000) * 1000 });
+        expect(pops()).toBe(0);
+        arrive(MIRA);
+        arrive(MIRA);
+        vi.advanceTimersByTime(500);
+        arrive(MIRA);
+        expect(pops()).toBe(1);
+        vi.advanceTimersByTime(600);
+        arrive(MIRA);
+        expect(pops()).toBe(2);
+    });
+
+    it('is quiet for a muted chat and with Sound off', async () => {
+        const muted = await onScreen({ rows: [chatRow({ jid: MIRA, name: 'Mira', muted: 1, muted_until: 'never' })] });
+        muted.arrive(MIRA);
+        expect(muted.pops()).toBe(0);
+        vi.useRealTimers();
+        const off = await onScreen();
+        off.store.settings.set(NOTIFY_SOUND, '0');
+        off.arrive(MIRA);
+        expect(off.pops()).toBe(0);
+    });
+
+    it("pops for a room's message, named bare, while the list's `room?join` is open", async () => {
+        const { arrive, pops } = await onScreen({ rows: [chatRow({ jid: `${ROOM}?join`, name: 'Lobby', groupchat: true })], open: `${ROOM}?join` });
+        arrive(ROOM, { nick: 'mira' });
+        expect(pops()).toBe(1);
+    });
+});

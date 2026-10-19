@@ -1,6 +1,6 @@
 import type { Store } from './store.js';
 import { mutes } from './mute.js';
-import { sameChat } from '../protocol/model.js';
+import { roomOf, sameChat } from '../protocol/model.js';
 import { noticeJid, noticeKey } from '../push/notice.js';
 import type { AndroidShell } from './android-shell.js';
 import { androidCallbacks } from './android-shell.js';
@@ -35,12 +35,19 @@ import { t, tn } from '../i18n/index.js';
  * seconds. By default throttling is off."):
  *
  * - Sound (`notify_sound`, on by default): the app's soft sound
- *   (ui/public/sounds/notification.wav, CC0, ui/public/licenses/
- *   notification-sound.txt) with each notice the desktop app shows -- only
- *   with one that is shown, so never while the window is in front, for a
- *   muted chat or one the throttle holds back. Android's notices sound as
- *   its notification channel says, so it has no player here (`sound`
- *   null), and neither has a browser, whose notices are the system's.
+ *   (ui/public/sounds/notification.wav, "rising pair", made by
+ *   tools/sounds/make-sounds.py) with each notice the desktop app shows --
+ *   only with one that is shown, so never while the window is in front,
+ *   for a muted chat or one the throttle holds back. And, the user
+ *   (2026-10-19): "in open (current) chat its pop-soft": while the window
+ *   is in front, a message from someone else into the chat on screen plays
+ *   the quieter message.wav ("soft pop") instead, which no notice
+ *   announces -- not for a muted chat (in either way: the user is reading
+ *   it), not for one that came long ago (a catch-up after a reconnect),
+ *   and at most once a second. Android's
+ *   notices sound as its notification channel says, so it has no player
+ *   here (`sound` null), and neither has a browser, whose notices are the
+ *   system's.
  * - Throttling (`notify_throttle`, seconds, 0 = off, the default): after a
  *   notice, the messages of the next W seconds put up none and play
  *   nothing, whatever chat they are in; when W is over and some were held
@@ -111,6 +118,17 @@ export function noticeSound(url = `${import.meta.env.BASE_URL}sounds/notificatio
     };
 }
 
+/** The sound of a message into the chat on screen: the quieter `message.wav`. */
+export function chatSound(): () => void {
+    return noticeSound(`${import.meta.env.BASE_URL}sounds/message.wav`);
+}
+
+/** How old a message into the chat on screen may be and still sound: a catch-up's are older. */
+export const CHAT_SOUND_FRESH_MS = 60_000;
+
+/** The least time between two sounds for the chat on screen. */
+export const CHAT_SOUND_GAP_MS = 1_000;
+
 export interface Alert {
     acc: string;
     jid: string;
@@ -147,6 +165,8 @@ export class Notifications {
     #store: Store;
     #notifier: Notifier;
     #sound: (() => void) | null;
+    #chatSound: (() => void) | null;
+    #chatSoundAt = -Infinity;
     #clock: NoticeClock;
     /** When the throttle's window ends (ms), 0 while none is running. */
     #until = 0;
@@ -163,18 +183,21 @@ export class Notifications {
      * the activity's own rules.
      *
      * `sound`: what plays with a notice shown (the desktop app's
-     * `noticeSound`), null where the system sounds its own; `clock`: the
-     * throttle's, a test's fake timers' for the tests.
+     * `noticeSound`), null where the system sounds its own; `chatSound`:
+     * what plays for a message into the chat on screen while `focused`
+     * (the desktop app's `chatSound`), null for none; `clock`: the
+     * throttle's and the chat sound's, a test's fake timers' for the tests.
      */
     constructor(
         store: Store,
         notifier: Notifier,
         focused: () => boolean = windowFocused,
-        opts: { sound?: (() => void) | null; clock?: NoticeClock } = {},
+        opts: { sound?: (() => void) | null; chatSound?: (() => void) | null; clock?: NoticeClock } = {},
     ) {
         this.#store = store;
         this.#notifier = notifier;
         this.#sound = opts.sound ?? null;
+        this.#chatSound = opts.chatSound ?? null;
         this.#clock = opts.clock ?? pageClock;
         // The mute cache must be listening before the first row arrives.
         mutes(store);
@@ -219,6 +242,31 @@ export class Notifications {
             this.#notifier.withdraw(key);
         };
         // Bare on the JSON wire, bracketed in the Qt client's C++; both.
+        // A message from someone else into the chat on screen, the window in
+        // front: no notice says so, so the quieter sound does.
+        const onNew = (args: Record<string, unknown>) => {
+            if (!this.#chatSound || !soundOn(this.#store) || !focused()) return;
+            const m = args.message as
+                | { is_outgoing?: boolean; timestamp?: number; unreadable?: string; content?: { type?: string } }
+                | undefined;
+            const acc = str(args.acc);
+            const jid = str(args.jid ?? args.chat);
+            // A day's run of unreadable messages is nobody's message, nor is
+            // a notice libtacky wrote (an OMEMO 0.3 session begun).
+            if (!acc || !jid || !m || m.is_outgoing || m.unreadable === 'run' || m.content?.type === 'omemo_session') return;
+            const st = this.#store.state;
+            // A room's message names it bare; the open chat may be the list's `room?join`.
+            if (acc !== st.activeAccount || !st.openChat || roomOf(jid) !== roomOf(st.openChat)) return;
+            const muted = mutes(this.#store);
+            if (muted.silences(acc, jid, false) || muted.silences(acc, st.openChat, false)) return;
+            const now = this.#clock.now();
+            // Tacky's stamps are microseconds; a catch-up's are long past.
+            if (!(Number(m.timestamp) / 1000 > now - CHAT_SOUND_FRESH_MS)) return;
+            if (now - this.#chatSoundAt < CHAT_SOUND_GAP_MS) return;
+            this.#chatSoundAt = now;
+            this.#chatSound();
+        };
+        store.backend.on('message', 'New', onNew);
         for (const name of ['Notify', '<Notify>']) store.backend.on('notify', name, onNotify);
         for (const name of ['OwnRead', '<OwnRead>']) store.backend.on('message', name, onRead);
     }

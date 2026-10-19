@@ -392,9 +392,8 @@ the Mozilla Foundation and Telefonica S.A. under the SIL Open Font License
 © Lucide Icons and Contributors under the ISC licence, some derived from
 Feather (© Cole Bemis, MIT); both texts ship as `ui/public/licenses/lucide.txt`,
 and `tools/icons-from-lucide.mjs` regenerates `ui/src/views/icons.ts` from the
-pinned release. The notification sound (`ui/public/sounds/notification.wav`)
-is Kenney's "confirmation_004" from the Interface Sounds pack
-(https://kenney.nl/assets/interface-sounds), CC0 1.0; its source and the
-changes made are in `ui/public/licenses/notification-sound.txt`. The AppImage carries FFmpeg's decoders
+pinned release. The app's two sounds (`ui/public/sounds/notification.wav` and
+`message.wav`) are made from sine waves by `tools/sounds/make-sounds.py`
+and carry no third-party content. The AppImage carries FFmpeg's decoders
 (LGPL-2.1+) for H.264, HEVC and AAC, which are subject to patents in some
 jurisdictions.
