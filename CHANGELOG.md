@@ -16,6 +16,14 @@ talks to the server.
   account menu's More.
 - The big buttons on sign-in, the welcome screen, the app lock and the
   encryption offer have square corners, like the fields above them.
+- New sounds in the desktop app: a gentle two-note chime with a
+  notification, and a quieter soft pop when a message arrives in the chat
+  you have open (that one plays nothing in a muted chat, nor for messages
+  catching up after a reconnect). Both follow Settings, Notifications,
+  Sound.
+- A burst of messages in one chat rings once. The server now sends one
+  push at once and one more after twenty seconds with the new count; that
+  second one updates the notification quietly instead of ringing again.
 
 **Added**
 - Add a Telegram contact by @username: "Add a contact on Telegram…" on the
@@ -32,6 +40,9 @@ talks to the server.
 **Fixed**
 - A typing-pause notice that fired after the backend had stopped (quit,
   lock) is dropped instead of raising an error.
+- Several devices of one app no longer look alike in a contact's device
+  list: each shows the few characters of its own address after the app's
+  name.
 
 ## 0.6.3 — 2026-10-19
 
