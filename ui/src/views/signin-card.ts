@@ -105,10 +105,6 @@ export class AimSignInCard extends LitElement {
                 background: none;
             }
 
-            :host {
-                --pill: 999px;
-            }
-
             /* Back over a large title, left: a phone's screen head. */
             .head {
                 display: grid;
@@ -158,7 +154,7 @@ export class AimSignInCard extends LitElement {
                 width: 100%;
                 min-height: 50px;
                 padding: 10px 14px;
-                border-radius: var(--pill);
+                border-radius: var(--radius-control);
                 font-size: 15px;
                 font-weight: 700;
             }
@@ -277,7 +273,7 @@ export class AimSignInCard extends LitElement {
                 gap: 8px;
                 width: 100%;
                 min-height: 50px;
-                border-radius: var(--pill);
+                border-radius: var(--radius-control);
                 font-size: 16px;
                 font-weight: 700;
             }

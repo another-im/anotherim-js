@@ -133,7 +133,7 @@ export class AimEncryptionOffer extends LitElement {
                 gap: 8px;
                 min-height: 44px;
                 border: 0;
-                border-radius: 999px;
+                border-radius: var(--radius-control);
                 background: color-mix(in srgb, var(--accent) 14%, transparent);
                 color: var(--accent);
                 font-weight: 700;
@@ -170,7 +170,7 @@ export class AimEncryptionOffer extends LitElement {
             .go {
                 width: 100%;
                 min-height: 50px;
-                border-radius: 999px;
+                border-radius: var(--radius-control);
                 font-size: 16px;
                 font-weight: 700;
             }
@@ -178,7 +178,7 @@ export class AimEncryptionOffer extends LitElement {
             .later {
                 width: 100%;
                 min-height: 44px;
-                border-radius: 999px;
+                border-radius: var(--radius-control);
                 font-weight: 700;
                 color: var(--accent);
             }

@@ -79,7 +79,7 @@ export class AimAppLock extends LitElement {
             .unlock {
                 min-width: 160px;
                 min-height: 44px;
-                border-radius: 999px;
+                border-radius: var(--radius-control);
                 font-weight: 700;
             }
         `,
