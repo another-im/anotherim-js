@@ -24,6 +24,10 @@ talks to the server.
   to my contacts.
 - Find people searches the server's people directory when it has one, and
   says plainly when it has none.
+- Matrix people and rooms, through the server's Matrix gateway: "Add a
+  contact on Matrix…" takes @name:matrix.org and opens the chat (or adds
+  the contact), and #room:matrix.org joins the room. The same works typed
+  into New chat. The old New chat button on the Matrix card led nowhere.
 
 **Fixed**
 - A typing-pause notice that fired after the backend had stopped (quit,
