@@ -884,3 +884,61 @@ describe('how far down the chat is read', () => {
         await p.done();
     });
 });
+
+describe('the floating day pill', () => {
+    /**
+     * happy-dom lays nothing out: the scroller's top is 0, and each day
+     * heading's top is the test's to set (`at[i]`, a heading 20 pixels tall).
+     */
+    async function rig() {
+        const p = await page();
+        // A message of a later day: two headings at least.
+        await p.arrive(incoming({ timestamp: Date.now() * 1000 }));
+        const heads = () => [...p.el.querySelectorAll<HTMLElement>('.daybreak')];
+        expect(heads().length).toBeGreaterThan(1);
+        const at: number[] = heads().map(() => 1000);
+        const rect = (top: number, height: number) => ({ top, bottom: top + height, left: 0, right: 0, width: 0, height, x: 0, y: top, toJSON() {} });
+        vi.spyOn(p.el, 'getBoundingClientRect').mockImplementation(() => rect(0, VIEW) as DOMRect);
+        for (const [i, h] of heads().entries()) vi.spyOn(h, 'getBoundingClientRect').mockImplementation(() => rect(at[i]!, 20) as DOMRect);
+        const pill = () => p.view.shadowRoot!.querySelector<HTMLElement>('.floatday')!;
+        const shown = () => pill().classList.contains('on');
+        const scroll = async () => {
+            p.el.dispatchEvent(new Event('wheel'));
+            await p.up();
+        };
+        return { ...p, heads, at, pill, shown, scroll };
+    }
+
+    it('shows the day whose heading went above the top while the feed scrolls, and fades once it stops', async () => {
+        const p = await rig();
+        p.at[0] = -500;
+        await p.scroll();
+        expect(p.shown()).toBe(true);
+        expect(p.pill().textContent).toBe(p.heads()[0]!.textContent!.trim());
+        expect(p.pill().getAttribute('aria-hidden')).toBe('true');
+        await new Promise((r) => setTimeout(r, 1600));
+        expect(p.shown()).toBe(false);
+        await p.done();
+    });
+
+    it('is not drawn while a day heading is on screen near the top, nor at the newest row', async () => {
+        const p = await rig();
+        // The day's own heading still in view.
+        p.at[0] = -10;
+        await p.scroll();
+        expect(p.shown()).toBe(false);
+        // Gone above, but the next day's heading just under the top.
+        p.at[0] = -500;
+        p.at[1] = 15;
+        await p.scroll();
+        expect(p.shown()).toBe(false);
+        // That heading further down: the pill again, with the day above it.
+        p.at[1] = 200;
+        await p.scroll();
+        expect(p.shown()).toBe(true);
+        // Back at the newest row, held there: none.
+        await p.toBottom();
+        expect(p.shown()).toBe(false);
+        await p.done();
+    });
+});

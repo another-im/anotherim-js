@@ -627,6 +627,34 @@ export class AimChatView extends LitElement {
             }
 
             /*
+             * The day of the rows at the top while the feed scrolls, as
+             * Telegram floats it (the user, 2026-10-19): the day heading's
+             * pill, faded in on a scroll and out once it stops, and not
+             * drawn while a day heading is on screen near the top.
+             */
+            .floatday {
+                position: absolute;
+                top: 8px;
+                left: 50%;
+                z-index: 2;
+                transform: translateX(-50%);
+                padding: 2px 10px;
+                border-radius: var(--radius-control);
+                background: var(--surface);
+                color: var(--text-dim);
+                font-size: var(--font-size-system);
+                white-space: nowrap;
+                box-shadow: 0 1px 0 rgb(0 0 0 / 10%);
+                pointer-events: none;
+                opacity: 0;
+                transition: opacity 0.2s;
+            }
+
+            .floatday.on {
+                opacity: 1;
+            }
+
+            /*
              * The pill floats over the oldest edge rather than riding along
              * as the list's first row: content that came and went with the
              * request would move the very edge the paging measures against.
@@ -777,6 +805,9 @@ export class AimChatView extends LitElement {
     @state() private unseen = 0;
 
     @query('.scroll') private scroller?: HTMLElement;
+
+    /** The floating day pill, written to directly: a scroll frame re-renders nothing. */
+    @query('.floatday') private floatDay?: HTMLElement;
 
     @query('aim-composer') private composer?: AimComposer;
 
@@ -1011,6 +1042,7 @@ export class AimChatView extends LitElement {
         this.removeEventListener('click', this.#afterButton);
         clearInterval(this.#minute);
         this.#minute = undefined;
+        clearTimeout(this.#dayIdle);
         this.#sweep.cancel();
         this.#resize?.disconnect();
         this.#resize = undefined;
@@ -1690,6 +1722,7 @@ export class AimChatView extends LitElement {
                 >
                     <div class="rows">${this.#body()}</div>
                 </div>
+                <div class="floatday" aria-hidden="true"></div>
                 ${this.#olderPill()} ${this.#latestButton()}
             </div>
             ${this.#composer(name)}
@@ -2166,10 +2199,51 @@ export class AimChatView extends LitElement {
             this.#scrollFrame = requestAnimationFrame(() => {
                 this.#scrollFrame = 0;
                 this.#onScroll();
+                this.#floatDayOnScroll();
             });
         },
         passive: true,
     };
+
+    #dayIdle: ReturnType<typeof setTimeout> | undefined;
+
+    /**
+     * The floating day pill on a scroll: the day whose heading has gone
+     * above the top, shown until the scrolling stops for a moment. None
+     * while held at the newest row (our own moves, a message arriving),
+     * nor while a heading is on screen near the top -- the day is in view.
+     */
+    #floatDayOnScroll() {
+        const el = this.scroller;
+        const pill = this.floatDay;
+        if (!el || !pill) return;
+        const hide = () => {
+            clearTimeout(this.#dayIdle);
+            pill.classList.remove('on');
+        };
+        if (this.#pinned) return hide();
+        const top = el.getBoundingClientRect().top;
+        // The pill's own band at the top: a heading in it is the date shown already.
+        const band = top + 40;
+        let day: HTMLElement | null = null;
+        for (const b of el.querySelectorAll<HTMLElement>('.daybreak')) {
+            const r = b.getBoundingClientRect();
+            if (r.bottom <= top) day = b;
+            else {
+                if (r.top < band) return hide();
+                break;
+            }
+        }
+        if (!day) return hide();
+        // Below the older pill while that one shows.
+        const older = this.renderRoot.querySelector<HTMLElement>('.older');
+        pill.style.top = `${el.offsetTop + 8 + (older ? older.offsetHeight + 8 : 0)}px`;
+        const label = day.textContent?.trim() ?? '';
+        if (pill.textContent !== label) pill.textContent = label;
+        pill.classList.add('on');
+        clearTimeout(this.#dayIdle);
+        this.#dayIdle = setTimeout(() => pill.classList.remove('on'), 1500);
+    }
 
     #onScroll = () => {
         const el = this.scroller;
