@@ -23,8 +23,11 @@ import './sheet.js';
  * cancelled or failed, "Back to the list" starts over. A Cancel while the
  * service has not answered yet is sent as soon as it has.
  *
- * Opened with `node`, it goes straight into that command. Closing the sheet
- * cancels a session still executing.
+ * Opened with `node`, it goes straight into that command -- at `target`
+ * when the list that offered it named the command's own JID, and headed by
+ * `commandName`, its name (Service discovery opens it so). While a command runs
+ * the heading is the command's name, when known. Closing the sheet cancels a
+ * session still executing.
  */
 @customElement('aim-command-sheet')
 export class AimCommandSheet extends LitElement {
@@ -80,6 +83,12 @@ export class AimCommandSheet extends LitElement {
     /** A command to go straight into, rather than the list. */
     @property({ type: String }) node = '';
 
+    /** The JID that command runs at, when its list named one; the service's otherwise. */
+    @property({ type: String }) target = '';
+
+    /** That command's name, for the heading. */
+    @property({ type: String }) commandName = '';
+
     @state() private command!: AdhocState;
 
     @state() private incomplete = false;
@@ -92,7 +101,7 @@ export class AimCommandSheet extends LitElement {
         this.#adhoc = new AdhocCommand(this.store.backend, this.acc, this.jid);
         this.command = this.#adhoc.state;
         this.#adhoc.subscribe((s) => (this.command = s));
-        if (this.node) this.#adhoc.start(this.node);
+        if (this.node) this.#adhoc.start(this.node, this.target);
         else this.#adhoc.listCommands();
     }
 
@@ -113,7 +122,8 @@ export class AimCommandSheet extends LitElement {
         const executing = c.status === 'executing';
         const over = FINAL.has(c.status);
         const readonly = !executing || readOnlyForm(c.form);
-        return html`<aim-sheet heading=${this.name || this.jid}>
+        const heading = (running && (c.commands.find((x) => x.node === c.node)?.name || (c.node === this.node ? this.commandName : ''))) || this.name || this.jid;
+        return html`<aim-sheet heading=${heading}>
             ${running
                 ? html`${form
                       ? html`<aim-data-form
@@ -213,6 +223,8 @@ registerSheet('adhoc', (props, { store }) => {
         .jid=${String(props.jid ?? '')}
         .name=${String(props.name ?? '')}
         .node=${String(props.node ?? '')}
+        .target=${String(props.target ?? '')}
+        .commandName=${String(props.commandName ?? '')}
     ></aim-command-sheet>`;
 });
 

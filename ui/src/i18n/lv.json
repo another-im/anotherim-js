@@ -1808,5 +1808,26 @@
     "The room's server did not answer.": "Istabas serveris neatbildēja.",
     "The room does not take this nickname.": "Istaba nepieņem šo segvārdu.",
     "The room did not let you in.": "Istaba tevi neielaida.",
-    "You are not in this room.": "Tu neesi šajā istabā."
+    "You are not in this room.": "Tu neesi šajā istabā.",
+    "Chat server": "Tērzēšanas serveris",
+    "Personal publishing": "Personīgā publicēšana",
+    "Publishing service": "Publicēšanas pakalpojums",
+    "Chatrooms": "Tērzētavas",
+    "File transfer proxy": "Failu pārsūtīšanas starpniekserveris",
+    "Gateway to {network}": "Vārteja uz tīklu {network}",
+    "People directory": "Cilvēku katalogs",
+    "Chatroom directory": "Tērzētavu katalogs",
+    "Chat app": "Tērzēšanas lietotne",
+    "Everything your server offers, and the services beside it: chatrooms, file upload, gateways to other networks, and what each one can do for you. Tap an entry to look inside.": "Viss, ko piedāvā jūsu serveris, un pakalpojumi tam blakus: tērzētavas, failu augšupielāde, vārtejas uz citiem tīkliem, un ko katrs no tiem var jūsu labā izdarīt. Pieskarieties ierakstam, lai ielūkotos tajā.",
+    "What it says it can do, by namespace.": "Ko tas saka, ka prot, pa nosaukumvietām.",
+    "{n} command it runs when asked. Tap one to run it.": {
+        "zero": "{n} komandu, ko tas izpilda pēc pieprasījuma. Pieskarieties vienai, lai to palaistu.",
+        "one": "{n} komanda, ko tas izpilda pēc pieprasījuma. Pieskarieties tai, lai to palaistu.",
+        "other": "{n} komandas, ko tas izpilda pēc pieprasījuma. Pieskarieties vienai, lai to palaistu."
+    },
+    "Asking…": "Vaicā…",
+    "Its commands could not be listed: {reason}": "Tā komandas neizdevās uzskaitīt: {reason}",
+    "Show fewer": "Rādīt mazāk",
+    "Show all": "Rādīt visu",
+    "Telephone gateway": "Tālruņa vārteja"
 }

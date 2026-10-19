@@ -1855,5 +1855,27 @@
     "The room's server did not answer.": "Сервер комнаты не ответил.",
     "The room does not take this nickname.": "Комната не принимает этот ник.",
     "The room did not let you in.": "Комната вас не впустила.",
-    "You are not in this room.": "Вы не в этой комнате."
+    "You are not in this room.": "Вы не в этой комнате.",
+    "Chat server": "Сервер чатов",
+    "Personal publishing": "Личные публикации",
+    "Publishing service": "Служба публикаций",
+    "Chatrooms": "Комнаты",
+    "File transfer proxy": "Прокси для передачи файлов",
+    "Gateway to {network}": "Шлюз в сеть {network}",
+    "People directory": "Каталог людей",
+    "Chatroom directory": "Каталог комнат",
+    "Chat app": "Приложение для общения",
+    "Everything your server offers, and the services beside it: chatrooms, file upload, gateways to other networks, and what each one can do for you. Tap an entry to look inside.": "Всё, что предлагает ваш сервер, и сервисы рядом с ним: комнаты, загрузка файлов, шлюзы в другие сети, и что каждый из них может для вас сделать. Нажмите на запись, чтобы заглянуть внутрь.",
+    "What it says it can do, by namespace.": "Что он, по его словам, умеет, по пространствам имён.",
+    "{n} command it runs when asked. Tap one to run it.": {
+        "one": "{n} команда, которую он выполняет по запросу. Нажмите на неё, чтобы запустить.",
+        "few": "{n} команды, которые он выполняет по запросу. Нажмите на любую, чтобы запустить.",
+        "many": "{n} команд, которые он выполняет по запросу. Нажмите на любую, чтобы запустить.",
+        "other": "{n} команды, которые он выполняет по запросу. Нажмите на любую, чтобы запустить."
+    },
+    "Asking…": "Запрос…",
+    "Its commands could not be listed: {reason}": "Не удалось получить список его команд: {reason}",
+    "Show fewer": "Показать меньше",
+    "Show all": "Показать все",
+    "Telephone gateway": "Телефонный шлюз"
 }

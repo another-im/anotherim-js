@@ -1761,5 +1761,25 @@
     "The room's server did not answer.": "Ruumi server ei vastanud.",
     "The room does not take this nickname.": "Ruum ei luba seda hüüdnime.",
     "The room did not let you in.": "Ruum ei lasknud sind sisse.",
-    "You are not in this room.": "Sa ei ole selles ruumis."
+    "You are not in this room.": "Sa ei ole selles ruumis.",
+    "Chat server": "Vestlusserver",
+    "Personal publishing": "Isiklik avaldamine",
+    "Publishing service": "Avaldamisteenus",
+    "Chatrooms": "Vestlusruumid",
+    "File transfer proxy": "Failiedastuse vahendaja",
+    "Gateway to {network}": "Lüüs võrku {network}",
+    "People directory": "Inimeste kataloog",
+    "Chatroom directory": "Vestlusruumide kataloog",
+    "Chat app": "Vestlusrakendus",
+    "Everything your server offers, and the services beside it: chatrooms, file upload, gateways to other networks, and what each one can do for you. Tap an entry to look inside.": "Kõik, mida su server pakub, ja teenused selle kõrval: vestlusruumid, failide üleslaadimine, lüüsid teistesse võrkudesse, ja mida igaüks neist sinu heaks teha saab. Puuduta kirjet, et sisse vaadata.",
+    "What it says it can do, by namespace.": "Mida see enda sõnul oskab, nimeruumide kaupa.",
+    "{n} command it runs when asked. Tap one to run it.": {
+        "one": "{n} käsk, mida see soovi korral täidab. Puuduta seda, et käivitada.",
+        "other": "{n} käsku, mida see soovi korral täidab. Puuduta ühte, et käivitada."
+    },
+    "Asking…": "Küsitakse…",
+    "Its commands could not be listed: {reason}": "Selle käske ei õnnestunud loetleda: {reason}",
+    "Show fewer": "Näita vähem",
+    "Show all": "Näita kõiki",
+    "Telephone gateway": "Telefonilüüs"
 }

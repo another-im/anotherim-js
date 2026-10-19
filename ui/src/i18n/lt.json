@@ -1855,5 +1855,27 @@
     "The room's server did not answer.": "Kambario serveris neatsakė.",
     "The room does not take this nickname.": "Kambarys nepriima šio slapyvardžio.",
     "The room did not let you in.": "Kambarys jūsų neįleido.",
-    "You are not in this room.": "Jūs nesate šiame kambaryje."
+    "You are not in this room.": "Jūs nesate šiame kambaryje.",
+    "Chat server": "Pokalbių serveris",
+    "Personal publishing": "Asmeninis publikavimas",
+    "Publishing service": "Publikavimo paslauga",
+    "Chatrooms": "Pokalbių kambariai",
+    "File transfer proxy": "Failų perdavimo tarpinis serveris",
+    "Gateway to {network}": "Šliuzas į tinklą {network}",
+    "People directory": "Žmonių katalogas",
+    "Chatroom directory": "Pokalbių kambarių katalogas",
+    "Chat app": "Pokalbių programa",
+    "Everything your server offers, and the services beside it: chatrooms, file upload, gateways to other networks, and what each one can do for you. Tap an entry to look inside.": "Viskas, ką siūlo jūsų serveris, ir šalia jo esančios paslaugos: pokalbių kambariai, failų įkėlimas, šliuzai į kitus tinklus, ir ką kiekviena iš jų gali jums padaryti. Bakstelėkite įrašą, kad pažiūrėtumėte vidun.",
+    "What it says it can do, by namespace.": "Ką jis sako galintis, pagal vardų sritis.",
+    "{n} command it runs when asked. Tap one to run it.": {
+        "one": "{n} komanda, kurią jis vykdo paprašius. Bakstelėkite ją, kad paleistumėte.",
+        "few": "{n} komandos, kurias jis vykdo paprašius. Bakstelėkite vieną, kad paleistumėte.",
+        "many": "{n} komandos, kurias jis vykdo paprašius. Bakstelėkite vieną, kad paleistumėte.",
+        "other": "{n} komandų, kurias jis vykdo paprašius. Bakstelėkite vieną, kad paleistumėte."
+    },
+    "Asking…": "Klausiama…",
+    "Its commands could not be listed: {reason}": "Nepavyko gauti jo komandų sąrašo: {reason}",
+    "Show fewer": "Rodyti mažiau",
+    "Show all": "Rodyti viską",
+    "Telephone gateway": "Telefono šliuzas"
 }

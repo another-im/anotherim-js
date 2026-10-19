@@ -1855,5 +1855,27 @@
     "The room's server did not answer.": "Сервер кімнати не відповів.",
     "The room does not take this nickname.": "Кімната не приймає цей нік.",
     "The room did not let you in.": "Кімната вас не впустила.",
-    "You are not in this room.": "Ви не в цій кімнаті."
+    "You are not in this room.": "Ви не в цій кімнаті.",
+    "Chat server": "Сервер чатів",
+    "Personal publishing": "Особисті публікації",
+    "Publishing service": "Служба публікацій",
+    "Chatrooms": "Кімнати",
+    "File transfer proxy": "Проксі для передавання файлів",
+    "Gateway to {network}": "Шлюз до мережі {network}",
+    "People directory": "Каталог людей",
+    "Chatroom directory": "Каталог кімнат",
+    "Chat app": "Застосунок для спілкування",
+    "Everything your server offers, and the services beside it: chatrooms, file upload, gateways to other networks, and what each one can do for you. Tap an entry to look inside.": "Усе, що пропонує ваш сервер, і сервіси поруч із ним: кімнати, завантаження файлів, шлюзи до інших мереж, і що кожен із них може для вас зробити. Торкніться запису, щоб зазирнути всередину.",
+    "What it says it can do, by namespace.": "Що він, за його словами, уміє, за просторами імен.",
+    "{n} command it runs when asked. Tap one to run it.": {
+        "one": "{n} команда, яку він виконує на запит. Торкніться її, щоб запустити.",
+        "few": "{n} команди, які він виконує на запит. Торкніться будь-якої, щоб запустити.",
+        "many": "{n} команд, які він виконує на запит. Торкніться будь-якої, щоб запустити.",
+        "other": "{n} команди, які він виконує на запит. Торкніться будь-якої, щоб запустити."
+    },
+    "Asking…": "Запитуємо…",
+    "Its commands could not be listed: {reason}": "Не вдалося отримати список його команд: {reason}",
+    "Show fewer": "Показати менше",
+    "Show all": "Показати все",
+    "Telephone gateway": "Телефонний шлюз"
 }

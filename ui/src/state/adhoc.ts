@@ -107,11 +107,15 @@ export class AdhocCommand {
             });
     }
 
-    /** Run one command: by its node, at the JID the list gave it (else the service's). */
-    start(node: string): void {
+    /**
+     * Run one command: by its node, at the JID the list gave it (else the
+     * service's). `at` names that JID when the list was read elsewhere, as
+     * Service discovery does before opening the sheet on one command.
+     */
+    start(node: string, at = ''): void {
         if (!node) return;
         this.reset();
-        this.#target = this.#state.commands.find((c) => c.node === node)?.jid || this.#service;
+        this.#target = this.#state.commands.find((c) => c.node === node)?.jid || at || this.#service;
         this.#patch({ node });
         this.#send('execute', null);
     }
@@ -278,6 +282,11 @@ function blank(): AdhocState {
         error: '',
         condition: '',
     };
+}
+
+/** A service's commands (`adhoc list`), for a view that lists them without running one. */
+export async function listCommands(backend: Backend, acc: string, service: string): Promise<AdhocItem[]> {
+    return commandsOf(await backend.request<JsonValue>('adhoc', 'list', { acc, jid: service }), service);
 }
 
 function commandsOf(v: JsonValue, service: string): AdhocItem[] {

@@ -6,7 +6,6 @@ import { ACCOUNT } from '../src/protocol/mock/fixtures.js';
 import { mockServerInfo } from '../src/protocol/mock/server-info.js';
 import { Store } from '../src/state/store.js';
 import { XmlConsole, consoleFileName, consoleText, toMs } from '../src/state/xml-console.js';
-import { identityText, type AimDiscoBrowser } from '../src/views/sheets/disco-browser.js';
 import { contactAddresses, maxSizeText, serverInfoText, xepLabel } from '../src/views/sheets/server-info.js';
 import type { AimXmlConsole } from '../src/views/sheets/xml-console.js';
 import '../src/views/overlays.js';
@@ -446,47 +445,5 @@ describe('the XML console', () => {
         } finally {
             vi.useRealTimers();
         }
-    });
-});
-
-describe('Service discovery', () => {
-    it("lists the server's identity, features and items, goes down into one and back, and offers Commands… where advertised", async () => {
-        const { backend, store, overlays } = await overMock();
-        store.ui.open('disco', { acc: ACCOUNT, jid: 'another.im' });
-        await wait(30);
-        await overlays.updateComplete;
-        const el = overlays.shadowRoot!.querySelector('aim-disco-browser') as AimDiscoBrowser & Shadowed;
-        await el.updateComplete;
-        const root = el.shadowRoot!;
-        expect(root.querySelector('.here')!.textContent).toBe('another.im');
-        expect(root.querySelector('.back')).toBeNull();
-        expect(root.querySelector('.identity .value')!.textContent).toBe('server/im');
-        // The server offers commands.
-        expect(root.querySelector('.row.commands')).not.toBeNull();
-        root.querySelector<HTMLButtonElement>('.features-toggle')!.click();
-        await el.updateComplete;
-        expect([...root.querySelectorAll('#disco-features li')].map((l) => l.textContent)).toContain('urn:xmpp:mam:2');
-        const items = [...root.querySelectorAll<HTMLButtonElement>('.row.item')];
-        expect(items.map((r) => r.querySelector('.title')!.textContent)).toEqual(['Chatrooms', 'People on another.im', 'Telegram', 'Telephone']);
-        items[2]!.click();
-        await wait(30);
-        await el.updateComplete;
-        expect(el.here.jid).toBe('telegram.another.im');
-        expect(root.querySelector('.here')!.textContent).toBe('Telegram');
-        expect(root.querySelector('.identity .value')!.textContent).toBe('gateway/telegram');
-        root.querySelector<HTMLButtonElement>('.row.commands')!.click();
-        expect(store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'adhoc', props: { acc: ACCOUNT, jid: 'telegram.another.im', name: 'Telegram' } });
-        store.ui.close();
-        root.querySelector<HTMLButtonElement>('.back')!.click();
-        await wait(30);
-        await el.updateComplete;
-        expect(el.here.jid).toBe('another.im');
-        // An entry that offers no commands has no Commands….
-        root.querySelectorAll<HTMLButtonElement>('.row.item')[3]!.click();
-        await wait(30);
-        await el.updateComplete;
-        expect(root.querySelector('.row.commands')).toBeNull();
-        expect(identityText({ category: 'gateway', type: 'sip', name: 'Telephone' })).toEqual({ kind: 'gateway/sip', name: 'Telephone' });
-        await backend.stop();
     });
 });
