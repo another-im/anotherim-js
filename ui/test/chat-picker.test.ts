@@ -429,6 +429,16 @@ describe('the new chat picker', () => {
         el.remove();
     });
 
+    it('names the gateway it was opened from under the address field, and nothing otherwise', async () => {
+        const plain = await mounted('new-chat');
+        expect(plain.root.querySelector('.picker-gateway')).toBeNull();
+        document.body.replaceChildren();
+        const { root } = await mounted('new-chat', { gateway: 'matrix.another.im' });
+        expect(root.querySelector('.picker-gateway')!.textContent).toBe('Addresses are resolved through matrix.another.im.');
+        const fwd = await mounted('forward', { gateway: 'matrix.another.im' });
+        expect(fwd.root.querySelector('.picker-gateway')).toBeNull();
+    });
+
     it('judges the shape of an address as the resolver would', () => {
         expect(addressShaped('bob@example.org')).toBe(true);
         expect(addressShaped(' @alice:matrix.org ')).toBe(true);

@@ -99,6 +99,12 @@ export class AimChatPicker extends LitElement {
                 display: contents;
             }
 
+            .picker-gateway {
+                margin: -4px 4px 0;
+                color: var(--text-dim);
+                font-size: var(--font-size-small);
+            }
+
             .picker-search {
                 display: flex;
                 align-items: center;
@@ -361,6 +367,12 @@ export class AimChatPicker extends LitElement {
      * multi-selection). Empty for the one `timestamp`.
      */
     @property({ attribute: false }) timestamps: number[] = [];
+
+    /**
+     * New chat opened from a gateway's card (Transports): the gateway's JID,
+     * named in one dim line under the address field.
+     */
+    @property({ type: String }) gateway = '';
 
     /** Share: the share's id (`ShareIn`), dropped unless a chat is picked. */
     @property({ type: String }) share = '';
@@ -625,6 +637,9 @@ export class AimChatPicker extends LitElement {
                     @input=${this.#typed}
                 />
             </form>
+            ${this.mode === 'new-chat' && this.gateway
+                ? html`<p class="picker-gateway">${t('Addresses are resolved through {gateway}.', { gateway: this.gateway })}</p>`
+                : nothing}
             <div class="picker-accounts" role="group" aria-label=${t('Account')}>
                 ${this.#accounts().map(
                     (acc) => html`<button
@@ -908,7 +923,8 @@ registerSheet('new-chat', (props, { store }) => {
     const acc = String(props.acc ?? store.state.activeAccount);
     // `tab` opens it on one of its tabs: Contacts, from the account menu.
     const tab = ['all', 'chats', 'contacts', 'rooms'].includes(String(props.tab)) ? (String(props.tab) as PickerTab) : 'all';
-    return html`<aim-chat-picker mode="new-chat" .store=${store} .acc=${acc} .tab=${tab}></aim-chat-picker>`;
+    // `gateway`: opened from that gateway's card in Transports, which the address field names.
+    return html`<aim-chat-picker mode="new-chat" .store=${store} .acc=${acc} .tab=${tab} .gateway=${String(props.gateway ?? '')}></aim-chat-picker>`;
 });
 
 declare global {

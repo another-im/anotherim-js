@@ -3,7 +3,8 @@ import type { DiscoIdentity, DiscoItem } from '../protocol/model.js';
 import { t } from '../i18n/index.js';
 import type { Store } from './store.js';
 import { type AdhocItem } from './adhoc.js';
-import { COMMANDS_NS, gateways, isLocked, type Gateway } from './gateways.js';
+import { COMMANDS_NS, gateways, isGateway, isLocked, serviceOf, type Gateway, type Service } from './gateways.js';
+import { searchable } from './people.js';
 import { reason } from './reason.js';
 
 /** One gateway as the Transports sheet draws it: the directory's row plus what this sheet has asked it. */
@@ -21,12 +22,11 @@ export interface TransportCard extends Gateway {
     browsing: boolean;
 }
 
-/** The account's own server, the first card. */
+/** The account's own server, the first card. Its commands live in Service discovery, not here. */
 export interface ServerCard {
     jid: string;
     identities: DiscoIdentity[];
     features: string[];
-    commands: AdhocItem[] | null;
     busy: boolean;
     error: string;
 }
@@ -34,6 +34,8 @@ export interface ServerCard {
 export interface TransportsState {
     server: ServerCard;
     cards: TransportCard[];
+    /** The domain's people directories: services that answer jabber:iq:search and are not gateways (vjud). */
+    directories: Service[];
     /** The services have been heard at least once. */
     known: boolean;
     error: string;
@@ -47,7 +49,7 @@ export interface TransportsState {
 export function linkState(g: Pick<Gateway, 'kind' | 'show' | 'status'>): string {
     switch (linkKind(g)) {
         case 'nothing':
-            return t('Nothing to link');
+            return t('Reached by address');
         case 'locked':
             return t('Linked, locked');
         case 'linked':
@@ -71,8 +73,9 @@ export function linkKind(g: Pick<Gateway, 'kind' | 'show' | 'status'>): '' | 'no
 
 /**
  * The transports browser: `TransportsSheet`. The server's own card (its
- * identities, features and commands from `disco info` and `adhoc list`),
- * then one card per gateway the domain lists, with the gateway's commands
+ * identities and features from `disco info`; its commands are Service
+ * discovery's), the domain's people directories (non-gateway services that
+ * answer jabber:iq:search), then one card per gateway the domain lists, with the gateway's commands
  * as its actions and, on request, what it lists as disco#items -- the
  * Telegram gateway lists the user's chats as `<id>@telegram.<domain>` --
  * each a chat to open or a contact to add.
@@ -94,13 +97,18 @@ export class Transports {
         this.#store = store;
         this.#acc = acc;
         this.#state = {
-            server: { jid: domainOf(acc), identities: [], features: [], commands: null, busy: false, error: '' },
+            server: { jid: domainOf(acc), identities: [], features: [], busy: false, error: '' },
             cards: [],
+            directories: [],
             known: false,
             error: '',
         };
         this.#off = [
             gateways(store).subscribe(() => this.#rebuild()),
+            // The walk's own list: the directories among it (gateways.ts keeps the gateways).
+            store.backend.on('search', 'Services', (args) => {
+                if (String(args.acc ?? '') === this.#acc) this.#patch({ directories: directoriesOf(Array.isArray(args.services) ? args.services : []) });
+            }),
             // tacky walks the domain itself at <Ready>; the cached list is enough here.
             store.onConnected((a) => a === this.#acc && this.refresh(false)),
             // An empty list with a reason (item-not-found, feature-not-implemented).
@@ -143,8 +151,9 @@ export class Transports {
             .request<JsonValue>('search', 'services', again ? { acc: this.#acc, refresh: 1 } : { acc: this.#acc })
             .then((v) => {
                 if (gen !== this.#gen) return;
-                gateways(this.#store).apply(this.#acc, Array.isArray(v) ? v : []);
-                this.#patch({ known: true, error: '' });
+                const list = Array.isArray(v) ? v : [];
+                gateways(this.#store).apply(this.#acc, list);
+                this.#patch({ known: true, error: '', directories: directoriesOf(list) });
                 this.#rebuild();
             })
             .catch((err: unknown) => gen === this.#gen && this.#patch({ known: true, error: reason(err) }));
@@ -203,7 +212,7 @@ export class Transports {
         if (!jid) return;
         const gen = this.#gen;
         this.#patch({ server: { ...this.#state.server, busy: true, error: '' } });
-        const info = this.#store.backend
+        this.#store.backend
             .request<Record<string, JsonValue>>('disco', 'info', { acc: this.#acc, jid })
             .then(
                 (v) => {
@@ -215,15 +224,10 @@ export class Transports {
                           })
                         : [];
                     const features = Array.isArray(v?.features) ? v.features.map(String) : [];
-                    this.#patch({ server: { ...this.#state.server, identities, features } });
+                    this.#patch({ server: { ...this.#state.server, identities, features, busy: false } });
                 },
-                (err: unknown) => gen === this.#gen && this.#patch({ server: { ...this.#state.server, error: reason(err) } }),
+                (err: unknown) => gen === this.#gen && this.#patch({ server: { ...this.#state.server, busy: false, error: reason(err) } }),
             );
-        const commands = this.#store.backend.request<JsonValue>('adhoc', 'list', { acc: this.#acc, jid }).then(
-            (v) => gen === this.#gen && this.#patch({ server: { ...this.#state.server, commands: commandsOf(v, jid) } }),
-            () => gen === this.#gen && this.#patch({ server: { ...this.#state.server, commands: [] } }),
-        );
-        void Promise.allSettled([info, commands]).then(() => gen === this.#gen && this.#patch({ server: { ...this.#state.server, busy: false } }));
     }
 
     #card(jid: string): TransportCard | undefined {
@@ -253,6 +257,11 @@ export class Transports {
 
 function blankAsked(): Pick<TransportCard, 'actions' | 'actionsBusy' | 'items' | 'itemsBusy' | 'itemsError' | 'itemsCondition' | 'browsing'> {
     return { actions: null, actionsBusy: false, items: null, itemsBusy: false, itemsError: '', itemsCondition: '', browsing: false };
+}
+
+/** The people directories among the domain's services: searchable, and not a gateway (whose card has its own search). */
+function directoriesOf(list: JsonValue[]): Service[] {
+    return list.map(serviceOf).filter((s) => s.jid && searchable(s) && !isGateway(s));
 }
 
 export function domainOf(acc: string): string {
