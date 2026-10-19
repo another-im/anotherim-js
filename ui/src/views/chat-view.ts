@@ -2205,6 +2205,9 @@ export class AimChatView extends LitElement {
         passive: true,
     };
 
+    /** How long the day pill stays once the scrolling stops, in ms. */
+    static dayPillLinger = 1500;
+
     #dayIdle: ReturnType<typeof setTimeout> | undefined;
 
     /**
@@ -2242,7 +2245,7 @@ export class AimChatView extends LitElement {
         if (pill.textContent !== label) pill.textContent = label;
         pill.classList.add('on');
         clearTimeout(this.#dayIdle);
-        this.#dayIdle = setTimeout(() => pill.classList.remove('on'), 1500);
+        this.#dayIdle = setTimeout(() => pill.classList.remove('on'), AimChatView.dayPillLinger);
     }
 
     #onScroll = () => {

@@ -11,7 +11,7 @@ import { chatScreen } from '../src/state/chat-screen.js';
 import '../src/views/features.js';
 import '../src/views/chat-view.js';
 import '../src/views/composer.js';
-import type { AimChatView } from '../src/views/chat-view.js';
+import { AimChatView } from '../src/views/chat-view.js';
 
 /*
  * The feed's following rules (the class comment of chat-view.ts): a row
@@ -910,15 +910,21 @@ describe('the floating day pill', () => {
     }
 
     it('shows the day whose heading went above the top while the feed scrolls, and fades once it stops', async () => {
+        const linger = AimChatView.dayPillLinger;
+        AimChatView.dayPillLinger = 60;
         const p = await rig();
-        p.at[0] = -500;
-        await p.scroll();
-        expect(p.shown()).toBe(true);
-        expect(p.pill().textContent).toBe(p.heads()[0]!.textContent!.trim());
-        expect(p.pill().getAttribute('aria-hidden')).toBe('true');
-        await new Promise((r) => setTimeout(r, 1600));
-        expect(p.shown()).toBe(false);
-        await p.done();
+        try {
+            p.at[0] = -500;
+            await p.scroll();
+            expect(p.shown()).toBe(true);
+            expect(p.pill().textContent).toBe(p.heads()[0]!.textContent!.trim());
+            expect(p.pill().getAttribute('aria-hidden')).toBe('true');
+            await new Promise((r) => setTimeout(r, 120));
+            expect(p.shown()).toBe(false);
+        } finally {
+            AimChatView.dayPillLinger = linger;
+            await p.done();
+        }
     });
 
     it('is not drawn while a day heading is on screen near the top, nor at the newest row', async () => {
