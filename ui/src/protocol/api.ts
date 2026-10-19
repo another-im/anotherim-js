@@ -322,7 +322,12 @@ export class TackyApi {
 
     /**
      * What the keyring says, in any state: which `slots` open the store
-     * (`passphrase`, `pin`, `device`), empty for a plaintext one.
+     * (`passphrase`, `pin`, `device`), empty for a plaintext one; since the
+     * split-vault design (2026-10-20, libtacky 1.0.4) also whether the store
+     * is `split` into its two tiers, which `tier` is open (`none`, `call`:
+     * accounts.db only, `main`: everything), and the main keyring's own
+     * `mainSlots` and `mainHardware`. An older backend leaves those out,
+     * which reads as an unsplit store.
      */
     storageInfo(): Promise<StorageInfoReply> {
         return this.wire.storage.info<StorageInfoReply>({});
@@ -333,14 +338,56 @@ export class TackyApi {
         return this.wire.storage.unlock({ passphrase });
     }
 
-    /** Open a locked store with its device key (base64, 32 bytes): the desktop keyring's (state/desktop-key.ts). */
-    storageUnlockWithKey(key: string): Promise<unknown> {
-        return this.wire.storage.unlock({ key });
+    /**
+     * Open a locked store with its device key (base64, 32 bytes): the
+     * desktop keyring's (state/desktop-key.ts). On a split store K1 alone
+     * opens the call tier (status `call`); with `mainKey`, the presence key,
+     * both tiers at once. An unsplit store ignores `mainKey`.
+     */
+    storageUnlockWithKey(key: string, mainKey?: string): Promise<unknown> {
+        return this.wire.storage.unlock(mainKey ? { key, mainKey } : { key });
     }
 
-    /** Add or replace the store's `device` slot (base64, 32 bytes); the store must be unlocked. */
-    storageSetDeviceKey(key: string): Promise<unknown> {
-        return this.wire.storage.set_device_key({ key });
+    /**
+     * Take a store in `call` to `unlocked`: the main tier's secret alone,
+     * the presence key or the passphrase (the call tier is open already, so
+     * libtacky does not ask for its secret again). Rejects with "storage is
+     * in call state; a main-tier secret is required" when neither is given
+     * or the main keyring has no such slot.
+     */
+    storageUnlockMain(args: { mainKey?: string; passphrase?: string }): Promise<unknown> {
+        return this.wire.storage.unlock(args.mainKey ? { mainKey: args.mainKey } : { passphrase: args.passphrase ?? '' });
+    }
+
+    /**
+     * Split an unlocked, unsplit store into its two tiers: the main keyring
+     * `data.keys` with a slot for each secret given (the passphrase, checked
+     * against the call keyring first; the presence key as its device slot),
+     * every per-account store re-encrypted through the staged migration.
+     */
+    storageSplit(args: { passphrase?: string; mainKey?: string }): Promise<unknown> {
+        const a: { passphrase?: string; mainKey?: string } = {};
+        if (args.passphrase) a.passphrase = args.passphrase;
+        if (args.mainKey) a.mainKey = args.mainKey;
+        return this.wire.storage.split(a);
+    }
+
+    /**
+     * Give a split store's main keyring the passphrase slot it lacks (a store
+     * split by the presence key alone): the passphrase must open the call
+     * keyring. It fills a missing slot; it cannot change a passphrase.
+     */
+    storageSetPassphrase(passphrase: string): Promise<unknown> {
+        return this.wire.storage.set_passphrase({ passphrase });
+    }
+
+    /**
+     * Add or replace the store's `device` slot (base64, 32 bytes); the store
+     * must be unlocked. A split store needs `mainKey`, the presence key, for
+     * the main keyring's device slot.
+     */
+    storageSetDeviceKey(key: string, mainKey?: string): Promise<unknown> {
+        return this.wire.storage.set_device_key(mainKey ? { key, mainKey } : { key });
     }
 
     /*

@@ -353,6 +353,14 @@ export class AimAppShell extends LitElement {
         // `storage` is the only module tacky installs, so anything else the UI
         // asked for would go unanswered.
         if (s.storageBlocked) {
+            // In `call` (the split-vault design, 2026-10-20) the accounts are
+            // open and a call rings, connects and is drawn -- its sheet and
+            // the dock's strip -- over the gate, which keeps the chats shut.
+            if (s.storageStatus === 'call') {
+                return html`<aim-storage-gate .store=${this.store} .status=${s.storageStatus}></aim-storage-gate>
+                    <aim-call-dock .store=${this.store}></aim-call-dock>
+                    <aim-overlays .store=${this.store}></aim-overlays>`;
+            }
             return html`<aim-storage-gate .store=${this.store} .status=${s.storageStatus}></aim-storage-gate>`;
         }
 

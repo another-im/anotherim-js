@@ -1,0 +1,756 @@
+//! The message store's presence key on the desktop, K2 of the split-vault
+//! design (2026-10-20): 32 bytes that open the store's main tier (every
+//! `<jid>.aps`, under DEK_main, keyring `data.keys`) and that the platform
+//! hands out only with the person in front of it. K1, the device key of
+//! `src/device_key.rs`, stays what it was -- released without anybody, so a
+//! call can reach an app that started hidden in the tray -- and since the
+//! split it opens the call tier alone (accounts.db, the credentials a call
+//! signs in with). The page asks for K2 once per start, when the storage gate
+//! takes the store from `call` to `unlocked`, and the platform's own prompt is
+//! what makes that the person's act rather than the app's:
+//!
+//! - macOS: a Secure Enclave P-256 key whose private half needs the user's
+//!   presence (Touch ID or the login password) for every use; K2 is 32
+//!   random bytes sealed to its public half (ECIES) and kept, sealed, in the
+//!   Keychain entry beside K1. Only a Developer ID signed build may make an
+//!   enclave key; an ad-hoc build falls back to a Keychain item with the same
+//!   access control (`keychain-acl`), and then to the plain entry behind the
+//!   LocalAuthentication prompt -- both reported as not hardware-enforced.
+//! - Windows: Windows Hello's own key (KeyCredentialManager, in the TPM where
+//!   there is one) signs a random challenge kept beside K1; its signature is
+//!   deterministic for that challenge (RSA PKCS#1 v1.5), and K2 is HKDF of it
+//!   ([`derive_k2`]). The stored challenge alone yields nothing; the
+//!   signature needs the person's Hello gesture. The technique KeePassXC and
+//!   Bitwarden use for the same problem.
+//! - Linux: no such hardware a Flatpak or an AppImage can reach. K2 is 32
+//!   random bytes in Secret Service, and the page says, in Preferences and on
+//!   the gate, that the lock is a screen lock and not hardware.
+//!
+//! Plain `std` behind [`Presence`] and the three seams below it ([`Kept`],
+//! [`Sealer`], [`Signer`]), so the rules -- what is kept where, what a lost
+//! key reads as, how K2 is derived -- are tested alone under `make
+//! test-shell`; `src/presence_keyring.rs` is the platforms behind the seams
+//! and the page's commands in front. HMAC-SHA256 and HKDF are written out
+//! here rather than taken from the `hkdf`/`sha2` crates the shell already
+//! links, because this file has to build with `rustc --test` and nothing
+//! else, as every module in SHELL_TEST_MODULES does; the RFC 4231 and RFC
+//! 5869 vectors below hold it to the standard, and presence_keyring.rs's
+//! cargo test checks it against the `hkdf` crate.
+//!
+//! A lost K2 (a Hello reset, a removed Keychain item, a new Mac) is not a lost
+//! store: the recovery phrase is the main keyring's passphrase slot too, and
+//! the gate asks for it when the presence key is gone.
+
+/// The key's length: what `storage unlock -mainKey` and `split -mainKey` take.
+pub const KEY_LEN: usize = 32;
+
+/// HKDF's salt for the Windows derivation; the version is in it, so a later
+/// derivation can never yield the same K2 from the same signature.
+pub const SALT: &[u8] = b"another.im presence key v1";
+
+/// The first byte of a sealed blob: the format's version.
+pub const BLOB_VERSION: u8 = 1;
+
+/// Where K2 lives on this computer, in the words the page shows
+/// (`presence_key_probe`'s `kind`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Kind {
+    /// Sealed to a Secure Enclave key that needs Touch ID or the password.
+    SecureEnclave,
+    /// A Keychain item whose access control asks for the user's presence:
+    /// the OS enforces it, but no hardware holds the key.
+    KeychainAcl,
+    /// Derived from a Windows Hello signature over a stored challenge.
+    WindowsHello,
+    /// Plain bytes in the system's credential store.
+    SecretService,
+    /// Nowhere: no credential store answered.
+    None,
+}
+
+impl Kind {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Kind::SecureEnclave => "secure-enclave",
+            Kind::KeychainAcl => "keychain-acl",
+            Kind::WindowsHello => "windows-hello",
+            Kind::SecretService => "secret-service",
+            Kind::None => "none",
+        }
+    }
+}
+
+/// `presence_key_probe`'s answer.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Probe {
+    /// A presence key can be made and kept here.
+    pub available: bool,
+    /// Hardware enforces the person's presence (the enclave, the TPM-held
+    /// Hello key); false is what the page's honest note is for.
+    pub hardware: bool,
+    pub kind: Kind,
+}
+
+impl Probe {
+    pub const NONE: Probe = Probe { available: false, hardware: false, kind: Kind::None };
+}
+
+/// Why a presence key was not handed out.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum PresenceError {
+    /// The person backed out of the prompt: not an error to show, the gate's
+    /// Unlock button asks again.
+    Cancelled,
+    /// Nothing to ask: no credential store, no enclave, no Hello.
+    Unavailable(String),
+    /// The platform refused or failed.
+    Failed(String),
+}
+
+impl std::fmt::Display for PresenceError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            // The page tells a cancel from a failure by this word.
+            PresenceError::Cancelled => write!(f, "cancelled"),
+            PresenceError::Unavailable(why) => write!(f, "no presence key here: {why}"),
+            PresenceError::Failed(why) => write!(f, "the presence key failed: {why}"),
+        }
+    }
+}
+
+/// The page's four commands, whatever the platform.
+pub trait Presence {
+    fn probe(&self) -> Probe;
+    /// A new K2 (replacing any), kept, and answered after the person's proof.
+    fn create(&self, reason: &str) -> Result<[u8; KEY_LEN], PresenceError>;
+    /// The kept K2 after the person's proof, or `None` when none is kept.
+    fn read(&self, reason: &str) -> Result<Option<[u8; KEY_LEN]>, PresenceError>;
+    /// Forget K2; nothing kept is not an error.
+    fn delete(&self) -> Result<(), PresenceError>;
+}
+
+// -- the seams the platforms fill ----------------------------------------------------
+
+/// One secret in the platform's credential store (the entry beside K1).
+pub trait Kept {
+    fn get(&self) -> Result<Option<Vec<u8>>, PresenceError>;
+    fn set(&self, bytes: &[u8]) -> Result<(), PresenceError>;
+    /// Nothing kept is not an error.
+    fn delete(&self) -> Result<(), PresenceError>;
+}
+
+/// A key that seals to itself and opens only with the person (the enclave).
+pub trait Sealer {
+    fn available(&self) -> bool;
+    /// A new sealing key, replacing any: a new K2 is never sealed to a key a
+    /// stale copy of the old blob still opens with.
+    fn renew(&self) -> Result<(), PresenceError>;
+    fn seal(&self, plain: &[u8]) -> Result<Vec<u8>, PresenceError>;
+    /// Prompts.
+    fn open(&self, sealed: &[u8], reason: &str) -> Result<Vec<u8>, PresenceError>;
+    fn forget(&self) -> Result<(), PresenceError>;
+}
+
+/// A key that signs deterministically only with the person (Windows Hello).
+pub trait Signer {
+    /// `Err` when it could not be asked, `Ok(false)` when Hello is not set up.
+    fn supported(&self) -> Result<bool, PresenceError>;
+    /// Prompts; makes the signing key on first use.
+    fn sign(&self, challenge: &[u8], reason: &str) -> Result<Vec<u8>, PresenceError>;
+    fn forget(&self) -> Result<(), PresenceError>;
+}
+
+/// 32 bytes from the OS's CSPRNG, given by the caller so the tests can name them.
+pub type Fresh<'a> = &'a dyn Fn() -> [u8; KEY_LEN];
+
+fn exactly(bytes: &[u8]) -> Result<[u8; KEY_LEN], PresenceError> {
+    bytes
+        .try_into()
+        .map_err(|_| PresenceError::Failed(format!("the kept presence key is {} bytes, not {KEY_LEN}", bytes.len())))
+}
+
+// -- the sealed blob -----------------------------------------------------------------
+
+/// What is kept for a sealing platform: `v1 | iv | ct`. The enclave's ECIES
+/// output carries its own ephemeral public key, from which its IV is
+/// derived, so there the `iv | ct` part is that output as a whole; the
+/// version byte is ours and says how to read the rest.
+pub fn seal_blob(sealed: &[u8]) -> Vec<u8> {
+    let mut out = Vec::with_capacity(1 + sealed.len());
+    out.push(BLOB_VERSION);
+    out.extend_from_slice(sealed);
+    out
+}
+
+/// The `iv | ct` part of a kept blob; another version, or nothing after the
+/// byte, is refused rather than handed to the enclave.
+pub fn open_blob(blob: &[u8]) -> Result<&[u8], PresenceError> {
+    match blob.split_first() {
+        Some((&BLOB_VERSION, rest)) if !rest.is_empty() => Ok(rest),
+        Some((&BLOB_VERSION, _)) => Err(PresenceError::Failed("the sealed presence key is empty".into())),
+        Some((v, _)) => Err(PresenceError::Failed(format!("the sealed presence key is version {v}, not {BLOB_VERSION}"))),
+        None => Err(PresenceError::Failed("the sealed presence key is empty".into())),
+    }
+}
+
+// -- the three ways to keep K2 -------------------------------------------------------
+
+/// K2 as plain bytes in the credential store, behind an optional prompt
+/// (`gate`): Linux (no gate), the ACL'd Keychain item (the item's own
+/// access control prompts; no gate), and macOS's last fallback (the plain
+/// entry behind LocalAuthentication).
+pub struct Plain<K, G> {
+    pub kept: K,
+    pub kind: Kind,
+    pub gate: G,
+}
+
+impl<K: Kept, G: Fn(&str) -> Result<(), PresenceError>> Presence for Plain<K, G> {
+    fn probe(&self) -> Probe {
+        match self.kept.get() {
+            Err(PresenceError::Unavailable(_)) => Probe::NONE,
+            _ => Probe { available: true, hardware: false, kind: self.kind },
+        }
+    }
+
+    fn create(&self, reason: &str) -> Result<[u8; KEY_LEN], PresenceError> {
+        (self.gate)(reason)?;
+        create_plain(&self.kept, &crate_fresh())
+    }
+
+    fn read(&self, reason: &str) -> Result<Option<[u8; KEY_LEN]>, PresenceError> {
+        // Asked only when there is something to hand out: no prompt for a
+        // key that is not there.
+        if self.kept.get()?.is_none() {
+            return Ok(None);
+        }
+        (self.gate)(reason)?;
+        self.kept.get()?.map(|b| exactly(&b)).transpose()
+    }
+
+    fn delete(&self) -> Result<(), PresenceError> {
+        self.kept.delete()
+    }
+}
+
+/// Keep `fresh` and read it back, as device_key::create does for K1: a store
+/// that gives back something else would leave a main tier nothing opens.
+pub fn create_plain(kept: &dyn Kept, fresh: &[u8; KEY_LEN]) -> Result<[u8; KEY_LEN], PresenceError> {
+    kept.set(fresh)?;
+    match kept.get()? {
+        Some(back) if back.as_slice() == fresh.as_slice() => Ok(*fresh),
+        Some(_) => Err(PresenceError::Failed("the credential store gave back another presence key than it was given".into())),
+        None => Err(PresenceError::Failed("the credential store did not keep the presence key".into())),
+    }
+}
+
+/// K2 sealed by a [`Sealer`] and kept, sealed, in the credential store: the
+/// Secure Enclave. Creating it opens the new blob once, which is both the
+/// person's proof and the check that what was kept opens.
+pub struct Sealed<K, S> {
+    pub kept: K,
+    pub sealer: S,
+}
+
+impl<K: Kept, S: Sealer> Sealed<K, S> {
+    pub fn create_with(&self, reason: &str, fresh: &[u8; KEY_LEN]) -> Result<[u8; KEY_LEN], PresenceError> {
+        if !self.sealer.available() {
+            return Err(PresenceError::Unavailable("no Secure Enclave".into()));
+        }
+        self.sealer.renew()?;
+        let blob = seal_blob(&self.sealer.seal(fresh)?);
+        self.kept.set(&blob)?;
+        let back = self.sealer.open(open_blob(&self.kept.get()?.unwrap_or_default())?, reason)?;
+        if back.as_slice() != fresh.as_slice() {
+            return Err(PresenceError::Failed("the sealed presence key did not open to itself".into()));
+        }
+        Ok(*fresh)
+    }
+}
+
+impl<K: Kept, S: Sealer> Presence for Sealed<K, S> {
+    fn probe(&self) -> Probe {
+        if !self.sealer.available() || matches!(self.kept.get(), Err(PresenceError::Unavailable(_))) {
+            return Probe::NONE;
+        }
+        Probe { available: true, hardware: true, kind: Kind::SecureEnclave }
+    }
+
+    fn create(&self, reason: &str) -> Result<[u8; KEY_LEN], PresenceError> {
+        self.create_with(reason, &crate_fresh())
+    }
+
+    fn read(&self, reason: &str) -> Result<Option<[u8; KEY_LEN]>, PresenceError> {
+        let Some(blob) = self.kept.get()? else { return Ok(None) };
+        exactly(&self.sealer.open(open_blob(&blob)?, reason)?).map(Some)
+    }
+
+    fn delete(&self) -> Result<(), PresenceError> {
+        self.kept.delete()?;
+        self.sealer.forget()
+    }
+}
+
+/// K2 derived from a [`Signer`]'s signature over a challenge kept in the
+/// credential store: Windows Hello. A new K2 is a new challenge; the Hello
+/// key stays (it is the person's, and other apps' keys are its siblings).
+pub struct Signed<K, S> {
+    pub kept: K,
+    pub signer: S,
+}
+
+impl<K: Kept, S: Signer> Signed<K, S> {
+    pub fn create_with(&self, reason: &str, challenge: &[u8; KEY_LEN]) -> Result<[u8; KEY_LEN], PresenceError> {
+        if !self.signer.supported()? {
+            return Err(PresenceError::Unavailable("Windows Hello is not set up".into()));
+        }
+        // Signed before the challenge is kept, so a cancel leaves the old
+        // challenge, and the K2 the store's main slot was made with, as it was.
+        let signature = self.signer.sign(challenge, reason)?;
+        create_plain(&self.kept, challenge)?;
+        Ok(derive_k2(&signature, challenge))
+    }
+}
+
+impl<K: Kept, S: Signer> Presence for Signed<K, S> {
+    fn probe(&self) -> Probe {
+        if matches!(self.kept.get(), Err(PresenceError::Unavailable(_))) {
+            return Probe::NONE;
+        }
+        match self.signer.supported() {
+            Ok(true) => Probe { available: true, hardware: true, kind: Kind::WindowsHello },
+            _ => Probe::NONE,
+        }
+    }
+
+    fn create(&self, reason: &str) -> Result<[u8; KEY_LEN], PresenceError> {
+        self.create_with(reason, &crate_fresh())
+    }
+
+    fn read(&self, reason: &str) -> Result<Option<[u8; KEY_LEN]>, PresenceError> {
+        let Some(challenge) = self.kept.get()? else { return Ok(None) };
+        let challenge = exactly(&challenge)?;
+        Ok(Some(derive_k2(&self.signer.sign(&challenge, reason)?, &challenge)))
+    }
+
+    fn delete(&self) -> Result<(), PresenceError> {
+        self.kept.delete()?;
+        self.signer.forget()
+    }
+}
+
+/// The CSPRNG the platform arms give: set once by presence_keyring.rs; the
+/// tests call the `create_with` forms with named bytes instead.
+static FRESH: std::sync::OnceLock<fn() -> [u8; KEY_LEN]> = std::sync::OnceLock::new();
+
+/// Name the CSPRNG `create` draws K2 from (presence_keyring.rs, at first use).
+pub fn set_fresh(f: fn() -> [u8; KEY_LEN]) {
+    let _ = FRESH.set(f);
+}
+
+fn crate_fresh() -> [u8; KEY_LEN] {
+    (FRESH.get().expect("presence_key: no CSPRNG named (set_fresh)"))()
+}
+
+// -- K2 from a Windows Hello signature -----------------------------------------------
+
+/// `K2 = HKDF-SHA256(ikm = signature, salt = SALT, info = challenge, L = 32)`.
+pub fn derive_k2(signature: &[u8], challenge: &[u8]) -> [u8; KEY_LEN] {
+    let mut out = [0u8; KEY_LEN];
+    hkdf_sha256(SALT, signature, challenge, &mut out);
+    out
+}
+
+/// RFC 5869 extract-then-expand; `out` at most 255 * 32 bytes.
+pub fn hkdf_sha256(salt: &[u8], ikm: &[u8], info: &[u8], out: &mut [u8]) {
+    assert!(out.len() <= 255 * 32, "HKDF output too long");
+    let prk = hmac_sha256(salt, ikm);
+    let mut t: Vec<u8> = Vec::new();
+    let mut done = 0;
+    let mut n = 1u8;
+    while done < out.len() {
+        let mut msg = t.clone();
+        msg.extend_from_slice(info);
+        msg.push(n);
+        let block = hmac_sha256(&prk, &msg);
+        let take = (out.len() - done).min(32);
+        out[done..done + take].copy_from_slice(&block[..take]);
+        done += take;
+        t = block.to_vec();
+        n = n.wrapping_add(1);
+    }
+}
+
+/// RFC 2104 over SHA-256.
+pub fn hmac_sha256(key: &[u8], msg: &[u8]) -> [u8; 32] {
+    let mut k = [0u8; 64];
+    if key.len() > 64 {
+        k[..32].copy_from_slice(&sha256(key));
+    } else {
+        k[..key.len()].copy_from_slice(key);
+    }
+    let mut inner = Vec::with_capacity(64 + msg.len());
+    inner.extend(k.iter().map(|b| b ^ 0x36));
+    inner.extend_from_slice(msg);
+    let mut outer = Vec::with_capacity(96);
+    outer.extend(k.iter().map(|b| b ^ 0x5c));
+    outer.extend_from_slice(&sha256(&inner));
+    sha256(&outer)
+}
+
+/// FIPS 180-4 SHA-256.
+pub fn sha256(data: &[u8]) -> [u8; 32] {
+    const K: [u32; 64] = [
+        0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5, 0xd807aa98, 0x12835b01,
+        0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174, 0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc,
+        0x2de92c6f, 0x4a7484aa, 0x5cb0a9dc, 0x76f988da, 0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7, 0xc6e00bf3, 0xd5a79147,
+        0x06ca6351, 0x14292967, 0x27b70a85, 0x2e1b2138, 0x4d2c6dfc, 0x53380d13, 0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85,
+        0xa2bfe8a1, 0xa81a664b, 0xc24b8b70, 0xc76c51a3, 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070, 0x19a4c116, 0x1e376c08,
+        0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3, 0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208,
+        0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2,
+    ];
+    let mut h: [u32; 8] = [0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19];
+    let mut msg = data.to_vec();
+    let bits = (data.len() as u64).wrapping_mul(8);
+    msg.push(0x80);
+    while msg.len() % 64 != 56 {
+        msg.push(0);
+    }
+    msg.extend_from_slice(&bits.to_be_bytes());
+    for chunk in msg.chunks(64) {
+        let mut w = [0u32; 64];
+        for i in 0..16 {
+            w[i] = u32::from_be_bytes([chunk[4 * i], chunk[4 * i + 1], chunk[4 * i + 2], chunk[4 * i + 3]]);
+        }
+        for i in 16..64 {
+            let s0 = w[i - 15].rotate_right(7) ^ w[i - 15].rotate_right(18) ^ (w[i - 15] >> 3);
+            let s1 = w[i - 2].rotate_right(17) ^ w[i - 2].rotate_right(19) ^ (w[i - 2] >> 10);
+            w[i] = w[i - 16].wrapping_add(s0).wrapping_add(w[i - 7]).wrapping_add(s1);
+        }
+        let [mut a, mut b, mut c, mut d, mut e, mut f, mut g, mut hh] = h;
+        for i in 0..64 {
+            let s1 = e.rotate_right(6) ^ e.rotate_right(11) ^ e.rotate_right(25);
+            let ch = (e & f) ^ (!e & g);
+            let t1 = hh.wrapping_add(s1).wrapping_add(ch).wrapping_add(K[i]).wrapping_add(w[i]);
+            let s0 = a.rotate_right(2) ^ a.rotate_right(13) ^ a.rotate_right(22);
+            let maj = (a & b) ^ (a & c) ^ (b & c);
+            let t2 = s0.wrapping_add(maj);
+            hh = g;
+            g = f;
+            f = e;
+            e = d.wrapping_add(t1);
+            d = c;
+            c = b;
+            b = a;
+            a = t1.wrapping_add(t2);
+        }
+        for (x, y) in h.iter_mut().zip([a, b, c, d, e, f, g, hh]) {
+            *x = x.wrapping_add(y);
+        }
+    }
+    let mut out = [0u8; 32];
+    for (i, word) in h.iter().enumerate() {
+        out[4 * i..4 * i + 4].copy_from_slice(&word.to_be_bytes());
+    }
+    out
+}
+
+/// The kept bytes in memory, for the tests here and for anything that wants
+/// a presence key without a platform. `down`: no credential store.
+#[derive(Default)]
+pub struct Memory {
+    pub kept: std::cell::RefCell<Option<Vec<u8>>>,
+    pub down: bool,
+}
+
+impl Kept for Memory {
+    fn get(&self) -> Result<Option<Vec<u8>>, PresenceError> {
+        if self.down {
+            return Err(PresenceError::Unavailable("no Secret Service".into()));
+        }
+        Ok(self.kept.borrow().clone())
+    }
+    fn set(&self, bytes: &[u8]) -> Result<(), PresenceError> {
+        if self.down {
+            return Err(PresenceError::Unavailable("no Secret Service".into()));
+        }
+        *self.kept.borrow_mut() = Some(bytes.to_vec());
+        Ok(())
+    }
+    fn delete(&self) -> Result<(), PresenceError> {
+        *self.kept.borrow_mut() = None;
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::cell::{Cell, RefCell};
+
+    fn hex(s: &str) -> Vec<u8> {
+        (0..s.len()).step_by(2).map(|i| u8::from_str_radix(&s[i..i + 2], 16).unwrap()).collect()
+    }
+
+    #[test]
+    fn sha256_and_hmac_meet_their_standards() {
+        assert_eq!(sha256(b"abc").to_vec(), hex("ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"));
+        assert_eq!(sha256(b"").to_vec(), hex("e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"));
+        // Two blocks of padding.
+        assert_eq!(
+            sha256(b"abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq").to_vec(),
+            hex("248d6a61d20638b8e5c026930c3e6039a33ce45964ff2167f6ecedd419db06c1")
+        );
+        // RFC 4231 test cases 1 and 6 (a key longer than the block).
+        assert_eq!(
+            hmac_sha256(&[0x0b; 20], b"Hi There").to_vec(),
+            hex("b0344c61d8db38535ca8afceaf0bf12b881dc200c9833da726e9376c2e32cff7")
+        );
+        assert_eq!(
+            hmac_sha256(&[0xaa; 131], b"Test Using Larger Than Block-Size Key - Hash Key First").to_vec(),
+            hex("60e431591ee0b67f0d8a26aacbf5b77f8e0bc6213728c5140546040f0ee37f54")
+        );
+    }
+
+    #[test]
+    fn hkdf_meets_rfc_5869() {
+        // Test case 1.
+        let mut okm = [0u8; 42];
+        hkdf_sha256(&hex("000102030405060708090a0b0c"), &[0x0b; 22], &hex("f0f1f2f3f4f5f6f7f8f9"), &mut okm);
+        assert_eq!(
+            okm.to_vec(),
+            hex("3cb25f25faacd57a90434f64d0362f2a2d2d0a90cf1a5a4c5db02d56ecc4c5bf34007208d5b887185865")
+        );
+        // Test case 3: no salt, no info.
+        let mut okm = [0u8; 42];
+        hkdf_sha256(&[], &[0x0b; 22], &[], &mut okm);
+        assert_eq!(
+            okm.to_vec(),
+            hex("8da4e775a563c18f715f802a063c5a31b8a11f5c5ee1879ec3454e5f3c738d2d9d201395faa4b61a96c8")
+        );
+    }
+
+    #[test]
+    fn the_windows_k2_is_stable_for_one_signature_and_changes_with_either_input() {
+        let sig = [7u8; 256];
+        let challenge = [9u8; KEY_LEN];
+        let k2 = derive_k2(&sig, &challenge);
+        assert_eq!(k2, derive_k2(&sig, &challenge));
+        let mut expect = [0u8; KEY_LEN];
+        hkdf_sha256(b"another.im presence key v1", &sig, &challenge, &mut expect);
+        assert_eq!(k2, expect);
+        assert_ne!(k2, derive_k2(&[8u8; 256], &challenge));
+        assert_ne!(k2, derive_k2(&sig, &[1u8; KEY_LEN]));
+    }
+
+    #[test]
+    fn a_blob_carries_its_version_and_another_is_refused() {
+        let blob = seal_blob(b"sealed");
+        assert_eq!(blob[0], 1);
+        assert_eq!(open_blob(&blob).unwrap(), b"sealed");
+        assert!(matches!(open_blob(&[2, 1, 2]), Err(PresenceError::Failed(why)) if why.contains("version 2")));
+        assert!(open_blob(&[1]).is_err());
+        assert!(open_blob(&[]).is_err());
+    }
+
+    #[test]
+    fn kinds_have_the_pages_words() {
+        let words: Vec<_> = [Kind::SecureEnclave, Kind::KeychainAcl, Kind::WindowsHello, Kind::SecretService, Kind::None]
+            .iter()
+            .map(|k| k.as_str())
+            .collect();
+        assert_eq!(words, ["secure-enclave", "keychain-acl", "windows-hello", "secret-service", "none"]);
+        assert_eq!(PresenceError::Cancelled.to_string(), "cancelled");
+    }
+
+    // -- Plain: Linux, and macOS's fallbacks -----------------------------------------
+
+    fn no_gate(_: &str) -> Result<(), PresenceError> {
+        Ok(())
+    }
+
+    #[test]
+    fn plain_keeps_reads_and_forgets_without_a_prompt_and_says_it_is_not_hardware() {
+        set_fresh(|| [5; KEY_LEN]);
+        let p = Plain { kept: Memory::default(), kind: Kind::SecretService, gate: no_gate };
+        assert_eq!(p.probe(), Probe { available: true, hardware: false, kind: Kind::SecretService });
+        assert_eq!(p.read("r"), Ok(None));
+        let k = create_plain(&p.kept, &[0xab; KEY_LEN]).unwrap();
+        assert_eq!(p.read("r"), Ok(Some(k)));
+        p.delete().unwrap();
+        assert_eq!(p.read("r"), Ok(None));
+        let down = Plain { kept: Memory { down: true, ..Default::default() }, kind: Kind::SecretService, gate: no_gate };
+        assert_eq!(down.probe(), Probe::NONE);
+        assert!(matches!(down.read("r"), Err(PresenceError::Unavailable(_))));
+    }
+
+    #[test]
+    fn plain_behind_a_gate_asks_only_when_there_is_a_key_and_a_cancel_hands_nothing_out() {
+        set_fresh(|| [5; KEY_LEN]);
+        let asked = RefCell::new(Vec::<String>::new());
+        let answer = Cell::new(true);
+        let gate = |reason: &str| {
+            asked.borrow_mut().push(reason.to_string());
+            if answer.get() { Ok(()) } else { Err(PresenceError::Cancelled) }
+        };
+        let p = Plain { kept: Memory::default(), kind: Kind::KeychainAcl, gate };
+        assert_eq!(p.read("Unlock"), Ok(None));
+        assert!(asked.borrow().is_empty());
+        let k = p.create("Protect").unwrap();
+        assert_eq!(k, [5; KEY_LEN]);
+        answer.set(false);
+        assert_eq!(p.read("Unlock"), Err(PresenceError::Cancelled));
+        answer.set(true);
+        assert_eq!(p.read("Unlock"), Ok(Some(k)));
+        assert_eq!(*asked.borrow(), ["Protect", "Unlock", "Unlock"]);
+    }
+
+    #[test]
+    fn a_credential_store_that_gives_back_another_key_is_refused() {
+        struct Mangle(Memory);
+        impl Kept for Mangle {
+            fn get(&self) -> Result<Option<Vec<u8>>, PresenceError> {
+                Ok(self.0.get()?.map(|mut v| {
+                    v[0] ^= 1;
+                    v
+                }))
+            }
+            fn set(&self, b: &[u8]) -> Result<(), PresenceError> {
+                self.0.set(b)
+            }
+            fn delete(&self) -> Result<(), PresenceError> {
+                self.0.delete()
+            }
+        }
+        let e = create_plain(&Mangle(Memory::default()), &[3; KEY_LEN]).unwrap_err();
+        assert!(e.to_string().contains("another presence key"));
+    }
+
+    #[test]
+    fn a_kept_key_of_the_wrong_length_is_not_handed_on() {
+        let p = Plain { kept: Memory::default(), kind: Kind::SecretService, gate: no_gate };
+        p.kept.set(&[1, 2, 3]).unwrap();
+        assert!(p.read("r").unwrap_err().to_string().contains("3 bytes"));
+    }
+
+    // -- Sealed: the Secure Enclave ---------------------------------------------------
+
+    /// An "enclave" that XORs with its key; `open` counts the prompts and
+    /// answers `cancel` when told.
+    #[derive(Default)]
+    struct Enclave {
+        key: Cell<u8>,
+        absent: bool,
+        prompts: Cell<u32>,
+        cancel: Cell<bool>,
+    }
+
+    impl Sealer for Enclave {
+        fn available(&self) -> bool {
+            !self.absent
+        }
+        fn renew(&self) -> Result<(), PresenceError> {
+            self.key.set(self.key.get().wrapping_add(0x11));
+            Ok(())
+        }
+        fn seal(&self, plain: &[u8]) -> Result<Vec<u8>, PresenceError> {
+            Ok(plain.iter().map(|b| b ^ self.key.get()).collect())
+        }
+        fn open(&self, sealed: &[u8], _reason: &str) -> Result<Vec<u8>, PresenceError> {
+            self.prompts.set(self.prompts.get() + 1);
+            if self.cancel.get() {
+                return Err(PresenceError::Cancelled);
+            }
+            Ok(sealed.iter().map(|b| b ^ self.key.get()).collect())
+        }
+        fn forget(&self) -> Result<(), PresenceError> {
+            self.key.set(0);
+            Ok(())
+        }
+    }
+
+    #[test]
+    fn the_enclave_seals_a_new_key_to_a_new_enclave_key_and_opens_it_once_to_check() {
+        let s = Sealed { kept: Memory::default(), sealer: Enclave::default() };
+        assert_eq!(s.probe(), Probe { available: true, hardware: true, kind: Kind::SecureEnclave });
+        assert_eq!(s.read("r"), Ok(None));
+        let k = s.create_with("Protect", &[0x42; KEY_LEN]).unwrap();
+        assert_eq!(s.sealer.prompts.get(), 1);
+        // What is kept is the versioned blob, not the key.
+        let kept = s.kept.get().unwrap().unwrap();
+        assert_eq!(kept[0], BLOB_VERSION);
+        assert_ne!(&kept[1..], &k[..]);
+        assert_eq!(s.read("Unlock"), Ok(Some(k)));
+        assert_eq!(s.sealer.prompts.get(), 2);
+        s.sealer.cancel.set(true);
+        assert_eq!(s.read("Unlock"), Err(PresenceError::Cancelled));
+        s.delete().unwrap();
+        assert_eq!(s.read("Unlock"), Ok(None));
+    }
+
+    #[test]
+    fn no_enclave_is_unavailable_not_a_failure() {
+        let s = Sealed { kept: Memory::default(), sealer: Enclave { absent: true, ..Default::default() } };
+        assert_eq!(s.probe(), Probe::NONE);
+        assert!(matches!(s.create_with("r", &[1; KEY_LEN]), Err(PresenceError::Unavailable(_))));
+    }
+
+    // -- Signed: Windows Hello ---------------------------------------------------------
+
+    struct Hello {
+        set_up: bool,
+        cancel: Cell<bool>,
+        signed: RefCell<Vec<Vec<u8>>>,
+    }
+
+    impl Signer for Hello {
+        fn supported(&self) -> Result<bool, PresenceError> {
+            Ok(self.set_up)
+        }
+        fn sign(&self, challenge: &[u8], _reason: &str) -> Result<Vec<u8>, PresenceError> {
+            if self.cancel.get() {
+                return Err(PresenceError::Cancelled);
+            }
+            self.signed.borrow_mut().push(challenge.to_vec());
+            // Deterministic, as RSA PKCS#1 v1.5 is.
+            Ok(sha256(challenge).repeat(8))
+        }
+        fn forget(&self) -> Result<(), PresenceError> {
+            Ok(())
+        }
+    }
+
+    fn hello(set_up: bool) -> Signed<Memory, Hello> {
+        Signed { kept: Memory::default(), signer: Hello { set_up, cancel: Cell::new(false), signed: RefCell::new(vec![]) } }
+    }
+
+    #[test]
+    fn hello_derives_the_same_k2_each_time_from_the_kept_challenge() {
+        let h = hello(true);
+        assert_eq!(h.probe(), Probe { available: true, hardware: true, kind: Kind::WindowsHello });
+        assert_eq!(h.read("r"), Ok(None));
+        let k = h.create_with("Protect", &[0x24; KEY_LEN]).unwrap();
+        assert_eq!(k, derive_k2(&sha256(&[0x24; KEY_LEN]).repeat(8), &[0x24; KEY_LEN]));
+        assert_eq!(h.kept.get().unwrap(), Some(vec![0x24; KEY_LEN]));
+        assert_eq!(h.read("Unlock"), Ok(Some(k)));
+        assert_eq!(h.read("Unlock"), Ok(Some(k)));
+        assert_eq!(h.signer.signed.borrow().len(), 3);
+    }
+
+    #[test]
+    fn a_cancelled_hello_create_keeps_the_old_challenge() {
+        let h = hello(true);
+        let old = h.create_with("Protect", &[1; KEY_LEN]).unwrap();
+        h.signer.cancel.set(true);
+        assert_eq!(h.create_with("Protect", &[2; KEY_LEN]), Err(PresenceError::Cancelled));
+        h.signer.cancel.set(false);
+        assert_eq!(h.read("Unlock"), Ok(Some(old)));
+    }
+
+    #[test]
+    fn hello_not_set_up_is_unavailable() {
+        let h = hello(false);
+        assert_eq!(h.probe(), Probe::NONE);
+        assert!(matches!(h.create_with("r", &[1; KEY_LEN]), Err(PresenceError::Unavailable(_))));
+    }
+}

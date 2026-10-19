@@ -14,7 +14,10 @@ import { t } from '../i18n/index.js';
  * (`state/recovery-phrase.ts`), encrypts with it as the passphrase slot, adds
  * this device's key as the device slot -- Android's Keystore through
  * feat/device-unlock's `deviceUnlock('on')`, the desktop's credential store
- * (`state/desktop-key.ts`) -- turns the app lock on where the system has one
+ * (`state/desktop-key.ts`) -- and, since the split-vault design of
+ * 2026-10-20, splits the store so the messages open only with the presence
+ * key (Touch ID, Windows Hello, the phone's BiometricPrompt) or the phrase,
+ * while the device key opens the accounts for calls -- turns the app lock on where the system has one
  * (`state/app-lock.ts`: its prompt, which is the owner's yes), and shows the
  * phrase once. Never in a browser.
  */
@@ -178,8 +181,8 @@ export class EncryptionOffer extends Observable {
         this.#answered = true;
         writeAnswered('enabled');
         try {
-            if (key === 'android-keystore') await this.#device('on');
-            else if (key === 'os-keyring') await this.#store.api.storageSetDeviceKey(await desktopKey(this.#store).create());
+            if (key === 'android-keystore') await this.#android(phrase);
+            else if (key === 'os-keyring') await this.#desktop(phrase);
         } catch (err) {
             console.warn('anotherim: the store is encrypted but the device key was not kept', errorText(err));
             this.#error = t('The store is encrypted, but this device could not keep its key: it will ask for the recovery key when it starts.');
@@ -204,16 +207,60 @@ export class EncryptionOffer extends Observable {
         void this.#store.recheckStorage().catch(() => undefined);
     }
 
-    /** One "unlock with this device" action through the Android bridge. */
-    #device(action: 'on'): Promise<void> {
+    /**
+     * The desktop's two keys (the split-vault design, 2026-10-20): the store
+     * just encrypted is split at once -- the recovery phrase as the main
+     * keyring's passphrase slot, a new presence key (K2, the person's Touch
+     * ID or Windows Hello here) as its device slot -- and then K1, the
+     * device key that opens accounts.db for calls, is added with K2 beside
+     * it. Where no presence key can be kept, or the person cancels its
+     * prompt, the store keeps one tier as before; the storage gate splits it
+     * at a later start.
+     */
+    async #desktop(phrase: string): Promise<void> {
+        const dk = desktopKey(this.#store);
+        let mainKey = '';
+        if ((await dk.probePresence()).available) {
+            try {
+                mainKey = await dk.createPresence(t('Protect your messages'));
+                await this.#store.api.storageSplit({ passphrase: phrase, mainKey });
+            } catch (err) {
+                console.warn('anotherim: the store is encrypted in one tier for now', errorText(err));
+                mainKey = '';
+            }
+        }
+        const key = await dk.create();
+        await (mainKey ? this.#store.api.storageSetDeviceKey(key, mainKey) : this.#store.api.storageSetDeviceKey(key));
+    }
+
+    /**
+     * The same on Android through the shell: `deviceUnlockSplit` (one
+     * BiometricPrompt for the presence key, then `storage split {passphrase,
+     * mainKey}`), then `on` (the device key, with the presence key for the
+     * main device slot). A shell from before the split only has `on`.
+     */
+    async #android(phrase: string): Promise<void> {
         const shell = this.#envNow().android!;
+        if (typeof shell.deviceUnlockSplit === 'function') {
+            shell.deviceUnlockPrompt?.(t('Unlock another.im'), t('Your messages open only with your fingerprint, face or screen lock.'));
+            try {
+                await this.#bridge(() => shell.deviceUnlockSplit!(phrase));
+            } catch (err) {
+                console.warn('anotherim: the store is encrypted in one tier for now', errorText(err));
+            }
+        }
+        await this.#bridge(() => shell.deviceUnlock('on'));
+    }
+
+    /** One "unlock with this device" action through the Android bridge, answered by `__anotherDeviceUnlock`. */
+    #bridge(ask: () => void): Promise<void> {
         return new Promise<void>((resolve, reject) => {
             androidCallbacks().__anotherDeviceUnlock = (error) => {
                 delete androidCallbacks().__anotherDeviceUnlock;
                 if (error) reject(new Error(error));
                 else resolve();
             };
-            shell.deviceUnlock!(action);
+            ask();
         });
     }
 }

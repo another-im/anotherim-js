@@ -406,6 +406,27 @@ export class Store {
         return this.#recheckStorage();
     }
 
+    /**
+     * Keep the storage gate up even once the status stops gating, until the
+     * returned release is called (the split-vault design, 2026-10-20): an
+     * unsplit encrypted store opened by this device's key at start is
+     * `unlocked` at once, but the gate has to split it with the presence key
+     * -- the person's Touch ID, Windows Hello or screen lock -- and may ask
+     * for the recovery phrase once, before any chat is drawn. Taken before
+     * the unlock is sent, so the `<Unlocked>` it brings cannot open the app
+     * first. Releasing re-reads the status, which opens the app.
+     */
+    holdStorageGate(): () => void {
+        this.#gateHolds++;
+        let held = true;
+        return () => {
+            if (!held) return;
+            held = false;
+            this.#gateHolds--;
+            detach(this.#recheckStorage(), 'storage.status');
+        };
+    }
+
     // -- commands the views call ---------------------------------------
 
     /**
@@ -1472,6 +1493,8 @@ export class Store {
 
     /** The main window keeps its account in front for the next start (`begin`). */
     #remembersFront = false;
+    /** The storage gate's holds (`holdStorageGate`) still out. */
+    #gateHolds = 0;
 
     #keepFront(): void {
         if (this.#remembersFront && this.#state.activeAccount) writeFront(this.#state.activeAccount);
@@ -1609,7 +1632,10 @@ export class Store {
     /** Re-read the gate, and load once it is open. */
     async #recheckStorage(): Promise<void> {
         const status = await this.api.storageStatus();
-        const gating = storageGating(status);
+        // `call` gates as `locked` does (storageGating): the store is open for
+        // calls only and the chats stay behind the gate; a hold keeps it up
+        // over an open store the gate is still splitting.
+        const gating = storageGating(status) || this.#gateHolds > 0;
         const opening = this.#state.storageBlocked && !gating;
         /*
          * Once open, never shut again. A `pending-encrypt` reached from a

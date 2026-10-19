@@ -43,6 +43,13 @@ describe("the shell's commands", () => {
         expect(allowed()).toEqual(expect.arrayContaining(['system_lock_available', 'system_lock_ask', 'device_key_probe']));
     });
 
+    it('include the presence key of the split vault (2026-10-20) in all three places', () => {
+        const presence = ['presence_key_probe', 'presence_key_create', 'presence_key_read', 'presence_key_delete'];
+        expect(handlers()).toEqual(expect.arrayContaining(presence));
+        expect(commands()).toEqual(expect.arrayContaining(presence));
+        expect(allowed()).toEqual(expect.arrayContaining(presence));
+    });
+
     it('allowed by the capability exist in the handler', () => {
         const have = new Set(handlers());
         expect(allowed().filter((c) => !have.has(c))).toEqual([]);

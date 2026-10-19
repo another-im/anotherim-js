@@ -138,6 +138,13 @@ mod sso;
 pub mod device_key;
 #[cfg(feature = "desktop")]
 mod device_keyring;
+// The message store's presence key (K2 of the split-vault design,
+// 2026-10-20), which opens the messages' tier only with the person there:
+// its rules plain `std` (`make test-shell`), its platforms and commands in
+// presence_keyring.rs (the Secure Enclave, Windows Hello, Secret Service).
+pub mod presence_key;
+#[cfg(feature = "desktop")]
+mod presence_keyring;
 #[cfg(feature = "desktop")]
 /// The app lock: the system's own "confirm it's you" (Windows Hello, Touch ID).
 mod system_lock;

@@ -3,6 +3,12 @@
 //! through `--talk-name=org.freedesktop.secrets`), the Keychain on macOS, the
 //! Credential Manager on Windows. Android keeps its key behind the Keystore
 //! (DeviceUnlock.kt): there the commands answer none.
+//!
+//! The entry `message-store-device-key` is K1 of the split-vault design
+//! (2026-10-20): on a split store it opens the call tier alone, and the
+//! entries beside it -- `message-store-presence-key`, and on Windows
+//! `message-store-presence-challenge` -- are the presence key's
+//! (src/presence_keyring.rs), which opens the messages only with the person.
 
 use crate::device_key::{self, Vault, VaultError};
 use base64::Engine;

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { messagePreview, type Message } from '../src/protocol/model.js';
+import { messagePreview, storageGating, type Message } from '../src/protocol/model.js';
 
 /** A stored text message with every typed key, to override from. */
 function msg(over: Partial<Message> = {}): Message {
@@ -72,5 +72,17 @@ describe('messagePreview', () => {
         const p = messagePreview(msg({ content: { type: 'text', body: 'x'.repeat(100) } }), false, 20);
         expect(p).toHaveLength(20);
         expect(p.endsWith('…')).toBe(true);
+    });
+});
+
+/*
+ * The states that keep the chat UI behind the storage gate. `call` (the
+ * split-vault design, 2026-10-20) is one: accounts.db is open so a call can
+ * ring, the messages are not.
+ */
+describe('storageGating', () => {
+    it('gates locked, call and the pending migrations, and nothing else', () => {
+        expect(['locked', 'call', 'pending-encrypt', 'pending-decrypt'].map(storageGating)).toEqual([true, true, true, true]);
+        expect(['plaintext', 'unlocked', ''].map(storageGating)).toEqual([false, false, false]);
     });
 });

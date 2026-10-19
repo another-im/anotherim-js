@@ -4,6 +4,24 @@ What changed in another.im, newest first, in plain words. Each version
 names the libtacky it is built on: that is the library underneath that
 talks to the server.
 
+## Unreleased
+
+**Changed**
+- Your messages now open only with you there. An encrypted store is split
+  in two: the accounts, which this device opens by itself so a call can
+  still ring when the app starts hidden, and the messages, which open only
+  with Touch ID or Windows Hello on a computer, or your fingerprint, face
+  or screen lock on a phone, or your recovery key. Until then the app shows
+  "Your messages are locked", and calls still reach you. An existing
+  encrypted store is split the first time you unlock it after the update,
+  and the app asks once for your recovery key so it opens your messages
+  too.
+- On Linux there is no hardware the app can keep that key in: it stays in
+  the system keyring, and Preferences and the lock screen say so.
+- On a phone, a notification that arrives while the app is closed shows
+  the server's short summary instead of the message, since the messages
+  cannot be opened without you.
+
 ## 0.6.4 — 2026-10-19
 
 Built on libtacky 1.0.3.

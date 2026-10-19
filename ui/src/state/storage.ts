@@ -1,10 +1,27 @@
 import type { Store } from './store.js';
 import { Observable, errorText } from './observable.js';
-import { androidCallbacks, androidShell, type AndroidShell } from './android-shell.js';
+import { androidCallbacks, androidShell, type AndroidShell, type DeviceUnlockAction } from './android-shell.js';
+import type { StorageInfoReply } from '../protocol/generated/api.js';
 import { t } from '../i18n/index.js';
 
-/** The Android shell's half of "unlock with this device" (DeviceUnlock.kt). */
-export type DeviceUnlockShell = Pick<AndroidShell, 'deviceUnlockSaved' | 'deviceUnlock'>;
+/** The Android shell's half of "unlock with this device" (DeviceUnlock.kt, PresenceUnlock.kt). */
+export type DeviceUnlockShell = Pick<
+    AndroidShell,
+    'deviceUnlockSaved' | 'deviceUnlock' | 'deviceUnlockSplit' | 'deviceUnlockPrompt' | 'deviceUnlockHardware'
+>;
+
+/** Whether a prompt's answer was the person backing out rather than a failure. */
+export function cancelled(error: string): boolean {
+    return /cancel/i.test(error);
+}
+
+/**
+ * The gate's split-vault step (the design of 2026-10-20): '' none; `migrate`
+ * an unsplit store this device opened, held behind the gate until the
+ * presence key splits it; `phrase` the one-time request for the recovery
+ * key, for a store split without it.
+ */
+export type TierStep = '' | 'migrate' | 'phrase';
 
 /** The Android shell's half of it; null in a browser and on the desktop. */
 export function deviceUnlockShell(shell: AndroidShell | null = androidShell()): DeviceUnlockShell | null {
@@ -28,6 +45,17 @@ export function deviceUnlockShell(shell: AndroidShell | null = androidShell()): 
  * (DeviceUnlock.kt). The shell sends the key to the backend itself, so the
  * page never holds it; the page asks for `on`, `off` or `open` and reads
  * the slots (`storage info`). The passphrase slot stays either way.
+ *
+ * The split vault (the design of 2026-10-20): the store has two tiers,
+ * accounts.db (the credentials a call needs, under the device key K1, which
+ * opens without anybody) and every account's messages (under their own key,
+ * opened by the passphrase or by the presence key K2, which the platform
+ * releases only to the person). `storage status` says `call` while only the
+ * first is open; the gate stays up then (`storageGating`), and calls ring.
+ * Here: the Android half of it (the shell's `open-main` and `split`, with
+ * the prompt's words set first), the gate's hold over an unsplit store it is
+ * splitting, and the one-time recovery key request after a split made
+ * without the passphrase. The desktop half is state/desktop-key.ts.
  */
 export class StorageControl extends Observable {
     #store: Store;
@@ -40,6 +68,15 @@ export class StorageControl extends Observable {
     #slots: string[] | null = null;
     #deviceTried = false;
     #deviceTrying = false;
+    /** `storage info` as last read; null before. */
+    #info: StorageInfoReply | null = null;
+    #step: TierStep = '';
+    /** The store's hold on the gate while `#step` is out. */
+    #release: (() => void) | null = null;
+    /** The main tier's unlock through the shell is out. */
+    #mainTrying = false;
+    /** Why the shell's presence key did not open the messages ('' when it did, or was cancelled). */
+    #mainError = '';
 
     constructor(store: Store, device: DeviceUnlockShell | null = deviceUnlockShell()) {
         super();
@@ -86,21 +123,209 @@ export class StorageControl extends Observable {
         return this.#deviceTrying;
     }
 
-    /** Read the keyring's slots again (`storage info`, answered in every state). */
-    async readSlots(): Promise<void> {
-        if (!this.#device) return;
+    /** The keyring's slots as last read; empty before. */
+    get slots(): string[] {
+        return this.#slots ?? [];
+    }
+
+    /** The store has two tiers (`data.keys` exists); false before `storage info` answered, and from an older backend. */
+    get split(): boolean {
+        return !!this.#info?.split;
+    }
+
+    /** Which tier is open as last read: `none`, `call`, `main`, or '' before. */
+    get tier(): string {
+        return this.#info?.tier ?? '';
+    }
+
+    /** The main keyring's slots; the call keyring's on an unsplit store. */
+    get mainSlots(): string[] {
+        return this.#info?.mainSlots ?? this.slots;
+    }
+
+    /**
+     * A split store whose recovery key opens accounts.db but not yet the
+     * messages: split by the presence key alone, at the first start after
+     * the update. Until the person enters it once, losing this device's key
+     * loses the messages, so the gate asks and Preferences keeps saying so.
+     */
+    get phraseMissing(): boolean {
+        return this.split && this.slots.includes('passphrase') && !this.mainSlots.includes('passphrase');
+    }
+
+    /** The shell has the presence key's actions (a shell from before the split has not). */
+    get deviceTiers(): boolean {
+        const d = this.#device;
+        return !!d && typeof d.deviceUnlockSplit === 'function' && typeof d.deviceUnlockPrompt === 'function';
+    }
+
+    /** Whether the shell's presence key is held to the screen lock by hardware; null where it cannot say. */
+    get deviceHardware(): boolean | null {
+        const d = this.#device;
+        if (!d || typeof d.deviceUnlockHardware !== 'function') return null;
         try {
-            this.#slots = (await this.#store.api.storageInfo()).slots ?? [];
+            return !!d.deviceUnlockHardware();
+        } catch {
+            return null;
+        }
+    }
+
+    /** The gate's split-vault step. */
+    get tierStep(): TierStep {
+        return this.#step;
+    }
+
+    /** The shell's prompt for the main tier is out. */
+    get mainTrying(): boolean {
+        return this.#mainTrying;
+    }
+
+    /** Why the presence key did not open the messages; the gate then asks for the recovery key. */
+    get mainError(): string {
+        return this.#mainError;
+    }
+
+    /** Read the keyring again (`storage info`, answered in every state). */
+    async readSlots(): Promise<void> {
+        try {
+            this.#info = await this.#store.api.storageInfo();
+            this.#slots = this.#info.slots ?? [];
         } catch {
             this.#slots = [];
         }
         this.changed();
     }
 
+    /**
+     * Keep the gate up over the store until `release` (Store.holdStorageGate):
+     * taken before an unsplit store is opened by this device's key, so the
+     * split runs before any chat is drawn.
+     */
+    hold(): void {
+        if (this.#release) return;
+        this.#release = this.#store.holdStorageGate();
+        this.#step = 'migrate';
+        this.changed();
+    }
+
+    /** Let the gate go: the app opens if the store is open. */
+    release(): void {
+        const r = this.#release;
+        this.#release = null;
+        this.#step = '';
+        this.changed();
+        r?.();
+    }
+
+    /**
+     * The split is done: read the keyring and either let the gate go or ask
+     * for the recovery key once, when the main tier has no passphrase slot
+     * and the call tier has one to check it against.
+     */
+    async afterSplit(): Promise<void> {
+        await this.readSlots();
+        if (this.phraseMissing) {
+            this.#release ??= this.#store.holdStorageGate();
+            this.#step = 'phrase';
+            this.changed();
+        } else {
+            this.release();
+        }
+    }
+
+    /** The recovery key, once: the main tier's passphrase slot. Lets the gate go when it took. */
+    async addRecoveryPhrase(passphrase: string): Promise<boolean> {
+        await this.#act(() => this.#store.api.storageSetPassphrase(passphrase));
+        if (this.#error) return false;
+        await this.readSlots();
+        if (this.#step === 'phrase') this.release();
+        return true;
+    }
+
+    /** "Later": the gate goes; Preferences keeps the reminder. */
+    recoveryLater(): void {
+        this.#error = '';
+        this.release();
+    }
+
+    /** The messages opened with the recovery key, from `call`. */
+    unlockMain(passphrase: string): Promise<void> {
+        return this.#act(() => this.#store.api.storageUnlockMain({ passphrase }));
+    }
+
     /** Add the device slot (a new key) or remove it, the passphrase left as it is. */
     async setDeviceUnlock(on: boolean): Promise<void> {
+        // On a split store the shell prompts for the presence key as well.
+        if (on) this.setDevicePrompt();
         await this.#act(() => this.#askDevice(on ? 'on' : 'off'));
         await this.readSlots();
+    }
+
+    /** The words the shell's next prompt shows, in the page's language; nothing on an older shell. */
+    setDevicePrompt(): void {
+        this.#device?.deviceUnlockPrompt?.(t('Unlock another.im'), t('Your messages open only with your fingerprint, face or screen lock.'));
+    }
+
+    /**
+     * Open the messages with the shell's presence key (`open-main`: one
+     * BiometricPrompt, then `storage unlock {mainKey}` from `call`, or
+     * `{key, mainKey}` from `locked`). Resolves whether they opened. A
+     * cancel leaves the store in `call` and the gate up without a word;
+     * anything else is said, and the gate offers the recovery key.
+     */
+    async unlockMainWithDevice(): Promise<boolean> {
+        if (!this.deviceTiers || this.#mainTrying) return false;
+        this.#mainTrying = true;
+        this.#mainError = '';
+        this.changed();
+        this.setDevicePrompt();
+        try {
+            await this.#askDevice('open-main');
+        } catch (err) {
+            this.#mainTrying = false;
+            const why = errorText(err);
+            if (!cancelled(why)) {
+                console.warn('anotherim: the presence key did not open the messages', why);
+                this.#mainError = t('This device could not open your messages. Enter your recovery key.');
+            }
+            this.changed();
+            return false;
+        }
+        await this.#store.recheckStorage().catch(() => undefined);
+        this.#mainTrying = false;
+        this.changed();
+        return true;
+    }
+
+    /**
+     * Split the open, unsplit store with the shell's presence key (`split`,
+     * or `deviceUnlockSplit` with the passphrase as the main keyring's
+     * passphrase slot too), then let the gate go or ask for the recovery key.
+     * A cancel keeps the gate held for Unlock to ask again; a failure lets
+     * the person in on the unsplit store, which is tried again next start.
+     */
+    async splitWithDevice(passphrase = ''): Promise<boolean> {
+        if (!this.deviceTiers || this.#mainTrying) return false;
+        this.#mainTrying = true;
+        this.#mainError = '';
+        this.changed();
+        this.setDevicePrompt();
+        try {
+            await (passphrase ? this.#askDeviceSplit(passphrase) : this.#askDevice('split'));
+        } catch (err) {
+            this.#mainTrying = false;
+            const why = errorText(err);
+            if (cancelled(why)) {
+                this.changed();
+            } else {
+                console.warn('anotherim: the store was not split; it opens as it was', why);
+                this.release();
+            }
+            return false;
+        }
+        this.#mainTrying = false;
+        await this.afterSplit();
+        return true;
     }
 
     /**
@@ -122,9 +347,13 @@ export class StorageControl extends Observable {
             this.changed();
             return false;
         }
+        // An unsplit store this shell can split: held behind the gate from
+        // before it opens, so the split (one prompt) comes before any chat.
+        if (this.deviceTiers && !this.split) this.hold();
         try {
             await this.#askDevice('open');
         } catch {
+            this.release();
             this.#deviceTrying = false;
             this.#error = t('This device could not open the store. Enter your passphrase.');
             this.changed();
@@ -137,15 +366,24 @@ export class StorageControl extends Observable {
     }
 
     /** One action through the shell, answered by `__anotherDeviceUnlock(error)`. */
-    #askDevice(action: 'on' | 'off' | 'open'): Promise<void> {
+    #askDevice(action: DeviceUnlockAction): Promise<void> {
         const device = this.#device!;
+        return this.#answered(() => device.deviceUnlock(action));
+    }
+
+    #askDeviceSplit(passphrase: string): Promise<void> {
+        const device = this.#device!;
+        return this.#answered(() => device.deviceUnlockSplit!(passphrase));
+    }
+
+    #answered(ask: () => void): Promise<void> {
         return new Promise<void>((resolve, reject) => {
             androidCallbacks().__anotherDeviceUnlock = (error) => {
                 delete androidCallbacks().__anotherDeviceUnlock;
                 if (error) reject(new Error(error));
                 else resolve();
             };
-            device.deviceUnlock(action);
+            ask();
         });
     }
 

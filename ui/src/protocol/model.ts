@@ -1221,5 +1221,8 @@ export interface BackupSummary {
  * go unanswered.
  */
 export function storageGating(status: StorageStatus): boolean {
-    return status === 'locked' || status === 'pending-encrypt' || status === 'pending-decrypt';
+    // `call` (the split-vault design, 2026-10-20): accounts.db is open so a
+    // call can ring and connect, but the messages are not, and the chat UI
+    // stays behind the gate until the person opens them.
+    return status === 'locked' || status === 'call' || status === 'pending-encrypt' || status === 'pending-decrypt';
 }

@@ -155,3 +155,30 @@ Notes:
 - The backend loads `libtackymedia_webrtc.dylib` lazily (for a call), not at
   launch. Under the hardened runtime that is allowed because both are signed by
   the same team. A call has not been tried with a signed build yet.
+
+## The presence key: Developer ID versus an ad-hoc build
+
+Since the split-vault design (2026-10-20) the messages on disk open with a
+second key, the presence key (`src-tauri/src/presence_keyring.rs`): 32
+random bytes sealed to a Secure Enclave key that needs Touch ID or the login
+password for every use. The account credentials stay under the first key,
+which needs nobody, so a call still reaches an app started hidden in the
+menu bar; the chats open only after the person's Touch ID at start.
+
+Making an enclave key in the data-protection keychain needs an
+application identifier, which the Developer ID signature gives the app (team
+K78H7BT98L, hardened runtime). `Entitlements.plist` needs nothing more for
+it: no keychain-access-groups entry, since the app's own default group is
+used. The ad-hoc bundle `make bundle-macos` makes has no application
+identifier, and the keychain refuses it with errSecMissingEntitlement
+(-34018). The app then falls back, by itself and in this order, to a
+data-protection keychain item with the same "user presence" access control,
+and to the plain keychain entry handed out after the system's
+LocalAuthentication prompt. Both are reported as not hardware-protected:
+Preferences, Lock and encryption, names where the key is kept and says so.
+
+Not tried yet: no signed build has run this code. The first notarised
+build after 0.6.4 must be checked by hand on a Mac with Touch ID:
+Preferences should name the Secure Enclave, a restart should ask for Touch
+ID once before the chats show, and cancelling it should leave the app on
+"Your messages are locked" with calls still ringing.
