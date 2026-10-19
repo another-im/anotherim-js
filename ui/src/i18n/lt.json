@@ -1702,7 +1702,7 @@
     "Open in this window": "Atverti šiame lange",
     "Open in new window": "Atverti naujame lange",
     "Sound": "Garsas",
-    "A soft sound with each notification.": "Švelnus garsas su kiekvienu pranešimu.",
+    "A soft sound with each notification, and a quieter one for a message in the chat you have open.": "Švelnus garsas su kiekvienu pranešimu ir tylesnis, kai žinutė ateina į atidarytą pokalbį.",
     "Notification throttling": "Pranešimų ribojimas",
     "After a notification, the messages that come within this time raise none, and one notification then says how many came.": "Po pranešimo per šį laiką gautos žinutės pranešimų nesukelia, o vėliau vienas pranešimas nurodo, kiek jų atėjo.",
     "{n} minute": {

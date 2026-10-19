@@ -94,9 +94,11 @@ export function notice(
  * burst -- an announcement from the server itself reached each of an
  * account's sessions and their carbons, and every copy was pushed: three
  * alerts for one message (2026-10-05) -- and nothing in a push says which
- * message it is, so a burst for one chat rings once.
+ * message it is, so a burst for one chat rings once. 30 s, longer than
+ * anotherim-server's mod_apush push_window (20 s): its one trailing push for
+ * a burst updates the notice silently instead of ringing a second time.
  */
-export const REPEAT_WINDOW_MS = 10_000;
+export const REPEAT_WINDOW_MS = 30_000;
 
 /**
  * Whether a push rings: always when the chat has no notice up (none yet, or

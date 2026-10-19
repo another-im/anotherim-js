@@ -1702,7 +1702,7 @@
     "Open in this window": "Открыть в этом окне",
     "Open in new window": "Открыть в новом окне",
     "Sound": "Звук",
-    "A soft sound with each notification.": "Мягкий звук при каждом уведомлении.",
+    "A soft sound with each notification, and a quieter one for a message in the chat you have open.": "Мягкий звук при каждом уведомлении и более тихий, когда сообщение приходит в открытый чат.",
     "Notification throttling": "Ограничение уведомлений",
     "After a notification, the messages that come within this time raise none, and one notification then says how many came.": "После уведомления сообщения, пришедшие в течение этого времени, новых уведомлений не вызывают, а затем одно уведомление сообщает, сколько их пришло.",
     "{n} minute": {

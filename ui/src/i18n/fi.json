@@ -1622,7 +1622,7 @@
     "Open in this window": "Avaa tässä ikkunassa",
     "Open in new window": "Avaa uudessa ikkunassa",
     "Sound": "Ääni",
-    "A soft sound with each notification.": "Pehmeä ääni jokaisen ilmoituksen kanssa.",
+    "A soft sound with each notification, and a quieter one for a message in the chat you have open.": "Pehmeä ääni jokaisen ilmoituksen kanssa ja hiljaisempi, kun viesti tulee avoinna olevaan keskusteluun.",
     "Notification throttling": "Ilmoitusten rajoitus",
     "After a notification, the messages that come within this time raise none, and one notification then says how many came.": "Ilmoituksen jälkeen tämän ajan kuluessa tulevista viesteistä ei tule ilmoitusta, ja sen jälkeen yksi ilmoitus kertoo, montako niitä tuli.",
     "{n} minute": {

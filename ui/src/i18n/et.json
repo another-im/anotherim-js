@@ -1622,7 +1622,7 @@
     "Open in this window": "Ava selles aknas",
     "Open in new window": "Ava uues aknas",
     "Sound": "Heli",
-    "A soft sound with each notification.": "Pehme heli iga teavitusega.",
+    "A soft sound with each notification, and a quieter one for a message in the chat you have open.": "Pehme heli iga teavitusega ja vaiksem, kui sõnum tuleb avatud vestlusesse.",
     "Notification throttling": "Teavituste piiramine",
     "After a notification, the messages that come within this time raise none, and one notification then says how many came.": "Pärast teavitust ei too selle aja jooksul saabuvad sõnumid uut teavitust; seejärel ütleb üks teavitus, mitu neid tuli.",
     "{n} minute": {

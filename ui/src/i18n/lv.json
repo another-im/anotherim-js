@@ -1662,7 +1662,7 @@
     "Open in this window": "Atvērt šajā logā",
     "Open in new window": "Atvērt jaunā logā",
     "Sound": "Skaņa",
-    "A soft sound with each notification.": "Maiga skaņa ar katru paziņojumu.",
+    "A soft sound with each notification, and a quieter one for a message in the chat you have open.": "Maiga skaņa ar katru paziņojumu un klusāka, kad ziņa pienāk atvērtajā sarunā.",
     "Notification throttling": "Paziņojumu ierobežošana",
     "After a notification, the messages that come within this time raise none, and one notification then says how many came.": "Pēc paziņojuma šajā laikā saņemtās ziņas paziņojumus neizraisa, un pēc tam viens paziņojums pasaka, cik to bija.",
     "{n} minute": {

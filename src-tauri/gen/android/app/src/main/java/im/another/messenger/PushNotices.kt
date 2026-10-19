@@ -70,8 +70,11 @@ object PushNotices {
    * account's sessions and their carbons, and a hibernated session pushed
    * every copy: three alerts for one message (2026-10-05) -- and nothing in a
    * push says which message it is, so a burst for one chat alerts once.
+   * 30 s, longer than anotherim-server's mod_apush push_window (20 s): its
+   * one trailing push for a burst updates the notice silently instead of
+   * alerting a second time.
    */
-  const val REPEAT_WINDOW_MS = 10_000L
+  const val REPEAT_WINDOW_MS = 30_000L
 
   private val alertedAt = HashMap<String, Long>()
 

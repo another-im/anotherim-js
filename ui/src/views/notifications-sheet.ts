@@ -169,7 +169,7 @@ export class AimNotificationSettings extends LitElement {
             sound
                 ? toggleRow({
                       title: t('Sound'),
-                      subtitle: t('A soft sound with each notification.'),
+                      subtitle: t('A soft sound with each notification, and a quieter one for a message in the chat you have open.'),
                       checked: p.get(NOTIFY_SOUND) !== '0',
                       cls: 'notify-sound',
                       onChange: (on) => p.set(NOTIFY_SOUND, on ? '1' : '0'),
