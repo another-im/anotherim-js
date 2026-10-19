@@ -186,6 +186,26 @@ export class AppLock extends Observable {
     }
 
     /**
+     * The messages were just opened by the presence key (the split-vault
+     * design, 2026-10-20): the storage gate's prompt -- Touch ID, Windows
+     * Hello, BiometricPrompt -- was the person proving it is them, so the
+     * app lock takes that answer as its own and does not put the same prompt
+     * up a second time. Lifts a gate that is down, forced one included, and
+     * settles the start's lock before the stored switch comes to light (the
+     * gate calls this before the store opens, while `refresh` runs after).
+     * The lock after time away is untouched: it comes back as before.
+     */
+    grantFromStore(): void {
+        this.#startupDone = true;
+        this.#forced = false;
+        this.#promptDue = false;
+        this.#hiddenAt = 0;
+        this.#activeAt = now();
+        this.#setError('');
+        this.#setLocked(false);
+    }
+
+    /**
      * The gate's own prompt, once per lock: the lock screen calls it when it
      * comes up, so the owner meets the fingerprint and not a button.
      */

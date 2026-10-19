@@ -186,3 +186,136 @@ describe('StorageControl, unlock with this device', () => {
         expect([c.error, c.deviceOn]).toEqual(['storage is not unlocked', true]);
     });
 });
+
+/*
+ * The split vault on Android (the design of 2026-10-20): the shell's
+ * presence key behind BiometricPrompt opens the messages (`open-main`) and
+ * splits a store from before (`split`, `deviceUnlockSplit`); the page sets
+ * the prompt's words first, in its own language. An older shell lacks the
+ * new methods and is left to behave as before.
+ */
+describe('StorageControl, the presence key through the Android shell', () => {
+    afterEach(() => delete androidCallbacks().__anotherDeviceUnlock);
+
+    function tiers(hardware = true) {
+        const s = {
+            actions: [] as string[],
+            deviceUnlockSaved: () => true,
+            deviceUnlock: (action: string) => void s.actions.push(action),
+            deviceUnlockSplit: (passphrase: string) => void s.actions.push(`split:${passphrase}`),
+            deviceUnlockPrompt: (title: string, subtitle: string) => void s.actions.push(`prompt:${title}|${subtitle}`),
+            deviceUnlockHardware: () => hardware,
+        };
+        return s;
+    }
+
+    async function opened(status: string, device: DeviceUnlockShell | null) {
+        const { transport, store } = await setup();
+        void store.begin();
+        transport.answer('storage', 'status', status);
+        await flush();
+        return { transport, store, c: new StorageControl(store, device) };
+    }
+
+    const reply = (error = '') => androidCallbacks().__anotherDeviceUnlock!(error);
+    const PROMPT = 'prompt:Unlock another.im|Your messages open only with your fingerprint, face or screen lock.';
+
+    it('opens the messages from call with open-main, the prompt’s words set first', async () => {
+        const s = tiers();
+        const { transport, store, c } = await opened('call', s);
+        expect(store.state.storageBlocked).toBe(true);
+        expect(c.deviceTiers).toBe(true);
+        const done = c.unlockMainWithDevice();
+        expect(c.mainTrying).toBe(true);
+        expect(s.actions).toEqual([PROMPT, 'open-main']);
+        // The keys never cross the page.
+        expect(transport.calls('storage', 'unlock')).toHaveLength(0);
+        reply();
+        await flush();
+        transport.answer('storage', 'status', 'unlocked');
+        await flush();
+        expect(store.state.storageBlocked).toBe(false);
+        void done;
+    });
+
+    it('a cancel leaves the gate without a word; a failure asks for the recovery key', async () => {
+        const s = tiers();
+        const { store, c } = await opened('call', s);
+        const first = c.unlockMainWithDevice();
+        reply('cancelled');
+        expect(await first).toBe(false);
+        expect([c.mainTrying, c.mainError, store.state.storageBlocked]).toEqual([false, '', true]);
+        const second = c.unlockMainWithDevice();
+        reply('KeyPermanentlyInvalidatedException');
+        expect(await second).toBe(false);
+        expect(c.mainError).toContain('Enter your recovery key');
+    });
+
+    it('holds an unsplit store behind the gate through open, splits it with the prompt, then lets go', async () => {
+        const s = tiers();
+        const { transport, store, c } = await opened('locked', s);
+        const open = c.unlockWithDevice();
+        transport.answer('storage', 'info', { slots: ['passphrase', 'device'], split: false });
+        await flush();
+        expect(c.tierStep).toBe('migrate');
+        expect(s.actions).toEqual(['open']);
+        reply();
+        await flush();
+        transport.answer('storage', 'status', 'unlocked');
+        await open;
+        // Open, and still behind the gate.
+        expect(store.state.storageBlocked).toBe(true);
+
+        const split = c.splitWithDevice('');
+        expect(s.actions).toEqual(['open', PROMPT, 'split']);
+        reply();
+        await flush();
+        transport.answer('storage', 'info', { slots: ['passphrase', 'device'], split: true, mainSlots: ['passphrase', 'device'] });
+        expect(await split).toBe(true);
+        expect(c.tierStep).toBe('');
+        await flush();
+        transport.answer('storage', 'status', 'unlocked');
+        await flush();
+        expect(store.state.storageBlocked).toBe(false);
+    });
+
+    it('splits with the passphrase through deviceUnlockSplit, and a store split without it asks for it once', async () => {
+        const s = tiers();
+        const { transport, c } = await opened('unlocked', s);
+        c.hold();
+        const split = c.splitWithDevice('ABCDE-FGHJK');
+        expect(s.actions).toEqual([PROMPT, 'split:ABCDE-FGHJK']);
+        reply();
+        await flush();
+        transport.answer('storage', 'info', { slots: ['passphrase', 'device'], split: true, mainSlots: ['device'] });
+        await split;
+        expect([c.tierStep, c.phraseMissing]).toEqual(['phrase', true]);
+        // Later: the gate goes, Preferences keeps the reminder.
+        c.recoveryLater();
+        expect(c.tierStep).toBe('');
+        expect(c.phraseMissing).toBe(true);
+    });
+
+    it('says whether hardware holds the key, and leaves an older shell as it was', async () => {
+        expect((await opened('call', tiers(true))).c.deviceHardware).toBe(true);
+        expect((await opened('call', tiers(false))).c.deviceHardware).toBe(false);
+        const old = { deviceUnlockSaved: () => true, deviceUnlock: () => undefined };
+        const o = await opened('locked', old);
+        expect([o.c.deviceTiers, o.c.deviceHardware]).toEqual([false, null]);
+        expect(await o.c.unlockMainWithDevice()).toBe(false);
+        expect(await o.c.splitWithDevice('x')).toBe(false);
+        // No hold for a store an older shell opens: it opens as before.
+        const open = o.c.unlockWithDevice();
+        o.transport.answer('storage', 'info', { slots: ['passphrase', 'device'] });
+        await flush();
+        expect(o.c.tierStep).toBe('');
+        void open;
+    });
+
+    it('turning the device key on sets the prompt’s words first: on a split store the shell prompts for the presence key too', async () => {
+        const s = tiers();
+        const { c } = await opened('unlocked', s);
+        void c.setDeviceUnlock(true);
+        expect(s.actions).toEqual([PROMPT, 'on']);
+    });
+});

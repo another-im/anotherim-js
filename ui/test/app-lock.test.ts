@@ -281,3 +281,48 @@ describe('AppLock', () => {
         expect(lock.locked).toBe(false);
     });
 });
+
+/*
+ * The split vault (the design of 2026-10-20): the storage gate's prompt for
+ * the presence key is the person proving it is them, so the app lock takes
+ * that yes as its own and the start asks once.
+ */
+describe('AppLock.grantFromStore', () => {
+    it('lifts a gate that is down without a prompt of its own', async () => {
+        const system = fakeSystem();
+        const { lock } = await lockWith({ app_lock_system: '1' }, system);
+        expect(lock.locked).toBe(true);
+        lock.grantFromStore();
+        expect(lock.locked).toBe(false);
+        expect(system.asked).toEqual([]);
+        // The gate's own prompt is not due any more either.
+        lock.promptOnce();
+        expect(system.asked).toEqual([]);
+    });
+
+    it('given before the switch comes to light, the start does not lock again', async () => {
+        const system = fakeSystem();
+        const { transport, backend } = await fakeBackend();
+        const store = new Store(backend);
+        const lock = new AppLock(store, system);
+        lock.grantFromStore();
+        const ready = lock.refresh();
+        for (const [args, token] of transport.calls('setting', 'get')) {
+            transport.deliver(['result', token!, String(args.key) === 'app_lock_system' ? '1' : '']);
+        }
+        await ready;
+        expect([lock.on, lock.locked]).toEqual([true, false]);
+        expect(system.asked).toEqual([]);
+        // The lock after time away is as before.
+        lock.lock();
+        expect(lock.locked).toBe(true);
+    });
+
+    it('lifts the lock forced by a call answered over the lock screen', async () => {
+        const { lock } = await lockWith({});
+        lock.lockOverLockScreen();
+        expect(lock.locked).toBe(true);
+        lock.grantFromStore();
+        expect(lock.locked).toBe(false);
+    });
+});

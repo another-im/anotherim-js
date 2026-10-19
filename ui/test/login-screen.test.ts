@@ -397,7 +397,8 @@ describe('the encryption offer', () => {
         const offer = new EncryptionOffer(store, env({ desktop: true, desktopKeyring: true }));
         expect(offer.key).toBe('os-keyring');
         await offer.enable();
-        expect(asked).toEqual(['device_key_create']);
+        // No presence key here (the probe answers nothing): one tier, as before the split.
+        expect(asked).toEqual(['presence_key_probe', 'device_key_create']);
         expect(setKey).toHaveBeenCalledWith(KEY);
         expect(offer.stage).toBe('phrase');
         expect(offer.error).toBe('');

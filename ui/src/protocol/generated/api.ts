@@ -1784,12 +1784,20 @@ export type StorageInfoReply = {
     /** Whether the last unlock found the autolock delay set with the key. False when it was edited in the keyring file, changed by a slot deleted from it, set while locked, or carried over from an older keyring. libtacky runs no timer: the host locks after `autolock` itself, and decides whether to trust an unvouched value (ask the user, lock sooner). True before any unlock in this process. */
     autolockVerified?: boolean;
     hardware?: string[];
+    /** Main slots that need the 32 bytes. */
+    mainHardware?: string[];
+    /** The main keyring's slots; equals `slots` on an unsplit store. */
+    mainSlots?: string[];
     slots?: string[];
+    /** Whether the store has two tiers (data.keys exists). */
+    split?: boolean;
+    /** `none` while plaintext or locked, `call`, or `main` (both tiers open; `main` on an unsplit unlocked store). */
+    tier?: string;
 };
 
-/** The store's state word, a bare string (`storage status`). */
-export type StorageStatus = 'locked' | 'plaintext' | 'unlocked' | 'pending-encrypt' | 'pending-decrypt' | (string & {});
-export const StorageStatusValues = ['locked', 'plaintext', 'unlocked', 'pending-encrypt', 'pending-decrypt'] as const;
+/** The store's state word, a bare string (`storage status`). `call`: the call tier is open and the per-account stores are closed; only calls work. */
+export type StorageStatus = 'locked' | 'plaintext' | 'unlocked' | 'pending-encrypt' | 'pending-decrypt' | 'call' | (string & {});
+export const StorageStatusValues = ['locked', 'plaintext', 'unlocked', 'pending-encrypt', 'pending-decrypt', 'call'] as const;
 
 /** A XEP-0501 story: an Atom entry (XEP-0472) on a stories PEP node, with one media enclosure. Reserved at 0.9.9-alpha6; nothing returns it yet. Other fields may arrive, as strings. */
 export type Story = {
@@ -5454,13 +5462,35 @@ export type StorageSetAutolockArgs = {
 export type StorageSetDeviceKeyArgs = {
     /** 32 raw bytes the host keeps (on Android, behind the Keystore). */
     key: Base64;
+    /** K2 for the main tier's device slot; required on a split store. */
+    mainKey?: Base64;
+};
+
+export type StorageSetPassphraseArgs = {
+    /** The passphrase. */
+    passphrase: string;
 };
 
 export type StorageSetPinArgs = {
     /** A device key to add in the same step. */
     deviceKey?: Base64;
+    /** K2 to bind the main tier's PIN slot to (split store). */
+    mainDeviceKey?: Base64;
     /** The new PIN. */
     pin: string;
+};
+
+export type StorageSplitArgs = {
+    /** K1, when the call keyring's PIN slot is bound to it. */
+    deviceKey?: Base64;
+    /** K2 to bind the main keyring's PIN slot to. */
+    mainDeviceKey?: Base64;
+    /** K2 for the main keyring's device slot. */
+    mainKey?: Base64;
+    /** The passphrase, checked against the call keyring; it becomes the main keyring's passphrase slot. */
+    passphrase?: string;
+    /** The PIN, checked against the call keyring; it becomes the main keyring's PIN slot. */
+    pin?: string;
 };
 
 export type StorageStatusArgs = Record<string, never>;
@@ -5470,6 +5500,10 @@ export type StorageUnlockArgs = {
     deviceKey?: Base64;
     /** The 32-byte device key, where a device slot exists. */
     key?: Base64;
+    /** K2 as bound into the main tier's PIN slot; goes with pin. */
+    mainDeviceKey?: Base64;
+    /** The 32-byte presence key K2 that opens the main tier's device slot on a split store (ignored on an unsplit one). */
+    mainKey?: Base64;
     /** The passphrase. */
     passphrase?: string;
     /** The PIN, where a PIN slot exists. */
@@ -7299,8 +7333,14 @@ export type StorageMigrateProgressEvent = {
     total?: number;
 };
 
+/** The store was split into two tiers. */
+export type StorageSplitEvent = Dict;
+
 /** The store unlocked. */
-export type StorageUnlockedEvent = Dict;
+export type StorageUnlockedEvent = {
+    /** `call` (accounts.db open, per-account stores closed) or `main` (everything open). */
+    tier?: string;
+};
 
 /** A story was published, by a contact or by the account (here or on another device). No Tacky module emits it today. */
 export type StoriesPublishedEvent = {
@@ -7502,6 +7542,7 @@ export interface TackyEvents {
     'storage.Imported': StorageImportedEvent;
     'storage.Locked': StorageLockedEvent;
     'storage.MigrateProgress': StorageMigrateProgressEvent;
+    'storage.Split': StorageSplitEvent;
     'storage.Unlocked': StorageUnlockedEvent;
     'stories.Published': StoriesPublishedEvent;
     'tags.Changed': TagsChangedEvent;
@@ -10017,9 +10058,19 @@ export class StorageWire {
         return this.#backend.request<T>('storage', 'set_device_key', args);
     }
 
+    /** Add the main tier's passphrase slot on a split store whose passphrase (checked against the call keyring) opens the call tier but not yet the main one. */
+    set_passphrase<T = string>(args: StorageSetPassphraseArgs): Promise<T> {
+        return this.#backend.request<T>('storage', 'set_passphrase', args);
+    }
+
     /** Add or replace the PIN slot. */
     set_pin<T = string>(args: StorageSetPinArgs): Promise<T> {
         return this.#backend.request<T>('storage', 'set_pin', args);
+    }
+
+    /** Split an unlocked, unsplit store into the call tier (accounts.db, today's key) and the main tier (every per-account store under a new key, keyring data.keys): the main keyring is written with the slots the given secrets allow, every per-account store is re-encrypted through the staged migration, accounts.db is untouched. */
+    split<T = string>(args: StorageSplitArgs = {}): Promise<T> {
+        return this.#backend.request<T>('storage', 'split', args);
     }
 
     /** The store's state word: locked, plaintext, unlocked, pending-encrypt or pending-decrypt. A bare string, not an object: there is no tacky::core::wire schema entry, so it crosses as a JSON string. */
@@ -10027,7 +10078,7 @@ export class StorageWire {
         return this.#backend.request<T>('storage', 'status', args);
     }
 
-    /** Unlock with one of a passphrase, a PIN or a device key. */
+    /** Unlock with one of a passphrase, a PIN or a device key. On a split store a request without a main-tier secret opens the call tier only (status `call`); from `call`, a request with one opens the main tier. */
     unlock<T = string>(args: StorageUnlockArgs = {}): Promise<T> {
         return this.#backend.request<T>('storage', 'unlock', args);
     }
@@ -12290,8 +12341,16 @@ export class StorageTell {
         this.#backend.notify('storage', 'set_device_key', args);
     }
 
+    set_passphrase(args: StorageSetPassphraseArgs): void {
+        this.#backend.notify('storage', 'set_passphrase', args);
+    }
+
     set_pin(args: StorageSetPinArgs): void {
         this.#backend.notify('storage', 'set_pin', args);
+    }
+
+    split(args: StorageSplitArgs = {}): void {
+        this.#backend.notify('storage', 'split', args);
     }
 
     status(args: StorageStatusArgs = {}): void {
@@ -13091,7 +13150,9 @@ export const METHOD_KINDS: Readonly<Record<string, 'notify' | 'request'>> = {
     'storage.request_encrypt': 'request',
     'storage.set_autolock': 'request',
     'storage.set_device_key': 'request',
+    'storage.set_passphrase': 'request',
     'storage.set_pin': 'request',
+    'storage.split': 'request',
     'storage.status': 'request',
     'storage.unlock': 'request',
     'stories.delete': 'request',

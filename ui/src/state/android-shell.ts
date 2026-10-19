@@ -101,15 +101,33 @@ export interface AndroidShell {
     requestBatteryExemption(): void;
     /** Keep the foreground "connected" service running (and start it now), or stop it. */
     setConnectedService(on: boolean): void;
-    // -- unlock with this device (state/storage.ts, DeviceUnlock.kt) --
+    // -- unlock with this device (state/storage.ts, DeviceUnlock.kt, PresenceUnlock.kt) --
     /** Whether the shell keeps a sealed store key. */
     deviceUnlockSaved(): boolean;
     /**
      * `on` (a new key as the store's device slot), `off` (the slot and the
      * key gone) or `open` (unlock the store with it); the shell sends the
      * request itself and answers through `__anotherDeviceUnlock(error)`.
+     *
+     * Since the split-vault design (2026-10-20) there are two keys: K1, as
+     * before, released without anybody, which on a split store opens the
+     * call tier only (`open` lands in `call`), and K2, the presence key,
+     * which the Keystore releases only through BiometricPrompt. `on` then
+     * prompts for K2 too on a split store; `open-main` prompts, then opens
+     * the main tier (from `locked` or `call`); `split` prompts, then splits
+     * an unlocked, unsplit store with K2 as the main keyring's device slot.
+     * A cancelled prompt answers a non-empty error (`cancelled`).
      */
-    deviceUnlock(action: 'on' | 'off' | 'open'): void;
+    deviceUnlock(action: DeviceUnlockAction): void;
+    /**
+     * `split` with the passphrase as the main keyring's passphrase slot too
+     * ('' for none). Absent on a shell from before the split.
+     */
+    deviceUnlockSplit?(passphrase: string): void;
+    /** The title and subtitle the next prompt shows: the page's words, in its language. Absent on an older shell. */
+    deviceUnlockPrompt?(title: string, subtitle: string): void;
+    /** Whether the presence key is bound to the screen lock in hardware; false on a phone with no secure lock screen. Absent on an older shell. */
+    deviceUnlockHardware?(): boolean;
     // -- the app lock: the phone's screen lock (state/system-lock.ts, ScreenLock.kt) --
     /** Whether the phone has a screen lock the system prompt can ask for. Absent on an older shell. */
     screenLockAvailable?(): boolean;
@@ -120,6 +138,9 @@ export interface AndroidShell {
     /** FLAG_SECURE on the window: no recents card of the chats, no screenshots. */
     setSecure?(on: boolean): void;
 }
+
+/** What `deviceUnlock` is asked to do (see there). */
+export type DeviceUnlockAction = 'on' | 'off' | 'open' | 'open-main' | 'split';
 
 /** The call half of the shell (state/native-calls.ts). */
 export type AndroidCallShell = Pick<

@@ -3,6 +3,7 @@ import { customElement, property, state } from 'lit/decorators.js';
 import type { Store } from '../state/store.js';
 import { storageControl, type StorageControl } from '../state/storage.js';
 import { desktopKey, type DesktopKey } from '../state/desktop-key.js';
+import { appLock } from '../state/app-lock.js';
 import { sharedStyles } from './shared-styles.js';
 import { icon } from './icon.js';
 import { t } from '../i18n/index.js';
@@ -22,6 +23,20 @@ import { t } from '../i18n/index.js';
  * On Android a store with this device's key (`state/storage.ts`, "unlock
  * with this device") is opened with it first, once, and the passphrase is
  * asked for only when that fails.
+ *
+ * The split vault (the design of 2026-10-20): a split store opened by this
+ * device's key is in `call` -- the accounts open, so calls ring and connect,
+ * the messages not. The gate stays up then ("Your messages are locked"),
+ * puts the presence key's prompt up by itself once while the window is in
+ * sight (Touch ID, Windows Hello, the phone's fingerprint, face or screen
+ * lock; on Linux the keyring hands it over with no prompt) and keeps an
+ * Unlock button for after a cancel. Only when the presence key failed or is
+ * gone does it ask for the recovery key. A store from before the split,
+ * opened by this device's key or the passphrase, is held here while it is
+ * split (the person's first unlock after the update, never a background
+ * one), and a store split without the recovery key asks for it once, with
+ * Later. Where no hardware holds the key, it says so. A successful prompt
+ * here is the app lock's too (`grantFromStore`), so the start asks once.
  *
  * A migration can be abandoned (Cancel, `cancel_pending`) and retried in place
  * after a failure; a locked store cannot be walked past. The status itself is
@@ -154,6 +169,12 @@ export class AimStorageGate extends LitElement {
     @state() private reveal = false;
     @state() private rev = 0;
 
+    /** The recovery key typed at the passphrase prompt of an unsplit store, for its split. */
+    #migratePassphrase = '';
+    /** The prompt was put up by itself for this `call` / this split; Unlock asks again. */
+    #autoCall = false;
+    #autoMigrate = false;
+    #onVisible = () => this.rev++;
     #control: StorageControl | null = null;
     #off: (() => void) | undefined;
     /** The desktop app's kept device key, tried before the passphrase is asked for. */
@@ -166,12 +187,15 @@ export class AimStorageGate extends LitElement {
         this.#off = this.#control.subscribe(() => this.rev++);
         this.#key = desktopKey(this.store);
         this.#offKey = this.#key.subscribe(() => this.rev++);
+        if (this.#key.present) void this.#key.probePresence();
+        if (typeof document !== 'undefined') document.addEventListener('visibilitychange', this.#onVisible);
     }
 
     override disconnectedCallback() {
         super.disconnectedCallback();
         this.#off?.();
         this.#offKey?.();
+        if (typeof document !== 'undefined') document.removeEventListener('visibilitychange', this.#onVisible);
     }
 
     override willUpdate(changed: Map<string, unknown>) {
@@ -185,6 +209,105 @@ export class AimStorageGate extends LitElement {
         if (changed.has('status') && this.status === 'locked') void this.#control?.unlockWithDevice();
         // A locked store in the desktop app: the kept key first, once.
         if (this.status === 'locked') void this.#key?.unlockOnce();
+        if (changed.has('status') && this.status !== 'call') this.#autoCall = false;
+        // The person's prompts, once by themselves and only in sight: a start
+        // hidden in the tray waits in `call`, reachable for calls, until the
+        // window is shown.
+        const inSight = typeof document === 'undefined' || document.visibilityState !== 'hidden';
+        const step = this.#control?.tierStep ?? '';
+        if (inSight && this.status === 'call' && !this.#autoCall && this.#presenceReady()) {
+            this.#autoCall = true;
+            void this.#unlockMain();
+        }
+        if (step !== 'migrate') this.#autoMigrate = false;
+        if (inSight && step === 'migrate' && this.status === 'unlocked' && !this.#autoMigrate) {
+            this.#autoMigrate = true;
+            void this.#migrate();
+        }
+    }
+
+    /** The desktop app (its keys in the shell), not the Android one. */
+    #desktop(): boolean {
+        return !!this.#key?.present && !this.#control?.deviceAvailable;
+    }
+
+    /** The presence key can be asked for here; on the desktop once the shell answered the probe. */
+    #presenceReady(): boolean {
+        if (this.#desktop()) return !!this.#key!.presence?.available;
+        return !!this.#control?.deviceTiers;
+    }
+
+    /** The presence key's prompt is out. */
+    #presenceTrying(): boolean {
+        return !!(this.#key?.mainTrying || this.#control?.mainTrying);
+    }
+
+    /** Why the presence key did not open the messages: the gate asks for the recovery key then. */
+    #presenceError(): string {
+        return (this.#desktop() ? this.#key?.mainError : this.#control?.mainError) ?? '';
+    }
+
+    /** Where no hardware holds the key to the person: the gate and Preferences say so. */
+    #notHardware(): string {
+        if (this.#desktop()) {
+            const p = this.#key!.presence;
+            return p?.available && !p.hardware
+                ? t('On this computer the key that opens your messages is kept in the system keyring and is not protected by hardware; the lock is a screen lock only.')
+                : '';
+        }
+        return this.#control?.deviceTiers && this.#control.deviceHardware === false
+            ? t('This phone has no secure screen lock, so the key that opens your messages is not protected by hardware.')
+            : '';
+    }
+
+    /** The Unlock button's words: what the prompt will be. */
+    #unlockLabel(): string {
+        if (!this.#desktop()) return this.#control?.deviceTiers ? t('Unlock with your fingerprint, face or screen lock') : t('Unlock');
+        const kind = this.#key!.presence?.kind;
+        if (kind === 'secure-enclave' || kind === 'keychain-acl') return t('Unlock with Touch ID');
+        if (kind === 'windows-hello') return t('Unlock with Windows Hello');
+        // The plain entry: behind LocalAuthentication on a Mac, nothing on Linux.
+        if (kind === 'secret-service' && appLock(this.store).kind === 'macos') return t('Unlock with Touch ID');
+        return t('Unlock');
+    }
+
+    /** The presence key's prompt, then the messages; the app lock takes its yes. */
+    async #unlockMain(): Promise<void> {
+        const ok = this.#desktop() ? await this.#key!.unlockMainOnce(t('Unlock another.im')) : await this.#control!.unlockMainWithDevice();
+        if (ok) appLock(this.store).grantFromStore();
+    }
+
+    /** Split the store from before the split; its prompt is the app lock's yes too. */
+    async #migrate(): Promise<void> {
+        const passphrase = this.#migratePassphrase;
+        const ok = this.#desktop()
+            ? await this.#key!.migrate(t('Protect your messages'), passphrase)
+            : await this.#control!.splitWithDevice(passphrase);
+        if (ok) {
+            this.#migratePassphrase = '';
+            appLock(this.store).grantFromStore();
+        }
+    }
+
+    /**
+     * The passphrase at a locked store. One from before the split, with this
+     * device's key slot, on a device that can keep a presence key, is held
+     * behind the gate through the unlock and split with the passphrase as
+     * the main keyring's slot too.
+     */
+    async #unlockWithPassphrase(c: StorageControl, passphrase: string): Promise<void> {
+        await c.readSlots();
+        const presence = this.#desktop() ? !!(await this.#key!.probePresence()).available : c.deviceTiers;
+        const migrate = presence && !c.split && c.slots.includes('device');
+        if (migrate) {
+            this.#migratePassphrase = passphrase;
+            c.hold();
+        }
+        await c.unlock(passphrase);
+        if (migrate && c.error) {
+            this.#migratePassphrase = '';
+            c.release();
+        }
     }
 
     override updated(changed: Map<string, unknown>) {
@@ -194,6 +317,8 @@ export class AimStorageGate extends LitElement {
     override render() {
         const c = this.#control;
         const s = this.status;
+        if (c?.tierStep === 'phrase') return this.#phraseCard(c);
+        if (c && (s === 'call' || (c.tierStep === 'migrate' && s === 'unlocked'))) return this.#lockedCard(c, s === 'call');
         const unlocking = s === 'locked';
         const encrypting = s === 'pending-encrypt';
         const decrypting = s === 'pending-decrypt';
@@ -275,6 +400,101 @@ export class AimStorageGate extends LitElement {
         </form>`;
     }
 
+    /**
+     * The messages locked, the accounts open (`call`), or a store from
+     * before the split held while it is split: the presence key's Unlock,
+     * the recovery key only when that key failed or is gone, the honest
+     * note where no hardware holds it.
+     */
+    #lockedCard(c: StorageControl, call: boolean) {
+        const migrating = !!this.#key?.migrating || (c.busy && !call);
+        if (migrating || this.#presenceTrying()) {
+            return html`<div class="card" role="dialog" aria-modal="true" aria-label=${t('Your messages are locked')}>
+                <div class="title">${icon('lock', 22)}<h2>${t('Your messages are locked')}</h2></div>
+                ${call ? html`<p class="blurb calls">${t('Calls still reach you while your messages are locked.')}</p>` : nothing}
+                <p class="plain">${t('Opening your message store…')}</p>
+                ${migrating ? this.#bar(c) : nothing}
+            </div>`;
+        }
+        const why = this.#presenceError() || (call ? c.error : '');
+        // The recovery key: only when the presence key failed or there is none here.
+        const wantsPassphrase = call && (!!this.#presenceError() || !this.#presenceReady());
+        const note = this.#notHardware();
+        return html`<form class="card" role="dialog" aria-modal="true" aria-label=${t('Your messages are locked')} @submit=${this.#submitMain}>
+            <div class="title">${icon('lock', 22)}<h2>${t('Your messages are locked')}</h2></div>
+            ${call ? html`<p class="blurb calls">${t('Calls still reach you while your messages are locked.')}</p>` : nothing}
+            ${note ? html`<p class="blurb not-hardware">${note}</p>` : nothing}
+            ${why ? html`<p class="why" role="alert">${why}</p>` : nothing}
+            ${wantsPassphrase
+                ? html`<label class="sr-only" for="pass">${t('Passphrase')}</label>
+                      <input
+                          id="pass"
+                          type=${this.reveal ? 'text' : 'password'}
+                          autocomplete="current-password"
+                          placeholder=${t('passphrase')}
+                          ?disabled=${c.busy}
+                          .value=${this.entry}
+                          @input=${(e: Event) => (this.entry = (e.target as HTMLInputElement).value)}
+                      />`
+                : nothing}
+            <div class="buttons">
+                ${this.#presenceReady()
+                    ? html`<button
+                          type="button"
+                          class="btn ${wantsPassphrase ? 'btn--quiet' : ''} presence"
+                          ?disabled=${c.busy}
+                          @click=${() => void (call ? this.#unlockMain() : this.#migrate())}
+                      >
+                          ${this.#unlockLabel()}
+                      </button>`
+                    : nothing}
+                ${wantsPassphrase
+                    ? html`<button type="submit" class="btn go" ?disabled=${c.busy || !this.entry}>${t('Unlock')}</button>`
+                    : nothing}
+            </div>
+        </form>`;
+    }
+
+    /** The one-time request for the recovery key, after a split made without it. */
+    #phraseCard(c: StorageControl) {
+        return html`<form class="card phrase" role="dialog" aria-modal="true" aria-label=${t('Recovery key')} @submit=${this.#submitPhrase}>
+            <div class="title">${icon('lock', 22)}<h2>${t('Recovery key')}</h2></div>
+            <p class="blurb">${t("Enter your recovery key once so it can still open your messages if this device's key is lost.")}</p>
+            <label class="sr-only" for="pass">${t('Recovery key')}</label>
+            <input
+                id="pass"
+                type="text"
+                autocomplete="off"
+                spellcheck="false"
+                ?disabled=${c.busy}
+                .value=${this.entry}
+                @input=${(e: Event) => (this.entry = (e.target as HTMLInputElement).value)}
+            />
+            ${c.error ? html`<p class="why" role="alert">${c.error}</p>` : nothing}
+            <div class="buttons">
+                <button type="button" class="btn btn--quiet later" ?disabled=${c.busy} @click=${() => c.recoveryLater()}>${t('Later')}</button>
+                <button type="submit" class="btn go" ?disabled=${c.busy || !this.entry.trim()}>${t('Save')}</button>
+            </div>
+        </form>`;
+    }
+
+    #submitMain(e: Event) {
+        e.preventDefault();
+        const c = this.#control;
+        if (!c || c.busy || !this.entry) return;
+        void c.unlockMain(this.entry);
+    }
+
+    #submitPhrase(e: Event) {
+        e.preventDefault();
+        const c = this.#control;
+        const phrase = this.entry.trim();
+        if (!c || c.busy || !phrase) return;
+        void c.addRecoveryPhrase(phrase).then((ok) => {
+            if (ok) this.entry = '';
+        });
+    }
+
     /** Indeterminate until the first `<MigrateProgress>` names a total, since the file scan comes first. */
     #bar(c: StorageControl) {
         const total = c.progressTotal;
@@ -292,7 +512,7 @@ export class AimStorageGate extends LitElement {
         const s = this.status;
         if ((s === 'locked' || s === 'pending-encrypt') && !this.entry) return;
         if (s === 'pending-encrypt' && this.again !== this.entry) return;
-        if (s === 'locked') void c.unlock(this.entry);
+        if (s === 'locked') void this.#unlockWithPassphrase(c, this.entry);
         else if (s === 'pending-encrypt') void c.encrypt(this.entry);
         else if (s === 'pending-decrypt') void c.decrypt();
     }

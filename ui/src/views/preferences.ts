@@ -20,6 +20,7 @@ import {
     type Preferences,
 } from '../state/preferences.js';
 import { storageControl, type StorageControl } from '../state/storage.js';
+import { desktopKey, type PresenceKind } from '../state/desktop-key.js';
 import { encryptionOffer } from '../state/encryption-offer.js';
 import { encryptionPitch } from './encryption-offer.js';
 import { shortJid, sizeText } from './format.js';
@@ -473,6 +474,8 @@ export class AimPreferences extends LitElement {
         this.#storage = storageControl(this.store);
         // Whether this device opens the store: the keyring's slots (Android only).
         void this.#storage.readSlots();
+        // Where the key to the messages lives, for Lock and encryption.
+        void desktopKey(this.store).probePresence();
         this.#outbox = outbox(this.store);
         this.#lock = appLock(this.store);
         // Of the store's state the page draws two fields; the store notifies
@@ -485,6 +488,8 @@ export class AimPreferences extends LitElement {
             this.#storage.subscribe(bump),
             // Whether the device holds a key in hardware (the desktop's probe answers late).
             encryptionOffer(this.store).subscribe(bump),
+            // Where the presence key lives (the desktop's probe answers late).
+            desktopKey(this.store).subscribe(bump),
             this.#outbox.subscribe(bump),
             this.#lock.subscribe(bump),
             this.store.subscribe(() => {
@@ -1377,9 +1382,14 @@ export class AimPreferences extends LitElement {
             {
                 title: lock ? t('Lock and encryption') : t('Encryption'),
                 cls: 'lock storage',
-                desc: lock
-                    ? t("The device's own lock guards the screen; a passphrase encrypts the data on disk.")
-                    : t('A passphrase encrypts the data on disk.'),
+                // A split store (the split-vault design, 2026-10-20): the
+                // device's lock is what opens the messages now, not a gate
+                // over the screen alone.
+                desc: this.#storage!.split
+                    ? t("Your messages open only with the device's own lock (Touch ID, Windows Hello or your screen lock); the recovery key is the way in without this device. Account credentials stay reachable for incoming calls.")
+                    : lock
+                      ? t("The device's own lock guards the screen; a passphrase encrypts the data on disk.")
+                      : t('A passphrase encrypts the data on disk.'),
             },
             [...(lock ? this.#lockRows() : []), ...this.#encryptionRows()],
         );
@@ -1512,6 +1522,7 @@ export class AimPreferences extends LitElement {
                 subtitle: detail[status],
             }),
             c.error ? noteRow(c.error, { cls: 'storage-error', error: true }) : nothing,
+            ...(status === 'unlocked' ? this.#presenceRows(c) : []),
             action[status]
                 ? actionRow({
                       title: action[status]!,
@@ -1539,6 +1550,54 @@ export class AimPreferences extends LitElement {
                   })
                 : nothing,
         ];
+    }
+
+    /**
+     * The split store's presence key (the split-vault design, 2026-10-20):
+     * where it is kept, the honest note where no hardware holds it to the
+     * person, and, while the recovery key does not yet open the messages
+     * (a store split by the presence key alone), the row that asks for it.
+     */
+    #presenceRows(c: StorageControl): unknown[] {
+        if (!c.split) return [];
+        const dk = desktopKey(this.store);
+        let where = '';
+        let note = '';
+        if (dk.present && !c.deviceAvailable) {
+            const p = dk.presence;
+            if (p?.available) {
+                where = presenceName(p.kind);
+                if (!p.hardware) {
+                    note = t('On this computer the key that opens your messages is kept in the system keyring and is not protected by hardware; the lock is a screen lock only.');
+                }
+            }
+        } else if (c.deviceTiers) {
+            where = t('Android Keystore, with your screen lock');
+            if (c.deviceHardware === false) note = t('This phone has no secure screen lock, so the key that opens your messages is not protected by hardware.');
+        }
+        return [
+            where ? infoRow({ label: t('Key to your messages'), value: html`<span class="presence-kind">${where}</span>` }) : nothing,
+            note ? noteRow(note, { cls: 'presence-note' }) : nothing,
+            c.phraseMissing
+                ? actionRow({
+                      title: t('Your recovery key does not yet protect your messages on this device.'),
+                      cls: 'phrase-missing',
+                      disabled: c.busy,
+                      onClick: () => void this.#enterRecoveryKey(c),
+                  })
+                : nothing,
+        ];
+    }
+
+    async #enterRecoveryKey(c: StorageControl) {
+        const phrase = await this.store.ui.prompt({
+            title: t('Recovery key'),
+            text: t("Enter your recovery key once so it can still open your messages if this device's key is lost."),
+            label: t('Recovery key'),
+            confirm: t('Save'),
+        });
+        if (!phrase?.trim()) return;
+        if (!(await c.addRecoveryPhrase(phrase.trim())) && c.error) this.store.ui.toast(c.error, 5000);
     }
 
     /*
@@ -1887,6 +1946,22 @@ registerSheet(
 declare global {
     interface HTMLElementTagNameMap {
         'aim-preferences': AimPreferences;
+    }
+}
+
+/** Where the desktop's presence key is kept, in Preferences' words. */
+function presenceName(kind: PresenceKind): string {
+    switch (kind) {
+        case 'secure-enclave':
+            return t('Secure Enclave, with Touch ID');
+        case 'keychain-acl':
+            return t('Keychain, with Touch ID');
+        case 'windows-hello':
+            return t('Windows Hello');
+        case 'secret-service':
+            return t('System keyring');
+        default:
+            return '';
     }
 }
 
