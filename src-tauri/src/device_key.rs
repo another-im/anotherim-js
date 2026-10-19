@@ -4,6 +4,15 @@
 //! OS keyring of its own. Plain `std` behind [`Vault`], tested alone under
 //! `make test-shell`; `src/device_keyring.rs` is the `keyring` crate behind
 //! it and the page's commands in front.
+//!
+//! Since the split-vault design (2026-10-20) this is K1, and on a split store
+//! it opens the call tier only: accounts.db, the credentials an incoming call
+//! signs in with, so an app started hidden in the tray can still ring. It is
+//! released without anybody on purpose. The messages (every `<jid>.aps`,
+//! under the main tier's own key) open with K2, the presence key of
+//! `src/presence_key.rs`, which the platform hands out only after Touch ID,
+//! Windows Hello or the system's prompt. On an unsplit store (an install
+//! from before, the web build) this key still opens everything, as before.
 
 /// The key's length: what `storage set_device_key` and `unlock -key` take.
 pub const KEY_LEN: usize = 32;

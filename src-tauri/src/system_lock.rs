@@ -15,6 +15,16 @@
 //!
 //! `system_lock_ask` answers "" when the person proved it is them,
 //! `cancelled` when they backed out, or `error:<why>`.
+//!
+//! Since the split-vault design (2026-10-20) the start's prompt is the
+//! presence key's (src/presence_keyring.rs): opening the messages' tier asks
+//! for Touch ID or Windows Hello itself, and the page then lifts the app lock
+//! with that answer (state/app-lock.ts `grantFromStore`) rather than putting
+//! this prompt up a second time. After time away this one stays what it was,
+//! a gate over the screen that drops no key (dropping the messages' key at
+//! every idle timeout would tear down every session and fetch the archives
+//! again each time; the design keeps the main tier closed until the person's
+//! first proof, which the start gate enforces).
 
 /// Whether there is a lock to ask for: `false` only when the system says none
 /// is set up; an error when it could not say (the page then keeps the lock

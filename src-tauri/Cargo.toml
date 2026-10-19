@@ -33,7 +33,7 @@ default = []
 ## The Tauri application itself. Needs webkit2gtk-4.1 (libwebkit2gtk-4.1-dev
 ## on Debian) and its own dependencies; without it this crate is just the
 ## libtacky binding, which is what the tests exercise.
-desktop = ["dep:tauri", "dep:tauri-build", "dep:tauri-plugin-single-instance", "dep:tauri-plugin-dialog", "dep:serde", "dep:serde_json", "dep:notify-rust", "dep:zbus", "dep:gtk", "dep:webkit2gtk", "dep:tokio", "dep:web-push-native", "dep:p256", "dep:x25519-dalek", "dep:hkdf", "dep:sha2", "dep:aes-gcm", "dep:rand", "dep:base64", "dep:jni", "dep:objc2", "dep:objc2-app-kit", "dep:objc2-foundation", "dep:keyring", "dep:objc2-local-authentication", "dep:block2", "dep:windows", "dep:windows-future"]
+desktop = ["dep:tauri", "dep:tauri-build", "dep:tauri-plugin-single-instance", "dep:tauri-plugin-dialog", "dep:serde", "dep:serde_json", "dep:notify-rust", "dep:zbus", "dep:gtk", "dep:webkit2gtk", "dep:tokio", "dep:web-push-native", "dep:p256", "dep:x25519-dalek", "dep:hkdf", "dep:sha2", "dep:aes-gcm", "dep:rand", "dep:base64", "dep:jni", "dep:objc2", "dep:objc2-app-kit", "dep:objc2-foundation", "dep:keyring", "dep:objc2-local-authentication", "dep:block2", "dep:security-framework", "dep:windows", "dep:windows-future"]
 
 [dependencies]
 # tray-icon: the system tray (src/tray.rs), desktop only inside tauri itself;
@@ -103,11 +103,19 @@ objc2-foundation = { version = "0.3", optional = true, default-features = false,
 # The app lock (src/system_lock.rs): Touch ID, else the login password.
 objc2-local-authentication = { version = "0.3", optional = true, default-features = false, features = ["std", "block2", "LAContext", "LAError"] }
 block2 = { version = "0.6", optional = true }
+# The store's presence key (src/presence_keyring.rs, the split-vault design
+# of 2026-10-20): a Secure Enclave key that needs Touch ID or the password,
+# and the data-protection keychain (OSX_10_15) for it and for the fallback
+# item with the same access control. The version keyring already links.
+security-framework = { version = "3", optional = true, features = ["OSX_10_15"] }
 
 # The app lock (src/system_lock.rs): Windows Hello, through the window-owned
 # interop so its prompt comes up in front of the app. The version tauri links.
 [target.'cfg(target_os = "windows")'.dependencies]
-windows = { version = "0.61", optional = true, features = ["Foundation", "Security_Credentials_UI", "Win32_Foundation", "Win32_System_WinRT"] }
+# The store's presence key (src/presence_keyring.rs, the split-vault design
+# of 2026-10-20): Windows Hello's KeyCredentialManager signs the kept
+# challenge, its buffers through Storage.Streams.
+windows = { version = "0.61", optional = true, features = ["Foundation", "Security_Credentials", "Security_Credentials_UI", "Storage_Streams", "Win32_Foundation", "Win32_System_WinRT"] }
 # IAsyncOperation and its blocking `get`, out of `windows` since 0.61.
 windows-future = { version = "0.2", optional = true }
 
