@@ -8,6 +8,8 @@ import { fakeBackend, flush } from './fake-transport.js';
 
 const ACC = 'ann@another.im';
 const COMMANDS = 'http://jabber.org/protocol/commands';
+const GATEWAY = 'jabber:iq:gateway';
+const SEARCH = 'jabber:iq:search';
 
 const GATEWAYS = [
     {
@@ -42,13 +44,13 @@ const GATEWAYS = [
 const PRESENCE = (status: string, show = '') => ({ show, status, priority: 0, idle_since: 0, client: {} });
 
 describe('linkState', () => {
-    it('reads the Telegram gateway\'s presence, and says Matrix and SIP link nothing', () => {
+    it('reads the Telegram gateway\'s presence, and says Matrix and SIP are reached by address', () => {
         expect(linkState({ kind: 'telegram', show: 'offline', status: '' })).toBe('Not linked');
         expect(linkState({ kind: 'telegram', show: 'away', status: 'locked: unlock with your passphrase' })).toBe('Linked, locked');
         expect(linkState({ kind: 'telegram', show: '', status: 'linked' })).toBe('Linked');
         expect(linkState({ kind: 'telegram', show: '', status: '' })).toBe('');
-        expect(linkState({ kind: 'matrix', show: '', status: '' })).toBe('Nothing to link');
-        expect(linkState({ kind: 'sip', show: '', status: '' })).toBe('Nothing to link');
+        expect(linkState({ kind: 'matrix', show: '', status: '' })).toBe('Reached by address');
+        expect(linkState({ kind: 'sip', show: '', status: '' })).toBe('Reached by address');
         expect(linkState({ kind: 'irc', show: '', status: '' })).toBe('');
     });
 
@@ -77,24 +79,26 @@ describe('<aim-transports-sheet>', () => {
         return { transport, store, el, root };
     }
 
-    it('draws the server first, then a card per gateway with its icon, status, link state and actions', async () => {
+    it('draws the intro and the server first, then a card per gateway with its icon, status, link state and actions', async () => {
         const { transport, store, el, root } = await mounted();
-        // The server's card is asked for at once, with the services: the domain walked again (#5).
+        expect(root.querySelector('.intro')!.textContent).toContain('The other networks this server can reach');
+        // The server's card is asked for at once, with the services: the domain walked again (#5). Its commands are not: they are Service discovery's.
         expect(transport.calls('search', 'services')).toEqual([[{ acc: ACC, refresh: 1 }, expect.any(Number)]]);
         expect(transport.calls('disco', 'info')).toEqual([[{ acc: ACC, jid: 'another.im' }, expect.any(Number)]]);
-        expect(transport.calls('adhoc', 'list')).toEqual([[{ acc: ACC, jid: 'another.im' }, expect.any(Number)]]);
+        expect(transport.calls('adhoc', 'list')).toEqual([]);
         transport.answer('disco', 'info', {
             identities: [{ category: 'server', type: 'im', name: 'ejabberd' }],
             features: [COMMANDS, 'urn:xmpp:mam:2', 'jabber:iq:privacy'],
         });
-        transport.answer('adhoc', 'list', [{ node: 'ping', name: 'Ping' }, { node: 'announce', name: 'Announce' }]);
         await flush();
         await el.updateComplete;
         const server = root.querySelector('.card.server')!;
         expect(server.querySelector('.l2')!.textContent).toBe('another.im');
         expect(server.querySelector('.identities')!.textContent).toBe('ejabberd');
         expect(server.querySelector('.features')!.textContent).toBe('Message archive · Commands · 3 features in all');
-        expect(server.querySelector('.commands')!.textContent).toContain('Server commands (2)');
+        expect(server.querySelector('.commands')).toBeNull();
+        expect(root.textContent).not.toContain('Server commands');
+        expect(server.querySelector('.look-inside')!.textContent!.trim()).toBe('Look inside…');
 
         transport.answer('search', 'services', GATEWAYS as never);
         await flush();
@@ -103,11 +107,20 @@ describe('<aim-transports-sheet>', () => {
         expect(cards.map((c) => c.dataset.kind)).toEqual(['telegram', 'matrix', 'sip']);
         expect(cards.map((c) => c.querySelector('.head [data-icon]')!.getAttribute('data-icon'))).toEqual(['telegram', 'matrix', 'sip']);
         expect(cards.map((c) => c.querySelector('.l1')!.textContent)).toEqual(['Telegram', 'Matrix', 'Telephone']);
-        // The gateway with commands is asked for them; the others get New chat.
-        expect(transport.calls('adhoc', 'list').map(([a]) => a.jid)).toEqual(['another.im', 'telegram.another.im']);
-        expect(cards[1]!.querySelector('.new-chat')!.textContent!.trim()).toBe('New chat…');
+        // The gateway with commands is asked for them; the others say how they are reached, with a quiet New chat.
+        expect(transport.calls('adhoc', 'list').map(([a]) => a.jid)).toEqual(['telegram.another.im']);
+        const matrixNew = cards[1]!.querySelector('.new-chat')!;
+        expect(matrixNew.textContent!.trim()).toBe('New chat…');
+        expect(matrixNew.classList.contains('btn--quiet')).toBe(true);
+        expect(cards[1]!.querySelector('.how')!.textContent!.trim()).toBe(
+            "This gateway does not say how to find people on it. If you know someone's address at matrix.another.im, type it in New chat.",
+        );
         expect(cards[1]!.querySelector('.find-people')).toBeNull();
-        expect(cards[1]!.querySelector('.chip')!.textContent).toBe('Nothing to link');
+        expect(cards[1]!.querySelector('.lookup')).toBeNull();
+        expect(cards[1]!.querySelector('.chip')!.textContent).toBe('Reached by address');
+        // No lookup without jabber:iq:gateway, and no explanation on a gateway with commands.
+        expect(cards[0]!.querySelector('.lookup')).toBeNull();
+        expect(cards[0]!.querySelector('.how')).toBeNull();
         transport.answer('adhoc', 'list', [
             { node: 'register', name: 'Link a Telegram account (QR code)', jid: 'telegram.another.im' },
             { node: 'unlock', name: 'Unlock your Telegram session', jid: 'telegram.another.im' },
@@ -130,11 +143,12 @@ describe('<aim-transports-sheet>', () => {
             kind: 'adhoc',
             props: { acc: ACC, jid: 'telegram.another.im', name: 'Telegram', node: 'unlock' },
         });
-        cards[2]!.querySelector<HTMLButtonElement>('.new-chat')!.click();
-        expect(store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'new-chat', props: { acc: ACC } });
+        cards[1]!.querySelector<HTMLButtonElement>('.new-chat')!.click();
+        expect(store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'new-chat', props: { acc: ACC, gateway: 'matrix.another.im' } });
         expect(store.ui.state.sheets.at(-1)!.props).not.toHaveProperty('network');
-        server.querySelector<HTMLButtonElement>('.commands')!.click();
-        expect(store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'adhoc', props: { acc: ACC, jid: 'another.im', name: 'another.im' } });
+        server.querySelector<HTMLButtonElement>('.look-inside')!.click();
+        expect(store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'disco', props: { acc: ACC, jid: 'another.im' } });
+        expect(Object.keys(store.ui.state.sheets.at(-1)!.props).sort()).toEqual(['acc', 'jid']);
         el.remove();
     });
 
@@ -149,6 +163,88 @@ describe('<aim-transports-sheet>', () => {
         expect(root.querySelector('.card.gateway[data-kind=matrix] .find-people')).toBeNull();
         find.click();
         expect(store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'find-people', props: { acc: ACC, service: 'telegram.another.im' } });
+        el.remove();
+    });
+
+    it('offers Add a contact on a gateway that translates names, once the account is linked', async () => {
+        const { transport, store, el, root } = await mounted();
+        transport.answer('search', 'services', [{ ...GATEWAYS[0]!, features: [COMMANDS, GATEWAY] }, GATEWAYS[1]!] as never);
+        await flush();
+        transport.answer('adhoc', 'list', [
+            { node: 'register', name: 'Link a Telegram account (QR code)', jid: 'telegram.another.im' },
+            { node: 'unregister', name: 'Unlink and log out of Telegram', jid: 'telegram.another.im' },
+        ]);
+        // Not linked: the gateway is offline to us.
+        transport.deliver(['result', transport.calls('presence', 'get')[0]![1]!, PRESENCE('', 'offline')]);
+        await flush();
+        await el.updateComplete;
+        let tg = root.querySelector<HTMLElement>('.card.gateway[data-kind=telegram]')!;
+        // The commands first, then the lookup.
+        expect([...tg.querySelectorAll('.actions .btn')].map((b) => b.textContent!.trim())).toEqual(['Link…', 'Unlink', 'Add a contact on Telegram…']);
+        expect(tg.querySelector('.command[data-node=register]')!.classList.contains('btn--quiet')).toBe(false);
+        expect(tg.querySelector<HTMLButtonElement>('.lookup')!.disabled).toBe(true);
+        expect(tg.querySelector('.lookup-hint')!.textContent).toBe('Link your account first.');
+        expect(tg.querySelector('.chip')!.textContent).toBe('Not linked');
+        expect(root.querySelector('.card.gateway[data-kind=matrix] .lookup')).toBeNull();
+
+        // Linked: the lookup opens the gateway-lookup sheet, and Link is no longer the primary verb.
+        transport.event('presence', 'Changed', { acc: ACC, jid: 'telegram.another.im' });
+        transport.deliver(['result', transport.calls('presence', 'get').at(-1)![1]!, PRESENCE('Logged in as: Ann', '')]);
+        await flush();
+        await el.updateComplete;
+        tg = root.querySelector<HTMLElement>('.card.gateway[data-kind=telegram]')!;
+        expect(tg.querySelector('.chip')!.textContent).toBe('Linked');
+        expect(tg.querySelector('.lookup-hint')).toBeNull();
+        expect(tg.querySelector('.command[data-node=register]')!.classList.contains('btn--quiet')).toBe(true);
+        const lookup = tg.querySelector<HTMLButtonElement>('.lookup')!;
+        expect(lookup.disabled).toBe(false);
+        lookup.click();
+        expect(store.ui.state.sheets.at(-1)).toMatchObject({
+            kind: 'gateway-lookup',
+            props: { acc: ACC, jid: 'telegram.another.im', name: 'Telegram', kind: 'telegram' },
+        });
+        el.remove();
+    });
+
+    it('offers Find people on the server when a service that is not a gateway answers jabber:iq:search', async () => {
+        const { transport, store, el, root } = await mounted();
+        expect(root.querySelector('.people')).toBeNull();
+        transport.answer('search', 'services', [
+            { jid: 'vjud.another.im', name: 'vJUD', category: 'directory', type: 'user', features: [SEARCH], identities: [] },
+            { ...GATEWAYS[1]!, features: [SEARCH] },
+        ] as never);
+        await flush();
+        await el.updateComplete;
+        expect(root.querySelector('.none-directory')).toBeNull();
+        const finds = [...root.querySelectorAll<HTMLButtonElement>('.card.people .find-people')];
+        expect(finds.map((b) => b.textContent!.trim())).toEqual(['Find people on another.im…']);
+        // The searchable gateway has its own Find people, and so no explanation.
+        const matrix = root.querySelector('.card.gateway[data-kind=matrix]')!;
+        expect(matrix.querySelector('.find-people')!.textContent!.trim()).toBe('Find people on Matrix…');
+        expect(matrix.querySelector('.how')).toBeNull();
+        expect(matrix.querySelector('.new-chat')).toBeNull();
+        finds[0]!.click();
+        expect(store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'find-people', props: { acc: ACC, service: 'vjud.another.im' } });
+        el.remove();
+    });
+
+    it('says when the server has no people directory, and where people are found instead', async () => {
+        const { transport, el, root } = await mounted();
+        transport.answer('search', 'services', GATEWAYS as never);
+        await flush();
+        await el.updateComplete;
+        expect(root.querySelector('.card.people')).toBeNull();
+        expect(root.querySelector('.none-directory')!.textContent!.trim()).toBe(
+            'This server has no people directory: people on the networks below are found on their cards, or by typing an address in New chat.',
+        );
+        // The walk's own list brings a directory.
+        transport.event('search', 'Services', {
+            acc: ACC,
+            services: [{ jid: 'vjud.another.im', name: 'vJUD', category: 'directory', type: 'user', features: [SEARCH], identities: [] }] as never,
+        });
+        await el.updateComplete;
+        expect(root.querySelector('.none-directory')).toBeNull();
+        expect(root.querySelector('.card.people .find-people')).toBeTruthy();
         el.remove();
     });
 
@@ -234,6 +330,7 @@ describe('<aim-transports-sheet>', () => {
         await el.updateComplete;
         expect(root.querySelector('.none')).toBeTruthy();
         expect(root.querySelectorAll('.card.gateway')).toHaveLength(0);
+        expect(root.querySelector('.none-directory')!.textContent!.trim()).toBe('This server has no people directory: type an address in New chat.');
         el.remove();
     });
 });

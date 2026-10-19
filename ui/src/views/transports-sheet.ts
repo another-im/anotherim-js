@@ -3,7 +3,7 @@ import { customElement, property, state } from 'lit/decorators.js';
 import { t, tn } from '../i18n/index.js';
 import type { DiscoItem } from '../protocol/model.js';
 import type { Store } from '../state/store.js';
-import { gatewayIcon, isLocked, networkName } from '../state/gateways.js';
+import { gatewayIcon, isLocked, networkName, offersLookup, translates, type Service } from '../state/gateways.js';
 import { searchable } from '../state/people.js';
 import { Transports, linkKind, linkState, notableFeatures, type ServerCard, type TransportCard, type TransportsState } from '../state/transports.js';
 import { registerSheet } from './sheets/registry.js';
@@ -13,15 +13,35 @@ import { icon } from './icon.js';
 import './sheet.js';
 
 /**
- * "Transports": the networks this server reaches, one card each. The
- * server itself comes first -- what it is, what it speaks, its commands --
- * then every gateway the domain lists: the network's icon and disco name,
+ * "Transports": the other networks this server reaches, one card each, and
+ * how to find people on them. The user, 2026-10-19: "Please add few
+ * information for that window because now it's not obvious what it is ...
+ * also same for transports", so two sentences under the heading say what
+ * the screen is.
+ *
+ * The server comes first -- what it is and what it speaks -- with "Look
+ * inside..." to Service discovery on the domain, where its commands now
+ * live ("Server commands should run into service discovery"). Then the
+ * people row: "Find people on <domain>..." when a service of the domain
+ * that is not a gateway answers jabber:iq:search (a vjud), else one dim
+ * line saying the server has no people directory.
+ *
+ * Then every gateway the domain lists: the network's icon and disco name,
  * its presence status as the subtitle, the account's link state where the
- * presence can tell, its actions (its ad-hoc commands: Link, Unlock, Lock,
- * Unlink on the Telegram gateway; New chat on a Matrix or SIP gateway, which
- * is reached by an address) and, folded under "Browse", what it lists as
- * disco#items -- the Telegram gateway lists your chats -- each to open as a
- * chat or add as a contact.
+ * presence can tell, and its actions in this order -- its ad-hoc commands
+ * (Link, Unlock, Lock, Unlink on the Telegram gateway); "Add a contact on
+ * <network>..." when it translates names (XEP-0100 jabber:iq:gateway, the
+ * gateway-lookup sheet: "there should be possibility to add for example
+ * telegram contact if the transport supports needed XEP"), shown disabled
+ * with "Link your account first." while the gateway is offline to us;
+ * "Find people on <network>..." when it answers jabber:iq:search. A gateway
+ * that offers none of these (Matrix today) gets no big New chat button --
+ * "in transports in matrix there is button Start chat which opens just
+ * normal start chat" -- but a dim line saying it does not tell how to find
+ * people on it, and a quiet New chat that names the gateway under the
+ * address field. Folded under "Browse" is what it lists as disco#items --
+ * the Telegram gateway lists your chats -- each to open as a chat or add as
+ * a contact.
  *
  * Reached from Find people and from the account's settings.
  */
@@ -111,6 +131,10 @@ export class AimTransportsSheet extends LitElement {
                 padding: 6px 0;
             }
 
+            .intro {
+                margin: 0 0 4px;
+            }
+
             .busy {
                 color: var(--text-dim);
                 font-size: var(--font-size-small);
@@ -147,7 +171,11 @@ export class AimTransportsSheet extends LitElement {
     override render() {
         const st = this.transports;
         return html`<aim-sheet heading=${t('Transports')}>
+            <p class="caption intro">
+                ${t('The other networks this server can reach, such as Telegram, Matrix or the telephone. Each card says how your account is linked to that network and how to find people on it.')}
+            </p>
             ${this.#server(st.server)}
+            ${st.known ? this.#people(st.server.jid, st.directories, st.cards.length > 0) : nothing}
             ${st.cards.map((c) => this.#gateway(c))}
             ${st.known && !st.cards.length
                 ? html`<p class="caption none">${t('This server reaches no other network. Anyone with an XMPP address is one New chat away.')}</p>`
@@ -174,16 +202,37 @@ export class AimTransportsSheet extends LitElement {
                 : s.features.length
                   ? html`<p class="facts features">${tn('{n} feature', '{n} features', s.features.length)}</p>`
                   : nothing}
-            ${s.busy && !s.commands ? html`<p class="busy">${t('Asking {service}…', { service: s.jid })}</p>` : nothing}
+            ${s.busy && !s.features.length ? html`<p class="busy">${t('Asking {service}…', { service: s.jid })}</p>` : nothing}
             ${s.error ? html`<p class="error">${s.error}</p>` : nothing}
             <div class="actions">
-                <button
-                    class="btn btn--quiet commands"
-                    @click=${() => this.#elsewhere('adhoc', { jid: s.jid, name: s.jid })}
-                >
-                    ${icon('terminal', 18)}
-                    ${s.commands?.length ? t('Server commands ({count})…', { count: s.commands.length }) : t('Server commands…')}
+                <button class="btn btn--quiet look-inside" @click=${() => this.#elsewhere('disco', { jid: s.jid })}>
+                    ${icon('search', 18)} ${t('Look inside…')}
                 </button>
+            </div>
+        </section>`;
+    }
+
+    /**
+     * Finding people on this server: its people directories (a service that
+     * answers jabber:iq:search and is not a gateway), or one line saying it
+     * has none and where people are found instead.
+     */
+    #people(domain: string, directories: Service[], gateways: boolean) {
+        if (!directories.length) {
+            return html`<p class="caption people none-directory">
+                ${gateways
+                    ? t('This server has no people directory: people on the networks below are found on their cards, or by typing an address in New chat.')
+                    : t('This server has no people directory: type an address in New chat.')}
+            </p>`;
+        }
+        return html`<section class="card people">
+            <div class="actions">
+                ${directories.map(
+                    (d) => html`<button class="btn find-people" data-jid=${d.jid} @click=${() => this.#elsewhere('find-people', { service: d.jid })}>
+                        ${icon('search', 18)}
+                        ${t('Find people on {network}…', { network: directories.length === 1 ? domain : d.name || d.jid })}
+                    </button>`,
+                )}
             </div>
         </section>`;
     }
@@ -201,6 +250,7 @@ export class AimTransportsSheet extends LitElement {
                 ${link ? html`<span class="chip link ${isLocked(c.status) ? 'locked' : ''}">${link}</span>` : nothing}
             </div>
             <div class="actions">${this.#actions(c)}</div>
+            ${this.#notes(c)}
             <button
                 class="browse"
                 aria-expanded=${c.browsing ? 'true' : 'false'}
@@ -213,37 +263,64 @@ export class AimTransportsSheet extends LitElement {
     }
 
     /**
-     * A gateway's verbs: Find people on it when it answers XEP-0055, its
-     * commands, and New chat when it has neither (an address typed there is
-     * resolved by the server).
+     * A gateway's verbs, in this order: its commands; Add a contact on it
+     * when it translates names (XEP-0100), disabled while it is offline to
+     * us; Find people on it when it answers XEP-0055; a quiet New chat when
+     * it offers none of these (an address typed there is the only way in).
      */
     #actions(c: TransportCard) {
         const network = networkName(c.kind);
+        const lookup = translates(c)
+            ? html`<button
+                  class="btn lookup"
+                  ?disabled=${!offersLookup(c)}
+                  @click=${() => this.#elsewhere('gateway-lookup', { jid: c.jid, name: c.name || network, kind: c.kind })}
+              >
+                  ${icon('personAdd', 18)} ${t('Add a contact on {network}…', { network })}
+              </button>`
+            : nothing;
         const search = searchable(c)
-            ? html`<button class="btn find-people" @click=${() => this.#elsewhere('find-people', { service: c.jid })}>
+            ? html`<button class="btn ${translates(c) ? 'btn--quiet' : ''} find-people" @click=${() => this.#elsewhere('find-people', { service: c.jid })}>
                   ${t('Find people on {network}…', { network })}
               </button>`
             : nothing;
         if (!c.commands) {
-            return html`${search}${searchable(c)
-                ? nothing
-                : html`<button class="btn new-chat" @click=${() => this.#elsewhere('new-chat', {})}>${t('New chat…')}</button>`}`;
+            return html`${lookup}${search}${unreachable(c)
+                ? html`<button class="btn btn--quiet new-chat" @click=${() => this.#elsewhere('new-chat', { gateway: c.jid })}>${t('New chat…')}</button>`
+                : nothing}`;
         }
-        if (c.actions === null) return html`${search}<span class="busy">${t('Asking {service}…', { service: c.jid })}</span>`;
-        if (!c.actions.length) {
-            return html`${search}<button class="btn btn--quiet commands" @click=${() => this.#elsewhere('adhoc', { jid: c.jid, name: c.name || network })}>
-                ${t('Commands…')}
-            </button>`;
+        const linked = linkKind(c) === 'linked' || linkKind(c) === 'locked';
+        const commands =
+            c.actions === null
+                ? html`<span class="busy">${t('Asking {service}…', { service: c.jid })}</span>`
+                : !c.actions.length
+                  ? html`<button class="btn btn--quiet commands" @click=${() => this.#elsewhere('adhoc', { jid: c.jid, name: c.name || network })}>
+                        ${t('Commands…')}
+                    </button>`
+                  : c.actions.map(
+                        (a) => html`<button
+                            class="btn ${(a.node === 'register' && !linked) || (a.node === 'unlock' && isLocked(c.status)) ? '' : 'btn--quiet'} command"
+                            data-node=${a.node}
+                            @click=${() => this.#elsewhere('adhoc', { jid: c.jid, name: c.name || network, node: a.node })}
+                        >
+                            ${shortName(a.node, a.name)}
+                        </button>`,
+                    );
+        return html`${commands}${lookup}${search}`;
+    }
+
+    /** The dim line under a gateway's actions: why Add a contact waits, or how a gateway with no way to find people is reached. */
+    #notes(c: TransportCard) {
+        if (translates(c) && !offersLookup(c)) {
+            const linkable = linkKind(c) === 'unlinked' || !!c.actions?.some((a) => a.node === 'register');
+            return html`<p class="facts lookup-hint">${linkable ? t('Link your account first.') : t('The gateway is offline.')}</p>`;
         }
-        return html`${search}${c.actions.map(
-            (a) => html`<button
-                class="btn ${a.node === 'register' || (a.node === 'unlock' && isLocked(c.status)) ? '' : 'btn--quiet'} command"
-                data-node=${a.node}
-                @click=${() => this.#elsewhere('adhoc', { jid: c.jid, name: c.name || network, node: a.node })}
-            >
-                ${shortName(a.node, a.name)}
-            </button>`,
-        )}`;
+        if (unreachable(c)) {
+            return html`<p class="facts how">
+                ${t("This gateway does not say how to find people on it. If you know someone's address at {jid}, type it in New chat.", { jid: c.jid })}
+            </p>`;
+        }
+        return nothing;
     }
 
     #items(c: TransportCard) {
@@ -292,6 +369,11 @@ export class AimTransportsSheet extends LitElement {
     #close = () => {
         this.dispatchEvent(new CustomEvent('close', { bubbles: true, composed: true }));
     };
+}
+
+/** A gateway with no commands, no lookup and no search: reached only by an address typed in New chat. */
+function unreachable(c: TransportCard): boolean {
+    return !c.commands && !translates(c) && !searchable(c);
 }
 
 /** The button word for a gateway command: the node's verb where we know it, else its name. */
