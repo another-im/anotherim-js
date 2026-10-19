@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Every raster icon of the app, from the "Another.im Icons" design
 # (tools/icons/design/, the user's, 2026-09-30): another-im.svg is the app
-# icon (a round top-lit slate with the silver glyph, one file for light and
-# dark), another-im-logo.svg the mark alone, the tray-white one the white
+# icon (the plain one since 2026-10-19: a round flat slate with the white
+# glyph, one file for light and dark), another-im-logo.svg the mark alone, the tray-white one the white
 # glyph. Run by hand in an image with the tauri CLI and commit the output:
 #
 #   docker/run.sh tools/icons.sh
@@ -26,7 +26,7 @@
 #   ui/src/views/anotherim-logo.svg   the in-app logo, another-im-logo.svg
 #   gen/android/.../res/      the launcher: an adaptive icon whose foreground
 #                             (and monochrome) layer is icons/android-foreground.svg
-#                             and whose background is the slate gradient
+#                             and whose background is the flat slate
 #                             (drawable/ic_launcher_background.xml, written
 #                             below), and the legacy ic_launcher.png and
 #                             ic_launcher_round.png, the round icon itself;
@@ -91,18 +91,17 @@ cat > "$res/mipmap-anydpi-v26/ic_launcher.xml" <<XML
   <monochrome android:drawable="@mipmap/ic_launcher_foreground"/>
 </adaptive-icon>
 XML
-# The slate of another-im.svg, top-lit: its two stops, top to bottom.
+# The slate of another-im.svg, flat.
 cat > "$res/drawable/ic_launcher_background.xml" <<XML
 <?xml version="1.0" encoding="utf-8"?>
 <shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
-  <gradient android:type="linear" android:angle="270"
-      android:startColor="#5d6b73" android:endColor="#2c353b"/>
+  <solid android:color="#48555c"/>
 </shape>
 XML
 cat > "$res/values/ic_launcher_background.xml" <<XML
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-  <color name="ic_launcher_background">#2c353b</color>
+  <color name="ic_launcher_background">#48555c</color>
 </resources>
 XML
 python3 "$here/icons/stat-icon.py" "$design/another-im-symbolic.svg" "$res/drawable/ic_stat_notify.xml"
