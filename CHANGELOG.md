@@ -4,7 +4,9 @@ What changed in another.im, newest first, in plain words. Each version
 names the libtacky it is built on: that is the library underneath that
 talks to the server.
 
-## Unreleased
+## 0.6.4 — 2026-10-19
+
+Built on libtacky 1.0.3.
 
 **Changed**
 - Finding people and looking at the server are reworked. Service discovery
@@ -43,6 +45,13 @@ talks to the server.
 - Several devices of one app no longer look alike in a contact's device
   list: each shows the few characters of its own address after the app's
   name.
+- Calling someone on a new device whose encryption key you have not
+  verified ends at once with a message saying so, instead of failing on
+  their side.
+- A call whose network path breaks tries to reconnect instead of
+  dropping.
+- The first messages from some other apps (those built on QXmpp 1.16.0
+  or older) to an account that was offline are no longer lost.
 
 ## 0.6.3 — 2026-10-19
 

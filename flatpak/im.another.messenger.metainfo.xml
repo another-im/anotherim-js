@@ -42,6 +42,17 @@
   </developer>
 
   <releases>
+    <release version="0.6.4" date="2026-10-19">
+      <description>
+        <p>
+          Built on libtacky 1.0.3. Finding people and service discovery are
+          reworked, with Telegram and Matrix contacts by name; gentler
+          sounds, and a quieter one in the open chat; a burst of messages
+          rings once; devices of one app are told apart; calls end clearly
+          on an unverified device and recover when the network path breaks.
+        </p>
+      </description>
+    </release>
     <release version="0.6.3" date="2026-10-19">
       <description>
         <p>
