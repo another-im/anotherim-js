@@ -138,7 +138,7 @@ describe('<aim-signin-card>: the menu', () => {
 });
 
 describe('<aim-signin-card>: the provider and the password', () => {
-    it('Change opens Provider: another.im chosen, any server typed, the connection by hand; Use comes back to the menu', async () => {
+    it('Change opens Provider: another.im chosen, any server typed, the connection by hand under Advanced settings; Use comes back to the menu', async () => {
         const el = await mount(null, { sources: ['xmpp'] });
         const stages: string[] = [];
         el.addEventListener('stage-change', (e) => stages.push((e as CustomEvent<{ stage: string }>).detail.stage));
@@ -147,6 +147,16 @@ describe('<aim-signin-card>: the provider and the password', () => {
         expect(stages).toEqual(['provider']);
         expect(title(el)).toBe('Provider');
         expect(root(el).querySelector<HTMLInputElement>('.pick-default')!.checked).toBe(true);
+        expect(root(el).querySelector('.choice.custom b')!.textContent).toBe('Custom server');
+        expect(root(el).querySelector<HTMLInputElement>('#server-name')!.placeholder).toBe('Enter server address here…');
+        // The connection by hand is folded away under Advanced settings.
+        const advanced = root(el).querySelector<HTMLButtonElement>('.advanced')!;
+        expect(advanced.textContent!.trim()).toBe('Advanced settings');
+        expect(advanced.getAttribute('aria-expanded')).toBe('false');
+        expect(root(el).querySelector('#server-host')).toBeNull();
+        advanced.click();
+        await el.updateComplete;
+        expect(advanced.getAttribute('aria-expanded')).toBe('true');
         expect(root(el).querySelector('#server-host')).not.toBeNull();
         expect(root(el).querySelector<HTMLInputElement>('#server-port')!.placeholder).toBe('5222');
         root(el).querySelector<HTMLButtonElement>('.tls-direct')!.click();
@@ -161,6 +171,25 @@ describe('<aim-signin-card>: the provider and the password', () => {
         expect(stages).toEqual(['provider', 'menu']);
         expect(root(el).querySelector('.provider-name')!.textContent).toBe('pond.example');
         expect(root(el).querySelector('.suffix')!.textContent).toBe('@pond.example');
+    });
+
+    it('opens Advanced settings unfolded when a connection was set by hand, and folds it again on a click', async () => {
+        const el = await mount(null, { sources: ['xmpp'] });
+        const change = () => root(el).querySelector<HTMLButtonElement>('.change-provider')!.click();
+        const use = () => root(el).querySelector<HTMLFormElement>('form.provider')!.dispatchEvent(new Event('submit', { cancelable: true }));
+        change();
+        await el.updateComplete;
+        root(el).querySelector<HTMLButtonElement>('.advanced')!.click();
+        await el.updateComplete;
+        await type(el, '#server-port', '5223');
+        use();
+        await el.updateComplete;
+        change();
+        await el.updateComplete;
+        expect(root(el).querySelector<HTMLInputElement>('#server-port')!.value).toBe('5223');
+        root(el).querySelector<HTMLButtonElement>('.advanced')!.click();
+        await el.updateComplete;
+        expect(root(el).querySelector('#server-port')).toBeNull();
     });
 
     it('never names another.im on the button once another server is picked, and asks for its name when only a host was typed', async () => {
@@ -179,6 +208,8 @@ describe('<aim-signin-card>: the provider and the password', () => {
         expect(go().disabled).toBe(true);
         expect(root(el).querySelector('.name-needed')).toBeNull();
         // The server's address typed as the host: the name field is the one to fill.
+        root(el).querySelector<HTMLButtonElement>('.advanced')!.click();
+        await el.updateComplete;
         await type(el, '#server-host', 'ow1.lv');
         expect(go().textContent).not.toContain('another.im');
         expect(root(el).querySelector('.name-needed')!.textContent).toBe("Type the server's name: the part of your address after @.");

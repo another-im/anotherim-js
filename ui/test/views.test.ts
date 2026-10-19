@@ -996,7 +996,9 @@ describe('<aim-add-account>', () => {
     it('takes the WebSocket URL on the provider screen and sends it with the sign-in', async () => {
         const { el, card, root, store, type, submit, provider } = await jabber();
         expect(root.querySelector('#ws')).toBeNull();
-        await provider(() => {
+        await provider(async () => {
+            root.querySelector<HTMLButtonElement>('.advanced')!.click();
+            await card.updateComplete;
             const ws = root.querySelector('#ws') as HTMLInputElement;
             expect(ws).not.toBeNull();
             type('#ws', ' wss://another.im/xmpp-websocket ');
@@ -1030,6 +1032,8 @@ describe('<aim-add-account>', () => {
         const { card, root, store, type, submit, provider } = await jabber();
         expect(root.querySelector('#server-host')).toBeNull();
         await provider(async () => {
+            root.querySelector<HTMLButtonElement>('.advanced')!.click();
+            await card.updateComplete;
             const port = root.querySelector('#server-port') as HTMLInputElement;
             expect(port.placeholder).toBe('5222');
             root.querySelector<HTMLButtonElement>('.tls-direct')!.click();

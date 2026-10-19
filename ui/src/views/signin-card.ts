@@ -384,8 +384,9 @@ export class AimSignInCard extends LitElement {
 
             .choice input[type='text'] {
                 flex: 1;
-                min-height: 34px;
-                padding: 4px 0;
+                min-width: 0;
+                min-height: 28px;
+                padding: 2px 0;
                 border: 0;
                 background: transparent;
             }
@@ -400,19 +401,32 @@ export class AimSignInCard extends LitElement {
                 accent-color: var(--accent);
             }
 
-            /* The connection fields' hint, above them: read before they are filled. */
-            .section + .hint {
-                margin: -2px 0 2px;
-                text-align: start;
+            /* Advanced settings: the connection by hand, folded away until asked for. */
+            .advanced {
+                display: inline-flex;
+                align-items: center;
+                gap: 4px;
+                align-self: flex-start;
+                margin-top: 6px;
+                font-weight: 700;
             }
 
-            .section {
-                margin: 8px 0 0;
-                color: var(--text-dim);
-                font-size: var(--font-size-tiny);
-                font-weight: 700;
-                letter-spacing: 0.6px;
-                text-transform: uppercase;
+            .advanced .icon {
+                transition: transform 0.15s;
+            }
+
+            .advanced[aria-expanded='true'] .icon {
+                transform: rotate(180deg);
+            }
+
+            .advanced-fields {
+                display: grid;
+                gap: 10px;
+            }
+
+            .advanced-fields > .hint:first-child {
+                margin: 0;
+                text-align: start;
             }
 
             .host-port {
@@ -528,6 +542,8 @@ export class AimSignInCard extends LitElement {
     @state() private serverPort = '';
     @state() private directTls = false;
     @state() private websocketUrl = '';
+    /** The provider screen's host, port, TLS mode and WebSocket URL are shown. */
+    @state() private advanced = false;
     /** The route the provider screen chose (state/route.ts); direct until changed. */
     @state() private route: Route = DIRECT;
     /** "Another broker…" once touched; until then it follows the stored setting. */
@@ -654,6 +670,8 @@ export class AimSignInCard extends LitElement {
         if (this.stage === stage) return;
         if (stage !== 'register') this.#dropRegistration();
         this.stage = stage;
+        // The connection set by hand opens with its fields shown, else folded away.
+        if (stage === 'provider') this.advanced = !!(this.serverHost.trim() || this.serverPort.trim() || this.directTls || this.websocketUrl.trim());
         this.error = '';
         this.formProblem = '';
         this.notice = '';
@@ -967,30 +985,37 @@ export class AimSignInCard extends LitElement {
                         }}
                     />
                 </label>
-                <label class="choice">
-                    <input
-                        id="server-name"
-                        type="text"
-                        inputmode="url"
-                        autocomplete="off"
-                        autocapitalize="off"
-                        spellcheck="false"
-                        placeholder=${t('Another server')}
-                        aria-invalid=${nameNeeded || (this.serverText.trim() && !validServer(this.serverText)) ? 'true' : 'false'}
-                        aria-describedby=${nameNeeded ? 'name-needed' : nothing}
-                        .value=${this.serverText}
-                        @focus=${() => (this.otherServer = true)}
-                        @input=${(e: Event) => {
-                            this.serverText = (e.target as HTMLInputElement).value;
-                            this.otherServer = true;
-                        }}
-                    />
-                    <input type="radio" name="provider" class="pick-other" aria-label=${t('Another server')} .checked=${this.otherServer} @change=${() => (this.otherServer = true)} />
+                <label class="choice custom">
+                    ${this.#mark(this.serverText.trim())}
+                    <span class="pname">
+                        <b>${t('Custom server')}</b>
+                        <input
+                            id="server-name"
+                            type="text"
+                            inputmode="url"
+                            autocomplete="off"
+                            autocapitalize="off"
+                            spellcheck="false"
+                            placeholder=${t('Enter server address here…')}
+                            aria-label=${t('Custom server')}
+                            aria-invalid=${nameNeeded || (this.serverText.trim() && !validServer(this.serverText)) ? 'true' : 'false'}
+                            aria-describedby=${nameNeeded ? 'name-needed' : nothing}
+                            .value=${this.serverText}
+                            @focus=${() => (this.otherServer = true)}
+                            @input=${(e: Event) => {
+                                this.serverText = (e.target as HTMLInputElement).value;
+                                this.otherServer = true;
+                            }}
+                        />
+                    </span>
+                    <input type="radio" name="provider" class="pick-other" aria-label=${t('Custom server')} .checked=${this.otherServer} @change=${() => (this.otherServer = true)} />
                 </label>
             </div>
             ${nameNeeded ? html`<p class="hint name-needed" id="name-needed">${t("Type the server's name: the part of your address after @.")}</p>` : nothing}
-            <p class="section">${t('Connection')}</p>
-            ${webSocketOnly() ? this.#webSocketField() : this.#tcpFields()}
+            <button type="button" class="disclosure advanced" aria-expanded=${this.advanced ? 'true' : 'false'} aria-controls="advanced" @click=${() => (this.advanced = !this.advanced)}>
+                ${t('Advanced settings')} ${icon('keyboardArrowDown', 16)}
+            </button>
+            ${this.advanced ? html`<div class="advanced-fields" id="advanced">${webSocketOnly() ? this.#webSocketField() : this.#tcpFields()}</div>` : nothing}
             ${routesByBrowser()
                 ? nothing
                 : html`<aim-route-chooser

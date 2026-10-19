@@ -575,6 +575,8 @@ describe('<aim-signin-card> and the route', () => {
         await el.updateComplete;
         expect(root.querySelector('aim-route-chooser')).toBeNull();
         expect(el.chosenRoute).toEqual(DIRECT);
+        root.querySelector<HTMLButtonElement>('.advanced')!.click();
+        await el.updateComplete;
         for (const sel of ['#server-host', '#server-port', '.segmented', '.tls-start', '.tls-direct']) expect(root.querySelector(sel)).toBeNull();
         expect(root.querySelector('#ws')).not.toBeNull();
         expect(root.querySelector('form.provider')!.textContent).toContain('Optional. Leave empty to find the address from the domain.');
@@ -587,6 +589,8 @@ describe('<aim-signin-card> and the route', () => {
         const el = await mount(store);
         const root = el.shadowRoot!;
         root.querySelector<HTMLButtonElement>('.change-provider')!.click();
+        await el.updateComplete;
+        root.querySelector<HTMLButtonElement>('.advanced')!.click();
         await el.updateComplete;
         for (const sel of ['#server-host', '#server-port', '.tls-start', '.tls-direct', '#ws']) expect(root.querySelector(sel)).not.toBeNull();
         await backend.stop();
