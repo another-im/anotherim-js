@@ -23,7 +23,7 @@ import type { Store } from '../state/store.js';
 import { threads, type ThreadSummary } from '../state/threads.js';
 import { onWallpaperChange, wallpaperImage, wallpaperKind } from '../state/wallpaper.js';
 import pattern from '../styles/wallpaper-pattern.png';
-import { formIcon, peerPresence, showText, type PeerPresenceState } from '../state/peer-presence.js';
+import { deviceTag, formIcon, peerPresence, showText, type PeerPresenceState } from '../state/peer-presence.js';
 import { presenceTone, roomGate, roomOf } from '../state/chat-actions.js';
 import { seenShow, seenText } from '../state/idle.js';
 import { isSelfChat } from '../state/self-chat.js';
@@ -544,6 +544,11 @@ export class AimChatView extends LitElement {
                 overflow: hidden;
                 text-overflow: ellipsis;
                 white-space: nowrap;
+            }
+
+            .res-tag {
+                color: var(--text-dim);
+                font-size: 0.85em;
             }
 
             .res-show {
@@ -1861,7 +1866,9 @@ export class AimChatView extends LitElement {
      * The contact's devices, on hover or focus of the header: the JID, then
      * one row per resource -- a dot in the show's colour, the device glyph
      * its caps name (pc, phone, tablet, web), the client's name or the
-     * resource, and its status or show. Nothing here is a control.
+     * resource -- with the resource's own part after a name, so that two
+     * devices of one client differ -- and its status or show. Nothing here
+     * is a control.
      */
     #presencePop(chat: ChatEntry) {
         const p = this.peer && this.peer.jid === chat.jid.toLowerCase() ? this.peer : null;
@@ -1873,7 +1880,11 @@ export class AimChatView extends LitElement {
                       (r) => html`<span class="res">
                           <span class="dot dot--${presenceTone(seenShow(r.show, r.idleSince)) || 'off'}"></span>
                           ${icon(formIcon(r.form), 16)}
-                          <span class="res-name">${r.client || r.resource}</span>
+                          <span class="res-name"
+                              >${r.client || r.resource}${deviceTag(r.client, r.resource)
+                                  ? html` <span class="res-tag">${deviceTag(r.client, r.resource)}</span>`
+                                  : nothing}</span
+                          >
                           <span class="res-show">${seenText(r.show, r.status, r.idleSince)}</span>
                       </span>`,
                   )

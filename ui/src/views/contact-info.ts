@@ -8,7 +8,7 @@ import { chatActions } from '../state/chat-actions.js';
 import { presenceTone } from '../state/chat-actions.js';
 import { omemoChats } from '../state/omemo-chat.js';
 import { gateways, networkName } from '../state/gateways.js';
-import { peerPresence, showText } from '../state/peer-presence.js';
+import { deviceTag, peerPresence, showText } from '../state/peer-presence.js';
 import { seenShow, seenText } from '../state/idle.js';
 import { subscriptionRequests } from '../state/requests.js';
 import { blocking } from '../state/blocking.js';
@@ -1063,7 +1063,7 @@ export class AimContactInfo extends LitElement {
         return html`<li class="device" title=${d.resource}>
             ${icon(deviceGlyph(d.form), 16)}
             <span class="device-name"
-                >${name}${d.client && d.client !== d.resource ? html` <span class="device-resource">${d.resource}</span>` : nothing}</span
+                >${name}${deviceTag(d.client, d.resource) ? html` <span class="device-resource">${deviceTag(d.client, d.resource)}</span>` : nothing}</span
             >
             <span class="device-show ${show}">${said}</span>
         </li>`;
