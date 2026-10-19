@@ -318,6 +318,48 @@ describe('AppLock.grantFromStore', () => {
         expect(lock.locked).toBe(true);
     });
 
+    it('while a grant is expected the start does not lock; a dropped one locks as the start would have (the review of 2026-10-20)', async () => {
+        for (const outcome of ['grant', 'drop'] as const) {
+            const system = fakeSystem();
+            const { transport, backend } = await fakeBackend();
+            const store = new Store(backend);
+            const lock = new AppLock(store, system);
+            lock.expectGrant();
+            const ready = lock.refresh();
+            for (const [args, token] of transport.calls('setting', 'get')) {
+                transport.deliver(['result', token!, String(args.key) === 'app_lock_system' ? '1' : '']);
+            }
+            await ready;
+            // The switch is on and read, and still no gate and no prompt.
+            expect([lock.known, lock.on, lock.locked]).toEqual([true, true, false]);
+            lock.promptOnce();
+            expect(system.asked).toEqual([]);
+            if (outcome === 'grant') {
+                lock.grantFromStore();
+                expect(lock.locked).toBe(false);
+            } else {
+                lock.dropGrant();
+                expect(lock.locked).toBe(true);
+                lock.promptOnce();
+                expect(system.asked).toEqual(['Unlock another.im']);
+            }
+        }
+    });
+
+    it('a grant dropped before the switch is read leaves the start’s lock to the switch', async () => {
+        const { transport, backend } = await fakeBackend();
+        const store = new Store(backend);
+        const lock = new AppLock(store, fakeSystem());
+        lock.expectGrant();
+        lock.dropGrant();
+        const ready = lock.refresh();
+        for (const [args, token] of transport.calls('setting', 'get')) {
+            transport.deliver(['result', token!, String(args.key) === 'app_lock_system' ? '1' : '']);
+        }
+        await ready;
+        expect(lock.locked).toBe(true);
+    });
+
     it('lifts the lock forced by a call answered over the lock screen', async () => {
         const { lock } = await lockWith({});
         lock.lockOverLockScreen();

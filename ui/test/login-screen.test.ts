@@ -405,6 +405,82 @@ describe('the encryption offer', () => {
         await backend.stop();
     });
 
+    it('Android with the presence key: on first (no prompt on a store still one tier), then one split with the phrase', async () => {
+        const { backend, store } = await freshStore();
+        const encrypt = vi.spyOn(store.api, 'storageEncrypt');
+        const answer = () => setTimeout(() => (globalThis as unknown as { __anotherDeviceUnlock: (e: string) => void }).__anotherDeviceUnlock(''), 1);
+        const shell = android({
+            deviceUnlock: (a: string) => (actions.push(a), answer()),
+            deviceUnlockSplit: (p: string) => (actions.push(`split:${p}`), answer()),
+            deviceUnlockPrompt: () => void actions.push('prompt'),
+        });
+        const offer = new EncryptionOffer(store, env({ android: shell }));
+        await offer.enable();
+        const phrase = encrypt.mock.calls[0]![0];
+        // The review of 2026-10-20 (finding 8): split last, so the presence key is asked for once.
+        expect(actions).toEqual(['on', 'prompt', `split:${phrase}`]);
+        expect(offer.stage).toBe('phrase');
+        expect(offer.error).toBe('');
+        await backend.stop();
+    });
+
+    it('Android: a cancelled split leaves the store encrypted in one tier, the phrase shown', async () => {
+        const { backend, store } = await freshStore();
+        const answer = (e: string) => setTimeout(() => (globalThis as unknown as { __anotherDeviceUnlock: (e: string) => void }).__anotherDeviceUnlock(e), 1);
+        const shell = android({
+            deviceUnlock: (a: string) => (actions.push(a), answer('')),
+            deviceUnlockSplit: () => (actions.push('split'), answer('cancelled')),
+        });
+        const offer = new EncryptionOffer(store, env({ android: shell }));
+        await offer.enable();
+        expect(actions).toEqual(['on', 'split']);
+        expect([offer.stage, offer.error]).toEqual(['phrase', '']);
+        await backend.stop();
+    });
+
+    it('the desktop with a presence key splits with the phrase and K2, then adds K1 beside K2', async () => {
+        const { backend, store } = await freshStore();
+        const asked: string[] = [];
+        const K1 = btoa(String.fromCharCode(...new Uint8Array(32).fill(7)));
+        const K2 = btoa(String.fromCharCode(...new Uint8Array(32).fill(8)));
+        const answers: Record<string, unknown> = {
+            presence_key_probe: { available: true, hardware: true, kind: 'secure-enclave' },
+            presence_key_create: { key: K2, prompted: true },
+            device_key_create: K1,
+        };
+        desktopKey(store, async () => (async (cmd: string) => (asked.push(cmd), answers[cmd] ?? null)) as never);
+        const encrypt = vi.spyOn(store.api, 'storageEncrypt');
+        const split = vi.spyOn(store.api, 'storageSplit').mockResolvedValue('' as never);
+        const setKey = vi.spyOn(store.api, 'storageSetDeviceKey').mockResolvedValue('' as never);
+        const offer = new EncryptionOffer(store, env({ desktop: true, desktopKeyring: true }));
+        await offer.enable();
+        const phrase = encrypt.mock.calls[0]![0];
+        expect(split).toHaveBeenCalledWith({ passphrase: phrase, mainKey: K2 });
+        expect(setKey).toHaveBeenCalledWith(K1, K2);
+        expect(asked.slice(0, 2)).toEqual(['presence_key_probe', 'presence_key_create']);
+        expect(asked).toContain('device_key_create');
+        expect([offer.stage, offer.error]).toEqual(['phrase', '']);
+        await backend.stop();
+    });
+
+    it('the desktop whose split fails keeps one tier: K1 alone', async () => {
+        const { backend, store } = await freshStore();
+        const K1 = btoa(String.fromCharCode(...new Uint8Array(32).fill(7)));
+        const answers: Record<string, unknown> = {
+            presence_key_probe: { available: true, hardware: false, kind: 'secret-service' },
+            presence_key_create: { key: K1, prompted: false },
+            device_key_create: K1,
+        };
+        desktopKey(store, async () => (async (cmd: string) => answers[cmd] ?? null) as never);
+        vi.spyOn(store.api, 'storageSplit').mockRejectedValue(new Error('unknown method'));
+        const setKey = vi.spyOn(store.api, 'storageSetDeviceKey').mockResolvedValue('' as never);
+        const offer = new EncryptionOffer(store, env({ desktop: true, desktopKeyring: true }));
+        await offer.enable();
+        expect(setKey).toHaveBeenCalledWith(K1);
+        expect(offer.stage).toBe('phrase');
+        await backend.stop();
+    });
+
     it('a device key that could not be kept still shows the phrase, saying so', async () => {
         const { backend, store } = await freshStore();
         desktopKey(store, async () => (async () => Promise.reject(new Error('locked collection'))) as never);

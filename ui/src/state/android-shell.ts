@@ -116,7 +116,9 @@ export interface AndroidShell {
      * prompts for K2 too on a split store; `open-main` prompts, then opens
      * the main tier (from `locked` or `call`); `split` prompts, then splits
      * an unlocked, unsplit store with K2 as the main keyring's device slot.
-     * A cancelled prompt answers a non-empty error (`cancelled`).
+     * A cancelled prompt answers exactly `cancelled`, a failed one
+     * `error:<why>` (the review of 2026-10-20: the page tells the two apart
+     * by the exact word).
      */
     deviceUnlock(action: DeviceUnlockAction): void;
     /**
@@ -128,6 +130,13 @@ export interface AndroidShell {
     deviceUnlockPrompt?(title: string, subtitle: string): void;
     /** Whether the presence key is bound to the screen lock in hardware; false on a phone with no secure lock screen. Absent on an older shell. */
     deviceUnlockHardware?(): boolean;
+    /**
+     * Whether the phone is locked right now (KeyguardManager.isKeyguardLocked):
+     * the page may be showing over the lock screen for a call, where the
+     * presence key cannot be had (it needs an unlocked device), so the gate
+     * puts no prompt up then. Synchronous; absent on an older shell.
+     */
+    deviceLocked?(): boolean;
     // -- the app lock: the phone's screen lock (state/system-lock.ts, ScreenLock.kt) --
     /** Whether the phone has a screen lock the system prompt can ask for. Absent on an older shell. */
     screenLockAvailable?(): boolean;

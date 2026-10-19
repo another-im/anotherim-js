@@ -1112,10 +1112,11 @@ describe('unlock with this device', () => {
         delete g.__anotherDeviceUnlock;
     });
 
-    async function page(storageStatus: 'plaintext' | 'unlocked') {
+    async function page(storageStatus: 'plaintext' | 'unlocked', before?: (store: Store) => void) {
         const backend = new Backend(new MockTransport({ autoScript: false, storageStatus }), { timeoutMs: 2000 });
         await backend.start();
         const store = new Store(backend);
+        before?.(store);
         await store.begin();
         const overlays = document.createElement('aim-overlays') as AimOverlays;
         overlays.store = store;
@@ -1155,6 +1156,27 @@ describe('unlock with this device', () => {
         await wait(30);
         await el.updateComplete;
         expect(root.querySelector<HTMLButtonElement>('.device-unlock')!.disabled).toBe(false);
+        await backend.stop();
+    });
+
+    it('cannot be switched off while this device is the only way into the messages, and says why (the review of 2026-10-20)', async () => {
+        const s = fakeAndroidShell({
+            actions: [] as string[],
+            deviceUnlockSaved: () => true,
+            deviceUnlock: (action: string) => void s.actions.push(action),
+            deviceUnlockSplit: () => undefined,
+            deviceUnlockPrompt: () => undefined,
+        });
+        g.AndroidShell = s;
+        const { backend, root } = await page('unlocked', (store) =>
+            vi.spyOn(store.api, 'storageInfo').mockResolvedValue({ slots: ['passphrase', 'device'], split: true, mainSlots: ['device'] } as never),
+        );
+        const sw = root.querySelector<HTMLButtonElement>('.device-unlock')!;
+        expect(sw.getAttribute('aria-checked')).toBe('true');
+        expect(sw.disabled).toBe(true);
+        expect(root.querySelector('.device-unlock-hint')!.textContent).toContain('Enter your recovery key first');
+        sw.click();
+        expect(s.actions).toEqual([]);
         await backend.stop();
     });
 

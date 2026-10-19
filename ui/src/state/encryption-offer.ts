@@ -222,7 +222,7 @@ export class EncryptionOffer extends Observable {
         let mainKey = '';
         if ((await dk.probePresence()).available) {
             try {
-                mainKey = await dk.createPresence(t('Protect your messages'));
+                mainKey = (await dk.createPresence(t('Protect your messages'))).key;
                 await this.#store.api.storageSplit({ passphrase: phrase, mainKey });
             } catch (err) {
                 console.warn('anotherim: the store is encrypted in one tier for now', errorText(err));
@@ -234,22 +234,26 @@ export class EncryptionOffer extends Observable {
     }
 
     /**
-     * The same on Android through the shell: `deviceUnlockSplit` (one
-     * BiometricPrompt for the presence key, then `storage split {passphrase,
-     * mainKey}`), then `on` (the device key, with the presence key for the
-     * main device slot). A shell from before the split only has `on`.
+     * The same on Android through the shell, in the order that asks once
+     * (the review of 2026-10-20, finding 8): `on` first, while the store is
+     * still one tier, which is K1 alone and no prompt; then
+     * `deviceUnlockSplit` (one BiometricPrompt for the presence key, then
+     * `storage split {passphrase, mainKey}`, whose mainKey is the main
+     * keyring's device slot by itself). The other way round, `on` over the
+     * split store prompted a second time for the same key. A shell from
+     * before the split only has `on`; a split cancelled or failed leaves
+     * the store in one tier, which the gate splits at a later start.
      */
     async #android(phrase: string): Promise<void> {
         const shell = this.#envNow().android!;
-        if (typeof shell.deviceUnlockSplit === 'function') {
-            shell.deviceUnlockPrompt?.(t('Unlock another.im'), t('Your messages open only with your fingerprint, face or screen lock.'));
-            try {
-                await this.#bridge(() => shell.deviceUnlockSplit!(phrase));
-            } catch (err) {
-                console.warn('anotherim: the store is encrypted in one tier for now', errorText(err));
-            }
-        }
         await this.#bridge(() => shell.deviceUnlock('on'));
+        if (typeof shell.deviceUnlockSplit !== 'function') return;
+        shell.deviceUnlockPrompt?.(t('Unlock another.im'), t('Your messages open only with your fingerprint, face or screen lock.'));
+        try {
+            await this.#bridge(() => shell.deviceUnlockSplit!(phrase));
+        } catch (err) {
+            console.warn('anotherim: the store is encrypted in one tier for now', errorText(err));
+        }
     }
 
     /** One "unlock with this device" action through the Android bridge, answered by `__anotherDeviceUnlock`. */

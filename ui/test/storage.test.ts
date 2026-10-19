@@ -1,8 +1,10 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { StorageControl, deviceUnlockShell, type DeviceUnlockShell } from '../src/state/storage.js';
 import { androidCallbacks } from '../src/state/android-shell.js';
-import { Store } from '../src/state/store.js';
+import { Store, onStoreOpen } from '../src/state/store.js';
+import { appLock } from '../src/state/app-lock.js';
 import { fakeBackend, flush } from './fake-transport.js';
+import { fakeSystem } from './fake-system-lock.js';
 import { fakeAndroidShell } from './android-shell-fake.js';
 
 async function setup() {
@@ -317,5 +319,191 @@ describe('StorageControl, the presence key through the Android shell', () => {
         const { c } = await opened('unlocked', s);
         void c.setDeviceUnlock(true);
         expect(s.actions).toEqual([PROMPT, 'on']);
+    });
+});
+
+/*
+ * The review of 2026-10-20 over the Android half: the start asks once with
+ * the app lock on (libtacky's <Unlocked> comes before the bridge answers);
+ * a shell that shows no prompt is no yes; nothing prompts, holds or splits
+ * over the lock screen; an older libtacky is not split; the recovery key
+ * makes the presence key again; Off is refused while it is the only way in;
+ * hardware is asked once; a cancel is the exact word.
+ */
+describe('StorageControl, the Android half after the review', () => {
+    afterEach(() => delete androidCallbacks().__anotherDeviceUnlock);
+
+    function tiers(over: { hardware?: boolean; locked?: boolean; saved?: boolean } = {}) {
+        const s = {
+            actions: [] as string[],
+            hardwareAsked: 0,
+            locked: over.locked ?? false,
+            deviceUnlockSaved: () => over.saved ?? true,
+            deviceUnlock: (action: string) => void s.actions.push(action),
+            deviceUnlockSplit: (passphrase: string) => void s.actions.push(`split:${passphrase}`),
+            deviceUnlockPrompt: () => void s.actions.push('prompt'),
+            deviceUnlockHardware: () => (s.hardwareAsked++, over.hardware ?? true),
+            deviceLocked: () => s.locked,
+        };
+        return s;
+    }
+
+    async function opened(status: string, device: DeviceUnlockShell) {
+        const { transport, store } = await setup();
+        void store.begin();
+        transport.answer('storage', 'status', status);
+        await flush();
+        return { transport, store, c: new StorageControl(store, device) };
+    }
+
+    const reply = (error = '') => androidCallbacks().__anotherDeviceUnlock!(error);
+
+    async function info(transport: Awaited<ReturnType<typeof setup>>['transport'], c: StorageControl, value: Record<string, unknown>) {
+        const read = c.readSlots();
+        transport.answer('storage', 'info', value as never);
+        await read;
+    }
+
+    async function openMainAtStart(hardware: boolean) {
+        const off = onStoreOpen((st) => void appLock(st).refresh());
+        try {
+            const s = tiers({ hardware });
+            const { transport, store, c } = await opened('call', s);
+            const system = fakeSystem();
+            const lock = appLock(store, system);
+            const done = c.unlockMainWithDevice();
+            expect(s.actions).toEqual(['prompt', 'open-main']);
+            // The shell sent the unlock: libtacky's <Unlocked> and the store
+            // opening, the app lock reading its switch -- before the bridge answers.
+            transport.event('storage', 'Unlocked', { tier: 'main' });
+            await flush();
+            transport.answer('storage', 'status', 'unlocked');
+            await flush();
+            for (const [args, token] of transport.calls('setting', 'get')) {
+                transport.deliver(['result', token!, String(args.key) === 'app_lock_system' ? '1' : '']);
+            }
+            for (let i = 0; i < 10 && !lock.known; i++) await flush();
+            expect(lock.known).toBe(true);
+            const before = lock.locked;
+            reply();
+            await flush();
+            transport.answer('storage', 'status', 'unlocked');
+            expect(await done).toBe(true);
+            return { before, lock, system };
+        } finally {
+            off();
+        }
+    }
+
+    it('open-main at start: the app lock never goes down and never asks', async () => {
+        const { before, lock, system } = await openMainAtStart(true);
+        expect([before, lock.locked]).toEqual([false, false]);
+        expect(system.asked).toEqual([]);
+    });
+
+    it('a shell that shows no prompt for the key (no secure lock screen) is no yes: the app lock stands', async () => {
+        const { lock } = await openMainAtStart(false);
+        expect(lock.locked).toBe(true);
+    });
+
+    it('does not hold an unsplit store it opens over the lock screen, nor one an older libtacky opens', async () => {
+        const locked = tiers({ locked: true });
+        const a = await opened('locked', locked);
+        const openA = a.c.unlockWithDevice();
+        a.transport.answer('storage', 'info', { slots: ['passphrase', 'device'], split: false });
+        await flush();
+        expect(a.c.overLockScreen).toBe(true);
+        expect(a.c.tierStep).toBe('');
+        expect(locked.actions).toEqual(['open']);
+        void openA;
+
+        const older = tiers();
+        const b = await opened('locked', older);
+        const openB = b.c.unlockWithDevice();
+        b.transport.answer('storage', 'info', { slots: ['passphrase', 'device'] });
+        await flush();
+        expect([b.c.splitKnown, b.c.tierStep]).toEqual([false, '']);
+        void openB;
+    });
+
+    it('a shell without deviceLocked is taken at the word of __anotherOverLockScreen until the page is hidden', async () => {
+        const s = { deviceUnlockSaved: () => true, deviceUnlock: () => undefined, deviceUnlockSplit: () => undefined, deviceUnlockPrompt: () => undefined };
+        const { c } = await opened('call', s);
+        expect(c.overLockScreen).toBe(false);
+        c.noteOverLockScreen();
+        expect(c.overLockScreen).toBe(true);
+        c.pageHidden();
+        expect(c.overLockScreen).toBe(false);
+    });
+
+    it('the recovery key on a split store makes the presence key again with on, one prompt', async () => {
+        const s = tiers();
+        const { transport, c } = await opened('unlocked', s);
+        const healed = c.healDevice();
+        expect(s.actions).toEqual(['prompt', 'on']);
+        reply();
+        await flush();
+        transport.answer('storage', 'info', { slots: ['passphrase', 'device'], split: true, mainSlots: ['passphrase', 'device'] });
+        expect(await healed).toBe(true);
+        // Nothing kept by the shell, or the phone locked: nothing tried.
+        expect(await (await opened('unlocked', tiers({ saved: false }))).c.healDevice()).toBe(false);
+        expect(await (await opened('unlocked', tiers({ locked: true }))).c.healDevice()).toBe(false);
+        // A failure is logged, never thrown.
+        const f = tiers();
+        const failing = (await opened('unlocked', f)).c.healDevice();
+        reply('error:KeyStoreException');
+        expect(await failing).toBe(false);
+    });
+
+    it('refuses Off while this device is the only way into the messages', async () => {
+        const s = tiers();
+        const { transport, c } = await opened('unlocked', s);
+        await info(transport, c, { slots: ['passphrase', 'device'], split: true, mainSlots: ['device'] });
+        expect(c.phraseMissing).toBe(true);
+        await c.setDeviceUnlock(false);
+        expect(s.actions).toEqual([]);
+    });
+
+    it('asks the shell about hardware once, and again after on and split', async () => {
+        const s = tiers();
+        const { transport, c } = await opened('unlocked', s);
+        expect([c.deviceHardware, c.deviceHardware, c.deviceHardware]).toEqual([true, true, true]);
+        expect(s.hardwareAsked).toBe(1);
+        const on = c.setDeviceUnlock(true);
+        reply();
+        await flush();
+        transport.answer('storage', 'status', 'unlocked');
+        await flush();
+        transport.answer('storage', 'info', { slots: ['passphrase', 'device'], split: true, mainSlots: ['passphrase', 'device'] });
+        await on;
+        void c.deviceHardware;
+        expect(s.hardwareAsked).toBe(2);
+    });
+
+    it('takes only the exact word for a cancel', async () => {
+        const s = tiers();
+        const { c } = await opened('call', s);
+        const first = c.unlockMainWithDevice();
+        reply('error:the prompt was cancelled by the system');
+        expect(await first).toBe(false);
+        expect(c.mainFailure).toBe('failed');
+        const second = c.unlockMainWithDevice();
+        reply('cancelled');
+        expect(await second).toBe(false);
+        expect(c.mainFailure).toBe('');
+    });
+
+    it('a cancelled split keeps the hold for Unlock to ask again; a failed one lets the person in', async () => {
+        const s = tiers();
+        const { c } = await opened('unlocked', s);
+        c.hold();
+        const cancelledSplit = c.splitWithDevice('');
+        reply('cancelled');
+        expect(await cancelledSplit).toBe(false);
+        expect(c.tierStep).toBe('migrate');
+        const failedSplit = c.splitWithDevice('');
+        reply('error:unknown method');
+        expect(await failedSplit).toBe(false);
+        expect(c.tierStep).toBe('');
     });
 });
