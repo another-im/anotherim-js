@@ -62,7 +62,8 @@ link `libtacky.a` have no coverage run.
 
 The language packs: [docs/i18n.md](docs/i18n.md). Push and notifications:
 [docs/push.md](docs/push.md). Whether a message reaches a closed app:
-[docs/delivery.md](docs/delivery.md). Calls on Android:
+[docs/delivery.md](docs/delivery.md). Finding people, gateways and the
+server's services: [docs/discovery.md](docs/discovery.md). Calls on Android:
 [docs/android-calls.md](docs/android-calls.md). How a feature is added, and
 what each one sends on the wire: [docs/porting-from-qt.md](docs/porting-from-qt.md).
 

@@ -102,18 +102,21 @@ describe('the account menu', () => {
         await backend.stop();
     });
 
-    it('opens More in its place: Back, Connection info, XML console, Server commands, Transports, Service discovery', async () => {
+    it('opens More in its place: Back, Connection info, XML console, Find people, Transports, Service discovery', async () => {
         const { backend, store } = await opened();
         const at = { x: 0, y: 0 };
         accountMenuItems(store, ACCOUNT, () => {}, at).at(-1)!.run();
         const more = store.ui.state.menu!;
         expect(more.title).toBe('More');
-        expect(more.items.map((i) => i.label)).toEqual(['Back', 'Connection info', 'XML console', 'Server commands', 'Transports', 'Service discovery', 'Night mode']);
+        expect(more.items.map((i) => i.label)).toEqual(['Back', 'Connection info', 'XML console', 'Find people', 'Transports', 'Service discovery', 'Night mode']);
         expect(more.items[2]).toMatchObject({ icon: 'code' });
         more.items[1]!.run();
         expect(store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'server-info', props: { acc: ACCOUNT } });
+        // Find people, with the server's commands gone to Service discovery.
+        expect(more.items[3]).toMatchObject({ icon: 'personAdd' });
         more.items[3]!.run();
-        expect(store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'adhoc', props: { acc: ACCOUNT, jid: 'another.im' } });
+        expect(store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'find-people', props: { acc: ACCOUNT } });
+        expect(more.items.map((i) => i.label)).not.toContain('Server commands');
         more.items[5]!.run();
         expect(store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'disco', props: { acc: ACCOUNT, jid: 'another.im' } });
         more.items[0]!.run();

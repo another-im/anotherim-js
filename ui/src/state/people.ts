@@ -1,7 +1,7 @@
 import type { JsonValue } from '../protocol/frames.js';
 import type { Store } from './store.js';
 import { formValues, type WireForm } from './forms.js';
-import { gateways, isGateway, serviceOf, type Gateway, type Service } from './gateways.js';
+import { gateways, isGateway, offersLookup, serviceOf, translates, type Gateway, type Service } from './gateways.js';
 import { reason } from './reason.js';
 
 export type { Service } from './gateways.js';
@@ -38,6 +38,29 @@ export const SEARCH_NS = 'jabber:iq:search';
 export function searchable(s: Pick<Service, 'features'>): boolean {
     return (s.features ?? []).includes(SEARCH_NS);
 }
+
+/**
+ * How a gateway's people are reached, in the order Find people tries:
+ * `search`, its own XEP-0055 form ("Find people on Telegram…"); `lookup`,
+ * a name translated into an address (XEP-0100, "Add a contact on
+ * Telegram…"); `link`, the same lookup while the gateway is offline to us
+ * -- a Telegram one is until the account is linked, so linking comes first
+ * and its Link… command is the way; `commands`, its ad-hoc commands and
+ * nothing else; `address`, none of these -- a Matrix or SIP gateway is
+ * reached by typing an address under New chat.
+ */
+export type GatewayWay = 'search' | 'lookup' | 'link' | 'commands' | 'address';
+
+export function gatewayWay(g: Pick<Gateway, 'features' | 'show' | 'commands'>): GatewayWay {
+    if (searchable(g)) return 'search';
+    if (offersLookup(g)) return 'lookup';
+    if (translates(g) && g.commands) return 'link';
+    if (g.commands) return 'commands';
+    return 'address';
+}
+
+/** The node of the command that links an account to a gateway: the Telegram gateway's `register`, Transports' Link…. */
+export const LINK_NODE = 'register';
 
 /**
  * Finding someone: `PeopleSearch.cpp`, one per find-people sheet.
