@@ -50,7 +50,16 @@ More › Transports. `ui/src/views/transports-sheet.ts` over
 gateways found by service discovery), with its presence and the account's
 link state -- Linked, Linked, locked, Not linked, Reached by address -- and
 its actions: the Telegram gateway's commands (Link…, Unlock…, Lock, Unlink),
-its lookup and search where it has them, New chat… where it has neither.
+"Add a contact on Telegram…" (the XEP-0100 lookup, shown but disabled with
+"Link your account first." until the account is linked), "Find people on
+…" where the gateway answers XEP-0055, and, where it offers none of these
+(the Matrix gateway today), a line saying the gateway does not say how to
+find people on it and a quiet New chat… whose address row names the
+gateway. A sentence under the heading says what the screen is. The server's
+own card keeps its identities and features and leads with "Look inside…"
+into Service discovery, where its commands now live; a People row under it
+offers "Find people on <domain>…" for every non-gateway service answering
+XEP-0055, or says in one line that the server has no people directory.
 
 ## Service discovery
 

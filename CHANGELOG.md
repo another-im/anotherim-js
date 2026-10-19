@@ -4,6 +4,31 @@ What changed in another.im, newest first, in plain words. Each version
 names the libtacky it is built on: that is the library underneath that
 talks to the server.
 
+## Unreleased
+
+**Changed**
+- Finding people and looking at the server are reworked. Service discovery
+  explains itself, names what each service is ("Chatrooms", "Gateway to
+  Telegram", "File transfer proxy") and holds the server's commands, which
+  left the account menu. Transports says what it is, shows how to find
+  people on each network, and no longer offers a plain New chat on a
+  gateway that says nothing about its addresses. "Find people" is in the
+  account menu's More.
+- The big buttons on sign-in, the welcome screen, the app lock and the
+  encryption offer have square corners, like the fields above them.
+
+**Added**
+- Add a Telegram contact by @username: "Add a contact on Telegram…" on the
+  Transports card and in Find people, once the account is linked. The
+  gateway says what to type and answers with the address; Open chat or Add
+  to my contacts.
+- Find people searches the server's people directory when it has one, and
+  says plainly when it has none.
+
+**Fixed**
+- A typing-pause notice that fired after the backend had stopped (quit,
+  lock) is dropped instead of raising an error.
+
 ## 0.6.3 — 2026-10-19
 
 Built on libtacky 1.0.2.
