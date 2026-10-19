@@ -42,6 +42,17 @@
   </developer>
 
   <releases>
+    <release version="0.6.3" date="2026-10-19">
+      <description>
+        <p>
+          Built on libtacky 1.0.2. The plain app icon; signing in names a
+          custom server and folds its connection settings under Advanced
+          settings; a date floats over a chat while it scrolls; Connection
+          info is one page, and message delivery is under Settings,
+          Notifications.
+        </p>
+      </description>
+    </release>
     <release version="0.6.2" date="2026-10-18">
       <description>
         <p>

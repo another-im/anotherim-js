@@ -4,6 +4,27 @@ What changed in another.im, newest first, in plain words. Each version
 names the libtacky it is built on: that is the library underneath that
 talks to the server.
 
+## 0.6.3 — 2026-10-19
+
+Built on libtacky 1.0.2.
+
+**Changed**
+- The app icon is the plain one: a flat slate circle with the white
+  figure, on the desktop, in the Flatpak, on Windows, on Android and on the
+  web.
+- Signing in: the second choice is now "Custom server", with "Enter server
+  address here…" in its field. Host, port, STARTTLS or direct TLS and the
+  WebSocket address are folded under Advanced settings; they open by
+  themselves when one of them is already set.
+- Connection info is one page, without tabs. Whether messages reach this
+  device while the app is closed, with its Fix…, is now under Settings,
+  Notifications.
+
+**Added**
+- While you scroll a chat, a date floats at the top saying which day you
+  are looking at, as in Telegram. It hides when a day heading is in view,
+  and fades a moment after the scrolling stops.
+
 ## 0.6.2 — 2026-10-18
 
 Built on libtacky 1.0.2.
