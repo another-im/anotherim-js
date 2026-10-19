@@ -158,7 +158,7 @@ export class AimWelcome extends LitElement {
             .ways .btn {
                 width: 100%;
                 min-height: 50px;
-                border-radius: 999px;
+                border-radius: var(--radius-control);
                 font-size: 16px;
                 font-weight: 700;
             }
