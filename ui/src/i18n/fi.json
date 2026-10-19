@@ -1755,5 +1755,25 @@
     "The room's server did not answer.": "Huoneen palvelin ei vastannut.",
     "The room does not take this nickname.": "Huone ei hyväksy tätä nimimerkkiä.",
     "The room did not let you in.": "Huone ei päästänyt sinua sisään.",
-    "You are not in this room.": "Et ole tässä huoneessa."
+    "You are not in this room.": "Et ole tässä huoneessa.",
+    "Chat server": "Keskustelupalvelin",
+    "Personal publishing": "Henkilökohtainen julkaisu",
+    "Publishing service": "Julkaisupalvelu",
+    "Chatrooms": "Keskusteluhuoneet",
+    "File transfer proxy": "Tiedostonsiirron välityspalvelin",
+    "Gateway to {network}": "Yhdyskäytävä verkkoon {network}",
+    "People directory": "Henkilöhakemisto",
+    "Chatroom directory": "Keskusteluhuoneiden hakemisto",
+    "Chat app": "Keskustelusovellus",
+    "Everything your server offers, and the services beside it: chatrooms, file upload, gateways to other networks, and what each one can do for you. Tap an entry to look inside.": "Kaikki, mitä palvelimesi tarjoaa, ja sen rinnalla olevat palvelut: keskusteluhuoneet, tiedostojen lähetys, yhdyskäytävät muihin verkkoihin, ja mitä kukin niistä voi tehdä puolestasi. Napauta kohdetta katsoaksesi sisään.",
+    "What it says it can do, by namespace.": "Mitä se kertoo osaavansa, nimiavaruuksittain.",
+    "{n} command it runs when asked. Tap one to run it.": {
+        "one": "{n} komento, jonka se suorittaa pyynnöstä. Napauta sitä suorittaaksesi.",
+        "other": "{n} komentoa, jotka se suorittaa pyynnöstä. Napauta yhtä suorittaaksesi."
+    },
+    "Asking…": "Kysytään…",
+    "Its commands could not be listed: {reason}": "Sen komentoja ei voitu luetella: {reason}",
+    "Show fewer": "Näytä vähemmän",
+    "Show all": "Näytä kaikki",
+    "Telephone gateway": "Puhelinyhdyskäytävä"
 }
