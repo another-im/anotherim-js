@@ -148,6 +148,10 @@ describe('a mention of us', () => {
         expect(mentionNamesMe({ begin: 0, end: 5, uri: `xmpp:${ROOM}/X`, jid: 'Me@Example.net' }, self)).toBe(true);
         expect(mentionNamesMe({ begin: 0, end: 4, uri: `xmpp:${ROOM}`, kind: 'everyone' }, self)).toBe(true);
         expect(mentionNamesMe({ begin: 0, end: 5, uri: `xmpp:${ROOM}/Ann` }, self)).toBe(false);
+        // A noping mention never counts; one by occupant id with no URI still does.
+        expect(mentionNamesMe({ begin: 0, end: 5, uri: `xmpp:${ROOM}/Mira`, noping: true }, self)).toBe(false);
+        expect(mentionNamesMe({ begin: 0, end: 4, uri: `xmpp:${ROOM}`, kind: 'everyone', noping: true }, self)).toBe(false);
+        expect(mentionNamesMe({ begin: 3, end: 7, uri: '', occupant_id: 'occ-me', kind: 'user' }, self)).toBe(true);
         // An escaped nick in the URI reads as the nick.
         expect(mentionNamesMe({ begin: 0, end: 5, uri: `xmpp:${ROOM}/Mira%20B` }, { ...self, nick: 'Mira B' })).toBe(true);
     });
@@ -173,6 +177,7 @@ describe('a mention of us', () => {
         expect(mentionTarget({ begin: 0, end: 1, uri: `xmpp:${ROOM}/Ann Lee`, occupant_id: 'o' })).toEqual({ nick: 'Ann Lee', occupantId: 'o' });
         expect(mentionTarget({ begin: 0, end: 1, uri: `xmpp:${ROOM}`, kind: 'everyone' })).toBeNull();
         expect(mentionTarget({ begin: 0, end: 1, uri: 'xmpp:ann@example.net' })).toBeNull();
+        expect(mentionTarget({ begin: 0, end: 1, uri: '', occupant_id: 'occ-x' })).toBeNull();
     });
 });
 
@@ -204,7 +209,9 @@ describe('mention chips in a body', () => {
         expect(host.textContent).toBe(body);
     });
 
-    it('leaves out a mention outside the body', () => {
+    it('leaves out a mention outside the body, and one with no span (0, 0)', () => {
+        const none = draw(markup('@all hi', [], [{ begin: 0, end: 0, uri: `xmpp:${ROOM}`, everyone: true }]));
+        expect(none.querySelector('.mention')).toBeNull();
         const host = draw(markup('hi', [], [{ begin: 1, end: 9, uri: 'xmpp:a@b' }]));
         expect(host.querySelector('.mention')).toBeNull();
         expect(host.textContent).toBe('hi');
@@ -254,6 +261,27 @@ describe('<aim-message-row> mentions', () => {
         chips[1]!.click();
         expect(opened).toEqual([{ nick: 'Ann', occupantId: 'occ-ann' }]);
         expect(el.shadowRoot!.querySelector('.body')!.textContent).toBe('🙂 @Mira and @Ann');
+    });
+
+    it('draws a mention whose occupant libtacky could not name as a chip with nothing to open', async () => {
+        const el = document.createElement('aim-message-row') as AimMessageRow;
+        document.body.appendChild(el);
+        el.message = {
+            timestamp: 1,
+            is_outgoing: false,
+            edited: false,
+            edited_ts: 0,
+            retracted: false,
+            reply_to_ts: 0,
+            reactions: {},
+            content: { type: 'text', body: 'hi @Rosa' },
+            mentions: [{ begin: 3, end: 8, uri: '', occupant_id: 'occ-rosa', kind: 'user' }],
+        };
+        await el.updateComplete;
+        const chip = el.shadowRoot!.querySelector<HTMLElement>('.body .mention')!;
+        expect(chip.textContent).toBe('@Rosa');
+        expect(chip.hasAttribute('role')).toBe(false);
+        expect(chip.dataset.nick).toBeUndefined();
     });
 
     it('does not tint a row that names someone else', async () => {

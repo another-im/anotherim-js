@@ -210,8 +210,14 @@ function resource(jid: string): string {
     return i < 0 ? '' : jid.slice(i + 1);
 }
 
-/** Whether one mention names us: the whole room, our JID, our occupant id, or our nick in the room. */
+/**
+ * Whether one mention names us: the whole room, our JID, our occupant id,
+ * or our nick in the room. A `noping` one never does, as libtacky counts it
+ * (nor does a role mention here: the page does not know our role in the
+ * room where it draws the row).
+ */
 export function mentionNamesMe(m: Mention, self: MentionSelf): boolean {
+    if (m.noping) return false;
     if (m.kind === 'everyone') return true;
     if (self.occupantId && m.occupant_id === self.occupantId) return true;
     if (m.jid && bare(m.jid) === bare(self.jid)) return true;
@@ -233,7 +239,11 @@ export function mentionsMe(m: Pick<Message, 'is_outgoing' | 'mentions' | 'retrac
     return m.mentions.some((x) => mentionNamesMe(x, self));
 }
 
-/** The occupant a mention chip opens: its nick (from a room@service/nick URI) and occupant id. */
+/**
+ * The occupant a mention chip opens: its nick (from a room@service/nick
+ * URI) and occupant id; null for the whole room, a role, or a URI libtacky
+ * left empty because the occupant id named nobody it knows.
+ */
 export function mentionTarget(m: Mention): { nick: string; occupantId: string } | null {
     if (m.kind === 'everyone' || m.kind === 'role') return null;
     const nick = resource(uriJid(m.uri));

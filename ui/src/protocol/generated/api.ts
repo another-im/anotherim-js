@@ -807,7 +807,9 @@ export type MediaStatus = {
 
 /** A mention in a message's body: who is named, and where. Today a XEP-0372 reference (begin, end, uri); kind, jid, occupant_id and role are reserved at 0.9.9-alpha6 for XEP-0513 explicit mentions and XEP-0452 MUC mention notifications, left unset on a row and accepted and ignored by `message send`. Other fields may arrive, as strings. */
 export type Mention = {
-    /** Where the mention starts in the body, in code points from 0. */
+    /** Read-only: whether the mention is live for its reader (XEP-0513). */
+    active?: boolean;
+    /** Where the mention starts in the body, in code points from 0; 0 with `end` 0 for a mention with no span (an @all or a role mention with no text range). */
     begin: number;
     /** Where it ends, in code points, exclusive. */
     end: number;
@@ -815,11 +817,13 @@ export type Mention = {
     jid?: Jid;
     /** Reserved (XEP-0513): `user` names one person (jid, occupant_id), `everyone` the whole room, `role` everyone holding `role`; unset today, which means `user`. */
     kind?: MentionKind;
+    /** Read-only: the sender asked that the mention not alert (XEP-0513 noping); it never counts as a mention of us. */
+    noping?: boolean;
     /** Reserved (XEP-0513, XEP-0421): the room occupant named, by the stable id a nick change does not move. */
     occupant_id?: string;
     /** Reserved (XEP-0513): for kind `role`, the room role named (`moderator`, `participant`, `visitor`). */
     role?: string;
-    /** Who is mentioned, as an xmpp: URI: a contact's bare JID, or a room occupant's room@service/nick. */
+    /** Who is mentioned, as an xmpp: URI: a contact's bare JID, or a room occupant's room@service/nick; "" when an occupant id could not be resolved to anyone. */
     uri: string;
 };
 
