@@ -5,13 +5,13 @@
  * that it can be tested with stand-ins for IndexedDB.
  */
 import { openEnvelope, summaryOf, type Summary } from './envelope.js';
-import { mutedNow, notice, type PushBody } from './notice.js';
+import { mentionGetsThrough, mutedNow, notice, type PushBody } from './notice.js';
 import type { PushRecord } from './keystore.js';
 
 /** What the page mirrored for the worker (`keystore.ts` names and mutes). */
 export interface Mirror {
     names: { get(acc: string, jid: string): Promise<{ name: string } | undefined> };
-    mutes: { get(acc: string, jid: string): Promise<{ until: string } | undefined> };
+    mutes: { get(acc: string, jid: string): Promise<{ until: string; mentions?: boolean } | undefined> };
 }
 
 /** The summary inside a push, or null: no envelope, no key, or one that does not open. */
@@ -32,5 +32,8 @@ export async function pushNotice(body: PushBody, rec: PushRecord | undefined, mi
     const sender = summary?.sender ?? '';
     const name = acc && sender ? (await mirror.names.get(acc, sender).catch(() => undefined))?.name : undefined;
     const mute = acc && sender ? await mirror.mutes.get(acc, sender).catch(() => undefined) : undefined;
-    return notice(body, rec, summary, { name, muted: mutedNow(mute?.until) });
+    // A mention rings in a chat muted but for mentions; any other push of a
+    // muted chat is shown silent (an older mirrored row, with no `mentions`,
+    // reads as a mute outright until the page writes it again).
+    return notice(body, rec, summary, { name, muted: mutedNow(mute?.until) && !mentionGetsThrough(summary, mute) });
 }

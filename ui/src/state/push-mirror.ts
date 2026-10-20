@@ -6,13 +6,15 @@ import { chatAcc, roomOf } from '../protocol/model.js';
  * What the page mirrors into IndexedDB for the service worker (push.md
  * "Sender names", NOTIFY.md §2): the roster names of the account in front
  * and the chat names of every account, so a push's notice can say who wrote, and the mute list, so a
- * muted chat's push stays quiet. Written on every store change, only the
+ * muted chat's push stays quiet -- with whether mentions get through, so a
+ * push the summary flags a mention rings in a room on mentions only. Written on every store change, only the
  * rows that changed; the worker reads them with no session of its own.
  */
 export interface MirrorStore {
     name(acc: string, jid: string, name: string): Promise<unknown>;
     unname(acc: string, jid: string): Promise<unknown>;
-    mute(acc: string, jid: string, until: string): Promise<unknown>;
+    /** `mentions`: a mention still gets through (`pushMute`). */
+    mute(acc: string, jid: string, until: string, mentions: boolean): Promise<unknown>;
     unmute(acc: string, jid: string): Promise<unknown>;
     /** Every row of an account that was removed. */
     forget(acc: string): Promise<unknown>;
@@ -24,6 +26,7 @@ export class PushMirror {
     #names = new Map<string, string>();
     /** The names that came from a roster: kept while their account is not in front. */
     #rosterNames = new Set<string>();
+    /** `acc\njid` -> `until\nmentions` as last written. */
     #mutes = new Map<string, string>();
     /** The accounts the store listed last, once it had listed them. */
     #held: Set<string> | null = null;
@@ -57,7 +60,7 @@ export class PushMirror {
                 fromRoster.add(`${front}\n${r.jid}`);
             }
         }
-        const muted = new Map<string, string>();
+        const muted = new Map<string, { until: string; mentions: boolean }>();
         const accounts = new Set<string>(front ? [front] : []);
         for (const c of this.#store.state.chats) {
             const acc = chatAcc(c, front);
@@ -65,11 +68,11 @@ export class PushMirror {
             accounts.add(acc);
             const k = `${acc}\n${roomOf(c.jid)}`;
             if (c.name && !seen.has(k)) seen.set(k, c.name);
-            // A room on mentions only is mirrored as muted: the worker
-            // cannot tell a mention from a push, so it is shown silent, as
-            // the shells show it (`pushMute`).
+            // A room on mentions only is mirrored as muted with mentions
+            // getting through: the worker shows a push silent unless its
+            // summary flags it a mention, as the shells do (`pushMute`).
             const m = pushMute(c);
-            if (m) muted.set(k, m.until);
+            if (m) muted.set(k, m);
         }
         for (const [k, name] of seen) {
             if (fromRoster.has(k)) this.#rosterNames.add(k);
@@ -90,11 +93,12 @@ export class PushMirror {
             void this.#into.unname(acc, jid).catch(() => undefined);
             writes++;
         }
-        for (const [k, until] of muted) {
-            if (this.#mutes.get(k) === until) continue;
-            this.#mutes.set(k, until);
+        for (const [k, { until, mentions }] of muted) {
+            const was = `${until}\n${mentions ? 1 : 0}`;
+            if (this.#mutes.get(k) === was) continue;
+            this.#mutes.set(k, was);
             const [acc, jid] = k.split('\n') as [string, string];
-            void this.#into.mute(acc, jid, until).catch(() => undefined);
+            void this.#into.mute(acc, jid, until, mentions).catch(() => undefined);
             writes++;
         }
         // Unmuted: a chat of an account the store holds rows of, no longer muted.

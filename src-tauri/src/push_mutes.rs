@@ -5,8 +5,13 @@
 //! is PushMutes.kt, and the rule is the same:
 //!
 //!  - a chat muted outright (`notify` none): the push shows nothing;
-//!  - a chat muted with mentions getting through (a room's default): the push
-//!    cannot say whether it is a mention, so it is shown, silent;
+//!  - a chat muted with mentions getting through (a room's default): a push
+//!    the server flagged as a mention of this user (the summary's
+//!    `mention: true`) is shown as any message is, with sound; one without
+//!    the flag is shown, silent, since it may still be a mention the server
+//!    did not see (an older server sets no flag at all);
+//!  - a mention in a chat muted outright is dropped too: a mention does not
+//!    get past a mute that let none through;
 //!  - a call, a push with no sender, a chat not in the list, or a mute whose
 //!    time has passed: as before.
 //!
@@ -61,8 +66,9 @@ pub fn holds(until: &str, now: i64) -> bool {
 }
 
 /// What becomes of a push for `jid` (the summary's sender, maybe empty) on
-/// an account whose rules are `rules`; `call` a call's.
-pub fn decide(rules: Option<&HashMap<String, Rule>>, jid: &str, call: bool, now: i64) -> Decision {
+/// an account whose rules are `rules`; `call` a call's, `mention` one the
+/// summary flags as a mention of this user.
+pub fn decide(rules: Option<&HashMap<String, Rule>>, jid: &str, call: bool, mention: bool, now: i64) -> Decision {
     if call || jid.is_empty() {
         return Decision::Show;
     }
@@ -72,14 +78,18 @@ pub fn decide(rules: Option<&HashMap<String, Rule>>, jid: &str, call: bool, now:
     if !holds(&rule.until, now) {
         return Decision::Show;
     }
-    if rule.mentions { Decision::Silent } else { Decision::Drop }
+    match (rule.mentions, mention) {
+        (true, true) => Decision::Show,
+        (true, false) => Decision::Silent,
+        (false, _) => Decision::Drop,
+    }
 }
 
 /// Whether a notice keyed `acc\u{1f}jid` (notify.rs) is for a chat of `acc`
 /// muted outright, and should go.
 pub fn silenced(rules: &HashMap<String, Rule>, acc: &str, key: &str, now: i64) -> bool {
     let Some((owner, jid)) = key.split_once('\u{1f}') else { return false };
-    owner.to_lowercase() == acc.to_lowercase() && decide(Some(rules), jid, false, now) == Decision::Drop
+    owner.to_lowercase() == acc.to_lowercase() && decide(Some(rules), jid, false, false, now) == Decision::Drop
 }
 
 /// The file's text for `lists`, sorted so the same lists write the same bytes.
@@ -155,9 +165,9 @@ impl PushMutes {
         write(&self.path, text.as_bytes()).map_err(|e| format!("{}: {e}", self.path.display()))
     }
 
-    pub fn decide(&self, acc: &str, jid: &str, call: bool, now: i64) -> Decision {
+    pub fn decide(&self, acc: &str, jid: &str, call: bool, mention: bool, now: i64) -> Decision {
         match self.lists.lock() {
-            Ok(lists) => decide(lists.get(&acc.to_lowercase()), jid, call, now),
+            Ok(lists) => decide(lists.get(&acc.to_lowercase()), jid, call, mention, now),
             Err(_) => Decision::Show,
         }
     }
@@ -296,22 +306,45 @@ mod tests {
     fn a_room_muted_outright_shows_nothing() {
         let rules = rules();
         // the summary's sender for a groupchat message is the room's bare JID
-        assert_eq!(decide(Some(&rules), "lobby@rooms.example.org", false, NOW), Decision::Drop);
+        assert_eq!(decide(Some(&rules), "lobby@rooms.example.org", false, false, NOW), Decision::Drop);
         // in whatever case the server spelt it
-        assert_eq!(decide(Some(&rules), "Lobby@Rooms.Example.org", false, NOW), Decision::Drop);
+        assert_eq!(decide(Some(&rules), "Lobby@Rooms.Example.org", false, false, NOW), Decision::Drop);
     }
 
     #[test]
-    fn a_room_muted_but_for_mentions_is_silent() {
-        // a push cannot say whether it is a mention: shown, without sound
-        assert_eq!(decide(Some(&rules()), "team@rooms.example.org", false, NOW), Decision::Silent);
+    fn a_room_muted_but_for_mentions_is_silent_unless_the_push_is_a_mention() {
+        let rules = rules();
+        // no `mention` in the summary (not one, or an older server): shown, without sound
+        assert_eq!(decide(Some(&rules), "team@rooms.example.org", false, false, NOW), Decision::Silent);
+        // flagged a mention: shown with sound, as a 1:1 message is
+        assert_eq!(decide(Some(&rules), "team@rooms.example.org", false, true, NOW), Decision::Show);
+        // a muted MUC PM on mentions only reads the flag the same way
+        assert_eq!(decide(Some(&rules), "lobby@rooms.example.org/mira", false, true, NOW), Decision::Show);
+    }
+
+    #[test]
+    fn a_mention_does_not_get_past_a_mute_outright() {
+        let rules = rules();
+        assert_eq!(decide(Some(&rules), "lobby@rooms.example.org", false, true, NOW), Decision::Drop);
+        assert_eq!(decide(Some(&rules), "alice@example.org", false, true, NOW), Decision::Drop);
+        // once that mute has ended, as any push
+        assert_eq!(decide(Some(&rules), "old@example.org", false, true, NOW), Decision::Show);
+    }
+
+    #[test]
+    fn a_room_not_muted_rings_with_or_without_the_flag() {
+        let rules = rules();
+        // every message: not in the list at all
+        assert_eq!(decide(Some(&rules), "open@rooms.example.org", false, false, NOW), Decision::Show);
+        assert_eq!(decide(Some(&rules), "open@rooms.example.org", false, true, NOW), Decision::Show);
+        assert_eq!(decide(None, "team@rooms.example.org", false, true, NOW), Decision::Show);
     }
 
     #[test]
     fn a_muted_contact_until_later_and_an_expired_mute() {
         let rules = rules();
-        assert_eq!(decide(Some(&rules), "alice@example.org", false, NOW), Decision::Drop);
-        assert_eq!(decide(Some(&rules), "old@example.org", false, NOW), Decision::Show);
+        assert_eq!(decide(Some(&rules), "alice@example.org", false, false, NOW), Decision::Drop);
+        assert_eq!(decide(Some(&rules), "old@example.org", false, false, NOW), Decision::Show);
         assert!(holds("never", NOW));
         assert!(holds("", NOW));
         assert!(holds("2026-09-21T00:00:00+02:00", NOW - 86_400_000));
@@ -335,20 +368,20 @@ mod tests {
     #[test]
     fn unmuted_chats_calls_and_senderless_pushes_are_unchanged() {
         let rules = rules();
-        assert_eq!(decide(Some(&rules), "bob@example.org", false, NOW), Decision::Show);
+        assert_eq!(decide(Some(&rules), "bob@example.org", false, false, NOW), Decision::Show);
         // a call from a muted contact still rings
-        assert_eq!(decide(Some(&rules), "alice@example.org", true, NOW), Decision::Show);
+        assert_eq!(decide(Some(&rules), "alice@example.org", true, false, NOW), Decision::Show);
         // no sender: nothing to match
-        assert_eq!(decide(Some(&rules), "", false, NOW), Decision::Show);
+        assert_eq!(decide(Some(&rules), "", false, false, NOW), Decision::Show);
         // no list yet (the page has not run since the install)
-        assert_eq!(decide(None, "lobby@rooms.example.org", false, NOW), Decision::Show);
+        assert_eq!(decide(None, "lobby@rooms.example.org", false, false, NOW), Decision::Show);
     }
 
     #[test]
     fn a_muc_pm_is_its_own_chat() {
         let rules = rules();
-        assert_eq!(decide(Some(&rules), "lobby@rooms.example.org/mira", false, NOW), Decision::Silent);
-        assert_eq!(decide(Some(&rules), "team@rooms.example.org/mira", false, NOW), Decision::Show);
+        assert_eq!(decide(Some(&rules), "lobby@rooms.example.org/mira", false, false, NOW), Decision::Silent);
+        assert_eq!(decide(Some(&rules), "team@rooms.example.org/mira", false, false, NOW), Decision::Show);
     }
 
     #[test]
@@ -385,7 +418,7 @@ mod tests {
         let path = dir.join("push-mutes.tsv");
         // nothing kept yet: every push as before
         let first = PushMutes::load(path.clone());
-        assert_eq!(first.decide(ACC, "lobby@rooms.example.org", false, NOW), Decision::Show);
+        assert_eq!(first.decide(ACC, "lobby@rooms.example.org", false, false, NOW), Decision::Show);
         first.set(ACC, [("Lobby@rooms.example.org".to_owned(), r("never", false)), ("team@rooms.example.org".to_owned(), r("never", true))]).unwrap();
         first.set("pavel@another.im", [("lobby@rooms.example.org".to_owned(), r("never", true))]).unwrap();
         #[cfg(unix)]
@@ -395,9 +428,11 @@ mod tests {
         }
         // a process started for a push, before any page: read from the file
         let next = PushMutes::load(path.clone());
-        assert_eq!(next.decide(ACC, "lobby@rooms.example.org", false, NOW), Decision::Drop);
-        assert_eq!(next.decide(ACC, "team@rooms.example.org", false, NOW), Decision::Silent);
-        assert_eq!(next.decide("pavel@another.im", "lobby@rooms.example.org", false, NOW), Decision::Silent);
+        assert_eq!(next.decide(ACC, "lobby@rooms.example.org", false, false, NOW), Decision::Drop);
+        assert_eq!(next.decide(ACC, "team@rooms.example.org", false, false, NOW), Decision::Silent);
+        assert_eq!(next.decide(ACC, "team@rooms.example.org", false, true, NOW), Decision::Show);
+        assert_eq!(next.decide(ACC, "lobby@rooms.example.org", false, true, NOW), Decision::Drop);
+        assert_eq!(next.decide("pavel@another.im", "lobby@rooms.example.org", false, false, NOW), Decision::Silent);
         let keys: Vec<String> = [
             format!("{ACC}\u{1f}lobby@rooms.example.org"),
             format!("{ACC}\u{1f}team@rooms.example.org"),
@@ -408,12 +443,12 @@ mod tests {
         assert_eq!(next.silenced_keys(ACC, &keys, NOW), vec![format!("{ACC}\u{1f}lobby@rooms.example.org")]);
         // the room unmuted: the list sent again without it replaces the old
         next.set(ACC, [("team@rooms.example.org".to_owned(), r("never", true))]).unwrap();
-        assert_eq!(next.decide(ACC, "lobby@rooms.example.org", false, NOW), Decision::Show);
+        assert_eq!(next.decide(ACC, "lobby@rooms.example.org", false, false, NOW), Decision::Show);
         // nothing muted any more on that account
         next.set(ACC, []).unwrap();
         let last = PushMutes::load(path.clone());
-        assert_eq!(last.decide(ACC, "team@rooms.example.org", false, NOW), Decision::Show);
-        assert_eq!(last.decide("pavel@another.im", "lobby@rooms.example.org", false, NOW), Decision::Silent);
+        assert_eq!(last.decide(ACC, "team@rooms.example.org", false, false, NOW), Decision::Show);
+        assert_eq!(last.decide("pavel@another.im", "lobby@rooms.example.org", false, false, NOW), Decision::Silent);
         assert!(!dir.join("push-mutes.tsv.new").exists());
         let _ = std::fs::remove_dir_all(&dir);
     }
@@ -427,8 +462,8 @@ mod tests {
         let page = PushMutes::load(path.clone());
         page.set("Ann@Another.IM", [("lobby@rooms.example.org".to_owned(), r("never", false))]).unwrap();
         let push = PushMutes::load(path.clone());
-        assert_eq!(push.decide("ann@another.im", "Lobby@Rooms.example.org", false, NOW), Decision::Drop);
-        assert_eq!(push.decide("Ann@Another.IM", "lobby@rooms.example.org", false, NOW), Decision::Drop);
+        assert_eq!(push.decide("ann@another.im", "Lobby@Rooms.example.org", false, false, NOW), Decision::Drop);
+        assert_eq!(push.decide("Ann@Another.IM", "lobby@rooms.example.org", false, false, NOW), Decision::Drop);
         let keys: Vec<String> = ["ann@another.im\u{1f}lobby@rooms.example.org".to_owned()].into();
         assert_eq!(push.silenced_keys("Ann@Another.IM", &keys, NOW), keys);
         assert!(silenced(&rules(), "Ann@Another.IM", &format!("{ACC}\u{1f}lobby@rooms.example.org"), NOW));

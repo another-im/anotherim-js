@@ -730,7 +730,7 @@ export function browserEnv(): PushEnv {
         mirror: {
             name: (acc, jid, name) => idbNames.put(acc, jid, name),
             unname: (acc, jid) => idbNames.remove(acc, jid),
-            mute: (acc, jid, until) => idbMutes.put(acc, jid, until),
+            mute: (acc, jid, until, mentions) => idbMutes.put(acc, jid, until, mentions),
             unmute: (acc, jid) => idbMutes.remove(acc, jid),
             forget: (acc) => Promise.all([idbNames.forget(acc), idbMutes.forget(acc)]),
         },

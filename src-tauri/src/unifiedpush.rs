@@ -13,8 +13,9 @@
 //! browser (ui/src/push/sw.ts): takes the RFC 8291 layer off with the
 //! subscription's P-256 key, opens mod_apush's sealed summary with the X25519
 //! key, and shows the notice through `notify.rs` -- unless the chat is muted
-//! (`push_mutes.rs`: nothing for one muted outright, a silent notice for one
-//! muted but for mentions), by the list the page keeps the shell told of
+//! (`push_mutes.rs`: nothing for one muted outright; for one muted but for
+//! mentions, a silent notice unless the summary flags the push a mention,
+//! which rings), by the list the page keeps the shell told of
 //! (`push_mutes`, ui/src/state/shell-mutes.ts). The distributor starts the
 //! app for it when it is not running (the D-Bus service file, `dbus/`), which
 //! is `--unifiedpush`: the window stays hidden and the process leaves again
@@ -259,11 +260,12 @@ fn on_message(app: &AppHandle, token: &str, bytes: &[u8]) {
     // Who and how many, never what was said (push_notice.rs).
     let (title, text) = notice(&body.kind, &acc, summary.as_ref());
     let call = body.kind == "call" || summary.as_ref().is_some_and(|s| s.call);
+    let mention = summary.as_ref().is_some_and(|s| s.mention);
     let jid = summary.map(|s| s.sender).unwrap_or_default();
     // A chat the page said is muted (push_mutes.rs): nothing for one muted
-    // outright, a silent notice where a mention would still get through,
-    // since the summary cannot say whether this is one.
-    let decision = app.state::<PushMutes>().decide(&acc, &jid, call, now_ms());
+    // outright, mention or not; where mentions get through, a push the
+    // summary flags as a mention rings and any other is shown silent.
+    let decision = app.state::<PushMutes>().decide(&acc, &jid, call, mention, now_ms());
     if decision == Decision::Drop {
         return;
     }

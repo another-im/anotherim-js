@@ -43,6 +43,8 @@ export interface MuteRow {
     jid: string;
     /** `never` or an RFC 3339 stamp. */
     until: string;
+    /** A mention still gets through (a room on mentions only): a push flagged a mention rings. Absent on rows an older page wrote. */
+    mentions?: boolean;
 }
 
 const DB = 'anotherim-push';
@@ -128,8 +130,8 @@ export const names = {
 /** The mute list the worker honours (NOTIFY.md §2). */
 export const mutes = {
     get: (acc: string, jid: string) => tx<MuteRow | undefined>(MUTES, 'readonly', (s) => s.get(rowKey(acc, jid))),
-    put: (acc: string, jid: string, until: string) =>
-        tx<IDBValidKey>(MUTES, 'readwrite', (s) => s.put({ key: rowKey(acc, jid), acc, jid, until } satisfies MuteRow)),
+    put: (acc: string, jid: string, until: string, mentions: boolean) =>
+        tx<IDBValidKey>(MUTES, 'readwrite', (s) => s.put({ key: rowKey(acc, jid), acc, jid, until, mentions } satisfies MuteRow)),
     remove: (acc: string, jid: string) => tx<undefined>(MUTES, 'readwrite', (s) => s.delete(rowKey(acc, jid))),
     /** Every mute of an account that was removed. */
     forget: (acc: string) => dropAccount(MUTES, acc),

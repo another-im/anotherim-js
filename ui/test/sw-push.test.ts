@@ -35,7 +35,7 @@ async function seal(recipientRaw: ArrayBuffer, plain: string): Promise<string> {
 }
 
 /** mod_apush's summary for the account ann@another.im. */
-function summary(fields: Record<string, string | number>): string {
+function summary(fields: Record<string, string | number | boolean>): string {
     return JSON.stringify({ v: 2, kind: 'message', account: 'ann@another.im', ...fields });
 }
 
@@ -45,10 +45,13 @@ async function account(): Promise<{ rec: PushRecord; pub: ArrayBuffer }> {
     return { rec: { acc: 'ann@another.im', tag: 'T', privateKey: pair.privateKey, publicKey: toBase64(pub), node: 'n', service: 'push.another.im' }, pub };
 }
 
-function mirror(names: Record<string, string> = {}, muted: string[] = []): Mirror {
+/** `muted`: muted outright; `mentionsOnly`: muted with mentions getting through. */
+function mirror(names: Record<string, string> = {}, muted: string[] = [], mentionsOnly: string[] = []): Mirror {
     return {
         names: { get: async (_acc, jid) => (names[jid] ? { name: names[jid] } : undefined) },
-        mutes: { get: async (_acc, jid) => (muted.includes(jid) ? { until: 'never' } : undefined) },
+        mutes: {
+            get: async (_acc, jid) => (muted.includes(jid) ? { until: 'never' } : mentionsOnly.includes(jid) ? { until: 'never', mentions: true } : undefined),
+        },
     };
 }
 
@@ -94,6 +97,40 @@ describe('the service worker on a push', () => {
         expect(m.options.silent).toBe(true);
         expect(m.options.body).toBe('2 new messages');
         expect(fromBase64(enc)[0]).toBe(1);
+    });
+});
+
+describe('a push that is a mention', () => {
+    const ROOM = 'team@conf.another.im';
+    const push = async (fields: Record<string, string | number | boolean>, m: Mirror) => {
+        const { rec, pub } = await account();
+        const enc = await seal(pub, summary({ chat: ROOM, nick: 'carol', name: 'Team', count: 1, ...fields }));
+        return pushNotice({ v: 2, kind: 'message', t: 'T', enc }, rec, m);
+    };
+
+    it('rings in a room on mentions only and says so under the same title', async () => {
+        const n = await push({ mention: true }, mirror({}, [], [ROOM]));
+        expect(n.title).toBe('carol · Team');
+        expect(n.options.body).toBe('Mentioned you');
+        expect(n.options.silent).toBe(false);
+        expect(n.options.renotify).toBe(true);
+        expect((await push({ mention: true, count: 3 }, mirror({}, [], [ROOM]))).options.body).toBe('Mentioned you · 3 new messages');
+    });
+
+    it('stays silent there without the flag, as before', async () => {
+        const n = await push({}, mirror({}, [], [ROOM]));
+        expect(n.options.silent).toBe(true);
+        expect(n.options.body).toBe('1 new message');
+    });
+
+    it('stays silent in a room muted outright (a mention does not get past a mute; the browser must show something)', async () => {
+        const n = await push({ mention: true }, mirror({}, [ROOM]));
+        expect(n.options.silent).toBe(true);
+    });
+
+    it('rings in a room on every message, flag or not', async () => {
+        expect((await push({ mention: true }, mirror())).options.silent).toBe(false);
+        expect((await push({}, mirror())).options.silent).toBe(false);
     });
 });
 

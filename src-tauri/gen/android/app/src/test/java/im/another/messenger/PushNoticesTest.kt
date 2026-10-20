@@ -20,6 +20,19 @@ class PushNoticesTest {
     assertEquals("1 new message", open("jid" to "bob@example.org", "title" to "bob", "count" to 1).body)
   }
 
+  @Test fun aMentionIsReadOnlyWhenTrueAndSaysSo() {
+    val room = arrayOf<Pair<String, Any>>("acc" to "ann@another.im", "jid" to "team@conf.another.im", "kind" to "alert", "title" to "carol · Team", "count" to 1)
+    val m = open(*room, "mention" to true)
+    assertTrue(m.mention)
+    assertEquals("carol · Team", m.title)
+    assertEquals("Mentioned you", m.body)
+    assertEquals("Mentioned you · 3 new messages", open(*room, "mention" to true, "count" to 3).body)
+    assertFalse(open(*room).mention)
+    assertEquals("1 new message", open(*room).body)
+    assertFalse(open(*room, "mention" to false).mention)
+    assertFalse(open(*room, "mention" to "true").mention)
+  }
+
   @Test fun anUpperCaseAccountKeysAsTheServerAndThePageWriteIt() {
     // PushCrypto.open gives the account as the page typed it, the sender as the server keeps it
     val p = open("acc" to "Ann@Another.IM", "jid" to "Alice@Example.org", "title" to "alice", "count" to 1)

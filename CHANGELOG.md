@@ -4,6 +4,15 @@ What changed in another.im, newest first, in plain words. Each version
 names the libtacky it is built on: that is the library underneath that
 talks to the server.
 
+## Unreleased
+
+**Changed**
+- A room on "Mentions only" now rings when someone mentions you there, also
+  while the app is closed, and the notification says "Mentioned you". The
+  room's other messages still arrive without a sound, and a chat you muted
+  stays quiet even for a mention. This needs a server that marks a mention
+  in its push; with an older one nothing changes.
+
 ## 0.6.5 — 2026-10-20
 
 Built on libtacky 1.0.4.

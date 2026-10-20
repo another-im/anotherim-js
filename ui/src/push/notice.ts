@@ -13,7 +13,11 @@ export interface PushBody {
 export interface NoticeContext {
     /** The sender's roster name, when the page knew one. */
     name?: string;
-    /** The chat is muted (NOTIFY.md §2): shown silent, since a push must show something. */
+    /**
+     * The chat is muted (NOTIFY.md §2): shown silent, since a push must show
+     * something. `pushNotice` leaves it off for a push flagged a mention in a
+     * chat muted with mentions getting through (`mentionGetsThrough`).
+     */
     muted?: boolean;
 }
 
@@ -42,17 +46,25 @@ export function newMessages(count: number): string {
     return n === 1 ? '1 new message' : `${n} new messages`;
 }
 
+/** A mention's body (push_notice.rs `mentioned`): "Mentioned you", "Mentioned you · 3 new messages". */
+export function mentioned(count: number): string {
+    const n = Number.isFinite(count) && count >= 1 ? Math.floor(count) : 1;
+    return n === 1 ? 'Mentioned you' : `Mentioned you · ${newMessages(n)}`;
+}
+
 /**
  * What a push's notification says. A push never carries a message's text
  * (mod_apush sends none), only who, how many and what. With a sealed summary
  * it names the sender -- by the roster name the page mirrored, else the
  * server's (the roster's, or a room's bookmark), else the address's local
- * part; in a room "nick · room" -- and counts: "3 new messages"; a call is
+ * part; in a room "nick · room" -- and counts: "3 new messages", or "Mentioned
+ * you" for a push the summary flags a mention of this user; a call is
  * "Call from ...". Without one (a browser with no X25519, a keyless registration, a
  * server that sealed nothing) it can only say that something came, and for
  * which account. The words are English: the worker has no session and the
  * page mirrors it no language, as the desktop and Android shells' push
- * notices are English too. A muted chat's push is shown silent: the browser
+ * notices are English too. A muted chat's push is shown silent (but a
+ * mention where mentions get through, `mentionGetsThrough`): the browser
  * promised a notice for every push (`userVisibleOnly`), so none at all would
  * become its own generic one.
  */
@@ -68,7 +80,8 @@ export function notice(
     const named = ctx.name || summary?.name || sender.split('@')[0] || sender;
     const who = sender ? (summary?.nick && !call ? `${summary.nick} · ${named}` : named) : '';
     const title = call ? (who ? `Call from ${who}` : 'Incoming call') : who || 'another.im';
-    const text = call ? 'Open another.im to answer.' : sender ? newMessages(summary?.count ?? 1) : 'New message';
+    const count = summary?.count ?? 1;
+    const text = call ? 'Open another.im to answer.' : sender ? (summary?.mention ? mentioned(count) : newMessages(count)) : 'New message';
     return {
         title,
         options: {
@@ -107,6 +120,17 @@ export const REPEAT_WINDOW_MS = 30_000;
  */
 export function ringsAgain(last: number | undefined, showing: boolean, now: number): boolean {
     return !(last !== undefined && showing && now >= last && now - last < REPEAT_WINDOW_MS);
+}
+
+/**
+ * Whether a push in a chat whose mirrored mute holds rings anyway: the
+ * summary flags it a mention of this user and the mute lets mentions
+ * through (a room on mentions only). A mute outright keeps even a mention
+ * quiet -- shown silent here, where the browser wants a notice for every
+ * push, dropped by the shells (push_mutes.rs, PushMutes.kt).
+ */
+export function mentionGetsThrough(summary: Pick<Summary, 'mention'> | null, mute: { mentions?: boolean } | undefined): boolean {
+    return summary?.mention === true && mute?.mentions === true;
 }
 
 /** Whether a mirrored mute row still holds (an expired one reads unmuted). */
