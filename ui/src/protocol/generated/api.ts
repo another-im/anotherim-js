@@ -897,9 +897,9 @@ export type Message = {
     server_id?: string;
     /** Not in the typed table, so a string: `sent`, `delivered`, ... */
     server_status?: string;
-    /** XEP-0449: the row carries <sticker/> beside its file share, a sticker the sender picked from a pack; its attachment is the picture and its body the sticker's name. */
+    /** Since 1.0.6. The row is a XEP-0449 sticker: a <sticker xmlns='urn:xmpp:stickers:0'/> came (or went, stickers send) beside the XEP-0447 share that is its attachment. Draw the attachment inline as the sticker, not as a file to download; the body (content caption) is its text, an emoji most often, for a reader without the image. 0 on every other row and on a tombstone. */
     sticker: boolean;
-    /** XEP-0449: the pack the sticker came from, as its <sticker pack=.../> named it; '' or absent when the sender named none. */
+    /** Since 1.0.6. On a sticker row only: the pack id its <sticker/> named (an item of the sender's urn:xmpp:stickers:0 node, xmpp:<sender>?pubsub;action=retrieve;node=urn:xmpp:stickers:0;item=<id> to import it), '' when it named none. Absent on every other row. */
     sticker_pack?: string;
     /** XEP-0393 message styling, parsed once by tacky (`styling.tcl`): present only when the shown text has a directive character and the sender did not send the `<unstyled/>` hint. */
     styled?: StyledBlock[];
@@ -1764,26 +1764,38 @@ export type Space = {
     rooms: Jid[];
 };
 
-/** One sticker of a XEP-0449 pack: a XEP-0447 file source named by its hash. Reserved at 0.9.9-alpha6; nothing returns it yet. Other fields may arrive, as strings. */
+/** One sticker of a XEP-0449 pack: an image file named by its XEP-0300 hash, with the XEP-0447 source it is fetched from. Returned since 1.0.6 (reserved at 0.9.9-alpha6). Other fields may arrive, as strings. */
 export type Sticker = {
-    /** The file's XEP-0300 hash as `algo:base64` (`sha-256:...`), the key the file is fetched and cached by. */
+    /** The file's XEP-0300 hash as `algo:base64` (`sha-256:...`): the sha-256 where the pack states one, else its first. */
     hash: string;
-    /** The sticker's id within its pack, what stickers send takes. */
+    /** Since 1.0.6. Its height in pixels as the pack states it (XEP-0446 <dimensions/> or <height/>), 0 when it does not. */
+    height?: number;
+    /** The sticker's id within its pack, what stickers send takes: the base64 of the file's hash (`hash` without its `algo:`). */
     id: string;
-    /** The file's media type (`image/webp`, `image/png`, ...). */
+    /** The file's media type (`image/webp`, `image/png`, ...), '' when the pack states none. */
     mime: string;
-    /** Its name or shortcode, the text a client without the pack shows (and the XEP-0514 custom emoji shortcode). */
+    /** Its text, the pack item's <desc/> (often an emoji): the body a sticker goes out with and what a client without stickers shows (and the XEP-0514 custom emoji shortcode, when that comes). */
     name?: string;
-    /** The https: URL its file is fetched from, the first of the pack's XEP-0447 sources. */
-    url: string;
+    /** Since 1.0.6. The file's size in bytes as the pack states it, 0 when it does not. */
+    size?: number;
+    /** Since 1.0.6. The pack item's <suggest/> texts: words a host may offer the sticker for (`+1` for a thumbs-up). Empty for none. */
+    suggest?: string[];
+    /** Since 1.0.6. The https URL the file is fetched from (the pack item's first <url-data/>), '' for one with none, which cannot be sent. Fetch it as any attachment (`file download`). */
+    url?: string;
+    /** Since 1.0.6. Its width in pixels as the pack states it, 0 when it does not. */
+    width?: number;
 };
 
-/** A XEP-0449 sticker pack the account holds (stickers packs). Reserved at 0.9.9-alpha6; nothing returns it yet. Other fields may arrive, as strings. */
+/** A XEP-0449 sticker pack the account holds (stickers packs): one item of its own PEP node urn:xmpp:stickers:0, or a restricted one kept here only. Returned since 1.0.6 (reserved at 0.9.9-alpha6). Other fields may arrive, as strings. */
 export type StickerPack = {
-    /** The pack's id: the pubsub item id it is published under, what remove_pack and send take. */
+    /** Since 1.0.6. The pack's hash in base64 as its publisher declares it (XEP-0449 §4.3.2); `id` is its first 24 characters. */
+    hash?: string;
+    /** The pack's id: the pubsub item id it is published under (the first 144 bits of its hash in base64), what remove_pack, add and send take. A pack that changes (stickers add) has a new one. */
     id: string;
-    /** The pack's name. */
+    /** The pack's name (its <name/> with no xml:lang, else its first). */
     name: string;
+    /** Since 1.0.6. The pack says <restricted/>: not to be used or imported by others. Kept here but never published to the account's node, and add does not change it. */
+    restricted?: boolean;
     /** Its stickers, in the pack's order. */
     stickers: Sticker[];
     /** A line describing it, empty when the pack has none. */
@@ -5387,18 +5399,18 @@ export type SpacesListArgs = {
 export type StickersAddArgs = {
     /** The account's bare JID. */
     acc: Jid;
-    /** The https: URL of the image. */
-    url: string;
-    /** Its name or shortcode; the file's name when absent. */
+    /** The sticker's text, its <desc/>: the body it is sent with and what a client without stickers shows (an emoji, say). By default the file's name without its extension. */
     name?: string;
-    /** The pack it goes into; the account's own "My stickers" pack when absent. */
+    /** The pack to add it to (StickerPack.id), one the account holds that is not restricted; by default "My stickers". */
     pack_id?: string;
+    /** The image's URL, which others fetch it from too. */
+    url: string;
 };
 
 export type StickersImportPackArgs = {
     /** The account's bare JID. */
     acc: Jid;
-    /** The pack's URI. */
+    /** The pack's URI or URL. */
     uri: string;
 };
 
@@ -5417,11 +5429,11 @@ export type StickersRemovePackArgs = {
 export type StickersSendArgs = {
     /** The account's bare JID. */
     acc: Jid;
-    /** The chat or room. */
+    /** The chat, as `message send` names it: a bare JID, or room@service?join for a room. */
     jid: Jid;
-    /** The pack's id. */
+    /** The pack's id (StickerPack.id). */
     pack_id: string;
-    /** The sticker's id within the pack. */
+    /** The sticker's id within the pack (Sticker.id). */
     sticker_id: string;
 };
 
@@ -7323,7 +7335,7 @@ export type SpacesChangedEvent = {
     acc: Jid;
 };
 
-/** The account's sticker packs changed (imported or removed here or on another device); stickers packs has the new list. No Tacky module emits it today. */
+/** The account's sticker packs changed: one imported, added to, removed, or taken from or dropped by its own node (another device's change); stickers packs has the new list. */
 export type StickersPacksChangedEvent = {
     /** The account the event is about. */
     acc: Jid;
@@ -9971,7 +9983,7 @@ export class SpacesWire {
     }
 }
 
-/** XEP-0449 Stickers over XEP-0447 Stateless File Sharing (XEP-0448 for encrypted files): sticker packs imported into the account, kept in its store and published to its own PEP node so its other devices have them, and sent as a file-sharing message naming the pack and the sticker. Reserved in the API at 0.9.9-alpha6, not implemented: every method answers "not implemented: stickers <method> (XEP-0449; reserved in the API at 0.9.9-alpha6)", nothing is sent and no disco feature is advertised. */
+/** XEP-0449 Stickers (0.2.0) over XEP-0447 Stateless File Sharing: the account's sticker packs, kept in its store and on its own PEP node urn:xmpp:stickers:0 so its other devices have them (read at every sign-in and followed by its events), imported from another's node or an https document, made from images at https URLs (add), and sent as a message whose XEP-0447 share has a <sticker/> beside it. Disco: urn:xmpp:stickers:0 and its +notify. A received sticker is a Message with `sticker` 1. Reserved at 0.9.9-alpha6; implemented since 1.0.6. */
 export class StickersWire {
     readonly #backend: WireBackend;
 
@@ -9979,28 +9991,28 @@ export class StickersWire {
         this.#backend = backend;
     }
 
-    /** Add one image at an https: URL as a sticker, into the account's own "My stickers" pack (or `pack_id`): fetch it, hash it and publish the pack again. Answers the sticker's id. */
+    /** Add one image at an https: URL (plain http only to this machine) to one of the account's packs as a sticker: fetched (4 MiB at most), its sha-256 taken, its media type and size in pixels read off its first bytes (PNG, WebP, GIF and JPEG; AVIF by its type alone; anything else is the error), and added as the pack's last item with the URL as its source. The pack is pack_id's, else the account's own "My stickers", made when it has none. A pack that changes has a new hash and so a new id: it keeps its place, the new item is published to the account's own node and the old one retracted, and <PacksChanged> follows. The same file already in the pack changes nothing. Answers the sticker's id (Sticker.id). Refused on a transfer backend that writes no files (`memory`, `none`): a memory answer is text, not the image. */
     add<T = string>(args: StickersAddArgs): Promise<T> {
         return this.#backend.request<T>('stickers', 'add', args);
     }
 
-    /** Import a sticker pack from its XEP-0449 URI (an xmpp: pubsub item, or an https: URL of the pack): fetch it, keep its stickers and publish it to the account's own pack node. Answers the pack's id. Reserved in the API at 0.9.9-alpha6 and not implemented: every call answers the error "not implemented: stickers import_pack (XEP-0449; reserved in the API at 0.9.9-alpha6)" and sends nothing. */
+    /** Import a sticker pack: from its XEP-0449 URI, xmpp:JID?pubsub;action=retrieve;node=NODE;item=ID (the item fetched from that JID's node), or from an https: URL whose document is the <pack xmlns='urn:xmpp:stickers:0'/> or an <item/> holding one (plain http only to this machine). The pack keeps the hash its publisher declares and the id that hash's first 24 characters make: a pack with no <hash/>, one served under an item id that is not that, or one with an item with no <desc/> or no hash is the error and nothing is kept. tacky's own computation of the hash (XEP-0449 §4.3.2) is checked beside it and, where it differs, only logged. Kept in the store (in place when it is there already), published to the account's own node under the same item id unless it says <restricted/>, and <PacksChanged> follows. Answers the pack's id once it is kept; the publish follows it. Reserved at 0.9.9-alpha6 (answering "not implemented"); implemented since 1.0.6. A pack document is read up to 1 MiB, a pack of more than 512 stickers is refused. */
     import_pack<T = string>(args: StickersImportPackArgs): Promise<T> {
         return this.#backend.request<T>('stickers', 'import_pack', args);
     }
 
-    /** The sticker packs the account holds, in the order they were imported. Reserved in the API at 0.9.9-alpha6 and not implemented: every call answers the error "not implemented: stickers packs (XEP-0449; reserved in the API at 0.9.9-alpha6)" and sends nothing. */
+    /** The sticker packs the account holds, in the order they came (a pack changed by add keeps its place). Reserved at 0.9.9-alpha6 (answering "not implemented"); implemented since 1.0.6. */
     packs<T = StickerPack[]>(args: StickersPacksArgs): Promise<T> {
         return this.#backend.request<T>('stickers', 'packs', args);
     }
 
-    /** Remove a sticker pack from the account, on every device. Reserved in the API at 0.9.9-alpha6 and not implemented: every call answers the error "not implemented: stickers remove_pack (XEP-0449; reserved in the API at 0.9.9-alpha6)" and sends nothing. */
+    /** Remove a sticker pack from the account, on every device: forgotten here (<PacksChanged>) and retracted from the account's own node, which tells its other devices. Answers "" once the server has retracted it (an item already gone counts); a refusal is the error, the pack gone here all the same. An id the account does not hold is the error. Reserved at 0.9.9-alpha6 (answering "not implemented"); implemented since 1.0.6. */
     remove_pack<T = string>(args: StickersRemovePackArgs): Promise<T> {
         return this.#backend.request<T>('stickers', 'remove_pack', args);
     }
 
-    /** Send a sticker to a chat or room: a message with the sticker's XEP-0447 file sharing element and its name as the fallback body. Answers the message's id. Reserved in the API at 0.9.9-alpha6 and not implemented: every call answers the error "not implemented: stickers send (XEP-0449; reserved in the API at 0.9.9-alpha6)" and sends nothing. */
-    send<T = string>(args: StickersSendArgs): Promise<T> {
+    /** Send a sticker to a chat or room: a message whose body is the sticker's name, with <sticker xmlns='urn:xmpp:stickers:0' pack='PACK_ID'/> and a XEP-0447 <file-sharing/> built from the pack's item (XEP-0446 media type, desc, size, dimensions and hashes; its https source as <url-data/>). It goes the way `message send` does: stored first as a row with `sticker` 1 and the sticker as its attachment, sent, retried and confirmed as any message; in an OMEMO chat the <sticker/> and the share ride inside the OMEMO 2 envelope with the body (a device reading OMEMO 0.3 alone gets the body). Answers the stored row's timestamp, as `message send` does. A pack or sticker the account does not hold, or a sticker with no source, is the error. Reserved at 0.9.9-alpha6 (answering "not implemented", and documented to answer the message's id); implemented since 1.0.6, answering the row's timestamp as message send does. */
+    send<T = TimestampUs>(args: StickersSendArgs): Promise<T> {
         return this.#backend.request<T>('stickers', 'send', args);
     }
 }
