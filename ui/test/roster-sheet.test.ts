@@ -67,7 +67,7 @@ describe('the roster manager', () => {
         const { root, jids } = await mounted();
         expect([...root.querySelectorAll('.section')].map((s) => s.textContent)).toEqual(['Friends', 'Telegram', 'Work', 'No group']);
         expect(jids()).toEqual(['carol@example.org', 'alice@tg.another.im', 'carol@example.org', 'bob@tg.another.im']);
-        expect([...root.querySelectorAll('.state')].map((s) => s.textContent)).toEqual(['none, asked', 'both', 'none, asked', 'to']);
+        expect([...root.querySelectorAll('.state')].map((s) => s.textContent)).toEqual(['Not subscribed, asked', 'Both ways', 'Not subscribed, asked', 'You see them']);
     });
 
     it('selects all the filtered rows, counts them and clears', async () => {
@@ -87,7 +87,7 @@ describe('the roster manager', () => {
         await filter('tg.');
         await click('.all');
         await pick('Move to group…');
-        expect(menu().map((i) => i.label)).toEqual(['Friends', 'Telegram', 'Work', 'New group…']);
+        expect(menu().map((i) => i.label)).toEqual(['Friends', 'Telegram', 'Work']);
         menu()[2]!.run();
         expect(calls()).toEqual([
             ['item', { acc: ACC, jid: 'alice@tg.another.im', groups: ['Work'] }],
@@ -101,6 +101,59 @@ describe('the roster manager', () => {
             ['item', { acc: ACC, jid: 'bob@tg.another.im', groups: ['Bridged'] }],
         ]);
         expect(el.picked.length).toBe(2);
+    });
+
+    it('moves a multi-group item to the one group, and Remove from group empties its groups', async () => {
+        const { click, filter, pick, calls, menu } = await mounted();
+        await filter('carol');
+        await click('.all');
+        await pick('Move to group…');
+        menu()[1]!.run();
+        await pick('Remove from group');
+        const carol = { acc: ACC, jid: 'carol@example.org' };
+        expect(calls()).toEqual([
+            ['item', { ...carol, groups: ['Telegram'] }],
+            ['item', { ...carol, groups: [] }],
+        ]);
+    });
+
+    it('hides Approve and Remove from group when no ticked row qualifies', async () => {
+        const { click, filter, menu } = await mounted();
+        await filter('alice');
+        await click('.all');
+        await click('.actions');
+        expect(menu().map((i) => i.label)).not.toContain('Approve');
+        expect(menu().map((i) => i.label)).toContain('Remove from group');
+        await click('.clear');
+        await filter('bob');
+        await click('.all');
+        await click('.actions');
+        expect(menu().map((i) => i.label)).toContain('Approve');
+        expect(menu().map((i) => i.label)).not.toContain('Remove from group');
+    });
+
+    it('Delete from roster confirms and only removes', async () => {
+        const { store, filter, click, pick, calls } = await mounted();
+        const confirm = vi.spyOn(store.ui, 'confirm').mockResolvedValue(true);
+        await filter('bob');
+        await click('.all');
+        await pick('Delete from roster');
+        expect(confirm).toHaveBeenCalledOnce();
+        expect(calls()).toEqual([['remove', { acc: ACC, jid: 'bob@tg.another.im' }]]);
+    });
+
+    it('acts only on the ticked rows the filter shows, a hidden tick kept', async () => {
+        const { el, root, click, filter, pick, calls } = await mounted();
+        await click('.picker-row[data-jid="carol@example.org"]');
+        await filter('tg.another.im');
+        expect(root.querySelector('.clear')).toBeNull();
+        await click('.all');
+        expect(el.picked).toEqual(['carol@example.org', 'alice@tg.another.im', 'bob@tg.another.im']);
+        expect(root.querySelector('.count')!.textContent).toBe('2 contacts selected');
+        await pick('Ask for presence');
+        expect(calls().map(([, a]) => (a as { jid: string }).jid)).toEqual(['alice@tg.another.im', 'bob@tg.another.im']);
+        await click('.clear');
+        expect(el.picked).toEqual(['carol@example.org']);
     });
 
     it('lists the actions in order, Approve only for those not sharing, the last one red', async () => {

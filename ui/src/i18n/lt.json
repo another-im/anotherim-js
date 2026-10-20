@@ -1964,16 +1964,13 @@
         "many": "Nebesidalyti būsena abiem kryptimis su {n} kontakto ir pašalinti juos iš jūsų kontaktų?",
         "other": "Nebesidalyti būsena abiem kryptimis su {n} kontaktų ir pašalinti juos iš jūsų kontaktų?"
     },
-    "{n} contact could not be changed": {
-        "one": "Nepavyko pakeisti {n} kontakto",
-        "few": "Nepavyko pakeisti {n} kontaktų",
-        "many": "Nepavyko pakeisti {n} kontakto",
-        "other": "Nepavyko pakeisti {n} kontaktų"
-    },
     "{n} contact selected": {
         "one": "Pažymėtas {n} kontaktas",
         "few": "Pažymėti {n} kontaktai",
         "many": "Pažymėta {n} kontakto",
         "other": "Pažymėta {n} kontaktų"
-    }
+    },
+    "You see them": "Jūs matote juos",
+    "Sees you": "Mato jus",
+    "Not subscribed": "Neprenumeruota"
 }

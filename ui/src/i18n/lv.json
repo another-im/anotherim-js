@@ -1913,14 +1913,12 @@
         "one": "Pārtraukt statusa kopīgošanu abos virzienos ar {n} kontaktu un noņemt to no jūsu kontaktiem?",
         "other": "Pārtraukt statusa kopīgošanu abos virzienos ar {n} kontaktiem un noņemt tos no jūsu kontaktiem?"
     },
-    "{n} contact could not be changed": {
-        "zero": "{n} kontaktus nevarēja mainīt",
-        "one": "{n} kontaktu nevarēja mainīt",
-        "other": "{n} kontaktus nevarēja mainīt"
-    },
     "{n} contact selected": {
         "zero": "Atlasīti kontakti: {n}",
         "one": "Atlasīts kontakts: {n}",
         "other": "Atlasīti kontakti: {n}"
-    }
+    },
+    "You see them": "Jūs redzat viņus",
+    "Sees you": "Redz jūs",
+    "Not subscribed": "Nav abonēts"
 }

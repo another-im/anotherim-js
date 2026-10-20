@@ -1862,12 +1862,11 @@
         "one": "Lopetetaanko tilan jakaminen molempiin suuntiin {n} yhteystiedon kanssa ja poistetaanko se yhteystiedoistasi?",
         "other": "Lopetetaanko tilan jakaminen molempiin suuntiin {n} yhteystiedon kanssa ja poistetaanko ne yhteystiedoistasi?"
     },
-    "{n} contact could not be changed": {
-        "one": "{n} yhteystietoa ei voitu muuttaa",
-        "other": "{n} yhteystietoa ei voitu muuttaa"
-    },
     "{n} contact selected": {
         "one": "{n} yhteystieto valittu",
         "other": "{n} yhteystietoa valittu"
-    }
+    },
+    "You see them": "Sinä näet heidät",
+    "Sees you": "Näkee sinut",
+    "Not subscribed": "Ei tilausta"
 }

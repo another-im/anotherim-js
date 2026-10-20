@@ -8,6 +8,7 @@ import { registerSheet } from './sheets/registry.js';
 import { AimChatPicker } from './chat-picker.js';
 import { icon } from './icon.js';
 import { shortJid } from './format.js';
+import { chatActions } from '../state/chat-actions.js';
 import './sheet.js';
 import './avatar.js';
 
@@ -21,13 +22,10 @@ export function filterRoster(roster: RosterItem[], query: string): RosterItem[] 
 const unshared = (r: RosterItem) => r.subscription !== 'from' && r.subscription !== 'both';
 
 /**
- * The roster manager (the user, 2026-10-21): the account's roster under its
- * groups, filtered by address, ticked in bulk and acted on as one -- a loop
- * of the per-item `roster` calls. A full-height sheet at every width, the
- * chat picker's list and rows: the XML console's window has no backend of
- * its own, so a roster window would need the roster bridged through the
- * shell. A group exists while an item carries it, so a new group is the
- * ticked items moved into it.
+ * The roster manager: the account's roster under its groups, filtered by
+ * address or name, ticked and acted on with one per-item `roster` call each.
+ * A group exists while an item carries it, so a new group is the ticked
+ * items moved into it.
  */
 @customElement('aim-roster-sheet')
 export class AimRosterSheet extends LitElement {
@@ -91,13 +89,14 @@ export class AimRosterSheet extends LitElement {
         return [...new Set(this.roster.flatMap((r) => r.groups ?? []))].sort((a, b) => a.localeCompare(b));
     }
 
+    /** The ticked rows the filter shows: a tick the filter hides is kept but not acted on. */
     #selected(): RosterItem[] {
-        return this.roster.filter((r) => this.picked.includes(r.jid));
+        return this.#shown().filter((r) => this.picked.includes(r.jid));
     }
 
     override render() {
         const rows = this.#shown();
-        const n = this.picked.length;
+        const n = this.#selected().length;
         const sections = [...this.#groups(), ''].map((g) => [g, rows.filter((r) => (g ? r.groups?.includes(g) : !r.groups?.length))] as const);
         return html`<aim-sheet heading=${t('Roster')} close-first style="--sheet-width: 560px; --sheet-height: 80%; --pad: 12px; --sheet-body: var(--background)">
             <div class="picker-search">
@@ -119,7 +118,7 @@ export class AimRosterSheet extends LitElement {
                 ${rows.length ? nothing : html`<li><p class="empty">${t('Nothing matches.')}</p></li>`}
             </ul>
             <span slot="actions" class="count">${tn('{n} contact selected', '{n} contacts selected', n)}</span>
-            ${n ? html`<button slot="actions" type="button" class="btn btn--quiet clear" @click=${() => (this.picked = [])}>${t('Clear selection')}</button>` : nothing}
+            ${n ? html`<button slot="actions" type="button" class="btn btn--quiet clear" @click=${this.#clear}>${t('Clear selection')}</button>` : nothing}
             <button slot="actions" type="button" class="btn btn--quiet all" ?disabled=${!rows.length} @click=${this.#selectAll}>${t('Select all')}</button>
             <button slot="actions" type="button" class="btn btn--quiet new-group" ?disabled=${!n} @click=${() => void this.#newGroup()}>
                 ${t('New group…')}
@@ -130,8 +129,8 @@ export class AimRosterSheet extends LitElement {
 
     #row(r: RosterItem) {
         const on = this.picked.includes(r.jid);
-        // RFC 6121's own word, as an address is shown: none, to, from, both.
-        const word = r.subscription || 'none';
+        const word =
+            r.subscription === 'both' ? t('Both ways') : r.subscription === 'to' ? t('You see them') : r.subscription === 'from' ? t('Sees you') : t('Not subscribed');
         const name = r.name || shortJid(r.jid);
         return html`<li>
             <button
@@ -152,6 +151,11 @@ export class AimRosterSheet extends LitElement {
         </li>`;
     }
 
+    #clear = () => {
+        const shown = this.#shown().map((r) => r.jid);
+        this.picked = this.picked.filter((j) => !shown.includes(j));
+    };
+
     #selectAll = () => {
         this.picked = [...new Set([...this.picked, ...this.#shown().map((r) => r.jid)])];
     };
@@ -166,7 +170,13 @@ export class AimRosterSheet extends LitElement {
             sel.some(unshared) && { label: t('Approve'), icon: 'check', run: () => this.#each(sel.filter(unshared), (a) => roster.approve(a)) },
             { label: t('Stop sharing presence'), icon: 'eyeOff', run: () => this.#each(sel, (a) => roster.deny(a)) },
             { label: t('Stop receiving presence'), icon: 'eyeOff', run: () => this.#each(sel, (a) => roster.unsubscribe(a)) },
-            { label: t('Move to group…'), icon: 'group', separator: true, more: true, run: () => this.store.ui.menu({ ...at, title: t('Move to group…'), items: this.#targets() }) },
+            this.#groups().length > 0 && {
+                label: t('Move to group…'),
+                icon: 'group',
+                separator: true,
+                more: true,
+                run: () => this.store.ui.menu({ ...at, title: t('Move to group…'), items: this.#targets(sel) }),
+            },
             sel.some((r) => r.groups?.length) && { label: t('Remove from group'), icon: 'close', run: () => this.#move(sel, []) },
             { label: t('Delete from roster'), icon: 'personRemove', separator: true, run: () => void this.#delete(sel, false) },
             { label: t('Unsubscribe and delete'), icon: 'trash', danger: true, run: () => void this.#delete(sel, true) },
@@ -174,11 +184,8 @@ export class AimRosterSheet extends LitElement {
         this.store.ui.menu({ ...at, title: tn('{n} contact selected', '{n} contacts selected', sel.length), items });
     };
 
-    #targets(): MenuItem[] {
-        return [
-            ...this.#groups().map((g) => ({ label: g, icon: 'group' as const, run: () => this.#move(this.#selected(), [g]) })),
-            { label: t('New group…'), icon: 'add', separator: true, run: () => void this.#newGroup() },
-        ];
+    #targets(sel: RosterItem[]): MenuItem[] {
+        return this.#groups().map((g) => ({ label: g, icon: 'group', run: () => this.#move(sel, [g]) }));
     }
 
     /** `roster item` with the full groups list: how an item moves, and how a group comes to be. */
@@ -209,21 +216,12 @@ export class AimRosterSheet extends LitElement {
                 roster.unsubscribe(a);
                 roster.deny(a);
             }
-            roster.remove(a);
+            chatActions(this.store).removeContact(a.acc, a.jid);
         });
     }
 
-    /** One call per selected item; what failed said once. */
     #each(sel: RosterItem[], call: (a: { acc: string; jid: string }) => void) {
-        let failed = 0;
-        for (const r of sel) {
-            try {
-                call({ acc: this.acc, jid: r.jid });
-            } catch {
-                failed++;
-            }
-        }
-        if (failed) this.store.ui.toast(tn('{n} contact could not be changed', '{n} contacts could not be changed', failed));
+        for (const r of sel) call({ acc: this.acc, jid: r.jid });
     }
 }
 

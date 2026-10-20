@@ -761,6 +761,7 @@
   "Not sent: it could not be encrypted for {members}": "",
   "Not sent: the file is no longer on this device": "",
   "Not set": "",
+  "Not subscribed": "",
   "Not supported": "",
   "Not told": "",
   "Not trusted": "",
@@ -1029,6 +1030,7 @@
   "Security emoji": "",
   "Security emoji: {names}": "",
   "See their status": "",
+  "Sees you": "",
   "Select": "",
   "Select all": "",
   "Select chats": "",
@@ -1494,6 +1496,7 @@
   "You in this room": "",
   "You leave the room and its chat leaves your list; the history is kept. The bookmark stays, with automatic joining turned off, so you can join again from Rooms.": "",
   "You see their status. They cannot see yours.": "",
+  "You see them": "",
   "You type your password on your provider’s own page, not here.": "",
   "You will be asked to set a passphrase the next time another.im starts. There is no way to recover your data if you forget it. Continue?": "",
   "You will no longer see when {name} is online or their status message. You can ask again later.": "",
@@ -1650,10 +1653,6 @@
   "{n} command it runs when asked. Tap one to run it.": {
     "one": "{n} command it runs when asked. Tap one to run it.",
     "other": "{n} commands it runs when asked. Tap one to run it."
-  },
-  "{n} contact could not be changed": {
-    "one": "{n} contact could not be changed",
-    "other": "{n} contacts could not be changed"
   },
   "{n} contact selected": {
     "one": "{n} contact selected",
