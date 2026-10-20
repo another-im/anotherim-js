@@ -44,8 +44,6 @@ export interface LinkRange {
     nick?: string;
     occupantId?: string;
     everyone?: boolean;
-    /** The mention names the reader. */
-    me?: boolean;
 }
 
 /** The schemes a link may have once built. */
@@ -195,7 +193,7 @@ export function link(text: string | TemplateResult, r: Pick<LinkRange, 'href' | 
  * xmpp: address to a chat, and a tap here opens the occupant's card.
  */
 function mentionChip(text: string | TemplateResult, r: Partial<LinkRange>): TemplateResult {
-    const cls = `mention${r.everyone ? ' mention--all' : ''}${r.me ? ' mention--me' : ''}`;
+    const cls = `mention${r.everyone ? ' mention--all' : ''}`;
     if (!r.nick) return html`<span class=${cls}>${text}</span>`;
     return html`<span class=${cls} role="button" tabindex="0" data-nick=${r.nick} data-occupant=${r.occupantId ?? ''}>${text}</span>`;
 }

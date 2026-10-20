@@ -12,7 +12,7 @@ import { nickOf, tintOfNick, unwatchTints, watchTints } from './tint.js';
 import { t, tn } from '../i18n/index.js';
 import { markup, markupStyles, type MentionSpan } from './markup.js';
 import { styled, styledStyles, type StyledMention } from './styled.js';
-import { mentionNamesMe, mentionTarget, mentionsMe, type MentionSelf } from '../state/mentions.js';
+import { mentionTarget } from '../state/mentions.js';
 import { linkStyles } from './linkify.js';
 import { sharedStyles } from './shared-styles.js';
 import { icon } from './icon.js';
@@ -918,11 +918,6 @@ export class AimMessageRow extends LitElement {
 
     @property({ attribute: false }) message: Message | null = null;
 
-    /**
-     * Who we are in the room the row is in (`roomSelf`), for the tint of a
-     * row that mentions us and the chips that name us; null outside a room.
-     */
-    @property({ attribute: false }) self: MentionSelf | null = null;
 
     /** True in a groupchat, where the sender's name is worth a line. */
     @property({ type: Boolean }) showNick = false;
@@ -1174,7 +1169,7 @@ export class AimMessageRow extends LitElement {
         return html`<div class="row ${own ? 'row--own' : ''}" style="--pull:${this.#swipe?.pull ?? 0}">
             ${own ? nothing : gutter}
             <div
-                class="bubble ${danger ? 'bubble--danger' : ''} ${mentionsMe(m, this.self) ? 'bubble--mention' : ''}"
+                class="bubble ${danger ? 'bubble--danger' : ''} ${m.mentions_me && !m.is_outgoing ? 'bubble--mention' : ''}"
                 @contextmenu=${this.#onContextMenu}
                 @pointerdown=${this.#onPointerDown}
                 @pointerup=${this.#onPointerUp}
@@ -1250,7 +1245,8 @@ export class AimMessageRow extends LitElement {
     /**
      * The row's mentions as the body shown draws them: moved past a reply
      * quote the row no longer shows, as the search marks are (`#shifted`),
-     * with whom each opens and whether it names us.
+     * with whom each opens. Which chip names us is not said: libtacky's
+     * `mentions_me` is the row's, not a mention's, and the row's tint says it.
      */
     #mentionSpans(m: Message, shown: string): MentionSpan[] {
         const list = m.mentions;
@@ -1261,7 +1257,6 @@ export class AimMessageRow extends LitElement {
             const stored = (c?.type === 'media' ? c.caption : c?.body) ?? '';
             cut = [...stored].length - [...shown].length;
         }
-        const self = this.self;
         return list
             .map((x) => {
                 const to = mentionTarget(x);
@@ -1271,7 +1266,6 @@ export class AimMessageRow extends LitElement {
                     uri: x.uri,
                     ...(to ? { nick: to.nick, occupantId: to.occupantId } : {}),
                     ...(x.kind === 'everyone' ? { everyone: true } : {}),
-                    ...(self && !m.is_outgoing && mentionNamesMe(x, self) ? { me: true } : {}),
                 };
             })
             .filter((x) => x.begin >= 0);

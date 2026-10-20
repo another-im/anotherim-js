@@ -1,5 +1,5 @@
 import type { Mention } from '../protocol/generated/api.js';
-import type { ChatEntry, Message, Occupant } from '../protocol/model.js';
+import type { ChatEntry, Occupant } from '../protocol/model.js';
 import { roomOf } from '../protocol/model.js';
 import { MucRoom } from './muc-room.js';
 import type { Store } from './store.js';
@@ -10,9 +10,7 @@ import type { Store } from './store.js';
  * reference (libtacky adds XEP-0513's explicit mention from the
  * occupant_id, and sends `kind: 'everyone'` as an @all). The rows come back
  * with `mentions`, drawn as chips (markup.ts, styled.ts), and the row that
- * names us is tinted: libtacky keeps that flag (mentions_me) in its store
- * for the counts but serves no row with it, so the page works it out again
- * from the row's mentions (`mentionsMe`).
+ * names us (libtacky's `mentions_me`) is tinted.
  *
  * Offsets count code points, as libtacky does; a JS string indexes UTF-16
  * units, so an emoji before a mention would otherwise move it one on.
@@ -132,46 +130,6 @@ export function mentionsIn(body: string, pending: readonly PendingMention[]): Me
     return out;
 }
 
-/** Who "me" is in a room, for `mentionsMe`. */
-export interface MentionSelf {
-    /** Our own bare JID (the account). */
-    jid: string;
-    /** The room's bare JID. */
-    room: string;
-    /** Our nick in the room. */
-    nick: string;
-    /** Our XEP-0421 occupant id there, where one of our own rows told it. */
-    occupantId: string;
-}
-
-/**
- * Who we are in a room chat: the account, the room's own row's `nick` (ours
- * there, from its bookmark) and the occupant id our newest own row carries.
- * Null for anything that is not a room.
- */
-export function roomSelf(acc: string, chat: Pick<ChatEntry, 'jid' | 'groupchat' | 'nick'> | null | undefined, messages: readonly Message[] = []): MentionSelf | null {
-    if (!chat?.groupchat) return null;
-    let occupantId = '';
-    for (let i = messages.length - 1; i >= 0; i--) {
-        const m = messages[i]!;
-        if (m.is_outgoing && m.occupant_id) {
-            occupantId = m.occupant_id;
-            break;
-        }
-    }
-    const self = { jid: acc, room: roomOf(chat.jid), nick: chat.nick ?? '', occupantId };
-    // The same object for the same answer, so a feed redrawn with it does
-    // not redraw every row for a new one (lit compares by identity).
-    const key = `${self.jid}\u001f${self.room}\u001f${self.nick}\u001f${self.occupantId}`;
-    const had = selves.get(key);
-    if (had) return had;
-    if (selves.size >= 16) selves.delete(selves.keys().next().value!);
-    selves.set(key, self);
-    return self;
-}
-
-const selves = new Map<string, MentionSelf>();
-
 /**
  * The mentions that fit `body`: a range of its code points, end after
  * begin. libtacky refuses a whole send over one that does not, so a
@@ -200,43 +158,9 @@ export function uriJid(uri: string): string {
     }
 }
 
-function bare(jid: string): string {
-    const i = jid.indexOf('/');
-    return (i < 0 ? jid : jid.slice(0, i)).toLowerCase();
-}
-
 function resource(jid: string): string {
     const i = jid.indexOf('/');
     return i < 0 ? '' : jid.slice(i + 1);
-}
-
-/**
- * Whether one mention names us: the whole room, our JID, our occupant id,
- * or our nick in the room. A `noping` one never does, as libtacky counts it
- * (nor does a role mention here: the page does not know our role in the
- * room where it draws the row).
- */
-export function mentionNamesMe(m: Mention, self: MentionSelf): boolean {
-    if (m.noping) return false;
-    if (m.kind === 'everyone') return true;
-    if (self.occupantId && m.occupant_id === self.occupantId) return true;
-    if (m.jid && bare(m.jid) === bare(self.jid)) return true;
-    const who = uriJid(m.uri);
-    if (!who) return false;
-    const res = resource(who);
-    if (!res) return bare(who) === bare(self.jid);
-    return !!self.nick && bare(who) === bare(self.room) && res === self.nick;
-}
-
-/**
- * Whether a row mentions us. libtacky has the answer (its mentions_me,
- * behind the chat's `unread_mentions`) but no row carries it, so it is
- * read here from the row's `mentions`: someone else's row in a room, with a
- * mention that names us (`mentionNamesMe`).
- */
-export function mentionsMe(m: Pick<Message, 'is_outgoing' | 'mentions' | 'retracted'>, self: MentionSelf | null): boolean {
-    if (!self || m.is_outgoing || m.retracted || !m.mentions?.length) return false;
-    return m.mentions.some((x) => mentionNamesMe(x, self));
 }
 
 /**

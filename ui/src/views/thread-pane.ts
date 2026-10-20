@@ -1,8 +1,8 @@
 import { LitElement, css, html, nothing, type PropertyValues } from 'lit';
 import { customElement, property, query, state } from 'lit/decorators.js';
 import { live } from 'lit/directives/live.js';
-import { sameChat, type Message, type Transfer } from '../protocol/model.js';
-import { mentionSource, roomSelf, type MentionsDetail } from '../state/mentions.js';
+import type { Message, Transfer } from '../protocol/model.js';
+import { mentionSource, type MentionsDetail } from '../state/mentions.js';
 import { authors } from '../state/authors.js';
 import { roomOf } from '../state/chat-actions.js';
 import type { HistoryState } from '../state/history.js';
@@ -243,6 +243,7 @@ export class AimThreadPane extends LitElement {
                 class="scroll"
                 @message-menu=${this.#onMessageMenu}
                 @goto-reply=${(e: CustomEvent<{ ts: number }>) => th.history.gotoReply(e.detail.ts)}
+                @open-occupant=${this.#onOpenOccupant}
                 @swipe-reply=${(e: CustomEvent<{ ts: number }>) => {
                     const m = this.#find(e.detail.ts);
                     if (m && !m.retracted) th.replyTo(m);
@@ -280,8 +281,6 @@ export class AimThreadPane extends LitElement {
         }
         const rootTs = pane.root?.timestamp ?? 0;
         const plain = this.store ? this.store.settings.get('message_styling', '1') === '0' : false;
-        const chat = pane.groupchat ? this.store?.state.chats.find((c) => sameChat(c, pane.acc, pane.jid)) : undefined;
-        const self = roomSelf(pane.acc, chat ?? (pane.groupchat ? { jid: pane.jid, groupchat: true } : null), list);
         return list.map((m, i) => {
             const from = m.from_jid ?? '';
             const next = list[i + 1];
@@ -291,7 +290,6 @@ export class AimThreadPane extends LitElement {
             return html`<aim-message-row
                 data-ts=${m.timestamp}
                 .message=${shown}
-                .self=${self}
                 .transfers=${this.transfers}
                 .direct=${this.direct[String(shown.timestamp)] ?? null}
                 ?showNick=${pane.groupchat}
@@ -324,6 +322,15 @@ export class AimThreadPane extends LitElement {
         if (!r.outgoing) who = names[r.author] || r.author.split('/').pop() || shortJid(pane.jid);
         return { title: t('Reply to {who}', { who }), body: r.body.split('\n')[0] ?? '', cancel: t('Cancel reply') };
     }
+
+    /** A mention chip or a face tapped: the occupant's card, as the chat view opens it, in a room only. */
+    #onOpenOccupant = (e: CustomEvent<{ nick: string; occupantId: string }>) => {
+        const store = this.store;
+        const pane = store ? threads(store).pane : null;
+        if (!store || !pane?.groupchat || !e.detail.nick) return;
+        e.stopPropagation();
+        store.ui.open('contact-info', { acc: pane.acc, room: pane.jid, nick: e.detail.nick, occupantId: e.detail.occupantId });
+    };
 
     #find(ts: number): Message | undefined {
         return this.hist?.messages.find((m) => m.timestamp === ts);

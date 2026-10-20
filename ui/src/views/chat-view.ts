@@ -76,7 +76,7 @@ import { DragSelect } from './drag-select.js';
 import './thread-pane.js';
 import { modules } from '../edition.js';
 import { typing, typingText } from '../state/typing.js';
-import { mentionSource, roomSelf, type MentionsDetail } from '../state/mentions.js';
+import { mentionSource, type MentionsDetail } from '../state/mentions.js';
 import { typingDots, typingStyles } from './typing-dots.js';
 import { details } from '../state/details.js';
 import { hasTextSelection } from './text-selection.js';
@@ -1996,7 +1996,6 @@ export class AimChatView extends LitElement {
         let lastOwn: Message | undefined;
         for (let i = list.length - 1; i >= 0 && !lastOwn; i--) if (list[i]!.is_outgoing) lastOwn = list[i];
         const ownFrom = lastOwn ? (lastOwn.from_jid ?? '') : this.acc;
-        const self = roomSelf(this.acc, chat, list);
         for (let i = 0; i < list.length; i++) {
             const m = list[i]!;
             const day = asDate(m.timestamp).toDateString();
@@ -2071,7 +2070,6 @@ export class AimChatView extends LitElement {
                 html`<aim-message-row
                     data-ts=${m.timestamp}
                     .message=${m}
-                    .self=${self}
                     .transfers=${this.transfers}
                     .direct=${this.direct[String(m.timestamp)] ?? null}
                     ?fileGone=${uploadGone(this.goneFiles, m)}

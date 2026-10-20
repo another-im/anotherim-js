@@ -2,20 +2,16 @@
 import { render } from 'lit';
 import { afterEach, describe, expect, it } from 'vitest';
 import type { Mention } from '../src/protocol/generated/api.js';
-import type { ChatEntry, Message } from '../src/protocol/model.js';
+import type { ChatEntry } from '../src/protocol/model.js';
 import {
     applyPick,
     everyoneMatches,
     filterCandidates,
     fitMentions,
-    mentionNamesMe,
     mentionQuery,
     mentionsIn,
-    mentionsMe,
     mentionTarget,
-    roomSelf,
     type MentionCandidate,
-    type MentionSelf,
     type MentionSource,
     type PendingMention,
 } from '../src/state/mentions.js';
@@ -124,55 +120,7 @@ describe('the mentions a send carries', () => {
     });
 });
 
-describe('a mention of us', () => {
-    const self: MentionSelf = { jid: 'me@example.net', room: ROOM, nick: 'Mira', occupantId: 'occ-me' };
-    const msg = (mentions: Mention[], over: Partial<Message> = {}): Message => ({
-        timestamp: 1,
-        is_outgoing: false,
-        edited: false,
-        edited_ts: 0,
-        retracted: false,
-        reply_to_ts: 0,
-        reactions: {},
-        content: { type: 'text', body: '@Mira hi' },
-        mentions,
-        ...over,
-    });
-
-    it('is our nick in the room, our occupant id, our JID, or the whole room', () => {
-        expect(mentionNamesMe({ begin: 0, end: 5, uri: `xmpp:${ROOM}/Mira` }, self)).toBe(true);
-        expect(mentionNamesMe({ begin: 0, end: 5, uri: `xmpp:${ROOM.toUpperCase()}/Mira` }, self)).toBe(true);
-        expect(mentionNamesMe({ begin: 0, end: 5, uri: `xmpp:${ROOM}/mira` }, self)).toBe(false);
-        expect(mentionNamesMe({ begin: 0, end: 5, uri: `xmpp:${ROOM}/Old`, occupant_id: 'occ-me' }, self)).toBe(true);
-        expect(mentionNamesMe({ begin: 0, end: 5, uri: 'xmpp:me@example.net' }, self)).toBe(true);
-        expect(mentionNamesMe({ begin: 0, end: 5, uri: `xmpp:${ROOM}/X`, jid: 'Me@Example.net' }, self)).toBe(true);
-        expect(mentionNamesMe({ begin: 0, end: 4, uri: `xmpp:${ROOM}`, kind: 'everyone' }, self)).toBe(true);
-        expect(mentionNamesMe({ begin: 0, end: 5, uri: `xmpp:${ROOM}/Ann` }, self)).toBe(false);
-        // A noping mention never counts; one by occupant id with no URI still does.
-        expect(mentionNamesMe({ begin: 0, end: 5, uri: `xmpp:${ROOM}/Mira`, noping: true }, self)).toBe(false);
-        expect(mentionNamesMe({ begin: 0, end: 4, uri: `xmpp:${ROOM}`, kind: 'everyone', noping: true }, self)).toBe(false);
-        expect(mentionNamesMe({ begin: 3, end: 7, uri: '', occupant_id: 'occ-me', kind: 'user' }, self)).toBe(true);
-        // An escaped nick in the URI reads as the nick.
-        expect(mentionNamesMe({ begin: 0, end: 5, uri: `xmpp:${ROOM}/Mira%20B` }, { ...self, nick: 'Mira B' })).toBe(true);
-    });
-
-    it("tints only someone else's row, in a room", () => {
-        const m = [{ begin: 0, end: 5, uri: `xmpp:${ROOM}/Mira` }];
-        expect(mentionsMe(msg(m), self)).toBe(true);
-        expect(mentionsMe(msg(m, { is_outgoing: true }), self)).toBe(false);
-        expect(mentionsMe(msg(m), null)).toBe(false);
-        expect(mentionsMe(msg([]), self)).toBe(false);
-    });
-
-    it('knows us in a room from its row and our own rows, the same object for the same answer', () => {
-        const chat = { jid: `${ROOM}?join`, groupchat: true, nick: 'Mira' } as Pick<ChatEntry, 'jid' | 'groupchat' | 'nick'>;
-        const rows = [msg([], { is_outgoing: true, occupant_id: 'occ-me' }), msg([])];
-        const a = roomSelf('me@example.net', chat, rows);
-        expect(a).toEqual({ jid: 'me@example.net', room: ROOM, nick: 'Mira', occupantId: 'occ-me' });
-        expect(roomSelf('me@example.net', chat, rows)).toBe(a);
-        expect(roomSelf('me@example.net', { jid: 'p@x', groupchat: false }, rows)).toBeNull();
-    });
-
+describe('a mention chip\'s target', () => {
     it('opens the occupant a chip names, and nobody for the whole room', () => {
         expect(mentionTarget({ begin: 0, end: 1, uri: `xmpp:${ROOM}/Ann Lee`, occupant_id: 'o' })).toEqual({ nick: 'Ann Lee', occupantId: 'o' });
         expect(mentionTarget({ begin: 0, end: 1, uri: `xmpp:${ROOM}`, kind: 'everyone' })).toBeNull();
@@ -233,10 +181,9 @@ describe('mention chips in a body', () => {
 describe('<aim-message-row> mentions', () => {
     afterEach(() => document.body.replaceChildren());
 
-    it('tints a row that names us, draws the chip, and a tap on it opens the occupant', async () => {
+    it("tints a row libtacky says mentions us, draws the chips, and a tap on one opens the occupant", async () => {
         const el = document.createElement('aim-message-row') as AimMessageRow;
         document.body.appendChild(el);
-        el.self = { jid: 'me@example.net', room: ROOM, nick: 'Mira', occupantId: '' };
         el.message = {
             timestamp: 1,
             is_outgoing: false,
@@ -250,12 +197,12 @@ describe('<aim-message-row> mentions', () => {
                 { begin: 2, end: 7, uri: `xmpp:${ROOM}/Mira` },
                 { begin: 12, end: 16, uri: `xmpp:${ROOM}/Ann`, occupant_id: 'occ-ann' },
             ],
+            mentions_me: true,
         };
         await el.updateComplete;
         expect(el.shadowRoot!.querySelector('.bubble')!.classList.contains('bubble--mention')).toBe(true);
         const chips = [...el.shadowRoot!.querySelectorAll<HTMLElement>('.body .mention')];
         expect(chips.map((c) => c.textContent)).toEqual(['@Mira', '@Ann']);
-        expect(chips[0]!.classList.contains('mention--me')).toBe(true);
         const opened: Array<{ nick: string; occupantId: string }> = [];
         document.body.addEventListener('open-occupant', (e) => opened.push((e as CustomEvent).detail));
         chips[1]!.click();
@@ -284,10 +231,9 @@ describe('<aim-message-row> mentions', () => {
         expect(chip.dataset.nick).toBeUndefined();
     });
 
-    it('does not tint a row that names someone else', async () => {
+    it('does not tint a row libtacky says does not mention us, nor our own', async () => {
         const el = document.createElement('aim-message-row') as AimMessageRow;
         document.body.appendChild(el);
-        el.self = { jid: 'me@example.net', room: ROOM, nick: 'Mira', occupantId: '' };
         el.message = {
             timestamp: 1,
             is_outgoing: false,
@@ -298,7 +244,11 @@ describe('<aim-message-row> mentions', () => {
             reactions: {},
             content: { type: 'text', body: '@Ann hi' },
             mentions: [{ begin: 0, end: 4, uri: `xmpp:${ROOM}/Ann` }],
+            mentions_me: false,
         };
+        await el.updateComplete;
+        expect(el.shadowRoot!.querySelector('.bubble')!.classList.contains('bubble--mention')).toBe(false);
+        el.message = { ...el.message, is_outgoing: true, mentions_me: true };
         await el.updateComplete;
         expect(el.shadowRoot!.querySelector('.bubble')!.classList.contains('bubble--mention')).toBe(false);
     });

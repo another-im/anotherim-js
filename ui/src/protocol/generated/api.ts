@@ -870,6 +870,8 @@ export type Message = {
     media?: string;
     /** XEP-0372 mentions, their offsets indexing the body as stored (a reply's quote already gone); absent when there are none. XEP-0513 explicit mentions will be listed here as well, with the reserved Mention fields set. */
     mentions?: Mention[];
+    /** Whether the row mentions us, as libtacky counts it for `unread_mentions`: by our occupant id, our bare JID, the whole room or a role we hold; a noping mention never, our own echo never. */
+    mentions_me: boolean;
     /** Set when the server echoed a pending send under a new stamp. */
     newtimestamp?: TimestampUs;
     nick?: string;

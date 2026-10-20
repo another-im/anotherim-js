@@ -228,6 +228,21 @@ describe('<aim-chat-view> with threads', () => {
         await done();
     });
 
+    it("opens a room-mate's card from the pane, as the chat does (a mention chip's tap)", async () => {
+        const { store, view, done } = await page(ROOM);
+        await threads(store).open(TCL9);
+        await settle();
+        await view.updateComplete;
+        const pane = view.shadowRoot!.querySelector('aim-thread-pane') as AimThreadPane;
+        await pane.updateComplete;
+        const row = pane.shadowRoot!.querySelector('aim-message-row')!;
+        row.dispatchEvent(new CustomEvent('open-occupant', { detail: { nick: 'Rosa', occupantId: 'occ-rosa' }, bubbles: true, composed: true }));
+        const opened = store.ui.state.sheets.filter((x) => x.kind === 'contact-info');
+        expect(opened).toHaveLength(1);
+        expect(opened[0]!.props).toMatchObject({ acc: ACC, room: threads(store).pane!.jid, nick: 'Rosa', occupantId: 'occ-rosa' });
+        await done();
+    });
+
     it('lists the threads in a sheet and opens one from it', async () => {
         const { store, view, done } = await page();
         store.ui.open('threads', { acc: ACC, chat: MIRA });

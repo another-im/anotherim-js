@@ -49,7 +49,6 @@ export interface MentionSpan {
     nick?: string;
     occupantId?: string;
     everyone?: boolean;
-    me?: boolean;
 }
 
 /**
@@ -76,7 +75,6 @@ export function mentionRanges(body: string, spans: readonly MentionSpan[]): Link
             kind: 'mention',
             ...(s.nick ? { nick: s.nick, occupantId: s.occupantId ?? '' } : {}),
             ...(s.everyone ? { everyone: true } : {}),
-            ...(s.me ? { me: true } : {}),
         });
     }
     return out;
