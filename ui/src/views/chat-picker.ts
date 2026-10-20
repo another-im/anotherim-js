@@ -665,6 +665,7 @@ export class AimChatPicker extends LitElement {
             ${this.mode === 'new-chat' ? this.#segments() : nothing}
             <ul class="picker-list">
                 ${address ? this.#addressRow() : nothing}
+                ${this.mode === 'new-chat' && this.tab === 'contacts' ? this.#manageRow() : nothing}
                 ${this.#sections(rows)}
                 ${!rows.length && !address
                     ? html`<li>
@@ -782,6 +783,16 @@ export class AimChatPicker extends LitElement {
                 <span class="picker-check">${icon('check', 14)}</span>
             </button>
             ${r?.room ? nothing : this.#tick()}
+        </li>`;
+    }
+
+    /** The way into the roster manager (roster-sheet.ts), first on the Contacts tab. */
+    #manageRow() {
+        return html`<li>
+            <button type="button" class="picker-row manage-roster" @click=${() => (this.#close(), this.store.ui.open('roster', { acc: this.account }))}>
+                <aim-avatar style="--size:44px" mark="group" .name=${t('Manage roster…')}></aim-avatar>
+                <span class="who"><span class="name">${t('Manage roster…')}</span></span>
+            </button>
         </li>`;
     }
 

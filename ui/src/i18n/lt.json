@@ -1932,5 +1932,48 @@
         "few": "{n} žmonės šiame kambaryje",
         "many": "{n} žmogaus šiame kambaryje",
         "other": "{n} žmonių šiame kambaryje"
+    },
+    "Actions": "Veiksmai",
+    "Approve": "Patvirtinti",
+    "Ask for presence": "Prašyti būsenos",
+    "Create": "Sukurti",
+    "Delete from roster": "Pašalinti iš kontaktų sąrašo",
+    "Filter by address or name": "Filtruoti pagal adresą arba vardą",
+    "Manage roster…": "Tvarkyti kontaktų sąrašą…",
+    "Move to group…": "Perkelti į grupę…",
+    "New group": "Nauja grupė",
+    "New group…": "Nauja grupė…",
+    "No group": "Be grupės",
+    "Remove from group": "Pašalinti iš grupės",
+    "Roster": "Kontaktų sąrašas",
+    "Select all": "Pažymėti visus",
+    "Stop receiving presence": "Nebegauti būsenos",
+    "Stop sharing presence": "Nebesidalyti būsena",
+    "The selected contacts move into it.": "Pažymėti kontaktai bus perkelti į ją.",
+    "Unsubscribe and delete": "Atsisakyti prenumeratos ir pašalinti",
+    "{subscription}, asked": "{subscription}, paprašyta",
+    "Remove {n} contact from your contacts?": {
+        "one": "Pašalinti {n} kontaktą iš jūsų kontaktų?",
+        "few": "Pašalinti {n} kontaktus iš jūsų kontaktų?",
+        "many": "Pašalinti {n} kontakto iš jūsų kontaktų?",
+        "other": "Pašalinti {n} kontaktų iš jūsų kontaktų?"
+    },
+    "Stop sharing status both ways with {n} contact and remove them from your contacts?": {
+        "one": "Nebesidalyti būsena abiem kryptimis su {n} kontaktu ir pašalinti jį iš jūsų kontaktų?",
+        "few": "Nebesidalyti būsena abiem kryptimis su {n} kontaktais ir pašalinti juos iš jūsų kontaktų?",
+        "many": "Nebesidalyti būsena abiem kryptimis su {n} kontakto ir pašalinti juos iš jūsų kontaktų?",
+        "other": "Nebesidalyti būsena abiem kryptimis su {n} kontaktų ir pašalinti juos iš jūsų kontaktų?"
+    },
+    "{n} contact could not be changed": {
+        "one": "Nepavyko pakeisti {n} kontakto",
+        "few": "Nepavyko pakeisti {n} kontaktų",
+        "many": "Nepavyko pakeisti {n} kontakto",
+        "other": "Nepavyko pakeisti {n} kontaktų"
+    },
+    "{n} contact selected": {
+        "one": "Pažymėtas {n} kontaktas",
+        "few": "Pažymėti {n} kontaktai",
+        "many": "Pažymėta {n} kontakto",
+        "other": "Pažymėta {n} kontaktų"
     }
 }

@@ -1834,5 +1834,40 @@
     "{n} person in this room": {
         "one": "{n} henkilö tässä huoneessa",
         "other": "{n} henkilöä tässä huoneessa"
+    },
+    "Actions": "Toiminnot",
+    "Approve": "Hyväksy",
+    "Ask for presence": "Pyydä läsnäolotietoa",
+    "Create": "Luo",
+    "Delete from roster": "Poista yhteystietoluettelosta",
+    "Filter by address or name": "Suodata osoitteen tai nimen mukaan",
+    "Manage roster…": "Hallitse yhteystietoluetteloa…",
+    "Move to group…": "Siirrä ryhmään…",
+    "New group": "Uusi ryhmä",
+    "New group…": "Uusi ryhmä…",
+    "No group": "Ei ryhmää",
+    "Remove from group": "Poista ryhmästä",
+    "Roster": "Yhteystietoluettelo",
+    "Select all": "Valitse kaikki",
+    "Stop receiving presence": "Lopeta läsnäolotiedon vastaanotto",
+    "Stop sharing presence": "Lopeta läsnäolotiedon jakaminen",
+    "The selected contacts move into it.": "Valitut yhteystiedot siirretään siihen.",
+    "Unsubscribe and delete": "Peru tilaus ja poista",
+    "{subscription}, asked": "{subscription}, pyydetty",
+    "Remove {n} contact from your contacts?": {
+        "one": "Poistetaanko {n} yhteystieto yhteystiedoistasi?",
+        "other": "Poistetaanko {n} yhteystietoa yhteystiedoistasi?"
+    },
+    "Stop sharing status both ways with {n} contact and remove them from your contacts?": {
+        "one": "Lopetetaanko tilan jakaminen molempiin suuntiin {n} yhteystiedon kanssa ja poistetaanko se yhteystiedoistasi?",
+        "other": "Lopetetaanko tilan jakaminen molempiin suuntiin {n} yhteystiedon kanssa ja poistetaanko ne yhteystiedoistasi?"
+    },
+    "{n} contact could not be changed": {
+        "one": "{n} yhteystietoa ei voitu muuttaa",
+        "other": "{n} yhteystietoa ei voitu muuttaa"
+    },
+    "{n} contact selected": {
+        "one": "{n} yhteystieto valittu",
+        "other": "{n} yhteystietoa valittu"
     }
 }

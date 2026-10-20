@@ -21,6 +21,12 @@ talks to the server.
   "Silence everything". A room already on mentions only is silenced
   outright, and the sheet says why. The chat list shows a room on mentions
   only for a while with an @, and says until when, as it does for a mute.
+- (0.6.7) Manage roster…, first on the Contacts tab: your whole roster
+  under its groups, with a filter by address or name, so typing
+  tg.another.im leaves your Telegram contacts. Tick contacts one by one or
+  with Select all, then ask for their presence, approve, stop sharing or
+  receiving presence, move them to a group or a new one, take them out of
+  their groups, delete them, or unsubscribe and delete them in one go.
 
 **Changed**
 - A room on "Mentions only" now rings when someone mentions you there, also
