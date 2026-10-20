@@ -42,6 +42,18 @@
   </developer>
 
   <releases>
+    <release version="0.6.7" date="2026-10-21">
+      <description>
+        <p>
+          Built on libtacky 1.0.5. Manage roster, first on the Contacts tab:
+          your whole roster under its groups, with a filter by address or
+          name. Tick contacts one by one or all at once, then ask for or
+          approve their presence, stop sharing or receiving it, move them to
+          a group, take them out of their groups, delete them, or unsubscribe
+          and delete them in one go.
+        </p>
+      </description>
+    </release>
     <release version="0.6.6" date="2026-10-21">
       <description>
         <p>

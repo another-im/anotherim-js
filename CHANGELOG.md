@@ -4,7 +4,9 @@ What changed in another.im, newest first, in plain words. Each version
 names the libtacky it is built on: that is the library underneath that
 talks to the server.
 
-## Unreleased
+## 0.6.7 — 2026-10-21
+
+Built on libtacky 1.0.5.
 
 **Added**
 - Manage roster…, first on the Contacts tab: your whole roster
