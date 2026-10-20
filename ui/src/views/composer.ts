@@ -45,7 +45,10 @@ export interface ComposerBanner {
 /**
  * The message input. Enter sends, Shift+Enter breaks a line, and the box grows
  * with the text up to a cap -- the same bargain every chat client makes and the
- * one Converse's `message-form` makes too.
+ * one Converse's `message-form` makes too. With `doubleEnter` (the
+ * preference's default, `ENTER_MODE`) Enter breaks the line instead and arms
+ * the send, and a second Enter straight after sends, as anotherim-tui's
+ * compose mode does.
  *
  * It sends a `compose` event and clears; it never talks to the backend, so a
  * send that fails is reported on the message row where the failure is, not
@@ -561,6 +564,21 @@ export class AimComposer extends LitElement {
     /** Files waiting to go with the next send. */
     @property({ attribute: false }) tray: QueuedFile[] = [];
 
+    /**
+     * Enter adds a line and arms the send; the next Enter sends (ENTER_MODE,
+     * which the host reads). Off, Enter sends at once.
+     */
+    @property({ type: Boolean }) doubleEnter = false;
+
+    /** A first Enter added a line: the next one sends, anything else disarms it. */
+    @state() private armed = false;
+
+    /** The field's own words going in (`#insert`): their `input` is not the user's. */
+    #inserting = false;
+
+    /** Shift+Enter let the field break the line: that `input` neither arms nor sends. */
+    #shiftBreak = false;
+
 
     /** Offer the mic when there is nothing to send and a recorder exists. */
     @property({ type: Boolean }) voice = false;
@@ -705,7 +723,10 @@ export class AimComposer extends LitElement {
             this.#pending = [];
             this.#closePicker();
         }
+        if (changed.has('doubleEnter') && !this.doubleEnter) this.armed = false;
         if (changed.has('value') && this.value !== this.draft) {
+            // Words from outside (another chat's draft): no Enter is pending on them.
+            this.armed = false;
             this.draft = this.value;
             // The height follows the new text once it is in the box.
             this.updateComplete.then(() => this.#fit());
@@ -724,10 +745,12 @@ export class AimComposer extends LitElement {
         return html`${this.#banner()} ${this.#tray()} ${this.rec ? this.#circle(this.rec) : nothing}
             ${this.voiceError ? html`<p class="voice-error" role="alert">${this.voiceError}</p>` : nothing}
             ${this.hint && !this.voiceError ? html`<p class="record-hint" role="status">${this.hint}</p>` : nothing}
+            ${this.armed ? html`<p class="record-hint enter-hint" role="status">${t('Enter again to send')}</p>` : nothing}
             ${this.#pickerList()}
             <slot name="popover"></slot>
             <form
             @submit=${this.#onSubmit}
+            @pointerdown=${this.#disarm}
             @focusin=${this.#onFocusIn}
             @focusout=${this.#onFocusOut}
             @dragover=${this.#onDragOver}
@@ -776,7 +799,7 @@ export class AimComposer extends LitElement {
                 @input=${this.#onInput}
                 @click=${this.#syncPicker}
                 @keyup=${this.#onKeyup}
-                @blur=${this.#closePicker}
+                @blur=${this.#onBlur}
                 @keydown=${this.#onKeydown}
                 @paste=${this.#onPaste}
             ></textarea>
@@ -1121,6 +1144,23 @@ export class AimComposer extends LitElement {
 
     #onInput(e: Event) {
         const el = e.target as HTMLTextAreaElement;
+        // A line break a soft keyboard put in without an Enter keydown
+        // (Android's, mid-word or as an unidentified key): the second in a
+        // row, or one straight after the line the text ends on, sends.
+        const ie = e as InputEvent;
+        const lineBreak =
+            ie.inputType === 'insertLineBreak' || ie.inputType === 'insertParagraph' || (ie.data === '\n' && ie.inputType?.startsWith('insert'));
+        const own = this.#inserting || this.#shiftBreak;
+        this.#shiftBreak = false;
+        if (!own && this.doubleEnter && lineBreak) {
+            const at = el.selectionEnd ?? el.value.length;
+            if (this.armed || (at === el.value.length && el.value.endsWith('\n\n'))) {
+                if (el.value[at - 1] === '\n') el.value = el.value.slice(0, at - 1) + el.value.slice(at);
+                this.#sendTrimmed(el);
+                return;
+            }
+            this.armed = true;
+        } else if (!this.#inserting) this.armed = false;
         this.draft = el.value;
         this.value = el.value;
         this.#fit();
@@ -1326,7 +1366,12 @@ export class AimComposer extends LitElement {
      */
     #onKeydown(e: KeyboardEvent) {
         if (e.isComposing) return;
+        this.#shiftBreak = false;
+        // Any other key disarms a first Enter; a bare modifier, or the
+        // unnamed key a soft keyboard sends before its input, does not.
+        if (!/^(Enter|Shift|Control|Alt|Meta|Unidentified|Process)$/.test(e.key)) this.armed = false;
         if (this.#pickerKey(e)) return;
+        if (this.doubleEnter && this.#doubleEnterKey(e)) return;
         if (e.key === 'Enter' && !e.shiftKey) {
             e.preventDefault();
             this.#send();
@@ -1335,7 +1380,7 @@ export class AimComposer extends LitElement {
         if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
         if (e.key === 'Tab') {
             e.preventDefault();
-            this.#insertTab();
+            this.#insert('\t');
         } else if (e.key === 'ArrowUp' && !this.editing && this.draft === '') {
             const asked = new CustomEvent('edit-newest', { bubbles: true, composed: true, cancelable: true });
             this.dispatchEvent(asked);
@@ -1358,16 +1403,75 @@ export class AimComposer extends LitElement {
     }
 
     /**
-     * A tab where the caret is, over what is selected. insertText keeps the
-     * field's own undo (Ctrl+Z takes the tab back); where the engine has no
-     * such command, the words are set by hand and the field told of it.
+     * Enter in double mode, anotherim-tui's compose: a plain Enter adds a
+     * line and arms; pressed again while armed, or where the caret ends the
+     * text right after a line break, it sends without the trailing breaks.
+     * Shift+Enter, Alt+Enter and Ctrl+J add a line and never arm. True when
+     * the key was taken here.
      */
-    #insertTab() {
+    #doubleEnterKey(e: KeyboardEvent): boolean {
+        const el = this.area;
+        const ctrlJ = e.ctrlKey && !e.altKey && !e.metaKey && e.key.toLowerCase() === 'j';
+        if (!el || (e.key !== 'Enter' && !ctrlJ)) return false;
+        if (e.shiftKey && !ctrlJ) {
+            this.armed = false;
+            this.#shiftBreak = true;
+            return true; // the field's own line break
+        }
+        e.preventDefault();
+        if (ctrlJ || e.altKey) {
+            this.#insert('\n');
+            this.armed = false;
+            return true;
+        }
+        const end = el.value.length;
+        if (!this.armed && !(el.selectionStart === end && el.selectionEnd === end && el.value.endsWith('\n'))) {
+            this.#insert('\n');
+            this.armed = true;
+            return true;
+        }
+        this.#sendTrimmed(el);
+        return true;
+    }
+
+    /** The field without its trailing line breaks, then sent; an empty one sends nothing. */
+    #sendTrimmed(el: HTMLTextAreaElement) {
+        this.armed = false;
+        const text = el.value.replace(/\n+$/u, '');
+        el.value = text;
+        if (text !== this.draft) {
+            this.draft = text;
+            this.value = text;
+            this.#fire('draft-input', { text });
+        }
+        this.#send();
+    }
+
+    #disarm = () => {
+        this.armed = false;
+    };
+
+    #onBlur = () => {
+        this.armed = false;
+        this.#closePicker();
+    };
+
+    /**
+     * `text` where the caret is, over what is selected. insertText keeps the
+     * field's own undo (Ctrl+Z takes it back); where the engine has no such
+     * command, the words are set by hand and the field told of it.
+     */
+    #insert(text: string) {
         const el = this.area;
         if (!el) return;
-        if (typeof document.execCommand === 'function' && document.execCommand('insertText', false, '\t')) return;
-        el.setRangeText('\t', el.selectionStart ?? el.value.length, el.selectionEnd ?? el.value.length, 'end');
-        el.dispatchEvent(new Event('input', { bubbles: true }));
+        this.#inserting = true;
+        try {
+            if (typeof document.execCommand === 'function' && document.execCommand('insertText', false, text)) return;
+            el.setRangeText(text, el.selectionStart ?? el.value.length, el.selectionEnd ?? el.value.length, 'end');
+            el.dispatchEvent(new Event('input', { bubbles: true }));
+        } finally {
+            this.#inserting = false;
+        }
     }
 
     /**
@@ -1394,6 +1498,7 @@ export class AimComposer extends LitElement {
     }
 
     #send() {
+        this.armed = false;
         // A disabled field (a room we are not in) keeps what was typed.
         if (this.disabled) return;
         const body = this.draft.trim();

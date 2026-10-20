@@ -6,6 +6,15 @@ talks to the server.
 
 ## Unreleased
 
+**Added**
+- Send by double Enter, as in anotherim-tui, and now the default on the
+  desktop, Android and the web: Enter starts a new line and "Enter again to
+  send" shows under the field; a second Enter straight after takes that line
+  back off and sends. Any other key, a tap or leaving the field cancels it,
+  and Shift+Enter, Alt+Enter and Ctrl+J just add a line. "Enter key" in
+  Preferences, Appearance, Chats brings back "Sends the message" with one
+  Enter. The same goes for the thread pane.
+
 **Changed**
 - Find people and Transports are one: Find people has a single field for a
   name, an address or an @username, and shows what each way in found, a

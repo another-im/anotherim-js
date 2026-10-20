@@ -101,6 +101,14 @@ export const NOTIFY_SOUND = 'notify_sound';
 export const NOTIFY_THROTTLE = 'notify_throttle';
 /** The throttle's windows on offer, in seconds; 0 is Off. */
 export const NOTIFY_THROTTLE_CHOICES: readonly number[] = [0, 10, 30, 60, 300];
+/**
+ * What Enter does in the composer, as anotherim-tui's `enter_mode` does:
+ * `1` (the default, the user, 2026-10-21) adds a line, and a second Enter
+ * straight after takes that line back off and sends; `0` sends at once,
+ * Shift+Enter adding the line. Read by the chat view and the thread pane,
+ * which hand it to their composer.
+ */
+export const ENTER_MODE = 'enter_mode';
 export const LOG_TO_FILE = 'log_to_file';
 export const LOG_LEVEL = 'log_level';
 export const LOG_NATIVE = 'log_native';
@@ -126,6 +134,7 @@ export const DEFAULTS: Readonly<Record<string, string>> = {
     [CHATLIST_OFFLINE]: '1',
     [NOTIFY_SOUND]: '1',
     [NOTIFY_THROTTLE]: '0',
+    [ENTER_MODE]: '1',
     [LOG_TO_FILE]: '0',
     [LOG_LEVEL]: 'warning',
     [LOG_NATIVE]: '0',
@@ -228,6 +237,11 @@ export class Preferences extends Observable {
     #applyLogNative(): void {
         this.#store.api.logSetNativeLevel(this.get(LOG_NATIVE) !== '0' ? 'debug' : 'none');
     }
+}
+
+/** Whether Enter in the composer only adds a line until it is pressed twice (ENTER_MODE). */
+export function doubleEnter(store: Store | undefined | null): boolean {
+    return !store || store.settings.get(ENTER_MODE, DEFAULTS[ENTER_MODE]!) !== '0';
 }
 
 /** Whether contacts' pictures wear their presence dot (STATUS_DOTS). */
