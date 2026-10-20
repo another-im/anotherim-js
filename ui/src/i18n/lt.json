@@ -1993,5 +1993,17 @@
     "Show stickers": "Rodyti lipdukus",
     "Sticker": "Lipdukas",
     "Sticker packs": "Lipdukų rinkiniai",
-    "Stickers": "Lipdukai"
+    "Stickers": "Lipdukai",
+    "Name, address or @username": "Vardas, adresas arba @naudotojo_vardas",
+    "Type someone's address, such as name@server.": "Įveskite kieno nors adresą, pavyzdžiui, vardas@serveris.",
+    "On {domain}": "Serveryje {domain}",
+    "People who chose to be listed.": "Žmonės, kurie sutiko būti kataloge.",
+    "Link {network} account": "Susieti {network} paskyrą",
+    "{network}: more": "{network}: daugiau",
+    "Nobody found.": "Nieko nerasta.",
+    "Reached by address at {jid}.": "Pasiekiama adresu {jid}.",
+    "Type an @username.": "Įveskite @naudotojo_vardą.",
+    "Type a Matrix ID, such as @name:matrix.org.": "Įveskite Matrix ID, pavyzdžiui, @vardas:matrix.org.",
+    "Type a phone number.": "Įveskite telefono numerį.",
+    "Type their name on {network}.": "Įveskite jo vardą tinkle {network}."
 }

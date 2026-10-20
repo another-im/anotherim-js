@@ -206,13 +206,14 @@ function mockSsoBroker(): Plugin {
  *
  * In the order the modules register (menu entries, sheet kinds, shortcuts),
  * which is the order views/features.ts imported them in: `views` is the
- * module's file under src/, `mock` its handlers for the in-page mock backend
- * where it has any.
+ * module's file under src/ where it has one of its own, `mock` its handlers
+ * for the in-page mock backend where it has any.
  */
-const OPTIONAL_MODULES: ReadonlyArray<{ name: string; views: string; mock?: string }> = [
+const OPTIONAL_MODULES: ReadonlyArray<{ name: string; views?: string; mock?: string }> = [
     { name: 'lock', views: 'views/app-lock.ts' },
     { name: 'backup', views: 'views/backup-sheet.ts' },
-    { name: 'transports', views: 'views/transports-sheet.ts' },
+    // Find people's sections for the other networks (find-people-sheet.ts, `modules.transports`): no file of its own.
+    { name: 'transports' },
     { name: 'calls', views: 'views/calls.ts', mock: 'protocol/mock/calls.ts' },
     { name: 'threads', views: 'views/threads.ts' },
 ];
@@ -249,8 +250,8 @@ function moduleDefines(value: string | undefined): Record<string, string> {
 function optionalModules(value: string | undefined): Plugin {
     const wanted = wantedModules(value);
     const bodies: Record<string, string> = {
-        'virtual:optional-modules': OPTIONAL_MODULES.filter((m) => wanted.includes(m.name))
-            .map((m) => `import ${JSON.stringify(resolve(__dirname, 'src', m.views))};`)
+        'virtual:optional-modules': OPTIONAL_MODULES.filter((m) => m.views && wanted.includes(m.name))
+            .map((m) => `import ${JSON.stringify(resolve(__dirname, 'src', m.views!))};`)
             .join('\n'),
         'virtual:optional-mocks': OPTIONAL_MODULES.filter((m) => m.mock && wanted.includes(m.name))
             .map((m) => `import ${JSON.stringify(resolve(__dirname, 'src', m.mock!))};`)

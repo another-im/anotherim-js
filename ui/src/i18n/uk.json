@@ -1993,5 +1993,17 @@
     "Show stickers": "Показувати стікери",
     "Sticker": "Стікер",
     "Sticker packs": "Набори стікерів",
-    "Stickers": "Стікери"
+    "Stickers": "Стікери",
+    "Name, address or @username": "Ім’я, адреса або @username",
+    "Type someone's address, such as name@server.": "Введіть чиюсь адресу, наприклад name@server.",
+    "On {domain}": "На {domain}",
+    "People who chose to be listed.": "Люди, які погодилися бути в каталозі.",
+    "Link {network} account": "Прив’язати обліковий запис {network}",
+    "{network}: more": "{network}: ще",
+    "Nobody found.": "Нікого не знайдено.",
+    "Reached by address at {jid}.": "Доступний за адресою {jid}.",
+    "Type an @username.": "Введіть @username.",
+    "Type a Matrix ID, such as @name:matrix.org.": "Введіть Matrix ID, наприклад @name:matrix.org.",
+    "Type a phone number.": "Введіть номер телефону.",
+    "Type their name on {network}.": "Введіть його ім’я в мережі {network}."
 }

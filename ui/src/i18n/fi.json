@@ -1889,5 +1889,17 @@
     "Show stickers": "Näytä tarrat",
     "Sticker": "Tarra",
     "Sticker packs": "Tarrapaketit",
-    "Stickers": "Tarrat"
+    "Stickers": "Tarrat",
+    "Name, address or @username": "Nimi, osoite tai @käyttäjänimi",
+    "Type someone's address, such as name@server.": "Kirjoita jonkun osoite, esimerkiksi nimi@palvelin.",
+    "On {domain}": "Palvelimella {domain}",
+    "People who chose to be listed.": "Ihmiset, jotka ovat halunneet olla luettelossa.",
+    "Link {network} account": "Linkitä {network}-tili",
+    "{network}: more": "{network}: lisää",
+    "Nobody found.": "Ketään ei löytynyt.",
+    "Reached by address at {jid}.": "Tavoitettavissa osoitteella {jid}.",
+    "Type an @username.": "Kirjoita @käyttäjänimi.",
+    "Type a Matrix ID, such as @name:matrix.org.": "Kirjoita Matrix-tunnus, esimerkiksi @nimi:matrix.org.",
+    "Type a phone number.": "Kirjoita puhelinnumero.",
+    "Type their name on {network}.": "Kirjoita hänen nimensä verkossa {network}."
 }

@@ -1941,5 +1941,17 @@
     "Show stickers": "Rādīt uzlīmes",
     "Sticker": "Uzlīme",
     "Sticker packs": "Uzlīmju komplekti",
-    "Stickers": "Uzlīmes"
+    "Stickers": "Uzlīmes",
+    "Name, address or @username": "Vārds, adrese vai @lietotājvārds",
+    "Type someone's address, such as name@server.": "Ierakstiet kāda adresi, piemēram, vards@serveris.",
+    "On {domain}": "Serverī {domain}",
+    "People who chose to be listed.": "Cilvēki, kas izvēlējušies būt sarakstā.",
+    "Link {network} account": "Saistīt {network} kontu",
+    "{network}: more": "{network}: vairāk",
+    "Nobody found.": "Neviens netika atrasts.",
+    "Reached by address at {jid}.": "Sasniedzams pēc adreses {jid}.",
+    "Type an @username.": "Ierakstiet @lietotājvārdu.",
+    "Type a Matrix ID, such as @name:matrix.org.": "Ierakstiet Matrix ID, piemēram, @vards:matrix.org.",
+    "Type a phone number.": "Ierakstiet tālruņa numuru.",
+    "Type their name on {network}.": "Ierakstiet viņa vārdu tīklā {network}."
 }

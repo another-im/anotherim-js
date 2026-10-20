@@ -26,8 +26,8 @@ export { certificateSummary };
  * profile (contact info about oneself); these are the cards only an
  * account has, in the settings rows (`settings-rows.ts`): Account
  * (password and the server, with Save under them), Certificates, Link a
- * device, and the danger zone (disable, remove). The server's commands,
- * transports and discovery are the account menu's More (account-menu.ts).
+ * device, and the danger zone (disable, remove). Find people (the other
+ * networks too) and Service discovery are the account menu's More.
  * The stored credential and the endpoint are edited and then saved; the
  * danger zone's verbs act at once.
  *

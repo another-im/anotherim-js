@@ -7,6 +7,15 @@ talks to the server.
 ## Unreleased
 
 **Changed**
+- Find people and Transports are one: Find people has a single field for a
+  name, an address or an @username, and shows what each way in found, a
+  section each. Your server's people directory, where it has one; Telegram,
+  where an @username becomes a contact you can open or add, or, while your
+  Telegram account is not linked, one "Link Telegram account" button that
+  starts linking it and searches again once it is linked; Matrix, where a
+  Matrix ID becomes a chat at once; the telephone and other networks your
+  server reaches. An address typed is a row straight away. Unlinking and a
+  network's other commands are behind the "…" on its section.
 - My profile wears a person in the account menu, as Contacts wears two,
   instead of a fingerprint.
 

@@ -110,7 +110,8 @@ mockHandler('presence.get', (args, ctx) => {
     const jid = String(args.jid ?? '').toLowerCase();
     if (jid === TELEGRAM) {
         const s = tgState(ctx);
-        return { show: s.linked && s.locked ? 'away' : '', status: tgStatus(ctx), priority: 0, idle_since: 0, client: {} };
+        // Unavailable until linked, as tackygram is; away while locked.
+        return { show: !s.linked ? 'offline' : s.locked ? 'away' : '', status: tgStatus(ctx), priority: 0, idle_since: 0, client: {} };
     }
     if (jid === SIP) return { show: '', status: '', priority: 0, idle_since: 0, client: {} };
     return { show: 'offline', status: '', priority: 0, idle_since: 0, client: {} };
