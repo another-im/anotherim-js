@@ -17,6 +17,7 @@ import {
     MESSAGE_STYLING,
     SHOW_STICKERS,
     USE_THREADS,
+    ENTER_MODE,
     STATUS_DOTS,
     preferences,
     type Preferences,
@@ -959,6 +960,19 @@ export class AimPreferences extends LitElement {
                       onChange: (on) => p.set(USE_THREADS, on ? '1' : '0'),
                   })
                 : nothing,
+            // What Enter does in the composer (ENTER_MODE), anotherim-tui's
+            // `enter_mode`: twice to send by default.
+            choiceRow({
+                title: t('Enter key'),
+                subtitle: t('Shift+Enter always adds a line.'),
+                name: 'enter-mode',
+                options: [
+                    { value: '1', label: t('Adds a line; Enter twice sends') },
+                    { value: '0', label: t('Sends the message') },
+                ],
+                value: p.get(ENTER_MODE),
+                onPick: (v) => p.set(ENTER_MODE, v),
+            }),
             // Where the contact's or room's page opens (state/details.ts);
             // a phone-width window has no room beside the chat and takes the
             // sheet whatever this says.

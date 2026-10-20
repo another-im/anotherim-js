@@ -82,7 +82,7 @@ import { details } from '../state/details.js';
 import { roomHeadcount } from '../state/room-headcount.js';
 import { hasTextSelection } from './text-selection.js';
 import { deepActiveElement, dialogLayout } from './sheet.js';
-import { SHOW_STICKERS } from '../state/preferences.js';
+import { ENTER_MODE, SHOW_STICKERS, doubleEnter } from '../state/preferences.js';
 import './sticker-picker.js';
 
 /**
@@ -1150,12 +1150,13 @@ export class AimChatView extends LitElement {
             this.#onConnState(store, bump),
             store.settings.subscribe((key) => {
                 // `contacts_first` moves the composer gate (`composer-gates.ts`).
-                if (key === 'chat_avatars' || key === 'contacts_first' || key === 'message_styling' || key === SHOW_STICKERS) bump();
+                if (key === 'chat_avatars' || key === 'contacts_first' || key === 'message_styling' || key === SHOW_STICKERS || key === ENTER_MODE) bump();
             }),
         ];
         void store.settings.read('chat_avatars').catch(() => '');
         void store.settings.read('message_styling').catch(() => '');
         void store.settings.read(SHOW_STICKERS).catch(() => '');
+        void store.settings.read(ENTER_MODE).catch(() => '');
     }
 
     /**
@@ -2597,6 +2598,7 @@ export class AimChatView extends LitElement {
             .value=${live(d.text)}
             .banner=${this.#banner(name)}
             ?editing=${!!d.editing}
+            ?doubleEnter=${doubleEnter(store)}
             ?stickers=${true}
             @stickers=${() => this.#openStickers()}
             .tray=${d.tray}

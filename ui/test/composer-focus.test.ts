@@ -241,6 +241,11 @@ describe('the caret after a send, on the chat page', () => {
         a.focus();
         type(c, 'first');
         await settle();
+        // Enter twice: the page's default is double Enter (ENTER_MODE).
+        expect(c.doubleEnter).toBe(true);
+        enter(a);
+        await settle();
+        expect(a.value).toBe('first\n');
         enter(a);
         await settle();
         const c2 = await composer();

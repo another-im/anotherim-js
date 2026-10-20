@@ -327,13 +327,16 @@ SCREENS = [
     ]),
     # The keyboard stays up after a send (composer.ts `#keepCaret`; the user,
     # on Android: "keyboard is closed when message sent"): the caret is in the
-    # very same <textarea> after Enter and after Send, and a press on Send is
+    # very same <textarea> after Enter twice and after Send, and a press on Send is
     # cancelled, so the engine never moves the focus to the button. The
     # textarea is kept on `window` to compare the node, not just the selector.
     ('composer send', 1100, 720, [
         OPEN_PAVEL,
         f"(() => {{ const a = {COMPOSER}.querySelector('textarea'); a.focus(); a.value = 'smoke'; a.dispatchEvent(new Event('input')); window.__smokeArea = a; }})()",
         ('the caret is in the field, with words in it', f"{DEEP_ACTIVE} === window.__smokeArea && window.__smokeArea.value === 'smoke'"),
+        # Enter twice: the first only adds a line (enter_mode's default, double Enter).
+        "window.__smokeArea.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, composed: true, cancelable: true }))",
+        ('the first Enter added a line and asks for another', f"window.__smokeArea.value === 'smoke\\n' && !!{COMPOSER}.querySelector('.enter-hint')"),
         "window.__smokeArea.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, composed: true, cancelable: true }))",
         ('Enter sent it: the field is empty and our row is in the feed', f"window.__smokeArea.value === '' && {ROWS}.some((r) => r.message && r.message.is_outgoing && r.message.content.body === 'smoke')"),
         ('and the caret is still in the same field', f"{DEEP_ACTIVE} === window.__smokeArea && {COMPOSER}.querySelector('textarea') === window.__smokeArea"),

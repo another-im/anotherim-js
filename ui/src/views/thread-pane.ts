@@ -16,7 +16,7 @@ import { shortJid } from './format.js';
 import { t } from '../i18n/index.js';
 import { icon } from './icon.js';
 import { sharedStyles } from './shared-styles.js';
-import { SHOW_STICKERS } from '../state/preferences.js';
+import { ENTER_MODE, SHOW_STICKERS, doubleEnter } from '../state/preferences.js';
 import './composer.js';
 import './message-row.js';
 
@@ -196,11 +196,12 @@ export class AimThreadPane extends LitElement {
             th.subscribe(() => this.rev++),
             authors(store).subscribe(() => this.rev++),
             store.settings.subscribe((key) => {
-                if (key === 'message_styling' || key === SHOW_STICKERS) this.rev++;
+                if (key === 'message_styling' || key === SHOW_STICKERS || key === ENTER_MODE) this.rev++;
             }),
         ];
         void store.settings.read('message_styling').catch(() => '');
         void store.settings.read(SHOW_STICKERS).catch(() => '');
+        void store.settings.read(ENTER_MODE).catch(() => '');
     }
 
     override willUpdate(changed: PropertyValues<this>) {
@@ -267,6 +268,7 @@ export class AimThreadPane extends LitElement {
                 .banner=${this.#banner(pane, names)}
                 .tray=${[]}
                 .lock=${null}
+                ?doubleEnter=${doubleEnter(store)}
                 .mentionSource=${mentionSource(store, pane.acc, pane)}
                 @draft-input=${(e: CustomEvent<{ text: string }>) => th.setText(e.detail.text)}
                 @compose=${(e: CustomEvent<MentionsDetail>) => th.send(e.detail?.mentions)}
