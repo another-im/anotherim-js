@@ -9,6 +9,7 @@ import { offersCommands } from '../state/peer-presence.js';
 import { details } from '../state/details.js';
 import { contribute } from './menus.js';
 import './chat-picker.js';
+import './roster-sheet.js';
 import './invite-sheet.js';
 import './contact-info.js';
 import './find-people-sheet.js';

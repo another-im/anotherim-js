@@ -1834,5 +1834,39 @@
     "{n} person in this room": {
         "one": "{n} inimene selles ruumis",
         "other": "{n} inimest selles ruumis"
-    }
+    },
+    "Actions": "Toimingud",
+    "Approve": "Kinnita",
+    "Ask for presence": "Küsi kohalolekut",
+    "Create": "Loo",
+    "Delete from roster": "Kustuta kontaktiloendist",
+    "Filter by address or name": "Filtreeri aadressi või nime järgi",
+    "Manage roster…": "Halda kontaktiloendit…",
+    "Move to group…": "Teisalda gruppi…",
+    "New group": "Uus grupp",
+    "New group…": "Uus grupp…",
+    "No group": "Grupita",
+    "Remove from group": "Eemalda grupist",
+    "Roster": "Kontaktiloend",
+    "Select all": "Vali kõik",
+    "Stop receiving presence": "Lõpeta kohaloleku saamine",
+    "Stop sharing presence": "Lõpeta kohaloleku jagamine",
+    "The selected contacts move into it.": "Valitud kontaktid teisaldatakse sinna.",
+    "Unsubscribe and delete": "Loobu tellimusest ja kustuta",
+    "{subscription}, asked": "{subscription}, küsitud",
+    "Remove {n} contact from your contacts?": {
+        "one": "Kas eemaldada {n} kontakt sinu kontaktidest?",
+        "other": "Kas eemaldada {n} kontakti sinu kontaktidest?"
+    },
+    "Stop sharing status both ways with {n} contact and remove them from your contacts?": {
+        "one": "Kas lõpetada olekute jagamine mõlemas suunas {n} kontaktiga ja eemaldada see sinu kontaktidest?",
+        "other": "Kas lõpetada olekute jagamine mõlemas suunas {n} kontaktiga ja eemaldada need sinu kontaktidest?"
+    },
+    "{n} contact selected": {
+        "one": "{n} kontakt valitud",
+        "other": "{n} kontakti valitud"
+    },
+    "You see them": "Sina näed neid",
+    "Sees you": "Näeb sind",
+    "Not subscribed": "Tellimata"
 }

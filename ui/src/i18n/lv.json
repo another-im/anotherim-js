@@ -1883,5 +1883,42 @@
         "zero": "{n} cilvēku šajā istabā",
         "one": "{n} cilvēks šajā istabā",
         "other": "{n} cilvēki šajā istabā"
-    }
+    },
+    "Actions": "Darbības",
+    "Approve": "Apstiprināt",
+    "Ask for presence": "Lūgt klātbūtni",
+    "Create": "Izveidot",
+    "Delete from roster": "Dzēst no kontaktu saraksta",
+    "Filter by address or name": "Filtrēt pēc adreses vai vārda",
+    "Manage roster…": "Pārvaldīt kontaktu sarakstu…",
+    "Move to group…": "Pārvietot uz grupu…",
+    "New group": "Jauna grupa",
+    "New group…": "Jauna grupa…",
+    "No group": "Bez grupas",
+    "Remove from group": "Noņemt no grupas",
+    "Roster": "Kontaktu saraksts",
+    "Select all": "Atlasīt visu",
+    "Stop receiving presence": "Pārtraukt saņemt klātbūtni",
+    "Stop sharing presence": "Pārtraukt kopīgot klātbūtni",
+    "The selected contacts move into it.": "Atlasītie kontakti tiks pārvietoti uz to.",
+    "Unsubscribe and delete": "Atteikt abonementu un dzēst",
+    "{subscription}, asked": "{subscription}, lūgts",
+    "Remove {n} contact from your contacts?": {
+        "zero": "Noņemt {n} kontaktus no jūsu kontaktiem?",
+        "one": "Noņemt {n} kontaktu no jūsu kontaktiem?",
+        "other": "Noņemt {n} kontaktus no jūsu kontaktiem?"
+    },
+    "Stop sharing status both ways with {n} contact and remove them from your contacts?": {
+        "zero": "Pārtraukt statusa kopīgošanu abos virzienos ar {n} kontaktiem un noņemt tos no jūsu kontaktiem?",
+        "one": "Pārtraukt statusa kopīgošanu abos virzienos ar {n} kontaktu un noņemt to no jūsu kontaktiem?",
+        "other": "Pārtraukt statusa kopīgošanu abos virzienos ar {n} kontaktiem un noņemt tos no jūsu kontaktiem?"
+    },
+    "{n} contact selected": {
+        "zero": "Atlasīti kontakti: {n}",
+        "one": "Atlasīts kontakts: {n}",
+        "other": "Atlasīti kontakti: {n}"
+    },
+    "You see them": "Jūs redzat viņus",
+    "Sees you": "Redz jūs",
+    "Not subscribed": "Nav abonēts"
 }
