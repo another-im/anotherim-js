@@ -854,6 +854,7 @@ WIN_LIBTACKY   := $(LINK_ROOT)/dist/libtacky-win.a
 WIN_WEBRTC_DLL := $(LINK_ROOT)/dist/libtackymedia_webrtc-win.dll
 WIN_VERSION     = $(shell $(NODE) -p "require('./$(TAURI)/tauri.conf.json').version")
 WIN_SETUP       = dist/another-im-tauri-$(WIN_VERSION)-x86_64-setup.exe
+WIN_PORTABLE    = dist/another-im-tauri-$(WIN_VERSION)-x86_64-portable.zip
 # On the command line, so the backend's := paths under its own _build/ give
 # way; the $$ ones are expanded there, against the backend's own pins. The
 # downloads and the SQLCipher amalgamation are platform-neutral and shared
@@ -887,8 +888,9 @@ webrtc-win: tacky-checkout
 	cp -f $(WIN_BACKEND)/media/webrtc/libtackymedia_webrtc.dll $(BACKEND_ROOT)/dist/libtackymedia_webrtc-win.dll
 
 ## windows-setup: the Tauri shell as dist/another-im-tauri-<version>-x86_64-setup.exe
-##   over this clone's backend, or a sibling libtacky's (in the windows image:
-##   docker/tauri-windows.sh)
+##   and the same files as the portable (no-install) zip beside it, over this
+##   clone's backend, or a sibling libtacky's (in the windows image:
+##   docker/tauri-windows.sh, docker/windows-portable.sh)
 windows-setup: $(WIN_LIBTACKY) $(WIN_WEBRTC_DLL)
 	TACKY_ROOT=$(LINK_ROOT) docker/tauri-windows.sh
 

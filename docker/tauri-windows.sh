@@ -8,7 +8,9 @@
 # dist/libtacky-win.a and dist/libtackymedia_webrtc-win.dll.
 #
 # Leaves dist/another-im-tauri-<version>-x86_64-setup.exe (the version is
-# tauri.conf.json's). The installer carries anotherim.exe, the
+# tauri.conf.json's) and, through docker/windows-portable.sh, the same files
+# as dist/another-im-tauri-<version>-x86_64-portable.zip, the no-install
+# build. The installer carries anotherim.exe, the
 # WebView2Loader.dll the bundler adds, the MinGW runtime the exe and the
 # archive's C++ import (libstdc++-6, libgcc_s_seh-1, libwinpthread-1: the
 # image's own, the toolchain the archive was compiled with) and the webrtc
@@ -121,3 +123,8 @@ cp -f "$built" "$out"
 echo "==> $out"
 ls -l "$out"
 sha256sum "$out"
+
+# The portable zip: the files the installer carries, from where the bundler
+# left them beside the exe.
+"$app/docker/windows-portable.sh" "$CARGO_TARGET_DIR/$triple/release" "$version" \
+    "$app/dist/another-im-tauri-$version-x86_64-portable.zip"

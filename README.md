@@ -168,7 +168,7 @@ browser is too old" elsewhere.
 | Android app | Android 11 (API 30), Android System WebView 80 or newer | `minSdk = 30` (`src-tauri/tauri.conf.json`); the bundle is ES2020 and the backend native, so Android 11's stock WebView 83 runs it, and an older one gets the guard's message instead of a white page (#2). The layout is written for WebView 88 and later (flex `gap`, `inset`, `aspect-ratio`) and some colours for 111 (`color-mix()`); older ones run without them |
 | Linux AppImage | glibc 2.35, or EL9's 2.34: Ubuntu 22.04, Debian 12, AlmaLinux and Rocky 9 and newer, x86_64 | built on Rocky Linux 9 (forge #3); the host provides its Wayland, EGL/GL/GLES libraries. Tested on Ubuntu 22.04 and AlmaLinux 9 under Xvfb. |
 | Linux Flatpak | any distribution with Flatpak and the GNOME 50 runtime, x86_64 | the runtime brings its own glibc and WebKitGTK |
-| Windows | Windows 10 or 11, x86_64 | the WebView2 Evergreen runtime, which the NSIS installer fetches when it is missing; Tauri 2's NSIS build installs from Windows 7 on, but Microsoft ended WebView2 on 7, 8 and 8.1 in January 2023 |
+| Windows | Windows 10 or 11, x86_64; the NSIS installer, or the portable zip (unpack, start `anotherim.exe`; the data stays in the user's profile as the installed app's does) | the WebView2 Evergreen runtime, which the NSIS installer fetches when it is missing (the portable zip does not: it needs the runtime there); Tauri 2's NSIS build installs from Windows 7 on, but Microsoft ended WebView2 on 7, 8 and 8.1 in January 2023 |
 | macOS | 11 (Big Sur), Apple silicon | `minimumSystemVersion` in `src-tauri/tauri.macos.conf.json`; the build is aarch64 only |
 
 ## How to use it

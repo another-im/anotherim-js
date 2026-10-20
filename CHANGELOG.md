@@ -8,6 +8,11 @@ talks to the server.
 
 Built on libtacky 1.0.4.
 
+**Added**
+- A portable Windows build beside the installer: a zip to unpack anywhere
+  and start, nothing installed. It needs the WebView2 runtime Windows 10
+  and 11 ship; the data stays in your profile, as the installed app's does.
+
 **Changed**
 - Your messages now open only with you there. An encrypted store is split
   in two: the accounts, which this device opens by itself so a call can
