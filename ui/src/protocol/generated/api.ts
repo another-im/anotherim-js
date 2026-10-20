@@ -897,6 +897,10 @@ export type Message = {
     server_id?: string;
     /** Not in the typed table, so a string: `sent`, `delivered`, ... */
     server_status?: string;
+    /** XEP-0449: the row carries <sticker/> beside its file share, a sticker the sender picked from a pack; its attachment is the picture and its body the sticker's name. */
+    sticker: boolean;
+    /** XEP-0449: the pack the sticker came from, as its <sticker pack=.../> named it; '' or absent when the sender named none. */
+    sticker_pack?: string;
     /** XEP-0393 message styling, parsed once by tacky (`styling.tcl`): present only when the shown text has a directive character and the sender did not send the `<unstyled/>` hint. */
     styled?: StyledBlock[];
     /** XEP-0201: the thread this row is in, `""` (or absent) on the chat's timeline, and the thread that one branched from. A row whose thread has no root here (`thread_root_ts` absent) is on the timeline as well. */
@@ -1770,6 +1774,8 @@ export type Sticker = {
     mime: string;
     /** Its name or shortcode, the text a client without the pack shows (and the XEP-0514 custom emoji shortcode). */
     name?: string;
+    /** The https: URL its file is fetched from, the first of the pack's XEP-0447 sources. */
+    url: string;
 };
 
 /** A XEP-0449 sticker pack the account holds (stickers packs). Reserved at 0.9.9-alpha6; nothing returns it yet. Other fields may arrive, as strings. */
@@ -5376,6 +5382,17 @@ export type SpacesLeaveArgs = {
 export type SpacesListArgs = {
     /** The account's bare JID. */
     acc: Jid;
+};
+
+export type StickersAddArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+    /** The https: URL of the image. */
+    url: string;
+    /** Its name or shortcode; the file's name when absent. */
+    name?: string;
+    /** The pack it goes into; the account's own "My stickers" pack when absent. */
+    pack_id?: string;
 };
 
 export type StickersImportPackArgs = {
@@ -9962,6 +9979,11 @@ export class StickersWire {
         this.#backend = backend;
     }
 
+    /** Add one image at an https: URL as a sticker, into the account's own "My stickers" pack (or `pack_id`): fetch it, hash it and publish the pack again. Answers the sticker's id. */
+    add<T = string>(args: StickersAddArgs): Promise<T> {
+        return this.#backend.request<T>('stickers', 'add', args);
+    }
+
     /** Import a sticker pack from its XEP-0449 URI (an xmpp: pubsub item, or an https: URL of the pack): fetch it, keep its stickers and publish it to the account's own pack node. Answers the pack's id. Reserved in the API at 0.9.9-alpha6 and not implemented: every call answers the error "not implemented: stickers import_pack (XEP-0449; reserved in the API at 0.9.9-alpha6)" and sends nothing. */
     import_pack<T = string>(args: StickersImportPackArgs): Promise<T> {
         return this.#backend.request<T>('stickers', 'import_pack', args);
@@ -12264,6 +12286,10 @@ export class StickersTell {
         this.#backend = backend;
     }
 
+    add(args: StickersAddArgs): void {
+        this.#backend.notify('stickers', 'add', args);
+    }
+
     import_pack(args: StickersImportPackArgs): void {
         this.#backend.notify('stickers', 'import_pack', args);
     }
@@ -13139,6 +13165,7 @@ export const METHOD_KINDS: Readonly<Record<string, 'notify' | 'request'>> = {
     'spaces.join': 'request',
     'spaces.leave': 'request',
     'spaces.list': 'request',
+    'stickers.add': 'request',
     'stickers.import_pack': 'request',
     'stickers.packs': 'request',
     'stickers.remove_pack': 'request',

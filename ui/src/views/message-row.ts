@@ -367,6 +367,38 @@ export class AimMessageRow extends LitElement {
                 background: color-mix(in srgb, var(--accent) 13%, var(--bubble-in));
             }
 
+            /* A sticker (XEP-0449): its picture on the chat's own ground, no
+               bubble round it, the time under it on a veil of that ground. */
+            .row .bubble.bubble--sticker {
+                background: transparent;
+                box-shadow: none;
+                padding: 0;
+                color: inherit;
+                --text-primary: inherit;
+                --text-dim: inherit;
+                --accent: inherit;
+                --accent-deep: inherit;
+            }
+
+            .bubble--sticker .meta {
+                width: fit-content;
+                margin-left: auto;
+                padding: 0 6px;
+                border-radius: 8px;
+                background: color-mix(in srgb, var(--background) 70%, transparent);
+            }
+
+            .row:not(.row--own) .bubble--sticker .meta {
+                margin-left: 0;
+            }
+
+            .shot.shot--sticker {
+                max-width: 160px;
+                max-height: 160px;
+                border-radius: 0;
+                background: transparent;
+            }
+
             .row .bubble.bubble--danger {
                 background: var(--bubble-danger);
                 color: var(--bubble-danger-text);
@@ -968,6 +1000,12 @@ export class AimMessageRow extends LitElement {
      */
     @property({ type: Boolean }) plain = false;
 
+    /** "Show stickers", off: a sticker is drawn as the file share it also is. */
+    @property({ type: Boolean }) noStickers = false;
+
+    /** The message this one answers is a sticker in view: the quote says so rather than its name. */
+    @property({ type: Boolean }) replySticker = false;
+
     /**
      * For an incoming OMEMO message, what we make of the key it was sealed
      * with (the chat view looks its `sender_fp` up in the trust list):
@@ -1166,10 +1204,12 @@ export class AimMessageRow extends LitElement {
               >`
             : nothing;
         const danger = this.#danger(m);
+        // A sticker's caption is its name: the picture's words, not a body.
+        const sticker = !!m.sticker && !this.noStickers && !m.retracted ? messageBody(m) || t('Sticker') : '';
         return html`<div class="row ${own ? 'row--own' : ''}" style="--pull:${this.#swipe?.pull ?? 0}">
             ${own ? nothing : gutter}
             <div
-                class="bubble ${danger ? 'bubble--danger' : ''} ${m.mentions_me && !m.is_outgoing ? 'bubble--mention' : ''}"
+                class="bubble ${danger ? 'bubble--danger' : ''} ${m.mentions_me && !m.is_outgoing ? 'bubble--mention' : ''} ${sticker ? 'bubble--sticker' : ''}"
                 @contextmenu=${this.#onContextMenu}
                 @pointerdown=${this.#onPointerDown}
                 @pointerup=${this.#onPointerUp}
@@ -1181,19 +1221,19 @@ export class AimMessageRow extends LitElement {
                 ${m.reply_body && !m.retracted
                     ? html`<button class="quote" title=${t('Go to the message')} @click=${this.#gotoReply}>
                           <span class="who">${this.replyAuthor || m.reply_author_jid || ''}</span>
-                          <span class="what">${m.reply_body.split('\n')[0]}</span>
+                          <span class="what">${this.replySticker ? t('Sticker') : m.reply_body.split('\n')[0]}</span>
                       </button>`
                     : nothing}
                 ${m.retracted
                     ? html`<div class="body retracted">${t('This message was deleted')}</div>`
-                    : isAlbum(m)
+                    : isAlbum(m) || sticker
                       ? nothing
                       : this.#body(m)}
                 ${isAlbum(m)
                     ? html`<div class="album" data-n=${Math.min(messageAttachments(m).length, 4)}>
                           ${messageAttachments(m).map((a, i) => this.#attachment(a, i))}
                       </div>`
-                    : messageAttachments(m).map((a, i) => this.#attachment(a, i))}
+                    : messageAttachments(m).map((a, i) => this.#attachment(a, i, sticker))}
                 ${isAlbum(m) && !m.retracted ? this.#body(m) : nothing}
                 ${this.#reactions()}
                 ${modules.threads && this.threadFooter && this.threadFooter.count > 0 && !m.retracted ? this.#threadFooter(this.threadFooter) : nothing}
@@ -1561,7 +1601,8 @@ export class AimMessageRow extends LitElement {
      * request with nobody deciding to make it. So every byte here comes
      * through `state/attachments.ts`, and what is bound is an object URL.
      */
-    #attachment(a: Attachment, at = 0) {
+    /** `sticker`: the row is one, and this is its name, the picture's alt. */
+    #attachment(a: Attachment, at = 0, sticker = '') {
         const d = this.direct;
         // The backend's own upload of our file, as it goes: the card with
         // its progress. Failed or not begun, the file as we have it, and
@@ -1600,7 +1641,7 @@ export class AimMessageRow extends LitElement {
         // between the backend storing its row and the url landing on it.
         if (!a.url && this.message?.is_outgoing) return this.#localFile(a);
         const tr = this.transfers[a.url];
-        if (a.type === 'image') return this.#picture(a, tr);
+        if (a.type === 'image') return sticker ? this.#sticker(a, tr, sticker) : this.#picture(a, tr);
         if (isAudio(a)) {
             return html`<div class="sound">
                 <aim-voice-note
@@ -1798,6 +1839,27 @@ export class AimMessageRow extends LitElement {
      * The box is reserved from whichever size we know, so the bubble does not
      * jump when a later, larger copy lands in it.
      */
+    /**
+     * A sticker: its picture at most 160 pixels a side, named by its alt,
+     * opened in the viewer by a tap as a picture is. Until it is here --
+     * fetched under the same rules, so a host they refuse waits for a tap --
+     * the picture's own placeholder.
+     */
+    #sticker(a: Attachment, tr: Transfer | undefined, name: string) {
+        if (tr?.state !== 'done') return this.#picture({ ...a, name }, tr);
+        const [w, h] = a.width && a.height ? [a.width, a.height] : pictureSize(a, tr);
+        const k = w && h ? Math.min(1, 160 / Math.max(w, h)) : 0;
+        return html`<img
+            class="shot shot--sticker"
+            src=${tr.src}
+            alt=${name}
+            title=${name}
+            style=${k ? `width: ${Math.round(w * k)}px; aspect-ratio: ${w} / ${h}` : nothing}
+            decoding="async"
+            @click=${() => this.#open(a, tr)}
+        />`;
+    }
+
     #picture(a: Attachment, tr: Transfer | undefined) {
         const ratio = shotBox(...pictureSize(a, tr));
         const shown = tr?.state === 'done' ? tr.src : inlineThumb(a.thumb);

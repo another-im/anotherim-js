@@ -555,6 +555,9 @@ export class AimComposer extends LitElement {
     /** An edit is up: the tray does not go with it, so only words can send. */
     @property({ type: Boolean }) editing = false;
 
+    /** The sticker button, which fires `stickers` for the owner to open its picker (the chat view's; a thread pane has none). */
+    @property({ type: Boolean }) stickers = false;
+
     /** Files waiting to go with the next send. */
     @property({ attribute: false }) tray: QueuedFile[] = [];
 
@@ -722,6 +725,7 @@ export class AimComposer extends LitElement {
             ${this.voiceError ? html`<p class="voice-error" role="alert">${this.voiceError}</p>` : nothing}
             ${this.hint && !this.voiceError ? html`<p class="record-hint" role="status">${this.hint}</p>` : nothing}
             ${this.#pickerList()}
+            <slot name="popover"></slot>
             <form
             @submit=${this.#onSubmit}
             @focusin=${this.#onFocusIn}
@@ -743,6 +747,19 @@ export class AimComposer extends LitElement {
             >
                 ${icon('attachFile')}<span class="sr-only">${t('Attach a file')}</span>
             </button>
+            ${this.stickers
+                ? html`<button
+                      class="attach stickers"
+                      type="button"
+                      ?disabled=${this.disabled}
+                      title=${t('Stickers')}
+                      @pointerdown=${this.#keepCaret}
+                      @mousedown=${this.#keepCaret}
+                      @click=${() => this.#fire('stickers', {})}
+                  >
+                      ${icon('sticker')}<span class="sr-only">${t('Stickers')}</span>
+                  </button>`
+                : nothing}
             ${this.rec ? this.#recordingBar(this.rec) : nothing}
             <textarea
                 ?hidden=${!!this.rec}

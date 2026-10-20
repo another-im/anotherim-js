@@ -81,7 +81,9 @@ import { typingDots, typingStyles } from './typing-dots.js';
 import { details } from '../state/details.js';
 import { roomHeadcount } from '../state/room-headcount.js';
 import { hasTextSelection } from './text-selection.js';
-import { deepActiveElement } from './sheet.js';
+import { deepActiveElement, dialogLayout } from './sheet.js';
+import { SHOW_STICKERS } from '../state/preferences.js';
+import './sticker-picker.js';
 
 /**
  * One conversation: a header, the messages, the composer -- `ChatPage.qml`.
@@ -827,6 +829,9 @@ export class AimChatView extends LitElement {
      */
     @state() private unseen = 0;
 
+    /** The chat whose sticker picker is up over the field (`acc\njid`), '' for none. */
+    @state() private stickerPicker = '';
+
     @query('.scroll') private scroller?: HTMLElement;
 
     /** The floating day pill, written to directly: a scroll frame re-renders nothing. */
@@ -1062,6 +1067,7 @@ export class AimChatView extends LitElement {
 
     override disconnectedCallback() {
         super.disconnectedCallback();
+        document.removeEventListener('pointerdown', this.#outsideStickers, true);
         this.removeEventListener('click', this.#afterButton);
         clearInterval(this.#minute);
         this.#minute = undefined;
@@ -1144,11 +1150,12 @@ export class AimChatView extends LitElement {
             this.#onConnState(store, bump),
             store.settings.subscribe((key) => {
                 // `contacts_first` moves the composer gate (`composer-gates.ts`).
-                if (key === 'chat_avatars' || key === 'contacts_first' || key === 'message_styling') bump();
+                if (key === 'chat_avatars' || key === 'contacts_first' || key === 'message_styling' || key === SHOW_STICKERS) bump();
             }),
         ];
         void store.settings.read('chat_avatars').catch(() => '');
         void store.settings.read('message_styling').catch(() => '');
+        void store.settings.read(SHOW_STICKERS).catch(() => '');
     }
 
     /**
@@ -2013,6 +2020,10 @@ export class AimChatView extends LitElement {
         const avatars = store ? store.settings.get('chat_avatars', '1') === '1' : false;
         // "Render message styling", on unless the reader turned it off.
         const plain = store ? store.settings.get('message_styling', '1') === '0' : false;
+        // "Show stickers", on unless the reader turned it off; and the
+        // stickers in view, for a reply to one to say so.
+        const noStickers = store ? store.settings.get(SHOW_STICKERS, '1') === '0' : false;
+        const stickerRows = new Set(this.messages.filter((m) => m.sticker).map((m) => m.timestamp));
         const marks = this.hist?.marks ?? { ts: 0, ranges: [] };
         const highlight = this.hist?.highlight ?? 0;
         const th = store ? threads(store) : null;
@@ -2122,6 +2133,8 @@ export class AimChatView extends LitElement {
                     ?selected=${sel?.has(m.timestamp) ?? false}
                     ?selecting=${selecting}
                     ?plain=${plain}
+                    ?noStickers=${noStickers}
+                    ?replySticker=${!!m.reply_to_ts && stickerRows.has(m.reply_to_ts)}
                     .senderTrust=${this.#senderTrust(chat, m)}
                     ?exposed=${secret && m.encryption !== 'omemo'}
                     ?pinned=${store ? pins(store).isPinned(this.acc, chat.jid, m.timestamp) : false}
@@ -2584,6 +2597,8 @@ export class AimChatView extends LitElement {
             .value=${live(d.text)}
             .banner=${this.#banner(name)}
             ?editing=${!!d.editing}
+            ?stickers=${true}
+            @stickers=${() => this.#openStickers()}
             .tray=${d.tray}
             ?voice=${canRecord()}
             ?video=${canRecordVideo()}
@@ -2609,8 +2624,50 @@ export class AimChatView extends LitElement {
                 if (d.editing) drafts(store).cancelEdit(this.acc, chat.jid);
                 else drafts(store).cancelReply(this.acc, chat.jid);
             }}
-        ></aim-composer>`;
+        >${this.stickerPicker === `${this.acc}\n${chat.jid}`
+                ? html`<aim-sticker-picker
+                      slot="popover"
+                      floating
+                      .store=${store}
+                      .acc=${this.acc}
+                      .jid=${chat.jid}
+                      @dismiss=${() => this.#closeStickers()}
+                  ></aim-sticker-picker>`
+                : nothing}</aim-composer>`;
     }
+
+    /**
+     * The composer's sticker button: the picker over the field on a wide
+     * window, again to put it away; the `stickers` sheet on a phone. A press
+     * anywhere but on the picker (or a menu or dialog it opened) closes it.
+     */
+    #openStickers() {
+        const store = this.store;
+        const jid = this.chat?.jid ?? '';
+        if (!store || !jid) return;
+        if (!dialogLayout()) {
+            store.ui.open('stickers', { acc: this.acc, jid });
+            return;
+        }
+        const k = `${this.acc}\n${jid}`;
+        if (this.stickerPicker === k) return this.#closeStickers();
+        this.stickerPicker = k;
+        // After this press has gone by, or it would close what it opened.
+        setTimeout(() => document.addEventListener('pointerdown', this.#outsideStickers, true));
+    }
+
+    #closeStickers() {
+        this.stickerPicker = '';
+        document.removeEventListener('pointerdown', this.#outsideStickers, true);
+    }
+
+    #outsideStickers = (e: Event) => {
+        const ui = this.store?.ui.state;
+        if (ui?.menu || ui?.dialog) return;
+        const path = e.composedPath();
+        if (path.some((n) => n instanceof Element && (n.localName === 'aim-sticker-picker' || n.classList.contains('stickers')))) return;
+        this.#closeStickers();
+    };
 
     /**
      * Up in an empty field: our newest message that can still be corrected
