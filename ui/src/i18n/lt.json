@@ -1912,5 +1912,13 @@
     "Android Keystore, with your screen lock": "Android Keystore, su ekrano užraktu",
     "Every message": "Visos žinutės",
     "Everyone in the room": "Visi kambaryje",
-    "Mention someone": "Paminėti ką nors"
+    "Mention someone": "Paminėti ką nors",
+    "Silence everything": "Nutildyti viską",
+    "What to silence": "Ką nutildyti",
+    "While muted": "Kol nutildyta",
+    "Only messages that mention you notify, until the time is up. Unread counts keep moving.": "Kol baigsis laikas, praneš tik žinutės, kuriose esate paminėti. Neperskaitytų skaičius toliau keičiasi.",
+    "No notifications and no sound from this room, mentions included. Unread counts keep moving.": "Iš šio kambario nebus pranešimų ir garso, net ir apie paminėjimus. Neperskaitytų skaičius toliau keičiasi.",
+    "This room already notifies only when you are mentioned, so muting it silences mentions too.": "Šis kambarys jau praneša tik tada, kai esate paminėti, todėl nutildžius bus nutildyti ir paminėjimai.",
+    "Muted until {time}": "Nutildyta iki {time}",
+    "Mentions only until {time}": "Tik paminėjimai iki {time}"
 }

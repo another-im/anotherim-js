@@ -4,7 +4,7 @@ import type { ChatEntry } from '../src/protocol/model.js';
 import { blocking } from '../src/state/blocking.js';
 import { Drafts, drafts } from '../src/state/drafts.js';
 import { attachDraftSync, DRAFT_SYNC_MS } from '../src/state/draft-sync.js';
-import { isMuted, isMutedByUser, mutes } from '../src/state/mute.js';
+import { isMuted, isMutedByUser, mutes, roomNotifyMode } from '../src/state/mute.js';
 import { Notifications, type Alert, type Notifier } from '../src/state/notifications.js';
 import { Store } from '../src/state/store.js';
 import { composerGate } from '../src/views/composer-gates.js';
@@ -122,8 +122,11 @@ describe('mute (NOTIFY.md §2)', () => {
         expect(labels(ROOM)).not.toContain('Unmute');
         expect(isMutedByUser(row(QUIET))).toBe(true);
         expect(labels(QUIET)).toContain('Unmute');
-        expect(isMutedByUser(row(TIMED))).toBe(true);
-        expect(labels(TIMED)).toContain('Unmute');
+        // A room on mentions only for a time still alerts on a mention: no
+        // Unmute and no crossed bell, but Every message and Mute….
+        expect(isMutedByUser(row(TIMED))).toBe(false);
+        expect(labels(TIMED)).toEqual(expect.arrayContaining(['Mute…', 'Every message']));
+        expect(labels(TIMED)).not.toContain('Unmute');
         const el = document.createElement('aim-chat-list');
         el.store = store;
         el.acc = ACC;
@@ -133,7 +136,8 @@ describe('mute (NOTIFY.md §2)', () => {
         const marks = [...el.shadowRoot!.querySelectorAll('li')].map((li) => [li.textContent?.includes('lobby') ? 'lobby' : li.textContent?.includes('quiet') ? 'quiet' : 'timed', !!li.querySelector('.marks .muted')]);
         expect(marks.find(([n]) => n === 'lobby')![1]).toBe(false);
         expect(marks.find(([n]) => n === 'quiet')![1]).toBe(true);
-        expect(marks.find(([n]) => n === 'timed')![1]).toBe(true);
+        expect(marks.find(([n]) => n === 'timed')![1]).toBe(false);
+        expect(el.shadowRoot!.querySelector('.marks .at')!.getAttribute('title')).toMatch(/^Mentions only until /);
         // The default room's badge still dims: its count is quiet.
         expect(el.shadowRoot!.querySelectorAll('.badge--muted')).toHaveLength(2);
     });
@@ -153,6 +157,93 @@ describe('mute (NOTIFY.md §2)', () => {
         await sheet.updateComplete;
         sheet.shadowRoot!.querySelector<HTMLButtonElement>('[data-choice="forever"]')!.click();
         expect(transport.calls('chats', 'mute').at(-1)![0]).toEqual({ acc: ACC, jid: REED, until: 'never' });
+    });
+
+    it("a room's sheet offers mentions only from every message, and sends the choice with the duration", async () => {
+        const LOUD = 'loud@rooms.example.net?join';
+        const { store, transport } = await seeded([chat({ jid: LOUD, groupchat: true, muted: 0, notify: 'all' })]);
+        const loud = store.state.chats.find((c) => c.jid === LOUD)!;
+        menuItems('chat-row', { acc: ACC, chat: loud }, store).find((i) => i.label === 'Mute…')!.run();
+        expect(store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'mute-chat', props: { acc: ACC, jid: LOUD, room: 'every' } });
+        const sheet = document.createElement('aim-mute-sheet');
+        sheet.store = store;
+        sheet.acc = ACC;
+        sheet.jid = LOUD;
+        sheet.room = 'every';
+        document.body.appendChild(sheet);
+        await sheet.updateComplete;
+        const seg = () => [...sheet.shadowRoot!.querySelectorAll<HTMLButtonElement>('[data-group="mute-keep"] [role="radio"]')];
+        expect(seg().map((b) => [b.textContent!.trim(), b.getAttribute('aria-checked')])).toEqual([
+            ['Mentions only', 'true'],
+            ['Silence everything', 'false'],
+        ]);
+        sheet.shadowRoot!.querySelector<HTMLButtonElement>('[data-choice="1h"]')!.click();
+        expect(transport.calls('chats', 'mute').at(-1)![0]).toEqual({ acc: ACC, jid: LOUD, until: 3600, mentions: true });
+        seg()[1]!.click();
+        await sheet.updateComplete;
+        expect(seg()[1]!.getAttribute('aria-checked')).toBe('true');
+        expect(sheet.shadowRoot!.textContent).toContain('mentions included');
+        sheet.shadowRoot!.querySelector<HTMLButtonElement>('[data-choice="forever"]')!.click();
+        expect(transport.calls('chats', 'mute').at(-1)![0]).toEqual({ acc: ACC, jid: LOUD, until: 'never', mentions: false });
+    });
+
+    it("a room already on mentions only is muted outright, and its sheet says why", async () => {
+        const ROOM = 'lobby@rooms.example.net?join';
+        const { store, transport } = await seeded([chat({ jid: ROOM, groupchat: true, muted: 1, muted_until: '', notify: 'mentions' })]);
+        const row = store.state.chats.find((c) => c.jid === ROOM)!;
+        menuItems('chat-header', { acc: ACC, chat: row }, store).find((i) => i.label === 'Mute…')!.run();
+        expect(store.ui.state.sheets.at(-1)).toMatchObject({ props: { room: 'mentions' } });
+        const sheet = document.createElement('aim-mute-sheet');
+        sheet.store = store;
+        sheet.acc = ACC;
+        sheet.jid = ROOM;
+        sheet.room = 'mentions';
+        document.body.appendChild(sheet);
+        await sheet.updateComplete;
+        expect(sheet.shadowRoot!.querySelector('[data-group="mute-keep"]')).toBeNull();
+        expect(sheet.shadowRoot!.textContent).toContain('This room already notifies only when you are mentioned');
+        sheet.shadowRoot!.querySelector<HTMLButtonElement>('[data-choice="8h"]')!.click();
+        expect(transport.calls('chats', 'mute').at(-1)![0]).toEqual({ acc: ACC, jid: ROOM, until: 8 * 3600, mentions: false });
+    });
+
+    it('reads the five room states, and the menus and marks say each', async () => {
+        const at = (h: number) => new Date(Date.now() + h * 3600_000).toISOString();
+        const rooms = {
+            every: chat({ jid: 'every@r?join', groupchat: true, muted: 0, notify: 'all' }),
+            mentions: chat({ jid: 'mentions@r?join', groupchat: true, muted: 1, muted_until: '', notify: 'mentions' }),
+            mentionsUntil: chat({ jid: 'until@r?join', groupchat: true, muted: 1, muted_until: at(2), notify: 'mentions' }),
+            mutedUntil: chat({ jid: 'quietuntil@r?join', groupchat: true, muted: 1, muted_until: at(2), notify: 'none' }),
+            muted: chat({ jid: 'quiet@r?join', groupchat: true, muted: 1, muted_until: 'never', notify: 'none' }),
+        };
+        expect(Object.values(rooms).map((c) => roomNotifyMode(c))).toEqual(['every', 'mentions', 'mentions-until', 'muted-until', 'muted']);
+        // A lapsed timed mute reads as nothing until libtacky sends the row again.
+        expect(roomNotifyMode(chat({ jid: 'x@r?join', groupchat: true, muted: 1, muted_until: '2000-01-01T00:00:00Z', notify: 'none' }))).toBeNull();
+        const { store } = await seeded(Object.values(rooms));
+        const labels = (c: ChatEntry) => menuItems('chat-row', { acc: ACC, chat: c }, store).map((i) => i.label);
+        expect(labels(rooms.every)).toEqual(expect.arrayContaining(['Mute…', 'Mentions only']));
+        expect(labels(rooms.mentions)).toEqual(expect.arrayContaining(['Mute…', 'Every message']));
+        expect(labels(rooms.mentionsUntil)).toEqual(expect.arrayContaining(['Mute…', 'Every message']));
+        for (const c of [rooms.mutedUntil, rooms.muted]) {
+            expect(labels(c)).toContain('Unmute');
+            expect(labels(c)).not.toContain('Every message');
+            expect(labels(c)).not.toContain('Mentions only');
+        }
+        const el = document.createElement('aim-chat-list');
+        el.store = store;
+        el.acc = ACC;
+        el.chats = store.state.chats;
+        document.body.appendChild(el);
+        await el.updateComplete;
+        const mark = (name: string) => {
+            const li = [...el.shadowRoot!.querySelectorAll('li')].find((x) => x.textContent?.includes(name))!;
+            const m = li.querySelector('.marks .muted, .marks .bell, .marks .at');
+            return m ? [m.className.replace('state ', ''), m.getAttribute('title')!.replace(/ until .+$/, ' until T')] : null;
+        };
+        expect(mark('every')).toEqual(['bell', 'Notifies on every message']);
+        expect(mark('mentions')).toBeNull();
+        expect(mark('until@')).toEqual(['at', 'Mentions only until T']);
+        expect(mark('quietuntil')).toEqual(['muted', 'Muted until T']);
+        expect(mark('quiet@')).toEqual(['muted', 'Muted']);
     });
 
     it('keeps a muted chat quiet: no notice, the count still moves; unmuting lets the next one through', async () => {

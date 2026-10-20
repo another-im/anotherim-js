@@ -2849,6 +2849,8 @@ export type ChatsMuteArgs = {
     acc: Jid;
     /** The chat's JID. */
     jid: Jid;
+    /** A room only: mentions still alert and push through the mute (the room on mentions only until it ends); default false, everything silenced. */
+    mentions?: boolean;
     /** `never`, or seconds from now. */
     until?: number | string;
 };

@@ -15,6 +15,12 @@ talks to the server.
   tinted.
 - "Every message" in a room's menu, beside "Mentions only", for a room you
   want to hear about everything in.
+- Muting a room that tells you about every message asks what to silence:
+  "Mentions only" (the default: messages that mention you still notify
+  until the mute ends, and the room then goes back to every message) or
+  "Silence everything". A room already on mentions only is silenced
+  outright, and the sheet says why. The chat list shows a room on mentions
+  only for a while with an @, and says until when, as it does for a mute.
 
 ## 0.6.5 — 2026-10-20
 

@@ -57,17 +57,63 @@ export function pushMute(
     return null;
 }
 
+/** A mute's end as a time in ms; null when it has none (no end, `never`, or one that cannot be read). */
+export function muteEnd(c: Pick<ChatEntry, 'muted_until'> | undefined): number | null {
+    const u = c?.muted_until ?? '';
+    if (!u || u === 'never') return null;
+    const at = Date.parse(u);
+    return Number.isNaN(at) ? null : at;
+}
+
+/**
+ * What a room alerts on, as its menus and its row's marks say it (the row's
+ * `notify` level with `muted_until`, libtacky's words since its room mutes
+ * took `mentions`):
+ *
+ * - `every`: every message (`notify` `all`, not muted);
+ * - `mentions`: mentions only with no end -- a room's default, muted with
+ *   mentions through, or a mute "until I turn it back on" that kept them;
+ * - `mentions-until`: mentions only until `muted_until` (`notify`
+ *   `mentions` under a mute with an end), after which libtacky puts the
+ *   room back on the level it had;
+ * - `muted`: silenced, mentions included (`notify` `none`), with no end;
+ * - `muted-until`: silenced until `muted_until`.
+ *
+ * Null for a 1:1 chat, and for a room whose row says nothing of its policy
+ * (a backend from before `notify`, not muted) or whose mute just ended and
+ * whose row libtacky has not sent again.
+ */
+export type RoomNotifyMode = 'every' | 'mentions' | 'mentions-until' | 'muted' | 'muted-until';
+
+export function roomNotifyMode(
+    c: Pick<ChatEntry, 'muted' | 'muted_until' | 'notify' | 'groupchat'> | undefined,
+    now = Date.now(),
+): RoomNotifyMode | null {
+    if (!c?.groupchat) return null;
+    if (!isMuted(c, now)) {
+        if (c.notify === 'all') return 'every';
+        // Not flagged muted yet on mentions: the default as pushMute reads it.
+        const flagged = c.muted === 1 || c.muted === true || (c.muted as unknown) === '1';
+        return c.notify === 'mentions' && !flagged ? 'mentions' : null;
+    }
+    const timed = muteEnd(c) !== null;
+    if (c.notify === 'mentions') return timed ? 'mentions-until' : 'mentions';
+    if (c.notify === 'none' || c.notify === 'all' || timed) return timed ? 'muted-until' : 'muted';
+    return null;
+}
+
 /**
  * Whether the user muted the chat beyond what its kind starts with: what
  * the menu's Unmute and the row's crossed bell answer to. A 1:1 chat starts
  * unmuted, so muted is muted. A room starts muted with mentions through
  * (libtacky's default for every room, `notify` `mentions`), which `isMuted`
  * rightly reads as quiet for the counts and the push filters -- but as a
- * choice it is none, so a room counts only muted outright (`notify`
- * `none`, what `chats mute` makes of a room since libtacky rc10) or under
- * a mute with an end (`muted_until`, which only a mute sets). A room at its
- * default is offered Mute…, and Unmute lands back on that default (`chats
- * unmute`).
+ * choice it is none, and nor is mentions only for a time, which still
+ * alerts on a mention: a room counts only silenced (`roomNotifyMode`
+ * `muted` or `muted-until`: `notify` `none`, what `chats mute` makes of a
+ * room without `mentions`). A room at its default, or on mentions only for
+ * a time, is offered Mute…, which silences it; Unmute lands on mentions
+ * only (`chats unmute`).
  */
 export function isMutedByUser(
     c: Pick<ChatEntry, 'muted' | 'muted_until' | 'notify' | 'groupchat'> | undefined,
@@ -75,28 +121,8 @@ export function isMutedByUser(
 ): boolean {
     if (!c || !isMuted(c, now)) return false;
     if (!c.groupchat) return true;
-    return c.notify === 'none' || !!c.muted_until;
-}
-
-/**
- * What a room alerts on, in the three words its menus speak: `every`
- * message (`notify` `all`, not muted), `mentions` only (a room's default:
- * muted with mentions through, `notify` `mentions`, and no mute of the
- * user's), or `muted` (`isMutedByUser`: quiet outright, or under a mute
- * with an end). Null for a 1:1 chat, and for a room whose row says nothing
- * of its policy (a backend from before `notify`).
- */
-export type RoomNotifyMode = 'every' | 'mentions' | 'muted';
-
-export function roomNotifyMode(
-    c: Pick<ChatEntry, 'muted' | 'muted_until' | 'notify' | 'groupchat'> | undefined,
-    now = Date.now(),
-): RoomNotifyMode | null {
-    if (!c?.groupchat) return null;
-    if (isMutedByUser(c, now)) return 'muted';
-    if (c.notify === 'all' && !isMuted(c, now)) return 'every';
-    if (c.notify === 'mentions') return 'mentions';
-    return null;
+    const mode = roomNotifyMode(c, now);
+    return mode === 'muted' || mode === 'muted-until';
 }
 
 export class Mutes {
@@ -146,8 +172,9 @@ export class Mutes {
         return !(mention && this.#until.get(keyOf(acc, jid))?.mentions);
     }
 
-    mute(acc: string, jid: string, until: number | 'never'): void {
-        this.#store.api.chatMute(acc, jid, until);
+    /** `mentions`, for a room: whether its mentions still get through for the time (`chats mute -mentions`). */
+    mute(acc: string, jid: string, until: number | 'never', mentions?: boolean): void {
+        this.#store.api.chatMute(acc, jid, until, mentions);
     }
 
     unmute(acc: string, jid: string): void {

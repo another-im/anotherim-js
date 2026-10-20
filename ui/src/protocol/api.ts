@@ -461,9 +461,13 @@ export class TackyApi {
 
     // -- muting, drafts and blocking (NOTIFY.md §2-§4) --------------------
 
-    /** Quiet a chat: no notices until `until` -- `never`, or seconds from now. */
-    chatMute(acc: string, jid: string, until: 'never' | number): void {
-        this.wire.tell.chats.mute({ acc, jid, until });
+    /**
+     * Quiet a chat: no notices until `until` -- `never`, or seconds from now.
+     * `mentions`, for a room, says whether its mentions still get through
+     * (mentions only for the time); left out, libtacky silences everything.
+     */
+    chatMute(acc: string, jid: string, until: 'never' | number, mentions?: boolean): void {
+        this.wire.tell.chats.mute(mentions === undefined ? { acc, jid, until } : { acc, jid, until, mentions });
     }
 
     chatUnmute(acc: string, jid: string): void {

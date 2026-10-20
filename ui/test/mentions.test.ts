@@ -414,7 +414,8 @@ describe('a room\'s alerting mode', () => {
         expect(roomNotifyMode(room({ notify: 'all', muted: 0 }))).toBe('every');
         expect(roomNotifyMode(room({ notify: 'mentions', muted: 1, muted_until: '' }))).toBe('mentions');
         expect(roomNotifyMode(room({ notify: 'none', muted: 1, muted_until: 'never' }))).toBe('muted');
-        expect(roomNotifyMode(room({ notify: 'mentions', muted: 1, muted_until: '2999-01-01T00:00:00Z' }))).toBe('muted');
+        expect(roomNotifyMode(room({ notify: 'mentions', muted: 1, muted_until: '2999-01-01T00:00:00Z' }))).toBe('mentions-until');
+        expect(roomNotifyMode(room({ notify: 'none', muted: 1, muted_until: '2999-01-01T00:00:00Z' }))).toBe('muted-until');
         expect(roomNotifyMode(room({}))).toBeNull();
         expect(roomNotifyMode({ groupchat: false, notify: 'all' } as ChatEntry)).toBeNull();
     });

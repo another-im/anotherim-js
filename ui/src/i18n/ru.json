@@ -1912,5 +1912,13 @@
     "Android Keystore, with your screen lock": "Android Keystore, с блокировкой экрана",
     "Every message": "Все сообщения",
     "Everyone in the room": "Все в комнате",
-    "Mention someone": "Упомянуть кого-нибудь"
+    "Mention someone": "Упомянуть кого-нибудь",
+    "Silence everything": "Заглушить всё",
+    "What to silence": "Что заглушить",
+    "While muted": "Пока заглушено",
+    "Only messages that mention you notify, until the time is up. Unread counts keep moving.": "Пока не выйдет время, уведомляют только сообщения, в которых вас упомянули. Счётчик непрочитанных продолжает меняться.",
+    "No notifications and no sound from this room, mentions included. Unread counts keep moving.": "Из этой комнаты не будет уведомлений и звука, даже об упоминаниях. Счётчик непрочитанных продолжает меняться.",
+    "This room already notifies only when you are mentioned, so muting it silences mentions too.": "Эта комната и так уведомляет только об упоминаниях, поэтому заглушение отключит и их.",
+    "Muted until {time}": "Без звука до {time}",
+    "Mentions only until {time}": "Только упоминания до {time}"
 }

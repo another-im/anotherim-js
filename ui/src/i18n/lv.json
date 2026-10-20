@@ -1864,5 +1864,13 @@
     "Android Keystore, with your screen lock": "Android Keystore, ar ekrāna bloķēšanu",
     "Every message": "Visas ziņas",
     "Everyone in the room": "Visi istabā",
-    "Mention someone": "Pieminēt kādu"
+    "Mention someone": "Pieminēt kādu",
+    "Silence everything": "Apklusināt visu",
+    "What to silence": "Ko apklusināt",
+    "While muted": "Kamēr apklusināts",
+    "Only messages that mention you notify, until the time is up. Unread counts keep moving.": "Līdz laika beigām paziņos tikai ziņas, kurās jūs pieminēti. Nelasīto skaits turpina mainīties.",
+    "No notifications and no sound from this room, mentions included. Unread counts keep moving.": "No šīs istabas nebūs paziņojumu un skaņas, arī par pieminējumiem. Nelasīto skaits turpina mainīties.",
+    "This room already notifies only when you are mentioned, so muting it silences mentions too.": "Šī istaba jau paziņo tikai tad, kad jūs pieminēti, tāpēc apklusināšana apklusinās arī pieminējumus.",
+    "Muted until {time}": "Apklusināts līdz {time}",
+    "Mentions only until {time}": "Tikai pieminējumi līdz {time}"
 }
