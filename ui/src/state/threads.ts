@@ -1,6 +1,8 @@
 import type { Backend } from '../protocol/backend.js';
 import type { JsonValue } from '../protocol/frames.js';
 import { sameChat, type ChatEntry, type Message, type ThreadRow } from '../protocol/model.js';
+import type { Mention } from '../protocol/generated/api.js';
+import { fitMentions } from './mentions.js';
 import { ChatHistory } from './history.js';
 import { chatScreen } from './chat-screen.js';
 import type { ReplyTarget } from './drafts.js';
@@ -300,15 +302,17 @@ export class Threads {
     }
 
     /** Send the pane's words into its thread. */
-    send(): void {
+    send(mentions: Mention[] = []): void {
         const pane = this.#pane;
         const body = this.#text.trim();
         if (!pane || !body) return;
+        const fit = fitMentions(body, mentions);
         this.#store.api
             .messageSend(pane.acc, pane.jid, body, {
                 thread: pane.thread,
                 thread_parent: pane.parent,
                 ...(this.#reply ? { reply_to_ts: this.#reply.ts } : {}),
+                ...(fit.length ? { mentions: fit } : {}),
             })
             // The row arrives as `message <New>`; a refusal is only logged.
             .catch((err: unknown) => console.warn('anotherim: message.send did not finish:', err instanceof Error ? err.message : String(err)));

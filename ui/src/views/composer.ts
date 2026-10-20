@@ -5,6 +5,33 @@ import { sharedStyles } from './shared-styles.js';
 import { icon } from './icon.js';
 import { VIDEO_NOTE_MAX_MS, VoiceRecorder, type NoteDevices, type NoteKind } from '../state/voice-recorder.js';
 import { t } from '../i18n/index.js';
+import {
+    applyPick,
+    everyoneMatches,
+    filterCandidates,
+    mentionQuery,
+    mentionsIn,
+    EVERYONE_TOKEN,
+    type MentionCandidate,
+    type MentionQuery,
+    type MentionSource,
+    type PendingMention,
+} from '../state/mentions.js';
+import './avatar.js';
+
+/** One line of the @-picker: someone in the room, or the whole room. */
+interface PickerEntry {
+    nick: string;
+    who?: MentionCandidate;
+    everyone?: boolean;
+}
+
+/** The role a picker line names beside the nick; a participant, the usual, names none. */
+function roleHint(role = ''): string {
+    if (role === 'moderator') return t('Moderator');
+    if (role === 'visitor') return t('Visitor');
+    return '';
+}
 
 /** The strip over the field: what is being answered, or that an edit is up. */
 export interface ComposerBanner {
@@ -438,6 +465,69 @@ export class AimComposer extends LitElement {
                 box-shadow: var(--shadow-raised);
             }
 
+            /* The @-picker: a list over the field, as wide as the composer,
+               in the surface's colours so it reads in either theme. */
+            .picker {
+                position: absolute;
+                left: var(--gutter);
+                right: var(--gutter);
+                bottom: calc(100% - 4px);
+                z-index: 3;
+                max-height: min(264px, 40vh);
+                overflow-y: auto;
+                margin: 0;
+                padding: 4px 0;
+                list-style: none;
+                background: var(--surface);
+                color: var(--text-primary);
+                border: var(--hairline-width) solid var(--hairline);
+                border-radius: var(--radius-card);
+                box-shadow: var(--shadow-raised);
+            }
+
+            .picker li {
+                display: flex;
+                align-items: center;
+                gap: 10px;
+                min-height: 40px;
+                padding: 4px 12px;
+                cursor: pointer;
+                user-select: none;
+            }
+
+            .picker li[aria-selected='true'] {
+                background: var(--menu-hover);
+            }
+
+            .picker aim-avatar {
+                --size: 28px;
+            }
+
+            .picker .all {
+                width: 28px;
+                height: 28px;
+                border-radius: 50%;
+                display: grid;
+                place-items: center;
+                background: var(--accent);
+                color: var(--text-on-accent);
+                flex: 0 0 auto;
+            }
+
+            .picker .nick {
+                flex: 1;
+                min-width: 0;
+                overflow: hidden;
+                text-overflow: ellipsis;
+                white-space: nowrap;
+            }
+
+            .picker .hint {
+                color: var(--text-dim);
+                font-size: var(--font-size-small);
+                flex: 0 0 auto;
+            }
+
             /* A drop anywhere on the composer counts, so the whole of it says so. */
             :host([dragging]) {
                 outline: 2px dashed var(--accent);
@@ -485,6 +575,19 @@ export class AimComposer extends LitElement {
 
     /** The devices to record from, the ones picked for calls; null for the defaults. */
     @property({ attribute: false }) devices: (() => NoteDevices) | null = null;
+
+    /**
+     * A room's people, for the @-picker (`state/mentions.ts`); null outside
+     * a room, where `@` is only a character.
+     */
+    @property({ attribute: false }) mentionSource: MentionSource | null = null;
+
+    /** The @-picker while it is up: the `@` it completes, its lines, the one under the keys. */
+    @state() private mentionPicker: { q: MentionQuery; entries: PickerEntry[]; active: number } | null = null;
+
+    /** The people picked since the last send, whose `@Nick` the send looks for. */
+    #pending: PendingMention[] = [];
+    #pickerOff: (() => void) | null = null;
 
     /** Which note the record button makes, switched by a tap and remembered. */
     @state() private mode: NoteKind = storedMode();
@@ -594,6 +697,11 @@ export class AimComposer extends LitElement {
     }
 
     override willUpdate(changed: PropertyValues<this>) {
+        if (changed.has('mentionSource') && changed.get('mentionSource')?.room !== this.mentionSource?.room) {
+            // Another room: its picks are not this one's people.
+            this.#pending = [];
+            this.#closePicker();
+        }
         if (changed.has('value') && this.value !== this.draft) {
             this.draft = this.value;
             // The height follows the new text once it is in the box.
@@ -613,6 +721,7 @@ export class AimComposer extends LitElement {
         return html`${this.#banner()} ${this.#tray()} ${this.rec ? this.#circle(this.rec) : nothing}
             ${this.voiceError ? html`<p class="voice-error" role="alert">${this.voiceError}</p>` : nothing}
             ${this.hint && !this.voiceError ? html`<p class="record-hint" role="status">${this.hint}</p>` : nothing}
+            ${this.#pickerList()}
             <form
             @submit=${this.#onSubmit}
             @focusin=${this.#onFocusIn}
@@ -641,9 +750,16 @@ export class AimComposer extends LitElement {
                 rows="1"
                 placeholder=${this.placeholder || nothing}
                 aria-label=${this.label || this.placeholder || nothing}
+                aria-autocomplete=${this.mentionSource ? 'list' : nothing}
+                aria-controls=${this.mentionPicker ? 'mention-picker' : nothing}
+                aria-expanded=${this.mentionSource ? (this.mentionPicker ? 'true' : 'false') : nothing}
+                aria-activedescendant=${this.mentionPicker ? `mention-${this.mentionPicker.active}` : nothing}
                 ?disabled=${this.disabled}
                 .value=${this.draft}
                 @input=${this.#onInput}
+                @click=${this.#syncPicker}
+                @keyup=${this.#onKeyup}
+                @blur=${this.#closePicker}
                 @keydown=${this.#onKeydown}
                 @paste=${this.#onPaste}
             ></textarea>
@@ -664,6 +780,7 @@ export class AimComposer extends LitElement {
 
     override disconnectedCallback() {
         super.disconnectedCallback();
+        this.#closePicker();
         this.#recorder?.cancel();
         // The recording bar goes with the recorder, should the field come back.
         this.#reset();
@@ -991,6 +1108,136 @@ export class AimComposer extends LitElement {
         this.value = el.value;
         this.#fit();
         this.#fire('draft-input', { text: el.value });
+        this.#syncPicker();
+    }
+
+    // -- the @-picker ------------------------------------------------------
+
+    /** Open, refilter or close the picker for the `@` before the caret. */
+    #syncPicker = () => {
+        const src = this.mentionSource;
+        const el = this.area;
+        if (!src || !el || el.selectionStart !== el.selectionEnd) return this.#closePicker();
+        const q = mentionQuery(el.value, el.selectionStart ?? el.value.length);
+        if (!q) return this.#closePicker();
+        if (!this.#pickerOff) this.#pickerOff = src.subscribe(() => this.#refill());
+        this.#refill(q);
+    };
+
+    /** The picker's lines for `q` (the one up, when the people move): the matches, then Everyone. */
+    #refill(q: MentionQuery | undefined = this.mentionPicker?.q) {
+        const src = this.mentionSource;
+        if (!src || !q) return;
+        const everyone = t('Everyone in the room');
+        const entries: PickerEntry[] = filterCandidates(src.people(), q.query).map((who) => ({ nick: who.nick, who }));
+        if (everyoneMatches(q.query, everyone)) entries.push({ nick: EVERYONE_TOKEN, everyone: true });
+        // A nick may hold spaces, so a space does not close the picker; a
+        // query that has stopped matching anyone does.
+        if (!entries.length && /\s/u.test(q.query)) return this.#closePicker();
+        const active = this.mentionPicker && this.mentionPicker.q.start === q.start ? Math.min(this.mentionPicker.active, Math.max(0, entries.length - 1)) : 0;
+        this.mentionPicker = { q, entries, active };
+    }
+
+    /** The caret moved by a key the field kept (Left, Right, Home, End): the picker follows it. */
+    #onKeyup = (e: KeyboardEvent) => {
+        if (this.mentionSource && /^(Arrow(Left|Right)|Home|End)$/.test(e.key)) this.#syncPicker();
+    };
+
+    #closePicker = () => {
+        this.#pickerOff?.();
+        this.#pickerOff = null;
+        this.mentionPicker = null;
+    };
+
+    /** A line picked: `@prefix` becomes `@Nick `, and whom it names is kept for the send. */
+    #pickEntry(e: PickerEntry) {
+        const el = this.area;
+        const p = this.mentionPicker;
+        const src = this.mentionSource;
+        if (!el || !p || !src) return;
+        const caret = el.selectionStart ?? el.value.length;
+        const next = applyPick(el.value, p.q, caret, e.nick);
+        this.#pending.push(
+            e.everyone
+                ? { nick: EVERYONE_TOKEN, room: src.room, everyone: true }
+                : {
+                      nick: e.nick,
+                      room: src.room,
+                      ...(e.who?.occupant_id ? { occupant_id: e.who.occupant_id } : {}),
+                      ...(e.who?.jid ? { jid: e.who.jid } : {}),
+                  },
+        );
+        this.#closePicker();
+        el.value = next.text;
+        el.setSelectionRange(next.caret, next.caret);
+        this.draft = next.text;
+        this.value = next.text;
+        this.#fit();
+        this.#fire('draft-input', { text: next.text });
+        el.focus();
+    }
+
+    /** The picker's own keys, while it is up: true when the key was its. */
+    #pickerKey(e: KeyboardEvent): boolean {
+        const p = this.mentionPicker;
+        if (!p || !p.entries.length) {
+            if (p && e.key === 'Escape') {
+                e.preventDefault();
+                e.stopPropagation();
+                this.#closePicker();
+                return true;
+            }
+            return false;
+        }
+        const n = p.entries.length;
+        switch (e.key) {
+            case 'ArrowDown':
+                this.mentionPicker = { ...p, active: (p.active + 1) % n };
+                break;
+            case 'ArrowUp':
+                this.mentionPicker = { ...p, active: (p.active - 1 + n) % n };
+                break;
+            case 'Enter':
+            case 'Tab':
+                if (e.shiftKey) return false;
+                this.#pickEntry(p.entries[p.active]!);
+                break;
+            case 'Escape':
+                e.stopPropagation();
+                this.#closePicker();
+                break;
+            default:
+                return false;
+        }
+        e.preventDefault();
+        return true;
+    }
+
+    #pickerList() {
+        const p = this.mentionPicker;
+        if (!p || !p.entries.length) return nothing;
+        const acc = this.mentionSource?.acc ?? '';
+        const room = this.mentionSource?.room ?? '';
+        // pointerdown is cancelled so the field keeps the focus (and a
+        // phone its keyboard); the click picks, a tap included.
+        return html`<ul id="mention-picker" class="picker" role="listbox" aria-label=${t('Mention someone')}>
+            ${p.entries.map(
+                (e, i) => html`<li
+                    id=${`mention-${i}`}
+                    role="option"
+                    aria-selected=${i === p.active ? 'true' : 'false'}
+                    @pointerdown=${this.#keepCaret}
+                    @mousedown=${this.#keepCaret}
+                    @click=${() => this.#pickEntry(e)}
+                >
+                    ${e.everyone
+                        ? html`<span class="all">${icon('group', 18)}</span><span class="nick">${t('Everyone in the room')}</span
+                              ><span class="hint">@${EVERYONE_TOKEN}</span>`
+                        : html`<aim-avatar .acc=${acc} .jid=${`${room}/${e.nick}`} .nick=${e.nick} .name=${e.nick}></aim-avatar
+                              ><span class="nick">${e.nick}</span><span class="hint">${roleHint(e.who?.role)}</span>`}
+                </li>`,
+            )}
+        </ul>`;
     }
 
     /**
@@ -1029,6 +1276,7 @@ export class AimComposer extends LitElement {
      */
     #onKeydown(e: KeyboardEvent) {
         if (e.isComposing) return;
+        if (this.#pickerKey(e)) return;
         if (e.key === 'Enter' && !e.shiftKey) {
             e.preventDefault();
             this.#send();
@@ -1103,7 +1351,12 @@ export class AimComposer extends LitElement {
         this.draft = '';
         this.value = '';
         if (this.area) this.area.style.height = 'auto';
-        this.#fire('compose', { body });
+        // Each pick whose `@Nick` is still in the words is a mention; an
+        // edit (a correction) carries none.
+        const mentions = this.editing ? [] : mentionsIn(body, this.#pending);
+        this.#pending = [];
+        this.#closePicker();
+        this.#fire('compose', { body, mentions });
     }
 
     // -- files ---------------------------------------------------------

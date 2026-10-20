@@ -1909,5 +1909,8 @@
     "Keychain, with Touch ID": "Связка ключей, с Touch ID",
     "Windows Hello": "Windows Hello",
     "System keyring": "Системная связка ключей",
-    "Android Keystore, with your screen lock": "Android Keystore, с блокировкой экрана"
+    "Android Keystore, with your screen lock": "Android Keystore, с блокировкой экрана",
+    "Every message": "Все сообщения",
+    "Everyone in the room": "Все в комнате",
+    "Mention someone": "Упомянуть кого-нибудь"
 }

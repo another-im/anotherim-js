@@ -29,12 +29,23 @@ import { css, html, type TemplateResult } from 'lit';
  * title, for an address cut short by the bubble's width.
  */
 
-/** One address found in a text: UTF-16 offsets into it, and where it goes. */
+/**
+ * One address found in a text: UTF-16 offsets into it, and where it goes.
+ * A `mention` is no address but a XEP-0372 mention the row carries
+ * (`markup.ts`, `styled.ts`), cut the same way and drawn as a chip: `href`
+ * is its xmpp: URI, `nick` and `occupantId` whom tapping it opens (no nick:
+ * nothing to open, as for `everyone`, the whole room).
+ */
 export interface LinkRange {
     start: number;
     end: number;
     href: string;
-    kind: 'web' | 'mailto' | 'xmpp';
+    kind: 'web' | 'mailto' | 'xmpp' | 'mention';
+    nick?: string;
+    occupantId?: string;
+    everyone?: boolean;
+    /** The mention names the reader. */
+    me?: boolean;
 }
 
 /** The schemes a link may have once built. */
@@ -164,7 +175,8 @@ function isSafeHref(href: string): boolean {
 }
 
 /** One link: its text as found, the full target as its title. */
-export function link(text: string | TemplateResult, r: Pick<LinkRange, 'href' | 'kind'>): TemplateResult {
+export function link(text: string | TemplateResult, r: Pick<LinkRange, 'href' | 'kind'> & Partial<LinkRange>): TemplateResult {
+    if (r.kind === 'mention') return mentionChip(text, r);
     // `target` for the browser edition, should a click ever get past the
     // guard (state/links.ts) that hands a web address to a tab of its own;
     // an `xmpp:` link stays in the app, so it has none. A web address in a
@@ -174,6 +186,18 @@ export function link(text: string | TemplateResult, r: Pick<LinkRange, 'href' | 
     if (r.kind === 'web')
         return html`<a class="link" href=${r.href} title=${r.href} target="_blank" rel="noopener noreferrer" data-ask="">${text}</a>`;
     return html`<a class="link" href=${r.href} title=${r.href} target="_blank" rel="noopener noreferrer">${text}</a>`;
+}
+
+/**
+ * A mention as a chip: a button-like span when there is someone to open
+ * (the row's click handler finds it by `data-nick`), a plain chip for the
+ * whole room. Not an `<a>`: the link guard (state/links.ts) would take an
+ * xmpp: address to a chat, and a tap here opens the occupant's card.
+ */
+function mentionChip(text: string | TemplateResult, r: Partial<LinkRange>): TemplateResult {
+    const cls = `mention${r.everyone ? ' mention--all' : ''}${r.me ? ' mention--me' : ''}`;
+    if (!r.nick) return html`<span class=${cls}>${text}</span>`;
+    return html`<span class=${cls} role="button" tabindex="0" data-nick=${r.nick} data-occupant=${r.occupantId ?? ''}>${text}</span>`;
 }
 
 /**
@@ -221,8 +245,33 @@ export function bodyLinks(text: string): LinkRange[] {
     return linkRanges(withoutCode(text));
 }
 
-/** The class `link` puts out, for the element that draws a body. */
+/** The classes `link` puts out, for the element that draws a body. */
 export const linkStyles = css`
+    /* A mention: the accent's own colour on a wash of it, so it reads as a
+       name and not as an address; in our own bubble the accent is the
+       bubble's text (message-row.ts), so the chip follows it there. */
+    .mention {
+        color: var(--accent);
+        background: color-mix(in srgb, var(--accent) 14%, transparent);
+        border-radius: 4px;
+        padding: 0 2px;
+        font-weight: 600;
+        overflow-wrap: anywhere;
+    }
+
+    .mention[role='button'] {
+        cursor: pointer;
+    }
+
+    .mention[role='button']:hover {
+        background: color-mix(in srgb, var(--accent) 24%, transparent);
+    }
+
+    .mention:focus-visible {
+        outline: 2px solid var(--accent);
+        outline-offset: 1px;
+    }
+
     .link {
         color: var(--accent);
         text-decoration: underline;

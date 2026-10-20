@@ -78,6 +78,27 @@ export function isMutedByUser(
     return c.notify === 'none' || !!c.muted_until;
 }
 
+/**
+ * What a room alerts on, in the three words its menus speak: `every`
+ * message (`notify` `all`, not muted), `mentions` only (a room's default:
+ * muted with mentions through, `notify` `mentions`, and no mute of the
+ * user's), or `muted` (`isMutedByUser`: quiet outright, or under a mute
+ * with an end). Null for a 1:1 chat, and for a room whose row says nothing
+ * of its policy (a backend from before `notify`).
+ */
+export type RoomNotifyMode = 'every' | 'mentions' | 'muted';
+
+export function roomNotifyMode(
+    c: Pick<ChatEntry, 'muted' | 'muted_until' | 'notify' | 'groupchat'> | undefined,
+    now = Date.now(),
+): RoomNotifyMode | null {
+    if (!c?.groupchat) return null;
+    if (isMutedByUser(c, now)) return 'muted';
+    if (c.notify === 'all' && !isMuted(c, now)) return 'every';
+    if (c.notify === 'mentions') return 'mentions';
+    return null;
+}
+
 export class Mutes {
     #store: Store;
     /** acc\u001fjid -> `muted_until` as the row carried it, and whether a mention still alerts. */
@@ -131,6 +152,15 @@ export class Mutes {
 
     unmute(acc: string, jid: string): void {
         this.#store.api.chatUnmute(acc, jid);
+    }
+
+    /**
+     * A room on every message: `notify set -muted 0`, which keeps its
+     * mentions flag and drops any end; the row comes back as `notify`
+     * `all`, and the push lists and the other devices follow as for a mute.
+     */
+    everyMessage(acc: string, jid: string): void {
+        this.#store.api.chatNotifyAll(acc, jid);
     }
 }
 

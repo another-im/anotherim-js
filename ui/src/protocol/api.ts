@@ -12,6 +12,7 @@ import type {
     HttpUploadArgs,
     HttpUploadReply,
     LogTail,
+    Mention,
     MessageOwnReadReply,
     Mood,
     MoodValue,
@@ -469,6 +470,11 @@ export class TackyApi {
         this.wire.tell.chats.unmute({ acc, jid });
     }
 
+    /** Alert on every message of the chat (a room's "Every message"): `notify set -muted 0`. */
+    chatNotifyAll(acc: string, jid: string): void {
+        this.wire.tell.notify.set({ acc, chat: jid, muted: '0' });
+    }
+
     /** Publish the chat's draft for the other devices; an empty text retracts it. */
     chatDraft(acc: string, jid: string, text: string): void {
         this.wire.tell.chats.draft({ acc, jid, text });
@@ -658,13 +664,14 @@ export class TackyApi {
         acc: string,
         jid: string,
         body: string,
-        opts: { reply_to_ts?: number; thread?: string; thread_parent?: string } = {},
+        opts: { reply_to_ts?: number; thread?: string; thread_parent?: string; mentions?: Mention[] } = {},
     ): Promise<number> {
         return this.wire.message.send<number>({
             acc,
             chat: jid,
             body,
             ...(opts.reply_to_ts ? { reply_to_ts: opts.reply_to_ts } : {}),
+            ...(opts.mentions?.length ? { mentions: opts.mentions } : {}),
             ...(opts.thread ? { thread: opts.thread } : {}),
             ...(opts.thread && opts.thread_parent ? { thread_parent: opts.thread_parent } : {}),
         });

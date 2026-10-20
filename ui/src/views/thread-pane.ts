@@ -1,7 +1,8 @@
 import { LitElement, css, html, nothing, type PropertyValues } from 'lit';
 import { customElement, property, query, state } from 'lit/decorators.js';
 import { live } from 'lit/directives/live.js';
-import type { Message, Transfer } from '../protocol/model.js';
+import { sameChat, type Message, type Transfer } from '../protocol/model.js';
+import { mentionSource, roomSelf, type MentionsDetail } from '../state/mentions.js';
 import { authors } from '../state/authors.js';
 import { roomOf } from '../state/chat-actions.js';
 import type { HistoryState } from '../state/history.js';
@@ -263,8 +264,9 @@ export class AimThreadPane extends LitElement {
                 .banner=${this.#banner(pane, names)}
                 .tray=${[]}
                 .lock=${null}
+                .mentionSource=${mentionSource(store, pane.acc, pane)}
                 @draft-input=${(e: CustomEvent<{ text: string }>) => th.setText(e.detail.text)}
-                @compose=${() => th.send()}
+                @compose=${(e: CustomEvent<MentionsDetail>) => th.send(e.detail?.mentions)}
                 @cancel-banner=${() => th.cancelReply()}
             ></aim-composer>
         `;
@@ -278,6 +280,8 @@ export class AimThreadPane extends LitElement {
         }
         const rootTs = pane.root?.timestamp ?? 0;
         const plain = this.store ? this.store.settings.get('message_styling', '1') === '0' : false;
+        const chat = pane.groupchat ? this.store?.state.chats.find((c) => sameChat(c, pane.acc, pane.jid)) : undefined;
+        const self = roomSelf(pane.acc, chat ?? (pane.groupchat ? { jid: pane.jid, groupchat: true } : null), list);
         return list.map((m, i) => {
             const from = m.from_jid ?? '';
             const next = list[i + 1];
@@ -287,6 +291,7 @@ export class AimThreadPane extends LitElement {
             return html`<aim-message-row
                 data-ts=${m.timestamp}
                 .message=${shown}
+                .self=${self}
                 .transfers=${this.transfers}
                 .direct=${this.direct[String(shown.timestamp)] ?? null}
                 ?showNick=${pane.groupchat}

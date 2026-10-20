@@ -1861,5 +1861,8 @@
     "Keychain, with Touch ID": "Atslēgu saišķis, ar Touch ID",
     "Windows Hello": "Windows Hello",
     "System keyring": "Sistēmas atslēgu saišķis",
-    "Android Keystore, with your screen lock": "Android Keystore, ar ekrāna bloķēšanu"
+    "Android Keystore, with your screen lock": "Android Keystore, ar ekrāna bloķēšanu",
+    "Every message": "Visas ziņas",
+    "Everyone in the room": "Visi istabā",
+    "Mention someone": "Pieminēt kādu"
 }

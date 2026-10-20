@@ -4,6 +4,18 @@ What changed in another.im, newest first, in plain words. Each version
 names the libtacky it is built on: that is the library underneath that
 talks to the server.
 
+## Unreleased
+
+**Added**
+- Mentions in rooms. Type @ in a room and pick someone from the list that
+  opens over the field (the arrow keys and Enter or Tab, or a tap), or
+  "Everyone in the room" for an @all; the message then mentions them, which
+  other apps show as a mention too. A mention in a message is drawn as a
+  name you can tap to see who it is, and a message that mentions you is
+  tinted.
+- "Every message" in a room's menu, beside "Mentions only", for a room you
+  want to hear about everything in.
+
 ## 0.6.5 — 2026-10-20
 
 Built on libtacky 1.0.4.

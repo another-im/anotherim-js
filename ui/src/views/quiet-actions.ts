@@ -4,7 +4,7 @@ import { t } from '../i18n/index.js';
 import type { ChatEntry } from '../protocol/model.js';
 import { blocking } from '../state/blocking.js';
 import { isPm } from '../state/muc-pm.js';
-import { MUTE_CHOICES, isMuted, isMutedByUser, mutes } from '../state/mute.js';
+import { MUTE_CHOICES, isMutedByUser, mutes, roomNotifyMode } from '../state/mute.js';
 import type { Store } from '../state/store.js';
 import type { MenuItem } from '../state/ui.js';
 import { registerComposerGate } from './composer-gates.js';
@@ -53,21 +53,31 @@ function muteEntry(acc: string, chat: ChatEntry, store: Store): MenuItem {
 }
 
 /**
- * A room on every message (the chat list's bell, `notify` `all`): the state
- * a timed mute's lapse left rooms in before libtacky rc4, and what the Qt
- * app's Unmute still writes, with every message of the room pushed and
- * alerted since the room is then on neither mute list (the user, 2026-10-16:
- * "I still receiving notifications from muc"). The wire's `notify set` can
- * only say muted or not, and a room's "mentions only" is its default, which
- * `chats unmute` restores since rc4 -- so that is what this does.
+ * A room's other alerting mode beside Mute… (`roomNotifyMode`): on every
+ * message (the chat list's bell, `notify` `all`) it offers "Mentions only",
+ * on mentions only "Every message"; a muted room has Unmute alone, which
+ * lands on mentions only.
+ *
+ * Every message is the state a timed mute's lapse left rooms in before
+ * libtacky rc4, and what the Qt app's Unmute still writes, with every
+ * message of the room pushed and alerted since the room is then on neither
+ * mute list (the user, 2026-10-16: "I still receiving notifications from
+ * muc"). Mentions only is a room's default, which `chats unmute` restores
+ * since rc4; every message is `notify set -muted 0` (`Mutes.everyMessage`).
  */
-function mentionsOnlyEntry(acc: string, chat: ChatEntry, store: Store): MenuItem | false {
-    if (!chat.groupchat || chat.notify !== 'all' || isMuted(chat)) return false;
-    return { label: t('Mentions only'), icon: 'notifications', run: () => mutes(store).unmute(acc, chat.jid) };
+export function roomModeEntry(acc: string, chat: ChatEntry, store: Store): MenuItem | false {
+    switch (roomNotifyMode(chat)) {
+        case 'every':
+            return { label: t('Mentions only'), icon: 'notifications', run: () => mutes(store).unmute(acc, chat.jid) };
+        case 'mentions':
+            return { label: t('Every message'), icon: 'notifications', run: () => mutes(store).everyMessage(acc, chat.jid) };
+        default:
+            return false;
+    }
 }
 
-contribute('chat-row', 155, ({ acc, chat }, store) => [muteEntry(acc, chat, store), mentionsOnlyEntry(acc, chat, store)]);
-contribute('chat-header', 155, ({ acc, chat }, store) => [muteEntry(acc, chat, store), mentionsOnlyEntry(acc, chat, store)]);
+contribute('chat-row', 155, ({ acc, chat }, store) => [muteEntry(acc, chat, store), roomModeEntry(acc, chat, store)]);
+contribute('chat-header', 155, ({ acc, chat }, store) => [muteEntry(acc, chat, store), roomModeEntry(acc, chat, store)]);
 
 function blockEntry(acc: string, jid: string, store: Store, name: string): MenuItem | false {
     const b = blocking(store);

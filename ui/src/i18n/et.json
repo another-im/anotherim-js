@@ -1813,5 +1813,8 @@
     "Keychain, with Touch ID": "Võtmehoidja, Touch ID-ga",
     "Windows Hello": "Windows Hello",
     "System keyring": "Süsteemi võtmehoidja",
-    "Android Keystore, with your screen lock": "Android Keystore, ekraanilukuga"
+    "Android Keystore, with your screen lock": "Android Keystore, ekraanilukuga",
+    "Every message": "Kõik sõnumid",
+    "Everyone in the room": "Kõik ruumis",
+    "Mention someone": "Maini kedagi"
 }

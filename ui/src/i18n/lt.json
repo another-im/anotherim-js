@@ -1909,5 +1909,8 @@
     "Keychain, with Touch ID": "Raktinė, su Touch ID",
     "Windows Hello": "Windows Hello",
     "System keyring": "Sistemos raktinė",
-    "Android Keystore, with your screen lock": "Android Keystore, su ekrano užraktu"
+    "Android Keystore, with your screen lock": "Android Keystore, su ekrano užraktu",
+    "Every message": "Visos žinutės",
+    "Everyone in the room": "Visi kambaryje",
+    "Mention someone": "Paminėti ką nors"
 }

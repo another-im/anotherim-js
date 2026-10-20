@@ -1,6 +1,6 @@
 import { css, html, nothing, type TemplateResult } from 'lit';
 import type { StyledBlock, StyledRun } from '../protocol/model.js';
-import { cut, link, linkRanges } from './linkify.js';
+import { cut, link, linkRanges, type LinkRange } from './linkify.js';
 
 /**
  * XEP-0393 message styling, drawn from the tree tacky sends as a row's
@@ -39,15 +39,48 @@ export function styledRun(r: StyledRun): TemplateResult | string {
     return html`<span class=${classes.join(' ')}>${r.text}</span>`;
 }
 
+/**
+ * A mention to find in a styled body: the words its range covers in the
+ * body as sent and the chip's fields. The tree has no offsets into the
+ * body (its fences and markers are not where the body has them), so a
+ * mention is found again by its words, in a line's text outside code.
+ */
+export type StyledMention = Omit<LinkRange, 'start' | 'end' | 'kind'> & { text: string };
+
+/** Whether a code unit carries a word on, so a mention's words that run into it are not the mention. */
+function wordChar(ch: string | undefined): boolean {
+    return !!ch && /[\p{L}\p{N}\p{M}_]/u.test(ch);
+}
+
+/** Where the mentions' words stand in a line's text (code blanked), each once, the first fitting place first. */
+export function mentionRangesIn(plain: string, mentions: readonly StyledMention[]): LinkRange[] {
+    const out: LinkRange[] = [];
+    for (const m of mentions) {
+        if (!m.text) continue;
+        let from = 0;
+        for (;;) {
+            const i = plain.indexOf(m.text, from);
+            if (i < 0) break;
+            const end = i + m.text.length;
+            from = i + 1;
+            if (wordChar(plain[i - 1]) || wordChar(plain[end])) continue;
+            if (out.some((r) => i < r.end && r.start < end)) continue;
+            const { text: _text, ...rest } = m;
+            out.push({ ...rest, start: i, end, kind: 'mention' });
+        }
+    }
+    return out.sort((a, b) => a.start - b.start);
+}
+
 /** One block: a line of runs, a preformatted frame, or a quotation of blocks. */
-function styledBlock(b: StyledBlock): TemplateResult {
+function styledBlock(b: StyledBlock, mentions: readonly StyledMention[]): TemplateResult {
     switch (b.kind) {
         case 'pre':
             return html`<pre class="pre">${b.lang ? html`<span class="lang">${b.lang}</span>` : nothing}<code>${b.text}</code></pre>`;
         case 'quote':
-            return html`<blockquote class="bq" data-depth=${b.depth ?? 1}>${(b.blocks ?? []).map(styledBlock)}</blockquote>`;
+            return html`<blockquote class="bq" data-depth=${b.depth ?? 1}>${(b.blocks ?? []).map((x) => styledBlock(x, mentions))}</blockquote>`;
         default:
-            return html`<div class="line">${styledLine(b.runs ?? [])}</div>`;
+            return html`<div class="line">${styledLine(b.runs ?? [], mentions)}</div>`;
     }
 }
 
@@ -59,9 +92,11 @@ function styledBlock(b: StyledBlock): TemplateResult {
  * code or swallows the `*` that closes a span. A run an address crosses is
  * drawn in pieces, the link's inside the run's span.
  */
-function styledLine(runs: StyledRun[]): Array<TemplateResult | string> {
+function styledLine(runs: StyledRun[], mentions: readonly StyledMention[] = []): Array<TemplateResult | string> {
     const plain = runs.map((r) => (r.marker || r.styles?.includes('mono') ? ' '.repeat(r.text.length) : r.text)).join('');
-    const links = linkRanges(plain);
+    const found = mentions.length ? mentionRangesIn(plain, mentions) : [];
+    const web = linkRanges(plain);
+    const links = found.length ? [...web.filter((l) => !found.some((m) => l.start < m.end && m.start < l.end)), ...found].sort((a, b) => a.start - b.start) : web;
     if (!links.length) return runs.map(styledRun);
     let at = 0;
     return runs.map((r) => {
@@ -76,9 +111,9 @@ function styledLine(runs: StyledRun[]): Array<TemplateResult | string> {
     }).flat();
 }
 
-/** The whole body, block by block. */
-export function styled(blocks: StyledBlock[]): TemplateResult {
-    return html`${blocks.map(styledBlock)}`;
+/** The whole body, block by block, its mentions as chips. */
+export function styled(blocks: StyledBlock[], mentions: readonly StyledMention[] = []): TemplateResult {
+    return html`${blocks.map((b) => styledBlock(b, mentions))}`;
 }
 
 /** The classes `styled` puts out, for the element that draws a body. */

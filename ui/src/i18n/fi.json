@@ -1813,5 +1813,8 @@
     "Keychain, with Touch ID": "Avainnippu, Touch ID:llä",
     "Windows Hello": "Windows Hello",
     "System keyring": "Järjestelmän avainnippu",
-    "Android Keystore, with your screen lock": "Android Keystore, näytön lukituksella"
+    "Android Keystore, with your screen lock": "Android Keystore, näytön lukituksella",
+    "Every message": "Kaikki viestit",
+    "Everyone in the room": "Kaikki huoneessa",
+    "Mention someone": "Mainitse joku"
 }
