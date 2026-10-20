@@ -42,6 +42,19 @@
   </developer>
 
   <releases>
+    <release version="0.6.6" date="2026-10-21">
+      <description>
+        <p>
+          Built on libtacky 1.0.5. Mentions in rooms: type @ and pick someone,
+          or everyone; a mention is a name you can tap, and a message that
+          mentions you is tinted. A room's members sit in a pane beside the
+          chat with their counts. A room can ring for every message, and
+          muting one can keep mentions coming through until the mute ends;
+          a room on mentions only rings for a mention even while the app is
+          closed, with a server that marks mentions in its push.
+        </p>
+      </description>
+    </release>
     <release version="0.6.5" date="2026-10-20">
       <description>
         <p>

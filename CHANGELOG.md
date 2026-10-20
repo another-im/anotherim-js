@@ -4,7 +4,9 @@ What changed in another.im, newest first, in plain words. Each version
 names the libtacky it is built on: that is the library underneath that
 talks to the server.
 
-## Unreleased
+## 0.6.6 — 2026-10-21
+
+Built on libtacky 1.0.5.
 
 **Added**
 - Mentions in rooms. Type @ in a room and pick someone from the list that
