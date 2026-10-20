@@ -1784,20 +1784,20 @@ export type StorageInfoReply = {
     /** Whether the last unlock found the autolock delay set with the key. False when it was edited in the keyring file, changed by a slot deleted from it, set while locked, or carried over from an older keyring. libtacky runs no timer: the host locks after `autolock` itself, and decides whether to trust an unvouched value (ask the user, lock sooner). True before any unlock in this process. */
     autolockVerified?: boolean;
     hardware?: string[];
-    /** Main slots that need the 32 bytes. */
+    /** Since 1.0.4. The main keyring's slots that need the 32 bytes the device holds (K2); on a store not split, `hardware`. */
     mainHardware?: string[];
-    /** The main keyring's slots; equals `slots` on an unsplit store. */
+    /** Since 1.0.4. The main keyring's slots; on a store not split, `slots`. */
     mainSlots?: string[];
     slots?: string[];
-    /** Whether the store has two tiers (data.keys exists). */
+    /** Since 1.0.4. Whether the store is in two tiers: accounts.db (the call tier) and the per-account stores (the main tier, keyring data.keys) under keys of their own. */
     split?: boolean;
-    /** `none` while plaintext or locked, `call`, or `main` (both tiers open; `main` on an unsplit unlocked store). */
+    /** Since 1.0.4. What is open: `none` (plaintext or locked), `call` (accounts.db only) or `main` (everything; an unlocked store that is not split). */
     tier?: string;
 };
 
-/** The store's state word, a bare string (`storage status`). `call`: the call tier is open and the per-account stores are closed; only calls work. */
-export type StorageStatus = 'locked' | 'plaintext' | 'unlocked' | 'pending-encrypt' | 'pending-decrypt' | 'call' | (string & {});
-export const StorageStatusValues = ['locked', 'plaintext', 'unlocked', 'pending-encrypt', 'pending-decrypt', 'call'] as const;
+/** The store's state word, a bare string (`storage status`). Since 1.0.4 `call`: the call tier is open and the per-account stores are closed; only calls work. */
+export type StorageStatus = 'locked' | 'plaintext' | 'call' | 'unlocked' | 'pending-encrypt' | 'pending-decrypt' | (string & {});
+export const StorageStatusValues = ['locked', 'plaintext', 'call', 'unlocked', 'pending-encrypt', 'pending-decrypt'] as const;
 
 /** A XEP-0501 story: an Atom entry (XEP-0472) on a stories PEP node, with one media enclosure. Reserved at 0.9.9-alpha6; nothing returns it yet. Other fields may arrive, as strings. */
 export type Story = {
@@ -5462,34 +5462,34 @@ export type StorageSetAutolockArgs = {
 export type StorageSetDeviceKeyArgs = {
     /** 32 raw bytes the host keeps (on Android, behind the Keystore). */
     key: Base64;
-    /** K2 for the main tier's device slot; required on a split store. */
+    /** Since 1.0.4. K2 for the main tier's device slot; required on a split store. */
     mainKey?: Base64;
 };
 
 export type StorageSetPassphraseArgs = {
-    /** The passphrase. */
+    /** The store's passphrase. */
     passphrase: string;
 };
 
 export type StorageSetPinArgs = {
     /** A device key to add in the same step. */
     deviceKey?: Base64;
-    /** K2 to bind the main tier's PIN slot to (split store). */
+    /** Since 1.0.4. K2 to bind the main tier's PIN slot to (split store). */
     mainDeviceKey?: Base64;
     /** The new PIN. */
     pin: string;
 };
 
 export type StorageSplitArgs = {
-    /** K1, when the call keyring's PIN slot is bound to it. */
+    /** The device key the call tier's PIN slot is bound to (K1), to check pin with; goes with pin. */
     deviceKey?: Base64;
-    /** K2 to bind the main keyring's PIN slot to. */
+    /** K2 to bind the main tier's PIN slot to; goes with pin. */
     mainDeviceKey?: Base64;
-    /** K2 for the main keyring's device slot. */
+    /** The 32-byte presence key K2, for the main tier's device slot. */
     mainKey?: Base64;
-    /** The passphrase, checked against the call keyring; it becomes the main keyring's passphrase slot. */
+    /** The store's passphrase, checked against the call keyring, for the main tier's passphrase slot. */
     passphrase?: string;
-    /** The PIN, checked against the call keyring; it becomes the main keyring's PIN slot. */
+    /** The store's PIN, checked against the call keyring, for the main tier's PIN slot (bound to mainDeviceKey when given). */
     pin?: string;
 };
 
@@ -5500,9 +5500,9 @@ export type StorageUnlockArgs = {
     deviceKey?: Base64;
     /** The 32-byte device key, where a device slot exists. */
     key?: Base64;
-    /** K2 as bound into the main tier's PIN slot; goes with pin. */
+    /** Since 1.0.4. K2 as bound into the main tier's PIN slot; goes with pin. */
     mainDeviceKey?: Base64;
-    /** The 32-byte presence key K2 that opens the main tier's device slot on a split store (ignored on an unsplit one). */
+    /** Since 1.0.4. The 32-byte presence key K2 that opens the main tier's device slot on a split store (ignored on an unsplit one). */
     mainKey?: Base64;
     /** The passphrase. */
     passphrase?: string;
@@ -7338,7 +7338,7 @@ export type StorageSplitEvent = Dict;
 
 /** The store unlocked. */
 export type StorageUnlockedEvent = {
-    /** `call` (accounts.db open, per-account stores closed) or `main` (everything open). */
+    /** Since 1.0.4. `call` (accounts.db open, per-account stores closed) or `main` (everything open). */
     tier?: string;
 };
 
@@ -10073,7 +10073,7 @@ export class StorageWire {
         return this.#backend.request<T>('storage', 'split', args);
     }
 
-    /** The store's state word: locked, plaintext, unlocked, pending-encrypt or pending-decrypt. A bare string, not an object: there is no tacky::core::wire schema entry, so it crosses as a JSON string. */
+    /** The store's state word: locked, plaintext, call, unlocked, pending-encrypt or pending-decrypt. A bare string, not an object: there is no tacky::core::wire schema entry, so it crosses as a JSON string. */
     status<T = StorageStatus>(args: StorageStatusArgs = {}): Promise<T> {
         return this.#backend.request<T>('storage', 'status', args);
     }

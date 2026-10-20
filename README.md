@@ -17,7 +17,7 @@ are libtacky's.
 - **The Android app**: the same Tauri shell built for Android, with a Kotlin
   half for push, calls and files (`src-tauri/gen/android/`).
 
-Version 0.6.4, alpha: breaking changes may still be made. Licence MPL-2.0
+Version 0.6.5, alpha: breaking changes may still be made. Licence MPL-2.0
 (`LICENSE`); the libtacky it embeds is GPL-3.0.
 
 ## Architecture
@@ -129,7 +129,7 @@ README, *Supported features*).
 
 ## Status and tests
 
-Alpha (0.6.4): breaking changes may still be made. Every feature above has
+Alpha (0.6.5): breaking changes may still be made. Every feature above has
 tests against a fake transport or the in-page mock backend, and the shell's
 plain-std modules have unit tests of their own. Nothing has been verified by
 hand against public servers and other clients as a release check, which is

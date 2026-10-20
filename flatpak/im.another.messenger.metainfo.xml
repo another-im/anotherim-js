@@ -42,6 +42,19 @@
   </developer>
 
   <releases>
+    <release version="0.6.5" date="2026-10-20">
+      <description>
+        <p>
+          Built on libtacky 1.0.4. Your messages now open only with you
+          there: an encrypted store is split into the accounts, which this
+          device opens by itself so calls still ring, and the messages,
+          which open only with Touch ID, Windows Hello, your fingerprint,
+          face or screen lock, or your recovery key. An existing store is
+          split at the first unlock after the update. On Linux the key stays
+          in the system keyring and the app says so.
+        </p>
+      </description>
+    </release>
     <release version="0.6.4" date="2026-10-19">
       <description>
         <p>

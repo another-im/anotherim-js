@@ -4,7 +4,9 @@ What changed in another.im, newest first, in plain words. Each version
 names the libtacky it is built on: that is the library underneath that
 talks to the server.
 
-## Unreleased
+## 0.6.5 — 2026-10-20
+
+Built on libtacky 1.0.4.
 
 **Changed**
 - Your messages now open only with you there. An encrypted store is split
