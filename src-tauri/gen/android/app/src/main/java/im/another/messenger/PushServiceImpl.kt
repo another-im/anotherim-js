@@ -98,9 +98,9 @@ class PushServiceImpl : PushService() {
         }
       }
       // A chat the page said is muted (PushMutes): nothing for one muted
-      // outright, a silent notice where a mention would still get through,
-      // since the summary cannot say whether this is one.
-      val decision = PushMutes.decide(context, acc, jid, push.call)
+      // outright, mention or not; where mentions get through, a push the
+      // summary flags as a mention alerts and any other is shown silent.
+      val decision = PushMutes.decide(context, acc, jid, push.call, push.mention)
       if (decision == PushMutes.Decision.DROP) return
       // No activity and no backend in this process: connect and fetch, and
       // post the real notices (PushConnectWorker). The summary is kept and

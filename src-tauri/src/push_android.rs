@@ -94,8 +94,10 @@ pub extern "system" fn Java_im_another_messenger_PushCrypto_map(mut env: JNIEnv,
 
 /// A push the connector decrypted (apushd's JSON body), or an FCM data
 /// message put in that shape (PushRoute.fcmBody): the notice it becomes,
-/// as JSON `{"acc","jid","kind","title","body","count"}`, or `{"error"}`:
-/// `body` is push_notice.rs's "3 new messages", never a message's text.
+/// as JSON `{"acc","jid","kind","title","body","count","mention"}`, or
+/// `{"error"}`: `body` is push_notice.rs's "3 new messages" (or "Mentioned
+/// you"), never a message's text; `mention` the summary's flag, which
+/// PushMutes.kt lets ring in a room muted but for mentions.
 #[unsafe(no_mangle)]
 pub extern "system" fn Java_im_another_messenger_PushCrypto_open(mut env: JNIEnv, _this: JObject, path: JString, content: JByteArray) -> jstring {
     let path = PathBuf::from(string(&mut env, &path));
@@ -136,9 +138,10 @@ pub extern "system" fn Java_im_another_messenger_PushCrypto_open(mut env: JNIEnv
             let (title, text) = notice(&body.kind, &acc, summary.as_ref());
             let call = body.kind == "call" || summary.as_ref().is_some_and(|s| s.call);
             let count = summary.as_ref().map(|s| s.count).unwrap_or(1);
+            let mention = summary.as_ref().is_some_and(|s| s.mention);
             let jid = summary.map(|s| s.sender).unwrap_or_default();
             let kind = if call { "voip" } else { "alert" };
-            serde_json::json!({ "acc": acc, "jid": jid, "kind": kind, "title": title, "body": text, "count": count })
+            serde_json::json!({ "acc": acc, "jid": jid, "kind": kind, "title": title, "body": text, "count": count, "mention": mention })
         }
     };
     ret(&env, out.to_string())

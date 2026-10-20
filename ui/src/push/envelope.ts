@@ -13,7 +13,8 @@
  * after the ciphertext, where the envelope puts it before.
  *
  * The plaintext is JSON: `{"v":2,"kind":"message"|"call"|"wake","account",
- * "chat","name"?,"nick"?,"count"?,"id"?,"archive_id"?,"media"?}`.
+ * "chat","name"?,"nick"?,"count"?,"id"?,"archive_id"?,"media"?,"mention"?}`,
+ * `mention` only ever `true`, on a groupchat push that mentions this user.
  */
 
 const INFO = new TextEncoder().encode('apush-v2');
@@ -33,6 +34,8 @@ export interface Summary {
     name?: string;
     /** `nick`: in a room, who wrote. */
     nick?: string;
+    /** `mention: true`: a groupchat push that mentions this user; absent on every other push. */
+    mention?: true;
 }
 
 export async function openEnvelope(b64: string, privateKey: CryptoKey): Promise<string> {
@@ -78,6 +81,8 @@ export function summaryOf(json: string): Summary {
     };
     if (str(f['name'])) out.name = str(f['name']);
     if (str(f['nick'])) out.nick = str(f['nick']);
+    // Only a JSON `true`: mod_apush leaves the field out otherwise.
+    if (f['mention'] === true) out.mention = true;
     return out;
 }
 

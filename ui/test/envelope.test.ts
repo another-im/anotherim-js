@@ -60,6 +60,13 @@ describe('summaryOf', () => {
         expect(summaryOf('{"kind":"message","chat":"a@b","count":0}').count).toBe(1);
         expect(summaryOf("<x xmlns='jabber:x:data'/>")).toEqual({ sender: '', count: 1, kind: 'message' });
     });
+
+    it('reads a mention only where mod_apush says `mention: true`', () => {
+        const room = '{"v":2,"kind":"message","chat":"team@conf.example.org","nick":"carol","count":2';
+        expect(summaryOf(`${room},"mention":true}`)).toEqual({ sender: 'team@conf.example.org', count: 2, kind: 'message', nick: 'carol', mention: true });
+        expect(summaryOf(`${room}}`)).toEqual({ sender: 'team@conf.example.org', count: 2, kind: 'message', nick: 'carol' });
+        for (const other of ['false', '1', '"true"', 'null']) expect(summaryOf(`${room},"mention":${other}}`).mention).toBeUndefined();
+    });
 });
 
 describe('base64', () => {

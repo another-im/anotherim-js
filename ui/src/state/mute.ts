@@ -39,7 +39,8 @@ export function isMuted(c: Pick<ChatEntry, 'muted' | 'muted_until'> | undefined,
  * How a push for this chat is treated on the device, where it can only be
  * told by its chat (`shell-mutes.ts`, `push-mirror.ts`): null when it
  * alerts, else until when it is held back and whether a mention still gets
- * through (shown silent rather than dropped). A chat muted here counts, and
+ * through (a push the summary flags a mention rings, any other is shown
+ * silent rather than dropped). A chat muted here counts, and
  * so does a room on mentions only that is not muted -- a room's default --
  * which the server's apush lists held back too: with those lists declined (Preferences, "Filter muted chats on the
  * server" off) the device is the only filter.

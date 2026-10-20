@@ -95,8 +95,8 @@ fn icon_file(app: &AppHandle, url: &str) -> Option<String> {
 }
 
 /// The same, for the shell's own callers (a push, `unifiedpush.rs`).
-/// `silent`: without sound and at low urgency (a push for a chat muted with
-/// mentions getting through, push_mutes.rs).
+/// `silent`: without sound and at low urgency (a push, not flagged a
+/// mention, for a chat muted with mentions getting through, push_mutes.rs).
 #[cfg(all(unix, not(target_os = "macos"), not(target_os = "android")))]
 pub fn show_for(notices: &Notices, key: String, title: &str, body: &str, silent: bool) -> Result<(), String> {
     show_with(notices, key, title, body, silent, None)
@@ -219,8 +219,9 @@ mod platform {
         }
         // Normal, mention or not: critical keeps a notice on screen until it
         // is dismissed, which is more than any message deserves. A silent
-        // one (a push for a chat muted but for mentions) is low, which most
-        // servers keep in the list without a banner, and plays no sound.
+        // one (a push for a chat muted but for mentions, not flagged a
+        // mention) is low, which most servers keep in the list without a
+        // banner, and plays no sound.
         hints.insert("urgency", Value::U8(if silent { 0 } else { 1 }));
         if silent {
             hints.insert("suppress-sound", Value::Bool(true));

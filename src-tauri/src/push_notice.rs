@@ -6,7 +6,9 @@
 //! and what (push_crypto.rs `summary_of` reads its JSON). The notice is the
 //! sender -- the server's name for them (the roster's, a room's bookmark),
 //! else the address's local part; "nick · room" in a room -- as its title and
-//! "3 new messages" as its body, or "Call from ..." for a call; with no
+//! "3 new messages" as its body ("Mentioned you" for a room's push that is a
+//! mention of this user, mod_apush's `mention`), or "Call from ..." for a
+//! call; with no
 //! summary (no envelope, or one that does not open) it says only that
 //! something came, for which account. English, as the shells' notices are:
 //! the page mirrors them no language.
@@ -33,6 +35,9 @@ pub struct Summary {
     /// The account the push is for (mod_apush's `account`): what names it
     /// where the push carries no tag of ours, as over FCM.
     pub account: String,
+    /// mod_apush's `mention: true`: a groupchat push that mentions this
+    /// user. Absent (false) on every other push.
+    pub mention: bool,
 }
 
 /// A JID as notice keys compare it: the local part and the domain
@@ -86,6 +91,11 @@ pub fn new_messages(count: u32) -> String {
     if count <= 1 { "1 new message".to_owned() } else { format!("{count} new messages") }
 }
 
+/// A mention's body: "Mentioned you", "Mentioned you · 3 new messages".
+pub fn mentioned(count: u32) -> String {
+    if count <= 1 { "Mentioned you".to_owned() } else { format!("Mentioned you · {}", new_messages(count)) }
+}
+
 /// The notice a push becomes: (title, body). `kind` is the push body's own
 /// (apushd's `call` for a call), `acc` the account its tag names.
 pub fn notice(kind: &str, acc: &str, summary: Option<&Summary>) -> (String, String) {
@@ -105,7 +115,8 @@ pub fn notice(kind: &str, acc: &str, summary: Option<&Summary>) -> (String, Stri
         Some(nick) => format!("{nick} · {named}"),
         None => named,
     };
-    (who, new_messages(summary.map(|s| s.count).unwrap_or(1)))
+    let count = summary.map(|s| s.count).unwrap_or(1);
+    (who, if summary.is_some_and(|s| s.mention) { mentioned(count) } else { new_messages(count) })
 }
 
 /// How long after a chat's push notice rang another push for that chat only
@@ -190,6 +201,17 @@ mod tests {
         assert_eq!(notice("message", "", Some(&named)), ("Pavel".into(), "2 new messages".into()));
         let room = Summary { name: "Team".into(), nick: "carol".into(), ..s("team@conf.another.im", 1) };
         assert_eq!(notice("message", "", Some(&room)).0, "carol · Team");
+    }
+
+    #[test]
+    fn a_mention_says_so_under_the_same_title() {
+        let room = Summary { name: "Team".into(), nick: "carol".into(), mention: true, ..s("team@conf.another.im", 1) };
+        assert_eq!(notice("message", "", Some(&room)), ("carol · Team".into(), "Mentioned you".into()));
+        assert_eq!(notice("message", "", Some(&Summary { count: 3, ..room.clone() })).1, "Mentioned you · 3 new messages");
+        // without the flag, the count as before
+        assert_eq!(notice("message", "", Some(&Summary { mention: false, ..room.clone() })).1, "1 new message");
+        // a call is a call, whatever the flag
+        assert_eq!(notice("call", "", Some(&room)).1, "Open another.im to answer.");
     }
 
     #[test]

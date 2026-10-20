@@ -16,7 +16,7 @@ object PushNotices {
   data class Pending(val key: String, val title: String, val count: Int)
 
   /** A push as PushServiceImpl shows it. */
-  data class Push(val acc: String, val jid: String, val call: Boolean, val title: String, val body: String, val count: Int) {
+  data class Push(val acc: String, val jid: String, val call: Boolean, val title: String, val body: String, val count: Int, val mention: Boolean = false) {
     /** The page's key for the chat (state/notifications.ts keyFor): its own notice replaces this one. */
     val key: String get() = keyOf(acc, jid)
   }
@@ -48,19 +48,24 @@ object PushNotices {
 
   fun newMessages(count: Int): String = if (count <= 1) "1 new message" else "$count new messages"
 
-  /** PushCrypto.open's JSON: `{"acc","jid","kind","title","body","count"}`. */
+  /** A mention's body (push_notice.rs `mentioned`): "Mentioned you", "Mentioned you · 3 new messages". */
+  fun mentioned(count: Int): String = if (count <= 1) "Mentioned you" else "Mentioned you · ${newMessages(count)}"
+
+  /** PushCrypto.open's JSON: `{"acc","jid","kind","title","body","count","mention"}`. */
   fun fromOpen(out: JSONObject): Push {
     val count = out.optInt("count", 1).coerceAtLeast(1)
     val jid = out.optString("jid")
     val call = out.optString("kind") == "voip"
+    // Only a JSON `true` is a mention, as the summary's own flag.
+    val mention = !call && out.opt("mention") == true
     // The body is push_notice.rs's count or the generic words; a JSON from
     // anything else is not trusted to be: with a sender it is the count again.
     val body = when {
       call -> out.optString("body")
-      jid.isNotEmpty() -> newMessages(count)
+      jid.isNotEmpty() -> if (mention) mentioned(count) else newMessages(count)
       else -> out.optString("body").ifEmpty { "New message" }
     }
-    return Push(out.optString("acc"), jid, call, out.optString("title"), body, count)
+    return Push(out.optString("acc"), jid, call, out.optString("title"), body, count, mention)
   }
 
   /**

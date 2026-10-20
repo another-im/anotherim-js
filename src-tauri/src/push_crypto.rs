@@ -151,13 +151,18 @@ pub fn open_envelope(b64: &str, secret: &x25519_dalek::StaticSecret) -> Result<S
 }
 
 /// What the summary's JSON says: the chat, how many, a call or not, the
-/// server's names. A summary that is not JSON says nothing (one message,
+/// server's names, and whether it is a mention (`mention`, which mod_apush
+/// sets `true` on a groupchat push that mentions this user and leaves out
+/// otherwise; anything but `true` is no mention). A summary that is not JSON says nothing (one message,
 /// no sender); nothing else in it is read.
 pub fn summary_of(json: &str) -> Summary {
     let v: serde_json::Value = serde_json::from_str(json).unwrap_or_default();
     let text = |k: &str| v.get(k).and_then(|x| x.as_str()).unwrap_or_default().to_owned();
     let count = v.get("count").and_then(|c| c.as_u64()).filter(|&c| c >= 1).map(|c| c.min(u32::MAX as u64) as u32).unwrap_or(1);
-    Summary { sender: text("chat"), count, call: text("kind") == "call", name: text("name"), nick: text("nick"), account: text("account") }
+    Summary {
+        sender: text("chat"), count, call: text("kind") == "call", name: text("name"), nick: text("nick"), account: text("account"),
+        mention: v.get("mention").and_then(|m| m.as_bool()) == Some(true),
+    }
 }
 
 fn hex(b: &[u8]) -> String {
@@ -189,6 +194,18 @@ mod tests {
         assert_eq!(open(MESSAGE), Summary { sender: "pavel@another.im".into(), count: 3, name: "Pavel".into(), ..Default::default() });
         assert_eq!(open(CALL), Summary { sender: "mira@example.org".into(), count: 1, call: true, name: "Mira".into(), ..Default::default() });
         assert_eq!(open(ROOM), Summary { sender: "team@conf.another.im".into(), count: 1, name: "Team".into(), nick: "carol".into(), ..Default::default() });
+    }
+
+    #[test]
+    fn reads_a_mention_only_when_it_is_true() {
+        let room = r#"{"v":2,"kind":"message","account":"ann@example.org","chat":"team@conf.example.org","nick":"carol","count":2"#;
+        assert!(summary_of(&format!("{room},\"mention\":true}}")).mention);
+        assert!(!summary_of(&format!("{room}}}")).mention);
+        // never sent as anything else; read as no mention if it were
+        for other in ["false", "1", "\"true\"", "null"] {
+            assert!(!summary_of(&format!("{room},\"mention\":{other}}}")).mention, "{other}");
+        }
+        assert_eq!(summary_of(&format!("{room},\"mention\":true}}")).count, 2);
     }
 
     #[test]

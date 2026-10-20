@@ -52,6 +52,9 @@ read watermark and a short delay; `taco_notify`), so the UI shows every
   (`last-message-sender`), how many (`message-count`, from that sender since
   the device was last online) and what (`kind`: `message` or `call`), and the
   notice is the sender's name and "3 new messages", or "Call from ...". A
+  groupchat push that mentions this user carries `mention: true` (absent on
+  every other push), and its notice says "Mentioned you" ("Mentioned you ·
+  3 new messages") under the same "nick · room" title. A
   `last-message-body` an older server still sends is not read
   (`push/envelope.ts summaryOf`, `src-tauri/src/push_notice.rs`), and a
   missing count is one message. The page's own notice, with the decrypted
@@ -103,9 +106,11 @@ registers exactly like a browser -- only the subscription is the shell's:
   `src/push_mutes.rs`), kept in memory and in `push-mutes.tsv` (0600) in
   the app's data directory, so a push that starts the app before the page
   has loaded is filtered by the list the page left last time. A chat muted
-  outright shows nothing; one muted with mentions getting through a notice
-  with `suppress-sound` at low urgency (most notification servers then keep
-  it in their list without a banner); a call, a push with no sender, an
+  outright shows nothing, mention or not; one muted with mentions getting
+  through rings at normal urgency for a push whose summary says `mention:
+  true`, and shows any other as a notice with `suppress-sound` at low
+  urgency (most notification servers then keep it in their list without a
+  banner); a call, a push with no sender, an
   expired mute and a chat not in the list as before. Our own mute is what
   counts, as on Android: the bookmark's XEP-0492 setting is libtacky's to
   apply once the messages are fetched. A chat newly muted outright loses
@@ -148,9 +153,10 @@ the pushes:
   (`state/shell-mutes.ts` → the bridge's `pushMutes(acc, json)` →
   `PushMutes.kt`, the `push_mutes` preferences, `[{jid, until,
   mentions}]`), and `onMessage` asks it: a chat muted outright shows
-  nothing, one muted with mentions getting through (`notify` `mentions`,
-  a room's default) a silent notice, since a push cannot say whether it is
-  a mention; a call, a push with no sender and a chat not in the list are
+  nothing, mention or not; one muted with mentions getting through
+  (`notify` `mentions`, a room's default) alerts for a push whose summary
+  says `mention: true` (PushCrypto.open hands Kotlin `mention`) and shows
+  any other as a silent notice; a call, a push with no sender and a chat not in the list are
   shown as before. A chat newly muted outright loses the notice it had,
   and the summary is gathered again without it. When an account connects,
   its senderless notice ("New message (acc)") is withdrawn: the live

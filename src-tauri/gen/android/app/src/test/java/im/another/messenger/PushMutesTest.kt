@@ -26,9 +26,19 @@ class PushMutesTest {
     assertEquals(Decision.DROP, PushMutes.decide(rules, "Lobby@Rooms.Example.org", false, now))
   }
 
-  @Test fun aRoomMutedButForMentionsIsSilent() {
-    // a push cannot say whether it is a mention: shown, without sound
+  @Test fun aRoomMutedButForMentionsIsSilentUnlessThePushIsAMention() {
+    // no `mention` in the summary (not one, or an older server): shown, without sound
     assertEquals(Decision.SILENT, PushMutes.decide(rules, "team@rooms.example.org", false, now))
+    // flagged a mention: shown with sound, as a 1:1 message is
+    assertEquals(Decision.SHOW, PushMutes.decide(rules, "team@rooms.example.org", false, now, mention = true))
+  }
+
+  @Test fun aMentionDoesNotGetPastAMuteOutright() {
+    assertEquals(Decision.DROP, PushMutes.decide(rules, "lobby@rooms.example.org", false, now, mention = true))
+    assertEquals(Decision.DROP, PushMutes.decide(rules, "alice@example.org", false, now, mention = true))
+    // a room on every message is not in the list: rings either way
+    assertEquals(Decision.SHOW, PushMutes.decide(rules, "open@rooms.example.org", false, now, mention = true))
+    assertEquals(Decision.SHOW, PushMutes.decide(rules, "open@rooms.example.org", false, now))
   }
 
   @Test fun aMutedContactUntilLaterAndAnExpiredMute() {

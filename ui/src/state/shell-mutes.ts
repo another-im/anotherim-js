@@ -12,9 +12,10 @@ import type { Store } from './store.js';
  * UnifiedPush connector with its chat named by the sealed summary's sender
  * -- the contact's bare JID, or the room's for a groupchat message -- and
  * nothing else, so the shell has to know the mute list beforehand. A chat
- * muted outright gets nothing; one muted with mentions getting through
- * (`notify` `mentions`, a room's default) a silent notice, since a push
- * cannot say whether it is a mention. The browser's worker has the same
+ * muted outright gets nothing, mention or not; one muted with mentions
+ * getting through (`notify` `mentions`, a room's default) rings for a push
+ * whose summary flags it a mention of this user (mod_apush's `mention`)
+ * and shows any other silent. The browser's worker has the same
  * list in IndexedDB (push-mirror.ts); this is its shells' twin. Our own
  * mute is what counts: the bookmark's XEP-0492 setting is libtacky's to
  * apply once the messages are fetched.
@@ -41,7 +42,7 @@ export interface MuteRow {
     jid: string;
     /** "" or `never` (no end), or an RFC 3339 stamp. */
     until: string;
-    /** A mention still alerts: the push is shown silent rather than dropped. */
+    /** A mention still alerts: a push flagged a mention rings, any other is shown silent rather than dropped. */
     mentions: boolean;
 }
 

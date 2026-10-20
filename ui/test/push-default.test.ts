@@ -5,7 +5,7 @@ import { Store } from '../src/state/store.js';
 import { Push, type PushEnv } from '../src/state/push.js';
 import { PushMirror, type MirrorStore } from '../src/state/push-mirror.js';
 import type { PushRecord } from '../src/push/keystore.js';
-import { mutedNow, notice } from '../src/push/notice.js';
+import { mentioned, mentionGetsThrough, mutedNow, notice } from '../src/push/notice.js';
 import { resubscribe } from '../src/push/resubscribe.js';
 import { pushOf } from '../src/views/notifications-sheet.js';
 import { fakeBackend, flush } from './fake-transport.js';
@@ -96,6 +96,22 @@ describe('the worker side', () => {
         expect(mutedNow('2000-01-01T00:00:00Z')).toBe(false);
         expect(mutedNow('2999-01-01T00:00:00Z')).toBe(true);
     });
+
+    it('lets a mention through only a mute that lets mentions through', () => {
+        const mention = { mention: true as const };
+        expect(mentionGetsThrough(mention, { mentions: true })).toBe(true);
+        expect(mentionGetsThrough(mention, { mentions: false })).toBe(false);
+        // a row an older page mirrored, with no `mentions`, reads as a mute outright
+        expect(mentionGetsThrough(mention, {})).toBe(false);
+        expect(mentionGetsThrough({}, { mentions: true })).toBe(false);
+        expect(mentionGetsThrough(null, { mentions: true })).toBe(false);
+        expect(mentioned(1)).toBe('Mentioned you');
+        expect(mentioned(0)).toBe('Mentioned you');
+        expect(mentioned(4)).toBe('Mentioned you · 4 new messages');
+        // a call is worded as a call, flag or not
+        const call = notice({ v: 2, kind: 'call', t: 'T' }, { acc: ACC }, { sender: 'mira@example.org', count: 1, kind: 'call', mention: true });
+        expect(call.options.body).toBe('Open another.im to answer.');
+    });
 });
 
 /** A store begun on the fake backend with one account, `chats` and `roster` seeded. */
@@ -172,19 +188,27 @@ describe('the mirror', () => {
         expect(writes).toEqual([`forget ${ACC}`]);
     });
 
-    it('mirrors a room on mentions only as muted, so the worker shows its push silent as the shells do', async () => {
+    it('mirrors a room on mentions only as muted with mentions through, so the worker rings only for a mention as the shells do', async () => {
         const writes: string[] = [];
         const into: MirrorStore = {
             name: async () => undefined,
             unname: async () => undefined,
-            mute: async (acc, jid, until) => void writes.push(`mute ${acc} ${jid} ${until}`),
+            mute: async (acc, jid, until, mentions) => void writes.push(`mute ${acc} ${jid} ${until} ${mentions}`),
             unmute: async (acc, jid) => void writes.push(`unmute ${acc} ${jid}`),
             forget: async () => undefined,
         };
         const room = { jid: 'quiet@conf.x?join', name: '', groupchat: true, autojoin: true, last_activity: 0, unread: 0, unread_mentions: 0, approved: true, groups: [], muted: 0, notify: 'mentions' };
         const { transport, store: s } = await began([room as ChatEntry]);
         new PushMirror(s, into);
-        expect(writes).toEqual([`mute ${ACC} quiet@conf.x never`]);
+        expect(writes).toEqual([`mute ${ACC} quiet@conf.x never true`]);
+        // muted outright: the same row, written again without mentions
+        transport.event('chatlist', 'Item', { acc: ACC, item: { ...room, muted: 1, notify: 'none' } as never });
+        await flush();
+        expect(writes.at(-1)).toBe(`mute ${ACC} quiet@conf.x never false`);
+        transport.event('chatlist', 'Item', { acc: ACC, item: { ...room, notify: 'mentions' } as never });
+        await flush();
+        expect(writes.at(-1)).toBe(`mute ${ACC} quiet@conf.x never true`);
+        expect(writes).toHaveLength(3);
         transport.event('chatlist', 'Item', { acc: ACC, item: { ...room, notify: 'all' } as never });
         await flush();
         expect(writes.at(-1)).toBe(`unmute ${ACC} quiet@conf.x`);

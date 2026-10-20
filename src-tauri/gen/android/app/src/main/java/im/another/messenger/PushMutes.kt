@@ -12,8 +12,12 @@ import java.time.OffsetDateTime
  * room's for a groupchat message (mod_another_fpush `include_sender`).
  *
  *  - muted outright (`notify` none): the push shows nothing;
- *  - muted with mentions getting through (a room's default): the push cannot
- *    say whether it is a mention, so it is shown, silent;
+ *  - muted with mentions getting through (a room's default): a push the
+ *    server flagged as a mention of this user (the summary's `mention`,
+ *    PushCrypto.open's `mention`) is shown as any message is, with sound;
+ *    one without the flag is shown, silent (an older server sets none);
+ *  - a mention in a chat muted outright is dropped too: a mention does not
+ *    get past a mute that let none through;
  *  - a push with no sender, a call, or a chat not in the list: as before.
  *
  * Kept per account in the `push_mutes` preferences (not `push`, which an
@@ -54,14 +58,15 @@ object PushMutes {
     }
   }
 
-  /** What becomes of a push for `jid` (the summary's sender, maybe empty), `call` a call's. */
-  fun decide(rules: Map<String, Rule>, jid: String, call: Boolean, now: Long = System.currentTimeMillis()): Decision {
+  /** What becomes of a push for `jid` (the summary's sender, maybe empty), `call` a call's, `mention` one flagged a mention of this user. */
+  fun decide(rules: Map<String, Rule>, jid: String, call: Boolean, now: Long = System.currentTimeMillis(), mention: Boolean = false): Decision {
     if (call || jid.isEmpty()) return Decision.SHOW
     // A push's sender is a bare JID; a MUC PM's notice key (room/nick) is
     // its own chat, never the room's.
     val rule = rules[jid.lowercase()] ?: return Decision.SHOW
     if (!holds(rule.until, now)) return Decision.SHOW
-    return if (rule.mentions) Decision.SILENT else Decision.DROP
+    if (!rule.mentions) return Decision.DROP
+    return if (mention) Decision.SHOW else Decision.SILENT
   }
 
   /** Whether a notice keyed `acc\u001fjid` (ShellNotifications) is for a chat of `acc` muted outright. */
@@ -99,6 +104,6 @@ object PushMutes {
     prefs(context).edit().putString(PushNotices.noticeJid(acc), json).apply()
   }
 
-  fun decide(context: Context, acc: String, jid: String, call: Boolean): Decision =
-    decide(rules(context, acc), jid, call)
+  fun decide(context: Context, acc: String, jid: String, call: Boolean, mention: Boolean = false): Decision =
+    decide(rules(context, acc), jid, call, mention = mention)
 }
