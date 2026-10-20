@@ -602,7 +602,8 @@ SCREENS = [
         ('the directory form is drawn', f"{sheet('aim-find-people-sheet')}.querySelector('aim-data-form') !== null"),
         f"{sheet('aim-find-people-sheet')}.querySelector('.search').click()",
         ('the directory answered', f"{sheet('aim-find-people-sheet')}.querySelectorAll('.person').length === 3"),
-        ('the gateway is offered', f"{sheet('aim-find-people-sheet')}.querySelector('.gateway .l1').textContent.startsWith('Telegram')"),
+        # Worded by what each gateway offers (2026-10-19): its search, else its lookup.
+        ('the gateways are offered by what they do: a search on Telegram, a lookup on the telephone', f"[...{sheet('aim-find-people-sheet')}.querySelectorAll('.gateway')].map((g) => g.dataset.way + ':' + g.querySelector('.l1').textContent).join('|') === 'search:Find people on Telegram…|lookup:Add a contact on Telephone…'"),
         ('two gateways, each with its network icon', f"[...{sheet('aim-find-people-sheet')}.querySelectorAll('.gateway [data-icon]')].map((i) => i.dataset.icon).join() === 'telegram,sip'"),
         ('the Telegram gateway says it is locked, with Unlock beside it', f"{sheet('aim-find-people-sheet')}.querySelector('.gateway .status').textContent.startsWith('locked') && !!{sheet('aim-find-people-sheet')}.querySelector('.unlock')"),
         ('the Unlock sits on the row, not under it', f"(() => {{ const r = {sheet('aim-find-people-sheet')}.querySelector('.gateway').getBoundingClientRect(); const u = {sheet('aim-find-people-sheet')}.querySelector('.unlock').getBoundingClientRect(); return u.left >= r.right - 1 && Math.abs((u.top + u.height / 2) - (r.top + r.height / 2)) < 8; }})()"),
@@ -628,7 +629,8 @@ SCREENS = [
     ]),
     ('transports', 1100, 720, [
         "anotherim.store.ui.open('transports', { acc: 'ann@another.im' })",
-        ('the server card comes first, with its commands', f"(() => {{ const c = {sheet('aim-transports-sheet')}.querySelectorAll('.card'); return c.length === 3 && c[0].classList.contains('server') && c[0].querySelector('.commands').textContent.includes('(3)'); }})()"),
+        # The server's commands live in Service discovery since 2026-10-19: Look inside…, then the people directory.
+        ('the server card comes first, with Look inside…, then the people directory', f"(() => {{ const c = {sheet('aim-transports-sheet')}.querySelectorAll('.card'); return c.length === 4 && c[0].classList.contains('server') && c[0].querySelector('.l2').textContent === 'another.im' && c[0].querySelector('.look-inside').textContent.trim() === 'Look inside…' && !c[0].querySelector('.commands') && c[1].classList.contains('people') && c[1].querySelector('.find-people').textContent.trim() === 'Find people on another.im…'; }})()"),
         ('one card per gateway, in kind order', f"[...{sheet('aim-transports-sheet')}.querySelectorAll('.card.gateway')].map((c) => c.dataset.kind).join() === 'telegram,sip'"),
         ('the Telegram card has its four verbs and says it is locked', f"(() => {{ const c = {sheet('aim-transports-sheet')}.querySelector('.card.gateway[data-kind=telegram]'); return c.querySelectorAll('.command').length === 4 && c.querySelector('.chip').textContent === 'Linked, locked'; }})()"),
         f"{sheet('aim-transports-sheet')}.querySelector('.card.gateway[data-kind=telegram] .browse').click()",
@@ -825,7 +827,8 @@ SCREENS = [
         "anotherim.store.ui.open('preferences', { section: 'notifications' })",
         ('the page draws the notification settings', f"!!{PREFS}.querySelector('aim-notification-settings')"),
         ('it offers to turn them on, or says why it cannot', f"(() => {{ const r = {PREFS}.querySelector('aim-notification-settings').shadowRoot; return !!r.querySelector('button.row, button.btn') || /cannot/.test(r.textContent); }})()"),
-        ('and no account rows or delivery row', f"(() => {{ const r = {PREFS}.querySelector('aim-notification-settings').shadowRoot; return !r.querySelector('.row.account') && !{PREFS}.querySelector('.row.delivery'); }})()"),
+        # No account's push here (that is the account's page); the delivery check moved here from Connection info (2026-10-19).
+        ('no account rows; the Delivery check with its Fix…', f"(() => {{ const r = {PREFS}.querySelector('aim-notification-settings').shadowRoot; const d = {PREFS}.querySelector('.delivery-card .row.delivery'); return !r.querySelector('.row.account') && !!d && d.textContent.includes('Fix…') && d.textContent.includes('Messages arrive'); }})()"),
     ]),
     ('pwa', 1100, 720, [
         ('the page names its manifest', "!!document.querySelector('link[rel=manifest]')"),
@@ -1119,20 +1122,22 @@ def account_screens(theme):
         (f'account menu more {theme}', 1100, 720, [
             f"{LIST}.querySelector('.title .me').click()",
             f"[...{MENU}.querySelectorAll('button.item')].at(-1).click()",
-            ('More is a menu of its own: Back, Connection info, XML console, Server commands, Transports, Service discovery, Night mode', f"[...{MENU}.querySelectorAll('button.item .label')].map((l) => l.textContent.trim()).join('|') === 'Back|Connection info|XML console|Server commands|Transports|Service discovery|Night mode'"),
+            ('More is a menu of its own: Back, Connection info, XML console, Find people, Transports, Service discovery, Night mode', f"[...{MENU}.querySelectorAll('button.item .label')].map((l) => l.textContent.trim()).join('|') === 'Back|Connection info|XML console|Find people|Transports|Service discovery|Night mode'"),
         ], '', None, theme),
         (f'connection info {theme}', 1100, 800, [
             "anotherim.store.ui.open('server-info', { acc: 'ann@another.im' })",
-            ('three tabs, Connection in front', f"[...{SI}.querySelectorAll('.tab')].map((t) => t.dataset.tab).join() === 'connection,xeps,notifications' && {SI}.querySelector('.tab[aria-selected=true]').dataset.tab === 'connection'"),
-            ('the connection and our caps on it, no XEP checklist', f"!!{SI}.querySelector('.card.connection') && !!{SI}.querySelector('.card.caps') && !{SI}.querySelector('.xep')"),
+            # One page, no tabs, since 2026-10-19 ("in the Connection info there shouldn't be any tabs").
+            ('one page, no tabs', f"{SI}.querySelectorAll('.tab').length === 0"),
+            ('the connection, the server, the XEP checklist, upload, push, contacts, our caps and the features, in that order', f"[...{SI}.querySelectorAll('.card')].map((c) => c.classList[1]).join() === 'connection,server,xeps,upload,push,contacts,caps,features' && {SI}.querySelectorAll('.xep').length > 10"),
         ], '', None, theme),
         (f'connection info xeps {theme}', 1100, 800, [
-            "anotherim.store.ui.open('server-info', { acc: 'ann@another.im', tab: 'xeps' })",
+            "anotherim.store.ui.open('server-info', { acc: 'ann@another.im' })",
             ('the checklist with HTTP upload under it', f"{SI}.querySelectorAll('.xep').length > 10 && !!{SI}.querySelector('.card.upload .max-size')"),
         ], '', None, theme),
-        (f'connection info notifications {theme}', 1100, 800, [
-            "anotherim.store.ui.open('server-info', { acc: 'ann@another.im', tab: 'notifications' })",
-            ('the delivery check with its Fix, and the push state', f"!!{SI}.querySelector('.row.delivery') && !!{SI}.querySelector('.push-state')"),
+        # The Notifications tab went (its delivery check to Settings, Notifications; the push state to the account's page): the server's push is a card.
+        (f'connection info push {theme}', 1100, 800, [
+            "anotherim.store.ui.open('server-info', { acc: 'ann@another.im' })",
+            ("the server's push, supported with its targets, and no delivery check here", f"(() => {{ const p = {SI}.querySelector('.card.push'); const t = p.textContent.replace(/\\s+/g, ' '); return t.includes('Supported Yes') && t.includes('Registered targets 1') && !{SI}.querySelector('.row.delivery'); }})()"),
         ], '', None, theme),
         (f'settings accounts page {theme}', 1440, 960, [
             "anotherim.store.ui.open('preferences', { section: 'accounts' })",
@@ -1142,7 +1147,8 @@ def account_screens(theme):
         ], '&tray', None, theme),
         (f'service discovery {theme}', 1100, 800, [
             "anotherim.store.ui.open('disco', { acc: 'ann@another.im', jid: 'another.im' })",
-            ('the server: its identity, Commands…, features, and its items', f"{DISCO}.querySelector('.identity .value').textContent.trim() === 'server/im' && !!{DISCO}.querySelector('.row.commands') && {DISCO}.querySelectorAll('.row.item').length === 4"),
+            # The server's commands are a card of their own here since 2026-10-19 (Server commands went into Service discovery).
+            ('the server: its identity in words, its items, its commands, its features', f"[...{DISCO}.querySelectorAll('.card')].map((c) => c.classList[1]).join() === 'identities,items,commands,features' && {DISCO}.querySelector('.identity').textContent.includes('Chat server') && {DISCO}.querySelector('.identity .value').textContent.trim() === 'server/im' && {DISCO}.querySelectorAll('.row.item').length === 4 && {DISCO}.querySelectorAll('.row.command').length === 3"),
             f"[...{DISCO}.querySelectorAll('.row.item')][2].click()",
             ('down into Telegram, with Back', f"{DISCO}.querySelector('.here').textContent.trim() === 'Telegram' && !!{DISCO}.querySelector('.back')"),
         ], '', None, theme),
@@ -1339,7 +1345,7 @@ SCREENS += [
     ]),
     ('connection info phone', 380, 720, [
         "anotherim.store.ui.open('server-info', { acc: 'ann@another.im' })",
-        ('the tabs scroll inside the sheet, nothing sideways', f"(() => {{ const b = {SI}.querySelector('aim-sheet').shadowRoot.querySelector('.body'); return b.scrollWidth <= b.clientWidth + 1; }})()"),
+        ('the page scrolls inside the sheet, nothing sideways', f"(() => {{ const b = {SI}.querySelector('aim-sheet').shadowRoot.querySelector('.body'); return b.scrollWidth <= b.clientWidth + 1; }})()"),
     ]),
     ('settings accounts phone', 400, 860, [
         "anotherim.store.ui.open('preferences', { section: 'accounts' })",
@@ -1622,6 +1628,9 @@ SCREENS += [
         f"{WELCOME}.querySelector('.have').click()",
         f"{CARD}.querySelector('.change-provider').click()",
         ('Provider: another.im chosen', f"{CARD}.querySelector('h2').textContent.trim() === 'Provider' && {CARD}.querySelector('.pick-default').checked"),
+        # The connection by hand is under Advanced settings since the route chooser (a browser tab has no route to choose).
+        ('the connection by hand waits under Advanced settings, and no route chooser in a browser tab', f"!{CARD}.querySelector('#ws') && {CARD}.querySelector('.advanced').getAttribute('aria-expanded') === 'false' && !{CARD}.querySelector('aim-route-chooser')"),
+        f"{CARD}.querySelector('.advanced').click()",
         ('a browser tab asks only for a WebSocket URL', f"!!{CARD}.querySelector('#ws') && !{CARD}.querySelector('#server-host') && !{CARD}.querySelector('#server-port') && !{CARD}.querySelector('.segmented')"),
         f"(() => {{ const i = {CARD}.querySelector('#server-name'); i.value = 'jabber.example'; i.dispatchEvent(new Event('input')); }})()",
         ('typing a server picks it', f"{CARD}.querySelector('.pick-other').checked && {CARD}.querySelector('.provider-go').textContent.trim() === 'Use jabber.example'"),
