@@ -1901,5 +1901,11 @@
     "Type an @username.": "Kirjoita @käyttäjänimi.",
     "Type a Matrix ID, such as @name:matrix.org.": "Kirjoita Matrix-tunnus, esimerkiksi @nimi:matrix.org.",
     "Type a phone number.": "Kirjoita puhelinnumero.",
-    "Type their name on {network}.": "Kirjoita hänen nimensä verkossa {network}."
+    "Type their name on {network}.": "Kirjoita hänen nimensä verkossa {network}.",
+    "Group chats": "Ryhmäkeskustelut",
+    "{network} transport": "{network}-transport",
+    "That is not an address.": "Tämä ei ole osoite.",
+    "{jid} did not answer: {reason}": "{jid} ei vastannut: {reason}",
+    "Go": "Siirry",
+    "Services": "Palvelut"
 }

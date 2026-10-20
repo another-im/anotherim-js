@@ -51,10 +51,17 @@ the Transports screen had; it is gone, and the `transports` build module
 ## Service discovery
 
 More › Service discovery. `ui/src/views/sheets/disco-browser.ts`. XEP-0030
-as a browser: the server's identities, features and items, then whatever
-item is tapped, a level down at a time. The server's ad-hoc commands
-(XEP-0050) live here, as do any item's; "Server commands" used to be its own
-entry in More and is not any more.
+as a browser. On top, the address queried in a field (with a node field
+beside it): the server at first, an item's JID once it is tapped; Go asks
+whatever was typed, and a bad address, or one where neither `disco info`
+nor `disco items` answers, says so in one line with the level shown
+staying. Then, on the server's level, its Services, each by what it is in
+words (Group chats, People directory, File upload, Telegram transport) over
+its address -- Items, by the names they were listed by, deeper down -- each a
+level down; the Commands (XEP-0050) of whatever advertises them; and last
+the Identity in words beside its raw category/type, with the features
+folded under "Features (n)". No namespace shows until that is unfolded:
+Connection info reads the server's into words.
 
 ## Connection info
 

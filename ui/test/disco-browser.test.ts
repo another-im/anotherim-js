@@ -64,39 +64,41 @@ describe('Service discovery', () => {
         await el.updateComplete;
         const root = el.shadowRoot!;
         expect(root.querySelector('.intro')!.textContent).toContain('Everything your server offers');
-        expect(root.querySelector('.here')!.textContent).toBe('another.im');
+        // Where it is: the server's address, in a field to edit; no name over it, no Back.
+        expect(root.querySelector<HTMLInputElement>('input.target')!.value).toBe('another.im');
+        expect(root.querySelector('.here')).toBeNull();
         expect(root.querySelector('.back')).toBeNull();
+        // The services first, then the commands, then the identity with the features folded under it.
+        await vi.waitFor(() => expect(root.querySelector('.row.item .sub')?.textContent).toBe('conference.another.im · Chatrooms'));
+        expect([...root.querySelectorAll('.card')].map((c) => c.classList[1])).toEqual(['items', 'commands', 'identities']);
+        expect(root.querySelector('.items h3')!.textContent).toBe('Services');
+        // Each service by what it is, in words, its address under it.
+        const items = [...root.querySelectorAll<HTMLButtonElement>('.row.item')];
+        expect(items.map((r) => r.querySelector('.title')!.textContent)).toEqual(['Group chats', 'People directory', 'Telegram transport', 'Telephone transport']);
+        expect(items.map((r) => r.querySelector('.sub')!.textContent)).toEqual([
+            'conference.another.im · Chatrooms',
+            'vjud.another.im · People on another.im',
+            'telegram.another.im',
+            'sip.another.im',
+        ]);
+        // No namespace on the first screen: the features are folded.
+        expect(root.querySelector('.ns')).toBeNull();
+        expect(root.textContent).not.toContain('urn:xmpp:mam:2');
+        expect(root.querySelector('.features-toggle .title')!.textContent).toBe('Features (4)');
+        expect(root.querySelector('.features-toggle')!.getAttribute('aria-expanded')).toBe('false');
         // Identity in words, the raw kind beside it, the software under it.
         const id = root.querySelector('.identity')!;
         expect(id.querySelector('.title')!.textContent).toBe('Chat server');
         expect(id.querySelector('.sub')!.textContent).toBe('ejabberd');
         expect(id.querySelector('.value')!.textContent).toBe('server/im');
-        // No "Commands…" row in Identity any more: the commands have a card.
-        expect(root.querySelector('.identities .row.action')).toBeNull();
         await vi.waitFor(() =>
             expect(texts(root, '.commands .row.command .title')).toEqual(['Get list of online users', 'Ping', 'Send announcement to all users']),
         );
         expect(root.querySelector('.commands .desc')!.textContent).toContain('3 commands');
         expect(root.querySelector('.commands-toggle')).toBeNull();
-        // The server's items say what each is, from `search services`.
-        await vi.waitFor(() => expect(root.querySelector('.row.item .sub')?.textContent).toBe('Chatrooms'));
-        const items = [...root.querySelectorAll<HTMLButtonElement>('.row.item')];
-        expect(items.map((r) => r.querySelector('.title')!.textContent)).toEqual([
-            'conference.another.im',
-            'vjud.another.im',
-            'telegram.another.im',
-            'sip.another.im',
-        ]);
-        expect(items.map((r) => r.querySelector('.sub')!.textContent)).toEqual([
-            'Chatrooms',
-            'People directory · People on another.im',
-            'Gateway to Telegram',
-            'Telephone gateway',
-        ]);
         root.querySelector<HTMLButtonElement>('.features-toggle')!.click();
         await el.updateComplete;
         expect(texts(root, '#disco-features li')).toContain('urn:xmpp:mam:2');
-        expect(root.querySelector('.features .desc')!.textContent).toBe('What it says it can do, by namespace.');
         // A command runs straight away, in the command sheet.
         root.querySelectorAll<HTMLButtonElement>('.row.command')[1]!.click();
         expect(store.ui.state.sheets.at(-1)).toMatchObject({
@@ -109,8 +111,11 @@ describe('Service discovery', () => {
         await wait(30);
         await el.updateComplete;
         expect(el.here.jid).toBe('telegram.another.im');
+        // The field follows, with the name the server gave over the level.
+        expect(root.querySelector<HTMLInputElement>('input.target')!.value).toBe('telegram.another.im');
         expect(root.querySelector('.here')!.textContent).toBe('Telegram');
-        expect(root.querySelector('.identity .title')!.textContent).toBe('Gateway to Telegram');
+        expect(root.querySelector('.items h3')!.textContent).toBe('Items');
+        expect(root.querySelector('.identity .title')!.textContent).toBe('Telegram transport');
         expect(root.querySelector('.identity .value')!.textContent).toBe('gateway/telegram');
         await vi.waitFor(() => expect(texts(root, '.row.command .title')).toContain('Unlock your Telegram session'));
         root.querySelector<HTMLButtonElement>('.back')!.click();
@@ -181,22 +186,75 @@ describe('Service discovery', () => {
         expect(root.querySelector('.identity .title')!.textContent).toBe('Personal publishing');
     });
 
+    it('queries the address typed in its field, and keeps the level shown when that is not an address or does not answer', async () => {
+        const { transport, el, root } = await overFake();
+        transport.answer('disco', 'info', { identities: [{ category: 'server', type: 'im', name: '' }], features: [], forms: [] });
+        transport.answer('disco', 'items', [{ jid: 'conference.another.im', name: 'Rooms', node: '' }]);
+        await flush();
+        await el.updateComplete;
+        const target = root.querySelector<HTMLInputElement>('input.target')!;
+        const go = async (jid: string, node = '') => {
+            target.value = jid;
+            target.dispatchEvent(new Event('input'));
+            const n = root.querySelector<HTMLInputElement>('input.node')!;
+            n.value = node;
+            n.dispatchEvent(new Event('input'));
+            await el.updateComplete;
+            root.querySelector('form.where')!.dispatchEvent(new Event('submit', { cancelable: true }));
+            await el.updateComplete;
+        };
+        // Not an address: one line, nothing asked, the level stays.
+        await go('not an address');
+        expect(root.querySelector('.go-error')!.textContent).toBe('That is not an address.');
+        expect(transport.calls('disco', 'info')).toHaveLength(1);
+        expect(texts(root, '.row.item .title')).toEqual(['Rooms']);
+        // Another address: its info and items, then it is the level shown, a level down.
+        await go(' pubsub.example.org ', 'princely_musings');
+        expect(transport.calls('disco', 'info').at(-1)![0]).toEqual({ acc: ACCOUNT, jid: 'pubsub.example.org', node: 'princely_musings' });
+        expect(transport.calls('disco', 'items').at(-1)![0]).toEqual({ acc: ACCOUNT, jid: 'pubsub.example.org', node: 'princely_musings' });
+        transport.answer('disco', 'info', { identities: [{ category: 'pubsub', type: 'leaf', name: '' }], features: [], forms: [] });
+        transport.answer('disco', 'items', [{ jid: 'pubsub.example.org', name: 'A post', node: 'item1' }]);
+        await flush();
+        await el.updateComplete;
+        expect(root.querySelector('.go-error')).toBeNull();
+        expect(el.here).toEqual({ jid: 'pubsub.example.org', node: 'princely_musings', name: '' });
+        expect(target.value).toBe('pubsub.example.org');
+        expect(texts(root, '.row.item .title')).toEqual(['A post']);
+        expect(root.querySelector('.back')).not.toBeNull();
+        // One that answers nothing: its words, the level shown staying.
+        await go('gone.example.org');
+        transport.fail('disco', 'info', 'remote-server-not-found');
+        transport.fail('disco', 'items', 'remote-server-not-found');
+        await flush();
+        await el.updateComplete;
+        expect(root.querySelector('.go-error')!.textContent).toContain('gone.example.org did not answer');
+        expect(root.querySelector('.go-error')!.textContent).toContain('remote-server-not-found');
+        expect(el.here.jid).toBe('pubsub.example.org');
+        expect(texts(root, '.row.item .title')).toEqual(['A post']);
+        // Back returns to the server.
+        root.querySelector<HTMLButtonElement>('.back')!.click();
+        await el.updateComplete;
+        expect(el.here.jid).toBe('another.im');
+        expect(target.value).toBe('another.im');
+    });
+
     it('has words for the common identities and falls back to the raw kind', () => {
         expect(identityText({ category: 'gateway', type: 'sip', name: 'Telephone' })).toEqual({ kind: 'gateway/sip', name: 'Telephone' });
         expect(identityWords('server', 'im')).toBe('Chat server');
         expect(identityWords('pubsub', 'pep')).toBe('Personal publishing');
-        expect(identityWords('conference', 'text')).toBe('Chatrooms');
+        expect(identityWords('conference', 'text')).toBe('Group chats');
         expect(identityWords('proxy', 'bytestreams')).toBe('File transfer proxy');
         expect(identityWords('store', 'file')).toBe('File upload');
-        expect(identityWords('gateway', 'matrix')).toBe('Gateway to Matrix');
-        expect(identityWords('gateway', 'sip')).toBe('Telephone gateway');
+        expect(identityWords('gateway', 'matrix')).toBe('Matrix transport');
+        expect(identityWords('gateway', 'sip')).toBe('Telephone transport');
         expect(identityWords('directory', 'user')).toBe('People directory');
         expect(identityWords('component', 'generic')).toBe('');
         expect(serviceWords(serviceOf({ jid: 'x', identities: [{ category: 'component', type: 'generic' }, { category: 'store', type: 'file' }] }))).toBe(
             'File upload',
         );
         expect(serviceWords(serviceOf({ jid: 'x', identities: [{ category: 'component', type: 'generic' }] }))).toBe('component/generic');
-        expect(serviceWords(serviceOf({ jid: 'x', category: 'conference', type: 'text' }))).toBe('Chatrooms');
+        expect(serviceWords(serviceOf({ jid: 'x', category: 'conference', type: 'text' }))).toBe('Group chats');
+        expect(serviceWords(serviceOf({ jid: 'x', identities: [{ category: 'component', type: 'generic' }] }), false)).toBe('');
     });
 });
 

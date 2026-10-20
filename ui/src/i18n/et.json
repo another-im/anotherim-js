@@ -1901,5 +1901,11 @@
     "Type an @username.": "Sisestage @kasutajanimi.",
     "Type a Matrix ID, such as @name:matrix.org.": "Sisestage Matrixi ID, näiteks @nimi:matrix.org.",
     "Type a phone number.": "Sisestage telefoninumber.",
-    "Type their name on {network}.": "Sisestage tema nimi võrgus {network}."
+    "Type their name on {network}.": "Sisestage tema nimi võrgus {network}.",
+    "Group chats": "Grupivestlused",
+    "{network} transport": "{network}-transport",
+    "That is not an address.": "See ei ole aadress.",
+    "{jid} did not answer: {reason}": "{jid} ei vastanud: {reason}",
+    "Go": "Mine",
+    "Services": "Teenused"
 }

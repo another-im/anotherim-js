@@ -1953,5 +1953,11 @@
     "Type an @username.": "Ierakstiet @lietotājvārdu.",
     "Type a Matrix ID, such as @name:matrix.org.": "Ierakstiet Matrix ID, piemēram, @vards:matrix.org.",
     "Type a phone number.": "Ierakstiet tālruņa numuru.",
-    "Type their name on {network}.": "Ierakstiet viņa vārdu tīklā {network}."
+    "Type their name on {network}.": "Ierakstiet viņa vārdu tīklā {network}.",
+    "Group chats": "Grupu tērzēšanas",
+    "{network} transport": "{network} transports",
+    "That is not an address.": "Tā nav adrese.",
+    "{jid} did not answer: {reason}": "{jid} neatbildēja: {reason}",
+    "Go": "Iet",
+    "Services": "Pakalpojumi"
 }

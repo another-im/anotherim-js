@@ -2005,5 +2005,11 @@
     "Type an @username.": "Įveskite @naudotojo_vardą.",
     "Type a Matrix ID, such as @name:matrix.org.": "Įveskite Matrix ID, pavyzdžiui, @vardas:matrix.org.",
     "Type a phone number.": "Įveskite telefono numerį.",
-    "Type their name on {network}.": "Įveskite jo vardą tinkle {network}."
+    "Type their name on {network}.": "Įveskite jo vardą tinkle {network}.",
+    "Group chats": "Grupiniai pokalbiai",
+    "{network} transport": "{network} transportas",
+    "That is not an address.": "Tai ne adresas.",
+    "{jid} did not answer: {reason}": "{jid} neatsakė: {reason}",
+    "Go": "Eiti",
+    "Services": "Paslaugos"
 }

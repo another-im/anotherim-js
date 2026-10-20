@@ -2005,5 +2005,11 @@
     "Type an @username.": "Введіть @username.",
     "Type a Matrix ID, such as @name:matrix.org.": "Введіть Matrix ID, наприклад @name:matrix.org.",
     "Type a phone number.": "Введіть номер телефону.",
-    "Type their name on {network}.": "Введіть його ім’я в мережі {network}."
+    "Type their name on {network}.": "Введіть його ім’я в мережі {network}.",
+    "Group chats": "Групові чати",
+    "{network} transport": "Транспорт {network}",
+    "That is not an address.": "Це не адреса.",
+    "{jid} did not answer: {reason}": "{jid} не відповів: {reason}",
+    "Go": "Перейти",
+    "Services": "Сервіси"
 }

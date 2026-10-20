@@ -630,7 +630,7 @@ SCREENS = [
         f"{FP}.querySelector('.section[data-kind=telegram] .more').click()",
         ('the "…" holds the gateway\'s commands, Unlink in red, then Look inside', f"[...{OVERLAYS}.querySelectorAll('.menu button.item .label')].map((l) => l.textContent.trim()).join('|') === 'Link a Telegram account (QR code)|Unlock your Telegram session|Lock your Telegram session|Unlink and log out of Telegram|Look inside…' && {OVERLAYS}.querySelectorAll('.menu button.item.danger').length === 1"),
         f"[...{OVERLAYS}.querySelectorAll('.menu button.item')].at(-1).click()",
-        ('Look inside is Service discovery on the gateway: your Telegram chats', f"(() => {{ const d = {OVERLAYS}.querySelector('aim-disco-browser').shadowRoot; return d.querySelector('.here').textContent.trim() === 'telegram.another.im' && d.querySelectorAll('.row.item').length === 3; }})()"),
+        ('Look inside is Service discovery on the gateway: your Telegram chats', f"(() => {{ const d = {OVERLAYS}.querySelector('aim-disco-browser').shadowRoot; return d.querySelector('input.target').value === 'telegram.another.im' && d.querySelectorAll('.row.item').length === 3; }})()"),
     ]),
     ('new chat address', 1100, 720, [
         "anotherim.store.ui.open('new-chat', { acc: 'ann@another.im' })",
@@ -1155,10 +1155,18 @@ def account_screens(theme):
         ], '&tray', None, theme),
         (f'service discovery {theme}', 1100, 800, [
             "anotherim.store.ui.open('disco', { acc: 'ann@another.im', jid: 'another.im' })",
-            # The server's commands are a card of their own here since 2026-10-19 (Server commands went into Service discovery).
-            ('the server: its identity in words, its items, its commands, its features', f"[...{DISCO}.querySelectorAll('.card')].map((c) => c.classList[1]).join() === 'identities,items,commands,features' && {DISCO}.querySelector('.identity').textContent.includes('Chat server') && {DISCO}.querySelector('.identity .value').textContent.trim() === 'server/im' && {DISCO}.querySelectorAll('.row.item').length === 4 && {DISCO}.querySelectorAll('.row.command').length === 3"),
+            # Services first, by what each is; the server's commands; the identity with the features folded (2026-10-21).
+            ('the server: its services in words, its commands, its identity with the features folded', f"[...{DISCO}.querySelectorAll('.card')].map((c) => c.classList[1]).join() === 'items,commands,identities' && [...{DISCO}.querySelectorAll('.row.item .title')].map((t) => t.textContent).join('|') === 'Group chats|People directory|Telegram transport|Telephone transport' && {DISCO}.querySelectorAll('.row.command').length === 3 && {DISCO}.querySelector('.identity .value').textContent.trim() === 'server/im'"),
+            ('no namespace on the first screen: Features (n), folded', f"!{DISCO}.querySelector('.ns') && /^Features \\(\\d+\\)$/.test({DISCO}.querySelector('.features-toggle .title').textContent) && {DISCO}.querySelector('.features-toggle').getAttribute('aria-expanded') === 'false'"),
+            ('the address queried is a field: the server', f"{DISCO}.querySelector('input.target').value === 'another.im'"),
             f"[...{DISCO}.querySelectorAll('.row.item')][2].click()",
-            ('down into Telegram, with Back', f"{DISCO}.querySelector('.here').textContent.trim() === 'Telegram' && !!{DISCO}.querySelector('.back')"),
+            ('down into Telegram, the field following, with Back', f"{DISCO}.querySelector('.here').textContent.trim() === 'Telegram' && {DISCO}.querySelector('input.target').value === 'telegram.another.im' && !!{DISCO}.querySelector('.back')"),
+            f"(() => {{ const i = {DISCO}.querySelector('input.target'); i.value = 'not an address'; i.dispatchEvent(new Event('input')); }})()",
+            f"{DISCO}.querySelector('.go').click()",
+            ('a bad address says so in one line, the level staying', f"{DISCO}.querySelector('.go-error').textContent === 'That is not an address.' && {DISCO}.querySelector('.here').textContent.trim() === 'Telegram'"),
+            f"(() => {{ const i = {DISCO}.querySelector('input.target'); i.value = 'conference.another.im'; i.dispatchEvent(new Event('input')); }})()",
+            f"{DISCO}.querySelector('.go').click()",
+            ('another address typed is queried and shown', f"!{DISCO}.querySelector('.go-error') && {DISCO}.querySelector('input.target').value === 'conference.another.im' && {DISCO}.querySelector('.identity .title').textContent === 'Group chats'"),
         ], '', None, theme),
     ]
 SCREENS += account_screens('night') + account_screens('day')
