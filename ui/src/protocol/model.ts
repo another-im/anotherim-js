@@ -10,7 +10,7 @@
 import { t, tn } from '../i18n/index.js';
 // The enums the schema defines (schema/tacky.schema.json), re-exported under
 // the names the views have always imported from here.
-import type { BackupFormat, ConnState, MediaEngine, StorageStatus } from './generated/api.js';
+import type { BackupFormat, ConnState, MediaEngine, Mention, StorageStatus } from './generated/api.js';
 
 /** `message` -- one row of the chat history. */
 export interface Message {
@@ -134,6 +134,18 @@ export interface Message {
      */
     forward_chat?: string;
     forward_timestamp?: number;
+    /**
+     * XEP-0372 mentions (and XEP-0513's, their extra fields set), code
+     * points into the body as stored; absent when there are none. Drawn as
+     * chips (`state/mentions.ts`).
+     */
+    mentions?: Mention[];
+    /**
+     * libtacky's word on whether the row mentions us (occupant id, bare JID,
+     * the whole room, a role we hold; never a noping mention or our own
+     * echo): what tints the bubble. Absent from a backend from before it.
+     */
+    mentions_me?: boolean;
 }
 
 /**

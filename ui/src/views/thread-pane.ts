@@ -2,6 +2,7 @@ import { LitElement, css, html, nothing, type PropertyValues } from 'lit';
 import { customElement, property, query, state } from 'lit/decorators.js';
 import { live } from 'lit/directives/live.js';
 import type { Message, Transfer } from '../protocol/model.js';
+import { mentionSource, type MentionsDetail } from '../state/mentions.js';
 import { authors } from '../state/authors.js';
 import { roomOf } from '../state/chat-actions.js';
 import type { HistoryState } from '../state/history.js';
@@ -242,6 +243,7 @@ export class AimThreadPane extends LitElement {
                 class="scroll"
                 @message-menu=${this.#onMessageMenu}
                 @goto-reply=${(e: CustomEvent<{ ts: number }>) => th.history.gotoReply(e.detail.ts)}
+                @open-occupant=${this.#onOpenOccupant}
                 @swipe-reply=${(e: CustomEvent<{ ts: number }>) => {
                     const m = this.#find(e.detail.ts);
                     if (m && !m.retracted) th.replyTo(m);
@@ -263,8 +265,9 @@ export class AimThreadPane extends LitElement {
                 .banner=${this.#banner(pane, names)}
                 .tray=${[]}
                 .lock=${null}
+                .mentionSource=${mentionSource(store, pane.acc, pane)}
                 @draft-input=${(e: CustomEvent<{ text: string }>) => th.setText(e.detail.text)}
-                @compose=${() => th.send()}
+                @compose=${(e: CustomEvent<MentionsDetail>) => th.send(e.detail?.mentions)}
                 @cancel-banner=${() => th.cancelReply()}
             ></aim-composer>
         `;
@@ -319,6 +322,15 @@ export class AimThreadPane extends LitElement {
         if (!r.outgoing) who = names[r.author] || r.author.split('/').pop() || shortJid(pane.jid);
         return { title: t('Reply to {who}', { who }), body: r.body.split('\n')[0] ?? '', cancel: t('Cancel reply') };
     }
+
+    /** A mention chip or a face tapped: the occupant's card, as the chat view opens it, in a room only. */
+    #onOpenOccupant = (e: CustomEvent<{ nick: string; occupantId: string }>) => {
+        const store = this.store;
+        const pane = store ? threads(store).pane : null;
+        if (!store || !pane?.groupchat || !e.detail.nick) return;
+        e.stopPropagation();
+        store.ui.open('contact-info', { acc: pane.acc, room: pane.jid, nick: e.detail.nick, occupantId: e.detail.occupantId });
+    };
 
     #find(ts: number): Message | undefined {
         return this.hist?.messages.find((m) => m.timestamp === ts);

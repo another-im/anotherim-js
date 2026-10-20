@@ -1813,5 +1813,16 @@
     "Keychain, with Touch ID": "Võtmehoidja, Touch ID-ga",
     "Windows Hello": "Windows Hello",
     "System keyring": "Süsteemi võtmehoidja",
-    "Android Keystore, with your screen lock": "Android Keystore, ekraanilukuga"
+    "Android Keystore, with your screen lock": "Android Keystore, ekraanilukuga",
+    "Every message": "Kõik sõnumid",
+    "Everyone in the room": "Kõik ruumis",
+    "Mention someone": "Maini kedagi",
+    "Silence everything": "Vaigista kõik",
+    "What to silence": "Mida vaigistada",
+    "While muted": "Vaigistuse ajal",
+    "Only messages that mention you notify, until the time is up. Unread counts keep moving.": "Kuni aeg täis saab, teavitavad ainult sõnumid, mis sind mainivad. Lugemata sõnumite loendur liigub edasi.",
+    "No notifications and no sound from this room, mentions included. Unread counts keep moving.": "Sellest ruumist ei tule teavitusi ega heli, ka mainimistest mitte. Lugemata sõnumite loendur liigub edasi.",
+    "This room already notifies only when you are mentioned, so muting it silences mentions too.": "See ruum teavitab juba ainult siis, kui sind mainitakse, seega vaigistamine vaigistab ka mainimised.",
+    "Muted until {time}": "Vaigistatud kuni {time}",
+    "Mentions only until {time}": "Ainult mainimised kuni {time}"
 }

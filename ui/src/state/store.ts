@@ -12,6 +12,8 @@ import type {
 } from '../protocol/model.js';
 import { messageAttachments, sameChat, storageGating } from '../protocol/model.js';
 import { TackyApi, type AlbumShare } from '../protocol/api.js';
+import type { Mention } from '../protocol/generated/api.js';
+import { fitMentions } from './mentions.js';
 import { t } from '../i18n/index.js';
 import { Attachments } from './attachments.js';
 import { routeFields, routeOf } from './route.js';
@@ -514,12 +516,20 @@ export class Store {
      * reply to that row. The composer sends through its draft (`drafts.ts`),
      * which calls this.
      */
-    send(body: string, replyTo = 0): void {
+    send(body: string, replyTo = 0, mentions: Mention[] = []): void {
         const { activeAccount, openChat } = this.#state;
         if (!activeAccount || !openChat || !body.trim()) return;
         // The row arrives as `message <New>` before the reply; a refusal is
         // only logged, as a `<MethodError>` was while this was a notify.
-        detach(this.api.messageSend(activeAccount, openChat, body, replyTo ? { reply_to_ts: replyTo } : {}), 'message.send');
+        // Mentions (state/mentions.ts) count code points into `body`.
+        const fit = fitMentions(body, mentions);
+        detach(
+            this.api.messageSend(activeAccount, openChat, body, {
+                ...(replyTo ? { reply_to_ts: replyTo } : {}),
+                ...(fit.length ? { mentions: fit } : {}),
+            }),
+            'message.send',
+        );
         this.#sentHere(activeAccount, openChat);
     }
 

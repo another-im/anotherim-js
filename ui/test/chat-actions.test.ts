@@ -174,6 +174,23 @@ describe('the row menu', () => {
         expect(transport.calls('chats', 'unmute')[0]![0]).toEqual({ acc: ACC, jid: 'r@x?join' });
     });
 
+    it('offers a room on mentions only every message, which is notify set -muted 0; a muted room neither', async () => {
+        const { store, transport } = await seeded();
+        const quiet = chat({ jid: 'r@x?join', groupchat: true, source: 'bookmarks', notify: 'mentions', muted: 1, muted_until: '' });
+        expect(labels(store, quiet)).toContain('Every message');
+        expect(labels(store, quiet)).toContain('Mute…');
+        expect(labels(store, quiet)).not.toContain('Mentions only');
+        const muted = chat({ jid: 'r@x?join', groupchat: true, source: 'bookmarks', notify: 'none', muted: 1, muted_until: 'never' });
+        expect(labels(store, muted)).toContain('Unmute');
+        expect(labels(store, muted)).not.toContain('Every message');
+        expect(labels(store, muted)).not.toContain('Mentions only');
+        expect(labels(store, chat({ jid: 'r@x?join', groupchat: true, source: 'bookmarks', notify: 'all' }))).not.toContain('Every message');
+        expect(labels(store, chat({ jid: 'p@x', source: 'roster', notify: 'mentions' }))).not.toContain('Every message');
+        const head = menuItems('chat-header', { acc: ACC, chat: quiet }, store);
+        head.find((i) => i.label === 'Every message')!.run();
+        expect(transport.calls('notify', 'set')[0]![0]).toEqual({ acc: ACC, chat: 'r@x?join', muted: '0' });
+    });
+
     // A peer none of whose online resources can take a call -- a text-only
     // client, nothing online, an older backend that sends no `callable` -- is
     // not offered one that would ring out unanswered.

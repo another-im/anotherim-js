@@ -4,7 +4,8 @@ import { t } from '../i18n/index.js';
 import type { ChatEntry } from '../protocol/model.js';
 import { blocking } from '../state/blocking.js';
 import { isPm } from '../state/muc-pm.js';
-import { MUTE_CHOICES, isMuted, isMutedByUser, mutes } from '../state/mute.js';
+import { MUTE_CHOICES, isMutedByUser, muteEnd, mutes, roomNotifyMode, type RoomNotifyMode } from '../state/mute.js';
+import { stamp } from './format.js';
 import type { Store } from '../state/store.js';
 import type { MenuItem } from '../state/ui.js';
 import { registerComposerGate } from './composer-gates.js';
@@ -12,7 +13,7 @@ import { icon } from './icon.js';
 import { contribute } from './menus.js';
 import { registerSheet } from './sheets/registry.js';
 import { sharedStyles } from './shared-styles.js';
-import { settingsStyles } from './settings-rows.js';
+import { choiceRow, settingsStyles } from './settings-rows.js';
 import './sheet.js';
 
 /*
@@ -37,37 +38,52 @@ function muteChoiceLabel(id: string): string {
 }
 
 /**
- * Unmute for a chat the user muted (`isMutedByUser`: a room at its default,
- * muted with mentions through, is not one and gets Mute…, which quiets it
- * outright), Mute… for the rest.
+ * Unmute for a chat the user muted (`isMutedByUser`: a room silenced, for a
+ * time or not), Mute… for the rest -- a room at its default (muted with
+ * mentions through) or on mentions only for a time included, whose sheet
+ * then silences it. A room's sheet is told its mode, which decides whether
+ * it offers mentions only.
  */
 function muteEntry(acc: string, chat: ChatEntry, store: Store): MenuItem {
     if (isMutedByUser(chat)) {
         return { label: t('Unmute'), icon: 'volumeUp', run: () => mutes(store).unmute(acc, chat.jid) };
     }
+    const mode = roomNotifyMode(chat);
     return {
         label: t('Mute…'),
         icon: 'notificationsOff',
-        run: () => store.ui.open('mute-chat', { acc, jid: chat.jid, name: chat.name || chat.jid }),
+        run: () =>
+            store.ui.open('mute-chat', { acc, jid: chat.jid, name: chat.name || chat.jid, ...(chat.groupchat ? { room: mode ?? 'every' } : {}) }),
     };
 }
 
 /**
- * A room on every message (the chat list's bell, `notify` `all`): the state
- * a timed mute's lapse left rooms in before libtacky rc4, and what the Qt
- * app's Unmute still writes, with every message of the room pushed and
- * alerted since the room is then on neither mute list (the user, 2026-10-16:
- * "I still receiving notifications from muc"). The wire's `notify set` can
- * only say muted or not, and a room's "mentions only" is its default, which
- * `chats unmute` restores since rc4 -- so that is what this does.
+ * A room's other alerting mode beside Mute… (`roomNotifyMode`): on every
+ * message (the chat list's bell, `notify` `all`) it offers "Mentions only",
+ * on mentions only, for a time or not, "Every message" (which also ends the
+ * time); a silenced room has Unmute alone, which lands on mentions only.
+ *
+ * Every message is the state a timed mute's lapse left rooms in before
+ * libtacky rc4, and what the Qt app's Unmute still writes, with every
+ * message of the room pushed and alerted since the room is then on neither
+ * mute list (the user, 2026-10-16: "I still receiving notifications from
+ * muc"). Mentions only is a room's default, which `chats unmute` restores
+ * since rc4; every message is `notify set -muted 0` (`Mutes.everyMessage`).
  */
-function mentionsOnlyEntry(acc: string, chat: ChatEntry, store: Store): MenuItem | false {
-    if (!chat.groupchat || chat.notify !== 'all' || isMuted(chat)) return false;
-    return { label: t('Mentions only'), icon: 'notifications', run: () => mutes(store).unmute(acc, chat.jid) };
+export function roomModeEntry(acc: string, chat: ChatEntry, store: Store): MenuItem | false {
+    switch (roomNotifyMode(chat)) {
+        case 'every':
+            return { label: t('Mentions only'), icon: 'notifications', run: () => mutes(store).unmute(acc, chat.jid) };
+        case 'mentions':
+        case 'mentions-until':
+            return { label: t('Every message'), icon: 'notifications', run: () => mutes(store).everyMessage(acc, chat.jid) };
+        default:
+            return false;
+    }
 }
 
-contribute('chat-row', 155, ({ acc, chat }, store) => [muteEntry(acc, chat, store), mentionsOnlyEntry(acc, chat, store)]);
-contribute('chat-header', 155, ({ acc, chat }, store) => [muteEntry(acc, chat, store), mentionsOnlyEntry(acc, chat, store)]);
+contribute('chat-row', 155, ({ acc, chat }, store) => [muteEntry(acc, chat, store), roomModeEntry(acc, chat, store)]);
+contribute('chat-header', 155, ({ acc, chat }, store) => [muteEntry(acc, chat, store), roomModeEntry(acc, chat, store)]);
 
 function blockEntry(acc: string, jid: string, store: Store, name: string): MenuItem | false {
     const b = blocking(store);
@@ -160,14 +176,37 @@ export class AimMuteSheet extends LitElement {
     @property() acc = '';
     @property() jid = '';
     @property() name = '';
+    /** A room's mode when the sheet opened (`roomNotifyMode`); '' for a 1:1 chat. */
+    @property() room: RoomNotifyMode | '' = '';
+    /** For a room on every message: what the mute silences, mentions only being the default. */
+    @state() private keep: 'mentions' | 'none' | '' = '';
+
+    /**
+     * What a room's mute keeps: on every message the person picks, mentions
+     * only first; already on mentions only there is nothing between, so the
+     * mute silences everything and the sheet says so. Null for a 1:1 chat.
+     */
+    get silences(): 'mentions' | 'none' | null {
+        if (!this.room) return null;
+        if (!roomOffersMentions(this.room)) return 'none';
+        return this.keep || 'mentions';
+    }
 
     override render() {
+        const what = this.silences;
+        const desc =
+            what === 'mentions'
+                ? t('Only messages that mention you notify, until the time is up. Unread counts keep moving.')
+                : what === 'none' && this.room
+                  ? t('No notifications and no sound from this room, mentions included. Unread counts keep moving.')
+                  : t('No notifications and no sound from this chat. Unread counts keep moving.');
         return html`<aim-sheet heading=${t('Mute {name}', { name: this.name || this.jid })}>
             <div class="settings">
+                ${this.room ? this.#roomCard(what!) : nothing}
                 <section class="card" aria-label=${t('For how long')}>
                     <header>
                         <h3>${t('For how long')}</h3>
-                        <p class="desc">${t('No notifications and no sound from this chat. Unread counts keep moving.')}</p>
+                        <p class="desc">${desc}</p>
                     </header>
                     <div class="rows">
                         ${MUTE_CHOICES.map(
@@ -181,17 +220,60 @@ export class AimMuteSheet extends LitElement {
         </aim-sheet>`;
     }
 
+    /** A room's card over the durations: what to silence, or why it is everything. */
+    #roomCard(what: 'mentions' | 'none') {
+        return html`<section class="card" aria-label=${t('What to silence')}>
+            <header>
+                <h3>${t('What to silence')}</h3>
+                ${roomOffersMentions(this.room as RoomNotifyMode)
+                    ? nothing
+                    : html`<p class="desc">${t('This room already notifies only when you are mentioned, so muting it silences mentions too.')}</p>`}
+            </header>
+            ${roomOffersMentions(this.room as RoomNotifyMode)
+                ? html`<div class="rows">
+                      ${choiceRow<'mentions' | 'none'>({
+                          title: t('While muted'),
+                          name: 'mute-keep',
+                          options: [
+                              { label: t('Mentions only'), value: 'mentions' },
+                              { label: t('Silence everything'), value: 'none' },
+                          ],
+                          value: what,
+                          onPick: (v) => (this.keep = v),
+                      })}
+                  </div>`
+                : nothing}
+        </section>`;
+    }
+
     #pick(until: number | 'never') {
         if (this.store) {
-            mutes(this.store).mute(this.acc, this.jid, until);
+            const what = this.silences;
+            if (what === null) mutes(this.store).mute(this.acc, this.jid, until);
+            else mutes(this.store).mute(this.acc, this.jid, until, what === 'mentions');
             this.store.ui.closeKind('mute-chat');
         }
     }
 }
 
+/**
+ * Whether a room's mute sheet offers "Mentions only": only from every
+ * message. A room already on mentions only (its default, or for a time)
+ * has nothing between that and silence, so its mute silences everything.
+ */
+export function roomOffersMentions(mode: RoomNotifyMode | ''): boolean {
+    return mode === 'every';
+}
+
 registerSheet('mute-chat', (props, { store }) => {
     const acc = String(props.acc ?? store.state.activeAccount);
-    return html`<aim-mute-sheet .store=${store} .acc=${acc} .jid=${String(props.jid ?? '')} .name=${String(props.name ?? '')}></aim-mute-sheet>`;
+    return html`<aim-mute-sheet
+        .store=${store}
+        .acc=${acc}
+        .jid=${String(props.jid ?? '')}
+        .name=${String(props.name ?? '')}
+        .room=${(String(props.room ?? '') as RoomNotifyMode | '')}
+    ></aim-mute-sheet>`;
 });
 
 @customElement('aim-blocked-sheet')
@@ -277,10 +359,34 @@ registerSheet('blocked-contacts', (props, { store }) => {
     return html`<aim-blocked-sheet .store=${store} .acc=${acc}></aim-blocked-sheet>`;
 });
 
-/** The crossed bell a row the user muted shows in its marks (`isMutedByUser`: not a room at its default). */
-export function mutedMark(c: ChatEntry) {
-    return isMutedByUser(c) ? html`<span class="muted" title=${t('Muted')}>${icon('notificationsOff', 14)}</span>` : nothing;
+/** The end of a mute in words for a mark's title: a time today, a weekday this week, a date after. */
+function endWords(c: ChatEntry, now: number): string {
+    const end = muteEnd(c);
+    return end === null ? '' : stamp(end * 1000, now);
 }
+
+/**
+ * What a row's marks say of its notifications: the crossed bell on a chat
+ * the user silenced (`isMutedByUser`; "Muted until …" when it ends), the
+ * bell on a room on every message, an @ on a room on mentions only for a
+ * time ("Mentions only until …"); a room at its default, mentions only for
+ * good, shows nothing.
+ */
+export function notifyMark(c: ChatEntry, now = Date.now()) {
+    const until = endWords(c, now);
+    if (isMutedByUser(c, now)) {
+        return html`<span class="muted" title=${until ? t('Muted until {time}', { time: until }) : t('Muted')}>${icon('notificationsOff', 14)}</span>`;
+    }
+    switch (roomNotifyMode(c, now)) {
+        case 'every':
+            return html`<span class="state bell" title=${t('Notifies on every message')}>${icon('notifications', 14)}</span>`;
+        case 'mentions-until':
+            return html`<span class="state at" title=${t('Mentions only until {time}', { time: until })}>@</span>`;
+        default:
+            return nothing;
+    }
+}
+
 
 declare global {
     interface HTMLElementTagNameMap {

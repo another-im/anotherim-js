@@ -10,8 +10,9 @@ import type { DirectTransfer } from '../state/direct-transfers.js';
 import { clock, duration, lastReply, stamp } from './format.js';
 import { nickOf, tintOfNick, unwatchTints, watchTints } from './tint.js';
 import { t, tn } from '../i18n/index.js';
-import { markup, markupStyles } from './markup.js';
-import { styled, styledStyles } from './styled.js';
+import { markup, markupStyles, type MentionSpan } from './markup.js';
+import { styled, styledStyles, type StyledMention } from './styled.js';
+import { mentionTarget } from '../state/mentions.js';
 import { linkStyles } from './linkify.js';
 import { sharedStyles } from './shared-styles.js';
 import { icon } from './icon.js';
@@ -361,6 +362,11 @@ export class AimMessageRow extends LitElement {
                ours or theirs, with the words, the meta line and the marks
                re-pointed to the danger palette's (theme.css; 4.5:1 at the
                least), and the line that says why. */
+            /* Someone else's words that name us: a quiet wash of the accent. */
+            .row .bubble.bubble--mention {
+                background: color-mix(in srgb, var(--accent) 13%, var(--bubble-in));
+            }
+
             .row .bubble.bubble--danger {
                 background: var(--bubble-danger);
                 color: var(--bubble-danger-text);
@@ -912,6 +918,7 @@ export class AimMessageRow extends LitElement {
 
     @property({ attribute: false }) message: Message | null = null;
 
+
     /** True in a groupchat, where the sender's name is worth a line. */
     @property({ type: Boolean }) showNick = false;
 
@@ -1162,7 +1169,7 @@ export class AimMessageRow extends LitElement {
         return html`<div class="row ${own ? 'row--own' : ''}" style="--pull:${this.#swipe?.pull ?? 0}">
             ${own ? nothing : gutter}
             <div
-                class="bubble ${danger ? 'bubble--danger' : ''}"
+                class="bubble ${danger ? 'bubble--danger' : ''} ${m.mentions_me && !m.is_outgoing ? 'bubble--mention' : ''}"
                 @contextmenu=${this.#onContextMenu}
                 @pointerdown=${this.#onPointerDown}
                 @pointerup=${this.#onPointerUp}
@@ -1222,13 +1229,68 @@ export class AimMessageRow extends LitElement {
     #body(m: Message) {
         const text = messageBody(m);
         if (!text) return nothing;
+        const mentions = this.#mentionSpans(m, text);
         if (!this.plain && !this.marks.length && m.styled?.length) {
             // A reply's quote is its banner's, not its body's (messageBody).
             const blocks = isReply(m) ? withoutQuoteBlocks(m.styled) : m.styled;
-            return html`<div class="body body--styled">${styled(blocks)}</div>`;
+            // On one line: the body keeps its white space, so none may lie
+            // around what is drawn in it.
+            const drawn = styled(blocks, this.#styledMentions(text, mentions));
+            return html`<div class="body body--styled" @click=${this.#onMention} @keydown=${this.#onMentionKey}>${drawn}</div>`;
         }
-        return html`<div class="body">${markup(text, this.#shifted(m, text))}</div>`;
+        const drawn = markup(text, this.#shifted(m, text), mentions);
+        return html`<div class="body" @click=${this.#onMention} @keydown=${this.#onMentionKey}>${drawn}</div>`;
     }
+
+    /**
+     * The row's mentions as the body shown draws them: moved past a reply
+     * quote the row no longer shows, as the search marks are (`#shifted`),
+     * with whom each opens. Which chip names us is not said: libtacky's
+     * `mentions_me` is the row's, not a mention's, and the row's tint says it.
+     */
+    #mentionSpans(m: Message, shown: string): MentionSpan[] {
+        const list = m.mentions;
+        if (!list?.length || m.retracted) return [];
+        let cut = 0;
+        if (isReply(m)) {
+            const c = m.content;
+            const stored = (c?.type === 'media' ? c.caption : c?.body) ?? '';
+            cut = [...stored].length - [...shown].length;
+        }
+        return list
+            .map((x) => {
+                const to = mentionTarget(x);
+                return {
+                    begin: Number(x.begin) - cut,
+                    end: Number(x.end) - cut,
+                    uri: x.uri,
+                    ...(to ? { nick: to.nick, occupantId: to.occupantId } : {}),
+                    ...(x.kind === 'everyone' ? { everyone: true } : {}),
+                };
+            })
+            .filter((x) => x.begin >= 0);
+    }
+
+    /** The same mentions for a styled body, found again by their words (`styled.ts`). */
+    #styledMentions(shown: string, spans: MentionSpan[]): StyledMention[] {
+        if (!spans.length) return [];
+        const cps = [...shown];
+        return spans.map(({ begin, end, uri, ...rest }) => ({ ...rest, href: uri, text: cps.slice(begin, end).join('') }));
+    }
+
+    /** A mention chip tapped: the occupant it names, opened as tapping their picture does. */
+    #onMention = (e: Event) => {
+        const chip = e.composedPath().find((n): n is HTMLElement => n instanceof HTMLElement && n.classList.contains('mention'));
+        const nick = chip?.dataset.nick;
+        if (!chip || !nick) return;
+        e.stopPropagation();
+        e.preventDefault();
+        this.#fire('open-occupant', { nick, occupantId: chip.dataset.occupant ?? '' });
+    };
+
+    #onMentionKey = (e: KeyboardEvent) => {
+        if (e.key === 'Enter' || e.key === ' ') this.#onMention(e);
+    };
 
     /**
      * The search marks, which count code points into the body as stored, moved

@@ -12,6 +12,7 @@ import type {
     HttpUploadArgs,
     HttpUploadReply,
     LogTail,
+    Mention,
     MessageOwnReadReply,
     Mood,
     MoodValue,
@@ -460,13 +461,22 @@ export class TackyApi {
 
     // -- muting, drafts and blocking (NOTIFY.md §2-§4) --------------------
 
-    /** Quiet a chat: no notices until `until` -- `never`, or seconds from now. */
-    chatMute(acc: string, jid: string, until: 'never' | number): void {
-        this.wire.tell.chats.mute({ acc, jid, until });
+    /**
+     * Quiet a chat: no notices until `until` -- `never`, or seconds from now.
+     * `mentions`, for a room, says whether its mentions still get through
+     * (mentions only for the time); left out, libtacky silences everything.
+     */
+    chatMute(acc: string, jid: string, until: 'never' | number, mentions?: boolean): void {
+        this.wire.tell.chats.mute(mentions === undefined ? { acc, jid, until } : { acc, jid, until, mentions });
     }
 
     chatUnmute(acc: string, jid: string): void {
         this.wire.tell.chats.unmute({ acc, jid });
+    }
+
+    /** Alert on every message of the chat (a room's "Every message"): `notify set -muted 0`. */
+    chatNotifyAll(acc: string, jid: string): void {
+        this.wire.tell.notify.set({ acc, chat: jid, muted: '0' });
     }
 
     /** Publish the chat's draft for the other devices; an empty text retracts it. */
@@ -658,13 +668,14 @@ export class TackyApi {
         acc: string,
         jid: string,
         body: string,
-        opts: { reply_to_ts?: number; thread?: string; thread_parent?: string } = {},
+        opts: { reply_to_ts?: number; thread?: string; thread_parent?: string; mentions?: Mention[] } = {},
     ): Promise<number> {
         return this.wire.message.send<number>({
             acc,
             chat: jid,
             body,
             ...(opts.reply_to_ts ? { reply_to_ts: opts.reply_to_ts } : {}),
+            ...(opts.mentions?.length ? { mentions: opts.mentions } : {}),
             ...(opts.thread ? { thread: opts.thread } : {}),
             ...(opts.thread && opts.thread_parent ? { thread_parent: opts.thread_parent } : {}),
         });

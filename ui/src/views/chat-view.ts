@@ -76,6 +76,7 @@ import { DragSelect } from './drag-select.js';
 import './thread-pane.js';
 import { modules } from '../edition.js';
 import { typing, typingText } from '../state/typing.js';
+import { mentionSource, type MentionsDetail } from '../state/mentions.js';
 import { typingDots, typingStyles } from './typing-dots.js';
 import { details } from '../state/details.js';
 import { hasTextSelection } from './text-selection.js';
@@ -2559,9 +2560,10 @@ export class AimChatView extends LitElement {
                 drafts(store).setText(this.acc, chat.jid, e.detail.text);
                 typing(store).typed(this.acc, chat.jid, e.detail.text);
             }}
-            @compose=${() => {
+            .mentionSource=${mentionSource(store, this.acc, chat)}
+            @compose=${(e: CustomEvent<MentionsDetail>) => {
                 typing(store).sent(this.acc, chat.jid);
-                drafts(store).send(this.acc, chat.jid);
+                drafts(store).send(this.acc, chat.jid, e.detail?.mentions);
             }}
             @edit-newest=${this.#onEditNewest}
             @attach=${(e: CustomEvent<{ files: File[] }>) => drafts(store).attach(this.acc, chat.jid, e.detail.files)}

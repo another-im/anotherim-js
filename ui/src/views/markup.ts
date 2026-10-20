@@ -1,6 +1,6 @@
 import { css, html, type TemplateResult } from 'lit';
 import type { TextRange } from '../protocol/model.js';
-import { bodyLinks, cut, link, linkify } from './linkify.js';
+import { bodyLinks, cut, link, linkify, type LinkRange } from './linkify.js';
 
 /**
  * The search's marks washed over a message body: the Qt client's
@@ -37,14 +37,66 @@ export function runs(body: string, matches: TextRange[]): Array<{ text: string; 
     return out;
 }
 
-/** The body with its marks and links, or the plain string when it has neither. */
-export function markup(body: string, matches: TextRange[] = []): TemplateResult | string {
-    if (!matches.length) return linkify(body);
+/**
+ * One XEP-0372 mention to draw over a body: code points into it, as the
+ * row's `mentions` count them, and what the chip says and opens
+ * (`linkify.ts` `LinkRange`'s mention fields).
+ */
+export interface MentionSpan {
+    begin: number;
+    end: number;
+    uri: string;
+    nick?: string;
+    occupantId?: string;
+    everyone?: boolean;
+}
+
+/**
+ * The mentions as ranges `cut` takes: UTF-16 offsets, read off the body's
+ * code points. One outside the body, empty, or overlapping one before it
+ * is left out.
+ */
+export function mentionRanges(body: string, spans: readonly MentionSpan[]): LinkRange[] {
+    if (!spans.length) return [];
+    const at: number[] = [0];
+    for (const ch of body) at.push(at[at.length - 1]! + ch.length);
+    const n = at.length - 1;
+    const out: LinkRange[] = [];
+    for (const s of [...spans].sort((a, b) => Number(a.begin) - Number(b.begin))) {
+        const b = Number(s.begin);
+        const e = Number(s.end);
+        if (!Number.isInteger(b) || !Number.isInteger(e) || b < 0 || e <= b || e > n) continue;
+        const start = at[b]!;
+        if (out.length && start < out[out.length - 1]!.end) continue;
+        out.push({
+            start,
+            end: at[e]!,
+            href: s.uri,
+            kind: 'mention',
+            ...(s.nick ? { nick: s.nick, occupantId: s.occupantId ?? '' } : {}),
+            ...(s.everyone ? { everyone: true } : {}),
+        });
+    }
+    return out;
+}
+
+/** Links and mentions in one ordered list; a link a mention overlaps gives way to it. */
+export function withMentions(links: LinkRange[], mentions: LinkRange[]): LinkRange[] {
+    if (!mentions.length) return links;
+    const kept = links.filter((l) => !mentions.some((m) => l.start < m.end && m.start < l.end));
+    return [...kept, ...mentions].sort((a, b) => a.start - b.start);
+}
+
+/** The body with its marks, mentions and links, or the plain string when it has none of them. */
+export function markup(body: string, matches: TextRange[] = [], mentions: readonly MentionSpan[] = []): TemplateResult | string {
+    const chips = mentionRanges(body, mentions);
+    if (!matches.length && !chips.length) return linkify(body);
+    const links = withMentions(bodyLinks(body), chips);
+    if (!matches.length) return linkify(body, links);
     const pieces = runs(body, matches);
-    if (!pieces.some((r) => r.marked)) return linkify(body);
+    if (!pieces.some((r) => r.marked)) return linkify(body, links);
     // The links' offsets are UTF-16 units into the body; each piece's is
     // the sum of the pieces before it.
-    const links = bodyLinks(body);
     let at = 0;
     return html`${pieces.map((r) => {
         const from = at;

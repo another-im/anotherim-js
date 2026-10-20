@@ -6,6 +6,22 @@ talks to the server.
 
 ## Unreleased
 
+**Added**
+- Mentions in rooms. Type @ in a room and pick someone from the list that
+  opens over the field (the arrow keys and Enter or Tab, or a tap), or
+  "Everyone in the room" for an @all; the message then mentions them, which
+  other apps show as a mention too. A mention in a message is drawn as a
+  name you can tap to see who it is, and a message that mentions you is
+  tinted.
+- "Every message" in a room's menu, beside "Mentions only", for a room you
+  want to hear about everything in.
+- Muting a room that tells you about every message asks what to silence:
+  "Mentions only" (the default: messages that mention you still notify
+  until the mute ends, and the room then goes back to every message) or
+  "Silence everything". A room already on mentions only is silenced
+  outright, and the sheet says why. The chat list shows a room on mentions
+  only for a while with an @, and says until when, as it does for a mute.
+
 **Changed**
 - A room on "Mentions only" now rings when someone mentions you there, also
   while the app is closed, and the notification says "Mentioned you". The

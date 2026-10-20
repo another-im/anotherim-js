@@ -1813,5 +1813,16 @@
     "Keychain, with Touch ID": "Avainnippu, Touch ID:llä",
     "Windows Hello": "Windows Hello",
     "System keyring": "Järjestelmän avainnippu",
-    "Android Keystore, with your screen lock": "Android Keystore, näytön lukituksella"
+    "Android Keystore, with your screen lock": "Android Keystore, näytön lukituksella",
+    "Every message": "Kaikki viestit",
+    "Everyone in the room": "Kaikki huoneessa",
+    "Mention someone": "Mainitse joku",
+    "Silence everything": "Mykistä kaikki",
+    "What to silence": "Mitä mykistetään",
+    "While muted": "Mykistyksen aikana",
+    "Only messages that mention you notify, until the time is up. Unread counts keep moving.": "Kunnes aika kuluu, vain sinut mainitsevat viestit ilmoittavat. Lukemattomien määrä päivittyy silti.",
+    "No notifications and no sound from this room, mentions included. Unread counts keep moving.": "Tästä huoneesta ei tule ilmoituksia eikä ääntä, ei edes maininnoista. Lukemattomien määrä päivittyy silti.",
+    "This room already notifies only when you are mentioned, so muting it silences mentions too.": "Tämä huone ilmoittaa jo vain, kun sinut mainitaan, joten mykistys hiljentää myös maininnat.",
+    "Muted until {time}": "Mykistetty {time} asti",
+    "Mentions only until {time}": "Vain maininnat {time} asti"
 }

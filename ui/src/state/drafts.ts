@@ -1,4 +1,5 @@
 import type { Message } from '../protocol/model.js';
+import type { Mention } from '../protocol/generated/api.js';
 import { messageAttachments, messageBody } from '../protocol/model.js';
 import type { Store } from './store.js';
 import { attachDraftSync } from './draft-sync.js';
@@ -172,7 +173,7 @@ export class Drafts {
      * words, carrying the reply. The banner goes either way: left up, it would thread the next
      * message instead.
      */
-    send(acc: string, jid: string): void {
+    send(acc: string, jid: string, mentions: Mention[] = []): void {
         const d = this.get(acc, jid);
         const body = d.text.trim();
         if (d.editing) {
@@ -196,7 +197,7 @@ export class Drafts {
             this.#store.sendFile(d.tray.map((f) => f.file));
         }
         for (const f of d.tray) if (f.preview) URL.revokeObjectURL(f.preview);
-        if (body && !album) this.#store.send(body, d.reply?.ts ?? 0);
+        if (body && !album) this.#store.send(body, d.reply?.ts ?? 0, mentions);
         this.#put(acc, jid, { text: '', tray: [], reply: null });
         this.onSent?.(acc, jid);
     }

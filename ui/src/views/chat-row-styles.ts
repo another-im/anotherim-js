@@ -207,6 +207,14 @@ export const chatRowStyles = css`
         display: inline-flex;
     }
 
+    /* A room on mentions only for a time: an @ in the marks' dim colour,
+       the size of the 14 px glyphs beside it. */
+    .marks .at {
+        font-size: var(--font-size-small);
+        font-weight: 700;
+        line-height: 14px;
+    }
+
     /* The count: a disc as the avatar is, 18 px (the user, 2026-09-28: the
        20 px box was "oversized ... it may be round as avatar"); two digits
        widen it into a pill. */

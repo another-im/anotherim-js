@@ -1909,5 +1909,16 @@
     "Keychain, with Touch ID": "В’язка ключів, з Touch ID",
     "Windows Hello": "Windows Hello",
     "System keyring": "Системна в’язка ключів",
-    "Android Keystore, with your screen lock": "Android Keystore, з блокуванням екрана"
+    "Android Keystore, with your screen lock": "Android Keystore, з блокуванням екрана",
+    "Every message": "Усі повідомлення",
+    "Everyone in the room": "Усі в кімнаті",
+    "Mention someone": "Згадати когось",
+    "Silence everything": "Заглушити все",
+    "What to silence": "Що заглушити",
+    "While muted": "Поки заглушено",
+    "Only messages that mention you notify, until the time is up. Unread counts keep moving.": "Доки не мине час, сповіщають лише повідомлення, у яких вас згадали. Лічильник непрочитаних і далі змінюється.",
+    "No notifications and no sound from this room, mentions included. Unread counts keep moving.": "Із цієї кімнати не буде сповіщень і звуку, навіть про згадки. Лічильник непрочитаних і далі змінюється.",
+    "This room already notifies only when you are mentioned, so muting it silences mentions too.": "Ця кімната й так сповіщає лише про згадки, тож заглушення вимкне і їх.",
+    "Muted until {time}": "Заглушено до {time}",
+    "Mentions only until {time}": "Лише згадки до {time}"
 }
