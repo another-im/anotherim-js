@@ -5,96 +5,63 @@ jabber", "there should be possibility to add for example telegram contact
 if the transport supports needed XEP", and "Server commands should run into
 service discovery as it does similar or same thing". The client had most of
 this already, but nothing in the account menu led to it, so nobody knew.
-There are four screens now, all under the account menu's More ›, each
-standing on its own XEP.
+
+The user, 2026-10-21, a second pass: "we should think how to unite the
+Find people and Transports.. because we can find people using XMPP XEPs
+and can (try) to find people in transports", "Service discovery is more
+like 'Advanced' feature, like XML console and Connection info. but Find
+people should be light and easy". There are three screens, all under the
+account menu's More ›: Find people, then Connection info, XML console and
+Service discovery together.
 
 ## Find people
 
 More › Find people (also Contacts › Find people…). `ui/src/views/find-people-sheet.ts`
-over `ui/src/state/people.ts`.
+over `PeopleFinder` in `ui/src/state/people.ts`. One field, "Name, address
+or @username", and Search; under it a section for each way of finding
+someone, each saying in one line what it takes while it has nothing to show.
 
-Whatever service on the account's domain answers `jabber:iq:search`
-(XEP-0055) is a people directory, whatever it calls itself: ejabberd's
-`vjud.<domain>`, Prosody's mod_vjud. The sheet asks it for its form and
-shows the form as it came -- the directory decides the fields -- and the
-people it answers with; picking one adds them as a contact, opens the chat
-and asks for their presence, which is what starting a conversation with a
-stranger is here. Where the domain lists no directory, one dim line says so
-("another.im has no people directory.") and the other ways in lead.
-
-Below the search, each gateway the domain lists, worded by what it offers,
-in the same verbs Transports uses:
-
-| the gateway offers | the row says | it opens |
+| section | when | what the text becomes |
 |---|---|---|
-| XEP-0055 search | Find people on Telegram… | its own form, in this sheet |
-| XEP-0100 `jabber:iq:gateway`, linked | Add a contact on Telegram… | the lookup sheet |
-| XEP-0100, offline to us (not linked yet) | Add a contact on Telegram…, "Link your Telegram account first" | its Link… command |
-| a Matrix gateway with none of these (mod_matrix_gw) | Add a contact on Matrix… | the lookup sheet, translating the Matrix ID itself |
-| ad-hoc commands only | its name | its commands |
-| none of these (a SIP gateway that does not translate) | Reached by address | nothing: the row is not a button |
+| (a row on top) | the text is an XMPP address | a row at once, before Search: Open chat, Add |
+| On another.im | a service on the domain answers `jabber:iq:search` (XEP-0055) and is no gateway | the directory's form, the text in its name field (`nameField`: fn, name, nick, username, user… else its first text field) with a `*` after it, unless typed or the text is an address or an @username, so it matches the start of a name; the people it answers |
+| Telegram | a gateway of kind `telegram` | linked: the @username (or a user id) through `gateway translate` (XEP-0100) and the gateway's own XEP-0055 search where it has one, each JID once; not linked: one button, Link Telegram account |
+| Matrix | a gateway of kind `matrix` | a Matrix ID translated here (`matrixResolution`), as typed, nothing asked: Open chat and Add, or Join room for `#room:server` |
+| Telephone | a gateway of kind `sip` | a phone number through `gateway translate`, where it translates |
+| any other gateway | as its identity names it | the text through its translation or search, where it has one; else "Reached by address at <jid>." |
 
-Then an invitation to hand over in person, and Transports.
+A gateway is asked only text that fits it (`fits`): an @username or an id
+on Telegram, a phone number on the telephone, never an XMPP address or a
+Matrix ID elsewhere. "Not linked" is the gateway offline to us with commands
+to link (`needsLink`): tackygram sends unavailable until a Telegram account
+is linked and a plain available presence once it is. Link Telegram account
+opens the gateway's own `register` command (XEP-0050, "Link Telegram
+account" in tackygram: a passphrase, then the QR code or the phone number,
+whatever the gateway asks) in the command sheet over Find people; when the
+gateway's presence moves, the text searched is asked of it again, so the
+section fills once the linking is done. A locked session (the status says
+`locked`) gets an Unlock button over its results.
 
-The lookup sheet (`gateway-lookup-sheet.ts`) is XEP-0100 as written: the
-gateway says what to type and why (`gateway prompt`: its prompt is the
-field's label, its description the text above it), and turns what was typed
-into an address (`gateway translate`). The answer is a row with two
-actions, Open chat and Add to my contacts. A refusal ("No Telegram user
-@nobody_here") is shown as the gateway worded it. The Telegram gateway,
-tackygram, implements both sides.
-
-The Matrix gateway is ejabberd's mod_matrix_gw, which advertises neither
-commands, XEP-0055 nor XEP-0100, so its row used to say Reached by address
-and lead to New chat, which asked tacky's `gateway resolve` -- it knows
-nothing of Matrix -- and failed (the user, 2026-10-19: "in find people
-there is a button Matrix [New chat], and [New chat] goes into normal xmpp
-chat open - whats the logic"). Its addresses are fixed, though (with the
-default `matrix_id_as_jid: false`), so the client translates them itself
-(`translatesLocally` and `matrixResolution` in `ui/src/state/gateways.ts`),
-asking the gateway nothing and whatever its presence says (a component's
-presence is often none or offline):
-
-| typed | becomes | the sheet offers |
-|---|---|---|
-| `@alice:matrix.org` | `alice%matrix.org@matrix.another.im`, a person | Open chat, Add to my contacts |
-| `#room:matrix.org` | `#room%matrix.org@matrix.another.im`, a MUC (the gateway is a MUC service too) | Join room: a bookmark with autojoin, as Join room does, and the room opens |
-| anything else | -- | "That is not a Matrix ID." |
-
-The lookup sheet then says what to type in one line and names the field
-Matrix ID. New chat does the same for a Matrix ID typed there when the
-account's domain lists a Matrix gateway: it resolves at once, with no
-request ("@alice:matrix.org on Matrix via matrix.another.im"), and a room
-is joined rather than added, so the roster tick goes. With no Matrix
-gateway listed, the ID is asked of tacky as before.
-
-## Transports
-
-More › Transports. `ui/src/views/transports-sheet.ts` over
-`ui/src/state/transports.ts`. Every gateway the server reaches (XEP-0100
-gateways found by service discovery), with its presence and the account's
-link state -- Linked, Linked, locked, Not linked, Reached by address -- and
-its actions: the Telegram gateway's commands (Link…, Unlock…, Lock, Unlink),
-"Add a contact on Telegram…" (the XEP-0100 lookup, shown but disabled with
-"Link your account first." until the account is linked), "Find people on
-…" where the gateway answers XEP-0055. The Matrix gateway's card offers
-"Add a contact on Matrix…" too, enabled whatever its presence, since the
-client translates Matrix IDs itself (above). A gateway that offers nothing
-we can act on keeps only a dim line saying it does not say how to find
-people on it; it has no button, New chat… included. A sentence under the
-heading says what the screen is. The server's
-own card keeps its identities and features and leads with "Look inside…"
-into Service discovery, where its commands now live; a People row under it
-offers "Find people on <domain>…" for every non-gateway service answering
-XEP-0055, or says in one line that the server has no people directory.
+Each network's header has a "…": the gateway's commands as it names them
+(Unlink in red), then Look inside…, Service discovery on the gateway, where
+its items are (the Telegram gateway lists your chats). That is all of what
+the Transports screen had; it is gone, and the `transports` build module
+(MODULES) now drops the network sections from Find people.
 
 ## Service discovery
 
 More › Service discovery. `ui/src/views/sheets/disco-browser.ts`. XEP-0030
-as a browser: the server's identities, features and items, then whatever
-item is tapped, a level down at a time. The server's ad-hoc commands
-(XEP-0050) live here, as do any item's; "Server commands" used to be its own
-entry in More and is not any more.
+as a browser. On top, the address queried in a field (with a node field
+beside it): the server at first, an item's JID once it is tapped; Go asks
+whatever was typed, and a bad address, or one where neither `disco info`
+nor `disco items` answers, says so in one line with the level shown
+staying. Then, on the server's level, its Services, each by what it is in
+words (Group chats, People directory, File upload, Telegram transport) over
+its address -- Items, by the names they were listed by, deeper down -- each a
+level down; the Commands (XEP-0050) of whatever advertises them; and last
+the Identity in words beside its raw category/type, with the features
+folded under "Features (n)". No namespace shows until that is unfolded:
+Connection info reads the server's into words.
 
 ## Connection info
 
@@ -107,10 +74,11 @@ addresses (XEP-0157) and what we advertise ourselves.
 ## another.im and a directory
 
 another.im runs no directory today: ejabberd's mod_vcard has `search:
-false`, so Find people there shows the gateways and the invitation only.
+false`, so Find people there shows the network sections only.
 Turning it on (`mod_vcard: search: true`) makes ejabberd host
 `vjud.<domain>`, which answers XEP-0055 with a form of vCard fields (user,
-full name, nickname, email and so on); the client would then show that
-form at the top of Find people with no change. Only accounts that publish a
-vCard are found, and ejabberd's `allow_return_all` and `matches` options
-decide whether an empty search lists everyone and how many come back.
+full name, nickname, email and so on); the client would then search it as
+the "On another.im" section with no change, the text going into its full
+name field with a `*` after it, so the search matches the start of a name.
+Only accounts that publish a vCard are found, and ejabberd's
+`allow_return_all` and `matches` options decide whether an empty search lists everyone and how many come back.

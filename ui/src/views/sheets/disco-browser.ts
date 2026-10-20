@@ -27,7 +27,7 @@ export function identityText(id: Record<string, unknown>): { kind: string; name:
 
 /**
  * What an identity (XEP-0030's registry of categories and types) is, in
- * words a person reads: "Chat server" for server/im, "Gateway to Matrix" for
+ * words a person reads: "Chat server" for server/im, "Matrix transport" for
  * gateway/matrix; '' for one we have no words for, which then shows as it is.
  */
 export function identityWords(category: string, type: string): string {
@@ -37,14 +37,13 @@ export function identityWords(category: string, type: string): string {
         case 'pubsub':
             return type === 'pep' ? t('Personal publishing') : type === 'service' ? t('Publishing service') : '';
         case 'conference':
-            return t('Chatrooms');
+            return t('Group chats');
         case 'proxy':
             return type === 'bytestreams' ? t('File transfer proxy') : '';
         case 'store':
             return type === 'file' ? t('File upload') : '';
         case 'gateway':
-            // networkName says "Telephone" for sip, which reads oddly after "Gateway to".
-            return type === 'sip' ? t('Telephone gateway') : t('Gateway to {network}', { network: networkName(type) });
+            return t('{network} transport', { network: networkName(type) });
         case 'directory':
             return type === 'user' ? t('People directory') : type === 'chatroom' ? t('Chatroom directory') : '';
         case 'client':
@@ -56,16 +55,19 @@ export function identityWords(category: string, type: string): string {
     }
 }
 
-/** What a service the domain lists is, by the first of its identities we have words for, else its first one as it is. */
-export function serviceWords(s: Service): string {
+/** What a service the domain lists is, by the first of its identities we have words for, else (`raw`) its first one as it is. */
+export function serviceWords(s: Service, raw = true): string {
     const ids = s.identities.length ? s.identities : [{ category: s.category, type: s.type, name: s.name }];
     for (const id of ids) {
         const words = identityWords(id.category, id.type);
         if (words) return words;
     }
     const first = ids[0];
-    return first && (first.category || first.type) ? `${first.category}/${first.type}` : '';
+    return raw && first && (first.category || first.type) ? `${first.category}/${first.type}` : '';
 }
+
+/** An address to query: a domain, with a local part and a resource or not; no spaces. */
+const JID = /^(?:[^@\s/]+@)?[^@\s/.][^@\s/]*(?:\/\S+)?$/;
 
 /** Commands shown before the rest fold away: the server lists a couple of hundred. */
 const COMMANDS_SHOWN = 8;
@@ -80,19 +82,30 @@ const COMMANDS_SHOWN = 8;
  * It also holds the ad-hoc commands (XEP-0050) that used to be a menu entry
  * of their own (the user, 2026-10-19: "Server commands should run into
  * service discovery as it does similar or same thing. Please add few
- * information for that window because now it's not obvious what it is."). So
- * the sheet opens with two sentences on what it is, and each level reads:
+ * information for that window because now it's not obvious what it is.").
  *
- * Identity, in words ("Chat server", "Gateway to Matrix"; `identityWords`),
- * the raw category/type beside it and the software's name under it. Items,
- * a level down each; on the server's own level the domain's services as
- * `search services` already knows them, so an entry says what it is
- * ("conference.another.im", "Chatrooms") without a request of its own --
- * deeper levels show the JID and name the parent gave. Commands, when the
- * entity advertises http://jabber.org/protocol/commands: its `adhoc list`
- * by name, the first few with the rest behind "Show all", each opening the
- * command sheet straight into that command. Features last, folded, as the
- * namespaces the entity says it speaks.
+ * Reworked on 2026-10-21 to read as a list of services rather than a dump
+ * (the user: "'Service discovery' I guess should be reworked completely as
+ * now it's not human understandable - which is what? features - we have
+ * that in connection info. commands and transports - but now its
+ * everything in one place and chaos.. do it more gently maybe?"), and to
+ * query any address ("the JID being queried must be editable"). Each level
+ * reads, top to bottom:
+ *
+ * The address queried, in a field: the server at first, the item's JID
+ * (and node) once one is tapped; Go (or Enter) asks whatever was typed,
+ * and a bad address or a query that fails says so in one line, the level
+ * shown staying. Services (Items below the top), each by what it is in
+ * words ("Group chats", "File upload", "Telegram transport";
+ * `identityWords`) with its address under it -- on the server's own level
+ * from the domain's services as `search services` already knows them,
+ * deeper by the name the parent gave -- a level down each. Commands, when
+ * the entity advertises http://jabber.org/protocol/commands: its `adhoc
+ * list` by name, the first few with the rest behind "Show all", each
+ * opening the command sheet straight into that command. Identity last: in
+ * words, the raw category/type beside it, the software's name under it,
+ * and the features folded under "Features (n)", the namespaces only once
+ * unfolded (Connection info reads the server's into words).
  */
 @customElement('aim-disco-browser')
 export class AimDiscoBrowser extends LitElement {
@@ -117,17 +130,29 @@ export class AimDiscoBrowser extends LitElement {
                 margin-bottom: 12px;
             }
 
-            .where .jid {
+            form.where input {
                 flex: 1 1 auto;
                 min-width: 0;
-                display: grid;
+                padding: 7px 10px;
+                border: var(--hairline-width) solid var(--hairline);
+                border-radius: var(--radius-control);
+                background-color: var(--field);
+                color: var(--text-primary);
+                font: inherit;
+            }
+
+            form.where input.node {
+                flex: 0 1 30%;
+            }
+
+            .here {
+                display: block;
+                margin: -4px 0 12px;
                 overflow-wrap: anywhere;
             }
 
-            .where .node {
-                font-size: var(--font-size-small);
-                color: var(--text-dim);
-                font-family: var(--font-mono, monospace);
+            .go-error {
+                margin: -4px 0 12px;
             }
 
             ul.ns {
@@ -171,6 +196,12 @@ export class AimDiscoBrowser extends LitElement {
     @state() private commandsAsking = false;
     @state() private commandsFailed = '';
     @state() private showAllCommands = false;
+    /** The address and node in the field, to query on Go. */
+    @state() private target = '';
+    @state() private targetNode = '';
+    /** Why the address typed was not shown: not an address, or its query failed. */
+    @state() private goError = '';
+    @state() private going = false;
     /** The domain's services by lower-cased JID (`search services`), to say what the server's items are. */
     @state() private services = new Map<string, Service>();
 
@@ -205,9 +236,21 @@ export class AimDiscoBrowser extends LitElement {
         return this.path[this.path.length - 1]!;
     }
 
+    /** Show the level at the end of the path, asking it afresh. */
     async #load() {
         const gen = ++this.#gen;
         const { jid, node } = this.here;
+        this.#reset();
+        const r = await this.#query(jid, node);
+        if (gen !== this.#gen) return;
+        this.#show(r, gen);
+    }
+
+    /** The field shows where the browser is; the level's state starts over. */
+    #reset() {
+        this.target = this.here.jid;
+        this.targetNode = this.here.node;
+        this.goError = '';
         this.info = null;
         this.items = null;
         this.failed = '';
@@ -216,19 +259,31 @@ export class AimDiscoBrowser extends LitElement {
         this.commandsAsking = false;
         this.commandsFailed = '';
         this.showAllCommands = false;
+    }
+
+    /** One `disco info` and one `disco items`; `failed` when neither answered. */
+    async #query(jid: string, node: string): Promise<{ info: DiscoInfo; items: DiscoItem[]; failed: string }> {
         const args = node ? { acc: this.acc, jid, node } : { acc: this.acc, jid };
         const [info, items] = await Promise.allSettled([
             this.store.backend.request<DiscoInfo>('disco', 'info', args),
             this.store.backend.request<DiscoItem[]>('disco', 'items', args),
         ]);
-        if (gen !== this.#gen) return;
-        this.info = info.status === 'fulfilled' && info.value ? info.value : { identities: [], features: [], forms: [] };
-        this.items = items.status === 'fulfilled' && Array.isArray(items.value) ? items.value : [];
-        if (info.status === 'rejected' && items.status === 'rejected') this.failed = errorText(info.reason) || t('It did not answer.');
+        return {
+            info: info.status === 'fulfilled' && info.value ? info.value : { identities: [], features: [], forms: [] },
+            items: items.status === 'fulfilled' && Array.isArray(items.value) ? items.value : [],
+            failed: info.status === 'rejected' && items.status === 'rejected' ? errorText(info.reason) || t('It did not answer.') : '',
+        };
+    }
+
+    /** A level's answers on screen, then its commands when it advertises them. */
+    async #show(r: { info: DiscoInfo; items: DiscoItem[]; failed: string }, gen: number) {
+        this.info = r.info;
+        this.items = r.items;
+        this.failed = r.failed;
         if (!(this.info.features ?? []).includes(COMMANDS_NS)) return;
         this.commandsAsking = true;
         try {
-            const commands = await listCommands(this.store.backend, this.acc, jid);
+            const commands = await listCommands(this.store.backend, this.acc, this.here.jid);
             if (gen !== this.#gen) return;
             this.commands = commands;
         } catch (err) {
@@ -237,6 +292,36 @@ export class AimDiscoBrowser extends LitElement {
         }
         this.commandsAsking = false;
     }
+
+    /**
+     * Go: the address (and node) typed, asked before anything moves, so a
+     * bad one or one that does not answer leaves the level shown and says so
+     * in one line. Asked, it is a level down from here, Back returning.
+     */
+    #go = async (e: Event) => {
+        e.preventDefault();
+        const jid = this.target.trim();
+        const node = this.targetNode.trim();
+        if (!JID.test(jid)) {
+            this.goError = t('That is not an address.');
+            return;
+        }
+        const gen = ++this.#gen;
+        this.goError = '';
+        this.going = true;
+        const r = await this.#query(jid, node);
+        if (gen !== this.#gen) return;
+        this.going = false;
+        if (r.failed) {
+            this.goError = t('{jid} did not answer: {reason}', { jid, reason: r.failed });
+            return;
+        }
+        const here = this.here;
+        const place = { jid, node, name: '' };
+        this.path = here.jid === jid && here.node === node ? [...this.path.slice(0, -1), place] : [...this.path, place];
+        this.#reset();
+        void this.#show(r, gen);
+    };
 
     #run(cmd: AdhocItem) {
         const here = this.here;
@@ -269,18 +354,35 @@ export class AimDiscoBrowser extends LitElement {
                     'Everything your server offers, and the services beside it: chatrooms, file upload, gateways to other networks, and what each one can do for you. Tap an entry to look inside.',
                 )}
             </p>
-            <div class="where">
+            <form class="where" @submit=${this.#go}>
                 ${this.path.length > 1
                     ? html`<button type="button" class="tool back" title=${t('Back')} @click=${() => this.#back()}>
                           ${icon('arrowBack', 18)}<span class="sr-only">${t('Back')}</span>
                       </button>`
                     : nothing}
-                <span class="jid">
-                    <strong class="here">${here.name || here.jid}</strong>
-                    ${here.name ? html`<span class="node">${here.jid}</span>` : nothing}
-                    ${here.node ? html`<span class="node">${here.node}</span>` : nothing}
-                </span>
-            </div>
+                <input
+                    class="target"
+                    type="text"
+                    autocomplete="off"
+                    spellcheck="false"
+                    aria-label=${t('Address')}
+                    .value=${this.target}
+                    @input=${(e: Event) => (this.target = (e.target as HTMLInputElement).value)}
+                />
+                <input
+                    class="node"
+                    type="text"
+                    autocomplete="off"
+                    spellcheck="false"
+                    placeholder=${t('Node')}
+                    aria-label=${t('Node')}
+                    .value=${this.targetNode}
+                    @input=${(e: Event) => (this.targetNode = (e.target as HTMLInputElement).value)}
+                />
+                <button type="submit" class="btn go" ?disabled=${this.going || !this.target.trim()}>${t('Go')}</button>
+            </form>
+            ${this.goError ? html`<p class="error go-error" role="alert">${this.goError}</p>` : nothing}
+            ${here.name ? html`<strong class="here">${here.name}</strong>` : nothing}
             <div class="settings">${this.#body()}</div>
         </aim-sheet>`;
     }
@@ -291,7 +393,9 @@ export class AimDiscoBrowser extends LitElement {
         const items = this.items;
         if (!info || !items) return html`<p class="dim loading">${t('Reading…')}</p>`;
         const features = [...(info.features ?? [])];
-        return html`${card({ title: t('Identity'), cls: 'identities' }, [
+        return html`${this.#items(items)}
+            ${features.includes(COMMANDS_NS) ? this.#commands() : nothing}
+            ${card({ title: t('Identity'), cls: 'identities' }, [
                 ...(info.identities ?? []).map((id) => {
                     const { kind, name } = identityText(id as Record<string, unknown>);
                     const r = id as Record<string, unknown>;
@@ -305,12 +409,8 @@ export class AimDiscoBrowser extends LitElement {
                     });
                 }),
                 (info.identities ?? []).length ? nothing : noteRow(t('None.'), { cls: 'no-identity' }),
-            ])}
-            ${this.#items(items)}
-            ${features.includes(COMMANDS_NS) ? this.#commands() : nothing}
-            ${card({ title: t('Features'), desc: t('What it says it can do, by namespace.'), cls: 'features' }, [
                 actionRow({
-                    title: tn('{n} feature', '{n} features', features.length),
+                    title: t('Features ({n})', { n: features.length }),
                     cls: 'features-toggle',
                     expanded: this.showFeatures,
                     controls: 'disco-features',
@@ -321,23 +421,28 @@ export class AimDiscoBrowser extends LitElement {
             ])}`;
     }
 
-    /** A level down each; on the server's own level, each says what it is, as the domain's services were described. */
+    /**
+     * A level down each. On the server's own level these are its services,
+     * each by what it is in words over its address, as the domain's
+     * services were described; deeper, by the name the parent gave.
+     */
     #items(items: DiscoItem[]) {
         const here = this.here;
         const top = !here.node && here.jid.toLowerCase() === this.domain.toLowerCase();
         return card(
-            { title: t('Items'), cls: 'items' },
+            { title: top ? t('Services') : t('Items'), cls: 'items' },
             items.length
                 ? items.map((item) => {
                       const jid = String(item.jid);
                       const service = top && !item.node ? this.services.get(jid.toLowerCase()) : undefined;
                       if (service) {
-                          const words = serviceWords(service);
+                          const words = serviceWords(service, false);
                           const name = item.name || service.name;
-                          const extra = name && !words.toLowerCase().includes(name.toLowerCase()) ? name : '';
+                          const title = words || name || jid;
+                          const extra = name && !title.toLowerCase().includes(name.toLowerCase()) ? name : '';
                           return actionRow({
-                              title: jid,
-                              subtitle: [words, extra].filter(Boolean).join(' · ') || undefined,
+                              title,
+                              subtitle: [jid, extra].filter(Boolean).join(' · '),
                               cls: 'item',
                               onClick: () => this.#open(item),
                           });
