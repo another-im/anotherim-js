@@ -1117,12 +1117,15 @@ def account_screens(theme):
             ('the account first, with its picture, dot and status, ticked', f"(() => {{ const b = {MENU}.querySelector('button.item'); return !!b.querySelector('.icon-slot aim-avatar') && !!b.querySelector('.icon-slot .dot') && b.querySelector('.line2').textContent.trim().length > 0 && !!b.querySelector('.checked'); }})()"),
             ('then Add an account, Set status, My profile, Saved messages, Contacts, Settings, More', f"[...{MENU}.querySelectorAll('button.item .label')].map((l) => (l.querySelector('.line1') || l).textContent.trim()).slice(1).join('|') === 'Add an account…|Set status…|My profile|Saved messages|Contacts|Settings|More'"),
             ('More wears its chevron', f"!!{MENU}.querySelector('button.item:last-of-type .more-mark svg')"),
+            ('My profile wears one person, Contacts two', f"(() => {{ const b = [...{MENU}.querySelectorAll('button.item')]; const of = (l) => b.find((x) => x.querySelector('.label').textContent.trim() === l).querySelector('.icon-slot [data-icon]').dataset.icon; return of('My profile') === 'person' && of('Contacts') === 'group'; }})()"),
             ('the menu stays on screen', f"(() => {{ const r = {MENU}.getBoundingClientRect(); return r.right <= innerWidth && r.bottom <= innerHeight && r.left >= 0; }})()"),
         ], '', None, theme),
         (f'account menu more {theme}', 1100, 720, [
             f"{LIST}.querySelector('.title .me').click()",
             f"[...{MENU}.querySelectorAll('button.item')].at(-1).click()",
-            ('More is a menu of its own: Back, Connection info, XML console, Find people, Transports, Service discovery, Night mode', f"[...{MENU}.querySelectorAll('button.item .label')].map((l) => l.textContent.trim()).join('|') === 'Back|Connection info|XML console|Find people|Transports|Service discovery|Night mode'"),
+            # Transports went into Find people; Service discovery sits with Connection info and XML console (2026-10-21).
+            ('More is a menu of its own: Back, Find people, then Connection info, XML console and Service discovery together, Night mode', f"[...{MENU}.querySelectorAll('button.item .label')].map((l) => l.textContent.trim()).join('|') === 'Back|Find people|Connection info|XML console|Service discovery|Night mode'"),
+            ('a line above Connection info, none between it and Service discovery', f"(() => {{ const k = [...{MENU}.children].filter((c) => c.matches('button.item, .sep')).map((c) => c.matches('.sep') ? '-' : c.querySelector('.label').textContent.trim()); const i = k.indexOf('Connection info'); return k[i - 1] === '-' && k[i + 1] === 'XML console' && k[i + 2] === 'Service discovery'; }})()"),
         ], '', None, theme),
         (f'connection info {theme}', 1100, 800, [
             "anotherim.store.ui.open('server-info', { acc: 'ann@another.im' })",

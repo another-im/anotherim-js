@@ -90,6 +90,9 @@ describe('the account menu', () => {
         expect(items.at(-1)!.more).toBe(true);
         items[1]!.run();
         expect(added).toBe(1);
+        // My profile wears one person, Contacts two.
+        expect(items[3]).toMatchObject({ icon: 'person' });
+        expect(items[5]).toMatchObject({ icon: 'group' });
         items[3]!.run();
         expect(store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'contact-info', props: { acc: ACCOUNT, jid: ACCOUNT } });
         items[5]!.run();
@@ -102,22 +105,24 @@ describe('the account menu', () => {
         await backend.stop();
     });
 
-    it('opens More in its place: Back, Connection info, XML console, Find people, Transports, Service discovery', async () => {
+    it('opens More in its place: Back, Find people, then Connection info, XML console and Service discovery together', async () => {
         const { backend, store } = await opened();
         const at = { x: 0, y: 0 };
         accountMenuItems(store, ACCOUNT, () => {}, at).at(-1)!.run();
         const more = store.ui.state.menu!;
         expect(more.title).toBe('More');
-        expect(more.items.map((i) => i.label)).toEqual(['Back', 'Connection info', 'XML console', 'Find people', 'Transports', 'Service discovery', 'Night mode']);
-        expect(more.items[2]).toMatchObject({ icon: 'code' });
-        more.items[1]!.run();
+        expect(more.items.map((i) => i.label)).toEqual(['Back', 'Find people', 'Connection info', 'XML console', 'Service discovery', 'Night mode']);
+        // Transports is a part of Find people now; the server's tools are one group, a line above it, no label.
+        expect(more.items.map((i) => i.label)).not.toContain('Transports');
+        expect(more.items.map((i) => !!i.separator)).toEqual([false, true, true, false, false, true]);
+        expect(more.items[3]).toMatchObject({ icon: 'code' });
+        more.items[2]!.run();
         expect(store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'server-info', props: { acc: ACCOUNT } });
-        // Find people, with the server's commands gone to Service discovery.
-        expect(more.items[3]).toMatchObject({ icon: 'personAdd' });
-        more.items[3]!.run();
+        expect(more.items[1]).toMatchObject({ icon: 'personAdd' });
+        more.items[1]!.run();
         expect(store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'find-people', props: { acc: ACCOUNT } });
         expect(more.items.map((i) => i.label)).not.toContain('Server commands');
-        more.items[5]!.run();
+        more.items[4]!.run();
         expect(store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'disco', props: { acc: ACCOUNT, jid: 'another.im' } });
         more.items[0]!.run();
         expect(store.ui.state.menu!.items.map((i) => i.label)).toContain('My profile');
@@ -131,7 +136,7 @@ describe('the account menu', () => {
         night().run();
         expect(document.documentElement.dataset.theme).toBe(before);
         forgetTheme();
-        expect(moreMenuItems(store, ACCOUNT, () => {}, at)).toHaveLength(7);
+        expect(moreMenuItems(store, ACCOUNT, () => {}, at)).toHaveLength(6);
         await backend.stop();
     });
 

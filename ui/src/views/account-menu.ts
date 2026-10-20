@@ -6,7 +6,6 @@ import { ownPresence } from '../state/own-presence.js';
 import { presenceTone } from '../state/chat-actions.js';
 import { unreadTotal } from '../state/unread.js';
 import { openSavedMessages } from '../state/self-chat.js';
-import { modules } from '../edition.js';
 import { canOpenWindows, openWindow } from '../state/windows.js';
 import { chooseTheme, currentTheme } from '../state/theme.js';
 import { openXmlConsole } from '../state/xml-console-window.js';
@@ -33,9 +32,9 @@ import './sheets/xml-console.js';
  *   front. Then Add account.
  *   Set status, My profile (contact info about oneself), Saved messages,
  *   Contacts (the new-chat picker on its Contacts tab), Settings.
- *   More ›: Connection info, XML console, Find people, the
- *   transports, Service discovery -- a second menu in the first one's
- *   place -- Night mode, a switch for the theme there and then, as Preferences'
+ *   More ›: Find people, then Connection info, XML console and Service
+ *   discovery together -- a second menu in the first one's place -- Night
+ *   mode, a switch for the theme there and then, as Preferences'
  *   (picking it stops following the system; the user, 2026-10-12)
  *   -- and, in the desktop app, New window: another window on the account
  *   in front (state/windows.ts; the user, 2026-10-12: 'in "More..."
@@ -58,7 +57,15 @@ import './sheets/xml-console.js';
  * here, so nobody knew they were there (the user, 2026-10-19: "we should
  * also add command to discover people in jabber", and "there should be
  * possibility to add for example telegram contact if the transport supports
- * needed XEP"). docs/discovery.md has the four screens.
+ * needed XEP"). docs/discovery.md has the screens.
+ *
+ * Transports left More on 2026-10-21, folded into Find people with each
+ * network a section of it, and Service discovery moved up beside XML console
+ * and Connection info, the other two that show the server as it is (the
+ * user: "Service discovery is more like 'Advanced' feature, like XML console
+ * and Connection info. but Find people should be light and easy"). My
+ * profile wears one person, Contacts' two ("change icon of 'My profile' from
+ * fingerprint to what 'Contacts' is but one human instead of two").
  *
  * Then whatever the app adds at the end (`contribute('settings', …)`:
  * Install app, while a browser offers it).
@@ -98,7 +105,7 @@ export function accountMenuItems(store: Store, acc: string, addAccount: () => vo
         ...accounts,
         { label: t('Add an account…'), icon: 'add', run: addAccount },
         { label: t('Set status…'), icon: 'edit', separator: true, disabled: !has, run: () => store.ui.open('presence', { acc }) },
-        { label: t('My profile'), icon: 'fingerprint', disabled: !has, run: () => store.ui.open('contact-info', { acc, jid: acc }) },
+        { label: t('My profile'), icon: 'person', disabled: !has, run: () => store.ui.open('contact-info', { acc, jid: acc }) },
         { label: t('Saved messages'), icon: 'bookmark', disabled: !has, run: () => void openSavedMessages(store) },
         { label: t('Contacts'), icon: 'group', disabled: !has, run: () => store.ui.open('new-chat', { acc, tab: 'contacts' }) },
         { label: t('Settings'), icon: 'tune', run: () => store.ui.open('preferences') },
@@ -122,15 +129,14 @@ export function accountWindowItems(store: Store, acc: string): MenuItem[] {
     ];
 }
 
-/** The server's own: its connection and its stream, the people it can find, the networks it reaches, what it hosts. */
+/** The people the server can find, then the server's own: its connection, its stream, what it hosts. */
 export function moreMenuItems(store: Store, acc: string, addAccount: () => void, at: { x: number; y: number }): MenuItem[] {
     const domain = domainOf(acc);
     const items: Array<MenuItem | false> = [
         { label: t('Back'), icon: 'arrowBack', run: () => store.ui.menu({ ...at, items: accountMenuItems(store, acc, addAccount, at) }) },
+        { label: t('Find people'), icon: 'personAdd', separator: true, run: () => store.ui.open('find-people', { acc }) },
         { label: t('Connection info'), icon: 'globe', separator: true, run: () => store.ui.open('server-info', { acc }) },
         { label: t('XML console'), icon: 'code', run: () => void openXmlConsole(store, acc) },
-        { label: t('Find people'), icon: 'personAdd', run: () => store.ui.open('find-people', { acc }) },
-        modules.transports && { label: t('Transports'), icon: 'openInNew', run: () => store.ui.open('transports', { acc }) },
         { label: t('Service discovery'), icon: 'search', run: () => store.ui.open('disco', { acc, jid: domain }) },
         { label: t('Night mode'), icon: 'moon', toggle: true, checked: currentTheme() === 'night', separator: true, run: () => chooseTheme(currentTheme() === 'night' ? 'day' : 'night') },
         canOpenWindows() && { label: t('New window'), icon: 'openInNew', separator: true, run: () => openWindow(acc) },
