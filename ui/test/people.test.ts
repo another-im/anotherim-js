@@ -4,7 +4,7 @@ import type { JsonValue } from '../src/protocol/frames.js';
 import { AdhocCommand, actionLabel, conditionOf } from '../src/state/adhoc.js';
 import { displayForm, formComplete, formValues, type WireForm } from '../src/state/forms.js';
 import { AddressResolver, atName, gateways, localResolution, resolutionText } from '../src/state/gateways.js';
-import { PeopleFinder, fits, nameField } from '../src/state/people.js';
+import { PeopleFinder, fits, nameField, prefixOf } from '../src/state/people.js';
 import { Store } from '../src/state/store.js';
 import '../src/views/find-people-sheet.js';
 import '../src/views/command-sheet.js';
@@ -188,7 +188,7 @@ describe('PeopleFinder', () => {
             acc: ACC,
             service: 'vjud.x',
             form: SEARCH_FORM as unknown as JsonValue,
-            values: { fn: 'Ka', tags: ['a'] },
+            values: { fn: 'Ka*', tags: ['a'] },
         });
         transport.answer('search', 'submit', {
             reported: [],
@@ -224,6 +224,8 @@ describe('PeopleFinder', () => {
         expect(nameField({ fields: [{ var: 'username', type: 'text-single' }] })).toBe('username');
         expect(nameField({ fields: [{ var: 'x', type: 'boolean' }, { var: 'q', type: 'text-single' }] })).toBe('q');
         expect(nameField(null)).toBe('');
+        // The home directory matches the start of a name: a star after it, unless typed, or an address or an @username.
+        expect(['Ka', 'Ka*', 'kadri@x', '@alice_example'].map(prefixOf)).toEqual(['Ka*', 'Ka*', 'kadri@x', '@alice_example']);
     });
 });
 

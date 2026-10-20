@@ -202,7 +202,7 @@ export class PeopleFinder {
         this.#gen++;
         this.#patch({ query, sections: {} });
         if (!query) return;
-        for (const d of this.directories) this.#ask(d.jid, [this.#searchService(d.jid, query)]);
+        for (const d of this.directories) this.#ask(d.jid, [this.#searchService(d.jid, prefixOf(query))]);
         for (const g of this.gateways) this.#askGateway(g, query);
     }
 
@@ -282,6 +282,16 @@ export class PeopleFinder {
         this.#state = { ...this.#state, ...part };
         for (const fn of [...this.#listeners]) fn(this.#state);
     }
+}
+
+/**
+ * The text as a home directory is asked it: a name with a trailing `*`, so
+ * the start of a name finds it (ejabberd's vjud matches a value exactly
+ * unless it ends in one, and takes the star as "begins with"); left as typed
+ * when it already has one, or is an address or an @username.
+ */
+export function prefixOf(text: string): string {
+    return text.endsWith('*') || text.startsWith('@') || localResolution(text) ? text : `${text}*`;
 }
 
 /**

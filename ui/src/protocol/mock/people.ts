@@ -301,13 +301,15 @@ mockHandler('search.submit', (args) => {
             rows: rows.map((p) => ({ jid: p.jid, fields: { jid: p.jid, name: p.name, username: `@${p.username}` } })),
         };
     }
-    // The mock's own matching: every criterion given is a case-insensitive
-    // prefix of the same column, as vjud's mnesia match roughly is.
+    // The mock's own matching: every criterion given matches the same
+    // column, case-insensitively, as vjud's mnesia match does.
     const rows = LISTED.filter((p) =>
         Object.entries(values).every(([k, v]) => {
             if (!v || k === 'FORM_TYPE') return true;
-            const have = (p as Record<string, string>)[k] ?? '';
-            return have.toLowerCase().startsWith(String(v).toLowerCase());
+            // vjud's own rule: a trailing * matches the start, else the whole value.
+            const have = ((p as Record<string, string>)[k] ?? '').toLowerCase();
+            const want = String(v).toLowerCase();
+            return want.endsWith('*') ? have.startsWith(want.slice(0, -1)) : have === want;
         }),
     );
     return {

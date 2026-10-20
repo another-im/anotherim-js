@@ -24,7 +24,7 @@ someone, each saying in one line what it takes while it has nothing to show.
 | section | when | what the text becomes |
 |---|---|---|
 | (a row on top) | the text is an XMPP address | a row at once, before Search: Open chat, Add |
-| On another.im | a service on the domain answers `jabber:iq:search` (XEP-0055) and is no gateway | the directory's form, the text in its name field (`nameField`: fn, name, nick, username, user… else its first text field); the people it answers |
+| On another.im | a service on the domain answers `jabber:iq:search` (XEP-0055) and is no gateway | the directory's form, the text in its name field (`nameField`: fn, name, nick, username, user… else its first text field) with a `*` after it, unless typed or the text is an address or an @username, so it matches the start of a name; the people it answers |
 | Telegram | a gateway of kind `telegram` | linked: the @username (or a user id) through `gateway translate` (XEP-0100) and the gateway's own XEP-0055 search where it has one, each JID once; not linked: one button, Link Telegram account |
 | Matrix | a gateway of kind `matrix` | a Matrix ID translated here (`matrixResolution`), as typed, nothing asked: Open chat and Add, or Join room for `#room:server` |
 | Telephone | a gateway of kind `sip` | a phone number through `gateway translate`, where it translates |
@@ -79,6 +79,6 @@ Turning it on (`mod_vcard: search: true`) makes ejabberd host
 `vjud.<domain>`, which answers XEP-0055 with a form of vCard fields (user,
 full name, nickname, email and so on); the client would then search it as
 the "On another.im" section with no change, the text going into its full
-name field (ejabberd matches a value exactly unless it ends in `*`). Only accounts that publish a
-vCard are found, and ejabberd's `allow_return_all` and `matches` options
-decide whether an empty search lists everyone and how many come back.
+name field with a `*` after it, so the search matches the start of a name.
+Only accounts that publish a vCard are found, and ejabberd's
+`allow_return_all` and `matches` options decide whether an empty search lists everyone and how many come back.
