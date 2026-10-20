@@ -805,29 +805,29 @@ export type MediaStatus = {
     requested: string;
 };
 
-/** A mention in a message's body: who is named, and where. Today a XEP-0372 reference (begin, end, uri); kind, jid, occupant_id and role are reserved at 0.9.9-alpha6 for XEP-0513 explicit mentions and XEP-0452 MUC mention notifications, left unset on a row and accepted and ignored by `message send`. Other fields may arrive, as strings. */
+/** A mention in a message's body: who is named, and where. A XEP-0372 reference gives begin, end and uri; since 1.0.5 a XEP-0513 explicit mention (urn:xmpp:mentions:0) is read and sent as well, and sets kind with jid, occupant_id or role. A reference and an explicit mention of the same person over the same span are one Mention. `message send` sends a person (kind `user` or unset) as a reference and, where it knows who that is, a <mention/> by occupant id or bare JID beside it; a group (`everyone`, `role`) as a <mention/> alone. Other fields may arrive, as strings. */
 export type Mention = {
-    /** Read-only: whether the mention is live for its reader (XEP-0513). */
+    /** Since 1.0.5. Read only: the sender marked the mention <active/>, alert only if the person is active now. tacky counts it as any mention (mentions_me); what active means is the host's to judge. Absent otherwise; `message send` does not send it. */
     active?: boolean;
-    /** Where the mention starts in the body, in code points from 0; 0 with `end` 0 for a mention with no span (an @all or a role mention with no text range). */
+    /** Where the mention starts in the body, in code points from 0. 0 with `end` 0 when it marks no span: a group, or an explicit mention whose sender gave no offsets. */
     begin: number;
     /** Where it ends, in code points, exclusive. */
     end: number;
-    /** Reserved (XEP-0513): the bare JID of the person named, where it is known (a contact, or a room member in a non-anonymous room). */
+    /** Since 1.0.5 (XEP-0513): the bare JID of the person named, where it is known: a contact, or a room member in a room that shows real JIDs and does not vouch for occupant ids. On `message send` the caller's own, else worked out (see `uri`). */
     jid?: Jid;
-    /** Reserved (XEP-0513): `user` names one person (jid, occupant_id), `everyone` the whole room, `role` everyone holding `role`; unset today, which means `user`. */
+    /** Since 1.0.5 (XEP-0513): `user` names one person (jid or occupant_id), `everyone` the whole room (#channel), `role` everyone holding `role`. Unset on a reference that came (or went) without an explicit mention, which means `user`. */
     kind?: MentionKind;
-    /** Read-only: the sender asked that the mention not alert (XEP-0513 noping); it never counts as a mention of us. */
+    /** Since 1.0.5. Read only: the sender marked the mention <noping/>, asking that the person not be alerted; such a mention never sets mentions_me (nor does our nick in the text beside one that names us). Absent otherwise; `message send` does not send it. */
     noping?: boolean;
-    /** Reserved (XEP-0513, XEP-0421): the room occupant named, by the stable id a nick change does not move. */
+    /** Since 1.0.5 (XEP-0513, XEP-0421): the room occupant named, by the stable id a nick change does not move. It names us only in a room that vouches for occupant ids (MucRoomInfo.occupant_id). On `message send` the caller's own, else the occupant id of whoever is in the room under the uri's nick, where the room vouches for ids. */
     occupant_id?: string;
-    /** Reserved (XEP-0513): for kind `role`, the room role named (`moderator`, `participant`, `visitor`). */
+    /** Since 1.0.5 (XEP-0513): for kind `role`, the room role named: `moderator`, `participant` or `visitor` (#moderators, #participants, #visitors). Affiliation, hat, space and server groups are not read. */
     role?: string;
-    /** Who is mentioned, as an xmpp: URI: a contact's bare JID, or a room occupant's room@service/nick; "" when an occupant id could not be resolved to anyone. */
+    /** Who is mentioned, as an xmpp: URI: a contact's bare JID, or a room occupant's room@service/nick; for a group, the room's xmpp:room@service. On an explicit mention received it is the occupant the occupant id or JID names where that occupant is in the room, else the JID; "" when neither is known (an occupant id of someone not in the room). `message send` takes it required for a person, optional for a group. */
     uri: string;
 };
 
-/** Who a XEP-0513 explicit mention names (reserved at 0.9.9-alpha6): one person, everyone in the room, or everyone holding a room role. */
+/** Who a XEP-0513 explicit mention names (since 1.0.5): one person, everyone in the room, or everyone holding a room role. */
 export type MentionKind = 'user' | 'everyone' | 'role';
 export const MentionKindValues = ['user', 'everyone', 'role'] as const;
 
@@ -868,9 +868,9 @@ export type Message = {
     /** Since 1.0.0-beta2. On a chat list entry's `last_message` that is a `me` row only: the line a preview shows, `* <name> <rest>`, the name the author module gives the sender (as notify <Notify>'s body reads). */
     me_text?: string;
     media?: string;
-    /** XEP-0372 mentions, their offsets indexing the body as stored (a reply's quote already gone); absent when there are none. XEP-0513 explicit mentions will be listed here as well, with the reserved Mention fields set. */
+    /** XEP-0372 and (since 1.0.5) XEP-0513 mentions, their offsets indexing the body as stored (a reply's quote already gone), ordered by where they start, at most 64 (a message with more than 64 explicit mentions has none of them read); absent when there are none. */
     mentions?: Mention[];
-    /** Whether the row mentions us, as libtacky counts it for `unread_mentions`: by our occupant id, our bare JID, the whole room or a role we hold; a noping mention never, our own echo never. */
+    /** Since 1.0.5. Whether the row names this user, as tacky decided when it arrived: a room message mentioning us by reference, explicit mention (our occupant id where the room vouches, our JID, the room, a role we hold; never one marked noping) or our nick in the text, or a relayed invite there. 0 on our own rows, on 1:1 rows, on tombstones and on an unreadable run. What unread_mentions counts. */
     mentions_me: boolean;
     /** Set when the server echoed a pending send under a new stamp. */
     newtimestamp?: TimestampUs;
@@ -2851,8 +2851,8 @@ export type ChatsMuteArgs = {
     acc: Jid;
     /** The chat's JID. */
     jid: Jid;
-    /** A room only: mentions still alert and push through the mute (the room on mentions only until it ends); default false, everything silenced. */
-    mentions?: boolean;
+    /** Since 1.0.5. On a room, 1 mutes it with mentions through ("mentions only") for the time, 0 (the default) silences it, mentions included. Ignored on a 1:1 chat, which has no mentions to let through. */
+    mentions?: boolean | 0 | 1;
     /** `never`, or seconds from now. */
     until?: number | string;
 };
@@ -3883,7 +3883,7 @@ export type MessageSendArgs = {
     body: string;
     /** The chat's JID. */
     chat: Jid;
-    /** XEP-0372 mentions in body, offsets into body as given; one out of the body or naming no xmpp: JID is an error and nothing is sent. Each Mention's XEP-0513 fields (kind, jid, occupant_id, role) are reserved at 0.9.9-alpha6: accepted and ignored, so the message goes out as without them. */
+    /** Mentions in body, offsets into body as given; one out of the body or naming no xmpp: JID is an error and nothing is sent. A person (kind unset or `user`) needs begin, end and uri, and goes out as a XEP-0372 reference and, since 1.0.5, a XEP-0513 <mention/>: by the occupant_id or bare jid given, else by the occupant id (room vouching for ids) or real JID (room showing it) of whoever is in the room under the uri's nick, else by the uri's bare JID when it names no room occupant; an occupant known by neither gets the reference alone. Since 1.0.5 kind `everyone` and kind `role` (role moderator, participant or visitor) mention the room or a role in it (#channel, #moderators, ...) with no reference; their begin, end and uri are optional, and outside a room they are an error. The row keeps what was sent, and a retry sends it again; noping and active are not sent. */
     mentions?: Mention[];
     /** The stamp of the message this one answers (XEP-0461). */
     reply_to_ts?: TimestampUs;
@@ -8187,7 +8187,7 @@ export class ChatsWire {
         return this.#backend.request<T>('chats', 'looking', args);
     }
 
-    /** Mute a chat until -until (`never`, or seconds from now), synced to our other devices. A room muted this way is quiet, mentions included (its default is muted with mentions through); `unmute` puts it back on mentions only. */
+    /** Mute a chat until -until (`never`, or seconds from now), synced to our other devices. A room muted this way is quiet, mentions included (notify get: muted 1, mentions 0; ChatEntry.notify `none`), unless -mentions 1 keeps its mentions alerting for the time (muted 1, mentions 1; ChatEntry.notify `mentions`); ChatEntry.muted_until says until when either way. Since 1.0.5 a room's mute with an end lapses back to the level the room had when it was muted -- every message, mentions only, or silenced -- and not to its default (an older device that ignores this lapses it to the default); a permanent one stays until `unmute`, which puts the room on its default, mentions only. */
     mute<T = string>(args: ChatsMuteArgs): Promise<T> {
         return this.#backend.request<T>('chats', 'mute', args);
     }
@@ -8207,7 +8207,7 @@ export class ChatsWire {
         return this.#backend.request<T>('chats', 'show', args);
     }
 
-    /** Unmute a chat: a 1:1 chat alerts on every message again, a room goes back to its default, muted with mentions through (a room that should alert on all of its traffic is set with `notify set -muted 0`). */
+    /** Unmute a chat: a 1:1 chat alerts on every message again, a room goes back to its default, muted with mentions through, whatever it was before the mute (a room that should alert on all of its traffic is set with `notify set -muted 0`; a timed mute that lapses by itself goes back to the room's level before it, since 1.0.5). */
     unmute<T = string>(args: ChatsUnmuteArgs): Promise<T> {
         return this.#backend.request<T>('chats', 'unmute', args);
     }
