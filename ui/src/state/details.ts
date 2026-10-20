@@ -1,6 +1,7 @@
 import type { Store } from './store.js';
 import { Observable } from './observable.js';
-import { DETAILS_PANE } from './preferences.js';
+import { sameChat } from '../protocol/model.js';
+import { DETAILS_PANE, ROOM_MEMBERS } from './preferences.js';
 
 /*
  * The page about the open conversation -- the contact's for a 1:1 chat, the
@@ -24,6 +25,14 @@ import { DETAILS_PANE } from './preferences.js';
  * button puts them beside the chat whatever the preference, since they are
  * a list to keep an eye on rather than a page to read once, and as a sheet
  * only at phone width. The column shows one page at a time.
+ *
+ * And a room opens with them up (the user, 2026-10-20: "we have too much
+ * empty space nowadays"): on a window wider than a phone, a room opened
+ * while the column is down brings the people up, unless the person put them
+ * away last time -- the pane's close and the People button write
+ * `room_members` (Preferences) `0` when they take it down and `1` when they
+ * bring it up. The column's details page, if up, is left as it is; a 1:1
+ * chat changes nothing.
  */
 /** Which page the column shows: the open chat's details, or a room's people. */
 export type DetailsPanel = 'info' | 'people';
@@ -43,6 +52,8 @@ export class Details extends Observable {
     #panel: DetailsPanel = 'info';
     /** Whether the window has room for the column beside the chat (the shell measures it, `setRoom`). */
     #room = true;
+    /** The open chat last looked at, `acc jid`: a room's people come up once per opening. */
+    #seen = '';
 
     constructor(store: Store) {
         super();
@@ -52,6 +63,7 @@ export class Details extends Observable {
         store.settings.subscribe((key, value) => {
             if (key === DETAILS_PANE && value !== 'sidebar' && this.#shown && this.#panel === 'info') this.close();
         });
+        store.subscribe(() => this.#opened());
     }
 
     /** Whether the side column is up. It shows `store.state.openChat` on `store.state.activeAccount`. */
@@ -91,8 +103,10 @@ export class Details extends Observable {
         this.#store.ui.open(groupchat ? 'muc-details' : 'contact-info', { acc, jid });
     }
 
+    /** Put the column away; the people put away stay away for the next room (`room_members`). */
     close(): void {
         if (!this.#shown) return;
+        if (this.#panel === 'people') this.#store.settings.set(ROOM_MEMBERS, '0');
         this.#shown = false;
         this.changed();
     }
@@ -109,8 +123,29 @@ export class Details extends Observable {
             this.close();
             return;
         }
-        if (this.#wide()) this.#show('people');
-        else this.#store.ui.open('muc-people', { acc, jid });
+        if (this.#wide()) {
+            this.#store.settings.set(ROOM_MEMBERS, '1');
+            this.#show('people');
+        } else this.#store.ui.open('muc-people', { acc, jid });
+    }
+
+    /**
+     * A chat opened: a room, on a window wider than a phone, with the column
+     * down and the people not put away last time, gets them up. Up but
+     * without room (`setRoom`) they wait out of sight as any column does.
+     * Once per opening, so a pane put away stays away while the room is open.
+     */
+    #opened(): void {
+        const { activeAccount: acc, openChat: jid, chats } = this.#store.state;
+        const key = jid ? `${acc} ${jid}` : '';
+        if (key === this.#seen) return;
+        const chat = jid ? chats.find((c) => sameChat(c, acc, jid)) : undefined;
+        // A room's row may land after it is opened (a join): asked again then.
+        if (jid && !chat) return;
+        this.#seen = key;
+        if (!chat?.groupchat || this.#shown || this.#phone()) return;
+        if (this.#store.settings.get(ROOM_MEMBERS, '1') === '0') return;
+        this.#show('people');
     }
 
     #show(panel: DetailsPanel): void {
@@ -127,8 +162,13 @@ export class Details extends Observable {
 
     /** Wider than a phone (the shell's own 720px), and room beside the chat: a column fits there. */
     #wide(): boolean {
+        return this.#room && !this.#phone();
+    }
+
+    /** The shell's own 720px: one pane at a time, no column anywhere. */
+    #phone(): boolean {
         const mm = typeof window === 'undefined' ? undefined : window.matchMedia;
-        return this.#room && !(typeof mm === 'function' && mm.call(window, '(max-width: 720px)').matches);
+        return typeof mm === 'function' && mm.call(window, '(max-width: 720px)').matches;
     }
 }
 

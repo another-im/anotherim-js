@@ -1,5 +1,6 @@
 {
   "(inactive)": "",
+  "(you)": "",
   "({n} could not be decrypted)": {
     "one": "({n} could not be decrypted)",
     "other": "({n} could not be decrypted)"
@@ -36,6 +37,7 @@
   "A passphrase is needed: the one the backup was sealed with, or one to lock this device with.": "",
   "A picture over the limit waits for a tap instead.": "",
   "A ringing call can show over the lock screen once another.im may use full-screen notifications. Until then it rings as a notification.": "",
+  "A room opens with its members in a side panel on a wide window. Closing the panel turns this off; the People button turns it back on.": "",
   "A soft sound with each notification, and a quieter one for a message in the chat you have open.": "",
   "About": "",
   "Abuse": "",
@@ -418,6 +420,7 @@
   "Find people": "",
   "Find people on {network}…": "",
   "Find people…": "",
+  "Find someone": "",
   "Find someone by name in this server's people directory, when it has one, or on the networks it reaches. Or hand someone an invitation in person.": "",
   "Find someone in this room": "",
   "Fingerprint copied": "",
@@ -470,6 +473,7 @@
   "If this was not you, decline it: someone else may have signed in to {jid}.": "",
   "If you both see the same seven emoji, this call is end-to-end encrypted between your two devices.": "",
   "Ignore for 7 days": "",
+  "Ignored": "",
   "Ignoring errors ended {date}": "",
   "Image": "",
   "In": "",
@@ -611,6 +615,7 @@
   "Media — {name}": "",
   "Media, files and links": "",
   "Member": "",
+  "Members": "",
   "Members' devices": "",
   "Mentions only": "",
   "Message": "",
@@ -958,6 +963,7 @@
   "Room info": "",
   "Room invitations": "",
   "Room member": "",
+  "Room members beside the chat": "",
   "Room subject": "",
   "Rooms": "",
   "Round trip": "",
@@ -1683,6 +1689,10 @@
   "{n} person": {
     "one": "{n} person",
     "other": "{n} people"
+  },
+  "{n} person in this room": {
+    "one": "{n} person in this room",
+    "other": "{n} people in this room"
   },
   "{n} person is typing": {
     "one": "{n} person is typing",

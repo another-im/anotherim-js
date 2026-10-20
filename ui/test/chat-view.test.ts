@@ -946,18 +946,26 @@ describe('<aim-chat-view> opening a chat', () => {
         await store.openChat(ROOM);
         await view.updateComplete;
         const people = view.shadowRoot!.querySelector<HTMLButtonElement>('.tool.people')!;
-        expect(people.title).toBe('People');
+        expect(people.querySelector('.sr-only')!.textContent).toBe('People');
         const order = tools().map((b) => b.classList.contains('lock') ? 'lock' : b.classList.contains('people') ? 'people' : b.title);
         expect(order.indexOf('people')).toBe(order.indexOf('lock') + 1);
         expect(order.indexOf('people')).toBeLessThan(order.indexOf('Search this chat'));
-        expect(people.getAttribute('aria-pressed')).toBe('false');
+        // A room opens with its members up on a wide window (happy-dom answers no media query).
+        const d = details(store);
+        expect(d.shown && d.panel).toBe('people');
+        expect(people.getAttribute('aria-pressed')).toBe('true');
         people.click();
         await view.updateComplete;
-        // Beside the chat on a wide window, or a sheet at phone width (happy-dom answers no media query).
-        const d = details(store);
-        expect(d.shown ? d.panel : store.ui.state.sheets.at(-1)?.kind).toBe(d.shown ? 'people' : 'muc-people');
-        if (d.shown) expect(view.shadowRoot!.querySelector('.tool.people')!.getAttribute('aria-pressed')).toBe('true');
+        expect(d.shown).toBe(false);
+        expect(view.shadowRoot!.querySelector('.tool.people')!.getAttribute('aria-pressed')).toBe('false');
+        people.click();
+        await view.updateComplete;
+        expect(d.shown && d.panel).toBe('people');
+        expect(view.shadowRoot!.querySelector('.tool.people')!.getAttribute('aria-pressed')).toBe('true');
         await settle();
+        // How many are in, beside the icon, once the room has said.
+        await vi.waitFor(() => expect(view.shadowRoot!.querySelector('.tool.people .people-count')?.textContent).toBe('6'));
+        expect(view.shadowRoot!.querySelector<HTMLButtonElement>('.tool.people')!.title).toBe('6 people in this room');
         await done();
     });
 

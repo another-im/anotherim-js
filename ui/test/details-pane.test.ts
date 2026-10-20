@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { ChatEntry } from '../src/protocol/model.js';
 import { Store } from '../src/state/store.js';
 import { details } from '../src/state/details.js';
-import { DETAILS_PANE, preferences } from '../src/state/preferences.js';
+import { DETAILS_PANE, ROOM_MEMBERS, preferences } from '../src/state/preferences.js';
 import { menuItems } from '../src/views/menus.js';
 import '../src/views/contacts.js';
 import '../src/views/contact-info.js';
@@ -229,6 +229,95 @@ describe('the conversation details: sheet or side panel', () => {
         d.open(ACC, 'tea@rooms.example.net', true);
         expect(d.shown).toBe(false);
         expect(kinds(store)).toEqual([['muc-details', { acc: ACC, jid: 'tea@rooms.example.net' }]]);
+    });
+});
+
+describe("a room's members up by default (room_members)", () => {
+    afterEach(() => {
+        vi.unstubAllGlobals();
+        document.body.replaceChildren();
+    });
+
+    const ROOM = 'tea@rooms.example.net';
+
+    it('opens a room with its members beside the chat on a wide window, and a 1:1 chat with nothing', async () => {
+        const { store } = await seeded();
+        width(false);
+        expect(preferences(store).get(ROOM_MEMBERS)).toBe('1');
+        const d = details(store);
+        void store.openChat('reed@example.net');
+        expect(d.shown).toBe(false);
+        void store.openChat(ROOM);
+        expect(d.shown).toBe(true);
+        expect(d.panel).toBe('people');
+        expect(store.ui.state.sheets).toEqual([]);
+        // Back to the contact: the column stays up and draws nothing there (app-shell).
+        void store.openChat('reed@example.net');
+        expect(d.panel).toBe('people');
+    });
+
+    it('remembers the pane put away, by its close or the People button, and brought back', async () => {
+        const { store } = await seeded();
+        width(false);
+        const d = details(store);
+        void store.openChat(ROOM);
+        expect(d.shown).toBe(true);
+        // The pane's X (the shell's `close`).
+        d.close();
+        expect(store.settings.get(ROOM_MEMBERS)).toBe('0');
+        void store.openChat('reed@example.net');
+        void store.openChat(ROOM);
+        expect(d.shown).toBe(false);
+        // The People button brings it back, and that is remembered too.
+        d.togglePeople(ACC, ROOM);
+        expect(d.shown).toBe(true);
+        expect(store.settings.get(ROOM_MEMBERS)).toBe('1');
+        d.togglePeople(ACC, ROOM);
+        expect(d.shown).toBe(false);
+        expect(store.settings.get(ROOM_MEMBERS)).toBe('0');
+        // Preferences' switch says the same.
+        store.settings.set(ROOM_MEMBERS, '1');
+        void store.openChat('reed@example.net');
+        void store.openChat(ROOM);
+        expect(d.shown).toBe(true);
+    });
+
+    it('stays down once put away while the room is still open', async () => {
+        const { store } = await seeded();
+        width(false);
+        const d = details(store);
+        void store.openChat(ROOM);
+        d.close();
+        // Anything else changing in the store does not bring it back.
+        store.settings.set(ROOM_MEMBERS, '1');
+        void store.openChat(ROOM);
+        expect(d.shown).toBe(false);
+    });
+
+    it('leaves the details page up when a room opens with it, and closing it writes nothing', async () => {
+        const { store } = await seeded();
+        width(false);
+        store.settings.set(DETAILS_PANE, 'sidebar');
+        const d = details(store);
+        d.open(ACC, 'reed@example.net', false);
+        void store.openChat(ROOM);
+        expect(d.panel).toBe('info');
+        d.close();
+        expect(store.settings.get(ROOM_MEMBERS, '1')).toBe('1');
+    });
+
+    it('opens nothing by itself at phone width, nor once put away', async () => {
+        const { store } = await seeded();
+        width(true);
+        const d = details(store);
+        void store.openChat(ROOM);
+        expect(d.shown).toBe(false);
+        expect(store.ui.state.sheets).toEqual([]);
+        width(false);
+        store.settings.set(ROOM_MEMBERS, '0');
+        void store.openChat('reed@example.net');
+        void store.openChat(ROOM);
+        expect(d.shown).toBe(false);
     });
 });
 

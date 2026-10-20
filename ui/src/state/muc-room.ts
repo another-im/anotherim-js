@@ -38,6 +38,55 @@ export function canModerate(caps: Partial<OccupantCaps> | undefined): boolean {
     return Object.values(caps ?? {}).some((v) => v === true);
 }
 
+/**
+ * The members pane's sections, in its order (the user, 2026-10-20, after
+ * Fluux's: "i do like this members list design"): the roles, then the
+ * people this account blocks, dimmed at the bottom whatever their role.
+ */
+export type MemberSection = OccupantGroup | 'ignored';
+
+export interface MemberSectionRows {
+    section: MemberSection;
+    occupants: Occupant[];
+}
+
+const SECTION_ORDER: MemberSection[] = ['moderator', 'participant', 'visitor', 'other', 'ignored'];
+
+/**
+ * Whether an occupant is someone this account blocks (XEP-0191): by the
+ * real JID where the room gives it, or by the occupant's own `room/nick`
+ * where that is what was blocked. A semi-anonymous room's occupant with
+ * neither on the list is not.
+ */
+export function occupantIgnored(o: Occupant, room: string, blocked: readonly string[]): boolean {
+    if (!blocked.length) return false;
+    const real = (o.jid ?? '').split('/')[0]!;
+    return (!!real && blocked.includes(real)) || (!!room && !!o.nick && blocked.includes(`${room}/${o.nick}`));
+}
+
+/**
+ * The occupants (already in page order, `compareOccupants`) cut into the
+ * pane's sections: only the non-empty ones, each keeping that order, so our
+ * own row sits among the others by nick as the design has "You".
+ */
+export function memberSections(occupants: readonly Occupant[], ignored: (o: Occupant) => boolean): MemberSectionRows[] {
+    const by = new Map<MemberSection, Occupant[]>();
+    for (const o of occupants) {
+        const key: MemberSection = ignored(o) ? 'ignored' : groupOf(o.role);
+        const rows = by.get(key);
+        if (rows) rows.push(o);
+        else by.set(key, [o]);
+    }
+    return SECTION_ORDER.filter((k) => by.has(k)).map((section) => ({ section, occupants: by.get(section)! }));
+}
+
+/** The header's count beside the People button: everyone in the room but the ignored. */
+export function memberCount(occupants: readonly Occupant[], ignored: (o: Occupant) => boolean): number {
+    let n = 0;
+    for (const o of occupants) if (!ignored(o)) n++;
+    return n;
+}
+
 export interface RoomState {
     /** Everyone, in page order (`compareOccupants`). */
     occupants: Occupant[];

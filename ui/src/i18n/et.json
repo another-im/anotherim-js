@@ -1813,5 +1813,14 @@
     "Keychain, with Touch ID": "Võtmehoidja, Touch ID-ga",
     "Windows Hello": "Windows Hello",
     "System keyring": "Süsteemi võtmehoidja",
-    "Android Keystore, with your screen lock": "Android Keystore, ekraanilukuga"
+    "Android Keystore, with your screen lock": "Android Keystore, ekraanilukuga",
+    "(you)": "(sina)",
+    "Ignored": "Eiratud",
+    "Members": "Liikmed",
+    "Room members beside the chat": "Ruumi liikmed vestluse kõrval",
+    "A room opens with its members in a side panel on a wide window. Closing the panel turns this off; the People button turns it back on.": "Lai aken avab ruumi koos liikmetega külgpaneelil. Paneeli sulgemine lülitab selle välja; nupp Inimesed lülitab selle tagasi sisse.",
+    "{n} person in this room": {
+        "one": "{n} inimene selles ruumis",
+        "other": "{n} inimest selles ruumis"
+    }
 }

@@ -1813,5 +1813,14 @@
     "Keychain, with Touch ID": "Avainnippu, Touch ID:llä",
     "Windows Hello": "Windows Hello",
     "System keyring": "Järjestelmän avainnippu",
-    "Android Keystore, with your screen lock": "Android Keystore, näytön lukituksella"
+    "Android Keystore, with your screen lock": "Android Keystore, näytön lukituksella",
+    "(you)": "(sinä)",
+    "Ignored": "Ohitetut",
+    "Members": "Jäsenet",
+    "Room members beside the chat": "Huoneen jäsenet keskustelun vieressä",
+    "A room opens with its members in a side panel on a wide window. Closing the panel turns this off; the People button turns it back on.": "Leveässä ikkunassa huone avautuu jäsenineen sivupaneeliin. Paneelin sulkeminen poistaa tämän käytöstä; Henkilöt-painike ottaa sen takaisin käyttöön.",
+    "{n} person in this room": {
+        "one": "{n} henkilö tässä huoneessa",
+        "other": "{n} henkilöä tässä huoneessa"
+    }
 }

@@ -79,6 +79,10 @@ const NAMES = {
     personAdd: 'user-plus',
     personRemove: 'user-minus',
     group: 'users',
+    person: 'user',
+    crown: 'crown',
+    eye: 'eye',
+    eyeOff: 'eye-off',
     login: 'log-in',
     logout: 'log-out',
     power: 'power',
@@ -121,6 +125,7 @@ const NAMES = {
     info: 'info',
     palette: 'palette',
     hardDrive: 'hard-drive',
+    moon: 'moon',
     wrench: 'wrench',
 };
 

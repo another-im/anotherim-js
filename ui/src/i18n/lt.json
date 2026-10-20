@@ -1909,5 +1909,16 @@
     "Keychain, with Touch ID": "Raktinė, su Touch ID",
     "Windows Hello": "Windows Hello",
     "System keyring": "Sistemos raktinė",
-    "Android Keystore, with your screen lock": "Android Keystore, su ekrano užraktu"
+    "Android Keystore, with your screen lock": "Android Keystore, su ekrano užraktu",
+    "(you)": "(jūs)",
+    "Ignored": "Ignoruojami",
+    "Members": "Nariai",
+    "Room members beside the chat": "Kambario nariai šalia pokalbio",
+    "A room opens with its members in a side panel on a wide window. Closing the panel turns this off; the People button turns it back on.": "Plačiame lange kambarys atsidaro su nariais šoniniame skydelyje. Uždarius skydelį tai išjungiama; mygtukas „Žmonės“ vėl tai įjungia.",
+    "{n} person in this room": {
+        "one": "{n} žmogus šiame kambaryje",
+        "few": "{n} žmonės šiame kambaryje",
+        "many": "{n} žmogaus šiame kambaryje",
+        "other": "{n} žmonių šiame kambaryje"
+    }
 }

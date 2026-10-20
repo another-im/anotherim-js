@@ -1861,5 +1861,15 @@
     "Keychain, with Touch ID": "Atslēgu saišķis, ar Touch ID",
     "Windows Hello": "Windows Hello",
     "System keyring": "Sistēmas atslēgu saišķis",
-    "Android Keystore, with your screen lock": "Android Keystore, ar ekrāna bloķēšanu"
+    "Android Keystore, with your screen lock": "Android Keystore, ar ekrāna bloķēšanu",
+    "(you)": "(jūs)",
+    "Ignored": "Ignorētie",
+    "Members": "Dalībnieki",
+    "Room members beside the chat": "Istabas dalībnieki blakus sarunai",
+    "A room opens with its members in a side panel on a wide window. Closing the panel turns this off; the People button turns it back on.": "Platā logā istaba atveras ar dalībniekiem sānu panelī. Aizverot paneli, tas tiek izslēgts; poga “Cilvēki” to atkal ieslēdz.",
+    "{n} person in this room": {
+        "zero": "{n} cilvēku šajā istabā",
+        "one": "{n} cilvēks šajā istabā",
+        "other": "{n} cilvēki šajā istabā"
+    }
 }

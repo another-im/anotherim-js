@@ -4,6 +4,16 @@ What changed in another.im, newest first, in plain words. Each version
 names the libtacky it is built on: that is the library underneath that
 talks to the server.
 
+## Unreleased
+
+**Changed**
+- A room's members are a compact pane beside the chat, opened with the
+  room on a wide window: moderators, participants and visitors with their
+  counts, each person's picture, nick, rank and address, and the people
+  you blocked dimmed at the bottom under Ignored. Close it and rooms open
+  without it until you bring it back with the People button, which now
+  shows how many are in the room.
+
 ## 0.6.5 — 2026-10-20
 
 Built on libtacky 1.0.4.

@@ -1909,5 +1909,16 @@
     "Keychain, with Touch ID": "В’язка ключів, з Touch ID",
     "Windows Hello": "Windows Hello",
     "System keyring": "Системна в’язка ключів",
-    "Android Keystore, with your screen lock": "Android Keystore, з блокуванням екрана"
+    "Android Keystore, with your screen lock": "Android Keystore, з блокуванням екрана",
+    "(you)": "(ви)",
+    "Ignored": "Ігноровані",
+    "Members": "Учасники",
+    "Room members beside the chat": "Учасники кімнати поруч із чатом",
+    "A room opens with its members in a side panel on a wide window. Closing the panel turns this off; the People button turns it back on.": "У широкому вікні кімната відкривається з учасниками на бічній панелі. Закриття панелі вимикає це; кнопка «Люди» вмикає знову.",
+    "{n} person in this room": {
+        "one": "{n} особа в цій кімнаті",
+        "few": "{n} особи в цій кімнаті",
+        "many": "{n} осіб у цій кімнаті",
+        "other": "{n} особи в цій кімнаті"
+    }
 }

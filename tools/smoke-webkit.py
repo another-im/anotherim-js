@@ -347,6 +347,8 @@ SCREENS = [
     # rows out; Esc lets go; and held in the band along the feed's top, the
     # feed scrolls up on its own and the run follows.
     ('drag select', 1100, 720, [
+        # The chat at its full width: the members pane down (room_members).
+        "anotherim.store.settings.set('room_members', '0')",
         OPEN_ROOM,
         # Whatever a first start put up over the page (a sheet) goes first.
         "while (anotherim.store.ui.state.sheets.length) anotherim.store.ui.close()",
@@ -564,23 +566,31 @@ SCREENS = [
     ('room people', 1100, 720, [
         "anotherim.store.ui.open('muc-people', { acc: 'ann@another.im', jid: 'tacky@conference.another.im' })",
         ('everyone in the room is listed', f"{sheet('aim-muc-details')}.querySelectorAll('.occupant').length === 6"),
-        ('grouped by role', f"{sheet('aim-muc-details')}.querySelectorAll('.group').length === 3"),
-        ('the field to find someone at the top, with the count', f"!!{sheet('aim-muc-details')}.querySelector('.filter #occupant-filter') && {sheet('aim-muc-details')}.querySelector('.filter .count').textContent.trim() === '6'"),
-        ('each picture carries its presence dot', f"[...{sheet('aim-muc-details')}.querySelectorAll('.dot')].every((d) => d.getBoundingClientRect().width === 14)"),
+        ('grouped by role, each section with its count', f"[...{sheet('aim-muc-details')}.querySelectorAll('.group .n')].map((n) => n.textContent).join() === '2,3,1'"),
+        ('the slim field to find someone at the top', f"!!{sheet('aim-muc-details')}.querySelector('.filter #occupant-filter') && {sheet('aim-muc-details')}.querySelector('#occupant-filter').getBoundingClientRect().height <= 32"),
+        ('compact rows (the user, 2026-10-20: too much empty space)', f"[...{sheet('aim-muc-details')}.querySelectorAll('.occupant')].every((o) => o.getBoundingClientRect().height <= 52)"),
+        ('each picture carries its presence dot', f"[...{sheet('aim-muc-details')}.querySelectorAll('.dot')].every((d) => d.getBoundingClientRect().width === 12)"),
+        ('our own row says so, with the crown', f"{sheet('aim-muc-details')}.querySelector('[data-nick=ann] .you') !== null && {sheet('aim-muc-details')}.querySelector('[data-nick=ann] .rank [data-icon=crown]') !== null"),
         ('the card fits the sheet', f"(() => {{ const r = {sheet('aim-muc-details')}; const b = r.querySelector('aim-sheet'); return b.shadowRoot.querySelector('.body').scrollWidth <= b.shadowRoot.querySelector('.body').clientWidth + 1; }})()"),
     ]),
     # The header's People button (the user, 2026-10-13: "separate button in
     # a headerbar, between encryption and search, people button that opens
     # sidebar with MUC participants"): the room's people in the column.
+    # A room opens with them up (the user, 2026-10-20: "we have too much
+    # empty space nowadays"), and the button says how many are in.
     ('room people beside the chat', 1100, 720, [
         OPEN_ROOM,
         "",
         ('People sits right after the padlock, before search', f"(() => {{ const t = [...{CHAT}.querySelectorAll('header .tools .tool')]; const i = t.findIndex((b) => b.classList.contains('people')); return i > 0 && t[i - 1].classList.contains('lock') && t.findIndex((b) => b.title === 'Search this chat') > i; }})()"),
+        ('the people are a column beside the chat as the room opens, no sheet', f"!!{SHELL}.querySelector('aside.details.members aim-muc-details[people]') && {OVERLAYS}.querySelectorAll('aim-sheet').length === 0"),
+        ('the column is the narrow one', f"{SHELL}.querySelector('aside.details.members').getBoundingClientRect().width === 264"),
+        ('everyone, grouped', f"{SHELL}.querySelector('aside.details aim-muc-details').shadowRoot.querySelectorAll('.occupant').length === 6"),
+        ('the button is pressed, with the count beside the icon', f"{CHAT}.querySelector('header .tool.people').getAttribute('aria-pressed') === 'true' && {CHAT}.querySelector('header .tool.people .people-count').textContent === '6'"),
         f"{CHAT}.querySelector('header .tool.people').click()",
         "",
-        ('the people are a column beside the chat, no sheet', f"!!{SHELL}.querySelector('aside.details aim-muc-details[people]') && {OVERLAYS}.querySelectorAll('aim-sheet').length === 0"),
-        ('everyone, grouped', f"{SHELL}.querySelector('aside.details aim-muc-details').shadowRoot.querySelectorAll('.occupant').length === 6"),
-        ('the button is pressed', f"{CHAT}.querySelector('header .tool.people').getAttribute('aria-pressed') === 'true'"),
+        ('a second tap puts them away', f"!{SHELL}.querySelector('aside.details') && {CHAT}.querySelector('header .tool.people').getAttribute('aria-pressed') === 'false'"),
+        f"{CHAT}.querySelector('header .tool.people').click()",
+        "",
     ]),
     ('occupant menu', 1100, 720, [
         "anotherim.store.ui.open('muc-people', { acc: 'ann@another.im', jid: 'tacky@conference.another.im' })",
@@ -1496,6 +1506,7 @@ FOOTER = f"{THREAD_ROOT}.shadowRoot.querySelector('button.thread')"
 def thread_footer_screen(theme):
     return (f'thread footer {theme}', 1100, 720, [
         "anotherim.store.settings.set('use_threads', '1')",
+        "anotherim.store.settings.set('room_members', '0')",
         OPEN_ROOM,
         f"{THREAD_ROOT}.scrollIntoView({{ block: 'center' }})",
         ('the root wears the footer', f"!!{FOOTER}"),
@@ -2213,8 +2224,8 @@ PEOPLE_BUTTON = f"{CHAT}.querySelector('header .tool.people')"
 SCREENS += [
     ('people beside the chat', 1300, 720, [
         OPEN_ROOM,
-        f"{PEOPLE_BUTTON}.click()",
-        ('the column is up', f"!!{SHELL_ROOT}.querySelector('aside.details')"),
+        "",
+        ('the column is up as the room opens', f"!!{SHELL_ROOT}.querySelector('aside.details')"),
         ('the chat keeps room beside it', f"{SHELL_ROOT}.querySelector('aim-chat-view').getBoundingClientRect().width >= 380"),
     ]),
     ('people in a narrow window', 900, 720, [

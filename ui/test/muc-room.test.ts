@@ -2,9 +2,10 @@
 import { describe, expect, it } from 'vitest';
 import type { JsonValue } from '../src/protocol/frames.js';
 import type { Occupant } from '../src/protocol/model.js';
-import { MucRoom, canModerate, compareOccupants, groupOf } from '../src/state/muc-room.js';
+import { MucRoom, canModerate, compareOccupants, groupOf, memberCount, memberSections, occupantIgnored } from '../src/state/muc-room.js';
 import { Store } from '../src/state/store.js';
-import { affiliationLabel, roleLabel, showLabel } from '../src/views/muc-details.js';
+import { blocking } from '../src/state/blocking.js';
+import { affiliationLabel, rankMark, roleLabel, showLabel } from '../src/views/muc-details.js';
 import type { AimMucDetails } from '../src/views/muc-details.js';
 import '../src/views/muc-details.js';
 import { fakeBackend, flush } from './fake-transport.js';
@@ -195,6 +196,60 @@ describe('MucRoom', () => {
     });
 });
 
+describe('the members pane: sections and the count', () => {
+    const sorted = [...PEOPLE].sort(compareOccupants);
+
+    it('cuts the room into Moderators, Participants, Visitors, the empty ones left out, in page order', () => {
+        const sections = memberSections(sorted, () => false);
+        expect(sections.map((x) => [x.section, x.occupants.map((o) => o.nick)])).toEqual([
+            ['moderator', ['ann']],
+            ['participant', ['alice', 'Bob']],
+            ['visitor', ['reed']],
+        ]);
+        // No visitors, no Visitors section.
+        expect(memberSections(sorted.filter((o) => o.role !== 'visitor'), () => false).map((x) => x.section)).toEqual(['moderator', 'participant']);
+        // An occupant with no role is under Others, before the ignored.
+        const odd = [...sorted, occ('zed', { role: 'none' })];
+        expect(memberSections(odd, (o) => o.nick === 'Bob').map((x) => x.section)).toEqual(['moderator', 'participant', 'visitor', 'other', 'ignored']);
+    });
+
+    it('puts the ignored last whatever their role, and keeps our own row among the others by nick', () => {
+        const people = [occ('emma', { role: 'moderator' }), occ('You', { role: 'moderator', affiliation: 'owner' }), occ('alex', { role: 'moderator', jid: 'alex@x/res' })].sort(
+            compareOccupants,
+        );
+        const sections = memberSections(people, (o) => occupantIgnored(o, ROOM, ['alex@x']));
+        expect(sections.map((x) => [x.section, x.occupants.map((o) => o.nick)])).toEqual([
+            ['moderator', ['emma', 'You']],
+            ['ignored', ['alex']],
+        ]);
+    });
+
+    it('takes an occupant as ignored by the real JID, or by the room/nick blocked', () => {
+        const bob = occ('Bob', { jid: 'bob@x/phone' });
+        const anon = occ('ghost');
+        expect(occupantIgnored(bob, ROOM, [])).toBe(false);
+        expect(occupantIgnored(bob, ROOM, ['bob@x'])).toBe(true);
+        expect(occupantIgnored(bob, ROOM, ['bob@y'])).toBe(false);
+        expect(occupantIgnored(anon, ROOM, ['bob@x'])).toBe(false);
+        expect(occupantIgnored(anon, ROOM, [`${ROOM}/ghost`])).toBe(true);
+    });
+
+    it('counts everyone but the ignored for the People button', () => {
+        expect(memberCount(sorted, () => false)).toBe(4);
+        expect(memberCount(sorted, (o) => o.nick === 'reed')).toBe(3);
+        expect(memberCount([], () => false)).toBe(0);
+    });
+
+    it("marks an owner with the crown, an admin and a moderator with the shield, a participant and a visitor with theirs", () => {
+        expect(rankMark({ role: 'moderator', affiliation: 'owner' })).toMatchObject({ icon: 'crown', label: 'Owner' });
+        expect(rankMark({ role: 'participant', affiliation: 'admin' })).toMatchObject({ icon: 'shield', label: 'Admin' });
+        expect(rankMark({ role: 'moderator', affiliation: 'member' })).toMatchObject({ icon: 'shield', label: 'Moderator' });
+        expect(rankMark({ role: 'participant', affiliation: 'none' })).toMatchObject({ icon: 'person', label: 'Participant' });
+        expect(rankMark({ role: 'visitor', affiliation: 'none' })).toMatchObject({ icon: 'eye', label: 'Visitor' });
+        expect(rankMark({ role: 'none', affiliation: 'none' })).toBeNull();
+    });
+});
+
 describe('<aim-muc-details>', () => {
     /** The room's details page, or its people (`people`). */
     async function mounted(people = false) {
@@ -226,17 +281,24 @@ describe('<aim-muc-details>', () => {
         el.remove();
     });
 
-    it('draws the people grouped with their dots on the people page, and no room cards', async () => {
+    it('draws the members in sections with their dots and marks on the people page, and no room cards', async () => {
         const { el, root } = await mounted(true);
-        expect(root.querySelector('aim-sheet')!.getAttribute('heading')).toBe('People');
+        expect(root.querySelector('aim-sheet')!.getAttribute('heading')).toBe('Members');
         expect(root.querySelector('.room-card')).toBeNull();
         expect(root.querySelector('.you-card')).toBeNull();
-        expect(root.querySelector('.filter .count')!.textContent).toBe('4');
-        expect([...root.querySelectorAll('.group')].map((g) => g.textContent)).toEqual([
-            'Moderators · 1',
-            'Participants · 2',
-            'Visitors · 1',
-        ]);
+        // No count in the field until something is typed in it.
+        expect(root.querySelector('.filter .count')).toBeNull();
+        expect([...root.querySelectorAll('.group .label')].map((g) => g.textContent)).toEqual(['Moderators', 'Participants', 'Visitors']);
+        expect([...root.querySelectorAll('.group .n')].map((n) => n.textContent)).toEqual(['1', '2', '1']);
+        // Our own row says so, with the owner's crown; the others their rank's mark.
+        const ann = root.querySelector('[data-nick=ann]')!;
+        expect(ann.classList.contains('self')).toBe(true);
+        expect(ann.querySelector('.you')!.textContent).toBe('(you)');
+        expect(ann.querySelector('.rank')!.getAttribute('aria-label')).toBe('Owner');
+        expect(ann.querySelector('.rank svg')!.getAttribute('data-icon')).toBe('crown');
+        expect(root.querySelector('[data-nick=Bob] .you')).toBeNull();
+        expect(root.querySelector('[data-nick=Bob] .rank svg')!.getAttribute('data-icon')).toBe('person');
+        expect(root.querySelector('[data-nick=reed] .rank svg')!.getAttribute('data-icon')).toBe('eye');
         const reed = root.querySelector('[data-nick=reed]')!;
         expect(reed.querySelector('.dot--hollow')).toBeTruthy();
         expect(reed.querySelector('.dot')!.getAttribute('aria-label')).toBe('Away for a while');
@@ -247,6 +309,26 @@ describe('<aim-muc-details>', () => {
         expect(root.querySelector('[data-nick=alice] .occupant-menu')).toBeTruthy();
         const avatar = root.querySelector('[data-nick=alice] aim-avatar') as HTMLElement & { jid: string };
         expect(avatar.jid).toBe(`${ROOM}/alice`);
+        el.remove();
+    });
+
+    it('lists the people this account blocks under Ignored, dimmed, their menu still there', async () => {
+        const { transport, store, el, root } = await mounted(true);
+        transport.event('blocking', 'Changed', { acc: ACC, list: ['bob@x'] });
+        await flush();
+        await el.updateComplete;
+        expect(blocking(store).list(ACC)).toEqual(['bob@x']);
+        expect([...root.querySelectorAll('.section')].map((x) => x.getAttribute('data-section'))).toEqual([
+            'moderator',
+            'participant',
+            'visitor',
+            'ignored',
+        ]);
+        const bob = root.querySelector('[data-section=ignored] [data-nick=Bob]')!;
+        expect(bob.classList.contains('ignored')).toBe(true);
+        expect(root.querySelector('[data-section=participant] [data-nick=Bob]')).toBeNull();
+        (bob.querySelector('.occupant-menu') as HTMLButtonElement).click();
+        expect(store.ui.state.menu!.title).toBe('Bob');
         el.remove();
     });
 
@@ -279,6 +361,7 @@ describe('<aim-muc-details>', () => {
         await el.updateComplete;
         expect([...root.querySelectorAll('.occupant')].map((o) => o.getAttribute('data-nick'))).toEqual(['alice', 'Bob']);
         expect(root.querySelector('.filter .count')!.textContent).toBe('2 of 4');
+        expect([...root.querySelectorAll('.group .n')].map((n) => n.textContent)).toEqual(['2']);
         input.value = 'zzz';
         input.dispatchEvent(new Event('input'));
         await el.updateComplete;
