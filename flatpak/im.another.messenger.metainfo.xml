@@ -42,6 +42,18 @@
   </developer>
 
   <releases>
+    <release version="0.6.8" date="2026-10-21">
+      <description>
+        <p>
+          Built on libtacky 1.0.6. Stickers: the sticker button beside the
+          paperclip opens your packs, and a tap sends one. Add a sticker from
+          a link or import a whole pack; your packs follow you to your other
+          devices. A sticker you receive is drawn as its picture, without a
+          bubble, and "Show stickers" in Preferences turns them back into
+          plain files.
+        </p>
+      </description>
+    </release>
     <release version="0.6.7" date="2026-10-21">
       <description>
         <p>

@@ -4,6 +4,18 @@ What changed in another.im, newest first, in plain words. Each version
 names the libtacky it is built on: that is the library underneath that
 talks to the server.
 
+## 0.6.8 — 2026-10-21
+
+Built on libtacky 1.0.6.
+
+**Added**
+- Stickers. The sticker button beside the paperclip opens your
+  sticker packs, and a tap sends one to the chat. Add a picture from a link
+  or import a pack with +; your packs are on all your devices. A sticker you
+  receive is drawn as its picture, without a bubble, and the chat list says
+  "Sticker". "Show stickers" in Preferences, Appearance, turns them back into
+  plain files.
+
 ## 0.6.7 — 2026-10-21
 
 Built on libtacky 1.0.5.
@@ -29,12 +41,6 @@ Built on libtacky 1.0.5.
   tinted.
 - "Every message" in a room's menu, beside "Mentions only", for a room you
   want to hear about everything in.
-- Stickers (0.6.8). The sticker button beside the paperclip opens your
-  sticker packs, and a tap sends one to the chat. Add a picture from a link
-  or import a pack with +; your packs are on all your devices. A sticker you
-  receive is drawn as its picture, without a bubble, and the chat list says
-  "Sticker". "Show stickers" in Preferences, Appearance, turns them back into
-  plain files.
 - Muting a room that tells you about every message asks what to silence:
   "Mentions only" (the default: messages that mention you still notify
   until the mute ends, and the room then goes back to every message) or
