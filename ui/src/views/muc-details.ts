@@ -18,6 +18,7 @@ import {
     type RoomState,
 } from '../state/muc-room.js';
 import { blocking } from '../state/blocking.js';
+import { mentionAsks } from '../state/mentions.js';
 import { registerSheet } from './sheets/registry.js';
 import { showStatusDots } from '../state/preferences.js';
 import { sharedStyles } from './shared-styles.js';
@@ -956,7 +957,21 @@ export class AimMucDetails extends LitElement {
                     void openPm(this.store, this.acc, muc.room, o.nick);
                 },
             },
-            // (Verbs for anyone in the room go here, after Private message.)
+            !self && {
+                label: t('Mention'),
+                icon: 'atSign',
+                run: () => {
+                    // The sheet goes so the room's field is there to take it.
+                    this.store.ui.closeKind('muc-people');
+                    mentionAsks(this.store).ask({
+                        acc: this.acc,
+                        room: muc.room,
+                        nick: o.nick,
+                        ...(o.occupant_id ? { occupant_id: o.occupant_id } : {}),
+                        ...(real ? { jid: real } : {}),
+                    });
+                },
+            },
             can('kick') && {
                 separator: !self,
                 label: t('Kick…'),

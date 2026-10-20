@@ -81,6 +81,7 @@ const NAMES = {
     group: 'users',
     person: 'user',
     crown: 'crown',
+    atSign: 'at-sign',
     eye: 'eye',
     eyeOff: 'eye-off',
     login: 'log-in',

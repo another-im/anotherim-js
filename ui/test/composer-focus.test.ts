@@ -465,3 +465,39 @@ describe('the placeholder', () => {
         expect(area(c).getAttribute('placeholder')).toBe('Reply in thread');
     });
 });
+
+describe('a member\'s "Mention" into the field', () => {
+    const source = {
+        acc: 'ann@x',
+        room: 'room@conference.x',
+        people: () => [],
+        subscribe: () => () => undefined,
+    };
+
+    it('puts @Nick after the caret with the spaces it needs, and sends it as a mention', async () => {
+        const c = await composer({ mentionSource: source });
+        type(c, 'hi');
+        area(c).setSelectionRange(2, 2);
+        c.mention({ nick: 'Bob', occupant_id: 'occ-bob' });
+        expect(area(c).value).toBe('hi @Bob ');
+        expect(area(c).selectionStart).toBe(8);
+        type(c, 'hi @Bob there');
+        let got: { body: string; mentions: unknown[] } | null = null;
+        c.addEventListener('compose', (e) => (got = (e as CustomEvent).detail));
+        enter(area(c));
+        expect(got).toMatchObject({ body: 'hi @Bob there' });
+        expect(got!.mentions).toEqual([{ begin: 3, end: 7, uri: 'xmpp:room@conference.x/Bob', occupant_id: 'occ-bob' }]);
+        c.remove();
+    });
+
+    it('starts the text with the mention, and does nothing outside a room', async () => {
+        const c = await composer({ mentionSource: source });
+        c.mention({ nick: 'Ann Lee' });
+        expect(area(c).value).toBe('@Ann Lee ');
+        c.remove();
+        const d = await composer();
+        d.mention({ nick: 'Bob' });
+        expect(area(d).value).toBe('');
+        d.remove();
+    });
+});

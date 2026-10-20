@@ -1149,6 +1149,39 @@ export class AimComposer extends LitElement {
         this.mentionPicker = null;
     };
 
+    /**
+     * `@Nick ` at the caret (after a space where the caret follows a word,
+     * or at the end of the text), kept for the send as a pick from the
+     * list is: the members pane's "Mention" on someone in the room.
+     */
+    mention(who: { nick: string; occupant_id?: string; jid?: string }): void {
+        const src = this.mentionSource;
+        if (!src) return;
+        const el = this.area;
+        const text = el?.value ?? this.draft;
+        const caret = el?.selectionStart ?? text.length;
+        const before = text.slice(0, caret);
+        const after = text.slice(caret);
+        const lead = before === '' || /\s$/u.test(before) ? '' : ' ';
+        const sep = /^\s/u.test(after) ? '' : ' ';
+        const head = `${before}${lead}@${who.nick}${sep}`;
+        this.#pending.push({
+            nick: who.nick,
+            room: src.room,
+            ...(who.occupant_id ? { occupant_id: who.occupant_id } : {}),
+            ...(who.jid ? { jid: who.jid } : {}),
+        });
+        this.#closePicker();
+        const next = head + after;
+        if (el) {
+            el.value = next;
+            el.setSelectionRange(head.length, head.length);
+        }
+        this.draft = next;
+        this.value = next;
+        this.#fit();
+    }
+
     /** A line picked: `@prefix` becomes `@Nick `, and whom it names is kept for the send. */
     #pickEntry(e: PickerEntry) {
         const el = this.area;

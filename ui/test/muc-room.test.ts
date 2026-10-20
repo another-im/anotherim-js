@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import type { JsonValue } from '../src/protocol/frames.js';
 import type { Occupant } from '../src/protocol/model.js';
 import { MucRoom, canModerate, compareOccupants, groupOf, memberCount, memberSections, occupantIgnored } from '../src/state/muc-room.js';
+import { mentionAsks } from '../src/state/mentions.js';
 import { Store } from '../src/state/store.js';
 import { blocking } from '../src/state/blocking.js';
 import { affiliationLabel, rankMark, roleLabel, showLabel } from '../src/views/muc-details.js';
@@ -379,6 +380,7 @@ describe('<aim-muc-details>', () => {
         expect(store.ui.state.menu!.title).toBe('alice');
         expect(store.ui.state.menu!.items.map((i) => i.label)).toEqual([
             'Private message',
+            'Mention',
             'Kick…',
             'Ban…',
             'Revoke voice',
@@ -422,12 +424,27 @@ describe('<aim-muc-details>', () => {
         el.remove();
     });
 
+    it('offers a mention of anyone but oneself, which the room\'s composer takes as a pick', async () => {
+        const { store, el, root } = await mounted(true);
+        store.ui.open('muc-people', { acc: ACC, jid: `${ROOM}?join` });
+        root.querySelector<HTMLButtonElement>('[data-nick=Bob] .occupant-menu')!.click();
+        store.ui.state.menu!.items.find((i) => i.label === 'Mention')!.run();
+        // The sheet is gone, and the ask waits for the room's chat view.
+        expect(store.ui.state.sheets.some((s) => s.kind === 'muc-people')).toBe(false);
+        expect(mentionAsks(store).take(ACC, 'other@conference.x')).toBeNull();
+        const ask = mentionAsks(store).take(ACC, `${ROOM}?join`);
+        expect(ask).toMatchObject({ acc: ACC, room: ROOM, nick: 'Bob' });
+        // Taken once.
+        expect(mentionAsks(store).take(ACC, ROOM)).toBeNull();
+        el.remove();
+    });
+
     it('offers a private message to anyone but oneself, and opens it as room/nick', async () => {
         const { store, el, root } = await mounted(true);
         store.ui.open('muc-people', { acc: ACC, jid: `${ROOM}?join` });
         // Bob: no moderation for us to do to him, and still a private message.
         root.querySelector<HTMLButtonElement>('[data-nick=Bob] .occupant-menu')!.click();
-        expect(store.ui.state.menu!.items.map((i) => i.label)).toEqual(['Private message', 'Copy address']);
+        expect(store.ui.state.menu!.items.map((i) => i.label)).toEqual(['Private message', 'Mention', 'Copy address']);
         store.ui.state.menu!.items.find((i) => i.label === 'Private message')!.run();
         await flush();
         expect(store.state.openChat).toBe(`${ROOM}/Bob`);

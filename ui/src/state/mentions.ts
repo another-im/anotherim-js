@@ -2,6 +2,7 @@ import type { Mention } from '../protocol/generated/api.js';
 import type { ChatEntry, Occupant } from '../protocol/model.js';
 import { roomOf } from '../protocol/model.js';
 import { MucRoom } from './muc-room.js';
+import { Observable } from './observable.js';
 import type { Store } from './store.js';
 
 /*
@@ -283,4 +284,41 @@ function candidateOf(o: Occupant): MentionCandidate {
 export function mentionSource(store: Store, acc: string, chat: Pick<ChatEntry, 'jid' | 'groupchat'> | null | undefined): MentionSource | null {
     if (!chat?.groupchat || !acc) return null;
     return store.feature('mention-rooms', (s) => new MentionRooms(s)).source(acc, chat.jid);
+}
+
+/** Whom a "Mention" verb named, for the room's composer: the room's bare JID and the occupant. */
+export interface MentionAsk {
+    acc: string;
+    room: string;
+    nick: string;
+    occupant_id?: string;
+    jid?: string;
+}
+
+/**
+ * The "Mention" verb on a room's member (the members pane, the phone's
+ * people sheet) reaches the room's composer through here: the verb asks,
+ * and the chat view of that room takes the ask and puts `@Nick ` in its
+ * field as a pick. One ask is held at a time; one for a room that is not
+ * open is left for the next, or dropped by a later ask.
+ */
+class MentionAsks extends Observable {
+    #ask: MentionAsk | null = null;
+
+    ask(a: MentionAsk): void {
+        this.#ask = a;
+        this.changed();
+    }
+
+    /** The ask for this room, if any, taken. */
+    take(acc: string, room: string): MentionAsk | null {
+        const a = this.#ask;
+        if (!a || a.acc !== acc || a.room !== roomOf(room)) return null;
+        this.#ask = null;
+        return a;
+    }
+}
+
+export function mentionAsks(store: Store): MentionAsks {
+    return store.feature('mention-asks', () => new MentionAsks());
 }

@@ -76,7 +76,7 @@ import { DragSelect } from './drag-select.js';
 import './thread-pane.js';
 import { modules } from '../edition.js';
 import { typing, typingText } from '../state/typing.js';
-import { mentionSource, type MentionsDetail } from '../state/mentions.js';
+import { mentionAsks, mentionSource, type MentionsDetail } from '../state/mentions.js';
 import { typingDots, typingStyles } from './typing-dots.js';
 import { details } from '../state/details.js';
 import { roomHeadcount } from '../state/room-headcount.js';
@@ -1123,6 +1123,7 @@ export class AimChatView extends LitElement {
             store.onSent((acc, jid) => this.#sentFromHere(acc, jid)),
             store.ui.subscribe(() => this.#onUi()),
             drafts(store).subscribe(() => this.#onDrafts()),
+            mentionAsks(store).subscribe(() => this.#onMentionAsk()),
             typing(store).subscribe(bump),
             selection(store).subscribe(bump),
             chatSearch(store).subscribe(bump),
@@ -1169,6 +1170,22 @@ export class AimChatView extends LitElement {
      * keyboard, which a reader who was only looking at pictures did not ask
      * for and would have to put away again.
      */
+    /** A member's "Mention" for this room: `@Nick ` into the field, which then has the caret. */
+    #onMentionAsk() {
+        const store = this.store;
+        const chat = this.chat;
+        if (!store || !chat?.groupchat) return;
+        const ask = mentionAsks(store).take(this.acc, chat.jid);
+        if (!ask) return;
+        const composer = this.composer;
+        if (!composer) return;
+        void composer.updateComplete.then(() => {
+            if (this.composer !== composer || !composer.isConnected) return;
+            composer.mention(ask);
+            composer.focus();
+        });
+    }
+
     #onUi() {
         const store = this.store;
         if (!store) return;
