@@ -79,6 +79,7 @@ import { typing, typingText } from '../state/typing.js';
 import { mentionSource, type MentionsDetail } from '../state/mentions.js';
 import { typingDots, typingStyles } from './typing-dots.js';
 import { details } from '../state/details.js';
+import { roomHeadcount } from '../state/room-headcount.js';
 import { hasTextSelection } from './text-selection.js';
 import { deepActiveElement } from './sheet.js';
 
@@ -395,6 +396,22 @@ export class AimChatView extends LitElement {
             /* People, while the room's people are up beside the chat. */
             .tool.people[aria-pressed='true'] {
                 color: var(--accent);
+            }
+
+            /* The room's headcount beside the icon: the button widens to a pill. */
+            .tool.people--count {
+                display: inline-flex;
+                align-items: center;
+                width: auto;
+                min-width: var(--tool-button);
+                gap: 4px;
+                padding: 0 8px;
+            }
+
+            .people-count {
+                font-size: var(--font-size-small);
+                font-weight: 600;
+                font-variant-numeric: tabular-nums;
             }
 
             /* The shield's marks are cut out of it in the bar's colour. */
@@ -1116,6 +1133,8 @@ export class AimChatView extends LitElement {
             pins(store).subscribe(bump),
             // The People button shows whether the room's people are up.
             details(store).subscribe(bump),
+            // And how many are in the room, beside it.
+            roomHeadcount(store).subscribe(bump),
             // The chat on screen, as libtacky is told it: shown again (back
             // in front, unlocked), it hears how far down the feed is.
             chatScreen(store).attach(),
@@ -3070,13 +3089,18 @@ export class AimChatView extends LitElement {
         if (!store) return nothing;
         const d = details(store);
         const up = d.visible && d.panel === 'people';
+        // How many are in, beside the icon, as Fluux's header has it (the
+        // user, 2026-10-20); the ignored are not counted (`room-headcount.ts`).
+        const n = roomHeadcount(store).count(this.acc, chat.jid);
         return html`<button
-            class="tool people"
-            title=${t('People')}
+            class="tool people ${n === null ? '' : 'people--count'}"
+            title=${n === null ? t('People') : tn('{n} person in this room', '{n} people in this room', n)}
             aria-pressed=${up ? 'true' : 'false'}
             @click=${() => d.togglePeople(this.acc, chat.jid)}
         >
-            ${icon('group', 18)}<span class="sr-only">${t('People')}</span>
+            ${icon('group', 18)}${n === null ? nothing : html`<span class="people-count" aria-hidden="true">${n}</span>`}<span class="sr-only"
+                >${t('People')}</span
+            >
         </button>`;
     }
 

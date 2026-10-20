@@ -28,6 +28,12 @@ talks to the server.
   room's other messages still arrive without a sound, and a chat you muted
   stays quiet even for a mention. This needs a server that marks a mention
   in its push; with an older one nothing changes.
+- A room's members are a compact pane beside the chat, opened with the
+  room on a wide window: moderators, participants and visitors with their
+  counts, each person's picture, nick, rank and address, and the people
+  you blocked dimmed at the bottom under Ignored. Close it and rooms open
+  without it until you bring it back with the People button, which now
+  shows how many are in the room.
 
 ## 0.6.5 — 2026-10-20
 

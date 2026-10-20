@@ -1920,5 +1920,16 @@
     "No notifications and no sound from this room, mentions included. Unread counts keep moving.": "Из этой комнаты не будет уведомлений и звука, даже об упоминаниях. Счётчик непрочитанных продолжает меняться.",
     "This room already notifies only when you are mentioned, so muting it silences mentions too.": "Эта комната и так уведомляет только об упоминаниях, поэтому заглушение отключит и их.",
     "Muted until {time}": "Без звука до {time}",
-    "Mentions only until {time}": "Только упоминания до {time}"
+    "Mentions only until {time}": "Только упоминания до {time}",
+    "(you)": "(вы)",
+    "Ignored": "Игнорируемые",
+    "Members": "Участники",
+    "Room members beside the chat": "Участники комнаты рядом с чатом",
+    "A room opens with its members in a side panel on a wide window. Closing the panel turns this off; the People button turns it back on.": "В широком окне комната открывается с участниками на боковой панели. Закрытие панели выключает это; кнопка «Люди» включает снова.",
+    "{n} person in this room": {
+        "one": "{n} человек в этой комнате",
+        "few": "{n} человека в этой комнате",
+        "many": "{n} человек в этой комнате",
+        "other": "{n} человек в этой комнате"
+    }
 }

@@ -46,6 +46,16 @@ export const SENT_FILES_CAP_DEFAULT = String(512 * 1024 * 1024);
  */
 export const DETAILS_PANE = 'details_pane';
 /**
+ * A room's members beside the chat (the user, 2026-10-20: "we have too much
+ * empty space nowadays"): `1` (the default) opens a room on a wide window
+ * with its members pane up; `0` leaves it down until the People button is
+ * pressed. Preferences' Appearance has it as a switch, but mostly it is the
+ * last thing done: putting the pane away (its close, the People button)
+ * writes `0`, bringing it back writes `1` (`state/details.ts`). A phone's window
+ * has no room beside the chat and never opens it by itself.
+ */
+export const ROOM_MEMBERS = 'room_members';
+/**
  * XEP-0201 threads drawn apart (THREADS.md §4): `1` keeps a thread opened
  * under a message off the chat's timeline, behind a footer on its root that
  * opens the thread pane; `0` (the default) shows every message on the
@@ -100,6 +110,7 @@ export const DEFAULTS: Readonly<Record<string, string>> = {
     [MESSAGE_STYLING]: '1',
     [SENT_FILES_CAP]: SENT_FILES_CAP_DEFAULT,
     [DETAILS_PANE]: 'modal',
+    [ROOM_MEMBERS]: '1',
     [USE_THREADS]: '0',
     [STATUS_DOTS]: '1',
     [CHATLIST_SORT]: 'activity',

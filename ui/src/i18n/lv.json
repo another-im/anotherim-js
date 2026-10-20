@@ -1872,5 +1872,15 @@
     "No notifications and no sound from this room, mentions included. Unread counts keep moving.": "No šīs istabas nebūs paziņojumu un skaņas, arī par pieminējumiem. Nelasīto skaits turpina mainīties.",
     "This room already notifies only when you are mentioned, so muting it silences mentions too.": "Šī istaba jau paziņo tikai tad, kad jūs pieminēti, tāpēc apklusināšana apklusinās arī pieminējumus.",
     "Muted until {time}": "Apklusināts līdz {time}",
-    "Mentions only until {time}": "Tikai pieminējumi līdz {time}"
+    "Mentions only until {time}": "Tikai pieminējumi līdz {time}",
+    "(you)": "(jūs)",
+    "Ignored": "Ignorētie",
+    "Members": "Dalībnieki",
+    "Room members beside the chat": "Istabas dalībnieki blakus sarunai",
+    "A room opens with its members in a side panel on a wide window. Closing the panel turns this off; the People button turns it back on.": "Platā logā istaba atveras ar dalībniekiem sānu panelī. Aizverot paneli, tas tiek izslēgts; poga “Cilvēki” to atkal ieslēdz.",
+    "{n} person in this room": {
+        "zero": "{n} cilvēku šajā istabā",
+        "one": "{n} cilvēks šajā istabā",
+        "other": "{n} cilvēki šajā istabā"
+    }
 }

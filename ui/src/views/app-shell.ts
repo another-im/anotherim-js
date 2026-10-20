@@ -140,6 +140,13 @@ export class AimAppShell extends LitElement {
                 background: var(--surface);
             }
 
+            /* A room's members: a narrower list, flush against the chat (the
+               user, 2026-10-20, after Fluux's 256px pane). The room the
+               shell measures for (#measureRoom) is still the wider page's. */
+            aside.details.members {
+                width: var(--members-width, 264px);
+            }
+
             /* One pane at phone width: the list, or the chat
                once one is open; the details always as a sheet there. */
             @media (max-width: 720px) {
@@ -248,7 +255,7 @@ export class AimAppShell extends LitElement {
             // The welcome screen's way in goes back to its first screen.
             if (this.renderRoot.querySelector('aim-welcome')?.back()) return true;
             const d = details(this.store);
-            if (!d.visible) return false;
+            if (!d.visible || !this.#columnDrawn()) return false;
             d.close();
             return true;
         });
@@ -458,6 +465,13 @@ export class AimAppShell extends LitElement {
      * either page reads its subject once, when it connects; the panel
      * follows the open chat and goes with it.
      */
+    /** Whether the column draws a page: a room's people are only drawn beside a room. */
+    #columnDrawn(): boolean {
+        const s = this.store.state;
+        const chat = s.chats.find((c) => sameChat(c, s.activeAccount, s.openChat));
+        return details(this.store).panel !== 'people' || !!chat?.groupchat;
+    }
+
     #detailsPane(s: AppState, chat: ChatEntry | null) {
         const d = details(this.store);
         if (!d.visible || !chat) return nothing;
@@ -465,7 +479,7 @@ export class AimAppShell extends LitElement {
         // A room's people: no page for a chat that is not a room.
         const people = d.panel === 'people';
         if (people && !chat.groupchat) return nothing;
-        return html`<aside class="details" @close=${() => d.close()}>
+        return html`<aside class="details ${people ? 'members' : ''}" @close=${() => d.close()}>
             ${keyed(
                 `${acc} ${chat.jid} ${d.panel}`,
                 people

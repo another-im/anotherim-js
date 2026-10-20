@@ -1920,5 +1920,16 @@
     "No notifications and no sound from this room, mentions included. Unread counts keep moving.": "Iš šio kambario nebus pranešimų ir garso, net ir apie paminėjimus. Neperskaitytų skaičius toliau keičiasi.",
     "This room already notifies only when you are mentioned, so muting it silences mentions too.": "Šis kambarys jau praneša tik tada, kai esate paminėti, todėl nutildžius bus nutildyti ir paminėjimai.",
     "Muted until {time}": "Nutildyta iki {time}",
-    "Mentions only until {time}": "Tik paminėjimai iki {time}"
+    "Mentions only until {time}": "Tik paminėjimai iki {time}",
+    "(you)": "(jūs)",
+    "Ignored": "Ignoruojami",
+    "Members": "Nariai",
+    "Room members beside the chat": "Kambario nariai šalia pokalbio",
+    "A room opens with its members in a side panel on a wide window. Closing the panel turns this off; the People button turns it back on.": "Plačiame lange kambarys atsidaro su nariais šoniniame skydelyje. Uždarius skydelį tai išjungiama; mygtukas „Žmonės“ vėl tai įjungia.",
+    "{n} person in this room": {
+        "one": "{n} žmogus šiame kambaryje",
+        "few": "{n} žmonės šiame kambaryje",
+        "many": "{n} žmogaus šiame kambaryje",
+        "other": "{n} žmonių šiame kambaryje"
+    }
 }

@@ -1824,5 +1824,14 @@
     "No notifications and no sound from this room, mentions included. Unread counts keep moving.": "Sellest ruumist ei tule teavitusi ega heli, ka mainimistest mitte. Lugemata sõnumite loendur liigub edasi.",
     "This room already notifies only when you are mentioned, so muting it silences mentions too.": "See ruum teavitab juba ainult siis, kui sind mainitakse, seega vaigistamine vaigistab ka mainimised.",
     "Muted until {time}": "Vaigistatud kuni {time}",
-    "Mentions only until {time}": "Ainult mainimised kuni {time}"
+    "Mentions only until {time}": "Ainult mainimised kuni {time}",
+    "(you)": "(sina)",
+    "Ignored": "Eiratud",
+    "Members": "Liikmed",
+    "Room members beside the chat": "Ruumi liikmed vestluse kõrval",
+    "A room opens with its members in a side panel on a wide window. Closing the panel turns this off; the People button turns it back on.": "Lai aken avab ruumi koos liikmetega külgpaneelil. Paneeli sulgemine lülitab selle välja; nupp Inimesed lülitab selle tagasi sisse.",
+    "{n} person in this room": {
+        "one": "{n} inimene selles ruumis",
+        "other": "{n} inimest selles ruumis"
+    }
 }

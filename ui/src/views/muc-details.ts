@@ -10,10 +10,14 @@ import {
     MucRoom,
     canModerate,
     groupOf,
+    memberSections,
+    occupantIgnored,
     occupantMatches,
+    type MemberSection,
     type OccupantGroup,
     type RoomState,
 } from '../state/muc-room.js';
+import { blocking } from '../state/blocking.js';
 import { registerSheet } from './sheets/registry.js';
 import { showStatusDots } from '../state/preferences.js';
 import { sharedStyles } from './shared-styles.js';
@@ -22,6 +26,8 @@ import { icon } from './icon.js';
 import { below } from './menus.js';
 import { bareJid } from './jid.js';
 import { openPm } from '../state/muc-pm.js';
+import { tintOfNick, unwatchTints, watchTints } from './tint.js';
+import type { IconName } from './icon.js';
 import './avatar.js';
 import './media-browser.js';
 import './room-gate.js';
@@ -38,6 +44,38 @@ const GROUP_LABEL: Record<OccupantGroup, string> = {
     visitor: t('Visitors'),
     other: t('Others'),
 };
+
+/** The members pane's section headings: the roles', then the ignored. */
+const SECTION_LABEL: Record<MemberSection, string> = { ...GROUP_LABEL, ignored: t('Ignored') };
+
+/** The glyph before a section's heading. */
+const SECTION_ICON: Record<MemberSection, IconName> = {
+    moderator: 'shield',
+    participant: 'person',
+    visitor: 'eye',
+    other: 'person',
+    ignored: 'eyeOff',
+};
+
+/**
+ * The mark after a nick, as Fluux draws it: the owner's crown, an admin's or
+ * a moderator's shield, a participant's person, a visitor's eye; named by
+ * the word it stands for. Nothing for an occupant with no role.
+ */
+export function rankMark(o: Pick<Occupant, 'role' | 'affiliation'>): { icon: IconName; label: string; tone: string } | null {
+    if (o.affiliation === 'owner') return { icon: 'crown', label: affiliationLabel('owner'), tone: 'owner' };
+    if (o.affiliation === 'admin') return { icon: 'shield', label: affiliationLabel('admin'), tone: 'moderator' };
+    switch (groupOf(o.role)) {
+        case 'moderator':
+            return { icon: 'shield', label: roleLabel('moderator'), tone: 'moderator' };
+        case 'participant':
+            return { icon: 'person', label: roleLabel('participant'), tone: '' };
+        case 'visitor':
+            return { icon: 'eye', label: roleLabel('visitor'), tone: '' };
+        default:
+            return null;
+    }
+}
 
 export function roleLabel(role = ''): string {
     switch (role) {
@@ -95,9 +133,16 @@ export function showTone(show = ''): string {
  * media, where you stand, its encryption, and the room's verbs, gated by
  * your own role and affiliation.
  *
- * The people (`people`, the header's People button): who is in it, grouped
- * by role, with a field to find someone at the top, each occupant's verbs
- * gated by the caps tacky stamped on their row.
+ * The people (`people`, the header's People button): the room's members as
+ * Fluux lists them (the user, 2026-10-20: "i do like this members list
+ * design, we have too much empty space nowadays") -- a "Members" title, a
+ * slim field to find someone under it, then Moderators, Participants and
+ * Visitors with their counts and the people this account blocks under
+ * Ignored, dimmed; compact rows of picture and presence dot, the nick in its
+ * XEP-0392 colour with "(you)" on our own and the rank's mark, the real JID
+ * under it where the room gives it. A tap on a row is its menu, the verbs
+ * gated by the caps tacky stamped on it. The same rows in the column beside
+ * the chat and in the phone's sheet.
  *
  * Everything OMEMO about the room is one row, "Encryption information" with
  * the padlock and the room's state, as contact info has it; it opens that
@@ -147,27 +192,41 @@ export class AimMucDetails extends LitElement {
                 color: var(--text-primary);
             }
 
+            /* The members' find field: slim, under the title, a search
+               glass inside it rather than a row of its own. */
             .filter {
+                position: relative;
                 display: flex;
                 align-items: center;
-                gap: 8px;
-                margin-bottom: 12px;
+                margin: 8px 12px 4px;
             }
 
             .filter > .icon {
-                flex: 0 0 auto;
+                position: absolute;
+                left: 9px;
                 color: var(--text-dim);
+                pointer-events: none;
             }
 
             .filter input {
                 flex: 1;
                 min-width: 0;
+                height: 30px;
+                padding: 0 8px 0 30px;
+                font-size: var(--font-size-small);
+                border-radius: var(--radius-control);
             }
 
             .filter .count {
-                flex: 0 0 auto;
+                position: absolute;
+                right: 10px;
                 color: var(--text-dim);
                 font-size: var(--font-size-small);
+                pointer-events: none;
+            }
+
+            .members {
+                padding-bottom: 8px;
             }
 
             .room {
@@ -245,27 +304,36 @@ export class AimMucDetails extends LitElement {
                 text-overflow: ellipsis;
             }
 
-            .section {
-                margin: 4px 0 6px;
+            /* A section's heading: its mark, the words in small capitals,
+               the count in the accent; a hairline between sections. */
+            .group {
+                display: flex;
+                align-items: center;
+                gap: 6px;
+                padding: 12px 16px 4px;
                 color: var(--text-dim);
-                font-size: var(--font-size-small);
-                font-weight: 600;
+                font-size: 11px;
+                font-weight: 700;
+                letter-spacing: 0.06em;
+                text-transform: uppercase;
             }
 
-            .group {
-                padding: 8px 0 4px;
-                border-bottom: var(--hairline-width) solid var(--hairline);
-                color: var(--text-dim);
-                font-size: var(--font-size-small);
-                font-weight: 700;
+            .section + .section {
+                border-top: var(--hairline-width) solid var(--hairline);
+                margin-top: 4px;
+            }
+
+            .group .n {
+                color: var(--accent);
             }
 
             .occupant {
                 display: flex;
                 align-items: center;
-                gap: 12px;
-                padding: 8px 0;
-                min-height: 56px;
+                gap: 10px;
+                padding: 4px 8px 4px 16px;
+                min-height: 48px;
+                box-sizing: border-box;
             }
 
             .occupant.can {
@@ -276,10 +344,19 @@ export class AimMucDetails extends LitElement {
                 background: var(--menu-hover);
             }
 
+            /* Someone this account blocks: there, and out of the way. */
+            .occupant.ignored {
+                opacity: 0.5;
+            }
+
+            .occupant .two {
+                gap: 1px;
+            }
+
             .pic {
                 position: relative;
                 flex: 0 0 auto;
-                --size: 40px;
+                --size: 32px;
             }
 
             /* The presence mark, punched out of the row: a ring the colour of
@@ -289,8 +366,8 @@ export class AimMucDetails extends LitElement {
                 position: absolute;
                 right: -2px;
                 bottom: -2px;
-                width: 14px;
-                height: 14px;
+                width: 12px;
+                height: 12px;
                 border-radius: 50%;
                 background: var(--surface);
                 display: grid;
@@ -300,8 +377,8 @@ export class AimMucDetails extends LitElement {
             .dot::after {
                 content: '';
                 display: block;
-                width: 10px;
-                height: 10px;
+                width: 8px;
+                height: 8px;
                 border-radius: 50%;
                 box-sizing: border-box;
                 background: var(--tone);
@@ -315,7 +392,7 @@ export class AimMucDetails extends LitElement {
             .nickline {
                 display: flex;
                 align-items: center;
-                gap: 6px;
+                gap: 4px;
                 min-width: 0;
             }
 
@@ -326,6 +403,60 @@ export class AimMucDetails extends LitElement {
                 white-space: nowrap;
                 overflow: hidden;
                 text-overflow: ellipsis;
+                font-weight: 600;
+                color: var(--tint, var(--text-primary));
+            }
+
+            .nickline .you {
+                flex: none;
+                color: var(--text-dim);
+            }
+
+            .rank {
+                flex: none;
+                display: inline-grid;
+                color: var(--text-dim);
+            }
+
+            .rank--owner {
+                color: var(--warning);
+            }
+
+            .rank--moderator {
+                color: var(--accent);
+            }
+
+            .occupant .l2 {
+                font-size: 12px;
+            }
+
+            .occupant .occupant-menu {
+                flex: none;
+                width: 28px;
+                height: 28px;
+            }
+
+            /* With a pointer the row's own menu button waits for the hover;
+               a touch screen keeps it, and the row's tap opens it anyway. */
+            @media (hover: hover) {
+                .occupant .occupant-menu {
+                    opacity: 0;
+                }
+
+                .occupant:hover .occupant-menu,
+                .occupant:focus-within .occupant-menu {
+                    opacity: 1;
+                }
+            }
+
+            /* The list runs to the pane's edges; the sheet's own padding is
+               the room pages', not this one's. */
+            aim-sheet.members-sheet {
+                --pad: 0;
+            }
+
+            .empty {
+                padding: 12px 16px;
             }
 
             /* The bookmark's autojoin flag, as a switch row under the subject. */
@@ -434,9 +565,15 @@ export class AimMucDetails extends LitElement {
         const update = () => this.requestUpdate();
         const offStore = this.store.subscribe(update);
         const offRooms = omemoRooms(this.store).subscribe(update);
+        // Who is ignored follows the account's block list.
+        const offBlocking = blocking(this.store).subscribe(update);
+        blocking(this.store).ensure(this.acc);
+        watchTints(this);
         this.#offStore = () => {
             offStore();
             offRooms();
+            offBlocking();
+            unwatchTints(this);
         };
         this.#muc = new MucRoom(this.store, this.acc, this.jid);
         // Every moderation action can be refused, and saying so is the
@@ -478,25 +615,25 @@ export class AimMucDetails extends LitElement {
         </aim-sheet>`;
     }
 
-    /** Who is in the room: the field to find someone, the groups by role. */
+    /** Who is in the room: the slim field to find someone, the sections by role, the ignored last. */
     #peoplePage(muc: MucRoom, r: RoomState) {
         const filter = this.filter.trim();
         const shown = r.occupants.filter((o) => occupantMatches(o, filter));
-        return html`<aim-sheet heading=${t('People')} ?inline=${this.inline}>
+        return html`<aim-sheet class="members-sheet" heading=${t('Members')} ?inline=${this.inline}>
             <div class="filter">
-                ${icon('search', 18)}
+                ${icon('search', 15)}
                 <label class="sr-only" for="occupant-filter">${t('Find someone in this room')}</label>
                 <input
                     id="occupant-filter"
                     type="search"
-                    placeholder=${t('Find someone in this room')}
+                    placeholder=${t('Find someone')}
                     .value=${this.filter}
                     @input=${(e: Event) => (this.filter = (e.target as HTMLInputElement).value)}
                     @keydown=${this.#filterKey}
                 />
-                <span class="count">${filter ? t('{n} of {total}', { n: shown.length, total: r.occupants.length }) : r.occupants.length}</span>
+                ${filter ? html`<span class="count">${t('{n} of {total}', { n: shown.length, total: r.occupants.length })}</span>` : nothing}
             </div>
-            ${this.#groups(muc, shown)}
+            <div class="members">${this.#sections(muc, shown)}</div>
             ${shown.length ? nothing : html`<p class="caption empty">${this.#emptyText(r)}</p>`}
         </aim-sheet>`;
     }
@@ -602,34 +739,34 @@ export class AimMucDetails extends LitElement {
         </section>`;
     }
 
-    #groups(muc: MucRoom, shown: Occupant[]) {
-        const counts = muc.groupCounts();
-        const out = [];
-        let last: OccupantGroup | '' = '';
-        for (const o of shown) {
-            const g = groupOf(o.role);
-            if (g !== last) {
-                out.push(html`<div class="group">${GROUP_LABEL[g]} · ${counts[g]}</div>`);
-                last = g;
-            }
-            out.push(this.#occupant(muc, o));
-        }
-        return out;
+    /** The pane's sections, only the non-empty ones, each with its count (`memberSections`). */
+    #sections(muc: MucRoom, shown: Occupant[]) {
+        const blocked = blocking(this.store).list(this.acc);
+        const ignored = (o: Occupant) => occupantIgnored(o, muc.room, blocked);
+        return memberSections(shown, ignored).map(
+            ({ section, occupants }) => html`<section class="section" data-section=${section} aria-label=${SECTION_LABEL[section]}>
+                <div class="group">
+                    ${icon(SECTION_ICON[section], 13)}<span class="label">${SECTION_LABEL[section]}</span><span class="n">${occupants.length}</span>
+                </div>
+                ${occupants.map((o) => this.#occupant(muc, o, section === 'ignored'))}
+            </section>`,
+        );
     }
 
-    #occupant(muc: MucRoom, o: Occupant) {
+    #occupant(muc: MucRoom, o: Occupant, ignored = false) {
         const can = canModerate(o.caps);
         const self = !!this.room.myNick && o.nick === this.room.myNick;
-        const affiliation = affiliationLabel(o.affiliation);
         // Who they really are where the room says so, else what they said
         // about themselves, quoted because it is theirs and not ours.
-        const second = o.jid || (o.status ? `“${o.status}”` : '');
+        const second = (o.jid ? bareJid(o.jid) : '') || (o.status ? `“${o.status}”` : '');
         const tone = showTone(o.show);
+        const mark = rankMark(o);
+        const tint = tintOfNick(o.nick);
         // Anyone but oneself can be written to privately, so everyone else
         // has a menu; what moderation it offers is still the caps'.
         const menu = can || !self;
         return html`<div
-            class="occupant ${menu ? 'can' : ''}"
+            class="occupant ${menu ? 'can' : ''} ${ignored ? 'ignored' : ''} ${self ? 'self' : ''}"
             data-nick=${o.nick}
             @click=${(e: MouseEvent) => menu && this.#occupantMenu(o, { x: e.clientX, y: e.clientY }, self)}
         >
@@ -647,11 +784,13 @@ export class AimMucDetails extends LitElement {
             </span>
             <span class="two">
                 <span class="nickline">
-                    <strong>${o.nick}</strong>
-                    ${affiliation
-                        ? html`<span class="chip ${o.affiliation === 'owner' ? 'chip--owner' : ''}">${affiliation}</span>`
+                    <strong style=${tint ? `--tint:${tint}` : nothing}>${o.nick}</strong>
+                    ${self ? html`<span class="you">${t('(you)')}</span>` : nothing}
+                    ${mark
+                        ? html`<span class="rank ${mark.tone ? `rank--${mark.tone}` : ''}" role="img" aria-label=${mark.label} title=${mark.label}
+                              >${icon(mark.icon, 13)}</span
+                          >`
                         : nothing}
-                    ${self ? html`<span class="chip chip--self">${t('You')}</span>` : nothing}
                 </span>
                 ${second ? html`<span class="l2">${second}</span>` : nothing}
             </span>
@@ -799,7 +938,9 @@ export class AimMucDetails extends LitElement {
     /**
      * What may be done to one occupant: a private message to anyone but
      * oneself, then the moderation straight off the caps tacky stamped the
-     * row with.
+     * row with. The occupant menu's one builder, for the members pane and
+     * the phone's sheet alike; a verb for anyone in the room (a mention)
+     * goes beside Private message, before the moderation.
      */
     #occupantMenu(o: Occupant, at: { x: number; y: number }, self: boolean) {
         const muc = this.#muc!;
@@ -815,6 +956,7 @@ export class AimMucDetails extends LitElement {
                     void openPm(this.store, this.acc, muc.room, o.nick);
                 },
             },
+            // (Verbs for anyone in the room go here, after Private message.)
             can('kick') && {
                 separator: !self,
                 label: t('Kick…'),

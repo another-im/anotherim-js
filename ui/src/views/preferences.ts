@@ -10,6 +10,7 @@ import {
     MESSAGES_FROM_STRANGERS,
     CHAT_AVATARS,
     DETAILS_PANE,
+    ROOM_MEMBERS,
     LOG_LEVEL,
     LOG_NATIVE,
     LOG_TO_FILE,
@@ -963,6 +964,17 @@ export class AimPreferences extends LitElement {
                 ],
                 value: p.get(DETAILS_PANE),
                 onPick: (v) => p.set(DETAILS_PANE, v),
+            }),
+            // A room's members beside the chat (state/details.ts): what the
+            // pane's own close and the People button last said, shown here.
+            toggleRow({
+                title: t('Room members beside the chat'),
+                subtitle: t(
+                    'A room opens with its members in a side panel on a wide window. Closing the panel turns this off; the People button turns it back on.',
+                ),
+                checked: p.get(ROOM_MEMBERS) !== '0',
+                cls: 'room-members',
+                onChange: (on) => p.set(ROOM_MEMBERS, on ? '1' : '0'),
             }),
         ]);
     }
