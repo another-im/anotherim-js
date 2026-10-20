@@ -146,6 +146,15 @@ export interface Message {
      * echo): what tints the bubble. Absent from a backend from before it.
      */
     mentions_me?: boolean;
+    /**
+     * XEP-0449: the row is a sticker, its one attachment the picture and its
+     * caption the sticker's name; drawn without a bubble unless the reader
+     * turned stickers off (`SHOW_STICKERS`). Absent from a backend from
+     * before it.
+     */
+    sticker?: boolean;
+    /** The pack a sticker came from, as the sender named it. */
+    sticker_pack?: string;
 }
 
 /**
@@ -451,6 +460,7 @@ export function messagePreview(m: Message, groupchat: boolean, limit = 60): stri
     let text: string;
     if (m.retracted) text = t('Message deleted');
     else if (call) text = callPreview(call);
+    else if (m.sticker) text = stickerWord(m);
     else {
         text = messageBody(m);
         if (!text && m.content?.type === 'media') text = attachmentPreview(messageAttachments(m));
@@ -467,6 +477,15 @@ export function messagePreview(m: Message, groupchat: boolean, limit = 60): stri
         else if (groupchat) who = m.nick || (m.from_jid ?? '').split('/')[1] || '';
     }
     return who && text ? t('{who}: {text}', { who, text }) : text;
+}
+
+/** One emoji, a skin tone or a ZWJ sequence included: a sticker named by it is said by it. */
+const ONE_EMOJI = /^\p{Extended_Pictographic}(?:\uFE0F|\p{Emoji_Modifier}|\u200D\p{Extended_Pictographic}\uFE0F?)*$/u;
+
+/** What a sticker is called where its picture is not drawn: its name when that is one emoji, else "Sticker". */
+export function stickerWord(m: Message): string {
+    const name = (m.content?.caption ?? m.content?.body ?? '').trim();
+    return ONE_EMOJI.test(name) ? name : t('Sticker');
 }
 
 /** A caption-less attachment list: "Photo", the file's name, or a count. */

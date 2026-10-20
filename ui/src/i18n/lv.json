@@ -1883,5 +1883,26 @@
         "zero": "{n} cilvēku šajā istabā",
         "one": "{n} cilvēks šajā istabā",
         "other": "{n} cilvēki šajā istabā"
-    }
+    },
+    "A pack address begins with xmpp: or https:.": "Komplekta adrese sākas ar xmpp: vai https:.",
+    "A picture at an https: link goes into your own pack, on all your devices.": "Attēls no https: saites nonāk jūsu paša komplektā visās jūsu ierīcēs.",
+    "A sticker is drawn as its picture, without a bubble. Off shows it as the file it was sent as.": "Uzlīme tiek rādīta kā attēls, bez burbuļa. Izslēgtu to rāda kā failu, kādā tā tika nosūtīta.",
+    "Add": "Pievienot",
+    "Add sticker from link": "Pievienot uzlīmi no saites",
+    "Add sticker from link…": "Pievienot uzlīmi no saites…",
+    "Add stickers": "Pievienot uzlīmes",
+    "Import": "Importēt",
+    "Import pack": "Importēt komplektu",
+    "Import pack…": "Importēt komplektu…",
+    "It goes from your other devices too.": "Tas pazudīs arī no jūsu citām ierīcēm.",
+    "Link": "Saite",
+    "No stickers yet: add one from a link, or import a pack, with +.": "Uzlīmju vēl nav: pievienojiet uzlīmi no saites vai importējiet komplektu ar pogu +.",
+    "Only an https: link can be added.": "Pievienot var tikai https: saiti.",
+    "Pack address": "Komplekta adrese",
+    "Remove pack {name}?": "Noņemt komplektu {name}?",
+    "Remove pack…": "Noņemt komplektu…",
+    "Show stickers": "Rādīt uzlīmes",
+    "Sticker": "Uzlīme",
+    "Sticker packs": "Uzlīmju komplekti",
+    "Stickers": "Uzlīmes"
 }

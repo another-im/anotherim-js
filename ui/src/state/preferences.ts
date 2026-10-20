@@ -28,6 +28,12 @@ export const MESSAGES_FROM_STRANGERS = 'messages_from_strangers';
  */
 export const KEEP_DECRYPTED = 'keep_attachments_decrypted';
 export const CHAT_AVATARS = 'chat_avatars';
+/**
+ * XEP-0449 stickers drawn as stickers: `1` (the default) draws a sticker's
+ * picture on its own, without a bubble; `0` draws the row as the plain
+ * file share it also is (the XEP asks for a way to turn them off).
+ */
+export const SHOW_STICKERS = 'show_stickers';
 /** XEP-0393: draw the `styled` tree tacky sends, or the body as written. */
 export const MESSAGE_STYLING = 'message_styling';
 /**
@@ -107,6 +113,7 @@ export const DEFAULTS: Readonly<Record<string, string>> = {
     [MESSAGES_FROM_STRANGERS]: '0',
     [KEEP_DECRYPTED]: '0',
     [CHAT_AVATARS]: '1',
+    [SHOW_STICKERS]: '1',
     [MESSAGE_STYLING]: '1',
     [SENT_FILES_CAP]: SENT_FILES_CAP_DEFAULT,
     [DETAILS_PANE]: 'modal',

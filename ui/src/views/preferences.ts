@@ -15,6 +15,7 @@ import {
     LOG_NATIVE,
     LOG_TO_FILE,
     MESSAGE_STYLING,
+    SHOW_STICKERS,
     USE_THREADS,
     STATUS_DOTS,
     preferences,
@@ -936,6 +937,13 @@ export class AimPreferences extends LitElement {
                 checked: p.get(MESSAGE_STYLING) !== '0',
                 cls: 'message-styling',
                 onChange: (on) => p.set(MESSAGE_STYLING, on ? '1' : '0'),
+            }),
+            toggleRow({
+                title: t('Show stickers'),
+                subtitle: t('A sticker is drawn as its picture, without a bubble. Off shows it as the file it was sent as.'),
+                checked: p.get(SHOW_STICKERS) !== '0',
+                cls: 'show-stickers',
+                onChange: (on) => p.set(SHOW_STICKERS, on ? '1' : '0'),
             }),
             // XEP-0201 threads drawn apart (state/threads.ts), off by default
             // (the user, 2026-10-12: "there should be a setting in the

@@ -82,6 +82,7 @@ const NAMES = {
     person: 'user',
     crown: 'crown',
     atSign: 'at-sign',
+    sticker: 'sticker',
     eye: 'eye',
     eyeOff: 'eye-off',
     login: 'log-in',

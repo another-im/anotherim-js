@@ -16,6 +16,7 @@ import { shortJid } from './format.js';
 import { t } from '../i18n/index.js';
 import { icon } from './icon.js';
 import { sharedStyles } from './shared-styles.js';
+import { SHOW_STICKERS } from '../state/preferences.js';
 import './composer.js';
 import './message-row.js';
 
@@ -195,10 +196,11 @@ export class AimThreadPane extends LitElement {
             th.subscribe(() => this.rev++),
             authors(store).subscribe(() => this.rev++),
             store.settings.subscribe((key) => {
-                if (key === 'message_styling') this.rev++;
+                if (key === 'message_styling' || key === SHOW_STICKERS) this.rev++;
             }),
         ];
         void store.settings.read('message_styling').catch(() => '');
+        void store.settings.read(SHOW_STICKERS).catch(() => '');
     }
 
     override willUpdate(changed: PropertyValues<this>) {
@@ -281,6 +283,7 @@ export class AimThreadPane extends LitElement {
         }
         const rootTs = pane.root?.timestamp ?? 0;
         const plain = this.store ? this.store.settings.get('message_styling', '1') === '0' : false;
+        const noStickers = this.store ? this.store.settings.get(SHOW_STICKERS, '1') === '0' : false;
         return list.map((m, i) => {
             const from = m.from_jid ?? '';
             const next = list[i + 1];
@@ -297,6 +300,7 @@ export class AimThreadPane extends LitElement {
                 .replyAuthor=${this.#replyAuthor(shown, names, pane.acc)}
                 ?showAvatar=${runEnd}
                 ?plain=${plain}
+                ?noStickers=${noStickers}
                 ?highlighted=${(this.hist?.highlight ?? 0) === m.timestamp}
             ></aim-message-row>`;
         });
