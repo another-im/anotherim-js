@@ -66,7 +66,7 @@ async function sheet<T extends HTMLElement>(overlays: AimOverlays, tag: string):
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 describe('the account menu', () => {
-    it('lists every account with its status, then Add an account, Set status, My profile, Saved messages, Contacts, Find people, Settings and More', async () => {
+    it('lists every account with its status, then Add an account, Set status, My profile, Saved messages, Contacts, Calls, Find people, Settings and More', async () => {
         const { backend, store } = await opened();
         accountsState(store);
         await wait(50);
@@ -80,6 +80,7 @@ describe('the account menu', () => {
             'My profile',
             'Saved messages',
             'Contacts',
+            'Calls',
             'Find people',
             'Settings',
             'More',
@@ -98,11 +99,15 @@ describe('the account menu', () => {
         expect(store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'contact-info', props: { acc: ACCOUNT, jid: ACCOUNT } });
         items[5]!.run();
         expect(store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'new-chat', props: { acc: ACCOUNT, tab: 'contacts' } });
-        // Find people is in the menu itself, beside Contacts (2026-10-21), not under More.
-        expect(items[6]).toMatchObject({ icon: 'search' });
+        // Calls, right after Contacts (2026-10-22): the account's call log.
+        expect(items[6]).toMatchObject({ icon: 'call' });
         items[6]!.run();
-        expect(store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'find-people', props: { acc: ACCOUNT } });
+        expect(store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'calls', props: { acc: ACCOUNT } });
+        // Find people is in the menu itself, beside Contacts (2026-10-21), not under More.
+        expect(items[7]).toMatchObject({ icon: 'search' });
         items[7]!.run();
+        expect(store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'find-people', props: { acc: ACCOUNT } });
+        items[8]!.run();
         expect(store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'preferences' });
         // No Account details, My OMEMO keys, Connection info, XML console or Remove here any more.
         for (const gone of ['Account details…', 'My OMEMO keys', 'Connection info', 'XML console', 'Remove…', 'Notifications…', 'Preferences…'])

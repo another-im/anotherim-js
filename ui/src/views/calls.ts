@@ -3,6 +3,7 @@ import { t } from '../i18n/index.js';
 import { registerSheet } from './sheets/registry.js';
 import './call-view.js';
 import './call-notice.js';
+import './calls-sheet.js';
 import './sheet.js';
 
 /*
@@ -11,7 +12,8 @@ import './sheet.js';
  * call sheet that has lost the focus minimizes it as for any sheet
  * (`state/shell.ts` `dismissTopLayer`). The strip a minimized call
  * collapses into, and the media that keeps playing under it, are the
- * dock's (`<aim-call-dock>`, mounted by the shell).
+ * dock's (`<aim-call-dock>`, mounted by the shell). The account's call log,
+ * the account menu's Calls, is its own sheet (calls-sheet.ts).
  */
 
 registerSheet('call', (props, { store }) => {

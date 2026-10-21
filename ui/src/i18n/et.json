@@ -1969,5 +1969,6 @@
         "one": "{n} kleebis",
         "other": "{n} kleebist"
     },
-    "direct or relayed": "otse või vahendatult"
+    "direct or relayed": "otse või vahendatult",
+    "No calls yet.": "Kõnesid veel pole."
 }

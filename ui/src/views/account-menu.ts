@@ -118,6 +118,7 @@ export function accountMenuItems(store: Store, acc: string, addAccount: () => vo
         { label: t('My profile'), icon: 'person', disabled: !has, run: () => store.ui.open('contact-info', { acc, jid: acc }) },
         { label: t('Saved messages'), icon: 'bookmark', disabled: !has, run: () => void openSavedMessages(store) },
         { label: t('Contacts'), icon: 'group', disabled: !has, run: () => store.ui.open('new-chat', { acc, tab: 'contacts' }) },
+        ...(modules.calls ? ([{ label: t('Calls'), icon: 'call', disabled: !has, run: () => store.ui.open('calls', { acc }) }] satisfies MenuItem[]) : []),
         { label: t('Find people'), icon: 'search', disabled: !has, run: () => store.ui.open('find-people', { acc }) },
         { label: t('Settings'), icon: 'tune', run: () => store.ui.open('preferences') },
         {
