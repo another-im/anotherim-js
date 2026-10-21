@@ -25,7 +25,7 @@ import { onWallpaperChange, wallpaperImage, wallpaperKind } from '../state/wallp
 import pattern from '../styles/wallpaper-pattern.png';
 import { deviceTag, formIcon, peerPresence, showText, type PeerPresenceState } from '../state/peer-presence.js';
 import { presenceTone, roomGate, roomOf } from '../state/chat-actions.js';
-import { seenShow, seenText } from '../state/idle.js';
+import { deviceSeen, seenShow, seenText } from '../state/idle.js';
 import { isSelfChat } from '../state/self-chat.js';
 import { isPm, pmNick, pmRoom, pmRoomName } from '../state/muc-pm.js';
 import type { LocalShot, PendingUpload } from '../state/uploads.js';
@@ -1923,18 +1923,19 @@ export class AimChatView extends LitElement {
         return html`<span class="presence-pop" role="tooltip">
             <span class="pop-jid">${chat.jid}</span>
             ${rows.length
-                ? rows.map(
-                      (r) => html`<span class="res">
-                          <span class="dot dot--${presenceTone(seenShow(r.show, r.idleSince)) || 'off'}"></span>
+                ? rows.map((r) => {
+                      const seen = deviceSeen(r.show, r.status, r.idleSince);
+                      return html`<span class="res">
+                          <span class="dot dot--${seen.tone}"></span>
                           ${icon(formIcon(r.form), 16)}
                           <span class="res-name"
                               >${r.client || r.resource}${deviceTag(r.client, r.resource)
                                   ? html` <span class="res-tag">${deviceTag(r.client, r.resource)}</span>`
                                   : nothing}</span
                           >
-                          <span class="res-show">${seenText(r.show, r.status, r.idleSince)}</span>
-                      </span>`,
-                  )
+                          <span class="res-show">${seen.text}</span>
+                      </span>`;
+                  })
                 : html`<span class="res res--none">${showText('offline')}</span>`}
         </span>`;
     }

@@ -1,6 +1,7 @@
 import type { Store } from './store.js';
 import { t } from '../i18n/index.js';
 import { showText } from './peer-presence.js';
+import { presenceTone } from './chat-actions.js';
 import { seenAgo, sinceDate } from '../views/format.js';
 
 /**
@@ -85,6 +86,23 @@ export function seenText(
     if (seen === 'recent') return t('Last seen recently');
     if (idle === null || (seen !== 'away' && seen !== 'xa')) return showText(seen);
     return seen === 'xa' ? t('Last seen {date}', { date: sinceDate(now - idle) }) : seenAgo(idle);
+}
+
+/**
+ * One device of a contact, its dot and its words: the colour by its own
+ * show and idle time (`seenShow`), the words its status text, else its
+ * last seen (`seenText`) -- "Online" only while it is available and in use.
+ * The chat header's devices popover and the contact card's "Online on"
+ * draw each row from this (the user, 2026-10-21: the card said a green
+ * "Online" for devices the popover had last seen an hour ago).
+ */
+export function deviceSeen(
+    show: string | undefined,
+    status: string,
+    idleSinceUs: number | undefined,
+    now = Date.now(),
+): { tone: string; text: string } {
+    return { tone: presenceTone(seenShow(show, idleSinceUs, now)) || 'off', text: seenText(show, status, idleSinceUs, now) };
 }
 
 /** Our own idle time, sent with our presence (`presence set_idle`). */
