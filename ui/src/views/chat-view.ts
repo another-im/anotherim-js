@@ -82,7 +82,7 @@ import { details } from '../state/details.js';
 import { roomHeadcount } from '../state/room-headcount.js';
 import { hasTextSelection } from './text-selection.js';
 import { deepActiveElement, dialogLayout } from './sheet.js';
-import { ENTER_MODE, SHOW_STICKERS, doubleEnter } from '../state/preferences.js';
+import { ENTER_MODE, SHOW_STICKERS, doubleEnter, newlineEnter } from '../state/preferences.js';
 import './sticker-picker.js';
 
 /**
@@ -2602,6 +2602,7 @@ export class AimChatView extends LitElement {
             .banner=${this.#banner(name)}
             ?editing=${!!d.editing}
             ?doubleEnter=${doubleEnter(store)}
+            ?newlineEnter=${newlineEnter(store)}
             ?stickers=${true}
             @stickers=${() => this.#openStickers()}
             .tray=${d.tray}

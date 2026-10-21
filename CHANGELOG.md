@@ -4,6 +4,19 @@ What changed in another.im, newest first, in plain words. Each version
 names the libtacky it is built on: that is the library underneath that
 talks to the server.
 
+## Unreleased
+
+**Changed**
+- Preferences, Appearance: the Enter key has three choices, "Send
+  message", "New line" and "New line and send" (still the default: Enter
+  adds a line, Enter again sends). "New line" never sends on Enter; Ctrl+Enter
+  (Cmd+Enter on a Mac) or the Send button sends. The Enter key is now the
+  last row of the chat settings.
+- "Conversation details beside the chat" is a switch, as "Room members
+  beside the chat" is, just before it: on opens a chat's details in a side
+  panel, off over the chat, as before. A narrow window always shows them
+  over the chat.
+
 ## 0.7.0-alpha1 — 2026-10-21
 
 Built on libtacky 1.0.8. The builds before this one were taken off the

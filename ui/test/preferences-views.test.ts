@@ -159,20 +159,54 @@ describe('the preferences sheet', () => {
         await backend.stop();
     });
 
-    it('offers the conversation details in a window or a side panel, the window by default', async () => {
+    it('offers the conversation details beside the chat as a switch, off (over the chat) by default, before the room members', async () => {
         const { store, overlays } = await opened();
         await wait(30);
         accountMenuItems(store, store.state.activeAccount, () => {}, { x: 0, y: 0 }).find((i) => i.label === 'Settings')!.run();
         const el = await sheet<HTMLElement & { updateComplete: Promise<unknown> }>(overlays, 'aim-preferences');
         const root = el.shadowRoot!;
         await go(el, 'chats');
-        const checked = () => root.querySelector('.chats .seg[data-group="details-pane"] [aria-checked="true"]')?.getAttribute('data-value');
-        expect(checked()).toBe('modal');
-        root.querySelector<HTMLButtonElement>('[data-group="details-pane"] [data-value="sidebar"]')!.click();
+        const sw = () => root.querySelector<HTMLButtonElement>('.chats .switch.details-pane')!;
+        expect(sw().getAttribute('aria-label')).toBe('Conversation details beside the chat');
+        expect(sw().getAttribute('aria-checked')).toBe('false');
+        expect(root.querySelector('[data-group="details-pane"]')).toBeNull();
+        // Right before "Room members beside the chat".
+        expect(sw().closest('.row')!.nextElementSibling!.querySelector('.switch.room-members')).not.toBeNull();
+        sw().click();
         await wait(20);
         await el.updateComplete;
-        expect(checked()).toBe('sidebar');
+        expect(sw().getAttribute('aria-checked')).toBe('true');
         expect(await store.api.settingGet('details_pane')).toBe('sidebar');
+        sw().click();
+        await wait(20);
+        await el.updateComplete;
+        expect(sw().getAttribute('aria-checked')).toBe('false');
+        expect(await store.api.settingGet('details_pane')).toBe('modal');
+    });
+
+    it('offers three Enter keys, New line and send by default, as the last row of its group', async () => {
+        const { store, overlays } = await opened();
+        await wait(30);
+        accountMenuItems(store, store.state.activeAccount, () => {}, { x: 0, y: 0 }).find((i) => i.label === 'Settings')!.run();
+        const el = await sheet<HTMLElement & { updateComplete: Promise<unknown> }>(overlays, 'aim-preferences');
+        const root = el.shadowRoot!;
+        await go(el, 'chats');
+        const seg = () => root.querySelector('.chats .seg[data-group="enter-mode"]')!;
+        const opts = [...seg().querySelectorAll('[data-value]')];
+        expect(opts.map((o) => [o.getAttribute('data-value'), o.textContent!.trim()])).toEqual([
+            ['0', 'Send message'],
+            ['2', 'New line'],
+            ['1', 'New line and send'],
+        ]);
+        expect(seg().querySelector('[aria-checked="true"]')?.getAttribute('data-value')).toBe('1');
+        const row = seg().closest('.row')!;
+        expect(row.nextElementSibling).toBeNull();
+        expect(row.textContent).toContain('Ctrl+Enter');
+        seg().querySelector<HTMLButtonElement>('[data-value="2"]')!.click();
+        await wait(20);
+        await el.updateComplete;
+        expect(seg().querySelector('[aria-checked="true"]')?.getAttribute('data-value')).toBe('2');
+        expect(await store.api.settingGet('enter_mode')).toBe('2');
     });
 
     it('hides what a browser has no use for: the log file, native loggers; and offers no media backend choice', async () => {
@@ -773,7 +807,8 @@ describe('the settings categories', () => {
             'chat-avatars': 'chats',
             'status-dots': 'chats',
             'use-threads': 'chats',
-            '[data-group="details-pane"]': 'chats',
+            'details-pane': 'chats',
+            '[data-group="enter-mode"]': 'chats',
             'contacts-first': 'privacy',
             'server-mute-lists': 'privacy',
             '[data-group="call-microphone"]': 'calls',

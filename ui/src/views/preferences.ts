@@ -967,32 +967,15 @@ export class AimPreferences extends LitElement {
                       onChange: (on) => p.set(USE_THREADS, on ? '1' : '0'),
                   })
                 : nothing,
-            // What Enter does in the composer (ENTER_MODE), anotherim-tui's
-            // `enter_mode`: twice to send by default.
-            choiceRow({
-                title: t('Enter key'),
-                subtitle: t('Shift+Enter always adds a line.'),
-                name: 'enter-mode',
-                options: [
-                    { value: '1', label: t('Adds a line; Enter twice sends') },
-                    { value: '0', label: t('Sends the message') },
-                ],
-                value: p.get(ENTER_MODE),
-                onPick: (v) => p.set(ENTER_MODE, v),
-            }),
-            // Where the contact's or room's page opens (state/details.ts);
-            // a phone-width window has no room beside the chat and takes the
-            // sheet whatever this says.
-            choiceRow({
-                title: t('Conversation details'),
-                subtitle: t('Over the chat, or beside it. A narrow window always shows it over the chat.'),
-                name: 'details-pane',
-                options: [
-                    { value: 'modal', label: t('In a window') },
-                    { value: 'sidebar', label: t('In a side panel') },
-                ],
-                value: p.get(DETAILS_PANE),
-                onPick: (v) => p.set(DETAILS_PANE, v),
+            // Where the contact's or room's page opens (state/details.ts):
+            // on, beside the chat; off, over it. A phone-width window has no
+            // room beside the chat and takes the sheet whatever this says.
+            toggleRow({
+                title: t('Conversation details beside the chat'),
+                subtitle: t('Off opens them over the chat. A narrow window always shows them over the chat.'),
+                checked: p.get(DETAILS_PANE) === 'sidebar',
+                cls: 'details-pane',
+                onChange: (on) => p.set(DETAILS_PANE, on ? 'sidebar' : 'modal'),
             }),
             // A room's members beside the chat (state/details.ts): what the
             // pane's own close and the People button last said, shown here.
@@ -1004,6 +987,22 @@ export class AimPreferences extends LitElement {
                 checked: p.get(ROOM_MEMBERS) !== '0',
                 cls: 'room-members',
                 onChange: (on) => p.set(ROOM_MEMBERS, on ? '1' : '0'),
+            }),
+            // What Enter does in the composer (ENTER_MODE), anotherim-tui's
+            // `enter_mode`: twice to send by default; '2' never sends.
+            choiceRow({
+                title: t('Enter key'),
+                subtitle: t(
+                    'New line and send: Enter adds a line, and Enter again sends. New line: Ctrl+Enter (Cmd+Enter on a Mac) or the Send button sends. Shift+Enter always adds a line.',
+                ),
+                name: 'enter-mode',
+                options: [
+                    { value: '0', label: t('Send message') },
+                    { value: '2', label: t('New line') },
+                    { value: '1', label: t('New line and send') },
+                ],
+                value: p.get(ENTER_MODE),
+                onPick: (v) => p.set(ENTER_MODE, v),
             }),
         ]);
     }

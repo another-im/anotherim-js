@@ -16,7 +16,7 @@ import { shortJid } from './format.js';
 import { t } from '../i18n/index.js';
 import { icon } from './icon.js';
 import { sharedStyles } from './shared-styles.js';
-import { ENTER_MODE, SHOW_STICKERS, doubleEnter } from '../state/preferences.js';
+import { ENTER_MODE, SHOW_STICKERS, doubleEnter, newlineEnter } from '../state/preferences.js';
 import './composer.js';
 import './message-row.js';
 
@@ -269,6 +269,7 @@ export class AimThreadPane extends LitElement {
                 .tray=${[]}
                 .lock=${null}
                 ?doubleEnter=${doubleEnter(store)}
+                ?newlineEnter=${newlineEnter(store)}
                 .mentionSource=${mentionSource(store, pane.acc, pane)}
                 @draft-input=${(e: CustomEvent<{ text: string }>) => th.setText(e.detail.text)}
                 @compose=${(e: CustomEvent<MentionsDetail>) => th.send(e.detail?.mentions)}
