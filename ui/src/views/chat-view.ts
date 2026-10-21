@@ -1062,6 +1062,7 @@ export class AimChatView extends LitElement {
         this.addEventListener('dragover', this.#onDragOver);
         this.addEventListener('dragleave', this.#onDragLeave);
         this.addEventListener('drop', this.#onDrop);
+        this.addEventListener('pointermove', this.#onPointerMove, { passive: true });
         this.#offShellDrop = onShellDrop(this.#onShellDrop);
     }
 
@@ -1093,6 +1094,7 @@ export class AimChatView extends LitElement {
         this.removeEventListener('dragover', this.#onDragOver);
         this.removeEventListener('dragleave', this.#onDragLeave);
         this.removeEventListener('drop', this.#onDrop);
+        this.removeEventListener('pointermove', this.#onPointerMove);
         this.#offShellDrop?.();
         this.#offShellDrop = null;
         this.#cancelLockPress();
@@ -3126,6 +3128,17 @@ export class AimChatView extends LitElement {
         // Only leaving the page counts, not moving between its children.
         if (e.relatedTarget && this.contains(e.relatedTarget as Node)) return;
         this.toggleAttribute('dragging', false);
+    };
+
+    /**
+     * A drag has the pointer, so no pointer moves over the page while one
+     * is on: a move with the outline still up means the drag ended with no
+     * leave and no drop here (let go over another window, or cancelled,
+     * which the shell on Linux reports no leave for), and the whole chat
+     * stayed in its dashed outline (the user, 2026-10-21).
+     */
+    #onPointerMove = () => {
+        if (this.hasAttribute('dragging')) this.toggleAttribute('dragging', false);
     };
 
     #onDrop = (e: DragEvent) => {

@@ -13,6 +13,10 @@ talks to the server.
 - On Linux the XML console window had the system's light title bar while
   the app was in night mode; it draws its own now, as the main window
   does, with the window's title and buttons, in the app's theme.
+- The dashed "drop files here" outline around the whole chat could stay up
+  after a drag of files ended somewhere else (let go over another window,
+  or cancelled), since the Linux shell reports no leave for that; it goes
+  as soon as the pointer moves.
 
 ## 0.6.9 — 2026-10-21
 

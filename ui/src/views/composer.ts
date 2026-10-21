@@ -763,6 +763,7 @@ export class AimComposer extends LitElement {
             @dragover=${this.#onDragOver}
             @dragleave=${this.#onDragLeave}
             @drop=${this.#onDrop}
+            @pointermove=${this.#onPointerMove}
         >
             <label class="sr-only" for="draft">${t('Message')}</label>
             <input type="file" multiple @change=${this.#onPicked} />
@@ -1593,6 +1594,11 @@ export class AimComposer extends LitElement {
 
     #onDragLeave() {
         this.toggleAttribute('dragging', false);
+    }
+
+    /** No pointer moves during a drag: one with the outline up means the drag ended elsewhere (as the chat view's). */
+    #onPointerMove() {
+        if (this.hasAttribute('dragging')) this.toggleAttribute('dragging', false);
     }
 
     #onDrop(e: DragEvent) {

@@ -202,6 +202,17 @@ describe('a drop the shell took', () => {
         await page.backend.stop();
     });
 
+    it('takes the outline down when the pointer moves with no leave reported, the drag over before it', async () => {
+        const fake = fakeShell({});
+        useShellDrops(fake.shell);
+        const page = await boot(true);
+        fake.say({ stage: 'enter' });
+        expect(page.view.hasAttribute('dragging')).toBe(true);
+        page.view.dispatchEvent(new PointerEvent('pointermove', { bubbles: true }));
+        expect(page.view.hasAttribute('dragging')).toBe(false);
+        await page.backend.stop();
+    });
+
     it('says which file could not be read, and attaches the rest', async () => {
         const fake = fakeShell({ '/run/user/1000/doc/a1/notes.txt': new Uint8Array([0x68, 0x69]) });
         useShellDrops(fake.shell);
