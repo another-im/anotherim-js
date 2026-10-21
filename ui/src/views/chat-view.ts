@@ -1,6 +1,7 @@
 import { LitElement, css, html, nothing, unsafeCSS, type PropertyValues } from 'lit';
 import { customElement, property, query, state } from 'lit/decorators.js';
 import { live } from 'lit/directives/live.js';
+import { repeat } from 'lit/directives/repeat.js';
 import type { ChatEntry, Message, TextRange, Transfer } from '../protocol/model.js';
 import { isNotice, messageAttachments, omemoSession } from '../protocol/model.js';
 import { authorOf, authors } from '../state/authors.js';
@@ -2036,7 +2037,16 @@ export class AimChatView extends LitElement {
         // (message-row.ts `exposed`; the user, 2026-10-12: "unencrypted
         // message in encrypted conversation should be red").
         const secret = this.#lockOn() === true;
-        const out = [];
+        // Each piece of the feed with its key (`#keyed`).
+        const out: [string, unknown][] = [];
+        const keys = new Set<string>();
+        const put = (key: string, tpl: unknown) => {
+            // A stamp twice (never, from one store) must still be two keys.
+            let k = key;
+            for (let n = 2; keys.has(k); n++) k = `${key}#${n}`;
+            keys.add(k);
+            out.push([k, tpl]);
+        };
         let lastDay = '';
         // The backend's row for a file the page uploaded, while the page's
         // own row still stands for it (`Store.#uploadLanded`): one bubble
@@ -2052,10 +2062,10 @@ export class AimChatView extends LitElement {
             const day = asDate(m.timestamp).toDateString();
             if (day !== lastDay) {
                 lastDay = day;
-                out.push(html`<div class="daybreak"><span>${dayLabel(m.timestamp)}</span></div>`);
+                put(`day:${day}`, html`<div class="daybreak"><span>${dayLabel(m.timestamp)}</span></div>`);
             }
             if (newMark && m.timestamp === newMark) {
-                out.push(html`<div class="newmark" role="separator"><span>${t('New messages')}</span></div>`);
+                put('new', html`<div class="newmark" role="separator"><span>${t('New messages')}</span></div>`);
             }
             // A call that ended is a bubble on the side of whoever placed it,
             // Telegram's (the user, 2026-10-12: "Calls should be displayed
@@ -2063,7 +2073,8 @@ export class AimChatView extends LitElement {
             // message's trimmings. A room keeps the centred line, with no
             // jid: there is nobody to ring back.
             if (m.content?.type === 'call') {
-                out.push(
+                put(
+                    `m:${m.timestamp}`,
                     html`<aim-call-log-row
                         data-ts=${m.timestamp}
                         .message=${m}
@@ -2078,7 +2089,8 @@ export class AimChatView extends LitElement {
             // A day's run of messages this device could not read: one muted
             // pill, like the day heading, that says why when tapped.
             if (m.unreadable === 'run' || m.content?.type === 'unreadable') {
-                out.push(
+                put(
+                    `m:${m.timestamp}`,
                     html`<aim-unreadable-row
                         data-ts=${m.timestamp}
                         .message=${m}
@@ -2094,7 +2106,8 @@ export class AimChatView extends LitElement {
             // device: a line about the chat, drawn as the unreadable pill is.
             if (isNotice(m)) {
                 const who = omemoSession(m)?.jid ?? '';
-                out.push(
+                put(
+                    `m:${m.timestamp}`,
                     html`<aim-omemo-session-row
                         data-ts=${m.timestamp}
                         .message=${m}
@@ -2117,7 +2130,8 @@ export class AimChatView extends LitElement {
                   isNotice(next) ||
                   (next.from_jid ?? '') !== from
                 : !(uploading.length && m.is_outgoing && from === ownFrom);
-            out.push(
+            put(
+                `m:${m.timestamp}`,
                 html`<aim-message-row
                     data-ts=${m.timestamp}
                     .message=${m}
@@ -2150,7 +2164,8 @@ export class AimChatView extends LitElement {
         // Last, and always: an upload has no timestamp to sort by yet, and it
         // is by definition the newest thing in the chat.
         uploading.forEach((u, i) => {
-            out.push(
+            put(
+                `up:${u.id}`,
                 html`<aim-message-row
                     .upload=${u}
                     .avatarAcc=${this.acc}
@@ -2159,7 +2174,27 @@ export class AimChatView extends LitElement {
                 ></aim-message-row>`,
             );
         });
-        return out;
+        return this.#keyed(out);
+    }
+
+    /**
+     * The feed's pieces by their keys, so a row stays the element it was
+     * wherever the rows around it move. Drawn by place, a catch-up's page
+     * swapped in (history.ts `#swapIn`: rows the sync stored come in between
+     * the ones shown, older ones go from the top) handed every row after
+     * the first change another message -- each bubble redrew another's
+     * words, picture and height, and one whose kind changed at its place
+     * (a day heading where a message was) was made again: the feed blinked
+     * during a sync, and only when the page moved rows (the user,
+     * 2026-10-21: "UI blinks/flickers when sync is in progress but not
+     * always").
+     */
+    #keyed(out: [string, unknown][]) {
+        return repeat(
+            out,
+            (e) => e[0],
+            (e) => e[1],
+        );
     }
 
     /**
