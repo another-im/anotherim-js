@@ -1966,5 +1966,6 @@
     "{n} sticker": {
         "one": "{n} kleebis",
         "other": "{n} kleebist"
-    }
+    },
+    "direct or relayed": "otse või vahendatult"
 }
