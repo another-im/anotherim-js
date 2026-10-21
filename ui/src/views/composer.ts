@@ -48,7 +48,8 @@ export interface ComposerBanner {
  * one Converse's `message-form` makes too. With `doubleEnter` (the
  * preference's default, `ENTER_MODE`) Enter breaks the line instead and arms
  * the send, and a second Enter straight after sends, as anotherim-tui's
- * compose mode does.
+ * compose mode does. With `newlineEnter` (`ENTER_MODE` 2) Enter only ever
+ * breaks the line, and Ctrl+Enter (Cmd+Enter) or the Send button sends.
  *
  * It sends a `compose` event and clears; it never talks to the backend, so a
  * send that fails is reported on the message row where the failure is, not
@@ -586,6 +587,12 @@ export class AimComposer extends LitElement {
      */
     @property({ type: Boolean }) doubleEnter = false;
 
+    /**
+     * Enter only adds a line; Ctrl+Enter (Cmd+Enter on a Mac) and the Send
+     * button send (ENTER_MODE 2, which the host reads). Wins over `doubleEnter`.
+     */
+    @property({ type: Boolean }) newlineEnter = false;
+
     /** A first Enter added a line: the next one sends, anything else disarms it. */
     @state() private armed = false;
 
@@ -739,7 +746,7 @@ export class AimComposer extends LitElement {
             this.#pending = [];
             this.#closePicker();
         }
-        if (changed.has('doubleEnter') && !this.doubleEnter) this.armed = false;
+        if ((changed.has('doubleEnter') || changed.has('newlineEnter')) && (!this.doubleEnter || this.newlineEnter)) this.armed = false;
         if (changed.has('value') && this.value !== this.draft) {
             // Words from outside (another chat's draft): no Enter is pending on them.
             this.armed = false;
@@ -1169,7 +1176,7 @@ export class AimComposer extends LitElement {
             ie.inputType === 'insertLineBreak' || ie.inputType === 'insertParagraph' || (ie.data === '\n' && ie.inputType?.startsWith('insert'));
         const own = this.#inserting || this.#shiftBreak;
         this.#shiftBreak = false;
-        if (!own && this.doubleEnter && lineBreak) {
+        if (!own && this.doubleEnter && !this.newlineEnter && lineBreak) {
             const at = el.selectionEnd ?? el.value.length;
             if (this.armed || (at === el.value.length && el.value.endsWith('\n\n'))) {
                 if (el.value[at - 1] === '\n') el.value = el.value.slice(0, at - 1) + el.value.slice(at);
@@ -1390,7 +1397,9 @@ export class AimComposer extends LitElement {
         // unnamed key a soft keyboard sends before its input, does not.
         if (!/^(Enter|Shift|Control|Alt|Meta|Unidentified|Process)$/.test(e.key)) this.armed = false;
         if (this.#pickerKey(e)) return;
-        if (this.doubleEnter && this.#doubleEnterKey(e)) return;
+        if (this.newlineEnter) {
+            if (this.#newlineEnterKey(e)) return;
+        } else if (this.doubleEnter && this.#doubleEnterKey(e)) return;
         if (e.key === 'Enter' && !e.shiftKey) {
             e.preventDefault();
             this.#send();
@@ -1450,6 +1459,20 @@ export class AimComposer extends LitElement {
             return true;
         }
         this.#sendTrimmed(el);
+        return true;
+    }
+
+    /**
+     * Enter in new-line mode: Ctrl+Enter or Cmd+Enter sends, any other Enter
+     * is the field's own line break and never arms. True when the key was
+     * taken here.
+     */
+    #newlineEnterKey(e: KeyboardEvent): boolean {
+        if (e.key !== 'Enter') return false;
+        if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey) {
+            e.preventDefault();
+            this.#send();
+        }
         return true;
     }
 

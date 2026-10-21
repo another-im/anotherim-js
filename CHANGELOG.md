@@ -6,6 +6,17 @@ talks to the server.
 
 ## Unreleased
 
+**Changed**
+- Preferences, Appearance: the Enter key has three choices, "Send
+  message", "New line" and "New line and send" (still the default: Enter
+  adds a line, Enter again sends). "New line" never sends on Enter; Ctrl+Enter
+  (Cmd+Enter on a Mac) or the Send button sends. The Enter key is now the
+  last row of the chat settings.
+- "Conversation details beside the chat" is a switch, as "Room members
+  beside the chat" is, just before it: on opens a chat's details in a side
+  panel, off over the chat, as before. A narrow window always shows them
+  over the chat.
+
 **Fixed**
 - An open chat no longer goes blank while the app catches up after
   connecting: the messages already shown stay on screen, and what the

@@ -105,8 +105,9 @@ export const NOTIFY_THROTTLE_CHOICES: readonly number[] = [0, 10, 30, 60, 300];
  * What Enter does in the composer, as anotherim-tui's `enter_mode` does:
  * `1` (the default, the user, 2026-10-21) adds a line, and a second Enter
  * straight after takes that line back off and sends; `0` sends at once,
- * Shift+Enter adding the line. Read by the chat view and the thread pane,
- * which hand it to their composer.
+ * Shift+Enter adding the line; `2` only ever adds a line, the Send button
+ * and Ctrl+Enter (Cmd+Enter) sending. Read by the chat view and the thread
+ * pane, which hand it to their composer.
  */
 export const ENTER_MODE = 'enter_mode';
 export const LOG_TO_FILE = 'log_to_file';
@@ -239,9 +240,20 @@ export class Preferences extends Observable {
     }
 }
 
-/** Whether Enter in the composer only adds a line until it is pressed twice (ENTER_MODE). */
+/** What Enter does in the composer (ENTER_MODE): `0` sends, `1` twice sends, `2` adds a line; anything else is the default. */
+export function enterMode(store: Store | undefined | null): '0' | '1' | '2' {
+    const v = store ? store.settings.get(ENTER_MODE, DEFAULTS[ENTER_MODE]!) : DEFAULTS[ENTER_MODE]!;
+    return v === '0' || v === '2' ? v : '1';
+}
+
+/** Whether Enter in the composer only adds a line until it is pressed twice (ENTER_MODE `1`). */
 export function doubleEnter(store: Store | undefined | null): boolean {
-    return !store || store.settings.get(ENTER_MODE, DEFAULTS[ENTER_MODE]!) !== '0';
+    return enterMode(store) === '1';
+}
+
+/** Whether Enter in the composer always adds a line, Ctrl+Enter sending (ENTER_MODE `2`). */
+export function newlineEnter(store: Store | undefined | null): boolean {
+    return enterMode(store) === '2';
 }
 
 /** Whether contacts' pictures wear their presence dot (STATUS_DOTS). */

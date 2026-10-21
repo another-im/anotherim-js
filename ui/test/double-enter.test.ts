@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it } from 'vitest';
-import { DEFAULTS, ENTER_MODE, doubleEnter } from '../src/state/preferences.js';
+import { DEFAULTS, ENTER_MODE, doubleEnter, enterMode, newlineEnter } from '../src/state/preferences.js';
 import '../src/views/composer.js';
 import type { AimComposer } from '../src/views/composer.js';
 
@@ -8,7 +8,9 @@ import type { AimComposer } from '../src/views/composer.js';
  * "Send by double Enter", anotherim-tui's compose mode (its `enter_mode` 1):
  * Enter adds a line and arms the send, the next Enter takes the line back
  * off and sends; anything else in between disarms it. The preference's
- * default; "Sends the message" is the old single Enter.
+ * default, "New line and send"; "Send message" ('0') is the old single
+ * Enter, and "New line" ('2') never sends on Enter, Ctrl+Enter or Cmd+Enter
+ * sending instead.
  */
 
 async function composer(init: Partial<AimComposer> = {}): Promise<AimComposer> {
@@ -62,6 +64,11 @@ describe('the Enter key preference', () => {
         const settings = (v: string | undefined) => ({ settings: { get: (_k: string, d: string) => v ?? d } }) as never;
         expect(doubleEnter(settings(undefined))).toBe(true);
         expect(doubleEnter(settings('0'))).toBe(false);
+        expect(doubleEnter(settings('2'))).toBe(false);
+        expect(newlineEnter(settings('2'))).toBe(true);
+        expect(newlineEnter(settings('1'))).toBe(false);
+        expect(newlineEnter(null)).toBe(false);
+        expect([enterMode(settings('0')), enterMode(settings('1')), enterMode(settings('2')), enterMode(settings('x'))]).toEqual(['0', '1', '2', '1']);
     });
 });
 
@@ -211,5 +218,54 @@ describe('single Enter', () => {
         expect(sent).toEqual(['x']);
         await c.updateComplete;
         expect(hint(c)).toBeNull();
+    });
+});
+
+describe('new line', () => {
+    it('Enter is only ever a line, never armed; Ctrl+Enter and Cmd+Enter send', async () => {
+        const c = await composer({ doubleEnter: false, newlineEnter: true });
+        const sent = sends(c);
+        const a = area(c);
+        type(c, 'one');
+        // The field's own line break, twice: nothing sent, no hint.
+        expect(key(a, 'Enter').defaultPrevented).toBe(false);
+        type(c, 'one\n');
+        expect(key(a, 'Enter').defaultPrevented).toBe(false);
+        type(c, 'one\n\n');
+        await c.updateComplete;
+        expect(sent).toEqual([]);
+        expect(hint(c)).toBeNull();
+        expect(key(a, 'Enter', { shiftKey: true }).defaultPrevented).toBe(false);
+        expect(key(a, 'Enter', { ctrlKey: true }).defaultPrevented).toBe(true);
+        expect(sent).toEqual(['one']);
+        type(c, 'two');
+        expect(key(a, 'Enter', { metaKey: true }).defaultPrevented).toBe(true);
+        expect(sent).toEqual(['one', 'two']);
+        await c.updateComplete;
+        expect(a.value).toBe('');
+    });
+
+    it("a soft keyboard's line breaks never send, and win over doubleEnter", async () => {
+        const c = await composer({ doubleEnter: true, newlineEnter: true });
+        const sent = sends(c);
+        type(c, 'hi');
+        softBreak(c, 'hi\n');
+        softBreak(c, 'hi\n\n');
+        await c.updateComplete;
+        expect(sent).toEqual([]);
+        expect(hint(c)).toBeNull();
+        key(area(c), 'Enter');
+        await c.updateComplete;
+        expect(sent).toEqual([]);
+        expect(hint(c)).toBeNull();
+    });
+
+    it('the Send button still sends', async () => {
+        const c = await composer({ newlineEnter: true });
+        const sent = sends(c);
+        type(c, 'by button');
+        await c.updateComplete;
+        c.shadowRoot!.querySelector('form')!.dispatchEvent(new Event('submit', { cancelable: true }));
+        expect(sent).toEqual(['by button']);
     });
 });
