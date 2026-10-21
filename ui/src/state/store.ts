@@ -775,6 +775,9 @@ export class Store {
                     return;
                 }
                 const path = await this.backend.files.put(file.name || 'file', new Uint8Array(await file.arrayBuffer()));
+                // The thumbnail goes with the offer as #sendByPath's does, so
+                // the contact's row has a picture before the bytes are in.
+                const { thumb, durationMs } = await shareExtras(file).catch(() => ({ thumb: null, durationMs: 0 }));
                 const shot = (await this.#previews.get(id)) ?? null;
                 if (!this.#state.uploads.some((u) => u.id === id)) return;
                 const note = this.#notes.get(file);
@@ -786,7 +789,11 @@ export class Store {
                     name: file.name,
                     size: file.size,
                     mime: file.type || 'application/octet-stream',
+                    thumb: thumb?.dataUrl,
+                    thumbWidth: thumb?.width,
+                    thumbHeight: thumb?.height,
                     ...(note ?? {}),
+                    duration: note?.duration || durationMs || undefined,
                 });
                 // Held until the backend's row, which quotes this path,
                 // arrives as `message <New>`; the timer only guards against a
