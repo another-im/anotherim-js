@@ -192,6 +192,47 @@ fn build_main(app: &AppHandle, overlay: bool, alpha: bool, csd: bool) -> tauri::
     Ok(None)
 }
 
+/// An XML console window (console_window.rs) dressed as the main window is:
+/// without the window manager's frame where the page draws the title bar
+/// (Linux), so the console's own bar, in the app's theme, is its title bar
+/// rather than GTK's in the system's; under macOS's overlay title bar where
+/// the main window has it. Windows keeps its native frame, as the main
+/// window does, and so does every platform with "Use the system title bar"
+/// on. No alpha channel: the console draws no libadwaita frame round it.
+#[cfg(desktop)]
+pub(crate) fn dress_console<'a, R: tauri::Runtime, M: Manager<R>>(
+    app: &AppHandle<R>,
+    builder: tauri::WebviewWindowBuilder<'a, R, M>,
+) -> tauri::WebviewWindowBuilder<'a, R, M> {
+    let Some(frame) = app.try_state::<WindowFrame>() else {
+        return builder;
+    };
+    #[cfg(target_os = "macos")]
+    let builder = if frame.overlay {
+        builder.title_bar_style(tauri::TitleBarStyle::Overlay).hidden_title(true)
+    } else {
+        builder
+    };
+    builder.decorations(!frame.csd())
+}
+
+/// An XML console window, made (`dress_console`): under the overlay, the
+/// traffic lights laid out as the main window's are (`unified_title_bar`,
+/// on the main thread), centred in the console's bar of the header bars'
+/// height.
+#[cfg(desktop)]
+pub(crate) fn console_made(window: &tauri::WebviewWindow) {
+    #[cfg(target_os = "macos")]
+    if window.app_handle().try_state::<WindowFrame>().is_some_and(|f| f.overlay) {
+        let w = window.clone();
+        let _ = window.run_on_main_thread(move || {
+            let _ = unified_title_bar(&w);
+        });
+    }
+    #[cfg(not(target_os = "macos"))]
+    let _ = window;
+}
+
 /// The overlay's traffic lights, as macOS lays them out in a window with a
 /// unified toolbar: an empty `NSToolbar` (no items, no separator, the title
 /// hidden) makes the title bar the page's 52px header bars' height, and
@@ -276,13 +317,23 @@ fn status(frame: &WindowFrame) -> Status {
     }
 }
 
-/// The asking window's: the main window's as it is, and for a page window
-/// beside it (page_window.rs), made with the system's title bar, no frame
-/// of the page's, no overlay and no alpha channel.
+/// The asking window's: the main window's as it is; for an XML console
+/// window (`dress_console`) the title bar as it was made -- the page's own
+/// while the window has no frame (Linux), the overlay's (macOS) -- with no
+/// alpha channel and never tiled; and for a page window beside the main one
+/// (page_window.rs), made with the system's title bar, no frame of the
+/// page's, no overlay and no alpha channel.
 #[tauri::command]
 pub fn window_frame(window: tauri::WebviewWindow, frame: State<'_, WindowFrame>) -> Status {
     let mut s = status(&frame);
-    if window.label() != MAIN_WINDOW {
+    if crate::console_windows::is_console_label(window.label()) {
+        #[cfg(desktop)]
+        {
+            s.csd = LINUX && !window.is_decorated().unwrap_or(true);
+        }
+        s.transparent = false;
+        s.tiled = false;
+    } else if window.label() != MAIN_WINDOW {
         s.csd = false;
         s.overlay = false;
         s.traffic_lights_inset = None;

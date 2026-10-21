@@ -466,3 +466,21 @@ export function tauriWindowShell(): WindowShell {
         onFrameState: (fn) => void import('@tauri-apps/api/event').then(({ listen }) => listen('window-frame-state', () => fn())),
     };
 }
+
+/**
+ * The XML console window's (console-window.ts): the same commands, for its
+ * own window (`getCurrentWindow()`), with neither of Tauri's events, which
+ * its capability does not grant (src-tauri/capabilities/xml-console.json):
+ * a maximise or a restore is the page's own `resize`, and nothing but the
+ * main window's tiling would change the shell's word. No move by a finger,
+ * which the shell starts for the main window's touches alone.
+ */
+export function tauriConsoleWindowShell(win: Window = window): WindowShell {
+    const shell: WindowShell = {
+        ...tauriWindowShell(),
+        startTouchDragging: async () => undefined,
+        onResized: (fn) => win.addEventListener('resize', () => fn()),
+    };
+    delete shell.onFrameState;
+    return shell;
+}

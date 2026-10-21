@@ -1,13 +1,22 @@
 {
     "$schema": "../gen/schemas/desktop-schema.json",
     "identifier": "xml-console",
-    "description": "An account's XML console window (src/console_window.rs): it attaches to its account's console and lets go of it, and saves the console's text through the window's own save dialog (file_save, which writes only what the page hands it, where the reader chooses), and that is all. No core permission: it cannot listen for the main window's events, and none of the backend's other commands (tacky_send above all) is granted, so the page in it can neither read nor send anything but its account's console traffic, which the shell sends down the channel it attached.",
+    "description": "An account's XML console window (src/console_window.rs): it attaches to its account's console and lets go of it, and saves the console's text through the window's own save dialog (file_save, which writes only what the page hands it, where the reader chooses), and draws its own title bar as the main window does (src/window_frame.rs: window_frame and window_frame_desktop to read it, and the window's own minimise, maximise, close, move and resize, and whether it is maximised or in full screen), and that is all. No event permission: it cannot listen for the main window's events, and none of the backend's other commands (tacky_send above all) is granted, so the page in it can neither read nor send anything but its account's console traffic, which the shell sends down the channel it attached.",
     "windows": [
         "xml-console-*"
     ],
     "permissions": [
         "allow-xml-console-attach",
         "allow-xml-console-detach",
-        "allow-file-save"
+        "allow-file-save",
+        "allow-window-frame",
+        "allow-window-frame-desktop",
+        "core:window:allow-minimize",
+        "core:window:allow-toggle-maximize",
+        "core:window:allow-close",
+        "core:window:allow-is-maximized",
+        "core:window:allow-is-fullscreen",
+        "core:window:allow-start-dragging",
+        "core:window:allow-start-resize-dragging"
     ]
 }
