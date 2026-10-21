@@ -4,7 +4,9 @@ What changed in another.im, newest first, in plain words. Each version
 names the libtacky it is built on: that is the library underneath that
 talks to the server.
 
-## Unreleased
+## 0.7.0-beta1 — 2026-10-21
+
+Built on libtacky 1.1.0-beta2.
 
 **Changed**
 - Push and the people directory are found by their new names,
