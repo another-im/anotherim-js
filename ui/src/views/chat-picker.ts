@@ -1,11 +1,12 @@
 import { LitElement, css, html, nothing } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
 import { t, tn } from '../i18n/index.js';
-import { chatAcc, type ChatEntry, type GatewayResolution, type RosterItem } from '../protocol/model.js';
+import { chatAcc, roomOf, type ChatEntry, type GatewayResolution, type RosterItem } from '../protocol/model.js';
 import type { Store } from '../state/store.js';
 import { AddressResolver, gateways, resolutionText, startResolved, type ResolveState } from '../state/gateways.js';
-import { GatewayLookup, gatewayRules, gatewayTabs, gatewayTitle, onGateway, type GatewayLookupState } from '../state/gateway-tab.js';
 import { isActive, presenceTone } from '../state/chat-actions.js';
+import { bookmarks, openRoom } from '../state/bookmarks.js';
+import { isPm } from '../state/muc-pm.js';
 import { seenShow } from '../state/idle.js';
 import { typing } from '../state/typing.js';
 import { isSelfChat, selfEntry } from '../state/self-chat.js';
@@ -18,19 +19,13 @@ import { icon } from './icon.js';
 import { shortJid } from './format.js';
 import './sheet.js';
 import './avatar.js';
-import './add-contact-sheet.js';
 
-/** Which strip a row sits under: an existing chat, or a roster contact with no chat yet. */
-type Section = 'chats' | 'contacts';
-
-/** The new-chat picker's segmented control: everything, or one kind of row. */
-/** The fixed tabs, then one per linked gateway: `gateway:<its JID>` (state/gateway-tab.ts). */
-export type PickerTab = 'all' | 'chats' | 'contacts' | 'rooms' | `gateway:${string}`;
-
-/** The gateway a tab is for, '' for the fixed ones. */
-function tabGateway(tab: PickerTab): string {
-    return tab.startsWith('gateway:') ? tab.slice('gateway:'.length) : '';
-}
+/**
+ * Which strip a row sits under. Forward and Share: an existing chat, or a
+ * roster contact with no chat yet. New chat: a contact, a bookmarked room,
+ * or another chat with someone in neither the roster nor the bookmarks.
+ */
+type Section = 'chats' | 'contacts' | 'rooms' | 'others';
 
 /** One row of the list: a chat, or a contact who has no chat yet. */
 interface Row {
@@ -47,8 +42,8 @@ interface Row {
     presence: string;
 }
 
-/** What the new-chat picker has chosen: a row, or the typed address. */
-type Choice = { kind: 'row'; acc: string; jid: string } | { kind: 'address' } | { kind: 'gateway'; jid: string } | null;
+/** What the picker has chosen: a row, or the typed address (New chat). */
+type Choice = { kind: 'row'; acc: string; jid: string } | { kind: 'address' } | null;
 
 /**
  * Text that could be an address rather than a name to search for: a JID, an
@@ -74,7 +69,18 @@ export function addressShaped(text: string): boolean {
  * the action button along the bottom says what will happen. New chat adds a
  * segmented control over the strips -- All, Chats (people), Contacts, Rooms
  * (the bookmarked and joined rooms the list holds) -- and the search
- * narrows whatever the control shows.
+ * narrows whatever the control shows (until 2026-10-22, below).
+ *
+ * New chat lost its account row and its tabs on 2026-10-22 (the user: "New
+ * chat" should not show accuont selector - we are opening new chat from
+ * accounts that currently active. Also. "Chats" tab in "New chat"... omg",
+ * and "in new chat we just fast search in contacts bookmarks etc."): it is
+ * the account in front's, one search over three strips -- Contacts (the
+ * roster, by name, with their presence dots), Rooms (the bookmarks, state/
+ * bookmarks.ts, and any room the list holds besides) and Other chats (the
+ * conversations with someone in neither) -- and the address row. Managing
+ * the roster, adding someone, finding people and a network's lookup are
+ * Contacts & Bookmarks' (contacts-sheet.ts, gateway-find-sheet.ts).
  *
  * Forward is multi-select: one `message forward` per chat ticked, in list
  * order, then close. A forward is a copy of one account's row, so the other
@@ -110,8 +116,7 @@ export class AimChatPicker extends LitElement {
                 display: contents;
             }
 
-            .picker-gateway,
-            .gateway-desc {
+            .picker-gateway {
                 margin: -4px 4px 0;
                 color: var(--text-dim);
                 font-size: var(--font-size-small);
@@ -202,38 +207,6 @@ export class AimChatPicker extends LitElement {
                 white-space: nowrap;
                 overflow: hidden;
                 text-overflow: ellipsis;
-            }
-
-            /* All | Chats | Contacts | Rooms, one pill each in a tray. */
-            .segments {
-                display: flex;
-                gap: 2px;
-                margin-top: 12px;
-                padding: 3px;
-                border-radius: var(--radius-control);
-                background: var(--surface);
-            }
-
-            .segment {
-                flex: 1;
-                min-width: 0;
-                padding: 6px 8px;
-                border-radius: var(--radius-control);
-                color: var(--text-dim);
-                font-size: var(--font-size-small);
-                font-weight: 600;
-                white-space: nowrap;
-                overflow: hidden;
-                text-overflow: ellipsis;
-            }
-
-            .segment:hover {
-                color: var(--text-primary);
-            }
-
-            .segment[aria-selected='true'] {
-                background: var(--field);
-                color: var(--text-primary);
             }
 
             .picker-list {
@@ -394,19 +367,12 @@ export class AimChatPicker extends LitElement {
     /** The account whose chats are listed. */
     @state() private account = '';
     @state() private query = '';
-    /** New chat: which kind of row the segmented control shows. */
-    @state() private tab: PickerTab = 'all';
     @state() private picked: string[] = [];
     @state() private chosen: Choice = null;
     @state() private add = true;
     @state() private resolving: ResolveState = { address: '', resolution: null, busy: false, error: '' };
-    /** On a gateway's tab: what the gateway made of the text typed. */
-    @state() private looking: GatewayLookupState = { text: '', busy: false, jid: '', error: '' };
-    /** Bumped when the gateways or their rules move, to redraw the tabs. */
-    @state() private gatewaysRev = 0;
-
-    /** The pause before a gateway's tab asks the gateway (tests shorten it). */
-    @property({ attribute: false }) lookupMs: number | undefined;
+    /** Bumped when the bookmarks move (New chat's Rooms). */
+    @state() private marksRev = 0;
     @state() private error = '';
     @state() private starting = false;
     /** Rosters fetched per account (bumped on arrival to redraw). */
@@ -415,9 +381,8 @@ export class AimChatPicker extends LitElement {
     /** The roster of each account but the one in front, read once. */
     #rosters = new Map<string, RosterItem[]>();
     #resolver: AddressResolver | undefined;
-    #lookup: GatewayLookup | undefined;
     #unsubscribe: (() => void) | undefined;
-    #offGateways: Array<() => void> = [];
+    #offMarks: (() => void) | undefined;
 
     override connectedCallback() {
         super.connectedCallback();
@@ -425,8 +390,9 @@ export class AimChatPicker extends LitElement {
         this.#unsubscribe = this.store.subscribe(() => this.requestUpdate());
         if (this.mode === 'new-chat') {
             this.#useResolver(this.account);
-            const bump = () => this.gatewaysRev++;
-            this.#offGateways = [gateways(this.store).subscribe(bump), gatewayRules(this.store).subscribe(bump)];
+            const marks = bookmarks(this.store);
+            this.#offMarks = marks.subscribe(() => this.marksRev++);
+            void marks.refresh(this.account);
         }
         this.#ensure(this.account);
     }
@@ -442,10 +408,8 @@ export class AimChatPicker extends LitElement {
         this.#unsubscribe?.();
         this.#resolver?.dispose();
         this.#resolver = undefined;
-        this.#lookup?.dispose();
-        this.#lookup = undefined;
-        for (const off of this.#offGateways) off();
-        this.#offGateways = [];
+        this.#offMarks?.();
+        this.#offMarks = undefined;
     }
 
     /** The resolver, for tests. */
@@ -490,6 +454,7 @@ export class AimChatPicker extends LitElement {
 
     /** The rows of the selected account (or of `acc`), unfiltered and in their order. */
     rows(acc = this.account): Row[] {
+        if (this.mode === 'new-chat') return this.#newChatRows(acc);
         const forward = this.mode === 'forward';
         const { chats, roster } = this.#listOf(acc);
         const foreign = forward && acc !== this.acc;
@@ -553,6 +518,47 @@ export class AimChatPicker extends LitElement {
     }
 
     /**
+     * New chat's rows, for the account in front: the contacts by name (the
+     * roster, and any roster row the list holds that it has not read yet),
+     * the rooms by name (the bookmarks, and any room the list holds that is
+     * not one), then the other conversations, with someone in neither, in
+     * the list's order. Saved messages is not here: it has its own entries.
+     */
+    #newChatRows(acc: string): Row[] {
+        void this.marksRev;
+        const { chats, roster } = this.#listOf(acc);
+        const byJid = new Map(chats.map((c) => [c.jid, c]));
+        const person = (jid: string, name: string, section: Section): Row => {
+            const c = byJid.get(jid);
+            return { acc, jid, name: name || shortJid(jid), sub: jid, groupchat: false, self: false, section, disabled: false, presence: c ? this.#seen(acc, c) : '' };
+        };
+        const people = new Map<string, string>();
+        for (const r of roster) if (r.jid !== acc) people.set(r.jid, r.name ?? '');
+        for (const c of chats) if (!c.groupchat && c.source === 'roster' && c.jid !== acc && !people.has(c.jid)) people.set(c.jid, c.name ?? '');
+        const contacts = [...people].map(([jid, name]) => person(jid, name || byJid.get(jid)?.name || '', 'contacts'));
+        contacts.sort((a, b) => a.name.localeCompare(b.name));
+        const rooms = new Map<string, Row>();
+        const room = (jid: string, name: string): Row => ({
+            acc,
+            jid,
+            name: name || jid.split('@')[0] || jid,
+            sub: jid,
+            groupchat: true,
+            self: false,
+            section: 'rooms',
+            disabled: false,
+            presence: '',
+        });
+        for (const b of bookmarks(this.store).list(acc) ?? []) rooms.set(b.jid, room(b.jid, b.name));
+        for (const c of chats) if (c.groupchat && !rooms.has(roomOf(c.jid))) rooms.set(roomOf(c.jid), room(roomOf(c.jid), c.name ?? ''));
+        const roomRows = [...rooms.values()].sort((a, b) => a.name.localeCompare(b.name));
+        const others = chats
+            .filter((c) => !c.groupchat && !isSelfChat(c, acc) && !people.has(c.jid) && !isPm(c) && isActive(c))
+            .map((c) => person(c.jid, c.name ?? '', 'others'));
+        return [...contacts, ...roomRows, ...others];
+    }
+
+    /**
      * A person's dot as the chat list draws it: the presence read through
      * the idle time and what they are doing in the chat (state/idle.ts
      * seenShow), so "online" is green only while it is confirmed and a
@@ -571,29 +577,9 @@ export class AimChatPicker extends LitElement {
         return c.groupchat ? t('Room') : c.jid;
     }
 
-    /** The rows the segmented control lets through (every row in a forward or a share). */
-    #inTab(r: Row): boolean {
-        if (this.mode !== 'new-chat') return true;
-        switch (this.tab) {
-            case 'chats':
-                return r.section === 'chats' && !r.groupchat;
-            case 'contacts':
-                return r.section === 'contacts';
-            case 'rooms':
-                return r.groupchat;
-            case 'all':
-                return true;
-            default: {
-                // A gateway's tab: the people and chats on its domain; every row once its tab is gone (unlinked meanwhile).
-                const gw = this.#tabGateway();
-                return gw ? !r.self && !r.groupchat && onGateway(r.jid, gw) : true;
-            }
-        }
-    }
-
     #visible(): Row[] {
         const q = this.query.trim().toLowerCase();
-        const rows = this.rows().filter((r) => this.#inTab(r));
+        const rows = this.rows();
         if (!q) return rows;
         return rows.filter((r) => r.name.toLowerCase().includes(q) || r.jid.toLowerCase().includes(q));
     }
@@ -639,7 +625,7 @@ export class AimChatPicker extends LitElement {
         }
         const c = this.chosen;
         if (this.mode === 'share') return { label: t('Open chat'), enabled: c?.kind === 'row' };
-        const enabled = !this.starting && (c?.kind === 'row' || c?.kind === 'gateway' || (c?.kind === 'address' && !!this.resolving.resolution?.ok));
+        const enabled = !this.starting && (c?.kind === 'row' || (c?.kind === 'address' && !!this.resolving.resolution?.ok));
         return { label: t('Start chat'), enabled };
     }
 
@@ -651,10 +637,8 @@ export class AimChatPicker extends LitElement {
         const heading = forward ? t('Forward to') : sharing ? t('Share to…') : t('New chat');
         const action = this.#action();
         const rows = this.#visible();
-        const onTab = this.mode === 'new-chat' ? this.#tabGateway() : '';
-        // On a gateway's tab the gateway reads the text: no address row of tacky's.
-        const address = this.mode === 'new-chat' && !onTab && addressShaped(this.query);
-        const resolved = onTab ? this.#gatewayRow(rows) : nothing;
+        const newChat = this.mode === 'new-chat';
+        const address = newChat && addressShaped(this.query);
         return html`<aim-sheet
             heading=${heading}
             close-first
@@ -675,10 +659,32 @@ export class AimChatPicker extends LitElement {
                     @input=${this.#typed}
                 />
             </form>
-            ${this.mode === 'new-chat' && this.gateway
+            ${newChat && this.gateway
                 ? html`<p class="picker-gateway">${t('Addresses are resolved through {gateway}.', { gateway: this.gateway })}</p>`
                 : nothing}
-            <div class="picker-accounts" role="group" aria-label=${t('Account')}>
+            ${newChat ? nothing : this.#accountRow()}
+            <ul class="picker-list">
+                ${address ? this.#addressRow() : nothing} ${this.#sections(rows)}
+                ${!rows.length && !address
+                    ? html`<li><p class="empty">${this.#emptyText()}</p></li>`
+                    : nothing}
+            </ul>
+            ${this.error ? html`<p class="error">${this.error}</p>` : nothing}
+            <button slot="actions" type="button" class="btn picker-action start" ?disabled=${!action.enabled} @click=${this.#confirm}>
+                ${action.label}
+            </button>
+        </aim-sheet>`;
+    }
+
+    #emptyText(): string {
+        if (this.query.trim()) return t('Nothing matches.');
+        if (this.mode === 'forward') return t('No other chats yet.');
+        return this.mode === 'new-chat' ? t('No contacts yet.') : t('No conversations yet.');
+    }
+
+    /** Forward and Share: every account, the one listed ringed (New chat is the account in front's alone). */
+    #accountRow() {
+        return html`<div class="picker-accounts" role="group" aria-label=${t('Account')}>
                 ${this.#accounts().map(
                     (acc) => html`<button
                         type="button"
@@ -695,143 +701,32 @@ export class AimChatPicker extends LitElement {
                         <span class="label">${acc.split('@')[0] || acc}</span>
                     </button>`,
                 )}
-            </div>
-            ${this.mode === 'new-chat' ? this.#segments() : nothing} ${onTab ? this.#gatewayDesc(onTab) : nothing}
-            <ul class="picker-list">
-                ${address ? this.#addressRow() : nothing}
-                ${this.mode === 'new-chat' && this.tab === 'contacts' ? this.#manageRow() : nothing}
-                ${this.#sections(rows)} ${resolved}
-                ${!rows.length && !address && resolved === nothing
-                    ? html`<li>
-                          <p class="empty">${this.query.trim() ? t('Nothing matches.') : forward ? t('No other chats yet.') : t('No conversations yet.')}</p>
-                      </li>`
-                    : nothing}
-            </ul>
-            ${this.error ? html`<p class="error">${this.error}</p>` : nothing}
-            <button slot="actions" type="button" class="btn picker-action start" ?disabled=${!action.enabled} @click=${this.#confirm}>
-                ${action.label}
-            </button>
-        </aim-sheet>`;
+            </div>`;
     }
 
-    /** All | Chats | Contacts | Rooms, as tabs over the list (new chat only). */
-    #segments() {
-        const tabs: Array<[PickerTab, string]> = [
-            ['all', t('All')],
+    /** The search field's placeholder. */
+    #placeholder(): string {
+        return this.mode === 'new-chat' ? t('Search, or type an address') : t('Search');
+    }
+
+    /**
+     * The rows under their strips: Forward and Share's "Chats" over the
+     * existing chats and "Contacts" over the roster items with none; New
+     * chat's "Contacts", "Rooms" and "Other chats". A strip is drawn only
+     * over rows, so a search that empties one side leaves no orphaned
+     * heading.
+     */
+    #sections(rows: Row[]) {
+        const strips: Array<[Section, string]> = [
             ['chats', t('Chats')],
             ['contacts', t('Contacts')],
             ['rooms', t('Rooms')],
-            ...gatewayTabs(this.store, this.account).map((g): [PickerTab, string] => [`gateway:${g.jid}`, gatewayTitle(g)]),
+            ['others', t('Other chats')],
         ];
-        return html`<div class="segments" role="tablist" aria-label=${t('Show')}>
-            ${tabs.map(
-                ([id, label]) => html`<button
-                    type="button"
-                    role="tab"
-                    class="segment"
-                    data-tab=${id}
-                    aria-selected=${this.tab === id ? 'true' : 'false'}
-                    @click=${() => this.#selectTab(id)}
-                >
-                    ${label}
-                </button>`,
-            )}
-        </div>`;
-    }
-
-    /** The search field's placeholder: on a gateway's tab, the gateway's own name for what to type. */
-    #placeholder(): string {
-        if (this.mode !== 'new-chat') return t('Search');
-        const gw = this.#tabGateway();
-        const prompt = gw ? gatewayRules(this.store).rules(this.account, gw)?.prompt : '';
-        return prompt || t('Search, or type an address');
-    }
-
-    /** The gateway of the tab shown, while it still has a tab ('' otherwise). */
-    #tabGateway(): string {
-        void this.gatewaysRev;
-        const gw = tabGateway(this.tab);
-        if (!gw) return '';
-        return gatewayTabs(this.store, this.account).some((g) => g.jid.toLowerCase() === gw.toLowerCase()) ? gw : '';
-    }
-
-    /** Under the tabs on a gateway's: its own words on what to type, once it has said them. */
-    #gatewayDesc(gw: string) {
-        const desc = gatewayRules(this.store).rules(this.account, gw)?.desc ?? '';
-        return html`<p class="gateway-desc" data-gateway=${gw}>${desc}</p>`;
-    }
-
-    /**
-     * Below the rows on a gateway's tab, when the text matches none of them:
-     * the address the gateway gave for it (name: the text, address: the JID),
-     * or the gateway's refusal in one line.
-     */
-    #gatewayRow(rows: Row[]) {
-        const l = this.looking;
-        const text = this.query.trim();
-        if (!text || rows.length || l.text !== text) return nothing;
-        if (l.busy) return html`<li><p class="empty gateway-busy">${t('Looking up…')}</p></li>`;
-        if (l.error) return html`<li><p class="error gateway-error" role="alert">${l.error}</p></li>`;
-        if (!l.jid) return nothing;
-        const on = this.chosen?.kind === 'gateway' && this.chosen.jid === l.jid;
-        return html`<li>
-            <button
-                type="button"
-                class="picker-row gateway-resolved"
-                data-jid=${l.jid}
-                aria-pressed=${on ? 'true' : 'false'}
-                @click=${() => (on ? this.#confirm() : (this.chosen = { kind: 'gateway', jid: l.jid }))}
-            >
-                <aim-avatar style="--size:44px" .acc=${this.account} .jid=${l.jid} .name=${text}></aim-avatar>
-                <span class="who">
-                    <span class="name">${text}</span>
-                    <span class="sub">${l.jid}</span>
-                </span>
-                <span class="picker-check">${icon('check', 14)}</span>
-            </button>
-        </li>`;
-    }
-
-    #selectTab(id: PickerTab) {
-        if (id === this.tab) return;
-        this.tab = id;
-        // A choice made on another tab's terms goes; the address row comes back off a gateway's tab.
-        if (this.chosen?.kind === 'gateway' || (tabGateway(id) && this.chosen?.kind === 'address')) this.chosen = null;
-        if (!tabGateway(id) && !this.chosen && addressShaped(this.query)) this.chosen = { kind: 'address' };
-        this.#useLookup();
-    }
-
-    /** The gateway's lookup for the tab shown, made afresh for another gateway or account; none off a gateway's tab. */
-    #useLookup() {
-        const gw = this.mode === 'new-chat' ? tabGateway(this.tab) : '';
-        if (this.#lookup && this.#lookup.gateway === gw && this.#lookupAcc === this.account) {
-            this.#lookup.set(this.query);
-            return;
-        }
-        this.#lookup?.dispose();
-        this.#lookup = undefined;
-        this.looking = { text: '', busy: false, jid: '', error: '' };
-        if (!gw) return;
-        this.#lookupAcc = this.account;
-        this.#lookup = new GatewayLookup(this.store, this.account, gw, this.lookupMs);
-        this.#lookup.subscribe((s) => (this.looking = s));
-        this.#lookup.set(this.query);
-    }
-
-    #lookupAcc = '';
-
-    /**
-     * The rows under their strips: "Chats" (or "Rooms", when only rooms are
-     * shown) over the existing chats, "Contacts" over the roster items with
-     * none. A strip is drawn only over rows, so a search that empties one
-     * side leaves no orphaned heading.
-     */
-    #sections(rows: Row[]) {
-        const chats = rows.filter((r) => r.section === 'chats');
-        const contacts = rows.filter((r) => r.section === 'contacts');
-        const first = this.mode === 'new-chat' && this.tab === 'rooms' ? t('Rooms') : t('Chats');
-        return html`${chats.length ? html`<li class="section" data-section="chats">${first}</li>${chats.map((r) => this.#row(r))}` : nothing}
-        ${contacts.length ? html`<li class="section" data-section="contacts">${t('Contacts')}</li>${contacts.map((r) => this.#row(r))}` : nothing}`;
+        return strips.map(([id, title]) => {
+            const in_ = rows.filter((r) => r.section === id);
+            return in_.length ? html`<li class="section" data-section=${id}>${title}</li>${in_.map((r) => this.#row(r))}` : nothing;
+        });
     }
 
     #row(r: Row) {
@@ -902,26 +797,6 @@ export class AimChatPicker extends LitElement {
         </li>`;
     }
 
-    /**
-     * First on the Contacts tab: Add contact… (add-contact-sheet.ts: an
-     * address, an @username or a phone number, through whatever network the
-     * server reaches), then the way into the roster manager (roster-sheet.ts).
-     */
-    #manageRow() {
-        return html`<li>
-                <button type="button" class="picker-row add-contact" @click=${() => (this.#close(), this.store.ui.open('add-contact', { acc: this.account }))}>
-                    <aim-avatar style="--size:44px" mark="personAdd" .name=${t('Add contact…')}></aim-avatar>
-                    <span class="who"><span class="name">${t('Add contact…')}</span></span>
-                </button>
-            </li>
-            <li>
-            <button type="button" class="picker-row manage-roster" @click=${() => (this.#close(), this.store.ui.open('roster', { acc: this.account }))}>
-                <aim-avatar style="--size:44px" mark="group" .name=${t('Manage roster…')}></aim-avatar>
-                <span class="who"><span class="name">${t('Manage roster…')}</span></span>
-            </button>
-        </li>`;
-    }
-
     /** "Add to my contacts", under an address that is a person: a room is joined, not added. */
     #tick() {
         return html`<label class="tick">
@@ -942,10 +817,7 @@ export class AimChatPicker extends LitElement {
         this.error = '';
         if (this.mode !== 'new-chat') return;
         this.#resolver?.set(this.query);
-        this.#lookup?.set(this.query);
-        if (this.chosen?.kind === 'gateway') this.chosen = null;
         // Text shaped like an address is what will be started, until a row is tapped.
-        if (tabGateway(this.tab)) return;
         if (addressShaped(this.query)) this.chosen = { kind: 'address' };
         else if (this.chosen?.kind === 'address') this.chosen = null;
     };
@@ -957,7 +829,6 @@ export class AimChatPicker extends LitElement {
         if (this.mode === 'new-chat') {
             if (this.chosen?.kind === 'row') this.chosen = null;
             this.#useResolver(acc);
-            this.#useLookup();
         }
     }
 
@@ -1007,13 +878,9 @@ export class AimChatPicker extends LitElement {
             return;
         }
         if (c.kind === 'row') {
-            this.#openOn(c.acc, c.jid);
-            this.#close();
-            return;
-        }
-        if (c.kind === 'gateway') {
-            // As a contact's row: the chat opens, nothing is added (Add contact adds).
-            void this.#openOn(this.account, c.jid);
+            // A bookmarked room is joined first when we are not in it (state/bookmarks.ts).
+            const room = this.mode === 'new-chat' && this.rows().some((r) => r.jid === c.jid && r.groupchat);
+            void (room ? openRoom(this.store, c.acc, c.jid) : this.#openOn(c.acc, c.jid));
             this.#close();
             return;
         }
@@ -1078,11 +945,10 @@ registerSheet(
 );
 
 registerSheet('new-chat', (props, { store }) => {
-    const acc = String(props.acc ?? store.state.activeAccount);
-    // `tab` opens it on one of its tabs: Contacts, from the account menu.
-    const tab = ['all', 'chats', 'contacts', 'rooms'].includes(String(props.tab)) ? (String(props.tab) as PickerTab) : 'all';
+    // The account in front's, whatever it was opened about (the user, 2026-10-22).
+    const acc = store.state.activeAccount || String(props.acc ?? '');
     // `gateway`: opened for that gateway, which the address field names (nothing passes it today).
-    return html`<aim-chat-picker mode="new-chat" .store=${store} .acc=${acc} .tab=${tab} .gateway=${String(props.gateway ?? '')}></aim-chat-picker>`;
+    return html`<aim-chat-picker mode="new-chat" .store=${store} .acc=${acc} .gateway=${String(props.gateway ?? '')}></aim-chat-picker>`;
 });
 
 declare global {

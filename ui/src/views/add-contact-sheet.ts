@@ -12,7 +12,7 @@ import './avatar.js';
 import './sheet.js';
 
 /**
- * "Add contact", from the new-chat picker's Contacts tab: one field,
+ * "Add contact", from Contacts & Bookmarks (contacts-sheet.ts): one field,
  * "Address, @username or phone number", with a line under it saying what
  * the server reaches (its own addresses, and the networks its gateways
  * reach: Telegram once linked, Matrix, the telephone), and what the text

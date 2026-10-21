@@ -6,7 +6,22 @@ talks to the server.
 
 ## Unreleased
 
+**Changed**
+- Contacts in the account menu opens Contacts & Bookmarks: your contacts
+  under their groups and your bookmarked rooms, with a search, and every
+  way to someone new at the top: Add contact, Find people, Find on
+  Telegram (or another network you have linked), Manage roster and the new
+  Manage bookmarks. Find people left the account menu for it.
+- Find people is greyed out, with the reason under it, when your server
+  has no people directory.
+- New chat is simpler: it is for the account you are in, with no account
+  row and no tabs, and one search over your contacts, your rooms and your
+  other chats, besides typing an address as before.
+
 **Added**
+- Bookmarks can be managed: add a room, change its name, your nickname,
+  its password, whether it is joined automatically and its notifications,
+  or remove it. Tapping a bookmarked room you are not in joins it.
 - Calls in the main menu, after Contacts: the account's calls, newest
   first under a day heading, each with the contact, which way it went and
   how it ended (Outgoing, Incoming, Missed, voice or video), when, and how

@@ -154,6 +154,7 @@ mockHandler('bookmarks.item', (args, ctx) => {
         ctx.chats.push(room);
     }
     if ('name' in args) room.name = String(args.name ?? '');
+    if (args.autojoin === 0 || args.autojoin === false) room.autojoin = false;
     if (args.autojoin === 1 || args.autojoin === true) {
         room.autojoin = true;
         room.room_state = 'joining';
@@ -163,9 +164,11 @@ mockHandler('bookmarks.item', (args, ctx) => {
             joined.room_state = 'joined';
             publish(ctx, joined);
             ctx.emit('muc', 'Joined', { acc: ctx.acc, jid: joined.jid.replace(/\?join$/, '') });
+            ctx.emit('bookmarks', 'RoomState', { acc: ctx.acc, jid: joined.jid.replace(/\?join$/, ''), state: 'joined', reason: '' });
         }, 900);
     }
     publish(ctx, room);
+    ctx.emit('bookmarks', 'Changed', { acc: ctx.acc, action: 'update', jid: room.jid.replace(/\?join$/, '') });
 });
 
 mockHandler('bookmarks.leave', (args, ctx) => {
@@ -175,6 +178,7 @@ mockHandler('bookmarks.leave', (args, ctx) => {
     room.room_state = 'idle';
     publish(ctx, room);
     ctx.emit('muc', 'Left', { acc: ctx.acc, jid: room.jid.replace(/\?join$/, '') });
+    ctx.emit('bookmarks', 'Changed', { acc: ctx.acc, action: 'update', jid: room.jid.replace(/\?join$/, '') });
 });
 
 mockHandler('bookmarks.force_join', (args, ctx) => {
@@ -192,6 +196,16 @@ mockHandler('bookmarks.force_join', (args, ctx) => {
 mockHandler('bookmarks.remove', (args, ctx) => {
     const room = findRoom(ctx, String(args.jid ?? ''));
     if (room) drop(ctx, room);
+    ctx.emit('bookmarks', 'Changed', { acc: ctx.acc, action: 'remove', jid: String(args.jid ?? '').replace(/\?join$/, '') });
+    return null;
+});
+
+/** XEP-0492 per room, kept for the page's life. */
+const NOTIFY = new Map<string, string>();
+mockHandler('bookmarks.get_notification', (args) => NOTIFY.get(String(args.jid ?? '')) ?? 'unspecified');
+mockHandler('bookmarks.set_notification', (args) => {
+    NOTIFY.set(String(args.jid ?? ''), String(args.value ?? 'unspecified'));
+    return null;
 });
 
 /*

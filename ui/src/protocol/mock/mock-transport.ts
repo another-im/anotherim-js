@@ -681,9 +681,18 @@ export class MockTransport implements Transport {
             case 'roster.request':
                 return null;
             case 'bookmarks.get':
+                // As tacky answers it: the bare room, and its derived join state (bookmarks.tcl RoomState).
                 return this.#chats
                     .filter((c) => c.groupchat)
-                    .map((c) => ({ jid: c.jid, name: c.name, nick: 'ann', autojoin: c.autojoin })) as JsonValue;
+                    .map((c) => ({
+                        jid: c.jid.replace(/\?join$/, ''),
+                        name: c.name ?? '',
+                        nick: 'ann',
+                        password: '',
+                        autojoin: c.autojoin,
+                        room_state: c.room_state || (c.autojoin ? 'joined' : 'idle'),
+                        room_reason: c.room_reason ?? '',
+                    })) as JsonValue;
             case 'bookmarks.request':
                 return null;
 

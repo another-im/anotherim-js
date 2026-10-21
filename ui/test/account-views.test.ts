@@ -66,7 +66,7 @@ async function sheet<T extends HTMLElement>(overlays: AimOverlays, tag: string):
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 describe('the account menu', () => {
-    it('lists every account with its status, then Add an account, Set status, My profile, Saved messages, Contacts, Calls, Find people, Settings and More', async () => {
+    it('lists every account with its status, then Add an account, Set status, My profile, Saved messages, Contacts, Calls, Settings and More', async () => {
         const { backend, store } = await opened();
         accountsState(store);
         await wait(50);
@@ -81,7 +81,6 @@ describe('the account menu', () => {
             'Saved messages',
             'Contacts',
             'Calls',
-            'Find people',
             'Settings',
             'More',
         ]);
@@ -98,16 +97,14 @@ describe('the account menu', () => {
         items[3]!.run();
         expect(store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'contact-info', props: { acc: ACCOUNT, jid: ACCOUNT } });
         items[5]!.run();
-        expect(store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'new-chat', props: { acc: ACCOUNT, tab: 'contacts' } });
+        // Contacts & Bookmarks (2026-10-22), not the new-chat picker; Find people moved into it.
+        expect(store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'contacts', props: { acc: ACCOUNT } });
+        expect(items.map((i) => i.label)).not.toContain('Find people');
         // Calls, right after Contacts (2026-10-22): the account's call log.
         expect(items[6]).toMatchObject({ icon: 'call' });
         items[6]!.run();
         expect(store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'calls', props: { acc: ACCOUNT } });
-        // Find people is in the menu itself, beside Contacts (2026-10-21), not under More.
-        expect(items[7]).toMatchObject({ icon: 'search' });
         items[7]!.run();
-        expect(store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'find-people', props: { acc: ACCOUNT } });
-        items[8]!.run();
         expect(store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'preferences' });
         // No Account details, My OMEMO keys, Connection info, XML console or Remove here any more.
         for (const gone of ['Account details…', 'My OMEMO keys', 'Connection info', 'XML console', 'Remove…', 'Notifications…', 'Preferences…'])
@@ -122,7 +119,7 @@ describe('the account menu', () => {
         const more = store.ui.state.menu!;
         expect(more.title).toBe('More');
         expect(more.items.map((i) => i.label)).toEqual(['Back', 'Connection info', 'XML console', 'Service discovery', 'External networks', 'Night mode']);
-        // Find people went up to the menu itself; the server's tools are one group, a line above it, no label.
+        // Find people is Contacts & Bookmarks'; the server's tools are one group, a line above it, no label.
         expect(more.items.map((i) => i.label)).not.toContain('Find people');
         expect(more.items.map((i) => i.label)).not.toContain('Transports');
         expect(more.items.map((i) => !!i.separator)).toEqual([false, true, false, false, false, true]);

@@ -22,9 +22,51 @@ someone on another network is Add contact's; linking a network is External
 networks', under More › with Connection info, XML console and Service
 discovery.
 
+The user, 2026-10-22, a fourth pass: '"Find people" should be greyed
+out/disabled if server not support it', and "contacts should be separate
+thing and should be called from main menu -- that way it will have "Add
+contact", move "Find people" here (if server supports), add "Manage
+roster" - and XMPP bookmarks go here ... and in new chat we just fast
+search in contacts bookmarks etc." So the account menu's Contacts opens
+Contacts & Bookmarks, which holds every way to someone new; New chat is one
+search over the contacts and the rooms.
+
+## Contacts & Bookmarks
+
+Account menu › Contacts. `ui/src/views/contacts-sheet.ts`. For the account
+in front: a search field; the ways in -- Add contact…, Find people… (greyed,
+with "This server has no people directory." under it, where the domain
+lists none: `directories` in `ui/src/state/people.ts`, enabled while that is
+not known), one Find on <network>… per gateway the account is linked to,
+Manage roster… and Manage bookmarks…; then the roster under its groups, a
+tap opening the chat and "…" Open chat, Details…, Rename…, Remove…; then
+Rooms, the account's bookmarks (`bookmarks get`, `ui/src/state/bookmarks.ts`)
+with where each join stands, a tap opening the room (joined first, autojoin
+on, when we are not in it) and "…" Edit bookmark… and Remove bookmark…. A
+search hides the ways in.
+
+Manage bookmarks (`ui/src/views/bookmarks-sheet.ts`) lists every bookmark
+with a Join automatically switch, Edit and Remove, and Add bookmark…. The
+editor takes the room's address (fixed once it is a bookmark), the name,
+the nick, a password and Join automatically, and the room's XEP-0492
+notifications for every client of the account: Save is `bookmarks item`
+(`nick` first for a new nick in a room we are in, `leave` when automatic
+joining is turned off), `set_notification` when the notifications moved;
+Remove asks, then `bookmarks remove`.
+
+## New chat
+
+The account in front's alone, no account row and no tabs
+(`ui/src/views/chat-picker.ts`): one search over Contacts (the roster, by
+name), Rooms (the bookmarks, and any room the list holds besides) and Other
+chats (conversations with someone in neither), and the address row "Start
+a chat with …" with its resolver as before. Forward and Share keep their
+account row.
+
 ## Find people
 
-Account menu › Find people. `ui/src/views/find-people-sheet.ts` over
+Contacts & Bookmarks › Find people…, and the pencil's menu, both greyed out
+without a directory. `ui/src/views/find-people-sheet.ts` over
 `PeopleFinder` in `ui/src/state/people.ts`. One line saying what it
 searches ("People on <domain> who chose to be listed: search by name, phone
 number or personal code."), one field and Search, and whom the directory
@@ -43,7 +85,7 @@ text in its name field (`nameField`) with a `*` after it, as before.
 
 ## Add contact
 
-New chat › Contacts › Add contact…. `ui/src/views/add-contact-sheet.ts`
+Contacts & Bookmarks › Add contact…. `ui/src/views/add-contact-sheet.ts`
 over `ContactAdder` in `ui/src/state/add-contact.ts`. One field, "Address,
 @username or phone number", a line under it naming what the server
 reaches (its own addresses; Telegram @username only while the Telegram
@@ -55,19 +97,18 @@ gateway, after a short pause; a phone number through the telephone
 gateway's translation. While Telegram is not linked it is not named and an
 @username resolves to nothing.
 
-## A network's tab in New chat
+## Find on a network
 
-New chat (`ui/src/views/chat-picker.ts`, `ui/src/state/gateway-tab.ts`)
-adds a tab after Rooms for each gateway the account is linked to (it has
-commands, is not waiting to be linked and is not offline to us), titled by
-its disco identity's name, else its domain's first label capitalised. On
-it: the gateway's `<desc/>` in one line and its `<prompt/>` as the search
-field's placeholder, both from one `gateway prompt` (jabber:iq:gateway get)
-per gateway per session; the chats and contacts on the gateway's domain,
-filtered by the text; and, when the text matches none of them, the text
-sent as `gateway translate` (jabber:iq:gateway set) after a short pause, the
-answer's JID a row named as typed, or the gateway's refusal in one line.
-Start chat on that row opens the chat and adds nothing.
+Contacts & Bookmarks › Find on <network>… (`ui/src/views/gateway-find-sheet.ts`,
+`ui/src/state/gateway-tab.ts`), New chat's network tab until 2026-10-22: one
+entry for each gateway the account is linked to (it has commands, is not
+waiting to be linked and is not offline to us), named by its disco
+identity's name, else its domain's first label capitalised. The sheet: the
+gateway's `<desc/>` in one line and its `<prompt/>` as the field's
+placeholder, both from one `gateway prompt` (jabber:iq:gateway get) per
+gateway per session; the text sent as `gateway translate` (jabber:iq:gateway
+set) after a short pause, the answer's JID a row named as typed with Open
+chat and Add, or the gateway's refusal in one line.
 
 ## External networks
 

@@ -12,7 +12,7 @@ import { openXmlConsole } from '../state/xml-console-window.js';
 import { shortJid } from './format.js';
 import { contribute, menuItems } from './menus.js';
 import { modules } from '../edition.js';
-import './find-people-sheet.js';
+import './contacts-sheet.js';
 import './networks-sheet.js';
 import './sheets/server-info.js';
 import './sheets/disco-browser.js';
@@ -33,8 +33,7 @@ import './sheets/xml-console.js';
  *   ticked, each other with what waits in it; picking one brings it to the
  *   front. Then Add account.
  *   Set status, My profile (contact info about oneself), Saved messages,
- *   Contacts (the new-chat picker on its Contacts tab), Find people (the
- *   server's people directory), Settings.
+ *   Contacts (Contacts & Bookmarks, contacts-sheet.ts), Settings.
  *   More ›: Connection info, XML console, Service discovery and External
  *   networks together -- a second menu in the first one's place -- Night
  *   mode, a switch for the theme there and then, as Preferences'
@@ -77,6 +76,13 @@ import './sheets/xml-console.js';
  * left it for Add contact (adding someone through one) and External
  * networks under More (linking and unlinking one, its commands).
  *
+ * Find people left the menu again on 2026-10-22, for Contacts & Bookmarks,
+ * which Contacts opens now in place of the new-chat picker's Contacts tab:
+ * the roster, the bookmarks and every way to someone new in one sheet (the
+ * user: "contacts should be separate thing and should be called from main
+ * menu -- that way it will have "Add contact", move "Find people" here (if
+ * server supports), add "Manage roster" - and XMPP bookmarks go here").
+ *
  * Then whatever the app adds at the end (`contribute('settings', …)`:
  * Install app, while a browser offers it).
  */
@@ -117,9 +123,8 @@ export function accountMenuItems(store: Store, acc: string, addAccount: () => vo
         { label: t('Set status…'), icon: 'edit', separator: true, disabled: !has, run: () => store.ui.open('presence', { acc }) },
         { label: t('My profile'), icon: 'person', disabled: !has, run: () => store.ui.open('contact-info', { acc, jid: acc }) },
         { label: t('Saved messages'), icon: 'bookmark', disabled: !has, run: () => void openSavedMessages(store) },
-        { label: t('Contacts'), icon: 'group', disabled: !has, run: () => store.ui.open('new-chat', { acc, tab: 'contacts' }) },
+        { label: t('Contacts'), icon: 'group', disabled: !has, run: () => store.ui.open('contacts', { acc }) },
         ...(modules.calls ? ([{ label: t('Calls'), icon: 'call', disabled: !has, run: () => store.ui.open('calls', { acc }) }] satisfies MenuItem[]) : []),
-        { label: t('Find people'), icon: 'search', disabled: !has, run: () => store.ui.open('find-people', { acc }) },
         { label: t('Settings'), icon: 'tune', run: () => store.ui.open('preferences') },
         {
             label: t('More'),

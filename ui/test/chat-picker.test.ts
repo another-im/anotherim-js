@@ -6,7 +6,6 @@ import { MockTransport } from '../src/protocol/mock/mock-transport.js';
 import { CHATS } from '../src/protocol/mock/fixtures.js';
 import { Store } from '../src/state/store.js';
 import { gateways } from '../src/state/gateways.js';
-import { gatewayTitle } from '../src/state/gateway-tab.js';
 import { addressShaped, type AimChatPicker } from '../src/views/chat-picker.js';
 import { flush } from './fake-transport.js';
 
@@ -254,14 +253,50 @@ describe('the forward picker', () => {
 });
 
 describe('the new chat picker', () => {
-    it('opens an existing chat on select, by Start or by a second tap', async () => {
-        const { store, el, root, row, action, closed, jids } = await mounted('new-chat');
-        const open = vi.spyOn(store, 'openChat').mockResolvedValue();
+    /** A bookmark as tacky's `bookmarks get` answers it. */
+    const POND = { jid: 'pond@conference.another.im', name: 'The duck pond', nick: 'ann', password: '', autojoin: false, room_state: 'idle', room_reason: '' };
+    const TACKY = 'tacky@conference.another.im';
+    const settle = async (el: AimChatPicker) => {
+        for (let i = 0; i < 3; i++) await flush();
+        await el.updateComplete;
+    };
+
+    it('is the account in front alone: no row of accounts, no tabs, one search over Contacts, Rooms and Other chats', async () => {
+        const { store, chatList, el, root, jids, type } = await mounted('new-chat');
+        await settle(el);
         expect(root.querySelector('aim-sheet')!.getAttribute('heading')).toBe('New chat');
         expect(root.querySelector('input')!.getAttribute('placeholder')).toBe('Search, or type an address');
-        expect(jids()[0]).toBe(ACC);
-        expect(root.querySelector('.picker-row .sub')!.textContent).toBe('Notes to yourself');
-        expect(jids()).toContain(PAVEL);
+        // The user, 2026-10-22: no account selector, no "Chats" tab -- no tabs at all.
+        expect(root.querySelector('.picker-accounts, .picker-account')).toBeNull();
+        expect(root.querySelector('.segment, [role="tablist"]')).toBeNull();
+        // The roster (and the list's roster rows) by name, then the bookmarks; Bob's chats are not here.
+        expect(sections(root)).toEqual(['Contacts', 'Rooms']);
+        expect(jids()).toEqual([MIRA, NADIA, PAVEL, REED, TACKY]);
+        expect(jids()).not.toContain('olga@example.org');
+        // Saved messages has its own entries; a room's private chat is no one's address.
+        expect(jids()).not.toContain(ACC);
+        expect(jids()).not.toContain('tacky@conference.another.im/Kalev');
+        // A conversation with someone in neither list: Other chats.
+        chatList.mockResolvedValue([...annChats(store), { ...CHATS[0]!, jid: 'zoe@example.com', name: 'Zoe', source: 'free', acc: ACC }]);
+        await store.refreshChats(ACC);
+        await el.updateComplete;
+        expect(sections(root)).toEqual(['Contacts', 'Rooms', 'Other chats']);
+        expect(jids().at(-1)).toBe('zoe@example.com');
+        // One search narrows all three, by name or address.
+        await type('tack');
+        expect(sections(root)).toEqual(['Rooms']);
+        expect(jids()).toEqual([TACKY]);
+        await type('EXAMPLE.org');
+        expect(jids()).toEqual([MIRA, NADIA]);
+        await type('xyz');
+        expect(root.querySelector('.empty')!.textContent).toBe('Nothing matches.');
+        el.remove();
+    });
+
+    it('opens a contact on select, by Start or by a second tap', async () => {
+        const { store, el, row, action, closed } = await mounted('new-chat');
+        await settle(el);
+        const open = vi.spyOn(store, 'openChat').mockResolvedValue();
         expect(action().textContent!.trim()).toBe('Start chat');
         expect(action().disabled).toBe(true);
         row(MIRA).click();
@@ -270,139 +305,49 @@ describe('the new chat picker', () => {
         // Single-select: the next tap moves the choice.
         row(NADIA).click();
         await el.updateComplete;
-        expect(root.querySelectorAll('.picker-row[aria-pressed="true"]')).toHaveLength(1);
-        expect(row(NADIA).getAttribute('aria-pressed')).toBe('true');
+        expect(el.shadowRoot!.querySelectorAll('.picker-row[aria-pressed="true"]')).toHaveLength(1);
         action().click();
         expect(open).toHaveBeenCalledWith(NADIA, ACC);
         expect(closed()).toBe(1);
-        // A second tap on the chosen row is the confirm.
-        row(MIRA).click();
+        // A second tap on the chosen row is the confirm; a contact with no chat yet opens one.
+        row(REED).click();
         await el.updateComplete;
-        row(MIRA).click();
-        expect(open).toHaveBeenLastCalledWith(MIRA, ACC);
+        row(REED).click();
+        expect(open).toHaveBeenLastCalledWith(REED, ACC);
         expect(closed()).toBe(2);
         el.remove();
     });
 
-    it('lists the contacts who have no chat yet, and opens one with them', async () => {
-        const { store, el, root, jids, row } = await mounted('new-chat');
-        vi.spyOn(store.api, 'rosterGet').mockRestore();
-        const open = vi.spyOn(store, 'openChat').mockResolvedValue();
-        // The mock's roster has Reed, who nobody has written to.
-        expect(store.state.roster.some((r) => r.jid === 'reed@example.net')).toBe(true);
-        expect(store.state.chats.some((c) => c.jid === 'reed@example.net')).toBe(false);
-        expect(jids().at(-1)).toBe('reed@example.net');
-        expect(sections(root)).toEqual(['Chats', 'Contacts']);
-        expect(row('reed@example.net').previousElementSibling).toBeNull();
-        expect(row('reed@example.net').parentElement!.previousElementSibling!.textContent!.trim()).toBe('Contacts');
-        expect(row('reed@example.net').querySelector('.sub')!.textContent).toBe('reed@example.net');
-        row('reed@example.net').click();
-        await el.updateComplete;
-        row('reed@example.net').click();
-        expect(open).toHaveBeenCalledWith('reed@example.net', ACC);
-        el.remove();
-    });
-
-    it("draws a person's dot as the chat list does: the presence read through the idle time, not the bare show", async () => {
+    it("draws a contact's dot from their chat row, and none for one with no chat", async () => {
         const { store, chatList, el, row } = await mounted('new-chat');
-        const now = Date.now();
-        const idleFor = (ms: number) => (now - ms) * 1000; // idle_since is microseconds
-        const idle: Record<string, number | undefined> = {
-            [PAVEL]: idleFor(60_000), // a minute: online, green
-            [MIRA]: idleFor(3 * 3600_000), // three hours: away, yellow
-            [NADIA]: idleFor(2 * 86_400_000), // two days: red
-        };
-        chatList.mockResolvedValue(
-            annChats(store).map((c) =>
-                c.jid in idle ? { ...c, last_activity: 1, presence: 'available', idle_since: idle[c.jid] } : c,
-            ) as ChatEntry[],
-        );
-        await store.refreshChats();
-        await el.updateComplete;
-        const tone = (jid: string) => [...(row(jid)?.querySelector('.dot')?.classList ?? [])].find((k) => k.startsWith('dot--'));
-        expect(tone(PAVEL)).toBe('dot--good');
-        expect(tone(MIRA)).toBe('dot--busy');
-        expect(tone(NADIA)).toBe('dot--bad');
-    });
-
-    it('puts the roster rows without a conversation under Contacts, with their presence dot (CHATLIST.md §6)', async () => {
-        const { store, chatList, el, root, jids, row } = await mounted('new-chat');
-        // Against tacky every contact has a chat-list row: Nadia's has no
-        // message, so it is the address book, not a chat.
-        const nadia = annChats(store).find((c) => c.jid === NADIA)!;
-        expect(nadia.source).toBe('roster');
-        chatList.mockResolvedValue(
-            annChats(store).map((c) => (c.jid === NADIA ? { ...c, last_activity: 0, last_message: undefined, presence: 'dnd' } : { ...c, presence: c.jid === PAVEL ? 'away' : '' })),
-        );
-        await store.refreshChats();
-        await el.updateComplete;
-        expect(sections(root)).toEqual(['Chats', 'Contacts']);
-        expect(jids().at(-2)).toBe(NADIA);
-        expect(jids().at(-1)).toBe(REED);
-        expect(row(NADIA).parentElement!.previousElementSibling!.textContent!.trim()).toBe('Contacts');
+        chatList.mockResolvedValue(annChats(store).map((c) => (c.jid === NADIA ? { ...c, presence: 'dnd' } : c)));
+        await store.refreshChats(ACC);
+        await settle(el);
         expect(row(NADIA).querySelector('.dot')!.classList.contains('dot--bad')).toBe(true);
-        expect(row(PAVEL).querySelector('.dot')!.classList.contains('dot--busy')).toBe(true);
         expect(row(REED).querySelector('.dot')).toBeNull();
-        expect(row(MIRA).querySelector('.dot')).toBeNull();
-        // Under Contacts alone: both, by name.
-        root.querySelector<HTMLButtonElement>('.segment[data-tab="contacts"]')!.click();
-        await el.updateComplete;
-        expect(jids()).toEqual([NADIA, REED]);
+        expect(row(TACKY).querySelector('.dot')).toBeNull();
         el.remove();
     });
 
-    it('splits the rows under Chats and Contacts, and the segmented control narrows them', async () => {
-        const { store, el, root, jids, type } = await mounted('new-chat');
-        const rooms = annChats(store).filter((c) => c.groupchat).map((c) => c.jid);
-        const people = annChats(store).filter((c) => !c.groupchat && c.jid !== ACC).map((c) => c.jid);
-        expect(rooms.length).toBeGreaterThan(0);
-        const tabs = () => [...root.querySelectorAll<HTMLButtonElement>('.segment')];
-        const tab = (id: string) => root.querySelector<HTMLButtonElement>(`.segment[data-tab="${id}"]`)!;
-        const on = () => tabs().find((b) => b.getAttribute('aria-selected') === 'true')!.dataset.tab;
-        // The fixed four; the mock's linked Telegram may add its own after them (below).
-        expect(tabs().map((b) => b.textContent!.trim()).slice(0, 4)).toEqual(['All', 'Chats', 'Contacts', 'Rooms']);
-        expect(on()).toBe('all');
-        // All: the chats (rooms among them) under one strip, the contacts under the other.
-        expect(sections(root)).toEqual(['Chats', 'Contacts']);
-        expect(jids()).toEqual([ACC, ...annChats(store).filter((c) => c.jid !== ACC).map((c) => c.jid), REED]);
-        // Chats: people only, Saved messages first.
-        tab('chats').click();
-        await el.updateComplete;
-        expect(on()).toBe('chats');
-        expect(sections(root)).toEqual(['Chats']);
-        expect(jids()).toEqual([ACC, ...people]);
-        // Contacts: the roster items with no chat.
-        tab('contacts').click();
-        await el.updateComplete;
-        expect(sections(root)).toEqual(['Contacts']);
-        expect(jids()).toEqual([REED]);
-        // Rooms: the bookmarked and joined rooms, under their own name.
-        tab('rooms').click();
-        await el.updateComplete;
-        expect(sections(root)).toEqual(['Rooms']);
-        expect(jids()).toEqual(rooms);
-        // The search narrows what the control shows; nothing matches a person here.
-        await type('reed');
-        expect(jids()).toEqual([]);
-        expect(root.querySelector('.empty')!.textContent).toBe('Nothing matches.');
-        tab('all').click();
-        await el.updateComplete;
-        expect(jids()).toEqual([REED]);
-        expect(sections(root)).toEqual(['Contacts']);
-        el.remove();
-    });
-
-    it("opens another account's chat on that account, which comes to the front with it", async () => {
-        const { store, el, root, row, action } = await mounted('new-chat');
+    it('opens a room we are in at once, and joins a bookmarked one we are not in first', async () => {
+        const { store, el, row, action } = await mounted('new-chat', {}, (s) => {
+            const get = vi.spyOn(s.api.wire.bookmarks, 'get');
+            get.mockResolvedValue([{ jid: TACKY, name: 'tacky', nick: 'ann', password: '', autojoin: true, room_state: 'joined' }, POND] as never);
+        });
+        await settle(el);
         const open = vi.spyOn(store, 'openChat').mockResolvedValue();
-        root.querySelector<HTMLButtonElement>(`.picker-account[data-acc="${BOB}"]`)!.click();
-        await flush();
-        await el.updateComplete;
-        expect(row('igor@example.org').disabled).toBe(false);
-        row('igor@example.org').click();
+        const notify = vi.spyOn(store.backend, 'notify');
+        row(TACKY).click();
         await el.updateComplete;
         action().click();
-        expect(open).toHaveBeenCalledWith('igor@example.org', BOB);
+        expect(open).toHaveBeenLastCalledWith(TACKY, ACC);
+        expect(notify.mock.calls.filter(([m]) => m === 'bookmarks')).toEqual([]);
+        row(POND.jid).click();
+        await el.updateComplete;
+        row(POND.jid).click();
+        await flush();
+        expect(notify.mock.calls.filter(([m, f]) => m === 'bookmarks' && f === 'item').map((c) => c[2])).toEqual([{ acc: ACC, jid: POND.jid, autojoin: 1 }]);
+        expect(open).toHaveBeenLastCalledWith(`${POND.jid}?join`, ACC);
         el.remove();
     });
 
@@ -505,115 +450,5 @@ describe('the new chat picker', () => {
         expect(addressShaped('42')).toBe(false);
         // A Telegram username: asked of the resolver, whose answer is the gateway's.
         expect(addressShaped('@durov')).toBe(true);
-    });
-});
-
-/** The mock's Telegram gateway (people.ts): linked and locked at start. */
-const TG = 'telegram.another.im';
-/** A Telegram chat in Ann's list: an address on the gateway's domain. */
-const TG_CHAT: ChatEntry = { ...CHATS.find((c) => !c.groupchat && c.jid !== ACC)!, jid: `100200300@${TG}`, name: 'Alice Example', last_activity: 5 };
-
-describe("the new chat picker's gateway tabs (XEP-0100)", () => {
-    /** The picker, after the domain's gateways and their presence are in; the mock's Telegram set up first by its own commands. */
-    async function withTelegram(setup: 'unlinked' | 'locked' | 'unlocked') {
-        const m = await mounted('new-chat', { lookupMs: 0 });
-        const req = (node: string, values: Record<string, string> = {}) =>
-            m.store.backend.request('adhoc', 'execute', { acc: ACC, jid: TG, node, values });
-        if (setup === 'unlinked') await req('unregister');
-        if (setup === 'unlocked') await req('unlock', { passphrase: 'correct horse' });
-        vi.mocked(m.store.api.chatList).mockResolvedValue([...CHATS, TG_CHAT]);
-        await m.store.refreshChats(ACC);
-        for (let i = 0; i < 5; i++) await flush();
-        await m.el.updateComplete;
-        const tabs = () => [...m.root.querySelectorAll<HTMLButtonElement>('.segment')].map((b) => b.textContent!.trim());
-        const tab = (id: string) => m.root.querySelector<HTMLButtonElement>(`.segment[data-tab="${id}"]`);
-        const settle = async () => {
-            for (let i = 0; i < 5; i++) await flush();
-            await m.el.updateComplete;
-        };
-        return { ...m, tabs, tab, settle };
-    }
-
-    it('adds no tab for a gateway the account is not linked to', async () => {
-        const { tabs, el } = await withTelegram('unlinked');
-        expect(tabs()).toEqual(['All', 'Chats', 'Contacts', 'Rooms']);
-        el.remove();
-    });
-
-    it("adds one tab per linked gateway, titled by its disco identity's name, else its domain's first label", async () => {
-        const { tabs, tab, el } = await withTelegram('locked');
-        expect(tabs()).toEqual(['All', 'Chats', 'Contacts', 'Rooms', 'Telegram']);
-        expect(tab(`gateway:${TG}`)).not.toBeNull();
-        expect(gatewayTitle({ name: '', jid: 'telegram.another.im' })).toBe('Telegram');
-        expect(gatewayTitle({ name: 'Slack bridge', jid: 'slack.example.org' })).toBe('Slack bridge');
-        el.remove();
-    });
-
-    it("says the gateway's rules under the tabs and takes its prompt as the placeholder while the tab is shown", async () => {
-        const { root, tab, settle, el } = await withTelegram('unlocked');
-        const input = () => root.querySelector<HTMLInputElement>('#new-chat-jid')!;
-        expect(root.querySelector('.gateway-desc')).toBeNull();
-        tab(`gateway:${TG}`)!.click();
-        await settle();
-        expect(root.querySelector('.gateway-desc')!.textContent).toBe('Telegram users: type a @username or a phone number in international format.');
-        expect(input().getAttribute('placeholder')).toBe('@username or phone');
-        tab('all')!.click();
-        await el.updateComplete;
-        expect(root.querySelector('.gateway-desc')).toBeNull();
-        expect(input().getAttribute('placeholder')).toBe('Search, or type an address');
-        el.remove();
-    });
-
-    it("lists only the chats and contacts on the gateway's domain, filtered by the text as the other tabs are", async () => {
-        const { root, jids, tab, type, settle, el } = await withTelegram('unlocked');
-        tab(`gateway:${TG}`)!.click();
-        await settle();
-        expect(jids()).toEqual([TG_CHAT.jid]);
-        await type('alice');
-        await settle();
-        expect(jids()).toEqual([TG_CHAT.jid]);
-        // A match among the rows: nothing is asked of the gateway, no resolved row.
-        expect(root.querySelector('.gateway-resolved')).toBeNull();
-        el.remove();
-    });
-
-    it('resolves text that matches nothing through jabber:iq:gateway, and Start chat opens the chat with the JID it answered', async () => {
-        const { store, root, tab, type, settle, action, closed, el } = await withTelegram('unlocked');
-        const request = vi.spyOn(store.backend, 'request');
-        const notify = vi.spyOn(store.backend, 'notify');
-        const open = vi.spyOn(store, 'openChat').mockResolvedValue();
-        tab(`gateway:${TG}`)!.click();
-        await settle();
-        await type('@durov');
-        await settle();
-        expect(request.mock.calls.filter(([m, f]) => m === 'gateway' && f === 'translate').map((c) => c[2])).toEqual([{ acc: ACC, jid: TG, address: '@durov' }]);
-        // tacky's address row is not drawn on a gateway's tab.
-        expect(root.querySelector('.picker-address')).toBeNull();
-        const row = root.querySelector<HTMLButtonElement>('.gateway-resolved')!;
-        expect(row.dataset.jid).toBe(`durov@${TG}`);
-        expect(row.querySelector('.name')!.textContent).toBe('@durov');
-        expect(row.querySelector('.sub')!.textContent).toBe(`durov@${TG}`);
-        expect(action().disabled).toBe(true);
-        row.click();
-        await el.updateComplete;
-        expect(action().disabled).toBe(false);
-        action().click();
-        expect(open).toHaveBeenCalledWith(`durov@${TG}`, ACC);
-        expect(closed()).toBe(1);
-        // No roster add here: Add contact does that.
-        expect(notify.mock.calls.filter(([m]) => m === 'roster')).toEqual([]);
-        el.remove();
-    });
-
-    it("shows the gateway's refusal as one line of its text, and no row", async () => {
-        const { root, tab, type, settle, action, el } = await withTelegram('locked');
-        tab(`gateway:${TG}`)!.click();
-        await settle();
-        await type('@durov');
-        await settle();
-        expect(root.querySelector('.gateway-resolved')).toBeNull();
-        expect(root.querySelector('.gateway-error')!.textContent).toBe('Locked: unlock with your passphrase first.');
-        expect(action().disabled).toBe(true);
-        el.remove();
     });
 });
