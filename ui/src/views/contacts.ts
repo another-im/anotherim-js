@@ -206,25 +206,10 @@ contribute('compose', 120, (_ctx, store) => {
  * their online resources advertises commands (`offersCommands`).
  */
 /*
- * Contact info's More (contact-info.ts): renaming a contact, their commands
- * (XEP-0050) when one of their resources offers some, and copying the
- * address -- the chat-row menu's verbs, where the person is on screen.
+ * Contact info (contact-info.ts) has none of these in a menu: its name
+ * renames a contact in place, its address copies on a tap, and Commands…
+ * is a row of its own.
  */
-contribute('contact-info', 100, ({ acc, jid, chat, kind, address }, store) => {
-    const items: MenuItem[] = [];
-    if (kind === 'contact') {
-        const row = chat ?? ({ jid, groupchat: false, source: 'roster' } as ChatEntry);
-        items.push({ label: t('Rename…'), icon: 'edit', run: () => void rename(store, acc, row, row.name || '') });
-    }
-    if ((kind === 'contact' || kind === 'stranger') && offersCommands(store, acc, jid)) {
-        items.push({ label: t('Commands\u2026'), icon: 'terminal', run: () => store.ui.open('adhoc', { acc, jid, name: chat?.name || jid }) });
-    }
-    if (address) {
-        items.push({ label: t('Copy address'), icon: 'contentCopy', run: () => void store.ui.copy(address, t('Address copied')) });
-    }
-    return items;
-});
-
 contribute('chat-header', 100, ({ acc, chat }, store) => [
     chat.groupchat
         ? { label: t('Room details\u2026'), icon: 'group', run: () => details(store).open(acc, chat.jid, true) }

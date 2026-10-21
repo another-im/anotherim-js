@@ -107,7 +107,7 @@ describe('mediaRows', () => {
     it('keeps the kinds with something in them, in the page order, with Telegram-like words', () => {
         const rows = mediaRows({ media: 2, image: 2, video: 0, file: 3, audio: 1, link: 0 });
         expect(rows.map((r) => [r.row.kind, r.row.tab, r.row.words(r.n)])).toEqual([
-            ['image', 'media', '2 photos'],
+            ['image', 'photo', '2 photos'],
             ['file', 'file', '3 files'],
             ['audio', 'audio', '1 voice message or audio'],
         ]);
@@ -119,14 +119,15 @@ describe('mediaRows', () => {
 describe('<aim-contact-info> about a contact', () => {
     it('draws the head, the four tiles, the facts, the status switches and the last card; no keys on the page', async () => {
         const { transport, q, qa, el } = await mounted(entry({ subscription: 'from', callable: true }));
-        expect(q('.head .name')!.textContent).toBe('Reed');
+        expect(q('.head .name .name-text')!.textContent).toBe('Reed');
         expect(q('.head .status-line')!.textContent!.trim()).toBe('Offline');
-        expect(tiles(qa)).toEqual(['message', 'call', 'encryption', 'more']);
+        expect(tiles(qa)).toEqual(['message', 'call', 'encryption', 'mute']);
         expect(q('.fact.address .jid')!.textContent!.trim()).toBe('reed@example.net');
         expect(q('.fact.address .caption')!.textContent).toBe('XMPP address');
         // The caption is above the value.
         expect(q('.fact.address .text')!.firstElementChild!.classList.contains('caption')).toBe(true);
-        expect(q('.roster-name .value')!.textContent).toBe('Reed');
+        // Our name for them is the head's; the facts are what was published.
+        expect(q('.roster-name')).toBeNull();
         expect(q('.card.sharing h3')!.textContent).toBe('In your contacts');
         expect(q('.card.sharing .desc')!.textContent).toBe('They see your status. You cannot see theirs.');
         expect(q('.card.last .remove-contact')).not.toBeNull();
@@ -176,12 +177,101 @@ describe('<aim-contact-info> about a contact', () => {
         el.remove();
     });
 
-    it('opens More as a menu of what the app does with them: rename, copy the address, mute', async () => {
-        const { store, q, el } = await mounted(entry({}));
-        q('.tile.more')!.click();
-        const labels = store.ui.state.menu!.items.map((i) => i.label);
-        expect(labels).toEqual(expect.arrayContaining(['Rename…', 'Copy address', 'Mute…']));
-        expect(labels.some((l) => l.startsWith('Block'))).toBe(false);
+    it('has no More for a contact: Mute opens the durations, Unmute is at once', async () => {
+        const { transport, store, q, el, redraw } = await mounted(entry({}));
+        expect(q('.tile.more')).toBeNull();
+        expect(q('.tile.mute .word')!.textContent).toBe('Mute');
+        expect(q('.tile.mute svg')!.getAttribute('data-icon')).toBe('notificationsOff');
+        q('.tile.mute')!.click();
+        expect(store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'mute-chat', props: { acc: ACC, jid: 'reed@example.net', name: 'Reed' } });
+        // The row comes back muted: the tile turns to Unmute.
+        transport.event('chatlist', 'Item', { acc: ACC, item: entry({ muted: 1, muted_until: 'never' }) } as never);
+        await redraw();
+        expect(q('.tile.mute')).toBeNull();
+        expect(q('.tile.unmute .word')!.textContent).toBe('Unmute');
+        transport.sent = [];
+        q('.tile.unmute')!.click();
+        expect(transport.calls('chats', 'unmute')[0]![0]).toEqual({ acc: ACC, jid: 'reed@example.net' });
+        el.remove();
+    });
+
+    it('offers Commands… as a row of the last card where they advertise commands', async () => {
+        const { transport, store, q, el, redraw } = await mounted(entry({}));
+        expect(q('.card.last .commands')).toBeNull();
+        peerPresence(store).track(ACC, 'reed@example.net');
+        transport.answer('presence', 'get', { show: 'available', status: '' });
+        transport.answer('presence', 'resources', {
+            desk: { show: '', status: '', priority: 5, idle_since: 0, client_form: 'pc', client: { features: ['http://jabber.org/protocol/commands'] } },
+        });
+        await redraw();
+        q('.card.last .commands')!.click();
+        expect(store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'adhoc', props: { acc: ACC, jid: 'reed@example.net', name: 'Reed' } });
+        el.remove();
+    });
+
+    it('renames a contact in place: a click on the name, Enter saves with roster item', async () => {
+        const { transport, q, el } = await mounted(entry({}));
+        const name = q('.head .rename') as HTMLButtonElement;
+        expect(name.title).toBe('Rename');
+        expect(name.querySelector('.pencil-mark svg')).not.toBeNull();
+        name.click();
+        await el.updateComplete;
+        const input = q('.head .name-input') as HTMLInputElement;
+        expect(input.value).toBe('Reed');
+        expect(el.shadowRoot!.activeElement).toBe(input);
+        input.value = '  Reed Moss ';
+        input.dispatchEvent(new Event('input'));
+        transport.sent = [];
+        input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
+        await el.updateComplete;
+        expect(transport.calls('roster', 'item')[0]![0]).toEqual({ acc: ACC, jid: 'reed@example.net', name: 'Reed Moss' });
+        // Back to the name, focus on it.
+        expect(q('.head .name-input')).toBeNull();
+        expect(el.shadowRoot!.activeElement).toBe(q('.head .rename'));
+        el.remove();
+    });
+
+    it('puts the name back on Escape, writing nothing, and keeps the sheet open', async () => {
+        const { transport, store, q, el } = await mounted(entry({}));
+        store.ui.open('contact-info', { acc: ACC, jid: 'reed@example.net' });
+        q('.head .rename')!.dispatchEvent(new KeyboardEvent('keydown', { key: 'F2' }));
+        await el.updateComplete;
+        const input = q('.head .name-input') as HTMLInputElement;
+        input.value = 'Someone';
+        input.dispatchEvent(new Event('input'));
+        transport.sent = [];
+        const esc = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, composed: true });
+        input.dispatchEvent(esc);
+        await el.updateComplete;
+        // The blur that follows finds nothing to save.
+        input.dispatchEvent(new Event('blur'));
+        expect(transport.calls('roster', 'item')).toEqual([]);
+        expect(q('.head .name-input')).toBeNull();
+        expect(q('.head .name-text')!.textContent).toBe('Reed');
+        expect(store.ui.state.sheets).toHaveLength(1);
+        el.remove();
+    });
+
+    it('saves on leaving the field, writes nothing when unchanged, and an empty name drops ours for theirs', async () => {
+        const { transport, q, el, redraw } = await mounted(entry({}));
+        transport.answer('vcard', 'fetch', { fn: 'Reed Moss', given: '', family: '', nickname: '', email: [], tel: [] });
+        await redraw();
+        q('.head .rename')!.click();
+        await el.updateComplete;
+        let input = q('.head .name-input') as HTMLInputElement;
+        // Their own name is the hint of what an empty one comes to.
+        expect(input.placeholder).toBe('Reed Moss');
+        transport.sent = [];
+        input.dispatchEvent(new Event('blur'));
+        await el.updateComplete;
+        expect(transport.calls('roster', 'item')).toEqual([]);
+        q('.head .rename')!.click();
+        await el.updateComplete;
+        input = q('.head .name-input') as HTMLInputElement;
+        input.value = '';
+        input.dispatchEvent(new Event('input'));
+        input.dispatchEvent(new Event('blur'));
+        expect(transport.calls('roster', 'item')[0]![0]).toEqual({ acc: ACC, jid: 'reed@example.net', name: '' });
         el.remove();
     });
 
@@ -193,6 +283,12 @@ describe('<aim-contact-info> about a contact', () => {
         expect((q('aim-qr-code') as HTMLElement & { value: string }).value).toBe('xmpp:reed@example.net');
         const copy = vi.spyOn(store.ui, 'copy').mockResolvedValue(undefined as never);
         q('.fact.address .jid')!.click();
+        expect(copy).toHaveBeenCalledWith('reed@example.net', 'Address copied');
+        expect(q('.fact.address .jid')!.title).toBe('Copy address');
+        // And its copy glyph beside the QR code's.
+        copy.mockClear();
+        expect(q('.fact.address .copy-address svg')!.getAttribute('data-icon')).toBe('contentCopy');
+        q('.fact.address .copy-address')!.click();
         expect(copy).toHaveBeenCalledWith('reed@example.net', 'Address copied');
         el.remove();
     });
@@ -330,7 +426,7 @@ describe('<aim-contact-info> about a contact', () => {
         rows[1]!.click();
         expect(store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'media-browser', props: { acc: ACC, jid: 'reed@example.net', tab: 'file' } });
         rows[0]!.click();
-        expect(store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'media-browser', props: { tab: 'media' } });
+        expect(store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'media-browser', props: { tab: 'photo' } });
         el.remove();
     });
 
@@ -480,11 +576,13 @@ describe('<aim-contact-info> about a stranger', () => {
         const { transport, q, qa, el, redraw } = await mounted(entry({ source: 'free', name: '', subscription: undefined }));
         expect(q('.card.sharing h3')!.textContent).toBe('Not in your contacts');
         expect(q('.card.sharing .desc')!.textContent).toBe('You have a conversation with them but have never added them.');
-        expect(q('.roster-name')).toBeNull();
+        // Not ours to rename: no roster item, as Rename… on the list.
+        expect(q('.head .rename')).toBeNull();
+        expect(q('.head .name')!.textContent).toBe('reed');
         expect(q('.see-theirs')).toBeNull();
         expect(q('.share')).toBeNull();
         expect(q('.remove-contact')).toBeNull();
-        expect(tiles(qa)).toEqual(['message', 'call', 'encryption', 'more']);
+        expect(tiles(qa)).toEqual(['message', 'call', 'encryption', 'mute']);
         transport.sent = [];
         q('.ask')!.click();
         expect(transport.sent).toEqual([['roster', 'add', { acc: ACC, jid: 'reed@example.net' }]]);
@@ -530,14 +628,11 @@ describe('<aim-contact-info> about ourselves', () => {
         const open = vi.spyOn(store, 'openChat').mockResolvedValue();
         q('.tile.message')!.click();
         expect(open).toHaveBeenCalledWith(ACC, ACC);
-        // More: our presence, an invitation, the connection; copying the address.
+        // More: our presence, an invitation, the connection; the address copies from its fact.
         q('.tile.more')!.click();
-        expect(store.ui.state.menu!.items.map((i) => i.label)).toEqual([
-            'Set status…',
-            'Invite a contact…',
-            'Connection info',
-            'Copy address',
-        ]);
+        expect(store.ui.state.menu!.items.map((i) => i.label)).toEqual(['Set status…', 'Invite a contact…', 'Connection info']);
+        // Our own name is the pencil's, not the head's.
+        expect(q('.head .rename')).toBeNull();
         el.remove();
     });
 
@@ -614,6 +709,10 @@ describe('<aim-contact-info> about a room member', () => {
         expect(root.querySelector('.status-line')!.textContent!.trim()).toBe('Away · “At the pond”');
         expect(root.querySelector('.real-jid .jid')!.textContent!.trim()).toBe('mira@example.org');
         expect(root.querySelector('.tile.call, .tile.encryption, .card.sharing, .card.last')).toBeNull();
+        // No More: the real JID copies from its fact, and there is no private chat to mute yet.
+        expect(root.querySelector('.tile.more, .tile.mute')).toBeNull();
+        expect(root.querySelector('.real-jid .copy-address')).not.toBeNull();
+        expect(root.querySelector('.head .rename')).toBeNull();
         expect((root.querySelector('aim-sheet') as HTMLElement & { heading: string }).heading).toBe('Room member');
         store.ui.open('contact-info', { acc: ACC, room: ROOM, nick: 'mira' });
         root.querySelector<HTMLButtonElement>('.tile.message')!.click();
@@ -627,6 +726,8 @@ describe('<aim-contact-info> about a room member', () => {
         const kalev = await card('Kalev');
         expect(kalev.root.querySelector('.real-jid')).toBeNull();
         expect(kalev.root.querySelector('.tile.message')).not.toBeNull();
+        // The private chat with them is there to mute, from its tile.
+        expect(kalev.root.querySelector('.tile.mute')).not.toBeNull();
         await kalev.done();
         const me = await card('ann');
         expect(me.root.querySelector('.chips .role')!.textContent).toBe('Moderator');
@@ -656,7 +757,7 @@ describe('the chat header', () => {
         expect(store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'muc-details', props: { acc: ACC, jid: 'r@x?join' } });
     });
 
-    it('offers Commands… for a contact whose online resource advertises commands, beside Details…, and in More', async () => {
+    it('offers Commands… for a contact whose online resource advertises commands, beside Details…', async () => {
         const { transport, store, el } = await mounted(entry({}));
         el.remove();
         const labels = () => menuItems('chat-header', { acc: ACC, chat: entry({}) }, store).map((i) => i.label);
@@ -673,8 +774,8 @@ describe('the chat header', () => {
         expect(items.indexOf(cmd)).toBe(items.findIndex((i) => i.label === 'Details…') + 1);
         cmd.run();
         expect(store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'adhoc', props: { acc: ACC, jid: 'reed@example.net', name: 'Reed' } });
-        const more = menuItems('contact-info', { acc: ACC, jid: 'reed@example.net', chat: entry({}), kind: 'contact', address: 'reed@example.net' }, store);
-        expect(more.map((i) => i.label)).toContain('Commands…');
+        // Contact info has it as a row of its own, not in a menu.
+        expect(menuItems('contact-info', { acc: ACC, jid: 'reed@example.net', chat: entry({}), kind: 'contact', address: 'reed@example.net' }, store)).toEqual([]);
         const service = menuItems('chat-header', { acc: ACC, chat: entry({ jid: 'irc.example.net', name: '' }) }, store);
         service.find((i) => i.label === 'Commands…')!.run();
         expect(store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'adhoc', props: { acc: ACC, jid: 'irc.example.net', name: 'irc.example.net' } });
