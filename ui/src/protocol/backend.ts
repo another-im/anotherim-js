@@ -222,6 +222,16 @@ export class Backend {
         return () => this.#handlers.delete(entry);
     }
 
+    /** The token the last request went out with (0 before any). */
+    get lastToken(): number {
+        return this.#nextToken - 1;
+    }
+
+    /** Whether the request sent with `token` has had no reply yet. */
+    waiting(token: number): boolean {
+        return this.#pending.has(token);
+    }
+
     /** How many requests are still waiting. Used by the tests and the debug pane. */
     get pendingCount(): number {
         return this.#pending.size;

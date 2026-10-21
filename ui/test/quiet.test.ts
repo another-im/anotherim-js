@@ -368,12 +368,15 @@ describe('drafts (NOTIFY.md §3)', () => {
     it('applies another device\'s draft to a chat that is not being typed in, and keeps local words that are', async () => {
         const { transport, d, open } = await synced();
         transport.event('chats', 'Draft', { acc: ACC, jid: MOLE, text: 'from the phone', ts: new Date().toISOString() });
+        // Gathered with the others of its batch (draft-sync.ts #heard).
+        await Promise.resolve();
         expect(d.get(ACC, MOLE).text).toBe('from the phone');
         await vi.advanceTimersByTimeAsync(DRAFT_SYNC_MS + 10);
         expect(transport.calls('chats', 'draft')).toHaveLength(0);
         await open(REED);
         d.setText(ACC, REED, 'typing here');
         transport.event('chats', 'Draft', { acc: ACC, jid: REED, text: 'older elsewhere', ts: new Date(Date.now() + 1000).toISOString() });
+        await Promise.resolve();
         expect(d.get(ACC, REED).text).toBe('typing here');
         await vi.advanceTimersByTimeAsync(DRAFT_SYNC_MS + 10);
         expect(transport.calls('chats', 'draft').at(-1)![0].text).toBe('typing here');

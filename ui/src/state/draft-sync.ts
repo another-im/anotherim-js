@@ -1,4 +1,5 @@
 import { chatAcc, type ChatEntry } from '../protocol/model.js';
+import { Batcher } from './batch.js';
 import type { Drafts } from './drafts.js';
 import type { Store } from './store.js';
 
@@ -42,14 +43,14 @@ export class DraftSync {
         const onDraft = (args: Record<string, unknown>) => {
             const acc = str(args.acc);
             const jid = str(args.jid);
-            if (acc && jid) this.#incoming(acc, jid, str(args.text), str(args.ts));
+            if (acc && jid) this.#heard(acc, jid, str(args.text), str(args.ts));
         };
         for (const name of ['Draft', '<Draft>']) store.backend.on('chats', name, onDraft);
         store.backend.on('chatlist', 'Item', (args) => {
             const acc = str(args.acc);
             const item = args.item as unknown as ChatEntry | undefined;
             if (acc && item && typeof item.jid === 'string' && item.draft !== undefined) {
-                this.#incoming(acc, item.jid, item.draft ?? '', item.draft_ts ?? '');
+                this.#heard(acc, item.jid, item.draft ?? '', item.draft_ts ?? '');
             }
         });
         store.subscribe(() => {
@@ -137,14 +138,44 @@ export class DraftSync {
         });
     }
 
+    /**
+     * Another device's drafts as they are heard, gathered per chat until
+     * the batch runs and only the newest of each applied, all in one
+     * `Drafts.batch` (the user, 2026-10-21: "even drafts being synced,
+     * however we interested only in last drafts"). Each `<Draft>` and each
+     * row carrying one used to be put in the field and the list at once,
+     * so a connect's or a catch-up's run of them for one chat -- the
+     * `<Draft>` and the row's copy of it, a draft then its retraction --
+     * redrew the composer for every one of them in turn. A retraction (no
+     * stamp) is as new as anything heard before it.
+     */
+    #heard(acc: string, jid: string, text: string, ts: string): void {
+        const k = key(acc, jid);
+        const was = this.#gathered.get(k);
+        const stamp = stampMs(ts);
+        if (was && stamp && was.stamp > stamp) return;
+        this.#gathered.add(k, { acc, jid, text, ts, stamp });
+    }
+
+    #gathered = new Batcher<string, { acc: string; jid: string; text: string; ts: string; stamp: number }>((batch) =>
+        this.#drafts.batch(() => {
+            for (const d of batch.values()) this.#incoming(d.acc, d.jid, d.text, d.ts);
+        }),
+    );
+
+    /** The newest stamp applied from another device, per chat: an older one heard after it is stale. */
+    #applied = new Map<string, number>();
+
     #incoming(acc: string, jid: string, text: string, ts: string): void {
         const k = key(acc, jid);
+        const stamp = stampMs(ts);
+        if (stamp && stamp < (this.#applied.get(k) ?? 0)) return;
+        if (stamp) this.#applied.set(k, stamp);
         if (text === this.#drafts.get(acc, jid).text) {
             this.#published.set(k, text);
             return;
         }
         const edited = this.#lastEdit.get(k) ?? 0;
-        const stamp = stampMs(ts);
         if (edited && stamp && stamp <= edited) return;
         const typingHere = acc === this.#store.state.activeAccount && jid === this.#store.state.openChat && Date.now() - edited < DRAFT_SYNC_MS;
         if (typingHere) return;
@@ -161,12 +192,18 @@ export class DraftSync {
     }
 }
 
-/** An RFC 3339 stamp, or seconds/milliseconds since the epoch, as milliseconds; 0 when unreadable. */
+/**
+ * An RFC 3339 stamp, or seconds, milliseconds or microseconds since the
+ * epoch, as milliseconds; 0 when unreadable. libtacky stamps a draft in
+ * microseconds (chatsync.tcl, `clock microseconds`), which read as
+ * milliseconds put it some fifty thousand years ahead of every edit typed
+ * here, so an older draft from another device always won over newer words.
+ */
 export function stampMs(ts: string): number {
     if (!ts) return 0;
     if (/^\d+(\.\d+)?$/.test(ts)) {
         const n = Number(ts);
-        return n > 1e12 ? n : n * 1000;
+        return n > 1e14 ? n / 1000 : n > 1e12 ? n : n * 1000;
     }
     const at = Date.parse(ts);
     return Number.isNaN(at) ? 0 : at;

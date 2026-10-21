@@ -119,6 +119,8 @@ export class ChatHistory {
      * server's word on our own send is shown at once.
      */
     #heldTicks = new Map<number, string>();
+    /** This chat's own `<CatchupDone>` came since the last bracket opened (see `#onMessage`). */
+    #chatDone = false;
     /** A re-read of the window's sender flags, waiting for the trust events of one decision to land. */
     #trustSoon: ReturnType<typeof setTimeout> | undefined;
     #fade: ReturnType<typeof setTimeout> | undefined;
@@ -166,6 +168,7 @@ export class ChatHistory {
         this.#synced = 0;
         this.#unreachable = null;
         this.#heldTicks.clear();
+        this.#chatDone = false;
         this.#patch({ ...EMPTY, acc, chat, groupchat, online, thread }, true);
         if (!acc || !chat) return Promise.resolve();
         // Re-fires `conn <State>`, so a window opened after the account came
@@ -430,13 +433,26 @@ export class ChatHistory {
         // The brackets have their own jid rule, so they come before the
         // own-chat filter that would drop the account-wide (empty) one.
         if (name === 'CatchupStarted') {
-            if (this.#mine(jid)) this.#patch({ catchupBusy: true });
+            if (!this.#mine(jid)) return;
+            this.#chatDone = false;
+            this.#patch({ catchupBusy: true });
             return;
         }
         if (name === 'CatchupDone') {
             if (!this.#mine(jid)) return;
             this.#releaseTicks();
-            this.#patch({ catchupBusy: false });
+            if (this.#state.catchupBusy) this.#patch({ catchupBusy: false });
+            // The account's walk tells each chat it stored rows for, then
+            // closes with the total of them all. Once this chat has been
+            // told and reconciled, the close is no news to it: reading the
+            // newest page again for the total -- other chats' rows -- cost
+            // a second page and a second swap (and a `message cancel` of
+            // the first) on libtacky's thread during every catch-up.
+            if (jid === '' && this.#chatDone) {
+                this.#chatDone = false;
+                return;
+            }
+            if (jid !== '') this.#chatDone = true;
             this.#reconcile(num(args.count));
             return;
         }

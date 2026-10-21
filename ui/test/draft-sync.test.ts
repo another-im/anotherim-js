@@ -70,8 +70,10 @@ describe("another device's draft", () => {
         d.setText(ANN, MOLE, 'mine');
         const edited = Date.now();
         transport.event('chats', 'Draft', { acc: ANN, jid: MOLE, text: 'older', ts: new Date(edited - 60_000).toISOString() });
+        await heard();
         expect(d.get(ANN, MOLE).text).toBe('mine');
         transport.event('chats', '<Draft>', { acc: ANN, jid: MOLE, text: 'newer', ts: new Date(edited + 60_000).toISOString() });
+        await heard();
         expect(d.get(ANN, MOLE).text).toBe('newer');
         // Applied words count as published: the pending timer does not echo them back.
         expect(sync.published(ANN, MOLE)).toBe('newer');
@@ -82,6 +84,7 @@ describe("another device's draft", () => {
     it('is applied to the account it names, the same JID on the other account untouched', async () => {
         const { transport, d } = await synced({ [ANN]: [chatRow({ jid: REED })], [WORK]: [chatRow({ jid: REED })] });
         transport.event('chats', 'Draft', { acc: WORK, jid: REED, text: 'from the laptop', ts: '1700000000' });
+        await heard();
         expect(d.get(WORK, REED).text).toBe('from the laptop');
         expect(d.get(ANN, REED).text).toBe('');
     });
@@ -89,9 +92,50 @@ describe("another device's draft", () => {
     it('arrives on a list <Item> as well, a row with no draft field changing nothing', async () => {
         const { transport, d } = await synced();
         transport.event('chatlist', 'Item', { acc: ANN, item: chatRow({ jid: REED, draft: 'via the row', draft_ts: '1700000000000' }) as never });
+        await heard();
         expect(d.get(ANN, REED).text).toBe('via the row');
         transport.event('chatlist', 'Item', { acc: ANN, item: chatRow({ jid: REED }) as never });
+        await heard();
         expect(d.get(ANN, REED).text).toBe('via the row');
+    });
+
+    it("keeps newer words typed here over another device's older draft stamped in microseconds, as libtacky stamps it", async () => {
+        const { transport, d } = await synced();
+        d.setText(ANN, MOLE, 'mine');
+        const edited = Date.now();
+        transport.event('chats', 'Draft', { acc: ANN, jid: MOLE, text: 'older', ts: String((edited - 60_000) * 1000) });
+        await heard();
+        expect(d.get(ANN, MOLE).text).toBe('mine');
+        transport.event('chats', 'Draft', { acc: ANN, jid: MOLE, text: 'newer', ts: String((edited + 60_000) * 1000) });
+        await heard();
+        expect(d.get(ANN, MOLE).text).toBe('newer');
+    });
+
+    it('applies only the newest of a run of drafts for one chat, in one redraw, and never an older one after it', async () => {
+        // The user, 2026-10-21: "even drafts being synced, however we
+        // interested only in last drafts".
+        const { transport, d } = await synced();
+        let told = 0;
+        d.subscribe(() => void told++);
+        const at = (min: number) => new Date(Date.UTC(2026, 9, 21, 12, min)).toISOString();
+        transport.event('chats', 'Draft', { acc: ANN, jid: REED, text: 'one', ts: at(1) });
+        transport.event('chatlist', 'Item', { acc: ANN, item: chatRow({ jid: REED, draft: 'one', draft_ts: at(1) }) as never });
+        transport.event('chats', 'Draft', { acc: ANN, jid: REED, text: 'three', ts: at(3) });
+        transport.event('chats', 'Draft', { acc: ANN, jid: REED, text: 'two', ts: at(2) });
+        transport.event('chats', 'Draft', { acc: ANN, jid: MOLE, text: 'mole', ts: at(2) });
+        expect(d.get(ANN, REED).text).toBe('');
+        await heard();
+        expect(d.get(ANN, REED).text).toBe('three');
+        expect(d.get(ANN, MOLE).text).toBe('mole');
+        expect(told).toBe(1);
+        // An older one heard in a later batch is stale.
+        transport.event('chatlist', 'Item', { acc: ANN, item: chatRow({ jid: REED, draft: 'two', draft_ts: at(2) }) as never });
+        await heard();
+        expect(d.get(ANN, REED).text).toBe('three');
+        // A retraction carries no stamp and still takes the words away.
+        transport.event('chats', 'Draft', { acc: ANN, jid: REED, text: '', ts: '0' });
+        await heard();
+        expect(d.get(ANN, REED).text).toBe('');
     });
 
     it('ignores a draft event that names no account or no chat', async () => {
@@ -101,6 +145,9 @@ describe("another device's draft", () => {
         expect(d.get(ANN, REED).text).toBe('');
     });
 });
+
+/** The batch another device's drafts gather in (draft-sync.ts #heard): a microtask under test. */
+const heard = () => Promise.resolve();
 
 describe('the rows of several accounts', () => {
     it("seed each account's field from its own row's draft", async () => {
@@ -125,6 +172,8 @@ describe('stampMs', () => {
         expect(stampMs('1700000000')).toBe(1_700_000_000_000);
         expect(stampMs('1700000000.5')).toBe(1_700_000_000_500);
         expect(stampMs('1700000000000')).toBe(1_700_000_000_000);
+        // libtacky's own: microseconds (chatsync.tcl, pte_seal stampOf).
+        expect(stampMs('1700000000000123')).toBeCloseTo(1_700_000_000_000.123, 3);
         expect(stampMs('')).toBe(0);
         expect(stampMs('yesterday')).toBe(0);
     });
