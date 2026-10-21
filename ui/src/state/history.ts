@@ -25,11 +25,11 @@ import { t } from '../i18n/index.js';
  * first for its bottom-to-top list; the order is the only difference).
  */
 
-export type HistoryDir = 'init' | 'old' | 'new' | 'catchup' | 'goto' | 'trust';
+export type HistoryDir = 'init' | 'old' | 'new' | 'catchup' | 'fresh' | 'goto' | 'trust';
 
 export const PAGE = 50;
 
-const DIRS: HistoryDir[] = ['init', 'old', 'new', 'goto', 'catchup', 'trust'];
+const DIRS: HistoryDir[] = ['init', 'old', 'new', 'goto', 'catchup', 'fresh', 'trust'];
 
 /** A row tinted after a jump lands on it, for as long as `ChatPage.qml`'s fade. */
 export const HIGHLIGHT_MS = 1600;
@@ -195,8 +195,23 @@ export class ChatHistory {
         const failed = [...this.#failed];
         if (failed.includes('init')) void this.#issue('init');
         if (!this.#state.messages.length) return;
+        if (failed.includes('fresh')) this.#refresh();
         if (failed.includes('old')) void this.#issue('old');
         if (failed.includes('new')) void this.#issue('new');
+    }
+
+    /**
+     * Read the newest page again with the window left on screen, and swap
+     * it in when it lands (`#landed`): what a catch-up stored may sit
+     * beneath rows already shown, or past a gap above them. Emptying the
+     * window first, as a jump back to the bottom does, blanked the open
+     * chat until the page came back -- under a catch-up, as late as its end
+     * (the user, 2026-10-21: "its in every chat").
+     */
+    #refresh(): void {
+        for (const dir of ['init', 'old', 'new', 'catchup', 'fresh'] as const) this.#cancel(dir);
+        this.#syncLoading();
+        void this.#issue('fresh');
     }
 
     /** Back to the newest page, after a jump left the tail behind. */
@@ -314,13 +329,16 @@ export class ChatHistory {
             // A reconcile page that stops short of the tail has a hole after
             // it; appending it would walk the reader into old history without
             // going live. The window is at the tail and may hold rows that
-            // landed live above that hole, so it starts over from the newest
-            // page.
+            // landed live above that hole, so it reads the newest page again.
             const newest = page.reduce((n, m) => Math.max(n, m.timestamp), 0);
             if (page.length && newest !== this.#tailTs) {
-                this.resetToBottom();
+                this.#refresh();
                 return;
             }
+        }
+        if (dir === 'fresh') {
+            this.#swapIn(page);
+            return;
         }
         this.#apply(page, true);
         const added = this.#state.messages.length - before;
@@ -361,6 +379,8 @@ export class ChatHistory {
         this.#failed.add(dir);
         const why = err instanceof Error ? err.message : String(err);
         console.warn(`anotherim: chat history (${dir}) failed:`, why);
+        // A failed `fresh` leaves the window as it was, rows and all; the
+        // next connect asks again (`retry`).
         if (dir === 'init' || dir === 'old') this.#patch({ loadError: why || t('Could not load') });
         this.#syncLoading();
     }
@@ -639,12 +659,13 @@ export class ChatHistory {
         // replies the server held meanwhile. A read after `#synced` would
         // never reach them (the user: only our own messages showed, theirs
         // turned up above them on the next open), so a sync that stored
-        // anything starts the window over from the newest page.
+        // anything reads the newest page again -- with the rows left on
+        // screen until it lands.
         if (stored > 0 && this.#state.messages.length) {
-            this.resetToBottom();
+            this.#refresh();
             return;
         }
-        if (this.#inflight.has('new') || this.#inflight.has('catchup')) return;
+        if (this.#inflight.has('new') || this.#inflight.has('catchup') || this.#inflight.has('fresh')) return;
         if (!this.#state.messages.length || !this.#synced) {
             void this.#issue('init'); // upserts over rows that landed live
             return;
@@ -694,6 +715,37 @@ export class ChatHistory {
         }
         if (messages === this.#state.messages) return;
         this.#patch({ messages }, true);
+        if (fresh.length) this.#hooks.onInserted?.(fresh);
+    }
+
+    /**
+     * The newest page read again (`#refresh`) takes the window's place in one
+     * redraw. A row newer than the page stays: it landed live while the page
+     * was out. A row older than the page goes, as a row the page no longer
+     * reaches may have a gap after it; paging back brings it again. An empty
+     * page (a store with nothing, which a window with rows contradicts)
+     * leaves the window alone.
+     */
+    #swapIn(page: Message[]): void {
+        const rows = page.filter((m) => m && m.timestamp).sort((a, b) => a.timestamp - b.timestamp);
+        if (!rows.length) return;
+        const top = rows[rows.length - 1]!.timestamp;
+        const was = this.#state.messages;
+        const shown = new Map(was.map((m) => [m.timestamp, m]));
+        const fresh: Message[] = [];
+        const messages = rows.map((m) => {
+            const old = shown.get(m.timestamp);
+            if (!old) {
+                fresh.push(m);
+                return m;
+            }
+            // As `#apply` merges: a row served without `untrusted_sender` no longer has it.
+            return withSenderFlag({ ...old, ...m }, m.untrusted_sender === true);
+        });
+        for (const m of was) if (m.timestamp > top) messages.push(m);
+        this.#synced = top;
+        const dropped = was.length > 0 && was[0]!.timestamp < rows[0]!.timestamp;
+        this.#patch({ messages, atTail: true, ...(dropped ? { olderExhausted: false } : {}) }, true);
         if (fresh.length) this.#hooks.onInserted?.(fresh);
     }
 
