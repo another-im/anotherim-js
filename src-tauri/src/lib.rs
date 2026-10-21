@@ -72,6 +72,11 @@ mod launcher;
 // (`make test-shell`).
 #[cfg(all(feature = "desktop", not(target_os = "android")))]
 mod id_migrate;
+// The AppUserModelID Windows toasts go out as, and what registers it:
+// plain std (`make test-shell`), the Windows calls in aumid_windows.rs.
+pub mod aumid;
+#[cfg(all(feature = "desktop", target_os = "windows"))]
+mod aumid_windows;
 #[cfg(all(feature = "desktop", target_os = "android"))]
 mod push_android;
 // The JNI string conversions the Android entries share.

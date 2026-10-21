@@ -144,7 +144,7 @@ Kotlin and the binding not measured. The test cases the tree defines:
 |---|---|---:|---:|---|
 | UI (vitest, happy-dom) | `make test-ui` | 176 | 2,451 | 2026-10-21, all passed (8 skipped) |
 | Types and language catalogues | `make check` (tsc, then `make i18n-check`) | -- | -- | 2026-10-21, passed |
-| Tauri shell, plain-std modules | `make test-shell` | 28 | 177 | 2026-10-21, all passed |
+| Tauri shell, plain-std modules | `make test-shell` | 29 | 182 | 2026-10-21, all passed |
 | Tauri shell, the whole crate against `libtacky.a` | `make test-embed`, after `make backend` | 22 | 107 | 2026-10-10 against libtacky v1.0.0-alpha11, all passed (80 built without the desktop feature: 74 in the crate, 6 in `tests/embed.rs`) |
 | Android, JVM unit tests | gradle `:app:testUniversalFreeReleaseUnitTest` and `:app:testUniversalGmsReleaseUnitTest` in the android image (the same tests in each flavor) | 19 | 173 | 2026-10-12, all passed in both |
 | wasm worker, under node | `make test-worker` | 5 | 160 checks | 2026-10-12 against libtacky v1.0.0-beta7: boot 35, omemo 3, host 18, store 64 and page 40 passed |
@@ -238,6 +238,19 @@ bundled GTK on a Wayland compositor it was not built for), so on a Wayland
 session the window runs through Xwayland; `ANOTHERIM_GDK_BACKEND=wayland`
 in the environment tries the native backend instead. The Flatpak is the
 route with no such limits: its runtime brings GTK and WebKitGTK of its own.
+
+**On Windows** the toasts go out as the app's AppUserModelID,
+`im.another.messenger`, and Windows heads them with the name and icon
+registered for it (up to 0.6.9 they went out as Windows PowerShell's, forge
+issue #28). The installer registers it on the Start Menu and desktop
+shortcuts it makes (Tauri's NSIS template sets the ID on them), with the
+exe's icon. The portable zip has no shortcut, so the app registers it at
+start: `HKEY_CURRENT_USER\Software\Classes\AppUserModelId\im.another.messenger`
+with `DisplayName` "another.im" and `IconUri` the `anotherim.ico` beside
+`anotherim.exe`, written only when those differ (a first start, or the
+folder moved) and never by an installed copy (`src-tauri/src/aumid.rs`).
+Deleting the portable folder leaves that key behind; it names nothing
+else.
 
 The apk is signed when `ANOTHER_QT_ANDROID_KEYSTORE`,
 `ANOTHER_QT_ANDROID_KEY_ALIAS` and `ANOTHER_QT_ANDROID_KEYSTORE_PASS` are set,
