@@ -4,6 +4,13 @@ What changed in another.im, newest first, in plain words. Each version
 names the libtacky it is built on: that is the library underneath that
 talks to the server.
 
+## Unreleased
+
+**Fixed**
+- An empty message field no longer shows a light line along its bottom
+  while the cursor blinks in it, at 125 % interface scale and others on
+  the desktop.
+
 ## 0.6.8 — 2026-10-21
 
 Built on libtacky 1.0.6.
