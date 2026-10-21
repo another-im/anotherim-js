@@ -66,7 +66,7 @@ async function sheet<T extends HTMLElement>(overlays: AimOverlays, tag: string):
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 describe('the account menu', () => {
-    it('lists every account with its status, then Add an account, Set status, My profile, Saved messages, Contacts, Settings and More', async () => {
+    it('lists every account with its status, then Add an account, Set status, My profile, Saved messages, Contacts, Find people, Settings and More', async () => {
         const { backend, store } = await opened();
         accountsState(store);
         await wait(50);
@@ -80,6 +80,7 @@ describe('the account menu', () => {
             'My profile',
             'Saved messages',
             'Contacts',
+            'Find people',
             'Settings',
             'More',
         ]);
@@ -97,7 +98,11 @@ describe('the account menu', () => {
         expect(store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'contact-info', props: { acc: ACCOUNT, jid: ACCOUNT } });
         items[5]!.run();
         expect(store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'new-chat', props: { acc: ACCOUNT, tab: 'contacts' } });
+        // Find people is in the menu itself, beside Contacts (2026-10-21), not under More.
+        expect(items[6]).toMatchObject({ icon: 'search' });
         items[6]!.run();
+        expect(store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'find-people', props: { acc: ACCOUNT } });
+        items[7]!.run();
         expect(store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'preferences' });
         // No Account details, My OMEMO keys, Connection info, XML console or Remove here any more.
         for (const gone of ['Account details…', 'My OMEMO keys', 'Connection info', 'XML console', 'Remove…', 'Notifications…', 'Preferences…'])
@@ -105,25 +110,26 @@ describe('the account menu', () => {
         await backend.stop();
     });
 
-    it('opens More in its place: Back, Find people, then Connection info, XML console and Service discovery together', async () => {
+    it('opens More in its place: Back, then Connection info, XML console, Service discovery and External networks together', async () => {
         const { backend, store } = await opened();
         const at = { x: 0, y: 0 };
         accountMenuItems(store, ACCOUNT, () => {}, at).at(-1)!.run();
         const more = store.ui.state.menu!;
         expect(more.title).toBe('More');
-        expect(more.items.map((i) => i.label)).toEqual(['Back', 'Find people', 'Connection info', 'XML console', 'Service discovery', 'Night mode']);
-        // Transports is a part of Find people now; the server's tools are one group, a line above it, no label.
+        expect(more.items.map((i) => i.label)).toEqual(['Back', 'Connection info', 'XML console', 'Service discovery', 'External networks', 'Night mode']);
+        // Find people went up to the menu itself; the server's tools are one group, a line above it, no label.
+        expect(more.items.map((i) => i.label)).not.toContain('Find people');
         expect(more.items.map((i) => i.label)).not.toContain('Transports');
-        expect(more.items.map((i) => !!i.separator)).toEqual([false, true, true, false, false, true]);
-        expect(more.items[3]).toMatchObject({ icon: 'code' });
-        more.items[2]!.run();
-        expect(store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'server-info', props: { acc: ACCOUNT } });
-        expect(more.items[1]).toMatchObject({ icon: 'personAdd' });
+        expect(more.items.map((i) => !!i.separator)).toEqual([false, true, false, false, false, true]);
+        expect(more.items[2]).toMatchObject({ icon: 'code' });
         more.items[1]!.run();
-        expect(store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'find-people', props: { acc: ACCOUNT } });
+        expect(store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'server-info', props: { acc: ACCOUNT } });
         expect(more.items.map((i) => i.label)).not.toContain('Server commands');
-        more.items[4]!.run();
+        more.items[3]!.run();
         expect(store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'disco', props: { acc: ACCOUNT, jid: 'another.im' } });
+        expect(more.items[4]).toMatchObject({ icon: 'link' });
+        more.items[4]!.run();
+        expect(store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'networks', props: { acc: ACCOUNT } });
         more.items[0]!.run();
         expect(store.ui.state.menu!.items.map((i) => i.label)).toContain('My profile');
         // Night mode switches the theme there and then, and back.

@@ -468,6 +468,32 @@ describe('<aim-contact-info> about ourselves', () => {
         el.remove();
     });
 
+    it('has a phone number, a personal code and "Listed in the people directory" under our name, off until the directory says listed', async () => {
+        const { transport, store, q, el, redraw } = await mounted(null, ACC);
+        await redraw();
+        expect(q('.fact.listing-phone .caption')!.textContent).toBe('Phone number');
+        expect(q('.fact.listing-code .caption')!.textContent).toBe('Personal code');
+        const sw = q('.switch.listed')!;
+        expect(sw.getAttribute('aria-checked')).toBe('false');
+        const phone = q('#listing-phone') as HTMLInputElement;
+        phone.value = '+372 5123 4567';
+        phone.dispatchEvent(new Event('change'));
+        await redraw();
+        expect(store.settings.get('directory_listing:' + ACC)).toBe(JSON.stringify({ phone: '+37251234567', code: '', listed: false }));
+        // Not in the vCard: nothing about the number goes anywhere but the listing.
+        expect(transport.calls('vcard', 'set')).toEqual([]);
+        sw.click();
+        await redraw();
+        expect((q('.switch.listed') as HTMLButtonElement).disabled).toBe(true);
+        transport.answer('search', 'services', [{ jid: 'people.another.im', name: 'People', category: 'directory', type: 'user', features: ['jabber:iq:search'], identities: [] }]);
+        await flush();
+        transport.answer('adhoc', 'execute', { status: 'completed', notes: [{ type: 'info', body: 'You are listed.' }] });
+        await redraw();
+        expect(transport.calls('adhoc', 'execute')[0]![0]).toEqual({ acc: ACC, jid: 'people.another.im', node: 'list' });
+        expect(q('.switch.listed')!.getAttribute('aria-checked')).toBe('true');
+        el.remove();
+    });
+
     it('saves our name from the pencil, the stored credential untouched', async () => {
         const { transport, q, el } = await mounted(null, ACC);
         q('.fact.own-name .pencil')!.click();

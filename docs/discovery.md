@@ -10,43 +10,74 @@ The user, 2026-10-21, a second pass: "we should think how to unite the
 Find people and Transports.. because we can find people using XMPP XEPs
 and can (try) to find people in transports", "Service discovery is more
 like 'Advanced' feature, like XML console and Connection info. but Find
-people should be light and easy". There are three screens, all under the
-account menu's More ›: Find people, then Connection info, XML console and
-Service discovery together.
+people should be light and easy".
+
+The user, 2026-10-21, a third pass: "find people is queuing only ejabberd
+(vcards?). and about transports add contacts - we should do it in 'Add new
+contact' procedure", and "imagine this is Estonian state messenger. I am
+Toomas Akkerman and my friend is Riho Moisaar. I am queuing his name or his
+number or his isikukood and the server returns a contact." So Find people
+is the people directory alone, in the account menu beside Contacts; adding
+someone on another network is Add contact's; linking a network is External
+networks', under More › with Connection info, XML console and Service
+discovery.
 
 ## Find people
 
-More › Find people (also Contacts › Find people…). `ui/src/views/find-people-sheet.ts`
-over `PeopleFinder` in `ui/src/state/people.ts`. One field, "Name, address
-or @username", and Search; under it a section for each way of finding
-someone, each saying in one line what it takes while it has nothing to show.
+Account menu › Find people. `ui/src/views/find-people-sheet.ts` over
+`PeopleFinder` in `ui/src/state/people.ts`. One line saying what it
+searches ("People on <domain> who chose to be listed: search by name, phone
+number or personal code."), one field and Search, and whom the directory
+answered, a row each with Open chat and Add. The directory is a service the
+domain lists that answers `jabber:iq:search` (XEP-0055) and is no gateway:
+the another.im directory at `people.<domain>` (identity directory/user), or
+ejabberd's vjud. With none, the sheet says "This server has no people
+directory." and nothing else.
 
-| section | when | what the text becomes |
-|---|---|---|
-| (a row on top) | the text is an XMPP address | a row at once, before Search: Open chat, Add |
-| On another.im | a service on the domain answers `jabber:iq:search` (XEP-0055) and is no gateway | the directory's form, the text in its name field (`nameField`: fn, name, nick, username, user… else its first text field) with a `*` after it, unless typed or the text is an address or an @username, so it matches the start of a name; the people it answers |
-| Telegram | a gateway of kind `telegram` | linked: the @username (or a user id) through `gateway translate` (XEP-0100) and the gateway's own XEP-0055 search where it has one, each JID once; not linked: one button, Link Telegram account |
-| Matrix | a gateway of kind `matrix` | a Matrix ID translated here (`matrixResolution`), as typed, nothing asked: Open chat and Add, or Join room for `#room:server` |
-| Telephone | a gateway of kind `sip` | a phone number through `gateway translate`, where it translates |
-| any other gateway | as its identity names it | the text through its translation or search, where it has one; else "Reached by address at <jid>." |
+The text goes into one field of the directory's form by its shape
+(`queryShape`): exactly 11 digits is a personal code (`code`, the Estonian
+isikukood), 7 to 15 digits with an optional leading + is a phone number
+(`phone`, sent as digits with the + kept), anything else a name (`name`).
+A form with none of those fields (vjud: user, fn, given, family…) gets the
+text in its name field (`nameField`) with a `*` after it, as before.
 
-A gateway is asked only text that fits it (`fits`): an @username or an id
-on Telegram, a phone number on the telephone, never an XMPP address or a
-Matrix ID elsewhere. "Not linked" is the gateway offline to us with commands
-to link (`needsLink`): tackygram sends unavailable until a Telegram account
-is linked and a plain available presence once it is. Link Telegram account
-opens the gateway's own `register` command (XEP-0050, "Link Telegram
-account" in tackygram: a passphrase, then the QR code or the phone number,
-whatever the gateway asks) in the command sheet over Find people; when the
-gateway's presence moves, the text searched is asked of it again, so the
-section fills once the linking is done. A locked session (the status says
-`locked`) gets an Unlock button over its results.
+## Add contact
 
-Each network's header has a "…": the gateway's commands as it names them
-(Unlink in red), then Look inside…, Service discovery on the gateway, where
-its items are (the Telegram gateway lists your chats). That is all of what
-the Transports screen had; it is gone, and the `transports` build module
-(MODULES) now drops the network sections from Find people.
+New chat › Contacts › Add contact…. `ui/src/views/add-contact-sheet.ts`
+over `ContactAdder` in `ui/src/state/add-contact.ts`. One field, "Address,
+@username or phone number", a line under it naming what the server
+reaches (its own addresses; Telegram @username only while the Telegram
+gateway is linked; Matrix ID; phone, by the telephone gateway's name), and
+what the text resolves to as it is typed, a row each with Add: an XMPP
+address at once; a Matrix ID as mod_matrix_gw writes it; a Telegram
+@username or id through `gateway translate` (XEP-0100) on the linked
+gateway, after a short pause; a phone number through the telephone
+gateway's translation. While Telegram is not linked it is not named and an
+@username resolves to nothing.
+
+## External networks
+
+More › External networks. `ui/src/views/networks-sheet.ts`. A row per
+gateway the domain lists, with its icon and name and how it stands: "Not
+linked" with Link…, which runs the gateway's `register` command (XEP-0050:
+a passphrase, then the QR code or the phone, whatever it asks) in the
+command sheet over this one; linked, with the gateway's status text and
+Unlink… (`unregister`); "Through your server" for a gateway with no
+commands (mod_matrix_gw, the telephone). Its other commands (Unlock,
+Lock) and Look inside… (Service discovery on the gateway) are behind the
+row's "…". The `transports` build module (MODULES) drops the item and the
+networks from Add contact.
+
+## Being listed
+
+My profile, under the name: Phone number and Personal code (both
+optional) and "Listed in the people directory", off by default
+(`ui/src/state/directory-listing.ts`). On runs the directory's `list`
+command (XEP-0050, a form of name, phone and code), off its `unlist`: the
+wire has no call for an IQ of the host's own, so the commands stand in for
+the `urn:another-im:directory:0` listing IQs. The switch moves when the
+directory has answered. The phone and code are kept in the listing and in
+the app's settings, never in the vCard.
 
 ## Service discovery
 
@@ -73,12 +104,9 @@ addresses (XEP-0157) and what we advertise ourselves.
 
 ## another.im and a directory
 
-another.im runs no directory today: ejabberd's mod_vcard has `search:
-false`, so Find people there shows the network sections only.
-Turning it on (`mod_vcard: search: true`) makes ejabberd host
-`vjud.<domain>`, which answers XEP-0055 with a form of vCard fields (user,
-full name, nickname, email and so on); the client would then search it as
-the "On another.im" section with no change, the text going into its full
-name field with a `*` after it, so the search matches the start of a name.
-Only accounts that publish a vCard are found, and ejabberd's
-`allow_return_all` and `matches` options decide whether an empty search lists everyone and how many come back.
+another.im's directory is `people.<domain>`, a component beside ejabberd
+(anotherim-server): only accounts that turned on "Listed in the people
+directory" are found, by name, phone number or personal code. A server with
+ejabberd's `mod_vcard: search: true` instead hosts `vjud.<domain>`, which
+Find people searches the old way, the text in its full name field with a
+`*` after it.

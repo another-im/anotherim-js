@@ -1,18 +1,7 @@
 import type { JsonValue } from '../protocol/frames.js';
 import type { Store } from './store.js';
 import { formValues, type WireForm } from './forms.js';
-import {
-    gateways,
-    isGateway,
-    localResolution,
-    matrixId,
-    offersLookup,
-    serviceOf,
-    translates,
-    translatesLocally,
-    type Gateway,
-    type Service,
-} from './gateways.js';
+import { gateways, isGateway, localResolution, matrixId, serviceOf, translates, type Gateway, type Service } from './gateways.js';
 import { reason } from './reason.js';
 
 export type { Service } from './gateways.js';
@@ -25,22 +14,18 @@ export interface PersonHit {
     fields: Record<string, string>;
 }
 
-/** What one section of Find people found for the text searched. */
-export interface SectionState {
-    busy: boolean;
-    hits: PersonHit[];
-    /** Why nothing was found, as the service worded it. */
-    error: string;
-}
-
 export interface PeopleState {
     services: Service[];
     /** The services have been heard at least once, so "none" means none. */
     servicesKnown: boolean;
     /** The text last searched, trimmed; '' before a search. */
     query: string;
-    /** Per service (its JID, lower-cased): what it found. A service the text does not fit is not asked and has none. */
-    sections: Record<string, SectionState>;
+    /** A search is out. */
+    busy: boolean;
+    /** Whom the directory answered with, each JID once. */
+    hits: PersonHit[];
+    /** Why nothing was found, as the directory worded it. */
+    error: string;
 }
 
 export const SEARCH_NS = 'jabber:iq:search';
@@ -55,11 +40,24 @@ export function searchable(s: Pick<Service, 'features'>): boolean {
     return (s.features ?? []).includes(SEARCH_NS);
 }
 
+/**
+ * The server's people directory: a service that says it is one (disco
+ * identity category `directory`, type `user`: the another.im directory at
+ * people.<domain>, ejabberd's vjud) and answers XEP-0055, or any other
+ * searchable service that is no gateway.
+ */
+export function isDirectory(s: Service): boolean {
+    if (isGateway(s) || !searchable(s)) return false;
+    return true;
+}
+
 /** The node of the command that links an account to a gateway: the Telegram gateway's `register` ("Link Telegram account"). */
 export const LINK_NODE = 'register';
+/** The node of the command that unlinks it. */
+export const UNLINK_NODE = 'unregister';
 
 /**
- * The account has to link itself to this gateway before it finds anyone
+ * The account has to link itself to this gateway before it reaches anyone
  * there: it has commands (the `register` that links) and it is offline to
  * us -- tackygram sends unavailable until a Telegram account is linked, and
  * a plain available presence once it is.
@@ -93,43 +91,82 @@ export function fits(g: Pick<Gateway, 'kind'>, text: string): boolean {
     }
 }
 
-/** The order the networks' sections come in: Telegram, Matrix, the telephone, then the rest as listed. */
-const KIND_ORDER = ['telegram', 'matrix', 'sip'];
-function kindRank(kind: string): number {
-    const i = KIND_ORDER.indexOf(kind);
-    return i < 0 ? KIND_ORDER.length : i;
+// -- what was typed into Find people ----------------------------------------
+
+/** Which of the directory's fields one line of text goes into. */
+export type QueryShape = 'name' | 'phone' | 'code';
+
+/** The separators a number is written with, dropped before it is read. */
+const NUMBER_SEPARATORS = /[\s().-]/g;
+
+/**
+ * What the text is, by its shape: exactly 11 digits is a personal code
+ * (the Estonian isikukood), checked before a phone; 7 to 15 digits, a
+ * leading + allowed, is a phone number; anything else is a name.
+ */
+export function queryShape(text: string): QueryShape {
+    const t = text.trim();
+    const bare = t.replace(NUMBER_SEPARATORS, '');
+    if (/^\d{11}$/.test(t)) return 'code';
+    if (/^\+?\d{7,15}$/.test(bare) && /^\+?[\d\s().-]+$/.test(t)) return 'phone';
+    return 'name';
+}
+
+/** A phone number as the directory takes it: digits only, a leading + kept. */
+export function phoneNumber(text: string): string {
+    const t = text.trim();
+    return (t.startsWith('+') ? '+' : '') + t.replace(/\D/g, '');
+}
+
+/** The another.im directory's fields (urn:another-im:directory:0's search form). */
+const DIRECTORY_FIELDS: readonly QueryShape[] = ['name', 'phone', 'code'];
+
+/** The form is the another.im directory's: it has a `name`, `phone` or `code` field. */
+export function peopleForm(form: WireForm | null): boolean {
+    return (form?.fields ?? []).some((f) => DIRECTORY_FIELDS.includes(f.var as QueryShape));
 }
 
 /**
- * Finding someone, from one field: the Find people sheet's controller.
+ * The answers one line of text gives a directory's form. The another.im
+ * directory's: the text in the one field its shape names (`queryShape`), a
+ * phone number normalised (`phoneNumber`), a name as typed; a shape its form
+ * has no field for goes in as a name. Any other directory's (ejabberd's
+ * vjud: user, fn, first, last, nick...): the text in its name field
+ * (`nameField`) with a `*` after it, so the start of a name matches.
+ */
+export function directoryAnswers(form: WireForm | null, text: string): Record<string, string[]> {
+    const query = text.trim();
+    if (peopleForm(form)) {
+        const vars = new Set((form?.fields ?? []).map((f) => f.var));
+        const shape = queryShape(query);
+        const field = vars.has(shape) ? shape : 'name';
+        return { [field]: [shape === 'phone' && field === 'phone' ? phoneNumber(query) : query] };
+    }
+    const field = nameField(form);
+    return field ? { [field]: [prefixOf(query)] } : {};
+}
+
+/**
+ * Find people's controller: the server's people directory, searched with
+ * one line of text.
  *
- * The account's domain lists its services. Whatever answers
- * `jabber:iq:search` and is not a gateway is a directory of the home server
- * (ejabberd's vjud, Prosody's mod_vjud), searched with the text in its
- * name field (`nameField`). Gateways are the services with a `gateway`
- * identity (`gateways.ts` classifies them and reads their presence); each is
- * asked what it can answer for the text (`fits`): its jabber:iq:gateway
- * translation (XEP-0100, an @username into a JID) once the account is
- * linked to it, and its own XEP-0055 search where it has one. A Matrix
- * gateway that says neither (mod_matrix_gw) is not asked anything: the sheet
- * translates a Matrix ID itself (`matrixResolution`).
- *
- * A gateway whose presence moves (linked at last, unlocked) is asked again
- * for the text searched, so the Link button's flow ends in the answer.
- * Services are re-read on connect, since tacky discovers them per session.
+ * The account's domain lists its services; the directory is the one that
+ * says so (`isDirectory`). Its search form is asked once and filled by the
+ * text's shape (`directoryAnswers`); with several directories listed each is
+ * asked and the people they answer are one list, each JID once. Services are
+ * re-read on connect, since tacky discovers them per session. Gateways have
+ * no part here: Add contact reaches through them (state/add-contact.ts).
  */
 export class PeopleFinder {
     #store: Store;
     #acc: string;
-    #state: PeopleState = { services: [], servicesKnown: false, query: '', sections: {} };
+    #state: PeopleState = { services: [], servicesKnown: false, query: '', busy: false, hits: [], error: '' };
     #listeners = new Set<(s: PeopleState) => void>();
     #off: Array<() => void>;
     /** Bumped by every search, so an answer for older text is dropped. */
     #gen = 0;
     /** Each service's search form, asked once. */
     #forms = new Map<string, Promise<WireForm>>();
-    /** Each gateway's presence as last seen, to tell when it moved. */
-    #seen = new Map<string, string>();
 
     constructor(store: Store, acc: string) {
         this.#store = store;
@@ -141,7 +178,6 @@ export class PeopleFinder {
             }),
             // tacky walks the domain itself at <Ready>; the cached list is enough here.
             store.onConnected((acc) => acc === this.#acc && this.refreshServices(false)),
-            gateways(store).subscribe(() => this.#gatewaysMoved()),
         ];
     }
 
@@ -149,23 +185,9 @@ export class PeopleFinder {
         return this.#state;
     }
 
-    /** The home server's people directories: searchable, and not a gateway. */
+    /** The server's people directories. */
     get directories(): Service[] {
-        return this.#state.services.filter((s) => searchable(s) && !isGateway(s));
-    }
-
-    /** The gateways among the services, classified, with the presence each shows, Telegram first. */
-    get gateways(): Gateway[] {
-        const known = gateways(this.#store).list(this.#acc);
-        return this.#state.services
-            .filter(isGateway)
-            .map((s) => known.find((g) => g.jid.toLowerCase() === s.jid.toLowerCase()) ?? classified(s))
-            .sort((a, b) => kindRank(a.kind) - kindRank(b.kind));
-    }
-
-    /** What the service found for the text searched; undefined when it was not asked. */
-    section(jid: string): SectionState | undefined {
-        return this.#state.sections[jid.toLowerCase()];
+        return this.#state.services.filter(isDirectory);
     }
 
     subscribe(fn: (s: PeopleState) => void): () => void {
@@ -182,7 +204,7 @@ export class PeopleFinder {
 
     /**
      * The domain's services. `again` (the sheet opening) has tacky walk the
-     * domain once more (`refresh: 1`), for a gateway that came up after the
+     * domain once more (`refresh: 1`), for a service that came up after the
      * session's own walk (#5): the request answers the list tacky has, and
      * the walk's own arrives as `search <Services>`, heard above.
      */
@@ -196,48 +218,23 @@ export class PeopleFinder {
             });
     }
 
-    /** Ask every directory and every gateway the text fits. */
+    /** Ask every directory for the text. */
     search(text: string): void {
         const query = text.trim();
-        this.#gen++;
-        this.#patch({ query, sections: {} });
-        if (!query) return;
-        for (const d of this.directories) this.#ask(d.jid, [this.#searchService(d.jid, prefixOf(query))]);
-        for (const g of this.gateways) this.#askGateway(g, query);
-    }
-
-    /** One gateway, for the text: its translation while linked, its own search. */
-    #askGateway(g: Gateway, query: string): void {
-        if (translatesLocally(g) || needsLink(g) || !fits(g, query)) return;
-        const asks: Array<Promise<PersonHit[]>> = [];
-        if (offersLookup(g)) asks.push(this.#translate(g, query));
-        if (searchable(g)) asks.push(this.#searchService(g.jid, query));
-        if (asks.length) this.#ask(g.jid, asks);
-    }
-
-    /** The section's answers together, each JID once; the first refusal when none found anyone. */
-    #ask(jid: string, asks: Array<Promise<PersonHit[]>>): void {
-        const gen = this.#gen;
-        const key = jid.toLowerCase();
-        this.#setSection(key, { busy: true, hits: [], error: '' });
-        void Promise.allSettled(asks).then((done) => {
+        const gen = ++this.#gen;
+        const dirs = this.directories;
+        this.#patch({ query, hits: [], error: '', busy: !!query && dirs.length > 0 });
+        if (!query || !dirs.length) return;
+        void Promise.allSettled(dirs.map((d) => this.#searchService(d.jid, query))).then((done) => {
             if (gen !== this.#gen) return;
             const hits: PersonHit[] = [];
             for (const d of done) if (d.status === 'fulfilled') for (const h of d.value) if (h.jid && !hits.some((x) => x.jid === h.jid)) hits.push(h);
             const failed = done.find((d): d is PromiseRejectedResult => d.status === 'rejected');
-            this.#setSection(key, { busy: false, hits, error: !hits.length && failed ? reason(failed.reason) : '' });
+            this.#patch({ busy: false, hits, error: !hits.length && failed ? reason(failed.reason) : '' });
         });
     }
 
-    /** XEP-0100: the gateway turns what was typed into the JID to chat with. */
-    async #translate(g: Gateway, query: string): Promise<PersonHit[]> {
-        const address = g.kind === 'telegram' ? query.replace(/^@/, '') : query;
-        const v = await this.#store.backend.request<JsonValue>('gateway', 'translate', { acc: this.#acc, jid: g.jid, address });
-        const jid = String(v ?? '');
-        return jid ? [{ jid, name: query, fields: {} }] : [];
-    }
-
-    /** XEP-0055: the service's own form, the text in its name field. */
+    /** XEP-0055: the service's own form, filled by the text's shape. */
     async #searchService(service: string, query: string): Promise<PersonHit[]> {
         let form = this.#forms.get(service);
         if (!form) {
@@ -246,12 +243,11 @@ export class PeopleFinder {
             form.catch(() => this.#forms.delete(service));
         }
         const wire = await form;
-        const field = nameField(wire);
         const answer = await this.#store.backend.request<JsonValue>('search', 'submit', {
             acc: this.#acc,
             service,
             form: wire as unknown as JsonValue,
-            values: formValues(wire, field ? { [field]: [query] } : {}),
+            values: formValues(wire, directoryAnswers(wire, query)),
         });
         return rowsOf(answer);
     }
@@ -260,22 +256,6 @@ export class PeopleFinder {
         const services = list.map(serviceOf);
         gateways(this.#store).apply(this.#acc, services);
         this.#patch({ services, servicesKnown: true });
-    }
-
-    /** A gateway's presence moved (linked, unlocked): it is asked again for the text searched. */
-    #gatewaysMoved(): void {
-        const query = this.#state.query;
-        for (const g of this.gateways) {
-            const now = `${g.show}|${g.status}`;
-            const before = this.#seen.get(g.jid.toLowerCase());
-            this.#seen.set(g.jid.toLowerCase(), now);
-            if (query && before !== undefined && before !== now) this.#askGateway(g, query);
-        }
-        this.#patch({});
-    }
-
-    #setSection(key: string, s: SectionState): void {
-        this.#patch({ sections: { ...this.#state.sections, [key]: s } });
     }
 
     #patch(part: Partial<PeopleState>): void {
@@ -306,19 +286,6 @@ export function nameField(form: WireForm | null): string {
         if (fields.some((f) => f.var === want)) return want;
     }
     return fields[0]?.var ?? '';
-}
-
-/** A gateway the directory has not classified yet (its presence unread). */
-function classified(s: Service): Gateway {
-    const id = s.identities.find((i) => i.category === 'gateway');
-    return {
-        ...s,
-        name: id?.name || s.name,
-        kind: id?.type || s.type,
-        commands: s.features.includes('http://jabber.org/protocol/commands'),
-        show: '',
-        status: '',
-    };
 }
 
 /** The name is the first of the name-ish columns, else first and last together. */

@@ -56,7 +56,7 @@ async function mounted(mode: 'forward' | 'new-chat', over: Partial<AimChatPicker
     document.body.appendChild(el);
     await el.updateComplete;
     const root = el.shadowRoot!;
-    const rows = () => [...root.querySelectorAll<HTMLButtonElement>('.picker-row:not(.manage-roster)')];
+    const rows = () => [...root.querySelectorAll<HTMLButtonElement>('.picker-row:not(.manage-roster):not(.add-contact)')];
     const jids = () => rows().map((r) => r.dataset.jid);
     /** The chat's row (not the address row, which carries the typed text as its jid). */
     const row = (jid: string) => rows().find((r) => r.dataset.jid === jid && !r.classList.contains('picker-address'))!;

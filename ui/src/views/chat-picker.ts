@@ -17,6 +17,7 @@ import { icon } from './icon.js';
 import { shortJid } from './format.js';
 import './sheet.js';
 import './avatar.js';
+import './add-contact-sheet.js';
 
 /** Which strip a row sits under: an existing chat, or a roster contact with no chat yet. */
 type Section = 'chats' | 'contacts';
@@ -786,9 +787,19 @@ export class AimChatPicker extends LitElement {
         </li>`;
     }
 
-    /** The way into the roster manager (roster-sheet.ts), first on the Contacts tab. */
+    /**
+     * First on the Contacts tab: Add contact… (add-contact-sheet.ts: an
+     * address, an @username or a phone number, through whatever network the
+     * server reaches), then the way into the roster manager (roster-sheet.ts).
+     */
     #manageRow() {
         return html`<li>
+                <button type="button" class="picker-row add-contact" @click=${() => (this.#close(), this.store.ui.open('add-contact', { acc: this.account }))}>
+                    <aim-avatar style="--size:44px" mark="personAdd" .name=${t('Add contact…')}></aim-avatar>
+                    <span class="who"><span class="name">${t('Add contact…')}</span></span>
+                </button>
+            </li>
+            <li>
             <button type="button" class="picker-row manage-roster" @click=${() => (this.#close(), this.store.ui.open('roster', { acc: this.account }))}>
                 <aim-avatar style="--size:44px" mark="group" .name=${t('Manage roster…')}></aim-avatar>
                 <span class="who"><span class="name">${t('Manage roster…')}</span></span>

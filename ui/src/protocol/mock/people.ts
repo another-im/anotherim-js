@@ -4,8 +4,10 @@ import { mockHandler, mockStartup, type MockContext } from './handlers.js';
 
 /*
  * The domain's services, as tacky's search.tcl discovers them (every
- * disco#info identity in `identities`, GATEWAYS-CONTRACT.md): a vjud-style
- * directory answering jabber:iq:search with a real data form, and two
+ * disco#info identity in `identities`, GATEWAYS-CONTRACT.md): the
+ * another.im people directory at people.<domain> (jabber:iq:search with a
+ * form of name, phone and code; the `list` and `unlist` commands that
+ * publish and take back one's own listing), and two
  * gateways -- Telegram (another-telegram-gateway: the `register`, `unlock`,
  * `lock` and `unregister` commands of gateway.tcl, the QR as an inline BoB
  * image, a presence status that says `locked` until unlocked) and SIP
@@ -16,7 +18,7 @@ import { mockHandler, mockStartup, type MockContext } from './handlers.js';
  */
 
 const DOMAIN = 'another.im';
-const DIRECTORY = `vjud.${DOMAIN}`;
+const DIRECTORY = `people.${DOMAIN}`;
 const TELEGRAM = `telegram.${DOMAIN}`;
 const SIP = `sip.${DOMAIN}`;
 const COMMANDS = 'http://jabber.org/protocol/commands';
@@ -45,7 +47,7 @@ const SERVICES: MockService[] = [
         name: `People on ${DOMAIN}`,
         category: 'directory',
         type: 'user',
-        features: ['jabber:iq:search', 'vcard-temp'],
+        features: ['jabber:iq:search', COMMANDS, 'urn:another-im:directory:0'],
         identities: [{ category: 'directory', type: 'user', name: `People on ${DOMAIN}` }],
     },
     {
@@ -270,24 +272,57 @@ mockHandler('search.form', (args) => {
     if (args.service !== DIRECTORY) throw new Error('The directory did not answer');
     return {
         type: 'form',
-        instructions: 'Search by name. Only people who chose to be listed are found.',
+        instructions: 'Search by name, phone number or personal code. Only people who chose to be listed are found.',
         fields: [
             { var: 'FORM_TYPE', type: 'hidden', label: 'FORM_TYPE', required: false, value: ['jabber:iq:search'] },
-            { var: 'user', type: 'text-single', label: 'User', required: false, value: [] },
-            { var: 'fn', type: 'text-single', label: 'Full Name', required: false, value: [] },
-            { var: 'given', type: 'text-single', label: 'Name', required: false, value: [] },
-            { var: 'family', type: 'text-single', label: 'Family Name', required: false, value: [] },
+            { var: 'name', type: 'text-single', label: 'Name', required: false, value: [] },
+            { var: 'phone', type: 'text-single', label: 'Phone number', required: false, value: [] },
+            { var: 'code', type: 'text-single', label: 'Personal code', required: false, value: [] },
         ],
     };
 });
 
-const LISTED = [
-    { jid: `kadri@${DOMAIN}`, fn: 'Kadri Tamm', given: 'Kadri', family: 'Tamm', user: 'kadri' },
-    { jid: `kalev@${DOMAIN}`, fn: 'Kalev Mets', given: 'Kalev', family: 'Mets', user: 'kalev' },
-    { jid: `mirjam@${DOMAIN}`, fn: '', given: 'Mirjam', family: 'Kask', user: 'mirjam' },
+interface Listed {
+    jid: string;
+    name: string;
+    phone: string;
+    code: string;
+}
+
+/** Who chose to be listed: the people of the directory's contract (Estonian numbers and isikukood). */
+const LISTED: Listed[] = [
+    { jid: `toomas@${DOMAIN}`, name: 'Toomas Akkerman', phone: '+37251234567', code: '37605030299' },
+    { jid: `riho@${DOMAIN}`, name: 'Riho Moisaar', phone: '+37255501234', code: '38207162722' },
+    { jid: `kadri@${DOMAIN}`, name: 'Kadri Tamm', phone: '+37253337777', code: '48803050331' },
+    { jid: `kalev@${DOMAIN}`, name: 'Kalev Mets', phone: '+37256660000', code: '37112244215' },
+    { jid: `mirjam@${DOMAIN}`, name: 'Mirjam Kask', phone: '', code: '' },
 ];
 
-mockHandler('search.submit', (args) => {
+/** The account's own listing, once published (`list`), else none. */
+function ownListing(ctx: MockContext): Listed | null {
+    return (ctx.state.get('listing') as Listed | undefined) ?? null;
+}
+
+/**
+ * The directory's matching: a name by the start of its words (every word
+ * typed starts one of the listed name's, a trailing * dropped), a phone
+ * number by its digits, a code exactly.
+ */
+function matches(p: Listed, values: Record<string, string>): boolean {
+    const name = String(values.name ?? '').replace(/\*$/, '').trim().toLowerCase();
+    const phone = String(values.phone ?? '').replace(/[^\d+]/g, '');
+    const code = String(values.code ?? '').trim();
+    if (!name && !phone && !code) return false;
+    if (name) {
+        const words = p.name.toLowerCase().split(/\s+/);
+        if (!name.split(/\s+/).every((w) => words.some((x) => x.startsWith(w)))) return false;
+    }
+    if (phone && (!p.phone || p.phone.replace(/^\+/, '') !== phone.replace(/^\+/, ''))) return false;
+    if (code && p.code !== code) return false;
+    return true;
+}
+
+mockHandler('search.submit', (args, ctx) => {
     const values = (args.values ?? {}) as Record<string, string>;
     if (args.service === TELEGRAM) {
         const want = String(values.username ?? '').replace(/^@/, '').toLowerCase();
@@ -301,25 +336,15 @@ mockHandler('search.submit', (args) => {
             rows: rows.map((p) => ({ jid: p.jid, fields: { jid: p.jid, name: p.name, username: `@${p.username}` } })),
         };
     }
-    // The mock's own matching: every criterion given matches the same
-    // column, case-insensitively, as vjud's mnesia match does.
-    const rows = LISTED.filter((p) =>
-        Object.entries(values).every(([k, v]) => {
-            if (!v || k === 'FORM_TYPE') return true;
-            // vjud's own rule: a trailing * matches the start, else the whole value.
-            const have = ((p as Record<string, string>)[k] ?? '').toLowerCase();
-            const want = String(v).toLowerCase();
-            return want.endsWith('*') ? have.startsWith(want.slice(0, -1)) : have === want;
-        }),
-    );
+    const own = ownListing(ctx);
+    const rows = [...LISTED, ...(own ? [own] : [])].filter((p) => matches(p, values));
+    // The contract: items of jid and name, nothing else.
     return {
         reported: [
             ['jid', 'Jabber ID'],
-            ['fn', 'Full Name'],
-            ['given', 'Name'],
-            ['family', 'Family Name'],
+            ['name', 'Name'],
         ],
-        rows: rows.map(({ jid, ...fields }) => ({ jid, fields: { jid, ...fields } })),
+        rows: rows.map((p) => ({ jid: p.jid, fields: { jid: p.jid, name: p.name } })),
     };
 });
 
@@ -344,6 +369,12 @@ mockHandler('adhoc.list', (args) => {
     const jid = String(args.jid ?? '').toLowerCase();
     if (jid === TELEGRAM) return TELEGRAM_COMMANDS;
     if (jid === DOMAIN) return SERVER_COMMANDS;
+    if (jid === DIRECTORY) {
+        return [
+            { node: 'list', name: 'List me in the directory', jid: DIRECTORY },
+            { node: 'unlist', name: 'Take me out of the directory', jid: DIRECTORY },
+        ];
+    }
     if (jid === `pavel@${DOMAIN}`) return [{ node: 'set-status', name: 'Set my status', jid: `pavel@${DOMAIN}/desk` }];
     return [];
 });
@@ -383,6 +414,37 @@ mockHandler('adhoc.execute', (args, ctx) => {
     if (args.sessionid && !String(args.sessionid).startsWith('mock-')) throw new Error('The session is not known (bad-sessionid)');
 
     if (jid === DOMAIN) return serverCommand(node, action, values, stage, completed);
+    if (jid === DIRECTORY) {
+        // The directory's own listing commands (urn:another-im:directory:0): list asks
+        // for name, phone and code, then publishes them; unlist takes them back at once.
+        if (node === 'unlist') {
+            ctx.state.delete('listing');
+            return completed('info', 'You are no longer listed.');
+        }
+        if (node !== 'list') throw new Error('No such command (item-not-found)');
+        if (action === 'complete' || action === 'execute') {
+            const name = String(values.name ?? '').trim();
+            if (!name) return completed('error', 'A name is needed to be listed.');
+            const code = String(values.code ?? '').trim();
+            if (code && !/^\d{11}$/.test(code)) return completed('error', 'A personal code has 11 digits.');
+            ctx.state.set('listing', { jid: ctx.acc, name, phone: String(values.phone ?? '').trim(), code });
+            return completed('info', 'You are listed.');
+        }
+        return stage({
+            actions: ['complete'],
+            default: 'complete',
+            form: {
+                type: 'form',
+                title: 'List me in the directory',
+                fields: [
+                    { var: 'FORM_TYPE', type: 'hidden', value: ['urn:another-im:directory:0'] },
+                    { var: 'name', type: 'text-single', label: 'Name', required: true, value: [] },
+                    { var: 'phone', type: 'text-single', label: 'Phone number', required: false, value: [] },
+                    { var: 'code', type: 'text-single', label: 'Personal code', required: false, value: [] },
+                ],
+            },
+        });
+    }
     if (jid === `pavel@${DOMAIN}` || jid === `pavel@${DOMAIN}/desk`) {
         if (node !== 'set-status') throw new Error('No such command (item-not-found)');
         if (action === 'complete') return completed('info', `Status set to "${values.status ?? ''}".`);

@@ -1,12 +1,11 @@
 // @vitest-environment happy-dom
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import type { JsonValue } from '../src/protocol/frames.js';
 import { AdhocCommand, actionLabel, conditionOf } from '../src/state/adhoc.js';
 import { displayForm, formComplete, formValues, type WireForm } from '../src/state/forms.js';
 import { AddressResolver, atName, gateways, localResolution, resolutionText } from '../src/state/gateways.js';
 import { PeopleFinder, fits, nameField, prefixOf } from '../src/state/people.js';
 import { Store } from '../src/state/store.js';
-import '../src/views/find-people-sheet.js';
 import '../src/views/command-sheet.js';
 import type { AimDataForm } from '../src/views/data-form.js';
 import { fakeBackend, flush } from './fake-transport.js';
@@ -147,15 +146,16 @@ describe('PeopleFinder', () => {
         return { transport, store, people };
     }
 
-    it('lists services, the home directories apart from the gateways, Telegram first', async () => {
+    it('lists the services and takes the people directory from them, no gateway', async () => {
         const { transport, people } = await setup();
         // Opened by the user: the domain is walked again, for a gateway that came up since login (#5).
         people.refreshServices();
         expect(transport.sent).toEqual([['search', 'services', { acc: ACC, refresh: 1 }, expect.any(Number)]]);
         transport.answer('search', 'services', [SERVICES[1], GATEWAYS[2], GATEWAYS[1], GATEWAYS[0]] as never);
         await flush();
+        // The directory alone: the gateways are Add contact's and External networks'.
         expect(people.directories.map((d) => d.jid)).toEqual(['vjud.x']);
-        expect(people.gateways.map((g) => g.jid)).toEqual(['tg.x', 'matrix.x', 'sip.x']);
+        expect(people.state.servicesKnown).toBe(true);
         // Nothing is asked of a directory before a search.
         expect(transport.calls('search', 'form')).toHaveLength(0);
     });
@@ -176,12 +176,12 @@ describe('PeopleFinder', () => {
         expect(transport.calls('search', 'services')).toHaveLength(1);
     });
 
-    it('puts the text in the directory form\'s name field, asks the form once, and names each hit', async () => {
+    it('searches ejabberd\'s vjud the old way: the text in its name field with a star, the form asked once, each hit named', async () => {
         const { transport, people } = await setup();
         transport.event('search', 'Services', { acc: ACC, services: SERVICES as never });
         people.search('  Ka ');
         expect(people.state.query).toBe('Ka');
-        expect(people.section('vjud.x')).toEqual({ busy: true, hits: [], error: '' });
+        expect(people.state).toMatchObject({ busy: true, hits: [], error: '' });
         transport.answer('search', 'form', SEARCH_FORM as never);
         await flush();
         expect(transport.calls('search', 'submit')[0]![0]).toEqual({
@@ -199,7 +199,7 @@ describe('PeopleFinder', () => {
             ],
         });
         await flush();
-        expect(people.section('vjud.x')!.hits.map((r) => [r.jid, r.name])).toEqual([
+        expect(people.state.hits.map((r) => [r.jid, r.name])).toEqual([
             ['a@x', 'Kadri Tamm'],
             ['b@x', 'Mirjam Kask'],
             ['c@x', ''],
@@ -210,7 +210,7 @@ describe('PeopleFinder', () => {
         expect(transport.calls('search', 'form')).toHaveLength(1);
         transport.fail('search', 'submit', 'The directory did not answer');
         await flush();
-        expect(people.section('vjud.x')).toEqual({ busy: false, hits: [], error: 'The directory did not answer' });
+        expect(people.state).toMatchObject({ busy: false, hits: [], error: 'The directory did not answer' });
     });
 
     it('asks a gateway only what fits it, and picks the form\'s name field', () => {
@@ -235,19 +235,19 @@ describe('gateways', () => {
         const store = new Store(backend);
         const people = new PeopleFinder(store, ACC);
         transport.event('search', 'Services', { acc: ACC, services: [SERVICES[0], ...GATEWAYS] as never });
-        expect(people.gateways.map((g) => [g.jid, g.kind, g.name, g.commands])).toEqual([
+        expect(gateways(store).list(ACC).map((g) => [g.jid, g.kind, g.name, g.commands])).toEqual([
             ['tg.x', 'telegram', 'Telegram', true],
             ['matrix.x', 'matrix', 'Matrix', false],
             ['sip.x', 'sip', 'Telephone', false],
         ]);
         // No identities on the wire: the old row shape still classifies.
         transport.event('search', 'Services', { acc: ACC, services: SERVICES as never });
-        expect(people.gateways.map((g) => g.kind)).toEqual(['telegram']);
+        expect(gateways(store).list(ACC).map((g) => g.kind)).toEqual(['telegram']);
         // Each gateway's presence was read once it appeared.
         expect(transport.calls('presence', 'get').map(([a]) => a.jid)).toEqual(['tg.x', 'matrix.x', 'sip.x']);
         transport.deliver(['result', transport.calls('presence', 'get')[0]![1]!, PRESENCE('locked: unlock with your passphrase', 'away')]);
         await flush();
-        expect(people.gateways[0]!.status).toBe('locked: unlock with your passphrase');
+        expect(gateways(store).list(ACC)[0]!.status).toBe('locked: unlock with your passphrase');
         // A presence change re-reads it.
         transport.event('presence', 'Changed', { acc: ACC, jid: 'tg.x' });
         expect(transport.calls('presence', 'get')).toHaveLength(4);
@@ -494,183 +494,6 @@ describe('AdhocCommand', () => {
             'Run',
             'other',
         ]);
-    });
-});
-
-describe('<aim-find-people-sheet>', () => {
-    /** Telegram as tackygram is: commands, and jabber:iq:gateway. */
-    const TELEGRAM = { ...GATEWAYS[0]!, features: [COMMANDS, 'jabber:iq:gateway'] };
-
-    /** The sheet over these services, each gateway's presence as given. */
-    async function sheet(services: unknown[], presence: Record<string, ReturnType<typeof PRESENCE>> = {}) {
-        const { transport, backend } = await fakeBackend();
-        const store = new Store(backend);
-        const el = document.createElement('aim-find-people-sheet');
-        el.store = store;
-        el.acc = ACC;
-        const closed = { n: 0 };
-        el.addEventListener('close', () => closed.n++);
-        document.body.appendChild(el);
-        await el.updateComplete;
-        transport.answer('search', 'services', services as never);
-        await flush();
-        for (const [jid, p] of Object.entries(presence)) {
-            const asked = transport.calls('presence', 'get').find(([a]) => a.jid === jid)!;
-            transport.deliver(['result', asked[1]!, p]);
-        }
-        await flush();
-        await el.updateComplete;
-        const root = el.shadowRoot!;
-        const type = async (text: string) => {
-            const input = root.querySelector<HTMLInputElement>('#find-text')!;
-            input.value = text;
-            input.dispatchEvent(new Event('input'));
-            await el.updateComplete;
-        };
-        const search = async () => {
-            root.querySelector('form.find')!.dispatchEvent(new Event('submit', { cancelable: true }));
-            await el.updateComplete;
-        };
-        const section = (kind: string) => root.querySelector<HTMLElement>(`.section[data-kind=${kind}]`)!;
-        const kinds = () => [...root.querySelectorAll<HTMLElement>('.section')].map((s) => s.dataset.kind);
-        return { transport, store, el, root, closed, type, search, section, kinds };
-    }
-
-    it('draws the home directory, then a section per network, Telegram first, each saying what it takes', async () => {
-        const { root, section, kinds } = await sheet([SERVICES[1], GATEWAYS[2], GATEWAYS[1], TELEGRAM], { 'tg.x': PRESENCE('') });
-        expect(root.querySelector<HTMLInputElement>('#find-text')!.placeholder).toBe('Name, address or @username');
-        expect(root.querySelector<HTMLButtonElement>('.search')!.disabled).toBe(true);
-        expect(kinds()).toEqual(['directory', 'telegram', 'matrix', 'sip']);
-        expect(kinds().map((k) => section(k!).querySelector('h3')!.textContent)).toEqual(['On another.im', 'Telegram', 'Matrix', 'Telephone']);
-        expect([...root.querySelectorAll('.section .hint')].map((h) => h.textContent)).toEqual([
-            'People who chose to be listed.',
-            'Type an @username.',
-            'Type a Matrix ID, such as @name:matrix.org.',
-            'Reached by address at sip.x.',
-        ]);
-        // Linked: no Link button; each network has its "…", the directory none.
-        expect(root.querySelector('.link')).toBeNull();
-        expect(root.querySelectorAll('.network .more')).toHaveLength(3);
-        expect(section('directory').querySelector('.more')).toBeNull();
-        // No paragraph of explanation, no Transports.
-        expect(root.querySelector('.intro')).toBeNull();
-        expect(root.textContent).not.toContain('Transports');
-    });
-
-    it('turns an @username into a Telegram row through the linked gateway, searches the directory with it, and adds whom it found', async () => {
-        const { transport, store, el, closed, type, search, section } = await sheet([SERVICES[1], TELEGRAM, GATEWAYS[2]], { 'tg.x': PRESENCE('') });
-        await type('@alice_example');
-        await search();
-        expect(transport.calls('gateway', 'translate')).toEqual([[{ acc: ACC, jid: 'tg.x', address: 'alice_example' }, expect.any(Number)]]);
-        expect(section('telegram').querySelector('.busy')!.textContent).toBe('Searching…');
-        // The telephone takes a number: not asked.
-        expect(transport.calls('gateway', 'translate')).toHaveLength(1);
-        transport.answer('gateway', 'translate', '100200300@tg.x');
-        transport.answer('search', 'form', SEARCH_FORM as never);
-        await flush();
-        expect((transport.calls('search', 'submit')[0]![0].values as Record<string, unknown>).fn).toBe('@alice_example');
-        transport.answer('search', 'submit', { reported: [], rows: [] });
-        await flush();
-        await el.updateComplete;
-        expect(section('directory').querySelector('.nobody')!.textContent).toBe('Nobody found.');
-        const hit = section('telegram').querySelector('.hit')!;
-        expect(hit.querySelector('.l1')!.textContent).toBe('@alice_example');
-        expect(hit.querySelector('.l2')!.textContent).toBe('100200300@tg.x');
-        expect([...hit.querySelectorAll('button')].map((b) => b.textContent!.trim())).toEqual(['Open chat', 'Add']);
-        const open = vi.spyOn(store, 'openChat').mockResolvedValue();
-        transport.sent = [];
-        hit.querySelector<HTMLButtonElement>('.add')!.click();
-        expect(transport.sent).toEqual([['roster', 'add', { acc: ACC, jid: '100200300@tg.x', name: '@alice_example' }]]);
-        expect(open).toHaveBeenCalledWith('100200300@tg.x', ACC);
-        expect(closed.n).toBe(1);
-    });
-
-    it('has no Telegram section without a Telegram gateway, no directory section without a directory, and one line with neither', async () => {
-        const a = await sheet([GATEWAYS[1], GATEWAYS[2]]);
-        expect(a.kinds()).toEqual(['matrix', 'sip']);
-        expect(a.root.querySelector('.none')).toBeNull();
-        const b = await sheet([]);
-        expect(b.kinds()).toEqual([]);
-        expect(b.root.querySelector('.none')!.textContent).toBe("Type someone's address, such as name@server.");
-    });
-
-    it('offers Link Telegram account while not linked, runs the gateway\'s register over the sheet, and asks again once linked', async () => {
-        const { transport, store, el, closed, type, search, section } = await sheet([TELEGRAM], { 'tg.x': PRESENCE('', 'offline') });
-        const link = section('telegram').querySelector<HTMLButtonElement>('.link')!;
-        expect(link.textContent!.trim()).toBe('Link Telegram account');
-        expect(section('telegram').querySelector('.hint')).toBeNull();
-        await type('@alice_example');
-        await search();
-        // Not linked: nobody to ask.
-        expect(transport.calls('gateway', 'translate')).toHaveLength(0);
-        link.click();
-        expect(store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'adhoc', props: { acc: ACC, jid: 'tg.x', name: 'Telegram', node: 'register' } });
-        // Over this sheet, not instead of it.
-        expect(closed.n).toBe(0);
-        // Linked: the gateway's presence comes, and the text is asked of it.
-        transport.event('presence', 'Changed', { acc: ACC, jid: 'tg.x' });
-        transport.answer('presence', 'get', PRESENCE(''));
-        await flush();
-        await el.updateComplete;
-        expect(section('telegram').querySelector('.link')).toBeNull();
-        expect(transport.calls('gateway', 'translate')).toEqual([[{ acc: ACC, jid: 'tg.x', address: 'alice_example' }, expect.any(Number)]]);
-    });
-
-    it('keeps Unlink and the other commands behind the network\'s "…", with Look inside', async () => {
-        const { transport, store, section } = await sheet([TELEGRAM], { 'tg.x': PRESENCE('') });
-        section('telegram').querySelector<HTMLButtonElement>('.more')!.click();
-        expect(transport.calls('adhoc', 'list')).toEqual([[{ acc: ACC, jid: 'tg.x' }, expect.any(Number)]]);
-        transport.answer('adhoc', 'list', [
-            { node: 'register', name: 'Link Telegram account' },
-            { node: 'unregister', name: 'Unlink Telegram account' },
-            { node: 'status', name: 'Telegram status' },
-        ]);
-        await flush();
-        const menu = store.ui.state.menu!;
-        expect(menu.title).toBe('Telegram');
-        expect(menu.items.map((i) => i.label)).toEqual(['Link Telegram account', 'Unlink Telegram account', 'Telegram status', 'Look inside…']);
-        expect(menu.items[1]).toMatchObject({ danger: true, icon: 'logout' });
-        menu.items[1]!.run();
-        expect(store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'adhoc', props: { acc: ACC, jid: 'tg.x', node: 'unregister' } });
-        menu.items[3]!.run();
-        expect(store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'disco', props: { acc: ACC, jid: 'tg.x' } });
-    });
-
-    it('turns a Matrix ID into the mod_matrix_gw address as it is typed, asking nobody: a person to chat with, a room to join', async () => {
-        const { transport, store, closed, type, section } = await sheet([GATEWAYS[1]]);
-        await type('@alice:Matrix.org');
-        const hit = section('matrix').querySelector('.hit')!;
-        expect(hit.querySelector('.l1')!.textContent).toBe('@alice:Matrix.org');
-        expect(hit.querySelector('.l2')!.textContent).toBe('alice%matrix.org@matrix.x');
-        expect([...hit.querySelectorAll('button')].map((b) => b.textContent!.trim())).toEqual(['Open chat', 'Add']);
-        const open = vi.spyOn(store, 'openChat').mockResolvedValue();
-        transport.sent = [];
-        hit.querySelector<HTMLButtonElement>('.open-chat')!.click();
-        expect(transport.sent.filter((f) => f[0] === 'roster')).toEqual([]);
-        expect(open).toHaveBeenCalledWith('alice%matrix.org@matrix.x', ACC);
-        expect(closed.n).toBe(1);
-        await type('#tcl:matrix.org');
-        expect(section('matrix').querySelector('.hit .l2')!.textContent).toBe('#tcl%matrix.org@matrix.x');
-        expect([...section('matrix').querySelectorAll('.hit button')].map((b) => b.textContent!.trim())).toEqual(['Join room']);
-        expect(transport.calls('gateway', 'translate')).toEqual([]);
-        expect(transport.calls('gateway', 'resolve')).toEqual([]);
-    });
-
-    it('makes an XMPP address typed a row at once, before any search', async () => {
-        const { transport, store, root, closed, type } = await sheet([SERVICES[1]]);
-        await type(' Kadri@Another.im ');
-        const hit = root.querySelector('.direct .hit')!;
-        expect(hit.querySelector('.l1')!.textContent).toBe('kadri@another.im');
-        expect(hit.querySelector('.l2')).toBeNull();
-        expect(transport.calls('search', 'form')).toHaveLength(0);
-        const open = vi.spyOn(store, 'openChat').mockResolvedValue();
-        transport.sent = [];
-        hit.querySelector<HTMLButtonElement>('.add')!.click();
-        expect(transport.sent).toEqual([['roster', 'add', { acc: ACC, jid: 'kadri@another.im' }]]);
-        expect(open).toHaveBeenCalledWith('kadri@another.im', ACC);
-        expect(closed.n).toBe(1);
-        await type('kadri');
-        expect(root.querySelector('.direct')).toBeNull();
     });
 });
 
