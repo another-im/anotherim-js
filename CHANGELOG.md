@@ -4,10 +4,10 @@ What changed in another.im, newest first, in plain words. Each version
 names the libtacky it is built on: that is the library underneath that
 talks to the server.
 
-## Unreleased
+## 0.7.0-alpha1 — 2026-10-21
 
-Needs libtacky 1.0.8 (sticker pack previews, the public catalogue and
-packs made from files).
+Built on libtacky 1.0.8. The builds before this one were taken off the
+releases page; what they changed is still below.
 
 **Added**
 - Add contact, from New chat's Contacts tab: one field for an address, a

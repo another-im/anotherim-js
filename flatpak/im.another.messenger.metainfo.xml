@@ -42,6 +42,20 @@
   </developer>
 
   <releases>
+    <release version="0.7.0~alpha1" date="2026-10-21" type="development">
+      <description>
+        <p>
+          Built on libtacky 1.0.8. Find people searches your server's people
+          directory by name, phone number or personal code, and My profile can
+          list you there. Add contact takes an address, a Matrix ID, a
+          Telegram @username or a phone number, External networks sits under
+          More, and New chat has a tab for each linked network. Stickers get a
+          new page with your server's public packs, tapping a sticker opens its
+          pack, and you can make a pack from your own pictures. Windows
+          notifications carry the app's name and icon.
+        </p>
+      </description>
+    </release>
     <release version="0.6.9" date="2026-10-21">
       <description>
         <p>
