@@ -336,6 +336,8 @@ export class AimOverlays extends LitElement {
                 font-size: var(--font-size-small);
                 box-shadow: var(--shadow-raised);
                 pointer-events: none;
+                /* A line break in the text is kept: the shield's tap names its device on a second line. */
+                white-space: pre-line;
             }
         `,
     ];

@@ -1,6 +1,9 @@
 import { css, svg, type SVGTemplateResult } from 'lit';
 import { t } from '../i18n/index.js';
+import type { Message } from '../protocol/model.js';
 import type { OmemoDevice } from '../state/omemo.js';
+import { fingerprintGroups } from './fingerprint.js';
+import { trustWord } from './trust-list.js';
 import { icons } from './icons.js';
 import { strokeFor } from './icon.js';
 
@@ -155,3 +158,32 @@ export const shieldStyles = css`
         color: var(--negative);
     }
 `;
+
+/** What `senderDevice` needs of a trust list (`OmemoDevices`): its rows and the lookup by key. */
+export interface DeviceList {
+    readonly rows: readonly OmemoDevice[];
+    byFingerprint(fingerprint: string): OmemoDevice | undefined;
+}
+
+/**
+ * The shield's second line: the device a row came from, by its published
+ * name, else "Device <id>", with its trust as the keys views word it.
+ * Our own row is "This device" when it has no `sender_fp` (sent from
+ * here), else looked up in the account's own list (`mine`); an incoming
+ * one in the chat's (`theirs`). A key no listed device holds is "Unknown
+ * device" with its fingerprint; with no list read yet, the fingerprint
+ * alone. "" for a row of no OMEMO, or an incoming one with no key named.
+ */
+export function senderDevice(m: Message, theirs: DeviceList | null, mine: DeviceList | null): string {
+    if (m.encryption !== 'omemo') return '';
+    const fp = m.sender_fp ?? '';
+    if (m.is_outgoing && !fp) return t('This device');
+    if (!fp) return '';
+    const list = m.is_outgoing ? mine : theirs;
+    const d = list?.byFingerprint(fp);
+    const groups = fingerprintGroups(fp).slice(0, 8).join(' ');
+    if (!d) return list?.rows.length ? t('Unknown device · {fingerprint}', { fingerprint: groups }) : groups;
+    const name = d.label || t('Device {id}', { id: d.device });
+    const word = trustWord(d.trust, d.verified);
+    return word ? t('{device} · {trust}', { device: name, trust: word }) : name;
+}

@@ -1015,6 +1015,8 @@ export class AimMessageRow extends LitElement {
      * which draws the shield trusted without checking.
      */
     @property({ type: String }) senderTrust = '';
+    /** The device the row came from, in words (shield.ts `senderDevice`): the shield's second line. */
+    @property({ type: String }) senderDevice = '';
 
     /** Pinned by this account (state/pins.ts): a pin in the meta line. */
     @property({ type: Boolean }) pinned = false;
@@ -2098,7 +2100,7 @@ export class AimMessageRow extends LitElement {
      */
     #omemoMark(m: Message) {
         const trust = this.#shieldTrust(m);
-        const label = shieldLabel(trust, m.omemo_profiles);
+        const label = this.#shieldText(m, trust);
         return html`<button
             type="button"
             class="omemo ${trust === 'refused' ? 'untrusted-sender' : ''}"
@@ -2143,8 +2145,14 @@ export class AimMessageRow extends LitElement {
         e.stopPropagation();
         const m = this.message;
         if (!m) return;
-        this.#fire('explain', { text: shieldLabel(this.#shieldTrust(m), m.omemo_profiles) });
+        this.#fire('explain', { text: this.#shieldText(m, this.#shieldTrust(m)) });
     };
+
+    /** The shield in words, and on a second line the device that sent the row. */
+    #shieldText(m: Message, trust: ShieldTrust): string {
+        const label = shieldLabel(trust, m.omemo_profiles);
+        return this.senderDevice ? `${label}\n${this.senderDevice}` : label;
+    }
 
     /**
      * The delivery tick, by the same rule as the Qt client's `fmtStatus`.

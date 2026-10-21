@@ -13,7 +13,7 @@ import { onShellDrop, readDropped, shellDrops, type ShellDrop } from '../state/f
 import type { HistoryState } from '../state/history.js';
 import { omemoChats } from '../state/omemo-chat.js';
 import { omemoDevices, type OmemoDevices } from '../state/omemo.js';
-import { chatTrust, outgoingTrust, shieldFill, shieldLabel, shieldStyles } from './shield.js';
+import { chatTrust, outgoingTrust, senderDevice, shieldFill, shieldLabel, shieldStyles } from './shield.js';
 import { pins } from '../state/pins.js';
 import './pinned-bar.js';
 import { omemoRooms, unreachableReason } from '../state/omemo-room.js';
@@ -2137,6 +2137,7 @@ export class AimChatView extends LitElement {
                     ?noStickers=${noStickers}
                     ?replySticker=${!!m.reply_to_ts && stickerRows.has(m.reply_to_ts)}
                     .senderTrust=${this.#senderTrust(chat, m)}
+                    .senderDevice=${this.#senderDevice(chat, m)}
                     ?exposed=${secret && m.encryption !== 'omemo'}
                     ?pinned=${store ? pins(store).isPinned(this.acc, chat.jid, m.timestamp) : false}
                     .marks=${marks.ts === m.timestamp ? marks.ranges : NO_MARKS}
@@ -2813,6 +2814,13 @@ export class AimChatView extends LitElement {
         const row = keys.byFingerprint(m.sender_fp);
         if (!row) return '';
         return row.trust === 'trusted' && row.verified ? 'verified' : row.trust;
+    }
+
+    /** The device a row came from, for its shield's second line: the chat's list, or ours for our own row. */
+    #senderDevice(chat: ChatEntry, m: Message): string {
+        const store = this.store;
+        if (!store || m.encryption !== 'omemo') return '';
+        return senderDevice(m, this.#keys(chat), m.is_outgoing && m.sender_fp ? omemoDevices(store, this.acc, this.acc) : null);
     }
 
     /** The chat's trust list (a room's: every member's devices), watched so a change redraws. */

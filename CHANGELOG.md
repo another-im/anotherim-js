@@ -32,6 +32,11 @@ talks to the server.
   features are folded away at the bottom.
 - My profile wears a person in the account menu, as Contacts wears two,
   instead of a fingerprint.
+- The shield on an encrypted message names the device that sent it on a
+  second line, when you point at it or tap it: the device's name, or
+  "Device" and its number, with how far you trust it; "This device" for
+  what you sent from here, and "Unknown device" with the key's fingerprint
+  for a key none of the devices you know holds.
 
 **Fixed**
 - An empty message field no longer shows a light line along its bottom
