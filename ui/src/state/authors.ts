@@ -4,7 +4,9 @@ import type { Store } from './store.js';
  * Who wrote each message in a chat, by the name tacky resolves -- room nick,
  * else roster name, else PEP nick, else the JID: the Qt client's
  * `AuthorNames`. One `author get` per chat for the whole map, then
- * `author <Changed>` for one sender at a time.
+ * `author <Changed>`: one sender (`-from`/`-name`) or, since libtacky
+ * 1.1.0, several at once (`-authors {from_jid name ...}`, an archive page or
+ * a fresh session's rebuild).
  *
  * A session coming up rebuilds a room's occupants, so what was resolved
  * against the old one is stale and `<Changed>` will not replay it: every map
@@ -21,10 +23,11 @@ export class AuthorNames {
         this.#store = store;
         store.backend.on('author', 'Changed', (args) => {
             const k = key(String(args.acc ?? ''), String(args.chat ?? ''));
-            const from = String(args.from ?? '');
             const map = this.#names.get(k);
-            if (!from || !map) return;
-            this.#names.set(k, { ...map, [from]: String(args.name ?? '') });
+            if (!map) return;
+            const changed = changedNames(args);
+            if (!Object.keys(changed).length) return;
+            this.#names.set(k, { ...map, ...changed });
             this.#changed();
         });
         store.onConnected((acc) => {
@@ -72,6 +75,29 @@ export class AuthorNames {
     #changed(): void {
         for (const fn of [...this.#listeners]) fn();
     }
+}
+
+/**
+ * What one `author <Changed>` names: its `authors` map (an object, or the
+ * Tcl dict's flat list should one come through unconverted), else its one
+ * `from`/`name`.
+ */
+export function changedNames(args: Record<string, unknown>): Record<string, string> {
+    const out: Record<string, string> = {};
+    const many = args.authors;
+    if (Array.isArray(many)) {
+        for (let i = 0; i + 1 < many.length; i += 2) {
+            const from = String(many[i] ?? '');
+            if (from) out[from] = String(many[i + 1] ?? '');
+        }
+    } else if (many && typeof many === 'object') {
+        for (const [from, name] of Object.entries(many as Record<string, unknown>)) {
+            if (from) out[from] = String(name ?? '');
+        }
+    }
+    const from = String(args.from ?? '');
+    if (from) out[from] = String(args.name ?? '');
+    return out;
 }
 
 function key(acc: string, chat: string): string {
