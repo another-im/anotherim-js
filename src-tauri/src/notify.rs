@@ -11,7 +11,8 @@
 //! On Linux that is `org.freedesktop.Notifications` spoken directly: `Notify`
 //! with the previous id as `replaces_id`, `CloseNotification` to withdraw,
 //! and one thread listening for `ActionInvoked` on every notice at once.
-//! Elsewhere notify-rust shows a notice and nothing more.
+//! Elsewhere notify-rust shows a notice and nothing more: on Windows as the
+//! app's AppUserModelID (aumid.rs).
 
 // Android has no D-Bus connector and shows no notices itself, so the code
 // behind them is unused there and says so once rather than per item.
@@ -319,6 +320,12 @@ mod platform {
     pub fn show(_previous: Option<u32>, title: &str, body: &str, _silent: bool, image: Option<&str>) -> Result<Option<u32>, String> {
         let mut n = notify_rust::Notification::new();
         n.appname("another.im").summary(title).body(body);
+        // Windows: as our AppUserModelID, which the installer's shortcut or
+        // the portable copy's key registers with our name and icon; left
+        // unset, notify-rust sends as Windows PowerShell's (aumid.rs,
+        // issue #28).
+        #[cfg(target_os = "windows")]
+        n.app_id(crate::aumid::AUMID);
         // The chat's picture: the toast's image on Windows, the notice's
         // content image on macOS.
         if let Some(path) = image {

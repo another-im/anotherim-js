@@ -668,6 +668,11 @@ pub fn run() {
     for said in crate::id_migrate::at_start() {
         eprintln!("anotherim: {said}");
     }
+    // Windows: the process's AppUserModelID, before any window, and a
+    // portable copy's registration of it, so its toasts are headed
+    // another.im rather than Windows PowerShell (aumid.rs, issue #28).
+    #[cfg(target_os = "windows")]
+    crate::aumid_windows::at_start();
     // On macOS and Linux the main window is made in setup rather than from
     // the config: with the overlay title bar or not, with an alpha channel
     // (window_frame.rs).

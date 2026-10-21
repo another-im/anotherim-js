@@ -4,6 +4,13 @@ What changed in another.im, newest first, in plain words. Each version
 names the libtacky it is built on: that is the library underneath that
 talks to the server.
 
+## Unreleased
+
+**Fixed**
+- On Windows, message notifications were titled "Windows PowerShell" with
+  PowerShell's icon; they are another.im's now, with the app's icon, from
+  the installer and from the portable zip alike (#28).
+
 ## 0.6.9 — 2026-10-21
 
 Built on libtacky 1.0.7.
