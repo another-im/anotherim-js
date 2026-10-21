@@ -78,6 +78,29 @@ function key(acc: string, chat: string): string {
     return `${acc}\n${chat}`;
 }
 
+/**
+ * The name to draw over a message from `from`: the one `author get` gave,
+ * else the row's nick, else the resource of `room/nick` (a room sender's
+ * nick), else the JID's local part -- never empty for a sender.
+ *
+ * tacky's map knows a room's present occupants and the senders the store
+ * held when the map was first built; a message stored after that from
+ * someone not in the room (a members-only room's archive catch-up, a sender
+ * who has left) gets no `<Changed>`, so the map may never have its sender
+ * and a lookup alone drew no name at all.
+ */
+export function authorOf(names: Record<string, string>, from: string, nick = ''): string {
+    if (!from) return nick;
+    const named = names[from];
+    if (named) return named;
+    if (nick) return nick;
+    const slash = from.indexOf('/');
+    if (slash >= 0 && slash < from.length - 1) return from.slice(slash + 1);
+    const bare = slash >= 0 ? from.slice(0, slash) : from;
+    const at = bare.indexOf('@');
+    return at > 0 ? bare.slice(0, at) : bare;
+}
+
 /** The store's one `AuthorNames`. */
 export function authors(store: Store): AuthorNames {
     return store.feature('authors', (s) => new AuthorNames(s));

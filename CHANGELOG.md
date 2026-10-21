@@ -4,6 +4,14 @@ What changed in another.im, newest first, in plain words. Each version
 names the libtacky it is built on: that is the library underneath that
 talks to the server.
 
+## Unreleased
+
+**Fixed**
+- Every room message from someone else has its sender's name over it, as
+  in public rooms: in a members-only or non-anonymous room, encrypted or
+  not, messages from people who were not in the room at the time showed a
+  picture with no name.
+
 ## 0.7.0-alpha1 — 2026-10-21
 
 Built on libtacky 1.0.8. The builds before this one were taken off the

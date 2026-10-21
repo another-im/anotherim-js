@@ -3,7 +3,7 @@ import { customElement, property, query, state } from 'lit/decorators.js';
 import { live } from 'lit/directives/live.js';
 import type { Message, Transfer } from '../protocol/model.js';
 import { mentionSource, type MentionsDetail } from '../state/mentions.js';
-import { authors } from '../state/authors.js';
+import { authorOf, authors } from '../state/authors.js';
 import { roomOf } from '../state/chat-actions.js';
 import type { HistoryState } from '../state/history.js';
 import type { Store } from '../state/store.js';
@@ -298,7 +298,7 @@ export class AimThreadPane extends LitElement {
                 .transfers=${this.transfers}
                 .direct=${this.direct[String(shown.timestamp)] ?? null}
                 ?showNick=${pane.groupchat}
-                .author=${from ? (names[from] ?? '') : ''}
+                .author=${authorOf(names, from, m.nick)}
                 .replyAuthor=${this.#replyAuthor(shown, names, pane.acc)}
                 ?showAvatar=${runEnd}
                 ?plain=${plain}
@@ -318,7 +318,7 @@ export class AimThreadPane extends LitElement {
         if (!m.reply_body) return '';
         const jid = m.reply_author_jid ?? '';
         if (!jid || jid === acc) return t('You');
-        return names[jid] || jid;
+        return this.store && threads(this.store).pane?.groupchat ? authorOf(names, jid) : names[jid] || jid;
     }
 
     #banner(pane: ThreadPane, names: Record<string, string>): ComposerBanner | null {
