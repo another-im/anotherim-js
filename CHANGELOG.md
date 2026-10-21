@@ -32,6 +32,10 @@ talks to the server.
 - Several pictures sent together as an album on the desktop and Android
   apps no longer all show the first picture while they upload: each tile
   shows its own.
+- Every room message from someone else has its sender's name over it, as
+  in public rooms: in a members-only or non-anonymous room, encrypted or
+  not, messages from people who were not in the room at the time showed a
+  picture with no name.
 
 ## 0.7.0-alpha1 — 2026-10-21
 

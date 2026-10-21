@@ -3,7 +3,7 @@ import { customElement, property, query, state } from 'lit/decorators.js';
 import { live } from 'lit/directives/live.js';
 import type { ChatEntry, Message, TextRange, Transfer } from '../protocol/model.js';
 import { isNotice, messageAttachments, omemoSession } from '../protocol/model.js';
-import { authors } from '../state/authors.js';
+import { authorOf, authors } from '../state/authors.js';
 import type { Call } from '../state/calls.js';
 import { certificates } from '../state/certificates.js';
 import { chatSearch } from '../state/chat-search.js';
@@ -2125,7 +2125,7 @@ export class AimChatView extends LitElement {
                     ?fileGone=${uploadGone(this.goneFiles, m)}
                     .local=${localShotsOf(this.localShots, m)}
                     ?showNick=${chat.groupchat}
-                    .author=${from ? (names[from] ?? '') : ''}
+                    .author=${authorOf(names, from, m.nick)}
                     .replyAuthor=${this.#replyAuthor(m, names)}
                     .forwardAuthor=${this.#forwardAuthor(m, names)}
                     .avatarAcc=${this.acc}
@@ -2198,7 +2198,7 @@ export class AimChatView extends LitElement {
         if (!m.reply_body) return '';
         const jid = m.reply_author_jid ?? '';
         if (!jid || jid === this.acc) return t('You');
-        return names[jid] || jid;
+        return this.chat?.groupchat ? authorOf(names, jid) : names[jid] || jid;
     }
 
     /**
