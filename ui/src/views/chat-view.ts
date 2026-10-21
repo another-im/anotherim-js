@@ -2123,7 +2123,7 @@ export class AimChatView extends LitElement {
                     .transfers=${this.transfers}
                     .direct=${this.direct[String(m.timestamp)] ?? null}
                     ?fileGone=${uploadGone(this.goneFiles, m)}
-                    .local=${localShotOf(this.localShots, m)}
+                    .local=${localShotsOf(this.localShots, m)}
                     ?showNick=${chat.groupchat}
                     .author=${from ? (names[from] ?? '') : ''}
                     .replyAuthor=${this.#replyAuthor(m, names)}
@@ -3310,11 +3310,19 @@ declare global {
     }
 }
 
-/** Our own row's picture as the page drew it, by the path its file was sent from. */
-function localShotOf(shots: Record<string, LocalShot>, m: Message): LocalShot | null {
+/**
+ * Our own row's pictures as the page drew them, by the path each file was
+ * sent from: every file of the row, not only its first, since an album's
+ * row holds them all. Null when the page holds none of them.
+ */
+function localShotsOf(shots: Record<string, LocalShot>, m: Message): Record<string, LocalShot> | null {
     if (!m.is_outgoing) return null;
-    const path = messageAttachments(m)[0]?.path;
-    return (path && shots[path]) || null;
+    let mine: Record<string, LocalShot> | null = null;
+    for (const a of messageAttachments(m)) {
+        const shot = a.path ? shots[a.path] : undefined;
+        if (shot) (mine ??= {})[a.path] = shot;
+    }
+    return mine;
 }
 
 /**

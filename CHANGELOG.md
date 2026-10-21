@@ -29,6 +29,9 @@ talks to the server.
   Wayland, say) are attached: they now come in through the desktop's file
   portal, where the app can read them, rather than as paths outside its
   sandbox, which it could not, so a drop did nothing.
+- Several pictures sent together as an album on the desktop and Android
+  apps no longer all show the first picture while they upload: each tile
+  shows its own.
 
 ## 0.7.0-alpha1 — 2026-10-21
 
