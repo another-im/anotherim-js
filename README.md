@@ -142,7 +142,7 @@ Kotlin and the binding not measured. The test cases the tree defines:
 
 | suite | how it runs | files | cases | last run |
 |---|---|---:|---:|---|
-| UI (vitest, happy-dom) | `make test-ui` | 175 | 2,448 | 2026-10-21, all passed (8 skipped) |
+| UI (vitest, happy-dom) | `make test-ui` | 176 | 2,451 | 2026-10-21, all passed (8 skipped) |
 | Types and language catalogues | `make check` (tsc, then `make i18n-check`) | -- | -- | 2026-10-21, passed |
 | Tauri shell, plain-std modules | `make test-shell` | 28 | 177 | 2026-10-21, all passed |
 | Tauri shell, the whole crate against `libtacky.a` | `make test-embed`, after `make backend` | 22 | 107 | 2026-10-10 against libtacky v1.0.0-alpha11, all passed (80 built without the desktop feature: 74 in the crate, 6 in `tests/embed.rs`) |
