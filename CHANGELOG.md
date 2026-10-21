@@ -6,6 +6,9 @@ talks to the server.
 
 ## Unreleased
 
+Needs libtacky 1.0.8 (sticker pack previews, the public catalogue and
+packs made from files).
+
 **Added**
 - Add contact, from New chat's Contacts tab: one field for an address, a
   Matrix ID, a Telegram @username (once your Telegram account is linked) or
@@ -21,12 +24,28 @@ talks to the server.
   "Listed in the people directory", off until you turn it on: then people
   on your server can find you by any of them. The number and the code go to
   the directory only, never into your public profile.
+- A Stickers page, after WhatsApp's: "All stickers" lists the packs your
+  server publishes for everyone (an admin publishes them with `tackyd
+  stickers publish`, the Telegram gateway imports Telegram sets there) and
+  "My stickers" your own, each pack a row with its name, its first five
+  stickers and a round button to add it, a tick once you have it. Open it
+  from the sticker picker's + or Preferences, Chats, Stickers…. "Create
+  pack…" there makes a pack of your own from pictures on your device.
+- Tapping a sticker in a chat opens its pack: its name, its stickers, and
+  "Add to my stickers" (or "In your stickers" when you have it, with Remove
+  on the menu). A sticker whose pack cannot be fetched can be saved into
+  your own pack, and the picture itself is still under "Open picture".
 
 **Changed**
 - Find people is in the account menu beside Contacts, and it is one thing:
   your server's people directory, searched by name, phone number or
   personal code. The networks left it for Add contact and External
   networks.
+- The sticker picker is redrawn: a search over every pack's stickers by name
+  and keyword, each pack's tab its first sticker rather than its name, a
+  clock tab first with the stickers you sent last, square cells with the
+  pack's name above them, and Send and Open pack on a right click or a long
+  press. Stickers in a chat are drawn up to 192 pixels.
 
 **Fixed**
 - On Windows, message notifications were titled "Windows PowerShell" with

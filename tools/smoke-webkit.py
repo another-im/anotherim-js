@@ -2193,6 +2193,96 @@ SCREENS.append(('media bubbles', 1100, 720, [
     ('a clip in the clear wears no padlock, as text in the clear does', f"!{MEDIA}[3].shadowRoot.querySelector('.meta .plain, .meta .omemo')"),
 ]))
 
+# Stickers (the user, 2026-10-21: "stickers workflow should be redesigned.
+# first of all interface is ugly", WhatsApp's Stickers page the model): the
+# picker over the composer, its packs as their first sticker's picture and
+# the clock of the ones sent; the Stickers page, the server's public packs
+# (the mock's three, one held) as rows of five pictures with the round
+# button; and a sticker Mira sent, whose tap opens its pack, not the
+# media viewer. In Night and Day, the picker at phone width too.
+STK_COMPOSER = f"{CHAT}.querySelector('aim-composer').shadowRoot"
+STK_PICKER_EL = f"({CHAT}.querySelector('aim-sticker-picker') || {OVERLAYS}.querySelector('aim-sticker-picker'))"
+STK_PICKER = f"{STK_PICKER_EL}.shadowRoot"
+STK_PACK = sheet('aim-sticker-pack-sheet')
+STK_PAGE = sheet('aim-sticker-packs-sheet')
+STK_MIRA = f"{ROWS}.find((r) => r.message && r.message.sticker)"
+
+
+def STK_INSIDE(box, root, sel):
+    """JS: every box `sel` finds in the shadow root `root` sits inside the element `box`."""
+    return (f"(() => {{ const pr = {box}.getBoundingClientRect(); const kids = [...{root}.querySelectorAll('{sel}')]; "
+            "return kids.length > 0 && kids.every((el) => { const r = el.getBoundingClientRect(); "
+            "return r.left >= pr.left - 1 && r.right <= pr.right + 1 && r.top >= pr.top - 1 && r.bottom <= pr.bottom + 1; }); })()")
+
+
+def sticker_screens(theme):
+    suffix = f' {theme}'
+    return [
+        (f'sticker picker{suffix}', 1100, 720, [
+            OPEN_PAVEL,
+            # The delivery sheet the mock's first connection may open is not the picker's.
+            "anotherim.store.ui.closeAll()",
+            f"{STK_COMPOSER}.querySelector('.attach.stickers').click()",
+            "",
+            ('the picker floats over the field, 400 by 420 at most', f"(() => {{ const r = {STK_PICKER_EL}.getBoundingClientRect(); return {STK_PICKER_EL}.hasAttribute('floating') && r.width <= 400.5 && r.width > 300 && r.height <= 420.5 && r.height > 300; }})()"),
+            ('a search field over the tabs', f"!!{STK_PICKER}.querySelector('.search input[type=search]')"),
+            ('the held pack\'s tab is its first sticker, 28px, named by the pack', f"(() => {{ const t = {STK_PICKER}.querySelector('[role=tab].pack'); const i = t && t.querySelector('img'); return !!i && t.title === 'Signs' && Math.round(i.getBoundingClientRect().width) === 28 && i.naturalWidth > 0; }})()"),
+            ('the pack\'s name over its grid of square 72px cells, every picture drawn', f"(() => {{ const h = {STK_PICKER}.querySelector('h3'); const c = [...{STK_PICKER}.querySelectorAll('.grid button')]; return h && h.textContent === 'Signs' && c.length === 5 && c.every((b) => {{ const r = b.getBoundingClientRect(); const i = b.querySelector('img'); return Math.abs(r.height - 72) < 0.5 && r.width >= 71.5 && i && i.naturalWidth > 0; }}); }})()"),
+            ('the cells sit inside the picker', STK_INSIDE(STK_PICKER_EL, STK_PICKER, '.grid button')),
+            f"{STK_PICKER}.querySelectorAll('.grid button')[2].click()",
+            ('a tap sends it and puts the picker away', f"!{CHAT}.querySelector('aim-sticker-picker') && {ROWS}.some((r) => r.message && r.message.sticker && r.message.is_outgoing)"),
+            "anotherim.store.ui.closeAll()",
+            f"{STK_COMPOSER}.querySelector('.attach.stickers').click()",
+            "",
+            ('opened again, the clock comes first and shows the one sent', f"(() => {{ const t = {STK_PICKER}.querySelectorAll('[role=tab]'); return t[0].classList.contains('recent') && t[0].getAttribute('aria-selected') === 'true' && {STK_PICKER}.querySelectorAll('.grid button').length === 1; }})()"),
+            f"(() => {{ const i = {STK_PICKER}.querySelector('.search input'); i.value = 'yes'; i.dispatchEvent(new Event('input')); }})()",
+            ('the search finds a sticker by its suggestion', f"{STK_PICKER}.querySelectorAll('.grid button').length === 1 && {STK_PICKER}.querySelector('.grid button').title === '\\u{{1f44d}}'"),
+        ], '', None, theme),
+        (f'sticker picker phone{suffix}', 380, 720, [
+            OPEN_PAVEL,
+            f"{STK_COMPOSER}.querySelector('.attach.stickers').click()",
+            "",
+            ('on a phone the picker is the stickers sheet, the whole window wide', f"(() => {{ const p = {OVERLAYS}.querySelector('.sheet-slot[data-kind=stickers] aim-sticker-picker'); return !!p && Math.abs(p.getBoundingClientRect().width - innerWidth) < 1; }})()"),
+            ('its cells sit inside it', STK_INSIDE(STK_PICKER_EL, STK_PICKER, '.grid button')),
+        ], '', None, theme),
+        (f'stickers page{suffix}', 1100, 720, [
+            "anotherim.store.ui.open('sticker-packs', { acc: 'ann@another.im', tab: 'all' })",
+            "",
+            ('two tabs, All stickers picked', f"[...{STK_PAGE}.querySelectorAll('[role=tab]')].map((t) => t.textContent.trim() + ':' + t.getAttribute('aria-selected')).join() === 'All stickers:true,My stickers:false'"),
+            ('the catalogue\'s three packs are rows', f"[...{STK_PAGE}.querySelectorAll('.pack .name')].map((n) => n.textContent).join() === 'Signs,Ducks,Cats'"),
+            ('each with five 56px pictures, drawn', f"[...{STK_PAGE}.querySelectorAll('.pack')].every((r) => {{ const i = [...r.querySelectorAll('.thumbs img')]; return i.length === 5 && i.every((x) => x.naturalWidth > 0 && x.getBoundingClientRect().width <= 56.5); }})"),
+            ('the name and the summary on one line', f"(() => {{ const r = {STK_PAGE}.querySelectorAll('.pack')[1]; const n = r.querySelector('.name').getBoundingClientRect(); const s = r.querySelector('.summary').getBoundingClientRect(); return s.left >= n.right && Math.abs(n.bottom - s.bottom) < 4; }})()"),
+            ('the held pack wears the tick, the others the round download button at the right', f"(() => {{ const b = [...{STK_PAGE}.querySelectorAll('.pack .get')]; const r = b[1].getBoundingClientRect(); return b[0].classList.contains('held') && !!b[0].querySelector('svg[data-icon=check]') && !!b[1].querySelector('svg[data-icon=download]') && Math.abs(r.width - r.height) < 0.5 && getComputedStyle(b[1]).borderRadius === '50%'; }})()"),
+            ('the rows and their buttons sit inside the sheet', STK_INSIDE(f"{STK_PAGE}.querySelector('aim-sheet').shadowRoot.querySelector('.card')", STK_PAGE, '.pack, .pack .get')),
+            f"{STK_PAGE}.querySelectorAll('.pack .get')[1].click()",
+            "",
+            ('the arrow imports the pack: it wears the tick now', f"{STK_PAGE}.querySelectorAll('.pack .get')[1].classList.contains('held')"),
+            f"{STK_PAGE}.querySelector('[data-tab=mine]').click()",
+            ('My stickers: the two held packs and Create pack', f"[...{STK_PAGE}.querySelectorAll('.pack .name')].map((n) => n.textContent).join() === 'Signs,Ducks' && !!{STK_PAGE}.querySelector('.create')"),
+        ], '', None, theme),
+        (f'sticker pack sheet{suffix}', 1100, 720, [
+            "anotherim.store.openChat('mira@example.org')",
+            "anotherim.backend.notify('mock', 'sticker', {})",
+            "",
+            # The mock's pictures are data: URLs; a sticker the policy waits on is asked for as a tap would.
+            f"(() => {{ const r = {STK_MIRA}; const a = r.message.content.attachments[0]; if (!r.shadowRoot.querySelector('img.shot--sticker')) anotherim.store.loadAttachment(a.url, a.mime); r.scrollIntoView({{ block: 'center' }}); }})()",
+            ('Mira\'s sticker is drawn alone, no bubble, at most 192px', f"(() => {{ const i = {STK_MIRA}.shadowRoot.querySelector('img.shot--sticker'); const r = i && i.getBoundingClientRect(); return !!i && i.naturalWidth > 0 && r.width <= 192.5 && r.height <= 192.5; }})()"),
+            f"{STK_MIRA}.shadowRoot.querySelector('img.shot--sticker').click()",
+            "",
+            ('the tap opens its pack, not the media viewer', f"!!{OVERLAYS}.querySelector('.sheet-slot[data-kind=sticker-pack]') && !{OVERLAYS}.querySelector('aim-media-viewer')"),
+            ('the pack is named, counted and drawn as a grid', f"(() => {{ const h = {STK_PACK}.querySelector('aim-sheet').getAttribute('heading'); const c = [...{STK_PACK}.querySelectorAll('.grid .cell img')]; return h === 'Pond friends' && {STK_PACK}.querySelector('.count').textContent.includes('4') && c.length === 4 && c.every((i) => i.naturalWidth > 0); }})()"),
+            ('one primary button: Add to my stickers', f"{STK_PACK}.querySelector('[slot=actions]').textContent.trim() === 'Add to my stickers'"),
+            f"{STK_PACK}.querySelector('[slot=actions]').click()",
+            "",
+            ('added, the button says so', f"(() => {{ const b = {STK_PACK}.querySelector('[slot=actions]'); return b.textContent.trim() === 'Added' && b.disabled; }})()"),
+            f"{STK_PACK}.querySelector('.more').click()",
+            ('and the menu offers Open picture and Remove', f"(() => {{ const t = [...{OVERLAYS}.querySelectorAll('.menu button.item')].map((x) => x.textContent); return t.length === 2 && t[0].includes('Open picture') && t[1].includes('Remove pack'); }})()"),
+        ], '', None, theme),
+    ]
+
+
+SCREENS += sticker_screens('night') + sticker_screens('day')
+
 # The XML console's own window (`?view=xml-console`, console-window.ts):
 # the console alone, fed over the BroadcastChannel its opener would answer
 # on (state/xml-console-window.ts), which a step here stands in for -- the

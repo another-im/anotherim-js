@@ -1,20 +1,42 @@
 import type { Store } from './store.js';
-import type { StickerPack } from '../protocol/generated/api.js';
+import type { Sticker, StickerPack } from '../protocol/generated/api.js';
 import { Observable, errorText } from './observable.js';
 
 /**
- * XEP-0449 sticker packs, the account's own (libtacky's `stickers` module):
- * what the composer's sticker picker draws and sends from. Each account's
- * list is read on first use and read again on `stickers <PacksChanged>`,
- * here or from another device; adding, importing and removing go to
- * libtacky, which answers with that event. A read that fails leaves the
- * list empty and says why (`error`), as a backend without the module does.
+ * The setting that keeps an account's recently sent stickers, under
+ * `sticker_recents.<acc>`: a JSON list of sticker ids (the file's hash,
+ * which outlives a pack's id changing on `stickers add`), newest first.
+ */
+export const STICKER_RECENTS = 'sticker_recents';
+/** How many the picker's clock tab keeps. */
+export const RECENTS_MAX = 24;
+/** What stickers create_pack takes at most. */
+export const PACK_MAX_FILES = 120;
+
+/** A sticker together with the held pack it is sent from. */
+export interface PackSticker {
+    pack: StickerPack;
+    sticker: Sticker;
+}
+
+/**
+ * XEP-0449 sticker packs (libtacky's `stickers` module): the account's own,
+ * which the composer's picker draws and sends from, and the server's public
+ * catalogue the Stickers page lists. Each account's own list is read on
+ * first use and again on `stickers <PacksChanged>`, here or from another
+ * device; importing, making and removing go to libtacky, which answers with
+ * that event. The catalogue is read once per account on first use and again
+ * on a refresh (`refresh` true, which libtacky reads afresh). A read that
+ * fails leaves the list empty and says why (`error`, `catalogueError`).
  */
 export class Stickers extends Observable {
     #store: Store;
     #packs = new Map<string, StickerPack[]>();
     #errors = new Map<string, string>();
     #reading = new Set<string>();
+    #catalogue = new Map<string, StickerPack[]>();
+    #catalogueErrors = new Map<string, string>();
+    #catalogueReading = new Set<string>();
 
     constructor(store: Store) {
         super();
@@ -25,6 +47,9 @@ export class Stickers extends Observable {
         });
         store.onConnected((acc) => {
             if (this.#packs.has(acc)) this.#read(acc);
+        });
+        store.settings.subscribe((key) => {
+            if (key.startsWith(`${STICKER_RECENTS}.`)) this.changed();
         });
     }
 
@@ -41,8 +66,47 @@ export class Stickers extends Observable {
         return this.#errors.get(acc) ?? '';
     }
 
-    /** Send a sticker to a chat or room; answers the message's id. */
-    send(acc: string, jid: string, packId: string, stickerId: string): Promise<string> {
+    /**
+     * Whether the account holds `pack`: by its own list once that is read
+     * (an import or a removal since the pack was fetched shows at once),
+     * else as libtacky marked it.
+     */
+    holds(acc: string, pack: Pick<StickerPack, 'id' | 'held'>): boolean {
+        const own = this.#packs.get(acc);
+        if (own) return own.some((p) => p.id === pack.id);
+        if (acc) this.#read(acc);
+        return !!pack.held;
+    }
+
+    /** The server's public packs; null until the first read is answered. */
+    catalogue(acc: string): readonly StickerPack[] | null {
+        const got = this.#catalogue.get(acc);
+        if (got) return got;
+        if (acc) this.#readCatalogue(acc, false);
+        return null;
+    }
+
+    catalogueError(acc: string): string {
+        return this.#catalogueErrors.get(acc) ?? '';
+    }
+
+    catalogueLoading(acc: string): boolean {
+        return this.#catalogueReading.has(acc);
+    }
+
+    /** Read the catalogue again, past libtacky's copy. */
+    refreshCatalogue(acc: string): void {
+        this.#readCatalogue(acc, true);
+    }
+
+    /** The pack at a URI, for a look before it is added: neither kept nor published. */
+    fetchPack(acc: string, uri: string): Promise<StickerPack> {
+        return this.#store.api.wire.stickers.fetch_pack({ acc, uri });
+    }
+
+    /** Send a sticker to a chat or room, and keep it among the recent ones; answers the row's stamp. */
+    send(acc: string, jid: string, packId: string, stickerId: string): Promise<number> {
+        this.#remember(acc, stickerId);
         return this.#store.api.wire.stickers.send({ acc, jid, pack_id: packId, sticker_id: stickerId });
     }
 
@@ -63,6 +127,71 @@ export class Stickers extends Observable {
         this.#read(acc);
     }
 
+    /** Whether this build can hand libtacky files (`create_pack` needs paths). */
+    canCreate(): boolean {
+        return !!this.#store.backend.files;
+    }
+
+    /**
+     * A pack of the account's own made from pictures picked here: each
+     * written where the backend can open it, as an attachment sent from a
+     * path is, handed to `stickers create_pack`, and the copies dropped
+     * once it has answered. Answers the pack's id.
+     */
+    async createPack(acc: string, name: string, summary: string, pictures: readonly File[]): Promise<string> {
+        const files = this.#store.backend.files;
+        if (!files) throw new Error('This build cannot hand files to the backend.');
+        const paths: string[] = [];
+        try {
+            for (const f of pictures) paths.push(await files.put(f.name || 'sticker', new Uint8Array(await f.arrayBuffer())));
+            const id = await this.#store.api.wire.stickers.create_pack({
+                acc,
+                name,
+                ...(summary ? { summary } : {}),
+                files: paths.map((path) => ({ path })),
+            });
+            this.#read(acc);
+            return id;
+        } finally {
+            for (const p of paths) await files.drop?.(p).catch(() => undefined);
+        }
+    }
+
+    /**
+     * The stickers sent last from this account that it still holds, newest
+     * first, each with the pack it is sent from. Read from the setting on
+     * first use.
+     */
+    recents(acc: string): PackSticker[] {
+        const key = recentsKey(acc);
+        if (!this.#store.settings.has(key)) void this.#store.settings.read(key).catch(() => '');
+        const out: PackSticker[] = [];
+        for (const id of this.#recentIds(acc)) {
+            for (const pack of this.packs(acc)) {
+                const sticker = pack.stickers.find((s) => s.id === id);
+                if (sticker) {
+                    out.push({ pack, sticker });
+                    break;
+                }
+            }
+        }
+        return out;
+    }
+
+    #recentIds(acc: string): string[] {
+        try {
+            const got: unknown = JSON.parse(this.#store.settings.get(recentsKey(acc), '[]'));
+            return Array.isArray(got) ? got.filter((x): x is string => typeof x === 'string') : [];
+        } catch {
+            return [];
+        }
+    }
+
+    #remember(acc: string, stickerId: string): void {
+        const ids = [stickerId, ...this.#recentIds(acc).filter((id) => id !== stickerId)].slice(0, RECENTS_MAX);
+        this.#store.settings.set(recentsKey(acc), JSON.stringify(ids));
+    }
+
     #read(acc: string): void {
         if (this.#reading.has(acc)) return;
         this.#reading.add(acc);
@@ -81,6 +210,37 @@ export class Stickers extends Observable {
             },
         );
     }
+
+    #readCatalogue(acc: string, refresh: boolean): void {
+        if (this.#catalogueReading.has(acc)) return;
+        this.#catalogueReading.add(acc);
+        this.changed();
+        this.#store.api.wire.stickers.catalogue({ acc, ...(refresh ? { refresh } : {}) }).then(
+            (packs) => {
+                this.#catalogueReading.delete(acc);
+                this.#catalogue.set(acc, Array.isArray(packs) ? packs : []);
+                this.#catalogueErrors.delete(acc);
+                this.changed();
+            },
+            (err: unknown) => {
+                this.#catalogueReading.delete(acc);
+                this.#catalogue.set(acc, []);
+                this.#catalogueErrors.set(acc, errorText(err));
+                this.changed();
+            },
+        );
+    }
+}
+
+function recentsKey(acc: string): string {
+    return `${STICKER_RECENTS}.${acc}`;
+}
+
+/** Whether a sticker's name or one of its suggestions holds `query`, case aside (Gajim's search); an empty query holds every one. */
+export function matchesSticker(s: Sticker, query: string): boolean {
+    const q = query.trim().toLocaleLowerCase();
+    if (!q) return true;
+    return [s.name ?? '', ...(s.suggest ?? [])].some((w) => w.toLocaleLowerCase().includes(q));
 }
 
 export function stickers(store: Store): Stickers {

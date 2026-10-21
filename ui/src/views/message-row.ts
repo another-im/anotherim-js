@@ -393,8 +393,9 @@ export class AimMessageRow extends LitElement {
             }
 
             .shot.shot--sticker {
-                max-width: 160px;
-                max-height: 160px;
+                max-width: 192px;
+                max-height: 192px;
+                cursor: pointer;
                 border-radius: 0;
                 background: transparent;
             }
@@ -1136,6 +1137,8 @@ export class AimMessageRow extends LitElement {
         }
         if (tr?.state === 'done') {
             giveUp();
+            // A sticker fetched by a tap is drawn, and that is all: its own tap opens its pack.
+            if (m.sticker && !this.noStickers && !m.retracted) return;
             if (i.kind === 'image') this.#view({ ...a, url: i.url }, 'image');
             else this.#play(i.url);
             return;
@@ -1842,15 +1845,16 @@ export class AimMessageRow extends LitElement {
      * jump when a later, larger copy lands in it.
      */
     /**
-     * A sticker: its picture at most 160 pixels a side, named by its alt,
-     * opened in the viewer by a tap as a picture is. Until it is here --
-     * fetched under the same rules, so a host they refuse waits for a tap --
-     * the picture's own placeholder.
+     * A sticker: its picture at most 192 pixels a side, named by its alt.
+     * A tap opens its pack (`open-sticker`, the sticker pack sheet), not the
+     * media viewer: the pack is what a reader can do something with. Until
+     * it is here -- fetched under the same rules, so a host they refuse
+     * waits for a tap -- the picture's own placeholder.
      */
     #sticker(a: Attachment, tr: Transfer | undefined, name: string) {
         if (tr?.state !== 'done') return this.#picture({ ...a, name }, tr);
         const [w, h] = a.width && a.height ? [a.width, a.height] : pictureSize(a, tr);
-        const k = w && h ? Math.min(1, 160 / Math.max(w, h)) : 0;
+        const k = w && h ? Math.min(1, 192 / Math.max(w, h)) : 0;
         return html`<img
             class="shot shot--sticker"
             src=${tr.src}
@@ -1858,7 +1862,7 @@ export class AimMessageRow extends LitElement {
             title=${name}
             style=${k ? `width: ${Math.round(w * k)}px; aspect-ratio: ${w} / ${h}` : nothing}
             decoding="async"
-            @click=${() => this.#open(a, tr)}
+            @click=${() => this.#fire('open-sticker', { uri: this.message?.sticker_pack_uri ?? '', url: a.url, mime: a.mime ?? '', name })}
         />`;
     }
 

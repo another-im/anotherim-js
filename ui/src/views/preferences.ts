@@ -48,6 +48,7 @@ import { deliveryOf } from '../state/delivery.js';
 import { accountsState } from '../state/accounts.js';
 import { ownPresence } from '../state/own-presence.js';
 import { accountLine } from './account-menu.js';
+import './sticker-packs-sheet.js';
 import './account-fields.js';
 import { TauriTransport } from '../protocol/tauri-transport.js';
 import { contribute } from './menus.js';
@@ -945,6 +946,12 @@ export class AimPreferences extends LitElement {
                 checked: p.get(SHOW_STICKERS) !== '0',
                 cls: 'show-stickers',
                 onChange: (on) => p.set(SHOW_STICKERS, on ? '1' : '0'),
+            }),
+            actionRow({
+                title: t('Stickers…'),
+                subtitle: t('Public packs on your server, and your own.'),
+                cls: 'sticker-packs',
+                onClick: () => this.store.ui.open('sticker-packs', { acc: this.store.state.activeAccount, tab: 'all' }),
             }),
             // XEP-0201 threads drawn apart (state/threads.ts), off by default
             // (the user, 2026-10-12: "there should be a setting in the

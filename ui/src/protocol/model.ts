@@ -155,6 +155,8 @@ export interface Message {
     sticker?: boolean;
     /** The pack a sticker came from, as the sender named it. */
     sticker_pack?: string;
+    /** Where that pack is fetched from (`stickers fetch_pack`), '' when nowhere. */
+    sticker_pack_uri?: string;
 }
 
 /**

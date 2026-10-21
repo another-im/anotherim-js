@@ -35,6 +35,7 @@ import './connection-notice.js';
 import { connectivity } from '../state/connectivity.js';
 import './pane-divider.js';
 import './storage-gate.js';
+import './sticker-pack-sheet.js';
 import './call-dock.js';
 import './chat-list.js';
 import './chat-view.js';
@@ -436,6 +437,8 @@ export class AimAppShell extends LitElement {
                     @cancel-upload=${(e: CustomEvent<{ id: string }>) => this.store.cancelUpload(e.detail.id)}
                     @open-attachment=${(e: CustomEvent<{ url: string; mime: string; kind?: string }>) =>
                         this.#openAttachment(e.detail.url, e.detail.mime, e.detail.kind)}
+                    @open-sticker=${(e: CustomEvent<Record<string, string>>) =>
+                        this.store.ui.open('sticker-pack', { acc: s.activeAccount, ...e.detail })}
                 ></aim-chat-view>
                 ${this.#detailsPane(s, chat)}
             </div>
