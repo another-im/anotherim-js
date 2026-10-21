@@ -269,6 +269,28 @@ describe('ChatHistory live events', () => {
         expect(transport.calls('message', 'history').at(-1)![0]).toMatchObject({ after: 400, tag: `${CHAT}/catchup` });
     });
 
+    it("reads the newest page once for a walk that told this chat its rows and then closed with every chat's total", async () => {
+        const { transport, history } = await opened(false, [row(100), row(200), row(300)]);
+        transport.event('message', 'Tail', { acc: ACC, jid: CHAT, timestamp: 300 });
+        const before = transport.calls('message', 'history').length;
+        transport.event('message', 'CatchupStarted', { acc: ACC, jid: '' });
+        transport.event('message', 'CatchupDone', { acc: ACC, jid: CHAT, count: 2 });
+        // The close carries the whole walk's count, other chats' rows with
+        // this one's: nothing more for this window to read.
+        transport.event('message', 'CatchupDone', { acc: ACC, jid: '', count: 40 });
+        expect(transport.calls('message', 'history')).toHaveLength(before + 1);
+        expect(transport.calls('message', 'cancel')).toHaveLength(0);
+        expect(history.state.catchupBusy).toBe(false);
+        transport.answer('message', 'history', json([row(100), row(200), row(250), row(300)]));
+        await flush();
+        expect(ts(history)).toEqual([100, 200, 250, 300]);
+        // The next walk that tells this chat nothing still reconciles on its close.
+        transport.event('message', 'Tail', { acc: ACC, jid: CHAT, timestamp: 400 });
+        transport.event('message', 'CatchupStarted', { acc: ACC, jid: '' });
+        transport.event('message', 'CatchupDone', { acc: ACC, jid: '', count: 0 });
+        expect(transport.calls('message', 'history').at(-1)![0]).toMatchObject({ after: 300, tag: `${CHAT}/catchup` });
+    });
+
     it('keeps the window when the page read again after a sync fails, and reads it again on reconnect', async () => {
         const { transport, history } = await opened();
         transport.event('message', 'CatchupStarted', { acc: ACC, jid: '' });
