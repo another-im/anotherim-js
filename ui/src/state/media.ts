@@ -17,10 +17,24 @@ import type { Store } from './store.js';
  * page fetched (`state/attachments.ts`), under the same autofetch policy.
  */
 
-/** The browser's tabs, each the `kind` its page asks for. */
-export type MediaTab = 'media' | 'file' | 'audio' | 'link';
+/**
+ * The browser's tabs: Photos and Videos apart (the user, 2026-10-22: "we
+ * need to separate videos and photos in media gallery"), then files,
+ * voice and links.
+ */
+export type MediaTab = 'photo' | 'video' | 'file' | 'audio' | 'link';
 
-export const MEDIA_TABS: readonly MediaTab[] = ['media', 'file', 'audio', 'link'];
+export const MEDIA_TABS: readonly MediaTab[] = ['photo', 'video', 'file', 'audio', 'link'];
+
+/** The `kind` a tab's page asks `message media` for, and its count in `media_counts`. */
+export function tabKind(tab: MediaTab): MediaKind {
+    return tab === 'photo' ? 'image' : tab;
+}
+
+/** A tab named as an older caller may name it: `media` (pictures and videos together, before the split) opens Photos. */
+export function asTab(tab: string): MediaTab {
+    return (MEDIA_TABS as readonly string[]).includes(tab) ? (tab as MediaTab) : 'photo';
+}
 
 /** One cell or row: an attachment of a message, or one link out of its body. */
 export interface MediaItem {
@@ -63,23 +77,14 @@ export const PAGE = 60;
 
 /** The kinds a tab's page is made of; the request itself asks for the tab's kind. */
 function itemKinds(tab: MediaTab): ReadonlySet<MediaKind> {
-    switch (tab) {
-        case 'media':
-            return new Set<MediaKind>(['image', 'video']);
-        case 'file':
-            return new Set<MediaKind>(['file']);
-        case 'audio':
-            return new Set<MediaKind>(['audio']);
-        case 'link':
-            return new Set<MediaKind>(['link']);
-    }
+    return new Set<MediaKind>([tabKind(tab)]);
 }
 
 /**
  * The items one page of rows contributes to a tab, in the rows' order.
  * A message with three pictures is three cells; a body with two addresses
  * is two rows. Kinds a tab does not show are skipped -- `message media
- * -kind file` answers the whole row, and its picture belongs to Media.
+ * -kind file` answers the whole row, and its picture belongs to Photos.
  */
 export function itemsOf(rows: ReadonlyArray<Message & { chat_jid?: string }>, tab: MediaTab, chat: string): MediaItem[] {
     const wanted = itemKinds(tab);
@@ -136,7 +141,7 @@ export class MediaList {
     #gen = 0;
     /** The oldest row's stamp, to page back from; 0 before the first page. */
     #cursor = 0;
-    #state: MediaListState = { tab: 'media', items: [], loading: false, loaded: false, failed: false, complete: false };
+    #state: MediaListState = { tab: 'photo', items: [], loading: false, loaded: false, failed: false, complete: false };
     #listeners = new Set<(s: MediaListState) => void>();
 
     constructor(backend: Backend, acc: string, chat: string) {
@@ -192,7 +197,7 @@ export class MediaList {
     #issue(): void {
         const gen = ++this.#gen;
         const { tab } = this.#state;
-        const args: Record<string, JsonValue> = { acc: this.#acc, chat: this.#chat, kind: tab, limit: PAGE };
+        const args: Record<string, JsonValue> = { acc: this.#acc, chat: this.#chat, kind: tabKind(tab), limit: PAGE };
         if (this.#cursor) args.before = this.#cursor;
         this.#patch({ loading: true, failed: false });
         this.#backend

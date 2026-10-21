@@ -6,7 +6,7 @@ import { matchesMediaKind, messageMediaKinds } from '../src/protocol/mock/media.
 import { HISTORY, attachment } from '../src/protocol/mock/fixtures.js';
 import { findMockHandler, type MockContext } from '../src/protocol/mock/handlers.js';
 import '../src/protocol/mock/features.js';
-import { MediaCountsCache, MediaList, PAGE, groupByMonth, itemsOf } from '../src/state/media.js';
+import { MEDIA_TABS, MediaCountsCache, MediaList, PAGE, asTab, groupByMonth, itemsOf, tabKind } from '../src/state/media.js';
 import { Store } from '../src/state/store.js';
 import { monthKey } from '../src/views/format.js';
 import { fakeBackend, flush } from './fake-transport.js';
@@ -83,25 +83,24 @@ describe('itemsOf and groupByMonth', () => {
     ];
 
     it('picks a tab out of the rows, one item per attachment or link, in order', () => {
-        expect(itemsOf(rows, 'media', CHAT).map((i) => [i.kind, i.attachment?.url])).toEqual([
-            ['image', 'https://h/a.png'],
-            ['video', 'https://h/v.mp4'],
-        ]);
+        // Photos and Videos apart: each tab its own kind only.
+        expect(itemsOf(rows, 'photo', CHAT).map((i) => [i.kind, i.attachment?.url])).toEqual([['image', 'https://h/a.png']]);
+        expect(itemsOf(rows, 'video', CHAT).map((i) => [i.kind, i.attachment?.url])).toEqual([['video', 'https://h/v.mp4']]);
         expect(itemsOf(rows, 'file', CHAT).map((i) => i.attachment?.name)).toEqual(['b.pdf']);
         expect(itemsOf(rows, 'audio', CHAT).map((i) => i.kind)).toEqual(['audio']);
         expect(itemsOf(rows, 'link', CHAT).map((i) => i.link)).toEqual(['https://x.y/1']);
         // A row of the account-wide list says which chat it is from.
-        expect(itemsOf([{ ...rows[0]!, chat_jid: 'x@y' }], 'media', '').map((i) => i.chat)).toEqual(['x@y']);
-        expect(itemsOf(rows, 'media', CHAT).map((i) => i.chat)).toEqual([CHAT, CHAT]);
+        expect(itemsOf([{ ...rows[0]!, chat_jid: 'x@y' }], 'photo', '').map((i) => i.chat)).toEqual(['x@y']);
+        expect(itemsOf(rows, 'video', CHAT).map((i) => i.chat)).toEqual([CHAT]);
     });
 
     it('keys every item by stamp, chat and index', () => {
-        const keys = itemsOf(rows, 'media', CHAT).map((i) => i.key);
+        const keys = [...itemsOf(rows, 'photo', CHAT), ...itemsOf(rows, 'video', CHAT)].map((i) => i.key);
         expect(new Set(keys).size).toBe(keys.length);
     });
 
     it('sections by month, newest first, labelled in the active language', () => {
-        const items = [...itemsOf(rows, 'media', CHAT), ...itemsOf(rows, 'audio', CHAT)];
+        const items = [...itemsOf(rows, 'photo', CHAT), ...itemsOf(rows, 'video', CHAT), ...itemsOf(rows, 'audio', CHAT)];
         const sections = groupByMonth(items);
         expect(sections.map((s) => [s.key, s.items.length])).toEqual([
             [monthKey(SEP), 2],
@@ -112,12 +111,23 @@ describe('itemsOf and groupByMonth', () => {
     });
 });
 
+describe('the tabs', () => {
+    it('are Photos and Videos apart, each asking for its stored kind; an old Media tab opens Photos', () => {
+        expect(MEDIA_TABS).toEqual(['photo', 'video', 'file', 'audio', 'link']);
+        expect(MEDIA_TABS.map(tabKind)).toEqual(['image', 'video', 'file', 'audio', 'link']);
+        expect(asTab('media')).toBe('photo');
+        expect(asTab('video')).toBe('video');
+        expect(asTab('')).toBe('photo');
+    });
+});
+
 describe('MediaList', () => {
     it('asks for the tab of the chat, a page at a time, and appends the next page from the last stamp', async () => {
         const { transport, backend } = await fakeBackend();
         const list = new MediaList(backend, ACC, CHAT);
-        list.pick('media');
-        expect(transport.calls('message', 'media').at(-1)![0]).toEqual({ acc: ACC, chat: CHAT, kind: 'media', limit: PAGE });
+        list.pick('photo');
+        // Photos asks for the stored kind, image.
+        expect(transport.calls('message', 'media').at(-1)![0]).toEqual({ acc: ACC, chat: CHAT, kind: 'image', limit: PAGE });
         expect(list.state.loading).toBe(true);
         const page = Array.from({ length: PAGE }, (_, i) => shared(SEP - i * US, [{ url: `https://h/${i}.png`, mime: 'image/png' }]));
         transport.answer('message', 'media', page as unknown as JsonValue);
@@ -149,7 +159,7 @@ describe('MediaList', () => {
     it('drops a late answer after a tab switch, and says when a page failed', async () => {
         const { transport, backend } = await fakeBackend();
         const list = new MediaList(backend, ACC, CHAT);
-        list.pick('media');
+        list.pick('photo');
         const first = transport.calls('message', 'media').at(-1)![1]!;
         list.pick('link');
         transport.deliver(['result', first, [shared(SEP, [{ url: 'https://h/a.png', mime: 'image/png' }])] as unknown as JsonValue]);

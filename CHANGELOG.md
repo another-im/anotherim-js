@@ -4,6 +4,24 @@ What changed in another.im, newest first, in plain words. Each version
 names the libtacky it is built on: that is the library underneath that
 talks to the server.
 
+## Unreleased
+
+**Changed**
+- Contact info: click a contact's name under their picture (or press
+  Enter or F2 on it) to rename them right there. Enter or clicking away
+  saves, Escape puts the old name back, and an empty name goes back to
+  the name they gave themselves. What they published (full name,
+  nickname) stays shown below as it is and cannot be edited.
+- Contact info: the More button is gone for contacts. In its place is
+  Mute, which offers the same durations as the chat menu, or Unmute when
+  the chat is muted. To copy the address, tap it or the copy button next
+  to it. Commands… is now a row above Remove contact and Block. Your own
+  profile keeps its More menu.
+- The media gallery has separate Photos and Videos tabs, each with its
+  own count. The photos row of contact info and room details opens
+  Photos, the videos row opens Videos, and the viewer pages only through
+  the tab you opened it from.
+
 ## 0.7.0-beta1 — 2026-10-21
 
 Built on libtacky 1.1.0-beta3.

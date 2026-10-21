@@ -44,7 +44,7 @@ function muteChoiceLabel(id: string): string {
  * then silences it. A room's sheet is told its mode, which decides whether
  * it offers mentions only.
  */
-function muteEntry(acc: string, chat: ChatEntry, store: Store): MenuItem {
+export function muteEntry(acc: string, chat: ChatEntry, store: Store): MenuItem {
     if (isMutedByUser(chat)) {
         return { label: t('Unmute'), icon: 'volumeUp', run: () => mutes(store).unmute(acc, chat.jid) };
     }
@@ -113,8 +113,7 @@ export async function confirmBlock(store: Store, acc: string, jid: string, name:
 // A contact's only: not a room, nor one of its occupants in a private message.
 contribute('chat-row', 350, ({ acc, chat }, store) => [!chat.groupchat && !isPm(chat) && blockEntry(acc, chat.jid, store, chat.name || chat.jid)]);
 contribute('chat-header', 350, ({ acc, chat }, store) => [!chat.groupchat && !isPm(chat) && blockEntry(acc, chat.jid, store, chat.name || chat.jid)]);
-// Contact info's More: muting the chat there is with them (Block is its own row at the end of the page).
-contribute('contact-info', 155, ({ acc, chat, kind }, store) => [kind !== 'self' && !!chat && muteEntry(acc, chat, store)]);
+// Contact info mutes from its Mute / Unmute tile (contact-info.ts), with this same entry.
 
 /** The composer of a blocked contact: nothing goes out until they are unblocked. */
 registerComposerGate(({ store, acc, chat }) => {
@@ -166,6 +165,11 @@ export class AimMuteSheet extends LitElement {
         sharedStyles,
         settingsStyles,
         css`
+            /* The box is the fixed <aim-sheet> inside, not this element. */
+            :host {
+                display: contents;
+            }
+
             aim-sheet {
                 --sheet-width: 420px;
                 --sheet-body: var(--background);

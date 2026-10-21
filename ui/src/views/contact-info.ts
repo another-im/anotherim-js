@@ -8,7 +8,7 @@ import { chatActions } from '../state/chat-actions.js';
 import { presenceTone } from '../state/chat-actions.js';
 import { omemoChats } from '../state/omemo-chat.js';
 import { gateways, networkName } from '../state/gateways.js';
-import { deviceTag, peerPresence } from '../state/peer-presence.js';
+import { deviceTag, offersCommands, peerPresence } from '../state/peer-presence.js';
 import { deviceSeen, seenShow, seenText } from '../state/idle.js';
 import { subscriptionRequests } from '../state/requests.js';
 import { blocking } from '../state/blocking.js';
@@ -17,6 +17,7 @@ import { accountsState, stateText } from '../state/accounts.js';
 import { accountSettings, encodeAvatar } from '../state/account-settings.js';
 import { directoryListing } from '../state/directory-listing.js';
 import { MucRoom, type RoomState } from '../state/muc-room.js';
+import { isMutedByUser } from '../state/mute.js';
 import { isPmJid, openPm, pmJid, pmNick, pmRoom } from '../state/muc-pm.js';
 import { modules } from '../edition.js';
 import { below, menuItems } from './menus.js';
@@ -28,7 +29,7 @@ import { icon, type IconName } from './icon.js';
 import { presenceTones } from './chat-row-styles.js';
 import { shortJid } from './format.js';
 import { affiliationLabel, roleLabel, showLabel, showTone } from './muc-details.js';
-import { confirmBlock } from './quiet-actions.js';
+import { confirmBlock, muteEntry } from './quiet-actions.js';
 import './avatar.js';
 import './qr-code.js';
 import './media-browser.js';
@@ -150,20 +151,27 @@ export function occupantOf(jid: string, room: string, nick: string, chats: reado
  *
  *   - the picture, the name, and the presence or last seen line (as the
  *     chat header words it, state/idle.ts); for oneself the picture takes
- *     a new one, and the line is our own presence;
- *   - four tiles: Message (Saved messages, for oneself; a private message,
+ *     a new one, and the line is our own presence. A contact's name is
+ *     ours for them, the roster's, and renames in place: a click (or Enter
+ *     or F2 on it) turns it into a field, Enter or leaving the field saves,
+ *     Escape puts it back, and an empty one drops our name for theirs (the
+ *     user, 2026-10-22: "Contact name - we can edit it");
+ *   - the tiles: Message (Saved messages, for oneself; a private message,
  *     for an occupant), Call, Encryption -- the Encryption information
  *     window, on our own account for oneself, which is where "My OMEMO
- *     keys" went -- and More, the menu of what else the app does with them
- *     (`contribute('contact-info', …)`: rename, commands, mute, copy the
- *     address; set status and the connection info, for oneself);
- *   - the facts, each a value over a dim caption: the address with its QR
- *     code, the name (ours with a pencil), what their vCard says, where they
- *     are online, the network a gateway reaches; a room member's status,
- *     role and occupant id;
+ *     keys" went -- and Mute or Unmute, the chat menus' own entry, where
+ *     there is a chat to mute ("More button becomes Mute and Unmute");
+ *     for oneself More stays, the menu of `contribute('contact-info', …)`:
+ *     set status, an invitation, the connection info;
+ *   - the facts, each a value over a dim caption, all read only -- what the
+ *     server and they themselves published: the address, copied on a tap,
+ *     with its QR code; what their vCard says, where they are online, the
+ *     network a gateway reaches; our own name with a pencil; a room member's
+ *     status, role and occupant id;
  *   - what each of you sees of the other's status, as switches (RFC 6121);
  *   - the chat's media, a row per kind (media-browser.ts);
- *   - Remove contact and Block, last. About oneself this is My profile,
+ *   - Commands… where they offer some (XEP-0050), then Remove contact and
+ *     Block, last. About oneself this is My profile,
  *     what "Account details" was; the account's settings are its page
  *     under Settings, Accounts (account-fields.ts).
  *
@@ -304,6 +312,64 @@ export class AimContactInfo extends LitElement {
                 font-weight: 600;
                 line-height: 1.3;
                 overflow-wrap: anywhere;
+            }
+
+            /* A contact's name renames in place: the pencil shows on hover and focus. */
+            .name .rename {
+                display: inline-flex;
+                align-items: center;
+                gap: 6px;
+                max-width: 100%;
+                padding: 0 4px 0 30px;
+                border-radius: var(--radius-control);
+                font: inherit;
+                color: inherit;
+                cursor: text;
+            }
+
+            .name .rename:hover,
+            .name .rename:focus-visible {
+                background: var(--menu-hover);
+            }
+
+            .name .name-text {
+                min-width: 0;
+                overflow-wrap: anywhere;
+            }
+
+            .name .pencil-mark {
+                flex: none;
+                display: grid;
+                width: 20px;
+                color: var(--text-dim);
+                opacity: 0;
+                transition: opacity 120ms;
+            }
+
+            .name .rename:hover .pencil-mark,
+            .name .rename:focus-visible .pencil-mark {
+                opacity: 1;
+            }
+
+            /* Touch has no hover: the pencil stays faintly there. */
+            @media (hover: none) {
+                .name .pencil-mark {
+                    opacity: 0.6;
+                }
+            }
+
+            .name-input {
+                width: min(100%, 320px);
+                padding: 2px 10px;
+                border: var(--hairline-width) solid var(--accent);
+                border-radius: var(--radius-control);
+                background: var(--field);
+                color: var(--text-primary);
+                font: inherit;
+                font-size: 19px;
+                font-weight: 600;
+                line-height: 1.3;
+                text-align: center;
             }
 
             .line {
@@ -596,6 +662,9 @@ export class AimContactInfo extends LitElement {
     /** Our own name is being edited: the text so far, else null. */
     @state() private editing: string | null = null;
 
+    /** A contact's name is being edited in the head: the text so far, else null. */
+    @state() private renaming: string | null = null;
+
     /** The occupant's room, followed while the page is up. */
     @state() private roomState: RoomState | null = null;
 
@@ -757,22 +826,21 @@ export class AimContactInfo extends LitElement {
             modules.calls &&
                 this.#tile('call', 'call', t('Call'), () => this.#call(), { disabled: entry?.callable !== true }),
             this.#tile('encryption', off ? 'lockOpen' : 'lock', t('Encryption'), () => this.#encryption(this.jid), { off }),
-            this.#moreTile(kind, entry, this.jid),
+            this.#muteTile(entry),
         ];
-        return html`${this.#head(name, this.#peerLine(entry))}
+        const rename = kind === 'contact' ? { current: rosterName, fallback: v?.fn || v?.nickname || shortJid(this.jid) } : undefined;
+        return html`${this.#head(name, this.#peerLine(entry), { rename })}
             ${this.#tiles(tiles)}
             <section class="card info" aria-label=${t('Info')}>
                 <div class="rows">
-                    ${this.#addressFact(this.jid)}
-                    ${rosterName ? this.#fact(rosterName, t('Name'), 'roster-name') : nothing}
-                    ${this.#vcardFacts(rosterName)} ${this.#devicesFact()}
+                    ${this.#addressFact(this.jid)} ${this.#vcardFacts(rosterName)} ${this.#devicesFact()}
                     ${via
                         ? this.#fact(t('{network} via {gateway}', { network: networkName(via.kind), gateway: via.jid }), t('Network'), 'network')
                         : nothing}
                 </div>
             </section>
             ${this.#sharingCard(kind, entry, via?.kind === 'matrix' ? networkName(via.kind) : '', rosterName)}
-            ${this.#mediaCard(this.jid, name)} ${this.#lastCard(kind, name)}`;
+            ${this.#mediaCard(this.jid, name)} ${this.#lastCard(kind, name, entry)}`;
     }
 
     /** Oneself: the same head, tiles and facts, then the account's own cards. */
@@ -859,10 +927,11 @@ export class AimContactInfo extends LitElement {
               </div>`
             : nothing;
         const pm = pmJid(muc?.room ?? key.room, nick);
-        const hasPm = this.snapshot.chats.some((c) => c.jid === pm);
+        const pmChat = this.snapshot.chats.find((c) => c.jid === pm) ?? null;
+        const hasPm = !!pmChat;
         const tiles = [
             !self && nick && this.#tile('message', 'chatBubble', t('Private message'), () => this.#pm(nick)),
-            this.#moreTile('occupant', this.snapshot.chats.find((c) => c.jid === pm) ?? null, real),
+            this.#muteTile(pmChat),
         ];
         return html`${this.#head(nick, line, { jid: muc?.occupantJid(nick) ?? '', nick, chips })}
             ${this.#tiles(tiles)}
@@ -887,7 +956,7 @@ export class AimContactInfo extends LitElement {
     #head(
         name: string,
         line: { text: string; tone?: string; dot?: string },
-        who: { jid?: string; nick?: string; chips?: unknown } = {},
+        who: { jid?: string; nick?: string; chips?: unknown; rename?: { current: string; fallback: string } } = {},
     ) {
         const self = this.kind === 'self';
         return html`<div class="head">
@@ -896,7 +965,7 @@ export class AimContactInfo extends LitElement {
                 : html`<div class="picture">
                       <aim-avatar .acc=${this.acc} .jid=${who.jid ?? this.jid} .nick=${who.nick ?? ''} .name=${name}></aim-avatar>
                   </div>`}
-            <h2 class="name">${name}</h2>
+            ${who.rename ? this.#nameEditor(name, who.rename) : html`<h2 class="name">${name}</h2>`}
             ${line.text
                 ? html`<span class="line status-line ${line.tone ? `tone-${line.tone}` : ''}"
                       >${line.dot ? html`<span class="presence-dot" style="--tone:${line.dot}"></span>` : nothing}${line.text}</span
@@ -985,7 +1054,92 @@ export class AimContactInfo extends LitElement {
         </button>`;
     }
 
-    /** More: the menu of what else there is to do with them; no tile when there is nothing. */
+    /**
+     * Mute or Unmute, the chat menus' entry (quiet-actions.ts `muteEntry`):
+     * Mute opens the sheet of durations as Mute… does, Unmute is at once;
+     * no tile without a chat to mute.
+     */
+    #muteTile(chat: ChatEntry | null) {
+        if (!chat) return false;
+        const muted = isMutedByUser(chat);
+        const entry = muteEntry(this.acc, chat, this.store);
+        return this.#tile(muted ? 'unmute' : 'mute', muted ? 'notifications' : 'notificationsOff', muted ? t('Unmute') : t('Mute'), () => entry.run());
+    }
+
+    /**
+     * The name in the head as a button that renames them in place (a
+     * contact's, the roster's name), and the field while it does. The pencil
+     * shows on hover and focus. Saving sends `roster item` with the name, as
+     * Rename… on the chat list does; an empty one sends it blank, which drops
+     * our name for them and the page falls back to theirs (`fallback`, the
+     * field's placeholder).
+     */
+    #nameEditor(name: string, r: { current: string; fallback: string }) {
+        if (this.renaming === null) {
+            return html`<h2 class="name">
+                <button
+                    type="button"
+                    class="rename"
+                    title=${t('Rename')}
+                    @click=${() => this.#startRename(r.current)}
+                    @keydown=${(e: KeyboardEvent) => {
+                        if (e.key === 'F2') {
+                            e.preventDefault();
+                            this.#startRename(r.current);
+                        }
+                    }}
+                >
+                    <span class="name-text">${name}</span><span class="pencil-mark" aria-hidden="true">${icon('edit', 16)}</span>
+                </button>
+            </h2>`;
+        }
+        return html`<input
+            class="name-input"
+            type="text"
+            autocomplete="off"
+            spellcheck="false"
+            aria-label=${t('Name')}
+            placeholder=${r.fallback}
+            .value=${this.renaming}
+            @input=${(e: Event) => (this.renaming = (e.target as HTMLInputElement).value)}
+            @keydown=${(e: KeyboardEvent) => {
+                if (e.key === 'Enter') {
+                    e.preventDefault();
+                    this.#saveRename(r.current);
+                } else if (e.key === 'Escape') {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    this.#endRename();
+                }
+            }}
+            @blur=${() => this.#saveRename(r.current)}
+        />`;
+    }
+
+    #startRename(current: string) {
+        this.renaming = current;
+        void this.updateComplete.then(() => {
+            const input = this.renderRoot.querySelector<HTMLInputElement>('.name-input');
+            input?.focus();
+            input?.select();
+        });
+    }
+
+    /** The name back as a button, focus on it again. */
+    #endRename() {
+        this.renaming = null;
+        void this.updateComplete.then(() => this.renderRoot.querySelector<HTMLButtonElement>('.head .rename')?.focus());
+    }
+
+    /** Write the name when it changed; a blur after Enter or Escape finds nothing to do. */
+    #saveRename(current: string) {
+        if (this.renaming === null) return;
+        const text = this.renaming.trim();
+        if (text !== current) chatActions(this.store).renameContact(this.acc, this.jid, text);
+        this.#endRename();
+    }
+
+    /** More, for oneself: the menu of what else there is to do; no tile when there is nothing. */
     #moreTile(kind: ContactKind, chat: ChatEntry | null, address: string) {
         const ctx = { acc: this.acc, jid: this.jid, chat, kind, address };
         if (!menuItems('contact-info', ctx, this.store).length) return false;
@@ -1006,12 +1160,14 @@ export class AimContactInfo extends LitElement {
         </div>`;
     }
 
-    /** The address, copied on a tap, with its QR code (`xmpp:` URI) behind the tool at the right. */
+    /** The address, copied on a tap or by the copy tool beside it, with its QR code (`xmpp:` URI) behind the tool at the right. */
     #addressFact(address: string, cls = 'address') {
-        const value = html`<button type="button" class="copyable jid" title=${t('Copy address')} @click=${() => this.store.ui.copy(address, t('Address copied'))}>
-            ${address}
-        </button>`;
-        const tool = html`<button
+        const copy = () => void this.store.ui.copy(address, t('Address copied'));
+        const value = html`<button type="button" class="copyable jid" title=${t('Copy address')} @click=${copy}>${address}</button>`;
+        const tool = html`<button type="button" class="tool copy-address" title=${t('Copy address')} @click=${copy}>
+                ${icon('contentCopy', 20)}<span class="sr-only">${t('Copy address')}</span>
+            </button>
+            <button
             type="button"
             class="tool qr-toggle"
             title=${t('QR code')}
@@ -1233,10 +1389,19 @@ export class AimContactInfo extends LitElement {
         return html`<aim-media-rows class="card media" .store=${this.store} .acc=${this.acc} .jid=${chat} .name=${name}></aim-media-rows>`;
     }
 
-    /** Remove contact (a contact's only) and Block or Unblock (where the server blocks), last, as Telegram ends its page. */
-    #lastCard(kind: 'contact' | 'stranger', name: string) {
+    /**
+     * Commands… (XEP-0050, where one of their resources offers some), Remove
+     * contact (a contact's only) and Block or Unblock (where the server
+     * blocks), last, as Telegram ends its page.
+     */
+    #lastCard(kind: 'contact' | 'stranger', name: string, entry: ChatEntry | null) {
         const b = blocking(this.store);
         const rows = [];
+        if (offersCommands(this.store, this.acc, this.jid)) {
+            rows.push(
+                this.#glyphRow('terminal', t('Commands\u2026'), 'commands', () => this.store.ui.open('adhoc', { acc: this.acc, jid: this.jid, name: entry?.name || this.jid }), false),
+            );
+        }
         if (kind === 'contact') {
             rows.push(this.#glyphRow('personRemove', t('Remove contact…'), 'remove-contact', () => void this.#removeContact(), false));
         }

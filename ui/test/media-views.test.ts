@@ -7,6 +7,10 @@ import '../src/views/overlays.js';
 import '../src/views/media-browser.js';
 import type { AimOverlays } from '../src/views/overlays.js';
 import type { AimMediaBrowser, AimMediaRows } from '../src/views/media-browser.js';
+import type { JsonValue } from '../src/protocol/frames.js';
+import type { Attachment, Message } from '../src/protocol/model.js';
+import { attachment } from '../src/protocol/mock/fixtures.js';
+import { fakeBackend, flush } from './fake-transport.js';
 
 const ACC = 'ann@another.im';
 
@@ -81,7 +85,7 @@ describe('<aim-media-rows>', () => {
         expect(rows.every((r) => !!r.querySelector('.glyph svg') && /^\d+ /.test(r.textContent!.trim()) && !/^0 /.test(r.textContent!.trim()))).toBe(true);
         rows[0]!.click();
         const kind = rows[0]!.dataset.kind!;
-        const tab = kind === 'image' || kind === 'video' ? 'media' : kind;
+        const tab = kind === 'image' ? 'photo' : kind;
         expect(store.ui.state.sheets.map((s) => [s.kind, s.props])).toEqual([
             ['media-browser', { acc: ACC, jid: 'mira@example.org', name: 'Mira', tab }],
         ]);
@@ -95,7 +99,7 @@ describe('<aim-media-rows>', () => {
 });
 
 describe('<aim-media-browser>', () => {
-    it('opens on the Media tab, in month sections, a cell per picture, and pages the other tabs on a click', async () => {
+    it('opens on the Photos tab, in month sections, a cell per picture, and pages the other tabs on a click', async () => {
         const { backend, store, overlays } = await opened();
         store.ui.open('media-browser', { acc: ACC, jid: 'mira@example.org', name: 'Mira' });
         const el = await browser(overlays);
@@ -103,7 +107,8 @@ describe('<aim-media-browser>', () => {
         await el.updateComplete;
         const root = el.shadowRoot!;
         const tabs = [...root.querySelectorAll<HTMLButtonElement>('.tab')];
-        expect(tabs.map((b) => b.getAttribute('data-tab'))).toEqual(['media', 'file', 'audio', 'link']);
+        expect(tabs.map((b) => b.getAttribute('data-tab'))).toEqual(['photo', 'video', 'file', 'audio', 'link']);
+        expect(tabs.slice(0, 2).map((b) => b.textContent!.replace(/\d+/g, '').trim())).toEqual(['Photos', 'Videos']);
         expect(tabs[0]!.getAttribute('aria-selected')).toBe('true');
         expect(root.querySelector('aim-sheet')!.getAttribute('heading')).toBe('Media — Mira');
         // The pond picture, under its month.
@@ -112,16 +117,21 @@ describe('<aim-media-browser>', () => {
         expect(months[0]!.textContent).toMatch(/\d{4}/);
         const cells = [...root.querySelectorAll<HTMLButtonElement>('.cell')];
         expect(cells.length).toBeGreaterThan(0);
-        expect(cells[0]!.classList.contains('image')).toBe(true);
+        expect(cells.every((c) => c.classList.contains('image'))).toBe(true);
         // The bytes could not be fetched (no network), so the cell waits for a tap.
         expect(cells[0]!.querySelector('.fetch')).not.toBeNull();
-        // A tab switch asks for that kind.
+        // The mock has no video: Videos says so in its own words.
         tabs[1]!.click();
+        await wait(30);
+        await el.updateComplete;
+        expect(root.querySelector('.status')!.textContent).toContain('No videos here yet.');
+        // A tab switch asks for that kind.
+        tabs[2]!.click();
         await wait(30);
         await el.updateComplete;
         expect(root.querySelector('.tab[aria-selected="true"]')!.getAttribute('data-tab')).toBe('file');
         expect(root.querySelector('.status')!.textContent).toContain('No files here yet.');
-        tabs[3]!.click();
+        tabs[4]!.click();
         await wait(30);
         await el.updateComplete;
         expect(root.querySelector('.status')!.textContent).toContain('No links here yet.');
@@ -167,7 +177,7 @@ describe('<aim-media-browser>', () => {
         await backend.stop();
     });
 
-    it('opens the media viewer on a cell, among the pictures and videos it has loaded', async () => {
+    it('opens the media viewer on a cell, among the photos it has loaded', async () => {
         const { backend, store, overlays } = await opened();
         store.ui.open('media-browser', { acc: ACC, jid: '', name: '' });
         const el = await browser(overlays);
@@ -185,7 +195,117 @@ describe('<aim-media-browser>', () => {
         expect(items.length).toBe(cells.length);
         expect(top.props.index).toBe(items.length - 1);
         expect(items[items.length - 1]!.key).toBe(cells[0]!.dataset.key);
-        expect(items.every((i) => i.kind === 'image' || i.kind === 'video')).toBe(true);
+        expect(items.every((i) => i.kind === 'image')).toBe(true);
         await backend.stop();
+    });
+});
+
+/*
+ * Photos and Videos apart (the user, 2026-10-22: "Photos and Videos both
+ * goes to Media - so I guess we need to separate videos and photos in
+ * media gallery"), over a fake backend that answers the pages.
+ */
+describe('<aim-media-browser> Photos and Videos', () => {
+    const SEP = Date.UTC(2026, 8, 18, 9, 0, 0) * 1000;
+    const row = (ts: number, atts: Array<Partial<Attachment> & Pick<Attachment, 'url'>>): Message => ({
+        timestamp: ts,
+        is_outgoing: false,
+        edited: false,
+        edited_ts: 0,
+        retracted: false,
+        reply_to_ts: 0,
+        reactions: {},
+        content: { type: 'media', caption: '', attachments: atts.map((a) => attachment(a)) },
+    });
+    // A message with a picture and a clip, and one with a clip alone.
+    const rows = [
+        row(SEP, [
+            { url: 'https://h/a.png', mime: 'image/png' },
+            { url: 'https://h/v1.mp4', mime: 'video/mp4' },
+        ]),
+        row(SEP - 60_000_000, [{ url: 'https://h/v2.mp4', mime: 'video/mp4' }]),
+    ];
+
+    async function fakeBrowser(tab: string) {
+        const { transport, backend } = await fakeBackend();
+        const store = new Store(backend);
+        const el = document.createElement('aim-media-browser') as AimMediaBrowser;
+        el.store = store;
+        el.acc = ACC;
+        el.jid = 'mira@example.org';
+        el.name = 'Mira';
+        el.tab = tab as AimMediaBrowser['tab'];
+        document.body.appendChild(el);
+        await el.updateComplete;
+        const root = el.shadowRoot!;
+        const redraw = async () => {
+            await flush();
+            await el.updateComplete;
+        };
+        return { transport, store, el, root, redraw };
+    }
+
+    it('lists only videos on Videos, asking for that kind, with its own count; a cell pages the viewer among the videos', async () => {
+        const { transport, store, root, redraw } = await fakeBrowser('video');
+        expect(transport.calls('message', 'media').at(-1)![0]).toMatchObject({ kind: 'video' });
+        transport.answer('message', 'media_counts', { media: 3, image: 1, video: 2, file: 0, audio: 0, link: 0 });
+        transport.answer('message', 'media', rows as unknown as JsonValue);
+        await redraw();
+        expect(root.querySelector('.tab[aria-selected="true"]')!.getAttribute('data-tab')).toBe('video');
+        expect(root.querySelector('.tab[data-tab="photo"] .n')!.textContent).toBe('1');
+        expect(root.querySelector('.tab[data-tab="video"] .n')!.textContent).toBe('2');
+        const cells = [...root.querySelectorAll<HTMLButtonElement>('.cell')];
+        expect(cells.map((c) => c.classList.contains('video'))).toEqual([true, true]);
+        cells[1]!.click();
+        const top = store.ui.state.sheets.at(-1)!;
+        expect(top.kind).toBe('media-viewer');
+        const items = top.props.items as Array<{ kind: string }>;
+        expect(items.map((i) => i.kind)).toEqual(['video', 'video']);
+        expect(top.props.index).toBe(0);
+    });
+
+    it('lists only photos on Photos, asking for images, and says when there are none', async () => {
+        const { transport, root, redraw } = await fakeBrowser('photo');
+        expect(transport.calls('message', 'media').at(-1)![0]).toMatchObject({ kind: 'image' });
+        transport.answer('message', 'media', rows.slice(0, 1) as unknown as JsonValue);
+        await redraw();
+        const cells = [...root.querySelectorAll<HTMLButtonElement>('.cell')];
+        expect(cells.map((c) => c.classList.contains('image'))).toEqual([true]);
+        root.querySelector<HTMLButtonElement>('.tab[data-tab="photo"]')!.click();
+        transport.answer('message', 'media', [] as unknown as JsonValue);
+        await redraw();
+        expect(root.querySelector('.status')!.textContent).toContain('No photos here yet.');
+    });
+
+    it("opens an older caller's Media tab as Photos", async () => {
+        const { transport, root } = await fakeBrowser('media');
+        expect(transport.calls('message', 'media').at(-1)![0]).toMatchObject({ kind: 'image' });
+        expect(root.querySelector('.tab[aria-selected="true"]')!.getAttribute('data-tab')).toBe('photo');
+    });
+});
+
+describe('<aim-media-rows> Photos and Videos', () => {
+    it('opens Photos from the photos row and Videos from the videos row', async () => {
+        const { transport, backend } = await fakeBackend();
+        const store = new Store(backend);
+        const el = document.createElement('aim-media-rows') as AimMediaRows;
+        el.store = store;
+        el.acc = ACC;
+        el.jid = 'mira@example.org';
+        el.name = 'Mira';
+        document.body.appendChild(el);
+        await el.updateComplete;
+        transport.answer('message', 'media_counts', { media: 5, image: 3, video: 2, file: 0, audio: 0, link: 0 });
+        await flush();
+        await el.updateComplete;
+        const rows = [...el.shadowRoot!.querySelectorAll<HTMLButtonElement>('.media-row')];
+        expect(rows.map((r) => [r.dataset.kind, r.textContent!.replace(/\s+/g, ' ').trim()])).toEqual([
+            ['image', '3 photos'],
+            ['video', '2 videos'],
+        ]);
+        rows[0]!.click();
+        expect(store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'media-browser', props: { tab: 'photo' } });
+        rows[1]!.click();
+        expect(store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'media-browser', props: { tab: 'video' } });
     });
 });

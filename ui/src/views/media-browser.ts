@@ -8,7 +8,9 @@ import type { AppState, Store } from '../state/store.js';
 import {
     MEDIA_TABS,
     MediaList,
+    asTab,
     groupByMonth,
+    tabKind,
     mediaCounts,
     type MediaItem,
     type MediaListState,
@@ -29,7 +31,7 @@ import { itemAuthor, openMediaViewer, viewerItem } from './media-viewer.js';
 import { listRow } from './jid.js';
 
 /*
- * The media browser (MEDIA.md §5.1): a chat's pictures and videos, files,
+ * The media browser (MEDIA.md §5.1): a chat's photos, videos, files,
  * voice notes and links, newest first, in month sections, paged from the
  * last row. Contact info and room details open it through
  * `<aim-media-rows>`, on the tab of the row tapped.
@@ -43,7 +45,8 @@ import { listRow } from './jid.js';
  */
 
 const TAB_LABEL: Readonly<Record<MediaTab, () => string>> = {
-    media: () => t('Media'),
+    photo: () => t('Photos'),
+    video: () => t('Videos'),
     file: () => t('Files'),
     audio: () => t('Voice'),
     link: () => t('Links'),
@@ -52,7 +55,7 @@ const TAB_LABEL: Readonly<Record<MediaTab, () => string>> = {
 /** The count a tab shows beside its name, from `message media_counts`. */
 function tabCount(counts: MediaCounts | undefined, tab: MediaTab): number | undefined {
     if (!counts) return undefined;
-    return counts[tab];
+    return counts[tabKind(tab)];
 }
 
 @customElement('aim-media-browser')
@@ -64,14 +67,17 @@ export class AimMediaBrowser extends LitElement {
                 display: contents;
             }
 
+            /* Five tabs: on a phone they scroll sideways rather than cut a word. */
             .tabs {
                 display: flex;
                 gap: 4px;
                 margin-bottom: 12px;
+                overflow-x: auto;
+                scrollbar-width: none;
             }
 
             .tab {
-                flex: 1;
+                flex: 1 0 auto;
                 padding: 8px 4px;
                 border-radius: var(--radius-control);
                 color: var(--text-dim);
@@ -268,9 +274,9 @@ export class AimMediaBrowser extends LitElement {
     @property({ type: String }) name = '';
 
     /** The tab to open on: a media row of contact info opens on its kind's. */
-    @property({ type: String }) tab: MediaTab = 'media';
+    @property({ type: String }) tab: MediaTab = 'photo';
 
-    @state() private list: MediaListState = { tab: 'media', items: [], loading: false, loaded: false, failed: false, complete: false };
+    @state() private list: MediaListState = { tab: 'photo', items: [], loading: false, loaded: false, failed: false, complete: false };
 
     @state() private snapshot!: AppState;
 
@@ -289,7 +295,7 @@ export class AimMediaBrowser extends LitElement {
             this.store.subscribe((s) => (this.snapshot = s)),
             mediaCounts(this.store).subscribe(() => this.requestUpdate()),
         ];
-        this.#list.pick(MEDIA_TABS.includes(this.tab) ? this.tab : 'media');
+        this.#list.pick(asTab(this.tab));
     }
 
     override disconnectedCallback() {
@@ -373,8 +379,10 @@ export class AimMediaBrowser extends LitElement {
 
     #empty(tab: MediaTab): string {
         switch (tab) {
-            case 'media':
-                return t('No photos or videos here yet.');
+            case 'photo':
+                return t('No photos here yet.');
+            case 'video':
+                return t('No videos here yet.');
             case 'file':
                 return t('No files here yet.');
             case 'audio':
@@ -386,7 +394,7 @@ export class AimMediaBrowser extends LitElement {
 
     #section(sec: MediaSection, tab: MediaTab) {
         return html`<div class="month" data-month=${sec.key}>${sec.label}</div>
-            ${tab === 'media'
+            ${tab === 'photo' || tab === 'video'
                 ? html`<div class="grid">${sec.items.map((i) => this.#cell(i))}</div>`
                 : html`<div class="list">${sec.items.map((i) => this.#row(i, tab))}</div>`}`;
     }
@@ -515,12 +523,12 @@ export class AimMediaBrowser extends LitElement {
     // -- the viewer ------------------------------------------------------
 
     /**
-     * The media viewer (`media-viewer.ts`) on a cell, stepping through the
-     * pictures and videos this list has loaded, oldest first as a chat
-     * reads, so "next" is the newer one.
+     * The media viewer (`media-viewer.ts`) on a cell, stepping through what
+     * this tab has loaded -- the photos from Photos, the videos from Videos
+     * -- oldest first as a chat reads, so "next" is the newer one.
      */
     #view(item: MediaItem) {
-        const all = this.list.items.filter((i) => i.kind === 'image' || i.kind === 'video').reverse();
+        const all = this.list.items.filter((i) => i.kind === item.kind).reverse();
         const items = all.flatMap((i) => {
             const v = viewerItem(i.message, i.attachment!, i.chat, i.key);
             return v ? [v] : [];
@@ -545,8 +553,8 @@ interface MediaRow {
  * Voice tab lists both.
  */
 const MEDIA_ROWS: readonly MediaRow[] = [
-    { kind: 'image', tab: 'media', glyph: 'image', words: (n) => tn('{n} photo', '{n} photos', n) },
-    { kind: 'video', tab: 'media', glyph: 'videoCam', words: (n) => tn('{n} video', '{n} videos', n) },
+    { kind: 'image', tab: 'photo', glyph: 'image', words: (n) => tn('{n} photo', '{n} photos', n) },
+    { kind: 'video', tab: 'video', glyph: 'videoCam', words: (n) => tn('{n} video', '{n} videos', n) },
     { kind: 'file', tab: 'file', glyph: 'insertDriveFile', words: (n) => tn('{n} file', '{n} files', n) },
     { kind: 'audio', tab: 'audio', glyph: 'mic', words: (n) => tn('{n} voice message or audio', '{n} voice messages and audio', n) },
     { kind: 'link', tab: 'link', glyph: 'link', words: (n) => tn('{n} link', '{n} links', n) },
@@ -643,7 +651,7 @@ registerSheet('media-browser', (props, { store }) => {
         .acc=${acc}
         .jid=${String(props.jid ?? '')}
         .name=${String(props.name ?? '')}
-        .tab=${String(props.tab ?? 'media') as MediaTab}
+        .tab=${asTab(String(props.tab ?? 'photo'))}
     ></aim-media-browser>`;
 });
 
