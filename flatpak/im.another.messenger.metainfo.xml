@@ -42,6 +42,17 @@
   </developer>
 
   <releases>
+    <release version="0.7.0~rc1" date="2026-10-22" type="development">
+      <description>
+        <p>
+          Built on libtacky 1.1.0-rc1. Contacts and Bookmarks in one place,
+          with bookmarks you can manage; a Calls list; a simpler New chat;
+          Find people greyed out when the server has no directory; renaming
+          a contact by clicking their name; and separate Photos and Videos
+          in the media gallery.
+        </p>
+      </description>
+    </release>
     <release version="0.7.0~beta1" date="2026-10-21" type="development">
       <description>
         <p>
