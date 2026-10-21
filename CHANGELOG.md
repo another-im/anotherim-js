@@ -17,6 +17,10 @@ talks to the server.
   after a drag of files ended somewhere else (let go over another window,
   or cancelled), since the Linux shell reports no leave for that; it goes
   as soon as the pointer moves.
+- A light line could show along the bottom of the empty message field
+  while the caret blinked in it, at 100 % too: the field had lost its
+  20-pixel line to a slightly taller one and sat between screen pixels.
+  It is whole pixels again.
 
 ## 0.6.9 — 2026-10-21
 
