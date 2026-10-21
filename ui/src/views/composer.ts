@@ -157,12 +157,21 @@ export class AimComposer extends LitElement {
                 min-height: 40px;
                 max-height: 40vh;
                 padding: 10px 12px;
-                line-height: 20px;
                 border: var(--hairline-width) solid var(--hairline);
                 border-radius: var(--radius-card);
                 background: var(--field);
                 color: var(--text-primary);
+                /* The line-height after the font: the shorthand resets it,
+                   and declared before it the 20px was lost to the page's
+                   1.45 (20.3px), so the field was 42.297px tall and its
+                   lines fractional; then #fit()'s whole-pixel scrollHeight
+                   left the empty box 0.3px short of its own line, and the
+                   box, its caret and its border sat between device pixels.
+                   The user (2026-10-21, 100 %) saw a light line along the
+                   bottom of the empty, focused field while the caret
+                   blinked. */
                 font: inherit;
+                line-height: 20px;
                 resize: none;
                 /* Not a scroller while the words fit, which #fit() sees to:
                    only past max-height does the field scroll (.scrolls). The

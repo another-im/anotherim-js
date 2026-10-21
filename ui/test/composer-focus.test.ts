@@ -502,6 +502,25 @@ describe('the field scrolls only once it is full', () => {
     });
 });
 
+describe('the field keeps its 20px line', () => {
+    // `font: inherit` resets line-height, and declared after the 20px it gave
+    // the field the page's 1.45 (20.3px): an empty field 42.297px tall, its
+    // caret and border between device pixels, and #fit()'s whole-pixel
+    // scrollHeight 0.3px short of the line. The user (2026-10-21, 100 %) saw
+    // a light line along the bottom of the empty, focused field while the
+    // caret blinked. happy-dom resolves no cascade, so the order is read.
+    it('declares line-height after the font shorthand in the field\'s rule', () => {
+        const styles = (customElements.get('aim-composer') as unknown as { elementStyles: Array<{ cssText: string }> }).elementStyles;
+        const css = styles.map((x) => x.cssText).join('\n').replace(/\/\*[\s\S]*?\*\//g, '');
+        const rule = /(?:^|\})\s*textarea\s*\{([^}]*)\}/.exec(css)![1];
+        const font = rule.lastIndexOf('font:');
+        const line = rule.lastIndexOf('line-height:');
+        expect(font).toBeGreaterThan(-1);
+        expect(line).toBeGreaterThan(font);
+        expect(rule.slice(line)).toMatch(/^line-height:\s*20px/);
+    });
+});
+
 describe('a member\'s "Mention" into the field', () => {
     const source = {
         acc: 'ann@x',

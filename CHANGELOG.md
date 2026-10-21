@@ -13,6 +13,10 @@ talks to the server.
 - On Linux the XML console window had the system's light title bar while
   the app was in night mode; it draws its own now, as the main window
   does, with the window's title and buttons, in the app's theme.
+- A light line could show along the bottom of the empty message field
+  while the caret blinked in it, at 100 % too: the field had lost its
+  20-pixel line to a slightly taller one and sat between screen pixels.
+  It is whole pixels again.
 
 ## 0.6.9 — 2026-10-21
 
