@@ -1969,5 +1969,6 @@
         "one": "{n} tarra",
         "other": "{n} tarraa"
     },
-    "direct or relayed": "suoraan tai välitettynä"
+    "direct or relayed": "suoraan tai välitettynä",
+    "No calls yet.": "Ei vielä puheluita."
 }

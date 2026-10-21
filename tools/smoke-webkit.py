@@ -224,6 +224,7 @@ def sheet(tag):
 FP = sheet('aim-find-people-sheet')
 AC = sheet('aim-add-contact-sheet')
 NW = sheet('aim-networks-sheet')
+CS = sheet('aim-calls-sheet')
 
 
 # The call: its sheet (call-view.ts in an aim-sheet) and the dock's strip it
@@ -646,6 +647,25 @@ SCREENS = [
         ('not linked: Telegram is not named', f"{AC}.querySelector('.reach').textContent.trim() === 'another.im address · phone (Telephone)'"),
         f"(() => {{ const i = {AC}.querySelector('#add-text'); i.value = '@alice_example'; i.dispatchEvent(new Event('input')); }})()",
         ('and an @username reaches nothing, with no Link button', f"!{AC}.querySelector('.hits') && !!{AC}.querySelector('.unreachable') && !{AC}.querySelector('.link')"),
+    ]),
+    # Calls, from the account menu: the account's call log (calls-sheet.ts),
+    # the mock's five logged calls with Pavel, newest first, under a day heading.
+    ('calls sheet', 1100, 720, [
+        "while (anotherim.store.ui.state.sheets.length) anotherim.store.ui.close()",
+        "anotherim.store.ui.open('calls', { acc: 'ann@another.im' })",
+        ('five calls with Pavel under a day heading, newest first', f"(() => {{ const s = {CS}; const r = [...s.querySelectorAll('li.call')]; return r.length === 5 && r.every((x) => x.dataset.jid === 'pavel@another.im' && x.querySelector('.name').textContent.trim() === 'Pavel') && s.querySelector('li.day') !== null && r[0].querySelector('.title-text').textContent.trim() === 'Missed video call'; }})()"),
+        ('the arrows red for the missed and declined, green for the rest', f"[...{CS}.querySelectorAll('li.call .arrow')].map((a) => a.classList.contains('arrow--bad') ? 'r' : 'g').join('') === 'rgggr'"),
+        ('a call back on each, the camera for a video call', f"[...{CS}.querySelectorAll('li.call .back')].map((b) => b.getAttribute('aria-label')).join() === 'Video call,Audio call,Video call,Audio call,Audio call'"),
+        ('a row is one line of avatar, name over what, and the glyph', f"(() => {{ const r = {CS}.querySelector('li.call'); const a = r.querySelector('aim-avatar').getBoundingClientRect(); const b = r.querySelector('.back').getBoundingClientRect(); return Math.round(a.width) === 40 && Math.abs((a.top + a.bottom) / 2 - (b.top + b.bottom) / 2) < 3 && b.left > a.right; }})()"),
+        ('the rows fit the sheet', f"(() => {{ const b = {CS}.querySelector('aim-sheet').shadowRoot.querySelector('.body'); return b.scrollWidth <= b.clientWidth + 1; }})()"),
+        f"{CS}.querySelector('li.call button.row').click()",
+        ('a tap opens the chat and closes the sheet', "!anotherim.store.ui.state.sheets.some((s) => s.kind === 'calls') && anotherim.store.state.openChat === 'pavel@another.im'"),
+    ]),
+    ('calls sheet phone', 380, 720, [
+        "while (anotherim.store.ui.state.sheets.length) anotherim.store.ui.close()",
+        "anotherim.store.ui.open('calls', { acc: 'ann@another.im' })",
+        ('the log takes the whole window', f"(() => {{ const c = {CS}.querySelector('aim-sheet').shadowRoot.querySelector('.card').getBoundingClientRect(); return c.width === innerWidth && c.height === innerHeight; }})()"),
+        ('the rows do not scroll sideways, the glyph inside the window', f"(() => {{ const b = {CS}.querySelector('aim-sheet').shadowRoot.querySelector('.body'); const g = {CS}.querySelector('li.call .back').getBoundingClientRect(); return b.scrollWidth <= b.clientWidth + 1 && g.right <= innerWidth; }})()"),
     ]),
     # External networks, under More: a row per transport, Link/Unlink, its commands behind "…".
     ('external networks', 1100, 720, [
@@ -1168,7 +1188,7 @@ def account_screens(theme):
         (f'account menu {theme}', 1100, 720, [
             f"{LIST}.querySelector('.title .me').click()",
             ('the account first, with its picture, dot and status, ticked', f"(() => {{ const b = {MENU}.querySelector('button.item'); return !!b.querySelector('.icon-slot aim-avatar') && !!b.querySelector('.icon-slot .dot') && b.querySelector('.line2').textContent.trim().length > 0 && !!b.querySelector('.checked'); }})()"),
-            ('then Add an account, Set status, My profile, Saved messages, Contacts, Find people, Settings, More', f"[...{MENU}.querySelectorAll('button.item .label')].map((l) => (l.querySelector('.line1') || l).textContent.trim()).slice(1).join('|') === 'Add an account…|Set status…|My profile|Saved messages|Contacts|Find people|Settings|More'"),
+            ('then Add an account, Set status, My profile, Saved messages, Contacts, Calls, Find people, Settings, More', f"[...{MENU}.querySelectorAll('button.item .label')].map((l) => (l.querySelector('.line1') || l).textContent.trim()).slice(1).join('|') === 'Add an account…|Set status…|My profile|Saved messages|Contacts|Calls|Find people|Settings|More'"),
             ('More wears its chevron', f"!!{MENU}.querySelector('button.item:last-of-type .more-mark svg')"),
             ('My profile wears one person, Contacts two', f"(() => {{ const b = [...{MENU}.querySelectorAll('button.item')]; const of = (l) => b.find((x) => x.querySelector('.label').textContent.trim() === l).querySelector('.icon-slot [data-icon]').dataset.icon; return of('My profile') === 'person' && of('Contacts') === 'group'; }})()"),
             ('the menu stays on screen', f"(() => {{ const r = {MENU}.getBoundingClientRect(); return r.right <= innerWidth && r.bottom <= innerHeight && r.left >= 0; }})()"),

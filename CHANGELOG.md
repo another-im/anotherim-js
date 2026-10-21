@@ -4,6 +4,15 @@ What changed in another.im, newest first, in plain words. Each version
 names the libtacky it is built on: that is the library underneath that
 talks to the server.
 
+## Unreleased
+
+**Added**
+- Calls in the main menu, after Contacts: the account's calls, newest
+  first under a day heading, each with the contact, which way it went and
+  how it ended (Outgoing, Incoming, Missed, voice or video), when, and how
+  long it lasted. A tap opens the chat; the phone or camera at the right
+  calls them back.
+
 ## 0.7.0-beta1 — 2026-10-21
 
 Built on libtacky 1.1.0-beta3.

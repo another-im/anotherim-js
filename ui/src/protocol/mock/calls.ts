@@ -1,4 +1,5 @@
 import type { Args, JsonValue } from '../frames.js';
+import type { Message } from '../model.js';
 import { ACCOUNT } from './fixtures.js';
 import { mockHandler, type MockContext } from './handlers.js';
 import { mockSecurity } from './call-security.js';
@@ -116,3 +117,22 @@ mockHandler('mock.nativeVideo', (args: Args, ctx: MockContext) => {
 });
 
 useFrameSource(mockFrames);
+
+/*
+ * `calls history`: the account's logged calls, newest first, as the message
+ * rows that log them, each with the chat it sits in (`chat_jid`), `before`
+ * paging back from a stamp and `limit` rows at a time -- the store's
+ * `callRows` over the mock's history. Nothing is hidden here (`calls hide`).
+ */
+mockHandler('calls.history', (args: Args, ctx: MockContext) => {
+    const limit = Number(args.limit ?? 50) || 50;
+    const before = Number(args.before ?? 0);
+    const rows: Array<Message & { chat_jid: string }> = [];
+    for (const [jid, list] of Object.entries(ctx.history)) {
+        for (const m of list) if (m.content?.type === 'call' && !m.retracted) rows.push({ ...m, chat_jid: jid });
+    }
+    return rows
+        .filter((m) => !before || m.timestamp < before)
+        .sort((a, b) => b.timestamp - a.timestamp)
+        .slice(0, limit) as unknown as JsonValue;
+});
