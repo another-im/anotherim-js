@@ -40,6 +40,7 @@ import {
     uploadGone,
     confirmDelete,
     newestOwnEditable,
+    openOrSave,
     react,
     retry,
     viewXml,
@@ -1766,6 +1767,9 @@ export class AimChatView extends LitElement {
                     @save-attachment=${(e: CustomEvent<{ url: string; name: string }>) => {
                         if (this.store) void saveAttachment(this.store, e.detail);
                     }}
+                    @choose-attachment=${(e: CustomEvent<{ url: string; name: string; mime: string }>) => {
+                        if (this.store) void openOrSave(this.store, e.detail);
+                    }}
                     @accept-transfer=${(e: CustomEvent<{ ts: number }>) => this.store?.acceptTransfer(e.detail.ts)}
                     @decline-transfer=${(e: CustomEvent<{ ts: number }>) => this.store?.declineTransfer(e.detail.ts)}
                     @cancel-transfer=${(e: CustomEvent<{ ts: number }>) => this.store?.cancelTransfer(e.detail.ts)}
@@ -1780,7 +1784,18 @@ export class AimChatView extends LitElement {
             </div>
             ${this.#composer(name)}
             ${modules.threads && this.store && threads(this.store).pane
-                ? html`<aim-thread-pane .store=${this.store} .transfers=${this.transfers} .direct=${this.direct} .chatName=${name}></aim-thread-pane>`
+                ? html`<aim-thread-pane
+                      .store=${this.store}
+                      .transfers=${this.transfers}
+                      .direct=${this.direct}
+                      .chatName=${name}
+                      @save-attachment=${(e: CustomEvent<{ url: string; name: string }>) => {
+                          if (this.store) void saveAttachment(this.store, e.detail);
+                      }}
+                      @choose-attachment=${(e: CustomEvent<{ url: string; name: string; mime: string }>) => {
+                          if (this.store) void openOrSave(this.store, e.detail);
+                      }}
+                  ></aim-thread-pane>`
                 : nothing}
         `;
     }

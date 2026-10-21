@@ -193,10 +193,10 @@ const NOT_OPENED = 'not opened';
  * the host's `files.open`, which takes nothing but a file there or one
  * the shell saved through its dialog; a browser with a blocker set the
  * same way is told so.
- * The shell opens only a kind of file a viewer shows (`open.rs`'s
- * `OPENABLE`; review 2026-09-29, H3): a program a sender named is left in
- * the downloads folder, and the toast says it was saved rather than that
- * it failed.
+ * The shell opens any kind of file but one that runs (`open.rs`'s
+ * `NEVER_OPENED`; review 2026-09-29, H3): a program a sender named is left
+ * in the downloads folder, and the toast says it was saved rather than
+ * that it failed.
  *
  * In the Android app the plain bytes go to whatever views their type, by a
  * content:// URI of the shell's own (state/android-files.ts), or to the
@@ -246,6 +246,26 @@ export function openAttachment(store: Store, url: string, mime = '', name = ''):
             tab.close();
             console.error('anotherim: could not open the attachment', err);
         });
+}
+
+/**
+ * A file the app cannot show itself, clicked: the reader is asked whether
+ * to open it, with the app the system uses for that kind of file
+ * (`openAttachment`), or to save it (the user, 2026-10-21: "when file is
+ * unknown and we can't show it - then ask user to whether open or save
+ * this file on click"). A program the sender named is still never run: the
+ * shell keeps it saved and the toast says so (`open.rs`).
+ */
+export async function openOrSave(store: Store, a: { url: string; name?: string; mime?: string }): Promise<void> {
+    const name = a.name || t('file');
+    const choice = await store.ui.choose({
+        title: name,
+        text: t('Open it with the app your system uses for this kind of file, or save it?'),
+        confirm: t('Open'),
+        alternate: t('Save…'),
+    });
+    if (choice === 'confirm') openAttachment(store, a.url, a.mime ?? '', name);
+    else if (choice === 'alternate') await saveAttachment(store, { url: a.url, name, mime: a.mime });
 }
 
 /** Only a plain web address is worth putting on the clipboard (`ChatBubble.qml`'s Copy URL rule). */

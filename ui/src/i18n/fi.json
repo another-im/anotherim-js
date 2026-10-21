@@ -891,6 +891,8 @@
     "Saved to Downloads": "Tallennettu Lataukset-kansioon",
     "Saved to your downloads.": "Tallennettu latauksiisi.",
     "Saved to your downloads. Files of this kind are not opened from the app.": "Tallennettu latauksiisi. Tämän tyyppisiä tiedostoja ei avata sovelluksesta.",
+    "Open it with the app your system uses for this kind of file, or save it?": "Avataanko se sovelluksella, jota järjestelmä käyttää tämän tyyppisille tiedostoille, vai tallennetaanko?",
+    "Open or save": "Avaa tai tallenna",
     "Saved to {path}.": "Tallennettu polkuun {path}.",
     "Save…": "Tallenna…",
     "Save… ({what})": "Tallenna… ({what})",

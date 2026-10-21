@@ -891,6 +891,8 @@
     "Saved to Downloads": "Salvestatud kausta Allalaadimised",
     "Saved to your downloads.": "Salvestatud teie allalaadimiste kausta.",
     "Saved to your downloads. Files of this kind are not opened from the app.": "Salvestatud teie allalaadimiste kausta. Sellist tüüpi faile rakendusest ei avata.",
+    "Open it with the app your system uses for this kind of file, or save it?": "Kas avada see rakendusega, mida süsteem seda tüüpi failide jaoks kasutab, või salvestada?",
+    "Open or save": "Ava või salvesta",
     "Saved to {path}.": "Salvestatud asukohta {path}.",
     "Save…": "Salvesta…",
     "Save… ({what})": "Salvesta… ({what})",

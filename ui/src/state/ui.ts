@@ -89,6 +89,9 @@ export type DialogSpec =
           danger?: boolean;
           /** Cancel has the focus, so Enter does not do what cannot be undone. */
           safeFocus?: boolean;
+          /** A second way forward beside the confirm button (`Ui.choose`), and what it does. */
+          alternate?: string;
+          onAlternate?: () => void;
           resolve: (ok: boolean) => void;
       }
     | {
@@ -212,6 +215,34 @@ export class Ui {
                     resolve: (ok) => {
                         this.#patch({ dialog: null });
                         resolve(ok);
+                    },
+                },
+            });
+        });
+    }
+
+    /**
+     * Ask which of two ways to go: `'confirm'` for the default button,
+     * `'alternate'` for the one beside it, null on cancel or Esc.
+     */
+    choose(opts: { title: string; text?: string; confirm: string; alternate: string }): Promise<'confirm' | 'alternate' | null> {
+        return new Promise((resolve) => {
+            this.#cancelDialog();
+            this.#patch({
+                menu: null,
+                dialog: {
+                    type: 'confirm',
+                    title: opts.title,
+                    text: opts.text,
+                    confirm: opts.confirm,
+                    alternate: opts.alternate,
+                    onAlternate: () => {
+                        this.#patch({ dialog: null });
+                        resolve('alternate');
+                    },
+                    resolve: (ok) => {
+                        this.#patch({ dialog: null });
+                        resolve(ok ? 'confirm' : null);
                     },
                 },
             });

@@ -911,6 +911,8 @@
     "Saved to Downloads": "Збережено в «Завантаження»",
     "Saved to your downloads.": "Збережено у ваші завантаження.",
     "Saved to your downloads. Files of this kind are not opened from the app.": "Збережено у ваші завантаження. Файли такого типу не відкриваються з застосунку.",
+    "Open it with the app your system uses for this kind of file, or save it?": "Відкрити його в застосунку, який система використовує для таких файлів, чи зберегти?",
+    "Open or save": "Відкрити або зберегти",
     "Saved to {path}.": "Збережено в {path}.",
     "Save…": "Зберегти…",
     "Save… ({what})": "Зберегти… ({what})",

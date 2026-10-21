@@ -44,7 +44,7 @@ import './muc-details.js';
 import './overlays.js';
 import './welcome.js';
 import { openMenu } from './menus.js';
-import { openAttachment } from './chat-actions.js';
+import { openOrSave } from './chat-actions.js';
 import { viewAttachment } from './media-viewer.js';
 import { t, tn } from '../i18n/index.js';
 import { dispatchShortcut } from './shortcuts.js';
@@ -835,7 +835,7 @@ export class AimAppShell extends LitElement {
      * not show goes where the bubble menu's Open sends it (`chat-actions.ts`).
      */
     #openAttachment(url: string, mime: string, kind = '') {
-        if (!viewAttachment(this.store, url, mime, kind)) openAttachment(this.store, url, mime);
+        if (!viewAttachment(this.store, url, mime, kind)) void openOrSave(this.store, { url, mime });
     }
 }
 

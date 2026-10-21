@@ -50,8 +50,9 @@
           longer flickers while a sync brings messages in. The Enter key has
           three choices, conversation details can sit beside the chat, room
           messages always show their sender's name, files dragged in from
-          the file manager are attached in the Flatpak, and a file sent
-          directly to a contact can travel through your server's relay.
+          the file manager are attached in the Flatpak, a file sent
+          directly to a contact can travel through your server's relay, and
+          a file the app cannot show asks whether to open or save it.
         </p>
       </description>
     </release>

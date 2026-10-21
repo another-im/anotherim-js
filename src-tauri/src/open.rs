@@ -26,12 +26,18 @@
 //! And one list of kinds (review 2026-09-29, H3): the bytes are a remote
 //! sender's, and the platform's opener runs what it is given -- an `.hta`,
 //! `.bat` or `.js` on Windows, a `.command` or `.app` on macOS, a
-//! `.desktop` file's `Exec=` on Linux. So "Open" takes only a picture, a
-//! sound, a video or a document a viewer shows (`OPENABLE`, judged by the
-//! last extension, so `invoice.pdf.hta` is an `.hta`; for a saved file
+//! `.desktop` file's `Exec=` on Linux. So "Open" takes any kind of file but
+//! the ones that run (`NEVER_OPENED`: programs, scripts, installers,
+//! shortcuts, Office files that carry macros, web pages and SVG, judged by
+//! the last extension, so `invoice.pdf.hta` is an `.hta`; for a saved file
 //! judged on the name asked for and on the name it resolves to, so a link
-//! called `.pdf` to a saved `.hta` is still an `.hta`); anything else stays
-//! saved and the page says where. Every file `file_save` writes is also
+//! called `.pdf` to a saved `.hta` is still an `.hta`), and none without an
+//! extension, whose kind the opener would guess; such a file stays
+//! saved and the page says where. Since 2026-10-21 the rest goes to the
+//! app the system has for it, where it was a short list of pictures,
+//! sounds, videos and documents before: the page now asks the reader to
+//! open or to save a file it cannot show (the user: "Open should open the
+//! file by operating system preferred app"). Every file `file_save` writes is also
 //! marked as downloaded where the platform has a mark (`mark_downloaded`:
 //! `com.apple.quarantine` on macOS, the `Zone.Identifier` stream on
 //! Windows), so Gatekeeper and SmartScreen treat a file opened later from
@@ -48,26 +54,39 @@ use std::sync::Mutex;
 /// saved rather than that it could not be opened.
 pub const NOT_OPENED: &str = "not opened";
 
-/// The extensions "Open" hands to the opener: what a viewer shows and does
-/// not run. Office formats that carry macros (`.docm`, `.xlsm`, the old
-/// binary `.doc`/`.xls`/`.ppt`), scripts, installers, archives, web pages
-/// and SVG (script in a browser tab) are left out on purpose.
-const OPENABLE: &[&str] = &[
-    // pictures
-    "png", "jpg", "jpeg", "gif", "webp", "avif", "heic", "heif", "bmp", "tif", "tiff",
-    // sound
-    "mp3", "m4a", "aac", "ogg", "oga", "opus", "flac", "wav", "weba",
-    // video
-    "mp4", "m4v", "mov", "webm", "mkv", "ogv",
-    // documents
-    "pdf", "txt", "odt", "ods", "odp", "docx", "xlsx", "pptx", "epub",
+/// The extensions "Open" never hands to the opener, in lower case: what
+/// the platform would run rather than show. Windows' programs, scripts,
+/// installers, shortcuts and help files; macOS' applications, installers
+/// and scripts; Linux's launchers, scripts and packages; archives of
+/// Java; the Office formats that carry macros (with the old binary
+/// `.doc`/`.xls`/`.ppt`); web pages and SVG, which run script in a
+/// browser tab; disk images, which mount and may autorun.
+const NEVER_OPENED: &[&str] = &[
+    // Windows
+    "exe", "com", "scr", "pif", "msi", "msp", "mst", "msix", "msixbundle", "appx", "appxbundle", "appinstaller",
+    "application", "bat", "cmd", "hta", "js", "jse", "vb", "vbs", "vbe", "wsf", "wsh", "wsc", "ws", "ps1", "ps1xml",
+    "ps2", "psc1", "psd1", "psm1", "msh", "msh1", "msh2", "mshxml", "lnk", "url", "scf", "reg", "inf", "cpl", "msc",
+    "gadget", "hlp", "chm", "sct", "shb", "shs", "xbap", "website", "settingcontent-ms", "library-ms", "search-ms",
+    "diagcab", "mde", "mda", "mdb", "accde", "ade", "adp", "ins", "isp", "its", "iso", "img", "vhd", "vhdx",
+    // Office with macros, and the old binary formats
+    "doc", "dot", "docm", "dotm", "xls", "xlt", "xlsm", "xltm", "xlsb", "xlam", "xll", "ppt", "pot", "pptm", "potm",
+    "ppsm", "ppam", "sldm",
+    // macOS
+    "app", "command", "tool", "pkg", "mpkg", "dmg", "terminal", "workflow", "action", "scpt", "scptd", "applescript",
+    "osax", "prefpane", "kext", "plugin", "webloc", "inetloc", "fileloc",
+    // Linux and Unix
+    "desktop", "sh", "bash", "zsh", "csh", "ksh", "fish", "run", "bin", "out", "elf", "so", "ko", "appimage", "deb",
+    "rpm", "snap", "flatpak", "flatpakref", "flatpakrepo",
+    // anywhere
+    "jar", "jnlp", "py", "pyc", "pyw", "pl", "rb", "php", "apk", "xapk", "aab", "html", "htm", "xhtml", "xht",
+    "shtml", "mht", "mhtml", "svg", "svgz",
 ];
 
-/// Whether "Open" takes a file called `name`: its last extension, in any
-/// case, is on `OPENABLE`.
+/// Whether "Open" takes a file called `name`: it has an extension, and its
+/// last one, in any case, is not on `NEVER_OPENED`.
 pub fn openable(name: &str) -> bool {
     match name.rsplit_once('.') {
-        Some((stem, ext)) if !stem.is_empty() => OPENABLE.contains(&ext.to_ascii_lowercase().as_str()),
+        Some((stem, ext)) if !stem.is_empty() && !ext.is_empty() => !NEVER_OPENED.contains(&ext.to_ascii_lowercase().as_str()),
         _ => false,
     }
 }
@@ -206,7 +225,7 @@ impl Saved {
 }
 
 /// `path` as a file the shell may open: an absolute path whose last
-/// component is a plain file name of a kind on `OPENABLE`, which is a
+/// component is a plain file name of a kind not on `NEVER_OPENED`, which is a
 /// regular file on disk, and whose parent is `downloads` exactly or which
 /// resolves to one of `saved` (canonical paths of the files the shell
 /// wrote; `Saved`). A saved file is answered with the path it resolves to,
@@ -424,6 +443,24 @@ mod tests {
             let file = dir.join(name);
             std::fs::write(&file, b"x").unwrap();
             assert!(saved_file(file.to_str().unwrap(), &dir, &none()).is_ok(), "{name}");
+        }
+    }
+
+    #[test]
+    fn a_kind_the_page_cannot_show_goes_to_the_systems_app_unless_it_runs() {
+        // The user, 2026-10-21: "Open should open the file by operating
+        // system preferred app" -- archives, tables, notes, contacts, ebooks.
+        let (dir, _) = downloads();
+        for name in ["data.csv", "archive.zip", "notes.md", "contacts.vcf", "book.fb2", "drawing.dwg", "track.gpx", "a.tar.gz"] {
+            let file = dir.join(name);
+            std::fs::write(&file, b"x").unwrap();
+            assert!(saved_file(file.to_str().unwrap(), &dir, &none()).is_ok(), "{name}");
+        }
+        for name in ["tool.AppImage", "setup.msi", "x.ps1", "mac.dmg", "pkg.deb", "s.sh", "trailingdot.", "slides.pptm", "old.doc", "p.py"] {
+            let file = dir.join(name);
+            std::fs::write(&file, b"x").unwrap();
+            let err = saved_file(file.to_str().unwrap(), &dir, &none()).unwrap_err();
+            assert!(err.starts_with(NOT_OPENED), "{name}: {err}");
         }
     }
 

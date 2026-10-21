@@ -574,6 +574,21 @@ export class AimMessageRow extends LitElement {
                 white-space: nowrap;
             }
 
+            /* A file here to open: its name is the button that asks Open or Save…. */
+            .attachment button.name {
+                border: 0;
+                padding: 0;
+                background: none;
+                color: inherit;
+                font: inherit;
+                text-align: start;
+                cursor: pointer;
+            }
+
+            .attachment button.name:hover {
+                text-decoration: underline;
+            }
+
             /*
              * Sized so the bubble does not jump when the picture arrives: a
              * placeholder of the same width is drawn while it is on its way.
@@ -1663,11 +1678,22 @@ export class AimMessageRow extends LitElement {
         }
         if (a.kind === 'video_note') return this.#videoNote(a, tr);
         if (isVideo(a)) return this.#video(a, tr, at);
+        // A file here to open: a click on its name asks Open or Save…
+        // (chat-actions.ts openOrSave).
+        const here = tr?.state === 'done';
         return html`<div class="attachment">
             ${icon('attachFile', 18)}
-            <span class="grow">${a.name || a.url}</span>
+            ${here
+                ? html`<button
+                      class="grow name"
+                      title=${t('Open or save')}
+                      @click=${() => this.#fire('choose-attachment', { url: a.url, name: a.name, mime: a.mime })}
+                  >
+                      ${a.name || a.url}
+                  </button>`
+                : html`<span class="grow">${a.name || a.url}</span>`}
             <span class="dim">${size(a.size)}</span>
-            ${tr?.state === 'done'
+            ${here
                 ? html`<button
                       class="link"
                       title=${t('Save…')}

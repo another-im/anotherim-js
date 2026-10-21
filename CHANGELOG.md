@@ -25,6 +25,11 @@ Built on libtacky 1.1.0-beta2.
 - A file sent directly to a contact's device can now also travel by a
   SOCKS5 bytestream, straight or through your server's relay; its card
   says "direct or relayed".
+- A file the app cannot show (a table, an archive, notes) asks, when you
+  click its name, whether to open it or save it. Open hands it to the app
+  your system uses for that kind of file, where before the desktop app
+  opened only pictures, sound, video and documents. Programs, scripts and
+  installers a sender names are still only saved, never run.
 
 **Fixed**
 - Contact info, "Online on": each device shows its own dot and last seen,

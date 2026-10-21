@@ -317,7 +317,8 @@ export class AimOverlays extends LitElement {
             }
 
             /* Cancel reads as a button, not as a word beside the real one. */
-            .dialog .cancel {
+            .dialog .cancel,
+            .dialog .alternate {
                 border: var(--hairline-width) solid var(--hairline);
             }
 
@@ -610,6 +611,11 @@ export class AimOverlays extends LitElement {
                     : nothing}
                 <div class="buttons">
                     <button type="button" class="btn btn--quiet cancel" @click=${cancel}>${t('Cancel')}</button>
+                    ${d.type === 'confirm' && d.alternate
+                        ? html`<button type="button" class="btn btn--quiet alternate" @click=${() => d.onAlternate?.()}>
+                              ${d.alternate}
+                          </button>`
+                        : nothing}
                     <button type="submit" class="btn ${d.danger ? 'btn--danger' : ''}">
                         ${d.confirm}
                     </button>

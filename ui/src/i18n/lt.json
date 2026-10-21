@@ -911,6 +911,8 @@
     "Saved to Downloads": "Įrašyta į Atsisiuntimus",
     "Saved to your downloads.": "Įrašyta į jūsų atsiuntimus.",
     "Saved to your downloads. Files of this kind are not opened from the app.": "Įrašyta į jūsų atsiuntimus. Tokio tipo failai iš programos neatveriami.",
+    "Open it with the app your system uses for this kind of file, or save it?": "Atidaryti jį programa, kurią sistema naudoja tokio tipo failams, ar išsaugoti?",
+    "Open or save": "Atidaryti arba išsaugoti",
     "Saved to {path}.": "Įrašyta į {path}.",
     "Save…": "Įrašyti…",
     "Save… ({what})": "Įrašyti… ({what})",

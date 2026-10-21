@@ -525,6 +525,23 @@ describe('<aim-message-row>', () => {
         expect(saved).toEqual([{ url: 'https://x/notes.pdf', name: 'notes.pdf' }]);
     });
 
+    it('asks Open or Save… on a click on a fetched file\'s name, and a file not fetched has no such button', async () => {
+        const el = await mount(document.createElement('aim-message-row'));
+        el.message = withImage('https://x/data.csv', { type: 'file', name: 'data.csv', mime: 'text/csv' });
+        await el.updateComplete;
+        expect(el.shadowRoot!.querySelector('.attachment button.name')).toBeNull();
+        el.transfers = {
+            'https://x/data.csv': { state: 'done', loaded: 9, total: 9, src: 'blob:fake', width: 0, height: 0, error: '' },
+        };
+        await el.updateComplete;
+        const asked: Array<{ url: string; name: string; mime: string }> = [];
+        el.addEventListener('choose-attachment', (e) => asked.push((e as CustomEvent).detail));
+        const name = el.shadowRoot!.querySelector<HTMLButtonElement>('.attachment button.name')!;
+        expect(name.textContent?.trim()).toBe('data.csv');
+        name.click();
+        expect(asked).toEqual([{ url: 'https://x/data.csv', name: 'data.csv', mime: 'text/csv' }]);
+    });
+
     it('draws a file on its way up, with a way to give up on it', async () => {
         const el = await mount(document.createElement('aim-message-row'));
         el.upload = {
