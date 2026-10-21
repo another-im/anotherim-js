@@ -553,9 +553,39 @@ export class TackyApi {
 
     // -- chats and history ---------------------------------------------
 
+    /**
+     * The account's whole list. One `chatlist get` out per account at a
+     * time, shared by whoever asks while it is out: the list itself
+     * (`Store.refreshChats`), the unread count (`unread.ts`) and the tray's
+     * (`tray.ts`) each re-read on every `chatlist <Changed>`, and a connect
+     * brings two of those (the roster's and the bookmarks' clear) besides
+     * the store's own re-read on `connected` -- seven reads of every chat's
+     * tail and tally on libtacky's one thread, in the middle of the
+     * catch-up that thread is walking (the user, 2026-10-21: the desktop
+     * slow to catch up where the phone was quick). Sharing is exact, not
+     * an approximation: `get` answers at once, and the backend's frames
+     * come in its order, so an answer still to come is computed after
+     * every event the page has already heard -- the change that made a
+     * second caller ask included. The rows are shared too, and read only.
+     */
     chatList(acc: string): Promise<ChatEntry[]> {
-        return this.wire.chatlist.get<ChatEntry[]>({ acc });
+        // Still waiting, checked by its token rather than by the promise
+        // settling: a reply resolves its promise in the same pass over the
+        // shell's run of frames as the events after it, and a caller moved
+        // by one of those must not be handed the answer that came before.
+        const out = this.#lists.get(acc);
+        if (out && this.#backend.waiting(out.token)) return out.rows;
+        const before = this.#backend.lastToken;
+        const rows = this.wire.chatlist.get<ChatEntry[]>({ acc });
+        // A request refused before it went out (no backend) took no token.
+        const token = this.#backend.lastToken;
+        if (token !== before) this.#lists.set(acc, { rows, token });
+        else this.#lists.delete(acc);
+        return rows;
     }
+
+    /** The last `chatlist get` sent for each account, and its token (`chatList`). */
+    readonly #lists = new Map<string, { rows: Promise<ChatEntry[]>; token: number }>();
 
     /*
      * Everything under `message` keys the conversation as **`chat`**, not
