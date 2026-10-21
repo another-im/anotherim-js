@@ -2352,10 +2352,15 @@ function endedText(state: string): string {
 }
 
 /** How a transfer is travelling, for the label beside its progress. */
-function transportText(transport: string): string {
+export function transportText(transport: string): string {
     switch (transport) {
         case 'p2p':
             return t('direct');
+        case 'socks5':
+            // XEP-0065: straight to the device, or through the server's
+            // proxy when neither side can reach the other; the update does
+            // not say which.
+            return t('direct or relayed');
         case 'ibb':
             return t('direct, in-band');
         case 'http':

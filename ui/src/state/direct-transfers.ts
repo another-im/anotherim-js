@@ -3,11 +3,13 @@ import type { JsonValue } from '../protocol/frames.js';
 
 /**
  * Files that go straight to the contact's device (JINGLE-FT.md): XEP-0234
- * over a WebRTC data channel, or in-band bytestreams when ICE fails.
+ * over a WebRTC data channel, SOCKS5 bytestreams (XEP-0260 over XEP-0065,
+ * straight or through the server's proxy; libtacky 1.1.0), or in-band
+ * bytestreams when neither gets through.
  *
  * The backend runs the whole transfer -- the offer, the accept, the bytes --
  * and the page only watches: every step arrives as a `file <Update>` with
- * `transport` `p2p` or `ibb`, keyed by the message row it belongs to. That
+ * `transport` `p2p`, `socks5` or `ibb`, keyed by the message row it belongs to. That
  * is the one difference from an HTTP share, where the page carries the
  * bytes itself (`state/uploads.ts`, `state/attachments.ts`) and the backend
  * hears of a url when it is done. Every such update names its row: `message`
@@ -37,7 +39,7 @@ export interface DirectTransfer {
     state: 'offered' | 'active' | 'done' | 'failed' | 'idle';
     loaded: number;
     total: number;
-    /** `p2p` (a data channel), `ibb` (in-band), `http` once it fell back. */
+    /** `p2p` (a data channel), `socks5` (a bytestream), `ibb` (in-band), `http` once it fell back. */
     transport: string;
     /** The other device's full JID, for "sent directly to …". */
     peer: string;
@@ -52,7 +54,7 @@ type Args = Record<string, JsonValue | undefined>;
 /** Which `file <Update>`s are a direct transfer's: those that name a peer's transport, or their row. */
 export function isDirectUpdate(args: Args): boolean {
     const transport = String(args.transport ?? '');
-    return transport === 'p2p' || transport === 'ibb' || args.message !== undefined;
+    return transport === 'p2p' || transport === 'socks5' || transport === 'ibb' || args.message !== undefined;
 }
 
 /** The state the update carries, in the page's words. */

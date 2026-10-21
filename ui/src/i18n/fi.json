@@ -1966,5 +1966,6 @@
     "{n} sticker": {
         "one": "{n} tarra",
         "other": "{n} tarraa"
-    }
+    },
+    "direct or relayed": "suoraan tai välitettynä"
 }

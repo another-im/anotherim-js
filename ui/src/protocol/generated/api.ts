@@ -61,6 +61,30 @@ export type AccountInfo = {
     websocket_url?: string;
 };
 
+/** The last XEP-0108 activity a JID published, ours included (activity get, list, <Changed>); one past its expiry is none. */
+export type Activity = {
+    /** An ActivityValue, or "" for none (none published, cleared or expired). */
+    activity: string;
+    /** When the activity ends by itself (urn:tacky:pep-expiry:0), 0 for no end. */
+    expires: TimestampUs;
+    /** The publisher's bare JID. */
+    jid: Jid;
+    /** When this device learnt it; 0 for none. */
+    received: TimestampUs;
+    /** An ActivitySpecific under `activity`, '' for none; a specific activity of another namespace is not read. */
+    specific: string;
+    /** The activity's free text, '' for none; at most 1024 characters. */
+    text: string;
+};
+
+/** A XEP-0108 (version 1.3) specific activity; each belongs under one or two categories (doing_chores: buying_groceries, cleaning, cooking, doing_maintenance, doing_the_dishes, doing_the_laundry, gardening, running_an_errand, walking_the_dog; drinking: having_a_beer, having_coffee, having_tea; eating: having_a_snack, having_breakfast, having_dinner, having_lunch; exercising: cycling, dancing, hiking, jogging, playing_sports, running, skiing, swimming, working_out; grooming: at_the_spa, brushing_teeth, getting_a_haircut, shaving, taking_a_bath, taking_a_shower; having_appointment: (none); inactive: day_off, hanging_out, hiding, on_vacation, praying, scheduled_holiday, sleeping, thinking; relaxing: fishing, gaming, going_out, partying, reading, rehearsing, shopping, smoking, socializing, sunbathing, watching_tv, watching_a_movie; talking: in_real_life, on_the_phone, on_video_phone; traveling: commuting, cycling, driving, in_a_car, on_a_bus, on_a_plane, on_a_train, on_a_trip, walking; working: coding, in_a_meeting, studying, writing), and `other` under any. */
+export type ActivitySpecific = 'at_the_spa' | 'brushing_teeth' | 'buying_groceries' | 'cleaning' | 'coding' | 'commuting' | 'cooking' | 'cycling' | 'dancing' | 'day_off' | 'doing_maintenance' | 'doing_the_dishes' | 'doing_the_laundry' | 'driving' | 'fishing' | 'gaming' | 'gardening' | 'getting_a_haircut' | 'going_out' | 'hanging_out' | 'having_a_beer' | 'having_a_snack' | 'having_breakfast' | 'having_coffee' | 'having_dinner' | 'having_lunch' | 'having_tea' | 'hiding' | 'hiking' | 'in_a_car' | 'in_a_meeting' | 'in_real_life' | 'jogging' | 'on_a_bus' | 'on_a_plane' | 'on_a_train' | 'on_a_trip' | 'on_the_phone' | 'on_vacation' | 'on_video_phone' | 'other' | 'partying' | 'playing_sports' | 'praying' | 'reading' | 'rehearsing' | 'running' | 'running_an_errand' | 'scheduled_holiday' | 'shaving' | 'shopping' | 'skiing' | 'sleeping' | 'smoking' | 'socializing' | 'studying' | 'sunbathing' | 'swimming' | 'taking_a_bath' | 'taking_a_shower' | 'thinking' | 'walking' | 'walking_the_dog' | 'watching_a_movie' | 'watching_tv' | 'working_out' | 'writing';
+export const ActivitySpecificValues = ['at_the_spa', 'brushing_teeth', 'buying_groceries', 'cleaning', 'coding', 'commuting', 'cooking', 'cycling', 'dancing', 'day_off', 'doing_maintenance', 'doing_the_dishes', 'doing_the_laundry', 'driving', 'fishing', 'gaming', 'gardening', 'getting_a_haircut', 'going_out', 'hanging_out', 'having_a_beer', 'having_a_snack', 'having_breakfast', 'having_coffee', 'having_dinner', 'having_lunch', 'having_tea', 'hiding', 'hiking', 'in_a_car', 'in_a_meeting', 'in_real_life', 'jogging', 'on_a_bus', 'on_a_plane', 'on_a_train', 'on_a_trip', 'on_the_phone', 'on_vacation', 'on_video_phone', 'other', 'partying', 'playing_sports', 'praying', 'reading', 'rehearsing', 'running', 'running_an_errand', 'scheduled_holiday', 'shaving', 'shopping', 'skiing', 'sleeping', 'smoking', 'socializing', 'studying', 'sunbathing', 'swimming', 'taking_a_bath', 'taking_a_shower', 'thinking', 'walking', 'walking_the_dog', 'watching_a_movie', 'watching_tv', 'working_out', 'writing'] as const;
+
+/** A XEP-0108 (version 1.3) general activity category. */
+export type ActivityValue = 'doing_chores' | 'drinking' | 'eating' | 'exercising' | 'grooming' | 'having_appointment' | 'inactive' | 'relaxing' | 'talking' | 'traveling' | 'working';
+export const ActivityValueValues = ['doing_chores', 'drinking', 'eating', 'exercising', 'grooming', 'having_appointment', 'inactive', 'relaxing', 'talking', 'traveling', 'working'] as const;
+
 /** One stage of an ad-hoc command. Other fields may arrive, as strings. */
 export type AdhocStage = {
     actions?: string[];
@@ -125,6 +149,8 @@ export type Attachment = {
     name: string;
     /** JINGLE-FT.md §3.9: the file went, or is going, straight to the contact's device. */
     p2p?: boolean;
+    /** Since 1.1.0-beta1. The full JID that offered a direct file, as its announcement's XEP-0447 <jinglepub/> source names it (on the sender's own row, ours). */
+    p2p_from?: string;
     /** The Jingle session behind a direct file, and how it ended: `received`, `declined`, `cancelled`, `failed`, `expired`, or '' in flight or for a file elsewhere. */
     p2p_sid?: string;
     p2p_state?: string;
@@ -320,7 +346,7 @@ export type ChatEntry = {
     /** A group chat we are not in (no `autojoin`) that holds an invite still `pending`: usually why an unjoined room is listed at all. */
     invited?: boolean;
     jid: Jid;
-    /** What kind of conversation the row is: `muc` for a XEP-0045 room, `chat` for anyone else. Reserved at 0.9.9-alpha6, never set yet: `secret` for an OTR v3 secret chat (module `otr`), a row of its own beside the contact's `chat` row, its `jid` the peer's full JID. */
+    /** What kind of conversation the row is: `muc` for a XEP-0045 room, `secret` (since 1.1.0) for an OTR v3 secret chat (module `otr`), and `chat` for anyone else. A secret chat is a row of its own beside the contact's `chat` row, which it never changes: its `jid` is the peer's full JID, its `peer` the contact's bare JID (whose name, avatar and presence it shows), its own last message, unread count, mute, pin and closed state; it exists on this device only (never synced, its pin and mute stay here) and goes away (<Remove>) with `otr forget` or `otr decline`. */
     kind?: string;
     /** The stamp of `last_message`; for a chat whose every message this device cannot read (Message.unreadable), the newest of those, so the chat is listed with no preview; 0 for a chat with no history. */
     last_activity: TimestampUs;
@@ -332,16 +358,20 @@ export type ChatEntry = {
     /** A room's: our own nick there, from its bookmark. A MUC PM's (`pm`): the occupant's nick in `room`. */
     nick?: string;
     notify?: string;
-    /** A `kind secret` row's OTR session state (`otr state`); absent on other rows. Reserved at 0.9.9-alpha6 (module `otr`, OTR v3 secret chats; the implementation is on branch otr-v3-secret-chats): never set yet. */
+    /** A `kind secret` row's OTR session state (`otr state`); absent on other rows. Since 1.1.0. */
     otr_state?: OtrState;
-    /** A `kind secret` row's trust in the peer's fingerprint, the lock a host draws: `untrusted`, `smp` or `manual`; absent on other rows. Reserved at 0.9.9-alpha6 (module `otr`, OTR v3 secret chats; the implementation is on branch otr-v3-secret-chats): never set yet. */
+    /** A `kind secret` row's trust in the peer's fingerprint, the lock a host draws: `untrusted`, `smp` or `manual`; absent on other rows. Since 1.1.0. */
     otr_trust?: OtrTrust;
+    /** A `kind secret` row's contact, the bare JID its name, avatar and presence are the ones of; absent on other rows. Since 1.1.0. */
+    peer?: Jid;
     /** The chat's 1-based place among the chats pinned to the top of the list, 0 for the rest (`chatlist pin` / `unpin`). The order is synced across the account's devices, and a place may skip a number while a chat pinned on another device has no row on this one yet. */
     pinned?: number;
     /** Whether the row is a XEP-0045 private message with a room's occupant: its `jid` is `room@muc/nick`, the only chat JID with a resource, and `room`, `nick` and `room_name` say whose and where. */
     pm?: boolean;
     /** CHATLIST.md §4: a 1:1 contact's best show (`available`, `chat`, `away`, `xa`, `dnd`), `""` offline and always for a room -- the dot on the row's avatar; tacky re-emits the row when it moves. */
     presence?: string;
+    /** A `kind secret` row's device: the resource of the peer's full JID the chat is bound to; absent on other rows. Since 1.1.0. */
+    resource?: string;
     /** A MUC PM's (`pm`): the room's chat JID (`room@muc?join`), the chat to open for the room itself; absent on other rows. */
     room?: Jid;
     /** Rooms only: the stanza error condition the join failed with (`registration-required`, `forbidden`, `conflict`, `not-authorized`, `service-unavailable`, `item-not-found`, `remote-server-not-found`, `remote-server-timeout` when the room never answered, `jid-malformed`, `gone`, ...), for a host that words the reason itself; "" unless room_state is `error` (since 1.0.1). */
@@ -851,7 +881,7 @@ export type Message = {
     content?: MessageContent;
     edited: boolean;
     edited_ts: TimestampUs;
-    /** How the row is protected: `omemo` (OMEMO, either version: `omemo_profiles` says which), `otr` (reserved at 0.9.9-alpha6, never set yet: a row of an OTR v3 secret chat, kept on this device only), empty for cleartext, or `unreadable:<namespace>` for a message encrypted with a method tacky cannot read (XEP-0380; e.g. `unreadable:urn:xmpp:openpgp:0`), whose body is then tacky's notice naming the method, not the sender's fallback text. */
+    /** How the row is protected: `omemo` (OMEMO, either version: `omemo_profiles` says which), `otr` (since 1.1.0: a row of an OTR v3 secret chat, ChatEntry kind `secret`, kept on this device only: never archived, synced, backed up, searched or previewed in a notification), empty for cleartext, or `unreadable:<namespace>` for a message encrypted with a method tacky cannot read (XEP-0380; e.g. `unreadable:urn:xmpp:openpgp:0`), whose body is then tacky's notice naming the method, not the sender's fallback text. */
     encryption?: string;
     /** What tacky said about a failed send, in words for the user; absent when it said nothing. */
     error?: string;
@@ -884,7 +914,7 @@ export type Message = {
     media?: string;
     /** XEP-0372 and (since 1.0.5) XEP-0513 mentions, their offsets indexing the body as stored (a reply's quote already gone), ordered by where they start, at most 64 (a message with more than 64 explicit mentions has none of them read); absent when there are none. */
     mentions?: Mention[];
-    /** Since 1.0.5. Whether the row names this user, as tacky decided when it arrived: a room message mentioning us by reference, explicit mention (our occupant id where the room vouches, our JID, the room, a role we hold; never one marked noping) or our nick in the text, or a relayed invite there. 0 on our own rows, on 1:1 rows, on tombstones and on an unreadable run. What unread_mentions counts. */
+    /** Since 1.0.5. Whether the row names this user, as tacky decided when it arrived: a room message mentioning us by reference, explicit mention (our occupant id where the room vouches, our JID, the room or a role we hold when a moderator, admin or owner sends it; never one marked noping) or our nick in the text, or a relayed invite there. 0 on our own rows, on 1:1 rows, on tombstones and on an unreadable run. What unread_mentions counts. */
     mentions_me: boolean;
     /** Set when the server echoed a pending send under a new stamp. */
     newtimestamp?: TimestampUs;
@@ -1062,14 +1092,20 @@ export type MicroblogPost = {
     xhtml?: string;
 };
 
-/** The last XEP-0107 mood a JID published, ours included (mood get, list). */
+/** The last XEP-0107 mood a JID published, ours included (mood get, list, <Changed>); a mood past its expiry is none. */
 export type Mood = {
+    /** Since 1.1.0-beta1: when the mood ends by itself (urn:tacky:pep-expiry:0, libtacky's own extension), 0 for no end. A mood past it reads as none. */
+    expires: TimestampUs;
     /** The publisher's bare JID. */
     jid: Jid;
     /** A MoodValue, or "" for no mood (none published, or cleared). A value outside the XEP's list arrives as `undefined`. */
     mood: string;
     /** When this device learnt it; 0 for no mood. */
     received: TimestampUs;
+    /** Since 1.1.0-beta1: a more specific mood, the local name of the namespaced child of the value element (XEP-0107's extension, e.g. `ecstatic`), '' for none. */
+    specific: string;
+    /** Since 1.1.0-beta1: the namespace of `specific`, '' for none. */
+    specific_ns: string;
     /** The mood's free text, '' for none; at most 1024 characters. */
     text: string;
 };
@@ -1428,21 +1464,23 @@ export type OmemoWipeRow = {
     this: boolean;
 };
 
-/** How an SMP run of a secret chat ended (otr <SmpResult>): `succeeded` (both knew the secret; the fingerprint's trust becomes `smp`), `failed` (the secrets differed) or `aborted` (either side gave up). Reserved at 0.9.9-alpha6; nothing emits it yet. */
-export type OtrSmpResult = 'succeeded' | 'failed' | 'aborted';
-export const OtrSmpResultValues = ['succeeded', 'failed', 'aborted'] as const;
+/** Where an SMP verification of a secret chat stands (otr <Smp>): `asked` (the peer started one: `otr smp_respond` is wanted), `progress` (a step went out or came in), `succeeded` (both knew the secret; the fingerprint's trust becomes `smp`), `failed` (the secrets differed) or `aborted` (either side gave up, or a step was out of order or did not verify). */
+export type OtrSmpPhase = 'asked' | 'progress' | 'succeeded' | 'failed' | 'aborted';
+export const OtrSmpPhaseValues = ['asked', 'progress', 'succeeded', 'failed', 'aborted'] as const;
 
-/** Where a secret chat's OTR v3 session stands: `plaintext` (the chat is known, no session: nothing can be sent until `otr start`), `awaiting` (the AKE is under way), `encrypted`, or `finished` (ended by either side). Reserved at 0.9.9-alpha6; nothing returns it yet. */
-export type OtrState = 'plaintext' | 'awaiting' | 'encrypted' | 'finished';
-export const OtrStateValues = ['plaintext', 'awaiting', 'encrypted', 'finished'] as const;
+/** Where a secret chat's OTR v3 session stands: `pending` (the peer asked, `otr accept` or `decline` is wanted), `plaintext` (the chat is known, no session: nothing can be sent until `otr start`; also after a restart, as sessions live in memory only), `awaiting` (the key exchange is under way), `encrypted`, or `finished` (ended by either side: the keys are gone, `otr start` begins again). */
+export type OtrState = 'pending' | 'plaintext' | 'awaiting' | 'encrypted' | 'finished';
+export const OtrStateValues = ['pending', 'plaintext', 'awaiting', 'encrypted', 'finished'] as const;
 
-/** A secret chat's state (`otr state`, and the args of otr <State>). Reserved at 0.9.9-alpha6; nothing returns it yet. */
+/** A secret chat's state (`otr state`; otr <State> carries the same fields). */
 export type OtrStateReply = {
-    /** The peer's fingerprint as the seven SAS emoji the calls use, space-separated; empty while no fingerprint is known. */
+    /** On `finished`: `peer` or `us`; empty otherwise. */
+    by: string;
+    /** The peer's fingerprint as the seven SAS emoji the calls use, space-separated; empty while none is known. */
     emoji: string;
     /** The peer's fingerprint, 40 hex in five groups of eight; empty while none is known. */
     fingerprint: string;
-    /** The session id, 16 hex, while encrypted or finished; empty otherwise. */
+    /** The session id, 16 hex, while encrypted; empty otherwise. */
     ssid: string;
     /** Which half of the ssid an OTR client shows bold, `first` or `second`; empty with no ssid. */
     ssid_bold: string;
@@ -1452,7 +1490,7 @@ export type OtrStateReply = {
     trust: OtrTrust;
 };
 
-/** The trust of a secret chat's peer fingerprint, kept per fingerprint, the lock's three states: `untrusted` (unverified: a new fingerprint, or `otr verify -value 0`), `smp` (an SMP run succeeded: both knew the secret) or `manual` (the user compared the fingerprint, `otr verify -value 1`), so SMP and manual verification stay distinct. SMP is the stronger: an SMP success writes smp, also over manual; a manual verification writes manual only over untrusted and leaves smp as it is. Reserved at 0.9.9-alpha6; nothing returns it yet. */
+/** The trust of a secret chat's peer fingerprint, kept per fingerprint, the lock's three states: `untrusted` (unverified: a new fingerprint, or `otr verify -value 0`), `smp` (an SMP run succeeded: both knew the secret) or `manual` (the user compared the fingerprint, `otr verify -value 1`). SMP is the stronger: an SMP success writes smp, also over manual; a manual verification writes manual only over untrusted and leaves smp as it is. */
 export type OtrTrust = 'untrusted' | 'smp' | 'manual';
 export const OtrTrustValues = ['untrusted', 'smp', 'manual'] as const;
 
@@ -1758,7 +1796,7 @@ export type Service = {
     identities?: Dict[];
 };
 
-/** A XEP-0065 SOCKS5 bytestream proxy (streamhost) on the account's server (jinglefile proxies). Reserved at 0.9.9-alpha6; nothing returns it yet. */
+/** A XEP-0065 SOCKS5 bytestream proxy (streamhost) on the account's server (jinglefile proxies). Reserved at 0.9.9-alpha6; returned since 1.1.0. */
 export type Socks5Proxy = {
     /** The host its streamhost answer names. */
     host: string;
@@ -1938,6 +1976,30 @@ export type ThreadRow = {
     root?: Message;
     root_ts: TimestampUs;
     thread: string;
+};
+
+/** The last XEP-0118 tune a JID published, ours included (tune get, list, <Changed>). */
+export type Tune = {
+    /** Whether a tune is published; false, with the other fields empty, for none or an empty <tune/>. */
+    active: boolean;
+    /** The artist or performer, '' for none. */
+    artist: string;
+    /** The publisher's bare JID. */
+    jid: Jid;
+    /** The duration in seconds (0..65535), 0 when not given. */
+    length: number;
+    /** The user's rating, 1 (lowest) to 10 (highest), 0 when not given. */
+    rating: number;
+    /** When this device learnt it; 0 for none. */
+    received: TimestampUs;
+    /** The album or other collection, '' for none. */
+    source: string;
+    /** The title, '' for none. */
+    title: string;
+    /** The track number or other identifier in the source, '' for none. */
+    track: string;
+    /** A URI about the track or artist, '' for none. */
+    uri: string;
 };
 
 /** An HTTP upload slot and whether to encrypt into it. Other fields may arrive, as strings. */
@@ -2293,6 +2355,36 @@ export type AccountXmlConsoleArgs = {
     acc: Jid;
     /** 1 to turn the console on, 0 to turn it off. */
     enabled: boolean | 0 | 1;
+};
+
+export type ActivityClearArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+};
+
+export type ActivityGetArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+    /** A bare JID. */
+    jid: Jid;
+};
+
+export type ActivityListArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+};
+
+export type ActivitySetArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+    /** The XEP-0108 general category. */
+    activity: ActivityValue;
+    /** When the activity ends by itself (urn:tacky:pep-expiry:0 inside the payload), in the future; 0 or absent for no end. Handled as mood set's. */
+    expires?: TimestampUs;
+    /** A specific activity the XEP lists under `activity`, or `other`. */
+    specific?: ActivitySpecific;
+    /** A free text. */
+    text?: string;
 };
 
 export type AdhocExecuteArgs = {
@@ -3515,7 +3607,7 @@ export type JinglefileSetProxyArgs = {
 export type JinglefileSetTransportsArgs = {
     /** The account's bare JID. */
     acc: Jid;
-    /** The transports a direct transfer tries, best first, over datachannel (XEP-0343), ice-udp (XEP-0176 without the data channel), socks5 (XEP-0260 over XEP-0065) and ibb (XEP-0261). */
+    /** The transports a direct transfer tries, best first, over datachannel (XEP-0343), socks5 (XEP-0260 over XEP-0065) and ibb (XEP-0261). */
     transports: string[];
 };
 
@@ -4156,8 +4248,14 @@ export type MoodListArgs = {
 export type MoodSetArgs = {
     /** The account's bare JID. */
     acc: Jid;
+    /** Since 1.1.0-beta1: when the mood ends by itself (urn:tacky:pep-expiry:0 inside the payload), in the future; 0 or absent for no end. Our readers take it as cleared then, and this device clears the node at that time (or at its next sign-in); other clients see a normal mood. */
+    expires?: TimestampUs;
     /** One of the XEP-0107 values. */
     mood?: MoodValue;
+    /** Since 1.1.0-beta1: a more specific mood, an XML element name sent as a child of the value in `specific_ns` (XEP-0107's extension). */
+    specific?: string;
+    /** Since 1.1.0-beta1: the namespace of `specific`, any but http://jabber.org/protocol/mood; required with it. */
+    specific_ns?: string;
     /** A free text, e.g. what a presence status said. */
     text?: string;
 };
@@ -4879,22 +4977,38 @@ export type OmemoWipeOwnDevicesArgs = {
     profile?: string;
 };
 
+export type OtrAcceptArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+    /** The secret chat's JID: the peer's full JID (one device of theirs). */
+    jid: Jid;
+};
+
+export type OtrDeclineArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+    /** The secret chat's JID: the peer's full JID (one device of theirs). */
+    jid: Jid;
+};
+
 export type OtrEndArgs = {
     /** The account's bare JID. */
     acc: Jid;
-    /** The peer's full JID: a secret chat is bound to one resource. */
+    /** The secret chat's JID: the peer's full JID (one device of theirs). */
     jid: Jid;
 };
 
 export type OtrFingerprintArgs = {
     /** The account's bare JID. */
     acc: Jid;
+    /** A secret chat's jid, for the peer's. */
+    jid?: Jid;
 };
 
 export type OtrForgetArgs = {
     /** The account's bare JID. */
     acc: Jid;
-    /** The peer's full JID: a secret chat is bound to one resource. */
+    /** The secret chat's JID: the peer's full JID (one device of theirs). */
     jid: Jid;
 };
 
@@ -4903,7 +5017,7 @@ export type OtrPullArgs = {
     acc: Jid;
     /** The event to re-emit, `State`. */
     event: string;
-    /** The peer's full JID: a secret chat is bound to one resource. */
+    /** The secret chat's JID: the peer's full JID (one device of theirs). */
     jid: Jid;
 };
 
@@ -4917,50 +5031,50 @@ export type OtrResourcesArgs = {
 export type OtrSmpAbortArgs = {
     /** The account's bare JID. */
     acc: Jid;
-    /** The peer's full JID: a secret chat is bound to one resource. */
+    /** The secret chat's JID: the peer's full JID (one device of theirs). */
     jid: Jid;
 };
 
-export type OtrSmpAnswerArgs = {
+export type OtrSmpRespondArgs = {
     /** The account's bare JID. */
     acc: Jid;
-    /** The peer's full JID: a secret chat is bound to one resource. */
+    /** The secret chat's JID: the peer's full JID (one device of theirs). */
     jid: Jid;
-    /** The SMP answer: the secret both sides should know. */
+    /** The secret, as the peer should know it. */
     secret: string;
 };
 
 export type OtrSmpStartArgs = {
     /** The account's bare JID. */
     acc: Jid;
-    /** The peer's full JID: a secret chat is bound to one resource. */
+    /** The secret chat's JID: the peer's full JID (one device of theirs). */
     jid: Jid;
     /** The question shown to the peer. */
     question?: string;
-    /** The secret both sides should know. */
+    /** The secret both sides should know (UTF-8, compared byte for byte). */
     secret: string;
 };
 
 export type OtrStartArgs = {
     /** The account's bare JID. */
     acc: Jid;
-    /** The peer's full JID: a secret chat is bound to one resource. */
+    /** The contact: a full JID names the device; a bare JID lets tacky pick the most available online resource (show, then priority). */
     jid: Jid;
 };
 
 export type OtrStateArgs = {
     /** The account's bare JID. */
     acc: Jid;
-    /** The peer's full JID: a secret chat is bound to one resource. */
+    /** The secret chat's JID: the peer's full JID (one device of theirs). */
     jid: Jid;
 };
 
 export type OtrVerifyArgs = {
     /** The account's bare JID. */
     acc: Jid;
-    /** The peer's full JID: a secret chat is bound to one resource. */
+    /** The secret chat's JID: the peer's full JID (one device of theirs). */
     jid: Jid;
-    /** 1 manual (smp stays smp), 0 back to untrusted. */
+    /** 1 manual (smp stays smp), 0 untrusted. */
     value: boolean | 0 | 1;
 };
 
@@ -5067,7 +5181,7 @@ export type PresenceResourcesArgs = {
 export type PresenceSetArgs = {
     /** The account's bare JID. */
     acc: Jid;
-    /** Since 1.0.0-beta8. Whether the status follows our mood (XEP-0107, the default): while on, the status sent is the mood's text (or its value in words), empty without a mood, and moves with the mood set here or on another of our devices. Omitted, a `status` given turns it off (an explicit status) and otherwise it stays as it was. */
+    /** Since 1.0.0-beta8. Whether the status follows our mood (XEP-0107, the default): while on, the status sent is the mood's text (or its value in words); since 1.1.0-beta1, with no mood to show, the XEP-0108 activity's text (or its specific or general activity in words); empty with neither; it moves with the mood or activity set here or on another of our devices. Omitted, a `status` given turns it off (an explicit status) and otherwise it stays as it was. */
     follow_mood?: boolean | 0 | 1;
     /** The priority. */
     priority?: number;
@@ -5688,6 +5802,42 @@ export type TagsSetArgs = {
     name: string;
 };
 
+export type TuneClearArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+};
+
+export type TuneGetArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+    /** A bare JID. */
+    jid: Jid;
+};
+
+export type TuneListArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+};
+
+export type TuneSetArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+    /** The artist or performer. */
+    artist?: string;
+    /** The duration in seconds, 0..65535. */
+    length?: number;
+    /** The user's rating, 1..10. */
+    rating?: number;
+    /** The album or other collection. */
+    source?: string;
+    /** The title. */
+    title?: string;
+    /** The track number or other identifier in the source. */
+    track?: string;
+    /** A URI about the track or artist. */
+    uri?: string;
+};
+
 export type VcardClearNameArgs = {
     /** The account's bare JID. */
     acc: Jid;
@@ -5886,6 +6036,24 @@ export type AccountXmlConsoleEvent = {
     xml: string;
 };
 
+/** A JID's activity changed: a contact's, ours from this device or another of ours, or one reached its expiry (activity ""). Said once per change. */
+export type ActivityChangedEvent = {
+    /** The account the event is about. */
+    acc: Jid;
+    /** The ActivityValue, "" when cleared or expired. */
+    activity?: string;
+    /** When it ends by itself, 0 for no end. */
+    expires?: TimestampUs;
+    /** Whose activity. */
+    jid?: Jid;
+    /** When this device learnt it; 0 when cleared. */
+    received?: TimestampUs;
+    /** The ActivitySpecific, '' for none. */
+    specific?: string;
+    /** Its text, '' for none. */
+    text?: string;
+};
+
 /** The preferred audio device changed. */
 export type AudioPreferredDeviceEvent = {
     id?: string;
@@ -5898,12 +6066,16 @@ export type AudioVolumeEvent = {
     volume?: number;
 };
 
-/** An author's display name in a chat changed. */
+/** An author's display name in a chat changed, or a new author appeared: an occupant coming in, a message stored from someone the chat had no name for (a room's absent member, live or from the archive). What one turn stores is told once per chat; a fresh session (not a resumed one) builds each chat `get` was asked for again and tells what is new or renamed. */
 export type AuthorChangedEvent = {
     /** The account the event is about. */
     acc: Jid;
+    /** Several entries changed at once (an archive page, a catch-up, a fresh session): from_jid to display name, in place of from and name (since 1.1.0). */
+    authors?: Dict;
     chat?: Jid;
+    /** The author, when one entry changed; absent with authors. */
     from?: Jid;
+    /** Its display name, when one entry changed; absent with authors. */
     name?: string;
 };
 
@@ -6358,7 +6530,7 @@ export type FileUpdateEvent = {
     peer?: string;
     state?: string;
     total?: number;
-    /** Which transport carries a direct transfer: p2p (the XEP-0343 data channel) or ibb (XEP-0261); socks5 (XEP-0260) is reserved for when that transport exists, and is never set yet. '' for a download or upload. */
+    /** Which transport carries a direct transfer: p2p (the XEP-0343 data channel), socks5 (XEP-0260 over XEP-0065, since 1.1.0) or ibb (XEP-0261); it changes when a transport-replace moves the transfer. '' for a download or upload. */
     transport?: string;
     url?: string;
     /** On a download or direct receive that ended `done`: whether its bytes were checked, as `Attachment.verified` defines it. A direct file with no hash Tacky computes in its offer waits after its last byte up to ten seconds, or until the sender ends the session, for the sender's <checksum/>; with none it is kept and this is false. False on every other update and on an upload. */
@@ -6773,16 +6945,22 @@ export type MicroblogRetractedEvent = {
     jid: Jid;
 };
 
-/** A JID's mood changed: a contact's, ours from this device or from another of our devices. Said once per change (our publish and the server's echo of it are one). */
+/** A JID's mood changed: a contact's, ours from this device or from another of our devices, or one reached its expiry (mood ""). Said once per change (our publish and the server's echo of it are one). */
 export type MoodChangedEvent = {
     /** The account the event is about. */
     acc: Jid;
+    /** Since 1.1.0-beta1: when it ends by itself, 0 for no end; at that moment a <Changed> with mood "" follows. */
+    expires?: TimestampUs;
     /** Whose mood. */
     jid?: Jid;
     /** The MoodValue, "" when cleared. */
     mood?: string;
     /** When this device learnt it; 0 when cleared. */
     received?: TimestampUs;
+    /** Since 1.1.0-beta1: the specific mood, '' for none. */
+    specific?: string;
+    /** Since 1.1.0-beta1: its namespace, '' for none. */
+    specific_ns?: string;
     /** Its text, '' for none. */
     text?: string;
 };
@@ -7039,7 +7217,7 @@ export type NotifyMissedCallEvent = {
 export type NotifyNotifyEvent = {
     /** The account the event is about. */
     acc: Jid;
-    /** The preview text: the body, or a share's caption; since 1.0.0-beta2 a XEP-0245 /me action reads `* <nick> <rest>`. */
+    /** The preview text: the body, or a share's caption; since 1.0.0-beta2 a XEP-0245 /me action reads `* <nick> <rest>`. Since 1.1.0 a secret chat's (ChatEntry kind `secret`) is `Secret message`, never its text. */
     body?: string;
     jid?: Jid;
     mention?: boolean;
@@ -7205,56 +7383,54 @@ export type OmemoTrustSyncedEvent = {
     jid: Jid;
 };
 
-/** A secret chat ended; its entry stays, finished. No Tacky module emits it today. */
-export type OtrEndedEvent = {
-    /** The account the event is about. */
-    acc: Jid;
-    /** `peer` or `us`. */
-    by: string;
-    /** The secret chat's full JID. */
-    jid: Jid;
-};
-
-/** An OTR error in a secret chat (an error message from the peer, a message that could not be decrypted). No Tacky module emits it today. */
+/** An OTR error in a secret chat: the peer's error message, a message that could not be read (the peer is told), or a refusal of the protocol. No Tacky module emits it today. */
 export type OtrErrorEvent = {
     /** The account the event is about. */
     acc: Jid;
-    /** The secret chat's full JID. */
+    /** The secret chat's jid. */
     jid: Jid;
     /** What went wrong, for the user. */
     text: string;
 };
 
-/** The peer started an SMP verification; `otr smp_answer` is wanted. No Tacky module emits it today. */
-export type OtrSmpRequestEvent = {
+/** A contact's device asked for a secret chat (an OTR query, a whitespace tag or a key exchange): a pending entry (kind `secret`, otr_state `pending`) is in the chat list and nothing is answered until `otr accept`; `otr decline` drops it. No Tacky module emits it today. */
+export type OtrRequestEvent = {
     /** The account the event is about. */
     acc: Jid;
-    /** The secret chat's full JID. */
+    /** The secret chat's jid, the device's full JID. */
     jid: Jid;
-    /** The peer's question, empty for none. */
+    /** The contact's name as the chat list gives it, empty when none. */
+    name: string;
+};
+
+/** An SMP verification moved. No Tacky module emits it today. */
+export type OtrSmpEvent = {
+    /** The account the event is about. */
+    acc: Jid;
+    /** The secret chat's jid. */
+    jid: Jid;
+    /** Where it stands. */
+    phase: OtrSmpPhase;
+    /** On `asked`: the peer's question, empty for none; empty otherwise. */
     question: string;
 };
 
-/** An SMP verification finished. No Tacky module emits it today. */
-export type OtrSmpResultEvent = {
-    /** The account the event is about. */
-    acc: Jid;
-    /** The secret chat's full JID. */
-    jid: Jid;
-    /** How it ended. */
-    result: OtrSmpResult;
-};
-
-/** A secret chat's session state or its fingerprint's trust changed (also on `otr start`, `end`, `verify` and an SMP success); pullable with `otr pull`. No Tacky module emits it today. */
+/** A secret chat's session state or its fingerprint's trust changed (also on `otr start`, `accept`, `end`, `verify` and an SMP success); pullable with `otr pull`. No Tacky module emits it today. */
 export type OtrStateEvent = {
     /** The account the event is about. */
     acc: Jid;
-    /** The peer's fingerprint as the seven SAS emoji, space-separated; empty while none is known. */
+    /** On `finished`: `peer` (their disconnect) or `us`; empty otherwise. */
+    by: string;
+    /** The peer's fingerprint as the seven SAS emoji the calls use, space-separated; empty while none is known. */
     emoji: string;
     /** The peer's fingerprint, 40 hex in five groups of eight; empty while none is known. */
     fingerprint: string;
-    /** The secret chat's full JID. */
+    /** The secret chat's jid. */
     jid: Jid;
+    /** The session id, 16 hex, while encrypted or finished; empty otherwise. */
+    ssid: string;
+    /** Which half of the ssid an OTR client shows bold, `first` or `second`; empty with no ssid. */
+    ssid_bold: string;
     /** Where the session stands. */
     state: OtrState;
     /** The trust of the peer's fingerprint: `untrusted` while none is known. */
@@ -7474,6 +7650,32 @@ export type TagsChangedEvent = {
     tags: Tag[];
 };
 
+/** A JID's tune changed: a contact's (unless `tune_notify` is 0), or ours from this device or another of ours. Said once per change. */
+export type TuneChangedEvent = {
+    /** The account the event is about. */
+    acc: Jid;
+    /** Whether a tune is published; false when it ended. */
+    active?: boolean;
+    /** As Tune.artist. */
+    artist?: string;
+    /** Whose tune. */
+    jid?: Jid;
+    /** As Tune.length. */
+    length?: number;
+    /** As Tune.rating. */
+    rating?: number;
+    /** When this device learnt it; 0 when it ended. */
+    received?: TimestampUs;
+    /** As Tune.source. */
+    source?: string;
+    /** As Tune.title. */
+    title?: string;
+    /** As Tune.track. */
+    track?: string;
+    /** As Tune.uri. */
+    uri?: string;
+};
+
 /** A vCard changed. */
 export type VcardUpdateEvent = {
     /** The account the event is about. */
@@ -7506,6 +7708,7 @@ export interface TackyEvents {
     'account.Removed': AccountRemovedEvent;
     'account.ServiceOutage': AccountServiceOutageEvent;
     'account.XmlConsole': AccountXmlConsoleEvent;
+    'activity.Changed': ActivityChangedEvent;
     'audio.PreferredDevice': AudioPreferredDeviceEvent;
     'audio.Volume': AudioVolumeEvent;
     'author.Changed': AuthorChangedEvent;
@@ -7632,10 +7835,9 @@ export interface TackyEvents {
     'omemo.TrustChanged': OmemoTrustChangedEvent;
     'omemo.TrustList': OmemoTrustListEvent;
     'omemo.TrustSynced': OmemoTrustSyncedEvent;
-    'otr.Ended': OtrEndedEvent;
     'otr.Error': OtrErrorEvent;
-    'otr.SmpRequest': OtrSmpRequestEvent;
-    'otr.SmpResult': OtrSmpResultEvent;
+    'otr.Request': OtrRequestEvent;
+    'otr.Smp': OtrSmpEvent;
     'otr.State': OtrStateEvent;
     'payment.InvoiceRequired': PaymentInvoiceRequiredEvent;
     'payment.PaymentPending': PaymentPaymentPendingEvent;
@@ -7660,6 +7862,7 @@ export interface TackyEvents {
     'storage.Unlocked': StorageUnlockedEvent;
     'stories.Published': StoriesPublishedEvent;
     'tags.Changed': TagsChangedEvent;
+    'tune.Changed': TuneChangedEvent;
     'vcard.Update': VcardUpdateEvent;
     'video.PreferredCamera': VideoPreferredCameraEvent;
     'webxdc.Update': WebxdcUpdateEvent;
@@ -7793,6 +7996,35 @@ export class AccountWire {
     /** Turn the account's XML console on or off. While on, every top-level element written to or read from the account's stream (headers, SASL, stream management, every stanza) is an `account <XmlConsole>`, credentials redacted. Per account, in memory only, off at start and after a restart, never persisted and never written to the log. A host counts the traffic by summing the events' bytes. With the installation setting `xml_console_backlog` at N > 0 the session also keeps the last N elements (and 2 MiB of their text at most) while the console is off, and turning it on answers them as `backlog`, so a console opened after something went wrong shows what led to it. */
     xml_console<T = XmlConsoleState>(args: AccountXmlConsoleArgs): Promise<T> {
         return this.#backend.request<T>('account', 'xml_console', args);
+    }
+}
+
+/** XEP-0108 User Activity over PEP: ours, account-wide, and our contacts'. With no mood to show, our presence status follows our activity unless an explicit status is set (presence set -follow_mood). */
+export class ActivityWire {
+    readonly #backend: WireBackend;
+
+    constructor(backend: WireBackend) {
+        this.#backend = backend;
+    }
+
+    /** End our activity: publish an empty <activity/> (XEP-0108). Answers "" once the server has it. */
+    clear<T = string>(args: ActivityClearArgs): Promise<T> {
+        return this.#backend.request<T>('activity', 'clear', args);
+    }
+
+    /** The last activity a JID published, ours included, kept across restarts; activity "" for none. */
+    get<T = Activity>(args: ActivityGetArgs): Promise<T> {
+        return this.#backend.request<T>('activity', 'get', args);
+    }
+
+    /** Every activity kept: ours and our contacts', ordered by JID. */
+    list<T = Activity[]>(args: ActivityListArgs): Promise<T> {
+        return this.#backend.request<T>('activity', 'list', args);
+    }
+
+    /** Publish what we are doing to the node http://jabber.org/protocol/activity (seen by whoever sees our presence): a general category, optionally a specific activity listed under it (or `other`), and a text. With no mood, our presence status follows it unless an explicit one is set. Answers "" once the server has it; a refusal is an error with the server's text. To end the activity use `clear`. */
+    set<T = string>(args: ActivitySetArgs): Promise<T> {
+        return this.#backend.request<T>('activity', 'set', args);
     }
 }
 
@@ -8737,7 +8969,7 @@ export class HttpWire {
     }
 }
 
-/** XEP-0234 file transfer sessions behind `file accept/decline/cancel`; with the reserved XEP-0065/XEP-0260 SOCKS5 proxy and transport-order methods (`proxies`, `set_proxy`, `proxy`, `set_transports`, `transports`), which answer "not implemented: jinglefile <method> (XEP-0065 or XEP-0260; reserved in the API at 0.9.9-alpha6)", send nothing and advertise no bytestreams or s5b feature. */
+/** XEP-0234 file transfer sessions behind `file accept/decline/cancel`, over the XEP-0343 data channel, XEP-0260 SOCKS5 bytestreams (direct candidates and the server's XEP-0065 proxy) and XEP-0261 IBB; with the account's SOCKS5 proxy and transport order (`proxies`, `set_proxy`, `proxy`, `set_transports`, `transports`), reserved at 0.9.9-alpha6 and live since 1.1.0. */
 export class JinglefileWire {
     readonly #backend: WireBackend;
 
@@ -8745,27 +8977,27 @@ export class JinglefileWire {
         this.#backend = backend;
     }
 
-    /** The XEP-0065 SOCKS5 bytestream proxies (streamhosts) the account's server lists in its disco items, asked of each for its host and port: the relays a XEP-0260 transfer uses when no direct or data-channel transport connects. Reserved in the API at 0.9.9-alpha6 and not implemented: every call answers the error "not implemented: jinglefile proxies (XEP-0065; reserved in the API at 0.9.9-alpha6)" and sends nothing. */
+    /** The XEP-0065 SOCKS5 bytestream proxies (streamhosts) the account's server lists in its disco items (identity proxy/bytestreams), asked of each for its host and port: the relays a XEP-0260 transfer offers beside its direct candidates. Kept for the stream; [] when the server lists none or the build has no sockets. Live since 1.1.0. */
     proxies<T = Socks5Proxy[]>(args: JinglefileProxiesArgs): Promise<T> {
         return this.#backend.request<T>('jinglefile', 'proxies', args);
     }
 
-    /** The proxy the account's SOCKS5 candidates name: the one `set_proxy` picked, else the first `proxies` finds, '' when the server lists none. Reserved in the API at 0.9.9-alpha6 and not implemented: every call answers the error "not implemented: jinglefile proxy (XEP-0065; reserved in the API at 0.9.9-alpha6)" and sends nothing. */
+    /** The proxy the account's SOCKS5 candidates name: the one `set_proxy` picked when the server lists it, else the first `proxies` finds, '' when the server lists none. Live since 1.1.0. */
     proxy<T = string>(args: JinglefileProxyArgs): Promise<T> {
         return this.#backend.request<T>('jinglefile', 'proxy', args);
     }
 
-    /** Pick the proxy the account's SOCKS5 candidates name (kept in its store); '' goes back to the first one `proxies` finds. Reserved in the API at 0.9.9-alpha6 and not implemented: every call answers the error "not implemented: jinglefile set_proxy (XEP-0065; reserved in the API at 0.9.9-alpha6)" and sends nothing. */
+    /** Pick the proxy the account's SOCKS5 candidates name (kept in its store); '' goes back to the first one `proxies` finds. A JID that is not one is refused. Live since 1.1.0. */
     set_proxy<T = string>(args: JinglefileSetProxyArgs): Promise<T> {
         return this.#backend.request<T>('jinglefile', 'set_proxy', args);
     }
 
-    /** Order the transports the account's direct transfers try (kept in its store): an offer names the first the peer supports, and one that fails is replaced (transport-replace) by the next. A name left out is not used; an empty list goes back to the default order. Reserved in the API at 0.9.9-alpha6 and not implemented: every call answers the error "not implemented: jinglefile set_transports (XEP-0260; reserved in the API at 0.9.9-alpha6)" and sends nothing. */
+    /** Order the transports the account's direct transfers try (kept in its store): an offer names the first both ends support, and one that fails is replaced (transport-replace) by the next. A name left out is not used; an empty list goes back to the default order, datachannel socks5 ibb. A name this build does not speak (ice-udp among them) or one named twice is refused. Live since 1.1.0. */
     set_transports<T = string>(args: JinglefileSetTransportsArgs): Promise<T> {
         return this.#backend.request<T>('jinglefile', 'set_transports', args);
     }
 
-    /** The account's transport order for direct transfers, as `set_transports` takes it. Reserved in the API at 0.9.9-alpha6 and not implemented: every call answers the error "not implemented: jinglefile transports (XEP-0260; reserved in the API at 0.9.9-alpha6)" and sends nothing. */
+    /** The account's transport order for direct transfers, as `set_transports` takes it (datachannel socks5 ibb when it has set none). Live since 1.1.0. */
     transports<T = string[]>(args: JinglefileTransportsArgs): Promise<T> {
         return this.#backend.request<T>('jinglefile', 'transports', args);
     }
@@ -8981,7 +9213,7 @@ export class MessageWire {
         return this.#backend.request<T>('message', 'own_read', args);
     }
 
-    /** Whether a file of this size would go direct to the chat's device, and to which JID. */
+    /** Whether a file of this size would go direct to the chat's device, and to which JID ('' for an upload). Since 1.1.0-beta1 a direct transfer is on again: a one-to-one chat with a contact (a roster subscription either way; never a room, an occupant, oneself or a stranger) whose device advertises XEP-0234 and a transport both speak, in an OMEMO chat only a device that also takes JET (the file then never crosses in the clear); setting file_transfer_p2p "0" turns it off. Between 2026-09-28 and 1.1.0 every chat answered ''. */
     p2p_target<T = string>(args: MessageP2pTargetArgs): Promise<T> {
         return this.#backend.request<T>('message', 'p2p_target', args);
     }
@@ -9036,7 +9268,7 @@ export class MessageWire {
         return this.#backend.request<T>('message', 'search', args);
     }
 
-    /** Send a message: stored first, then sent, confirmed on the echo or ack. Answers the stored row's timestamp, the key its <New> carries, so a host can match the bubble it drew while waiting (it was a notify, answering nothing). */
+    /** Send a message: stored first, then sent, confirmed on the echo or ack. Answers the stored row's timestamp, the key its <New> carries, so a host can match the bubble it drew while waiting (it was a notify, answering nothing). Since 1.1.0 a secret chat's jid (ChatEntry kind `secret`) sends through its OTR session (module `otr`): refused with errorcode {OTR NOT_ENCRYPTED} and the row stored failed (fail_reason `otr`) unless it is encrypted; `edit` and `retract` go the same way, and what OTR cannot carry is refused with {OTR REFUSED secret}. */
     send<T = TimestampUs>(args: MessageSendArgs): Promise<T> {
         return this.#backend.request<T>('message', 'send', args);
     }
@@ -9625,7 +9857,7 @@ export class OmemoWire {
     }
 }
 
-/** OTR v3 secret chats (XEP-0364, OTR version 3 with SMP): a secret chat is a chat of its own in the chat list (ChatEntry.kind `secret`), bound to the peer's full JID, beside the ordinary 1:1; every stanza of it carries the XEP-0334 no-copy, no-store and no-permanent-store hints and the carbons <private/>, so neither the server's archive nor a carbon keeps it, and its history is kept on this device only (Message.encryption `otr`). Its lock has three states (OtrTrust): untrusted, verified by SMP (`smp`) and verified manually by fingerprint (`manual`), smp ranking over manual. Reserved in the API at 0.9.9-alpha6, not implemented: every method answers "not implemented: otr <method> (OTR v3 secret chats; reserved in the API at 0.9.9-alpha6)", nothing is sent or stored, no event is emitted and no disco feature is advertised; an OTR message that arrives is the foreign-encryption notice. The working implementation (otr.tcl over the tclotr extension), removed from develop by de90b3d, is on branch otr-v3-secret-chats. */
+/** OTR v3 secret chats (the Off-the-Record Messaging Protocol version 3 with the Socialist Millionaires' Protocol, carried as XEP-0364 says). A secret chat is a chat of its own in the chat list (ChatEntry.kind `secret`) beside the contact's ordinary chat, which it never touches: its `jid` is the peer's FULL JID, so it is bound to one device of theirs and to this device of ours. Off the record on the wire: every stanza of it goes `type='chat'` to that full JID with the XEP-0334 <no-copy/>, <no-store/> and <no-permanent-store/> hints and the XEP-0280 <private/>, so neither the server's archive nor a carbon to our other devices keeps it; no receipt, marker or chat state is sent to it. Off the record here: its rows (Message.encryption `otr`) live in this device's encrypted store only, never in a backup, the chat sync, the archive catch-up, the search index or a notification's text (`notify <Notify>` says `Secret message`), and `otr forget` ends the session and deletes the chat with its history. Text goes through `message send`, `edit` and `retract` with the secret chat's jid; what OTR cannot carry (files, reactions, stickers, polls, forwards of files) is refused with errorcode {OTR REFUSED secret}, never sent in clear. The protocol is Tcl (tacky/otr), every key and secret is tacky-crypto's behind handles. Only version 3 is spoken. Trust is per fingerprint (OtrTrust): `untrusted`, `smp` (an SMP run succeeded) or `manual` (the user compared fingerprints), smp ranking over manual. With the installation setting `otr_enabled` at 0 the module offers nothing and an OTR message is the foreign-encryption notice as before; at 1 (unset is 1) a contact's OTR query or key exchange opens a pending secret chat the user accepts (`otr accept`) or declines (`otr decline`), never started on its own; a stranger's (no roster subscription and no chat history) and a room occupant's are dropped. */
 export class OtrWire {
     readonly #backend: WireBackend;
 
@@ -9633,57 +9865,67 @@ export class OtrWire {
         this.#backend = backend;
     }
 
-    /** End the secret chat (OTR TLV 1 to the peer); the entry stays, finished, until `otr start` again. Reserved in the API at 0.9.9-alpha6 and not implemented: every call answers the error "not implemented: otr end (OTR v3 secret chats; reserved in the API at 0.9.9-alpha6)", sends nothing and changes nothing. */
+    /** Accept a pending secret chat (otr <Request>): the key exchange the peer offered is answered. Errorcode {OTR NO_REQUEST} when no request from that jid is pending. */
+    accept<T = string>(args: OtrAcceptArgs): Promise<T> {
+        return this.#backend.request<T>('otr', 'accept', args);
+    }
+
+    /** Decline a pending secret chat: nothing goes to the peer, and the pending entry and whatever it held are dropped (a <Remove> for its chat-list row). Errorcode {OTR NO_REQUEST} when no request from that jid is pending. */
+    decline<T = string>(args: OtrDeclineArgs): Promise<T> {
+        return this.#backend.request<T>('otr', 'decline', args);
+    }
+
+    /** End the secret chat: OTR's disconnect (TLV 1) to the peer when encrypted; the session's keys are forgotten and the entry stays, state `finished`, with its history, until `otr start` again or `otr forget`. Replies `finished`. */
     end<T = string>(args: OtrEndArgs): Promise<T> {
         return this.#backend.request<T>('otr', 'end', args);
     }
 
-    /** Our own OTR fingerprint for the account, 40 hex in five groups of eight. Reserved in the API at 0.9.9-alpha6 and not implemented: every call answers the error "not implemented: otr fingerprint (OTR v3 secret chats; reserved in the API at 0.9.9-alpha6)", sends nothing and changes nothing. */
+    /** An OTR fingerprint, 40 upper-case hex digits in five groups of eight as every OTR client shows them: our own for the account (made on first use: a DSA-1024 key per account and device, kept in the account's encrypted store), or with -jid the peer's as last seen in that secret chat (empty while none). */
     fingerprint<T = string>(args: OtrFingerprintArgs): Promise<T> {
         return this.#backend.request<T>('otr', 'fingerprint', args);
     }
 
-    /** Forget a secret chat: its session, its chat-list entry and its history on this device. Reserved in the API at 0.9.9-alpha6 and not implemented: every call answers the error "not implemented: otr forget (OTR v3 secret chats; reserved in the API at 0.9.9-alpha6)", sends nothing and changes nothing. */
+    /** End and wipe: `otr end`, then the secret chat's entry and every row of its history are deleted from this device (message <Cleared>, chatlist <Remove>). The fingerprint's trust is kept: it is the peer's, not the chat's. */
     forget<T = string>(args: OtrForgetArgs): Promise<T> {
         return this.#backend.request<T>('otr', 'forget', args);
     }
 
-    /** Re-emit a secret chat's <State>. Reserved in the API at 0.9.9-alpha6 and not implemented: every call answers the error "not implemented: otr pull (OTR v3 secret chats; reserved in the API at 0.9.9-alpha6)", sends nothing and changes nothing. */
+    /** Re-emit a secret chat's otr <State>. */
     pull<T = string>(args: OtrPullArgs): Promise<T> {
         return this.#backend.request<T>('otr', 'pull', args);
     }
 
-    /** The full JIDs of a contact that are online now, for a "start a secret chat with..." picker. Reserved in the API at 0.9.9-alpha6 and not implemented: every call answers the error "not implemented: otr resources (OTR v3 secret chats; reserved in the API at 0.9.9-alpha6)", sends nothing and changes nothing. */
+    /** The full JIDs of a contact online now, most available first, for a "start a secret chat with..." picker. */
     resources<T = string[]>(args: OtrResourcesArgs): Promise<T> {
         return this.#backend.request<T>('otr', 'resources', args);
     }
 
-    /** Abort an SMP verification under way; <SmpResult> says `aborted`. Reserved in the API at 0.9.9-alpha6 and not implemented: every call answers the error "not implemented: otr smp_abort (OTR v3 secret chats; reserved in the API at 0.9.9-alpha6)", sends nothing and changes nothing. */
+    /** Abort an SMP verification under way (TLV 6 to the peer); otr <Smp> says `aborted`. */
     smp_abort<T = string>(args: OtrSmpAbortArgs): Promise<T> {
         return this.#backend.request<T>('otr', 'smp_abort', args);
     }
 
-    /** Answer the peer's SMP question (otr <SmpRequest>) with the shared secret. Reserved in the API at 0.9.9-alpha6 and not implemented: every call answers the error "not implemented: otr smp_answer (OTR v3 secret chats; reserved in the API at 0.9.9-alpha6)", sends nothing and changes nothing. */
-    smp_answer<T = string>(args: OtrSmpAnswerArgs): Promise<T> {
-        return this.#backend.request<T>('otr', 'smp_answer', args);
+    /** Answer the peer's SMP verification (otr <Smp> phase `asked`) with the secret. Errorcode {OTR NO_SMP} when no question is waiting. */
+    smp_respond<T = string>(args: OtrSmpRespondArgs): Promise<T> {
+        return this.#backend.request<T>('otr', 'smp_respond', args);
     }
 
-    /** Start an SMP verification of the peer with a shared secret and an optional question; a success raises the fingerprint's trust to `smp`. Reserved in the API at 0.9.9-alpha6 and not implemented: every call answers the error "not implemented: otr smp_start (OTR v3 secret chats; reserved in the API at 0.9.9-alpha6)", sends nothing and changes nothing. */
+    /** Start an SMP verification (the Socialist Millionaires' Protocol) with a shared secret and an optional question; otr <Smp> reports `progress`, then `succeeded` (the fingerprint's trust becomes `smp`), `failed` or `aborted`. One run under way already is aborted first. Errorcode {OTR NOT_ENCRYPTED} unless the session is encrypted. */
     smp_start<T = string>(args: OtrSmpStartArgs): Promise<T> {
         return this.#backend.request<T>('otr', 'smp_start', args);
     }
 
-    /** Start a secret chat with one of the peer's resources: a chat-list entry of `kind secret` for the full JID, and the ?OTRv3? query. Replies with the full JID. Reserved in the API at 0.9.9-alpha6 and not implemented: every call answers the error "not implemented: otr start (OTR v3 secret chats; reserved in the API at 0.9.9-alpha6)", sends nothing and changes nothing. A room, a channel or a bare JID will be refused. */
+    /** Start a secret chat: its chat-list entry (kind `secret`, state `awaiting`) and the ?OTRv3? query to the device. Replies with the secret chat's jid, the full JID. Refused (errorcode {OTR REFUSED <why>}): `disabled` (setting otr_enabled 0), `muc` (a room, an occupant, a channel), `stranger` (no roster subscription and no chat history), `self` (our own account), `offline` (a bare JID with no online resource). On an entry that exists (finished, plaintext or pending) it starts again. */
     start<T = string>(args: OtrStartArgs): Promise<T> {
         return this.#backend.request<T>('otr', 'start', args);
     }
 
-    /** A secret chat's session state, the peer's fingerprint and its trust. Reserved in the API at 0.9.9-alpha6 and not implemented: every call answers the error "not implemented: otr state (OTR v3 secret chats; reserved in the API at 0.9.9-alpha6)", sends nothing and changes nothing. */
+    /** A secret chat's session state, the peer's fingerprint and its trust. */
     state<T = OtrStateReply>(args: OtrStateArgs): Promise<T> {
         return this.#backend.request<T>('otr', 'state', args);
     }
 
-    /** Mark the peer's current fingerprint verified by the user's own comparison (1: trust `manual` over `untrusted`, while `smp`, the stronger, stays `smp`) or back to `untrusted` from either (0). Replies with the trust now. Reserved in the API at 0.9.9-alpha6 and not implemented: every call answers the error "not implemented: otr verify (OTR v3 secret chats; reserved in the API at 0.9.9-alpha6)", sends nothing and changes nothing. */
+    /** Mark the peer's current fingerprint verified by the user's own comparison (1: trust `manual` over `untrusted`, while `smp`, the stronger, stays `smp`) or back to `untrusted` from either (0). Replies with the trust now; otr <State> follows. Errorcode {OTR NO_FINGERPRINT} before any key exchange completed. */
     verify<T = OtrTrust>(args: OtrVerifyArgs): Promise<T> {
         return this.#backend.request<T>('otr', 'verify', args);
     }
@@ -9992,7 +10234,7 @@ export class SearchWire {
     }
 }
 
-/** Installation-wide settings, a key/value store the host reads and writes, and the installation's answers about certificates that do not verify for the requests of no account (CERTPIN). Keys are free-form. `preserve_history` (`1` or unset, since 1.0.0-rc1): every account keeps the earlier forms of a message a correction or retraction replaces (`message revisions`); setting it to anything else deletes all that was kept. `xml_console_backlog` (a count; unset or 0 is none, at most 100000): each account's session keeps the last that many elements of its stream in memory, rendered and redacted as the XML console's and 2 MiB of text at most, whether the console is on or not, for `account xml_console` to answer as its `backlog`; applied to every account at once when set, never stored beyond the setting itself and never logged; 0 drops what was kept. Reserved at 0.9.9-alpha6 and read by nothing yet: `link_previews` (`never`, `sender` or `always`; unset is `never`) -- whether XEP-0511 link previews are attached to links we send (`sender`, `always`) and shown on rows received (`always`), Message.link_metadata. */
+/** Installation-wide settings, a key/value store the host reads and writes, and the installation's answers about certificates that do not verify for the requests of no account (CERTPIN). Keys are free-form. `preserve_history` (`1` or unset, since 1.0.0-rc1): every account keeps the earlier forms of a message a correction or retraction replaces (`message revisions`); setting it to anything else deletes all that was kept. `xml_console_backlog` (a count; unset or 0 is none, at most 100000): each account's session keeps the last that many elements of its stream in memory, rendered and redacted as the XML console's and 2 MiB of text at most, whether the console is on or not, for `account xml_console` to answer as its `backlog`; applied to every account at once when set, never stored beyond the setting itself and never logged; 0 drops what was kept. `otr_enabled` (`0` or `1`, unset is `1`, since 1.1.0): OTR v3 secret chats (module `otr`); at 0 nothing of them is offered and an OTR message is the foreign-encryption notice. Reserved at 0.9.9-alpha6 and read by nothing yet: `link_previews` (`never`, `sender` or `always`; unset is `never`) -- whether XEP-0511 link previews are attached to links we send (`sender`, `always`) and shown on rows received (`always`), Message.link_metadata. */
 export class SettingWire {
     readonly #backend: WireBackend;
 
@@ -10296,6 +10538,35 @@ export class TagsWire {
     }
 }
 
+/** XEP-0118 User Tune over PEP: what we and our contacts are listening to. Nothing is published unless the host calls `set` (from its player); receiving is on unless the account setting `tune_notify` is 0. */
+export class TuneWire {
+    readonly #backend: WireBackend;
+
+    constructor(backend: WireBackend) {
+        this.#backend = backend;
+    }
+
+    /** The music stopped: publish an empty <tune/> (XEP-0118), rate-limited with `set`. Answers "" once the server has it. */
+    clear<T = string>(args: TuneClearArgs): Promise<T> {
+        return this.#backend.request<T>('tune', 'clear', args);
+    }
+
+    /** The last tune a JID published, ours included, kept across restarts; active false for none. */
+    get<T = Tune>(args: TuneGetArgs): Promise<T> {
+        return this.#backend.request<T>('tune', 'get', args);
+    }
+
+    /** Every tune kept: ours and our contacts', ordered by JID. */
+    list<T = Tune[]>(args: TuneListArgs): Promise<T> {
+        return this.#backend.request<T>('tune', 'list', args);
+    }
+
+    /** Publish what we are listening to on the node http://jabber.org/protocol/tune (seen by whoever sees our presence). Rate-limited (XEP-0118 §4): at most one publish every 10 s; a call inside the window waits for its end and a later `set` or `clear` replaces it, the last one winning, and each call is answered ("", or the refusal) when the publish that carries it or replaced it is answered. At least one field is needed; each text is at most 1024 characters. The XEP's composer, date, genre, language, lyricist and performer are not sent or read. */
+    set<T = string>(args: TuneSetArgs): Promise<T> {
+        return this.#backend.request<T>('tune', 'set', args);
+    }
+}
+
 /** vCard-temp: our name and photo, and other people's cards. */
 export class VcardWire {
     readonly #backend: WireBackend;
@@ -10495,6 +10766,31 @@ export class AccountTell {
 
     xml_console(args: AccountXmlConsoleArgs): void {
         this.#backend.notify('account', 'xml_console', args);
+    }
+}
+
+/** `activity` with every method sent as a notify (no token, no reply). */
+export class ActivityTell {
+    readonly #backend: WireBackend;
+
+    constructor(backend: WireBackend) {
+        this.#backend = backend;
+    }
+
+    clear(args: ActivityClearArgs): void {
+        this.#backend.notify('activity', 'clear', args);
+    }
+
+    get(args: ActivityGetArgs): void {
+        this.#backend.notify('activity', 'get', args);
+    }
+
+    list(args: ActivityListArgs): void {
+        this.#backend.notify('activity', 'list', args);
+    }
+
+    set(args: ActivitySetArgs): void {
+        this.#backend.notify('activity', 'set', args);
     }
 }
 
@@ -12034,6 +12330,14 @@ export class OtrTell {
         this.#backend = backend;
     }
 
+    accept(args: OtrAcceptArgs): void {
+        this.#backend.notify('otr', 'accept', args);
+    }
+
+    decline(args: OtrDeclineArgs): void {
+        this.#backend.notify('otr', 'decline', args);
+    }
+
     end(args: OtrEndArgs): void {
         this.#backend.notify('otr', 'end', args);
     }
@@ -12058,8 +12362,8 @@ export class OtrTell {
         this.#backend.notify('otr', 'smp_abort', args);
     }
 
-    smp_answer(args: OtrSmpAnswerArgs): void {
-        this.#backend.notify('otr', 'smp_answer', args);
+    smp_respond(args: OtrSmpRespondArgs): void {
+        this.#backend.notify('otr', 'smp_respond', args);
     }
 
     smp_start(args: OtrSmpStartArgs): void {
@@ -12588,6 +12892,31 @@ export class TagsTell {
     }
 }
 
+/** `tune` with every method sent as a notify (no token, no reply). */
+export class TuneTell {
+    readonly #backend: WireBackend;
+
+    constructor(backend: WireBackend) {
+        this.#backend = backend;
+    }
+
+    clear(args: TuneClearArgs): void {
+        this.#backend.notify('tune', 'clear', args);
+    }
+
+    get(args: TuneGetArgs): void {
+        this.#backend.notify('tune', 'get', args);
+    }
+
+    list(args: TuneListArgs): void {
+        this.#backend.notify('tune', 'list', args);
+    }
+
+    set(args: TuneSetArgs): void {
+        this.#backend.notify('tune', 'set', args);
+    }
+}
+
 /** `vcard` with every method sent as a notify (no token, no reply). */
 export class VcardTell {
     readonly #backend: WireBackend;
@@ -12674,6 +13003,7 @@ export class WebxdcTell {
 /** Every module's methods sent as notifies: `wire.tell.calls.accept(...)`. */
 export class TackyTell {
     readonly account: AccountTell;
+    readonly activity: ActivityTell;
     readonly adhoc: AdhocTell;
     readonly audio: AudioTell;
     readonly author: AuthorTell;
@@ -12724,12 +13054,14 @@ export class TackyTell {
     readonly storage: StorageTell;
     readonly stories: StoriesTell;
     readonly tags: TagsTell;
+    readonly tune: TuneTell;
     readonly vcard: VcardTell;
     readonly video: VideoTell;
     readonly webxdc: WebxdcTell;
 
     constructor(backend: WireBackend) {
         this.account = new AccountTell(backend);
+        this.activity = new ActivityTell(backend);
         this.adhoc = new AdhocTell(backend);
         this.audio = new AudioTell(backend);
         this.author = new AuthorTell(backend);
@@ -12780,6 +13112,7 @@ export class TackyTell {
         this.storage = new StorageTell(backend);
         this.stories = new StoriesTell(backend);
         this.tags = new TagsTell(backend);
+        this.tune = new TuneTell(backend);
         this.vcard = new VcardTell(backend);
         this.video = new VideoTell(backend);
         this.webxdc = new WebxdcTell(backend);
@@ -12790,6 +13123,7 @@ export class TackyTell {
 export class TackyWire {
     readonly tell: TackyTell;
     readonly account: AccountWire;
+    readonly activity: ActivityWire;
     readonly adhoc: AdhocWire;
     readonly audio: AudioWire;
     readonly author: AuthorWire;
@@ -12840,6 +13174,7 @@ export class TackyWire {
     readonly storage: StorageWire;
     readonly stories: StoriesWire;
     readonly tags: TagsWire;
+    readonly tune: TuneWire;
     readonly vcard: VcardWire;
     readonly video: VideoWire;
     readonly webxdc: WebxdcWire;
@@ -12847,6 +13182,7 @@ export class TackyWire {
     constructor(backend: WireBackend) {
         this.tell = new TackyTell(backend);
         this.account = new AccountWire(backend);
+        this.activity = new ActivityWire(backend);
         this.adhoc = new AdhocWire(backend);
         this.audio = new AudioWire(backend);
         this.author = new AuthorWire(backend);
@@ -12897,6 +13233,7 @@ export class TackyWire {
         this.storage = new StorageWire(backend);
         this.stories = new StoriesWire(backend);
         this.tags = new TagsWire(backend);
+        this.tune = new TuneWire(backend);
         this.vcard = new VcardWire(backend);
         this.video = new VideoWire(backend);
         this.webxdc = new WebxdcWire(backend);
@@ -12929,6 +13266,10 @@ export const METHOD_KINDS: Readonly<Record<string, 'notify' | 'request'>> = {
     'account.untrust_certificate': 'request',
     'account.user_agent_id': 'request',
     'account.xml_console': 'request',
+    'activity.clear': 'request',
+    'activity.get': 'request',
+    'activity.list': 'request',
+    'activity.set': 'request',
     'adhoc.execute': 'request',
     'adhoc.list': 'request',
     'audio.engine': 'request',
@@ -13230,13 +13571,15 @@ export const METHOD_KINDS: Readonly<Record<string, 'notify' | 'request'>> = {
     'omemo.trust_list': 'request',
     'omemo.wipe_own_device': 'request',
     'omemo.wipe_own_devices': 'request',
+    'otr.accept': 'request',
+    'otr.decline': 'request',
     'otr.end': 'request',
     'otr.fingerprint': 'request',
     'otr.forget': 'request',
     'otr.pull': 'request',
     'otr.resources': 'request',
     'otr.smp_abort': 'request',
-    'otr.smp_answer': 'request',
+    'otr.smp_respond': 'request',
     'otr.smp_start': 'request',
     'otr.start': 'request',
     'otr.state': 'request',
@@ -13339,6 +13682,10 @@ export const METHOD_KINDS: Readonly<Record<string, 'notify' | 'request'>> = {
     'tags.remove': 'request',
     'tags.select': 'request',
     'tags.set': 'request',
+    'tune.clear': 'request',
+    'tune.get': 'request',
+    'tune.list': 'request',
+    'tune.set': 'request',
     'vcard.clear_name': 'request',
     'vcard.clear_photo': 'request',
     'vcard.fetch': 'request',

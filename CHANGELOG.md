@@ -20,6 +20,9 @@ talks to the server.
   beside the chat" is, just before it: on opens a chat's details in a side
   panel, off over the chat, as before. A narrow window always shows them
   over the chat.
+- A file sent directly to a contact's device can now also travel by a
+  SOCKS5 bytestream, straight or through your server's relay; its card
+  says "direct or relayed".
 
 **Fixed**
 - An open chat no longer goes blank while the app catches up after
@@ -36,6 +39,11 @@ talks to the server.
   in public rooms: in a members-only or non-anonymous room, encrypted or
   not, messages from people who were not in the room at the time showed a
   picture with no name.
+- Names over room messages loaded in a batch (a page of history, the
+  catch-up after connecting) appear at once, as libtacky now tells several
+  of them in one go.
+- A picture or video sent directly to a contact's device from the web app
+  goes with its preview, as it does from the desktop and Android apps.
 
 ## 0.7.0-alpha1 — 2026-10-21
 
