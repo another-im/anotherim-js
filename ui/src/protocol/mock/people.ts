@@ -47,7 +47,7 @@ const SERVICES: MockService[] = [
         name: `People on ${DOMAIN}`,
         category: 'directory',
         type: 'user',
-        features: ['jabber:iq:search', COMMANDS, 'urn:another-im:directory:0'],
+        features: ['jabber:iq:search', COMMANDS, 'urn:tacky:directory:0'],
         identities: [{ category: 'directory', type: 'user', name: `People on ${DOMAIN}` }],
     },
     {
@@ -420,7 +420,7 @@ mockHandler('adhoc.execute', (args, ctx) => {
 
     if (jid === DOMAIN) return serverCommand(node, action, values, stage, completed);
     if (jid === DIRECTORY) {
-        // The directory's own listing commands (urn:another-im:directory:0): list asks
+        // The directory's own listing commands (urn:tacky:directory:0): list asks
         // for name, phone and code, then publishes them; unlist takes them back at once.
         if (node === 'unlist') {
             ctx.state.delete('listing');
@@ -442,7 +442,7 @@ mockHandler('adhoc.execute', (args, ctx) => {
                 type: 'form',
                 title: 'List me in the directory',
                 fields: [
-                    { var: 'FORM_TYPE', type: 'hidden', value: ['urn:another-im:directory:0'] },
+                    { var: 'FORM_TYPE', type: 'hidden', value: ['urn:tacky:directory:0'] },
                     { var: 'name', type: 'text-single', label: 'Name', required: true, value: [] },
                     { var: 'phone', type: 'text-single', label: 'Phone number', required: false, value: [] },
                     { var: 'code', type: 'text-single', label: 'Personal code', required: false, value: [] },

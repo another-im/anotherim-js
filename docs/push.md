@@ -24,7 +24,7 @@ read watermark and a short delay; `taco_notify`), so the UI shows every
 ```
  page                       tacky            ejabberd + mod_apush        apushd (webpush module)    browser push service     sw.js
   | search services ------->  | disco#items/info on the domain
-  |   finds pubsub/push with urn:another-im:webpush:0
+  |   finds pubsub/push with urn:tacky:push:webpush:0
   | adhoc execute #key ---->  | XEP-0050 -------------------------------> vapid-public-key, push-module
   | PushManager.subscribe(applicationServerKey = VAPID)  ------------------------------------------>  endpoint, p256dh, auth
   | X25519 pair (WebCrypto, private key non-extractable, IndexedDB)
@@ -37,7 +37,7 @@ read watermark and a short delay; `taco_notify`), so the UI shows every
 
 - **Nothing is configured in the client.** The service and its key are found
   over XMPP: apushd answers disco#info as `pubsub/push` with the feature
-  `urn:another-im:webpush:0`, and the command `urn:another-im:webpush:0#key`
+  `urn:tacky:push:webpush:0`, and the command `urn:tacky:push:webpush:0#key`
   returns the VAPID key (another-push-server README, "Finding the key").
 - **apushd stays stateless**: the node is the subscription (endpoint, p256dh,
   auth) plus a per-account tag, so it needs no database, as for APNs and FCM.
@@ -319,7 +319,7 @@ Firebase starts from, without the google-services plugin.
   (`apushEncryptionPublicKey`) and as `pushModule` apushd's FCM module by
   the name its disco gives: the service is found as for Web Push, from
   tacky's `search services` sweep, but by the feature
-  `urn:another-im:fcm:0`, which apushd lists only when it has an FCM
+  `urn:tacky:push:fcm:0`, which apushd lists only when it has an FCM
   module, and the name is `push-module` in the XEP-0128 form of that
   `FORM_TYPE` in its disco#info (`disco info`; anotherim-server's
   deployment calls it `anotherimAndroid`). No VAPID key is asked for. A

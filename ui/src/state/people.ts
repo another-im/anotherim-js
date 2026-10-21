@@ -118,7 +118,7 @@ export function phoneNumber(text: string): string {
     return (t.startsWith('+') ? '+' : '') + t.replace(/\D/g, '');
 }
 
-/** The another.im directory's fields (urn:another-im:directory:0's search form). */
+/** The another.im directory's fields (urn:tacky:directory:0's search form). */
 const DIRECTORY_FIELDS: readonly QueryShape[] = ['name', 'phone', 'code'];
 
 /** The form is the another.im directory's: it has a `name`, `phone` or `code` field. */

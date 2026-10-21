@@ -381,7 +381,7 @@ describe('the directory listing', () => {
         form: {
             type: 'form',
             fields: [
-                { var: 'FORM_TYPE', type: 'hidden', value: ['urn:another-im:directory:0'] },
+                { var: 'FORM_TYPE', type: 'hidden', value: ['urn:tacky:directory:0'] },
                 { var: 'name', type: 'text-single', required: true, value: [] },
                 { var: 'phone', type: 'text-single', value: [] },
                 { var: 'code', type: 'text-single', value: [] },

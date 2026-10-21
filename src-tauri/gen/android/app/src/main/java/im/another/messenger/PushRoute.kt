@@ -10,7 +10,7 @@ import org.json.JSONObject
  *    choice of carrier, in either build (PushServiceImpl);
  * 2. **FCM**, in the gms build where Google Play services are there
  *    (Fcm.kt, FcmService.kt): the module apushd's disco names under
- *    `urn:another-im:fcm:0`, which the page finds (state/push.ts FCM_NS);
+ *    `urn:tacky:push:fcm:0`, which the page finds (state/push.ts FCM_NS);
  *    a server whose apushd names none is no service, and the page offers
  *    the "connected" service as for 3;
  * 3. **none**: nothing wakes the app, and the page offers the "connected"

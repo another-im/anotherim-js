@@ -9971,7 +9971,7 @@ export class SearchWire {
         return this.#backend.request<T>('search', 'form', args);
     }
 
-    /** List the account in a people directory (a service whose disco#info has the feature urn:another-im:directory:0): what others may find it by. A field left out or empty is not listed, and the listing replaces the last. A personal code another account holds is refused (conflict), and so is a change to a field the directory's registry set; the error is the service's text. */
+    /** List the account in a people directory (a service whose disco#info has the feature urn:tacky:directory:0): what others may find it by. A field left out or empty is not listed, and the listing replaces the last. A personal code another account holds is refused (conflict), and so is a change to a field the directory's registry set; the error is the service's text. */
     listing<T = Dict>(args: SearchListingArgs): Promise<T> {
         return this.#backend.request<T>('search', 'listing', args);
     }
@@ -9986,7 +9986,7 @@ export class SearchWire {
         return this.#backend.request<T>('search', 'submit', args);
     }
 
-    /** Remove the account's listing from a people directory (urn:another-im:directory:0). Nothing listed is no error; an entry the directory's registry made is refused. */
+    /** Remove the account's listing from a people directory (urn:tacky:directory:0). Nothing listed is no error; an entry the directory's registry made is refused. */
     unlist<T = Dict>(args: SearchUnlistArgs): Promise<T> {
         return this.#backend.request<T>('search', 'unlist', args);
     }

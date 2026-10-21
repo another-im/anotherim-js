@@ -7,6 +7,10 @@ talks to the server.
 ## Unreleased
 
 **Changed**
+- Push and the people directory are found by their new names,
+  urn:tacky:push:webpush:0, urn:tacky:push:fcm:0 and urn:tacky:directory:0:
+  a server needs apushd and libtacky of the same release for Web Push,
+  FCM and Find people to be found.
 - Preferences, Appearance: the Enter key has three choices, "Send
   message", "New line" and "New line and send" (still the default: Enter
   adds a line, Enter again sends). "New line" never sends on Enter; Ctrl+Enter
