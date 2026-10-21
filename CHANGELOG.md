@@ -4,6 +4,14 @@ What changed in another.im, newest first, in plain words. Each version
 names the libtacky it is built on: that is the library underneath that
 talks to the server.
 
+## Unreleased
+
+**Fixed**
+- In the Flatpak, files dragged in from the file manager (GNOME Files on
+  Wayland, say) are attached: they now come in through the desktop's file
+  portal, where the app can read them, rather than as paths outside its
+  sandbox, which it could not, so a drop did nothing.
+
 ## 0.7.0-alpha1 — 2026-10-21
 
 Built on libtacky 1.0.8. The builds before this one were taken off the

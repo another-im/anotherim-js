@@ -276,8 +276,9 @@ pub fn file_open(app: AppHandle, saved: State<'_, Saved>, path: String) -> Resul
 /// did not take was loaded in the window -- the user, 2026-10-16, a PDF
 /// from the GNOME desktop: "the another.im window disappears and there is a
 /// 'Error opening file /home/ann/Desktop/toenx.pdf: No such file or
-/// directory'". GTK hands the shell the paths, inside the Flatpak those the
-/// document portal makes readable. macOS's, Windows' and Android's webviews
+/// directory'". GTK hands the shell the paths; inside the Flatpak those are
+/// the host's, and the files come through the document portal instead
+/// (app.rs's `portal_drops`, dropped.rs). macOS's, Windows' and Android's webviews
 /// still give the page an ordinary HTML5 drop, `dataTransfer.files`, and
 /// there Tauri's handler would only take it from the page (tauri.conf.json
 /// has it off).
@@ -308,7 +309,12 @@ pub fn on_drag_drop(window: &tauri::Window, event: &tauri::DragDropEvent) {
         tauri::DragDropEvent::Enter { .. } => DropStage { stage: "enter", paths: None },
         tauri::DragDropEvent::Leave => DropStage { stage: "leave", paths: None },
         tauri::DragDropEvent::Drop { paths, .. } => {
-            let noted = window.state::<Dropped>().note(label, paths, std::time::Instant::now());
+            // Inside the Flatpak, the document portal's files for this drag
+            // in place of the host's paths (dropped.rs, app.rs's `portal_drops`).
+            let dropped = window.state::<Dropped>();
+            let now = std::time::Instant::now();
+            let paths = &dropped.through_portal(label, paths, now);
+            let noted = dropped.note(label, paths, now);
             if noted.len() < paths.len() {
                 eprintln!("anotherim: {} of the {} paths dropped on {label} are not files the page may read", paths.len() - noted.len(), paths.len());
             }
