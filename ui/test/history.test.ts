@@ -235,6 +235,56 @@ describe('ChatHistory live events', () => {
         expect(history.state.atTail).toBe(true);
     });
 
+    it('keeps the rows on screen while a sync that stored rows reads the newest page again, then swaps it in', async () => {
+        // The user, 2026-10-21: in every chat the stored messages vanished
+        // when the catch-up stored something and came back only when the
+        // page read after it landed, which is as late as the catch-up's end.
+        const { transport, history } = await opened(false, [row(100), row(200), row(300), row(400)]);
+        transport.event('message', 'Tail', { acc: ACC, jid: CHAT, timestamp: 400 });
+        transport.event('message', 'CatchupStarted', { acc: ACC, jid: '' });
+        transport.event('message', 'CatchupDone', { acc: ACC, jid: CHAT, count: 2 });
+        transport.event('message', 'CatchupDone', { acc: ACC, jid: '', count: 2 });
+        // Nothing vanishes while the page is out, and no "loading older" spinner.
+        expect(ts(history)).toEqual([100, 200, 300, 400]);
+        expect(history.state.loadingOlder).toBe(false);
+        expect(history.state.atTail).toBe(true);
+        const ask = transport.calls('message', 'history').at(-1)![0];
+        expect(ask).not.toHaveProperty('after');
+        expect(ask).not.toHaveProperty('before');
+        // A row that lands live while the page is out stays too.
+        transport.event('message', 'New', { acc: ACC, jid: CHAT, timestamp: 600, message: row(600) as unknown as JsonValue });
+        expect(ts(history)).toEqual([100, 200, 300, 400, 600]);
+        // The newest page has what the sync stored beneath our rows; the
+        // rows above it (100) could have a gap after them, so they go.
+        transport.answer('message', 'history', json([row(200), row(300), row(350), row(380), row(400)]));
+        await flush();
+        expect(ts(history)).toEqual([200, 300, 350, 380, 400, 600]);
+        expect(history.state.atTail).toBe(true);
+        expect(history.state.olderExhausted).toBe(false);
+        // The rows that window holds were read from the store: the next
+        // reconcile pages from the page's newest, not from the live row.
+        transport.event('message', 'Tail', { acc: ACC, jid: CHAT, timestamp: 700 });
+        transport.event('message', 'CatchupStarted', { acc: ACC, jid: CHAT });
+        transport.event('message', 'CatchupDone', { acc: ACC, jid: CHAT, count: 0 });
+        expect(transport.calls('message', 'history').at(-1)![0]).toMatchObject({ after: 400, tag: `${CHAT}/catchup` });
+    });
+
+    it('keeps the window when the page read again after a sync fails, and reads it again on reconnect', async () => {
+        const { transport, history } = await opened();
+        transport.event('message', 'CatchupStarted', { acc: ACC, jid: '' });
+        transport.event('message', 'CatchupDone', { acc: ACC, jid: '', count: 1 });
+        const n = transport.calls('message', 'history').length;
+        transport.fail('message', 'history', 'storage busy');
+        await flush();
+        expect(ts(history)).toEqual([100, 200, 300]);
+        expect(history.state.loadError).toBe('');
+        transport.event('conn', 'State', { acc: ACC, state: 'connected' });
+        expect(transport.calls('message', 'history')).toHaveLength(n + 1);
+        transport.answer('message', 'history', json([row(100), row(200), row(250), row(300)]));
+        await flush();
+        expect(ts(history)).toEqual([100, 200, 250, 300]);
+    });
+
     it('a sync that stored nothing leaves the window as it is', async () => {
         const { transport, history } = await opened();
         transport.event('message', 'Tail', { acc: ACC, jid: CHAT, timestamp: 300 });
@@ -253,12 +303,12 @@ describe('ChatHistory live events', () => {
         expect(transport.calls('message', 'history')[1]![0]).toMatchObject({ after: 300, tag: `${CHAT}/catchup` });
         transport.answer('message', 'history', json([row(400)]));
         await flush();
-        // Dropped, the window emptied, and a fresh first page out.
-        expect(ts(history)).toEqual([]);
-        expect(history.state.atTail).toBe(false);
+        // Not appended, and the window kept on screen while the newest
+        // page is read again.
+        expect(ts(history)).toEqual([100, 200, 300]);
         const init = transport.calls('message', 'history')[2]![0];
-        expect(init).toMatchObject({ tag: `${CHAT}/init` });
         expect(init).not.toHaveProperty('after');
+        expect(init).not.toHaveProperty('before');
         transport.answer('message', 'history', json([row(300), row(400), row(900)]));
         await flush();
         expect(ts(history)).toEqual([300, 400, 900]);

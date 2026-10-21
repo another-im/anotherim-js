@@ -4,6 +4,13 @@ What changed in another.im, newest first, in plain words. Each version
 names the libtacky it is built on: that is the library underneath that
 talks to the server.
 
+## Unreleased
+
+**Fixed**
+- An open chat no longer goes blank while the app catches up after
+  connecting: the messages already shown stay on screen, and what the
+  catch-up brought in joins them when it is read.
+
 ## 0.7.0-alpha1 — 2026-10-21
 
 Built on libtacky 1.0.8. The builds before this one were taken off the
