@@ -1054,9 +1054,12 @@ export class AimMessageRow extends LitElement {
      * Our own picture as the page drew it while it went up, for a row whose
      * file was sent by path and whose url has not landed (`localShots`):
      * drawn in place of the small thumbnail the message carries, so the
-     * picture is the one the page's own row showed, at the same size.
+     * picture is the one the page's own row showed, at the same size. By
+     * the path each file was sent from: an album's row holds several, and
+     * each tile draws its own (one copy for the row drew the first file's
+     * picture in every tile).
      */
-    @property({ attribute: false }) local: LocalShot | null = null;
+    @property({ attribute: false }) local: Readonly<Record<string, LocalShot>> | null = null;
 
     /**
      * This row's direct transfer (JINGLE-FT.md): a file on its way straight
@@ -1946,10 +1949,12 @@ export class AimMessageRow extends LitElement {
 
     /**
      * The picture our own row draws before its url is in: the page's own
-     * copy (`local`), else the thumbnail the message carries, else none.
+     * copy of this file (`local`, by its path), else the thumbnail the
+     * message carries, else none.
      */
     #ownShot(a: Attachment): LocalShot | null {
-        if (this.local?.src) return this.local;
+        const mine = a.path ? this.local?.[a.path] : undefined;
+        if (mine?.src) return mine;
         const thumb = inlineThumb(a.thumb);
         return thumb ? { src: thumb, width: a.thumb_width ?? 0, height: a.thumb_height ?? 0 } : null;
     }

@@ -444,3 +444,74 @@ describe('a picture the page uploads itself, at 100%', () => {
         await page.backend.stop();
     });
 });
+
+/*
+ * Two different pictures sent together show two pictures while they go up
+ * (2026-10-21, the user: "when we uploading multiple images - in previews
+ * there are SAME images shown"). The backend's album row, where the backend
+ * uploads, was handed one page copy for the whole row -- the one lent under
+ * its first file's path -- and every tile drew it until the urls landed.
+ */
+describe('two different pictures going up', () => {
+    const photo = (name: string, byte: number) =>
+        new File([new Uint8Array([0x89, 0x50, 0x4e, 0x47, byte, byte, byte, byte])], name, { type: 'image/png' });
+    const pair = () => [photo('beach.png', 1), photo('forest.png', 2)];
+    /** The picture each bubble of ours going up draws, in order. */
+    const drawnShots = (page: Page) =>
+        page
+            .rows()
+            .flatMap((r) => [...r.shadowRoot!.querySelectorAll<HTMLImageElement>('img.shot')])
+            .map((img) => img.getAttribute('src'));
+
+    it('as an album the backend uploads: each tile its own picture while the album row is going up', async () => {
+        const transport = new MockTransport({ autoScript: false, hostUploads: true, latencyMs: 40 });
+        const page = await boot(transport);
+        page.store.sendAlbum(pair());
+        await until(() => {
+            const m = fileRow(page.store.state.messages);
+            return !!m && m.content!.attachments!.length === 2 && page.store.state.direct[String(m.timestamp)]?.state === 'active';
+        });
+        await page.drawn();
+        const m = fileRow(page.store.state.messages)!;
+        expect(m.content!.attachments!.map((a) => a.url)).toEqual(['', '']);
+        const row = page.rows().find((r) => r.message?.timestamp === m.timestamp)!;
+        const tiles = [...row.shadowRoot!.querySelectorAll<HTMLImageElement>('.album img.shot')].map((img) => img.getAttribute('src'));
+        expect(tiles).toEqual(['blob:shot-1', 'blob:shot-2']);
+        // Up: each tile keeps the copy it had.
+        await until(() =>
+            fileRow(page.store.state.messages)!.content!.attachments!.every((a) => !!a.url && page.store.state.transfers[a.url]?.state === 'done'),
+        );
+        await page.drawn();
+        const sent = [...page.rows().find((r) => r.message?.timestamp === m.timestamp)!.shadowRoot!.querySelectorAll<HTMLImageElement>('.album img.shot')].map((img) => img.getAttribute('src'));
+        expect(sent).toEqual(['blob:shot-1', 'blob:shot-2']);
+        await page.backend.stop();
+    });
+
+    it('as two files the backend uploads: each row its own picture while they go up', async () => {
+        const transport = new MockTransport({ autoScript: false, hostUploads: true, latencyMs: 40 });
+        const page = await boot(transport);
+        page.store.sendFile(pair());
+        await until(() => {
+            const own = page.store.state.messages.filter((m) => m.is_outgoing && m.content?.attachments?.length);
+            return own.length === 2 && own.every((m) => page.store.state.direct[String(m.timestamp)]?.state === 'active');
+        });
+        await page.drawn();
+        expect(drawnShots(page)).toEqual(['blob:shot-1', 'blob:shot-2']);
+        await page.backend.stop();
+    });
+
+    for (const album of [false, true]) {
+        it(`as ${album ? 'an album' : 'two files'} the page uploads itself: each pending row its own picture`, async () => {
+            const page = await boot(new MockTransport({ autoScript: false }));
+            answer = () => {}; // held: the rows stay pending
+            if (album) page.store.sendAlbum(pair());
+            else page.store.sendFile(pair());
+            await until(() => page.store.state.uploads.length === 2 && page.store.state.uploads.every((u) => !!u.preview));
+            await page.drawn();
+            const previews = page.store.state.uploads.map((u) => u.preview);
+            expect(new Set(previews).size).toBe(2);
+            expect(drawnShots(page)).toEqual(previews);
+            await page.backend.stop();
+        });
+    }
+});

@@ -794,13 +794,17 @@ export class MockTransport implements Transport {
                 // One row with every file, the caption as its words, as
                 // taco's send_album stores an album once its files are up
                 // (a path is taken to be up at once: the mock has no server).
+                // A backend that uploads by itself stores it at once instead,
+                // `uploading`, each file naming its path and no url yet, and
+                // its upload reports on the row's id (`AlbumNext`).
                 const files = (Array.isArray(args.files) ? args.files : []) as Array<Record<string, JsonValue>>;
                 if (files.length < 2) throw new Error('send_album: an album is two files or more');
+                const byPath = this.hostUploads && files.some((f) => !!f.path && !f.url);
                 const attachments = files.map((f) => {
                     const name = String(f.name ?? f.path ?? 'file');
                     const mime = String(f.mime ?? '');
                     return attachment({
-                        url: String(f.url ?? '') || `${origin()}/mock-upload/${encodeURIComponent(name)}`,
+                        url: String(f.url ?? '') || (byPath ? '' : `${origin()}/mock-upload/${encodeURIComponent(name)}`),
                         path: String(f.path ?? ''),
                         name,
                         size: Number(f.size ?? 0),
@@ -811,6 +815,11 @@ export class MockTransport implements Transport {
                         thumb_height: Number(f['thumb-height'] ?? 0),
                     });
                 });
+                if (byPath) {
+                    this.#outgoing(jid, { type: 'media', caption: String(args.caption ?? ''), attachments }, { server_status: 'uploading' }, false);
+                    this.#hostUpload(jid, (this.#history[jid] ?? []).at(-1)!);
+                    return null;
+                }
                 this.#outgoing(jid, { type: 'media', caption: String(args.caption ?? ''), attachments });
                 return null;
             }
@@ -1134,9 +1143,11 @@ export class MockTransport implements Transport {
      * `file not readable`.
      */
     #hostUpload(jid: string, row: Message): void {
-        const att = row.content?.attachments?.[0];
+        const atts = row.content?.attachments ?? [];
+        const att = atts[0];
         if (!att) return;
         const ts = row.timestamp;
+        const total = atts.reduce((n, a) => n + a.size, 0);
         const update = (state: string, extra: Record<string, JsonValue> = {}) =>
             this.#emit('file', 'Update', {
                 acc: ACCOUNT,
@@ -1144,7 +1155,7 @@ export class MockTransport implements Transport {
                 direction: 'upload',
                 state,
                 loaded: 0,
-                total: att.size,
+                total,
                 url: '',
                 localpath: att.path,
                 encrypted: 0,
@@ -1156,7 +1167,7 @@ export class MockTransport implements Transport {
                 ...extra,
             });
         this.#later(() => {
-            if (!this.#xfer.has(att.path)) {
+            if (atts.some((a) => !a.url && !this.#xfer.has(a.path))) {
                 update('failed', { error: 'file not readable' });
                 row.server_status = 'failed';
                 this.#emit('message', 'Status', { acc: ACCOUNT, jid, timestamp: ts, server_status: 'failed' });
@@ -1170,8 +1181,8 @@ export class MockTransport implements Transport {
                     this.#emit('message', 'Status', { acc: ACCOUNT, jid, timestamp: ts, server_status: 'failed' });
                     return;
                 }
-                att.url = `${origin()}/mock-upload/${encodeURIComponent(att.name)}`;
-                update('done', { url: att.url, loaded: att.size });
+                for (const a of atts) if (!a.url) a.url = `${origin()}/mock-upload/${encodeURIComponent(a.name)}`;
+                update('done', { url: att.url, loaded: total });
                 row.server_status = 'pending';
                 this.#emit('message', 'Edited', { acc: ACCOUNT, jid, timestamp: ts, message: row as unknown as JsonValue });
                 this.#emit('message', 'Status', { acc: ACCOUNT, jid, timestamp: ts, server_status: 'pending' });

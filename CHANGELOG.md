@@ -4,6 +4,13 @@ What changed in another.im, newest first, in plain words. Each version
 names the libtacky it is built on: that is the library underneath that
 talks to the server.
 
+## Unreleased
+
+**Fixed**
+- Several pictures sent together as an album on the desktop and Android
+  apps no longer all show the first picture while they upload: each tile
+  shows its own.
+
 ## 0.7.0-alpha1 — 2026-10-21
 
 Built on libtacky 1.0.8. The builds before this one were taken off the
