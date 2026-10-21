@@ -77,7 +77,7 @@ fn main() {
     // The app's own commands are named, so each is a permission
     // (`allow-tacky-send`, ...) a capability must grant: the main window's
     // (capabilities/default.json) grants them all, an XML console window's
-    // (capabilities/xml-console.json) its two and nothing else. Without the
+    // (capabilities/xml-console.json) the few it needs and nothing else. Without the
     // list every window could call every command. A command added to
     // `generate_handler!` in src/app.rs goes here and into default.json.
     #[cfg(feature = "desktop")]

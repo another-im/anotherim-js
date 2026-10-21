@@ -10,6 +10,9 @@ talks to the server.
 - On Windows, message notifications were titled "Windows PowerShell" with
   PowerShell's icon; they are another.im's now, with the app's icon, from
   the installer and from the portable zip alike (#28).
+- On Linux the XML console window had the system's light title bar while
+  the app was in night mode; it draws its own now, as the main window
+  does, with the window's title and buttons, in the app's theme.
 
 ## 0.6.9 — 2026-10-21
 

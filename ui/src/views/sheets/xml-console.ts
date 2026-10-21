@@ -12,6 +12,8 @@ import { sizeText } from '../format.js';
 import { icon } from '../icon.js';
 import { formatXml } from './message-xml.js';
 import { registerSheet } from './registry.js';
+import { windowFrame } from '../../state/window-frame.js';
+import '../window-controls.js';
 import { t, tn } from '../../i18n/index.js';
 import '../sheet.js';
 
@@ -39,6 +41,10 @@ import '../sheet.js';
  * from the `source` that window was given rather than from a store, which
  * that page has none of. The account menu opens the window where there can
  * be one and this sheet where there cannot (state/xml-console-window.ts).
+ * Where that window has no system title bar (state/window-frame.ts: Linux,
+ * and macOS's overlay) the element draws one on top, as the main window's
+ * header bars are: the window's title, the window buttons, and its empty
+ * space to drag by and double-click, so the bar follows the app's theme.
  */
 
 /** HH:MM:SS.mmm, local. */
@@ -66,6 +72,33 @@ export class AimXmlConsole extends LitElement {
 
             .copied {
                 color: var(--positive);
+            }
+
+            /* The window's own title bar (console-window.ts): the header
+               bars' height, the traffic lights' room at its start under
+               macOS's overlay. */
+            .titlebar {
+                display: flex;
+                align-items: center;
+                gap: 4px;
+                flex: 0 0 auto;
+                min-height: var(--header-height);
+                padding: 0 var(--gutter);
+                padding-left: max(var(--gutter), var(--traffic-lights, 0px));
+                background: var(--surface);
+                border-bottom: var(--hairline-width) solid var(--hairline);
+                user-select: none;
+                -webkit-user-select: none;
+            }
+
+            .titlebar .heading {
+                flex: 1 1 auto;
+                min-width: 0;
+                overflow: hidden;
+                text-overflow: ellipsis;
+                white-space: nowrap;
+                text-align: center;
+                font-weight: 600;
             }
 
             aim-sheet {
@@ -230,6 +263,8 @@ export class AimXmlConsole extends LitElement {
     /** Drawn as a window's whole page rather than as a sheet. */
     @property({ type: Boolean, reflect: true }) windowed = false;
     @property({ type: String }) acc = '';
+    /** The window's title, in the window's own title bar (`windowed`). */
+    @property({ type: String }) heading = '';
 
     /** "Copied", "Saved" or why not, in the traffic bar, in a window with no toast to say it. */
     #copied = '';
@@ -239,6 +274,7 @@ export class AimXmlConsole extends LitElement {
 
     #console: XmlConsole | null = null;
     #off: (() => void) | null = null;
+    #frameOff: (() => void) | undefined;
     /** The laid-out XML, by entry id: formatting once per element, not per render. */
     #formatted = new Map<number, string>();
 
@@ -249,6 +285,7 @@ export class AimXmlConsole extends LitElement {
 
     override connectedCallback() {
         super.connectedCallback();
+        if (this.windowed) this.#frameOff = windowFrame()?.subscribe(() => this.requestUpdate());
         const source = this.source ?? this.store?.api;
         if (!source) return;
         const c = new XmlConsole(source, this.acc);
@@ -259,6 +296,8 @@ export class AimXmlConsole extends LitElement {
 
     override disconnectedCallback() {
         super.disconnectedCallback();
+        this.#frameOff?.();
+        this.#frameOff = undefined;
         this.#off?.();
         this.#off = null;
         this.#console?.close();
@@ -356,12 +395,23 @@ export class AimXmlConsole extends LitElement {
         </details>`;
     }
 
+    /** The window's title bar, where the page draws it (see the class comment). */
+    #titleBar() {
+        if (!this.windowed || !windowFrame()?.titleBar) return nothing;
+        return html`<header class="titlebar" data-window-drag>
+            <aim-window-controls side="start"></aim-window-controls>
+            <span class="heading">${this.heading}</span>
+            <aim-window-controls side="end"></aim-window-controls>
+        </header>`;
+    }
+
     override render() {
         const c = this.#console;
         if (!c) return nothing;
         const k = c.counters;
         const rows = c.visible();
         const body = html`<div class="wrap">
+                ${this.#titleBar()}
                 <div class="traffic" role="status">
                     <span class="in-total">${t('In')} <strong>${sizeText(k.bytesIn)}</strong> · ${tn('{n} stanza', '{n} stanzas', k.stanzasIn)}</span>
                     <span class="out-total"

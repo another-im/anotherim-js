@@ -62,15 +62,20 @@ pub async fn xml_console_window(app: AppHandle, acc: String, title: String, widt
         let fit = |v: Option<f64>, d: f64, lo: f64, hi: f64| v.filter(|v| v.is_finite()).map(|v| v.clamp(lo, hi)).unwrap_or(d);
         let w = fit(width, DEFAULT_SIZE.0, MIN_SIZE.0, MAX_SIZE.0);
         let h = fit(height, DEFAULT_SIZE.1, MIN_SIZE.1, MAX_SIZE.1);
-        let built = tauri::WebviewWindowBuilder::new(&app, &label, tauri::WebviewUrl::App(console_path(acc).into()))
+        // Framed as the main window is (window_frame.rs): on Linux without
+        // the window manager's frame, the page's own bar the title bar, so
+        // it follows the app's theme rather than GTK's.
+        let builder = tauri::WebviewWindowBuilder::new(&app, &label, tauri::WebviewUrl::App(console_path(acc).into()))
             .title(title)
             .inner_size(w, h)
             .min_inner_size(MIN_SIZE.0, MIN_SIZE.1)
-            .resizable(true)
-            .build();
-        if let Err(err) = built {
-            CONSOLES.remove(&label);
-            return Err(err.to_string());
+            .resizable(true);
+        match crate::window_frame::dress_console(&app, builder).build() {
+            Ok(window) => crate::window_frame::console_made(&window),
+            Err(err) => {
+                CONSOLES.remove(&label);
+                return Err(err.to_string());
+            }
         }
         Ok(())
     }

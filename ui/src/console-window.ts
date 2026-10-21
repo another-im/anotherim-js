@@ -4,6 +4,8 @@ import type { ConsoleSource } from './state/xml-console.js';
 import { BridgeSource, TauriConsoleSource, channelName, consoleTitle, keepSize } from './state/xml-console-window.js';
 import { THEME_KEY, reloadTheme } from './state/theme.js';
 import { ACCENT_AUTO_KEY, ACCENT_KEY, reloadAccent } from './state/accent.js';
+import { tauriConsoleWindowShell, useWindowShell } from './state/window-frame.js';
+import { installWindowFrame } from './views/window-controls.js';
 
 /**
  * The XML console's own window (`?view=xml-console&acc=...`, opened by
@@ -16,6 +18,13 @@ import { ACCENT_AUTO_KEY, ACCENT_KEY, reloadAccent } from './state/accent.js';
  * attaches the account's console to) and from the window that opened it in
  * a browser (a BroadcastChannel, `ch=`). The console is turned on when the
  * element is put up and off when the page goes.
+ *
+ * In the desktop app the window is framed as the main window is
+ * (src-tauri/src/window_frame.rs): on Linux it has no window manager's
+ * frame, and the console's own bar, in the app's theme, is its title bar,
+ * with the window's title, the window buttons and the resize edges
+ * (`state/window-frame.ts`, `views/window-controls.ts`); on macOS that bar
+ * lies under the overlay's traffic lights.
  */
 
 /** The account and the browser's channel id, when this page is a console window. */
@@ -43,9 +52,13 @@ export function mountConsoleWindow(acc: string, source: ConsoleSource, win: Wind
     const el = doc.createElement('aim-xml-console');
     el.windowed = true;
     el.acc = acc;
+    el.heading = doc.title;
     el.source = source;
     doc.body.textContent = '';
     doc.body.append(el);
+    // The resize edges and the drag listeners, where the page draws the
+    // title bar (a no-op without a window shell: a browser popup).
+    installWindowFrame(doc);
     win.addEventListener('pagehide', () => el.remove());
     let timer: ReturnType<typeof setTimeout> | undefined;
     win.addEventListener('resize', () => {
@@ -63,5 +76,6 @@ export function startConsoleWindow(): void {
     const params = consoleWindowParams(location.search);
     if (!params) return;
     const tauri = '__TAURI_INTERNALS__' in globalThis;
+    if (tauri) useWindowShell(() => tauriConsoleWindowShell());
     mountConsoleWindow(params.acc, consoleSource(params, tauri));
 }

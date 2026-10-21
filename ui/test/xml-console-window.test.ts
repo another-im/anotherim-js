@@ -18,6 +18,7 @@ import {
 } from '../src/state/xml-console-window.js';
 import { consoleWindowParams, mountConsoleWindow } from '../src/console-window.js';
 import { THEME_KEY } from '../src/state/theme.js';
+import { useWindowShell, windowFrame, type FrameStatus, type WindowShell } from '../src/state/window-frame.js';
 import { fakeBackend, flush } from './fake-transport.js';
 
 /*
@@ -447,5 +448,77 @@ describe("the desktop console window's source", () => {
             async () => ({ onmessage: () => {} }),
         );
         await expect(src.accountXmlConsole(ACC, true)).rejects.toBe('not an XML console window');
+    });
+});
+
+describe("the console window's own title bar", () => {
+    /** The window's shell, as the console page's (state/window-frame.ts), on Linux with no system frame or under macOS's overlay. */
+    function consoleShell(platform: 'linux' | 'macos') {
+        const calls: string[] = [];
+        const status: FrameStatus = { available: true, platform, csd: platform === 'linux', overlay: platform === 'macos', systemTitleBar: false };
+        const shell: WindowShell = {
+            status: async () => status,
+            desktop: async () => ({ buttonLayout: ':minimize,maximize,close', doubleClick: 'toggle-maximize' }),
+            setSystemTitleBar: async () => status,
+            minimize: async () => void calls.push('minimize'),
+            toggleMaximize: async () => void calls.push('toggle-maximize'),
+            close: async () => void calls.push('close'),
+            isMaximized: async () => false,
+            isFullscreen: async () => false,
+            startDragging: async () => void calls.push('drag'),
+            startTouchDragging: async () => undefined,
+            startResizeDragging: async () => undefined,
+            onResized: () => {},
+        };
+        return { calls, shell };
+    }
+
+    afterEach(() => {
+        useWindowShell(null);
+        document.querySelectorAll('aim-window-frame').forEach((n) => n.remove());
+        document.documentElement.removeAttribute('data-csd');
+        document.documentElement.removeAttribute('data-overlay');
+        document.documentElement.removeAttribute('style');
+    });
+
+    async function mounted(platform: 'linux' | 'macos') {
+        const { calls, shell } = consoleShell(platform);
+        useWindowShell(() => shell);
+        const el = mountConsoleWindow(ACC, fakeSource().source);
+        await windowFrame()!.refresh();
+        await el.updateComplete;
+        const bar = el.shadowRoot!.querySelector<HTMLElement>('header.titlebar');
+        const controls = [...(bar?.querySelectorAll('aim-window-controls') ?? [])];
+        await Promise.all(controls.map((c) => c.updateComplete));
+        return { el, bar, controls, calls };
+    }
+
+    it('draws the title, the window buttons and a drag region on Linux, in the page and so in its theme', async () => {
+        const { bar, controls, calls } = await mounted('linux');
+        expect(bar).not.toBeNull();
+        expect(bar!.hasAttribute('data-window-drag')).toBe(true);
+        expect(bar!.querySelector('.heading')!.textContent).toBe(`XML console — ${ACC}`);
+        const end = controls.find((c) => c.getAttribute('side') === 'end')!;
+        const buttons = [...end.shadowRoot!.querySelectorAll<HTMLButtonElement>('button.window-button')];
+        expect(buttons.map((b) => b.dataset.button)).toEqual(['minimize', 'maximize', 'close']);
+        for (const b of buttons) b.click();
+        await flush();
+        // The buttons act on this window's own shell, not the main window's.
+        expect(calls).toEqual(['minimize', 'toggle-maximize', 'close']);
+        // The resize edges and the drag listeners are installed beside the body.
+        expect(document.documentElement.querySelector('aim-window-frame')).not.toBeNull();
+    });
+
+    it("leaves the buttons to macOS's traffic lights under the overlay, the title and the drag region kept", async () => {
+        const { bar, controls } = await mounted('macos');
+        expect(bar).not.toBeNull();
+        expect(bar!.querySelector('.heading')!.textContent).toBe(`XML console — ${ACC}`);
+        for (const c of controls) expect(c.shadowRoot!.querySelectorAll('button.window-button')).toHaveLength(0);
+    });
+
+    it('draws none where the window has the system title bar or there is no shell (a browser popup)', async () => {
+        const el = mountConsoleWindow(ACC, fakeSource().source);
+        await el.updateComplete;
+        expect(el.shadowRoot!.querySelector('header.titlebar')).toBeNull();
     });
 });
