@@ -4,7 +4,9 @@ What changed in another.im, newest first, in plain words. Each version
 names the libtacky it is built on: that is the library underneath that
 talks to the server.
 
-## Unreleased
+## 0.6.9 — 2026-10-21
+
+Built on libtacky 1.0.7.
 
 **Added**
 - Send by double Enter, as in anotherim-tui, and now the default on the
@@ -37,6 +39,12 @@ talks to the server.
   "Device" and its number, with how far you trust it; "This device" for
   what you sent from here, and "Unknown device" with the key's fingerprint
   for a key none of the devices you know holds.
+- Group calls between our apps seal the setup of each person's connection
+  with OMEMO, so it is tied to that person's device. Someone
+  who arrives late is let in even after the person who started the call
+  has left. A room's members list is no longer stale after the computer
+  sleeps or the server restarts: a room the app could not pick up where it
+  left off is left and joined again.
 
 **Fixed**
 - An empty message field no longer shows a light line along its bottom

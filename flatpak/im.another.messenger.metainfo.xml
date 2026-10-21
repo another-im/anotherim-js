@@ -42,6 +42,20 @@
   </developer>
 
   <releases>
+    <release version="0.6.9" date="2026-10-21">
+      <description>
+        <p>
+          Built on libtacky 1.0.7. Send by double Enter, now the default: Enter
+          starts a new line and a second Enter sends; Preferences brings back
+          one Enter. Find people and Transports are one sheet, Service
+          discovery sits under More with an address you can edit, and the
+          shield on an encrypted message names the device that sent it. Group
+          calls seal each connection with OMEMO and let late arrivals in, and a
+          room's members list is no longer stale after a sleep or a server
+          restart.
+        </p>
+      </description>
+    </release>
     <release version="0.6.8" date="2026-10-21">
       <description>
         <p>
