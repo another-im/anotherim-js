@@ -40,7 +40,7 @@ const AUTOFETCH_DEFAULT = 'contacts';
 const AUTOFETCH_MAX_DEFAULT = 5_242_880;
 
 /** Where the ciphertext lives between visits, when the browser allows one. */
-const CACHE = 'anotherim-attachments';
+export const CACHE = 'anotherim-attachments';
 /**
  * Where the plaintext of an encrypted share lives when, and only when, the
  * reader turned `keep_attachments_decrypted` on. A cache of its own, so

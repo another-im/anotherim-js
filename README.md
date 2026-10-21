@@ -125,7 +125,7 @@ README, *Supported features*).
 | Diagnostics | **Logs.** The log level, a log file in the apps, the log view. | 🔵 MOSTLY |
 | Connection info and XML console | **From the account menu.** Connection info: the transport, endpoint and how it was found, TLS, SASL, SASL2, FAST, Bind 2, stream management and CSI, the server's software and identities, libtacky's checklist of XEPs and RFCs the server supports, HTTP upload and its limit, push, the contact addresses, our caps and the server's features, all copyable. XML console: the account's traffic one tag a line, filter, direction, pause, with bytes and stanzas counted each way, in a window of its own beside the chat (a second native window on the desktop, a popup in a browser, the sheet when the popup is blocked and on Android). | 🟡 WIP |
 | WebXDC, channels, group calls | On the `experimental` branch; not in this release. | 🔴 TODO |
-| Stickers | **XEP-0449.** Sticker packs and sending stickers: not started (libtacky's XEP-0449 row is TODO too); a received sticker shows as the picture it shares. | 🔴 TODO |
+| Stickers | **XEP-0449.** The picker over the composer (search, recently sent, a tab per pack), a sticker drawn alone in the chat whose tap opens its pack to add, the Stickers page with the server's public packs (its pubsub `urn:xmpp:stickers:0` node) and your own, packs made from pictures, imported by address or added from a link. The pack previews, the catalogue and packs from files need libtacky 1.0.8. | 🟡 WIP |
 
 ## Status and tests
 

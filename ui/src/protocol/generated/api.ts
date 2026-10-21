@@ -915,6 +915,8 @@ export type Message = {
     sticker: boolean;
     /** Since 1.0.6. On a sticker row only: the pack id its <sticker/> named (an item of the sender's urn:xmpp:stickers:0 node, xmpp:<sender>?pubsub;action=retrieve;node=urn:xmpp:stickers:0;item=<id> to import it), '' when it named none. Absent on every other row. */
     sticker_pack?: string;
+    /** Since 1.0.8. On a sticker row only: the import URI of the sticker's pack, xmpp:<JID>?pubsub;action=retrieve;node=<NODE>;item=<ID>, from the <sticker/>'s pack, jid (else the sender's bare JID, in a room the real JID the room vouches for when known) and node (else urn:xmpp:stickers:0); '' when there is no pack or no JID to ask. What stickers fetch_pack and import_pack take. Absent on every other row. */
+    sticker_pack_uri?: string;
     /** XEP-0393 message styling, parsed once by tacky (`styling.tcl`): present only when the shown text has a directive character and the sender did not send the `<unstyled/>` hint. */
     styled?: StyledBlock[];
     /** XEP-0201: the thread this row is in, `""` (or absent) on the chat's timeline, and the thread that one branched from. A row whose thread has no root here (`thread_root_ts` absent) is on the timeline as well. */
@@ -1802,6 +1804,8 @@ export type Sticker = {
 
 /** A XEP-0449 sticker pack the account holds (stickers packs): one item of its own PEP node urn:xmpp:stickers:0, or a restricted one kept here only. Returned since 1.0.6 (reserved at 0.9.9-alpha6). Other fields may arrive, as strings. */
 export type StickerPack = {
+    /** Since 1.0.8. The account holds the pack (stickers packs lists it). */
+    held?: boolean;
     /** Since 1.0.6. The pack's hash in base64 as its publisher declares it (XEP-0449 §4.3.2); `id` is its first 24 characters. */
     hash?: string;
     /** The pack's id: the pubsub item id it is published under (the first 144 bits of its hash in base64), what remove_pack, add and send take. A pack that changes (stickers add) has a new one. */
@@ -1814,6 +1818,8 @@ export type StickerPack = {
     stickers: Sticker[];
     /** A line describing it, empty when the pack has none. */
     summary?: string;
+    /** Since 1.0.8. The pack's import URI as this client knows it: the account's own node's for a held pack, the catalogue's for a catalogue pack, the one fetch_pack was asked for a preview. */
+    uri?: string;
 };
 
 /** A reply or event object; fields not listed arrive as strings. Other fields may arrive, as strings. */
@@ -5417,8 +5423,45 @@ export type StickersAddArgs = {
     name?: string;
     /** The pack to add it to (StickerPack.id), one the account holds that is not restricted; by default "My stickers". */
     pack_id?: string;
+    /** Since 1.0.8. A file on the host to upload (XEP-0363) as the sticker, as message send_file's path; instead of url. */
+    path?: string;
     /** The image's URL, which others fetch it from too. */
-    url: string;
+    url?: string;
+};
+
+export type StickersCatalogueArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+    /** The pubsub service whose urn:xmpp:stickers:0 node is read; by default pubsub.<the account's domain>. */
+    jid?: Jid;
+    /** Read it again rather than answer the session's copy. */
+    refresh?: boolean;
+};
+
+/** One image of stickers create_pack. */
+export type StickersCreatePackFile = {
+    /** The sticker's text, its <desc/>; by default the file's name without its extension. */
+    name?: string;
+    /** The file on the host, as message send_file's path. */
+    path: string;
+};
+
+export type StickersCreatePackArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+    /** The images, at most 120. */
+    files: StickersCreatePackFile[];
+    /** The pack's name. */
+    name: string;
+    /** A line describing it. */
+    summary?: string;
+};
+
+export type StickersFetchPackArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+    /** The pack's xmpp: pubsub item URI or https: URL. */
+    uri: string;
 };
 
 export type StickersImportPackArgs = {
@@ -10010,6 +10053,21 @@ export class StickersWire {
         return this.#backend.request<T>('stickers', 'add', args);
     }
 
+    /** The public sticker packs: the items of node urn:xmpp:stickers:0 on `jid` (by default pubsub.<the account's domain>), each parsed as a pack (an unparsable item skipped), with uri and held set. A service or node that is not there answers an empty list; a refusal is the error. Since 1.0.8. */
+    catalogue<T = StickerPack[]>(args: StickersCatalogueArgs): Promise<T> {
+        return this.#backend.request<T>('stickers', 'catalogue', args);
+    }
+
+    /** Make a pack of the account's own from image files on the host: each uploaded by XEP-0363, the pack built, hashed, kept and published on the account's own node, <PacksChanged> following. Answers the pack's id. Since 1.0.8. */
+    create_pack<T = string>(args: StickersCreatePackArgs): Promise<T> {
+        return this.#backend.request<T>('stickers', 'create_pack', args);
+    }
+
+    /** The pack at an xmpp: pubsub item URI or an https: URL, parsed and verified as import_pack does but neither kept nor published: a preview. Errors as import_pack's. Since 1.0.8. */
+    fetch_pack<T = StickerPack>(args: StickersFetchPackArgs): Promise<T> {
+        return this.#backend.request<T>('stickers', 'fetch_pack', args);
+    }
+
     /** Import a sticker pack: from its XEP-0449 URI, xmpp:JID?pubsub;action=retrieve;node=NODE;item=ID (the item fetched from that JID's node), or from an https: URL whose document is the <pack xmlns='urn:xmpp:stickers:0'/> or an <item/> holding one (plain http only to this machine). The pack keeps the hash its publisher declares and the id that hash's first 24 characters make: a pack with no <hash/>, one served under an item id that is not that, or one with an item with no <desc/> or no hash is the error and nothing is kept. tacky's own computation of the hash (XEP-0449 §4.3.2) is checked beside it and, where it differs, only logged. Kept in the store (in place when it is there already), published to the account's own node under the same item id unless it says <restricted/>, and <PacksChanged> follows. Answers the pack's id once it is kept; the publish follows it. Reserved at 0.9.9-alpha6 (answering "not implemented"); implemented since 1.0.6. A pack document is read up to 1 MiB, a pack of more than 512 stickers is refused. */
     import_pack<T = string>(args: StickersImportPackArgs): Promise<T> {
         return this.#backend.request<T>('stickers', 'import_pack', args);
@@ -12316,6 +12374,18 @@ export class StickersTell {
         this.#backend.notify('stickers', 'add', args);
     }
 
+    catalogue(args: StickersCatalogueArgs): void {
+        this.#backend.notify('stickers', 'catalogue', args);
+    }
+
+    create_pack(args: StickersCreatePackArgs): void {
+        this.#backend.notify('stickers', 'create_pack', args);
+    }
+
+    fetch_pack(args: StickersFetchPackArgs): void {
+        this.#backend.notify('stickers', 'fetch_pack', args);
+    }
+
     import_pack(args: StickersImportPackArgs): void {
         this.#backend.notify('stickers', 'import_pack', args);
     }
@@ -13192,6 +13262,9 @@ export const METHOD_KINDS: Readonly<Record<string, 'notify' | 'request'>> = {
     'spaces.leave': 'request',
     'spaces.list': 'request',
     'stickers.add': 'request',
+    'stickers.catalogue': 'request',
+    'stickers.create_pack': 'request',
+    'stickers.fetch_pack': 'request',
     'stickers.import_pack': 'request',
     'stickers.packs': 'request',
     'stickers.remove_pack': 'request',

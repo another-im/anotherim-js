@@ -15,6 +15,7 @@ import './people.js';
 import './mood.js';
 import './push.js';
 import './media.js';
+import './stickers.js';
 import './profile.js';
 import './rooms.js';
 import './server-info.js';
