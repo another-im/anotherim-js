@@ -12,6 +12,11 @@ talks to the server.
   a phone number, resolved as you type, with Add.
 - External networks under More: each network your server reaches, linked
   or not, with Link and Unlink and its other commands.
+- New chat has a tab for each network you have linked, such as Telegram:
+  it lists your chats and contacts there, says in one line what the
+  network wants typed and puts its hint in the search field, and turns
+  text that matches nobody into that network's address, ready for Start
+  chat.
 - My profile has Phone number and Personal code under your name, and
   "Listed in the people directory", off until you turn it on: then people
   on your server can find you by any of them. The number and the code go to

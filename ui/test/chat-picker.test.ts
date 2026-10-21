@@ -6,6 +6,7 @@ import { MockTransport } from '../src/protocol/mock/mock-transport.js';
 import { CHATS } from '../src/protocol/mock/fixtures.js';
 import { Store } from '../src/state/store.js';
 import { gateways } from '../src/state/gateways.js';
+import { gatewayTitle } from '../src/state/gateway-tab.js';
 import { addressShaped, type AimChatPicker } from '../src/views/chat-picker.js';
 import { flush } from './fake-transport.js';
 
@@ -358,7 +359,8 @@ describe('the new chat picker', () => {
         const tabs = () => [...root.querySelectorAll<HTMLButtonElement>('.segment')];
         const tab = (id: string) => root.querySelector<HTMLButtonElement>(`.segment[data-tab="${id}"]`)!;
         const on = () => tabs().find((b) => b.getAttribute('aria-selected') === 'true')!.dataset.tab;
-        expect(tabs().map((b) => b.textContent!.trim())).toEqual(['All', 'Chats', 'Contacts', 'Rooms']);
+        // The fixed four; the mock's linked Telegram may add its own after them (below).
+        expect(tabs().map((b) => b.textContent!.trim()).slice(0, 4)).toEqual(['All', 'Chats', 'Contacts', 'Rooms']);
         expect(on()).toBe('all');
         // All: the chats (rooms among them) under one strip, the contacts under the other.
         expect(sections(root)).toEqual(['Chats', 'Contacts']);
@@ -503,5 +505,115 @@ describe('the new chat picker', () => {
         expect(addressShaped('42')).toBe(false);
         // A Telegram username: asked of the resolver, whose answer is the gateway's.
         expect(addressShaped('@durov')).toBe(true);
+    });
+});
+
+/** The mock's Telegram gateway (people.ts): linked and locked at start. */
+const TG = 'telegram.another.im';
+/** A Telegram chat in Ann's list: an address on the gateway's domain. */
+const TG_CHAT: ChatEntry = { ...CHATS.find((c) => !c.groupchat && c.jid !== ACC)!, jid: `100200300@${TG}`, name: 'Alice Example', last_activity: 5 };
+
+describe("the new chat picker's gateway tabs (XEP-0100)", () => {
+    /** The picker, after the domain's gateways and their presence are in; the mock's Telegram set up first by its own commands. */
+    async function withTelegram(setup: 'unlinked' | 'locked' | 'unlocked') {
+        const m = await mounted('new-chat', { lookupMs: 0 });
+        const req = (node: string, values: Record<string, string> = {}) =>
+            m.store.backend.request('adhoc', 'execute', { acc: ACC, jid: TG, node, values });
+        if (setup === 'unlinked') await req('unregister');
+        if (setup === 'unlocked') await req('unlock', { passphrase: 'correct horse' });
+        vi.mocked(m.store.api.chatList).mockResolvedValue([...CHATS, TG_CHAT]);
+        await m.store.refreshChats(ACC);
+        for (let i = 0; i < 5; i++) await flush();
+        await m.el.updateComplete;
+        const tabs = () => [...m.root.querySelectorAll<HTMLButtonElement>('.segment')].map((b) => b.textContent!.trim());
+        const tab = (id: string) => m.root.querySelector<HTMLButtonElement>(`.segment[data-tab="${id}"]`);
+        const settle = async () => {
+            for (let i = 0; i < 5; i++) await flush();
+            await m.el.updateComplete;
+        };
+        return { ...m, tabs, tab, settle };
+    }
+
+    it('adds no tab for a gateway the account is not linked to', async () => {
+        const { tabs, el } = await withTelegram('unlinked');
+        expect(tabs()).toEqual(['All', 'Chats', 'Contacts', 'Rooms']);
+        el.remove();
+    });
+
+    it("adds one tab per linked gateway, titled by its disco identity's name, else its domain's first label", async () => {
+        const { tabs, tab, el } = await withTelegram('locked');
+        expect(tabs()).toEqual(['All', 'Chats', 'Contacts', 'Rooms', 'Telegram']);
+        expect(tab(`gateway:${TG}`)).not.toBeNull();
+        expect(gatewayTitle({ name: '', jid: 'telegram.another.im' })).toBe('Telegram');
+        expect(gatewayTitle({ name: 'Slack bridge', jid: 'slack.example.org' })).toBe('Slack bridge');
+        el.remove();
+    });
+
+    it("says the gateway's rules under the tabs and takes its prompt as the placeholder while the tab is shown", async () => {
+        const { root, tab, settle, el } = await withTelegram('unlocked');
+        const input = () => root.querySelector<HTMLInputElement>('#new-chat-jid')!;
+        expect(root.querySelector('.gateway-desc')).toBeNull();
+        tab(`gateway:${TG}`)!.click();
+        await settle();
+        expect(root.querySelector('.gateway-desc')!.textContent).toBe('Telegram users: type a @username or a phone number in international format.');
+        expect(input().getAttribute('placeholder')).toBe('@username or phone');
+        tab('all')!.click();
+        await el.updateComplete;
+        expect(root.querySelector('.gateway-desc')).toBeNull();
+        expect(input().getAttribute('placeholder')).toBe('Search, or type an address');
+        el.remove();
+    });
+
+    it("lists only the chats and contacts on the gateway's domain, filtered by the text as the other tabs are", async () => {
+        const { root, jids, tab, type, settle, el } = await withTelegram('unlocked');
+        tab(`gateway:${TG}`)!.click();
+        await settle();
+        expect(jids()).toEqual([TG_CHAT.jid]);
+        await type('alice');
+        await settle();
+        expect(jids()).toEqual([TG_CHAT.jid]);
+        // A match among the rows: nothing is asked of the gateway, no resolved row.
+        expect(root.querySelector('.gateway-resolved')).toBeNull();
+        el.remove();
+    });
+
+    it('resolves text that matches nothing through jabber:iq:gateway, and Start chat opens the chat with the JID it answered', async () => {
+        const { store, root, tab, type, settle, action, closed, el } = await withTelegram('unlocked');
+        const request = vi.spyOn(store.backend, 'request');
+        const notify = vi.spyOn(store.backend, 'notify');
+        const open = vi.spyOn(store, 'openChat').mockResolvedValue();
+        tab(`gateway:${TG}`)!.click();
+        await settle();
+        await type('@durov');
+        await settle();
+        expect(request.mock.calls.filter(([m, f]) => m === 'gateway' && f === 'translate').map((c) => c[2])).toEqual([{ acc: ACC, jid: TG, address: '@durov' }]);
+        // tacky's address row is not drawn on a gateway's tab.
+        expect(root.querySelector('.picker-address')).toBeNull();
+        const row = root.querySelector<HTMLButtonElement>('.gateway-resolved')!;
+        expect(row.dataset.jid).toBe(`durov@${TG}`);
+        expect(row.querySelector('.name')!.textContent).toBe('@durov');
+        expect(row.querySelector('.sub')!.textContent).toBe(`durov@${TG}`);
+        expect(action().disabled).toBe(true);
+        row.click();
+        await el.updateComplete;
+        expect(action().disabled).toBe(false);
+        action().click();
+        expect(open).toHaveBeenCalledWith(`durov@${TG}`, ACC);
+        expect(closed()).toBe(1);
+        // No roster add here: Add contact does that.
+        expect(notify.mock.calls.filter(([m]) => m === 'roster')).toEqual([]);
+        el.remove();
+    });
+
+    it("shows the gateway's refusal as one line of its text, and no row", async () => {
+        const { root, tab, type, settle, action, el } = await withTelegram('locked');
+        tab(`gateway:${TG}`)!.click();
+        await settle();
+        await type('@durov');
+        await settle();
+        expect(root.querySelector('.gateway-resolved')).toBeNull();
+        expect(root.querySelector('.gateway-error')!.textContent).toBe('Locked: unlock with your passphrase first.');
+        expect(action().disabled).toBe(true);
+        el.remove();
     });
 });

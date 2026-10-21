@@ -230,7 +230,7 @@ const TELEGRAM_PEOPLE = [
 
 mockHandler('gateway.prompt', (args) => {
     const jid = String(args.jid ?? '').toLowerCase();
-    if (jid === TELEGRAM) return { desc: 'A public Telegram username, with or without the @.', prompt: 'Telegram username' };
+    if (jid === TELEGRAM) return { desc: 'Telegram users: type a @username or a phone number in international format.', prompt: '@username or phone' };
     if (jid === SIP) return { desc: 'The number to call, with the country code.', prompt: 'Phone number' };
     throw new Error('The gateway does not translate addresses');
 });
@@ -242,10 +242,15 @@ mockHandler('gateway.translate', (args, ctx) => {
         const tg = tgState(ctx);
         if (!tg.linked) throw new Error('Not registered.');
         if (tg.locked) throw new Error('Locked: unlock with your passphrase first.');
+        // A phone number in international format: its digits at the gateway.
+        const digits = address.replace(/[\s().-]/g, '');
+        if (/^\+?\d{6,15}$/.test(digits)) return `${digits.replace(/^\+/, '')}@${TELEGRAM}`;
         const want = address.replace(/^@/, '').toLowerCase();
         const p = TELEGRAM_PEOPLE.find((x) => x.username.toLowerCase() === want);
-        if (!p) throw new Error(`No Telegram user @${want} (item-not-found)`);
-        return p.jid;
+        if (p) return p.jid;
+        // Any other @username: its name at the gateway, as tackygram answers one it has not met.
+        if (/^@?[a-z][a-z0-9_]{2,31}$/.test(want)) return `${want}@${TELEGRAM}`;
+        throw new Error(`No Telegram user ${address} (item-not-found)`);
     }
     if (jid === SIP) {
         const number = e164(address);

@@ -55,6 +55,20 @@ gateway, after a short pause; a phone number through the telephone
 gateway's translation. While Telegram is not linked it is not named and an
 @username resolves to nothing.
 
+## A network's tab in New chat
+
+New chat (`ui/src/views/chat-picker.ts`, `ui/src/state/gateway-tab.ts`)
+adds a tab after Rooms for each gateway the account is linked to (it has
+commands, is not waiting to be linked and is not offline to us), titled by
+its disco identity's name, else its domain's first label capitalised. On
+it: the gateway's `<desc/>` in one line and its `<prompt/>` as the search
+field's placeholder, both from one `gateway prompt` (jabber:iq:gateway get)
+per gateway per session; the chats and contacts on the gateway's domain,
+filtered by the text; and, when the text matches none of them, the text
+sent as `gateway translate` (jabber:iq:gateway set) after a short pause, the
+answer's JID a row named as typed, or the gateway's refusal in one line.
+Start chat on that row opens the chat and adds nothing.
+
 ## External networks
 
 More › External networks. `ui/src/views/networks-sheet.ts`. A row per

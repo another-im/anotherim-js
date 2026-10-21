@@ -662,6 +662,21 @@ SCREENS = [
         f"{NW}.querySelector('.network[data-kind=telegram] .link').click()",
         ("Link runs the gateway's own linking in the command sheet, over External networks", f"anotherim.store.ui.state.sheets.map((x) => x.kind).join() === 'networks,adhoc' && !!{sheet('aim-command-sheet')}.querySelector('aim-data-form').shadowRoot.querySelector('#f-passphrase')"),
     ]),
+    # A linked gateway's tab in New chat (XEP-0100: its desc and prompt, its
+    # translation of what was typed). The mock's Telegram is unlocked first.
+    ('new chat telegram tab', 1100, 720, [
+        "anotherim.store.backend.request('adhoc', 'execute', { acc: 'ann@another.im', jid: 'telegram.another.im', node: 'unlock', values: { passphrase: 'correct horse' } })",
+        "anotherim.store.ui.open('new-chat', { acc: 'ann@another.im' })",
+        ('the linked Telegram has a tab after Rooms', f"[...{sheet('aim-chat-picker')}.querySelectorAll('.segment')].map((b) => b.textContent.trim()).join('|') === 'All|Chats|Contacts|Rooms|Telegram'"),
+        f"{sheet('aim-chat-picker')}.querySelector('.segment[data-tab=\"gateway:telegram.another.im\"]').click()",
+        ("on it, the gateway's rules in one line and its prompt in the field", f"(() => {{ const s = {sheet('aim-chat-picker')}; return s.querySelector('.gateway-desc').textContent === 'Telegram users: type a @username or a phone number in international format.' && s.querySelector('#new-chat-jid').placeholder === '@username or phone'; }})()"),
+        f"(() => {{ const i = {sheet('aim-chat-picker')}.querySelector('#new-chat-jid'); i.value = '@durov'; i.dispatchEvent(new Event('input')); }})()",
+        "",
+        ('the text matches nobody listed: the address the gateway gave, as a row', f"(() => {{ const r = {sheet('aim-chat-picker')}.querySelector('.gateway-resolved'); return !!r && r.dataset.jid === 'durov@telegram.another.im' && r.querySelector('.name').textContent === '@durov'; }})()"),
+        f"{sheet('aim-chat-picker')}.querySelector('.gateway-resolved').click()",
+        ('picked, Start chat is enabled', f"!{sheet('aim-chat-picker')}.querySelector('.start').disabled"),
+        ('the rows fit the sheet', f"(() => {{ const b = {sheet('aim-chat-picker')}.querySelector('aim-sheet').shadowRoot.querySelector('.body'); return b.scrollWidth <= b.clientWidth + 1; }})()"),
+    ]),
     ('new chat address', 1100, 720, [
         "anotherim.store.ui.open('new-chat', { acc: 'ann@another.im' })",
         ('the chats and the contact without one are listed, Saved messages first', f"(() => {{ const r = [...{sheet('aim-chat-picker')}.querySelectorAll('.picker-row')]; return r.length >= 6 && r[0].querySelector('.name').textContent === 'Saved messages' && r.some((b) => b.dataset.jid === 'reed@example.net'); }})()"),
