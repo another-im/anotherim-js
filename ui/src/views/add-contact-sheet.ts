@@ -1,0 +1,162 @@
+import { LitElement, css, html, nothing } from 'lit';
+import { customElement, property, state } from 'lit/decorators.js';
+import { t } from '../i18n/index.js';
+import type { Store } from '../state/store.js';
+import { startResolved, gatewayIcon } from '../state/gateways.js';
+import { ContactAdder, reachWords, type AddContactState, type Candidate } from '../state/add-contact.js';
+import { registerSheet } from './sheets/registry.js';
+import { sharedStyles } from './shared-styles.js';
+import { formStyles } from './form-styles.js';
+import { icon } from './icon.js';
+import './avatar.js';
+import './sheet.js';
+
+/**
+ * "Add contact", from the new-chat picker's Contacts tab: one field,
+ * "Address, @username or phone number", with a line under it saying what
+ * the server reaches (its own addresses, and the networks its gateways
+ * reach: Telegram once linked, Matrix, the telephone), and what the text
+ * resolves to as it is typed, a row each with Add (state/add-contact.ts).
+ * The user, 2026-10-21: "about transports add contacts - we should do it in
+ * 'Add new contact' procedure". Linking a transport is not done here: it is
+ * External networks', under the account menu's More (networks-sheet.ts).
+ */
+@customElement('aim-add-contact-sheet')
+export class AimAddContactSheet extends LitElement {
+    static override styles = [
+        sharedStyles,
+        formStyles,
+        css`
+            :host {
+                display: contents;
+                --sheet-width: 440px;
+            }
+
+            .reach {
+                margin: 6px 0 0;
+            }
+
+            .caption,
+            .error {
+                margin: 8px 0 0;
+            }
+
+            .hit {
+                display: flex;
+                align-items: center;
+                gap: 8px;
+                padding: 6px 0;
+            }
+
+            .hit .btn,
+            .hit .net {
+                flex: none;
+            }
+
+            .hit .net {
+                color: var(--text-dim);
+            }
+        `,
+    ];
+
+    @property({ attribute: false }) store!: Store;
+
+    @property({ type: String }) acc = '';
+
+    @state() private adding!: AddContactState;
+
+    #adder: ContactAdder | undefined;
+
+    override connectedCallback() {
+        super.connectedCallback();
+        this.#adder = new ContactAdder(this.store, this.acc);
+        this.adding = this.#adder.state;
+        this.#adder.subscribe((s) => (this.adding = s));
+        this.#adder.refreshServices();
+    }
+
+    override disconnectedCallback() {
+        super.disconnectedCallback();
+        this.#adder?.dispose();
+    }
+
+    override render() {
+        const a = this.adding;
+        const reach = reachWords(domainOf(this.acc), this.#adder!.gateways).join(' · ');
+        return html`<aim-sheet heading=${t('Add contact')}>
+            <form class="add-form" @submit=${this.#submit}>
+                <input
+                    id="add-text"
+                    type="text"
+                    autocomplete="off"
+                    autocapitalize="off"
+                    spellcheck="false"
+                    placeholder=${t('Address, @username or phone number')}
+                    aria-label=${t('Address, @username or phone number')}
+                    @input=${(e: Event) => this.#adder?.set((e.target as HTMLInputElement).value)}
+                />
+            </form>
+            <p class="caption reach">${reach}</p>
+            ${a.candidates.length ? html`<ul class="rows hits">${a.candidates.map((c) => this.#row(c))}</ul>` : nothing}
+            ${a.unreachable ? html`<p class="caption unreachable">${t('Not something this server can reach.')}</p>` : nothing}
+        </aim-sheet>`;
+    }
+
+    /** One way the text is reached: its address and Add, the gateway being asked, or why not. */
+    #row(c: Candidate) {
+        const net = c.kind === 'xmpp' ? nothing : html`<span class="net" title=${c.kind}>${icon(gatewayIcon(c.kind), 18)}</span>`;
+        if (c.state === 'busy') {
+            return html`<li class="hit busy" data-kind=${c.kind}>${net}<span class="two"><span class="l1">${c.label}</span><span class="l2">${t('Looking up…')}</span></span></li>`;
+        }
+        if (c.state === 'error' || !c.resolution) {
+            return html`<li class="hit failed" data-kind=${c.kind}>${net}<span class="two"><span class="l1">${c.label}</span><span class="l2 error">${c.error}</span></span></li>`;
+        }
+        const r = c.resolution;
+        return html`<li class="hit" data-kind=${c.kind} data-jid=${r.jid}>
+            <aim-avatar .acc=${this.acc} .jid=${r.jid} .name=${c.label}></aim-avatar>
+            <span class="two">
+                <span class="l1">${c.label}</span>
+                ${c.label !== r.jid ? html`<span class="l2">${r.jid}</span>` : nothing}
+            </span>
+            ${net}
+            ${r.room
+                ? html`<button class="btn join-room" @click=${() => this.#add(c)}>${t('Join room')}</button>`
+                : html`<button class="btn add" @click=${() => this.#add(c)}>${t('Add')}</button>`}
+        </li>`;
+    }
+
+    /** Enter adds the one address the text resolved to. */
+    #submit = (e: Event) => {
+        e.preventDefault();
+        const ready = this.adding.candidates.filter((c) => c.state === 'ready');
+        if (ready.length === 1) this.#add(ready[0]!);
+    };
+
+    /** Into the roster (named as typed for a Telegram @username), and the chat opened; a Matrix room is joined. */
+    #add(c: Candidate) {
+        const r = c.resolution;
+        if (!r) return;
+        const name = c.kind === 'telegram' && c.label.startsWith('@') ? c.label : '';
+        void startResolved(this.store, this.acc, r, { name, add: true }).catch(() => {
+            // The chat is open; a roster refusal shows up on its row.
+        });
+        this.dispatchEvent(new CustomEvent('close', { bubbles: true, composed: true }));
+    }
+}
+
+/** The account's own server. */
+function domainOf(acc: string): string {
+    const at = acc.indexOf('@');
+    return at < 0 ? acc : acc.slice(at + 1);
+}
+
+registerSheet('add-contact', (props, { store }) => {
+    const acc = String(props.acc ?? store.state.activeAccount);
+    return html`<aim-add-contact-sheet .store=${store} .acc=${acc}></aim-add-contact-sheet>`;
+});
+
+declare global {
+    interface HTMLElementTagNameMap {
+        'aim-add-contact-sheet': AimAddContactSheet;
+    }
+}

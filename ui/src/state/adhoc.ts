@@ -324,3 +324,54 @@ export function actionLabel(action: string): string {
             return action;
     }
 }
+
+/**
+ * Run one command to its end with no sheet: every stage that asks is
+ * answered with `answers` (over its form as received) and moved on with
+ * `complete` where offered, else the stage's default; a stage that asks
+ * nothing is executed. Resolves with the completed stage's notes; rejects
+ * with the service's words on an error, a cancel, or a completed stage
+ * whose note is an error. A command that will not end in `maxSteps` stages
+ * is cancelled. For a command that is a setting, as the people directory's
+ * `list` and `unlist` are (state/directory-listing.ts).
+ */
+export async function runCommand(
+    backend: Backend,
+    acc: string,
+    jid: string,
+    node: string,
+    answers: Record<string, string[]> = {},
+    maxSteps = 4,
+): Promise<AdhocNote[]> {
+    let stage = (await backend.request<JsonValue>('adhoc', 'execute', { acc, jid, node })) as Record<string, JsonValue> | null;
+    for (let step = 0; ; step++) {
+        const m = stage ?? {};
+        const status = String(m.status ?? '') || 'completed';
+        const notes: AdhocNote[] = Array.isArray(m.notes)
+            ? m.notes.map((n) => {
+                  const x = (n ?? {}) as Record<string, JsonValue>;
+                  return { type: String(x.type ?? 'info'), body: String(x.body ?? x.text ?? '') };
+              })
+            : [];
+        if (status === 'completed') {
+            const bad = notes.find((n) => n.type === 'error');
+            if (bad) throw new Error(bad.body);
+            return notes;
+        }
+        if (status !== 'executing') throw new Error(t('The command did not finish.'));
+        const sessionid = String(m.sessionid ?? '');
+        if (step >= maxSteps) {
+            backend.notify('adhoc', 'execute', { acc, jid, node, sessionid, action: 'cancel' });
+            throw new Error(t('The command did not finish.'));
+        }
+        const actions = Array.isArray(m.actions) ? m.actions.map(String).filter(Boolean) : [];
+        const action = actions.includes('complete') ? 'complete' : String(m.default ?? '') || actions[0] || 'execute';
+        const args: Record<string, JsonValue> = { acc, jid, node, sessionid, action };
+        const form = m.form as unknown as WireForm | undefined;
+        if (form && typeof form === 'object' && form.fields?.length && !readOnlyForm(form)) {
+            args.form = form as unknown as JsonValue;
+            args.values = formValues(form, answers);
+        }
+        stage = (await backend.request<JsonValue>('adhoc', 'execute', args)) as Record<string, JsonValue> | null;
+    }
+}

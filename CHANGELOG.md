@@ -6,6 +6,28 @@ talks to the server.
 
 ## Unreleased
 
+**Added**
+- Add contact, from New chat's Contacts tab: one field for an address, a
+  Matrix ID, a Telegram @username (once your Telegram account is linked) or
+  a phone number, resolved as you type, with Add.
+- External networks under More: each network your server reaches, linked
+  or not, with Link and Unlink and its other commands.
+- New chat has a tab for each network you have linked, such as Telegram:
+  it lists your chats and contacts there, says in one line what the
+  network wants typed and puts its hint in the search field, and turns
+  text that matches nobody into that network's address, ready for Start
+  chat.
+- My profile has Phone number and Personal code under your name, and
+  "Listed in the people directory", off until you turn it on: then people
+  on your server can find you by any of them. The number and the code go to
+  the directory only, never into your public profile.
+
+**Changed**
+- Find people is in the account menu beside Contacts, and it is one thing:
+  your server's people directory, searched by name, phone number or
+  personal code. The networks left it for Add contact and External
+  networks.
+
 **Fixed**
 - On Windows, message notifications were titled "Windows PowerShell" with
   PowerShell's icon; they are another.im's now, with the app's icon, from

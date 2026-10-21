@@ -11,7 +11,9 @@ import { chooseTheme, currentTheme } from '../state/theme.js';
 import { openXmlConsole } from '../state/xml-console-window.js';
 import { shortJid } from './format.js';
 import { contribute, menuItems } from './menus.js';
+import { modules } from '../edition.js';
 import './find-people-sheet.js';
+import './networks-sheet.js';
 import './sheets/server-info.js';
 import './sheets/disco-browser.js';
 import './sheets/xml-console.js';
@@ -31,9 +33,10 @@ import './sheets/xml-console.js';
  *   ticked, each other with what waits in it; picking one brings it to the
  *   front. Then Add account.
  *   Set status, My profile (contact info about oneself), Saved messages,
- *   Contacts (the new-chat picker on its Contacts tab), Settings.
- *   More ›: Find people, then Connection info, XML console and Service
- *   discovery together -- a second menu in the first one's place -- Night
+ *   Contacts (the new-chat picker on its Contacts tab), Find people (the
+ *   server's people directory), Settings.
+ *   More ›: Connection info, XML console, Service discovery and External
+ *   networks together -- a second menu in the first one's place -- Night
  *   mode, a switch for the theme there and then, as Preferences'
  *   (picking it stops following the system; the user, 2026-10-12)
  *   -- and, in the desktop app, New window: another window on the account
@@ -66,6 +69,13 @@ import './sheets/xml-console.js';
  * and Connection info. but Find people should be light and easy"). My
  * profile wears one person, Contacts' two ("change icon of 'My profile' from
  * fingerprint to what 'Contacts' is but one human instead of two").
+ *
+ * Find people left More for the menu itself on 2026-10-21, beside Contacts,
+ * as one thing: the server's people directory (the user: "find people
+ * should go from 'More...' to main menu", and "I am queuing his name or his
+ * number or his isikukood and the server returns a contact"). The networks
+ * left it for Add contact (adding someone through one) and External
+ * networks under More (linking and unlinking one, its commands).
  *
  * Then whatever the app adds at the end (`contribute('settings', …)`:
  * Install app, while a browser offers it).
@@ -108,6 +118,7 @@ export function accountMenuItems(store: Store, acc: string, addAccount: () => vo
         { label: t('My profile'), icon: 'person', disabled: !has, run: () => store.ui.open('contact-info', { acc, jid: acc }) },
         { label: t('Saved messages'), icon: 'bookmark', disabled: !has, run: () => void openSavedMessages(store) },
         { label: t('Contacts'), icon: 'group', disabled: !has, run: () => store.ui.open('new-chat', { acc, tab: 'contacts' }) },
+        { label: t('Find people'), icon: 'search', disabled: !has, run: () => store.ui.open('find-people', { acc }) },
         { label: t('Settings'), icon: 'tune', run: () => store.ui.open('preferences') },
         {
             label: t('More'),
@@ -129,15 +140,15 @@ export function accountWindowItems(store: Store, acc: string): MenuItem[] {
     ];
 }
 
-/** The people the server can find, then the server's own: its connection, its stream, what it hosts. */
+/** The server as it is: its connection, its stream, what it hosts, the networks it reaches. */
 export function moreMenuItems(store: Store, acc: string, addAccount: () => void, at: { x: number; y: number }): MenuItem[] {
     const domain = domainOf(acc);
     const items: Array<MenuItem | false> = [
         { label: t('Back'), icon: 'arrowBack', run: () => store.ui.menu({ ...at, items: accountMenuItems(store, acc, addAccount, at) }) },
-        { label: t('Find people'), icon: 'personAdd', separator: true, run: () => store.ui.open('find-people', { acc }) },
         { label: t('Connection info'), icon: 'globe', separator: true, run: () => store.ui.open('server-info', { acc }) },
         { label: t('XML console'), icon: 'code', run: () => void openXmlConsole(store, acc) },
         { label: t('Service discovery'), icon: 'search', run: () => store.ui.open('disco', { acc, jid: domain }) },
+        modules.transports && { label: t('External networks'), icon: 'link', run: () => store.ui.open('networks', { acc }) },
         { label: t('Night mode'), icon: 'moon', toggle: true, checked: currentTheme() === 'night', separator: true, run: () => chooseTheme(currentTheme() === 'night' ? 'day' : 'night') },
         canOpenWindows() && { label: t('New window'), icon: 'openInNew', separator: true, run: () => openWindow(acc) },
     ];

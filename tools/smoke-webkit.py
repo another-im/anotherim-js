@@ -222,6 +222,8 @@ def sheet(tag):
 
 
 FP = sheet('aim-find-people-sheet')
+AC = sheet('aim-add-contact-sheet')
+NW = sheet('aim-networks-sheet')
 
 
 # The call: its sheet (call-view.ts in an aim-sheet) and the dock's strip it
@@ -603,37 +605,77 @@ SCREENS = [
         f"{sheet('aim-muc-details')}.querySelector('[data-nick=mira] .occupant-menu').click()",
         ('the menu offers what the caps allow', f"{OVERLAYS}.querySelectorAll('.menu button.item').length >= 5"),
     ]),
-    # One field, a section per way in (2026-10-21: Find people and Transports are one).
+    # Find people is the server's people directory, one field (2026-10-21:
+    # "I am queuing his name or his number or his isikukood and the server
+    # returns a contact").
     ('find people', 1100, 720, [
         "anotherim.store.ui.open('find-people', { acc: 'ann@another.im' })",
-        ('one field and Search, then On another.im, Telegram and Telephone, a section each', f"(() => {{ const s = {FP}; return !!s.querySelector('#find-text') && [...s.querySelectorAll('.section')].map((x) => x.dataset.kind + ':' + x.querySelector('h3').textContent).join('|') === 'directory:On another.im|telegram:Telegram|sip:Telephone'; }})()"),
-        ('each network with its icon and its "…"', f"[...{FP}.querySelectorAll('.section.network')].map((x) => x.querySelector('.head [data-icon]').dataset.icon + (x.querySelector('.head .more') ? '…' : '')).join() === 'telegram…,sip…'"),
-        ('the Telegram session is locked: Unlock in its section', f"!!{FP}.querySelector('.section[data-kind=telegram] .unlock') && !{FP}.querySelector('.link:not(.unlock)')"),
-        f"(() => {{ const i = {FP}.querySelector('#find-text'); i.value = '@alice_example'; i.dispatchEvent(new Event('input')); }})()",
+        ('one line saying what it searches, one field and Search, no networks', f"(() => {{ const s = {FP}; return s.querySelector('.intro').textContent.trim() === 'People on another.im who chose to be listed: search by name, phone number or personal code.' && !!s.querySelector('#find-text') && !!s.querySelector('.search') && !s.querySelector('.section, .network'); }})()"),
+        f"(() => {{ const i = {FP}.querySelector('#find-text'); i.value = 'Riho'; i.dispatchEvent(new Event('input')); }})()",
         f"{FP}.querySelector('.search').click()",
-        ('the @username is found on Telegram, as its address at the gateway, with Open chat and Add', f"(() => {{ const h = {FP}.querySelectorAll('.section[data-kind=telegram] .hit'); return h.length === 1 && h[0].querySelector('.l2').textContent === '100200300@telegram.another.im' && [...h[0].querySelectorAll('button')].map((b) => b.textContent.trim()).join() === 'Open chat,Add'; }})()"),
-        ('the telephone is not asked an @username: its one line says what it takes', f"{FP}.querySelector('.section[data-kind=sip] .hint').textContent === 'Type a phone number.'"),
-        f"(() => {{ const i = {FP}.querySelector('#find-text'); i.value = 'Ka'; i.dispatchEvent(new Event('input')); }})()",
+        ('a name finds Riho Moisaar, with Open chat and Add', f"(() => {{ const h = {FP}.querySelectorAll('.hits .hit'); return h.length === 1 && h[0].dataset.jid === 'riho@another.im' && h[0].querySelector('.l1').textContent === 'Riho Moisaar' && [...h[0].querySelectorAll('button')].map((b) => b.textContent.trim()).join() === 'Open chat,Add'; }})()"),
+        f"(() => {{ const i = {FP}.querySelector('#find-text'); i.value = '38207162722'; i.dispatchEvent(new Event('input')); }})()",
         f"{FP}.querySelector('.search').click()",
-        ('the directory answers a name', f"[...{FP}.querySelectorAll('.section[data-kind=directory] .hit')].map((h) => h.dataset.jid).join() === 'kadri@another.im,kalev@another.im'"),
-        f"(() => {{ const i = {FP}.querySelector('#find-text'); i.value = 'reed@example.net'; i.dispatchEvent(new Event('input')); }})()",
-        ('an address typed is a row at once, before Search', f"{FP}.querySelector('.direct .hit .l1').textContent === 'reed@example.net'"),
+        ('so does his personal code', f"[...{FP}.querySelectorAll('.hits .hit')].map((h) => h.dataset.jid).join() === 'riho@another.im'"),
+        f"(() => {{ const i = {FP}.querySelector('#find-text'); i.value = '+372 5550 1234'; i.dispatchEvent(new Event('input')); }})()",
+        f"{FP}.querySelector('.search').click()",
+        ('and his phone number, spaces and all', f"[...{FP}.querySelectorAll('.hits .hit')].map((h) => h.dataset.jid).join() === 'riho@another.im'"),
         ('the rows fit the sheet', f"(() => {{ const b = {FP}.querySelector('aim-sheet').shadowRoot.querySelector('.body'); return b.scrollWidth <= b.clientWidth + 1; }})()"),
     ]),
-    ('find people link', 1100, 720, [
-        # Unlinked first: the mock's Telegram account is linked at start.
-        "anotherim.store.backend.request('adhoc', 'execute', { acc: 'ann@another.im', jid: 'telegram.another.im', node: 'unregister' })",
-        "anotherim.store.ui.open('find-people', { acc: 'ann@another.im' })",
-        ('not linked: the Telegram section is one Link Telegram account button', f"(() => {{ const t = {FP}.querySelector('.section[data-kind=telegram]'); return t.querySelector('.link').textContent.trim() === 'Link Telegram account' && !t.querySelector('.hint') && !t.querySelector('.unlock'); }})()"),
-        f"{FP}.querySelector('.section[data-kind=telegram] .link').click()",
-        ("Link runs the gateway's own linking in the command sheet, over Find people", f"anotherim.store.ui.state.sheets.map((x) => x.kind).join() === 'find-people,adhoc' && !!{sheet('aim-command-sheet')}.querySelector('aim-data-form').shadowRoot.querySelector('#f-passphrase')"),
+    # Add contact, from the new-chat picker's Contacts tab: an address, a
+    # Matrix ID, a Telegram @username once linked, a phone number.
+    ('add contact', 1100, 720, [
+        "anotherim.store.backend.request('adhoc', 'execute', { acc: 'ann@another.im', jid: 'telegram.another.im', node: 'unlock', values: { passphrase: 'correct horse' } })",
+        "anotherim.store.ui.open('new-chat', { acc: 'ann@another.im', tab: 'contacts' })",
+        ('Add contact… leads the Contacts tab, above Manage roster…', f"(() => {{ const r = [...{sheet('aim-chat-picker')}.querySelectorAll('.picker-row')]; return r[0].classList.contains('add-contact') && r[1].classList.contains('manage-roster'); }})()"),
+        f"{sheet('aim-chat-picker')}.querySelector('.picker-row.add-contact').click()",
+        ('the sheet: one field, and what the server reaches under it', f"(() => {{ const s = {AC}; return !!s.querySelector('#add-text') && s.querySelector('.reach').textContent.trim() === 'another.im address · Telegram @username · phone (Telephone)'; }})()"),
+        f"(() => {{ const i = {AC}.querySelector('#add-text'); i.value = 'reed@example.net'; i.dispatchEvent(new Event('input')); }})()",
+        ('an address is a row at once, with Add', f"(() => {{ const h = {AC}.querySelectorAll('.hits .hit'); return h.length === 1 && h[0].dataset.jid === 'reed@example.net' && h[0].querySelector('.add').textContent.trim() === 'Add'; }})()"),
+        f"(() => {{ const i = {AC}.querySelector('#add-text'); i.value = '@alice_example'; i.dispatchEvent(new Event('input')); }})()",
+        ('a Telegram @username is asked of the linked gateway', f"(() => {{ const h = {AC}.querySelector('.hits .hit[data-kind=telegram]'); return !!h && h.dataset.jid === '100200300@telegram.another.im'; }})()"),
+        f"(() => {{ const i = {AC}.querySelector('#add-text'); i.value = '+372 5550 0001'; i.dispatchEvent(new Event('input')); }})()",
+        ('a phone number is the telephone gateway\'s address', f"(() => {{ const h = {AC}.querySelector('.hits .hit[data-kind=sip]'); return !!h && h.dataset.jid === '+37255500001@sip.another.im'; }})()"),
+        ('the rows fit the sheet', f"(() => {{ const b = {AC}.querySelector('aim-sheet').shadowRoot.querySelector('.body'); return b.scrollWidth <= b.clientWidth + 1; }})()"),
     ]),
-    ('find people more', 1100, 720, [
-        "anotherim.store.ui.open('find-people', { acc: 'ann@another.im' })",
-        f"{FP}.querySelector('.section[data-kind=telegram] .more').click()",
-        ('the "…" holds the gateway\'s commands, Unlink in red, then Look inside', f"[...{OVERLAYS}.querySelectorAll('.menu button.item .label')].map((l) => l.textContent.trim()).join('|') === 'Link a Telegram account (QR code)|Unlock your Telegram session|Lock your Telegram session|Unlink and log out of Telegram|Look inside…' && {OVERLAYS}.querySelectorAll('.menu button.item.danger').length === 1"),
+    ('add contact unlinked', 1100, 720, [
+        "anotherim.store.backend.request('adhoc', 'execute', { acc: 'ann@another.im', jid: 'telegram.another.im', node: 'unregister' })",
+        "anotherim.store.ui.open('add-contact', { acc: 'ann@another.im' })",
+        ('not linked: Telegram is not named', f"{AC}.querySelector('.reach').textContent.trim() === 'another.im address · phone (Telephone)'"),
+        f"(() => {{ const i = {AC}.querySelector('#add-text'); i.value = '@alice_example'; i.dispatchEvent(new Event('input')); }})()",
+        ('and an @username reaches nothing, with no Link button', f"!{AC}.querySelector('.hits') && !!{AC}.querySelector('.unreachable') && !{AC}.querySelector('.link')"),
+    ]),
+    # External networks, under More: a row per transport, Link/Unlink, its commands behind "…".
+    ('external networks', 1100, 720, [
+        "anotherim.store.ui.open('networks', { acc: 'ann@another.im' })",
+        ('a row per transport: Telegram linked (locked) with Unlink…, the telephone through the server', f"(() => {{ const r = [...{NW}.querySelectorAll('.network')]; return r.map((x) => x.dataset.kind + ':' + x.dataset.standing).join() === 'telegram:linked,sip:server' && !!r[0].querySelector('.unlink') && !r[1].querySelector('.link, .unlink') && r[1].querySelector('.standing').textContent.trim() === 'Through your server'; }})()"),
+        ('each with its icon and its "…"', f"[...{NW}.querySelectorAll('.network')].map((x) => x.querySelector('.icon [data-icon]').dataset.icon + (x.querySelector('.more') ? '…' : '')).join() === 'telegram…,sip…'"),
+        f"{NW}.querySelector('.network[data-kind=telegram] .more').click()",
+        ('the "…" holds the other commands, then Look inside', f"[...{OVERLAYS}.querySelectorAll('.menu button.item .label')].map((l) => l.textContent.trim()).join('|') === 'Unlock your Telegram session|Lock your Telegram session|Look inside…'"),
         f"[...{OVERLAYS}.querySelectorAll('.menu button.item')].at(-1).click()",
-        ('Look inside is Service discovery on the gateway: your Telegram chats', f"(() => {{ const d = {OVERLAYS}.querySelector('aim-disco-browser').shadowRoot; return d.querySelector('input.target').value === 'telegram.another.im' && d.querySelectorAll('.row.item').length === 3; }})()"),
+        ('Look inside is Service discovery on the gateway', f"{OVERLAYS}.querySelector('aim-disco-browser').shadowRoot.querySelector('input.target').value === 'telegram.another.im'"),
+    ]),
+    ('external networks link', 1100, 720, [
+        "anotherim.store.backend.request('adhoc', 'execute', { acc: 'ann@another.im', jid: 'telegram.another.im', node: 'unregister' })",
+        "anotherim.store.ui.open('networks', { acc: 'ann@another.im' })",
+        ('not linked: Not linked, and Link…', f"(() => {{ const r = {NW}.querySelector('.network[data-kind=telegram]'); return r.dataset.standing === 'unlinked' && r.querySelector('.standing').textContent.trim() === 'Not linked' && r.querySelector('.link').textContent.trim() === 'Link…'; }})()"),
+        f"{NW}.querySelector('.network[data-kind=telegram] .link').click()",
+        ("Link runs the gateway's own linking in the command sheet, over External networks", f"anotherim.store.ui.state.sheets.map((x) => x.kind).join() === 'networks,adhoc' && !!{sheet('aim-command-sheet')}.querySelector('aim-data-form').shadowRoot.querySelector('#f-passphrase')"),
+    ]),
+    # A linked gateway's tab in New chat (XEP-0100: its desc and prompt, its
+    # translation of what was typed). The mock's Telegram is unlocked first.
+    ('new chat telegram tab', 1100, 720, [
+        "anotherim.store.backend.request('adhoc', 'execute', { acc: 'ann@another.im', jid: 'telegram.another.im', node: 'unlock', values: { passphrase: 'correct horse' } })",
+        "anotherim.store.ui.open('new-chat', { acc: 'ann@another.im' })",
+        ('the linked Telegram has a tab after Rooms', f"[...{sheet('aim-chat-picker')}.querySelectorAll('.segment')].map((b) => b.textContent.trim()).join('|') === 'All|Chats|Contacts|Rooms|Telegram'"),
+        f"{sheet('aim-chat-picker')}.querySelector('.segment[data-tab=\"gateway:telegram.another.im\"]').click()",
+        ("on it, the gateway's rules in one line and its prompt in the field", f"(() => {{ const s = {sheet('aim-chat-picker')}; return s.querySelector('.gateway-desc').textContent === 'Telegram users: type a @username or a phone number in international format.' && s.querySelector('#new-chat-jid').placeholder === '@username or phone'; }})()"),
+        f"(() => {{ const i = {sheet('aim-chat-picker')}.querySelector('#new-chat-jid'); i.value = '@durov'; i.dispatchEvent(new Event('input')); }})()",
+        "",
+        ('the text matches nobody listed: the address the gateway gave, as a row', f"(() => {{ const r = {sheet('aim-chat-picker')}.querySelector('.gateway-resolved'); return !!r && r.dataset.jid === 'durov@telegram.another.im' && r.querySelector('.name').textContent === '@durov'; }})()"),
+        f"{sheet('aim-chat-picker')}.querySelector('.gateway-resolved').click()",
+        ('picked, Start chat is enabled', f"!{sheet('aim-chat-picker')}.querySelector('.start').disabled"),
+        ('the rows fit the sheet', f"(() => {{ const b = {sheet('aim-chat-picker')}.querySelector('aim-sheet').shadowRoot.querySelector('.body'); return b.scrollWidth <= b.clientWidth + 1; }})()"),
     ]),
     ('new chat address', 1100, 720, [
         "anotherim.store.ui.open('new-chat', { acc: 'ann@another.im' })",
@@ -884,6 +926,7 @@ SCREENS = [
         ('the picture chip hangs over the avatar', f"(() => {{ const a = {CI}.querySelector('.tap').getBoundingClientRect(); const c = {CI}.querySelector('.chip-bar').getBoundingClientRect(); return c.top < a.bottom && c.bottom > a.bottom; }})()"),
         ('Saved messages, Encryption and More; no Call', f"[...{CI}.querySelectorAll('.tiles .tile')].map((x) => x.classList[1]).join() === 'message,encryption,more'"),
         ('our name with its pencil', f"!!{CI}.querySelector('.fact.own-name .pencil')"),
+        ('under it Phone number, Personal code and the directory switch, off', f"!!{CI}.querySelector('.listing-phone input') && !!{CI}.querySelector('.listing-code input') && {CI}.querySelector('button.switch.listed').getAttribute('aria-checked') === 'false'"),
         ('no status switches, no Remove contact, no Block, no account settings', f"!{CI}.querySelector('.card.sharing, .card.last, aim-account-fields')"),
     ]),
     # One page per category since 2026-10-05 (Telegram's settings list): a
@@ -1123,7 +1166,7 @@ def account_screens(theme):
         (f'account menu {theme}', 1100, 720, [
             f"{LIST}.querySelector('.title .me').click()",
             ('the account first, with its picture, dot and status, ticked', f"(() => {{ const b = {MENU}.querySelector('button.item'); return !!b.querySelector('.icon-slot aim-avatar') && !!b.querySelector('.icon-slot .dot') && b.querySelector('.line2').textContent.trim().length > 0 && !!b.querySelector('.checked'); }})()"),
-            ('then Add an account, Set status, My profile, Saved messages, Contacts, Settings, More', f"[...{MENU}.querySelectorAll('button.item .label')].map((l) => (l.querySelector('.line1') || l).textContent.trim()).slice(1).join('|') === 'Add an account…|Set status…|My profile|Saved messages|Contacts|Settings|More'"),
+            ('then Add an account, Set status, My profile, Saved messages, Contacts, Find people, Settings, More', f"[...{MENU}.querySelectorAll('button.item .label')].map((l) => (l.querySelector('.line1') || l).textContent.trim()).slice(1).join('|') === 'Add an account…|Set status…|My profile|Saved messages|Contacts|Find people|Settings|More'"),
             ('More wears its chevron', f"!!{MENU}.querySelector('button.item:last-of-type .more-mark svg')"),
             ('My profile wears one person, Contacts two', f"(() => {{ const b = [...{MENU}.querySelectorAll('button.item')]; const of = (l) => b.find((x) => x.querySelector('.label').textContent.trim() === l).querySelector('.icon-slot [data-icon]').dataset.icon; return of('My profile') === 'person' && of('Contacts') === 'group'; }})()"),
             ('the menu stays on screen', f"(() => {{ const r = {MENU}.getBoundingClientRect(); return r.right <= innerWidth && r.bottom <= innerHeight && r.left >= 0; }})()"),
@@ -1131,8 +1174,8 @@ def account_screens(theme):
         (f'account menu more {theme}', 1100, 720, [
             f"{LIST}.querySelector('.title .me').click()",
             f"[...{MENU}.querySelectorAll('button.item')].at(-1).click()",
-            # Transports went into Find people; Service discovery sits with Connection info and XML console (2026-10-21).
-            ('More is a menu of its own: Back, Find people, then Connection info, XML console and Service discovery together, Night mode', f"[...{MENU}.querySelectorAll('button.item .label')].map((l) => l.textContent.trim()).join('|') === 'Back|Find people|Connection info|XML console|Service discovery|Night mode'"),
+            # Find people went to the menu itself; External networks sits with Connection info, XML console and Service discovery (2026-10-21).
+            ('More is a menu of its own: Back, then Connection info, XML console, Service discovery and External networks together, Night mode', f"[...{MENU}.querySelectorAll('button.item .label')].map((l) => l.textContent.trim()).join('|') === 'Back|Connection info|XML console|Service discovery|External networks|Night mode'"),
             ('a line above Connection info, none between it and Service discovery', f"(() => {{ const k = [...{MENU}.children].filter((c) => c.matches('button.item, .sep')).map((c) => c.matches('.sep') ? '-' : c.querySelector('.label').textContent.trim()); const i = k.indexOf('Connection info'); return k[i - 1] === '-' && k[i + 1] === 'XML console' && k[i + 2] === 'Service discovery'; }})()"),
         ], '', None, theme),
         (f'connection info {theme}', 1100, 800, [

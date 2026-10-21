@@ -15,6 +15,7 @@ import { blocking } from '../state/blocking.js';
 import { ownPresence } from '../state/own-presence.js';
 import { accountsState, stateText } from '../state/accounts.js';
 import { accountSettings, encodeAvatar } from '../state/account-settings.js';
+import { directoryListing } from '../state/directory-listing.js';
 import { MucRoom, type RoomState } from '../state/muc-room.js';
 import { isPmJid, openPm, pmJid, pmNick, pmRoom } from '../state/muc-pm.js';
 import { modules } from '../edition.js';
@@ -649,6 +650,7 @@ export class AimContactInfo extends LitElement {
             this.#off.push(
                 s.subscribe(bump),
                 s.onSaved(() => (this.editing = null)),
+                directoryListing(this.store, this.acc).subscribe(bump),
             );
             s.refresh();
             return;
@@ -793,9 +795,47 @@ export class AimContactInfo extends LitElement {
         return html`${this.#head(name, { text: line, tone })}
             ${this.#tiles(tiles)}
             <section class="card info" aria-label=${t('Info')}>
-                <div class="rows">${this.#addressFact(acc)} ${this.#ownNameFact()}</div>
+                <div class="rows">${this.#addressFact(acc)} ${this.#ownNameFact()} ${this.#listingRows()}</div>
             </section>
             ${this.#mediaCard(acc, t('Saved messages'))}`;
+    }
+
+    /**
+     * Under our name: a phone number and a personal code, both optional, and
+     * "Listed in the people directory", off by default, which publishes the
+     * three to the server's directory (state/directory-listing.ts). The
+     * switch moves when the directory has answered.
+     */
+    #listingRows() {
+        const d = directoryListing(this.store, this.acc);
+        const l = d.listing;
+        const field = (id: 'phone' | 'code', caption: string, inputmode: string) =>
+            this.#fact(
+                html`<input
+                    id=${`listing-${id}`}
+                    type="text"
+                    inputmode=${inputmode}
+                    autocomplete="off"
+                    spellcheck="false"
+                    aria-label=${caption}
+                    placeholder=${t('Optional')}
+                    ?disabled=${d.busy}
+                    .value=${l[id]}
+                    @change=${(e: Event) => void d.setField(id, (e.target as HTMLInputElement).value)}
+                />`,
+                caption,
+                `listing-field listing-${id}`,
+            );
+        return html`${field('phone', t('Phone number'), 'tel')} ${field('code', t('Personal code'), 'numeric')}
+        ${toggleRow({
+            title: t('Listed in the people directory'),
+            subtitle: t('People on {domain} can find you by name, phone number or personal code.', { domain: this.acc.slice(this.acc.indexOf('@') + 1) }),
+            checked: l.listed,
+            disabled: d.busy,
+            cls: 'listed',
+            onChange: (on) => void d.setListed(on),
+        })}
+        ${d.error ? noteRow(d.error, { cls: 'listing-error', error: true }) : nothing}`;
     }
 
     /** Someone in a room: what the occupant list knows, and a private message. */

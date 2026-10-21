@@ -216,7 +216,7 @@ describe('the roster manager', () => {
 });
 
 describe('the way in', () => {
-    it('is the first row of the Contacts tab, and opens the roster sheet on that account', async () => {
+    it('is Add contact… then Manage roster…, first on the Contacts tab, each opening its sheet on that account', async () => {
         const backend = new Backend(new MockTransport({ autoScript: false, accounts: [ACC] }), { timeoutMs: 2000 });
         await backend.start();
         const store = new Store(backend);
@@ -226,12 +226,17 @@ describe('the way in', () => {
         Object.assign(el, { mode: 'new-chat', store, acc: ACC, tab: 'contacts' });
         document.body.appendChild(el);
         await el.updateComplete;
-        const row = el.shadowRoot!.querySelector<HTMLButtonElement>('.picker-list .picker-row')!;
-        expect(row.classList.contains('manage-roster')).toBe(true);
+        const [add, row] = [...el.shadowRoot!.querySelectorAll<HTMLButtonElement>('.picker-list .picker-row')];
+        expect(add!.classList.contains('add-contact')).toBe(true);
+        expect(add!.textContent!.trim()).toBe('Add contact…');
+        expect(row!.classList.contains('manage-roster')).toBe(true);
         let closed = 0;
         el.addEventListener('close', () => closed++);
-        row.click();
+        row!.click();
         expect(closed).toBe(1);
         expect(open).toHaveBeenCalledWith('roster', { acc: ACC });
+        add!.click();
+        expect(closed).toBe(2);
+        expect(open).toHaveBeenCalledWith('add-contact', { acc: ACC });
     });
 });

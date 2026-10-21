@@ -77,7 +77,7 @@ describe('Service discovery', () => {
         expect(items.map((r) => r.querySelector('.title')!.textContent)).toEqual(['Group chats', 'People directory', 'Telegram transport', 'Telephone transport']);
         expect(items.map((r) => r.querySelector('.sub')!.textContent)).toEqual([
             'conference.another.im · Chatrooms',
-            'vjud.another.im · People on another.im',
+            'people.another.im · People on another.im',
             'telegram.another.im',
             'sip.another.im',
         ]);
