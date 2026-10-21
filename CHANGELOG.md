@@ -4,6 +4,25 @@ What changed in another.im, newest first, in plain words. Each version
 names the libtacky it is built on: that is the library underneath that
 talks to the server.
 
+## Unreleased
+
+**Changed**
+- Contacts in the account menu opens Contacts & Bookmarks: your contacts
+  under their groups and your bookmarked rooms, with a search, and every
+  way to someone new at the top: Add contact, Find people, Find on
+  Telegram (or another network you have linked), Manage roster and the new
+  Manage bookmarks. Find people left the account menu for it.
+- Find people is greyed out, with the reason under it, when your server
+  has no people directory.
+- New chat is simpler: it is for the account you are in, with no account
+  row and no tabs, and one search over your contacts, your rooms and your
+  other chats, besides typing an address as before.
+
+**Added**
+- Bookmarks can be managed: add a room, change its name, your nickname,
+  its password, whether it is joined automatically and its notifications,
+  or remove it. Tapping a bookmarked room you are not in joins it.
+
 ## 0.7.0-beta1 — 2026-10-21
 
 Built on libtacky 1.1.0-beta3.
