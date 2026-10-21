@@ -224,6 +224,9 @@ def sheet(tag):
 FP = sheet('aim-find-people-sheet')
 AC = sheet('aim-add-contact-sheet')
 NW = sheet('aim-networks-sheet')
+CB = sheet('aim-contacts-sheet')
+GF = sheet('aim-gateway-find-sheet')
+BM = sheet('aim-bookmark-sheet')
 
 
 # The call: its sheet (call-view.ts in an aim-sheet) and the dock's strip it
@@ -624,13 +627,13 @@ SCREENS = [
         ('and his phone number, spaces and all', f"[...{FP}.querySelectorAll('.hits .hit')].map((h) => h.dataset.jid).join() === 'riho@another.im'"),
         ('the rows fit the sheet', f"(() => {{ const b = {FP}.querySelector('aim-sheet').shadowRoot.querySelector('.body'); return b.scrollWidth <= b.clientWidth + 1; }})()"),
     ]),
-    # Add contact, from the new-chat picker's Contacts tab: an address, a
-    # Matrix ID, a Telegram @username once linked, a phone number.
+    # Add contact, from Contacts & Bookmarks: an address, a Matrix ID, a
+    # Telegram @username once linked, a phone number.
     ('add contact', 1100, 720, [
         "anotherim.store.backend.request('adhoc', 'execute', { acc: 'ann@another.im', jid: 'telegram.another.im', node: 'unlock', values: { passphrase: 'correct horse' } })",
-        "anotherim.store.ui.open('new-chat', { acc: 'ann@another.im', tab: 'contacts' })",
-        ('Add contact… leads the Contacts tab, above Manage roster…', f"(() => {{ const r = [...{sheet('aim-chat-picker')}.querySelectorAll('.picker-row')]; return r[0].classList.contains('add-contact') && r[1].classList.contains('manage-roster'); }})()"),
-        f"{sheet('aim-chat-picker')}.querySelector('.picker-row.add-contact').click()",
+        "anotherim.store.ui.open('contacts', { acc: 'ann@another.im' })",
+        ('Add contact… leads the ways in, Manage roster… and Manage bookmarks… last', f"(() => {{ const r = [...{CB}.querySelectorAll('.contact-actions .action')].map((b) => b.dataset.action); return r[0] === 'add-contact' && r[1] === 'find-people' && r.at(-2) === 'roster' && r.at(-1) === 'bookmarks'; }})()"),
+        f"{CB}.querySelector('.action[data-action=add-contact]').click()",
         ('the sheet: one field, and what the server reaches under it', f"(() => {{ const s = {AC}; return !!s.querySelector('#add-text') && s.querySelector('.reach').textContent.trim() === 'another.im address · Telegram @username · phone (Telephone)'; }})()"),
         f"(() => {{ const i = {AC}.querySelector('#add-text'); i.value = 'reed@example.net'; i.dispatchEvent(new Event('input')); }})()",
         ('an address is a row at once, with Add', f"(() => {{ const h = {AC}.querySelectorAll('.hits .hit'); return h.length === 1 && h[0].dataset.jid === 'reed@example.net' && h[0].querySelector('.add').textContent.trim() === 'Add'; }})()"),
@@ -664,24 +667,51 @@ SCREENS = [
         f"{NW}.querySelector('.network[data-kind=telegram] .link').click()",
         ("Link runs the gateway's own linking in the command sheet, over External networks", f"anotherim.store.ui.state.sheets.map((x) => x.kind).join() === 'networks,adhoc' && !!{sheet('aim-command-sheet')}.querySelector('aim-data-form').shadowRoot.querySelector('#f-passphrase')"),
     ]),
-    # A linked gateway's tab in New chat (XEP-0100: its desc and prompt, its
-    # translation of what was typed). The mock's Telegram is unlocked first.
-    ('new chat telegram tab', 1100, 720, [
-        "anotherim.store.backend.request('adhoc', 'execute', { acc: 'ann@another.im', jid: 'telegram.another.im', node: 'unlock', values: { passphrase: 'correct horse' } })",
-        "anotherim.store.ui.open('new-chat', { acc: 'ann@another.im' })",
-        ('the linked Telegram has a tab after Rooms', f"[...{sheet('aim-chat-picker')}.querySelectorAll('.segment')].map((b) => b.textContent.trim()).join('|') === 'All|Chats|Contacts|Rooms|Telegram'"),
-        f"{sheet('aim-chat-picker')}.querySelector('.segment[data-tab=\"gateway:telegram.another.im\"]').click()",
-        ("on it, the gateway's rules in one line and its prompt in the field", f"(() => {{ const s = {sheet('aim-chat-picker')}; return s.querySelector('.gateway-desc').textContent === 'Telegram users: type a @username or a phone number in international format.' && s.querySelector('#new-chat-jid').placeholder === '@username or phone'; }})()"),
-        f"(() => {{ const i = {sheet('aim-chat-picker')}.querySelector('#new-chat-jid'); i.value = '@durov'; i.dispatchEvent(new Event('input')); }})()",
+    # Contacts & Bookmarks, the account menu's Contacts (2026-10-22): the
+    # ways in, the roster under its groups, the bookmarks under Rooms.
+    ('contacts and bookmarks', 1100, 720, [
+        "anotherim.store.ui.open('contacts', { acc: 'ann@another.im' })",
         "",
-        ('the text matches nobody listed: the address the gateway gave, as a row', f"(() => {{ const r = {sheet('aim-chat-picker')}.querySelector('.gateway-resolved'); return !!r && r.dataset.jid === 'durov@telegram.another.im' && r.querySelector('.name').textContent === '@durov'; }})()"),
-        f"{sheet('aim-chat-picker')}.querySelector('.gateway-resolved').click()",
-        ('picked, Start chat is enabled', f"!{sheet('aim-chat-picker')}.querySelector('.start').disabled"),
-        ('the rows fit the sheet', f"(() => {{ const b = {sheet('aim-chat-picker')}.querySelector('aim-sheet').shadowRoot.querySelector('.body'); return b.scrollWidth <= b.clientWidth + 1; }})()"),
+        ('the heading, the search field, then the ways in, Find people enabled (the mock has a directory)', f"(() => {{ const s = {CB}; return s.querySelector('aim-sheet').getAttribute('heading') === 'Contacts & Bookmarks' && !!s.querySelector('#contacts-search') && !s.querySelector('.action[data-action=find-people]').disabled; }})()"),
+        ('the roster under its group and the rest, then the bookmarked room under Rooms', f"(() => {{ const t = [...{CB}.querySelectorAll('.contact-list .section')].map((x) => x.textContent.trim()); return t.join('|') === 'Duck pond|No group|Rooms' && !!{CB}.querySelector('.entry.room[data-jid=\"tacky@conference.another.im\"]'); }})()"),
+        ('each row has its "…" at the right, inside the card', f"(() => {{ const c = {CB}.querySelector('aim-sheet').shadowRoot.querySelector('.card').getBoundingClientRect(); return [...{CB}.querySelectorAll('.row-more')].every((b) => {{ const r = b.getBoundingClientRect(); return r.width === 34 && r.right <= c.right; }}); }})()"),
+        f"(() => {{ const i = {CB}.querySelector('#contacts-search'); i.value = 'tacky'; i.dispatchEvent(new Event('input')); }})()",
+        ('a search hides the ways in and leaves the room', f"!{CB}.querySelector('.contact-actions') && [...{CB}.querySelectorAll('.contact-list .section')].map((x) => x.textContent.trim()).join() === 'Rooms'"),
+        ('the rows fit the sheet', f"(() => {{ const b = {CB}.querySelector('aim-sheet').shadowRoot.querySelector('.body'); return b.scrollWidth <= b.clientWidth + 1; }})()"),
+    ]),
+    ('contacts and bookmarks phone', 380, 720, [
+        "anotherim.store.ui.open('contacts', { acc: 'ann@another.im' })",
+        "",
+        ('the sheet takes the whole window, and nothing scrolls sideways', f"(() => {{ const sh = {CB}.querySelector('aim-sheet').shadowRoot; const c = sh.querySelector('.card').getBoundingClientRect(); const b = sh.querySelector('.body'); return c.width === innerWidth && b.scrollWidth <= b.clientWidth + 1; }})()"),
+    ]),
+    ('bookmark editor', 1100, 720, [
+        "anotherim.store.ui.open('contacts', { acc: 'ann@another.im' })",
+        "",
+        "anotherim.store.ui.open('bookmark', { acc: 'ann@another.im', jid: 'tacky@conference.another.im' })",
+        "",
+        ('Edit bookmark: the address fixed, the name and nick filled, joined automatically, Remove…, Cancel and Save', f"(() => {{ const s = {BM}; return s.querySelector('aim-sheet').getAttribute('heading') === 'Edit bookmark' && s.querySelector('#bookmark-jid').disabled && s.querySelector('#bookmark-name').value === 'tacky' && s.querySelector('#bookmark-nick').value === 'ann' && s.querySelector('#bookmark-autojoin').checked && !!s.querySelector('.remove') && !s.querySelector('.save').disabled; }})()"),
+        ('the fields fit the sheet', f"(() => {{ const b = {BM}.querySelector('aim-sheet').shadowRoot.querySelector('.body'); return b.scrollWidth <= b.clientWidth + 1; }})()"),
+    ]),
+    # A linked gateway's search, from Contacts & Bookmarks (XEP-0100: its desc
+    # and prompt, its translation of what was typed). The mock's Telegram is
+    # unlocked first.
+    ('find on telegram', 1100, 720, [
+        "anotherim.store.backend.request('adhoc', 'execute', { acc: 'ann@another.im', jid: 'telegram.another.im', node: 'unlock', values: { passphrase: 'correct horse' } })",
+        "anotherim.store.ui.open('contacts', { acc: 'ann@another.im' })",
+        "",
+        ('the linked Telegram has its Find on Telegram…', f"{CB}.querySelector('.action[data-action=\"gateway:telegram.another.im\"] .name').textContent === 'Find on Telegram…'"),
+        f"{CB}.querySelector('.action[data-action=\"gateway:telegram.another.im\"]').click()",
+        "",
+        ("the gateway's rules in one line and its prompt in the field", f"(() => {{ const s = {GF}; return s.querySelector('.gateway-desc').textContent === 'Telegram users: type a @username or a phone number in international format.' && s.querySelector('#gateway-find-text').placeholder === '@username or phone'; }})()"),
+        f"(() => {{ const i = {GF}.querySelector('#gateway-find-text'); i.value = '@durov'; i.dispatchEvent(new Event('input')); }})()",
+        "",
+        ('the address the gateway gave, as a row with Open chat and Add', f"(() => {{ const r = {GF}.querySelector('.gateway-resolved'); return !!r && r.dataset.jid === 'durov@telegram.another.im' && r.querySelector('.l1').textContent === '@durov' && [...r.querySelectorAll('button')].map((b) => b.textContent.trim()).join() === 'Open chat,Add'; }})()"),
+        ('the rows fit the sheet', f"(() => {{ const b = {GF}.querySelector('aim-sheet').shadowRoot.querySelector('.body'); return b.scrollWidth <= b.clientWidth + 1; }})()"),
     ]),
     ('new chat address', 1100, 720, [
         "anotherim.store.ui.open('new-chat', { acc: 'ann@another.im' })",
-        ('the chats and the contact without one are listed, Saved messages first', f"(() => {{ const r = [...{sheet('aim-chat-picker')}.querySelectorAll('.picker-row')]; return r.length >= 6 && r[0].querySelector('.name').textContent === 'Saved messages' && r.some((b) => b.dataset.jid === 'reed@example.net'); }})()"),
+        # The account in front alone and no tabs (2026-10-22): Contacts and Rooms, one search.
+        ('no row of accounts and no tabs: the contacts, then the rooms', f"(() => {{ const s = {sheet('aim-chat-picker')}; const t = [...s.querySelectorAll('.picker-list .section')].map((x) => x.textContent.trim()); return !s.querySelector('.picker-accounts, .segment') && t[0] === 'Contacts' && t[1] === 'Rooms' && [...s.querySelectorAll('.picker-row')].some((b) => b.dataset.jid === 'reed@example.net'); }})()"),
         f"(() => {{ const i = {sheet('aim-chat-picker')}.querySelector('#new-chat-jid'); i.value = '100200300@telegram.another.im'; i.dispatchEvent(new Event('input')); }})()",
         ('a Telegram address typed leads the list as the address row, chosen', f"(() => {{ const r = {sheet('aim-chat-picker')}.querySelector('.picker-row'); return r.classList.contains('picker-address') && r.getAttribute('aria-pressed') === 'true' && r.querySelector('.name').textContent.includes('100200300@telegram.another.im'); }})()"),
         ('and resolves to Telegram via the gateway, with the network icon', f"(() => {{ const r = {sheet('aim-chat-picker')}.querySelector('.resolution'); return !!r && r.dataset.kind === 'telegram' && r.textContent.includes('via telegram.another.im') && !!r.querySelector('[data-icon=telegram]'); }})()"),
@@ -1168,7 +1198,8 @@ def account_screens(theme):
         (f'account menu {theme}', 1100, 720, [
             f"{LIST}.querySelector('.title .me').click()",
             ('the account first, with its picture, dot and status, ticked', f"(() => {{ const b = {MENU}.querySelector('button.item'); return !!b.querySelector('.icon-slot aim-avatar') && !!b.querySelector('.icon-slot .dot') && b.querySelector('.line2').textContent.trim().length > 0 && !!b.querySelector('.checked'); }})()"),
-            ('then Add an account, Set status, My profile, Saved messages, Contacts, Find people, Settings, More', f"[...{MENU}.querySelectorAll('button.item .label')].map((l) => (l.querySelector('.line1') || l).textContent.trim()).slice(1).join('|') === 'Add an account…|Set status…|My profile|Saved messages|Contacts|Find people|Settings|More'"),
+            # Find people moved into Contacts & Bookmarks (2026-10-22).
+            ('then Add an account, Set status, My profile, Saved messages, Contacts, Settings, More', f"[...{MENU}.querySelectorAll('button.item .label')].map((l) => (l.querySelector('.line1') || l).textContent.trim()).slice(1).join('|') === 'Add an account…|Set status…|My profile|Saved messages|Contacts|Settings|More'"),
             ('More wears its chevron', f"!!{MENU}.querySelector('button.item:last-of-type .more-mark svg')"),
             ('My profile wears one person, Contacts two', f"(() => {{ const b = [...{MENU}.querySelectorAll('button.item')]; const of = (l) => b.find((x) => x.querySelector('.label').textContent.trim() === l).querySelector('.icon-slot [data-icon]').dataset.icon; return of('My profile') === 'person' && of('Contacts') === 'group'; }})()"),
             ('the menu stays on screen', f"(() => {{ const r = {MENU}.getBoundingClientRect(); return r.right <= innerWidth && r.bottom <= innerHeight && r.left >= 0; }})()"),
@@ -1176,7 +1207,7 @@ def account_screens(theme):
         (f'account menu more {theme}', 1100, 720, [
             f"{LIST}.querySelector('.title .me').click()",
             f"[...{MENU}.querySelectorAll('button.item')].at(-1).click()",
-            # Find people went to the menu itself; External networks sits with Connection info, XML console and Service discovery (2026-10-21).
+            # Find people is Contacts & Bookmarks' (2026-10-22); External networks sits with Connection info, XML console and Service discovery (2026-10-21).
             ('More is a menu of its own: Back, then Connection info, XML console, Service discovery and External networks together, Night mode', f"[...{MENU}.querySelectorAll('button.item .label')].map((l) => l.textContent.trim()).join('|') === 'Back|Connection info|XML console|Service discovery|External networks|Night mode'"),
             ('a line above Connection info, none between it and Service discovery', f"(() => {{ const k = [...{MENU}.children].filter((c) => c.matches('button.item, .sep')).map((c) => c.matches('.sep') ? '-' : c.querySelector('.label').textContent.trim()); const i = k.indexOf('Connection info'); return k[i - 1] === '-' && k[i + 1] === 'XML console' && k[i + 2] === 'Service discovery'; }})()"),
         ], '', None, theme),

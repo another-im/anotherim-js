@@ -255,6 +255,7 @@ export class PeopleFinder {
     #applyServices(list: JsonValue[]): void {
         const services = list.map(serviceOf);
         gateways(this.#store).apply(this.#acc, services);
+        directories(this.#store).apply(this.#acc, services);
         this.#patch({ services, servicesKnown: true });
     }
 
@@ -303,4 +304,59 @@ function rowsOf(answer: JsonValue): PersonHit[] {
         if (!name) name = `${fields.first ?? ''} ${fields.last ?? ''}`.trim();
         return { jid: String(row.jid ?? ''), name, fields };
     });
+}
+
+/**
+ * Whether each account's server has a people directory, for the ways into
+ * Find people (Contacts & Bookmarks, the pencil's menu): greyed out where it
+ * has none (the user, 2026-10-22: '"Find people" should be greyed out/disabled
+ * if server not support it'). Fed by `search <Services>`, by Find people's
+ * own answer and by `ensure`, which asks once for an account nothing has
+ * told it about; `has` is undefined until then, and stays what it was while
+ * a later answer is out, so the entry does not flicker.
+ */
+export class Directories {
+    #store: Store;
+    #has = new Map<string, boolean>();
+    #asked = new Set<string>();
+    #listeners = new Set<() => void>();
+
+    constructor(store: Store) {
+        this.#store = store;
+        store.backend.on('search', 'Services', (args) => {
+            const acc = String(args.acc ?? '');
+            if (acc) this.apply(acc, (Array.isArray(args.services) ? args.services : []).map(serviceOf));
+        });
+    }
+
+    /** true: the server has one; false: it lists none; undefined: not known yet. */
+    has(acc: string): boolean | undefined {
+        return this.#has.get(acc);
+    }
+
+    /** Ask the domain once, for an account nothing has listed yet. */
+    ensure(acc: string): void {
+        if (!acc || this.#has.has(acc) || this.#asked.has(acc)) return;
+        this.#asked.add(acc);
+        this.#store.backend
+            .request<JsonValue>('search', 'services', { acc })
+            .then((v) => this.apply(acc, (Array.isArray(v) ? v : []).map(serviceOf)))
+            .catch(() => this.#asked.delete(acc));
+    }
+
+    apply(acc: string, services: Service[]): void {
+        const has = services.some(isDirectory);
+        if (this.#has.get(acc) === has) return;
+        this.#has.set(acc, has);
+        for (const fn of [...this.#listeners]) fn();
+    }
+
+    subscribe(fn: () => void): () => void {
+        this.#listeners.add(fn);
+        return () => this.#listeners.delete(fn);
+    }
+}
+
+export function directories(store: Store): Directories {
+    return store.feature('people-directories', (s) => new Directories(s));
 }

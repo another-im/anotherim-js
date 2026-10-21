@@ -88,12 +88,12 @@ describe('the chat list header', () => {
         el.remove();
     });
 
-    it("opens the account menu from the row: Add an account, Set status, My profile, Saved messages, Contacts, Find people, Settings, More", async () => {
+    it("opens the account menu from the row: Add an account, Set status, My profile, Saved messages, Contacts, Settings, More", async () => {
         const { store, el } = await mounted();
         el.shadowRoot!.querySelector<HTMLButtonElement>('.me')!.click();
         const labels = store.ui.state.menu!.items.map((i) => i.label);
         // No account listed yet (the backend has not said which): the rest as Telegram's menu has it.
-        expect(labels).toEqual(['Add an account…', 'Set status…', 'My profile', 'Saved messages', 'Contacts', 'Find people', 'Settings', 'More']);
+        expect(labels).toEqual(['Add an account…', 'Set status…', 'My profile', 'Saved messages', 'Contacts', 'Settings', 'More']);
         expect(labels).not.toContain('Disable');
         store.ui.state.menu!.items.find((i) => i.label === 'Set status…')!.run();
         expect(store.ui.state.sheets.map((s) => s.kind)).toEqual(['presence']);

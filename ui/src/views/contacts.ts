@@ -7,6 +7,7 @@ import { openSavedMessages } from '../state/self-chat.js';
 import { isPm } from '../state/muc-pm.js';
 import { offersCommands } from '../state/peer-presence.js';
 import { details } from '../state/details.js';
+import { directories } from '../state/people.js';
 import { contribute } from './menus.js';
 import './chat-picker.js';
 import './roster-sheet.js';
@@ -122,7 +123,7 @@ contribute('chat-row', 1000, ({ acc, chat }, store) => [closeEntry(acc, chat, st
 contribute('chat-header', 1000, ({ acc, chat }, store) => [closeEntry(acc, chat, store)]);
 
 /** An empty answer is the Tk dialogs' "cancelled", and an unchanged name is not worth a write. */
-async function rename(store: Store, acc: string, chat: ChatEntry, current: string): Promise<void> {
+export async function rename(store: Store, acc: string, chat: ChatEntry, current: string): Promise<void> {
     const room = chat.groupchat;
     const jid = roomOf(chat.jid);
     const name = await store.ui.prompt({
@@ -139,7 +140,7 @@ async function rename(store: Store, acc: string, chat: ChatEntry, current: strin
     else actions.renameContact(acc, chat.jid, text);
 }
 
-async function remove(store: Store, acc: string, chat: ChatEntry): Promise<void> {
+export async function remove(store: Store, acc: string, chat: ChatEntry): Promise<void> {
     const room = chat.groupchat;
     const jid = roomOf(chat.jid);
     const ok = await store.ui.confirm({
@@ -168,11 +169,22 @@ contribute('compose', 10, (_ctx, store) => {
 });
 
 // Join room... sits before these, from rooms.ts.
+// Find people greyed out, with the reason under it, where the server has no
+// people directory (the user, 2026-10-22); enabled while that is not known.
 contribute('compose', 120, (_ctx, store) => {
     const acc = store.state.activeAccount;
     const open = (kind: string) => () => store.ui.open(kind, { acc });
+    const dirs = directories(store);
+    dirs.ensure(acc);
+    const none = dirs.has(acc) === false;
     return [
-        { label: t('Find people\u2026'), icon: 'search', disabled: !acc, run: open('find-people') },
+        {
+            label: t('Find people\u2026'),
+            icon: 'search',
+            disabled: !acc || none,
+            subtitle: none ? t('This server has no people directory.') : undefined,
+            run: open('find-people'),
+        },
         { label: t('Invite a contact\u2026'), icon: 'qrCode', disabled: !acc, run: open('invite') },
     ];
 });

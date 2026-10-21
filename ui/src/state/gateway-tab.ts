@@ -5,7 +5,9 @@ import { needsLink } from './people.js';
 import { reason } from './reason.js';
 
 /**
- * A gateway's tab in the new-chat picker (XEP-0100 Gateway Interaction):
+ * A gateway's search (XEP-0100 Gateway Interaction), Contacts & Bookmarks'
+ * Find on <network> (gateway-find-sheet.ts) since 2026-10-22, the new-chat
+ * picker's tab for the gateway before:
  * the user, 2026-10-21, "when we starting new chat - we can utilize the XEP
  * about foreign networks here - i.e. if the tackygram is connected - among
  * the chats, contacts and rooms - can be 'telegram' with its rules etc".

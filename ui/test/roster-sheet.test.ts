@@ -5,9 +5,9 @@ import type { RosterItem } from '../src/protocol/model.js';
 import { MockTransport } from '../src/protocol/mock/mock-transport.js';
 import { Store } from '../src/state/store.js';
 import type { MenuItem } from '../src/state/ui.js';
-import type { AimChatPicker } from '../src/views/chat-picker.js';
 import { filterRoster } from '../src/views/roster-sheet.js';
 import '../src/views/contacts.js';
+import '../src/views/contacts-sheet.js';
 import { fakeBackend, flush } from './fake-transport.js';
 
 const ACC = 'ann@another.im';
@@ -216,27 +216,30 @@ describe('the roster manager', () => {
 });
 
 describe('the way in', () => {
-    it('is Add contact… then Manage roster…, first on the Contacts tab, each opening its sheet on that account', async () => {
+    it('is Manage roster… in Contacts & Bookmarks, after Add contact…, each opening its sheet on that account', async () => {
         const backend = new Backend(new MockTransport({ autoScript: false, accounts: [ACC] }), { timeoutMs: 2000 });
         await backend.start();
         const store = new Store(backend);
         await store.begin();
         const open = vi.spyOn(store.ui, 'open');
-        const el = document.createElement('aim-chat-picker') as AimChatPicker;
-        Object.assign(el, { mode: 'new-chat', store, acc: ACC, tab: 'contacts' });
+        const el = document.createElement('aim-contacts-sheet');
+        Object.assign(el, { store, acc: ACC });
         document.body.appendChild(el);
         await el.updateComplete;
-        const [add, row] = [...el.shadowRoot!.querySelectorAll<HTMLButtonElement>('.picker-list .picker-row')];
-        expect(add!.classList.contains('add-contact')).toBe(true);
-        expect(add!.textContent!.trim()).toBe('Add contact…');
-        expect(row!.classList.contains('manage-roster')).toBe(true);
+        const action = (id: string) => el.shadowRoot!.querySelector<HTMLButtonElement>(`.contact-actions .action[data-action="${id}"]`)!;
+        const ids = [...el.shadowRoot!.querySelectorAll<HTMLButtonElement>('.contact-actions .action')].map((b) => b.dataset.action);
+        expect(ids[0]).toBe('add-contact');
+        expect(ids.indexOf('roster')).toBeGreaterThan(0);
+        expect(action('add-contact').textContent!.trim()).toBe('Add contact…');
+        expect(action('roster').textContent!.trim()).toBe('Manage roster…');
         let closed = 0;
         el.addEventListener('close', () => closed++);
-        row!.click();
+        action('roster').click();
         expect(closed).toBe(1);
         expect(open).toHaveBeenCalledWith('roster', { acc: ACC });
-        add!.click();
+        action('add-contact').click();
         expect(closed).toBe(2);
         expect(open).toHaveBeenCalledWith('add-contact', { acc: ACC });
+        el.remove();
     });
 });
