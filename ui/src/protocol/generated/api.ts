@@ -61,11 +61,11 @@ export type AccountInfo = {
     websocket_url?: string;
 };
 
-/** The last XEP-0108 activity a JID published, ours included (activity get, list, <Changed>); one past its expiry is none. */
+/** Since 1.1.0-beta1. The last XEP-0108 activity a JID published, ours included (activity get, list, <Changed>); one past its expiry is none. */
 export type Activity = {
     /** An ActivityValue, or "" for none (none published, cleared or expired). */
     activity: string;
-    /** When the activity ends by itself (urn:tacky:pep-expiry:0), 0 for no end. */
+    /** Since 1.1.0-beta1: when the activity ends by itself (urn:tacky:pep-expiry:0, libtacky's own extension), 0 for no end. An activity past it reads as none. */
     expires: TimestampUs;
     /** The publisher's bare JID. */
     jid: Jid;
@@ -358,11 +358,11 @@ export type ChatEntry = {
     /** A room's: our own nick there, from its bookmark. A MUC PM's (`pm`): the occupant's nick in `room`. */
     nick?: string;
     notify?: string;
-    /** A `kind secret` row's OTR session state (`otr state`); absent on other rows. Since 1.1.0. */
+    /** A `kind secret` row's OTR session state (`otr state`); absent on other rows. Since 1.1.0-beta1. */
     otr_state?: OtrState;
-    /** A `kind secret` row's trust in the peer's fingerprint, the lock a host draws: `untrusted`, `smp` or `manual`; absent on other rows. Since 1.1.0. */
+    /** A `kind secret` row's trust in the peer's fingerprint, the lock a host draws: `untrusted`, `smp` or `manual`; absent on other rows. Since 1.1.0-beta1. */
     otr_trust?: OtrTrust;
-    /** A `kind secret` row's contact, the bare JID its name, avatar and presence are the ones of; absent on other rows. Since 1.1.0. */
+    /** A `kind secret` row's contact, the bare JID its name, avatar and presence are the ones of; absent on other rows. Since 1.1.0-beta1. */
     peer?: Jid;
     /** The chat's 1-based place among the chats pinned to the top of the list, 0 for the rest (`chatlist pin` / `unpin`). The order is synced across the account's devices, and a place may skip a number while a chat pinned on another device has no row on this one yet. */
     pinned?: number;
@@ -370,7 +370,7 @@ export type ChatEntry = {
     pm?: boolean;
     /** CHATLIST.md §4: a 1:1 contact's best show (`available`, `chat`, `away`, `xa`, `dnd`), `""` offline and always for a room -- the dot on the row's avatar; tacky re-emits the row when it moves. */
     presence?: string;
-    /** A `kind secret` row's device: the resource of the peer's full JID the chat is bound to; absent on other rows. Since 1.1.0. */
+    /** A `kind secret` row's device: the resource of the peer's full JID the chat is bound to; absent on other rows. Since 1.1.0-beta1. */
     resource?: string;
     /** A MUC PM's (`pm`): the room's chat JID (`room@muc?join`), the chat to open for the room itself; absent on other rows. */
     room?: Jid;
@@ -2379,7 +2379,7 @@ export type ActivitySetArgs = {
     acc: Jid;
     /** The XEP-0108 general category. */
     activity: ActivityValue;
-    /** When the activity ends by itself (urn:tacky:pep-expiry:0 inside the payload), in the future; 0 or absent for no end. Handled as mood set's. */
+    /** Since 1.1.0-beta1: when the activity ends by itself (urn:tacky:pep-expiry:0 inside the payload), in the future; 0 or absent for no end. Handled as mood set's. */
     expires?: TimestampUs;
     /** A specific activity the XEP lists under `activity`, or `other`. */
     specific?: ActivitySpecific;
@@ -7217,7 +7217,7 @@ export type NotifyMissedCallEvent = {
 export type NotifyNotifyEvent = {
     /** The account the event is about. */
     acc: Jid;
-    /** The preview text: the body, or a share's caption; since 1.0.0-beta2 a XEP-0245 /me action reads `* <nick> <rest>`. Since 1.1.0 a secret chat's (ChatEntry kind `secret`) is `Secret message`, never its text. */
+    /** The preview text: the body, or a share's caption; since 1.0.0-beta2 a XEP-0245 /me action reads `* <nick> <rest>`. Since 1.1.0-beta1 a secret chat's (ChatEntry kind `secret`) is `Secret message`, never its text. */
     body?: string;
     jid?: Jid;
     mention?: boolean;
@@ -7383,7 +7383,7 @@ export type OmemoTrustSyncedEvent = {
     jid: Jid;
 };
 
-/** An OTR error in a secret chat: the peer's error message, a message that could not be read (the peer is told), or a refusal of the protocol. No Tacky module emits it today. */
+/** An OTR error in a secret chat: the peer's error message, a message that could not be read (the peer is told), or a refusal of the protocol. */
 export type OtrErrorEvent = {
     /** The account the event is about. */
     acc: Jid;
@@ -7393,7 +7393,7 @@ export type OtrErrorEvent = {
     text: string;
 };
 
-/** A contact's device asked for a secret chat (an OTR query, a whitespace tag or a key exchange): a pending entry (kind `secret`, otr_state `pending`) is in the chat list and nothing is answered until `otr accept`; `otr decline` drops it. No Tacky module emits it today. */
+/** A contact's device asked for a secret chat (an OTR query, a whitespace tag or a key exchange): a pending entry (kind `secret`, otr_state `pending`) is in the chat list and nothing is answered until `otr accept`; `otr decline` drops it. */
 export type OtrRequestEvent = {
     /** The account the event is about. */
     acc: Jid;
@@ -7403,7 +7403,7 @@ export type OtrRequestEvent = {
     name: string;
 };
 
-/** An SMP verification moved. No Tacky module emits it today. */
+/** An SMP verification moved. */
 export type OtrSmpEvent = {
     /** The account the event is about. */
     acc: Jid;
@@ -7415,7 +7415,7 @@ export type OtrSmpEvent = {
     question: string;
 };
 
-/** A secret chat's session state or its fingerprint's trust changed (also on `otr start`, `accept`, `end`, `verify` and an SMP success); pullable with `otr pull`. No Tacky module emits it today. */
+/** A secret chat's session state or its fingerprint's trust changed (also on `otr start`, `accept`, `end`, `verify` and an SMP success); pullable with `otr pull`. */
 export type OtrStateEvent = {
     /** The account the event is about. */
     acc: Jid;
@@ -7999,7 +7999,7 @@ export class AccountWire {
     }
 }
 
-/** XEP-0108 User Activity over PEP: ours, account-wide, and our contacts'. With no mood to show, our presence status follows our activity unless an explicit status is set (presence set -follow_mood). */
+/** Since 1.1.0-beta1. XEP-0108 User Activity over PEP: ours, account-wide, and our contacts'. With no mood to show, our presence status follows our activity unless an explicit status is set (presence set -follow_mood). */
 export class ActivityWire {
     readonly #backend: WireBackend;
 
@@ -9268,7 +9268,7 @@ export class MessageWire {
         return this.#backend.request<T>('message', 'search', args);
     }
 
-    /** Send a message: stored first, then sent, confirmed on the echo or ack. Answers the stored row's timestamp, the key its <New> carries, so a host can match the bubble it drew while waiting (it was a notify, answering nothing). Since 1.1.0 a secret chat's jid (ChatEntry kind `secret`) sends through its OTR session (module `otr`): refused with errorcode {OTR NOT_ENCRYPTED} and the row stored failed (fail_reason `otr`) unless it is encrypted; `edit` and `retract` go the same way, and what OTR cannot carry is refused with {OTR REFUSED secret}. */
+    /** Send a message: stored first, then sent, confirmed on the echo or ack. Answers the stored row's timestamp, the key its <New> carries, so a host can match the bubble it drew while waiting (it was a notify, answering nothing). Since 1.1.0-beta1 a secret chat's jid (ChatEntry kind `secret`) sends through its OTR session (module `otr`): refused with errorcode {OTR NOT_ENCRYPTED} and the row stored failed (fail_reason `otr`) unless it is encrypted; `edit` and `retract` go the same way, and what OTR cannot carry is refused with {OTR REFUSED secret}. */
     send<T = TimestampUs>(args: MessageSendArgs): Promise<T> {
         return this.#backend.request<T>('message', 'send', args);
     }
@@ -9857,7 +9857,7 @@ export class OmemoWire {
     }
 }
 
-/** OTR v3 secret chats (the Off-the-Record Messaging Protocol version 3 with the Socialist Millionaires' Protocol, carried as XEP-0364 says). A secret chat is a chat of its own in the chat list (ChatEntry.kind `secret`) beside the contact's ordinary chat, which it never touches: its `jid` is the peer's FULL JID, so it is bound to one device of theirs and to this device of ours. Off the record on the wire: every stanza of it goes `type='chat'` to that full JID with the XEP-0334 <no-copy/>, <no-store/> and <no-permanent-store/> hints and the XEP-0280 <private/>, so neither the server's archive nor a carbon to our other devices keeps it; no receipt, marker or chat state is sent to it. Off the record here: its rows (Message.encryption `otr`) live in this device's encrypted store only, never in a backup, the chat sync, the archive catch-up, the search index or a notification's text (`notify <Notify>` says `Secret message`), and `otr forget` ends the session and deletes the chat with its history. Text goes through `message send`, `edit` and `retract` with the secret chat's jid; what OTR cannot carry (files, reactions, stickers, polls, forwards of files) is refused with errorcode {OTR REFUSED secret}, never sent in clear. The protocol is Tcl (tacky/otr), every key and secret is tacky-crypto's behind handles. Only version 3 is spoken. Trust is per fingerprint (OtrTrust): `untrusted`, `smp` (an SMP run succeeded) or `manual` (the user compared fingerprints), smp ranking over manual. With the installation setting `otr_enabled` at 0 the module offers nothing and an OTR message is the foreign-encryption notice as before; at 1 (unset is 1) a contact's OTR query or key exchange opens a pending secret chat the user accepts (`otr accept`) or declines (`otr decline`), never started on its own; a stranger's (no roster subscription and no chat history) and a room occupant's are dropped. */
+/** OTR v3 secret chats (the Off-the-Record Messaging Protocol version 3 with the Socialist Millionaires' Protocol, carried as XEP-0364 says). A secret chat is a chat of its own in the chat list (ChatEntry.kind `secret`) beside the contact's ordinary chat, which it never touches: its `jid` is the peer's FULL JID, so it is bound to one device of theirs and to this device of ours. Off the record on the wire: every stanza of it goes `type='chat'` to that full JID with the XEP-0334 <no-copy/>, <no-store/> and <no-permanent-store/> hints and the XEP-0280 <private/>, so neither the server's archive nor a carbon to our other devices keeps it; no receipt, marker or chat state is sent to it. Off the record here: its rows (Message.encryption `otr`) live in this device's encrypted store only, never in a backup, the chat sync, the archive catch-up, the search index or a notification's text (`notify <Notify>` says `Secret message`), and `otr forget` ends the session and deletes the chat with its history. Text goes through `message send`, `edit` and `retract` with the secret chat's jid; what OTR cannot carry (files, albums, locations, reactions, stickers, forwards in or out) is refused with errorcode {OTR REFUSED secret}, never sent in clear. The protocol is Tcl (tacky/otr), every key and secret is tacky-crypto's behind handles. Only version 3 is spoken. Trust is per fingerprint (OtrTrust): `untrusted`, `smp` (an SMP run succeeded) or `manual` (the user compared fingerprints), smp ranking over manual. With the installation setting `otr_enabled` at 0 the module offers nothing and an OTR message is the foreign-encryption notice as before; at 1 (unset is 1) a contact's OTR query or key exchange opens a pending secret chat the user accepts (`otr accept`) or declines (`otr decline`), never started on its own; a stranger's (no roster subscription and no chat history) and a room occupant's are dropped. */
 export class OtrWire {
     readonly #backend: WireBackend;
 
