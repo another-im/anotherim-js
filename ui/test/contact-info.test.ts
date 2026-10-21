@@ -5,11 +5,13 @@ import { Backend } from '../src/protocol/backend.js';
 import { MockTransport } from '../src/protocol/mock/mock-transport.js';
 import { Store } from '../src/state/store.js';
 import { menuItems } from '../src/views/menus.js';
-import { peerPresence } from '../src/state/peer-presence.js';
+import { byLastInteraction, peerPresence, type PeerPresenceState } from '../src/state/peer-presence.js';
 import { deviceGlyph, occupantOf, sharingNote, type AimContactInfo } from '../src/views/contact-info.js';
 import { mediaRows } from '../src/views/media-browser.js';
 import '../src/views/contacts.js';
 import '../src/views/features.js';
+import '../src/views/chat-view.js';
+import type { AimChatView } from '../src/views/chat-view.js';
 import { fakeBackend, flush } from './fake-transport.js';
 
 /*
@@ -212,11 +214,14 @@ describe('<aim-contact-info> about a contact', () => {
             show: r.querySelector('.device-show')!.textContent!.trim(),
         });
         expect(rows.map(line)).toEqual([
-            { name: 'another.im (Js) web.vIRz', show: 'Free to chat' },
-            { name: 'laptop', show: 'Online · Writing tests' },
-            { name: 'another.im xac1wFQW-x', show: 'Away · On the bus' },
+            // The words the header's popover gives each (state/idle.ts
+            // deviceSeen): the status text, else the last seen; free to
+            // chat with no idle time is not known to be in use.
+            { name: 'another.im (Js) web.vIRz', show: 'Last seen recently' },
+            { name: 'laptop', show: 'Writing tests' },
+            { name: 'another.im xac1wFQW-x', show: 'On the bus' },
             { name: 'Desktop.fbf0e0e2', show: 'Do not disturb' },
-            { name: 'zz', show: 'Away' },
+            { name: 'zz', show: expect.stringMatching(/^Last seen /) },
         ]);
         expect(rows.every((r) => r.querySelector('svg'))).toBe(true);
         expect(deviceGlyph('phone')).toBe('smartphone');
@@ -229,6 +234,74 @@ describe('<aim-contact-info> about a contact', () => {
         await redraw();
         expect(el.shadowRoot!.querySelectorAll('li.device')).toHaveLength(1);
         el.remove();
+    });
+
+    it("draws each device's dot and last seen as the chat header's devices popover does", async () => {
+        // The user, 2026-10-21: the hover said "Last seen 9 minutes ago" in
+        // amber, the card a green "Online" for every device.
+        const now = Date.UTC(2026, 9, 21, 12, 0, 0);
+        vi.useFakeTimers({ toFake: ['Date'] });
+        vi.setSystemTime(now);
+        try {
+            const us = (msAgo: number) => (now - msAgo) * 1000;
+            const raw = {
+                'Monal-iOS.e6235b77': { show: 'away', status: '', idle_since: us(9 * 60_000), client_form: 'phone', client: { name: 'Monal' } },
+                'web.vIRz': { show: 'available', status: '', idle_since: us(3600_000), client_form: 'pc', client: { name: 'another.im (Js)' } },
+                'Monal-macOS.4e1f94d9': { show: 'xa', status: '', idle_since: us(3 * 24 * 3600_000), client_form: 'phone', client: { name: 'Monal' } },
+            };
+            const { transport, el, redraw } = await mounted(entry({ subscription: 'both' }));
+            transport.answer('presence', 'resources', raw as never);
+            await redraw();
+            const card = [...el.shadowRoot!.querySelectorAll<HTMLElement>('ul.devices > li.device')].map((r) => ({
+                name: r.title,
+                dot: [...r.querySelector('.device-show .dot')?.classList ?? []].find((c) => c.startsWith('dot--')) ?? '',
+                text: r.querySelector('.device-show')!.textContent!.trim(),
+            }));
+
+            // The header's popover, on the same three resources.
+            const view = document.createElement('aim-chat-view') as AimChatView;
+            view.acc = ACC;
+            view.chat = entry({ subscription: 'both' });
+            view.messages = [];
+            (view as unknown as { peer: PeerPresenceState }).peer = {
+                acc: ACC,
+                jid: 'reed@example.net',
+                show: 'away',
+                status: '',
+                deviceStatus: '',
+                moodText: '',
+                idleSince: us(9 * 60_000),
+                resources: Object.entries(raw)
+                    .map(([resource, r]) => ({
+                        resource,
+                        show: r.show as PeerPresenceState['show'],
+                        status: r.status,
+                        idleSince: r.idle_since,
+                        form: r.client_form,
+                        client: r.client.name,
+                        commands: false,
+                    }))
+                    .sort(byLastInteraction),
+            };
+            document.body.appendChild(view);
+            await view.updateComplete;
+            const pop = [...view.shadowRoot!.querySelectorAll<HTMLElement>('header .presence-pop .res')].map((r) => ({
+                dot: [...r.querySelector('.dot')!.classList].find((c) => c.startsWith('dot--')) ?? '',
+                text: r.querySelector('.res-show')!.textContent!.trim(),
+            }));
+            view.remove();
+
+            expect(pop.map((r) => [r.dot, r.text])).toEqual([
+                ['dot--busy', 'Last seen 9 minutes ago'],
+                ['dot--busy', 'Last seen 1 hour ago'],
+                ['dot--bad', expect.stringMatching(/^Last seen .*18/)],
+            ]);
+            expect(card.map((r) => r.name)).toEqual(['Monal-iOS.e6235b77', 'web.vIRz', 'Monal-macOS.4e1f94d9']);
+            expect(card.map((r) => [r.dot, r.text])).toEqual(pop.map((r) => [r.dot, r.text]));
+            el.remove();
+        } finally {
+            vi.useRealTimers();
+        }
     });
 
     it('shows the vCard names that are set and not the roster name again', async () => {

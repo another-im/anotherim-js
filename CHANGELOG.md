@@ -25,6 +25,8 @@ talks to the server.
   says "direct or relayed".
 
 **Fixed**
+- Contact info, "Online on": each device shows its own dot and last seen,
+  as hovering the chat header does, instead of a green "Online" for all.
 - An open chat no longer goes blank while the app catches up after
   connecting: the messages already shown stay on screen, and what the
   catch-up brought in joins them when it is read.

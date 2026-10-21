@@ -8,8 +8,8 @@ import { chatActions } from '../state/chat-actions.js';
 import { presenceTone } from '../state/chat-actions.js';
 import { omemoChats } from '../state/omemo-chat.js';
 import { gateways, networkName } from '../state/gateways.js';
-import { deviceTag, peerPresence, showText } from '../state/peer-presence.js';
-import { seenShow, seenText } from '../state/idle.js';
+import { deviceTag, peerPresence } from '../state/peer-presence.js';
+import { deviceSeen, seenShow, seenText } from '../state/idle.js';
 import { subscriptionRequests } from '../state/requests.js';
 import { blocking } from '../state/blocking.js';
 import { ownPresence } from '../state/own-presence.js';
@@ -25,6 +25,7 @@ import { sharedStyles } from './shared-styles.js';
 import { settingsStyles, actionRow, card, noteRow, toggleRow } from './settings-rows.js';
 import { NARROW, dialogLayout } from './sheet.js';
 import { icon, type IconName } from './icon.js';
+import { presenceTones } from './chat-row-styles.js';
 import { shortJid } from './format.js';
 import { affiliationLabel, roleLabel, showLabel, showTone } from './muc-details.js';
 import { confirmBlock } from './quiet-actions.js';
@@ -176,6 +177,7 @@ export class AimContactInfo extends LitElement {
     static override styles = [
         sharedStyles,
         settingsStyles,
+        presenceTones,
         css`
             /* The box is the fixed <aim-sheet> inside, not this element. */
             :host {
@@ -504,7 +506,7 @@ export class AimContactInfo extends LitElement {
 
             .device-show {
                 flex: 0 1 auto;
-                max-width: 50%;
+                max-width: 60%;
                 min-width: 0;
                 text-align: right;
                 color: var(--text-dim);
@@ -514,9 +516,8 @@ export class AimContactInfo extends LitElement {
                 white-space: nowrap;
             }
 
-            .device-show::before,
+            .device-show .dot,
             .presence-dot {
-                content: '';
                 display: inline-block;
                 width: 8px;
                 height: 8px;
@@ -526,13 +527,9 @@ export class AimContactInfo extends LitElement {
                 vertical-align: middle;
             }
 
-            .device-show.away::before,
-            .device-show.xa::before {
-                background: var(--warning);
-            }
-
-            .device-show.dnd::before {
-                background: var(--negative);
+            /* Offline, or a show with no tone: dim, as in the header's popover. */
+            .device-show .dot {
+                background: var(--text-dim);
             }
 
             .presence-dot {
@@ -1095,17 +1092,20 @@ export class AimContactInfo extends LitElement {
         return this.#fact(html`<ul class="devices">${this.devices.map((d) => this.#deviceLine(d))}</ul>`, t('Online on'), 'devices');
     }
 
-    /** One line of "Online on": the device glyph, its name, and its show with the status line after it. */
+    /**
+     * One line of "Online on": the device glyph, its name, and its dot and
+     * words as the chat header's devices popover has them (state/idle.ts
+     * deviceSeen): its status text, else its last seen.
+     */
     #deviceLine(d: OnlineDevice) {
         const name = deviceName(d);
-        const show = d.show || 'available';
-        const said = d.status ? `${showText(show)} · ${d.status}` : showText(show);
+        const seen = deviceSeen(d.show || 'available', d.status, d.idleSince);
         return html`<li class="device" title=${d.resource}>
             ${icon(deviceGlyph(d.form), 16)}
             <span class="device-name"
                 >${name}${deviceTag(d.client, d.resource) ? html` <span class="device-resource">${deviceTag(d.client, d.resource)}</span>` : nothing}</span
             >
-            <span class="device-show ${show}">${said}</span>
+            <span class="device-show"><span class="dot dot--${seen.tone}"></span>${seen.text}</span>
         </li>`;
     }
 

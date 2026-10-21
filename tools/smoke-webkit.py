@@ -242,11 +242,13 @@ ANSWER = f"{CALLVIEW}.querySelector('[data-action=accept]').click()"
 CONNECT = f"anotherim.backend.notify('mock', 'callActive', {{ sid: {SID} }})"
 MINIMIZE = f"{CALLSHEET}.shadowRoot.querySelector('header button.x').click()"
 # Contact info's "Online on": three devices of the mock's Pavel, each a
-# line of its own (one line high, under the one before), the away phone last.
+# line of its own (one line high, under the one before), the away phone last
+# with the popover's amber dot, every device's words whole.
 ONLINE_ON_LINES = (f"(() => {{ const d = [...{sheet('aim-contact-info')}.querySelectorAll('ul.devices > li.device')]; "
                    "const r = d.map((x) => x.getBoundingClientRect()); "
                    "return d.length === 3 && r.every((b, i) => b.height < 30 && (i === 0 || b.top >= r[i - 1].bottom - 1)) "
-                   "&& d.at(-1).querySelector('.device-show').classList.contains('away'); })()")
+                   "&& d.at(-1).querySelector('.device-show .dot').classList.contains('dot--busy') "
+                   "&& d.every((x) => { const s = x.querySelector('.device-show'); return s.scrollWidth <= s.clientWidth + 1; }); })()")
 SCREENS = [
     ('chat list', 1100, 720, [
         ('the fixture chats are rows, the rooms among them', f"{LIST}.querySelectorAll('li').length >= 4"),
