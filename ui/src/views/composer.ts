@@ -164,16 +164,23 @@ export class AimComposer extends LitElement {
                 color: var(--text-primary);
                 font: inherit;
                 resize: none;
+                /* Not a scroller while the words fit, which #fit() sees to:
+                   only past max-height does the field scroll (.scrolls). The
+                   words wrap, so nothing is ever to be scrolled to sideways,
+                   yet under the interface scale's zoom WebKitGTK lays the
+                   field out a pixel wider than its box at many widths (an
+                   empty one too, 385 of 384 at 125 %), and a placeholder far
+                   wider (531px of scroll in a 430px field at 125 %): that
+                   drew a horizontal scrollbar under the empty field
+                   (overflow-x: auto, the user, 2026-10-16), and left as a
+                   scroller it drew a light line along the bottom of the
+                   empty, focused field while the caret blinked (overflow-y:
+                   auto, the user, 2026-10-21). */
+                overflow: hidden;
+            }
+
+            textarea.scrolls {
                 overflow-y: auto;
-                /* The words wrap, so nothing is ever to be scrolled to sideways.
-                   Under the interface scale's zoom (125 % and up) WebKitGTK
-                   lays an empty field's placeholder out wider than the box --
-                   531px of scroll in a 430px field at 125 %, even for an
-                   empty placeholder -- and drew a horizontal scrollbar under
-                   the empty field until the first key (the user, 2026-10-16).
-                   The chat's field has no placeholder, so no attribute is set
-                   for it at all; this covers the ones that do (the thread's). */
-                overflow-x: hidden;
             }
 
             textarea[hidden] {
@@ -1334,7 +1341,8 @@ export class AimComposer extends LitElement {
      * Measure from scratch: shrinking needs the height released first. The
      * height set is the content plus the border (scrollHeight leaves the
      * border out), and the same rule holds for an empty box, so the box
-     * does not move when the first character lands in it.
+     * does not move when the first character lands in it. The field becomes
+     * a scroller (`.scrolls`) only once max-height holds the words back.
      */
     #fit() {
         const el = this.area;
@@ -1342,6 +1350,7 @@ export class AimComposer extends LitElement {
         el.style.height = 'auto';
         const border = el.offsetHeight - el.clientHeight;
         el.style.height = `${el.scrollHeight + border}px`;
+        el.classList.toggle('scrolls', el.scrollHeight > el.clientHeight);
     }
 
     #fire(name: string, detail: unknown) {

@@ -33,6 +33,11 @@ talks to the server.
 - My profile wears a person in the account menu, as Contacts wears two,
   instead of a fingerprint.
 
+**Fixed**
+- An empty message field no longer shows a light line along its bottom
+  while the cursor blinks in it, at 125 % interface scale and others on
+  the desktop.
+
 ## 0.6.8 — 2026-10-21
 
 Built on libtacky 1.0.6.

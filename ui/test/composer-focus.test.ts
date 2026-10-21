@@ -471,6 +471,37 @@ describe('the placeholder', () => {
     });
 });
 
+describe('the field scrolls only once it is full', () => {
+    // An empty, focused field that was a scroller drew a light line along
+    // its bottom while the caret blinked, in WebKitGTK at 125 % (the user,
+    // 2026-10-21): it is no scroller (overflow: hidden) until max-height
+    // holds the words back, and #fit() says which with `.scrolls`. happy-dom
+    // lays nothing out, so the box's heights are played here: 20px a line
+    // and 20px of padding, the box no taller than `max`, a 2px border.
+    function lay(a: HTMLTextAreaElement, max: number) {
+        const content = () => 20 * Math.max(1, a.value.split('\n').length) + 20;
+        Object.defineProperty(a, 'scrollHeight', { configurable: true, get: content });
+        Object.defineProperty(a, 'clientHeight', { configurable: true, get: () => Math.min(content(), max) });
+        Object.defineProperty(a, 'offsetHeight', { configurable: true, get: () => Math.min(content(), max) + 2 });
+    }
+
+    it('is no scroller empty, nor while the words fit, and is one past max-height until they fit again', async () => {
+        const c = await composer();
+        const a = area(c);
+        lay(a, 100);
+        type(c, '');
+        expect(a.classList.contains('scrolls')).toBe(false);
+        expect(a.style.height).toBe('42px');
+        type(c, 'one\ntwo\nthree\nfour');
+        expect(a.classList.contains('scrolls')).toBe(false);
+        type(c, 'one\ntwo\nthree\nfour\nfive\nsix');
+        expect(a.classList.contains('scrolls')).toBe(true);
+        type(c, '');
+        expect(a.classList.contains('scrolls')).toBe(false);
+        c.remove();
+    });
+});
+
 describe('a member\'s "Mention" into the field', () => {
     const source = {
         acc: 'ann@x',
