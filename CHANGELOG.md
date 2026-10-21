@@ -6,7 +6,7 @@ talks to the server.
 
 ## 0.7.0-beta1 — 2026-10-21
 
-Built on libtacky 1.1.0-beta2.
+Built on libtacky 1.1.0-beta3.
 
 **Changed**
 - Push and the people directory are found by their new names,

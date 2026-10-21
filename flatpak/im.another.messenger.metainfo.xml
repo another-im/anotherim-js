@@ -45,7 +45,7 @@
     <release version="0.7.0~beta1" date="2026-10-21" type="development">
       <description>
         <p>
-          Built on libtacky 1.1.0-beta2. Catching up after a sleep or a
+          Built on libtacky 1.1.0-beta3. Catching up after a sleep or a
           reconnect is much faster, above all on Linux, and an open chat no
           longer flickers while a sync brings messages in. The Enter key has
           three choices, conversation details can sit beside the chat, room
