@@ -283,13 +283,16 @@ fn tacky_ready(backend: State<'_, Backend>) -> Result<bool, String> {
 
 /// What every page window gets once made, the main one and those beside it
 /// (page_window.rs): on Linux, its own microphone and camera answered and
-/// no pinch zoom.
+/// no pinch zoom, and in the Flatpak dropped files through the portal.
 pub(crate) fn page_window_made(window: &tauri::WebviewWindow) {
     #[cfg(all(unix, not(target_os = "macos"), not(target_os = "android")))]
     {
         allow_own_capture(window);
         no_pinch_zoom(window);
         no_empty_paste(window);
+        if crate::files::NATIVE_DROPS && std::path::Path::new("/.flatpak-info").exists() {
+            portal_drops(window);
+        }
     }
     #[cfg(not(all(unix, not(target_os = "macos"), not(target_os = "android"))))]
     let _ = window;
@@ -358,6 +361,83 @@ fn no_pinch_zoom(window: &tauri::WebviewWindow) {
     });
     if let Err(err) = done {
         eprintln!("anotherim: a touchpad pinch may still zoom the page, the webview was not reached: {err}");
+    }
+}
+
+/// Files dragged into the Flatpak from outside it come through the document
+/// portal (the user, 2026-10-21, Fedora 44, GNOME on Wayland, files from
+/// Nautilus: "drag&drop ... does not work"). The file manager offers them
+/// as `text/uri-list` with the host's paths, which the sandbox cannot open,
+/// and as `application/vnd.portal.files` (`.filetransfer` before it), a key
+/// GTK trades with the portal's RetrieveFiles for the same files under
+/// `/run/user/<uid>/doc`. WebKitGTK asks for `text/uri-list` alone
+/// (DropTargetGtk3.cpp, a fixed list, 2.54), and wry reads the paths of what
+/// WebKit got, so every drop named host paths and dropped.rs left them all
+/// out: nothing was attached.
+///
+/// So the shell asks for the portal's key itself, once a drag is over the
+/// view, and notes the files GTK retrieves with it (`Dropped::
+/// portal_offered`); `files.rs`'s drop takes those in place of wry's. The
+/// key's data comes to the view's `drag-data-received` under an info of its
+/// own (the target list's portal entries re-added with `PORTAL_INFO`), so
+/// wry, which reads only WebKit's URI list (info 2), passes it by; the
+/// handler here stops the signal there, before WebKit's (connected after),
+/// which would count it as one of its own requests. The portal stops a
+/// transfer at its first retrieval, so only one handler may read it.
+#[cfg(all(unix, not(target_os = "macos"), not(target_os = "android")))]
+fn portal_drops(window: &tauri::WebviewWindow) {
+    use tauri::Manager;
+    /// Not one of WebKit's DropTargetType values (0 to 5).
+    const PORTAL_INFO: u32 = 0x5050;
+    let label = window.label().to_owned();
+    let app = window.app_handle().clone();
+    let done = window.with_webview(move |wv| {
+        use gtk::gdk;
+        use gtk::prelude::*;
+        use std::cell::RefCell;
+        use std::rc::Rc;
+        let view = wv.inner();
+        let Some(targets) = view.drag_dest_get_target_list() else {
+            eprintln!("anotherim: {label} takes no drops, so none through the document portal");
+            return;
+        };
+        // The newer name first, as GTK 4 offers both.
+        let atoms = [gdk::Atom::intern("application/vnd.portal.files"), gdk::Atom::intern("application/vnd.portal.filetransfer")];
+        for atom in &atoms {
+            targets.remove(atom);
+            targets.add(atom, 0, PORTAL_INFO);
+        }
+        // The drag the key was asked of: once per drag, as WebKit asks once.
+        let asked: Rc<RefCell<Option<gdk::DragContext>>> = Rc::default();
+        {
+            let (app, label) = (app.clone(), label.clone());
+            view.connect_drag_motion(move |view, drag, _, _, time| {
+                if asked.borrow().as_ref() != Some(drag) {
+                    *asked.borrow_mut() = Some(drag.clone());
+                    app.state::<crate::dropped::Dropped>().portal_forget(&label);
+                    let offered = drag.list_targets();
+                    if let Some(atom) = atoms.iter().find(|a| offered.contains(a)) {
+                        view.drag_get_data(drag, atom, time);
+                    }
+                }
+                false
+            });
+        }
+        view.connect_drag_data_received(move |view, _, _, _, data, info, _| {
+            if info != PORTAL_INFO {
+                return;
+            }
+            view.stop_signal_emission_by_name("drag-data-received");
+            // gtk_selection_data_get_uris trades the key with the portal.
+            let paths: Vec<std::path::PathBuf> = data.uris().iter().filter_map(|uri| gtk::glib::filename_from_uri(uri).ok().map(|(path, _)| path)).collect();
+            if paths.is_empty() {
+                eprintln!("anotherim: the document portal gave no files for the drag over {label}");
+            }
+            app.state::<crate::dropped::Dropped>().portal_offered(&label, paths, std::time::Instant::now());
+        });
+    });
+    if let Err(err) = done {
+        eprintln!("anotherim: files dragged in from outside the Flatpak stay unreadable, the webview was not reached: {err}");
     }
 }
 

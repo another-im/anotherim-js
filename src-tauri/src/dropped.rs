@@ -19,6 +19,19 @@
 //! Only an absolute path to a regular file, in UTF-8 (the page names it
 //! back as a string), is noted at all. In memory only.
 //!
+//! Inside the Flatpak the paths of a drop are not the ones the sandbox can
+//! open (the user, 2026-10-21, Fedora 44, GNOME on Wayland: "drag&drop ...
+//! does not work"). A file manager outside it offers the files twice: as
+//! `text/uri-list`, with the host's paths (`/home/ann/Desktop/toenx.pdf`,
+//! not in the sandbox), and as the document portal's
+//! `application/vnd.portal.files`, a key the sandbox trades for the same
+//! files under `/run/user/<uid>/doc`. WebKitGTK asks only for the first
+//! (DropTargetGtk3.cpp's fixed target list, 2.54), wry hands Tauri what
+//! WebKit asked for, and so every path dropped was left out here as not a
+//! file. `app.rs`'s `portal_drops` asks for the portal's key itself and
+//! notes the files it gives (`portal_offered`); a drop on that window then
+//! takes those in place of the host's (`through_portal`).
+//!
 //! Plain `std`, tested alone under `make test-shell`.
 
 use std::path::{Path, PathBuf};
@@ -35,16 +48,49 @@ struct Entry {
     at: Instant,
 }
 
-/// The files dropped and not yet read, with the window each was dropped on.
+/// The files dropped and not yet read, with the window each was dropped on;
+/// and the files the document portal gave for the drag now over a window.
 #[derive(Default)]
-pub struct Dropped(Mutex<Vec<Entry>>);
+pub struct Dropped {
+    noted: Mutex<Vec<Entry>>,
+    portal: Mutex<Vec<Entry>>,
+}
 
 impl Dropped {
+    /// The document portal's files for the drag now over `window`, in the
+    /// drag's order: what a drop of it on that window takes
+    /// (`through_portal`) in place of the paths wry read.
+    pub fn portal_offered(&self, window: &str, paths: Vec<PathBuf>, now: Instant) {
+        let mut entries = self.portal.lock().unwrap_or_else(|e| e.into_inner());
+        entries.retain(|e| e.window != window && now.duration_since(e.at) < KEEP);
+        entries.extend(paths.into_iter().map(|path| Entry { window: window.to_owned(), path, at: now }));
+    }
+
+    /// A new drag over `window`: whatever the portal gave for an earlier one
+    /// is not this drag's.
+    pub fn portal_forget(&self, window: &str) {
+        self.portal.lock().unwrap_or_else(|e| e.into_inner()).retain(|e| e.window != window);
+    }
+
+    /// The paths of a drop on `window`: the portal's files for this drag
+    /// when it gave any within `KEEP`, else `paths` as wry read them.
+    /// Either way the portal's are forgotten.
+    pub fn through_portal(&self, window: &str, paths: &[PathBuf], now: Instant) -> Vec<PathBuf> {
+        let mut entries = self.portal.lock().unwrap_or_else(|e| e.into_inner());
+        let mine: Vec<PathBuf> = entries.iter().filter(|e| e.window == window && now.duration_since(e.at) < KEEP).map(|e| e.path.clone()).collect();
+        entries.retain(|e| e.window != window && now.duration_since(e.at) < KEEP);
+        if mine.is_empty() {
+            paths.to_vec()
+        } else {
+            mine
+        }
+    }
+
     /// Note the files of a drop on `window` at `now`; the paths noted, in
     /// the drop's order, as the page is to name them. A folder, a link to
     /// nothing, a relative path or one that is not UTF-8 is left out.
     pub fn note(&self, window: &str, paths: &[PathBuf], now: Instant) -> Vec<String> {
-        let mut entries = self.0.lock().unwrap_or_else(|e| e.into_inner());
+        let mut entries = self.noted.lock().unwrap_or_else(|e| e.into_inner());
         entries.retain(|e| now.duration_since(e.at) < KEEP);
         let mut noted = Vec::new();
         for path in paths {
@@ -63,7 +109,7 @@ impl Dropped {
     /// a drop on that window within `KEEP` and it is still a regular file;
     /// forgotten either way once asked for.
     pub fn take(&self, window: &str, path: &str, now: Instant) -> Result<PathBuf, String> {
-        let mut entries = self.0.lock().unwrap_or_else(|e| e.into_inner());
+        let mut entries = self.noted.lock().unwrap_or_else(|e| e.into_inner());
         entries.retain(|e| now.duration_since(e.at) < KEEP);
         let at = entries
             .iter()
@@ -145,6 +191,47 @@ mod tests {
         let then = Instant::now();
         set.note("main", &[file.clone()], then);
         assert!(set.take("main", file.to_str().unwrap(), then + KEEP).is_err());
+    }
+
+    #[test]
+    fn a_drop_takes_the_portals_files_for_the_host_paths_it_cannot_open() {
+        let (dir, file, other) = desktop("portal");
+        let set = Dropped::default();
+        let now = Instant::now();
+        // wry's paths: the host's, not in the sandbox.
+        let host = [PathBuf::from("/home/ann/Desktop/toenx.pdf"), PathBuf::from("/home/ann/Desktop/other.pdf")];
+        // No portal key asked for (the AppImage, or a source with none):
+        // wry's paths as they were.
+        assert_eq!(set.through_portal("main", &host, now), host.to_vec());
+        set.portal_offered("main", vec![file.clone(), other.clone()], now);
+        // Another window's drop is not this drag's.
+        assert_eq!(set.through_portal("main-2", &host, now), host.to_vec());
+        let paths = set.through_portal("main", &host, now);
+        assert_eq!(paths, vec![file.clone(), other.clone()]);
+        assert_eq!(set.note("main", &paths, now), vec![file.to_str().unwrap().to_owned(), other.to_str().unwrap().to_owned()]);
+        assert_eq!(set.take("main", file.to_str().unwrap(), now).unwrap(), file);
+        // Taken once: the next drop is wry's again.
+        assert_eq!(set.through_portal("main", &host, now), host.to_vec());
+        let _ = dir;
+    }
+
+    #[test]
+    fn the_portals_files_of_an_earlier_drag_are_not_a_new_ones() {
+        let (_, file, other) = desktop("portal-new");
+        let set = Dropped::default();
+        let now = Instant::now();
+        let host = [PathBuf::from("/home/ann/Desktop/new.pdf")];
+        set.portal_offered("main", vec![file.clone()], now);
+        // A new drag over the window.
+        set.portal_forget("main");
+        assert_eq!(set.through_portal("main", &host, now), host.to_vec());
+        // A second offer for the same window replaces the first.
+        set.portal_offered("main", vec![file.clone()], now);
+        set.portal_offered("main", vec![other.clone()], now);
+        assert_eq!(set.through_portal("main", &host, now), vec![other.clone()]);
+        // Nor one given longer ago than KEEP.
+        set.portal_offered("main", vec![file.clone()], now);
+        assert_eq!(set.through_portal("main", &host, now + KEEP), host.to_vec());
     }
 
     #[test]

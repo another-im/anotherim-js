@@ -10,6 +10,10 @@ talks to the server.
 - An open chat no longer goes blank while the app catches up after
   connecting: the messages already shown stay on screen, and what the
   catch-up brought in joins them when it is read.
+- In the Flatpak, files dragged in from the file manager (GNOME Files on
+  Wayland, say) are attached: they now come in through the desktop's file
+  portal, where the app can read them, rather than as paths outside its
+  sandbox, which it could not, so a drop did nothing.
 
 ## 0.7.0-alpha1 — 2026-10-21
 
