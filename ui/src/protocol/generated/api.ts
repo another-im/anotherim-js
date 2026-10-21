@@ -915,7 +915,7 @@ export type Message = {
     sticker: boolean;
     /** Since 1.0.6. On a sticker row only: the pack id its <sticker/> named (an item of the sender's urn:xmpp:stickers:0 node, xmpp:<sender>?pubsub;action=retrieve;node=urn:xmpp:stickers:0;item=<id> to import it), '' when it named none. Absent on every other row. */
     sticker_pack?: string;
-    /** Since 1.0.8. On a sticker row only: the import URI of the sticker's pack, xmpp:<JID>?pubsub;action=retrieve;node=<NODE>;item=<ID>, from the <sticker/>'s pack, jid (else the sender's bare JID, in a room the real JID the room vouches for when known) and node (else urn:xmpp:stickers:0); '' when there is no pack or no JID to ask. What stickers fetch_pack and import_pack take. Absent on every other row. */
+    /** Since 1.0.8. On a sticker row only: the import URI of the sticker's pack, what stickers fetch_pack and import_pack take: xmpp:<JID>?pubsub;action=retrieve;node=<NODE>;item=<ID>, from the <sticker/>'s pack, its jid (else the sender's bare JID: the contact's in a 1:1, in a room the real JID the room shows for the sender, else none) and its node (else urn:xmpp:stickers:0), the id percent-encoded (+ as %2B). Our own sticker's names our own node. '' when the sticker named no pack or there is no JID to ask (a room that hides real JIDs, and the sender gave none). Absent on every other row. */
     sticker_pack_uri?: string;
     /** XEP-0393 message styling, parsed once by tacky (`styling.tcl`): present only when the shown text has a directive character and the sender did not send the `<unstyled/>` hint. */
     styled?: StyledBlock[];
@@ -1802,12 +1802,20 @@ export type Sticker = {
     width?: number;
 };
 
+/** One image of a new pack (stickers create_pack). Other fields may arrive, as strings. */
+export type StickerFile = {
+    /** The sticker's text, its <desc/> (an emoji, say); by default the file's name without its extension. */
+    name?: string;
+    /** The image file on the host running Tacky (PNG, WebP, GIF, JPEG or AVIF, 4 MiB at most); uploaded by Tacky. */
+    path: string;
+};
+
 /** A XEP-0449 sticker pack the account holds (stickers packs): one item of its own PEP node urn:xmpp:stickers:0, or a restricted one kept here only. Returned since 1.0.6 (reserved at 0.9.9-alpha6). Other fields may arrive, as strings. */
 export type StickerPack = {
-    /** Since 1.0.8. The account holds the pack (stickers packs lists it). */
-    held?: boolean;
     /** Since 1.0.6. The pack's hash in base64 as its publisher declares it (XEP-0449 §4.3.2); `id` is its first 24 characters. */
     hash?: string;
+    /** Since 1.0.8. The account holds the pack (stickers packs lists it): always true from packs, and from catalogue and fetch_pack whether a pack of this id is held. */
+    held?: boolean;
     /** The pack's id: the pubsub item id it is published under (the first 144 bits of its hash in base64), what remove_pack, add and send take. A pack that changes (stickers add) has a new one. */
     id: string;
     /** The pack's name (its <name/> with no xml:lang, else its first). */
@@ -1818,7 +1826,7 @@ export type StickerPack = {
     stickers: Sticker[];
     /** A line describing it, empty when the pack has none. */
     summary?: string;
-    /** Since 1.0.8. The pack's import URI as this client knows it: the account's own node's for a held pack, the catalogue's for a catalogue pack, the one fetch_pack was asked for a preview. */
+    /** Since 1.0.8. The pack's import URI as this client knows it (xmpp:JID?pubsub;action=retrieve;node=urn:xmpp:stickers:0;item=ID): from packs its item on the account's own node ('' for a restricted pack, which is never published there), from catalogue its item on the catalogue's service, from fetch_pack the URI it was asked for. */
     uri?: string;
 };
 
@@ -5328,6 +5336,19 @@ export type SearchFormArgs = {
     service: Jid;
 };
 
+export type SearchListingArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+    /** The personal code to be found by. */
+    code?: string;
+    /** The name to be found by. */
+    name?: string;
+    /** The phone number to be found by, as typed: the directory normalises it. */
+    phone?: string;
+    /** The directory service. */
+    service: Jid;
+};
+
 export type SearchServicesArgs = {
     /** The account's bare JID. */
     acc: Jid;
@@ -5344,6 +5365,13 @@ export type SearchSubmitArgs = {
     service: Jid;
     /** The filled form, field to value. */
     values: Dict;
+};
+
+export type SearchUnlistArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+    /** The directory service. */
+    service: Jid;
 };
 
 export type SettingCertificatesArgs = Record<string, never>;
@@ -5423,44 +5451,36 @@ export type StickersAddArgs = {
     name?: string;
     /** The pack to add it to (StickerPack.id), one the account holds that is not restricted; by default "My stickers". */
     pack_id?: string;
-    /** Since 1.0.8. A file on the host to upload (XEP-0363) as the sticker, as message send_file's path; instead of url. */
+    /** Since 1.0.8. In place of url: the image as a file on the host running Tacky (as message send_file's path), read and checked as a fetched one is and uploaded (XEP-0363) for its URL. An upload that fails is the error. */
     path?: string;
-    /** The image's URL, which others fetch it from too. */
+    /** The image's URL, which others fetch it from too. One of url and path is required (required until 1.0.8). */
     url?: string;
 };
 
 export type StickersCatalogueArgs = {
     /** The account's bare JID. */
     acc: Jid;
-    /** The pubsub service whose urn:xmpp:stickers:0 node is read; by default pubsub.<the account's domain>. */
+    /** The pubsub service; by default pubsub.<the account's domain>. */
     jid?: Jid;
-    /** Read it again rather than answer the session's copy. */
-    refresh?: boolean;
-};
-
-/** One image of stickers create_pack. */
-export type StickersCreatePackFile = {
-    /** The sticker's text, its <desc/>; by default the file's name without its extension. */
-    name?: string;
-    /** The file on the host, as message send_file's path. */
-    path: string;
+    /** Accepted and without effect: there is no cache, every call reads the node. */
+    refresh?: boolean | 0 | 1;
 };
 
 export type StickersCreatePackArgs = {
     /** The account's bare JID. */
     acc: Jid;
-    /** The images, at most 120. */
-    files: StickersCreatePackFile[];
+    /** The images, 1 to 120, in the pack's order. */
+    files: StickerFile[];
     /** The pack's name. */
     name: string;
-    /** A line describing it. */
+    /** A line describing it; none when empty. */
     summary?: string;
 };
 
 export type StickersFetchPackArgs = {
     /** The account's bare JID. */
     acc: Jid;
-    /** The pack's xmpp: pubsub item URI or https: URL. */
+    /** The pack's URI or URL. */
     uri: string;
 };
 
@@ -9951,6 +9971,11 @@ export class SearchWire {
         return this.#backend.request<T>('search', 'form', args);
     }
 
+    /** List the account in a people directory (a service whose disco#info has the feature urn:another-im:directory:0): what others may find it by. A field left out or empty is not listed, and the listing replaces the last. A personal code another account holds is refused (conflict), and so is a change to a field the directory's registry set; the error is the service's text. */
+    listing<T = Dict>(args: SearchListingArgs): Promise<T> {
+        return this.#backend.request<T>('search', 'listing', args);
+    }
+
     /** The services the domain's disco walk found. */
     services<T = Service[]>(args: SearchServicesArgs): Promise<T> {
         return this.#backend.request<T>('search', 'services', args);
@@ -9959,6 +9984,11 @@ export class SearchWire {
     /** Submit a search form and answer the result rows. A form marked legacy goes as the legacy <first/> <last/> <nick/> <email/> elements, not a data form. */
     submit<T = SearchSubmitReply>(args: SearchSubmitArgs): Promise<T> {
         return this.#backend.request<T>('search', 'submit', args);
+    }
+
+    /** Remove the account's listing from a people directory (urn:another-im:directory:0). Nothing listed is no error; an entry the directory's registry made is refused. */
+    unlist<T = Dict>(args: SearchUnlistArgs): Promise<T> {
+        return this.#backend.request<T>('search', 'unlist', args);
     }
 }
 
@@ -10040,7 +10070,7 @@ export class SpacesWire {
     }
 }
 
-/** XEP-0449 Stickers (0.2.0) over XEP-0447 Stateless File Sharing: the account's sticker packs, kept in its store and on its own PEP node urn:xmpp:stickers:0 so its other devices have them (read at every sign-in and followed by its events), imported from another's node or an https document, made from images at https URLs (add), and sent as a message whose XEP-0447 share has a <sticker/> beside it. Disco: urn:xmpp:stickers:0 and its +notify. A received sticker is a Message with `sticker` 1. Reserved at 0.9.9-alpha6; implemented since 1.0.6. */
+/** XEP-0449 Stickers (0.2.0) over XEP-0447 Stateless File Sharing: the account's sticker packs, kept in its store and on its own PEP node urn:xmpp:stickers:0 so its other devices have them (read at every sign-in and followed by its events), imported from another's node or an https document, made from images at https URLs or files on the host (add, create_pack), and sent as a message whose XEP-0447 share has a <sticker/> beside it. Disco: urn:xmpp:stickers:0 and its +notify. A received sticker is a Message with `sticker` 1 and, since 1.0.8, `sticker_pack_uri`, which fetch_pack previews and import_pack takes. Public packs (since 1.0.8) are a catalogue: the items of node urn:xmpp:stickers:0 on the server's pubsub service (pubsub.<domain>, access_model open), which catalogue lists; an admin publishes one with `tackyd stickers publish -acc JID -password PASSWORD -dir DIR -name NAME [-summary TEXT] [-jid pubsub.<domain>]`, which uploads DIR's images through that account's upload service, makes the node when it is not there and prints the pack's URI. Reserved at 0.9.9-alpha6; implemented since 1.0.6. */
 export class StickersWire {
     readonly #backend: WireBackend;
 
@@ -10053,17 +10083,17 @@ export class StickersWire {
         return this.#backend.request<T>('stickers', 'add', args);
     }
 
-    /** The public sticker packs: the items of node urn:xmpp:stickers:0 on `jid` (by default pubsub.<the account's domain>), each parsed as a pack (an unparsable item skipped), with uri and held set. A service or node that is not there answers an empty list; a refusal is the error. Since 1.0.8. */
+    /** The public sticker packs: the items of node urn:xmpp:stickers:0 on a pubsub service, by default pubsub.<the account's domain>, each read as import_pack reads a pack (one that does not read, or that is served under an item id its hash does not make, is left out), with `uri` its item's URI there and `held` whether the account holds it. A service or node that is not there (item-not-found, service-unavailable, remote-server-not-found, feature-not-implemented) is the empty list; any other refusal is the error. Nothing is cached: every call reads the node. */
     catalogue<T = StickerPack[]>(args: StickersCatalogueArgs): Promise<T> {
         return this.#backend.request<T>('stickers', 'catalogue', args);
     }
 
-    /** Make a pack of the account's own from image files on the host: each uploaded by XEP-0363, the pack built, hashed, kept and published on the account's own node, <PacksChanged> following. Answers the pack's id. Since 1.0.8. */
+    /** Make a new sticker pack of image files on the host: each file read and checked as add reads one (a file that is not an image, empty or past 4 MiB is the error before anything is uploaded; the same image twice is one sticker), uploaded in turn by XEP-0363 as message send_file uploads, its <desc/> its name or else the file's name without the extension; the pack hashed (XEP-0449 §4.3.2, sha-256), kept, published to the account's own node as import_pack publishes, and <PacksChanged> follows. Answers the pack's id (StickerPack.id). A failed upload is the error and nothing is kept. */
     create_pack<T = string>(args: StickersCreatePackArgs): Promise<T> {
         return this.#backend.request<T>('stickers', 'create_pack', args);
     }
 
-    /** The pack at an xmpp: pubsub item URI or an https: URL, parsed and verified as import_pack does but neither kept nor published: a preview. Errors as import_pack's. Since 1.0.8. */
+    /** Preview a sticker pack: the pack at a URI import_pack takes (an xmpp: pubsub item URI such as a Message's sticker_pack_uri, or an https: document), fetched, read and checked as import_pack does, but neither kept nor published, and no sticker file fetched. `uri` is the URI asked, `held` whether the account holds a pack of that id. Errors as import_pack's. */
     fetch_pack<T = StickerPack>(args: StickersFetchPackArgs): Promise<T> {
         return this.#backend.request<T>('stickers', 'fetch_pack', args);
     }
@@ -10073,7 +10103,7 @@ export class StickersWire {
         return this.#backend.request<T>('stickers', 'import_pack', args);
     }
 
-    /** The sticker packs the account holds, in the order they came (a pack changed by add keeps its place). Reserved at 0.9.9-alpha6 (answering "not implemented"); implemented since 1.0.6. */
+    /** The sticker packs the account holds, in the order they came (a pack changed by add keeps its place); `held` true and, since 1.0.8, `uri` their item on the account's own node. Reserved at 0.9.9-alpha6 (answering "not implemented"); implemented since 1.0.6. */
     packs<T = StickerPack[]>(args: StickersPacksArgs): Promise<T> {
         return this.#backend.request<T>('stickers', 'packs', args);
     }
@@ -10083,7 +10113,7 @@ export class StickersWire {
         return this.#backend.request<T>('stickers', 'remove_pack', args);
     }
 
-    /** Send a sticker to a chat or room: a message whose body is the sticker's name, with <sticker xmlns='urn:xmpp:stickers:0' pack='PACK_ID'/> and a XEP-0447 <file-sharing/> built from the pack's item (XEP-0446 media type, desc, size, dimensions and hashes; its https source as <url-data/>). It goes the way `message send` does: stored first as a row with `sticker` 1 and the sticker as its attachment, sent, retried and confirmed as any message; in an OMEMO chat the <sticker/> and the share ride inside the OMEMO 2 envelope with the body (a device reading OMEMO 0.3 alone gets the body). Answers the stored row's timestamp, as `message send` does. A pack or sticker the account does not hold, or a sticker with no source, is the error. Reserved at 0.9.9-alpha6 (answering "not implemented", and documented to answer the message's id); implemented since 1.0.6, answering the row's timestamp as message send does. */
+    /** Send a sticker to a chat or room: a message whose body is the sticker's name, with <sticker xmlns='urn:xmpp:stickers:0' pack='PACK_ID'/> (in a room with jid='<our bare JID>' too, since 1.0.8: the room's occupants cannot tell whose node the pack is on) and a XEP-0447 <file-sharing/> built from the pack's item (XEP-0446 media type, desc, size, dimensions and hashes; its https source as <url-data/>). It goes the way `message send` does: stored first as a row with `sticker` 1 and the sticker as its attachment, sent, retried and confirmed as any message; in an OMEMO chat the <sticker/> and the share ride inside the OMEMO 2 envelope with the body (a device reading OMEMO 0.3 alone gets the body). Answers the stored row's timestamp, as `message send` does. A pack or sticker the account does not hold, or a sticker with no source, is the error. Reserved at 0.9.9-alpha6 (answering "not implemented", and documented to answer the message's id); implemented since 1.0.6, answering the row's timestamp as message send does. */
     send<T = TimestampUs>(args: StickersSendArgs): Promise<T> {
         return this.#backend.request<T>('stickers', 'send', args);
     }
@@ -12287,12 +12317,20 @@ export class SearchTell {
         this.#backend.notify('search', 'form', args);
     }
 
+    listing(args: SearchListingArgs): void {
+        this.#backend.notify('search', 'listing', args);
+    }
+
     services(args: SearchServicesArgs): void {
         this.#backend.notify('search', 'services', args);
     }
 
     submit(args: SearchSubmitArgs): void {
         this.#backend.notify('search', 'submit', args);
+    }
+
+    unlist(args: SearchUnlistArgs): void {
+        this.#backend.notify('search', 'unlist', args);
     }
 }
 
@@ -13247,8 +13285,10 @@ export const METHOD_KINDS: Readonly<Record<string, 'notify' | 'request'>> = {
     'roster.subscription': 'request',
     'roster.unsubscribe': 'notify',
     'search.form': 'request',
+    'search.listing': 'request',
     'search.services': 'request',
     'search.submit': 'request',
+    'search.unlist': 'request',
     'setting.certificates': 'request',
     'setting.get': 'request',
     'setting.ignore_certificate_errors': 'request',
