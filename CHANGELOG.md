@@ -46,6 +46,15 @@ talks to the server.
   of them in one go.
 - A picture or video sent directly to a contact's device from the web app
   goes with its preview, as it does from the desktop and Android apps.
+- Catching up after a sleep or a reconnect is much faster on the desktop,
+  above all on Linux: libtacky now writes a run of incoming messages to
+  disk in one go instead of one by one, which on a btrfs home (Fedora's
+  default) took most of a minute for a long absence.
+- An open chat no longer flickers while a sync brings messages in: each
+  bubble keeps its own message instead of briefly showing another's.
+- A draft synced from your other device is applied once, the newest only,
+  and newer words typed here are no longer replaced by an older draft from
+  the other device.
 
 ## 0.7.0-alpha1 — 2026-10-21
 
