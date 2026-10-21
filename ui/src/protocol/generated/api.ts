@@ -620,6 +620,12 @@ export type GroupcallState = {
 
 /** One occupant in a GroupcallState. Other fields may arrive, as strings. */
 export type GroupcallStateParticipant = {
+    /** Since 1.0.7. With `omemo`, the OMEMO device that sealed their fingerprint (calls <Security> device); null with `none`. */
+    device?: number;
+    /** Since 1.0.7. The leg's verdict, as its calls <Encryption> and <Security> say it: `omemo` once their DTLS fingerprint came sealed with OMEMO and was opened (both of us announced a device in the call's presence), `failed` when the leg failed closed on its seal (a sealed fingerprint that would not open, or one sealed or plain against what was announced; with `leg` failed, and not dialled again), else `none`. Absent until the leg's <Security> (or <Encryption>) came, and with no leg. */
+    encryption?: string;
+    /** Since 1.0.7. With `omemo`, that device's identity fingerprint, for the badge (calls <Security> fingerprint); `""` with `none`. */
+    fingerprint?: string;
     /** Their real bare JID; `""` in a room that hides it. */
     jid: Jid;
     /** They have announced the call (past <preparing/>). */
@@ -630,8 +636,16 @@ export type GroupcallStateParticipant = {
     nick: string;
     /** With `ended` or `failed`, why; `""` otherwise. */
     reason: string;
+    /** Since 1.0.7. The leg's short authentication string once both DTLS fingerprints are known: seven indices into the SAS emoji, as calls <Security> gives them, sealed or not. Absent before. */
+    sas?: number[];
+    /** Since 1.0.7. The SAS as emoji (calls <Security> sas_emoji). */
+    sas_emoji?: string[];
+    /** Since 1.0.7. The SAS emoji's names (calls <Security> sas_names). */
+    sas_names?: string[];
     /** Their incoming video: a frame stream's name, or on the host backend the track's id; `""` without. */
     stream: string;
+    /** Since 1.0.7. With `omemo`, that device's trust (calls <Security> trust); `""` with `none`. */
+    trust?: string;
     /** They announced a video content. */
     video: boolean;
     /** The leg's last calls <Warning>, cleared when its media comes up again. */
