@@ -1,7 +1,8 @@
 import type { JsonValue } from '../frames.js';
 import type { VcardCard } from '../generated/api.js';
-import type { ChatEntry } from '../model.js';
+import type { ChatEntry, RosterItem } from '../model.js';
 import { mockHandler, mockStartup, type MockContext } from './handlers.js';
+import { ROSTER } from './fixtures.js';
 import { parseXmppUri } from '../xmpp-uri.js';
 
 /*
@@ -124,9 +125,33 @@ mockHandler('roster.add', (args, ctx) => {
     }, 2000);
 });
 
+/**
+ * The roster `roster get` answers (mock-transport.ts), this transport's own
+ * copy of the fixture once something changed it.
+ */
+export function mockRoster(ctx: Pick<MockContext, 'state'>): RosterItem[] {
+    let roster = ctx.state.get('roster') as RosterItem[] | undefined;
+    if (!roster) {
+        roster = ROSTER.map((r) => ({ ...r, groups: [...r.groups] }));
+        ctx.state.set('roster', roster);
+    }
+    return roster;
+}
+
+/*
+ * As roster.tcl: what the call leaves out keeps its stored value (a groups
+ * change keeps the name), and the server's push comes back as <Changed>.
+ */
 mockHandler('roster.item', (args, ctx) => {
-    const chat = ctx.chats.find((c) => c.jid === String(args.jid ?? ''));
-    if (!chat) return;
+    const jid = String(args.jid ?? '');
+    const item = mockRoster(ctx).find((r) => r.jid === jid);
+    if (item) {
+        if ('name' in args) item.name = String(args.name ?? '');
+        if (Array.isArray(args.groups)) item.groups = [...new Set(args.groups.map(String))].sort();
+        ctx.later(() => ctx.emit('roster', 'Changed', { acc: ctx.acc, action: 'update', jid }), 10);
+    }
+    const chat = ctx.chats.find((c) => c.jid === jid);
+    if (!chat || !('name' in args)) return;
     chat.name = String(args.name ?? '');
     publish(ctx, chat);
 });
@@ -197,14 +222,6 @@ mockHandler('bookmarks.remove', (args, ctx) => {
     const room = findRoom(ctx, String(args.jid ?? ''));
     if (room) drop(ctx, room);
     ctx.emit('bookmarks', 'Changed', { acc: ctx.acc, action: 'remove', jid: String(args.jid ?? '').replace(/\?join$/, '') });
-    return null;
-});
-
-/** XEP-0492 per room, kept for the page's life. */
-const NOTIFY = new Map<string, string>();
-mockHandler('bookmarks.get_notification', (args) => NOTIFY.get(String(args.jid ?? '')) ?? 'unspecified');
-mockHandler('bookmarks.set_notification', (args) => {
-    NOTIFY.set(String(args.jid ?? ''), String(args.value ?? 'unspecified'));
     return null;
 });
 

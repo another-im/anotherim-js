@@ -413,6 +413,59 @@ describe('<aim-contact-info> about a contact', () => {
         el.remove();
     });
 
+    it("shows their PEP nickname (XEP-0172) from libtacky's cache, read only, beside the vCard names", async () => {
+        const { transport, q, el, redraw } = await mounted(entry({}));
+        expect(transport.calls('nick', 'get').map(([a]) => a)).toEqual([{ acc: ACC, jid: 'reed@example.net' }]);
+        transport.answer('nick', 'get', 'reedy');
+        transport.answer('vcard', 'fetch', { fn: 'Reed Moss', given: '', family: '', nickname: '', email: [], tel: [] });
+        await redraw();
+        expect(q('.pep-nick .caption')!.textContent).toBe('Nickname');
+        expect(q('.pep-nick .value')!.textContent).toBe('reedy');
+        expect(q('.pep-nick input, .pep-nick .pencil')).toBeNull();
+        // Cached: nothing asked of their server.
+        expect(transport.calls('nick', 'fetch')).toEqual([]);
+        expect(q('.vcard-fn .value')!.textContent).toBe('Reed Moss');
+        el.remove();
+    });
+
+    it('fetches their PEP nickname from their server when nothing is cached', async () => {
+        const { transport, q, el, redraw } = await mounted(entry({}));
+        transport.answer('nick', 'get', '');
+        await redraw();
+        expect(transport.calls('nick', 'fetch').map(([a]) => a)).toEqual([{ acc: ACC, jid: 'reed@example.net' }]);
+        expect(q('.pep-nick')).toBeNull();
+        transport.answer('nick', 'fetch', 'Moss');
+        await redraw();
+        expect(q('.pep-nick .value')!.textContent).toBe('Moss');
+        el.remove();
+    });
+
+    it('reads it again on nick <Changed> for them, and leaves out a nickname already shown', async () => {
+        const { transport, q, el, redraw } = await mounted(entry({}));
+        transport.answer('nick', 'get', 'reedy');
+        await redraw();
+        transport.sent = [];
+        transport.event('nick', 'Changed', { acc: ACC, jid: 'someone@else' });
+        transport.event('nick', 'Changed', { acc: 'other@another.im', jid: 'reed@example.net' });
+        await redraw();
+        expect(transport.calls('nick', 'get')).toEqual([]);
+        transport.event('nick', 'Changed', { acc: ACC, jid: 'reed@example.net' });
+        await redraw();
+        expect(transport.calls('nick', 'get').map(([a]) => a)).toEqual([{ acc: ACC, jid: 'reed@example.net' }]);
+        transport.answer('nick', 'get', 'Reed Moss Jr');
+        await redraw();
+        expect(q('.pep-nick .value')!.textContent).toBe('Reed Moss Jr');
+        // The same as the roster name under the picture: not said twice. A
+        // <Changed> reads the cache only, never their server.
+        transport.event('nick', 'Changed', { acc: ACC, jid: 'reed@example.net' });
+        await redraw();
+        transport.answer('nick', 'get', 'Reed');
+        await redraw();
+        expect(q('.pep-nick')).toBeNull();
+        expect(transport.calls('nick', 'fetch')).toEqual([]);
+        el.remove();
+    });
+
     it('lists the chat media by kind, leaving out the empty ones, each opening the browser on its tab', async () => {
         const { transport, store, el, redraw } = await mounted(entry({}));
         transport.answer('message', 'media_counts', { media: 2, image: 2, video: 0, file: 3, audio: 1, link: 0 });

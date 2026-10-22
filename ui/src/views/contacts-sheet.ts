@@ -16,18 +16,19 @@ import { details } from '../state/details.js';
 import { modules } from '../edition.js';
 import { registerSheet } from './sheets/registry.js';
 import { AimChatPicker } from './chat-picker.js';
+import { formStyles } from './form-styles.js';
 import { icon } from './icon.js';
 import type { IconName } from './icon.js';
 import { shortJid } from './format.js';
-import { bookmarkLine, removeBookmark } from './bookmarks-sheet.js';
-import { rename, remove } from './contacts.js';
+import { BookmarkEditor, BookmarksPage, bookmarkLine, bookmarkPageStyles, removeBookmark } from './bookmark-pages.js';
+import { RosterPage, rosterPageStyles } from './roster-page.js';
+import type { ContactsNav, ContactsPage, ContactsPageSpec } from './contacts-nav.js';
+import { rename, remove } from './contact-edits.js';
 import './sheet.js';
 import './avatar.js';
 import './add-contact-sheet.js';
 import './find-people-sheet.js';
 import './gateway-find-sheet.js';
-import './roster-sheet.js';
-import './bookmarks-sheet.js';
 
 /** The rows a search leaves: a caseless substring of the address or the name. */
 function matches(q: string, jid: string, name: string): boolean {
@@ -59,20 +60,30 @@ interface Action {
  *   with the reason under it, where the server has no people directory --
  *   state/people.ts `directories`; enabled while that is not known yet),
  *   one Find on <network>… per gateway the account is linked to
- *   (gateway-find-sheet.ts), Manage roster… (roster-sheet.ts) and Manage
- *   bookmarks… (bookmarks-sheet.ts);
+ *   (gateway-find-sheet.ts), each a sheet of its own over this one; Show
+ *   roster… (roster-page.ts) and Manage bookmarks… (bookmark-pages.ts),
+ *   pages inside this sheet (contacts-nav.ts);
  *   the contacts, the roster under its groups, each with its presence dot:
  *   a tap opens the chat, "…" (or a right-click) the contact's verbs;
  *   the rooms, the account's bookmarks (XEP-0402) with where each join
  *   stands: a tap opens the room, joining it first when we are not in it,
- *   "…" Edit bookmark… and Remove bookmark….
+ *   "…" Edit bookmark… (the editor, a page here) and Remove bookmark….
  *
  * The search hides the ways in, so what it found is at the top.
+ *
+ * A page opened here takes the sheet's heading, with a back arrow before
+ * it; Esc and the Android back gesture go back a page first (`Ui.onBack`
+ * under `sheetId`), and the ✕ closes the sheet from any page. `start` opens
+ * the element on a page, the Contacts page under it.
  */
 @customElement('aim-contacts-sheet')
 export class AimContactsSheet extends LitElement {
     static override styles = [
+        // The form's rules first, so the picker's search field keeps its own look.
+        formStyles,
         AimChatPicker.styles,
+        rosterPageStyles,
+        bookmarkPageStyles,
         css`
             .entry {
                 display: flex;
@@ -116,17 +127,37 @@ export class AimContactsSheet extends LitElement {
                 background: var(--menu-hover);
                 color: var(--text-primary);
             }
+
+            .back {
+                margin-right: 4px;
+            }
         `,
     ];
 
     @property({ attribute: false }) store!: Store;
     @property({ type: String }) acc = '';
+    /** The sheet's id in the stack, under which a step back comes here first (`Ui.onBack`). */
+    @property({ type: Number }) sheetId = 0;
+    /** The pages to open on, over the Contacts page, the last in front. */
+    @property({ attribute: false }) start: ContactsPageSpec[] = [];
     @state() private query = '';
     @state() private roster: RosterItem[] = [];
     @state() private rev = 0;
+    /** The pages over the Contacts page, the last in front; none on the Contacts page. */
+    @state() private pages: ContactsPage[] = [];
     #off: Array<() => void> = [];
     #reading = false;
     #again = false;
+    /** The page in front moved: where the focus goes once it is drawn. */
+    #focus: string | null = null;
+
+    /** What the pages ask of the sheet. */
+    readonly #nav: ContactsNav = navOf(this);
+
+    /** The account's roster as last read, for the pages. */
+    get rosterItems(): RosterItem[] {
+        return this.roster;
+    }
 
     override connectedCallback() {
         super.connectedCallback();
@@ -141,19 +172,69 @@ export class AimContactsSheet extends LitElement {
             gateways(this.store).subscribe(bump),
             this.store.backend.on('roster', 'Changed', (a) => String(a.acc ?? '') === this.acc && void this.#read()),
         ];
+        if (this.sheetId) this.#off.push(this.store.ui.onBack(this.sheetId, () => this.back()));
         void marks.refresh(this.acc);
         dirs.ensure(this.acc);
         gateways(this.store).ensure(this.acc);
         void this.#read();
+        if (!this.pages.length && this.start.length) this.pages = this.start.map((p) => this.#page(p));
     }
 
     override disconnectedCallback() {
         super.disconnectedCallback();
         for (const off of this.#off) off();
         this.#off = [];
+        for (const p of this.pages) p.dispose();
+        this.pages = [];
     }
 
-    /** Read the roster again, once more if it changed meanwhile (as the roster manager does). */
+    /** The page in front: its kind, or 'contacts' on the first page. */
+    get page(): ContactsPageSpec['kind'] | 'contacts' {
+        return this.pages.at(-1)?.kind ?? 'contacts';
+    }
+
+    /** Open a page over the one in front. */
+    push(spec: ContactsPageSpec): void {
+        this.pages = [...this.pages, this.#page(spec)];
+        this.#focus = this.pages.at(-1)!.focus?.() ?? '.back';
+    }
+
+    /** Back one page; false on the Contacts page, where a step back closes the sheet. */
+    back(): boolean {
+        const top = this.pages.at(-1);
+        if (!top) return false;
+        top.dispose();
+        this.pages = this.pages.slice(0, -1);
+        // Back on the Contacts page, onto the way in that opened it.
+        this.#focus = this.pages.length ? '.back' : top.kind === 'bookmark' ? '#contacts-search' : `.action[data-action="${top.kind}"]`;
+        return true;
+    }
+
+    #page(spec: ContactsPageSpec): ContactsPage {
+        switch (spec.kind) {
+            case 'roster':
+                return new RosterPage(this.#nav);
+            case 'bookmarks':
+                return new BookmarksPage(this.#nav);
+            case 'bookmark':
+                return new BookmarkEditor(this.#nav, spec.jid);
+        }
+    }
+
+    override updated() {
+        const sel = this.#focus;
+        if (sel === null) return;
+        this.#focus = null;
+        // A new page starts at its top.
+        const body = this.renderRoot.querySelector('aim-sheet')?.shadowRoot?.querySelector<HTMLElement>('.body');
+        if (body) body.scrollTop = 0;
+        const el = this.renderRoot.querySelector<HTMLElement>(sel);
+        // Not into a field on a phone, where focusing one pops the keyboard (sheet.ts).
+        if (el?.matches('input') && innerWidth < 600) this.renderRoot.querySelector<HTMLElement>('.back')?.focus();
+        else el?.focus();
+    }
+
+    /** Read the roster again, once more if it changed meanwhile; the page in front is told. */
     async #read(): Promise<void> {
         if (this.#reading) {
             this.#again = true;
@@ -165,6 +246,7 @@ export class AimContactsSheet extends LitElement {
             this.roster = await this.store.api.rosterGet(this.acc).catch(() => this.roster);
         } while (this.#again);
         this.#reading = false;
+        for (const p of this.pages) p.rosterChanged?.();
     }
 
     /** The ways in along the top. */
@@ -197,8 +279,8 @@ export class AimContactsSheet extends LitElement {
             }
         }
         out.push(
-            { id: 'roster', label: t('Manage roster…'), icon: 'group', run: open('roster') },
-            { id: 'bookmarks', label: t('Manage bookmarks…'), icon: 'bookmark', run: open('bookmarks') },
+            { id: 'roster', label: t('Show roster…'), icon: 'group', run: () => this.push({ kind: 'roster' }) },
+            { id: 'bookmarks', label: t('Manage bookmarks…'), icon: 'bookmark', run: () => this.push({ kind: 'bookmarks' }) },
         );
         return out;
     }
@@ -211,8 +293,31 @@ export class AimContactsSheet extends LitElement {
         return out;
     }
 
+    /*
+     * One <aim-sheet> for every page, so a page change is a new heading and
+     * body in the same card: the focus it was opened with, its scrim and its
+     * typed-text guard stay the sheet's.
+     */
     override render() {
         void this.rev;
+        const top = this.pages.at(-1);
+        return html`<aim-sheet
+            heading=${top ? top.heading() : t('Contacts & Bookmarks')}
+            data-page=${top ? top.kind : 'contacts'}
+            ?close-first=${!top}
+            style="--sheet-width: 560px; --sheet-height: 80%; --pad: 12px; --sheet-body: var(--background)"
+        >
+            ${top
+                ? html`<button slot="lead" type="button" class="tool back" title=${t('Back')} @click=${() => this.back()}>
+                      ${icon('arrowBack', 18)}<span class="sr-only">${t('Back')}</span>
+                  </button>`
+                : nothing}
+            ${top ? top.body() : this.#contactsPage()} ${top ? top.actions() : nothing}
+        </aim-sheet>`;
+    }
+
+    /** The first page: the search, the ways in, the contacts and the rooms. */
+    #contactsPage() {
         const q = this.query.trim().toLowerCase();
         const chats = this.#chats();
         const people = this.roster
@@ -223,8 +328,7 @@ export class AimContactsSheet extends LitElement {
         const all = bookmarks(this.store).list(this.acc);
         const rooms = (all ?? []).filter((b) => matches(q, b.jid, b.name));
         const nothingFound = q && !people.length && !rooms.length;
-        return html`<aim-sheet heading=${t('Contacts & Bookmarks')} close-first style="--sheet-width: 560px; --sheet-height: 80%; --pad: 12px; --sheet-body: var(--background)">
-            <div class="picker-search">
+        return html`<div class="picker-search">
                 ${icon('search', 20)}
                 <input
                     id="contacts-search"
@@ -249,8 +353,7 @@ export class AimContactsSheet extends LitElement {
                 ${rooms.length ? html`<li class="section" data-section="rooms">${t('Rooms')}</li>${rooms.map((b) => this.#room(b))}` : nothing}
                 ${nothingFound ? html`<li><p class="empty">${t('Nothing matches.')}</p></li>` : nothing}
                 ${!q && !people.length && !rooms.length ? html`<li><p class="empty">${t('No contacts yet.')}</p></li>` : nothing}
-            </ul>
-        </aim-sheet>`;
+            </ul>`;
     }
 
     #action(a: Action) {
@@ -320,7 +423,7 @@ export class AimContactsSheet extends LitElement {
     roomItems(b: RoomBookmark): MenuItem[] {
         return [
             { label: t('Open chat'), icon: 'openInNew', run: () => this.#openRoom(b) },
-            { label: t('Edit bookmark…'), icon: 'edit', separator: true, run: () => this.store.ui.open('bookmark', { acc: this.acc, jid: b.jid }) },
+            { label: t('Edit bookmark…'), icon: 'edit', separator: true, run: () => this.push({ kind: 'bookmark', jid: b.jid }) },
             { label: t('Remove bookmark…'), icon: 'trash', danger: true, run: () => void removeBookmark(this.store, this.acc, b) },
         ];
     }
@@ -350,9 +453,29 @@ export class AimContactsSheet extends LitElement {
     }
 }
 
-registerSheet('contacts', (props, { store }) => {
+/** The nav a page is given: the sheet's store and account as they are now, and its moves. */
+function navOf(sheet: AimContactsSheet): ContactsNav {
+    return {
+        get store() {
+            return sheet.store;
+        },
+        get acc() {
+            return sheet.acc;
+        },
+        roster: () => sheet.rosterItems,
+        push: (page) => sheet.push(page),
+        back: () => void sheet.back(),
+        closeSheet: () => sheet.dispatchEvent(new CustomEvent('close', { bubbles: true, composed: true })),
+        update: () => sheet.requestUpdate(),
+    };
+}
+
+// The roster manager, Manage bookmarks and the bookmark editor were sheet
+// kinds of their own (roster, bookmarks, bookmark); nothing opened them but
+// this sheet and no link names them, so they are its pages now and gone.
+registerSheet('contacts', (props, { store, id }) => {
     const acc = String(props.acc ?? store.state.activeAccount);
-    return html`<aim-contacts-sheet .store=${store} .acc=${acc}></aim-contacts-sheet>`;
+    return html`<aim-contacts-sheet .store=${store} .acc=${acc} .sheetId=${id}></aim-contacts-sheet>`;
 });
 
 declare global {

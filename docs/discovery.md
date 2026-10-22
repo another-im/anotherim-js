@@ -38,21 +38,39 @@ in front: a search field; the ways in -- Add contact…, Find people… (greyed,
 with "This server has no people directory." under it, where the domain
 lists none: `directories` in `ui/src/state/people.ts`, enabled while that is
 not known), one Find on <network>… per gateway the account is linked to,
-Manage roster… and Manage bookmarks…; then the roster under its groups, a
+Show roster… and Manage bookmarks…; then the roster under its groups, a
 tap opening the chat and "…" Open chat, Details…, Rename…, Remove…; then
 Rooms, the account's bookmarks (`bookmarks get`, `ui/src/state/bookmarks.ts`)
 with where each join stands, a tap opening the room (joined first, autojoin
 on, when we are not in it) and "…" Edit bookmark… and Remove bookmark…. A
 search hides the ways in.
 
-Manage bookmarks (`ui/src/views/bookmarks-sheet.ts`) lists every bookmark
+Show roster…, Manage bookmarks… and the bookmark editor are pages inside
+the same sheet, not sheets over it (the user, 2026-10-22: "they should be
+like a internal menu"): the heading is the page's, a back arrow stands
+before it, and Esc or the Android back gesture go back one page before
+they close the sheet (`ui/src/views/contacts-nav.ts`).
+
+Show roster (`ui/src/views/roster-page.ts`) is the roster by group, then No
+group, each group folded on a tap of its heading and counted. Groups are
+changed with `roster item` and the contact's whole list of groups: a
+contact's "…" Groups… ticks them into groups and out (several at once), a
+group's "…" renames or deletes it (its contacts stay, without it), New
+group… makes an empty one for the page's life. `roster item` reports
+nothing back, so a change the roster push does not show within eight
+seconds is said to be refused, in one line over the list. The contact's
+other verbs are there too: Rename…, Ask for presence, Approve, Stop
+sharing presence, Stop receiving presence, Remove….
+
+Manage bookmarks (`ui/src/views/bookmark-pages.ts`) lists every bookmark
 with a Join automatically switch, Edit and Remove, and Add bookmark…. The
 editor takes the room's address (fixed once it is a bookmark), the name,
-the nick, a password and Join automatically, and the room's XEP-0492
-notifications for every client of the account: Save is `bookmarks item`
+the nick, a password and Join automatically: Save is `bookmarks item`
 (`nick` first for a new nick in a room we are in, `leave` when automatic
-joining is turned off), `set_notification` when the notifications moved;
-Remove asks, then `bookmarks remove`.
+joining is turned off); Remove asks, then `bookmarks remove`. A bookmark
+carries no notification setting: a room's notifications are the app's own
+(Mute…, Mentions only), and a XEP-0492 value another client stored is left
+as it is.
 
 ## New chat
 

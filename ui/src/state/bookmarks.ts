@@ -20,9 +20,6 @@ export interface RoomBookmark {
     reason: string;
 }
 
-/** XEP-0492's values, as `bookmarks set_notification` takes them. */
-export type RoomNotification = 'unspecified' | 'always' | 'on-mention' | 'never';
-
 const truthy = (v: JsonValue | undefined) => v === true || v === 1 || v === '1' || v === 'true';
 
 export function bookmarkOf(v: JsonValue): RoomBookmark {
@@ -48,6 +45,11 @@ export function bookmarkJoined(b: Pick<RoomBookmark, 'state'>): boolean {
  * and again on `bookmarks <Changed>`; a `<RoomState>` moves one row's join
  * state in place. Contacts & Bookmarks, Manage bookmarks and New chat read
  * it; the chat list keeps its own rows (only the rooms it lists).
+ *
+ * A bookmark carries no notification setting here: a room's notifications
+ * are the app's own (Mute…, Mentions only in the chat menus, state/mute.ts),
+ * so XEP-0492's `get_notification`/`set_notification` are not called, and
+ * a value another client stored is left as it is (the user, 2026-10-22).
  */
 export class Bookmarks {
     #store: Store;
@@ -143,19 +145,6 @@ export class Bookmarks {
     remove(acc: string, jid: string): void {
         void this.#store.api.wire.bookmarks.remove({ acc, jid: roomOf(jid) }).catch(() => {
             // Nothing to show: the row stays and says so by staying.
-        });
-    }
-
-    /** The room's XEP-0492 setting as this client applies it ('unspecified' when unset or unknown). */
-    async notification(acc: string, jid: string): Promise<RoomNotification> {
-        const v = await this.#store.api.wire.bookmarks.get_notification({ acc, jid: roomOf(jid) }).catch(() => 'unspecified');
-        return (['always', 'on-mention', 'never'].includes(String(v)) ? String(v) : 'unspecified') as RoomNotification;
-    }
-
-    /** Set it for every client of the account (unscoped). */
-    setNotification(acc: string, jid: string, value: RoomNotification): void {
-        void this.#store.api.wire.bookmarks.set_notification({ acc, jid: roomOf(jid), value }).catch(() => {
-            // Kept as it was; the editor reads it again next time.
         });
     }
 

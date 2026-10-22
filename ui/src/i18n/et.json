@@ -1990,5 +1990,21 @@
         "other": "{n} kleebist"
     },
     "direct or relayed": "otse või vahendatult",
-    "No calls yet.": "Kõnesid veel pole."
+    "No calls yet.": "Kõnesid veel pole.",
+    "Delete group": "Kustuta grupp",
+    "Delete group…": "Kustuta grupp…",
+    "Delete the group {group}? Its contacts stay in your roster.": "Kas kustutada grupp {group}? Selle kontaktid jäävad sinu kontaktiloendisse.",
+    "Groups": "Grupid",
+    "Groups…": "Grupid…",
+    "No one in this group yet: add contacts from their menu.": "Selles grupis pole veel kedagi: lisa kontakte nende menüüst.",
+    "Rename group": "Nimeta grupp ümber",
+    "Rename group…": "Nimeta grupp ümber…",
+    "Show roster…": "Näita kontaktiloendit…",
+    "Your server did not accept the change for {name}.": "Sinu server ei võtnud kontakti {name} muudatust vastu.",
+    "Your server did not accept the change for {n} contact.": {
+        "one": "Sinu server ei võtnud {n} kontakti muudatust vastu.",
+        "other": "Sinu server ei võtnud {n} kontakti muudatusi vastu."
+    },
+    "chat notifications\u0004Mute": "Vaigista",
+    "chat notifications\u0004Unmute": "Tühista vaigistus"
 }

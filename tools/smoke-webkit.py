@@ -227,7 +227,6 @@ NW = sheet('aim-networks-sheet')
 CS = sheet('aim-calls-sheet')
 CB = sheet('aim-contacts-sheet')
 GF = sheet('aim-gateway-find-sheet')
-BM = sheet('aim-bookmark-sheet')
 
 
 # The call: its sheet (call-view.ts in an aim-sheet) and the dock's strip it
@@ -633,7 +632,7 @@ SCREENS = [
     ('add contact', 1100, 720, [
         "anotherim.store.backend.request('adhoc', 'execute', { acc: 'ann@another.im', jid: 'telegram.another.im', node: 'unlock', values: { passphrase: 'correct horse' } })",
         "anotherim.store.ui.open('contacts', { acc: 'ann@another.im' })",
-        ('Add contact… leads the ways in, Manage roster… and Manage bookmarks… last', f"(() => {{ const r = [...{CB}.querySelectorAll('.contact-actions .action')].map((b) => b.dataset.action); return r[0] === 'add-contact' && r[1] === 'find-people' && r.at(-2) === 'roster' && r.at(-1) === 'bookmarks'; }})()"),
+        ('Add contact… leads the ways in, Show roster… and Manage bookmarks… last', f"(() => {{ const r = [...{CB}.querySelectorAll('.contact-actions .action')].map((b) => b.dataset.action); return r[0] === 'add-contact' && r[1] === 'find-people' && r.at(-2) === 'roster' && r.at(-1) === 'bookmarks'; }})()"),
         f"{CB}.querySelector('.action[data-action=add-contact]').click()",
         ('the sheet: one field, and what the server reaches under it', f"(() => {{ const s = {AC}; return !!s.querySelector('#add-text') && s.querySelector('.reach').textContent.trim() === 'another.im address · Telegram @username · phone (Telephone)'; }})()"),
         f"(() => {{ const i = {AC}.querySelector('#add-text'); i.value = 'reed@example.net'; i.dispatchEvent(new Event('input')); }})()",
@@ -704,13 +703,58 @@ SCREENS = [
         "",
         ('the sheet takes the whole window, and nothing scrolls sideways', f"(() => {{ const sh = {CB}.querySelector('aim-sheet').shadowRoot; const c = sh.querySelector('.card').getBoundingClientRect(); const b = sh.querySelector('.body'); return c.width === innerWidth && b.scrollWidth <= b.clientWidth + 1; }})()"),
     ]),
+    # Manage bookmarks and the bookmark editor, pages inside Contacts &
+    # Bookmarks (the user, 2026-10-22: "manage bookmarks and manage roster
+    # should not open on top"): the heading changes, a back arrow before it.
     ('bookmark editor', 1100, 720, [
         "anotherim.store.ui.open('contacts', { acc: 'ann@another.im' })",
         "",
-        "anotherim.store.ui.open('bookmark', { acc: 'ann@another.im', jid: 'tacky@conference.another.im' })",
+        f"{CB}.querySelector('.action[data-action=bookmarks]').click()",
         "",
-        ('Edit bookmark: the address fixed, the name and nick filled, joined automatically, Remove…, Cancel and Save', f"(() => {{ const s = {BM}; return s.querySelector('aim-sheet').getAttribute('heading') === 'Edit bookmark' && s.querySelector('#bookmark-jid').disabled && s.querySelector('#bookmark-name').value === 'tacky' && s.querySelector('#bookmark-nick').value === 'ann' && s.querySelector('#bookmark-autojoin').checked && !!s.querySelector('.remove') && !s.querySelector('.save').disabled; }})()"),
-        ('the fields fit the sheet', f"(() => {{ const b = {BM}.querySelector('aim-sheet').shadowRoot.querySelector('.body'); return b.scrollWidth <= b.clientWidth + 1; }})()"),
+        ('Manage bookmarks is a page of the one sheet: its heading, the back arrow, the room', f"(() => {{ const s = {CB}.querySelector('aim-sheet'); return s.getAttribute('heading') === 'Bookmarks' && s.dataset.page === 'bookmarks' && {CB}.querySelector('.back').slot === 'lead' && !!{CB}.querySelector('.bookmark[data-jid=\"tacky@conference.another.im\"]') && anotherim.store.ui.state.sheets.length === 1; }})()"),
+        f"{CB}.querySelector('.bookmark[data-jid=\"tacky@conference.another.im\"] .edit').click()",
+        "",
+        ('Edit bookmark: the address fixed, the name and nick filled, joined automatically, Remove…, Cancel and Save, no notifications', f"(() => {{ const s = {CB}; return s.querySelector('aim-sheet').getAttribute('heading') === 'Edit bookmark' && s.querySelector('#bookmark-jid').disabled && s.querySelector('#bookmark-name').value === 'tacky' && s.querySelector('#bookmark-nick').value === 'ann' && s.querySelector('#bookmark-autojoin').checked && !!s.querySelector('.bookmark-remove') && !!s.querySelector('.bookmark-cancel') && !s.querySelector('.bookmark-save').disabled && !s.querySelector('#bookmark-notify') && !s.querySelector('select'); }})()"),
+        ('the fields fit the sheet', f"(() => {{ const b = {CB}.querySelector('aim-sheet').shadowRoot.querySelector('.body'); return b.scrollWidth <= b.clientWidth + 1; }})()"),
+        ('the back arrow before the heading, the close button at the right', f"(() => {{ const sh = {CB}.querySelector('aim-sheet').shadowRoot; const b = {CB}.querySelector('.back').getBoundingClientRect(); const h = sh.querySelector('h2').getBoundingClientRect(); const x = sh.querySelector('header .x').getBoundingClientRect(); return b.right <= h.left + 1 && x.left >= h.right - 1; }})()"),
+        "anotherim.store.ui.back()",
+        "",
+        ('a step back (Esc, the back gesture) is the Bookmarks page again', f"{CB}.querySelector('aim-sheet').getAttribute('heading') === 'Bookmarks' && anotherim.store.ui.state.sheets.length === 1"),
+        f"{CB}.querySelector('.back').click()",
+        "",
+        ('and the arrow goes back to Contacts & Bookmarks', f"{CB}.querySelector('aim-sheet').getAttribute('heading') === 'Contacts & Bookmarks' && !{CB}.querySelector('.back')"),
+    ]),
+    # Show roster…, a page of Contacts & Bookmarks: the roster by group, each
+    # group folded on a tap and counted, a contact put in a group from Groups….
+    ('show roster', 1100, 720, [
+        "anotherim.store.ui.open('contacts', { acc: 'ann@another.im' })",
+        "",
+        f"{CB}.querySelector('.action[data-action=roster]').click()",
+        "",
+        ('Roster, with the back arrow: Duck pond with two, No group with one', f"(() => {{ const g = [...{CB}.querySelectorAll('.group')].map((x) => x.querySelector('.group-name').textContent + ':' + x.querySelector('.group-count').textContent); return {CB}.querySelector('aim-sheet').getAttribute('heading') === 'Roster' && !!{CB}.querySelector('.back') && g.join('|') === 'Duck pond:2|No group:1'; }})()"),
+        ('each row has its "…" inside the card', f"(() => {{ const c = {CB}.querySelector('aim-sheet').shadowRoot.querySelector('.card').getBoundingClientRect(); return [...{CB}.querySelectorAll('.row-more')].every((b) => b.getBoundingClientRect().right <= c.right); }})()"),
+        f"{CB}.querySelector('.group[data-group=\"Duck pond\"] .group-toggle').click()",
+        "",
+        ('a tap folds the group away, its count kept', f"[...{CB}.querySelectorAll('.roster-item')].map((r) => r.dataset.jid).join() === 'reed@example.net' && {CB}.querySelector('.group[data-group=\"Duck pond\"] .group-count').textContent === '2'"),
+        f"{CB}.querySelector('.group[data-group=\"Duck pond\"] .group-toggle').click()",
+        "",
+        f"{CB}.querySelector('.roster-item[data-jid=\"reed@example.net\"] .row-more').click()",
+        "",
+        ("Reed's menu: Groups…, Rename…, his subscription's verbs, Remove…", f"[...{OVERLAYS}.querySelectorAll('.menu button.item .label')].map((l) => l.textContent.trim()).join('|') === 'Groups…|Rename…|Stop sharing presence|Stop receiving presence|Remove…'"),
+        f"[...{OVERLAYS}.querySelectorAll('.menu button.item')][0].click()",
+        "",
+        ('Groups… lists the groups, unticked, and New group…', f"[...{OVERLAYS}.querySelectorAll('.menu button.item .label')].map((l) => l.textContent.trim()).join('|') === 'Duck pond|New group…'"),
+        f"[...{OVERLAYS}.querySelectorAll('.menu button.item')][0].click()",
+        "",
+        ('a tick puts Reed in Duck pond: the roster push moves him there', f"[...{CB}.querySelectorAll('.group')].map((x) => x.querySelector('.group-name').textContent + ':' + x.querySelector('.group-count').textContent).join('|') === 'Duck pond:3' && !{CB}.querySelector('.roster-error')"),
+        ('the rows fit the sheet', f"(() => {{ const b = {CB}.querySelector('aim-sheet').shadowRoot.querySelector('.body'); return b.scrollWidth <= b.clientWidth + 1; }})()"),
+    ]),
+    ('show roster phone', 380, 720, [
+        "anotherim.store.ui.open('contacts', { acc: 'ann@another.im' })",
+        "",
+        f"{CB}.querySelector('.action[data-action=roster]').click()",
+        "",
+        ('the page takes the whole window, the arrow and the close button inside it, nothing sideways', f"(() => {{ const sh = {CB}.querySelector('aim-sheet').shadowRoot; const c = sh.querySelector('.card').getBoundingClientRect(); const b = sh.querySelector('.body'); const x = sh.querySelector('header .x').getBoundingClientRect(); return c.width === innerWidth && b.scrollWidth <= b.clientWidth + 1 && x.right <= innerWidth && {CB}.querySelector('.back').getBoundingClientRect().left >= 0; }})()"),
     ]),
     # A linked gateway's search, from Contacts & Bookmarks (XEP-0100: its desc
     # and prompt, its translation of what was typed). The mock's Telegram is
@@ -771,6 +815,7 @@ SCREENS = [
         ('the name and the line under the picture', f"{CI}.querySelector('.head .name').textContent.trim().length > 0 && !!{CI}.querySelector('.head .status-line')"),
         ('four equal tiles: Message, Call, Encryption, Mute', f"(() => {{ const t = [...{CI}.querySelectorAll('.tiles .tile')]; const w = t.map((x) => Math.round(x.getBoundingClientRect().width)); return t.map((x) => x.classList[1]).join() === 'message,call,encryption,mute' && w.every((v) => Math.abs(v - w[0]) <= 1); }})()"),
         ('the address with its copy and QR tools', f"{CI}.querySelector('.fact.address .jid').textContent.trim() === 'pavel@another.im' && !!{CI}.querySelector('.fact.address .copy-address svg') && !!{CI}.querySelector('.fact.address .qr-toggle')"),
+        ('the nickname he publishes over PEP, read only', f"{CI}.querySelector('.fact.pep-nick .caption').textContent === 'Nickname' && {CI}.querySelector('.fact.pep-nick .value').textContent === 'Pasha' && !{CI}.querySelector('.fact.pep-nick input')"),
         ('the name is centred under the picture', f"(() => {{ const n = {CI}.querySelector('.head .name-text').getBoundingClientRect(); const p = {CI}.querySelector('.head .picture').getBoundingClientRect(); return Math.abs((n.left + n.right) / 2 - (p.left + p.right) / 2) <= 2; }})()"),
         ('its pencil hidden until hover, faint where nothing hovers', f"getComputedStyle({CI}.querySelector('.head .pencil-mark')).opacity === (matchMedia('(hover: none)').matches ? '0.6' : '0')"),
         ('Online on: one line per device, the away one last', ONLINE_ON_LINES),

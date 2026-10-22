@@ -51,6 +51,20 @@ mockHandler('nick.publish', (args, ctx) => {
 });
 
 /**
+ * Contacts' XEP-0172 nicks as their PEP nodes hold them: `nick fetch` reads
+ * one into the cache `nick get` answers from, as nick.tcl does. Pavel goes
+ * by Pasha; the rest publish none.
+ */
+const PEP_NICKS: Record<string, string> = { 'pavel@another.im': 'Pasha' };
+
+mockHandler('nick.fetch', (args, ctx) => {
+    const jid = String(args.jid ?? '');
+    const nick = PEP_NICKS[jid] ?? '';
+    if (nick) ctx.state.set(`nick:${jid}`, nick);
+    return nick;
+});
+
+/**
  * Someone with history and no roster item: what a directory hit or an
  * invitation link leaves, and what the gate stands in front of. The roster
  * mock's `add` asks and, two seconds later, is granted.

@@ -1990,5 +1990,21 @@
         "other": "{n} tarraa"
     },
     "direct or relayed": "suoraan tai välitettynä",
-    "No calls yet.": "Ei vielä puheluita."
+    "No calls yet.": "Ei vielä puheluita.",
+    "Delete group": "Poista ryhmä",
+    "Delete group…": "Poista ryhmä…",
+    "Delete the group {group}? Its contacts stay in your roster.": "Poistetaanko ryhmä {group}? Sen yhteystiedot jäävät yhteystietoluetteloosi.",
+    "Groups": "Ryhmät",
+    "Groups…": "Ryhmät…",
+    "No one in this group yet: add contacts from their menu.": "Ryhmässä ei ole vielä ketään: lisää yhteystietoja niiden valikosta.",
+    "Rename group": "Nimeä ryhmä uudelleen",
+    "Rename group…": "Nimeä ryhmä uudelleen…",
+    "Show roster…": "Näytä yhteystietoluettelo…",
+    "Your server did not accept the change for {name}.": "Palvelimesi ei hyväksynyt yhteystiedon {name} muutosta.",
+    "Your server did not accept the change for {n} contact.": {
+        "one": "Palvelimesi ei hyväksynyt {n} yhteystiedon muutosta.",
+        "other": "Palvelimesi ei hyväksynyt {n} yhteystiedon muutoksia."
+    },
+    "chat notifications\u0004Mute": "Mykistä",
+    "chat notifications\u0004Unmute": "Poista mykistys"
 }

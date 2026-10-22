@@ -623,7 +623,7 @@
     "Mute": "Заглушення",
     "Mute {label}": "Вимкнути {label}",
     "Mute {name}": "Заглушити {name}",
-    "Muted": "Заглушені",
+    "Muted": "Звук вимкнено",
     "Mute…": "Заглушити…",
     "Name": "Ім’я",
     "Name on {network}": "Ім'я у мережі {network}",
@@ -2096,5 +2096,23 @@
         "other": "{n} стікера"
     },
     "direct or relayed": "напряму або через посередника",
-    "No calls yet.": "Дзвінків поки немає."
+    "No calls yet.": "Дзвінків поки немає.",
+    "Delete group": "Видалити групу",
+    "Delete group…": "Видалити групу…",
+    "Delete the group {group}? Its contacts stay in your roster.": "Видалити групу {group}? Її контакти залишаться у вашому ростері.",
+    "Groups": "Групи",
+    "Groups…": "Групи…",
+    "No one in this group yet: add contacts from their menu.": "У цій групі ще нікого немає: додайте контакти з їхнього меню.",
+    "Rename group": "Перейменувати групу",
+    "Rename group…": "Перейменувати групу…",
+    "Show roster…": "Показати ростер…",
+    "Your server did not accept the change for {name}.": "Ваш сервер не прийняв зміну для {name}.",
+    "Your server did not accept the change for {n} contact.": {
+        "one": "Ваш сервер не прийняв зміни контактів: {n}.",
+        "few": "Ваш сервер не прийняв зміни контактів: {n}.",
+        "many": "Ваш сервер не прийняв зміни контактів: {n}.",
+        "other": "Ваш сервер не прийняв зміни контактів: {n}."
+    },
+    "chat notifications\u0004Mute": "Без звуку",
+    "chat notifications\u0004Unmute": "Увімкнути сповіщення"
 }

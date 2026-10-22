@@ -623,7 +623,7 @@
     "Mute": "Nutildyti",
     "Mute {label}": "Nutildyti: {label}",
     "Mute {name}": "Nutildyti {name}",
-    "Muted": "Nutildyti",
+    "Muted": "Nutildyta",
     "Mute…": "Nutildyti…",
     "Name": "Vardas",
     "Name on {network}": "Vardas tinkle {network}",
@@ -2096,5 +2096,23 @@
         "other": "{n} lipdukų"
     },
     "direct or relayed": "tiesiogiai arba per tarpininką",
-    "No calls yet.": "Skambučių dar nėra."
+    "No calls yet.": "Skambučių dar nėra.",
+    "Delete group": "Ištrinti grupę",
+    "Delete group…": "Ištrinti grupę…",
+    "Delete the group {group}? Its contacts stay in your roster.": "Ištrinti grupę {group}? Jos kontaktai liks jūsų kontaktų sąraše.",
+    "Groups": "Grupės",
+    "Groups…": "Grupės…",
+    "No one in this group yet: add contacts from their menu.": "Šioje grupėje dar nieko nėra: pridėkite kontaktus iš jų meniu.",
+    "Rename group": "Pervadinti grupę",
+    "Rename group…": "Pervadinti grupę…",
+    "Show roster…": "Rodyti kontaktų sąrašą…",
+    "Your server did not accept the change for {name}.": "Jūsų serveris nepriėmė kontakto {name} pakeitimo.",
+    "Your server did not accept the change for {n} contact.": {
+        "one": "Jūsų serveris nepriėmė kontaktų pakeitimų: {n}.",
+        "few": "Jūsų serveris nepriėmė kontaktų pakeitimų: {n}.",
+        "many": "Jūsų serveris nepriėmė kontaktų pakeitimų: {n}.",
+        "other": "Jūsų serveris nepriėmė kontaktų pakeitimų: {n}."
+    },
+    "chat notifications\u0004Mute": "Nutildyti",
+    "chat notifications\u0004Unmute": "Įjungti pranešimus"
 }

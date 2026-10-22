@@ -4,6 +4,31 @@ What changed in another.im, newest first, in plain words. Each version
 names the libtacky it is built on: that is the library underneath that
 talks to the server.
 
+## Unreleased
+
+**Changed**
+- Contacts & Bookmarks: Show roster… (it was Manage roster…) and Manage
+  bookmarks… open inside the same window instead of on top of it, with a
+  back arrow before the title. The bookmark editor is one more page. Esc
+  and the Android back gesture go back one page at a time.
+- Show roster lists your contacts by group, then those in no group. Tap a
+  group's title to fold it; each group shows how many are in it. A
+  contact's menu puts them into groups or takes them out (they can be in
+  several), and a group's menu renames or deletes it (its contacts stay).
+  New group… adds one. If your server does not accept a change, a line
+  says so. Rename, approve, stop sharing, remove and the other contact
+  actions are in the contact's menu as before.
+- The bookmark editor no longer has a Notifications choice: a room's
+  notifications are set from the chat menus (Mute…, Mentions only), as for
+  every other chat.
+- Contact info shows the nickname a contact publishes for themselves,
+  next to their vCard names, and updates it when they change it.
+
+**Fixed**
+- Lithuanian: a chat's Unmute now says to turn notifications back on
+  instead of "allow to speak". Russian and Ukrainian got better words for
+  a chat's Mute and Unmute too.
+
 ## 0.7.0-rc1 — 2026-10-22
 
 Built on libtacky 1.1.0-rc1.

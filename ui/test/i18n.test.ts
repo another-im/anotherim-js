@@ -15,6 +15,7 @@ import {
     setLanguage,
     storedLanguage,
     t,
+    tc,
     tn,
 } from '../src/i18n/index.js';
 import { callSpan, clock, dayLabel, stamp } from '../src/views/format.js';
@@ -45,6 +46,9 @@ vi.mock('../src/i18n/lv.json', () => ({
 }));
 vi.mock('../src/i18n/lt.json', () => ({
     default: {
+        Unmute: 'Leisti kalbėti',
+        'chat notifications\u0004Unmute': 'Įjungti pranešimus',
+        'chat notifications\u0004Mute {name}': 'Nutildyti: {name}',
         '{n} message': { one: '{n} žinutė', few: '{n} žinutės', many: '{n} žinutės (many)', other: '{n} žinučių' },
     },
 }));
@@ -143,6 +147,17 @@ describe('i18n: t() and the catalogue', () => {
         expect(t('Dismiss')).toBe('Dismiss');
         // The translation reorders the placeholder.
         expect(t('Hello, {name}', { name: 'Аня' })).toBe('Аня, привет');
+    });
+
+    it('tc(): one English word with a context of its own, apart from the plain one; English and a missing entry show the source', async () => {
+        await setLanguage('en');
+        expect(tc('chat notifications', 'Unmute')).toBe('Unmute');
+        await setLanguage('lt');
+        expect(t('Unmute')).toBe('Leisti kalbėti');
+        expect(tc('chat notifications', 'Unmute')).toBe('Įjungti pranešimus');
+        expect(tc('chat notifications', 'Mute {name}', { name: 'Reed' })).toBe('Nutildyti: Reed');
+        expect(tc('chat notifications', 'Mute')).toBe('Mute');
+        expect(tc('elsewhere', 'Unmute')).toBe('Unmute');
     });
 
     it('marks the document; English is the default', async () => {
@@ -415,6 +430,22 @@ describe('i18n: the extractor', () => {
         const after = run(dir, '--check');
         expect(after.code).toBe(0);
         expect(after.out).toMatch(/et: 1 translated, 0 missing, 6 empty, 0 obsolete/);
+    });
+
+    it('keys tc() by its context, U+0004 and the source, apart from the same source in t(), and checks its placeholders', () => {
+        const dir = fixture(`export const ctx = [tc('chat notifications', 'Close'), tc('chat', 'Hi {name}', { name: 'x' }), tc('a', dyn)];\n`);
+        dirs.push(dir);
+        const r = run(dir);
+        expect(r.out).toMatch(/a\.ts:10: tc\(\) with a non-literal argument/);
+        const en = JSON.parse(readFileSync(join(dir, 'i18n', 'en.json'), 'utf8'));
+        expect(en.Close).toBe('');
+        expect(en['chat notifications\u0004Close']).toBe('');
+        expect(en['chat\u0004Hi {name}']).toBe('');
+        writeFileSync(join(dir, 'src', 'views', 'a.ts'), FIXTURE + `export const ctx = [tc('chat notifications', 'Close'), tc('chat', 'Hi {name}', { name: 'x' })];\n`);
+        writeFileSync(join(dir, 'i18n', 'ru.json'), JSON.stringify({ 'chat notifications\u0004Close': 'Закрыть чат', 'chat\u0004Hi {name}': 'Привет, {nom}' }));
+        const checked = run(dir);
+        expect(checked.out).toContain('ru.json: "chat\u0004Hi {name}" names {nom}, which the English source has not');
+        expect(checked.out).toMatch(/ru: 2 translated/);
     });
 
     it('passes on the real tree: en.json is current and every t() takes a literal', () => {
