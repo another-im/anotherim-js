@@ -231,8 +231,16 @@ export type Bookmark = {
     jid: Jid;
     name?: string;
     nick?: string;
+    /** The room's password as the bookmark stores it (XEP-0402 <password/>), "" for none; `bookmarks item -password` sets it. Documented since 1.1.0-rc3 (`bookmarks get` always returned it). */
+    password?: string;
     /** Whether the room is pinned in its XEP-0402 bookmark (XEP-0469 Bookmark Pinning, set with bookmarks pin), so on every device of the account. Reserved at 0.9.9-alpha6: never set yet; the chat list's own pin (ChatEntry.pinned, chatlist pin) is this device's alone. */
     pinned?: boolean;
+    /** The stanza error condition the last join failed with (`registration-required`, `not-authorized`, ...), as ChatEntry.room_error and bookmarks <RoomState> -error; "" unless room_state is `error`. Documented since 1.1.0-rc3 (`bookmarks get` always returned it). */
+    room_error?: string;
+    /** Why the last join failed, in words, as bookmarks <RoomState> -reason; "" unless room_state is `error`. Documented since 1.1.0-rc3 (`bookmarks get` always returned it). */
+    room_reason?: string;
+    /** The room's join state on this account, as bookmarks <RoomState> -state tells it: `joined`, `joining`, `error`, `disconnected` (joined this session and dropped out) or `idle` (not joined). Documented since 1.1.0-rc3 (`bookmarks get` always returned it). */
+    room_state?: string;
 };
 
 /** A call in flight. Other fields may arrive, as strings. */
@@ -934,6 +942,8 @@ export type Message = {
     reply_body?: string;
     /** What `message goto_reply` needs to find the target again. */
     reply_id?: string;
+    /** Set when the XEP-0461 target is a file, which `reply_body` then never quotes by its URL: `sticker`, or the first attachment's `voice`, `video_note`, `image`, `video`, `audio` or `file`; `reply_body` is its caption, else a `file`'s or an `audio`'s name, else absent. Absent for a target of words, a retracted one, or one not stored here. Documented since 1.1.0-rc3. */
+    reply_kind?: string;
     reply_to?: Jid;
     reply_to_ts: TimestampUs;
     retracted: boolean;
@@ -7539,6 +7549,7 @@ export type RosterSubscribeEvent = {
     acc: Jid;
     jid?: Jid;
     nick?: string;
+    /** 1 when a subscribe was approved (and reciprocated) without asking the host: it carried one of our XEP-0379 tokens, came from an inviter whose invitation we accepted, or (since 1.1.0-rc3) from a user of a transport we are subscribed to (XEP-0100: its domain a bare domain JID in the roster at to or both; never a JID the account blocks), answered subscribed and, unless we have or asked for their presence, subscribe back. */
     preauth?: boolean;
     status?: string;
     type?: string;
@@ -9221,7 +9232,7 @@ export class MessageWire {
         return this.#backend.request<T>('message', 'own_read', args);
     }
 
-    /** Whether a file of this size would go direct to the chat's device, and to which JID ('' for an upload). Since 1.1.0-beta1 a direct transfer is on again: a one-to-one chat with a contact (a roster subscription either way; never a room, an occupant, oneself or a stranger) whose device advertises XEP-0234 and a transport both speak, in an OMEMO chat only a device that also takes JET (the file then never crosses in the clear); setting file_transfer_p2p "0" turns it off. Between 2026-09-28 and 1.1.0 every chat answered ''. */
+    /** Whether a file of this size would go direct to the chat's device, and to which JID ('' for an upload). Since 1.1.0-beta1 a direct transfer is on again: a one-to-one chat with a contact (a roster subscription either way; never a room, an occupant, oneself or a stranger) whose device advertises XEP-0234 and a transport both speak, in an OMEMO chat only a device that also takes JET (the file then never crosses in the clear). Since 1.1.0-rc3 only where chosen: setting file_transfer_p2p "1" turns it on; unset or anything else answers '' unless the server is known to take no upload of the file (no XEP-0363 service, or one whose limit it is over), and an upload that fails so goes direct after all. Between 2026-09-28 and 1.1.0 every chat answered ''. */
     p2p_target<T = string>(args: MessageP2pTargetArgs): Promise<T> {
         return this.#backend.request<T>('message', 'p2p_target', args);
     }
