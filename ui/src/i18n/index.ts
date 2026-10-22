@@ -190,6 +190,27 @@ export function t(source: string, params?: Params): string {
 }
 
 /**
+ * The context's separator in a catalogue key: gettext's msgctxt, the
+ * context, U+0004, then the English source.
+ */
+export const CONTEXT_SEPARATOR = '\u0004';
+
+/**
+ * Translate an English source that means two things: the same word on two
+ * buttons that each language may have to word apart. Lithuanian has no one
+ * word for a chat's "Unmute" (its notifications back on) and a call's
+ * "Unmute" (the microphone back on), so the chat's is
+ * `tc('chat notifications', 'Unmute')`. The catalogue's key is the context,
+ * U+0004 and the source (`"chat notifications\u0004Unmute"` in the JSON);
+ * English, and a language with no entry yet, shows the source. Both are
+ * string literals, as for `t()`.
+ */
+export function tc(context: string, source: string, params?: Params): string {
+    const hit = catalogue[context + CONTEXT_SEPARATOR + source];
+    return fill(typeof hit === 'string' && hit !== '' ? hit : source, params);
+}
+
+/**
  * A counted string. The catalogue's key is the *singular* English source;
  * its entry is an object keyed by the language's CLDR categories (`one`,
  * `few`, `many`, `other`, and `zero` where the language has it), picked with

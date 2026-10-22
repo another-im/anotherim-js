@@ -1,6 +1,6 @@
 import { LitElement, css, html, nothing } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
-import { t } from '../i18n/index.js';
+import { t, tc } from '../i18n/index.js';
 import type { JsonValue } from '../protocol/frames.js';
 import { sameChat, type ChatEntry, type Occupant, type VCardName } from '../protocol/model.js';
 import type { AppState, Store } from '../state/store.js';
@@ -656,6 +656,9 @@ export class AimContactInfo extends LitElement {
     /** The name fields of their vCard; null until answered. */
     @state() private vcard: VCardName | null = null;
 
+    /** The nick they publish over PEP (XEP-0172), as libtacky has it; '' while unknown or unset. */
+    @state() private pepNick = '';
+
     /** The address's QR code is out. */
     @state() private qr = false;
 
@@ -690,6 +693,11 @@ export class AimContactInfo extends LitElement {
                 if (acc !== this.acc) return;
                 void this.#readDevices();
                 void this.#readVCard();
+                void this.#readNick();
+            }),
+            // Their PEP nick moved (we advertise +notify, so contacts' come in): read the cache again.
+            this.store.backend.on('nick', 'Changed', (args) => {
+                if (String(args.acc ?? '') === this.acc && String(args.jid ?? '') === this.jid) void this.#readNick(false);
             }),
             // A device coming, going or changing its show redraws its line.
             this.store.backend.on('presence', 'Changed', (args) => {
@@ -725,6 +733,7 @@ export class AimContactInfo extends LitElement {
         blocking(this.store).ensure(this.acc);
         void this.#readDevices();
         void this.#readVCard();
+        void this.#readNick();
     }
 
     override disconnectedCallback() {
@@ -756,6 +765,25 @@ export class AimContactInfo extends LitElement {
             this.vcard = await this.store.api.vcardFetch(this.acc, this.jid);
         } catch {
             // Offline, or a server without vcard-temp: the roster's name alone.
+        }
+    }
+
+    /**
+     * The nick they publish (XEP-0172): libtacky's cache (`nick get`, kept
+     * from their PEP notifications), else asked of their PEP node once
+     * (`nick fetch`) when `fetch` is set and nothing is cached. Not for an
+     * occupant or ourselves, whose pages are drawn elsewhere.
+     */
+    async #readNick(fetch = true) {
+        const kind = this.kind;
+        if (!this.acc || !this.jid.includes('@') || kind === 'occupant' || kind === 'self') return;
+        const args = { acc: this.acc, jid: this.jid };
+        try {
+            let nick = String((await this.store.backend.request<string>('nick', 'get', args)) ?? '');
+            if (!nick && fetch) nick = String((await this.store.backend.request<string>('nick', 'fetch', args)) ?? '');
+            this.pepNick = nick.trim();
+        } catch {
+            // Offline, or no PEP nick on their side: nothing to show.
         }
     }
 
@@ -833,7 +861,7 @@ export class AimContactInfo extends LitElement {
             ${this.#tiles(tiles)}
             <section class="card info" aria-label=${t('Info')}>
                 <div class="rows">
-                    ${this.#addressFact(this.jid)} ${this.#vcardFacts(rosterName)} ${this.#devicesFact()}
+                    ${this.#addressFact(this.jid)} ${this.#nickFact(name, rosterName)} ${this.#vcardFacts(rosterName)} ${this.#devicesFact()}
                     ${via
                         ? this.#fact(t('{network} via {gateway}', { network: networkName(via.kind), gateway: via.jid }), t('Network'), 'network')
                         : nothing}
@@ -1063,7 +1091,7 @@ export class AimContactInfo extends LitElement {
         if (!chat) return false;
         const muted = isMutedByUser(chat);
         const entry = muteEntry(this.acc, chat, this.store);
-        return this.#tile(muted ? 'unmute' : 'mute', muted ? 'notifications' : 'notificationsOff', muted ? t('Unmute') : t('Mute'), () => entry.run());
+        return this.#tile(muted ? 'unmute' : 'mute', muted ? 'notifications' : 'notificationsOff', muted ? tc('chat notifications', 'Unmute') : tc('chat notifications', 'Mute'), () => entry.run());
     }
 
     /**
@@ -1225,6 +1253,18 @@ export class AimContactInfo extends LitElement {
             return;
         }
         s.save(s.password, nick, s.websocketUrl, s.host, s.port, s.directTls);
+    }
+
+    /**
+     * The nick they publish over PEP (XEP-0172), read only, when it is not
+     * a name the page already shows: the one under the picture, the
+     * roster's, or one of the vCard's.
+     */
+    #nickFact(shown: string, rosterName: string) {
+        const nick = this.pepNick;
+        const v = this.vcard;
+        if (!nick || [shown, rosterName, v?.fn, v?.given, v?.family, v?.nickname].includes(nick)) return nothing;
+        return this.#fact(nick, t('Nickname'), 'pep-nick');
     }
 
     /**

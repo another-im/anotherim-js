@@ -9,6 +9,8 @@ import { Notifications, type Alert, type Notifier } from '../src/state/notificat
 import { Store } from '../src/state/store.js';
 import { composerGate } from '../src/views/composer-gates.js';
 import { menuItems } from '../src/views/menus.js';
+import { setLanguage, t } from '../src/i18n/index.js';
+import { muteEntry } from '../src/views/quiet-actions.js';
 import '../src/views/contacts.js';
 import '../src/views/quiet-actions.js';
 import '../src/views/chat-list.js';
@@ -103,6 +105,26 @@ describe('mute (NOTIFY.md §2)', () => {
         const head = menuItems('chat-header', { acc: ACC, chat: store.state.chats.find((c) => c.jid === MOLE)! }, store);
         expect(head.map((i) => i.label)).toContain('Unmute');
         expect(head.map((i) => i.label)).not.toContain('Mute…');
+    });
+
+    it("words the chat's Unmute as notifications back on, apart from the call's Unmute (the room-voice wording), in every language", async () => {
+        const { store } = await seeded([chat({ jid: MOLE, muted: 1, muted_until: 'never' })]);
+        const muted = store.state.chats.find((c) => c.jid === MOLE)!;
+        try {
+            await setLanguage('en');
+            expect(muteEntry(ACC, muted, store).label).toBe('Unmute');
+            const seen: Record<string, [string, string]> = {};
+            for (const lang of ['et', 'fi', 'lt', 'lv', 'ru', 'uk'] as const) {
+                await setLanguage(lang);
+                seen[lang] = [muteEntry(ACC, muted, store).label, t('Unmute')];
+                expect(seen[lang][0]).not.toBe('Unmute');
+            }
+            // Lithuanian's call Unmute is "allow to speak"; the chat's turns notifications back on.
+            expect(seen.lt).toEqual(['Įjungti pranešimus', 'Leisti kalbėti']);
+            expect(seen.lt[0]).not.toBe(seen.lt[1]);
+        } finally {
+            await setLanguage('en');
+        }
     });
 
     it('a room at its default (muted with mentions through) is offered Mute…, not Unmute, and draws no crossed bell; muted outright it is offered Unmute and draws it', async () => {

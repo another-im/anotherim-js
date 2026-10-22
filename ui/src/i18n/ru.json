@@ -623,8 +623,8 @@
     "Mute": "Заглушить",
     "Mute {label}": "Выключить: {label}",
     "Mute {name}": "Заглушить {name}",
-    "Muted": "Без права голоса",
-    "Mute…": "Лишить права голоса…",
+    "Muted": "Без звука",
+    "Mute…": "Без звука…",
     "Name": "Имя",
     "Name on {network}": "Имя в сети {network}",
     "Need attention: {n}": "Требуют внимания: {n}",
@@ -2096,5 +2096,23 @@
         "other": "{n} стикера"
     },
     "direct or relayed": "напрямую или через посредника",
-    "No calls yet.": "Звонков пока нет."
+    "No calls yet.": "Звонков пока нет.",
+    "Delete group": "Удалить группу",
+    "Delete group…": "Удалить группу…",
+    "Delete the group {group}? Its contacts stay in your roster.": "Удалить группу {group}? Её контакты останутся в вашем ростере.",
+    "Groups": "Группы",
+    "Groups…": "Группы…",
+    "No one in this group yet: add contacts from their menu.": "В этой группе пока никого нет: добавьте контакты из их меню.",
+    "Rename group": "Переименовать группу",
+    "Rename group…": "Переименовать группу…",
+    "Show roster…": "Показать ростер…",
+    "Your server did not accept the change for {name}.": "Ваш сервер не принял изменение для {name}.",
+    "Your server did not accept the change for {n} contact.": {
+        "one": "Ваш сервер не принял изменения контактов: {n}.",
+        "few": "Ваш сервер не принял изменения контактов: {n}.",
+        "many": "Ваш сервер не принял изменения контактов: {n}.",
+        "other": "Ваш сервер не принял изменения контактов: {n}."
+    },
+    "chat notifications\u0004Mute": "Без звука",
+    "chat notifications\u0004Unmute": "Включить уведомления"
 }

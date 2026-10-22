@@ -21,6 +21,7 @@
  *
  *     t('English source')            t("...", { params })
  *     tn('singular', 'plural', n)    tn("...", "...", n, { params })
+ *     tc('context', 'English source')  keyed "context\u0004English source"
  *
  * A call whose text is not a plain string literal -- a variable, a template
  * literal, a ternary -- is reported with file:line: the extractor cannot
@@ -193,7 +194,7 @@ function scan(text) {
 
     /** At `t(` or `tn(` with `i` just past the `(`: read the literal arguments. */
     function readCall(kind, at) {
-        const wanted = kind === 'tn' ? 2 : 1;
+        const wanted = kind === 'tn' || kind === 'tc' ? 2 : 1;
         const texts = [];
         for (let k = 0; k < wanted; k++) {
             if (!skipBlank()) break;
@@ -285,7 +286,7 @@ function scan(text) {
                 const prev = text[i - 1] ?? '';
                 // `t(` / `tn(` as a bare call: not `.t(`, not `foo.t(`, not a
                 // `$t(`, and not the definition `function t(` itself.
-                if ((word === 't' || word === 'tn') && prev !== '.' && text[j] === '(' && lastWord !== 'function') {
+                if ((word === 't' || word === 'tn' || word === 'tc') && prev !== '.' && text[j] === '(' && lastWord !== 'function') {
                     const at = i;
                     i = j + 1;
                     readCall(word, at);
@@ -372,7 +373,8 @@ for (const file of files) {
         problem(`${rel}:${d.line}: ${d.kind}() with a non-literal argument: the extractor cannot see it, write the English text as a plain quoted string`);
     }
     for (const c of calls) {
-        const key = c.args[0];
+        // A context's key is gettext's: the context, U+0004, the source (i18n/index.ts tc()).
+        const key = c.kind === 'tc' ? `${c.args[0]}\u0004${c.args[1]}` : c.args[0];
         const entry = c.kind === 'tn' ? { one: key, other: c.args[1] } : '';
         const kind = c.kind === 'tn' ? 'plural' : 'string';
         const before = seenAs.get(key);

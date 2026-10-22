@@ -2043,5 +2043,22 @@
         "other": "{n} uzlīmes"
     },
     "direct or relayed": "tieši vai ar starpnieku",
-    "No calls yet.": "Zvanu vēl nav."
+    "No calls yet.": "Zvanu vēl nav.",
+    "Delete group": "Dzēst grupu",
+    "Delete group…": "Dzēst grupu…",
+    "Delete the group {group}? Its contacts stay in your roster.": "Dzēst grupu {group}? Tās kontakti paliks jūsu kontaktu sarakstā.",
+    "Groups": "Grupas",
+    "Groups…": "Grupas…",
+    "No one in this group yet: add contacts from their menu.": "Šajā grupā vēl neviena nav: pievienojiet kontaktus no to izvēlnes.",
+    "Rename group": "Pārdēvēt grupu",
+    "Rename group…": "Pārdēvēt grupu…",
+    "Show roster…": "Rādīt kontaktu sarakstu…",
+    "Your server did not accept the change for {name}.": "Jūsu serveris nepieņēma izmaiņas kontaktam {name}.",
+    "Your server did not accept the change for {n} contact.": {
+        "zero": "Jūsu serveris nepieņēma izmaiņas {n} kontaktiem.",
+        "one": "Jūsu serveris nepieņēma izmaiņas {n} kontaktam.",
+        "other": "Jūsu serveris nepieņēma izmaiņas {n} kontaktiem."
+    },
+    "chat notifications\u0004Mute": "Apklusināt",
+    "chat notifications\u0004Unmute": "Ieslēgt paziņojumus"
 }

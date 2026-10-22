@@ -1,5 +1,5 @@
 import type { Args, InboundFrame, JsonValue, OutboundFrame } from '../frames.js';
-import type { Attachment, ChatEntry, DeviceLink, Message, MessageContent, StorageStatus } from '../model.js';
+import type { Attachment, ChatEntry, DeviceLink, Message, MessageContent, RosterItem, StorageStatus } from '../model.js';
 import type { Transport, TransportFiles } from '../transport.js';
 import { deviceLoginUri, parseXmppUri } from '../xmpp-uri.js';
 import { ACCOUNT, AVATARS, CHATS, HISTORY, ROSTER, attachment, nowUs, share } from './fixtures.js';
@@ -677,7 +677,8 @@ export class MockTransport implements Transport {
                 // list, which shows every account's at once, has no twins.
                 return (acc === [...this.#accounts][0] ? this.#sortedChats() : []) as unknown as JsonValue;
             case 'roster.get':
-                return ROSTER as unknown as JsonValue;
+                // The fixture, or this transport's copy once roster item changed it (mock/contacts.ts).
+                return ((this.#featureState.get('roster') as RosterItem[] | undefined) ?? ROSTER) as unknown as JsonValue;
             case 'roster.request':
                 return null;
             case 'bookmarks.get':
@@ -989,8 +990,10 @@ export class MockTransport implements Transport {
                 return out;
             }
             case 'nick.get':
-                // What `nick set` stored (mock/accounts.ts), else the node.
-                return (this.#featureState.get(`nick:${jid}`) as string | undefined) ?? jid.split('@')[0] ?? jid;
+                // What `nick set` stored (mock/accounts.ts) or `nick fetch`
+                // cached (mock/profile.ts), else the node for our own and
+                // nothing for anyone else's (not fetched yet).
+                return (this.#featureState.get(`nick:${jid}`) as string | undefined) ?? (jid === acc ? (jid.split('@')[0] ?? jid) : '');
             case 'setting.get':
                 return this.#settings.get(String(args.key ?? '')) ?? '';
             case 'setting.set':

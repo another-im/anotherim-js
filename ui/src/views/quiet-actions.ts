@@ -1,6 +1,6 @@
 import { LitElement, css, html, nothing } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
-import { t } from '../i18n/index.js';
+import { t, tc } from '../i18n/index.js';
 import type { ChatEntry } from '../protocol/model.js';
 import { blocking } from '../state/blocking.js';
 import { isPm } from '../state/muc-pm.js';
@@ -46,7 +46,7 @@ function muteChoiceLabel(id: string): string {
  */
 export function muteEntry(acc: string, chat: ChatEntry, store: Store): MenuItem {
     if (isMutedByUser(chat)) {
-        return { label: t('Unmute'), icon: 'volumeUp', run: () => mutes(store).unmute(acc, chat.jid) };
+        return { label: tc('chat notifications', 'Unmute'), icon: 'volumeUp', run: () => mutes(store).unmute(acc, chat.jid) };
     }
     const mode = roomNotifyMode(chat);
     return {
