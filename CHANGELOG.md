@@ -4,7 +4,9 @@ What changed in another.im, newest first, in plain words. Each version
 names the libtacky it is built on: that is the library underneath that
 talks to the server.
 
-## Unreleased
+## 0.7.0-rc2 — 2026-10-22
+
+Built on libtacky 1.1.0-rc2.
 
 **Changed**
 - Contacts & Bookmarks: Show roster… (it was Manage roster…) and Manage
@@ -24,7 +26,15 @@ talks to the server.
 - Contact info shows the nickname a contact publishes for themselves,
   next to their vCard names, and updates it when they change it.
 
+**Added**
+- A Telegram chat (or a chat with anyone on another network you reach
+  through a gateway) shows its history from the gateway: scrolling back
+  goes on past what your own server keeps, and opening the chat fills in
+  messages that came while you were away.
+
 **Fixed**
+- Messages from people on Telegram, or another network you have linked
+  through a gateway, are no longer dropped as messages from strangers.
 - Lithuanian: a chat's Unmute now says to turn notifications back on
   instead of "allow to speak". Russian and Ukrainian got better words for
   a chat's Mute and Unmute too.

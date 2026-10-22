@@ -42,6 +42,18 @@
   </developer>
 
   <releases>
+    <release version="0.7.0~rc2" date="2026-10-22" type="development">
+      <description>
+        <p>
+          Built on libtacky 1.1.0-rc2. Messages from Telegram and other
+          networks reached through a gateway are no longer dropped as
+          strangers', and such a chat shows its history from the gateway.
+          Show roster and Manage bookmarks are pages inside Contacts and
+          Bookmarks, with roster groups you can manage; contact info shows
+          a contact's own nickname.
+        </p>
+      </description>
+    </release>
     <release version="0.7.0~rc1" date="2026-10-22" type="development">
       <description>
         <p>
