@@ -292,7 +292,7 @@ export class AimThreadPane extends LitElement {
             const next = list[i + 1];
             const runEnd = !next || (next.from_jid ?? '') !== from;
             // The quote of the root says nothing the strip above does not.
-            const shown = rootTs && m.reply_to_ts === rootTs ? { ...m, reply_body: '' } : m;
+            const shown = rootTs && m.reply_to_ts === rootTs ? { ...m, reply_body: '', reply_kind: '' } : m;
             return html`<aim-message-row
                 data-ts=${m.timestamp}
                 .message=${shown}
@@ -316,7 +316,7 @@ export class AimThreadPane extends LitElement {
     }
 
     #replyAuthor(m: Message, names: Record<string, string>, acc: string): string {
-        if (!m.reply_body) return '';
+        if (!m.reply_body && !m.reply_kind) return '';
         const jid = m.reply_author_jid ?? '';
         if (!jid || jid === acc) return t('You');
         return this.store && threads(this.store).pane?.groupchat ? authorOf(names, jid) : names[jid] || jid;

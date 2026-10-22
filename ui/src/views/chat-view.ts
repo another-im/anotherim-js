@@ -2249,7 +2249,7 @@ export class AimChatView extends LitElement {
     }
 
     #replyAuthor(m: Message, names: Record<string, string>): string {
-        if (!m.reply_body) return '';
+        if (!m.reply_body && !m.reply_kind) return '';
         const jid = m.reply_author_jid ?? '';
         if (!jid || jid === this.acc) return t('You');
         return this.chat?.groupchat ? authorOf(names, jid) : names[jid] || jid;

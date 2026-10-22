@@ -1262,7 +1262,7 @@ export class AimMessageRow extends LitElement {
             >
                 ${this.showNick && !own && author ? this.#nickLine(m, author) : nothing}
                 ${(m.forward_author || m.forward_from) && !m.retracted ? this.#forwarded(m) : nothing}
-                ${m.reply_body && !m.retracted ? this.#quote(m) : nothing}
+                ${(m.reply_body || m.reply_kind) && !m.retracted ? this.#quote(m) : nothing}
                 ${m.retracted
                     ? html`<div class="body retracted">${t('This message was deleted')}</div>`
                     : isAlbum(m) || sticker
@@ -1391,7 +1391,7 @@ export class AimMessageRow extends LitElement {
      * the target was sent as (`quoteParts`).
      */
     #quote(m: Message) {
-        const q = this.replySticker ? { kind: '' as const, words: t('Sticker') } : quoteParts(m.reply_body ?? '', this.replyTarget);
+        const q = this.replySticker ? { kind: '' as const, words: t('Sticker') } : quoteParts(m.reply_body ?? '', this.replyTarget, m.reply_kind);
         return html`<button class="quote" title=${t('Go to the message')} @click=${this.#gotoReply}>
             <span class="who">${this.replyAuthor || m.reply_author_jid || ''}</span>
             <span class="what">${q.kind ? html`<span class="glyph">${icon(KIND_ICON[q.kind], 14)}</span>` : nothing}${q.words}</span>

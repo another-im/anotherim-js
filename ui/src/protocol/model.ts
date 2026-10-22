@@ -113,6 +113,13 @@ export interface Message {
      */
     reply_body?: string;
     reply_author_jid?: string;
+    /**
+     * Set when the target is a file (libtacky 1.1.0-rc3): `sticker`, or the
+     * first attachment's `voice`, `video_note`, `image`, `video`, `audio` or
+     * `file`; `reply_body` is then its caption or a file's name, never its
+     * URL, and may be absent.
+     */
+    reply_kind?: string;
     /** What `message goto_reply` needs to find the target again. */
     reply_id?: string;
     reply_to?: string;
@@ -529,10 +536,28 @@ const VIDEO_EXT = /\.(?:mp4|m4v|mov|webm|mkv|3gp)$/i;
  * encrypted share an `aesgcm://` one with the key in its fragment, never
  * something to show. So the target row itself is asked when the page has
  * it (words stay words then, a link included), and a body that is one URL
- * is read by its extension otherwise. A plain web link stays words: only
- * an `aesgcm://` URL or a picture's or a video's is taken for a file.
+ * is read from `reply_kind` (libtacky 1.1.0-rc3), or a body that is one URL
+ * by its extension where that is absent. A plain web link stays words:
+ * only an `aesgcm://` URL or a picture's or a video's is taken for a file.
  */
-export function quoteParts(body: string, target?: Message | null): { kind: PreviewKind; words: string } {
+export function quoteParts(body: string, target?: Message | null, replyKind = ''): { kind: PreviewKind; words: string } {
+    if (replyKind && !(target && !target.retracted)) {
+        const words = body.split('\n')[0] ?? '';
+        switch (replyKind) {
+            case 'sticker':
+                return { kind: '', words: t('Sticker') };
+            case 'voice':
+                return { kind: 'voice', words: words || t('Voice message') };
+            case 'video_note':
+                return { kind: 'video', words: words || t('Video message') };
+            case 'image':
+                return { kind: 'image', words: words || t('Photo') };
+            case 'video':
+                return { kind: 'video', words: words || t('Video') };
+            default:
+                return { kind: 'file', words: words || t('File') };
+        }
+    }
     if (target && !target.retracted) {
         const kind = previewKind(target);
         if (target.content?.type === 'media') {

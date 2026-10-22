@@ -59,6 +59,24 @@ describe("a reply's quote", () => {
         expect(quoteParts('see https://example.org/a.png')).toEqual({ kind: '', words: 'see https://example.org/a.png' });
     });
 
+    it("reads libtacky's reply_kind where the row is not on the page", () => {
+        expect(quoteParts('', null, 'image')).toEqual({ kind: 'image', words: 'Photo' });
+        expect(quoteParts('the pond', null, 'video')).toEqual({ kind: 'video', words: 'the pond' });
+        expect(quoteParts('', null, 'voice')).toEqual({ kind: 'voice', words: 'Voice message' });
+        expect(quoteParts('', null, 'video_note')).toEqual({ kind: 'video', words: 'Video message' });
+        expect(quoteParts('n.pdf', null, 'file')).toEqual({ kind: 'file', words: 'n.pdf' });
+        expect(quoteParts('', null, 'sticker')).toEqual({ kind: '', words: 'Sticker' });
+    });
+
+    it('quotes a caption-less picture by reply_kind alone, with no reply_body', async () => {
+        const el = document.createElement('aim-message-row') as AimMessageRow;
+        el.message = msg({ reply_to_ts: 500, reply_kind: 'image' });
+        document.body.appendChild(el);
+        await el.updateComplete;
+        expect(el.shadowRoot!.querySelector('.quote .what')?.textContent?.trim()).toBe('Photo');
+        el.remove();
+    });
+
     it('in the bubble: the glyph and the word, not the link', async () => {
         const el = document.createElement('aim-message-row') as AimMessageRow;
         el.message = msg({ reply_to_ts: 500, reply_body: LONG.slice(0, 80) + '…' });
