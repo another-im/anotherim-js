@@ -260,7 +260,7 @@ describe('<aim-message-row> for the chat page', () => {
         const el = await mount(document.createElement('aim-message-row'));
         el.message = row({ forward_author: 'mira@example.org', forward_date: 1_700_000_000 });
         await el.updateComplete;
-        expect(el.shadowRoot!.querySelector('.forwarded')?.textContent).toMatch(/^Forwarded from mira@example.org, /);
+        expect(el.shadowRoot!.querySelector('.forwarded')?.getAttribute('title')).toMatch(/^Forwarded from mira@example.org, /);
     });
 
     it('toggles a reaction from its chip and asks for the menu on a right-click', async () => {

@@ -15,10 +15,10 @@ import { ACTIVE_MS } from './idle.js';
  * hint, and is silent while the `send_chat_states` setting is "0" -- unset
  * means on, as in tacky. A message we send carries <active/> by itself.
  *
- * In: who is composing in each chat, until they pause, go active (a
- * message with a body says so too), leave, or say nothing for
- * `STALE_MS` -- a peer whose client went away mid-word is not typing for
- * ever. Out: `composing` on the first keystroke, `paused` after `PAUSE_MS`
+ * In: who is composing in each chat, until `LINGER_MS` after they pause
+ * or go active, at once when their message comes or they leave, or after
+ * `STALE_MS` of silence -- a peer whose client went away mid-word is not
+ * typing for ever. Out: `composing` on the first keystroke, `paused` after `PAUSE_MS`
  * without one, `active` when the field is emptied, and `inactive` for a
  * chat left while composing or paused. Composing is not repeated while the
  * words keep coming (§5.6); the receiver's own timeout is the reader's.
@@ -31,6 +31,16 @@ export const SEND_CHAT_STATES = 'send_chat_states';
 export const PAUSE_MS = 5_000;
 /** A peer's `composing` with nothing after it for this long is let go. */
 export const STALE_MS = 60_000;
+/**
+ * A peer's `paused` or `active` lets them go only after this long, and a
+ * `composing` within it keeps them typing: a client that pauses after a
+ * few seconds' rest, or a second device of theirs saying `active`, no
+ * longer flips the header and the row between "typing" and the status
+ * line (the user, 2026-10-22: "typing notification sometimes overlaps with
+ * status and it blinks too hard"). Their message, `inactive` and `gone`
+ * still end it at once.
+ */
+export const LINGER_MS = 3_000;
 
 type Sent = 'composing' | 'paused';
 
@@ -45,6 +55,8 @@ export class Typing extends Observable {
     #pause: ReturnType<typeof setTimeout> | undefined;
     /** acc \n peer -> when they last said they were in the chat (active, composing, paused). */
     #focus = new Map<string, number>();
+    /** How long a pause or active keeps a typer: `LINGER_MS`, shorter in the view tests. */
+    linger = LINGER_MS;
 
     constructor(store: Store) {
         super();
@@ -67,6 +79,7 @@ export class Typing extends Observable {
                 focusMoved = was !== this.engaged(acc, jid) && state !== 'composing' && state !== 'paused';
             }
             if (args.state === 'composing') this.#start(acc, jid, nick);
+            else if (args.state === 'paused' || args.state === 'active') this.#linger(acc, jid, nick);
             else this.#stop(acc, jid, nick);
             // Typing tells the views itself; a focus that came or went alone does here.
             if (focusMoved) this.changed();
@@ -167,6 +180,14 @@ export class Typing extends Observable {
         clearTimeout(chat.get(nick));
         chat.set(nick, setTimeout(() => this.#stop(acc, jid, nick), STALE_MS));
         if (fresh) this.changed();
+    }
+
+    /** Let a typer go after `LINGER_MS`, unless they compose again first. */
+    #linger(acc: string, jid: string, nick: string): void {
+        const chat = this.#in.get(key(acc, jid));
+        if (!chat?.has(nick)) return;
+        clearTimeout(chat.get(nick));
+        chat.set(nick, setTimeout(() => this.#stop(acc, jid, nick), this.linger));
     }
 
     #stop(acc: string, jid: string, nick: string): void {

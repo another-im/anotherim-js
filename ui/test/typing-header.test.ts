@@ -7,6 +7,7 @@ import type { Transport } from '../src/protocol/transport.js';
 import { MockTransport } from '../src/protocol/mock/mock-transport.js';
 import { Store } from '../src/state/store.js';
 import { drafts } from '../src/state/drafts.js';
+import { typing } from '../src/state/typing.js';
 import { typingStyles } from '../src/views/typing-dots.js';
 import '../src/views/features.js';
 import '../src/views/chat-list.js';
@@ -65,6 +66,8 @@ async function page(jid = PAVEL) {
     const store = new Store(backend);
     await store.begin();
     await store.openChat(jid);
+    // A pause lets a typer go after LINGER_MS (typing.test.ts); here, within one settle.
+    typing(store).linger = 5;
     const view = document.createElement('aim-chat-view') as AimChatView;
     const draw = () => {
         const s = store.state;

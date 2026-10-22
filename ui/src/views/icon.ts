@@ -73,3 +73,11 @@ export function icon(name: IconName, size = 20): TemplateResult {
         ${iconElements(name)}
     </svg>`;
 }
+
+/** The glyph for a preview's media kind (`PreviewKind`), the chat list's and a reply quote's alike. */
+export const KIND_ICON: Record<'image' | 'video' | 'voice' | 'file', IconName> = {
+    image: 'image',
+    video: 'videoCam',
+    voice: 'mic',
+    file: 'insertDriveFile',
+};

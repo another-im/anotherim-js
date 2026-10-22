@@ -574,25 +574,25 @@ describe('the row indicators', () => {
     it('splits the newest message into who, the media glyph and the words', () => {
         const base = CHATS[0]!.last_message!;
         const plain = { ...base, nick: undefined, forward_author: undefined, forward_from: undefined, forward_date: undefined };
-        expect(previewParts({ ...plain, is_outgoing: true, content: { type: 'text', body: 'see you' } }, false)).toEqual({ lead: 'Me:', kind: '', words: 'see you' });
-        expect(previewParts({ ...plain, is_outgoing: false, from_jid: 'r@m/bo', content: { type: 'text', body: 'hi' } }, true)).toEqual({ lead: 'bo:', kind: '', words: 'hi' });
-        expect(previewParts({ ...plain, is_outgoing: false, content: { type: 'text', body: 'hi' } }, false)).toEqual({ lead: '', kind: '', words: 'hi' });
+        expect(previewParts({ ...plain, is_outgoing: true, content: { type: 'text', body: 'see you' } }, false)).toEqual({ lead: 'Me:', forwarded: false, kind: '', words: 'see you' });
+        expect(previewParts({ ...plain, is_outgoing: false, from_jid: 'r@m/bo', content: { type: 'text', body: 'hi' } }, true)).toEqual({ lead: 'bo:', forwarded: false, kind: '', words: 'hi' });
+        expect(previewParts({ ...plain, is_outgoing: false, content: { type: 'text', body: 'hi' } }, false)).toEqual({ lead: '', forwarded: false, kind: '', words: 'hi' });
         // A picture with no caption is the prefix and the glyph; a caption follows the glyph.
         expect(
             previewParts({ ...plain, is_outgoing: true, content: { type: 'media', caption: '', attachments: [{ type: 'image', name: 'roof.jpg' }] as never } }, false),
-        ).toEqual({ lead: 'Me:', kind: 'image', words: '' });
+        ).toEqual({ lead: 'Me:', forwarded: false, kind: 'image', words: '' });
         expect(
             previewParts({ ...plain, is_outgoing: false, content: { type: 'media', caption: 'the roof', attachments: [{ type: 'file', name: 'c.mp4', mime: 'video/mp4' }] as never } }, false),
-        ).toEqual({ lead: '', kind: 'video', words: 'the roof' });
+        ).toEqual({ lead: '', forwarded: false, kind: 'video', words: 'the roof' });
         expect(
             previewParts({ ...plain, is_outgoing: false, content: { type: 'media', caption: '', attachments: [{ type: 'audio', name: 'n.ogg', kind: 'voice' }] as never } }, false),
-        ).toEqual({ lead: '', kind: 'voice', words: '' });
+        ).toEqual({ lead: '', forwarded: false, kind: 'voice', words: '' });
         // A file keeps its name, the one thing its glyph cannot say.
         expect(
             previewParts({ ...plain, is_outgoing: false, content: { type: 'media', caption: '', attachments: [{ type: 'file', name: 'notes.pdf' }] as never } }, false),
-        ).toEqual({ lead: '', kind: 'file', words: 'notes.pdf' });
+        ).toEqual({ lead: '', forwarded: false, kind: 'file', words: 'notes.pdf' });
         // A tombstone and a call are words, not a glyph; nobody says a call.
-        expect(previewParts({ ...plain, is_outgoing: true, retracted: true, content: undefined }, false)).toEqual({ lead: 'Me:', kind: '', words: 'Message deleted' });
+        expect(previewParts({ ...plain, is_outgoing: true, retracted: true, content: undefined }, false)).toEqual({ lead: 'Me:', forwarded: false, kind: '', words: 'Message deleted' });
         expect(previewParts({ ...plain, is_outgoing: true, content: { type: 'call', state: 'missed', direction: 'in' } }, false).lead).toBe('');
     });
 

@@ -1,7 +1,7 @@
 import { LitElement, css, html, nothing } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
 import { repeat } from 'lit/directives/repeat.js';
-import { chatAcc, chatKey, messageAttachments, messageCall, messagePreview, type ChatEntry, type Message } from '../protocol/model.js';
+import { chatAcc, chatKey, messageAttachments, messageCall, messagePreview, previewKind, type ChatEntry, type Message, type PreviewKind } from '../protocol/model.js';
 import type { Store } from '../state/store.js';
 import type { MenuItem } from '../state/ui.js';
 import { byPin, chatActions, isListed, matchesFilter, presenceTone, roomStatusLine, selfFirst } from '../state/chat-actions.js';
@@ -15,7 +15,7 @@ import { draftShown, drafts } from '../state/drafts.js';
 import { stampMs } from '../state/draft-sync.js';
 import { isMuted } from '../state/mute.js';
 import { notifyMark } from './quiet-actions.js';
-import { icon } from './icon.js';
+import { icon, KIND_ICON } from './icon.js';
 import { menuItems, openMenu } from './menus.js';
 import { accountMenuItems } from './account-menu.js';
 import { ownPresence } from '../state/own-presence.js';
@@ -59,17 +59,18 @@ export function rowStamp(ts: number, now = Date.now()): string {
     return dayMonth(then, then.getFullYear() !== ref.getFullYear());
 }
 
-/** The media kind a glyph stands for in the preview, `''` for words alone (`ChatListModel::previewKindOf`). */
-export type PreviewKind = 'image' | 'video' | 'voice' | 'file' | '';
+export type { PreviewKind };
 
 /**
- * The newest message in the row's three parts (CHATLIST.md §4): who said it
- * ("Me:", a room-mate's nick, nothing for the 1:1 peer or a call), the
- * media kind whose glyph stands for it, and the words after them -- the
- * caption alone under a glyph, a file's name (the one thing its glyph
- * cannot say), else the line `messagePreview` would give without its prefix.
+ * The newest message in the row's parts (CHATLIST.md §4): who said it
+ * ("Me:", a room-mate's nick, nothing for the 1:1 peer or a call), whether
+ * it is a forward, the media kind whose glyph stands for it, and the words
+ * after them -- the caption alone under a glyph, a file's name (the one
+ * thing its glyph cannot say), else the line `messagePreview` would give
+ * without its prefix. A forward is Telegram's arrow ahead of the words
+ * rather than "Forwarded:" (the user, 2026-10-22).
  */
-export function previewParts(m: Message, groupchat: boolean): { lead: string; kind: PreviewKind; words: string } {
+export function previewParts(m: Message, groupchat: boolean): { lead: string; forwarded: boolean; kind: PreviewKind; words: string } {
     const call = messageCall(m);
     let lead = '';
     if (!call) {
@@ -79,26 +80,18 @@ export function previewParts(m: Message, groupchat: boolean): { lead: string; ki
             if (nick) lead = t('{who}:', { who: nick });
         }
     }
-    let kind: PreviewKind = '';
-    const attachments = m.retracted || m.content?.type !== 'media' ? [] : messageAttachments(m);
-    if (attachments.length === 1) {
-        const a = attachments[0]!;
-        if (a.kind === 'voice') kind = 'voice';
-        else if (a.kind === 'video_note' || a.type === 'video' || (a.mime ?? '').startsWith('video/')) kind = 'video';
-        else if (a.type === 'image') kind = 'image';
-        else kind = 'file';
-    }
+    const forwarded = !call && !m.retracted && !!(m.forward_author || m.forward_from);
+    const kind = previewKind(m);
     let words: string;
     if (kind) {
         words = (m.content?.caption ?? '').replace(/\s+/g, ' ').trim();
-        if (!words && kind === 'file') words = attachments[0]!.name ?? '';
-        if (words && (m.forward_author || m.forward_from)) words = t('Forwarded: {text}', { text: words });
+        if (!words && kind === 'file') words = messageAttachments(m)[0]!.name ?? '';
     } else {
-        // The line without its prefix: neither ours nor a room's, to the
-        // preview, so nobody is named twice.
-        words = messagePreview({ ...m, is_outgoing: false }, false);
+        // The line without its prefix, nor the forward's mark, which the
+        // glyph says: neither ours nor a room's, so nobody is named twice.
+        words = messagePreview({ ...m, is_outgoing: false, forward_author: '', forward_from: '' }, false);
     }
-    return { lead, kind, words };
+    return { lead, forwarded, kind, words };
 }
 
 /**
@@ -859,8 +852,8 @@ export class AimChatList extends LitElement {
         const open = c.jid === this.selected && acc === (this.selectedAcc || this.acc);
         // A message this device could not read is never the preview (tacky
         // keeps it out of last_message; an older backend did not).
-        const parts = c.last_message && !c.last_message.unreadable ? previewParts(c.last_message, c.groupchat) : { lead: '', kind: '' as PreviewKind, words: '' };
-        const hasPreview = !!(parts.lead || parts.kind || parts.words);
+        const parts = c.last_message && !c.last_message.unreadable ? previewParts(c.last_message, c.groupchat) : { lead: '', forwarded: false, kind: '' as PreviewKind, words: '' };
+        const hasPreview = !!(parts.lead || parts.forwarded || parts.kind || parts.words);
         // A draft outranks the last message in the preview (NOTIFY.md §3): the
         // local words first, else what another device published.
         const local = this.store ? drafts(this.store).get(acc, c.jid) : null;
@@ -880,16 +873,7 @@ export class AimChatList extends LitElement {
         const asking = !!this.store && !c.groupchat && subscriptionRequests(this.store).pending(acc, c.jid);
         const engaged = !!this.store && !c.groupchat && typing(this.store).engaged(acc, c.jid);
         const dot = c.groupchat || self || pm || !showStatusDots(this.store) ? '' : presenceTone(seenShow(c.presence, c.idle_since, Date.now(), engaged));
-        const media =
-            parts.kind === 'image'
-                ? icon('image', 14)
-                : parts.kind === 'video'
-                  ? icon('videoCam', 14)
-                  : parts.kind === 'voice'
-                    ? icon('mic', 14)
-                    : parts.kind === 'file'
-                      ? icon('insertDriveFile', 14)
-                      : nothing;
+        const media = parts.kind ? icon(KIND_ICON[parts.kind], 14) : nothing;
         return html`<li aria-current=${open ? 'true' : 'false'}>
             <button
                 class="row"
@@ -941,7 +925,9 @@ export class AimChatList extends LitElement {
                                 : draft
                                   ? html`<span class="draft">${t('Draft:')}</span> ${draft}`
                                   : hasPreview
-                                    ? html`${parts.lead ? html`<span class="lead">${parts.lead}</span> ` : ''}${parts.kind ? html`<span class="media">${media}</span>` : ''}${parts.words}`
+                                    ? html`${parts.lead ? html`<span class="lead">${parts.lead}</span> ` : ''}${parts.forwarded
+                                          ? html`<span class="media forwarded" title=${t('Forwarded')}>${icon('forward', 14)}</span>`
+                                          : ''}${parts.kind ? html`<span class="media">${media}</span>` : ''}${parts.words}`
                                     : asking
                                       ? html`<span class="asking">${t('wants to be a contact')}</span>`
                                       : c.jid}

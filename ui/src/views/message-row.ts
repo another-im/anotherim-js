@@ -1,7 +1,7 @@
 import { LitElement, css, html, nothing, svg } from 'lit';
 import { customElement, property } from 'lit/decorators.js';
 import type { Attachment, Message, TextRange, Transfer } from '../protocol/model.js';
-import { isAudio, isReply, isVideo, messageAttachments, messageBody, withoutQuoteBlocks } from '../protocol/model.js';
+import { isAudio, isReply, isVideo, messageAttachments, messageBody, quoteParts, withoutQuoteBlocks } from '../protocol/model.js';
 import { fitWithin, inlineThumb, THUMB_MAX, WIRE_MAX } from '../protocol/thumbs.js';
 import './voice-note.js';
 import './video-note.js';
@@ -15,7 +15,7 @@ import { styled, styledStyles, type StyledMention } from './styled.js';
 import { mentionTarget } from '../state/mentions.js';
 import { linkStyles } from './linkify.js';
 import { sharedStyles } from './shared-styles.js';
-import { icon } from './icon.js';
+import { icon, KIND_ICON } from './icon.js';
 import { shield, shieldFill, shieldLabel, shieldStyles, type ShieldTrust } from './shield.js';
 import './avatar.js';
 import { modules } from '../edition.js';
@@ -280,19 +280,31 @@ export class AimMessageRow extends LitElement {
                 font-size: var(--font-size-small);
             }
 
+            /* Telegram's header: the accent, no bar, upright. */
             .forwarded {
-                border-left-color: var(--text-dim);
-                color: var(--text-dim);
-                font-style: italic;
+                border-left: 0;
+                padding-left: 0;
+                margin-bottom: 2px;
+                font-weight: 600;
+            }
+
+            .quote .glyph {
+                display: inline-flex;
+                vertical-align: -2px;
+                margin-right: 3px;
             }
 
             /* A wash of the bubble's own words, which reads on every bubble:
                the menus' hover grey sat as a dark slab on our blue one (the
                user, 2026-10-12). */
-            .quote:hover,
-            .forwarded.linked:hover {
+            .quote:hover {
                 background: color-mix(in srgb, currentColor 12%, transparent);
                 border-radius: 0 4px 4px 0;
+            }
+
+            .forwarded.linked:hover {
+                text-decoration: underline;
+                background: none;
             }
 
             .forwarded.linked {
@@ -303,7 +315,7 @@ export class AimMessageRow extends LitElement {
                 background: none;
                 font: inherit;
                 font-size: var(--font-size-small);
-                font-style: italic;
+                font-weight: 600;
             }
 
             .quote .who {
@@ -312,10 +324,17 @@ export class AimMessageRow extends LitElement {
                 font-weight: 600;
             }
 
+            .forwarded {
+                color: var(--accent-deep);
+            }
+
+            .quote .what {
+                color: var(--text-dim);
+            }
+
             .quote .what,
             .forwarded {
                 display: block;
-                color: var(--text-dim);
                 white-space: nowrap;
                 overflow: hidden;
                 text-overflow: ellipsis;
@@ -1021,6 +1040,8 @@ export class AimMessageRow extends LitElement {
 
     /** The message this one answers is a sticker in view: the quote says so rather than its name. */
     @property({ type: Boolean }) replySticker = false;
+    /** The row the reply answers, where the page has it: the quote reads a file from it rather than from its URL. */
+    @property({ attribute: false }) replyTarget: Message | null = null;
 
     /**
      * For an incoming OMEMO message, what we make of the key it was sealed
@@ -1241,12 +1262,7 @@ export class AimMessageRow extends LitElement {
             >
                 ${this.showNick && !own && author ? this.#nickLine(m, author) : nothing}
                 ${(m.forward_author || m.forward_from) && !m.retracted ? this.#forwarded(m) : nothing}
-                ${m.reply_body && !m.retracted
-                    ? html`<button class="quote" title=${t('Go to the message')} @click=${this.#gotoReply}>
-                          <span class="who">${this.replyAuthor || m.reply_author_jid || ''}</span>
-                          <span class="what">${this.replySticker ? t('Sticker') : m.reply_body.split('\n')[0]}</span>
-                      </button>`
-                    : nothing}
+                ${m.reply_body && !m.retracted ? this.#quote(m) : nothing}
                 ${m.retracted
                     ? html`<div class="body retracted">${t('This message was deleted')}</div>`
                     : isAlbum(m) || sticker
@@ -1370,21 +1386,36 @@ export class AimMessageRow extends LitElement {
     }
 
     /**
-     * "Forwarded from %1, %2", the date in seconds as `forward_date` is. The
-     * name is the page's when it has one, else tacky's (the roster name, or
-     * the JID again), else the bare JID on its own.
+     * The reply's target above the words: who, then what -- a file as the
+     * chat list shows it, its glyph and caption or "Photo", never the URL
+     * the target was sent as (`quoteParts`).
+     */
+    #quote(m: Message) {
+        const q = this.replySticker ? { kind: '' as const, words: t('Sticker') } : quoteParts(m.reply_body ?? '', this.replyTarget);
+        return html`<button class="quote" title=${t('Go to the message')} @click=${this.#gotoReply}>
+            <span class="who">${this.replyAuthor || m.reply_author_jid || ''}</span>
+            <span class="what">${q.kind ? html`<span class="glyph">${icon(KIND_ICON[q.kind], 14)}</span>` : nothing}${q.words}</span>
+        </button>`;
+    }
+
+    /**
+     * "Forwarded from %1" as Telegram heads a forward (the user, 2026-10-22):
+     * one line in the accent, no bar, the date on hover -- `forward_date` is
+     * in seconds. The name is the page's when it has one, else tacky's (the
+     * roster name, or the JID again), else the bare JID on its own.
      */
     #forwarded(m: Message) {
         const when = m.forward_date ? stamp(m.forward_date * 1_000_000) : '';
         const who = this.forwardAuthor || m.forward_author || m.forward_from || '';
-        const line = when ? t('Forwarded from {who}, {when}', { who, when }) : t('Forwarded from {who}', { who });
+        const line = t('Forwarded from {who}', { who });
+        const dated = when ? t('Forwarded from {who}, {when}', { who, when }) : line;
         // Our own forward can go back to its original, as Dino's header does.
         if (m.forward_chat && m.forward_timestamp) {
-            return html`<button class="forwarded linked" title=${t('Go to the original message')} @click=${this.#gotoForwarded}>
+            return html`<button class="forwarded linked" title=${`${dated}\n${t('Go to the original message')}`} @click=${this.#gotoForwarded}>
                 ${line}
             </button>`;
         }
-        return html`<div class="forwarded">${line}</div>`;
+        return html`<div class="forwarded" title=${dated}>${line}</div>`;
     }
 
     // -- the gestures ----------------------------------------------------

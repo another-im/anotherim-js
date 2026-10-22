@@ -3,7 +3,7 @@ import { customElement, property, query, state } from 'lit/decorators.js';
 import { live } from 'lit/directives/live.js';
 import { repeat } from 'lit/directives/repeat.js';
 import type { ChatEntry, Message, TextRange, Transfer } from '../protocol/model.js';
-import { isNotice, messageAttachments, omemoSession } from '../protocol/model.js';
+import { isNotice, messageAttachments, omemoSession, quoteParts } from '../protocol/model.js';
 import { authorOf, authors } from '../state/authors.js';
 import type { Call } from '../state/calls.js';
 import { certificates } from '../state/certificates.js';
@@ -2044,6 +2044,8 @@ export class AimChatView extends LitElement {
         // stickers in view, for a reply to one to say so.
         const noStickers = store ? store.settings.get(SHOW_STICKERS, '1') === '0' : false;
         const stickerRows = new Set(this.messages.filter((m) => m.sticker).map((m) => m.timestamp));
+        // What a reply answers, where this page holds it: its quote reads a file from the row.
+        const byTs = new Map(this.messages.map((m) => [m.timestamp, m]));
         const marks = this.hist?.marks ?? { ts: 0, ranges: [] };
         const highlight = this.hist?.highlight ?? 0;
         const th = store ? threads(store) : null;
@@ -2168,6 +2170,7 @@ export class AimChatView extends LitElement {
                     ?plain=${plain}
                     ?noStickers=${noStickers}
                     ?replySticker=${!!m.reply_to_ts && stickerRows.has(m.reply_to_ts)}
+                    .replyTarget=${(m.reply_to_ts && byTs.get(m.reply_to_ts)) || null}
                     .senderTrust=${this.#senderTrust(chat, m)}
                     .senderDevice=${this.#senderDevice(chat, m)}
                     ?exposed=${secret && m.encryption !== 'omemo'}
@@ -2761,7 +2764,9 @@ export class AimChatView extends LitElement {
             const author = d.reply.author;
             who = authors(store).names(this.acc, chat.jid)[author] || author.split('/').pop() || name;
         }
-        return { title: t('Reply to {who}', { who }), body: d.reply.body.split('\n')[0] ?? '', cancel: t('Cancel reply') };
+        // A file is its glyph and caption, or "Photo", as the bubble's quote has it.
+        const q = quoteParts(d.reply.body, this.messages.find((m) => m.timestamp === d.reply!.ts));
+        return { title: t('Reply to {who}', { who }), kind: q.kind, body: q.words, cancel: t('Cancel reply') };
     }
 
     /** The Encryption information window on this chat: a contact's, or a room's. */

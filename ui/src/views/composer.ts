@@ -1,8 +1,9 @@
 import { LitElement, css, html, nothing, type PropertyValues } from 'lit';
 import { customElement, property, query, state } from 'lit/decorators.js';
 import type { QueuedFile } from '../state/drafts.js';
+import type { PreviewKind } from '../protocol/model.js';
 import { sharedStyles } from './shared-styles.js';
-import { icon } from './icon.js';
+import { icon, KIND_ICON } from './icon.js';
 import { VIDEO_NOTE_MAX_MS, VoiceRecorder, type NoteDevices, type NoteKind } from '../state/voice-recorder.js';
 import { t } from '../i18n/index.js';
 import {
@@ -38,6 +39,8 @@ export interface ComposerBanner {
     title: string;
     /** One line of the target; empty for an edit, whose words are in the field. */
     body: string;
+    /** The target's media kind, whose glyph goes ahead of `body`; '' or absent for words. */
+    kind?: PreviewKind;
     /** What the cancel button says to a screen reader. */
     cancel: string;
 }
@@ -398,7 +401,7 @@ export class AimComposer extends LitElement {
             }
 
             .banner strong,
-            .banner span {
+            .banner .text > span {
                 display: block;
                 white-space: nowrap;
                 overflow: hidden;
@@ -410,9 +413,16 @@ export class AimComposer extends LitElement {
                 font-size: var(--font-size-small);
             }
 
-            .banner span {
+            .banner .text > span {
                 color: var(--text-dim);
                 font-size: var(--font-size-small);
+            }
+
+            /* A file's kind ahead of its words, as in the chat list. */
+            .banner .glyph {
+                display: inline-flex;
+                vertical-align: -2px;
+                margin-right: 3px;
             }
 
             .x {
@@ -1128,7 +1138,7 @@ export class AimComposer extends LitElement {
             <span class="bar"></span>
             <span class="text">
                 <strong>${b.title}</strong>
-                ${b.body ? html`<span>${b.body}</span>` : nothing}
+                ${b.body ? html`<span>${b.kind ? html`<span class="glyph">${icon(KIND_ICON[b.kind], 14)}</span>` : nothing}${b.body}</span>` : nothing}
             </span>
             <button
                 class="x"

@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Store } from '../src/state/store.js';
-import { PAUSE_MS, SEND_CHAT_STATES, STALE_MS, typing, typingText } from '../src/state/typing.js';
+import { LINGER_MS, PAUSE_MS, SEND_CHAT_STATES, STALE_MS, typing, typingText } from '../src/state/typing.js';
 import { fakeBackend, flush } from './fake-transport.js';
 import type { ChatEntry } from '../src/protocol/model.js';
 import '../src/views/features.js';
@@ -38,6 +38,9 @@ describe('who is typing', () => {
         expect(typer.who(ACC, PAVEL)).toEqual(['']);
         expect(typingText(typer.who(ACC, PAVEL), false)).toBe('typing');
         transport.event('message', 'ChatState', { acc: ACC, jid: PAVEL, state: 'paused' });
+        // Still typing for a moment after the pause (LINGER_MS), then not.
+        expect(typer.who(ACC, PAVEL)).toEqual(['']);
+        vi.advanceTimersByTime(LINGER_MS);
         expect(typer.who(ACC, PAVEL)).toEqual([]);
         transport.event('message', 'ChatState', { acc: ACC, jid: ROOM, nick: 'mira', state: 'composing' });
         transport.event('message', 'ChatState', { acc: ACC, jid: ROOM, nick: 'olle', state: 'composing' });
@@ -47,6 +50,23 @@ describe('who is typing', () => {
         // Other accounts' chats are their own.
         expect(typer.who('other@x', PAVEL)).toEqual([]);
         expect(seen).toHaveBeenCalledTimes(5);
+    });
+
+    it('does not flicker: a pause or a second device\'s active followed by composing keeps one typing line', async () => {
+        const { transport, typer } = await setup();
+        const seen = vi.fn();
+        typer.subscribe(seen);
+        transport.event('message', 'ChatState', { acc: ACC, jid: PAVEL, state: 'composing' });
+        for (const state of ['paused', 'composing', 'active', 'composing', 'paused', 'composing']) {
+            transport.event('message', 'ChatState', { acc: ACC, jid: PAVEL, state });
+            vi.advanceTimersByTime(LINGER_MS - 1);
+            expect(typer.who(ACC, PAVEL)).toEqual(['']);
+        }
+        // Told once that typing began, and never in between.
+        expect(seen).toHaveBeenCalledTimes(1);
+        // Gone ends it at once.
+        transport.event('message', 'ChatState', { acc: ACC, jid: PAVEL, state: 'gone' });
+        expect(typer.who(ACC, PAVEL)).toEqual([]);
     });
 
     it('ends with the message that arrives, or after a silence', async () => {
@@ -154,7 +174,8 @@ describe('on screen', () => {
         expect(rowTyping()).toEqual(['typing', 'mira is typing']);
         expect(headerLine()).toBe('typing');
         expect(phantom()).toBeNull();
-        transport.event('message', 'ChatState', { acc: ACC, jid: PAVEL, state: 'active' });
+        // Gone ends it at once; a pause or active only after LINGER_MS.
+        transport.event('message', 'ChatState', { acc: ACC, jid: PAVEL, state: 'gone' });
         await flush();
         await listEl.updateComplete;
         await view.updateComplete;

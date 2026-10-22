@@ -503,6 +503,62 @@ export function attachmentPreview(attachments: Attachment[]): string {
     return att.name || t('File');
 }
 
+/** The media kind a glyph stands for ahead of a preview's words, `''` for words alone (`ChatListModel::previewKindOf`). */
+export type PreviewKind = 'image' | 'video' | 'voice' | 'file' | '';
+
+/** The glyph's kind for a message of one attachment; `''` for words, a tombstone, or several files. */
+export function previewKind(m: Message): PreviewKind {
+    const attachments = m.retracted || m.content?.type !== 'media' ? [] : messageAttachments(m);
+    if (attachments.length !== 1) return '';
+    const a = attachments[0]!;
+    if (a.kind === 'voice') return 'voice';
+    if (a.kind === 'video_note' || a.type === 'video' || (a.mime ?? '').startsWith('video/')) return 'video';
+    if (a.type === 'image') return 'image';
+    return 'file';
+}
+
+const IMAGE_EXT = /\.(?:jpe?g|png|gif|webp|avif|heic|heif|bmp)$/i;
+const VIDEO_EXT = /\.(?:mp4|m4v|mov|webm|mkv|3gp)$/i;
+
+/**
+ * What a reply's quote shows (the user, 2026-10-22: "when we (or someone)
+ * replying to picture - it shows encrypted link, however we can use same
+ * approach as in chat list"): the glyph and the caption, or the glyph and
+ * "Photo", "Video", a file's name. `reply_body` is the target's body as it
+ * was sent, cut to 80 characters, which for a file is its URL -- for an
+ * encrypted share an `aesgcm://` one with the key in its fragment, never
+ * something to show. So the target row itself is asked when the page has
+ * it (words stay words then, a link included), and a body that is one URL
+ * is read by its extension otherwise. A plain web link stays words: only
+ * an `aesgcm://` URL or a picture's or a video's is taken for a file.
+ */
+export function quoteParts(body: string, target?: Message | null): { kind: PreviewKind; words: string } {
+    if (target && !target.retracted) {
+        const kind = previewKind(target);
+        if (target.content?.type === 'media') {
+            const caption = messageBody(target).replace(/\s+/g, ' ').trim();
+            return { kind, words: caption || attachmentPreview(messageAttachments(target)) };
+        }
+        return { kind: '', words: body.split('\n')[0] ?? '' };
+    }
+    const line = body.trim();
+    if (/\s/.test(line) || !/^(?:aesgcm|https?):\/\//i.test(line)) return { kind: '', words: body.split('\n')[0] ?? '' };
+    let path = line.replace(/[?#].*$/, '');
+    try {
+        path = decodeURIComponent(path);
+    } catch {
+        // A stray % in the name: the raw path reads well enough.
+    }
+    if (IMAGE_EXT.test(path)) return { kind: 'image', words: t('Photo') };
+    if (VIDEO_EXT.test(path)) return { kind: 'video', words: t('Video') };
+    if (!/^aesgcm:/i.test(line)) return { kind: '', words: line };
+    // Tacky cuts the quoted line at 80 characters, and an encrypted share's
+    // URL is longer: its name is gone with its extension, so it is only
+    // "an attachment".
+    if (line.endsWith('\u2026')) return { kind: 'file', words: t('Attachment') };
+    return { kind: 'file', words: path.split('/').pop() || t('Attachment') };
+}
+
 /** How a logged call went, in the words `<aim-call-log-row>` uses, short. */
 function callPreview(call: CallLog): string {
     const glyph = call.video ? '\u{1f4f9}' : '\u260e';

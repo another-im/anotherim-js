@@ -370,14 +370,14 @@ describe('a forwarded message names its author', () => {
         const el = await mount(document.createElement('aim-message-row'));
         el.message = row({ forward_author: 'Mira', forward_from: MIRA, forward_date: 1_700_000_000 });
         await el.updateComplete;
-        expect(el.shadowRoot!.querySelector('.forwarded')?.textContent).toMatch(/^Forwarded from Mira, /);
+        expect(el.shadowRoot!.querySelector('.forwarded')?.textContent?.trim()).toBe('Forwarded from Mira');
         el.message = row({ forward_from: MIRA });
         await el.updateComplete;
-        expect(el.shadowRoot!.querySelector('.forwarded')?.textContent).toBe(`Forwarded from ${MIRA}`);
+        expect(el.shadowRoot!.querySelector('.forwarded')?.textContent?.trim()).toBe(`Forwarded from ${MIRA}`);
         // The page's better name for that JID wins over the row's.
         el.forwardAuthor = 'You';
         await el.updateComplete;
-        expect(el.shadowRoot!.querySelector('.forwarded')?.textContent).toBe('Forwarded from You');
+        expect(el.shadowRoot!.querySelector('.forwarded')?.textContent?.trim()).toBe('Forwarded from You');
     });
 
     it('resolves a forward_from through the same names as a reply header, in the chat page', async () => {
