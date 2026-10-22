@@ -1675,7 +1675,8 @@ SCREENS.append(('typing ends', 1100, 720, [
     OPEN_PAVEL,
     CHAT_STATE.format(jid="{ jid: 'pavel@another.im', state: 'composing' }"),
     ('the header says it', f"!!{TYPING_LINE}"),
-    CHAT_STATE.format(jid="{ jid: 'pavel@another.im', state: 'paused' }"),
+    # Gone ends it at once; a pause only after typing.ts's LINGER_MS.
+    CHAT_STATE.format(jid="{ jid: 'pavel@another.im', state: 'gone' }"),
     ('the presence line comes back', f"!{TYPING_LINE} && !!{CHAT}.querySelector('header .subject.presence')"),
 ]))
 
