@@ -445,6 +445,7 @@
     "Ignore for 7 days": "Nepaisyti 7 dienas",
     "Ignoring errors ended {date}": "Klaidų nepaisymas baigėsi {date}",
     "Image": "Paveikslėlis",
+    "In a chat with a contact, a file goes straight to their device when both can. Off: files go through your server, and directly only when it takes no upload.": "Pokalbyje su kontaktu failas keliauja tiesiai į jo įrenginį, kai abu tai gali. Išjungta: failai siunčiami per jūsų serverį, o tiesiogiai – tik kai jis nepriima įkėlimo.",
     "In": "Gauta",
     "In a browser tab the browser checks the server’s certificate, and another.im cannot accept one for you: open the server’s address in a tab and accept its certificate there, or use the desktop or Android app.": "Naršyklės kortelėje serverio sertifikatą tikrina naršyklė, ir another.im negali jo priimti už jus: atverkite serverio adresą kortelėje ir priimkite sertifikatą ten arba naudokite kompiuterio ar Android programėlę.",
     "In the background": "Fone",
@@ -964,6 +965,7 @@
         "many": "Siųsti į {n} pokalbio",
         "other": "Siųsti į {n} pokalbių"
     },
+    "Send files directly": "Siųsti failus tiesiogiai",
     "Send typing notifications": "Siųsti rašymo pranešimus",
     "Send without encryption": "Siųsti be šifravimo",
     "Sending": "Siunčiama",

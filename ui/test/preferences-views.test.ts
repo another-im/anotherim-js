@@ -125,6 +125,16 @@ describe('the preferences sheet', () => {
         expect(await store.api.settingGet('attachment_autofetch_foreign')).toBe('1');
         expect(sw('autofetch-foreign').getAttribute('aria-checked')).toBe('true');
 
+        // Files go through the server unless direct transfer is chosen (the user, 2026-10-23).
+        const p2p = () => root.querySelector<HTMLButtonElement>('.media .file-transfer-p2p')!;
+        expect(p2p().getAttribute('role')).toBe('switch');
+        expect(p2p().getAttribute('aria-checked')).toBe('false');
+        p2p().click();
+        await wait(20);
+        await el.updateComplete;
+        expect(await store.api.settingGet('file_transfer_p2p')).toBe('1');
+        expect(p2p().getAttribute('aria-checked')).toBe('true');
+
         const keep = () => root.querySelector<HTMLButtonElement>('.media .keep-attachments-decrypted')!;
         expect(keep().getAttribute('role')).toBe('switch');
         expect(keep().getAttribute('aria-checked')).toBe('false');

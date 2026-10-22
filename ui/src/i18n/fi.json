@@ -441,6 +441,7 @@
     "Ignore for 7 days": "Ohita 7 päivää",
     "Ignoring errors ended {date}": "Virheiden ohittaminen päättyi {date}",
     "Image": "Kuva",
+    "In a chat with a contact, a file goes straight to their device when both can. Off: files go through your server, and directly only when it takes no upload.": "Keskustelussa yhteystiedon kanssa tiedosto menee suoraan hänen laitteeseensa, kun molemmat pystyvät siihen. Pois: tiedostot kulkevat palvelimesi kautta ja suoraan vain, kun palvelin ei ota latausta vastaan.",
     "In": "Sisään",
     "In a browser tab the browser checks the server’s certificate, and another.im cannot accept one for you: open the server’s address in a tab and accept its certificate there, or use the desktop or Android app.": "Selaimen välilehdellä palvelimen varmenteen tarkistaa selain, eikä another.im voi hyväksyä sitä puolestasi: avaa palvelimen osoite välilehdellä ja hyväksy varmenne siellä tai käytä työpöytä- tai Android-sovellusta.",
     "In the background": "Taustalla",
@@ -942,6 +943,7 @@
         "one": "Lähetä {n} keskusteluun",
         "other": "Lähetä {n} keskusteluun"
     },
+    "Send files directly": "Lähetä tiedostot suoraan",
     "Send typing notifications": "Lähetä kirjoitusilmoituksia",
     "Send without encryption": "Lähetä salaamatta",
     "Sending": "Lähetetään",

@@ -445,6 +445,7 @@
     "Ignore for 7 days": "Ігнорувати 7 днів",
     "Ignoring errors ended {date}": "Ігнорування помилок завершилося {date}",
     "Image": "Зображення",
+    "In a chat with a contact, a file goes straight to their device when both can. Off: files go through your server, and directly only when it takes no upload.": "У чаті з контактом файл іде прямо на його пристрій, коли це можливо для обох. Вимкнено: файли йдуть через ваш сервер, а напряму — лише якщо сервер не приймає завантаження.",
     "In": "Вхідні",
     "In a browser tab the browser checks the server’s certificate, and another.im cannot accept one for you: open the server’s address in a tab and accept its certificate there, or use the desktop or Android app.": "У вкладці браузера сертифікат сервера перевіряє сам браузер, і another.im не може прийняти його за вас: відкрийте адресу сервера у вкладці й прийміть сертифікат там або скористайтеся застосунком для комп’ютера чи Android.",
     "In the background": "У фоні",
@@ -964,6 +965,7 @@
         "many": "Надіслати до {n} чатів",
         "other": "Надіслати до {n} чату"
     },
+    "Send files directly": "Надсилати файли напряму",
     "Send typing notifications": "Надсилати сповіщення про набір тексту",
     "Send without encryption": "Надіслати без шифрування",
     "Sending": "Надсилання",

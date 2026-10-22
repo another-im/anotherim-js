@@ -441,6 +441,7 @@
     "Ignore for 7 days": "Eira 7 päeva",
     "Ignoring errors ended {date}": "Vigade eiramine lõppes {date}",
     "Image": "Pilt",
+    "In a chat with a contact, a file goes straight to their device when both can. Off: files go through your server, and directly only when it takes no upload.": "Kontaktiga vestluses läheb fail otse tema seadmesse, kui mõlemad seda võimaldavad. Väljas: failid lähevad läbi sinu serveri ja otse ainult siis, kui server üleslaadimist ei võta.",
     "In": "Sisse",
     "In a browser tab the browser checks the server’s certificate, and another.im cannot accept one for you: open the server’s address in a tab and accept its certificate there, or use the desktop or Android app.": "Brauseri vahekaardil kontrollib serveri sertifikaati brauser ja another.im ei saa seda sinu eest aktsepteerida: ava serveri aadress vahekaardil ja aktsepteeri sertifikaat seal või kasuta töölaua- või Androidi rakendust.",
     "In the background": "Taustal",
@@ -942,6 +943,7 @@
         "one": "Saada {n} vestlusesse",
         "other": "Saada {n} vestlusesse"
     },
+    "Send files directly": "Saada failid otse",
     "Send typing notifications": "Saada kirjutamise teavitusi",
     "Send without encryption": "Saada krüpteerimata",
     "Sending": "Saatmine",

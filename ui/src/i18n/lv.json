@@ -443,6 +443,7 @@
     "Ignore for 7 days": "Ignorēt 7 dienas",
     "Ignoring errors ended {date}": "Kļūdu ignorēšana beidzās {date}",
     "Image": "Attēls",
+    "In a chat with a contact, a file goes straight to their device when both can. Off: files go through your server, and directly only when it takes no upload.": "Sarunā ar kontaktu fails nonāk tieši viņa ierīcē, ja abi to spēj. Izslēgts: faili iet caur jūsu serveri un tieši tikai tad, ja tas nepieņem augšupielādi.",
     "In": "Ienākošie",
     "In a browser tab the browser checks the server’s certificate, and another.im cannot accept one for you: open the server’s address in a tab and accept its certificate there, or use the desktop or Android app.": "Pārlūka cilnē servera sertifikātu pārbauda pārlūks, un another.im nevar to pieņemt tavā vietā: atver servera adresi cilnē un pieņem sertifikātu tur vai izmanto datora vai Android lietotni.",
     "In the background": "Fonā",
@@ -952,6 +953,7 @@
         "one": "Sūtīt uz {n} tērzēšanu",
         "other": "Sūtīt uz {n} tērzēšanām"
     },
+    "Send files directly": "Sūtīt failus tieši",
     "Send typing notifications": "Sūtīt rakstīšanas paziņojumus",
     "Send without encryption": "Sūtīt bez šifrēšanas",
     "Sending": "Sūta",

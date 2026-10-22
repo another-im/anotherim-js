@@ -27,6 +27,15 @@ export const MESSAGES_FROM_STRANGERS = 'messages_from_strangers';
  * Read by `attachments.ts` too.
  */
 export const KEEP_DECRYPTED = 'keep_attachments_decrypted';
+/**
+ * JINGLE-FT.md: `1` sends a file straight to a contact's device in a
+ * one-to-one chat where both ends can; anything else (the default, the
+ * user, 2026-10-23: "default is http file transfer. but in settings p2p
+ * may be turned on") uploads it, and libtacky (1.1.0-rc3) goes direct only
+ * where the server takes no upload of the file. `0` also keeps libtacky
+ * from listening for a direct SOCKS5 connection.
+ */
+export const FILE_TRANSFER_P2P = 'file_transfer_p2p';
 export const CHAT_AVATARS = 'chat_avatars';
 /**
  * XEP-0449 stickers drawn as stickers: `1` (the default) draws a sticker's
@@ -121,6 +130,7 @@ export const DEFAULTS: Readonly<Record<string, string>> = {
     [AUTOFETCH_FOREIGN]: '0',
     [MESSAGES_FROM_STRANGERS]: '0',
     [KEEP_DECRYPTED]: '0',
+    [FILE_TRANSFER_P2P]: '0',
     [CHAT_AVATARS]: '1',
     [SHOW_STICKERS]: '1',
     [MESSAGE_STYLING]: '1',

@@ -5,6 +5,7 @@ import { onStoreOpen } from '../state/store.js';
 import {
     AUTOFETCH,
     AUTOFETCH_FOREIGN,
+    FILE_TRANSFER_P2P,
     AUTOFETCH_MAX,
     KEEP_DECRYPTED,
     MESSAGES_FROM_STRANGERS,
@@ -1209,6 +1210,16 @@ export class AimPreferences extends LitElement {
                 onChange: (on) => p.set(AUTOFETCH_FOREIGN, on ? '1' : '0'),
             }),
             this.#keepDecrypted(p),
+            // Off by default: a file goes through the server (the user, 2026-10-23).
+            toggleRow({
+                title: t('Send files directly'),
+                subtitle: t(
+                    'In a chat with a contact, a file goes straight to their device when both can. Off: files go through your server, and directly only when it takes no upload.',
+                ),
+                checked: p.get(FILE_TRANSFER_P2P) === '1',
+                cls: 'file-transfer-p2p',
+                onChange: (on) => p.set(FILE_TRANSFER_P2P, on ? '1' : '0'),
+            }),
         ]);
     }
 
