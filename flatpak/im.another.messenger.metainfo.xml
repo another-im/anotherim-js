@@ -42,6 +42,18 @@
   </developer>
 
   <releases>
+    <release version="0.7.0~rc3" date="2026-10-23" type="development">
+      <description>
+        <p>
+          Built on libtacky 1.1.0-rc3. Files go through your server unless
+          you turn on Send files directly; a file goes directly anyway when
+          the server takes no upload of it. A reply to a picture or a file
+          quotes it by its icon and caption instead of its link, forwards
+          are marked as in other messengers, and the typing line no longer
+          flickers.
+        </p>
+      </description>
+    </release>
     <release version="0.7.0~rc2" date="2026-10-22" type="development">
       <description>
         <p>

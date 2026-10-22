@@ -17,7 +17,7 @@ are libtacky's.
 - **The Android app**: the same Tauri shell built for Android, with a Kotlin
   half for push, calls and files (`src-tauri/gen/android/`).
 
-Version 0.7.0-rc2, a release candidate: breaking changes may still be made. Licence MPL-2.0
+Version 0.7.0-rc3, a release candidate: breaking changes may still be made. Licence MPL-2.0
 (`LICENSE`); the libtacky it embeds is GPL-3.0.
 
 ## Architecture
@@ -129,7 +129,7 @@ README, *Supported features*).
 
 ## Status and tests
 
-Release candidate (0.7.0-rc2): breaking changes may still be made. Every feature above has
+Release candidate (0.7.0-rc3): breaking changes may still be made. Every feature above has
 tests against a fake transport or the in-page mock backend, and the shell's
 plain-std modules have unit tests of their own. Nothing has been verified by
 hand against public servers and other clients as a release check, which is
@@ -142,13 +142,13 @@ Kotlin and the binding not measured. The test cases the tree defines:
 
 | suite | how it runs | files | cases | last run |
 |---|---|---:|---:|---|
-| UI (vitest, happy-dom) | `make test-ui` | 188 | 2,566 | 2026-10-22, all passed (8 skipped) |
-| Types and language catalogues | `make check` (tsc, then `make i18n-check`) | -- | -- | 2026-10-22, passed |
-| Tauri shell, plain-std modules | `make test-shell` | 29 | 185 | 2026-10-22, all passed |
+| UI (vitest, happy-dom) | `make test-ui` | 189 | 2,574 | 2026-10-23, all passed (8 skipped) |
+| Types and language catalogues | `make check` (tsc, then `make i18n-check`) | -- | -- | 2026-10-23, passed |
+| Tauri shell, plain-std modules | `make test-shell` | 29 | 185 | 2026-10-23, all passed |
 | Tauri shell, the whole crate against `libtacky.a` | `make test-embed`, after `make backend` | 22 | 107 | 2026-10-10 against libtacky v1.0.0-alpha11, all passed (80 built without the desktop feature: 74 in the crate, 6 in `tests/embed.rs`) |
 | Android, JVM unit tests | gradle `:app:testUniversalFreeReleaseUnitTest` and `:app:testUniversalGmsReleaseUnitTest` in the android image (the same tests in each flavor) | 19 | 173 | 2026-10-12, all passed in both |
 | wasm worker, under node | `make test-worker` | 5 | 160 checks | 2026-10-12 against libtacky v1.0.0-beta7: boot 35, omemo 3, host 18, store 64 and page 40 passed |
-| WebKitGTK layout smoke | `make webkit-smoke` | 1 | 2,560 checks | 2026-10-22, all passed |
+| WebKitGTK layout smoke | `make webkit-smoke` | 1 | 2,560 checks | 2026-10-23, all passed |
 | Chromium smoke of `dist/web` | `make web-smoke` | 1 | 1 | not run for this count |
 
 ## Supported platforms

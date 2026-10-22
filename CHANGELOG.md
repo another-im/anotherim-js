@@ -4,6 +4,35 @@ What changed in another.im, newest first, in plain words. Each version
 names the libtacky it is built on: that is the library underneath that
 talks to the server.
 
+## 0.7.0-rc3 — 2026-10-23
+
+Built on libtacky 1.1.0-rc3.
+
+**Changed**
+- Files go through your server by default. Sending a file straight to a
+  contact's device is a choice now: Preferences → Data and storage →
+  Send files directly. Even with it off, a file goes directly in a chat
+  with a contact when your server takes no upload of it (no upload
+  service, or the file is over its limit). Before, a file was offered
+  directly by default and could sit at "offering direct transfer" until
+  the contact accepted it.
+- A forward in the chat list is marked with an arrow before the words
+  instead of "Forwarded:", and the bubble heads it with "Forwarded from
+  …" in the accent colour; the original's date shows on hover.
+
+**Fixed**
+- A reply to a picture, video or file quotes it as the chat list does,
+  with its icon and its caption or "Photo", "Video" or the file's name,
+  instead of its (encrypted) link. The reply bar over the message field
+  does the same.
+- "typing" no longer flickers in and out with the status line in the
+  chat header and the chat list while a contact types: it stays for a
+  few seconds after they pause.
+- People on Telegram or another network you have linked through a
+  gateway become your contacts without a request to answer, and a gateway
+  chat's first opening also brings back messages that were dropped before
+  the gateway was set up.
+
 ## 0.7.0-rc2 — 2026-10-22
 
 Built on libtacky 1.1.0-rc2.
