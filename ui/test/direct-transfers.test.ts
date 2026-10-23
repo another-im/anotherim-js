@@ -4,10 +4,10 @@ import { Backend } from '../src/protocol/backend.js';
 import { TackyApi } from '../src/protocol/api.js';
 import type { InboundFrame, JsonValue, OutboundFrame } from '../src/protocol/frames.js';
 import type { Transport } from '../src/protocol/transport.js';
-import type { Message } from '../src/protocol/model.js';
+import type { Attachment, Message } from '../src/protocol/model.js';
 import { MockTransport } from '../src/protocol/mock/mock-transport.js';
 import { mockHandler } from '../src/protocol/mock/handlers.js';
-import { HISTORY } from '../src/protocol/mock/fixtures.js';
+import { HISTORY, attachment, nowUs } from '../src/protocol/mock/fixtures.js';
 import { Calls } from '../src/state/calls.js';
 import { DirectTransfers } from '../src/state/direct-transfers.js';
 import { Attachments } from '../src/state/attachments.js';
@@ -357,6 +357,120 @@ describe('a `p2p:` attachment is read from the backend, not fetched', () => {
         await flush();
         await flush();
         expect(att.get('p2p:dead/x.bin')).toMatchObject({ state: 'failed', error: expect.stringContaining('no such file') });
+    });
+});
+
+describe('our own direct file, its url now `p2p:` (#47)', () => {
+    /*
+     * bmt: "after sending a picture/video to a contact, the sender can't
+     * open it ... the viewer shows \"couldn't fetch it\"". The backend
+     * rewrites the sender's url to `p2p:` once the contact's device has the
+     * file, and the sender's store need not hold it under that url: it is
+     * read from the path it was sent from, as an uploaded one is.
+     */
+    function reader(there: () => boolean) {
+        const reads: Array<[string, string]> = [];
+        const api = {
+            fileRead: async (_acc: string, url: string, path = '') => {
+                reads.push([url, path]);
+                if (!path) throw new Error('file is not on disk');
+                if (!there()) throw new Error('file is not on disk');
+                return new Uint8Array([7, 8, 9]);
+            },
+            settingGet: async () => '',
+        } as unknown as TackyApi;
+        vi.stubGlobal('URL', Object.assign(URL, { createObjectURL: () => 'blob:own', revokeObjectURL: () => undefined }));
+        const att = new Attachments(api, () => undefined);
+        att.useAccount(() => ACC);
+        return { att, reads };
+    }
+
+    it('a picture is read from its path, and so is the viewer\'s original', async () => {
+        const { att, reads } = reader(() => true);
+        att.want('p2p:beef/pic.png', { mime: 'image/png', path: '/outbox/pic.png' });
+        await flush();
+        await flush();
+        await flush();
+        expect(att.get('p2p:beef/pic.png')?.state).toBe('done');
+        expect([...(await att.bytes('p2p:beef/pic.png'))]).toEqual([7, 8, 9]);
+        expect(reads).toEqual([
+            ['p2p:beef/pic.png', '/outbox/pic.png'],
+            ['p2p:beef/pic.png', '/outbox/pic.png'],
+        ]);
+    });
+
+    it('a file gone from its path is read by its url, as before', async () => {
+        const { att, reads } = reader(() => false);
+        att.want('p2p:beef/pic.png', { mime: 'image/png', path: '/outbox/pic.png' });
+        await flush();
+        await flush();
+        await flush();
+        expect(reads).toEqual([
+            ['p2p:beef/pic.png', '/outbox/pic.png'],
+            ['p2p:beef/pic.png', ''],
+        ]);
+        expect(att.get('p2p:beef/pic.png')?.state).toBe('failed');
+    });
+
+    it('a video only noted (never drawn in place) opens from its path', async () => {
+        const { att, reads } = reader(() => true);
+        att.notePath('p2p:cafe/clip.mp4', '/outbox/clip.mp4');
+        expect(att.get('p2p:cafe/clip.mp4')).toBeUndefined();
+        expect([...(await att.bytes('p2p:cafe/clip.mp4'))]).toEqual([7, 8, 9]);
+        expect(reads).toEqual([['p2p:cafe/clip.mp4', '/outbox/clip.mp4']]);
+    });
+
+    it('the picture drawn while it went out settles a `p2p:` row too', async () => {
+        const { att, reads } = reader(() => true);
+        expect(att.settle('p2p:beef/pic.png', { src: 'blob:shot', width: 4, height: 3 }, { path: '/outbox/pic.png' })).toBe(true);
+        expect(att.get('p2p:beef/pic.png')).toMatchObject({ state: 'done', src: 'blob:shot' });
+        expect([...(await att.bytes('p2p:beef/pic.png'))]).toEqual([7, 8, 9]);
+        expect(reads).toEqual([['p2p:beef/pic.png', '/outbox/pic.png']]);
+    });
+
+    describe('the store records the path of every outgoing file', () => {
+        const PAVEL = 'pavel@another.im';
+        let saved: Message[];
+        beforeEach(() => {
+            saved = HISTORY[PAVEL]!;
+            const own = (ts: number, a: Partial<Attachment> & Pick<Attachment, 'url'>): Message =>
+                ({
+                    ...saved[0]!,
+                    timestamp: ts,
+                    is_outgoing: true,
+                    from_jid: '',
+                    content: { type: 'media', caption: '', attachments: [attachment(a)] },
+                }) as Message;
+            HISTORY[PAVEL] = [
+                ...saved,
+                own(nowUs() - 2_000_000, { url: 'p2p:cafe/clip.mp4', path: '/outbox/clip.mp4', type: 'video', name: 'clip.mp4', mime: 'video/mp4' }),
+                own(nowUs() - 1_000_000, { url: 'p2p:beef/pic.png', path: '/outbox/pic.png', type: 'image', name: 'pic.png', mime: 'image/png' }),
+            ];
+        });
+        afterEach(() => {
+            HISTORY[PAVEL] = saved;
+            mockHandler('file.read', () => {
+                throw new Error('file is not on disk');
+            });
+        });
+
+        it('a picture and a video sent directly both read with their paths', async () => {
+            const reads: Array<{ url: string; path: string }> = [];
+            mockHandler('file.read', (args) => {
+                reads.push({ url: String(args.url), path: String(args.path ?? '') });
+                if (!args.path) throw new Error('file is not on disk');
+                return toBase64(new Uint8Array([1, 2]));
+            });
+            vi.stubGlobal('URL', Object.assign(URL, { createObjectURL: () => 'blob:own', revokeObjectURL: () => undefined }));
+            const { store } = await opened();
+            await store.openChat(PAVEL);
+            await wait(40);
+            expect(store.state.transfers['p2p:beef/pic.png']?.state).toBe('done');
+            await store.openAttachment('p2p:cafe/clip.mp4', 'video/mp4');
+            expect(reads).toContainEqual({ url: 'p2p:beef/pic.png', path: '/outbox/pic.png' });
+            expect(reads).toContainEqual({ url: 'p2p:cafe/clip.mp4', path: '/outbox/clip.mp4' });
+            expect(reads.filter((r) => !r.path)).toEqual([]);
+        });
     });
 });
 

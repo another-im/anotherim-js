@@ -1434,6 +1434,9 @@ export class Store {
             // someone else's on a host the reader listed (the user: "For
             // all files which size do not exceed the client's limit").
             if (!a.url) continue;
+            // Our own file sent by path, whatever it is: the viewer, Open
+            // and "Save…" read it there, a direct one's `p2p:` url too (#47).
+            if (m.is_outgoing && a.path) this.#attachments.notePath(a.url, a.path);
             if (a.type !== 'image' && a.kind !== 'video_note' && (m.is_outgoing || !this.#attachments.listed(a.url))) continue;
             this.#attachments.want(a.url, {
                 auto: !m.is_outgoing,
@@ -1459,7 +1462,11 @@ export class Store {
         for (const m of messages) {
             if (!m.is_outgoing) continue;
             for (const a of messageAttachments(m)) {
-                if ((a.type !== 'image' && a.kind !== 'video_note') || !a.url || !a.path || this.#attachments.get(a.url)) continue;
+                if (!a.url || !a.path) continue;
+                // Every file of ours, not only what is drawn in place: a
+                // video or a file opens from its path as well (#47).
+                this.#attachments.notePath(a.url, a.path);
+                if ((a.type !== 'image' && a.kind !== 'video_note') || this.#attachments.get(a.url)) continue;
                 // The picture the page drew while it went up, when it did;
                 // else read from the path.
                 if (this.#settleOwn(a.url, a.path)) continue;

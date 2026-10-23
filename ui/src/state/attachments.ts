@@ -329,6 +329,16 @@ export class Attachments {
     }
 
     /**
+     * Where the backend keeps our own file behind `url` (`file read -path`),
+     * without fetching anything: a video or a file of ours is not drawn in
+     * place, but the viewer, Open and "Save…" read it from there rather than
+     * asking the url -- a `p2p:` url the sender's own store may not hold (#47).
+     */
+    notePath(url: string, path: string): void {
+        if (url && path) this.#paths.set(url, path);
+    }
+
+    /**
      * The size the message gave for a file (SIMS `<size>`, the row's
      * `size`), when it gave one: only to say, when an encrypted share does
      * not decrypt, whether what arrived was the length it should have been
@@ -356,7 +366,10 @@ export class Attachments {
          * "nothing happened and nobody said why" looks like from the outside.
          */
         const direct = isDirectUrl(url);
-        if (opts.path && !direct) this.#paths.set(url, opts.path);
+        // A direct file of our own keeps its path too: the backend rewrites
+        // the url to `p2p:` once the contact's device has it, and the sender
+        // reads the file where it was sent from (#47).
+        if (opts.path) this.#paths.set(url, opts.path);
         if (!direct && !fetchable(url)) {
             trace('media', 'want: not a fetchable url', { url: loggable(url) });
             return;
@@ -574,7 +587,7 @@ export class Attachments {
      * caller then still owns `shot.src`.
      */
     settle(url: string, shot: { src: string; width: number; height: number }, own: { plain?: Blob; path?: string } = {}): boolean {
-        if (!fetchable(url)) return false;
+        if (!fetchable(url) && !isDirectUrl(url)) return false;
         const seen = this.#state.get(url);
         if (seen && (seen.state === 'active' || seen.state === 'done')) return false;
         if (own.plain) this.#local.set(url, own.plain);
@@ -813,10 +826,11 @@ export class Attachments {
     // -- the fetch -----------------------------------------------------
 
     async #fetch(url: string, auto: boolean, mime: string, from = ''): Promise<void> {
-        if (isDirectUrl(url)) return this.#read(url, mime);
         // Our own file, still where the backend was handed it: read there,
-        // and no GET of our own upload.
+        // and no GET of our own upload -- nor a `file read` of a direct url
+        // the sender's store does not hold (#47).
         const own = await this.#ownBytes(url);
+        if (!own && isDirectUrl(url)) return this.#read(url, mime);
         if (own) {
             trace('media', 'fetch: our own file, from its path', { url: loggable(url), bytes: own.byteLength });
             return this.#finish(url, new Blob([own as BlobPart], { type: safeBlobType(mime) }), mime).catch((err: unknown) =>

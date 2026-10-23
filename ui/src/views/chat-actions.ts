@@ -124,6 +124,23 @@ function pickedText(): string {
     }
 }
 
+/**
+ * "Copy image" on the message menu: the full picture, read the way the
+ * viewer reads it (our own from its path, a direct one included), onto the
+ * clipboard, and let go again.
+ */
+export async function copyImageOf(store: Store, url: string, mime = ''): Promise<void> {
+    let src = '';
+    try {
+        src = await store.openAttachment(url, mime);
+        await store.copyImage(src, mime);
+    } catch (err) {
+        store.ui.toast(failure(err, t('Could not copy')), 5000);
+    } finally {
+        if (src) store.closeAttachment(src);
+    }
+}
+
 contribute('message', 100, ({ acc, chat, message: m }, store) => {
     // A logged call (call-log-row.ts) is no stanza anyone sent: nothing to
     // answer, pass on or pick, only its words to copy.
@@ -131,6 +148,7 @@ contribute('message', 100, ({ acc, chat, message: m }, store) => {
     if (call) return [{ label: t('Copy'), icon: 'contentCopy', run: () => void store.ui.copy(callText(call, m.timestamp)) }];
     const live = !m.retracted;
     const picked = pickedText();
+    const image = messageAttachments(m).find((a) => a.type === 'image' && !!a.url);
     return [
         live && { label: t('Reply'), icon: 'reply', run: () => drafts(store).replyTo(acc, chat.jid, m) },
         live && {
@@ -144,6 +162,14 @@ contribute('message', 100, ({ acc, chat, message: m }, store) => {
             icon: 'contentCopy',
             run: () => void store.ui.copy(label(m)),
         },
+        // The picture itself, as the viewer's Copy does: Copy alone gives
+        // the words, which for a picture are its file name (#47).
+        live &&
+            !!image && {
+                label: t('Copy image'),
+                icon: 'contentCopy',
+                run: () => void copyImageOf(store, image.url, image.mime),
+            },
         // The words in a block of their own for the selection handles: a
         // finger cannot pick them in the bubble, whose long press selects
         // the message (sheets/message-text.ts).
