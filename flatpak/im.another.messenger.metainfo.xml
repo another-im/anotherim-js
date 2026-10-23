@@ -42,6 +42,18 @@
   </developer>
 
   <releases>
+    <release version="0.7.0" date="2026-10-23" type="stable">
+      <description>
+        <p>
+          another.im 0.7, built on libtacky 1.1: a much faster catch-up,
+          Contacts and Bookmarks in one place with roster groups and a
+          Calls list, files through your server unless you choose to send
+          them directly, the reason shown under a message that could not
+          be sent, replies that show the picture or file they answer,
+          Telegram-style forwards, the new stickers and Find people.
+        </p>
+      </description>
+    </release>
     <release version="0.7.0~rc3" date="2026-10-23" type="development">
       <description>
         <p>

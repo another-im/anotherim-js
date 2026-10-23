@@ -4,6 +4,58 @@ What changed in another.im, newest first, in plain words. Each version
 names the libtacky it is built on: that is the library underneath that
 talks to the server.
 
+## 0.7 — 2026-10-23
+
+Built on libtacky 1.1. Versions are named without a trailing .0 from now
+on: 0.7, then 0.7.1.
+
+**Since 0.7.0-rc3**
+- A message or file that could not be sent says why, under it: "The file
+  is larger than your server accepts (10 MB)", "Your server takes no file
+  uploads", the server's own words when it refused a message, what went
+  wrong with the encryption. Before, a file over the server's limit said
+  only "Not sent". The reason stays with the message after a restart.
+- Opening a file: more kinds a sender names are only ever saved, never
+  handed to the system to open: ClickOnce and Python apps, update and
+  cabinet installers, Office add-ins, web queries, RTF, OneNote, remote
+  desktop files, themes, configuration profiles.
+- The version shows as 0.7 in About and on the welcome screen.
+
+**From libtacky 1.1** (since rc3, after a review of everything since 1.0):
+- A Telegram (or other gateway) chat takes its history only from a real
+  gateway, and only messages between you and that contact: another kind
+  of contact could have written messages into your history.
+- People on a server you are subscribed to become contacts without a
+  question only when that server is a gateway; a plain server's users
+  ask, as anyone does.
+- If saving incoming messages to disk fails, the server is not told they
+  arrived, so it sends them again; and a message of yours is not sent
+  when it could not be saved first.
+
+**What 0.7 brings, in short** (the entries below have the details):
+- Much faster catch-up after a sleep or a reconnect, and no flicker
+  while it runs.
+- Contacts & Bookmarks in one place: add contact, find people, roster
+  groups, bookmarks you can manage. A Calls list. A simpler New chat.
+- Files go through your server unless you turn on Send files directly;
+  a file the app cannot show asks to open or save.
+- Replies to pictures and files show what they answer; forwards are
+  marked as in Telegram; typing no longer flickers.
+- Find people in your server's directory; contacts on Telegram and other
+  networks through a gateway, with their history.
+- The new stickers: packs from your server, your own packs, Telegram
+  sets.
+- Contact info: rename in place, tap to copy, Mute; Photos and Videos
+  apart in the gallery.
+- The Enter key's three choices; conversation details beside the chat;
+  sender names in every room.
+- Windows notifications under another.im's name; Flatpak drag and drop.
+
+**Before you update a server:** push and the people directory use new
+protocol names (urn:tacky:push:*, urn:tacky:directory:0): Web Push, FCM
+push and Find people need apushd and the server modules from 2026-10-21
+or later.
+
 ## 0.7.0-rc3 — 2026-10-23
 
 Built on libtacky 1.1.0-rc3.
