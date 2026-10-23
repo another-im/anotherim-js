@@ -2117,5 +2117,9 @@
         "other": "Jūsų serveris nepriėmė kontaktų pakeitimų: {n}."
     },
     "chat notifications\u0004Mute": "Nutildyti",
-    "chat notifications\u0004Unmute": "Įjungti pranešimus"
+    "chat notifications\u0004Unmute": "Įjungti pranešimus",
+    "The file is larger than your server accepts ({max})": "Failas didesnis, nei priima jūsų serveris ({max})",
+    "The file is larger than your server accepts": "Failas didesnis, nei priima jūsų serveris",
+    "Your server takes no file uploads": "Jūsų serveris nepriima failų",
+    "The upload was cut off when the app closed": "Įkėlimas nutrūko uždarius programą"
 }

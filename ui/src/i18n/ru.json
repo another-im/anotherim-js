@@ -2117,5 +2117,9 @@
         "other": "Ваш сервер не принял изменения контактов: {n}."
     },
     "chat notifications\u0004Mute": "Без звука",
-    "chat notifications\u0004Unmute": "Включить уведомления"
+    "chat notifications\u0004Unmute": "Включить уведомления",
+    "The file is larger than your server accepts ({max})": "Файл больше, чем принимает ваш сервер ({max})",
+    "The file is larger than your server accepts": "Файл больше, чем принимает ваш сервер",
+    "Your server takes no file uploads": "Ваш сервер не принимает файлы",
+    "The upload was cut off when the app closed": "Загрузка прервалась при закрытии приложения"
 }

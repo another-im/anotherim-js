@@ -2009,5 +2009,9 @@
         "other": "Sinu server ei võtnud {n} kontakti muudatusi vastu."
     },
     "chat notifications\u0004Mute": "Vaigista",
-    "chat notifications\u0004Unmute": "Tühista vaigistus"
+    "chat notifications\u0004Unmute": "Tühista vaigistus",
+    "The file is larger than your server accepts ({max})": "Fail on suurem, kui sinu server vastu võtab ({max})",
+    "The file is larger than your server accepts": "Fail on suurem, kui sinu server vastu võtab",
+    "Your server takes no file uploads": "Sinu server ei võta faile vastu",
+    "The upload was cut off when the app closed": "Üleslaadimine katkes, kui rakendus suleti"
 }

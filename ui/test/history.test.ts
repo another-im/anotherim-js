@@ -360,6 +360,22 @@ describe('ChatHistory live events', () => {
         expect(history.state.messages[1]!.server_status).toBe('');
     });
 
+    it("keeps a failure's words from its <Status>, and forgets them when the row goes again", async () => {
+        const { transport, history } = await opened(false, [row(100, { is_outgoing: true, server_status: 'uploading' })]);
+        transport.event('message', 'Status', {
+            acc: ACC,
+            jid: CHAT,
+            timestamp: 100,
+            server_status: 'failed',
+            fail_reason: 'upload',
+            error: 'file exceeds server limit (11534336 > 10485760)',
+        });
+        expect(history.state.messages[0]).toMatchObject({ server_status: 'failed', error: 'file exceeds server limit (11534336 > 10485760)' });
+        transport.event('message', 'Status', { acc: ACC, jid: CHAT, timestamp: 100, server_status: 'uploading', fail_reason: '' });
+        expect(history.state.messages[0]!.server_status).toBe('uploading');
+        expect(history.state.messages[0]!.error).toBeUndefined();
+    });
+
     it('fails a room send that could not be encrypted, naming who <MembersUnreachable> said stopped it', async () => {
         const own = (ts: number) => row(ts, { is_outgoing: true, server_status: 'pending', encryption: 'omemo' });
         const { transport, history } = await opened(true, [own(100), own(200)]);

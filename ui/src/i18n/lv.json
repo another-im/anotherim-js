@@ -2063,5 +2063,9 @@
         "other": "Jūsu serveris nepieņēma izmaiņas {n} kontaktiem."
     },
     "chat notifications\u0004Mute": "Apklusināt",
-    "chat notifications\u0004Unmute": "Ieslēgt paziņojumus"
+    "chat notifications\u0004Unmute": "Ieslēgt paziņojumus",
+    "The file is larger than your server accepts ({max})": "Fails ir lielāks, nekā jūsu serveris pieņem ({max})",
+    "The file is larger than your server accepts": "Fails ir lielāks, nekā jūsu serveris pieņem",
+    "Your server takes no file uploads": "Jūsu serveris nepieņem failus",
+    "The upload was cut off when the app closed": "Augšupielāde pārtrūka, kad lietotne tika aizvērta"
 }

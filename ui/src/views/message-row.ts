@@ -1630,9 +1630,10 @@ export class AimMessageRow extends LitElement {
         // restart forgets; the row keeps no reason of its own.
         const upload = isLocalUpload(m);
         const why =
-            m.error ||
+            (m.error ? sendErrorText(m.error) : '') ||
+            (upload && this.direct?.state === 'failed' && this.direct.error ? sendErrorText(this.direct.error) : '') ||
             (m.fail_reason ? failReasonText(m.fail_reason) : '') ||
-            (upload ? (this.direct?.state === 'failed' && this.direct.error) || t('Upload failed') : t('Not sent'));
+            (upload ? t('Upload failed') : t('Not sent'));
         return html`<div class="failed-line">
             <span class="why">${why}</span>
             <button class="retry-send" @click=${this.#retrySend}>${t('Retry')}</button>
@@ -2374,9 +2375,26 @@ export function isLocalUpload(m: Message): boolean {
     return !!a && !!a.path && !a.url && !(a.p2p === true || a.p2p === 1);
 }
 
+/**
+ * libtacky's words for a failed send (`Message.error`, since 1.1), in the
+ * reader's language where they are a case it names (the user, 2026-10-23:
+ * an 11 MB file said only "Not sent"), else as they are: whatever refused
+ * the send said something, and that is better than nothing.
+ */
+export function sendErrorText(error: string): string {
+    const limit = /^file exceeds server limit \((\d+) > (\d+)\)$/.exec(error);
+    if (limit) return t('The file is larger than your server accepts ({max})', { max: size(Number(limit[2])) });
+    if (/^PUT status=\S+ code=413\b/.test(error)) return t('The file is larger than your server accepts');
+    if (error === 'no upload service advertised by server') return t('Your server takes no file uploads');
+    if (error === 'interrupted by a restart') return t('The upload was cut off when the app closed');
+    return error;
+}
+
 /** The words for a failure code when tacky gave none of its own. */
 export function failReasonText(reason: string | undefined): string {
     switch (reason) {
+        case 'upload':
+            return t('Upload failed');
         case 'encrypt':
             return t('Could not encrypt');
         case 'policy-violation':

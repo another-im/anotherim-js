@@ -2009,5 +2009,9 @@
         "other": "Palvelimesi ei hyväksynyt {n} yhteystiedon muutoksia."
     },
     "chat notifications\u0004Mute": "Mykistä",
-    "chat notifications\u0004Unmute": "Poista mykistys"
+    "chat notifications\u0004Unmute": "Poista mykistys",
+    "The file is larger than your server accepts ({max})": "Tiedosto on suurempi kuin palvelimesi hyväksyy ({max})",
+    "The file is larger than your server accepts": "Tiedosto on suurempi kuin palvelimesi hyväksyy",
+    "Your server takes no file uploads": "Palvelimesi ei ota vastaan tiedostoja",
+    "The upload was cut off when the app closed": "Lataus katkesi, kun sovellus suljettiin"
 }

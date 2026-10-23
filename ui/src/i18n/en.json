@@ -1271,6 +1271,8 @@
   "The device's own lock guards the screen; a passphrase encrypts the data on disk.": "",
   "The file could not be decrypted: what the server sent does not match the key in the message.": "",
   "The file could not be decrypted: {got} bytes arrived instead of {want}. Try again.": "",
+  "The file is larger than your server accepts": "",
+  "The file is larger than your server accepts ({max})": "",
   "The inactive devices could not be cleared.": "",
   "The invitation could not be accepted: {error}": "",
   "The keys of {n} device that your account no longer lists are deleted from this device. A device still in use adds itself back the next time it connects.": {
@@ -1324,6 +1326,7 @@
   "The store is encrypted. The app lock is off: turn it on in Preferences.": "",
   "The system did not confirm it was you.": "",
   "The two do not match yet.": "",
+  "The upload was cut off when the app closed": "",
   "The window manager’s frame and buttons over the window, instead of the app’s own in its header bars.": "",
   "The window that opened this console is not answering.": "",
   "The {network} gateway you linked asks to see your status.": "",
@@ -1576,6 +1579,7 @@
     "one": "Your server did not accept the change for {n} contact.",
     "other": "Your server did not accept the change for {n} contacts."
   },
+  "Your server takes no file uploads": "",
   "Your status": "",
   "a key you refused": "",
   "a required field": "",

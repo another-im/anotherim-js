@@ -515,6 +515,14 @@ export class ChatHistory {
                     this.#unreachable = null;
                     if (!patch.error) patch.error = t('Could not encrypt for {members}', { members: who.join(', ') });
                 }
+                // A row going again (a retry) forgets the words it failed with.
+                if (patch.server_status !== undefined && patch.server_status !== 'failed' && !('error' in patch)) {
+                    this.#patchRow(ts, (m) => {
+                        const { error: _e, ...rest } = m;
+                        return { ...rest, ...patch };
+                    });
+                    return;
+                }
                 this.#patchRow(ts, (m) => ({ ...m, ...patch }));
                 return;
             }
