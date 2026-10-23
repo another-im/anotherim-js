@@ -1689,6 +1689,7 @@
   "{device} is taken off your device lists and its keys are deleted: it can no longer read new encrypted messages. If it is still in use, it adds itself back the next time it connects.": "",
   "{device} · {trust}": "",
   "{domain} address": "",
+  "{domain} has no people directory.": "",
   "{from} to {until}": "",
   "{jid} did not answer: {reason}": "",
   "{jid} has a device you have not decided about yet. Compare its key with the one the device shows before you trust it.": "",

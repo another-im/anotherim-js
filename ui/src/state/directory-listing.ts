@@ -3,7 +3,8 @@ import type { Store } from './store.js';
 import { Observable, errorText } from './observable.js';
 import { runCommand } from './adhoc.js';
 import { serviceOf } from './gateways.js';
-import { isDirectory, phoneNumber } from './people.js';
+import { directories, isDirectory, phoneNumber } from './people.js';
+import { t } from '../i18n/index.js';
 import { accountSettings } from './account-settings.js';
 import { ownPresence } from './own-presence.js';
 
@@ -46,7 +47,11 @@ export function listingKey(acc: string): string {
  * field changed while listed publishes the listing again.
  *
  * The directory is the service the domain lists as one (`isDirectory`),
- * people.<domain> by name when it lists several or none.
+ * people.<domain> by name when it lists several. A domain that lists none
+ * has none: nothing is sent, and the switch says so (#44: a guessed
+ * people.<domain> came back as the server's "DNS lookup failed: unknown
+ * POSIX error: enoname"). A directory that cannot be reached says the same,
+ * never the server's own words for it (`noDirectory`).
  */
 export class DirectoryListing extends Observable {
     #store: Store;
@@ -121,7 +126,8 @@ export class DirectoryListing extends Observable {
             }
             this.#save(next);
         } catch (err) {
-            this.#error = errorText(err);
+            const text = errorText(err);
+            this.#error = noDirectory(text) ? t('This server has no people directory.') : text;
         } finally {
             this.#busy = false;
             this.changed();
@@ -133,16 +139,17 @@ export class DirectoryListing extends Observable {
         return accountSettings(this.#store, this.#acc).nick || ownPresence(this.#store).name(this.#acc) || this.#acc.split('@')[0] || this.#acc;
     }
 
-    /** The domain's directory: the one it lists, people.<domain> among several or with none. */
+    /** The domain's directory: the one it lists, people.<domain> among several; none listed is an error, nothing sent. */
     async #directory(): Promise<string> {
-        const domain = this.#acc.slice(this.#acc.indexOf('@') + 1);
-        const fallback = `people.${domain}`;
-        const listed = await this.#store.backend
+        const domain = this.#acc.slice(this.#acc.indexOf('@') + 1).toLowerCase();
+        const services = await this.#store.backend
             .request<JsonValue>('search', 'services', { acc: this.#acc })
-            .then((v) => (Array.isArray(v) ? v.map(serviceOf).filter(isDirectory) : []))
-            .catch(() => []);
-        if (listed.length === 1) return listed[0]!.jid;
-        return listed.find((s) => s.jid.toLowerCase() === fallback)?.jid ?? fallback;
+            .then((v) => (Array.isArray(v) ? v.map(serviceOf) : []));
+        // The entries into Find people and My profile's switch follow the answer.
+        directories(this.#store).apply(this.#acc, services);
+        const listed = services.filter(isDirectory);
+        if (!listed.length) throw new Error(t('This server has no people directory.'));
+        return (listed.find((s) => s.jid.toLowerCase() === `people.${domain}`) ?? listed[0]!).jid;
     }
 
     #save(next: Listing): void {
@@ -161,6 +168,16 @@ export class DirectoryListing extends Observable {
         }
         this.changed();
     }
+}
+
+/**
+ * Whether a failure means the directory is not there to reach: the server's
+ * remote-server-not-found and friends, often in its resolver's words ("DNS
+ * lookup failed: unknown POSIX error: enoname", #44), which are not for the
+ * reader.
+ */
+export function noDirectory(text: string): boolean {
+    return /remote-server-not-found|remote-server-timeout|DNS lookup failed|enoname|nxdomain/i.test(text);
 }
 
 /** One account's listing controller, made once per store. */

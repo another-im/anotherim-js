@@ -4,9 +4,9 @@ import type { JsonValue } from '../src/protocol/frames.js';
 import type { WireForm } from '../src/state/forms.js';
 import { runCommand } from '../src/state/adhoc.js';
 import { ContactAdder, reachWords } from '../src/state/add-contact.js';
-import { DirectoryListing, listingKey } from '../src/state/directory-listing.js';
+import { DirectoryListing, listingKey, noDirectory } from '../src/state/directory-listing.js';
 import { gateways } from '../src/state/gateways.js';
-import { directoryAnswers, phoneNumber, queryShape } from '../src/state/people.js';
+import { directories, directoryAnswers, phoneNumber, queryShape } from '../src/state/people.js';
 import { Store } from '../src/state/store.js';
 import '../src/views/find-people-sheet.js';
 import '../src/views/add-contact-sheet.js';
@@ -444,9 +444,8 @@ describe('the directory listing', () => {
         const { transport, d } = await listing();
         const on = d.setListed(true);
         await flush();
-        transport.answer('search', 'services', [] as never);
+        transport.answer('search', 'services', [PEOPLE] as never);
         await flush();
-        // No directory listed: people.<domain> by name.
         expect(transport.calls('adhoc', 'execute')[0]![0]).toMatchObject({ jid: 'people.another.im', node: 'list' });
         transport.answer('adhoc', 'execute', { ...STAGE } as never);
         await flush();
@@ -454,6 +453,32 @@ describe('the directory listing', () => {
         await on;
         expect(d.listing.listed).toBe(false);
         expect(d.error).toBe('A personal code has 11 digits.');
+    });
+
+    it('sends nothing where the domain lists no directory, and says so rather than guess people.<domain> (#44)', async () => {
+        const { transport, store, d } = await listing();
+        const on = d.setListed(true);
+        await flush();
+        transport.answer('search', 'services', [TELEGRAM] as never);
+        await on;
+        expect(transport.calls('adhoc', 'execute')).toEqual([]);
+        expect(d.listing.listed).toBe(false);
+        expect(d.error).toBe('This server has no people directory.');
+        // The entries into Find people learn it too.
+        expect(directories(store).has(ACC)).toBe(false);
+    });
+
+    it("words an unreachable directory as none, never the server's DNS error (#44)", async () => {
+        const { transport, d } = await listing();
+        const on = d.setListed(true);
+        await flush();
+        transport.answer('search', 'services', [PEOPLE] as never);
+        await flush();
+        transport.fail('adhoc', 'execute', 'DNS lookup failed: unknown POSIX error: enoname');
+        await on;
+        expect(d.error).toBe('This server has no people directory.');
+        expect(noDirectory('remote-server-not-found')).toBe(true);
+        expect(noDirectory('A personal code has 11 digits.')).toBe(false);
     });
 
     it('runs a command to its end, and cancels one that will not end', async () => {

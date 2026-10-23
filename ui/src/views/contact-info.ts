@@ -16,6 +16,7 @@ import { ownPresence } from '../state/own-presence.js';
 import { accountsState, stateText } from '../state/accounts.js';
 import { accountSettings, encodeAvatar } from '../state/account-settings.js';
 import { directoryListing } from '../state/directory-listing.js';
+import { directories } from '../state/people.js';
 import { MucRoom, type RoomState } from '../state/muc-room.js';
 import { isMutedByUser } from '../state/mute.js';
 import { isPmJid, openPm, pmJid, pmNick, pmRoom } from '../state/muc-pm.js';
@@ -758,7 +759,10 @@ export class AimContactInfo extends LitElement {
                 s.subscribe(bump),
                 s.onSaved(() => (this.editing = null)),
                 directoryListing(this.store, this.acc).subscribe(bump),
+                // Whether there is a directory to be listed in (#44).
+                directories(this.store).subscribe(bump),
             );
+            directories(this.store).ensure(this.acc);
             s.refresh();
             return;
         }
@@ -978,11 +982,26 @@ export class AimContactInfo extends LitElement {
      * Under our name: a phone number and a personal code, both optional, and
      * "Listed in the people directory", off by default, which publishes the
      * three to the server's directory (state/directory-listing.ts). The
-     * switch moves when the directory has answered.
+     * switch moves when the directory has answered. Where the server has no
+     * directory there are no fields and the switch is off and greyed with
+     * the reason; while that is not known yet, greyed alone (#44, the user:
+     * "do not allow the action when there is no directory").
      */
     #listingRows() {
         const d = directoryListing(this.store, this.acc);
         const l = d.listing;
+        const domain = this.acc.slice(this.acc.indexOf('@') + 1);
+        const has = directories(this.store).has(this.acc);
+        if (has === false) {
+            return toggleRow({
+                title: t('Listed in the people directory'),
+                subtitle: t('{domain} has no people directory.', { domain }),
+                checked: false,
+                disabled: true,
+                cls: 'listed',
+                onChange: () => undefined,
+            });
+        }
         const field = (id: 'phone' | 'code', caption: string, inputmode: string) =>
             this.#fact(
                 html`<input
@@ -1003,9 +1022,9 @@ export class AimContactInfo extends LitElement {
         return html`${field('phone', t('Phone number'), 'tel')} ${field('code', t('Personal code'), 'numeric')}
         ${toggleRow({
             title: t('Listed in the people directory'),
-            subtitle: t('People on {domain} can find you by name, phone number or personal code.', { domain: this.acc.slice(this.acc.indexOf('@') + 1) }),
+            subtitle: t('People on {domain} can find you by name, phone number or personal code.', { domain }),
             checked: l.listed,
-            disabled: d.busy,
+            disabled: d.busy || has !== true,
             cls: 'listed',
             onChange: (on) => void d.setListed(on),
         })}

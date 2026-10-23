@@ -710,6 +710,11 @@ describe('<aim-contact-info> about ourselves', () => {
     it('has a phone number, a personal code and "Listed in the people directory" under our name, off until the directory says listed', async () => {
         const { transport, store, q, el, redraw } = await mounted(null, ACC);
         await redraw();
+        // Greyed until the domain has said it has a directory.
+        expect((q('.switch.listed') as HTMLButtonElement).disabled).toBe(true);
+        transport.answer('search', 'services', [{ jid: 'people.another.im', name: 'People', category: 'directory', type: 'user', features: ['jabber:iq:search'], identities: [] }]);
+        await redraw();
+        expect((q('.switch.listed') as HTMLButtonElement).disabled).toBe(false);
         expect(q('.fact.listing-phone .caption')!.textContent).toBe('Phone number');
         expect(q('.fact.listing-code .caption')!.textContent).toBe('Personal code');
         const sw = q('.switch.listed')!;
@@ -730,6 +735,42 @@ describe('<aim-contact-info> about ourselves', () => {
         await redraw();
         expect(transport.calls('adhoc', 'execute')[0]![0]).toEqual({ acc: ACC, jid: 'people.another.im', node: 'list' });
         expect(q('.switch.listed')!.getAttribute('aria-checked')).toBe('true');
+        el.remove();
+    });
+
+    it('offers no listing where the server has no people directory: no fields, the switch greyed with the reason, nothing sent (#44)', async () => {
+        const { transport, q, el, redraw } = await mounted(null, ACC);
+        await redraw();
+        expect(transport.calls('search', 'services')).toHaveLength(1);
+        transport.answer('search', 'services', []);
+        await redraw();
+        expect(q('#listing-phone')).toBeNull();
+        expect(q('#listing-code')).toBeNull();
+        const sw = q('.switch.listed') as HTMLButtonElement;
+        expect(sw.disabled).toBe(true);
+        expect(sw.getAttribute('aria-checked')).toBe('false');
+        expect(el.shadowRoot!.textContent).toContain('another.im has no people directory.');
+        sw.click();
+        await redraw();
+        expect(transport.calls('adhoc', 'execute')).toEqual([]);
+        expect(q('.listing-error')).toBeNull();
+        el.remove();
+    });
+
+    it("never shows the server's DNS words: a directory that cannot be reached says there is none (#44)", async () => {
+        const { transport, q, el, redraw } = await mounted(null, ACC);
+        await redraw();
+        transport.answer('search', 'services', [{ jid: 'people.another.im', name: 'People', category: 'directory', type: 'user', features: ['jabber:iq:search'], identities: [] }]);
+        await redraw();
+        q('.switch.listed')!.click();
+        await redraw();
+        transport.answer('search', 'services', [{ jid: 'people.another.im', name: 'People', category: 'directory', type: 'user', features: ['jabber:iq:search'], identities: [] }]);
+        await flush();
+        transport.fail('adhoc', 'execute', 'DNS lookup failed: unknown POSIX error: enoname');
+        await redraw();
+        expect(q('.listing-error')!.textContent).toContain('This server has no people directory.');
+        expect(el.shadowRoot!.textContent).not.toContain('enoname');
+        expect(q('.switch.listed')!.getAttribute('aria-checked')).toBe('false');
         el.remove();
     });
 
