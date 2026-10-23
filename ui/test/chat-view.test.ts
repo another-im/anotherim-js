@@ -465,11 +465,16 @@ describe('<aim-chat-view> with the store', () => {
         expect(calls().some((c) => !out(c))).toBe(true);
         const ownHas = !!rows().find((r) => r.message?.is_outgoing)!.avatarJid;
         for (const c of calls()) expect(c.gutter).toBe(out(c) ? ownHas : true);
-        // Our rows say who sent them: our calls take the gutter too.
-        view.messages = view.messages.map((m) => (m.is_outgoing ? { ...m, from_jid: ACC } : m));
+        // Our rows say who sent them: our calls take the gutter too, though
+        // the call rows themselves carry no sender.
+        view.messages = view.messages.map((m) => (m.is_outgoing ? { ...m, from_jid: ACC } : m.content?.type === 'call' ? { ...m, from_jid: '' } : m));
         await view.updateComplete;
         expect(!!rows().find((r) => r.message?.is_outgoing)!.avatarJid).toBe(true);
         for (const c of calls()) expect(c.gutter).toBe(true);
+        // Their rows with no sender have no gutter: nor have their calls.
+        view.messages = view.messages.map((m) => (!m.is_outgoing && m.content?.type !== 'call' ? { ...m, from_jid: '' } : m));
+        await view.updateComplete;
+        for (const c of calls()) expect(c.gutter).toBe(out(c));
         await done();
     });
 
