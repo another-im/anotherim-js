@@ -97,28 +97,65 @@ export function linkRanges(text: string): LinkRange[] {
             start.lastIndex = end;
         }
     }
-    const bare = bareHosts(text).filter((b) => !out.some((r) => b.start < r.end && r.start < b.end));
-    return bare.length ? [...out, ...bare].sort((a, b) => a.start - b.start) : out;
+    return withBare(text, out, bareHosts(text));
+}
+
+/**
+ * The scheme links and the scheme-less ones in one ordered list, in one
+ * walk of both (each is in order already). Where a scheme link starts
+ * inside a scheme-less one's path (`e.com/?u=http://y.com`), the scheme-less
+ * one ends where it starts, trimmed again; one a scheme link starts in or
+ * before is dropped.
+ */
+function withBare(text: string, out: LinkRange[], bare: LinkRange[]): LinkRange[] {
+    if (!bare.length) return out;
+    const merged: LinkRange[] = [];
+    let j = 0;
+    for (const b0 of bare) {
+        let b: LinkRange | null = b0;
+        while (j < out.length && out[j]!.end <= b.start) merged.push(out[j++]!);
+        const r = out[j];
+        if (r && r.start < b.end) {
+            if (r.start <= b.start) continue;
+            const end = trim(text, b.start, r.start);
+            const found = end > b.start ? bareAt(text, b.start, end) : null;
+            b = found && { start: b.start, end, ...found };
+        }
+        if (b) merged.push(b);
+    }
+    while (j < out.length) merged.push(out[j++]!);
+    return merged;
 }
 
 /**
  * A scheme-less web address (the user, 2026-10-23: "parse urls without
  * http:// and https:// that looks like a site - like web.telegram.org - but
- * don't overcommit"): a host of two labels or more, each of ASCII letters,
- * digits and inner hyphens, the last one 2 to 24 letters, in one case
- * (`end.Next`, a missing space, stays text) and a top-level domain sites
- * are found under (`SITE_TLDS`: a country's or a common generic one --
- * `document.cookie` or `obj.method` in a pasted line is no site); then a
- * `:port` or not, then a path, query or fragment or not, trimmed like any
- * address. The host stands on its own: nothing word-like, no `@`, `:`, `/`
- * or `.` right before it (an email, a JID, a scheme link's own host) and
- * nothing word-like, no `@` and no further label right after. A last label
- * that is a common file extension (`notes.txt`, `archive.tar.gz`,
- * `README.md`) is a file name, not a site, unless a path follows; a numeric
- * one (`1.2.3`) never matches. Unicode hosts need their scheme: words run
- * together in prose are too easily taken for one.
+ * don't overcommit"), taken in only where it plainly is one:
+ *
+ * - a host of two labels or more, each of ASCII letters, digits and inner
+ *   hyphens, not every label before the last all digits (`5.pm`, `1.2.3`),
+ *   the last one 2 to 24 letters and a top-level domain sites are found
+ *   under (`SITE_TLDS`); the whole host in capitals, or its last label in
+ *   small letters (`Mr.Smith`, `end.Next`: a missing space);
+ * - then a `:port` or not, then a path, query or fragment or not, trimmed
+ *   like any address;
+ * - standing on its own: nothing word-like and none of `@ : / .` and the
+ *   like right before it (an email, a JID, a scheme link's own host), and
+ *   nothing word-like, no `@`, no `(` and no further label right after
+ *   (`user@x.org`, `Object.is(a, b)`);
+ * - a last label that is also an everyday word or an identifier's tail
+ *   (`AMBIGUOUS_TLDS`: `ok.so`, `what.is`, `user.id`, `logger.info`) only
+ *   with a path, a port, `www.` or three labels or more, or as one of the
+ *   few hosts everybody writes so (`WELL_KNOWN`: `t.me`, `notion.so`);
+ * - a last label that is a file's extension (`FILE_EXTENSIONS`: `main.rs`,
+ *   `lib.so`, `config.ru`, `main.rs:12`) only with a path or `www.`, or as
+ *   a well-known host.
+ *
+ * The match is checked for plain ASCII as well (`/u` with `i` would let
+ * the Kelvin sign and the long s pass for `k` and `s`). Unicode hosts need
+ * their scheme: words run together in prose are too easily taken for one.
  */
-const BARE = /(?<![\p{L}\p{N}\p{M}_@./\\:#$%&+=~-])((?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+([a-z]{2,24}))(?::\d{1,5})?(?![:.]?[\p{L}\p{N}\p{M}_@-])/giu;
+const BARE = /(?<![\p{L}\p{N}\p{M}_@./\\:#$%&+=~-])((?:[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?\.)+([A-Za-z]{2,24}))(?::\d{1,5})?(?![:.]?[\p{L}\p{N}\p{M}_@(-])/gu;
 
 /**
  * The top-level domains a scheme-less address may end in: the countries'
@@ -142,12 +179,29 @@ const SITE_TLDS = new Set(
 );
 
 /**
- * Top-level domains that are far more often a file's extension in a
- * message (`README.md`, `main.py`, `build.sh`): one of these after a host
- * with no path is a file name. (`notes.txt`, `image.png`, `archive.tar.gz`
- * end in no domain at all.)
+ * Last labels that are also English words, a field or a method's name
+ * (`what.is`, `ok.so`, `user.id`, `this.store`, `logger.info`): a two-label
+ * host ending in one is taken only with more to say it is a site.
  */
-const FILE_EXTENSIONS = new Set(['md', 'py', 'sh', 'ps']);
+const AMBIGUOUS_TLDS = new Set(
+    (
+        'id info is it at to do so no am pm in me be us my as by ' +
+        'rs cc pl mo ac pt tf gd ml ai ru ' +
+        'app page dev store shop site website online blog cloud news tech club pro cat moe wiki social digital agency studio design guru'
+    ).split(' '),
+);
+
+/**
+ * Last labels that are far more often a file's extension in a message
+ * (`README.md`, `main.py`, `main.rs`, `lib.so`, `Makefile.am`,
+ * `config.ru`): such a host is a file name unless a path follows, even
+ * with a "port" (`main.rs:12` is a line). (`notes.txt`, `image.png`,
+ * `archive.tar.gz` end in no domain at all.)
+ */
+const FILE_EXTENSIONS = new Set('md py sh ps rs cc pl pm mo am in ac so ml gd tf pt ru'.split(' '));
+
+/** Two-label hosts everybody writes without a scheme, whose last label alone would not do. */
+const WELL_KNOWN = new Set(['t.me', 'youtu.be', 'notion.so', 'docs.rs', 'ya.ru', 'vk.com', 'go.dev', 'mastodon.social']);
 
 /** The scheme-less web addresses of `text` (see `BARE`). */
 function bareHosts(text: string): LinkRange[] {
@@ -157,13 +211,10 @@ function bareHosts(text: string): LinkRange[] {
     while ((m = re.exec(text))) {
         const from = m.index;
         let end = from + m[0].length;
-        const tld = m[2]!;
-        if (tld !== tld.toLowerCase() && tld !== tld.toUpperCase()) continue;
-        const low = tld.toLowerCase();
-        if (!SITE_TLDS.has(low)) continue;
+        const host = m[1]!;
         const rest = text[end];
         const hasPath = rest === '/' || rest === '?' || rest === '#';
-        if (!hasPath && FILE_EXTENSIONS.has(low)) continue;
+        if (!hostTaken(host, m[0].length > host.length, hasPath)) continue;
         if (hasPath) {
             let runEnd = end;
             while (runEnd < text.length && !STOP.test(text[runEnd]!)) runEnd++;
@@ -173,12 +224,34 @@ function bareHosts(text: string): LinkRange[] {
             }
             end = trim(text, from, runEnd);
         }
-        const found = build(`https://${text.slice(from, end)}`, 'https://');
+        const found = bareAt(text, from, end);
         if (!found) continue;
         out.push({ start: from, end, ...found });
         re.lastIndex = end;
     }
     return out;
+}
+
+/** Whether a host `BARE` matched is a site (see `BARE`): `port` and `path` say what follows it. */
+function hostTaken(host: string, port: boolean, path: boolean): boolean {
+    const labels = host.split('.');
+    const tld = labels[labels.length - 1]!;
+    const low = tld.toLowerCase();
+    if (!SITE_TLDS.has(low)) return false;
+    if (tld !== low && host !== host.toUpperCase()) return false;
+    if (labels.slice(0, -1).every((l) => /^[0-9]+$/.test(l))) return false;
+    const known = WELL_KNOWN.has(host.toLowerCase());
+    const www = labels[0]!.toLowerCase() === 'www';
+    if (FILE_EXTENSIONS.has(low) && !path && !www && !known) return false;
+    if (AMBIGUOUS_TLDS.has(low) && !(path || port || www || known || labels.length >= 3)) return false;
+    return true;
+}
+
+/** The link for `text` from `start` to `end`, a scheme-less address, or null: plain ASCII, and what `URL` makes of it with https://. */
+function bareAt(text: string, start: number, end: number): Omit<LinkRange, 'start' | 'end'> | null {
+    const raw = text.slice(start, end);
+    if (!/^[\x21-\x7e]+$/.test(raw)) return null;
+    return build(`https://${raw}`, 'https://');
 }
 
 /** Give trailing punctuation and unmatched closing brackets back to the sentence. */
