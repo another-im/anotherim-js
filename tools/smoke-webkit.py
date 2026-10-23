@@ -813,7 +813,7 @@ SCREENS = [
         "anotherim.store.ui.open('contact-info', { acc: 'ann@another.im', jid: 'pavel@another.im' })",
         ('a bare card no wider than 460px, the close button in its corner', f"(() => {{ const sh = {CI}.querySelector('aim-sheet'); const c = sh.shadowRoot.querySelector('.card').getBoundingClientRect(); const x = sh.shadowRoot.querySelector('header .x').getBoundingClientRect(); return sh.hasAttribute('bare') && c.width <= 461 && c.right - x.right <= 24 && x.top - c.top <= 24; }})()"),
         ('the name and the line under the picture', f"{CI}.querySelector('.head .name').textContent.trim().length > 0 && !!{CI}.querySelector('.head .status-line')"),
-        ('four equal tiles: Message, Call, Encryption, Mute', f"(() => {{ const t = [...{CI}.querySelectorAll('.tiles .tile')]; const w = t.map((x) => Math.round(x.getBoundingClientRect().width)); return t.map((x) => x.classList[1]).join() === 'message,call,encryption,mute' && w.every((v) => Math.abs(v - w[0]) <= 1); }})()"),
+        ('five equal tiles: Message, Call, Encryption, Mute, More', f"(() => {{ const t = [...{CI}.querySelectorAll('.tiles .tile')]; const w = t.map((x) => Math.round(x.getBoundingClientRect().width)); return t.map((x) => x.classList[1]).join() === 'message,call,encryption,mute,more' && w.every((v) => Math.abs(v - w[0]) <= 1); }})()"),
         ('the address with its copy and QR tools', f"{CI}.querySelector('.fact.address .jid').textContent.trim() === 'pavel@another.im' && !!{CI}.querySelector('.fact.address .copy-address svg') && !!{CI}.querySelector('.fact.address .qr-toggle')"),
         ('the nickname he publishes over PEP, read only', f"{CI}.querySelector('.fact.pep-nick .caption').textContent === 'Nickname' && {CI}.querySelector('.fact.pep-nick .value').textContent === 'Pasha' && !{CI}.querySelector('.fact.pep-nick input')"),
         ('the name is centred under the picture', f"(() => {{ const n = {CI}.querySelector('.head .name-text').getBoundingClientRect(); const p = {CI}.querySelector('.head .picture').getBoundingClientRect(); return Math.abs((n.left + n.right) / 2 - (p.left + p.right) / 2) <= 2; }})()"),
@@ -828,6 +828,10 @@ SCREENS = [
         ('a click on the name makes it a field, focused, as wide as the head allows', f"(() => {{ const i = {CI}.querySelector('.head .name-input'); const h = {CI}.querySelector('.head').getBoundingClientRect(); const r = i.getBoundingClientRect(); return {CI}.activeElement === i && r.width > 100 && r.left >= h.left && r.right <= h.right; }})()"),
         f"{CI}.querySelector('.head .name-input').dispatchEvent(new KeyboardEvent('keydown', {{ key: 'Escape', bubbles: true, composed: true }}))",
         ('Escape puts the name back and the page stays', f"!{CI}.querySelector('.head .name-input') && !!{CI}.querySelector('.head .rename')"),
+        # Pin chat on More (the user, 2026-10-23: "no pin in contact menu.. there is a 'more' menu, why its not that").
+        f"{CI}.querySelector('.tile.more').click()",
+        ('More offers Pin chat, the chat menus\' own entry', f"[...{OVERLAYS}.querySelectorAll('.menu button.item')].map((b) => b.textContent.trim()).some((l) => l === 'Pin chat' || l === 'Unpin chat')"),
+        "anotherim.store.ui.closeMenu()",
         f"{CI}.querySelector('.tile.mute').click()",
         ('Mute opens the durations', f"!!{OVERLAYS}.querySelector('aim-mute-sheet')"),
     ]),
@@ -836,7 +840,7 @@ SCREENS = [
         ('the full-window sheet, with its title bar', f"(() => {{ const sh = {CI}.querySelector('aim-sheet'); return !sh.hasAttribute('bare') && sh.shadowRoot.querySelector('.card').getBoundingClientRect().width === innerWidth; }})()"),
         ('Online on: one line per device at phone width', ONLINE_ON_LINES),
         ('the sheet does not scroll sideways', f"(() => {{ const b = {CI}.querySelector('aim-sheet').shadowRoot.querySelector('.body'); return b.scrollWidth <= b.clientWidth + 1; }})()"),
-        ('the tiles fit the width', f"(() => {{ const t = {CI}.querySelector('.tiles').getBoundingClientRect(); return t.right <= innerWidth; }})()"),
+        ('the five tiles fit the width', f"(() => {{ const t = {CI}.querySelector('.tiles').getBoundingClientRect(); return t.right <= innerWidth && {CI}.querySelectorAll('.tiles .tile').length === 5; }})()"),
     ]),
     # Photos and Videos apart in the media browser (the user, 2026-10-22);
     # at phone width the five tabs scroll among themselves, not the page.
@@ -1582,7 +1586,7 @@ def contact_info_screens(theme):
             OPEN_PAVEL,
             f"{CHAT}.querySelector('header .who-button').click()",
             ('the page is the column beside the chat, no scrim', f"(() => {{ const a = {SHELL}.querySelector('aside.details').getBoundingClientRect(); const c = {SHELL}.querySelector('aim-chat-view').getBoundingClientRect(); return a.width > 200 && a.left >= c.right - 1 && !{OVERLAYS}.querySelector('aim-contact-info'); }})()"),
-            ('with the same tiles and cards', f"{CI_PANE}.querySelectorAll('.tiles .tile').length === 4 && !!{CI_PANE}.querySelector('.card.sharing')"),
+            ('with the same tiles and cards', f"{CI_PANE}.querySelectorAll('.tiles .tile').length === 5 && !!{CI_PANE}.querySelector('.card.sharing')"),
             ('it scrolls inside the column, nothing sideways', f"(() => {{ const sc = {CI_PANE}.querySelector('.scroll'); return sc.scrollWidth <= sc.clientWidth + 1; }})()"),
         ], '', None, theme),
     ]

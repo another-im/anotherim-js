@@ -65,6 +65,11 @@ contribute('chat-row', 140, ({ acc, chat }, store) => [
 
 contribute('chat-row', 150, ({ acc, chat }, store) => [pinEntry(acc, chat, store)]);
 
+// And on contact info's More tile, for a contact or a stranger we have a chat with.
+contribute('contact-info', 100, ({ acc, kind, chat }, store) => [
+    (kind === 'contact' || kind === 'stranger') && !!chat && pinEntry(acc, chat, store),
+]);
+
 contribute('chat-row', 200, ({ acc, chat }, store) => {
     if (!chat.groupchat) return [];
     const actions = chatActions(store);
