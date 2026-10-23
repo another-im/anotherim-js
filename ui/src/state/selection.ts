@@ -9,9 +9,10 @@ import type { Store } from './store.js';
  * on a selected message long after its row may have left the window. It goes
  * when the chat does.
  *
- * A long press selects its message on the way to opening its menu ("armed");
- * taking one of that menu's actions says the selection was a side effect, so
- * it goes again, and what survives is a selection built by tapping.
+ * A message whose menu a long press opened is selected on the way ("armed");
+ * taking one of that menu's actions says a selection of that one message was
+ * only a means to it, so it goes again, and what survives is a selection
+ * built by tapping or by a long press alone (views/drag-select.ts).
  *
  * A run of messages is picked as a file manager picks files: the last row
  * picked or unpicked one at a time is the anchor (`toggle`, `beginRange`),
