@@ -4,10 +4,11 @@ import type { Store } from '../state/store.js';
 import { Push, type PushState, type PushStatus } from '../state/push.js';
 import { sharedStyles } from './shared-styles.js';
 import { actionRow, card, choiceRow, noteRow, settingsStyles, toggleRow } from './settings-rows.js';
+import { icon } from './icon.js';
 import { TauriTransport } from '../protocol/tauri-transport.js';
 import { t, tn } from '../i18n/index.js';
-import { NOTIFY_SOUND, NOTIFY_THROTTLE, NOTIFY_THROTTLE_CHOICES, preferences } from '../state/preferences.js';
-import { noticeSoundOffered } from '../state/notifications.js';
+import { NOTIFY_SOUND, NOTIFY_SOUND_NAME, NOTIFY_THROTTLE, NOTIFY_THROTTLE_CHOICES, preferences } from '../state/preferences.js';
+import { NOTICE_SOUNDS, noticeSound, noticeSoundLabel, noticeSoundName, noticeSoundOffered, noticeSoundUrl } from '../state/notifications.js';
 import { androidShell } from '../state/android-shell.js';
 import { nativeCalls } from '../state/native-calls.js';
 
@@ -97,6 +98,48 @@ export class AimNotificationSettings extends LitElement {
             .status--denied {
                 color: var(--negative);
             }
+
+            /* Notification sound's picker (#40): each sound a choice on the
+               left, its play button on the right. */
+            .row.block.sound-list {
+                gap: 0;
+                padding-top: 0;
+                padding-bottom: 6px;
+            }
+
+            .sound-choice {
+                display: flex;
+                align-items: center;
+                gap: 8px;
+            }
+
+            .sound-choice .pick {
+                flex: 1 1 auto;
+                min-width: 0;
+                display: flex;
+                align-items: center;
+                gap: 10px;
+                min-height: 40px;
+                padding: 0 8px;
+                border: 0;
+                border-radius: var(--radius-control);
+                background: none;
+                color: inherit;
+                font: inherit;
+                text-align: left;
+                cursor: pointer;
+            }
+
+            .sound-choice .pick:hover {
+                background: var(--menu-hover);
+            }
+
+            .sound-choice .mark {
+                width: 20px;
+                display: grid;
+                place-items: center;
+                color: var(--accent);
+            }
         `,
     ];
 
@@ -106,6 +149,12 @@ export class AimNotificationSettings extends LitElement {
     @property({ type: Boolean }) paned = false;
 
     @state() private push!: PushState;
+    /** Notification sound's list is open under its row. */
+    @state() private soundsOpen = false;
+
+    /** The picker's preview: the notice's own player, on the sound asked for. */
+    #previewName = NOTICE_SOUNDS[0]!.name;
+    #preview = noticeSound(() => noticeSoundUrl(this.#previewName));
 
     #off: (() => void) | undefined;
     #offSettings: (() => void) | undefined;
@@ -116,7 +165,7 @@ export class AimNotificationSettings extends LitElement {
         this.push = push.state;
         this.#off = push.subscribe((s) => (this.push = s));
         this.#offSettings = this.store.settings.subscribe((key) => {
-            if (key === NOTIFY_SOUND || key === NOTIFY_THROTTLE) this.requestUpdate();
+            if (key === NOTIFY_SOUND || key === NOTIFY_SOUND_NAME || key === NOTIFY_THROTTLE) this.requestUpdate();
         });
     }
 
@@ -175,6 +224,7 @@ export class AimNotificationSettings extends LitElement {
                       onChange: (on) => p.set(NOTIFY_SOUND, on ? '1' : '0'),
                   })
                 : nothing,
+            ...(sound ? this.#soundChoice(p.get(NOTIFY_SOUND) !== '0') : []),
             choiceRow({
                 title: t('Notification throttling'),
                 subtitle: t('After a notification, the messages that come within this time raise none, and one notification then says how many came.'),
@@ -185,6 +235,59 @@ export class AimNotificationSettings extends LitElement {
                 onPick: (s) => p.set(NOTIFY_THROTTLE, String(s)),
             }),
         ]);
+    }
+
+    /**
+     * Notification sound (#40, bmt: "a list of built-in sounds to choose
+     * from, with a preview button"): the chosen one under its row, which
+     * opens the list in place; each sound picks on a click and plays on its
+     * play button, through the player the notices use. Off with Sound.
+     */
+    #soundChoice(on: boolean) {
+        const store = this.store;
+        const chosen = noticeSoundName(store);
+        const open = on && this.soundsOpen;
+        return [
+            actionRow({
+                title: t('Notification sound'),
+                subtitle: noticeSoundLabel(chosen),
+                cls: 'notify-sound-name',
+                disabled: !on,
+                expanded: open,
+                controls: 'notify-sound-list',
+                onClick: () => (this.soundsOpen = !this.soundsOpen),
+            }),
+            open
+                ? html`<div class="row block sound-list" id="notify-sound-list" role="radiogroup" aria-label=${t('Notification sound')}>
+                      ${NOTICE_SOUNDS.map(
+                          ({ name }) => html`<div class="sound-choice" data-sound=${name}>
+                              <button
+                                  type="button"
+                                  class="pick"
+                                  role="radio"
+                                  aria-checked=${name === chosen ? 'true' : 'false'}
+                                  @click=${() => preferences(store).set(NOTIFY_SOUND_NAME, name)}
+                              >
+                                  <span class="mark">${name === chosen ? icon('check') : nothing}</span>
+                                  <span>${noticeSoundLabel(name)}</span>
+                              </button>
+                              <button
+                                  type="button"
+                                  class="icon-btn play"
+                                  aria-label=${t('Play {name}', { name: noticeSoundLabel(name) })}
+                                  title=${t('Play {name}', { name: noticeSoundLabel(name) })}
+                                  @click=${() => {
+                                      this.#previewName = name;
+                                      this.#preview();
+                                  }}
+                              >
+                                  ${icon('playArrow')}
+                              </button>
+                          </div>`,
+                      )}
+                  </div>`
+                : nothing,
+        ];
     }
 
     /**

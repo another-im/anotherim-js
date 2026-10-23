@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Push, type AccountPush, type PushEnv } from '../src/state/push.js';
 import type { PushRecord } from '../src/push/keystore.js';
 import type { NativeCalls } from '../src/state/native-calls.js';
@@ -249,5 +249,87 @@ describe('the Notifications sheet: Sound and Notification throttling', () => {
         const browser = await sheet();
         expect(browser.root.querySelector('.notify-sound')).toBeNull();
         expect(browser.root.querySelector('select[data-group=notify-throttle]')).not.toBeNull();
+    });
+});
+
+// #40, bmt: "Notifications settings have only a Sound on/off switch, and the
+// notification sound can't be changed ... a list of built-in sounds to choose
+// from, with a preview button".
+describe('the Notifications sheet: Notification sound (#40)', () => {
+    const played: string[] = [];
+    beforeEach(() => {
+        played.length = 0;
+        vi.stubGlobal(
+            'Audio',
+            class {
+                currentTime = 0;
+                constructor(readonly src: string) {}
+                play() {
+                    played.push(this.src);
+                    return Promise.resolve();
+                }
+            },
+        );
+    });
+    afterEach(() => {
+        offerNoticeSound(false);
+        vi.unstubAllGlobals();
+        delete g.__TAURI_INTERNALS__;
+    });
+
+    async function desktop() {
+        g.__TAURI_INTERNALS__ = {};
+        offerNoticeSound(true);
+        return sheet({ supported: () => false });
+    }
+
+    it('shows the chosen sound under Sound, the rising pair by default, and opens the six on a click', async () => {
+        const { root, el } = await desktop();
+        const row = root.querySelector<HTMLButtonElement>('.card.notices .notify-sound-name')!;
+        expect(row.textContent).toContain('Notification sound');
+        expect(row.textContent).toContain('Rising pair');
+        expect(row.disabled).toBe(false);
+        expect(root.querySelector('#notify-sound-list')).toBeNull();
+        row.click();
+        await el.updateComplete;
+        expect(row.getAttribute('aria-expanded')).toBe('true');
+        const names = [...root.querySelectorAll<HTMLElement>('.sound-choice')].map((c) => c.dataset.sound);
+        expect(names).toEqual(['rising-pair', 'soft-pop', 'chime', 'bell', 'click', 'drop']);
+        expect(root.querySelector('.sound-choice[data-sound=rising-pair] .pick')!.getAttribute('aria-checked')).toBe('true');
+    });
+
+    it('picks a sound on a click and previews each through Audio with its own file', async () => {
+        const { root, el, store } = await desktop();
+        root.querySelector<HTMLButtonElement>('.notify-sound-name')!.click();
+        await el.updateComplete;
+        root.querySelector<HTMLButtonElement>('.sound-choice[data-sound=bell] .play')!.click();
+        expect(played).toEqual(['/sounds/bell.wav']);
+        // A preview is not a choice.
+        expect(store.settings.get('notify_sound_name', '')).toBe('');
+        root.querySelector<HTMLButtonElement>('.sound-choice[data-sound=soft-pop] .play')!.click();
+        root.querySelector<HTMLButtonElement>('.sound-choice[data-sound=rising-pair] .play')!.click();
+        expect(played).toEqual(['/sounds/bell.wav', '/sounds/message.wav', '/sounds/notification.wav']);
+        root.querySelector<HTMLButtonElement>('.sound-choice[data-sound=chime] .pick')!.click();
+        expect(store.settings.get('notify_sound_name', '')).toBe('chime');
+        await el.updateComplete;
+        expect(root.querySelector('.sound-choice[data-sound=chime] .pick')!.getAttribute('aria-checked')).toBe('true');
+        expect(root.querySelector('.sound-choice[data-sound=rising-pair] .pick')!.getAttribute('aria-checked')).toBe('false');
+        expect(root.querySelector('.notify-sound-name')!.textContent).toContain('Chime');
+    });
+
+    it('is disabled, its list closed, while Sound is off', async () => {
+        const { root, el, store } = await desktop();
+        root.querySelector<HTMLButtonElement>('.notify-sound-name')!.click();
+        await el.updateComplete;
+        root.querySelector<HTMLButtonElement>('.notify-sound')!.click();
+        expect(store.settings.get('notify_sound', '')).toBe('0');
+        await el.updateComplete;
+        expect(root.querySelector<HTMLButtonElement>('.notify-sound-name')!.disabled).toBe(true);
+        expect(root.querySelector('#notify-sound-list')).toBeNull();
+    });
+
+    it('is not there where the app plays no sound', async () => {
+        const { root } = await sheet();
+        expect(root.querySelector('.notify-sound-name')).toBeNull();
     });
 });

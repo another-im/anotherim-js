@@ -19,7 +19,7 @@ vi.mock('@tauri-apps/api/event', () => ({
 }));
 const invoke = vi.fn(async (_cmd: string, _args?: unknown) => undefined as unknown);
 
-import { Notifications, TauriNotifier, WebNotifier, keyFor, type Alert, type Notifier } from '../src/state/notifications.js';
+import { Notifications, TauriNotifier, WebNotifier, chatSound, chosenNoticeSound, keyFor, noticeSoundName, type Alert, type Notifier } from '../src/state/notifications.js';
 import { Store } from '../src/state/store.js';
 import { answerLists, chatRow, seededStore } from './seeded-store.js';
 import { fakeBackend, flush } from './fake-transport.js';
@@ -463,5 +463,58 @@ describe('keyFor: the notice key the shells and the worker share', () => {
         expect(n.shown.map(([k]) => k)).toEqual(['ann@work.example\u001fmira@example.net']);
         transport.event('message', 'OwnRead', { acc: UPPER, jid: 'Mira@Example.net' });
         expect(n.withdrawn).toEqual(['ann@work.example\u001fmira@example.net']);
+    });
+});
+
+// #40: the notice plays the sound Settings chose, read at each play.
+describe('the notice sound', () => {
+    const played: string[] = [];
+    const made: string[] = [];
+    beforeEach(() => {
+        played.length = 0;
+        made.length = 0;
+        vi.stubGlobal(
+            'Audio',
+            class {
+                currentTime = 0;
+                constructor(readonly src: string) {
+                    made.push(src);
+                }
+                play() {
+                    played.push(this.src);
+                    return Promise.resolve();
+                }
+            },
+        );
+    });
+    afterEach(() => vi.unstubAllGlobals());
+
+    it('follows the preference at play time, the rising pair by default', async () => {
+        const { store } = await seededStore({ [ANN]: [] });
+        const play = chosenNoticeSound(store);
+        play();
+        store.settings.set('notify_sound_name', 'drop');
+        play();
+        play();
+        store.settings.set('notify_sound_name', 'rising-pair');
+        play();
+        expect(played).toEqual(['/sounds/notification.wav', '/sounds/drop.wav', '/sounds/drop.wav', '/sounds/notification.wav']);
+        // One player per file, kept.
+        expect(made).toEqual(['/sounds/notification.wav', '/sounds/drop.wav']);
+    });
+
+    it('falls back to the default for a name not on offer', async () => {
+        const { store } = await seededStore({ [ANN]: [] });
+        store.settings.set('notify_sound_name', 'kazoo');
+        expect(noticeSoundName(store)).toBe('rising-pair');
+        chosenNoticeSound(store)();
+        expect(played).toEqual(['/sounds/notification.wav']);
+    });
+
+    it("keeps the chat's soft pop whatever the notices play", async () => {
+        const { store } = await seededStore({ [ANN]: [] });
+        store.settings.set('notify_sound_name', 'bell');
+        chatSound()();
+        expect(played).toEqual(['/sounds/message.wav']);
     });
 });

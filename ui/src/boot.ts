@@ -12,7 +12,7 @@ import { useTints } from './views/tint.js';
 import { installEmptySpace } from './views/empty-space.js';
 import { installNoZoom } from './views/no-zoom.js';
 import { idleReport } from './state/idle.js';
-import { AndroidNotifier, Notifications, TauriNotifier, WebNotifier, chatSound, noticeSound, offerNoticeSound, windowFocused } from './state/notifications.js';
+import { AndroidNotifier, Notifications, TauriNotifier, WebNotifier, chatSound, chosenNoticeSound, offerNoticeSound, windowFocused } from './state/notifications.js';
 import { firstToken, mockPageWindows, otherWindowFocused, pageWindow, secondary, tauriWindows, usePageWindows } from './state/windows.js';
 import { androidShell } from './state/android-shell.js';
 import { muteShell, shellMuteSync } from './state/shell-mutes.js';
@@ -162,13 +162,13 @@ export async function main(): Promise<void> {
                       // Android's notices follow its activity; elsewhere none
                       // while the window has focus, or another of the app's.
                       android ? () => false : () => windowFocused() || otherWindowFocused(),
-                      // The app's soft sound with each notice the desktop app
+                      // The sound Settings chose (Notification sound, #40) with each notice the desktop app
                       // shows (Settings, Notifications, Sound); Android's
                       // channel and a browser's notices sound as the system says.
                       // A message into the chat on screen while the window
                       // is in front plays the quieter one (the user,
                       // 2026-10-19).
-                      { sound: sounds ? noticeSound() : null, chatSound: sounds ? chatSound() : null },
+                      { sound: sounds ? chosenNoticeSound(s) : null, chatSound: sounds ? chatSound() : null },
                   ),
           );
     // The shell (Android's or the desktop's) keeps the mute list, so a push

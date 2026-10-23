@@ -107,6 +107,13 @@ export const CHATLIST_OFFLINE = 'chatlist_show_offline';
  * quiet; and the throttle's window in seconds, `0` (the default) for none.
  */
 export const NOTIFY_SOUND = 'notify_sound';
+/**
+ * Which of the built-in sounds a notice plays (state/notifications.ts's
+ * NOTICE_SOUNDS; #40, bmt: "a list of built-in sounds to choose from, with
+ * a preview button"): the rising pair by default; a name not on the list
+ * plays that too.
+ */
+export const NOTIFY_SOUND_NAME = 'notify_sound_name';
 export const NOTIFY_THROTTLE = 'notify_throttle';
 /** The throttle's windows on offer, in seconds; 0 is Off. */
 export const NOTIFY_THROTTLE_CHOICES: readonly number[] = [0, 10, 30, 60, 300];
@@ -144,6 +151,7 @@ export const DEFAULTS: Readonly<Record<string, string>> = {
     [CHATLIST_ROOMS]: '1',
     [CHATLIST_OFFLINE]: '1',
     [NOTIFY_SOUND]: '1',
+    [NOTIFY_SOUND_NAME]: 'rising-pair',
     [NOTIFY_THROTTLE]: '0',
     [ENTER_MODE]: '1',
     [LOG_TO_FILE]: '0',

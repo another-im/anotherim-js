@@ -1185,6 +1185,23 @@ SCREENS += [
     ], '&tray', None, theme)
     for theme, suffix in (('night', ''), ('day', ' day'))
 ]
+# Notification sound (#40, bmt: "a list of built-in sounds to choose from,
+# with a preview button"): the row under Sound, the rising pair by default;
+# open, the six sounds, each with its play button inside the card; a pick
+# kept and shown on the row; greyed while Sound is off.
+SCREENS += [
+    (f'settings notification sound{suffix}', 1440, 960, [
+        "anotherim.store.ui.open('preferences', { section: 'notifications' })",
+        ('Notification sound under Sound, the rising pair', f"(() => {{ const r = {NOTICES}.querySelector('.card.notices .notify-sound-name'); return !!r && !r.disabled && r.textContent.includes('Rising pair'); }})()"),
+        f"{NOTICES}.querySelector('.notify-sound-name').click()",
+        ('six sounds, each with its play button, inside the card', f"(() => {{ const c = {NOTICES}.querySelector('.card.notices').getBoundingClientRect(); const rows = [...{NOTICES}.querySelectorAll('.sound-choice')]; return rows.map((r) => r.dataset.sound).join('|') === 'rising-pair|soft-pop|chime|bell|click|drop' && rows.every((r) => {{ const b = r.querySelector('.play').getBoundingClientRect(); return b.width > 0 && b.right <= c.right && !!r.querySelector('.play svg'); }}); }})()"),
+        f"{NOTICES}.querySelector('.sound-choice[data-sound=chime] .pick').click()",
+        ('a pick is kept and shown on the row', f"anotherim.store.settings.get('notify_sound_name') === 'chime' && {NOTICES}.querySelector('.notify-sound-name').textContent.includes('Chime')"),
+        f"{NOTICES}.querySelector('.notify-sound').click()",
+        ('greyed while Sound is off', f"{NOTICES}.querySelector('.notify-sound-name').disabled && !{NOTICES}.querySelector('.sound-choice')"),
+    ], '&tray', None, theme)
+    for theme, suffix in (('night', ''), ('day', ' day'))
+]
 
 # Every select is drawn in the page's colours, not the GTK theme's (which put
 # light words on a white box in Night): the Calls page holds several, some in

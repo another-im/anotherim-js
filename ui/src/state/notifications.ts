@@ -4,7 +4,7 @@ import { roomOf, sameChat } from '../protocol/model.js';
 import { noticeJid, noticeKey } from '../push/notice.js';
 import type { AndroidShell } from './android-shell.js';
 import { androidCallbacks } from './android-shell.js';
-import { DEFAULTS, NOTIFY_SOUND, NOTIFY_THROTTLE } from './preferences.js';
+import { DEFAULTS, NOTIFY_SOUND, NOTIFY_SOUND_NAME, NOTIFY_THROTTLE } from './preferences.js';
 import { t, tn } from '../i18n/index.js';
 
 /**
@@ -47,7 +47,8 @@ import { t, tn } from '../i18n/index.js';
  *   and at most once a second. Android's
  *   notices sound as its notification channel says, so it has no player
  *   here (`sound` null), and neither has a browser, whose notices are the
- *   system's.
+ *   system's. Notification sound (`notify_sound_name`, #40) picks which
+ *   of the built-in sounds below a notice plays; the chat's pop stays.
  * - Throttling (`notify_throttle`, seconds, 0 = off, the default): after a
  *   notice, the messages of the next W seconds put up none and play
  *   nothing, whatever chat they are in; when W is over and some were held
@@ -102,14 +103,64 @@ export function noticeSoundOffered(): boolean {
 }
 
 /**
- * The desktop app's notice sound: one `<audio>` for the page's life, played
- * from its start each time. A play the engine refuses is let go quietly.
+ * The notice sounds on offer (#40, bmt: "Notifications settings have only a
+ * Sound on/off switch, and the notification sound can't be changed"), each
+ * a file under ui/public/sounds made by tools/sounds/make-sounds.py; the
+ * first is the default. The rising pair and the soft pop keep the files they
+ * always had.
  */
-export function noticeSound(url = `${import.meta.env.BASE_URL}sounds/notification.wav`): () => void {
-    let audio: HTMLAudioElement | null = null;
+export const NOTICE_SOUNDS: ReadonlyArray<{ name: string; file: string }> = [
+    { name: 'rising-pair', file: 'notification.wav' },
+    { name: 'soft-pop', file: 'message.wav' },
+    { name: 'chime', file: 'chime.wav' },
+    { name: 'bell', file: 'bell.wav' },
+    { name: 'click', file: 'click.wav' },
+    { name: 'drop', file: 'drop.wav' },
+];
+
+/** A notice sound's name in words, for Settings' picker. */
+export function noticeSoundLabel(name: string): string {
+    switch (name) {
+        case 'soft-pop':
+            return t('Soft pop');
+        case 'chime':
+            return t('Chime');
+        case 'bell':
+            return t('Bell');
+        case 'click':
+            return t('Click');
+        case 'drop':
+            return t('Drop');
+        default:
+            return t('Rising pair');
+    }
+}
+
+/** A notice sound's name as chosen: the stored one if it is on offer, else the default. */
+export function noticeSoundName(store: Pick<Store, 'settings'>): string {
+    const name = store.settings.get(NOTIFY_SOUND_NAME, DEFAULTS[NOTIFY_SOUND_NAME]!);
+    return NOTICE_SOUNDS.some((s) => s.name === name) ? name : NOTICE_SOUNDS[0]!.name;
+}
+
+/** A notice sound's file, by name; an unknown name is the default's. */
+export function noticeSoundUrl(name: string): string {
+    const file = (NOTICE_SOUNDS.find((s) => s.name === name) ?? NOTICE_SOUNDS[0]!).file;
+    return `${import.meta.env.BASE_URL}sounds/${file}`;
+}
+
+/**
+ * The desktop app's notice sound: one `<audio>` per file for the page's
+ * life, played from its start each time. `url` is the file, or what reads
+ * it at play time (the chosen sound, `chosenNoticeSound`), so a new choice
+ * plays at the next notice. A play the engine refuses is let go quietly.
+ */
+export function noticeSound(url: string | (() => string) = noticeSoundUrl(NOTICE_SOUNDS[0]!.name)): () => void {
+    const players = new Map<string, HTMLAudioElement>();
     return () => {
         try {
-            audio ??= new Audio(url);
+            const src = typeof url === 'string' ? url : url();
+            let audio = players.get(src);
+            if (!audio) players.set(src, (audio = new Audio(src)));
             audio.currentTime = 0;
             void audio.play()?.catch(() => undefined);
         } catch {
@@ -118,7 +169,12 @@ export function noticeSound(url = `${import.meta.env.BASE_URL}sounds/notificatio
     };
 }
 
-/** The sound of a message into the chat on screen: the quieter `message.wav`. */
+/** The notice sound Settings chose, read at each play. */
+export function chosenNoticeSound(store: Pick<Store, 'settings'>): () => void {
+    return noticeSound(() => noticeSoundUrl(noticeSoundName(store)));
+}
+
+/** The sound of a message into the chat on screen: the quieter `message.wav`, whatever the notices play. */
 export function chatSound(): () => void {
     return noticeSound(`${import.meta.env.BASE_URL}sounds/message.wav`);
 }
