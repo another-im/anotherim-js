@@ -1,5 +1,5 @@
 import type { ChatEntry, Message } from '../protocol/model.js';
-import { messageAttachments, messageCall } from '../protocol/model.js';
+import { messageAttachments, messageBody, messageCall } from '../protocol/model.js';
 import { chatSearch } from '../state/chat-search.js';
 import { drafts, label } from '../state/drafts.js';
 import { reason } from '../state/reason.js';
@@ -14,6 +14,7 @@ import { shortcut } from './shortcuts.js';
 import { t } from '../i18n/index.js';
 import './chat-picker.js';
 import { omemoVersionLabel } from './omemo-version.js';
+import './sheets/message-text.js';
 import './sheets/message-xml.js';
 
 /*
@@ -143,6 +144,16 @@ contribute('message', 100, ({ acc, chat, message: m }, store) => {
             icon: 'contentCopy',
             run: () => void store.ui.copy(label(m)),
         },
+        // The words in a block of their own for the selection handles: a
+        // finger cannot pick them in the bubble, whose long press selects
+        // the message (sheets/message-text.ts).
+        live &&
+            !m.sticker &&
+            !!messageBody(m) && {
+                label: t('Select text'),
+                icon: 'contentCopy',
+                run: () => store.ui.open('message-text', { text: messageBody(m) }),
+            },
         live &&
             !selection(store).has(m.timestamp) && {
                 label: t('Select'),

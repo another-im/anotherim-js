@@ -1431,10 +1431,10 @@ export class AimMessageRow extends LitElement {
     /**
      * A touch that rests is a long press. It is offered first as
      * `message-press`, cancelable: the chat view's sweep (drag-select.ts)
-     * takes it, selects the message and opens the menu once the finger
-     * lets go where it is, or picks a run if it moves across rows. Nobody
-     * taking it (a thread pane, a lone row), the menu opens at once, with
-     * the message selected on the way (`armSelection`). A touch that
+     * takes it, and there it picks the message (a run if the finger then
+     * moves across rows), or opens the menu when the message was picked
+     * already. Nobody taking it (the thread pane, a lone row, where there
+     * is no selection), the menu opens at once. A touch that
      * travels left is the reply swipe (`ChatBubble.qml`'s DragHandler).
      * Touch only for both: a mouse has the right button for the menu, and
      * its drag belongs to the body's text selection or the chat view's sweep.
