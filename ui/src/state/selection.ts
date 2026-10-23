@@ -11,8 +11,9 @@ import type { Store } from './store.js';
  *
  * A message whose menu a long press opened is selected on the way ("armed");
  * taking one of that menu's actions says a selection of that one message was
- * only a means to it, so it goes again, and what survives is a selection
- * built by tapping or by a long press alone (views/drag-select.ts).
+ * only a means to it, so it goes again, even when an earlier long press had
+ * picked it (views/drag-select.ts: the second press is the menu's). What
+ * survives an action is a selection of several, or one never acted on.
  *
  * A run of messages is picked as a file manager picks files: the last row
  * picked or unpicked one at a time is the anchor (`toggle`, `beginRange`),

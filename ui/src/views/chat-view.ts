@@ -2586,7 +2586,8 @@ export class AimChatView extends LitElement {
         const sel = selection(store);
         // A call's bubble is never selected, and takes no reaction.
         const call = m.content?.type === 'call';
-        if (long && !call) sel.arm(m);
+        // Nor is a row no selection takes (an unreadable run's pill, a notice).
+        if (long && !call && selectable(m)) sel.arm(m);
         const items = menuItems('message', { acc: this.acc, chat, message: m }, store).map((i) => ({
             ...i,
             run: () => {
