@@ -62,6 +62,46 @@ describe('linkRanges', () => {
         expect(r).toMatchObject({ href: 'https://www.example.com/path', kind: 'web' });
     });
 
+    it('links a scheme-less site address as https, and only one that plainly is one', () => {
+        expect(linkRanges('open web.telegram.org')[0]).toMatchObject({ href: 'https://web.telegram.org/', kind: 'web' });
+        expect(linkRanges('www.example.com/path?q=1')[0]).toMatchObject({ href: 'https://www.example.com/path?q=1', kind: 'web' });
+        expect(linkRanges('at example.org:8080 now')[0]).toMatchObject({ href: 'https://example.org:8080/', kind: 'web' });
+        expect(found('see web.telegram.org, or docs.rs/tokio/latest.')).toEqual(['web.telegram.org', 'docs.rs/tokio/latest']);
+        expect(found('(example.com/a) and [sub.example.net]!')).toEqual(['example.com/a', 'sub.example.net']);
+        expect(found('EXAMPLE.ORG and github.com/foo/bar#readme?')).toEqual(['EXAMPLE.ORG', 'github.com/foo/bar#readme']);
+        expect(found('t.me/durov and youtu.be/abc')).toEqual(['t.me/durov', 'youtu.be/abc']);
+        // https:// keeps its own range, not a second one for its host.
+        expect(found('https://web.telegram.org/k/')).toEqual(['https://web.telegram.org/k/']);
+    });
+
+    it('does not take an email, a JID, a file name, a version or a run-on sentence for a site', () => {
+        expect(found('write to user@example.org')).toEqual([]);
+        expect(found('xmpp:room@conference.example.org and room@conference.example.org/nick')).toEqual(['xmpp:room@conference.example.org']);
+        expect(found('example.org@foo')).toEqual([]);
+        expect(found('file.txt, image.png and archive.tar.gz; README.md, main.py')).toEqual([]);
+        expect(found('document.cookie, console.log(x), this.method')).toEqual([]);
+        expect(found('version 1.2.3 or v2.0.1 or 192.168.1.1')).toEqual([]);
+        expect(found('e.g. this, i.e. that, a.m.')).toEqual([]);
+        expect(found('the end.Next sentence')).toEqual([]);
+        expect(found('пример.рф без схемы')).toEqual([]);
+        expect(found('foo_bar.example.com x-.example.com')).toEqual([]);
+        expect(found('example.com123 example.c0m')).toEqual([]);
+    });
+
+    it('never links a scheme-less address inside code', () => {
+        expect(bodyLinks('run `curl web.telegram.org` now')).toEqual([]);
+        expect(bodyLinks('```\nping example.org\n```\nexample.net')).toMatchObject([{ href: 'https://example.net/' }]);
+        const host = draw(styled([{ kind: 'plain', runs: [run('see '), run('example.org', ['mono']), run(' or example.net')] }]));
+        expect([...host.querySelectorAll('a')].map((a) => a.getAttribute('href'))).toEqual(['https://example.net/']);
+    });
+
+    it('draws a scheme-less site as a web link the guard asks about before it leaves', () => {
+        const a = draw(linkify('open web.telegram.org now')).querySelector('a')!;
+        expect(a.getAttribute('href')).toBe('https://web.telegram.org/');
+        expect(a.textContent).toBe('web.telegram.org');
+        expect(a.hasAttribute('data-ask')).toBe(true);
+    });
+
     it('finds mailto: and xmpp: addresses, and only well-formed ones', () => {
         expect(linkRanges('mailto:ann@example.com.')[0]).toMatchObject({ href: 'mailto:ann@example.com', kind: 'mailto' });
         expect(linkRanges('join xmpp:room@conference.example.org?join')[0]).toMatchObject({
@@ -73,7 +113,8 @@ describe('linkRanges', () => {
 
     it('is not fooled by a word, a bare scheme or a host with no dot', () => {
         expect(found('foohttps://example.com')).toEqual([]);
-        expect(found('a.www.example.com')).toEqual([]);
+        // No `www.` start inside a host; the whole of it is a scheme-less site.
+        expect(linkRanges('a.www.example.com')).toMatchObject([{ start: 0, href: 'https://a.www.example.com/' }]);
         expect(found('http://localhost:8080/x')).toEqual(['http://localhost:8080/x']);
         expect(found('http://intranet and https:// and www. alone')).toEqual([]);
     });
@@ -106,6 +147,9 @@ describe('linkRanges', () => {
             '(www.'.repeat(12_000),
             `https://example.com/${'(a)'.repeat(20_000)}`,
             `${'x '.repeat(10_000)}https://example.com/${'a'.repeat(40_000)}`,
+            'a.'.repeat(30_000),
+            'ab-'.repeat(20_000),
+            `example.com/${'('.repeat(60_000)}`,
         ];
         const t0 = performance.now();
         for (const body of bodies) linkRanges(body);
