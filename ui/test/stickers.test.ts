@@ -10,7 +10,8 @@ import type { AimMessageRow } from '../src/views/message-row.js';
 import '../src/views/sticker-picker.js';
 import type { AimStickerPicker } from '../src/views/sticker-picker.js';
 import type { AimStickerPackSheet } from '../src/views/sticker-pack-sheet.js';
-import type { AimStickerPacksSheet } from '../src/views/sticker-packs-sheet.js';
+import { createFailure, type AimStickerPacksSheet } from '../src/views/sticker-packs-sheet.js';
+import { BackendError } from '../src/protocol/backend.js';
 import { fakeBackend, flush } from './fake-transport.js';
 
 /*
@@ -481,6 +482,9 @@ describe('the Stickers page', () => {
         expect(transport.calls('stickers', 'create_pack').map(([a]) => a)).toEqual([
             { acc: ACC, name: 'Frogs', summary: 'Green ones', files: [{ path: '/tmp/hop.png' }, { path: '/tmp/sit.webp' }] },
         ]);
+        // The copies stay while libtacky uploads them (#39): not dropped
+        // before it answers, however long that takes.
+        expect(drop).not.toHaveBeenCalled();
         transport.answer('stickers', 'create_pack', 'frogs');
         await flush();
         await flush();
@@ -488,6 +492,72 @@ describe('the Stickers page', () => {
         await el.updateComplete;
         expect(root.querySelector('form.new')).toBeNull();
         expect(store.ui.state.toast).toBeFalsy();
+    });
+
+    async function creating(transport: Awaited<ReturnType<typeof packsPage>>['transport'], el: AimStickerPacksSheet, root: ShadowRoot) {
+        const drop = vi.fn(async () => undefined);
+        (transport as unknown as { files: unknown }).files = { put: vi.fn(async (n: string) => `/tmp/${n}`), drop, scratch: vi.fn(), take: vi.fn() };
+        transport.answer('stickers', 'packs', [] as never);
+        await flush();
+        await el.updateComplete;
+        root.querySelector<HTMLButtonElement>('.create')!.click();
+        await el.updateComplete;
+        const name = root.querySelector<HTMLInputElement>('.pack-name')!;
+        name.value = 'Frogs';
+        name.dispatchEvent(new Event('input'));
+        await el.updateComplete;
+        const input = root.querySelector<HTMLInputElement>('input[type="file"]')!;
+        const picked = ['a', 'b', 'c'].map((n) => new File([new Uint8Array([1])], `${n}.png`, { type: 'image/png' }));
+        Object.defineProperty(input, 'files', { value: picked, configurable: true });
+        input.dispatchEvent(new Event('change'));
+        await flush();
+        await flush();
+        await el.updateComplete;
+        return { drop };
+    }
+
+    it('shows how far the upload has got from <CreateProgress>, a plain Creating… before it (#39)', async () => {
+        const { transport, el, root } = await packsPage('mine');
+        await creating(transport, el, root);
+        expect(transport.calls('stickers', 'create_pack')).toHaveLength(1);
+        const status = () => root.querySelector('.status.progress')?.textContent?.replace(/\s+/g, ' ').trim() ?? '';
+        expect(status()).toBe('Creating…');
+        transport.event('stickers', 'CreateProgress', { acc: ACC, done: 1, total: 3, name: 'a.png' });
+        await el.updateComplete;
+        expect(status()).toBe('Uploading 2 of 3…');
+        expect(root.querySelector<HTMLProgressElement>('.status.progress progress')!.value).toBe(1);
+        // Another account's pack is not this one.
+        transport.event('stickers', 'CreateProgress', { acc: 'other@x', done: 3, total: 9, name: 'z.png' });
+        await el.updateComplete;
+        expect(status()).toBe('Uploading 2 of 3…');
+        transport.event('stickers', 'CreateProgress', { acc: ACC, done: 3, total: 3, name: 'c.png' });
+        await el.updateComplete;
+        expect(status()).toBe('Uploading 3 of 3…');
+        transport.answer('stickers', 'create_pack', 'frogs');
+        await flush();
+        await flush();
+        await el.updateComplete;
+        expect(root.querySelector('.status.progress')).toBeNull();
+    });
+
+    it('says the pack could not be made in the reader\'s words, with libtacky\'s reason (#39)', async () => {
+        const { transport, store, el, root } = await packsPage('mine');
+        const { drop } = await creating(transport, el, root);
+        transport.fail('stickers', 'create_pack', 'slot refused: file-too-large max-file-size=1048576');
+        await flush();
+        await flush();
+        expect(store.ui.state.toast).toBe('Could not create the pack: slot refused: file-too-large max-file-size=1048576');
+        expect(drop).toHaveBeenCalledTimes(3);
+        expect(root.querySelector('.status.progress')).toBeNull();
+    });
+
+    it('a request the backend never answered is no reason to show (#39)', () => {
+        expect(createFailure(new BackendError('stickers', 'create_pack', 'no reply in 30000ms -- the backend must answer every token'))).toBe(
+            'Could not create the pack',
+        );
+        expect(createFailure(new BackendError('stickers', 'create_pack', 'the backend stopped: gone'))).toBe('Could not create the pack');
+        expect(createFailure(new Error('boom'))).toBe('Could not create the pack');
+        expect(createFailure(new BackendError('stickers', 'create_pack', 'not an image: x.txt'))).toBe('Could not create the pack: not an image: x.txt');
     });
 
     it('says so where the build cannot hand files over', async () => {

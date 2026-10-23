@@ -44,9 +44,12 @@ export class Backend {
      * Requests that answer when the transfer they start ends, which for an
      * attachment is minutes rather than seconds: the backend bounds them
      * itself (its stall watch, the caller's `timeout_ms`, `http cancel`), so
-     * the page's clock does not.
+     * the page's clock does not. A sticker pack made or grown from files
+     * answers once libtacky has uploaded every picture (XEP-0363, each
+     * bounded as `message send_file`'s upload is): a pack of many pictures
+     * took longer than 30 s and was given up on mid-upload (#39).
      */
-    static readonly UNTIMED: ReadonlySet<string> = new Set(['http.upload', 'http.download']);
+    static readonly UNTIMED: ReadonlySet<string> = new Set(['http.upload', 'http.download', 'stickers.create_pack', 'stickers.add']);
 
     /**
      * How long an archive page may take: libtacky gives the server 60 s for

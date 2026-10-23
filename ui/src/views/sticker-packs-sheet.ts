@@ -5,6 +5,7 @@ import type { StickerPack } from '../protocol/generated/api.js';
 import type { Store } from '../state/store.js';
 import { PACK_MAX_FILES, stickers } from '../state/stickers.js';
 import { errorText } from '../state/observable.js';
+import { BackendError } from '../protocol/backend.js';
 import { registerSheet } from './sheets/registry.js';
 import { sharedStyles } from './shared-styles.js';
 import { formStyles } from './form-styles.js';
@@ -14,6 +15,18 @@ import { loadStickers, stickerPicture } from './sticker-pack-sheet.js';
 import './sheet.js';
 
 export type PacksTab = 'all' | 'mine';
+
+/**
+ * What a failed "Create pack…" says: translated, with libtacky's reason
+ * when it gave one (a picture it refused, an upload the server turned
+ * down), never the page's own words for a request that went unanswered or
+ * a backend that went away (#39, bmt: "a technical error in English").
+ */
+export function createFailure(err: unknown): string {
+    const why = err instanceof BackendError ? errorText(err).trim() : '';
+    if (!why || /^(no reply in |the backend stopped|backend not started)/.test(why)) return t('Could not create the pack');
+    return t('Could not create the pack: {reason}', { reason: why });
+}
 
 /**
  * The Stickers page (the `sticker-packs` sheet), from the picker's "+" tab
@@ -178,6 +191,17 @@ export class AimStickerPacksSheet extends LitElement {
                 color: var(--text-dim);
             }
 
+            .status.progress {
+                display: flex;
+                flex-direction: column;
+                gap: 6px;
+            }
+
+            .status.progress progress {
+                width: 100%;
+                accent-color: var(--accent);
+            }
+
             .create {
                 display: flex;
                 align-items: center;
@@ -286,6 +310,7 @@ export class AimStickerPacksSheet extends LitElement {
         const s = stickers(this.store);
         const list = s.packs(this.acc);
         return html`${this.creating ? this.#form() : html`<button class="create" @click=${this.#startCreate}>${icon('add', 18)}${t('Create pack…')}</button>`}
+            ${this.#progress()}
             ${s.error(this.acc) ? html`<p class="status error">${s.error(this.acc)}</p>` : nothing}
             ${list.length
                 ? html`<ul class="packs">${list.map((p) => this.#row(p))}</ul>`
@@ -313,6 +338,24 @@ export class AimStickerPacksSheet extends LitElement {
                         ${icon('download', 18)}<span class="sr-only">${t('Add to my stickers')}</span>
                     </button>`}
         </li>`;
+    }
+
+    /**
+     * A pack being made: "Uploading 3 of 40…" from libtacky's
+     * `<CreateProgress>`, a plain "Creating…" until the first one.
+     */
+    #progress() {
+        const s = stickers(this.store);
+        if (!s.creating(this.acc)) return nothing;
+        const p = s.createProgress(this.acc);
+        const text =
+            p && p.total > 0 ? t('Uploading {n} of {total}…', { n: Math.min(p.done + 1, p.total), total: p.total }) : t('Creating…');
+        return html`<p class="status progress" role="status">
+            ${text}
+            ${p && p.total > 0
+                ? html`<progress max=${p.total} .value=${Math.min(p.done, p.total)}></progress>`
+                : html`<progress></progress>`}
+        </p>`;
     }
 
     #open(p: StickerPack) {
@@ -351,7 +394,7 @@ export class AimStickerPacksSheet extends LitElement {
             </label>
             <p class="caption">${t('Then pick the pictures, up to {n}: each is uploaded to your server and the pack goes to your other devices too.', { n: PACK_MAX_FILES })}</p>
             <div class="row-inline">
-                <button type="button" class="btn btn--quiet" @click=${() => (this.creating = false)}>${t('Cancel')}</button>
+                <button type="button" class="btn btn--quiet" ?disabled=${this.busy} @click=${() => (this.creating = false)}>${t('Cancel')}</button>
                 <button type="submit" class="btn choose" ?disabled=${!this.packName.trim() || this.busy}>${this.busy ? t('Creating…') : t('Choose pictures…')}</button>
             </div>
             <input type="file" multiple accept="image/png,image/webp,image/gif,image/jpeg,image/avif" @change=${this.#picked} />
@@ -380,7 +423,7 @@ export class AimStickerPacksSheet extends LitElement {
             this.packName = '';
             this.packSummary = '';
         } catch (err) {
-            this.store.ui.toast(errorText(err));
+            this.store.ui.toast(createFailure(err), 6000);
         } finally {
             this.busy = false;
         }

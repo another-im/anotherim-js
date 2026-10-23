@@ -13,6 +13,17 @@ export const RECENTS_MAX = 24;
 /** What stickers create_pack takes at most. */
 export const PACK_MAX_FILES = 120;
 
+/**
+ * Where a pack being made stands, from libtacky's `stickers
+ * <CreateProgress>` (since 1.1.2): `done` of `total` pictures uploaded,
+ * `name` the one the event is about.
+ */
+export interface CreateProgress {
+    done: number;
+    total: number;
+    name: string;
+}
+
 /** A sticker together with the held pack it is sent from. */
 export interface PackSticker {
     pack: StickerPack;
@@ -37,6 +48,8 @@ export class Stickers extends Observable {
     #catalogue = new Map<string, StickerPack[]>();
     #catalogueErrors = new Map<string, string>();
     #catalogueReading = new Set<string>();
+    /** The accounts making a pack, each with its last progress (null before the first). */
+    #making = new Map<string, CreateProgress | null>();
 
     constructor(store: Store) {
         super();
@@ -44,6 +57,22 @@ export class Stickers extends Observable {
         store.backend.on('stickers', 'PacksChanged', (args) => {
             const acc = String(args.acc ?? '');
             if (acc) this.#read(acc);
+        });
+        // Not in the generated api.ts of libtacky 1.1.1: subscribed to by
+        // name, as every event is. An event without an account is the one
+        // pack being made, when there is just one.
+        store.backend.on('stickers', 'CreateProgress', (args) => {
+            let acc = String(args.acc ?? '');
+            if (!acc && this.#making.size === 1) acc = [...this.#making.keys()][0]!;
+            if (!this.#making.has(acc)) return;
+            const done = Number(args.done);
+            const total = Number(args.total);
+            this.#making.set(acc, {
+                done: Number.isFinite(done) && done > 0 ? done : 0,
+                total: Number.isFinite(total) && total > 0 ? total : 0,
+                name: String(args.name ?? ''),
+            });
+            this.changed();
         });
         store.onConnected((acc) => {
             if (this.#packs.has(acc)) this.#read(acc);
@@ -132,16 +161,31 @@ export class Stickers extends Observable {
         return !!this.#store.backend.files;
     }
 
+    /** Whether the account is making a pack (`createPack` not answered yet). */
+    creating(acc: string): boolean {
+        return this.#making.has(acc);
+    }
+
+    /** How far the pack being made has got; null before libtacky has said, or when none is. */
+    createProgress(acc: string): CreateProgress | null {
+        return this.#making.get(acc) ?? null;
+    }
+
     /**
      * A pack of the account's own made from pictures picked here: each
      * written where the backend can open it, as an attachment sent from a
      * path is, handed to `stickers create_pack`, and the copies dropped
-     * once it has answered. Answers the pack's id.
+     * once it has answered -- libtacky uploads every picture before it
+     * does, which for many pictures is minutes, so the request has no
+     * clock of its own (`Backend.UNTIMED`, #39) and the copies stay until
+     * then. Answers the pack's id.
      */
     async createPack(acc: string, name: string, summary: string, pictures: readonly File[]): Promise<string> {
         const files = this.#store.backend.files;
         if (!files) throw new Error('This build cannot hand files to the backend.');
         const paths: string[] = [];
+        this.#making.set(acc, null);
+        this.changed();
         try {
             for (const f of pictures) paths.push(await files.put(f.name || 'sticker', new Uint8Array(await f.arrayBuffer())));
             const id = await this.#store.api.wire.stickers.create_pack({
@@ -153,6 +197,8 @@ export class Stickers extends Observable {
             this.#read(acc);
             return id;
         } finally {
+            this.#making.delete(acc);
+            this.changed();
             for (const p of paths) await files.drop?.(p).catch(() => undefined);
         }
     }
