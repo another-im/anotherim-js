@@ -174,6 +174,8 @@ LIST = f"{SHELL}.querySelector('aim-chat-list').shadowRoot"
 OVERLAYS = f"{SHELL}.querySelector('aim-overlays').shadowRoot"
 # Contact info (contact-info.ts), one page for every person, oneself too.
 CI = f"{OVERLAYS}.querySelector('aim-contact-info').shadowRoot"
+# Each contact info tile's word drawn whole: nothing cut off at its end.
+TILE_WORDS_WHOLE = f"[...{CI}.querySelectorAll('.tiles .tile .word')].every((w) => w.scrollWidth <= w.clientWidth + 0.5 && w.getBoundingClientRect().right <= w.closest('.tile').getBoundingClientRect().right + 0.5)"
 # Our own keys: the Encryption information window on our own account.
 TRUST = f"{OVERLAYS}.querySelector('aim-encryption-info').shadowRoot.querySelector('aim-trust-list.ours').shadowRoot"
 PREFS = f"{OVERLAYS}.querySelector('aim-preferences').shadowRoot"
@@ -841,6 +843,13 @@ SCREENS = [
         ('Online on: one line per device at phone width', ONLINE_ON_LINES),
         ('the sheet does not scroll sideways', f"(() => {{ const b = {CI}.querySelector('aim-sheet').shadowRoot.querySelector('.body'); return b.scrollWidth <= b.clientWidth + 1; }})()"),
         ('the five tiles fit the width', f"(() => {{ const t = {CI}.querySelector('.tiles').getBoundingClientRect(); return t.right <= innerWidth && {CI}.querySelectorAll('.tiles .tile').length === 5; }})()"),
+        ('every tile word whole in its tile', TILE_WORDS_WHOLE),
+    ]),
+    # A phone a little wider (393px), where the tiles' words are a size down
+    # too: none cut (the review of 2026-10-23; run under SMOKE_LANG=ru too).
+    ('phone contact info 393', 393, 760, [
+        "anotherim.store.ui.open('contact-info', { acc: 'ann@another.im', jid: 'pavel@another.im' })",
+        ('five tiles, every word whole in its tile', f"{CI}.querySelectorAll('.tiles .tile').length === 5 && {TILE_WORDS_WHOLE}"),
     ]),
     # Photos and Videos apart in the media browser (the user, 2026-10-22);
     # at phone width the five tabs scroll among themselves, not the page.
