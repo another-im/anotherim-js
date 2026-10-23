@@ -460,17 +460,33 @@ export class AimContactInfo extends LitElement {
             }
 
             /* Five tiles (More beside Mute) in a phone's width: the words a
-               size down and the tiles closer, so "Encryption" stays whole
-               where it can. */
+               size down, and smaller still where they need it (#fitWords). */
             .tiles {
                 container-type: inline-size;
             }
 
-            @container (max-width: 360px) {
+            @container (max-width: 400px) {
                 .tile {
                     padding-inline: 0;
                     font-size: 11px;
                 }
+            }
+
+            /* The tiles a little closer where five share a phone's width. */
+            @media (max-width: 440px) {
+                .tiles {
+                    gap: 5px;
+                }
+            }
+
+            /* A word that does not fit even small (contact-info.ts
+               #fitWords): on two lines rather than cut. */
+            .tile .word.wrap {
+                white-space: normal;
+                overflow-wrap: anywhere;
+                hyphens: auto;
+                text-align: center;
+                line-height: 1.15;
             }
 
             /* A fact: its dim caption over the value, a tool at the right. */
@@ -759,6 +775,53 @@ export class AimContactInfo extends LitElement {
         this.#off = [];
         this.#muc?.dispose();
         this.#muc = null;
+        this.#tilesSeen?.disconnect();
+        this.#tilesSeen = null;
+        this.#tilesEl = null;
+    }
+
+    #tilesSeen: ResizeObserver | null = null;
+    #tilesEl: Element | null = null;
+    #tilesWidth = -1;
+
+    override updated() {
+        const tiles = this.renderRoot.querySelector('.tiles');
+        if (tiles !== this.#tilesEl) {
+            this.#tilesSeen?.disconnect();
+            this.#tilesEl = tiles;
+            this.#tilesSeen = tiles && typeof ResizeObserver !== 'undefined' ? new ResizeObserver(([e]) => {
+                      // Only a new width: a word put on two lines changes the height.
+                      const w = Math.round(e?.contentRect.width ?? 0);
+                      if (w === this.#tilesWidth) return;
+                      this.#tilesWidth = w;
+                      this.#fitWords();
+                  }) : null;
+            if (tiles) this.#tilesSeen?.observe(tiles);
+        }
+        this.#fitWords();
+    }
+
+    /**
+     * The tiles' words whole in their tiles (five in a phone's width, and
+     * "Шифрование" or "Krüpteerimine" longer than "Encryption"): all a
+     * half pixel smaller at a time, down to 9px, while one does not fit;
+     * and a word that still does not breaks onto a second line rather
+     * than losing its end.
+     */
+    #fitWords() {
+        const words = [...this.renderRoot.querySelectorAll<HTMLElement>('.tiles .tile .word')];
+        if (!words.length) return;
+        for (const w of words) {
+            w.style.fontSize = '';
+            w.classList.remove('wrap');
+        }
+        const over = () => words.filter((w) => w.scrollWidth > w.clientWidth + 0.5);
+        let size = parseFloat(getComputedStyle(words[0]!).fontSize) || 12;
+        while (over().length && size > 9) {
+            size -= 0.5;
+            for (const w of words) w.style.fontSize = `${size}px`;
+        }
+        for (const w of over()) w.classList.add('wrap');
     }
 
     #occupantKey() {

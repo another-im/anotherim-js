@@ -2072,8 +2072,15 @@ export class AimChatView extends LitElement {
         // Who our own rows are from, for the pending rows' gutter: as the
         // last of them has it, so the gutter is the one the sent row will have.
         let lastOwn: Message | undefined;
-        for (let i = list.length - 1; i >= 0 && !lastOwn; i--) if (list[i]!.is_outgoing) lastOwn = list[i];
+        // A logged call is no such row: its from_jid says nothing of ours.
+        for (let i = list.length - 1; i >= 0 && !lastOwn; i--) if (list[i]!.is_outgoing && list[i]!.content?.type !== 'call') lastOwn = list[i];
         const ownFrom = lastOwn ? (lastOwn.from_jid ?? '') : this.acc;
+        let lastTheirs: Message | undefined;
+        for (let i = list.length - 1; i >= 0 && !lastTheirs; i--) {
+            const r = list[i]!;
+            if (!r.is_outgoing && r.content?.type !== 'call' && r.content?.type !== 'unreadable' && !isNotice(r)) lastTheirs = r;
+        }
+        const theirFrom = lastTheirs ? (lastTheirs.from_jid ?? '') : chat.jid;
         for (let i = 0; i < list.length; i++) {
             const m = list[i]!;
             const day = asDate(m.timestamp).toDateString();
@@ -2091,9 +2098,10 @@ export class AimChatView extends LitElement {
             // jid: there is nobody to ring back.
             if (m.content?.type === 'call') {
                 // The pictures' column where a message on the call's side
-                // would have one: theirs always, ours where our rows carry
-                // who sent them, so the bubble lines up with its neighbours.
-                const gutter = avatars && (messageCall(m)?.direction !== 'out' || !!ownFrom);
+                // has one -- message-row.ts draws it for a row that says who
+                // sent it -- so the bubble lines up with its neighbours: ours
+                // as our rows have it, theirs as their rows do.
+                const gutter = avatars && !!(messageCall(m)?.direction === 'out' ? ownFrom : theirFrom);
                 put(
                     `m:${m.timestamp}`,
                     html`<aim-call-log-row

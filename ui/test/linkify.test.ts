@@ -88,6 +88,79 @@ describe('linkRanges', () => {
         expect(found('example.com123 example.c0m')).toEqual([]);
     });
 
+    it('takes a word-like last label only with a path, a port, www. or a third label, or as a host everybody writes so', () => {
+        // The review of 2026-10-23: identifiers, file names and run-on prose that linked.
+        for (const text of [
+            "logger.info('x')",
+            'if user.id == 3',
+            'item.id;',
+            'Object.is(a, b)',
+            'arr.at(-1)',
+            'task.do()',
+            'obj.it',
+            'Makefile.am',
+            'Makefile.in',
+            'configure.ac',
+            'messages.mo',
+            'main.rs',
+            'main.rs:12',
+            'lib.rs',
+            'lib.so',
+            'main.cc',
+            'Foo.pm',
+            'model.pt',
+            'a.tf',
+            'x.gd',
+            'foo.ml',
+            'README.ME',
+            'ok.so',
+            'yes.no',
+            'hello.no',
+            'what.is',
+            'this.it',
+            'path.to',
+            'see.me',
+            'I.am',
+            'will.be',
+            'tell.us',
+            'oh.my',
+            'file.is',
+            'this.store',
+        ]) {
+            expect(found(text), text).toEqual([]);
+        }
+        expect(found('t.me notion.so docs.rs ya.ru vk.com go.dev youtu.be lenta.ru')).toEqual(['t.me', 'notion.so', 'docs.rs', 'ya.ru', 'vk.com', 'go.dev', 'youtu.be', 'lenta.ru']);
+        expect(found('lenta.ru/news example.io:8080 www.example.so api.example.ai bash.sh/x')).toEqual([
+            'lenta.ru/news',
+            'example.io:8080',
+            'www.example.so',
+            'api.example.ai',
+            'bash.sh/x',
+        ]);
+        expect(found('a.io x.ws hi.de example.com(')).toEqual(['a.io', 'x.ws', 'hi.de']);
+    });
+
+    it('never takes all-digit labels before the last for a host', () => {
+        for (const text of ['see you at 5.pm', '10.am', '2.pm.', '1.de', '192.168.1.com']) expect(found(text), text).toEqual([]);
+        expect(found('4chan.org and 1.example.com')).toEqual(['4chan.org', '1.example.com']);
+    });
+
+    it('takes plain ASCII only: a long s or a Kelvin sign is no s or k', () => {
+        expect(linkRanges('paypa\u017f.com and \u212aelvin.com and ok.com')).toMatchObject([{ href: 'https://ok.com/' }]);
+        expect(found('paypa\u017f.com/x')).toEqual([]);
+    });
+
+    it('ends a scheme-less address where a scheme link starts inside it', () => {
+        expect(linkRanges('e.com/?u=http://y.com')).toMatchObject([
+            { start: 0, end: 9, href: 'https://e.com/?u=' },
+            { start: 9, href: 'http://y.com/' },
+        ]);
+        const many = 'https://a.co x.co '.repeat(3500);
+        const t0 = performance.now();
+        expect(linkRanges(many)).toHaveLength(7000);
+        expect(performance.now() - t0).toBeLessThan(1000);
+    });
+
     it('never links a scheme-less address inside code', () => {
         expect(bodyLinks('run `curl web.telegram.org` now')).toEqual([]);
         expect(bodyLinks('```\nping example.org\n```\nexample.net')).toMatchObject([{ href: 'https://example.net/' }]);
