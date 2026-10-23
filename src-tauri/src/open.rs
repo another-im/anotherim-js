@@ -58,8 +58,9 @@ pub const NOT_OPENED: &str = "not opened";
 /// the platform would run rather than show. Windows' programs, scripts,
 /// installers, shortcuts and help files; macOS' applications, installers
 /// and scripts; Linux's launchers, scripts and packages; archives of
-/// Java; the Office formats that carry macros (with the old binary
-/// `.doc`/`.xls`/`.ppt`); web pages and SVG, which run script in a
+/// Java and Python; the Office formats that carry macros, or reach out
+/// (with the old binary formats, RTF, Office XML, web queries and
+/// OneNote); web pages and SVG, which run script in a
 /// browser tab; disk images, which mount and may autorun.
 const NEVER_OPENED: &[&str] = &[
     // Windows
@@ -68,17 +69,21 @@ const NEVER_OPENED: &[&str] = &[
     "ps2", "psc1", "psd1", "psm1", "msh", "msh1", "msh2", "mshxml", "lnk", "url", "scf", "reg", "inf", "cpl", "msc",
     "gadget", "hlp", "chm", "sct", "shb", "shs", "xbap", "website", "settingcontent-ms", "library-ms", "search-ms",
     "diagcab", "mde", "mda", "mdb", "accde", "ade", "adp", "ins", "isp", "its", "iso", "img", "vhd", "vhdx",
+    // ClickOnce, update and cabinet installers, Office add-ins, remote
+    // desktop files, Windows Sandbox, themes and search connectors that
+    // reach a network share (the audit of 2026-10-23)
+    "appref-ms", "msu", "cab", "vsto", "rdp", "wsb", "theme", "themepack", "deskthemepack", "searchconnector-ms",
     // Office with macros, and the old binary formats
     "doc", "dot", "docm", "dotm", "xls", "xlt", "xlsm", "xltm", "xlsb", "xlam", "xll", "ppt", "pot", "pptm", "potm",
-    "ppsm", "ppam", "sldm",
+    "ppsm", "ppam", "sldm", "xla", "xlw", "pps", "ppa", "iqy", "slk", "rtf", "xml", "one",
     // macOS
     "app", "command", "tool", "pkg", "mpkg", "dmg", "terminal", "workflow", "action", "scpt", "scptd", "applescript",
-    "osax", "prefpane", "kext", "plugin", "webloc", "inetloc", "fileloc",
+    "osax", "prefpane", "kext", "plugin", "webloc", "inetloc", "fileloc", "mobileconfig",
     // Linux and Unix
     "desktop", "sh", "bash", "zsh", "csh", "ksh", "fish", "run", "bin", "out", "elf", "so", "ko", "appimage", "deb",
     "rpm", "snap", "flatpak", "flatpakref", "flatpakrepo",
     // anywhere
-    "jar", "jnlp", "py", "pyc", "pyw", "pl", "rb", "php", "apk", "xapk", "aab", "html", "htm", "xhtml", "xht",
+    "jar", "jnlp", "py", "pyc", "pyw", "pyz", "pyzw", "pl", "rb", "php", "apk", "xapk", "aab", "html", "htm", "xhtml", "xht",
     "shtml", "mht", "mhtml", "svg", "svgz",
 ];
 
@@ -433,7 +438,9 @@ mod tests {
     #[test]
     fn a_program_a_sender_named_is_never_handed_to_the_opener() {
         let (dir, _) = downloads();
-        for name in ["invoice.pdf.hta", "run.bat", "x.js", "x.command", "setup.EXE", "a.desktop", "page.html", "p.svg", "m.docm", "noextension", ".pdf"] {
+        for name in ["invoice.pdf.hta", "run.bat", "x.js", "x.command", "setup.EXE", "a.desktop", "page.html", "p.svg", "m.docm", "noextension", ".pdf",
+            // The audit of 2026-10-23.
+            "invoice.appref-ms", "tool.pyz", "update.msu", "addin.vsto", "old.XLA", "query.iqy", "letter.rtf", "notes.one", "work.rdp", "a.theme", "x.searchconnector-ms", "p.mobileconfig"] {
             let file = dir.join(name);
             std::fs::write(&file, b"x").unwrap();
             let err = saved_file(file.to_str().unwrap(), &dir, &none()).unwrap_err();
