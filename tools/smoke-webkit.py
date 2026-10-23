@@ -472,12 +472,16 @@ SCREENS = [
         ('nor a bubble', f"{USER_SELECT}({ROWS}.at(-1).shadowRoot.querySelector('.bubble')) === 'none'"),
         ('the composer still does', f"{USER_SELECT}({COMPOSER}.querySelector('textarea')) === 'text'"),
         f"{ROWS}.filter((r) => r.message && !r.message.retracted).at(-2).shadowRoot.querySelector('.bubble').dispatchEvent(new PointerEvent('pointerdown', {{ bubbles: true, composed: true, pointerType: 'touch', isPrimary: true, clientX: 700, clientY: 420 }}))",
-        # The long press selects the message at once; the menu waits for the
-        # finger to let go where it rested (drag-select.ts), since moving it
-        # across rows would pick a run instead.
+        # A long press picks the message and does nothing more; letting go
+        # opens no menu (the user, 2026-10-23: "to open popup you need to
+        # release and hold again"). Moving across rows would pick a run.
         ('a long press selects the message, the menu not yet open', f"anotherim.store.feature('selection').count === 1 && !{OVERLAYS}.querySelector('.menu')"),
         "window.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, composed: true, pointerType: 'touch', isPrimary: true, clientX: 700, clientY: 420 }))",
-        ("and letting go there still opens the bubble's menu", f"{OVERLAYS}.querySelectorAll('.menu button.item').length >= 2"),
+        ('and letting go there opens no menu and keeps the pick', f"anotherim.store.feature('selection').count === 1 && !{OVERLAYS}.querySelector('.menu')"),
+        f"{ROWS}.filter((r) => r.message && !r.message.retracted).at(-2).shadowRoot.querySelector('.bubble').dispatchEvent(new PointerEvent('pointerdown', {{ bubbles: true, composed: true, pointerType: 'touch', isPrimary: true, clientX: 700, clientY: 420 }}))",
+        ("a second long press on the picked message opens the bubble's menu", f"{OVERLAYS}.querySelectorAll('.menu button.item').length >= 2"),
+        "window.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, composed: true, pointerType: 'touch', isPrimary: true, clientX: 700, clientY: 420 }))",
+        ('and its release leaves the menu open and the message picked', f"{OVERLAYS}.querySelectorAll('.menu button.item').length >= 2 && anotherim.store.feature('selection').count === 1"),
         "document.getElementById('smoke-coarse').remove(); document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))",
         ('with a mouse a bubble is selectable as before', f"{COARSE_MEDIA}('not all') && {USER_SELECT}({ROWS}.at(-1).shadowRoot.querySelector('.bubble')) !== 'none'"),
         ('and a chat list row too', f"{USER_SELECT}({LIST}.querySelector('li button.row .name')) !== 'none' && {COARSE_MEDIA}('(pointer: coarse)')"),
