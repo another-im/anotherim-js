@@ -215,6 +215,13 @@ describe('a right-click nothing claims', () => {
         expect(rightClick(picture).defaultPrevented).toBe(false);
     });
 
+    it('keeps it on a block that asks for the engine’s own selection (Select text), for its handles', () => {
+        off = installEmptySpace(document, { shell: true });
+        const { q } = scene();
+        q('.words').setAttribute('data-text-select', '');
+        expect(rightClick(q('.words')).defaultPrevented).toBe(false);
+    });
+
     it('keeps it while text is selected, for Copy', () => {
         off = installEmptySpace(document, { shell: true });
         const { q } = scene();

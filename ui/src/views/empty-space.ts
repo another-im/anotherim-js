@@ -160,7 +160,10 @@ export function installEmptySpace(doc: Document, opts: EmptySpaceOptions): () =>
         if (e.defaultPrevented) return;
         if (opts.dev && e.shiftKey) return;
         const path = e.composedPath();
-        if (path.some((n) => n instanceof Element && (isTextField(n) || n.tagName === 'IMG'))) return;
+        // A block that asks for the engine's own selection (`data-text-select`,
+        // the Select text sheet): on Android the long press there is the
+        // handles, which a cancelled contextmenu would take away.
+        if (path.some((n) => n instanceof Element && (isTextField(n) || n.tagName === 'IMG' || n.hasAttribute('data-text-select')))) return;
         if (hasTextSelection(doc)) return;
         e.preventDefault();
     };

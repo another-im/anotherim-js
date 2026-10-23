@@ -120,8 +120,9 @@ body:empty::after {
    nothing is selectable but what is typed into -- the composer, search and
    every other field and textarea, re-enabled in sharedStyles because they
    sit in shadow roots this sheet does not reach -- and the text viewers
-   that ask for it (the log, a message's XML). Copying a message is the
-   menu's Copy, or Select for several. A mouse keeps selecting text in the
+   that ask for it (the log, a message's XML, a message's words in the
+   menu's Select text). Copying a message is the menu's Copy, or Select for
+   several. A mouse keeps selecting text in the
    bubbles as before (the menu's "Copy selection" reads it), so this is for
    a coarse pointer only. `user-select` is inherited through the shadow
    roots in WebKit and Blink, which is what lets one rule here cover them. */
