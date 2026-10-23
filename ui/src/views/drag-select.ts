@@ -158,11 +158,15 @@ export class DragSelect {
         const sel = this.#host.selection;
         const m = this.#host.messages.find((x) => x.timestamp === e.detail.ts);
         if (!sel || !m || this.#sweep) return;
-        e.preventDefault();
         const { x, y, pointerId } = e.detail;
-        // The click the release may send is not a tap that unpicks it.
-        this.#swallowClick();
+        // A row no selection takes (an unreadable run's pill) is left to the
+        // row, which opens its menu at once.
+        if (!selectable(m)) return;
+        e.preventDefault();
         if (sel.has(m.timestamp)) {
+            // The click the release sends, however long the finger stays,
+            // is not a tap that unpicks the message under its menu.
+            this.#swallowOnRelease(pointerId);
             this.#host.openMenu(m.timestamp, x, y);
             return;
         }
@@ -318,6 +322,18 @@ export class DragSelect {
     /** The speed the edge band scrolls at now, in pixels a tick (negative is up); for the tests. */
     get edgeSpeed(): number {
         return this.#speed;
+    }
+
+    /** Swallow the click that follows the release of `pointerId`, whenever it comes. */
+    #swallowOnRelease(pointerId: number) {
+        const up = (e: PointerEvent) => {
+            if (e.pointerId !== pointerId) return;
+            window.removeEventListener('pointerup', up, true);
+            window.removeEventListener('pointercancel', up, true);
+            this.#swallowClick();
+        };
+        window.addEventListener('pointerup', up, true);
+        window.addEventListener('pointercancel', up, true);
     }
 
     #swallowClick() {

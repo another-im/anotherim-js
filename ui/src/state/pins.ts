@@ -18,7 +18,7 @@ import { Observable } from './observable.js';
  * id names moves without the ids changing: the chat's history cleared (the
  * pins stay, naming rows that are gone), a pending send confirmed at the
  * server's stamp, a row moved to its archived stamp or expired, or the
- * pinned message arriving after the pin. The bar then showed "A message
+ * pinned message arriving after the pin (told by its ids). The bar then showed "A message
  * further up" for a row no longer at that stamp, until its cross asked
  * tacky again (the user, 2026-10-23). So those events, and opening the
  * chat, read the chat's list again; the old one stays meanwhile.
@@ -46,7 +46,7 @@ export class Pins extends Observable {
         const on = (name: string, stale: (list: PinnedMessage[], args: Record<string, unknown>) => boolean) =>
             store.backend.on('message', name, (args) => {
                 const acc = String(args.acc ?? '');
-                const jid = String(args.jid ?? '');
+                const jid = String(args.jid ?? args.chat ?? '');
                 if (!acc) return;
                 for (const [k, list] of this.#lists) {
                     const [a, j] = k.split('\n') as [string, string];
@@ -59,8 +59,14 @@ export class Pins extends Observable {
         // A row that moved: a pin at its old stamp names it at the new one.
         on('Confirmed', (list, a) => Number(a.newtimestamp) !== Number(a.timestamp) && has(list, Number(a.timestamp)));
         on('Removed', (list, a) => has(list, Number(a.timestamp)));
-        // A message arriving may be the one a pin from another device named.
-        on('New', (list) => list.some((p) => !p.timestamp));
+        // The message an unresolved pin names arriving (a pin from another
+        // device, or one left by a cleared history): only that one, by its
+        // ids, or every message of the chat would read the list again.
+        on('New', (list, a) => {
+            const m = (a.message ?? {}) as Record<string, unknown>;
+            const ids = [m.server_id, m.own_id, m.origin_id].filter((x): x is string => typeof x === 'string' && x !== '');
+            return ids.length > 0 && list.some((p) => !p.timestamp && ids.includes(p.id));
+        });
         store.subscribe((s) => {
             const k = key(s.activeAccount, s.openChat);
             if (k === this.#open) return;
@@ -125,9 +131,16 @@ export class Pins extends Observable {
 
     #set(acc: string, jid: string, raw: unknown): void {
         const list = Array.isArray(raw) ? (raw as PinnedMessage[]).map((p) => ({ ...p, timestamp: Number(p.timestamp) || 0, at: Number(p.at) || 0 })) : [];
-        this.#lists.set(key(acc, jid), list);
+        const k = key(acc, jid);
+        // A read again that found what is held already: nothing to draw.
+        if (same(this.#lists.get(k), list)) return;
+        this.#lists.set(k, list);
         this.changed();
     }
+}
+
+function same(a: readonly PinnedMessage[] | undefined, b: readonly PinnedMessage[]): boolean {
+    return !!a && a.length === b.length && a.every((p, i) => p.id === b[i]!.id && p.timestamp === b[i]!.timestamp && p.at === b[i]!.at);
 }
 
 function has(list: readonly PinnedMessage[], ts: number): boolean {

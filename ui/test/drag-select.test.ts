@@ -176,6 +176,9 @@ function feed(n: number) {
         sel,
         ds,
         menus,
+        get messages() {
+            return messages;
+        },
         body,
         prepend,
         get sweeping() {
@@ -410,6 +413,35 @@ describe('sweeping with a finger', () => {
         finger('pointerup', yOf(2));
         expect(f.menus).toHaveLength(1);
         expect(picked(f.sel)).toEqual([3, 5]);
+    });
+
+    it('swallows the click of a release that comes long after the menu opened, so it does not unpick', () => {
+        vi.useFakeTimers();
+        f = feed(20);
+        press(3, yOf(2));
+        finger('pointerup', yOf(2));
+        vi.advanceTimersByTime(1000);
+        press(3, yOf(2));
+        expect(f.menus).toHaveLength(1);
+        // The finger rests on the open menu well past any timer.
+        vi.advanceTimersByTime(2000);
+        const early = new MouseEvent('click', { bubbles: true, cancelable: true });
+        finger('pointerup', yOf(2));
+        f.body(3).dispatchEvent(early);
+        expect(early.defaultPrevented).toBe(true);
+        // Once: the next tap is a tap.
+        vi.advanceTimersByTime(1000);
+        const tap = new MouseEvent('click', { bubbles: true, cancelable: true });
+        f.body(3).dispatchEvent(tap);
+        expect(tap.defaultPrevented).toBe(false);
+    });
+
+    it('leaves a row no selection takes to the row: an unreadable pill is not picked, its menu opens at once', () => {
+        f = feed(5);
+        f.messages[2] = msg(3, { content: { type: 'unreadable', body: '' } as unknown as Message['content'] });
+        expect(press(3, yOf(2)).defaultPrevented).toBe(false);
+        expect(picked(f.sel)).toEqual([]);
+        expect(f.ds.active).toBe(false);
     });
 
     it('picks the rows the finger moves across instead, with no menu, the feed held still under it', () => {
