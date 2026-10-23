@@ -761,6 +761,7 @@
     "Optional. Used instead of the host above when given.": "Необов’язково. Якщо вказано, використовується замість хоста вище.",
     "Or let another.im stay connected while it is out of sight. It shows a quiet \"connected\" notice and asks the system not to stop it to save battery; this uses more battery than push.": "Або дозвольте another.im залишатися на зв’язку, поки його не видно. Він показує тихе сповіщення «підключено» і просить систему не зупиняти його заради економії батареї; це витрачає більше батареї, ніж push.",
     "Or paste the link": "Або вставте посилання",
+    "Other accounts ({n})": "Інші облікові записи ({n})",
     "Other chats": "Інші чати",
     "Other devices": "Інші пристрої",
     "Others": "Інші",

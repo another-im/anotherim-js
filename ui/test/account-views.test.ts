@@ -9,6 +9,7 @@ import { deviceLoginFromUri } from '../src/protocol/xmpp-uri.js';
 import type { AimQrCode } from '../src/views/qr-code.js';
 import { accountMenuItems, moreMenuItems } from '../src/views/account-menu.js';
 import { currentTheme, forgetTheme } from '../src/state/theme.js';
+import { unreadTotal } from '../src/state/unread.js';
 import '../src/views/features.js';
 import '../src/views/contact-info.js';
 import '../src/views/overlays.js';
@@ -110,6 +111,76 @@ describe('the account menu', () => {
         for (const gone of ['Account details…', 'My OMEMO keys', 'Connection info', 'XML console', 'Remove…', 'Notifications…', 'Preferences…'])
             expect(items.map((i) => i.label)).not.toContain(gone);
         await backend.stop();
+    });
+
+    describe('with many accounts (#46)', () => {
+        const others = ['b@example.org', 'c@example.org', 'd@example.org', 'e@example.org'];
+        /** Five accounts, two of the others with messages waiting (c: 3, e: 1, and d: 4 hidden behind the cap of two). */
+        async function five(waiting: Record<string, number> = { 'c@example.org': 3, 'd@example.org': 4, 'e@example.org': 1 }) {
+            const opened_ = await opened();
+            accountsState(opened_.store);
+            for (const acc of others) opened_.store.api.accountAdd({ acc, password: 'pw' });
+            await wait(50);
+            vi.spyOn(unreadTotal(opened_.store), 'of').mockImplementation((acc) => waiting[acc] ?? 0);
+            return opened_;
+        }
+        const accs = (items: ReturnType<typeof accountMenuItems>) => items.filter((i) => i.avatar).map((i) => i.avatar!.acc);
+
+        it('lists the front account and up to two others with unread messages, the rest under Other accounts (N)', async () => {
+            const { backend, store } = await five();
+            expect(store.state.accounts).toHaveLength(5);
+            const items = accountMenuItems(store, ACCOUNT, () => {}, { x: 0, y: 0 });
+            // The front one first, ticked, then c and d (unread, list order), then the fold.
+            expect(accs(items)).toEqual([ACCOUNT, 'c@example.org', 'd@example.org']);
+            expect(items[0]).toMatchObject({ checked: true });
+            expect(items[3]).toMatchObject({ label: 'Other accounts (2)', icon: 'keyboardArrowDown', stay: true, badge: 1 });
+            expect(items[4]!.label).toBe('Add an account…');
+            // Right-click stays on each account row the menu shows.
+            expect(items.filter((i) => i.avatar).every((i) => !!i.context === !!items[0]!.context)).toBe(true);
+            await backend.stop();
+        });
+
+        it('slides the rest in under the row when it is picked, the row now Show fewer, and folds them again', async () => {
+            const { backend, store } = await five();
+            const at = { x: 3, y: 4 };
+            accountMenuItems(store, ACCOUNT, () => {}, at)[3]!.run();
+            const open = store.ui.state.menu!;
+            expect(open).toMatchObject({ x: 3, y: 4 });
+            expect(accs(open.items)).toEqual([ACCOUNT, 'c@example.org', 'd@example.org', 'b@example.org', 'e@example.org']);
+            expect(open.items[3]).toMatchObject({ label: 'Show fewer', icon: 'keyboardArrowUp', stay: true });
+            expect(open.items.slice(4, 6).every((i) => i.sub)).toBe(true);
+            expect(open.items.slice(0, 3).some((i) => i.sub)).toBe(false);
+            // Picking a slid-in account brings it to the front.
+            open.items[4]!.run();
+            expect(store.state.activeAccount).toBe('b@example.org');
+            open.items[3]!.run();
+            expect(accs(store.ui.state.menu!.items)).toHaveLength(3);
+            // More's Back returns to the folded menu.
+            accountMenuItems(store, ACCOUNT, () => {}, at, true).find((i) => i.label === 'More')!.run();
+            store.ui.state.menu!.items[0]!.run();
+            expect(store.ui.state.menu!.items.map((i) => i.label)).toContain('Other accounts (2)');
+            await backend.stop();
+        });
+
+        it('folds all the others when none has unread messages', async () => {
+            const { backend, store } = await five({});
+            const items = accountMenuItems(store, ACCOUNT, () => {}, { x: 0, y: 0 });
+            expect(accs(items)).toEqual([ACCOUNT]);
+            expect(items[1]).toMatchObject({ label: 'Other accounts (4)', badge: 0 });
+            await backend.stop();
+        });
+
+        it('changes nothing with three accounts', async () => {
+            const { backend, store } = await opened();
+            accountsState(store);
+            for (const acc of others.slice(0, 2)) store.api.accountAdd({ acc, password: 'pw' });
+            await wait(50);
+            const items = accountMenuItems(store, ACCOUNT, () => {}, { x: 0, y: 0 });
+            expect(accs(items)).toEqual(store.state.accounts);
+            expect(items.map((i) => i.label).some((l) => l.startsWith('Other accounts'))).toBe(false);
+            expect(items[3]!.label).toBe('Add an account…');
+            await backend.stop();
+        });
     });
 
     it('opens More in its place: Back, then Connection info, XML console, Service discovery and External networks together', async () => {

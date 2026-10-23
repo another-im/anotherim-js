@@ -761,6 +761,7 @@
     "Optional. Used instead of the host above when given.": "Neprivaloma. Jei nurodyta, naudojama vietoj aukščiau esančio adreso.",
     "Or let another.im stay connected while it is out of sight. It shows a quiet \"connected\" notice and asks the system not to stop it to save battery; this uses more battery than push.": "Arba leiskite another.im likti prisijungusiam, kai jo nematyti. Jis rodo tylų pranešimą „prisijungta“ ir prašo sistemos nestabdyti jo taupant bateriją; tai naudoja daugiau baterijos nei push.",
     "Or paste the link": "Arba įklijuokite nuorodą",
+    "Other accounts ({n})": "Kitos paskyros ({n})",
     "Other chats": "Kiti pokalbiai",
     "Other devices": "Kiti įrenginiai",
     "Others": "Kiti",

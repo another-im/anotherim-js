@@ -98,11 +98,23 @@ export function accountLine(store: Store, acc: string): { text: string; tone: ''
     return { text: ownPresence(store).line(acc), tone: presenceTone(me.show) || 'good' };
 }
 
-/** The menu's items for the account in front, `acc`; `addAccount` opens the shell's sign-in sheet. */
-export function accountMenuItems(store: Store, acc: string, addAccount: () => void, at: { x: number; y: number }): MenuItem[] {
+/** Up to this many accounts the menu lists them all; past it the rest fold under "Other accounts (N)" (#46). */
+const ACCOUNTS_SHOWN = 3;
+/** Of the folded accounts, this many with unread messages stay out, after the one in front. */
+const UNREAD_SHOWN = 2;
+
+/**
+ * The menu's items for the account in front, `acc`; `addAccount` opens the
+ * shell's sign-in sheet. With more than three accounts only the one in
+ * front and up to two others with unread messages are listed, the rest under
+ * "Other accounts (N)", which redraws the menu in place with them slid in
+ * under it (`expanded`) and turns into "Show fewer" (#46, bmt: "With many
+ * accounts the account menu stretches to the full height of the window").
+ */
+export function accountMenuItems(store: Store, acc: string, addAccount: () => void, at: { x: number; y: number }, expanded = false): MenuItem[] {
     const unread = unreadTotal(store);
     const own = ownPresence(store);
-    const accounts: MenuItem[] = store.state.accounts.map((x) => {
+    const row = (x: string): MenuItem => {
         const line = accountLine(store, x);
         const name = own.name(x) || shortJid(x);
         return {
@@ -115,7 +127,30 @@ export function accountMenuItems(store: Store, acc: string, addAccount: () => vo
             run: () => store.selectAccount(x),
             context: canOpenWindows() ? accountWindowItems(store, x) : undefined,
         };
-    });
+    };
+    const all = store.state.accounts;
+    let accounts: MenuItem[];
+    if (all.length <= ACCOUNTS_SHOWN) accounts = all.map(row);
+    else {
+        const others = all.filter((x) => x !== acc);
+        const waiting = others.filter((x) => unread.of(x) > 0).slice(0, UNREAD_SHOWN);
+        const shown = [...(all.includes(acc) ? [acc] : []), ...waiting];
+        const hidden = others.filter((x) => !waiting.includes(x));
+        const redraw = (open: boolean) => store.ui.menu({ ...at, items: accountMenuItems(store, acc, addAccount, at, open) });
+        accounts = [
+            ...shown.map(row),
+            expanded
+                ? { label: t('Show fewer'), icon: 'keyboardArrowUp', stay: true, run: () => redraw(false) }
+                : {
+                      label: t('Other accounts ({n})', { n: hidden.length }),
+                      icon: 'keyboardArrowDown',
+                      stay: true,
+                      badge: hidden.reduce((sum, x) => sum + unread.of(x), 0),
+                      run: () => redraw(true),
+                  },
+            ...(expanded ? hidden.map((x) => ({ ...row(x), sub: true })) : []),
+        ];
+    }
     const has = !!acc;
     return [
         ...accounts,

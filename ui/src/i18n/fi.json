@@ -744,6 +744,7 @@
     "Optional. Used instead of the host above when given.": "Valinnainen. Käytetään yllä olevan palvelimen sijaan, jos annettu.",
     "Or let another.im stay connected while it is out of sight. It shows a quiet \"connected\" notice and asks the system not to stop it to save battery; this uses more battery than push.": "Tai anna another.im:n pysyä yhteydessä, kun se on poissa näkyvistä. Se näyttää hiljaisen ”yhdistetty”-ilmoituksen ja pyytää järjestelmää olemaan pysäyttämättä sitä akun säästämiseksi; tämä kuluttaa enemmän akkua kuin push.",
     "Or paste the link": "Tai liitä linkki",
+    "Other accounts ({n})": "Muut tilit ({n})",
     "Other chats": "Muut keskustelut",
     "Other devices": "Muut laitteet",
     "Others": "Muut",

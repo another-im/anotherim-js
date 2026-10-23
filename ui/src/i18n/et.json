@@ -744,6 +744,7 @@
     "Optional. Used instead of the host above when given.": "Valikuline. Kui on antud, kasutatakse seda ülaloleva hosti asemel.",
     "Or let another.im stay connected while it is out of sight. It shows a quiet \"connected\" notice and asks the system not to stop it to save battery; this uses more battery than push.": "Või laske another.im-il jääda ühendatuks ka siis, kui see on silmist. See näitab vaikset teadet „ühendatud“ ja palub süsteemil end aku säästmiseks mitte peatada; see kulutab rohkem akut kui tõuketeavitused.",
     "Or paste the link": "Või kleepige link",
+    "Other accounts ({n})": "Teised kontod ({n})",
     "Other chats": "Muud vestlused",
     "Other devices": "Teised seadmed",
     "Others": "Teised",

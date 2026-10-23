@@ -752,6 +752,7 @@
     "Optional. Used instead of the host above when given.": "Neobligāti. Ja norādīts, tiek izmantots iepriekš minētā resursdatora vietā.",
     "Or let another.im stay connected while it is out of sight. It shows a quiet \"connected\" notice and asks the system not to stop it to save battery; this uses more battery than push.": "Vai arī ļaujiet another.im palikt savienotam, kamēr tas nav redzams. Tas rāda klusu paziņojumu „savienots” un lūdz sistēmu to neapturēt akumulatora taupīšanai; tas patērē vairāk akumulatora nekā push.",
     "Or paste the link": "Vai ielīmējiet saiti",
+    "Other accounts ({n})": "Citi konti ({n})",
     "Other chats": "Citas sarunas",
     "Other devices": "Citas ierīces",
     "Others": "Citi",
