@@ -1958,6 +1958,8 @@
     "The command did not finish.": "Käsk ei lõppenud.",
     "The networks {domain} reaches. Link an account to chat with its people from here.": "Võrgud, kuhu {domain} ulatub. Seo konto, et sealsete inimestega siit vestelda.",
     "This server has no people directory.": "Sellel serveril pole inimeste kataloogi.",
+    "Checking for a people directory…": "Inimeste kataloogi kontrollimine…",
+    "The people directory is a list on your server of the people who chose to be found by name, phone number or personal code. {domain} has none, but you can still add anyone by their address.": "Inimeste kataloog on serveris olev loend inimestest, kes on soovinud, et neid leitaks nime, telefoninumbri või isikukoodi järgi. Serveril {domain} seda pole, kuid igaühe saab ikkagi lisada tema aadressi järgi.",
     "This server reaches no other networks.": "See server ei ulatu teistesse võrkudesse.",
     "Through your server": "Sinu serveri kaudu",
     "Unlink…": "Eemalda seos…",

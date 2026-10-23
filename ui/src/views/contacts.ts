@@ -7,7 +7,7 @@ import { openSavedMessages } from '../state/self-chat.js';
 import { isPm } from '../state/muc-pm.js';
 import { offersCommands } from '../state/peer-presence.js';
 import { details } from '../state/details.js';
-import { directories } from '../state/people.js';
+import { directories, directoryNote } from '../state/people.js';
 import { contribute } from './menus.js';
 import { rename, remove } from './contact-edits.js';
 import './chat-picker.js';
@@ -145,19 +145,20 @@ contribute('compose', 10, (_ctx, store) => {
 
 // Join room... sits before these, from rooms.ts.
 // Find people greyed out, with the reason under it, where the server has no
-// people directory (the user, 2026-10-22); enabled while that is not known.
+// people directory (the user, 2026-10-22), and while that is not known yet
+// (#45: "we should not allow to execute it").
 contribute('compose', 120, (_ctx, store) => {
     const acc = store.state.activeAccount;
     const open = (kind: string) => () => store.ui.open(kind, { acc });
     const dirs = directories(store);
     dirs.ensure(acc);
-    const none = dirs.has(acc) === false;
+    const has = dirs.has(acc);
     return [
         {
             label: t('Find people\u2026'),
             icon: 'search',
-            disabled: !acc || none,
-            subtitle: none ? t('This server has no people directory.') : undefined,
+            disabled: !acc || has !== true,
+            subtitle: acc ? directoryNote(has) : undefined,
             run: open('find-people'),
         },
         { label: t('Invite a contact\u2026'), icon: 'qrCode', disabled: !acc, run: open('invite') },

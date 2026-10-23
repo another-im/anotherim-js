@@ -1958,6 +1958,8 @@
     "The command did not finish.": "Komento ei päättynyt.",
     "The networks {domain} reaches. Link an account to chat with its people from here.": "Verkot, jotka {domain} tavoittaa. Linkitä tili, niin voit keskustella niiden ihmisten kanssa täältä.",
     "This server has no people directory.": "Tällä palvelimella ei ole henkilöhakemistoa.",
+    "Checking for a people directory…": "Tarkistetaan henkilöhakemistoa…",
+    "The people directory is a list on your server of the people who chose to be found by name, phone number or personal code. {domain} has none, but you can still add anyone by their address.": "Henkilöhakemisto on palvelimesi luettelo ihmisistä, jotka ovat halunneet tulla löydetyiksi nimellä, puhelinnumerolla tai henkilötunnuksella. Palvelimella {domain} sitä ei ole, mutta voit silti lisätä kenet tahansa hänen osoitteellaan.",
     "This server reaches no other networks.": "Tämä palvelin ei tavoita muita verkkoja.",
     "Through your server": "Palvelimesi kautta",
     "Unlink…": "Poista linkitys…",

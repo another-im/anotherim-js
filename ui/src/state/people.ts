@@ -3,6 +3,7 @@ import type { Store } from './store.js';
 import { formValues, type WireForm } from './forms.js';
 import { gateways, isGateway, localResolution, matrixId, serviceOf, translates, type Gateway, type Service } from './gateways.js';
 import { reason } from './reason.js';
+import { t } from '../i18n/index.js';
 
 export type { Service } from './gateways.js';
 
@@ -313,19 +314,28 @@ function rowsOf(answer: JsonValue): PersonHit[] {
  * if server not support it'). Fed by `search <Services>`, by Find people's
  * own answer and by `ensure`, which asks once for an account nothing has
  * told it about; `has` is undefined until then, and stays what it was while
- * a later answer is out, so the entry does not flicker.
+ * a later answer is out, so the entry does not flicker. While it is
+ * undefined the entries are greyed too, "Checking for a people directory…"
+ * (#45, the user: "we should not allow to execute it"), so a question that
+ * fails is asked again: after a pause that grows (10 s, doubling, at most
+ * five minutes) and whenever the account connects.
  */
 export class Directories {
     #store: Store;
     #has = new Map<string, boolean>();
     #asked = new Set<string>();
     #listeners = new Set<() => void>();
+    /** A failed question's next try, and how long the pause before it was. */
+    #retry = new Map<string, { timer: ReturnType<typeof setTimeout>; ms: number }>();
 
     constructor(store: Store) {
         this.#store = store;
         store.backend.on('search', 'Services', (args) => {
             const acc = String(args.acc ?? '');
             if (acc) this.apply(acc, (Array.isArray(args.services) ? args.services : []).map(serviceOf));
+        });
+        store.onConnected((acc) => {
+            if (!this.#has.has(acc)) this.ensure(acc);
         });
     }
 
@@ -334,18 +344,29 @@ export class Directories {
         return this.#has.get(acc);
     }
 
-    /** Ask the domain once, for an account nothing has listed yet. */
+    /** Ask the domain once, for an account nothing has listed yet; a failure asks again later. */
     ensure(acc: string): void {
         if (!acc || this.#has.has(acc) || this.#asked.has(acc)) return;
         this.#asked.add(acc);
+        const pending = this.#retry.get(acc);
+        if (pending) clearTimeout(pending.timer);
         this.#store.backend
             .request<JsonValue>('search', 'services', { acc })
             .then((v) => this.apply(acc, (Array.isArray(v) ? v : []).map(serviceOf)))
-            .catch(() => this.#asked.delete(acc));
+            .catch(() => {
+                this.#asked.delete(acc);
+                if (this.#has.has(acc)) return;
+                const ms = Math.min((pending?.ms ?? 5_000) * 2, 300_000);
+                const timer = setTimeout(() => this.ensure(acc), ms);
+                this.#retry.set(acc, { timer, ms });
+            });
     }
 
     apply(acc: string, services: Service[]): void {
         const has = services.some(isDirectory);
+        const pending = this.#retry.get(acc);
+        if (pending) clearTimeout(pending.timer);
+        this.#retry.delete(acc);
         if (this.#has.get(acc) === has) return;
         this.#has.set(acc, has);
         for (const fn of [...this.#listeners]) fn();
@@ -355,6 +376,12 @@ export class Directories {
         this.#listeners.add(fn);
         return () => this.#listeners.delete(fn);
     }
+}
+
+/** What stands under a greyed Find people: none on the server, or not known yet; nothing when there is one. */
+export function directoryNote(has: boolean | undefined): string | undefined {
+    if (has === true) return undefined;
+    return has === false ? t('This server has no people directory.') : t('Checking for a people directory…');
 }
 
 export function directories(store: Store): Directories {

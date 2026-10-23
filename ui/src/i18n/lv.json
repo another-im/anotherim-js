@@ -2010,6 +2010,8 @@
     "The command did not finish.": "Komanda netika pabeigta.",
     "The networks {domain} reaches. Link an account to chat with its people from here.": "Tīkli, kurus sasniedz {domain}. Saistiet kontu, lai no šejienes sarakstītos ar to cilvēkiem.",
     "This server has no people directory.": "Šim serverim nav cilvēku kataloga.",
+    "Checking for a people directory…": "Pārbauda, vai ir cilvēku katalogs…",
+    "The people directory is a list on your server of the people who chose to be found by name, phone number or personal code. {domain} has none, but you can still add anyone by their address.": "Cilvēku katalogs ir jūsu servera saraksts ar cilvēkiem, kuri izvēlējušies, lai viņus var atrast pēc vārda, tālruņa numura vai personas koda. Serverim {domain} tāda nav, bet jebkuru joprojām var pievienot pēc adreses.",
     "This server reaches no other networks.": "Šis serveris nesasniedz citus tīklus.",
     "Through your server": "Caur jūsu serveri",
     "Unlink…": "Atsaistīt…",

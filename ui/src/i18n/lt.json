@@ -2062,6 +2062,8 @@
     "The command did not finish.": "Komanda nebaigta.",
     "The networks {domain} reaches. Link an account to chat with its people from here.": "Tinklai, kuriuos pasiekia {domain}. Susiekite paskyrą, kad iš čia galėtumėte kalbėtis su jų žmonėmis.",
     "This server has no people directory.": "Šiame serveryje nėra žmonių katalogo.",
+    "Checking for a people directory…": "Tikrinama, ar yra žmonių katalogas…",
+    "The people directory is a list on your server of the people who chose to be found by name, phone number or personal code. {domain} has none, but you can still add anyone by their address.": "Žmonių katalogas – tai jūsų serverio sąrašas žmonių, kurie sutiko, kad juos būtų galima rasti pagal vardą, telefono numerį arba asmens kodą. Serveris {domain} jo neturi, bet bet ką vis tiek galite pridėti pagal adresą.",
     "This server reaches no other networks.": "Šis serveris nepasiekia kitų tinklų.",
     "Through your server": "Per jūsų serverį",
     "Unlink…": "Atsieti…",

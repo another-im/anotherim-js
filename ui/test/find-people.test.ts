@@ -199,11 +199,19 @@ describe('<aim-find-people-sheet>', () => {
         expect(transport.calls('search', 'submit')[0]![0].values).toEqual({ user: '', fn: 'Riho*' });
     });
 
-    it('says the server has no people directory, and nothing else, when none is listed', async () => {
-        const { root } = await sheet([TELEGRAM, MATRIX]);
-        expect(root.querySelector('.none')!.textContent).toBe('This server has no people directory.');
+    it('says what a people directory is, that this server has none, and offers Add contact for the account, when none is listed (#45)', async () => {
+        const { store, root, closed } = await sheet([TELEGRAM, MATRIX]);
+        expect(root.querySelector('.none')!.textContent!.replace(/\s+/g, ' ').trim()).toBe(
+            'The people directory is a list on your server of the people who chose to be found by name, phone number or personal code. another.im has none, but you can still add anyone by their address.',
+        );
         expect(root.querySelector('#find-text')).toBeNull();
         expect(root.querySelector('.intro')).toBeNull();
+        const open = vi.spyOn(store.ui, 'open');
+        const add = root.querySelector<HTMLButtonElement>('.add-contact')!;
+        expect(add.textContent!.trim()).toBe('Add contact…');
+        add.click();
+        expect(closed.n).toBe(1);
+        expect(open).toHaveBeenCalledWith('add-contact', { acc: ACC });
     });
 });
 
@@ -367,6 +375,35 @@ describe('<aim-networks-sheet>', () => {
         expect(el.shadowRoot!.querySelector('.none')!.textContent).toBe('This server reaches no other networks.');
         expect(gateways(store).list(ACC)).toEqual([]);
         el.remove();
+    });
+});
+
+describe('whether a server has a people directory', () => {
+    it('asks once, and asks again after a failure: after a pause and when the account connects (#45)', async () => {
+        vi.useFakeTimers();
+        try {
+            const { transport, backend } = await fakeBackend();
+            const store = new Store(backend);
+            const dirs = directories(store);
+            transport.sent = [];
+            dirs.ensure(ACC);
+            dirs.ensure(ACC);
+            expect(transport.calls('search', 'services')).toHaveLength(1);
+            transport.fail('search', 'services', 'not connected');
+            await vi.advanceTimersByTimeAsync(0);
+            expect(dirs.has(ACC)).toBeUndefined();
+            expect(transport.calls('search', 'services')).toHaveLength(1);
+            await vi.advanceTimersByTimeAsync(10_000);
+            expect(transport.calls('search', 'services')).toHaveLength(2);
+            transport.answer('search', 'services', [PEOPLE] as never);
+            await vi.advanceTimersByTimeAsync(0);
+            expect(dirs.has(ACC)).toBe(true);
+            // Known: no further question, not even on a connect.
+            await vi.advanceTimersByTimeAsync(600_000);
+            expect(transport.calls('search', 'services')).toHaveLength(2);
+        } finally {
+            vi.useRealTimers();
+        }
     });
 });
 

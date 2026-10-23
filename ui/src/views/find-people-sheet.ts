@@ -25,7 +25,9 @@ import './sheet.js';
  *   shape (state/people.ts `directoryAnswers`);
  *   whom it answered, a row each (picture, name, address) with Open chat
  *   and Add;
- *   with no directory on the server, one line saying so and nothing else.
+ *   with no directory on the server, a short paragraph saying what one is,
+ *   that this server has none and that anyone can still be added by their
+ *   address, with Add contact… (#45).
  *
  * Adding someone through a transport is Add contact's (add-contact-sheet.ts);
  * linking one is External networks' (networks-sheet.ts). docs/discovery.md.
@@ -53,6 +55,10 @@ export class AimFindPeopleSheet extends LitElement {
             .caption,
             .error {
                 margin: 8px 0 0;
+            }
+
+            .none-actions {
+                margin-top: 12px;
             }
 
             .hit {
@@ -99,9 +105,7 @@ export class AimFindPeopleSheet extends LitElement {
         const p = this.people;
         const dirs = this.#finder!.directories;
         if (!dirs.length) {
-            return p.servicesKnown
-                ? html`<p class="caption none">${t('This server has no people directory.')}</p>`
-                : html`<p class="caption busy">${t('Looking for the people directory…')}</p>`;
+            return p.servicesKnown ? this.#none() : html`<p class="caption busy">${t('Looking for the people directory…')}</p>`;
         }
         return html`<p class="caption intro">
                 ${t('People on {domain} who chose to be listed: search by name, phone number or personal code.', { domain: domainOf(this.acc) })}
@@ -120,6 +124,30 @@ export class AimFindPeopleSheet extends LitElement {
                 <button class="btn search" type="submit" ?disabled=${!this.text.trim()}>${t('Search')}</button>
             </form>
             ${this.#found(p)}`;
+    }
+
+    /**
+     * No directory on the server: what one is, that this server has none,
+     * and the way that is left -- an address, through Add contact (#45, bmt:
+     * "There is no search field, no explanation of what Find people or the
+     * people directory is, and no hint where else to look for someone").
+     */
+    #none() {
+        return html`<p class="caption none">
+                ${t(
+                    'The people directory is a list on your server of the people who chose to be found by name, phone number or personal code. {domain} has none, but you can still add anyone by their address.',
+                    { domain: domainOf(this.acc) },
+                )}
+            </p>
+            <div class="none-actions">
+                <button type="button" class="btn add-contact" @click=${() => this.#addContact()}>${t('Add contact…')}</button>
+            </div>`;
+    }
+
+    /** Add contact for this account, in this sheet's place. */
+    #addContact() {
+        this.#close();
+        this.store.ui.open('add-contact', { acc: this.acc });
     }
 
     /** Whom the directory answered with, or why not; nothing before a search. */

@@ -2062,6 +2062,8 @@
     "The command did not finish.": "Команда не завершилася.",
     "The networks {domain} reaches. Link an account to chat with its people from here.": "Мережі, до яких веде {domain}. Прив’яжіть обліковий запис, щоб листуватися з їхніми людьми звідси.",
     "This server has no people directory.": "На цьому сервері немає каталогу людей.",
+    "Checking for a people directory…": "Перевіряємо, чи є каталог людей…",
+    "The people directory is a list on your server of the people who chose to be found by name, phone number or personal code. {domain} has none, but you can still add anyone by their address.": "Каталог людей — це список на вашому сервері тих, хто погодився, щоб його знаходили за ім’ям, номером телефону або особистим кодом. На сервері {domain} його немає, але додати будь-кого за адресою все одно можна.",
     "This server reaches no other networks.": "Цей сервер не веде до інших мереж.",
     "Through your server": "Через ваш сервер",
     "Unlink…": "Відв’язати…",

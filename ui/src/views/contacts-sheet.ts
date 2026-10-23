@@ -9,7 +9,7 @@ import { seenShow } from '../state/idle.js';
 import { typing } from '../state/typing.js';
 import { showStatusDots } from '../state/preferences.js';
 import { bookmarks, openRoom, type RoomBookmark } from '../state/bookmarks.js';
-import { directories } from '../state/people.js';
+import { directories, directoryNote } from '../state/people.js';
 import { gateways, gatewayIcon } from '../state/gateways.js';
 import { gatewayTabs, gatewayTitle } from '../state/gateway-tab.js';
 import { details } from '../state/details.js';
@@ -58,7 +58,8 @@ interface Action {
  *   a search field, filtering the lists below as it is typed;
  *   the ways in: Add contact… (add-contact-sheet.ts), Find people… (greyed,
  *   with the reason under it, where the server has no people directory --
- *   state/people.ts `directories`; enabled while that is not known yet),
+ *   state/people.ts `directories`; greyed while that is not known yet, as
+ *   "Checking for a people directory…", #45),
  *   one Find on <network>… per gateway the account is linked to
  *   (gateway-find-sheet.ts), each a sheet of its own over this one; Show
  *   roster… (roster-page.ts) and Manage bookmarks… (bookmark-pages.ts),
@@ -264,8 +265,9 @@ export class AimContactsSheet extends LitElement {
                 label: t('Find people…'),
                 icon: 'search',
                 run: open('find-people'),
-                disabled: directory === false,
-                note: directory === false ? t('This server has no people directory.') : undefined,
+                // Greyed while it is not known yet either (#45).
+                disabled: directory !== true,
+                note: directoryNote(directory),
             },
         ];
         if (modules.transports) {

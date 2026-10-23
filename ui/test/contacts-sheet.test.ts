@@ -117,7 +117,7 @@ describe('Contacts & Bookmarks', () => {
         expect(open).toHaveBeenCalledWith('contacts', { acc: ACC });
     });
 
-    it('leads with the ways in, Find people enabled while unknown, greyed with the reason without a directory, enabled with one', async () => {
+    it('leads with the ways in, Find people greyed while unknown and without a directory, each with its reason, enabled with one', async () => {
         const { transport, root, ids, action, services } = await contactsSheet();
         expect(root.querySelector('aim-sheet')!.getAttribute('heading')).toBe('Contacts & Bookmarks');
         expect(ids()).toEqual(['add-contact', 'find-people', 'roster', 'bookmarks']);
@@ -127,9 +127,9 @@ describe('Contacts & Bookmarks', () => {
             'Show roster…',
             'Manage bookmarks…',
         ]);
-        // Not known yet: enabled, no reason, and the domain is asked.
-        expect(action('find-people').disabled).toBe(false);
-        expect(action('find-people').querySelector('.note')).toBeNull();
+        // Not known yet: greyed, saying so, and the domain is asked (#45).
+        expect(action('find-people').disabled).toBe(true);
+        expect(action('find-people').querySelector('.note')!.textContent).toBe('Checking for a people directory…');
         expect(transport.calls('search', 'services').length).toBeGreaterThan(0);
         await services([SIP]);
         expect(action('find-people').disabled).toBe(true);
@@ -159,7 +159,9 @@ describe('Contacts & Bookmarks', () => {
     });
 
     it('opens Add contact and Find people as sheets on the account, closing itself; Show roster and Manage bookmarks are its own pages', async () => {
-        const { action, open, closed, el } = await contactsSheet();
+        const { action, open, closed, el, services } = await contactsSheet();
+        // Find people is there once the server has said it has a directory.
+        await services([PEOPLE]);
         for (const id of ['add-contact', 'find-people'] as const) {
             action(id).click();
             expect(open).toHaveBeenLastCalledWith(id, { acc: ACC });
@@ -509,15 +511,16 @@ describe('Find on a network (XEP-0100), from Contacts & Bookmarks', () => {
 });
 
 describe("the pencil's Find people", () => {
-    it('is greyed out, with the reason, where the server has no people directory, and enabled while that is unknown', async () => {
+    it('is greyed out, with the reason, where the server has no people directory and while that is unknown (#45)', async () => {
         const { backend } = await fakeBackend();
         const store = new Store(backend);
         vi.spyOn(store, 'state', 'get').mockReturnValue({ ...store.state, activeAccount: ACC });
         const find = () => menuItems('compose', {}, store).find((i) => i.label === 'Find people…')!;
-        expect(find().disabled).toBe(false);
+        expect(find()).toMatchObject({ disabled: true, subtitle: 'Checking for a people directory…' });
         directories(store).apply(ACC, []);
         expect(find()).toMatchObject({ disabled: true, subtitle: 'This server has no people directory.' });
         directories(store).apply(ACC, [{ ...PEOPLE }]);
         expect(find().disabled).toBe(false);
+        expect(find().subtitle).toBeUndefined();
     });
 });
