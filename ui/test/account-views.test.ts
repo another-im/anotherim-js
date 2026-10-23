@@ -197,6 +197,39 @@ describe('Settings, Accounts', () => {
         await backend.stop();
     });
 
+    it('drops a removed account from the list at once, never drawing it as disabled (#48)', async () => {
+        const { backend, store, overlays } = await opened();
+        const accounts = accountsState(store);
+        const OTHER = 'second@example.org';
+        store.api.accountAdd({ acc: OTHER, password: 'pw' });
+        await wait(50);
+        expect(store.state.accounts).toContain(OTHER);
+        store.ui.open('preferences', { section: 'accounts' });
+        await wait(30);
+        const prefs = await sheet<Lit>(overlays, 'aim-preferences');
+        const root = prefs.shadowRoot!;
+        const row = () => root.querySelector(`.account-row[data-acc="${OTHER}"]`);
+        expect(row()).not.toBeNull();
+        // Every draw between the remove and the store's re-read: never the row.
+        const seen: string[] = [];
+        const off = accounts.subscribe(() => {
+            seen.push(accounts.listed(store.state.accounts).join(' '));
+        });
+        accounts.remove(OTHER);
+        await wait(50);
+        await prefs.updateComplete;
+        off();
+        expect(row()).toBeNull();
+        expect(seen.every((line) => !line.includes(OTHER))).toBe(true);
+        expect(root.querySelector(`.account-row[data-acc="${ACCOUNT}"]`)).not.toBeNull();
+        // Added again, it is listed again.
+        store.api.accountAdd({ acc: OTHER, password: 'pw' });
+        await wait(50);
+        await prefs.updateComplete;
+        expect(row()).not.toBeNull();
+        await backend.stop();
+    });
+
     it("draws the account's page: its settings cards, its push, and back to the list", async () => {
         const { backend, store, overlays } = await opened();
         const { prefs } = await own(store, overlays);

@@ -36,6 +36,12 @@ export class AccountsState extends Observable {
     #routes = new Map<string, Route>();
     /** Accounts whose row is being read, so a burst of Added and a refresh ask once. */
     #routeAsked = new Set<string>();
+    /**
+     * Accounts `account <Removed>` named, until the store's list, re-read
+     * after it, no longer has them: a list drawn in between leaves them out
+     * rather than drawing them "disabled" (#48). Added again, they are back.
+     */
+    #removed = new Set<string>();
 
     constructor(store: Store) {
         super();
@@ -45,11 +51,13 @@ export class AccountsState extends Observable {
         backend.on('account', 'Disabled', (a) => this.#setEnabled(String(a.acc ?? ''), false));
         backend.on('account', 'Added', (a) => {
             const acc = String(a.acc ?? '');
+            if (this.#removed.delete(acc)) this.changed();
             this.#pull(acc);
             this.#readRoute(acc);
         });
         backend.on('account', 'Removed', (a) => {
             const acc = String(a.acc ?? '');
+            if (acc) this.#removed.add(acc);
             this.#enabled.delete(acc);
             this.#conn.delete(acc);
             this.#catchingUp.delete(acc);
@@ -91,6 +99,11 @@ export class AccountsState extends Observable {
             },
             () => undefined,
         );
+    }
+
+    /** The accounts of the store's list that `account <Removed>` has not named. */
+    listed(accounts: readonly string[]): string[] {
+        return this.#removed.size ? accounts.filter((acc) => !this.#removed.has(acc)) : [...accounts];
     }
 
     enabled(acc: string): boolean {

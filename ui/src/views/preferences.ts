@@ -578,10 +578,14 @@ export class AimPreferences extends LitElement {
         }
     }
 
-    /** The two store fields the page reads (About's media engine, `#encryptionRows`), as one key. */
+    /**
+     * The store fields the page reads (About's media engine,
+     * `#encryptionRows`, Accounts' list), as one key: the list re-read after
+     * `account <Removed>` has to redraw Accounts (#48).
+     */
     #drawnState(): string {
         const st = this.store.state;
-        return `${st.mediaEngine}\n${st.storageStatus}\n${st.autofetchHosts.join(' ')}`;
+        return `${st.mediaEngine}\n${st.storageStatus}\n${st.autofetchHosts.join(' ')}\n${st.accounts.join(' ')}`;
     }
 
     override disconnectedCallback() {
@@ -1126,7 +1130,8 @@ export class AimPreferences extends LitElement {
      * account, which opens the shell's sign-in sheet.
      */
     #accounts() {
-        const accounts = this.store.state.accounts;
+        // Without one just removed, which is not drawn "disabled" until the store's list catches up (#48).
+        const accounts = accountsState(this.store).listed(this.store.state.accounts);
         const acc = this.account && accounts.includes(this.account) ? this.account : '';
         if (acc) {
             const name = ownPresence(this.store).name(acc) || shortJid(acc);
