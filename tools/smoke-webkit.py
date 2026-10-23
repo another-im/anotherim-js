@@ -2497,7 +2497,7 @@ def sticker_screens(theme):
             "",
             ('added, the button says so', f"(() => {{ const b = {STK_PACK}.querySelector('[slot=actions]'); return b.textContent.trim() === 'Added' && b.disabled; }})()"),
             f"{STK_PACK}.querySelector('.more').click()",
-            ('and the menu offers Open picture and Remove', f"(() => {{ const t = [...{OVERLAYS}.querySelectorAll('.menu button.item')].map((x) => x.textContent); return t.length === 2 && t[0].includes('Open picture') && t[1].includes('Remove pack'); }})()"),
+            ('and the menu offers Open picture, Add stickers and Remove', f"(() => {{ const t = [...{OVERLAYS}.querySelectorAll('.menu button.item')].map((x) => x.textContent); return t.length === 3 && t[0].includes('Open picture') && t[1].includes('Add stickers') && t[2].includes('Remove pack'); }})()"),
         ], '', None, theme),
     ]
 
