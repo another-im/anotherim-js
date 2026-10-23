@@ -101,7 +101,6 @@ describe('linkRanges', () => {
             'Makefile.am',
             'Makefile.in',
             'configure.ac',
-            'config.ru',
             'messages.mo',
             'main.rs',
             'main.rs:12',
@@ -130,7 +129,7 @@ describe('linkRanges', () => {
         ]) {
             expect(found(text), text).toEqual([]);
         }
-        expect(found('t.me notion.so docs.rs ya.ru vk.com go.dev youtu.be')).toEqual(['t.me', 'notion.so', 'docs.rs', 'ya.ru', 'vk.com', 'go.dev', 'youtu.be']);
+        expect(found('t.me notion.so docs.rs ya.ru vk.com go.dev youtu.be lenta.ru')).toEqual(['t.me', 'notion.so', 'docs.rs', 'ya.ru', 'vk.com', 'go.dev', 'youtu.be', 'lenta.ru']);
         expect(found('lenta.ru/news example.io:8080 www.example.so api.example.ai bash.sh/x')).toEqual([
             'lenta.ru/news',
             'example.io:8080',

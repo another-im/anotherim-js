@@ -148,7 +148,7 @@ function withBare(text: string, out: LinkRange[], bare: LinkRange[]): LinkRange[
  *   with a path, a port, `www.` or three labels or more, or as one of the
  *   few hosts everybody writes so (`WELL_KNOWN`: `t.me`, `notion.so`);
  * - a last label that is a file's extension (`FILE_EXTENSIONS`: `main.rs`,
- *   `lib.so`, `config.ru`, `main.rs:12`) only with a path or `www.`, or as
+ *   `lib.so`, `main.rs:12`) only with a path or `www.`, or as
  *   a well-known host.
  *
  * The match is checked for plain ASCII as well (`/u` with `i` would let
@@ -186,22 +186,21 @@ const SITE_TLDS = new Set(
 const AMBIGUOUS_TLDS = new Set(
     (
         'id info is it at to do so no am pm in me be us my as by ' +
-        'rs cc pl mo ac pt tf gd ml ai ru ' +
+        'rs cc pl mo ac pt tf gd ml ai ' +
         'app page dev store shop site website online blog cloud news tech club pro cat moe wiki social digital agency studio design guru'
     ).split(' '),
 );
 
 /**
  * Last labels that are far more often a file's extension in a message
- * (`README.md`, `main.py`, `main.rs`, `lib.so`, `Makefile.am`,
- * `config.ru`): such a host is a file name unless a path follows, even
+ * (`README.md`, `main.py`, `main.rs`, `lib.so`, `Makefile.am`): such a host is a file name unless a path follows, even
  * with a "port" (`main.rs:12` is a line). (`notes.txt`, `image.png`,
  * `archive.tar.gz` end in no domain at all.)
  */
-const FILE_EXTENSIONS = new Set('md py sh ps rs cc pl pm mo am in ac so ml gd tf pt ru'.split(' '));
+const FILE_EXTENSIONS = new Set('md py sh ps rs cc pl pm mo am in ac so ml gd tf pt'.split(' '));
 
 /** Two-label hosts everybody writes without a scheme, whose last label alone would not do. */
-const WELL_KNOWN = new Set(['t.me', 'youtu.be', 'notion.so', 'docs.rs', 'ya.ru', 'vk.com', 'go.dev', 'mastodon.social']);
+const WELL_KNOWN = new Set(['t.me', 'youtu.be', 'notion.so', 'docs.rs', 'vk.com', 'go.dev', 'mastodon.social']);
 
 /** The scheme-less web addresses of `text` (see `BARE`). */
 function bareHosts(text: string): LinkRange[] {
