@@ -1347,14 +1347,44 @@ CALLROWS = f"[...{CHAT}.querySelectorAll('aim-call-log-row')]"
 CALL_ROOT = f"{CALLROWS}.map((r) => r.shadowRoot)"
 
 
+# Each in the message bubbles' own geometry (bubble-styles.ts; the user,
+# 2026-10-23: "loook at call items: they look inconssistent. use standart
+# items"): the same edge as the messages on its side, the same padding,
+# radius, width cap and time line, and no wider than its words and glyph;
+# at a desktop's width and a phone's.
+BUBBLE_OF = "((r) => r.shadowRoot.querySelector('.bubble'))"
+CALL_LINES_UP = (
+    f"(() => {{ const box = (e) => e.getBoundingClientRect(); const own = {ROWS}.map({BUBBLE_OF}).filter((b) => b.closest('.row--own')); "
+    f"const his = {ROWS}.map({BUBBLE_OF}).filter((b) => !b.closest('.row--own')); const rs = {CALL_ROOT}.map((r) => r.querySelector('.bubble')); "
+    "return own.length > 0 && his.length > 0 && rs.every((b) => b.closest('.row--own') ? Math.abs(box(b).right - box(own[0]).right) <= 1 : Math.abs(box(b).left - box(his[0]).left) <= 1); })()"
+)
+CALL_SAME_BOX = (
+    f"(() => {{ const cs = getComputedStyle; const m = {ROWS}.map({BUBBLE_OF}).find((b) => !b.closest('.row--own')); const mo = {ROWS}.map({BUBBLE_OF}).find((b) => b.closest('.row--own')); "
+    "const same = (a, b) => ['paddingTop', 'paddingRight', 'paddingBottom', 'paddingLeft', 'borderRadius', 'maxWidth', 'boxShadow'].every((k) => cs(a)[k] === cs(b)[k]); "
+    "const meta = (b) => cs(b.querySelector('.meta')).fontSize; "
+    f"return {CALL_ROOT}.every((r) => {{ const b = r.querySelector('.bubble'); const ref = b.closest('.row--own') ? mo : m; return same(b, ref) && meta(b) === meta(ref) && cs(b).color === cs(ref).color; }}); }})()"
+)
+CALL_HUGS = (
+    f"{CALL_ROOT}.every((r) => {{ const b = r.querySelector('.bubble').getBoundingClientRect(); const t = r.querySelector('.text').getBoundingClientRect(); "
+    "const g = r.querySelector('.back').getBoundingClientRect(); return b.width <= t.width + g.width + 8 + 20 + 1 && b.height <= 56; })"
+)
+
+
 def call_bubble_screens(theme):
-    return [(f'call bubbles {theme}', 1100, 720, [
+    return [call_bubble_screen(theme, kind, w) for kind, w in (('', 1100), (' phone', 380))]
+
+
+def call_bubble_screen(theme, kind, w):
+    return (f'call bubbles{kind} {theme}', w, 720, [
         OPEN_PAVEL,
         "while (anotherim.store.ui.state.sheets.length) anotherim.store.ui.close()",
         f"{CALLROWS}[2].scrollIntoView({{ block: 'center' }})",
         ('five calls, each a bubble with a title over an arrow and the time', f"{CALL_ROOT}.length === 5 && {CALL_ROOT}.every((r) => r.querySelector('.bubble .title') && r.querySelector('.bubble .meta .arrow svg') && /\\d/.test(r.querySelector('.meta .when').textContent))"),
         ('titled as Telegram titles them', f"{CALL_ROOT}.map((r) => r.querySelector('.title').textContent).join() === 'Declined call,Incoming call,Outgoing video call,Outgoing call,Missed video call'"),
-        ('ours on the right and his on the left of the feed', f"(() => {{ const f = {CHAT}.querySelector('.scroll').getBoundingClientRect(); const mid = (f.left + f.right) / 2; const rs = {CALL_ROOT}; const own = rs.filter((r) => r.querySelector('.row--own')); return own.length === 2 && rs.every((r) => {{ const b = r.querySelector('.bubble').getBoundingClientRect(); return r.querySelector('.row--own') ? b.left > mid && f.right - b.right < 40 : b.right < mid && b.left - f.left < 70; }}); }})()"),
+        ('ours on the right and his on the left of the feed', f"(() => {{ const f = {CHAT}.querySelector('.scroll').getBoundingClientRect(); const mid = (f.left + f.right) / 2; const rs = {CALL_ROOT}; const own = rs.filter((r) => r.querySelector('.row--own')); return own.length === 2 && rs.every((r) => {{ const b = r.querySelector('.bubble').getBoundingClientRect(); const c = (b.left + b.right) / 2; return r.querySelector('.row--own') ? c > mid : c < mid; }}); }})()"),
+        ('each on the same edge as the message bubbles on its side', CALL_LINES_UP),
+        ("each with a message bubble's padding, radius, width cap, shadow and time line", CALL_SAME_BOX),
+        ('each no wider than its words and glyph, no taller than two lines', CALL_HUGS),
         ('an arrow out on ours and in on his', f"{CALL_ROOT}.every((r) => r.querySelector('.arrow svg').dataset.icon === (r.querySelector('.row--own') ? 'callMade' : 'callReceived'))"),
         ('the length after the time on a call that connected, the time alone otherwise', f"(() => {{ const w = {CALL_ROOT}.map((r) => r.querySelector('.when').textContent); return !w[0].includes(',') && w[1].endsWith(', 17 minutes') && w[2].endsWith(', 4 minutes') && w[3].endsWith(', 2 minutes') && !w[4].includes(','); }})()"),
         ('green where the call happened and red where it did not, on each side', f"(() => {{ const c = {CALL_ROOT}.map((r) => getComputedStyle(r.querySelector('.arrow')).color); const g = {CALL_ROOT}.map((r) => r.querySelector('.arrow').classList.contains('arrow--ok')); return g.join() === 'false,true,true,true,false' && c[0] === c[4] && c[1] !== c[0] && c[2] === c[3] && c[1] !== getComputedStyle({CALL_ROOT}[1].querySelector('.meta')).color; }})()"),
@@ -1367,7 +1397,7 @@ def call_bubble_screens(theme):
         ('a right-click opens its menu: Copy, and no reactions', f"[...{OVERLAYS}.querySelectorAll('.menu button.item')].map((b) => b.textContent.trim()).join() === 'Copy' && {OVERLAYS}.querySelectorAll('.quick button').length === 0 && anotherim.store.feature('selection').count === 0"),
         "anotherim.store.ui.closeMenu()",
         ('the menu closed', f"!{OVERLAYS}.querySelector('.menu')"),
-    ], '', None, theme)]
+    ], '', None, theme)
 
 
 SCREENS += call_bubble_screens('night') + call_bubble_screens('day')
