@@ -926,6 +926,12 @@ export class AimMessageRow extends LitElement {
     /** The account and JID the gutter's picture is looked up by; empty for no gutter. */
     @property({ type: String }) avatarAcc = '';
     @property({ type: String }) avatarJid = '';
+    /**
+     * In a room, the nick the picture's colour and initial are of when
+     * `avatarJid` is not the occupant JID: our own rows, whose picture is
+     * the account's (#43). Empty: the nick is `avatarJid`'s resource.
+     */
+    @property({ type: String }) avatarNick = '';
 
     /** The foot of a run of one sender's messages, which is where the picture goes. */
     @property({ type: Boolean }) showAvatar = false;
@@ -1148,7 +1154,7 @@ export class AimMessageRow extends LitElement {
         const face = html`<aim-avatar
             .acc=${this.avatarAcc}
             .jid=${this.avatarJid}
-            .nick=${this.showNick ? nickOf(this.avatarJid) : ''}
+            .nick=${this.showNick ? this.avatarNick || nickOf(this.avatarJid) : ''}
             .name=${author}
         ></aim-avatar>`;
         // In a room, someone else's picture opens their card (contact-info.ts).
@@ -1977,7 +1983,12 @@ export class AimMessageRow extends LitElement {
         const gutter = this.avatarJid
             ? html`<span class="gutter"
                   >${this.showAvatar
-                      ? html`<aim-avatar .acc=${this.avatarAcc} .jid=${this.avatarJid} .name=${''}></aim-avatar>`
+                      ? html`<aim-avatar
+                            .acc=${this.avatarAcc}
+                            .jid=${this.avatarJid}
+                            .nick=${this.avatarNick}
+                            .name=${this.author || this.avatarNick}
+                        ></aim-avatar>`
                       : nothing}</span
               >`
             : nothing;

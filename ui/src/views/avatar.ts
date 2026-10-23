@@ -3,7 +3,7 @@ import { customElement, property } from 'lit/decorators.js';
 import { initial } from './format.js';
 import { icon, type IconName } from './icon.js';
 import { sharedStyles } from './shared-styles.js';
-import { tintOfJid, tintOfNick, unwatchTints, watchTints } from './tint.js';
+import { nickOf, tintOfJid, tintOfNick, unwatchTints, watchTints } from './tint.js';
 
 /** What an <aim-avatar> asks for its picture; `Avatars` in the app. */
 export interface AvatarSource {
@@ -143,7 +143,10 @@ export class AimAvatar extends LitElement {
     }
 
     override render() {
-        const label = this.name || this.jid;
+        // With no name, an occupant's initial is their nick's, the resource
+        // of `room/nick` -- never the room's local part (#43, tlasol: "your
+        // messages show “T” (from “Team”) instead of your avatar").
+        const label = this.name || this.nick || nickOf(this.jid) || this.jid;
         if (this.mark) {
             return html`<div class="shape shape--mark" role="img" aria-label=${label}>${icon(this.mark, 24)}</div>`;
         }

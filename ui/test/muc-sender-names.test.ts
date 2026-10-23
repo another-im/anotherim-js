@@ -1,6 +1,8 @@
 // @vitest-environment happy-dom
 import { describe, expect, it } from 'vitest';
 import type { Message } from '../src/protocol/model.js';
+import type { PendingUpload } from '../src/state/uploads.js';
+import type { AimAvatar } from '../src/views/avatar.js';
 import { CHATS } from '../src/protocol/mock/fixtures.js';
 import { authorOf } from '../src/state/authors.js';
 import { Store } from '../src/state/store.js';
@@ -39,7 +41,7 @@ function row(ts: number, over: Partial<Message> = {}): Message {
 
 const ts0 = Date.UTC(2026, 9, 21, 20) * 1000;
 
-async function mounted(names: Record<string, string>, messages: Message[]) {
+async function mounted(names: Record<string, string>, messages: Message[], uploads: PendingUpload[] = []) {
     const { transport, backend } = await fakeBackend();
     const store = new Store(backend);
     const el = document.createElement('aim-chat-view');
@@ -48,6 +50,7 @@ async function mounted(names: Record<string, string>, messages: Message[]) {
     el.acc = ACC;
     el.chat = ROOM_CHAT;
     el.messages = messages;
+    el.uploads = uploads;
     await el.updateComplete;
     // `author get` answers with the map tacky has: here only who is present.
     transport.answer('author', 'get', names);
@@ -85,6 +88,42 @@ describe('a room message names its sender', () => {
         expect(face.title).toBe('tim');
         face.click();
         expect(asked).toEqual([{ nick: 'tim', occupantId: 'occ-tim' }]);
+    });
+});
+
+/*
+ * #43, tlasol: "your messages show “T” (from “Team”) instead of your
+ * avatar" and "wusspuss shows “T” in the muc, while his profile shows “W”".
+ * Our own rows' picture is the account's, not the occupant JID's (which has
+ * one only when the room's presence carries a vCard hash), in our nick's
+ * colour; a pending upload's gutter is ours too; and a face with no name
+ * draws the nick's initial, never the room's.
+ */
+describe("a room's faces (#43)", () => {
+    const face = (r: Element) => r.shadowRoot!.querySelector('.gutter aim-avatar') as AimAvatar | null;
+    const letter = (a: AimAvatar) => a.shadowRoot!.querySelector('.shape')!.textContent!.trim();
+
+    it("looks our own rows' picture up under the account, in our nick's colour, and others' under their occupant JID", async () => {
+        const { rows } = await mounted({}, [
+            row(ts0, { from_jid: `${ROOM}/tim` }),
+            row(ts0 + 1, { from_jid: `${ROOM}/ann`, nick: 'ann', is_outgoing: true }),
+        ]);
+        const [theirs, mine] = rows.map(face);
+        expect(theirs).toMatchObject({ acc: ACC, jid: `${ROOM}/tim`, nick: 'tim' });
+        expect(mine).toMatchObject({ acc: ACC, jid: ACC, nick: 'ann' });
+        await mine!.updateComplete;
+        expect(letter(mine!)).toBe('A');
+    });
+
+    it("gives a pending upload's gutter our face and initial, not the room's", async () => {
+        const up: PendingUpload = { id: 'u1', url: '', chat: ROOM_CHAT.jid, name: 'cat.pdf', size: 10, mime: 'application/pdf', preview: '', loaded: 1, total: 10, error: '' };
+        const { rows } = await mounted({}, [row(ts0, { from_jid: `${ROOM}/ann`, nick: 'ann', is_outgoing: true })], [up]);
+        const pending = rows.at(-1)!;
+        expect((pending as unknown as { upload: PendingUpload | null }).upload).toBe(up);
+        const a = face(pending)!;
+        expect(a).toMatchObject({ acc: ACC, jid: ACC, nick: 'ann', name: 'ann' });
+        await a.updateComplete;
+        expect(letter(a)).toBe('A');
     });
 });
 

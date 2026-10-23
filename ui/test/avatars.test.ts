@@ -103,6 +103,21 @@ describe('<aim-avatar>', () => {
         el.remove();
     });
 
+    it("draws an occupant's initial from the nick when it has no name, never the room's (#43)", async () => {
+        const el = document.createElement('aim-avatar') as AimAvatar;
+        el.jid = 'team@conference.x/wusspuss';
+        document.body.appendChild(el);
+        await el.updateComplete;
+        expect(el.shadowRoot!.textContent?.trim()).toBe('W');
+        expect(el.shadowRoot!.querySelector('.shape')!.getAttribute('aria-label')).toBe('wusspuss');
+        // Our own face looked up under the account, in a room: the nick names it.
+        el.jid = 'ann@another.im';
+        el.nick = 'zed';
+        await el.updateComplete;
+        expect(el.shadowRoot!.textContent?.trim()).toBe('Z');
+        el.remove();
+    });
+
     it('looks nothing up without an account', async () => {
         const asked: string[] = [];
         useAvatars({ src: (_a, j) => (asked.push(j), ''), subscribe: () => () => {} });

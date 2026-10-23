@@ -2170,6 +2170,11 @@ export class AimChatView extends LitElement {
                   isNotice(next) ||
                   (next.from_jid ?? '') !== from
                 : !(uploading.length && m.is_outgoing && from === ownFrom);
+            // Our own face in a room is the account's picture, not one the
+            // room's presence may lack a hash for; the colour stays the
+            // nick's (#43, tlasol: "your messages show “T” (from “Team”)
+            // instead of your avatar").
+            const ownInRoom = chat.groupchat && m.is_outgoing;
             put(
                 `m:${m.timestamp}`,
                 html`<aim-message-row
@@ -2184,7 +2189,8 @@ export class AimChatView extends LitElement {
                     .replyAuthor=${this.#replyAuthor(m, names)}
                     .forwardAuthor=${this.#forwardAuthor(m, names)}
                     .avatarAcc=${this.acc}
-                    .avatarJid=${avatars ? from : ''}
+                    .avatarJid=${avatars ? (ownInRoom ? this.acc : from) : ''}
+                    .avatarNick=${ownInRoom ? nickOf(from) || m.nick || '' : ''}
                     ?showAvatar=${runEnd}
                     .threadFooter=${th ? this.#threadFooter(th.summaryFor(m), names) : null}
                     ?highlighted=${highlight === m.timestamp}
@@ -2209,8 +2215,10 @@ export class AimChatView extends LitElement {
                 `up:${u.id}`,
                 html`<aim-message-row
                     .upload=${u}
+                    .author=${authorOf(names, ownFrom)}
                     .avatarAcc=${this.acc}
-                    .avatarJid=${avatars ? ownFrom : ''}
+                    .avatarJid=${avatars ? (chat.groupchat ? this.acc : ownFrom) : ''}
+                    .avatarNick=${chat.groupchat ? nickOf(ownFrom) : ''}
                     ?showAvatar=${i === uploading.length - 1}
                 ></aim-message-row>`,
             );
