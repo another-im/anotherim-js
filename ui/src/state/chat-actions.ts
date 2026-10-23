@@ -159,7 +159,7 @@ export class ChatActions {
         // null: the closed chat is not the open one; undefined: no chat after it.
         let next: ChatEntry | null | undefined = null;
         if (store.state.openChat === jid && store.state.activeAccount === acc) {
-            const rows = this.visible(store.state.chats, acc);
+            const rows = this.chats(store.state.chats, acc);
             const at = rows.findIndex((c) => sameChat(c, acc, jid));
             next = at >= 0 ? (rows[at + 1] ?? rows[at - 1]) : rows[0];
             if (next && sameChat(next, acc, jid)) next = undefined;
@@ -258,10 +258,54 @@ export class ChatActions {
      * the account menu's counts read them -- and only this narrows.
      */
     visible(rows: readonly ChatEntry[], acc = this.#store.state.activeAccount): ChatEntry[] {
+        const chats = this.chats(rows, acc);
+        return this.#filter.trim() ? [...chats, ...this.contacts(rows, acc)] : chats;
+    }
+
+    /** `visible`'s conversations alone: the list's "Chats" section while the search box holds words. */
+    chats(rows: readonly ChatEntry[], acc = this.#store.state.activeAccount): ChatEntry[] {
         const q = this.#filter.trim().toLowerCase();
         const shown = this.shown;
         const mine = this.active(rows, acc).filter((c) => chatAcc(c, acc) === acc && shownBy(c, shown, chatAcc(c, acc)));
         return q ? mine.filter((c) => matchesFilter(c, q, acc)) : mine;
+    }
+
+    /**
+     * What the search finds beyond the conversations (#32, bmt: "The search
+     * above the chat list doesn't find a contact from the roster if there
+     * has never been a chat with them"): the account in front's rows the
+     * list leaves out -- a roster contact never written to, a chat the user
+     * closed -- and the roster's items with no row at all, each as a row of
+     * its own, by name. A room we left is the Rooms picker's, not this. The
+     * sort button's choices are not applied: a search is asked for by name.
+     * Empty while the box is.
+     */
+    contacts(rows: readonly ChatEntry[], acc = this.#store.state.activeAccount): ChatEntry[] {
+        const q = this.#filter.trim().toLowerCase();
+        if (!q) return [];
+        const mine = rows.filter((c) => chatAcc(c, acc) === acc);
+        const out = mine.filter((c) => !isListed(c) && (!c.groupchat || isClosed(c)) && matchesFilter(c, q, acc));
+        const known = new Set(mine.map((c) => c.jid));
+        for (const r of this.#store.state.roster) {
+            if (known.has(r.jid)) continue;
+            known.add(r.jid);
+            const c: ChatEntry = {
+                jid: r.jid,
+                ...(r.name ? { name: r.name } : {}),
+                groupchat: false,
+                autojoin: false,
+                last_activity: 0,
+                unread: 0,
+                unread_mentions: 0,
+                approved: r.approved,
+                groups: r.groups,
+                source: 'roster',
+                ...(r.subscription ? { subscription: r.subscription } : {}),
+                acc,
+            };
+            if (matchesFilter(c, q, acc)) out.push(c);
+        }
+        return out.sort(byName);
     }
 
     #edit(module: string, method: string, acc: string, args: Args): void {
@@ -317,7 +361,12 @@ export function isActive(c: ChatEntry): boolean {
  * is still the picker's and the contacts', like any other.
  */
 export function isListed(c: ChatEntry): boolean {
-    return isActive(c) && c.closed !== true && (c.closed as unknown) !== 1;
+    return isActive(c) && !isClosed(c);
+}
+
+/** Whether the user closed the chat (`chatlist close`). */
+function isClosed(c: ChatEntry): boolean {
+    return c.closed === true || (c.closed as unknown) === 1;
 }
 
 /** A room we are in, on our way in, or set to join: one there is something to leave. */

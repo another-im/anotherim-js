@@ -780,6 +780,7 @@ export class AimChatList extends LitElement {
 
     override render() {
         const rows = this.#filtered();
+        const found = this.#contacts();
         const many = this.#accounts(rows) > 1;
         return html`
             <header data-window-drag>
@@ -817,12 +818,18 @@ export class AimChatList extends LitElement {
                     : this.store && this.filter
                       ? nothing
                       : html`<p class="empty">${this.#emptyText()}</p>`}
+                ${found.length
+                    ? html`<div class="section">${t('Contacts')}</div>
+                          <ul class="contacts">
+                              ${repeat(found, (c) => chatKey(chatAcc(c, this.acc), c.jid), (c) => this.#row(c, many))}
+                          </ul>`
+                    : nothing}
                 ${this.store
                     ? html`<aim-message-hits
                           .store=${this.store}
                           .acc=${this.acc}
                           .query=${this.filter}
-                          .chatMatches=${rows.length}
+                          .chatMatches=${rows.length + found.length}
                       ></aim-message-hits>`
                     : nothing}
             </div>
@@ -956,17 +963,29 @@ export class AimChatList extends LitElement {
     }
 
     /**
-     * With a store the rows are the controller's `visible`, so the keys that
-     * step through the list (`state/keys.ts`) walk the same rows; without one
-     * the list orders and narrows them itself.
+     * With a store the rows are the controller's `chats`, the run of its
+     * `visible` before the contacts, so the keys that step through the list
+     * (`state/keys.ts`) walk the same rows; without one the list orders and
+     * narrows them itself.
      */
     #filtered(): ChatEntry[] {
-        if (this.store) return chatActions(this.store).visible(this.chats, this.acc || this.store.state.activeAccount);
+        if (this.store) return chatActions(this.store).chats(this.chats, this.acc || this.store.state.activeAccount);
         const q = this.filter.trim().toLowerCase();
         const self = selfFirst(this.acc);
         const active = this.chats.filter(isListed).sort((a, b) => self(a, b) || byPin(a, b));
         if (!q) return active;
         return active.filter((c) => matchesFilter(c, q, this.acc));
+    }
+
+    /**
+     * While the box holds words, the contacts it finds that are no
+     * conversation (#32): `chatActions.contacts`, drawn under "Contacts"
+     * between the chats and the messages. `visible` puts them after the
+     * chats, so Ctrl+Tab and Alt+1..9 reach them in the same order.
+     */
+    #contacts(): ChatEntry[] {
+        if (!this.store || !this.filter.trim()) return [];
+        return chatActions(this.store).contacts(this.chats, this.acc || this.store.state.activeAccount);
     }
 
     /** Why the list is empty: the search, or no chat at all. */

@@ -577,6 +577,18 @@ SCREENS = [
         ('hits are listed under the chats', f"{HITS}.querySelectorAll('button.hit').length > 0"),
         ('with the match in bold', f"{HITS}.querySelector('.preview b') !== null"),
     ]),
+    # The search finds a roster contact never written to (#32, bmt: "The
+    # search above the chat list doesn't find a contact from the roster if
+    # there has never been a chat with them"): the mock's Reed is in the
+    # roster with no chat, drawn under "Contacts", and a tap opens his chat.
+    ('search finds a contact', 1100, 720, [
+        f"(() => {{ const i = {LIST}.querySelector('#chat-filter'); i.value = 'reed'; i.dispatchEvent(new Event('input')); }})()",
+        ('Reed is under Contacts, with no Chats heading over nothing', f"[...{LIST}.querySelectorAll('.section')].map((s) => s.textContent).join() === 'Contacts' && [...{LIST}.querySelectorAll('ul.contacts .name')].map((n) => n.textContent.trim()).join() === 'Reed'"),
+        ('the row is as wide as the list, not sideways', f"{LIST}.querySelector('ul.contacts').scrollWidth <= {LIST}.querySelector('ul.contacts').clientWidth + 1"),
+        f"{LIST}.querySelector('ul.contacts .row').click()",
+        "void 0",
+        ('a tap opens his chat', "anotherim.store.state.openChat === 'reed@example.net'"),
+    ]),
     ('room details', 1100, 720, [
         "anotherim.store.ui.open('muc-details', { acc: 'ann@another.im', jid: 'tacky@conference.another.im' })",
         ('the room, you and its encryption, and no list of people (the user, 2026-10-13: separate the members)', f"!!{sheet('aim-muc-details')}.querySelector('.room-card') && !!{sheet('aim-muc-details')}.querySelector('.you-card') && {sheet('aim-muc-details')}.querySelectorAll('.occupant').length === 0"),

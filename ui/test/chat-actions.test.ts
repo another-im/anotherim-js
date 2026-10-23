@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { STATUS_DOTS, showStatusDots } from '../src/state/preferences.js';
-import type { Attachment, ChatEntry, Message, Transfer } from '../src/protocol/model.js';
+import type { Attachment, ChatEntry, Message, RosterItem, Transfer } from '../src/protocol/model.js';
 import { CHATS, HISTORY, attachment } from '../src/protocol/mock/fixtures.js';
 import { byName, chatActions, isActive, presenceTone, roomStatusLine } from '../src/state/chat-actions.js';
 import { previewParts, rowStamp, tickStatus } from '../src/views/chat-list.js';
@@ -13,6 +13,7 @@ import '../src/views/chat-list.js';
 import '../src/views/chat-actions.js';
 import '../src/views/chat-keys.js';
 import { dispatchShortcut } from '../src/views/shortcuts.js';
+import { chatKeys } from '../src/state/keys.js';
 import { fakeBackend, flush } from './fake-transport.js';
 import { dropFileShell, fakeFileShell } from './android-file-shell.js';
 import { Attachments } from '../src/state/attachments.js';
@@ -33,7 +34,7 @@ function chat(over: Partial<ChatEntry> & Pick<ChatEntry, 'jid'>): ChatEntry {
 }
 
 /** A store whose active account is ACC and whose list holds `chats`. */
-async function seeded(chats: ChatEntry[] = CHATS) {
+async function seeded(chats: ChatEntry[] = CHATS, roster: RosterItem[] = []) {
     const { transport, backend } = await fakeBackend();
     const store = new Store(backend);
     const begun = store.begin();
@@ -46,7 +47,7 @@ async function seeded(chats: ChatEntry[] = CHATS) {
     transport.answer('account', 'list', [ACC]);
     await flush();
     transport.answer('chatlist', 'get', chats as never);
-    transport.answer('roster', 'get', []);
+    transport.answer('roster', 'get', roster as never);
     await flush();
     transport.answer('calls', 'list', []);
     await begun;
@@ -429,7 +430,9 @@ describe('the active rule', () => {
         expect(a.active(store.state.chats).map((c) => c.jid)).toEqual(['said@x', 'in@m?join']);
         expect(a.visible(store.state.chats).map((c) => c.jid)).toEqual(['said@x', 'in@m?join']);
         a.setFilter('quiet');
-        expect(a.visible(store.state.chats)).toEqual([]);
+        // No conversation matches; the roster contact is the search's "Contacts" (#32).
+        expect(a.chats(store.state.chats)).toEqual([]);
+        expect(a.visible(store.state.chats).map((c) => c.jid)).toEqual(['quiet@x']);
         // The store keeps every row: the picker and the roster lookups lean on it.
         expect(store.state.chats).toHaveLength(4);
     });
@@ -449,6 +452,68 @@ describe('the active rule', () => {
         el.chats = store.state.chats;
         await el.updateComplete;
         expect(names(el)).toEqual(['Quiet']);
+        el.remove();
+    });
+});
+
+// -- #32: the search finds the contacts that are no conversation -------------
+
+describe('the search finds contacts never chatted with (#32)', () => {
+    const rows = () => [
+        chat({ jid: 'bob@x', name: 'Bob Said', last_activity: 300 }),
+        chat({ jid: 'bobby@x', name: 'Bobby', source: 'roster' }),
+        chat({ jid: 'bo@x', name: 'Bo Closed', last_activity: 100, closed: true }),
+        chat({ jid: 'bobroom@m', name: 'Bob room', groupchat: true, room_state: 'idle', source: 'bookmarks' }),
+        chat({ jid: 'zed@x', name: 'Zed', source: 'roster' }),
+    ];
+    const roster: RosterItem[] = [
+        { jid: 'bobby@x', name: 'Bobby', approved: true, groups: [] },
+        { jid: 'abob@y', approved: true, groups: ['Work'], subscription: 'both' },
+        { jid: 'zed@x', name: 'Zed', approved: true, groups: [] },
+    ];
+
+    it('adds the roster rows, the closed chats and the roster items with no row after the chats, by name', async () => {
+        const { store } = await seeded(rows(), roster);
+        const a = chatActions(store);
+        expect(a.contacts(store.state.chats)).toEqual([]);
+        a.setFilter('bo');
+        expect(a.chats(store.state.chats).map((c) => c.jid)).toEqual(['bob@x']);
+        // A left room is the Rooms picker's, not the search's.
+        expect(a.contacts(store.state.chats).map((c) => c.jid)).toEqual(['abob@y', 'bo@x', 'bobby@x']);
+        expect(a.visible(store.state.chats).map((c) => c.jid)).toEqual(['bob@x', 'abob@y', 'bo@x', 'bobby@x']);
+        const bare = a.contacts(store.state.chats)[0]!;
+        expect(bare).toMatchObject({ jid: 'abob@y', groupchat: false, source: 'roster', acc: ACC, groups: ['Work'] });
+        a.setFilter('');
+        expect(a.visible(store.state.chats).map((c) => c.jid)).toEqual(['bob@x']);
+    });
+
+    it('lets Alt+N and Ctrl+Tab reach a found contact, as the list draws it', async () => {
+        const { store } = await seeded(rows(), roster);
+        const opened = vi.spyOn(store, 'openChat').mockResolvedValue();
+        chatActions(store).setFilter('zed');
+        expect(chatKeys(store).openNth(0)).toBe(true);
+        expect(opened).toHaveBeenCalledWith('zed@x', ACC);
+    });
+
+    it('draws a Contacts section between Chats and the messages, and a tap opens the chat', async () => {
+        const { el } = await list(rows());
+        const root = el.shadowRoot!;
+        const input = root.querySelector<HTMLInputElement>('#chat-filter')!;
+        input.value = 'bo';
+        input.dispatchEvent(new Event('input'));
+        await el.updateComplete;
+        expect([...root.querySelectorAll('.section')].map((s) => s.textContent)).toEqual(['Chats', 'Contacts']);
+        expect([...root.querySelectorAll('ul.contacts .name')].map((n) => n.textContent?.trim())).toEqual(['Bo Closed', 'Bobby']);
+        const seen: unknown[] = [];
+        el.addEventListener('open-chat', (e) => seen.push((e as CustomEvent).detail));
+        root.querySelector<HTMLButtonElement>('ul.contacts .row')!.click();
+        expect(seen).toEqual([{ acc: ACC, jid: 'bo@x' }]);
+        // Only the contacts match: no Chats heading over an empty run.
+        input.value = 'bobby';
+        input.dispatchEvent(new Event('input'));
+        await el.updateComplete;
+        expect([...root.querySelectorAll('.section')].map((s) => s.textContent)).toEqual(['Contacts']);
+        expect(root.querySelector('.empty')).toBeNull();
         el.remove();
     });
 });
