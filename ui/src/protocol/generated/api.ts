@@ -1854,6 +1854,16 @@ export type Sticker = {
     width?: number;
 };
 
+/** What stickers add did (since 1.1.2): the sticker's id, or with paths every file's, and the pack's id after the add, a new one when the pack changed. */
+export type StickerAdded = {
+    /** The sticker's id (Sticker.id); absent with paths. */
+    id?: string;
+    /** With paths: each file's sticker id, in the files' order (one already in the pack included). */
+    ids?: string[];
+    /** The pack's id now (StickerPack.id): the new id when the add changed it, else the one it had. */
+    pack_id: string;
+};
+
 /** One image of a new pack (stickers create_pack). Other fields may arrive, as strings. */
 export type StickerFile = {
     /** The sticker's text, its <desc/> (an emoji, say); by default the file's name without its extension. */
@@ -1880,6 +1890,12 @@ export type StickerPack = {
     summary?: string;
     /** Since 1.0.8. The pack's import URI as this client knows it (xmpp:JID?pubsub;action=retrieve;node=urn:xmpp:stickers:0;item=ID): from packs its item on the account's own node ('' for a restricted pack, which is never published there), from catalogue its item on the catalogue's service, from fetch_pack the URI it was asked for. */
     uri?: string;
+};
+
+/** What stickers remove did (since 1.1.2). */
+export type StickerRemoved = {
+    /** The pack's new id (StickerPack.id). */
+    pack_id: string;
 };
 
 /** A reply or event object; fields not listed arrive as strings. Other fields may arrive, as strings. */
@@ -5583,7 +5599,9 @@ export type StickersAddArgs = {
     pack_id?: string;
     /** Since 1.0.8. In place of url: the image as a file on the host running Tacky (as message send_file's path), read and checked as a fetched one is and uploaded (XEP-0363) for its URL. An upload that fails is the error. */
     path?: string;
-    /** The image's URL, which others fetch it from too. One of url and path is required (required until 1.0.8). */
+    /** Since 1.1.2. In place of url and path: 1 to 120 image files on the host, every one read and checked as path's before anything is uploaded, uploaded in turn and added in the given order with one republish of the pack; each named by its file (name is refused with it), the same image twice added once. An upload that fails is the error and the pack is left as it was. */
+    paths?: string[];
+    /** The image's URL, which others fetch it from too. One of url, path and paths is required (required until 1.0.8). */
     url?: string;
 };
 
@@ -5624,6 +5642,15 @@ export type StickersImportPackArgs = {
 export type StickersPacksArgs = {
     /** The account's bare JID. */
     acc: Jid;
+};
+
+export type StickersRemoveArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+    /** The pack's id (StickerPack.id). */
+    pack_id: string;
+    /** The sticker's id within the pack (Sticker.id). */
+    sticker_id: string;
 };
 
 export type StickersRemovePackArgs = {
@@ -7609,6 +7636,18 @@ export type SpacesChangedEvent = {
     acc: Jid;
 };
 
+/** How far a create_pack has got, so a host can show "Uploading n of m": once when its files have been read and checked (done 0), then after each file is uploaded (done 1 to total); the answer follows the last. A failed upload is create_pack's error and no further event comes. */
+export type StickersCreateProgressEvent = {
+    /** The account the event is about. */
+    acc: Jid;
+    /** The files uploaded so far. */
+    done: number;
+    /** The pack's name, as create_pack was given it (trimmed). */
+    name: string;
+    /** The files to upload: the distinct images (the same image twice is one). */
+    total: number;
+};
+
 /** The account's sticker packs changed: one imported, added to, removed, or taken from or dropped by its own node (another device's change); stickers packs has the new list. */
 export type StickersPacksChangedEvent = {
     /** The account the event is about. */
@@ -7873,6 +7912,7 @@ export interface TackyEvents {
     'setting.Changed': SettingChangedEvent;
     'sm.Ack': SmAckEvent;
     'spaces.Changed': SpacesChangedEvent;
+    'stickers.CreateProgress': StickersCreateProgressEvent;
     'stickers.PacksChanged': StickersPacksChangedEvent;
     'storage.Destroyed': StorageDestroyedEvent;
     'storage.Exported': StorageExportedEvent;
@@ -9214,12 +9254,12 @@ export class MessageWire {
         return this.#backend.request<T>('message', 'mark_own_read', args);
     }
 
-    /** A chat's messages with media of one kind, newest first. */
+    /** A chat's messages with media of one kind, newest first. A sticker (a Message with sticker 1) is not listed, though its media is image (since 1.1.2). */
     media<T = Message[]>(args: MessageMediaArgs): Promise<T> {
         return this.#backend.request<T>('message', 'media', args);
     }
 
-    /** How many rows of each media kind a chat has. */
+    /** How many rows of each media kind a chat has, over the rows media lists: stickers are not counted (since 1.1.2). */
     media_counts<T = Record<string, number>>(args: MessageMediaCountsArgs): Promise<T> {
         return this.#backend.request<T>('message', 'media_counts', args);
     }
@@ -10341,8 +10381,8 @@ export class StickersWire {
         this.#backend = backend;
     }
 
-    /** Add one image at an https: URL (plain http only to this machine) to one of the account's packs as a sticker: fetched (4 MiB at most), its sha-256 taken, its media type and size in pixels read off its first bytes (PNG, WebP, GIF and JPEG; AVIF by its type alone; anything else is the error), and added as the pack's last item with the URL as its source. The pack is pack_id's, else the account's own "My stickers", made when it has none. A pack that changes has a new hash and so a new id: it keeps its place, the new item is published to the account's own node and the old one retracted, and <PacksChanged> follows. The same file already in the pack changes nothing. Answers the sticker's id (Sticker.id). Refused on a transfer backend that writes no files (`memory`, `none`): a memory answer is text, not the image. */
-    add<T = string>(args: StickersAddArgs): Promise<T> {
+    /** Add one image at an https: URL (plain http only to this machine) to one of the account's packs as a sticker: fetched (4 MiB at most), its sha-256 taken, its media type and size in pixels read off its first bytes (PNG, WebP, GIF and JPEG; AVIF by its type alone; anything else is the error), and added as the pack's last item with the URL as its source. The pack is pack_id's, else the account's own "My stickers", made when it has none. A pack that changes has a new hash and so a new id: it keeps its place, the new item is published to the account's own node and the old one retracted, and <PacksChanged> follows. The same file already in the pack changes nothing. Answers the sticker's id (Sticker.id) and, since 1.1.2, the pack's id after the add (its new id when it changed, so the host need not find the pack again), as a StickerAdded; until 1.1.2 the answer was the sticker's id alone, as a string. With paths (since 1.1.2) several files are added in one republish and the answer carries ids in place of id. Refused on a transfer backend that writes no files (`memory`, `none`): a memory answer is text, not the image. */
+    add<T = StickerAdded>(args: StickersAddArgs): Promise<T> {
         return this.#backend.request<T>('stickers', 'add', args);
     }
 
@@ -10351,7 +10391,7 @@ export class StickersWire {
         return this.#backend.request<T>('stickers', 'catalogue', args);
     }
 
-    /** Make a new sticker pack of image files on the host: each file read and checked as add reads one (a file that is not an image, empty or past 4 MiB is the error before anything is uploaded; the same image twice is one sticker), uploaded in turn by XEP-0363 as message send_file uploads, its <desc/> its name or else the file's name without the extension; the pack hashed (XEP-0449 §4.3.2, sha-256), kept, published to the account's own node as import_pack publishes, and <PacksChanged> follows. Answers the pack's id (StickerPack.id). A failed upload is the error and nothing is kept. */
+    /** Make a new sticker pack of image files on the host: each file read and checked as add reads one (a file that is not an image, empty or past 4 MiB is the error before anything is uploaded; the same image twice is one sticker), uploaded in turn by XEP-0363 as message send_file uploads, its <desc/> its name or else the file's name without the extension; the pack hashed (XEP-0449 §4.3.2, sha-256), kept, published to the account's own node as import_pack publishes, and <PacksChanged> follows. Answers the pack's id (StickerPack.id). A failed upload is the error and nothing is kept. Since 1.1.2 <CreateProgress> tells how many files are uploaded, once before the first and after each. */
     create_pack<T = string>(args: StickersCreatePackArgs): Promise<T> {
         return this.#backend.request<T>('stickers', 'create_pack', args);
     }
@@ -10369,6 +10409,11 @@ export class StickersWire {
     /** The sticker packs the account holds, in the order they came (a pack changed by add keeps its place); `held` true and, since 1.0.8, `uri` their item on the account's own node. Reserved at 0.9.9-alpha6 (answering "not implemented"); implemented since 1.0.6. */
     packs<T = StickerPack[]>(args: StickersPacksArgs): Promise<T> {
         return this.#backend.request<T>('stickers', 'packs', args);
+    }
+
+    /** Take one sticker out of one of the account's packs (not a restricted one), on every device: the pack without its item has a new hash and so a new id; it keeps its place, the new item is published to the account's own node and the old one retracted once the server has it (as add does), and <PacksChanged> follows. Answers the pack's new id. A pack or sticker the account does not hold is the error, and so is the pack's last sticker: a pack has at least one, and remove_pack removes it. */
+    remove<T = StickerRemoved>(args: StickersRemoveArgs): Promise<T> {
+        return this.#backend.request<T>('stickers', 'remove', args);
     }
 
     /** Remove a sticker pack from the account, on every device: forgotten here (<PacksChanged>) and retracted from the account's own node, which tells its other devices. Answers "" once the server has retracted it (an item already gone counts); a refusal is the error, the pack gone here all the same. An id the account does not hold is the error. Reserved at 0.9.9-alpha6 (answering "not implemented"); implemented since 1.0.6. */
@@ -12757,6 +12802,10 @@ export class StickersTell {
         this.#backend.notify('stickers', 'packs', args);
     }
 
+    remove(args: StickersRemoveArgs): void {
+        this.#backend.notify('stickers', 'remove', args);
+    }
+
     remove_pack(args: StickersRemovePackArgs): void {
         this.#backend.notify('stickers', 'remove_pack', args);
     }
@@ -13671,6 +13720,7 @@ export const METHOD_KINDS: Readonly<Record<string, 'notify' | 'request'>> = {
     'stickers.fetch_pack': 'request',
     'stickers.import_pack': 'request',
     'stickers.packs': 'request',
+    'stickers.remove': 'request',
     'stickers.remove_pack': 'request',
     'stickers.send': 'request',
     'storage.cancel_pending': 'request',

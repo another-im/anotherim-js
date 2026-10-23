@@ -41,7 +41,7 @@ export function loadStickers(store: Store, list: ReadonlyArray<Pick<Sticker, 'ur
  * own pack (`stickers add`). The picture as a file is on the menu ("Open
  * picture", the media viewer). A held pack that is not restricted grows
  * and shrinks here (#38): "Add stickers…" on the menu adds picked pictures
- * one at a time (`stickers add -path -pack_id`), and a long press or a
+ * in one republish (`stickers add -paths -pack_id`), and a long press or a
  * right click on a sticker offers "Remove sticker" (`stickers remove`);
  * each publishes the pack under a new id, which the sheet follows.
  */
@@ -177,8 +177,8 @@ export class AimStickerPackSheet extends LitElement {
     /** Added from here: the button says "Added" rather than "In your stickers". */
     @state() private added = false;
     @state() private saved = false;
-    /** "Add stickers…" under way: how many of how many are in. */
-    @state() private adding: { done: number; total: number } | null = null;
+    /** "Add stickers…" under way. */
+    @state() private adding = false;
 
     #off: Array<() => void> = [];
     /** A finger held on a sticker: the long press that opens its menu. */
@@ -276,10 +276,7 @@ export class AimStickerPackSheet extends LitElement {
             ${p.restricted ? html`<p class="note small">${t('This pack cannot be added.')}</p>` : nothing}
             ${this.adding
                 ? html`<p class="status adding" role="status">
-                      <span class="spinner"></span>${t('Adding {n} of {total}…', {
-                          n: Math.min(this.adding.done + 1, this.adding.total),
-                          total: this.adding.total,
-                      })}
+                      <span class="spinner"></span>${t('Adding the stickers…')}
                   </p>`
                 : nothing}
             <div class="grid">${p.stickers.map((s) => this.#cell(p, s))}</div>`;
@@ -416,21 +413,23 @@ export class AimStickerPackSheet extends LitElement {
         input.value = '';
         const p = this.#current();
         if (!files.length || !p || this.adding) return;
-        if (p.stickers.length + files.length > PACK_MAX_FILES) {
+        // What one `stickers add -paths` takes at most.
+        if (files.length > PACK_MAX_FILES) {
             this.store.ui.toast(t('A pack holds at most {n} stickers.', { n: PACK_MAX_FILES }));
             return;
         }
-        this.adding = { done: 0, total: files.length };
+        this.adding = true;
         try {
-            const now = await stickers(this.store).addFiles(this.acc, p.id, files, (done, total) => (this.adding = { done, total }));
+            const now = await stickers(this.store).addFiles(this.acc, p.id, files);
             if (now) this.shown = now;
         } catch (err) {
-            if (err instanceof StickerAddError) {
-                this.#follow(err.packId);
-                this.store.ui.toast(t('Could not add {name}: {reason}', { name: err.file, reason: err.message }), 6000);
-            } else this.store.ui.toast(errorText(err));
+            // Nothing was added: libtacky leaves the pack as it was.
+            this.store.ui.toast(
+                t('Could not add the stickers: {reason}', { reason: err instanceof StickerAddError ? err.message : errorText(err) }),
+                6000,
+            );
         } finally {
-            this.adding = null;
+            this.adding = false;
         }
     };
 
@@ -444,12 +443,6 @@ export class AimStickerPackSheet extends LitElement {
         } finally {
             this.busy = false;
         }
-    }
-
-    /** Show the pack under the id it has now, once the own list has it. */
-    #follow(id: string) {
-        const now = stickers(this.store).packs(this.acc).find((x) => x.id === id);
-        if (now) this.shown = now;
     }
 
     async #save() {
