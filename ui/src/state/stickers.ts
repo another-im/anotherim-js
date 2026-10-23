@@ -151,18 +151,17 @@ export class Stickers extends Observable {
      * can open it, and all of them added by one `stickers add_files -paths
      * -pack_id` (since 1.1.2), which uploads them in turn and republishes
      * the pack once, under a new id it answers as `pack_id`; the copies
-     * dropped once it has answered. Asked by name (`Backend.request`), so
-     * it does not wait on the generated binding. Answers the pack as it is then (null
+     * dropped once it has answered. Answers the pack as it is then (null
      * when the list does not have it); a refusal is a `StickerAddError`.
      */
     async addFiles(acc: string, packId: string, pictures: readonly File[]): Promise<StickerPack | null> {
         const files = this.#store.backend.files;
         if (!files) throw new Error('This build cannot hand files to the backend.');
         const paths: string[] = [];
-        let got: StickerAdded | string;
+        let got: StickerAdded;
         try {
             for (const f of pictures) paths.push(await files.put(f.name || 'sticker', new Uint8Array(await f.arrayBuffer())));
-            got = await this.#store.backend.request<StickerAdded | string>('stickers', 'add_files', { acc, paths, pack_id: packId });
+            got = await this.#store.api.wire.stickers.add_files({ acc, paths, pack_id: packId });
         } catch (err) {
             throw new StickerAddError(packId, err);
         } finally {
@@ -345,11 +344,9 @@ export class StickerAddError extends Error {
 }
 
 /** What `stickers add_files` answered: a `StickerAdded` (every file's sticker id, and the pack's id after the add). */
-function addAnswer(got: StickerAdded | string | null | undefined): { stickerIds: string[]; packId: string } {
-    if (typeof got === 'string') return { stickerIds: got ? [got] : [], packId: '' };
+function addAnswer(got: StickerAdded | null | undefined): { stickerIds: string[]; packId: string } {
     if (!got || typeof got !== 'object') return { stickerIds: [], packId: '' };
-    const ids = Array.isArray(got.ids) ? got.ids.map(String) : got.id ? [String(got.id)] : [];
-    return { stickerIds: ids, packId: String(got.pack_id ?? '') };
+    return { stickerIds: Array.isArray(got.ids) ? got.ids.map(String) : [], packId: String(got.pack_id ?? '') };
 }
 
 function recentsKey(acc: string): string {

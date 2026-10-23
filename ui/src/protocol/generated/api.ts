@@ -1854,12 +1854,10 @@ export type Sticker = {
     width?: number;
 };
 
-/** What stickers add did (since 1.1.2): the sticker's id, or with paths every file's, and the pack's id after the add, a new one when the pack changed. */
+/** What stickers add_files did (since 1.1.2): every file's sticker id and the pack's id after the add, a new one when the pack changed. */
 export type StickerAdded = {
-    /** The sticker's id (Sticker.id); absent with paths. */
-    id?: string;
-    /** With paths: each file's sticker id, in the files' order (one already in the pack included). */
-    ids?: string[];
+    /** Each file's sticker id (Sticker.id), in the files' order (one already in the pack included). */
+    ids: string[];
     /** The pack's id now (StickerPack.id): the new id when the add changed it, else the one it had. */
     pack_id: string;
 };
@@ -5599,10 +5597,17 @@ export type StickersAddArgs = {
     pack_id?: string;
     /** Since 1.0.8. In place of url: the image as a file on the host running Tacky (as message send_file's path), read and checked as a fetched one is and uploaded (XEP-0363) for its URL. An upload that fails is the error. */
     path?: string;
-    /** Since 1.1.2. In place of url and path: 1 to 120 image files on the host, every one read and checked as path's before anything is uploaded, uploaded in turn and added in the given order with one republish of the pack; each named by its file (name is refused with it), the same image twice added once. An upload that fails is the error and the pack is left as it was. */
-    paths?: string[];
-    /** The image's URL, which others fetch it from too. One of url, path and paths is required (required until 1.0.8). */
+    /** The image's URL, which others fetch it from too. One of url and path is required (required until 1.0.8). */
     url?: string;
+};
+
+export type StickersAddFilesArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+    /** The pack to add them to (StickerPack.id), one the account holds that is not restricted; by default "My stickers". */
+    pack_id?: string;
+    /** 1 to 120 image files on the host running Tacky (as message send_file's path), in the order they are added. */
+    paths: string[];
 };
 
 export type StickersCatalogueArgs = {
@@ -10381,9 +10386,14 @@ export class StickersWire {
         this.#backend = backend;
     }
 
-    /** Add one image at an https: URL (plain http only to this machine) to one of the account's packs as a sticker: fetched (4 MiB at most), its sha-256 taken, its media type and size in pixels read off its first bytes (PNG, WebP, GIF and JPEG; AVIF by its type alone; anything else is the error), and added as the pack's last item with the URL as its source. The pack is pack_id's, else the account's own "My stickers", made when it has none. A pack that changes has a new hash and so a new id: it keeps its place, the new item is published to the account's own node and the old one retracted, and <PacksChanged> follows. The same file already in the pack changes nothing. Answers the sticker's id (Sticker.id) and, since 1.1.2, the pack's id after the add (its new id when it changed, so the host need not find the pack again), as a StickerAdded; until 1.1.2 the answer was the sticker's id alone, as a string. With paths (since 1.1.2) several files are added in one republish and the answer carries ids in place of id. Refused on a transfer backend that writes no files (`memory`, `none`): a memory answer is text, not the image. */
-    add<T = StickerAdded>(args: StickersAddArgs): Promise<T> {
+    /** Add one image at an https: URL (plain http only to this machine) to one of the account's packs as a sticker: fetched (4 MiB at most), its sha-256 taken, its media type and size in pixels read off its first bytes (PNG, WebP, GIF and JPEG; AVIF by its type alone; anything else is the error), and added as the pack's last item with the URL as its source. The pack is pack_id's, else the account's own "My stickers", made when it has none. A pack that changes has a new hash and so a new id: it keeps its place, the new item is published to the account's own node and the old one retracted, and <PacksChanged> follows. The same file already in the pack changes nothing. Answers the sticker's id (Sticker.id); add_files answers the pack's new id too. Refused on a transfer backend that writes no files (`memory`, `none`): a memory answer is text, not the image. */
+    add<T = string>(args: StickersAddArgs): Promise<T> {
         return this.#backend.request<T>('stickers', 'add', args);
+    }
+
+    /** Add several image files on the host to one of the account's packs, in one republish: every file read and checked as add's path is (a file that is not an image, empty or past 4 MiB is the error before anything is uploaded), uploaded in turn by XEP-0363, its <desc/> the file's name without the extension, and added in the given order as the pack's last items, the same image twice (or one already in the pack) once. The pack is pack_id's, else the account's own "My stickers", made when it has none; a pack that changes has a new id, published and the old item retracted as add does, and <PacksChanged> follows. Answers every file's sticker id and the pack's id after the add, so the host need not find the pack again. A failed upload is the error and the pack is left as it was. name is refused: each sticker is named by its file. */
+    add_files<T = StickerAdded>(args: StickersAddFilesArgs): Promise<T> {
+        return this.#backend.request<T>('stickers', 'add_files', args);
     }
 
     /** The public sticker packs: the items of node urn:xmpp:stickers:0 on a pubsub service, by default pubsub.<the account's domain>, each read as import_pack reads a pack (one that does not read, or that is served under an item id its hash does not make, is left out), with `uri` its item's URI there and `held` whether the account holds it. A service or node that is not there (item-not-found, service-unavailable, remote-server-not-found, feature-not-implemented) is the empty list; any other refusal is the error. Nothing is cached: every call reads the node. */
@@ -12782,6 +12792,10 @@ export class StickersTell {
         this.#backend.notify('stickers', 'add', args);
     }
 
+    add_files(args: StickersAddFilesArgs): void {
+        this.#backend.notify('stickers', 'add_files', args);
+    }
+
     catalogue(args: StickersCatalogueArgs): void {
         this.#backend.notify('stickers', 'catalogue', args);
     }
@@ -13715,6 +13729,7 @@ export const METHOD_KINDS: Readonly<Record<string, 'notify' | 'request'>> = {
     'spaces.leave': 'request',
     'spaces.list': 'request',
     'stickers.add': 'request',
+    'stickers.add_files': 'request',
     'stickers.catalogue': 'request',
     'stickers.create_pack': 'request',
     'stickers.fetch_pack': 'request',
