@@ -42,6 +42,21 @@
   </developer>
 
   <releases>
+    <release version="0.7.2~dev" date="2026-10-24" type="development">
+      <description>
+        <p>
+          A test build on the way to 0.7.2: the fixes of the forge issues
+          filed against 0.7 (calls on Windows, a sender's own direct
+          pictures, sticker packs made from many pictures and grown or
+          shrunk afterwards, the people directory never shown as a DNS
+          error, the search finding every contact, the media viewer's keys,
+          zoom and close, a removed account gone at once, Add account's
+          password field) and two asked-for additions: the account menu
+          folds past three accounts, and the notification sound can be
+          chosen.
+        </p>
+      </description>
+    </release>
     <release version="0.7.1" date="2026-10-23" type="stable">
       <description>
         <p>

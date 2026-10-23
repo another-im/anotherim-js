@@ -4,6 +4,45 @@ What changed in another.im, newest first, in plain words. Each version
 names the libtacky it is built on: that is the library underneath that
 talks to the server.
 
+## 0.7.1-dev — 2026-10-24
+
+A test build, on libtacky develop (1.1.1 plus the fixes below, to be
+tagged 1.1.2). Everything here answers an issue on the forge.
+
+**Fixed**
+- #33 Calls on Windows: "no media backend is open". The Windows build
+  shipped the call engine but never the piece that opens it.
+- #47 A picture or video you sent directly to the contact's device
+  opens and copies on your side too; "Copy image" is on the message
+  menu.
+- #39 A sticker pack made from many pictures is created, with
+  "Uploading 3 of 40…" shown, instead of failing after 30 seconds.
+- #38 An own sticker pack can grow and shrink: "Add stickers…" on its
+  menu, "Remove sticker" on a long press or right click.
+- #37 Stickers no longer appear among the photos in a chat's Media, nor
+  when swiping through its pictures.
+- #44 "Listed in the people directory" is offered only where the server
+  has a directory; no DNS error.
+- #45 Find people is greyed until the server has said whether it has a
+  directory; without one the page explains and offers Add contact.
+- #48 A removed account leaves the Accounts list and the account menu at
+  once.
+- #36 Add account's password step keeps your typing; nothing reaches the
+  chat behind it.
+- #32 The search above the chat list finds contacts you never wrote to,
+  under Contacts.
+- #43 In a room your own face is your picture, and a participant with
+  no picture shows their own initial, never the room's.
+- #29, #30, #31 The media viewer: arrow keys work as soon as it opens, a
+  click zooms (with zoom buttons in the header), its own round close
+  button sits over the picture on a backdrop the chat shows through.
+
+**Added**
+- #46 With more than three accounts the account menu shows the current
+  one, up to two with unread messages, and "Other accounts (N)".
+- #40 Settings › Notifications: choose the notification sound from six,
+  each with a play button.
+
 ## 0.7.1 — 2026-10-23
 
 Built on libtacky 1.1.1.
