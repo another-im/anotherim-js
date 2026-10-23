@@ -15,7 +15,7 @@ import { sharedStyles } from './shared-styles.js';
  * with "Pinned message" over them -- "Pinned message 2 of 3" when there are
  * more -- a tap going to it and, on the next tap, to the one pinned before,
  * and a cross that unpins the one shown. A pin made on another device for a
- * message this one has not fetched yet is counted but not shown. Pins are
+ * message this one has not fetched yet is neither shown nor counted. Pins are
  * this account's own (state/pins.ts): the peer sees nothing.
  */
 @customElement('aim-pinned-bar')
@@ -106,15 +106,15 @@ export class AimPinnedBar extends LitElement {
     override render() {
         const store = this.store;
         if (!store || !this.acc || !this.jid) return nothing;
-        // Newest pin first; those not stored here are counted, not shown.
-        const all = [...pins(store).list(this.acc, this.jid)].reverse();
-        const shown = all.filter((p) => p.timestamp > 0);
+        // Newest pin first; those not stored here are neither shown nor counted.
+        const shown = [...pins(store).list(this.acc, this.jid)].reverse().filter((p) => p.timestamp > 0);
         if (!shown.length) return nothing;
         const at = this.at % shown.length;
         const pin = shown[at]!;
         const row = this.messages.find((m) => m.timestamp === pin.timestamp);
-        const words = row ? messageBody(row) || t('Attachment') : t('A message further up');
-        const label = all.length > 1 ? t('Pinned message {n} of {count}', { n: at + 1, count: all.length }) : t('Pinned message');
+        // A tombstone has no body: the words its row shows, not "Attachment".
+        const words = !row ? t('A message further up') : row.retracted ? t('This message was deleted') : messageBody(row) || t('Attachment');
+        const label = shown.length > 1 ? t('Pinned message {n} of {count}', { n: at + 1, count: shown.length }) : t('Pinned message');
         return html`<div class="bar" role="region" aria-label=${t('Pinned messages')}>
             <button type="button" class="go" title=${t('Go to the pinned message')} @click=${() => this.#go(pin.timestamp, shown.length)}>
                 <span class="glyph">${icon('pushPin', 16)}</span>

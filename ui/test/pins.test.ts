@@ -79,14 +79,37 @@ describe('the pins kept here', () => {
         expect(reads()).toBe(3);
     });
 
-    it('resolve a pin from another device once its message arrives', async () => {
+    it('resolve a pin from another device once its own message arrives, and no other message reads again', async () => {
         const { transport, p, reads } = await setup();
         transport.event('chats', 'PinnedMessages', { acc: ACC, jid: BOB, pins: [{ id: 'far', at: 2, timestamp: 0 }] });
-        transport.event('message', 'New', { acc: ACC, jid: BOB, message: { timestamp: 300 } });
+        // A flood of other messages (a catch-up): not one read.
+        for (let i = 0; i < 20; i++) transport.event('message', 'New', { acc: ACC, jid: BOB, message: { timestamp: 300 + i, server_id: `s${i}`, own_id: `o${i}` } });
+        transport.event('message', 'New', { acc: ACC, jid: BOB, message: { timestamp: 400 } });
+        expect(reads()).toBe(1);
+        // Its own, by any of its ids, and named by `chat` as some events do.
+        transport.event('message', 'New', { acc: ACC, chat: BOB, message: { timestamp: 500, server_id: 'x', origin_id: 'far' } });
         expect(reads()).toBe(2);
-        transport.answer('chats', 'pinned_messages', [{ id: 'far', at: 2, timestamp: 300 }]);
+        transport.answer('chats', 'pinned_messages', [{ id: 'far', at: 2, timestamp: 500 }]);
         await flush();
-        expect(p.list(ACC, BOB).map((x) => x.timestamp)).toEqual([300]);
+        expect(p.list(ACC, BOB).map((x) => x.timestamp)).toEqual([500]);
+        // Resolved now: its id arriving again reads nothing.
+        transport.event('message', 'New', { acc: ACC, jid: BOB, message: { timestamp: 501, server_id: 'far' } });
+        expect(reads()).toBe(2);
+    });
+
+    it('tell nobody when a read again finds the list it holds', async () => {
+        const { transport, p, reads } = await setup();
+        let told = 0;
+        p.subscribe(() => told++);
+        transport.event('message', 'Cleared', { acc: ACC, jid: BOB });
+        expect(reads()).toBe(2);
+        transport.answer('chats', 'pinned_messages', [{ id: 'm1', at: 1, timestamp: 100 }]);
+        await flush();
+        expect(told).toBe(0);
+        transport.event('message', 'Cleared', { acc: ACC, jid: BOB });
+        transport.answer('chats', 'pinned_messages', [{ id: 'm1', at: 1, timestamp: 0 }]);
+        await flush();
+        expect(told).toBe(1);
     });
 });
 
@@ -106,6 +129,30 @@ describe('the pinned bar', () => {
         await flush();
         await bar.updateComplete;
         expect(bar.shadowRoot!.querySelector('.bar')).toBeNull();
+        bar.remove();
+    });
+
+    it('counts only the pins it can show, and words a deleted pinned message as its row does', async () => {
+        const { transport, store } = await setup();
+        transport.event('chats', 'PinnedMessages', {
+            acc: ACC,
+            jid: BOB,
+            pins: [
+                { id: 'm1', at: 1, timestamp: 100 },
+                { id: 'gone', at: 2, timestamp: 0 },
+            ],
+        });
+        const bar = document.createElement('aim-pinned-bar') as AimPinnedBar;
+        bar.store = store;
+        bar.acc = ACC;
+        bar.jid = BOB;
+        bar.messages = [
+            { timestamp: 100, is_outgoing: false, edited: false, edited_ts: 0, retracted: true, reply_to_ts: 0, reactions: {} } as Message,
+        ];
+        document.body.append(bar);
+        await bar.updateComplete;
+        expect(bar.shadowRoot!.querySelector('.label')?.textContent).toBe('Pinned message');
+        expect(bar.shadowRoot!.querySelector('.text')?.textContent).toBe('This message was deleted');
         bar.remove();
     });
 
