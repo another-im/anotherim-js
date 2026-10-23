@@ -127,6 +127,13 @@ export class Ui {
         return this.#state;
     }
 
+    /**
+     * A modal the shell draws itself, outside `sheets`: the add-account
+     * sheet (app-shell.ts). Keys typed while it is up are its, never the
+     * open chat's composer behind it (#36).
+     */
+    shellModal = false;
+
     subscribe(fn: Listener): () => void {
         this.#listeners.add(fn);
         return () => this.#listeners.delete(fn);

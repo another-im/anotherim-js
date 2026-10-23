@@ -410,6 +410,59 @@ describe('a stray key on a desktop chat', () => {
     });
 });
 
+describe("a stray key with the shell's add-account sheet open (#36)", () => {
+    const press = (key: string) => {
+        const e = new KeyboardEvent('keydown', { key, bubbles: true, composed: true, cancelable: true });
+        document.body.dispatchEvent(e);
+        return e;
+    };
+
+    it('goes nowhere near the chat behind: the composer keeps no caret, and takes keys again once the sheet is closed', async () => {
+        const { AimAppShell } = await import('../src/views/app-shell.js');
+        const backend = new Backend(new MockTransport({ autoScript: false }), { timeoutMs: 2000 });
+        const store = new Store(backend);
+        const shell = new AimAppShell();
+        shell.store = store;
+        document.body.replaceChildren(shell);
+        const width = window.innerWidth;
+        (window as { innerWidth: number }).innerWidth = 1100;
+        try {
+            await shell.updateComplete;
+            await backend.start();
+            await store.begin();
+            await store.openChat(PAVEL);
+            await shell.updateComplete;
+            const view = shell.shadowRoot!.querySelector('aim-chat-view') as AimChatView;
+            await view.updateComplete;
+            const c = view.shadowRoot!.querySelector('aim-composer') as AimComposer;
+            await c.updateComplete;
+            const a = area(c);
+            // The add-account sheet, as the account menu's "Add an account…" asks the shell for it.
+            shell.shadowRoot!.querySelector('aim-overlays')!.dispatchEvent(new CustomEvent('add-account', { bubbles: true, composed: true }));
+            await shell.updateComplete;
+            const sheet = shell.shadowRoot!.querySelector('aim-add-account')!;
+            expect(sheet).not.toBeNull();
+            expect(store.ui.shellModal).toBe(true);
+            a.blur();
+            for (const key of ['h', 'Backspace', ' ', 'Enter']) {
+                expect(press(key).defaultPrevented, key).toBe(false);
+                expect(deepActiveElement(), key).not.toBe(a);
+            }
+            expect(a.value).toBe('');
+            // Closed: the chat's stray keys are back.
+            sheet.dispatchEvent(new CustomEvent('cancel-form', { bubbles: true, composed: true }));
+            await shell.updateComplete;
+            expect(shell.shadowRoot!.querySelector('aim-add-account')).toBeNull();
+            expect(store.ui.shellModal).toBe(false);
+            press(' ');
+            expect(deepActiveElement()).toBe(a);
+        } finally {
+            (window as { innerWidth: number }).innerWidth = width;
+            await backend.stop();
+        }
+    });
+});
+
 describe('Tab in the field', () => {
     // A tab is typed into the message (the user, 2026-10-16: "TAB is not
     // working in chat"); Shift+Tab still leaves, Ctrl+Tab is the next chat.

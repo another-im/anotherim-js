@@ -7,6 +7,7 @@ import { edition, type AuthSource } from '../src/edition.js';
 import { fakeBackend, flush } from './fake-transport.js';
 import { REPEAT_VAR, brokerLabel, jidOf, validServer, type AimSignInCard } from '../src/views/signin-card.js';
 import '../src/views/signin-card.js';
+import { oauthSignIn, type OAuthHost } from '../src/state/oauth-signin.js';
 
 // The connection by hand (host, port, TLS mode) is the shells'; these tests run as one.
 vi.mock('../src/state/route.js', async (importOriginal) => ({
@@ -523,6 +524,64 @@ describe('<aim-signin-card>: Repeat password inside the form', () => {
         await el.updateComplete;
         expect(submit).toHaveBeenCalledTimes(1);
         expect(Object.keys(submit.mock.calls[0]![1])).not.toContain(REPEAT);
+        await backend.stop();
+    });
+});
+
+describe('<aim-signin-card>: the caret on the password step (#36)', () => {
+    /** The card with OAuth first, as the add-account sheet opens it; the host's browser never comes back. */
+    async function card(store: Store) {
+        edition.auth = { ...edition.auth, password: true, modern: true, sso: true };
+        const host: OAuthHost = {
+            prepare: async () => 'http://127.0.0.1:4711/callback',
+            expect: async () => undefined,
+            open: async () => null,
+            show: async () => undefined,
+            cancel: () => undefined,
+        };
+        oauthSignIn(store, host);
+        const el = document.createElement('aim-signin-card') as AimSignInCard;
+        el.store = store;
+        el.sources = ['xmpp', 'sso'];
+        document.body.append(el);
+        await el.updateComplete;
+        return el;
+    }
+    const focused = (el: AimSignInCard) => root(el).activeElement?.id ?? '';
+
+    it('"Use address and password" puts the caret in the password with the address typed, else in the address', async () => {
+        const { backend, store } = await freshStore();
+        const el = await card(store);
+        await type(el, '#address', 'owl');
+        const use = root(el).querySelector<HTMLButtonElement>('.use-password')!;
+        use.focus();
+        use.click();
+        await el.updateComplete;
+        expect(root(el).querySelector('#pw')).not.toBeNull();
+        expect(focused(el)).toBe('pw');
+        await backend.stop();
+
+        const fresh = await freshStore();
+        const blank = await card(fresh.store);
+        blank.shadowRoot!.querySelector<HTMLButtonElement>('.use-password')!.click();
+        await blank.updateComplete;
+        expect(focused(blank)).toBe('address');
+        await fresh.backend.stop();
+    });
+
+    it('a server with no sign-in page of its own brings the password field with the caret in it', async () => {
+        const { backend, store } = await freshStore();
+        const el = await card(store);
+        await type(el, '#address', 'owl@nooauth.example');
+        root(el).querySelector<HTMLButtonElement>('.oauth-go')!.focus();
+        root(el).querySelector<HTMLFormElement>('form.oauth-form')!.dispatchEvent(new Event('submit', { cancelable: true }));
+        await el.updateComplete;
+        await wait(30);
+        await el.updateComplete;
+        await el.updateComplete;
+        expect(el.stage).toBe('menu');
+        expect(root(el).querySelector('.notice-line')!.textContent).toContain('nooauth.example');
+        expect(focused(el)).toBe('pw');
         await backend.stop();
     });
 });

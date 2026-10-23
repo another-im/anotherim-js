@@ -1495,9 +1495,37 @@ export class AimSignInCard extends LitElement {
         return `${this.chosenServer}|${r.proxy}|${r.tor ? 1 : 0}|${r.i2p ? 1 : 0}`;
     }
 
+    /** Whether the last render had the password field, so its coming is noticed once. */
+    #hadPassword = false;
+
     override updated() {
         const reg = this.stage === 'register' ? this.#registration : null;
         if (reg && reg.state === 'idle' && !reg.form && this.#asked !== this.#askKey) this.#ask();
+        this.#focusPassword();
+    }
+
+    /**
+     * The password field come up ("Use address and password", a server with
+     * no sign-in page, no way back from one): the caret goes into it, or into
+     * the address while that is empty. The button that had the focus is
+     * gone, and with nothing focused the keys went to the chat's composer
+     * behind the sheet (#36). Not while another field of the card's is
+     * being typed in.
+     */
+    #focusPassword() {
+        const pw = this.renderRoot.querySelector<HTMLInputElement>('#pw');
+        const came = !!pw && !this.#hadPassword;
+        this.#hadPassword = !!pw;
+        if (!pw || !came) return;
+        const address = this.renderRoot.querySelector<HTMLInputElement>('#address');
+        let active: Element | null = null;
+        try {
+            active = (this.renderRoot as ShadowRoot).activeElement;
+        } catch {
+            // happy-dom's getter throws on a focused node the render removed; nothing is focused then.
+        }
+        if (active && active !== address && active.matches('input, textarea, select')) return;
+        (address && !this.address.trim() ? address : pw).focus();
     }
 
     #emit(name: string, detail: unknown) {

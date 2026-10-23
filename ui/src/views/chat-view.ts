@@ -1510,7 +1510,8 @@ export class AimChatView extends LitElement {
      * at the end of what is there, and does nothing else (the user,
      * 2026-10-12: "force-focus on inputbar by pressing backspace or space (or
      * even enter if chatbar is empty)"). Not over a sheet, a menu or a
-     * dialog, not while messages are being selected, not on a phone.
+     * dialog (the shell's add-account sheet among them, `Ui.shellModal`),
+     * not while messages are being selected, not on a phone.
      *
      * Any other character typed so starts the message: the caret goes into
      * the field and the key is let through, so the engine puts what it
@@ -1528,7 +1529,8 @@ export class AimChatView extends LitElement {
         const composer = this.composer;
         if (!store || !this.chat || !composer || phoneLayout()) return;
         const ui = store.ui.state;
-        if (ui.sheets.length || ui.menu || ui.dialog || selection(store).count) return;
+        // The shell's add-account sheet is not among the sheets, but covers the chat all the same (#36).
+        if (ui.sheets.length || ui.menu || ui.dialog || store.ui.shellModal || selection(store).count) return;
         let active: Element | null = document.activeElement;
         while (active?.shadowRoot?.activeElement) active = active.shadowRoot.activeElement;
         const takes = 'a, button, input, textarea, select, [contenteditable], video, audio, [role="button"], [tabindex]';

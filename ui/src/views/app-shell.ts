@@ -821,12 +821,15 @@ export class AimAppShell extends LitElement {
 
     #openSheet(stage: SignInStage = 'menu', server = '') {
         this.sheet = 'account';
+        // Not in store.ui's sheets, so the chat behind is told it is covered (#36).
+        this.store.ui.shellModal = true;
         this.sheetStage = stage;
         this.sheetServer = server;
     }
 
     #closeSheet() {
         this.sheet = 'none';
+        this.store.ui.shellModal = false;
     }
 
     /**
