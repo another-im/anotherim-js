@@ -4,6 +4,36 @@ What changed in another.im, newest first, in plain words. Each version
 names the libtacky it is built on: that is the library underneath that
 talks to the server.
 
+## 0.7.1 — 2026-10-23
+
+Built on libtacky 1.1.1.
+
+**Changed**
+- Long press on a message, on a phone: it selects the message and
+  nothing more; letting go opens no menu. A long press on the selected
+  message opens its menu. Holding and moving across messages still
+  selects a run.
+- Select text, in a message's menu: the message's words in a sheet where
+  the finger's own selection handles work, with Copy.
+- Addresses written without https://, such as web.telegram.org, t.me/x
+  or lenta.ru, are links. Only names that look like a site: a known
+  domain ending, nothing beside an @, no file names (main.rs, README.md),
+  no code (logger.info, user.id), no 5.pm.
+- Pin chat and Unpin chat in the contact page's More menu.
+- Calls in the chat are drawn as the message bubbles are: the same
+  edges, shape, padding and time line, no stray offsets.
+
+**Fixed**
+- "Pinned message: A message further up" no longer stays after the
+  pinned message's history was cleared, the message moved to its
+  server time, or it arrived later than the pin; the bar reads the pins
+  again when that happens, and only for that message.
+- The "uses the older OMEMO 0.3" line: one per contact, for the device
+  that wrote to you, no longer one for every device of theirs each time
+  you answered (libtacky 1.1.1).
+- The contact page's five buttons fit on a narrow phone in every
+  language.
+
 ## 0.7 — 2026-10-23
 
 Built on libtacky 1.1. Versions are named without a trailing .0 from now

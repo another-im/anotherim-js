@@ -42,6 +42,19 @@
   </developer>
 
   <releases>
+    <release version="0.7.1" date="2026-10-23" type="stable">
+      <description>
+        <p>
+          another.im 0.7.1, built on libtacky 1.1.1: a long press on a
+          phone selects a message and a second one opens its menu, Select
+          text in the message menu, addresses without https:// are links,
+          Pin chat on the contact page, calls drawn as the message bubbles
+          are, a pinned message that no longer stays after its history was
+          cleared, and one "older OMEMO 0.3" line per contact rather than
+          one per device.
+        </p>
+      </description>
+    </release>
     <release version="0.7.0" date="2026-10-23" type="stable">
       <description>
         <p>
