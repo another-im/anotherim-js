@@ -402,12 +402,12 @@ describe('growing and shrinking a held pack (#38)', () => {
         expect(chose).toHaveBeenCalledTimes(1);
 
         await pick(root, ['one.png', 'two.png']);
-        expect(transport.calls('stickers', 'add').map(([a]) => a)).toEqual([{ acc: ACC, paths: ['/tmp/one.png', '/tmp/two.png'], pack_id: 'cats' }]);
+        expect(transport.calls('stickers', 'add_files').map(([a]) => a)).toEqual([{ acc: ACC, paths: ['/tmp/one.png', '/tmp/two.png'], pack_id: 'cats' }]);
         await el.updateComplete;
         expect(root.querySelector('.adding')!.textContent).toContain('Adding the stickers…');
         // The copies stay until libtacky has uploaded them.
         expect(drop).not.toHaveBeenCalled();
-        transport.answer('stickers', 'add', { ids: ['sha-d', 'sha-e'], pack_id: 'cats-2' });
+        transport.answer('stickers', 'add_files', { ids: ['sha-d', 'sha-e'], pack_id: 'cats-2' });
         await flush();
         expect(drop.mock.calls.map((c) => (c as unknown[])[0])).toEqual(['/tmp/one.png', '/tmp/two.png']);
         const grown: StickerPack = {
@@ -427,13 +427,13 @@ describe('growing and shrinking a held pack (#38)', () => {
         expect(root.querySelector('.count')!.textContent).toContain('4 stickers');
         // Still held under its new id: the next add names that one.
         await pick(root, ['three.png']);
-        expect(transport.calls('stickers', 'add').at(-1)![0]).toEqual({ acc: ACC, paths: ['/tmp/three.png'], pack_id: 'cats-2' });
+        expect(transport.calls('stickers', 'add_files').at(-1)![0]).toEqual({ acc: ACC, paths: ['/tmp/three.png'], pack_id: 'cats-2' });
     });
 
     it('finds the pack by the stickers it now holds when the answer names no pack', async () => {
         const { transport, el, root } = await held();
         await pick(root, ['one.png']);
-        transport.answer('stickers', 'add', { ids: ['sha-d'] } as never);
+        transport.answer('stickers', 'add_files', { ids: ['sha-d'] } as never);
         await flush();
         const grown: StickerPack = {
             ...CATS,
@@ -445,13 +445,13 @@ describe('growing and shrinking a held pack (#38)', () => {
         await el.updateComplete;
         expect(root.querySelectorAll('.grid .cell')).toHaveLength(3);
         await pick(root, ['two.png']);
-        expect(transport.calls('stickers', 'add').at(-1)![0]).toMatchObject({ pack_id: 'cats-9' });
+        expect(transport.calls('stickers', 'add_files').at(-1)![0]).toMatchObject({ pack_id: 'cats-9' });
     });
 
     it('says why the pictures could not be added', async () => {
         const { transport, store, root, drop } = await held();
         await pick(root, ['bad.txt']);
-        transport.fail('stickers', 'add', 'not an image: bad.txt');
+        transport.fail('stickers', 'add_files', 'not an image: bad.txt');
         for (let i = 0; i < 4; i++) await flush();
         expect(store.ui.state.toast).toBe('Could not add the stickers: not an image: bad.txt');
         expect(drop).toHaveBeenCalledTimes(1);

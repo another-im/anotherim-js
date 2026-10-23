@@ -158,11 +158,14 @@ describe('Backend', () => {
         await backend.start();
         const made = backend.request('stickers', 'create_pack', { acc: 'a', name: 'n', files: [] });
         const added = backend.request('stickers', 'add', { acc: 'a', path: '/p', pack_id: 'x' });
+        const many = backend.request('stickers', 'add_files', { acc: 'a', paths: ['/p', '/q'], pack_id: 'x' });
         vi.advanceTimersByTime(10 * 60_000);
         transport.deliver(['result', transport.token(0), 'pack-id']);
-        transport.deliver(['result', transport.token(1), { sticker_id: 's', pack_id: 'y' }]);
+        transport.deliver(['result', transport.token(1), 'sticker-id']);
+        transport.deliver(['result', transport.token(2), { ids: ['s', 't'], pack_id: 'y' }]);
         await expect(made).resolves.toBe('pack-id');
-        await expect(added).resolves.toEqual({ sticker_id: 's', pack_id: 'y' });
+        await expect(added).resolves.toBe('sticker-id');
+        await expect(many).resolves.toEqual({ ids: ['s', 't'], pack_id: 'y' });
         // Any other stickers call keeps the page's clock.
         const packs = backend.request('stickers', 'packs', { acc: 'a' });
         vi.advanceTimersByTime(101);

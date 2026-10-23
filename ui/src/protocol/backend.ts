@@ -49,7 +49,13 @@ export class Backend {
      * bounded as `message send_file`'s upload is): a pack of many pictures
      * took longer than 30 s and was given up on mid-upload (#39).
      */
-    static readonly UNTIMED: ReadonlySet<string> = new Set(['http.upload', 'http.download', 'stickers.create_pack', 'stickers.add']);
+    static readonly UNTIMED: ReadonlySet<string> = new Set([
+        'http.upload',
+        'http.download',
+        'stickers.create_pack',
+        'stickers.add',
+        'stickers.add_files',
+    ]);
 
     /**
      * How long an archive page may take: libtacky gives the server 60 s for

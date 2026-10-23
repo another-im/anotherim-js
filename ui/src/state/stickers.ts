@@ -140,22 +140,19 @@ export class Stickers extends Observable {
         return this.#store.api.wire.stickers.send({ acc, jid, pack_id: packId, sticker_id: stickerId });
     }
 
-    /**
-     * One picture at an https: URL into the account's own pack. Answered
-     * with a `StickerAdded` since 1.1.2 (a string before), which nothing
-     * here needs: the list is read again.
-     */
+    /** One picture at an https: URL into the account's own pack. */
     async add(acc: string, url: string): Promise<void> {
-        await this.#store.api.wire.stickers.add<StickerAdded | string>({ acc, url });
+        await this.#store.api.wire.stickers.add({ acc, url });
         this.#read(acc);
     }
 
     /**
      * Pictures picked here into a held pack: each written where the backend
-     * can open it, and all of them added by one `stickers add -paths
+     * can open it, and all of them added by one `stickers add_files -paths
      * -pack_id` (since 1.1.2), which uploads them in turn and republishes
      * the pack once, under a new id it answers as `pack_id`; the copies
-     * dropped once it has answered. Answers the pack as it is then (null
+     * dropped once it has answered. Asked by name (`Backend.request`), so
+     * it does not wait on the generated binding. Answers the pack as it is then (null
      * when the list does not have it); a refusal is a `StickerAddError`.
      */
     async addFiles(acc: string, packId: string, pictures: readonly File[]): Promise<StickerPack | null> {
@@ -165,7 +162,7 @@ export class Stickers extends Observable {
         let got: StickerAdded | string;
         try {
             for (const f of pictures) paths.push(await files.put(f.name || 'sticker', new Uint8Array(await f.arrayBuffer())));
-            got = await this.#store.api.wire.stickers.add<StickerAdded | string>({ acc, paths, pack_id: packId });
+            got = await this.#store.backend.request<StickerAdded | string>('stickers', 'add_files', { acc, paths, pack_id: packId });
         } catch (err) {
             throw new StickerAddError(packId, err);
         } finally {
@@ -347,11 +344,7 @@ export class StickerAddError extends Error {
     }
 }
 
-/**
- * What `stickers add` answered: a `StickerAdded` since 1.1.2 (the sticker's
- * id, or with paths every file's, and the pack's id after the add), the
- * sticker's id alone as a string before.
- */
+/** What `stickers add_files` answered: a `StickerAdded` (every file's sticker id, and the pack's id after the add). */
 function addAnswer(got: StickerAdded | string | null | undefined): { stickerIds: string[]; packId: string } {
     if (typeof got === 'string') return { stickerIds: got ? [got] : [], packId: '' };
     if (!got || typeof got !== 'object') return { stickerIds: [], packId: '' };
