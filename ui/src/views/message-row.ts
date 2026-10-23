@@ -15,6 +15,7 @@ import { styled, styledStyles, type StyledMention } from './styled.js';
 import { mentionTarget } from '../state/mentions.js';
 import { linkStyles } from './linkify.js';
 import { sharedStyles } from './shared-styles.js';
+import { bubbleStyles } from './bubble-styles.js';
 import { icon, KIND_ICON } from './icon.js';
 import { shield, shieldFill, shieldLabel, shieldStyles, type ShieldTrust } from './shield.js';
 import './avatar.js';
@@ -106,29 +107,10 @@ export class AimMessageRow extends LitElement {
         styledStyles,
         linkStyles,
         shieldStyles,
+        // The bubble's geometry, colours and time line, shared with a
+        // logged call's row (call-log-row.ts).
+        bubbleStyles,
         css`
-            /*
-             * Paint (chat-view.ts has the whole note): a row is laid out and
-             * styled on its own (contain), so a picture landing in one
-             * does not lay out fifty; the bubble's shadow has no blur; and
-             * the reply swipe's transform exists only while a finger is on
-             * the row or it is snapping back -- a transform on every row,
-             * even an identity one, made each a stacking context WebKitGTK
-             * checked on every frame.
-             */
-            :host {
-                display: block;
-                padding: 2px var(--gutter);
-                contain: layout style;
-            }
-
-            .row {
-                display: flex;
-                justify-content: flex-start;
-                align-items: flex-end;
-                gap: 8px;
-            }
-
             /* The reply swipe: 1:1 with the finger, animated only on the snap back. */
             :host([swiping]) .row,
             :host([settling]) .row {
@@ -137,10 +119,6 @@ export class AimMessageRow extends LitElement {
 
             :host([settling]) .row {
                 transition: transform 160ms cubic-bezier(0.33, 1, 0.68, 1);
-            }
-
-            .row--own {
-                justify-content: flex-end;
             }
 
             /* A jump landed here: tinted for the length of the fade. */
@@ -192,59 +170,12 @@ export class AimMessageRow extends LitElement {
                 color: #fff;
             }
 
-            /* The sender's picture, in a gutter on the bubble's own side. */
-            .gutter {
-                width: 28px;
-                flex: 0 0 auto;
-                --size: 28px;
-            }
-
             /* A room-mate's picture is a button, to their card. */
             .gutter .face {
                 display: block;
                 padding: 0;
                 border-radius: 50%;
                 cursor: pointer;
-            }
-
-            .bubble {
-                max-width: min(72ch, 78%);
-                /* The browser keeps the vertical pan; a sideways one is the
-                   reply swipe and stays with the row. */
-                touch-action: pan-y;
-                padding: 7px 10px 5px;
-                border-radius: var(--radius-bubble);
-                background: var(--bubble-in);
-                /* A one-pixel drop, no blur: the raised look at a fill's cost. */
-                box-shadow: 0 1px 0 rgb(0 0 0 / 10%);
-                overflow-wrap: anywhere;
-            }
-
-            /* Our own bubble writes in its own two colours (theme.css): the
-               text tokens are re-pointed inside it, so the words, the meta
-               line, the ticks and a link read on an accent-filled bubble as
-               well as on a tinted one. */
-            .row--own .bubble {
-                background: var(--bubble-out);
-                color: var(--bubble-out-text);
-                --text-primary: var(--bubble-out-text);
-                --text-dim: var(--bubble-out-dim);
-                --accent: var(--bubble-out-text);
-                --accent-deep: var(--bubble-out-text);
-                /* What sits on that accent -- a voice note's play glyph in
-                   its disc -- in the bubble's own colour, not the palette's
-                   white on what is now white (the user, 2026-10-05: "the
-                   play button is white circle"). */
-                --text-on-accent: var(--bubble-out);
-                /* A code block or a file card inside it: a shade of the
-                   bubble itself, not the palette's field colour, which on
-                   an accent-filled bubble would be white under white text. */
-                --field: rgb(0 0 0 / 14%);
-                /* Selected text in the bubble's two colours swapped: they
-                   stand 4.5:1 apart on any accent, where the theme's mark
-                   could sit on the accent's own blue (#24). */
-                --text-selection: var(--bubble-out-text);
-                --text-selection-text: var(--bubble-out);
             }
 
             /* The XEP-0392 colour of the nick, tacky's; the accent until it lands. */
@@ -338,23 +269,6 @@ export class AimMessageRow extends LitElement {
                 white-space: nowrap;
                 overflow: hidden;
                 text-overflow: ellipsis;
-            }
-
-            .meta {
-                display: flex;
-                align-items: center;
-                gap: 5px;
-                justify-content: flex-end;
-                margin-top: 2px;
-                font-size: var(--font-size-tiny);
-                color: var(--text-dim);
-            }
-
-            /* An incoming bubble's time and marks at its left, on the
-               avatar's side, as an own bubble's sit at its right (the user,
-               2026-10-06). */
-            .row:not(.row--own) .meta {
-                justify-content: flex-start;
             }
 
             /* The marks in the meta line: the pin monochrome, in the meta

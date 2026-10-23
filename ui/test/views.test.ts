@@ -16,7 +16,9 @@ import { HISTORY, CHATS, attachment } from '../src/protocol/mock/fixtures.js';
 import { AimDataForm, control } from '../src/views/data-form.js';
 import { callSpan, clock, duration, shortJid, stamp } from '../src/views/format.js';
 import { rowStamp } from '../src/views/chat-list.js';
-import { callDetail, callTitle, callTone } from '../src/views/call-log-row.js';
+import { AimCallLogRow, callDetail, callTitle, callTone } from '../src/views/call-log-row.js';
+import { AimMessageRow } from '../src/views/message-row.js';
+import { bubbleStyles } from '../src/views/bubble-styles.js';
 import { menuItems } from '../src/views/menus.js';
 import '../src/views/features.js';
 import '../src/views/chat-list.js';
@@ -725,12 +727,22 @@ describe('<aim-call-log-row>', () => {
         expect(callDetail(log('declined', 'out', false, 5_000), ts)).toBe(time);
     });
 
-    it('draws our call as our own bubble on the right, with an arrow going out', async () => {
+    it('is drawn with the message bubble’s own styles, one copy for both', () => {
+        // The user, 2026-10-23: "loook at call items: they look inconssistent. use standart items".
+        expect(AimCallLogRow.styles).toContain(bubbleStyles);
+        expect(AimMessageRow.styles).toContain(bubbleStyles);
+    });
+
+    it('draws our call as our own bubble on the right, with an arrow going out, before our pictures gutter', async () => {
         const el = await mount(document.createElement('aim-call-log-row'));
         el.message = logged({ state: 'ended', direction: 'out', duration_ms: 125_000 });
+        el.gutter = true;
         await el.updateComplete;
         const root = el.shadowRoot!;
         expect(root.querySelector('.row--own .bubble')).not.toBeNull();
+        // The gutter on our side, after the bubble, as an own message has it.
+        expect(root.querySelector('.row--own > .bubble + .gutter')).not.toBeNull();
+        expect(root.querySelector('.bubble .meta .when')).not.toBeNull();
         expect(root.querySelector('.title')?.textContent).toBe('Outgoing call');
         expect(root.querySelector('.when')?.textContent).toContain('2 minutes');
         expect(root.querySelector('.arrow svg')?.getAttribute('data-icon')).toBe('callMade');
@@ -744,7 +756,8 @@ describe('<aim-call-log-row>', () => {
         await el.updateComplete;
         const root = el.shadowRoot!;
         expect(root.querySelector('.row--own')).toBeNull();
-        expect(root.querySelector('.row > .gutter')).not.toBeNull();
+        expect(root.querySelector('.row > .gutter + .bubble')).not.toBeNull();
+        expect(root.querySelectorAll('.gutter')).toHaveLength(1);
         expect(root.querySelector('.title')?.textContent).toBe('Missed call');
         expect(root.querySelector('.arrow svg')?.getAttribute('data-icon')).toBe('callReceived');
         expect(root.querySelector('.arrow')?.classList.contains('arrow--bad')).toBe(true);

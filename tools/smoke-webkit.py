@@ -813,7 +813,7 @@ SCREENS = [
         "anotherim.store.ui.open('contact-info', { acc: 'ann@another.im', jid: 'pavel@another.im' })",
         ('a bare card no wider than 460px, the close button in its corner', f"(() => {{ const sh = {CI}.querySelector('aim-sheet'); const c = sh.shadowRoot.querySelector('.card').getBoundingClientRect(); const x = sh.shadowRoot.querySelector('header .x').getBoundingClientRect(); return sh.hasAttribute('bare') && c.width <= 461 && c.right - x.right <= 24 && x.top - c.top <= 24; }})()"),
         ('the name and the line under the picture', f"{CI}.querySelector('.head .name').textContent.trim().length > 0 && !!{CI}.querySelector('.head .status-line')"),
-        ('four equal tiles: Message, Call, Encryption, Mute', f"(() => {{ const t = [...{CI}.querySelectorAll('.tiles .tile')]; const w = t.map((x) => Math.round(x.getBoundingClientRect().width)); return t.map((x) => x.classList[1]).join() === 'message,call,encryption,mute' && w.every((v) => Math.abs(v - w[0]) <= 1); }})()"),
+        ('five equal tiles: Message, Call, Encryption, Mute, More', f"(() => {{ const t = [...{CI}.querySelectorAll('.tiles .tile')]; const w = t.map((x) => Math.round(x.getBoundingClientRect().width)); return t.map((x) => x.classList[1]).join() === 'message,call,encryption,mute,more' && w.every((v) => Math.abs(v - w[0]) <= 1); }})()"),
         ('the address with its copy and QR tools', f"{CI}.querySelector('.fact.address .jid').textContent.trim() === 'pavel@another.im' && !!{CI}.querySelector('.fact.address .copy-address svg') && !!{CI}.querySelector('.fact.address .qr-toggle')"),
         ('the nickname he publishes over PEP, read only', f"{CI}.querySelector('.fact.pep-nick .caption').textContent === 'Nickname' && {CI}.querySelector('.fact.pep-nick .value').textContent === 'Pasha' && !{CI}.querySelector('.fact.pep-nick input')"),
         ('the name is centred under the picture', f"(() => {{ const n = {CI}.querySelector('.head .name-text').getBoundingClientRect(); const p = {CI}.querySelector('.head .picture').getBoundingClientRect(); return Math.abs((n.left + n.right) / 2 - (p.left + p.right) / 2) <= 2; }})()"),
@@ -828,6 +828,10 @@ SCREENS = [
         ('a click on the name makes it a field, focused, as wide as the head allows', f"(() => {{ const i = {CI}.querySelector('.head .name-input'); const h = {CI}.querySelector('.head').getBoundingClientRect(); const r = i.getBoundingClientRect(); return {CI}.activeElement === i && r.width > 100 && r.left >= h.left && r.right <= h.right; }})()"),
         f"{CI}.querySelector('.head .name-input').dispatchEvent(new KeyboardEvent('keydown', {{ key: 'Escape', bubbles: true, composed: true }}))",
         ('Escape puts the name back and the page stays', f"!{CI}.querySelector('.head .name-input') && !!{CI}.querySelector('.head .rename')"),
+        # Pin chat on More (the user, 2026-10-23: "no pin in contact menu.. there is a 'more' menu, why its not that").
+        f"{CI}.querySelector('.tile.more').click()",
+        ('More offers Pin chat, the chat menus\' own entry', f"[...{OVERLAYS}.querySelectorAll('.menu button.item')].map((b) => b.textContent.trim()).some((l) => l === 'Pin chat' || l === 'Unpin chat')"),
+        "anotherim.store.ui.closeMenu()",
         f"{CI}.querySelector('.tile.mute').click()",
         ('Mute opens the durations', f"!!{OVERLAYS}.querySelector('aim-mute-sheet')"),
     ]),
@@ -836,7 +840,7 @@ SCREENS = [
         ('the full-window sheet, with its title bar', f"(() => {{ const sh = {CI}.querySelector('aim-sheet'); return !sh.hasAttribute('bare') && sh.shadowRoot.querySelector('.card').getBoundingClientRect().width === innerWidth; }})()"),
         ('Online on: one line per device at phone width', ONLINE_ON_LINES),
         ('the sheet does not scroll sideways', f"(() => {{ const b = {CI}.querySelector('aim-sheet').shadowRoot.querySelector('.body'); return b.scrollWidth <= b.clientWidth + 1; }})()"),
-        ('the tiles fit the width', f"(() => {{ const t = {CI}.querySelector('.tiles').getBoundingClientRect(); return t.right <= innerWidth; }})()"),
+        ('the five tiles fit the width', f"(() => {{ const t = {CI}.querySelector('.tiles').getBoundingClientRect(); return t.right <= innerWidth && {CI}.querySelectorAll('.tiles .tile').length === 5; }})()"),
     ]),
     # Photos and Videos apart in the media browser (the user, 2026-10-22);
     # at phone width the five tabs scroll among themselves, not the page.
@@ -1343,14 +1347,44 @@ CALLROWS = f"[...{CHAT}.querySelectorAll('aim-call-log-row')]"
 CALL_ROOT = f"{CALLROWS}.map((r) => r.shadowRoot)"
 
 
+# Each in the message bubbles' own geometry (bubble-styles.ts; the user,
+# 2026-10-23: "loook at call items: they look inconssistent. use standart
+# items"): the same edge as the messages on its side, the same padding,
+# radius, width cap and time line, and no wider than its words and glyph;
+# at a desktop's width and a phone's.
+BUBBLE_OF = "((r) => r.shadowRoot.querySelector('.bubble'))"
+CALL_LINES_UP = (
+    f"(() => {{ const box = (e) => e.getBoundingClientRect(); const own = {ROWS}.map({BUBBLE_OF}).filter((b) => b.closest('.row--own')); "
+    f"const his = {ROWS}.map({BUBBLE_OF}).filter((b) => !b.closest('.row--own')); const rs = {CALL_ROOT}.map((r) => r.querySelector('.bubble')); "
+    "return own.length > 0 && his.length > 0 && rs.every((b) => b.closest('.row--own') ? Math.abs(box(b).right - box(own[0]).right) <= 1 : Math.abs(box(b).left - box(his[0]).left) <= 1); })()"
+)
+CALL_SAME_BOX = (
+    f"(() => {{ const cs = getComputedStyle; const m = {ROWS}.map({BUBBLE_OF}).find((b) => !b.closest('.row--own')); const mo = {ROWS}.map({BUBBLE_OF}).find((b) => b.closest('.row--own')); "
+    "const same = (a, b) => ['paddingTop', 'paddingRight', 'paddingBottom', 'paddingLeft', 'borderRadius', 'maxWidth', 'boxShadow'].every((k) => cs(a)[k] === cs(b)[k]); "
+    "const meta = (b) => cs(b.querySelector('.meta')).fontSize; "
+    f"return {CALL_ROOT}.every((r) => {{ const b = r.querySelector('.bubble'); const ref = b.closest('.row--own') ? mo : m; return same(b, ref) && meta(b) === meta(ref) && cs(b).color === cs(ref).color; }}); }})()"
+)
+CALL_HUGS = (
+    f"{CALL_ROOT}.every((r) => {{ const b = r.querySelector('.bubble').getBoundingClientRect(); const t = r.querySelector('.text').getBoundingClientRect(); "
+    "const g = r.querySelector('.back').getBoundingClientRect(); return b.width <= t.width + g.width + 8 + 20 + 1 && b.height <= 56; })"
+)
+
+
 def call_bubble_screens(theme):
-    return [(f'call bubbles {theme}', 1100, 720, [
+    return [call_bubble_screen(theme, kind, w) for kind, w in (('', 1100), (' phone', 380))]
+
+
+def call_bubble_screen(theme, kind, w):
+    return (f'call bubbles{kind} {theme}', w, 720, [
         OPEN_PAVEL,
         "while (anotherim.store.ui.state.sheets.length) anotherim.store.ui.close()",
         f"{CALLROWS}[2].scrollIntoView({{ block: 'center' }})",
         ('five calls, each a bubble with a title over an arrow and the time', f"{CALL_ROOT}.length === 5 && {CALL_ROOT}.every((r) => r.querySelector('.bubble .title') && r.querySelector('.bubble .meta .arrow svg') && /\\d/.test(r.querySelector('.meta .when').textContent))"),
         ('titled as Telegram titles them', f"{CALL_ROOT}.map((r) => r.querySelector('.title').textContent).join() === 'Declined call,Incoming call,Outgoing video call,Outgoing call,Missed video call'"),
-        ('ours on the right and his on the left of the feed', f"(() => {{ const f = {CHAT}.querySelector('.scroll').getBoundingClientRect(); const mid = (f.left + f.right) / 2; const rs = {CALL_ROOT}; const own = rs.filter((r) => r.querySelector('.row--own')); return own.length === 2 && rs.every((r) => {{ const b = r.querySelector('.bubble').getBoundingClientRect(); return r.querySelector('.row--own') ? b.left > mid && f.right - b.right < 40 : b.right < mid && b.left - f.left < 70; }}); }})()"),
+        ('ours on the right and his on the left of the feed', f"(() => {{ const f = {CHAT}.querySelector('.scroll').getBoundingClientRect(); const mid = (f.left + f.right) / 2; const rs = {CALL_ROOT}; const own = rs.filter((r) => r.querySelector('.row--own')); return own.length === 2 && rs.every((r) => {{ const b = r.querySelector('.bubble').getBoundingClientRect(); const c = (b.left + b.right) / 2; return r.querySelector('.row--own') ? c > mid : c < mid; }}); }})()"),
+        ('each on the same edge as the message bubbles on its side', CALL_LINES_UP),
+        ("each with a message bubble's padding, radius, width cap, shadow and time line", CALL_SAME_BOX),
+        ('each no wider than its words and glyph, no taller than two lines', CALL_HUGS),
         ('an arrow out on ours and in on his', f"{CALL_ROOT}.every((r) => r.querySelector('.arrow svg').dataset.icon === (r.querySelector('.row--own') ? 'callMade' : 'callReceived'))"),
         ('the length after the time on a call that connected, the time alone otherwise', f"(() => {{ const w = {CALL_ROOT}.map((r) => r.querySelector('.when').textContent); return !w[0].includes(',') && w[1].endsWith(', 17 minutes') && w[2].endsWith(', 4 minutes') && w[3].endsWith(', 2 minutes') && !w[4].includes(','); }})()"),
         ('green where the call happened and red where it did not, on each side', f"(() => {{ const c = {CALL_ROOT}.map((r) => getComputedStyle(r.querySelector('.arrow')).color); const g = {CALL_ROOT}.map((r) => r.querySelector('.arrow').classList.contains('arrow--ok')); return g.join() === 'false,true,true,true,false' && c[0] === c[4] && c[1] !== c[0] && c[2] === c[3] && c[1] !== getComputedStyle({CALL_ROOT}[1].querySelector('.meta')).color; }})()"),
@@ -1363,7 +1397,7 @@ def call_bubble_screens(theme):
         ('a right-click opens its menu: Copy, and no reactions', f"[...{OVERLAYS}.querySelectorAll('.menu button.item')].map((b) => b.textContent.trim()).join() === 'Copy' && {OVERLAYS}.querySelectorAll('.quick button').length === 0 && anotherim.store.feature('selection').count === 0"),
         "anotherim.store.ui.closeMenu()",
         ('the menu closed', f"!{OVERLAYS}.querySelector('.menu')"),
-    ], '', None, theme)]
+    ], '', None, theme)
 
 
 SCREENS += call_bubble_screens('night') + call_bubble_screens('day')
@@ -1582,7 +1616,7 @@ def contact_info_screens(theme):
             OPEN_PAVEL,
             f"{CHAT}.querySelector('header .who-button').click()",
             ('the page is the column beside the chat, no scrim', f"(() => {{ const a = {SHELL}.querySelector('aside.details').getBoundingClientRect(); const c = {SHELL}.querySelector('aim-chat-view').getBoundingClientRect(); return a.width > 200 && a.left >= c.right - 1 && !{OVERLAYS}.querySelector('aim-contact-info'); }})()"),
-            ('with the same tiles and cards', f"{CI_PANE}.querySelectorAll('.tiles .tile').length === 4 && !!{CI_PANE}.querySelector('.card.sharing')"),
+            ('with the same tiles and cards', f"{CI_PANE}.querySelectorAll('.tiles .tile').length === 5 && !!{CI_PANE}.querySelector('.card.sharing')"),
             ('it scrolls inside the column, nothing sideways', f"(() => {{ const sc = {CI_PANE}.querySelector('.scroll'); return sc.scrollWidth <= sc.clientWidth + 1; }})()"),
         ], '', None, theme),
     ]

@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Backend } from '../src/protocol/backend.js';
 import type { Args, InboundFrame, JsonValue } from '../src/protocol/frames.js';
 import type { Message } from '../src/protocol/model.js';
+import { messageCall } from '../src/protocol/model.js';
 import { MockTransport } from '../src/protocol/mock/mock-transport.js';
 import { CHATS, HISTORY } from '../src/protocol/mock/fixtures.js';
 import { noticeFor } from '../src/state/calls.js';
@@ -26,6 +27,7 @@ import '../src/views/composer.js';
 import '../src/views/overlays.js';
 import { AimChatView } from '../src/views/chat-view.js';
 import type { AimOverlays } from '../src/views/overlays.js';
+import type { AimCallLogRow } from '../src/views/call-log-row.js';
 
 const ACC = 'ann@another.im';
 const PAVEL = 'pavel@another.im';
@@ -449,6 +451,25 @@ describe('<aim-chat-view> with the store', () => {
         await settle();
         await bar.updateComplete;
         expect(bar.shadowRoot!.querySelector('.bar')).toBeNull();
+        await done();
+    });
+
+    it('gives a call row the pictures gutter where a message on its side has one, so it lines up', async () => {
+        // The user, 2026-10-23: "loook at call items: they look inconssistent. use standart items".
+        const { view, rows, done } = await page();
+        await settle();
+        await view.updateComplete;
+        const calls = () => [...view.shadowRoot!.querySelectorAll('aim-call-log-row')];
+        const out = (c: AimCallLogRow) => messageCall(c.message!)?.direction === 'out';
+        expect(calls().some(out)).toBe(true);
+        expect(calls().some((c) => !out(c))).toBe(true);
+        const ownHas = !!rows().find((r) => r.message?.is_outgoing)!.avatarJid;
+        for (const c of calls()) expect(c.gutter).toBe(out(c) ? ownHas : true);
+        // Our rows say who sent them: our calls take the gutter too.
+        view.messages = view.messages.map((m) => (m.is_outgoing ? { ...m, from_jid: ACC } : m));
+        await view.updateComplete;
+        expect(!!rows().find((r) => r.message?.is_outgoing)!.avatarJid).toBe(true);
+        for (const c of calls()) expect(c.gutter).toBe(true);
         await done();
     });
 

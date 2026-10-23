@@ -5,6 +5,7 @@ import { messageCall } from '../protocol/model.js';
 import { t } from '../i18n/index.js';
 import { callSpan, clock } from './format.js';
 import { sharedStyles } from './shared-styles.js';
+import { bubbleStyles } from './bubble-styles.js';
 import { icon } from './icon.js';
 
 /** How long a touch has to rest on the bubble to count as a long press (message-row.ts's). */
@@ -39,50 +40,23 @@ const SLOP_PX = 8;
 export class AimCallLogRow extends LitElement {
     static override styles = [
         sharedStyles,
+        // The message bubble's own geometry, colours and time line
+        // (bubble-styles.ts): side, gutters, radius, padding, width and the
+        // meta line are a message's, so a call sits in the feed as one (the
+        // user, 2026-10-23: "loook at call items: they look inconssistent.
+        // use standart items").
+        bubbleStyles,
         css`
-            :host {
-                display: block;
-                padding: 2px var(--gutter);
-                contain: layout style;
-            }
-
-            .row {
-                display: flex;
-                justify-content: flex-start;
-                align-items: flex-end;
-                gap: 8px;
-            }
-
-            .row--own {
-                justify-content: flex-end;
-            }
-
-            /* The incoming bubbles' picture gutter, kept empty so this one lines up with them. */
-            .gutter {
-                width: 28px;
-                flex: 0 0 auto;
-            }
-
-            /* message-row.ts's bubble, both colours. */
             .bubble {
-                display: flex;
-                align-items: center;
-                gap: 16px;
-                max-width: min(72ch, 78%);
-                padding: 7px 8px 6px 12px;
-                border-radius: var(--radius-bubble);
-                background: var(--bubble-in);
-                box-shadow: 0 1px 0 rgb(0 0 0 / 10%);
                 -webkit-user-select: none;
                 user-select: none;
             }
 
-            .row--own .bubble {
-                background: var(--bubble-out);
-                color: var(--bubble-out-text);
-                --text-primary: var(--bubble-out-text);
-                --text-dim: var(--bubble-out-dim);
-                --accent: var(--bubble-out-text);
+            /* The words, then the glyph that rings back, centred beside them. */
+            .call {
+                display: flex;
+                align-items: center;
+                gap: 8px;
             }
 
             .text {
@@ -97,12 +71,6 @@ export class AimCallLogRow extends LitElement {
             }
 
             .meta {
-                display: flex;
-                align-items: center;
-                gap: 4px;
-                margin-top: 2px;
-                font-size: var(--font-size-small);
-                color: var(--text-dim);
                 white-space: nowrap;
             }
 
@@ -129,13 +97,16 @@ export class AimCallLogRow extends LitElement {
                 color: color-mix(in srgb, var(--negative) 70%, var(--bubble-out-text));
             }
 
+            /* A little into the bubble's padding, so the bubble is no
+               taller than its two lines need. */
             .back {
                 flex: 0 0 auto;
                 display: inline-flex;
                 align-items: center;
                 justify-content: center;
-                width: 40px;
-                height: 40px;
+                width: 36px;
+                height: 36px;
+                margin: -4px -6px -4px 0;
                 padding: 0;
                 border: 0;
                 border-radius: 50%;
@@ -188,7 +159,7 @@ export class AimCallLogRow extends LitElement {
     /** True while a call with this contact is already up, when a second one would be refused. */
     @property({ type: Boolean }) busy = false;
 
-    /** The chat draws pictures beside incoming bubbles: an empty gutter keeps this one in line with them. */
+    /** The chat draws pictures beside its bubbles: an empty gutter on this one's side keeps it in line with them. */
     @property({ type: Boolean }) gutter = false;
 
     /** The row sits in a room: the centred line, not a bubble. */
@@ -213,8 +184,11 @@ export class AimCallLogRow extends LitElement {
         if (this.room) return this.#line(call, m.timestamp);
         const own = call.direction === 'out';
         const tone = callTone(call);
+        // The pictures' column on the bubble's own side, kept empty: a
+        // message's row has it on both sides, ours too, so this lines up.
+        const gutter = this.gutter ? html`<span class="gutter"></span>` : nothing;
         return html`<div class="row ${own ? 'row--own' : ''}">
-            ${own || !this.gutter ? nothing : html`<span class="gutter"></span>`}
+            ${own ? nothing : gutter}
             <div
                 class="bubble"
                 @contextmenu=${this.#onContextMenu}
@@ -223,25 +197,28 @@ export class AimCallLogRow extends LitElement {
                 @pointerup=${this.#cancelPress}
                 @pointercancel=${this.#cancelPress}
             >
-                <div class="text">
-                    <div class="title" title=${call.reason || nothing}>${callTitle(call)}</div>
-                    <div class="meta">
-                        <span class="arrow arrow--${tone}" aria-hidden="true">${icon(own ? 'callMade' : 'callReceived', 16)}</span>
-                        <span class="when">${callDetail(call, m.timestamp)}</span>
+                <div class="call">
+                    <div class="text">
+                        <div class="title" title=${call.reason || nothing}>${callTitle(call)}</div>
+                        <div class="meta">
+                            <span class="arrow arrow--${tone}" aria-hidden="true">${icon(own ? 'callMade' : 'callReceived', 14)}</span>
+                            <span class="when">${callDetail(call, m.timestamp)}</span>
+                        </div>
                     </div>
+                    ${this.jid
+                        ? html`<button
+                              class="back"
+                              title=${call.video ? t('Video call') : t('Audio call')}
+                              aria-label=${call.video ? t('Video call') : t('Audio call')}
+                              ?disabled=${this.busy}
+                              @click=${() => this.#again(call)}
+                          >
+                              ${icon(call.video ? 'videoCam' : 'call', 24)}
+                          </button>`
+                        : nothing}
                 </div>
-                ${this.jid
-                    ? html`<button
-                          class="back"
-                          title=${call.video ? t('Video call') : t('Audio call')}
-                          aria-label=${call.video ? t('Video call') : t('Audio call')}
-                          ?disabled=${this.busy}
-                          @click=${() => this.#again(call)}
-                      >
-                          ${icon(call.video ? 'videoCam' : 'call', 24)}
-                      </button>`
-                    : nothing}
             </div>
+            ${own ? gutter : nothing}
         </div>`;
     }
 

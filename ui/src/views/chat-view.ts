@@ -3,7 +3,7 @@ import { customElement, property, query, state } from 'lit/decorators.js';
 import { live } from 'lit/directives/live.js';
 import { repeat } from 'lit/directives/repeat.js';
 import type { ChatEntry, Message, TextRange, Transfer } from '../protocol/model.js';
-import { isNotice, messageAttachments, omemoSession, quoteParts } from '../protocol/model.js';
+import { isNotice, messageAttachments, messageCall, omemoSession, quoteParts } from '../protocol/model.js';
 import { authorOf, authors } from '../state/authors.js';
 import type { Call } from '../state/calls.js';
 import { certificates } from '../state/certificates.js';
@@ -2090,6 +2090,10 @@ export class AimChatView extends LitElement {
             // message's trimmings. A room keeps the centred line, with no
             // jid: there is nobody to ring back.
             if (m.content?.type === 'call') {
+                // The pictures' column where a message on the call's side
+                // would have one: theirs always, ours where our rows carry
+                // who sent them, so the bubble lines up with its neighbours.
+                const gutter = avatars && (messageCall(m)?.direction !== 'out' || !!ownFrom);
                 put(
                     `m:${m.timestamp}`,
                     html`<aim-call-log-row
@@ -2097,7 +2101,7 @@ export class AimChatView extends LitElement {
                         .message=${m}
                         .jid=${chat.groupchat || chat.callable !== true ? '' : chat.jid}
                         ?busy=${this.#busy()}
-                        ?gutter=${avatars}
+                        ?gutter=${gutter}
                         ?room=${chat.groupchat}
                     ></aim-call-log-row>`,
                 );

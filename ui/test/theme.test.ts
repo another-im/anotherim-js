@@ -246,7 +246,7 @@ describe('theme', () => {
         const rule = /::selection\s*\{\s*background:\s*var\(--text-selection\);\s*color:\s*var\(--text-selection-text\);\s*\}/;
         expect(readFileSync(join(root, 'styles', 'app.css'), 'utf8')).toMatch(rule);
         expect(readFileSync(join(root, 'views', 'shared-styles.ts'), 'utf8')).toMatch(rule);
-        const own = readFileSync(join(root, 'views', 'message-row.ts'), 'utf8').match(/\.row--own \.bubble \{([^}]*)\}/)?.[1] ?? '';
+        const own = readFileSync(join(root, 'views', 'bubble-styles.ts'), 'utf8').match(/\.row--own \.bubble \{([^}]*)\}/)?.[1] ?? '';
         expect(own).toContain('--text-selection: var(--bubble-out-text);');
         expect(own).toContain('--text-selection-text: var(--bubble-out);');
     });

@@ -4,10 +4,12 @@ import { css, html, type TemplateResult } from 'lit';
  * Addresses in a message's words, made into links the reader can follow.
  *
  * What is found: `http://` and `https://` URLs, a bare `www.` host (linked
- * as https), `mailto:` and `xmpp:` URIs. Nothing else -- a `javascript:`,
- * `data:`, `file:` or `geo:` (there is no map in the app) stays text, since
- * the scanner only ever starts at one of those five prefixes and the href it
- * builds is checked again by `URL` before it is used.
+ * as https), `mailto:` and `xmpp:` URIs, and a scheme-less address that
+ * plainly names a site (`web.telegram.org`, linked as https; see `BARE`
+ * for how little that takes in). Nothing else -- a `javascript:`, `data:`,
+ * `file:` or `geo:` (there is no map in the app) stays text, since the
+ * scanner only ever starts at one of those prefixes or at a host, and the
+ * href it builds is checked again by `URL` before it is used.
  *
  * Where a link ends: at whitespace, or a character a URL never carries raw
  * (`<`, `>`, `"`, a control); then trailing sentence punctuation is given
@@ -94,6 +96,87 @@ export function linkRanges(text: string): LinkRange[] {
             out.push({ start: from, end, ...found });
             start.lastIndex = end;
         }
+    }
+    const bare = bareHosts(text).filter((b) => !out.some((r) => b.start < r.end && r.start < b.end));
+    return bare.length ? [...out, ...bare].sort((a, b) => a.start - b.start) : out;
+}
+
+/**
+ * A scheme-less web address (the user, 2026-10-23: "parse urls without
+ * http:// and https:// that looks like a site - like web.telegram.org - but
+ * don't overcommit"): a host of two labels or more, each of ASCII letters,
+ * digits and inner hyphens, the last one 2 to 24 letters, in one case
+ * (`end.Next`, a missing space, stays text) and a top-level domain sites
+ * are found under (`SITE_TLDS`: a country's or a common generic one --
+ * `document.cookie` or `obj.method` in a pasted line is no site); then a
+ * `:port` or not, then a path, query or fragment or not, trimmed like any
+ * address. The host stands on its own: nothing word-like, no `@`, `:`, `/`
+ * or `.` right before it (an email, a JID, a scheme link's own host) and
+ * nothing word-like, no `@` and no further label right after. A last label
+ * that is a common file extension (`notes.txt`, `archive.tar.gz`,
+ * `README.md`) is a file name, not a site, unless a path follows; a numeric
+ * one (`1.2.3`) never matches. Unicode hosts need their scheme: words run
+ * together in prose are too easily taken for one.
+ */
+const BARE = /(?<![\p{L}\p{N}\p{M}_@./\\:#$%&+=~-])((?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+([a-z]{2,24}))(?::\d{1,5})?(?![:.]?[\p{L}\p{N}\p{M}_@-])/giu;
+
+/**
+ * The top-level domains a scheme-less address may end in: the countries'
+ * (`t.me`, `youtu.be`, `ya.ru`) and the common generic ones. Words that end
+ * an identifier in code or run into the next word in prose (`.link`,
+ * `.top`, `.one`, `.name`, `.cookie`) are left out on purpose: with
+ * `https://` they still link.
+ */
+const SITE_TLDS = new Set(
+    (
+        'com org net edu gov mil int info biz app dev page xyz online site website store shop tech blog cloud news ' +
+        'club pro mobi asia travel museum aero coop jobs tel cat moe wiki social digital agency studio design guru onion eus gal ' +
+        'ac ad ae af ag ai al am ao aq ar as at au aw ax az ba bb bd be bf bg bh bi bj bm bn bo br bs bt bw by bz ' +
+        'ca cc cd cf cg ch ci ck cl cm cn co cr cu cv cw cx cy cz de dj dk dm do dz ec ee eg er es et eu ' +
+        'fi fj fk fm fo fr ga gd ge gf gg gh gi gl gm gn gp gq gr gs gt gu gw gy hk hm hn hr ht hu ' +
+        'id ie il im in io iq ir is it je jm jo jp ke kg kh ki km kn kp kr kw ky kz la lb lc li lk lr ls lt lu lv ly ' +
+        'ma mc md me mg mh mk ml mm mn mo mp mq mr ms mt mu mv mw mx my mz na nc ne nf ng ni nl no np nr nu nz om ' +
+        'pa pe pf pg ph pk pl pm pn pr ps pt pw py qa re ro rs ru rw sa sb sc sd se sg sh si sk sl sm sn so sr ss st su sv sx sy sz ' +
+        'tc td tf tg th tj tk tl tm tn to tr tt tv tw tz ua ug uk us uy uz va vc ve vg vi vn vu wf ws ye yt za zm zw'
+    ).split(' '),
+);
+
+/**
+ * Top-level domains that are far more often a file's extension in a
+ * message (`README.md`, `main.py`, `build.sh`): one of these after a host
+ * with no path is a file name. (`notes.txt`, `image.png`, `archive.tar.gz`
+ * end in no domain at all.)
+ */
+const FILE_EXTENSIONS = new Set(['md', 'py', 'sh', 'ps']);
+
+/** The scheme-less web addresses of `text` (see `BARE`). */
+function bareHosts(text: string): LinkRange[] {
+    const out: LinkRange[] = [];
+    const re = new RegExp(BARE.source, BARE.flags);
+    let m: RegExpExecArray | null;
+    while ((m = re.exec(text))) {
+        const from = m.index;
+        let end = from + m[0].length;
+        const tld = m[2]!;
+        if (tld !== tld.toLowerCase() && tld !== tld.toUpperCase()) continue;
+        const low = tld.toLowerCase();
+        if (!SITE_TLDS.has(low)) continue;
+        const rest = text[end];
+        const hasPath = rest === '/' || rest === '?' || rest === '#';
+        if (!hasPath && FILE_EXTENSIONS.has(low)) continue;
+        if (hasPath) {
+            let runEnd = end;
+            while (runEnd < text.length && !STOP.test(text[runEnd]!)) runEnd++;
+            if (runEnd - from > MAX_LINK) {
+                re.lastIndex = runEnd;
+                continue;
+            }
+            end = trim(text, from, runEnd);
+        }
+        const found = build(`https://${text.slice(from, end)}`, 'https://');
+        if (!found) continue;
+        out.push({ start: from, end, ...found });
+        re.lastIndex = end;
     }
     return out;
 }

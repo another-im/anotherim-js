@@ -161,8 +161,11 @@ export function occupantOf(jid: string, room: string, nick: string, chats: reado
  *     window, on our own account for oneself, which is where "My OMEMO
  *     keys" went -- and Mute or Unmute, the chat menus' own entry, where
  *     there is a chat to mute ("More button becomes Mute and Unmute");
- *     for oneself More stays, the menu of `contribute('contact-info', …)`:
- *     set status, an invitation, the connection info;
+ *     and More, the menu of `contribute('contact-info', …)`: for oneself
+ *     set status, an invitation, the connection info; for a contact or a
+ *     stranger with a chat, Pin chat or Unpin chat, the chat menus' own
+ *     entry (the user, 2026-10-23: "no pin in contact menu.. there is a
+ *     'more' menu, why its not that");
  *   - the facts, each a value over a dim caption, all read only -- what the
  *     server and they themselves published: the address, copied on a tap,
  *     with its QR code; what their vCard says, where they are online, the
@@ -454,6 +457,20 @@ export class AimContactInfo extends LitElement {
                 overflow: hidden;
                 text-overflow: ellipsis;
                 white-space: nowrap;
+            }
+
+            /* Five tiles (More beside Mute) in a phone's width: the words a
+               size down and the tiles closer, so "Encryption" stays whole
+               where it can. */
+            .tiles {
+                container-type: inline-size;
+            }
+
+            @container (max-width: 360px) {
+                .tile {
+                    padding-inline: 0;
+                    font-size: 11px;
+                }
             }
 
             /* A fact: its dim caption over the value, a tool at the right. */
@@ -855,6 +872,7 @@ export class AimContactInfo extends LitElement {
                 this.#tile('call', 'call', t('Call'), () => this.#call(), { disabled: entry?.callable !== true }),
             this.#tile('encryption', off ? 'lockOpen' : 'lock', t('Encryption'), () => this.#encryption(this.jid), { off }),
             this.#muteTile(entry),
+            this.#moreTile(kind, entry, this.jid),
         ];
         const rename = kind === 'contact' ? { current: rosterName, fallback: v?.fn || v?.nickname || shortJid(this.jid) } : undefined;
         return html`${this.#head(name, this.#peerLine(entry), { rename })}
@@ -1167,7 +1185,7 @@ export class AimContactInfo extends LitElement {
         this.#endRename();
     }
 
-    /** More, for oneself: the menu of what else there is to do; no tile when there is nothing. */
+    /** More: the menu of what else there is to do; no tile when there is nothing. */
     #moreTile(kind: ContactKind, chat: ChatEntry | null, address: string) {
         const ctx = { acc: this.acc, jid: this.jid, chat, kind, address };
         if (!menuItems('contact-info', ctx, this.store).length) return false;
