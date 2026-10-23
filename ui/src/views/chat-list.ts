@@ -16,6 +16,7 @@ import { stampMs } from '../state/draft-sync.js';
 import { isMuted } from '../state/mute.js';
 import { notifyMark } from './quiet-actions.js';
 import { icon, KIND_ICON } from './icon.js';
+import { previewThumb } from './chat-list-thumb.js';
 import { menuItems, openMenu } from './menus.js';
 import { accountMenuItems } from './account-menu.js';
 import { ownPresence } from '../state/own-presence.js';
@@ -520,6 +521,17 @@ export class AimChatList extends LitElement {
                 margin-right: 3px;
             }
 
+            /* The newest picture's thumbnail in place of its glyph (#34),
+               its negative margins keeping the line as tall as a glyph's. */
+            .preview .media .thumb {
+                display: block;
+                width: 20px;
+                height: 20px;
+                margin: -3px 1px -3px 0;
+                border-radius: 4px;
+                object-fit: cover;
+            }
+
             /* The corner's marks: the ticks first, then one state glyph, then the badge. */
             .marks .tick,
             .marks .state {
@@ -880,7 +892,14 @@ export class AimChatList extends LitElement {
         const asking = !!this.store && !c.groupchat && subscriptionRequests(this.store).pending(acc, c.jid);
         const engaged = !!this.store && !c.groupchat && typing(this.store).engaged(acc, c.jid);
         const dot = c.groupchat || self || pm || !showStatusDots(this.store) ? '' : presenceTone(seenShow(c.presence, c.idle_since, Date.now(), engaged));
-        const media = parts.kind ? icon(KIND_ICON[parts.kind], 14) : nothing;
+        // A picture's or a video's own thumbnail in place of its glyph,
+        // when one is here already (#34); else the glyph.
+        const thumb = previewThumb(this.store, acc, c.last_message, parts.kind, () => this.requestUpdate());
+        const media = thumb
+            ? html`<img class="thumb" src=${thumb} alt="" draggable="false" />`
+            : parts.kind
+              ? icon(KIND_ICON[parts.kind], 14)
+              : nothing;
         return html`<li aria-current=${open ? 'true' : 'false'}>
             <button
                 class="row"

@@ -502,6 +502,27 @@ export class Attachments {
         return this.#drawKept(url);
     }
 
+    /**
+     * A thumbnail of `url` for a chat list row (#34), read-only: the one
+     * held in memory, else the one kept in `acc`'s store (`file
+     * get_thumbnail`), else null. Never fetches, never decodes an original
+     * and never changes what a message row shows: the list is not the chat.
+     */
+    async keptThumb(acc: string, url: string): Promise<Blob | null> {
+        const k = this.#kept.get(url);
+        if (k) return k.blob;
+        if (!acc || !url) return null;
+        try {
+            const got = await Promise.race([
+                this.#api.fileThumbnail(acc, url),
+                new Promise<null>((resolve) => setTimeout(() => resolve(null), KEPT_WAIT_MS)),
+            ]);
+            return got && got.mime.startsWith('image/') ? new Blob([got.bytes as BlobPart], { type: got.mime }) : null;
+        } catch {
+            return null;
+        }
+    }
+
     /** Hold a thumbnail in memory, dropping the least recently drawn past the cap. */
     #remember(url: string, blob: Blob, width: number, height: number, size: number): void {
         const old = this.#kept.get(url);

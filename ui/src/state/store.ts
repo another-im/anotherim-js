@@ -1023,6 +1023,11 @@ export class Store {
         this.#attachments.revoke(src);
     }
 
+    /** A thumbnail already here for a chat list row's picture (`Attachments.keptThumb`): nothing fetched. */
+    keptThumb(acc: string, url: string): Promise<Blob | null> {
+        return this.#attachments.keptThumb(acc, url);
+    }
+
     /**
      * "Save…": the plain bytes of an attachment, put where the host puts
      * files -- the desktop shell's `file_save`, which asks where with the
