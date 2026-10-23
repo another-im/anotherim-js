@@ -275,8 +275,9 @@ export interface MessageContent {
     state?: CallLogState;
     /**
      * `call` only. The row's `is_outgoing` is false either way; this is the
-     * truth. On `omemo_session`, `out` (we started the session from the
-     * device's 0.3 bundle) or `in` (its 0.3 key exchange did).
+     * truth. On `omemo_session`, `in` (the device's 0.3 key exchange
+     * started the session); libtacky before 1.1.1 also wrote `out` (we
+     * started it from the device's 0.3 bundle), which older rows may carry.
      */
     direction?: CallLogDirection;
     /** `omemo_session` only: the bare JID the device belongs to. */
