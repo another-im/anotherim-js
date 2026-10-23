@@ -366,6 +366,160 @@ describe('the sticker pack sheet', () => {
     });
 });
 
+describe('growing and shrinking a held pack (#38)', () => {
+    /*
+     * bmt: "After creating an own sticker pack, there is no way to add more
+     * stickers to it", expected "pictures can be added to an own pack (and
+     * removed from it)". Each add or removal publishes the pack under a new
+     * id, which the next call names and the sheet follows.
+     */
+    const CATS = { ...PACKS[1]!, held: true };
+    async function held(pack: StickerPack = CATS) {
+        const sheet = await packSheet((e) => (e.pack = pack));
+        const put = vi.fn(async (name: string) => `/tmp/${name}`);
+        const drop = vi.fn(async () => undefined);
+        (sheet.transport as unknown as { files: unknown }).files = { put, drop, scratch: vi.fn(), take: vi.fn() };
+        sheet.transport.answer('stickers', 'packs', PACKS.map((p) => (p.id === pack.id ? pack : p)) as never);
+        await flush();
+        await sheet.el.updateComplete;
+        return { ...sheet, put, drop };
+    }
+    const menuLabels = (store: Store) => store.ui.state.menu?.items.map((i) => i.label) ?? [];
+    const pick = async (root: ShadowRoot, names: string[]) => {
+        const input = root.querySelector<HTMLInputElement>('input.pick')!;
+        const files = names.map((n) => new File([new Uint8Array([1])], n, { type: 'image/png' }));
+        Object.defineProperty(input, 'files', { value: files, configurable: true });
+        input.dispatchEvent(new Event('change'));
+        for (let i = 0; i < 4; i++) await flush();
+    };
+
+    it('offers Add stickers… on the menu, adds each picture by path to the pack under its newest id, and follows it', async () => {
+        const { transport, store, el, root, drop } = await held();
+        root.querySelector<HTMLButtonElement>('.more')!.click();
+        expect(menuLabels(store)).toEqual(['Open picture', 'Add stickers…', 'Remove pack…']);
+        const chose = vi.spyOn(root.querySelector<HTMLInputElement>('input.pick')!, 'click').mockImplementation(() => undefined);
+        store.ui.state.menu!.items[1]!.run();
+        expect(chose).toHaveBeenCalledTimes(1);
+
+        await pick(root, ['one.png', 'two.png']);
+        expect(transport.calls('stickers', 'add').map(([a]) => a)).toEqual([{ acc: ACC, path: '/tmp/one.png', pack_id: 'cats' }]);
+        await el.updateComplete;
+        expect(root.querySelector('.adding')!.textContent).toContain('Adding 1 of 2…');
+        // libtacky 1.1.2 answers the pack's new id with the sticker's.
+        transport.answer('stickers', 'add', { sticker_id: 'sha-d', pack_id: 'cats-2' });
+        for (let i = 0; i < 4; i++) await flush();
+        expect(drop.mock.calls.map((c) => (c as unknown[])[0])).toEqual(['/tmp/one.png']);
+        expect(transport.calls('stickers', 'add').map(([a]) => a)[1]).toEqual({ acc: ACC, path: '/tmp/two.png', pack_id: 'cats-2' });
+        await el.updateComplete;
+        expect(root.querySelector('.adding')!.textContent).toContain('Adding 2 of 2…');
+
+        // An older libtacky answers the sticker's id alone: the pack is the
+        // one that now holds it.
+        const before = transport.calls('stickers', 'packs').length;
+        transport.answer('stickers', 'add', 'sha-e');
+        await flush();
+        expect(transport.calls('stickers', 'packs')).toHaveLength(before + 1);
+        const grown: StickerPack = {
+            ...CATS,
+            id: 'cats-3',
+            stickers: [
+                ...CATS.stickers,
+                { id: 'sha-d', hash: 'sha-256:d', mime: 'image/png', name: 'one', url: 'https://example.org/d.png' },
+                { id: 'sha-e', hash: 'sha-256:e', mime: 'image/png', name: 'two', url: 'https://example.org/e.png' },
+            ],
+        };
+        transport.answer('stickers', 'packs', [PACKS[0]!, grown] as never);
+        for (let i = 0; i < 3; i++) await flush();
+        transport.answer('stickers', 'packs', [PACKS[0]!, grown] as never);
+        for (let i = 0; i < 3; i++) await flush();
+        await el.updateComplete;
+        expect(drop).toHaveBeenCalledTimes(2);
+        expect(root.querySelector('.adding')).toBeNull();
+        expect(root.querySelectorAll('.grid .cell')).toHaveLength(4);
+        expect(root.querySelector('.count')!.textContent).toContain('4 stickers');
+        // Still held under its new id: the next add names that one.
+        await pick(root, ['three.png']);
+        expect(transport.calls('stickers', 'add').at(-1)![0]).toEqual({ acc: ACC, path: '/tmp/three.png', pack_id: 'cats-3' });
+    });
+
+    it('says which picture could not be added, and why', async () => {
+        const { transport, store, root, drop } = await held();
+        await pick(root, ['bad.txt']);
+        transport.fail('stickers', 'add', 'not an image');
+        for (let i = 0; i < 4; i++) await flush();
+        expect(store.ui.state.toast).toBe('Could not add bad.txt: not an image');
+        expect(drop).toHaveBeenCalledTimes(1);
+        expect(root.querySelector('.adding')).toBeNull();
+    });
+
+    it('removes a sticker from its menu, a right click or a long press, and follows the pack\'s new id', async () => {
+        const { transport, store, el, root } = await held();
+        const cells = () => [...root.querySelectorAll<HTMLElement>('.grid .cell')];
+        expect(cells().map((c) => c.classList.contains('editable'))).toEqual([true, true]);
+        cells()[1]!.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 3, clientY: 4 }));
+        expect(menuLabels(store)).toEqual(['Remove sticker']);
+        store.ui.closeMenu();
+
+        // A finger held on the first one opens the same menu.
+        expect(store.ui.state.menu).toBeFalsy();
+        cells()[0]!.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, pointerType: 'touch', clientX: 1, clientY: 1 }));
+        await new Promise((r) => setTimeout(r, 560));
+        expect(menuLabels(store)).toEqual(['Remove sticker']);
+        // The webview's own contextmenu for that press opens nothing more.
+        store.ui.closeMenu();
+        cells()[0]!.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
+        expect(store.ui.state.menu).toBeFalsy();
+        cells()[0]!.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, pointerType: 'touch' }));
+
+        cells()[1]!.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 3, clientY: 4 }));
+        store.ui.state.menu!.items[0]!.run();
+        await flush();
+        expect(transport.calls('stickers', 'remove').map(([a]) => a)).toEqual([{ acc: ACC, pack_id: 'cats', sticker_id: 'sha-c' }]);
+        transport.answer('stickers', 'remove', { pack_id: 'cats-2' });
+        await flush();
+        const shrunk: StickerPack = { ...CATS, id: 'cats-2', stickers: [CATS.stickers[0]!] };
+        transport.answer('stickers', 'packs', [PACKS[0]!, shrunk] as never);
+        for (let i = 0; i < 3; i++) await flush();
+        await el.updateComplete;
+        expect(cells()).toHaveLength(1);
+        // The last sticker of a pack is not offered: libtacky refuses it.
+        expect(cells()[0]!.classList.contains('editable')).toBe(false);
+        root.querySelector<HTMLButtonElement>('.more')!.click();
+        expect(menuLabels(store)).toContain('Add stickers…');
+    });
+
+    it('says why a sticker could not be removed', async () => {
+        const { transport, store, root } = await held();
+        root.querySelectorAll<HTMLElement>('.grid .cell')[0]!.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
+        store.ui.state.menu!.items[0]!.run();
+        await flush();
+        transport.fail('stickers', 'remove', 'item-not-found');
+        await flush();
+        await flush();
+        expect(store.ui.state.toast).toBe('Could not remove the sticker: item-not-found');
+    });
+
+    it('offers neither for a pack not held, a restricted one, or a build that cannot hand files over', async () => {
+        const notHeld = await held({ ...PACKS[1]!, id: 'other', held: false });
+        notHeld.root.querySelector<HTMLButtonElement>('.more')!.click();
+        expect(menuLabels(notHeld.store)).not.toContain('Add stickers…');
+        expect(notHeld.root.querySelector('.cell.editable')).toBeNull();
+
+        const restricted = await held({ ...CATS, restricted: true });
+        restricted.root.querySelector<HTMLButtonElement>('.more')!.click();
+        expect(menuLabels(restricted.store)).not.toContain('Add stickers…');
+        expect(restricted.root.querySelector('.cell.editable')).toBeNull();
+
+        const noFiles = await packSheet((e) => (e.pack = CATS));
+        noFiles.transport.answer('stickers', 'packs', PACKS as never);
+        await flush();
+        await noFiles.el.updateComplete;
+        noFiles.root.querySelector<HTMLButtonElement>('.more')!.click();
+        expect(menuLabels(noFiles.store)).toEqual(['Open picture', 'Remove pack…']);
+        expect(noFiles.root.querySelector('.cell.editable')).toBeNull();
+    });
+});
+
 async function packsPage(tab: 'all' | 'mine' = 'all') {
     const { transport, backend } = await fakeBackend();
     const store = new Store(backend);

@@ -2183,6 +2183,10 @@ SMOKE_WEBM = 'GkXfo59ChoEBQveBAULygQRC84EIQoKEd2VibUKHgQJChYECGFOAZwEAAAAAAArVEU
 VIEWER = sheet('aim-media-viewer')
 VIEWER_CARD = f"{VIEWER}.querySelector('aim-sheet').shadowRoot.querySelector('.card')"
 VIEWER_STAGE = f"{VIEWER}.querySelector('.stage')"
+# A mouse click on the middle of the picture: pressed and let go in place (#30).
+PHOTO_CLICK = (f"(() => {{ const i = {VIEWER}.querySelector('img.photo'); const s = {VIEWER_STAGE}; const r = i.getBoundingClientRect(); "
+               "const at = { pointerId: 1, pointerType: 'mouse', button: 0, bubbles: true, composed: true, clientX: r.left + r.width / 2, clientY: r.top + r.height / 2 }; "
+               "i.dispatchEvent(new PointerEvent('pointerdown', at)); s.dispatchEvent(new PointerEvent('pointerup', at)); i.dispatchEvent(new MouseEvent('click', at)); })()")
 OPEN_VIEWER = (
     "anotherim.store.openChat('mira@example.org'); "
     "anotherim.store.openAttachment = async (url) => { "
@@ -2198,12 +2202,30 @@ OPEN_VIEWER = (
 ).replace('SMOKE', SMOKE_WEBM)
 
 
+# Where a window's own buttons are: the end of the chat's header bar, where
+# window-controls.ts draws the Linux ones (three 34px targets), or Windows'
+# title bar over the top right. The viewer's close must stay out of it (#31).
+WINDOW_BUTTONS_BOX = (f"(() => {{ const h = {SHELL}.querySelector('aim-chat-view')?.shadowRoot?.querySelector('header'); "
+                      "const bottom = Math.max(40, h ? h.getBoundingClientRect().bottom : 0); return { left: innerWidth - 3 * 34 - 16, right: innerWidth, top: 0, bottom }; })()")
+VIEWER_SHUT = f"{VIEWER}.querySelector('.stage .shut')"
+
+
 def viewer_screens(width):
     phone = ' phone' if width < 600 else ''
+    if phone:
+        frame = ('the viewer takes the whole window, dark', f"(() => {{ const c = {VIEWER_CARD}.getBoundingClientRect(); return c.width === innerWidth && c.height === innerHeight && getComputedStyle({VIEWER_CARD}).backgroundColor === 'rgb(13, 13, 13)'; }})()")
+    else:
+        frame = ('the viewer lies inset on a dim backdrop the chat shows through', f"(() => {{ const c = {VIEWER_CARD}.getBoundingClientRect(); const host = {VIEWER}.querySelector('aim-sheet'); "
+                 f"return c.left === 24 && c.top === 24 && c.right === innerWidth - 24 && c.bottom === innerHeight - 24 && getComputedStyle({VIEWER_CARD}).backgroundColor === 'rgba(0, 0, 0, 0)' && getComputedStyle(host).backgroundColor === 'rgba(0, 0, 0, 0.82)'; }})()")
     common = [
-        ('the viewer takes the whole window, dark', f"(() => {{ const c = {VIEWER_CARD}.getBoundingClientRect(); return c.width === innerWidth && c.height === innerHeight && getComputedStyle({VIEWER_CARD}).backgroundColor === 'rgb(13, 13, 13)'; }})()"),
+        frame,
+        ('no cross in the header: the close is its own', f"!{VIEWER_CARD}.querySelector('header .x') && !!{VIEWER_SHUT} && {VIEWER_SHUT}.title === 'Close (Esc)'"),
+        ('the close is a 40px round over the top corner of the stage', inside(VIEWER_STAGE, '.shut') + f" && (() => {{ const r = {VIEWER_SHUT}.getBoundingClientRect(); const s = {VIEWER_STAGE}.getBoundingClientRect(); return r.width === 40 && r.height === 40 && s.right - r.right < 30 && r.top - s.top < 30 && getComputedStyle({VIEWER_SHUT}).borderRadius === '50%'; }})()"),
+        ("and clear of the window's own buttons", f"(() => {{ const r = {VIEWER_SHUT}.getBoundingClientRect(); const b = {WINDOW_BUTTONS_BOX}; return r.right <= b.left || r.left >= b.right || r.bottom <= b.top || r.top >= b.bottom; }})()"),
         ('the position reads n / 2', f"/^[12] \\/ 2$/.test({VIEWER}.querySelector('.pos').textContent)"),
-        ('the header keeps its tools inside it', inside(f"{VIEWER_CARD}.querySelector('header')", 'button')),
+        # The tools are the viewer's, slotted into the sheet's header: measured against it.
+        ('the header keeps its tools inside it', f"(() => {{ const h = {VIEWER_CARD}.querySelector('header').getBoundingClientRect(); const kids = [...{VIEWER}.querySelectorAll('.tools button')]; "
+         "return h.height > 0 && kids.length > 0 && kids.every((b) => { const r = b.getBoundingClientRect(); return r.left >= h.left - 1 && r.right <= h.right + 1 && r.top >= h.top - 1 && r.bottom <= h.bottom + 1; }); })()"),
         ('the steps sit on the stage', inside(VIEWER_STAGE, '.step')),
         ('the caption says who, under the stage', f"(() => {{ const c = {VIEWER}.querySelector('.caption'); return c.textContent.includes('Mira') && c.getBoundingClientRect().top >= {VIEWER_STAGE}.getBoundingClientRect().bottom - 1 && c.getBoundingClientRect().bottom <= innerHeight; }})()"),
     ]
@@ -2215,10 +2237,17 @@ def viewer_screens(width):
             ('and fitted inside the stage', inside(VIEWER_STAGE, 'img.photo')),
             *common,
             ('Previous is disabled on the first', f"{VIEWER}.querySelector('.prev').disabled && !{VIEWER}.querySelector('.next').disabled"),
-            f"{VIEWER}.querySelector('img.photo').dispatchEvent(new MouseEvent('dblclick', {{ bubbles: true, composed: true, clientX: innerWidth / 2, clientY: innerHeight / 2 }}))",
-            ('a double click shows the picture at its own pixels', f"!{VIEWER}.querySelector('img.photo').style.transform.includes('scale(1)')"),
-            f"{VIEWER}.querySelector('img.photo').dispatchEvent(new MouseEvent('dblclick', {{ bubbles: true, composed: true }}))",
+            ('the cursor over the picture says zoom in', f"getComputedStyle({VIEWER}.querySelector('img.photo')).cursor === 'zoom-in'"),
+            ('the zoom buttons: out disabled at fit, the scale in percent', f"{VIEWER}.querySelector('.zoom-out').disabled && !{VIEWER}.querySelector('.zoom-in').disabled && /^\\d+%$/.test({VIEWER}.querySelector('.pct').textContent)"),
+            PHOTO_CLICK,
+            ('a click shows the picture at its own pixels: 100%', f"!{VIEWER}.querySelector('img.photo').style.transform.includes('scale(1)') && {VIEWER}.querySelector('.pct').textContent === '100%'"),
+            ('and the cursor says zoom out', f"getComputedStyle({VIEWER}.querySelector('img.photo')).cursor === 'zoom-out'"),
+            PHOTO_CLICK,
             ('and another fits it again', f"{VIEWER}.querySelector('img.photo').style.transform.includes('scale(1)')"),
+            f"{VIEWER}.querySelector('.zoom-in').click()",
+            ('Zoom in scales it by half again', f"{VIEWER}.querySelector('img.photo').style.transform.includes('scale(1.5)') && !{VIEWER}.querySelector('.zoom-out').disabled"),
+            f"{VIEWER}.querySelector('.pct').click()",
+            ('the percentage fits it again', f"{VIEWER}.querySelector('img.photo').style.transform.includes('scale(1)')"),
         ]),
         (f'media viewer video{phone}', width, 720, [
             OPEN_VIEWER.replace('INDEX', '1'),
@@ -2230,8 +2259,8 @@ def viewer_screens(width):
             ('Next is disabled on the last', f"{VIEWER}.querySelector('.next').disabled && !{VIEWER}.querySelector('.prev').disabled"),
             f"{VIEWER}.dispatchEvent(new KeyboardEvent('keydown', {{ key: 'ArrowLeft', bubbles: true, composed: true }}))",
             ('the left arrow steps back to the picture', f"{VIEWER}.querySelector('.pos').textContent === '1 / 2' && !!{VIEWER}.querySelector('img.photo')"),
-            f"{VIEWER}.querySelector('aim-sheet').shadowRoot.querySelector('header button.x').click()",
-            ('the X closes it', f"!{OVERLAYS}.querySelector('aim-media-viewer')"),
+            f"{VIEWER_SHUT}.click()",
+            ('the close button closes it', f"!{OVERLAYS}.querySelector('aim-media-viewer')"),
         ]),
     ]
 

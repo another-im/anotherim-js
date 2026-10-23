@@ -206,7 +206,7 @@ describe('every sheet', () => {
         sid: '',
     };
 
-    it('has a ✕ in its head and closes on Esc, whatever its kind', async () => {
+    it('has a ✕ in its head (or its own, over a picture) and closes on Esc, whatever its kind', async () => {
         const { backend, store, overlays } = await opened();
         const checked: string[] = [];
         for (const kind of registeredSheets()) {
@@ -221,7 +221,9 @@ describe('every sheet', () => {
             if (!sheet) continue;
             await sheet.updateComplete;
             expect(sheet.sticky, kind).toBe(false);
-            expect(sheet.shadowRoot!.querySelector('header .x'), kind).not.toBeNull();
+            // The media viewer draws its own, over the picture (own-close, #31).
+            if (sheet.ownClose) expect(deep(slot, 'button.shut'), kind).not.toBeNull();
+            else expect(sheet.shadowRoot!.querySelector('header .x'), kind).not.toBeNull();
             sheet.dispatchEvent(escape());
             await drawn(overlays);
             expect(

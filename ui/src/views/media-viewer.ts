@@ -13,7 +13,7 @@ import { clock, duration, longDate, shortJid, sizeText } from './format.js';
 import { icon } from './icon.js';
 import { registerSheet } from './sheets/registry.js';
 import { sharedStyles } from './shared-styles.js';
-import './sheet.js';
+import { deepActiveElement } from './sheet.js';
 
 /*
  * The media viewer: one picture, video or sound of a chat at a time, over
@@ -81,10 +81,15 @@ export function viewerItem(m: Message, a: Attachment, chat: string, key: string,
     };
 }
 
-/** The pictures, videos and sounds of a run of messages, in the messages' order. */
+/**
+ * The pictures, videos and sounds of a run of messages, in the messages'
+ * order. Not a sticker's picture: swiping through the photos of a chat
+ * never lands on one (#37).
+ */
 export function viewerItemsOf(messages: readonly Message[], chat: string): ViewerItem[] {
     const out: ViewerItem[] = [];
     for (const m of messages) {
+        if (m.sticker) continue;
         messageAttachments(m).forEach((a, i) => {
             const item = viewerItem(m, a, chat, `${m.timestamp}:${i}`);
             if (item) out.push(item);
@@ -163,7 +168,7 @@ export class AimMediaViewer extends LitElement {
                 color: inherit;
             }
 
-            .tools .tool:hover,
+            .tools .tool:hover:not(:disabled),
             .tools .tool:focus-visible {
                 background: rgb(255 255 255 / 14%);
                 color: #fff;
@@ -186,7 +191,7 @@ export class AimMediaViewer extends LitElement {
                 overflow: hidden;
                 touch-action: none;
                 user-select: none;
-                background: #000;
+                outline: none;
             }
 
             .stage:fullscreen {
@@ -203,8 +208,54 @@ export class AimMediaViewer extends LitElement {
                 -webkit-user-drag: none;
             }
 
+            /* A click toggles fit and real size (#30): the cursor says which way. */
             .photo.zoomed {
-                cursor: grab;
+                cursor: zoom-out;
+            }
+
+            .stage.panning,
+            .stage.panning .photo {
+                cursor: grabbing;
+            }
+
+            .zoom {
+                display: flex;
+                align-items: center;
+            }
+
+            .zoom .pct {
+                width: auto;
+                min-width: 52px;
+                padding: 0 6px;
+                font-variant-numeric: tabular-nums;
+                font-size: var(--font-size-small);
+            }
+
+            /*
+             * The viewer's own close (#31): a round button over the top
+             * corner of the picture, well inside the backdrop's margin, not
+             * the header's cross at the spot of the window's own close.
+             */
+            .shut {
+                position: absolute;
+                top: 12px;
+                right: 12px;
+                z-index: 2;
+                display: grid;
+                place-items: center;
+                width: 40px;
+                height: 40px;
+                padding: 0;
+                border: 0;
+                border-radius: 50%;
+                color: #fff;
+                background: rgb(0 0 0 / 55%);
+                cursor: pointer;
+            }
+
+            .shut:hover,
+            .shut:focus-visible {
+                background: rgb(0 0 0 / 80%);
             }
 
             .movie {
@@ -315,7 +366,6 @@ export class AimMediaViewer extends LitElement {
                 white-space: nowrap;
                 overflow: hidden;
                 flex: 0 0 auto;
-                border-top: var(--hairline-width) solid rgb(255 255 255 / 12%);
             }
 
             .caption .who {
@@ -324,6 +374,13 @@ export class AimMediaViewer extends LitElement {
                 overflow: hidden;
                 text-overflow: ellipsis;
                 min-width: 0;
+            }
+
+            /* The whole window at phone width (sheet.ts): the stage black under the picture. */
+            @media (max-width: 720px) {
+                .stage {
+                    background: #000;
+                }
             }
 
             @media (max-width: 480px) {
@@ -371,6 +428,9 @@ export class AimMediaViewer extends LitElement {
 
     @state() private fullscreen = false;
 
+    /** A zoomed picture is being dragged: the cursor grabs. */
+    @state() private panning = false;
+
     #asked = new Set<string>();
     #alive = false;
     #pointers = new Map<number, { x: number; y: number }>();
@@ -380,14 +440,31 @@ export class AimMediaViewer extends LitElement {
     #onBackdrop = false;
     /** The last press was a tap on the backdrop: the click that follows it acts. */
     #backdropTapped = false;
+    /** The press began on the picture, with the main button: a click there zooms. */
+    #onPhoto = false;
     #lastTap = { t: 0, x: 0, y: 0 };
     #onKey = (e: KeyboardEvent) => this.#key(e);
+    /*
+     * The viewer's keys when the focus is not in it (#29): it fell to the
+     * body, or a click under the viewer left it elsewhere. On the document,
+     * as overlays.ts's Esc is, and only while the viewer is the top layer
+     * and no text field has the caret.
+     */
+    #onDocKey = (e: KeyboardEvent) => {
+        if (e.defaultPrevented || e.composedPath().includes(this)) return;
+        const ui = this.store?.ui?.state;
+        if (!ui || ui.menu || ui.dialog || ui.sheets[ui.sheets.length - 1]?.kind !== 'media-viewer') return;
+        const active = deepActiveElement();
+        if (active instanceof HTMLElement && (active.isContentEditable || active.matches('input, textarea, select'))) return;
+        this.#key(e);
+    };
     #onFullscreen = () => (this.fullscreen = !!document.fullscreenElement);
 
     override connectedCallback() {
         super.connectedCallback();
         this.#alive = true;
         this.addEventListener('keydown', this.#onKey);
+        document.addEventListener('keydown', this.#onDocKey);
         document.addEventListener('fullscreenchange', this.#onFullscreen);
     }
 
@@ -395,11 +472,36 @@ export class AimMediaViewer extends LitElement {
         super.disconnectedCallback();
         this.#alive = false;
         this.removeEventListener('keydown', this.#onKey);
+        document.removeEventListener('keydown', this.#onDocKey);
         document.removeEventListener('fullscreenchange', this.#onFullscreen);
         if (document.fullscreenElement && this.renderRoot.contains(document.fullscreenElement)) void document.exitFullscreen?.().catch(() => {});
         for (const src of Object.values(this.srcs)) this.store.closeAttachment(src);
         this.srcs = {};
         this.#asked.clear();
+    }
+
+    /*
+     * The stage takes the focus as the viewer opens (its `autofocus`, which
+     * the sheet honours a microtask after it draws), so the arrow keys step
+     * at once; and here once more, should the focus have gone elsewhere
+     * meanwhile -- not when the reader is already in the viewer.
+     */
+    override firstUpdated() {
+        void this.updateComplete.then(() =>
+            setTimeout(() => {
+                const stage = this.renderRoot.querySelector<HTMLElement>('.stage');
+                if (!this.#alive || !stage) return;
+                const active = deepActiveElement();
+                if (active && active !== document.body && this.#holds(active)) return;
+                stage.focus({ preventScroll: true });
+            }),
+        );
+    }
+
+    /** Whether an element is in the viewer, its sheet's shadow root included. */
+    #holds(el: Element): boolean {
+        for (let n: Node | null = el; n; n = n instanceof ShadowRoot ? n.host : n.parentNode) if (n === this) return true;
+        return false;
     }
 
     override willUpdate(changed: PropertyValues<this>) {
@@ -605,6 +707,13 @@ export class AimMediaViewer extends LitElement {
         this.#zoomAt(p.x, p.y, ratio > 1.05 ? ratio : 2);
     }
 
+    /** The scale of the picture's own pixels shown, in percent: 100 is real size. */
+    #percent(): number {
+        const img = this.renderRoot.querySelector<HTMLImageElement>('.photo');
+        const fit = img && img.naturalWidth && img.clientWidth ? img.clientWidth / img.naturalWidth : 1;
+        return Math.round(this.zoom * fit * 100);
+    }
+
     #wheel(e: WheelEvent) {
         if (this.items[this.at]?.kind !== 'image' || !this.srcs[this.items[this.at]!.key]) return;
         e.preventDefault();
@@ -617,9 +726,18 @@ export class AimMediaViewer extends LitElement {
         this.#backdropTapped = false;
         // The controls are their own: a press on a button or a sound's player is not a gesture.
         if (target?.closest?.('button, audio')) return;
-        if (!this.#pointers.size) this.#onBackdrop = target === e.currentTarget && e.button === 0;
+        if (!this.#pointers.size) {
+            this.#onBackdrop = target === e.currentTarget && e.button === 0;
+            this.#onPhoto = !!target?.closest?.('.photo') && e.button === 0;
+        }
         this.#pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
-        if (this.items[this.at]?.kind === 'image') (e.currentTarget as Element).setPointerCapture?.(e.pointerId);
+        if (this.items[this.at]?.kind === 'image') {
+            try {
+                (e.currentTarget as Element).setPointerCapture?.(e.pointerId);
+            } catch {
+                // No such pointer down (a made-up event): the gesture goes on uncaptured.
+            }
+        }
         this.#begin(e.timeStamp);
     }
 
@@ -648,6 +766,7 @@ export class AimMediaViewer extends LitElement {
         } else if (this.zoom > 1) {
             this.tx = g.tx + (e.clientX - g.x);
             this.ty = g.ty + (e.clientY - g.y);
+            if (Math.hypot(e.clientX - g.x, e.clientY - g.y) >= TAP) this.panning = true;
         }
     }
 
@@ -662,6 +781,7 @@ export class AimMediaViewer extends LitElement {
             return;
         }
         this.#gesture = null;
+        this.panning = false;
         const pinched = this.#pinched;
         this.#pinched = false;
         if (!single || pinched || e.type === 'pointercancel') return;
@@ -687,7 +807,14 @@ export class AimMediaViewer extends LitElement {
                 return;
             }
         }
-        // A double tap on a picture, by touch (a mouse has dblclick).
+        // A click on a picture toggles fit and real size, at the point
+        // clicked (#30: "magnifier cursor but a click does nothing"): a
+        // press let go where it went down, not a pan.
+        if (kind === 'image' && e.pointerType === 'mouse' && this.#onPhoto && Math.hypot(dx, dy) < TAP) {
+            this.#toggleZoom(e.clientX, e.clientY);
+            return;
+        }
+        // A double tap on a picture, by touch.
         if (kind === 'image' && e.pointerType !== 'mouse' && Math.hypot(dx, dy) < 10 && dt < 300) {
             const last = this.#lastTap;
             if (e.timeStamp - last.t < 320 && Math.hypot(e.clientX - last.x, e.clientY - last.y) < 30) {
@@ -798,9 +925,21 @@ export class AimMediaViewer extends LitElement {
         const item = this.items[this.at];
         const n = this.items.length;
         const title = item ? item.name || kindLabel(item.kind) : '';
-        return html`<aim-sheet stage heading=${title}>
+        const zoomable = !!item && item.kind === 'image' && !!this.srcs[item.key] && !this.failed[item.key];
+        return html`<aim-sheet stage own-close heading=${title}>
             <div slot="header" class="tools">
                 ${n > 1 ? html`<span class="pos" aria-live="polite">${this.at + 1} / ${n}</span>` : nothing}
+                ${zoomable
+                    ? html`<span class="zoom">
+                          <button class="tool zoom-out" title=${t('Zoom out')} ?disabled=${this.zoom <= 1} @click=${() => this.#zoomAt(0, 0, this.zoom / 1.5)}>
+                              ${icon('zoomOut', 18)}<span class="sr-only">${t('Zoom out')}</span>
+                          </button>
+                          <button class="tool pct" title=${t('Fit to window')} @click=${() => this.#resetZoom()}>${this.#percent()}%</button>
+                          <button class="tool zoom-in" title=${t('Zoom in')} ?disabled=${this.zoom >= MAX_ZOOM} @click=${() => this.#zoomAt(0, 0, this.zoom * 1.5)}>
+                              ${icon('zoomIn', 18)}<span class="sr-only">${t('Zoom in')}</span>
+                          </button>
+                      </span>`
+                    : nothing}
                 ${item && item.kind !== 'audio' && this.#canFullscreen
                     ? html`<button
                           class="tool fs"
@@ -828,16 +967,20 @@ export class AimMediaViewer extends LitElement {
                     : nothing}
             </div>
             <div
-                class="stage"
+                class="stage ${this.panning ? 'panning' : ''}"
+                tabindex="-1"
+                autofocus
                 @pointerdown=${this.#down}
                 @pointermove=${this.#move}
                 @pointerup=${this.#up}
                 @pointercancel=${this.#up}
                 @click=${this.#backdropClick}
                 @wheel=${this.#wheel}
-                @dblclick=${(e: MouseEvent) => item?.kind === 'image' && e.composedPath()[0] !== e.currentTarget && this.#toggleZoom(e.clientX, e.clientY)}
             >
                 ${item ? this.#content(item) : nothing}
+                <button class="shut" title=${t('Close (Esc)')} @click=${() => this.#close()}>
+                    ${icon('close', 22)}<span class="sr-only">${t('Close (Esc)')}</span>
+                </button>
                 ${n > 1
                     ? html`<button class="step prev" title=${t('Previous')} ?disabled=${this.at <= 0} @click=${() => this.go(this.at - 1)}>
                               ${icon('chevronLeft', 26)}<span class="sr-only">${t('Previous')}</span>
@@ -888,6 +1031,7 @@ export class AimMediaViewer extends LitElement {
                     draggable="false"
                     @contextmenu=${(e: MouseEvent) => this.#menu(e, item)}
                     style="transform: translate(${this.tx}px, ${this.ty}px) scale(${this.zoom})"
+                    @load=${() => this.requestUpdate()}
                     @error=${(e: Event) => this.#undecodable(item, e)}
                 />`;
             case 'video':

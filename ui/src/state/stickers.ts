@@ -145,6 +145,85 @@ export class Stickers extends Observable {
         this.#read(acc);
     }
 
+    /**
+     * Pictures picked here into a held pack (`stickers add -path -pack_id`,
+     * since 1.0.8), one at a time: each written where the backend can open
+     * it, added, and its copy dropped once answered. Every add publishes
+     * the pack again under a new id, which the next add names: libtacky
+     * answers it as `pack_id` since 1.1.2, and before that the pack is found
+     * again by the sticker it now holds. `onEach` is told after each one.
+     * Answers the pack as it is at the end (null when it is not found);
+     * a picture refused stops there, the error carrying the pack's id so
+     * far (`StickerAddError`).
+     */
+    async addFiles(
+        acc: string,
+        packId: string,
+        pictures: readonly File[],
+        onEach?: (done: number, total: number) => void,
+    ): Promise<StickerPack | null> {
+        const files = this.#store.backend.files;
+        if (!files) throw new Error('This build cannot hand files to the backend.');
+        let id = packId;
+        let done = 0;
+        for (const f of pictures) {
+            const name = f.name || 'sticker';
+            let path = '';
+            try {
+                path = await files.put(name, new Uint8Array(await f.arrayBuffer()));
+                const got: unknown = await this.#store.api.wire.stickers.add<unknown>({ acc, path, pack_id: id });
+                const answer = addAnswer(got);
+                id = answer.packId || (await this.#packHolding(acc, answer.stickerId))?.id || id;
+            } catch (err) {
+                // The ones already in are a pack under a new id: the list
+                // read again, so the sheet can follow it there.
+                if (done) await this.#reread(acc);
+                throw new StickerAddError(name, id, err);
+            } finally {
+                if (path) await files.drop?.(path).catch(() => undefined);
+            }
+            onEach?.(++done, pictures.length);
+        }
+        const packs = await this.#reread(acc);
+        return packs.find((p) => p.id === id) ?? null;
+    }
+
+    /**
+     * One sticker out of a held pack (`stickers remove`, since 1.1.2: not in
+     * the generated api.ts of 1.1.1, so asked by name), which libtacky
+     * publishes again under a new id and answers; it refuses the last
+     * sticker of a pack. Answers the pack under its new id, or null.
+     */
+    async removeSticker(acc: string, packId: string, stickerId: string): Promise<StickerPack | null> {
+        const got: unknown = await this.#store.backend.request('stickers', 'remove', { acc, pack_id: packId, sticker_id: stickerId });
+        const newId =
+            typeof got === 'string' ? got : got && typeof got === 'object' ? String((got as Record<string, unknown>).pack_id ?? '') : '';
+        const packs = await this.#reread(acc);
+        if (newId) return packs.find((p) => p.id === newId) ?? null;
+        // No id said: the pack that holds every other sticker it had.
+        return packs.find((p) => p.id === packId) ?? null;
+    }
+
+    /** The account's own list read now, past a read under way; the list it answered. */
+    async #reread(acc: string): Promise<readonly StickerPack[]> {
+        try {
+            const packs = await this.#store.api.wire.stickers.packs({ acc });
+            const list = Array.isArray(packs) ? packs : [];
+            this.#packs.set(acc, list);
+            this.#errors.delete(acc);
+            this.changed();
+            return list;
+        } catch {
+            return this.#packs.get(acc) ?? [];
+        }
+    }
+
+    async #packHolding(acc: string, stickerId: string): Promise<StickerPack | undefined> {
+        if (!stickerId) return undefined;
+        const packs = await this.#reread(acc);
+        return packs.find((p) => p.stickers.some((st) => st.id === stickerId));
+    }
+
     /** A pack by its xmpp: or https: URI. */
     async importPack(acc: string, uri: string): Promise<void> {
         await this.#store.api.wire.stickers.import_pack({ acc, uri });
@@ -276,6 +355,31 @@ export class Stickers extends Observable {
             },
         );
     }
+}
+
+/** A picture `addFiles` could not add: which, the pack's id by then, and why. */
+export class StickerAddError extends Error {
+    constructor(
+        readonly file: string,
+        readonly packId: string,
+        readonly why: unknown,
+    ) {
+        super(errorText(why));
+        this.name = 'StickerAddError';
+    }
+}
+
+/**
+ * What `stickers add` answered: the sticker's id (a string through 1.1.1),
+ * or since 1.1.2 an object that also names the pack's new id.
+ */
+function addAnswer(got: unknown): { stickerId: string; packId: string } {
+    if (typeof got === 'string') return { stickerId: got, packId: '' };
+    if (got && typeof got === 'object') {
+        const o = got as Record<string, unknown>;
+        return { stickerId: String(o.sticker_id ?? o.id ?? ''), packId: String(o.pack_id ?? '') };
+    }
+    return { stickerId: '', packId: '' };
 }
 
 function recentsKey(acc: string): string {

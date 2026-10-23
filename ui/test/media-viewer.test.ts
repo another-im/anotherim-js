@@ -114,6 +114,16 @@ describe('the media viewer: what it shows', () => {
         expect(items[0]!.author).toBe('Pavel');
     });
 
+    it('leaves out a sticker: swiping through the photos never lands on one (#37)', () => {
+        const sticker = { ...withAttachment(1_500_000, { url: 'https://x/s.webp', type: 'image', name: 's.webp', mime: 'image/webp' }), sticker: true } as Message;
+        const items = viewerItemsOf([PHOTO, sticker, CLIP], CHAT);
+        expect(items.map((i) => i.name)).toEqual(['a.jpg', 'b.mp4']);
+        const { store } = fakeStore([PHOTO, sticker, CLIP]);
+        // A tap on the sticker itself is no way into the photos either: it is shown alone.
+        expect(viewAttachment(store, 'https://x/s.webp', 'image/webp', 'image')).toBe(true);
+        expect((store.ui.state.sheets[0]!.props.items as ViewerItem[]).map((i) => i.url)).toEqual(['https://x/s.webp']);
+    });
+
     it('opens from a row for each kind: a tap on a picture, the button over a video and a sound', async () => {
         const { store } = fakeStore([PHOTO, CLIP, SONG]);
         const asked: Array<{ url: string; mime: string; kind: string }> = [];
@@ -240,7 +250,7 @@ describe('the media viewer: moving through a chat', () => {
         expect(closed).toBe(1);
     });
 
-    it('zooms a picture with the keys and the wheel, and a double click goes back to fit', async () => {
+    it('zooms a picture with the keys and the wheel, and a click goes back to fit', async () => {
         const { store } = fakeStore();
         const el = await mountViewer(store, photos(1));
         const root = el.shadowRoot!;
@@ -255,13 +265,199 @@ describe('the media viewer: moving through a chat', () => {
         root.querySelector('.stage')!.dispatchEvent(new WheelEvent('wheel', { deltaY: -200, bubbles: true, cancelable: true }));
         await el.updateComplete;
         expect(transform()).not.toContain('scale(1)');
-        root.querySelector('img.photo')!.dispatchEvent(new MouseEvent('dblclick', { bubbles: true, composed: true }));
+        click(el, 500, 300);
         await el.updateComplete;
         expect(transform()).toContain('scale(1)');
         // Never below fit.
         key(el, '-');
         await el.updateComplete;
         expect(transform()).toContain('scale(1)');
+    });
+});
+
+/** A mouse press on the picture, let go at `to` (where it went down when not given), and the click after it. */
+function click(el: AimMediaViewer, x: number, y: number, to = { x, y }) {
+    const root = el.shadowRoot!;
+    const stage = root.querySelector<HTMLElement>('.stage')!;
+    const at = { pointerId: 1, pointerType: 'mouse', button: 0, bubbles: true, composed: true };
+    root.querySelector('img.photo')!.dispatchEvent(new PointerEvent('pointerdown', { ...at, clientX: x, clientY: y }));
+    stage.dispatchEvent(new PointerEvent('pointermove', { ...at, clientX: to.x, clientY: to.y }));
+    stage.dispatchEvent(new PointerEvent('pointerup', { ...at, clientX: to.x, clientY: to.y }));
+    root.querySelector('img.photo')!.dispatchEvent(new MouseEvent('click', { bubbles: true, composed: true, clientX: to.x, clientY: to.y }));
+}
+
+describe('the media viewer: zoom by a click and by the buttons (#30)', () => {
+    const scaleOf = (el: AimMediaViewer) => Number(/scale\(([\d.]+)\)/.exec(el.shadowRoot!.querySelector<HTMLImageElement>('img.photo')!.style.transform)![1]);
+
+    it('a click on the picture shows it at real size, at the point clicked; another fits it again', async () => {
+        const { store } = fakeStore();
+        const el = await mountViewer(store, photos(2));
+        const img = el.shadowRoot!.querySelector<HTMLImageElement>('img.photo')!;
+        Object.defineProperty(img, 'naturalWidth', { value: 3000, configurable: true });
+        Object.defineProperty(img, 'clientWidth', { value: 1000, configurable: true });
+        el.shadowRoot!.querySelector<HTMLElement>('.stage')!.getBoundingClientRect = () =>
+            ({ left: 0, top: 0, right: 1000, bottom: 600, width: 1000, height: 600, x: 0, y: 0, toJSON: () => ({}) }) as DOMRect;
+        click(el, 700, 300);
+        await el.updateComplete;
+        expect(scaleOf(el)).toBe(3);
+        // The point under the pointer stays put: 200 px right of the centre, three times over.
+        expect(img.style.transform).toContain('translate(-400px, 0px)');
+        expect(el.shadowRoot!.querySelector('.pct')!.textContent).toBe('100%');
+        click(el, 700, 300);
+        await el.updateComplete;
+        expect(scaleOf(el)).toBe(1);
+        expect(el.shadowRoot!.querySelector('.pct')!.textContent).toBe('33%');
+        // Nothing stepped or closed.
+        expect(el.current!.key).toBe('k0');
+    });
+
+    it('a pan of a zoomed picture let go away from where it began is no click: the zoom stays', async () => {
+        const { store } = fakeStore();
+        const el = await mountViewer(store, photos(1));
+        click(el, 500, 300);
+        await el.updateComplete;
+        expect(scaleOf(el)).toBe(2);
+        click(el, 500, 300, { x: 560, y: 340 });
+        await el.updateComplete;
+        expect(scaleOf(el)).toBe(2);
+        expect(el.shadowRoot!.querySelector<HTMLImageElement>('img.photo')!.style.transform).toContain('translate(');
+        // A touch's single tap is no zoom (a double tap is).
+        const stage = el.shadowRoot!.querySelector<HTMLElement>('.stage')!;
+        key(el, '0');
+        await el.updateComplete;
+        const at = { pointerId: 3, pointerType: 'touch', bubbles: true, composed: true, clientX: 500, clientY: 300 };
+        el.shadowRoot!.querySelector('img.photo')!.dispatchEvent(new PointerEvent('pointerdown', at));
+        stage.dispatchEvent(new PointerEvent('pointerup', at));
+        await el.updateComplete;
+        expect(scaleOf(el)).toBe(1);
+    });
+
+    it('the header buttons zoom out, in, and back to fit; each stops where it must', async () => {
+        const { store } = fakeStore();
+        const el = await mountViewer(store, photos(1));
+        const root = el.shadowRoot!;
+        const out = root.querySelector<HTMLButtonElement>('.tool.zoom-out')!;
+        const inn = root.querySelector<HTMLButtonElement>('.tool.zoom-in')!;
+        expect(out.disabled).toBe(true);
+        expect(root.querySelector('.pct')!.textContent).toBe('100%');
+        inn.click();
+        await el.updateComplete;
+        expect(scaleOf(el)).toBe(1.5);
+        expect(out.disabled).toBe(false);
+        inn.click();
+        await el.updateComplete;
+        expect(scaleOf(el)).toBe(2.25);
+        out.click();
+        await el.updateComplete;
+        expect(scaleOf(el)).toBe(1.5);
+        for (let i = 0; i < 10; i++) inn.click();
+        await el.updateComplete;
+        expect(scaleOf(el)).toBe(8);
+        expect(inn.disabled).toBe(true);
+        root.querySelector<HTMLButtonElement>('.pct')!.click();
+        await el.updateComplete;
+        expect(scaleOf(el)).toBe(1);
+        expect(out.disabled).toBe(true);
+    });
+
+    it('offers the zoom buttons for a picture only', async () => {
+        const { store } = fakeStore();
+        const el = await mountViewer(store, viewerItemsOf([PHOTO, CLIP, SONG], CHAT), 0);
+        expect(el.shadowRoot!.querySelector('.zoom')).not.toBeNull();
+        for (const at of [1, 2]) {
+            el.go(at);
+            await settle();
+            await el.updateComplete;
+            expect(el.shadowRoot!.querySelector('.zoom')).toBeNull();
+        }
+    });
+
+    it('the cursor says what a click does: zoom in at fit, zoom out when zoomed, a grab while dragging', async () => {
+        const { store } = fakeStore();
+        const el = await mountViewer(store, photos(1));
+        const root = el.shadowRoot!;
+        const img = () => root.querySelector<HTMLImageElement>('img.photo')!;
+        const stage = root.querySelector<HTMLElement>('.stage')!;
+        expect(img().classList.contains('zoomed')).toBe(false);
+        click(el, 500, 300);
+        await el.updateComplete;
+        expect(img().classList.contains('zoomed')).toBe(true);
+        const at = { pointerId: 1, pointerType: 'mouse', button: 0, bubbles: true, composed: true };
+        img().dispatchEvent(new PointerEvent('pointerdown', { ...at, clientX: 500, clientY: 300 }));
+        stage.dispatchEvent(new PointerEvent('pointermove', { ...at, clientX: 540, clientY: 300 }));
+        await el.updateComplete;
+        expect(stage.classList.contains('panning')).toBe(true);
+        stage.dispatchEvent(new PointerEvent('pointerup', { ...at, clientX: 540, clientY: 300 }));
+        await el.updateComplete;
+        expect(stage.classList.contains('panning')).toBe(false);
+        expect(img().classList.contains('zoomed')).toBe(true);
+        // The rules behind the classes.
+        const css = (el.constructor as typeof AimMediaViewer & { styles: Array<{ cssText: string }> }).styles.map((x) => x.cssText).join('\n');
+        expect(css).toMatch(/\.photo \{[^}]*cursor: zoom-in/);
+        expect(css).toMatch(/\.photo\.zoomed \{[^}]*cursor: zoom-out/);
+        expect(css).toMatch(/\.stage\.panning \.photo \{[^}]*cursor: grabbing/);
+    });
+});
+
+describe('the media viewer: its own close and the focus (#29, #31)', () => {
+    it('draws its own round close button over the picture, and none in the header', async () => {
+        const { store } = fakeStore();
+        const el = await mountViewer(store, photos(2));
+        let closed = 0;
+        el.addEventListener('close', () => closed++);
+        const sheet = el.shadowRoot!.querySelector('aim-sheet')!;
+        await sheet.updateComplete;
+        expect(sheet.hasAttribute('own-close')).toBe(true);
+        expect(sheet.shadowRoot!.querySelector('.x')).toBeNull();
+        const shut = el.shadowRoot!.querySelector<HTMLButtonElement>('.stage .shut')!;
+        expect(shut.title).toBe('Close (Esc)');
+        shut.click();
+        expect(closed).toBe(1);
+        expect(el.current!.key).toBe('k0');
+    });
+
+    it('closes on a click in the margin round the picture (the backdrop)', async () => {
+        const { store } = fakeStore();
+        const el = await mountViewer(store, photos(2));
+        let closed = 0;
+        el.addEventListener('close', () => closed++);
+        const sheet = el.shadowRoot!.querySelector('aim-sheet')!;
+        await sheet.updateComplete;
+        sheet.dispatchEvent(new MouseEvent('click', { bubbles: true, composed: true }));
+        expect(closed).toBe(1);
+    });
+
+    it('has the focus inside it once open, so the arrow keys step at once', async () => {
+        const { store } = fakeStore();
+        const el = await mountViewer(store, photos(3));
+        await settle();
+        const stage = el.shadowRoot!.querySelector<HTMLElement>('.stage')!;
+        expect(stage.getAttribute('tabindex')).toBe('-1');
+        expect(el.shadowRoot!.activeElement).toBe(stage);
+        key(stage, 'ArrowRight');
+        await el.updateComplete;
+        expect(el.current!.key).toBe('k1');
+    });
+
+    it('takes its keys from the document when the focus is elsewhere, while it is the top layer and no field has the caret', async () => {
+        const { store } = fakeStore();
+        store.ui.open('media-viewer', {});
+        const el = await mountViewer(store, photos(3));
+        const field = document.createElement('textarea');
+        document.body.appendChild(field);
+        key(document.body, 'ArrowRight');
+        await el.updateComplete;
+        expect(el.current!.key).toBe('k1');
+        field.focus();
+        key(field, 'ArrowRight');
+        await el.updateComplete;
+        expect(el.current!.key).toBe('k1');
+        field.blur();
+        // A sheet over the viewer has the keys.
+        store.ui.open('forward', {});
+        key(document.body, 'ArrowRight');
+        await el.updateComplete;
+        expect(el.current!.key).toBe('k1');
     });
 });
 

@@ -1602,14 +1602,23 @@ export class AimChatView extends LitElement {
      * The caret back in the field, by the phone-width rule above: for the
      * open chat's row picked again, which took the focus and switched
      * nothing, so `#focusOnOpen` never ran.
+     *
+     * Not while a sheet, a menu or a dialog is up: the click on a picture
+     * that opens the media viewer bubbles on to the feed's `#refocus`, and
+     * the caret taken back into the field left the viewer's arrow keys
+     * dead until the reader clicked in it (#29).
      */
     focusComposer() {
-        if (phoneLayout()) return;
+        const layerUp = () => {
+            const ui = this.store?.ui.state;
+            return !!ui && (ui.sheets.length > 0 || !!ui.menu || !!ui.dialog);
+        };
+        if (phoneLayout() || layerUp()) return;
         const composer = this.composer;
         if (!composer) return;
         void composer.updateComplete.then(() => {
-            // Still the chat this was for, and still on the page.
-            if (this.composer === composer && composer.isConnected) composer.focus();
+            // Still the chat this was for, still on the page, and still nothing over it.
+            if (this.composer === composer && composer.isConnected && !layerUp()) composer.focus();
         });
     }
 

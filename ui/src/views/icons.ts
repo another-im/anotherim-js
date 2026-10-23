@@ -46,6 +46,8 @@ export const icons = {
     refresh: [['path', { d: 'M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8' }], ['path', { d: 'M21 3v5h-5' }], ['path', { d: 'M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16' }], ['path', { d: 'M8 16H3v5' }]], // refresh-cw
     fullscreen: [['path', { d: 'M8 3H5a2 2 0 0 0-2 2v3' }], ['path', { d: 'M21 8V5a2 2 0 0 0-2-2h-3' }], ['path', { d: 'M3 16v3a2 2 0 0 0 2 2h3' }], ['path', { d: 'M16 21h3a2 2 0 0 0 2-2v-3' }]], // maximize
     fullscreenExit: [['path', { d: 'M8 3v3a2 2 0 0 1-2 2H3' }], ['path', { d: 'M21 8h-3a2 2 0 0 1-2-2V3' }], ['path', { d: 'M3 16h3a2 2 0 0 1 2 2v3' }], ['path', { d: 'M16 21v-3a2 2 0 0 1 2-2h3' }]], // minimize
+    zoomIn: [['circle', { cx: '11', cy: '11', r: '8' }], ['line', { 'x1': '21', 'x2': '16.65', 'y1': '21', 'y2': '16.65' }], ['line', { 'x1': '11', 'x2': '11', 'y1': '8', 'y2': '14' }], ['line', { 'x1': '8', 'x2': '14', 'y1': '11', 'y2': '11' }]], // zoom-in
+    zoomOut: [['circle', { cx: '11', cy: '11', r: '8' }], ['line', { 'x1': '21', 'x2': '16.65', 'y1': '21', 'y2': '16.65' }], ['line', { 'x1': '8', 'x2': '14', 'y1': '11', 'y2': '11' }]], // zoom-out
     windowMinimize: [['path', { d: 'M5 12h14' }]], // minus
     windowMaximize: [['rect', { width: '18', height: '18', x: '3', y: '3', rx: '2' }]], // square
     windowRestore: [['rect', { width: '14', height: '14', x: '8', y: '8', rx: '2', ry: '2' }], ['path', { d: 'M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2' }]], // copy

@@ -70,6 +70,8 @@ const NAMES = {
     refresh: 'refresh-cw',
     fullscreen: 'maximize',
     fullscreenExit: 'minimize',
+    zoomIn: 'zoom-in',
+    zoomOut: 'zoom-out',
     windowMinimize: 'minus',
     windowMaximize: 'square',
     windowRestore: 'copy',

@@ -101,27 +101,33 @@ export class AimSheet extends LitElement {
             }
 
             /*
-             * A stage (the media viewer): the same header and close, on a
-             * dark card that takes the whole window at every width, and a
-             * body with no padding or scroll of its own -- what is shown
-             * fits itself to it.
+             * A stage (the media viewer): on a desktop a dim backdrop the
+             * chat shows faintly through, the picture inset in it -- a
+             * click in that margin closes, as the scrim does -- with no card
+             * of its own: the header and the stage lie on the backdrop. At
+             * phone width (below) the whole window, dark. The body has no
+             * padding or scroll of its own; what is shown fits itself to it.
+             * The viewer draws its own close button over the picture
+             * (own-close), not the header's cross where the desktop's
+             * window buttons are (#31).
              */
             :host([stage]) {
-                padding: 0;
-                background: #000;
+                padding: 24px;
+                background: rgb(0 0 0 / 82%);
             }
 
             :host([stage]) .card {
                 max-width: none;
                 height: 100%;
+                border: 0;
                 border-radius: 0;
                 box-shadow: none;
-                background: #0d0d0d;
+                background: transparent;
                 color: #f2f2f2;
             }
 
             :host([stage]) header {
-                border-bottom-color: rgb(255 255 255 / 12%);
+                border-bottom: 0;
                 padding-left: max(var(--gutter), var(--traffic-lights, 0px));
             }
 
@@ -140,6 +146,17 @@ export class AimSheet extends LitElement {
                 flex-direction: column;
                 padding: 0;
                 overflow: hidden;
+            }
+
+            @media (max-width: 720px) {
+                :host([stage]) {
+                    padding: 0;
+                    background: #000;
+                }
+
+                :host([stage]) .card {
+                    background: #0d0d0d;
+                }
             }
 
             @media (max-width: 720px) {
@@ -243,8 +260,11 @@ export class AimSheet extends LitElement {
      */
     @property({ type: Boolean }) minimize = false;
 
-    /** The full-window dark card the media viewer is drawn on. */
+    /** The media viewer's backdrop: inset on a desktop, the whole window at phone width (see above). */
     @property({ type: Boolean, reflect: true }) stage = false;
+
+    /** The content draws its own close button: the header has none (the media viewer's, over the picture). Esc and the scrim still close. */
+    @property({ type: Boolean, reflect: true, attribute: 'own-close' }) ownClose = false;
 
     /** No header bar, the close button floating in the corner, a body that does not scroll (see above). */
     @property({ type: Boolean, reflect: true }) bare = false;
@@ -321,7 +341,7 @@ export class AimSheet extends LitElement {
     }
 
     #x() {
-        if (this.sticky) return nothing;
+        if (this.sticky || this.ownClose) return nothing;
         const label = this.minimize ? t('Minimize') : t('Close');
         return html`<button class="x tool" title=${label} @click=${() => this.#close()}>
             ${icon(this.minimize ? 'keyboardArrowDown' : 'close', 18)}<span class="sr-only">${label}</span>

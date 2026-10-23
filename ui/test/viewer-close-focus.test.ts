@@ -8,8 +8,8 @@ import { MockTransport } from '../src/protocol/mock/mock-transport.js';
 import { ACCOUNT } from '../src/protocol/mock/fixtures.js';
 import { Store } from '../src/state/store.js';
 import { installShellBack } from '../src/state/shell.js';
-import type { ViewerItem } from '../src/views/media-viewer.js';
-import { openMediaViewer } from '../src/views/media-viewer.js';
+import type { AimMediaViewer, ViewerItem } from '../src/views/media-viewer.js';
+import { openMediaViewer, viewAttachment } from '../src/views/media-viewer.js';
 import type { AimSheet } from '../src/views/sheet.js';
 import { deepActiveElement } from '../src/views/sheet.js';
 import '../src/views/overlays.js';
@@ -212,7 +212,22 @@ async function page() {
     document.body.appendChild(opener);
     const sheet = (host: Element) => host.shadowRoot!.querySelector<AimSheet>('aim-sheet')!;
     const viewer = () => overlays.shadowRoot!.querySelector('aim-media-viewer')!;
-    return { backend, store, view, overlays, el, area, drawn, up, arrive, latest, toBottom, atBottom, focused, sheet, viewer, opener };
+    // Pictures in the feed, the way they come: a media message each.
+    const arrivePictures = async (n: number): Promise<string[]> => {
+        const urls: string[] = [];
+        for (let i = 0; i < n; i++) {
+            const url = `https://x/shot${i}.png`;
+            urls.push(url);
+            const m: Message = {
+                ...incoming(),
+                content: { type: 'media', caption: '', attachments: [{ url, path: '', type: 'image', name: `shot${i}.png`, size: 0, mime: 'image/png', thumb: '', thumb_width: 0, thumb_height: 0 }] },
+            } as Message;
+            transport.event('message', 'New', { acc: ACCOUNT, jid: PAVEL, timestamp: m.timestamp, message: m as unknown as JsonValue });
+        }
+        await drawn();
+        return urls;
+    };
+    return { backend, store, view, overlays, el, area, drawn, up, arrive, arrivePictures, latest, toBottom, atBottom, focused, sheet, viewer, opener };
 }
 
 type Page = Awaited<ReturnType<typeof page>>;
@@ -285,11 +300,12 @@ describe('closing the media viewer over the chat', () => {
         await p.backend.stop();
     });
 
-    it('so does the ✕', async () => {
+    it("so does the viewer's own close button (#31: no cross in the header, where the window's is)", async () => {
         pointer(false);
         const p = await page();
         const top = await viewing(p);
-        p.sheet(p.viewer()).shadowRoot!.querySelector<HTMLButtonElement>('.x')!.click();
+        expect(p.sheet(p.viewer()).shadowRoot!.querySelector('.x')).toBeNull();
+        p.viewer().shadowRoot!.querySelector<HTMLButtonElement>('.shut')!.click();
         await p.drawn();
         landed(p, top);
         await p.backend.stop();
@@ -366,6 +382,60 @@ describe('closing the media viewer over the chat', () => {
         await p.drawn();
         expect(p.focused()).toBe(false);
         p.store.ui.cancelDialog();
+        await p.backend.stop();
+    });
+});
+
+describe('opening the media viewer from a picture in the feed (#29)', () => {
+    /** The feed with two fetched pictures, a click on the first, and the viewer up. */
+    async function opened() {
+        pointer(false);
+        const p = await page();
+        const urls = await p.arrivePictures(2);
+        // What app-shell.ts does with the row's event.
+        p.view.addEventListener('open-attachment', (e) => {
+            const d = (e as CustomEvent<{ url: string; mime: string; kind: string }>).detail;
+            viewAttachment(p.store, d.url, d.mime, d.kind);
+        });
+        p.view.transfers = Object.fromEntries(urls.map((u) => [u, { state: 'done', loaded: 9, total: 9, src: `blob:${u}`, width: 640, height: 480, error: '' }]));
+        await p.view.updateComplete;
+        const row = [...p.el.querySelectorAll('aim-message-row')].find((r) => r.shadowRoot!.querySelector(`img.shot[src="blob:${urls[0]}"]`))!;
+        await row.updateComplete;
+        p.area().focus();
+        row.shadowRoot!.querySelector<HTMLImageElement>('img.shot')!.click();
+        await p.drawn();
+        expect(p.store.ui.state.sheets.map((s) => s.kind)).toEqual(['media-viewer']);
+        return p;
+    }
+
+    it('the focus is in the viewer, not taken back by the composer, and the arrow keys step at once', async () => {
+        const p = await opened();
+        const viewer = p.viewer() as AimMediaViewer;
+        expect(p.focused()).toBe(false);
+        let n: Node | null = deepActiveElement();
+        while (n && n !== viewer) n = n instanceof ShadowRoot ? n.host : n.parentNode;
+        expect(n).toBe(viewer);
+        expect(viewer.current!.name).toBe('shot0.png');
+        deepActiveElement()!.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true, composed: true, cancelable: true }));
+        await viewer.updateComplete;
+        expect(viewer.current!.name).toBe('shot1.png');
+        // The feed's click-to-refocus, whenever it comes, leaves the caret out of the field while the viewer is up.
+        p.view.focusComposer();
+        await p.drawn();
+        expect(p.focused()).toBe(false);
+        await p.backend.stop();
+    });
+
+    it('with the focus fallen to the body, the arrow keys still step', async () => {
+        const p = await opened();
+        const viewer = p.viewer() as AimMediaViewer;
+        (deepActiveElement() as HTMLElement).blur();
+        document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true, composed: true, cancelable: true }));
+        await viewer.updateComplete;
+        expect(viewer.current!.name).toBe('shot1.png');
+        document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true, composed: true, cancelable: true }));
+        await viewer.updateComplete;
+        expect(viewer.current!.name).toBe('shot0.png');
         await p.backend.stop();
     });
 });
