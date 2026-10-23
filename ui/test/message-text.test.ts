@@ -81,23 +81,38 @@ describe('the Select text sheet', () => {
         expect(copy.textContent?.trim()).toBe('Copy');
         // Picked whole on opening, for the handles to narrow.
         expect(el.picked()).toBe('Hello there, world');
-        // Nothing picked inside the block: Copy takes the whole text.
-        const own = (el.shadowRoot as ShadowRoot & { getSelection?: () => Selection | null }).getSelection?.();
-        own?.removeAllRanges();
-        window.getSelection()?.removeAllRanges();
+        const sel = (el.shadowRoot as ShadowRoot & { getSelection?: () => Selection | null }).getSelection?.() ?? window.getSelection()!;
+        const words = [...block.childNodes].find((n) => n.nodeType === Node.TEXT_NODE)!;
+        const pick = (from: number, to: number) => {
+            const range = document.createRange();
+            range.setStart(words, from);
+            range.setEnd(words, to);
+            sel.removeAllRanges();
+            sel.addRange(range);
+            document.dispatchEvent(new Event('selectionchange'));
+        };
+        // A tap inside the block collapsed the pick: nothing picked, Copy takes the whole text.
+        pick(3, 3);
         expect(el.picked()).toBe('');
         copy.click();
         // A few words picked: Copy takes those.
-        const words = [...block.childNodes].find((n) => n.nodeType === Node.TEXT_NODE)!;
-        const range = document.createRange();
-        range.setStart(words, 6);
-        range.setEnd(words, 11);
-        const sel = (el.shadowRoot as ShadowRoot & { getSelection?: () => Selection | null }).getSelection?.() ?? window.getSelection();
-        sel?.removeAllRanges();
-        sel?.addRange(range);
+        pick(6, 11);
         expect(el.picked()).toBe('there');
         copy.click();
-        expect(copied).toEqual(['Hello there, world', 'there']);
+        // The tap on Copy ended the selection (Android), or the engine shows it
+        // as the host's (WebKit): the last pick inside the block is still the one.
+        sel.removeAllRanges();
+        document.dispatchEvent(new Event('selectionchange'));
+        expect(el.picked()).toBe('there');
+        copy.click();
+        // Copy's press keeps the focus, and with it the pick, where it is.
+        const down = new PointerEvent('pointerdown', { bubbles: true, cancelable: true });
+        copy.dispatchEvent(down);
+        expect(down.defaultPrevented).toBe(true);
+        const md = new MouseEvent('mousedown', { bubbles: true, cancelable: true });
+        copy.dispatchEvent(md);
+        expect(md.defaultPrevented).toBe(true);
+        expect(copied).toEqual(['Hello there, world', 'there', 'there']);
         host.remove();
     });
 });

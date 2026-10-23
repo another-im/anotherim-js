@@ -13,7 +13,8 @@ import '../sheet.js';
  * text' menu item) that will help to copy selected text in android"). On a
  * touch screen the bubble's long press is the selection gesture
  * (drag-select.ts), so the finger cannot pick words there. Copy takes the
- * words picked inside the block, or the whole text when none are.
+ * words picked inside the block (the last pick there, should the tap on it
+ * have ended the selection), or the whole text when none are.
  */
 @customElement('aim-message-text')
 export class AimMessageText extends LitElement {
@@ -73,30 +74,105 @@ export class AimMessageText extends LitElement {
         }
     }
 
-    /** The words picked inside the block, "" when none are (or the pick is elsewhere). */
-    picked(): string {
-        const block = this.renderRoot.querySelector('.text');
-        if (!block) return '';
-        // The shadow root's own view first where there is one (Chromium), then the document's.
-        const root = this.renderRoot as ShadowRoot & { getSelection?: () => Selection | null };
-        for (const get of [() => root.getSelection?.(), () => window.getSelection()]) {
-            try {
-                const sel = get();
-                if (!sel || !sel.rangeCount || sel.isCollapsed) continue;
-                const at = sel.getRangeAt(0).commonAncestorContainer;
-                if (at === block || block.contains(at)) return sel.toString();
-            } catch {
-                // No selection to be read this way.
-            }
-        }
-        return '';
+    /**
+     * The last pick made inside the block, kept from `selectionchange`: on
+     * Android the tap on Copy ends the selection before the click, and a
+     * pick the engine cannot show from here would be lost the same way.
+     */
+    #kept = '';
+
+    override connectedCallback() {
+        super.connectedCallback();
+        document.addEventListener('selectionchange', this.#onSelectionChange);
     }
+
+    override disconnectedCallback() {
+        super.disconnectedCallback();
+        document.removeEventListener('selectionchange', this.#onSelectionChange);
+    }
+
+    #onSelectionChange = () => {
+        const now = this.#inBlock();
+        if (now === null) return;
+        // A pick narrowed or moved inside the block is kept; a tap inside it
+        // that collapsed the pick gives it up; one elsewhere leaves it be.
+        this.#kept = now;
+    };
+
+    /**
+     * The selection inside the block now: its words, "" for a collapsed one
+     * there, null when it is not in the block (or cannot be read). The
+     * shadow root's own view first (Chromium), then the document's composed
+     * ranges (WebKit, which retargets a shadow pick to the host), then the
+     * document's plain one.
+     */
+    #inBlock(): string | null {
+        const block = this.renderRoot.querySelector('.text');
+        if (!block) return null;
+        const inside = (n: Node) => n === block || block.contains(n);
+        const root = this.renderRoot as ShadowRoot & { getSelection?: () => Selection | null };
+        try {
+            const own = root.getSelection?.();
+            if (own && own.rangeCount) {
+                const r = own.getRangeAt(0);
+                if (inside(r.startContainer) && inside(r.endContainer)) return r.collapsed ? '' : r.toString();
+            }
+        } catch {
+            // No view of the shadow root's own.
+        }
+        const doc = document.getSelection();
+        if (!doc || !doc.rangeCount) return null;
+        try {
+            const composed = (doc as Selection & { getComposedRanges?: (...a: unknown[]) => StaticRange[] }).getComposedRanges;
+            if (typeof composed === 'function') {
+                let ranges: StaticRange[] = [];
+                try {
+                    ranges = composed.call(doc, { shadowRoots: [root] });
+                } catch {
+                    ranges = composed.call(doc, root);
+                }
+                const sr = ranges[0];
+                if (sr && inside(sr.startContainer) && inside(sr.endContainer)) {
+                    if (sr.collapsed) return '';
+                    const r = document.createRange();
+                    r.setStart(sr.startContainer, sr.startOffset);
+                    r.setEnd(sr.endContainer, sr.endOffset);
+                    return r.toString();
+                }
+            }
+        } catch {
+            // Fall back to the plain range.
+        }
+        try {
+            const r = doc.getRangeAt(0);
+            if (inside(r.startContainer) && inside(r.endContainer)) return r.collapsed ? '' : r.toString();
+        } catch {
+            // Nothing readable.
+        }
+        return null;
+    }
+
+    /** The words picked inside the block: the pick now, else the last one kept; "" for none. */
+    picked(): string {
+        return this.#inBlock() || this.#kept;
+    }
+
+    /** Copy's press does not take the focus, so the pick it is to copy survives the tap. */
+    #keep = (e: Event) => e.preventDefault();
 
     override render() {
         return html`<aim-sheet heading=${t('Select text')}>
             <p class="note">${t('Pick the words to copy, or copy it all.')}</p>
             <div class="text" data-text-select>${this.text}</div>
-            <button slot="actions" class="btn" @click=${() => void this.store.ui.copy(this.picked() || this.text)}>${t('Copy')}</button>
+            <button
+                slot="actions"
+                class="btn"
+                @pointerdown=${this.#keep}
+                @mousedown=${this.#keep}
+                @click=${() => void this.store.ui.copy(this.picked() || this.text)}
+            >
+                ${t('Copy')}
+            </button>
         </aim-sheet>`;
     }
 }
