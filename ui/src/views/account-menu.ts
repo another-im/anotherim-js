@@ -128,7 +128,7 @@ export function accountMenuItems(store: Store, acc: string, addAccount: () => vo
             context: canOpenWindows() ? accountWindowItems(store, x) : undefined,
         };
     };
-    const all = store.state.accounts;
+    const all = accountsState(store).listed(store.state.accounts);
     let accounts: MenuItem[];
     if (all.length <= ACCOUNTS_SHOWN) accounts = all.map(row);
     else {
