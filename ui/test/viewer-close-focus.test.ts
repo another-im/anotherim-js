@@ -438,6 +438,34 @@ describe('opening the media viewer from a picture in the feed (#29)', () => {
         expect(viewer.current!.name).toBe('shot0.png');
         await p.backend.stop();
     });
+
+    it('with the caret back in the composer under it, Left and Right step and Escape closes, the field untouched (the user, 2026-10-24)', async () => {
+        const p = await opened();
+        const viewer = p.viewer() as AimMediaViewer;
+        p.area().value = 'half a line';
+        p.area().focus();
+        expect(p.focused()).toBe(true);
+        const press = (k: string) => {
+            const e = new KeyboardEvent('keydown', { key: k, bubbles: true, composed: true, cancelable: true });
+            deepActiveElement()!.dispatchEvent(e);
+            return e;
+        };
+        expect(press('ArrowRight').defaultPrevented).toBe(true);
+        await viewer.updateComplete;
+        expect(viewer.current!.name).toBe('shot1.png');
+        // The focus came into the viewer with the key.
+        expect(p.focused()).toBe(false);
+        p.area().focus();
+        press('ArrowLeft');
+        await viewer.updateComplete;
+        expect(viewer.current!.name).toBe('shot0.png');
+        p.area().focus();
+        press('Escape');
+        await p.drawn();
+        expect(p.store.ui.state.sheets).toEqual([]);
+        expect(p.area().value).toBe('half a line');
+        await p.backend.stop();
+    });
 });
 
 describe('on a touch screen', () => {

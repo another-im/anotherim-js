@@ -241,3 +241,59 @@ describe('The sound for the chat on screen', () => {
         expect(pops()).toBe(1);
     });
 });
+
+/*
+ * A picture open over the chat (the user, 2026-10-24: "notifications are
+ * not working when viewing pictures and receiving messages in same chat
+ * (should work so chat should go 'unfocused')"): the chat under a media
+ * viewer is not on screen, so libtacky alerts for it and its notice goes up,
+ * with the notice's sound, though the window is in front.
+ */
+describe('a message into the chat under a media viewer', () => {
+    async function viewing(over: 'media-viewer' | 'media-browser' = 'media-viewer') {
+        const seeded = await seededStore({ [ANN]: [chatRow({ jid: MIRA, name: 'Mira' }), chatRow({ jid: PAVEL, name: 'Pavel' })] });
+        void seeded.store.openChat(MIRA, ANN);
+        vi.useFakeTimers();
+        vi.setSystemTime(new Date('2026-10-24T12:00:00Z'));
+        const n = new Recorder();
+        let sounds = 0;
+        let pops = 0;
+        new Notifications(seeded.store, n, () => true, { sound: () => void sounds++, chatSound: () => void pops++ });
+        seeded.store.ui.open(over, {});
+        const notify = (jid: string) => seeded.transport.event('notify', 'Notify', { acc: ANN, jid, nick: 'Mira', body: 'look at this one', unread: 1 });
+        const arrive = (jid: string) =>
+            seeded.transport.event('message', 'New', {
+                acc: ANN,
+                jid,
+                message: { is_outgoing: false, timestamp: Date.now() * 1000, content: { type: 'text', body: 'look at this one' } },
+            });
+        return { ...seeded, n, notify, arrive, sounds: () => sounds, pops: () => pops };
+    }
+
+    it('is notified, with the notice and its sound, the window in front', async () => {
+        const { n, notify, arrive, sounds, pops } = await viewing();
+        arrive(MIRA);
+        notify(MIRA);
+        expect(n.shown.map(([k, a]) => [k, a.title, a.body])).toEqual([[keyFor(ANN, MIRA), 'Mira', 'look at this one']]);
+        expect(sounds()).toBe(1);
+        // The notice sounds; the open chat's quieter pop does not as well.
+        expect(pops()).toBe(0);
+    });
+
+    it('so it is under the media browser', async () => {
+        const { n, notify } = await viewing('media-browser');
+        notify(MIRA);
+        expect(n.shown).toHaveLength(1);
+    });
+
+    it('another chat stays quiet with the window in front, and the viewer closed the chat pops again', async () => {
+        const { n, store, notify, arrive, pops } = await viewing();
+        notify(PAVEL);
+        expect(n.shown).toEqual([]);
+        store.ui.closeKind('media-viewer');
+        notify(MIRA);
+        expect(n.shown).toEqual([]);
+        arrive(MIRA);
+        expect(pops()).toBe(1);
+    });
+});

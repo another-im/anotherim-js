@@ -8,7 +8,7 @@ import { authorOf, authors } from '../state/authors.js';
 import type { Call } from '../state/calls.js';
 import { certificates } from '../state/certificates.js';
 import { chatSearch } from '../state/chat-search.js';
-import { chatScreen } from '../state/chat-screen.js';
+import { chatScreen, mediaOver } from '../state/chat-screen.js';
 import { drafts, type Draft } from '../state/drafts.js';
 import { onShellDrop, readDropped, shellDrops, type ShellDrop } from '../state/file-drop.js';
 import type { HistoryState } from '../state/history.js';
@@ -1203,7 +1203,7 @@ export class AimChatView extends LitElement {
         if (!store) return;
         const ui = store.ui.state;
         this.#overlayClosed(ui.sheets.length > 0 || !!ui.menu || !!ui.dialog);
-        if (ui.sheets.some((s) => s.kind === 'media-viewer' || s.kind === 'media-browser')) {
+        if (mediaOver(store.ui)) {
             if (!this.#media && this.chat) {
                 this.#media = { jid: this.chat.jid, keyboard: (this.composer?.hasCaret ?? false) || this.#caretAtPress };
             }

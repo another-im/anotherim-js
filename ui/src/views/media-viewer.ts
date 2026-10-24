@@ -98,6 +98,11 @@ export function viewerItemsOf(messages: readonly Message[], chat: string): Viewe
     return out;
 }
 
+/** Whether an element takes typed text. */
+function isField(el: Element | null): boolean {
+    return el instanceof HTMLElement && (el.isContentEditable || el.matches('input, textarea, select'));
+}
+
 /** Open the viewer on `items[index]`, in place of one already open. */
 export function openMediaViewer(store: Store, items: ViewerItem[], index: number): void {
     store.ui.closeKind('media-viewer');
@@ -445,18 +450,37 @@ export class AimMediaViewer extends LitElement {
     #lastTap = { t: 0, x: 0, y: 0 };
     #onKey = (e: KeyboardEvent) => this.#key(e);
     /*
-     * The viewer's keys when the focus is not in it (#29): it fell to the
-     * body, or a click under the viewer left it elsewhere. On the document,
-     * as overlays.ts's Esc is, and only while the viewer is the top layer
-     * and no text field has the caret.
+     * The viewer's keys whatever has the focus (#29; the user, 2026-10-24:
+     * "in image viewer keys shortcuts are not working: right/left,
+     * escape"). The stage takes the focus as the viewer opens, but the keys
+     * used to follow the focus: on the stage, the viewer's own listener;
+     * elsewhere a document listener that stood aside for any text field and
+     * for a key some other listener had taken first. With the caret left in
+     * (or given back to) the composer under the viewer, Left and Right moved
+     * a caret nobody could see and Escape went to the composer -- clearing
+     * a reply or a tray under the viewer -- instead of closing it. A field
+     * under the viewer is not where the reader is typing, so the viewer
+     * now hears the key on the window, before anything else does, while it
+     * is the top layer (`#onTop`), and takes the focus to its stage, so the
+     * next key and a stray character land in the viewer and not in the
+     * hidden field. A key whose path runs through the viewer is left to
+     * `#onKey` and the sheet's own Escape.
      */
-    #onDocKey = (e: KeyboardEvent) => {
-        if (e.defaultPrevented || e.composedPath().includes(this)) return;
-        const ui = this.store?.ui?.state;
-        if (!ui || ui.menu || ui.dialog || ui.sheets[ui.sheets.length - 1]?.kind !== 'media-viewer') return;
-        const active = deepActiveElement();
-        if (active instanceof HTMLElement && (active.isContentEditable || active.matches('input, textarea, select'))) return;
+    #onWindowKey = (e: KeyboardEvent) => {
+        if (e.defaultPrevented || e.isComposing || e.composedPath().includes(this)) return;
+        if (!this.#onTop()) return;
+        if (e.key === 'Escape') {
+            // The engine's own full screen goes first, as overlays.ts's Escape lets it.
+            if (document.fullscreenElement || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return;
+            e.preventDefault();
+            e.stopPropagation();
+            this.#close(true);
+            return;
+        }
+        // Copy is the field's own while one has the caret: words picked in it are what is meant.
+        if ((e.ctrlKey || e.metaKey) && isField(deepActiveElement())) return;
         this.#key(e);
+        if (e.defaultPrevented) this.#takeFocus();
     };
     #onFullscreen = () => (this.fullscreen = !!document.fullscreenElement);
 
@@ -464,7 +488,7 @@ export class AimMediaViewer extends LitElement {
         super.connectedCallback();
         this.#alive = true;
         this.addEventListener('keydown', this.#onKey);
-        document.addEventListener('keydown', this.#onDocKey);
+        window.addEventListener('keydown', this.#onWindowKey, true);
         document.addEventListener('fullscreenchange', this.#onFullscreen);
     }
 
@@ -472,7 +496,7 @@ export class AimMediaViewer extends LitElement {
         super.disconnectedCallback();
         this.#alive = false;
         this.removeEventListener('keydown', this.#onKey);
-        document.removeEventListener('keydown', this.#onDocKey);
+        window.removeEventListener('keydown', this.#onWindowKey, true);
         document.removeEventListener('fullscreenchange', this.#onFullscreen);
         if (document.fullscreenElement && this.renderRoot.contains(document.fullscreenElement)) void document.exitFullscreen?.().catch(() => {});
         for (const src of Object.values(this.srcs)) this.store.closeAttachment(src);
@@ -489,13 +513,30 @@ export class AimMediaViewer extends LitElement {
     override firstUpdated() {
         void this.updateComplete.then(() =>
             setTimeout(() => {
-                const stage = this.renderRoot.querySelector<HTMLElement>('.stage');
-                if (!this.#alive || !stage) return;
-                const active = deepActiveElement();
-                if (active && active !== document.body && this.#holds(active)) return;
-                stage.focus({ preventScroll: true });
+                if (this.#alive) this.#takeFocus();
             }),
         );
+    }
+
+    /**
+     * Whether the viewer is the top layer, the one keys are for: the last of
+     * the sheets, with no menu or dialog over it, not behind the shell's
+     * add-account sheet (`Ui.shellModal`) nor the app lock, which makes
+     * everything under it inert (app-shell.ts).
+     */
+    #onTop(): boolean {
+        const ui = this.store?.ui;
+        const st = ui?.state;
+        if (!st || st.menu || st.dialog || ui.shellModal || st.sheets[st.sheets.length - 1]?.kind !== 'media-viewer') return false;
+        for (let n: Node | null = this; n; n = n instanceof ShadowRoot ? n.host : n.parentNode) if (n instanceof HTMLElement && n.inert) return false;
+        return true;
+    }
+
+    /** The stage takes the focus, unless the reader is already in the viewer. */
+    #takeFocus() {
+        const active = deepActiveElement();
+        if (active && active !== document.body && this.#holds(active)) return;
+        this.renderRoot.querySelector<HTMLElement>('.stage')?.focus({ preventScroll: true });
     }
 
     /** Whether an element is in the viewer, its sheet's shadow root included. */
@@ -614,8 +655,9 @@ export class AimMediaViewer extends LitElement {
         this.#settle();
     }
 
-    #close() {
-        this.dispatchEvent(new CustomEvent('close', { bubbles: true, composed: true }));
+    /** `back`: Escape's step back (sheet.ts), the button's and the backdrop's plain close otherwise. */
+    #close(back = false) {
+        this.dispatchEvent(new CustomEvent('close', { bubbles: true, composed: true, detail: back ? { back } : null }));
     }
 
     #key(e: KeyboardEvent) {
