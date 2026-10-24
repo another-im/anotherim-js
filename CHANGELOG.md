@@ -16,6 +16,13 @@ talks to the server.
   black and the recent-apps screen hides the chats; on macOS,
   screenshots, recordings and screen sharing show the windows empty.
   Until you use the switch it follows the app lock, as before.
+- A chat with someone on Telegram or Matrix, through a gateway, says so:
+  the contact's Encryption tile reads "Via Telegram" (or "Via Matrix")
+  and explains that the gateway reads the messages to pass them on, so
+  end-to-end encryption is not possible there; the chat's padlock is the
+  open one with the same words and offers no encryption switch. Such a
+  chat is never turned to OMEMO, and no "not encrypted" warnings show in
+  it.
 
 **Changed**
 - The ticks on your own messages: the read pair is in the accent, and both

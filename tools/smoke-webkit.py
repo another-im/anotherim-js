@@ -1567,6 +1567,43 @@ def review_screens(theme):
 
 SCREENS += review_screens('night') + review_screens('day')
 
+# A chat through a gateway (state/gateway-chat.ts; the user, 2026-10-25,
+# deciding against faking OMEMO through gateways: "yes, let's say about
+# it. but how do we tell about it? i mean, how do you differ telegram
+# gateway from matrix gateway?"): the mock's Mari Kask is a Telegram user
+# at telegram.another.im. Her contact card's Encryption tile says "Via
+# Telegram" and opens the why in place of a device list; the chat's
+# padlock is the open one, "Via Telegram, not end-to-end encrypted", its
+# menu with no OMEMO switch; no red rows, no "not encrypted" card, no keys
+# to review. In Night and Day, at a desktop's width.
+TG_PEER = '100200300@telegram.another.im'
+TG_WHY = ('This chat goes through the Telegram gateway at telegram.another.im. Messages are protected between your device and your server, '
+          'and between the gateway and Telegram, but not end to end: the gateway reads them to pass them on. End-to-end encryption is not possible here.')
+
+
+def gateway_screens(theme):
+    return [
+        (f'gateway contact {theme}', 1100, 720, [
+            f"anotherim.store.ui.open('contact-info', {{ acc: 'ann@another.im', jid: '{TG_PEER}' }})",
+            "",
+            ('the Encryption tile says Via Telegram, under an open padlock', f"(() => {{ const t = {CI}.querySelector('.tiles .tile.encryption.gateway'); return !!t && t.querySelector('.word').textContent.trim() === 'Via Telegram' && !!t.querySelector('svg[data-icon=lockOpen]') && t.title === 'Via Telegram, not end-to-end encrypted'; }})()"),
+            ('its words are whole', TILE_WORDS_WHOLE),
+            f"{CI}.querySelector('.tile.encryption').click()",
+            ('it opens the why, naming the gateway, and no device list', f"(() => {{ const w = {sheet('aim-encryption-info')}; return w.querySelector('.status.gateway .title').textContent.trim() === 'Via Telegram, not end-to-end encrypted' && w.querySelector('.status.gateway .why').textContent.trim() === {TG_WHY!r} && !w.querySelector('aim-trust-list'); }})()"),
+        ], '', None, theme),
+        (f'gateway chat {theme}', 1100, 720, [
+            f"anotherim.store.openChat('{TG_PEER}')",
+            "while (anotherim.store.ui.state.sheets.length) anotherim.store.ui.close()",
+            ('the padlock is the open one, saying Via Telegram', f"!!{LOCK} && {LOCK}.classList.contains('lock--off') && !!{LOCK}.querySelector('svg[data-icon=lockOpen]') && {LOCK}.title === 'Via Telegram, not end-to-end encrypted'"),
+            ('no red row, no "not encrypted" card, no keys to review', f"{ROWS}.length > 0 && {ROWS}.every((r) => !r.shadowRoot.querySelector('.bubble--danger, .danger-line')) && !{CHAT}.querySelector('.plain-card') && !{CHAT}.querySelector('aim-key-review-bar')?.shadowRoot?.querySelector('.bar')"),
+            f"{LOCK}.click()",
+            ('its menu has no encryption switch, only the window, under the why', f"(() => {{ const items = [...{OVERLAYS}.querySelectorAll('.menu button.item')]; const head = {OVERLAYS}.querySelector('.menu .menu-title'); return items.length === 1 && items[0].textContent.includes('Encryption information') && !{OVERLAYS}.querySelector('.menu [role=menuitemcheckbox]') && head.querySelector('strong').textContent === 'Via Telegram, not end-to-end encrypted' && head.querySelector('span').textContent === {TG_WHY!r}; }})()"),
+        ], '', None, theme),
+    ]
+
+
+SCREENS += gateway_screens('night') + gateway_screens('day')
+
 # The desktop app's windows (state/windows.ts; the user, 2026-10-12: 'in
 # "More..." account menu add "New window"'), over the mock's stand-in
 # (`?windows`, boot.ts), which lists the windows asked for and makes none:

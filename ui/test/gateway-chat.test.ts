@@ -1,0 +1,237 @@
+// @vitest-environment happy-dom
+import { describe, expect, it } from 'vitest';
+import type { ChatEntry } from '../src/protocol/model.js';
+import { Store } from '../src/state/store.js';
+import { gateways } from '../src/state/gateways.js';
+import { gatewayChats, gatewayExplanation, gatewayFor, gatewayLine, gatewayOf, gatewayTitle } from '../src/state/gateway-chat.js';
+import { omemoChats } from '../src/state/omemo-chat.js';
+import type { AimContactInfo } from '../src/views/contact-info.js';
+import '../src/views/contact-info.js';
+import '../src/views/encryption-info.js';
+import type { AimEncryptionInfo } from '../src/views/encryption-info.js';
+import { fakeBackend, flush } from './fake-transport.js';
+
+/*
+ * A 1:1 chat through a gateway (state/gateway-chat.ts) says so, naming the
+ * bridge, where it would offer OMEMO (the user, 2026-10-25: "how do you
+ * differ telegram gateway from matrix gateway?"): its disco identity.
+ */
+
+const ACC = 'ann@another.im';
+const TG = '911323@telegram.another.im';
+const MX = 'alice%matrix.org@matrix.another.im';
+
+const service = (jid: string, type: string, name: string) => ({
+    jid,
+    name,
+    category: 'gateway',
+    type,
+    features: [],
+    identities: [{ category: 'gateway', type, name }],
+});
+
+const LISTED = [
+    service('telegram.another.im', 'telegram', 'Telegram'),
+    // mod_matrix_gw names nothing.
+    service('matrix.another.im', 'matrix', ''),
+    service('irc.another.im', 'irc', 'IRC'),
+    service('xyz.another.im', 'xyz', ''),
+];
+
+async function bare() {
+    const { transport, backend } = await fakeBackend();
+    const store = new Store(backend);
+    return { transport, store };
+}
+
+describe('gatewayFor', () => {
+    it('names the bridge by the listed gateway identity: Telegram, Matrix, else its name, else its domain', async () => {
+        const { store } = await bare();
+        gateways(store).apply(ACC, LISTED);
+        const tg = gatewayFor(store, ACC, TG)!;
+        expect(tg).toEqual({ jid: 'telegram.another.im', kind: 'telegram', name: 'Telegram' });
+        expect(gatewayTitle(tg)).toBe('Via Telegram');
+        expect(gatewayLine(tg)).toBe('Via Telegram, not end-to-end encrypted');
+        expect(gatewayExplanation(tg)).toBe(
+            'This chat goes through the Telegram gateway at telegram.another.im. Messages are protected between your device and your server, and between the gateway and Telegram, but not end to end: the gateway reads them to pass them on. End-to-end encryption is not possible here.',
+        );
+        const mx = gatewayFor(store, ACC, MX)!;
+        expect(gatewayTitle(mx)).toBe('Via Matrix');
+        expect(gatewayExplanation(mx)).toContain('the Matrix gateway at matrix.another.im');
+        expect(gatewayExplanation(mx)).toContain('between the gateway and Matrix');
+        const irc = gatewayFor(store, ACC, 'nick@irc.another.im')!;
+        expect(gatewayTitle(irc)).toBe('Via IRC');
+        expect(gatewayExplanation(irc)).toBe(
+            'This chat goes through the gateway at irc.another.im. Messages are protected between your device and your server, and between the gateway and the other network, but not end to end: the gateway reads them to pass them on. End-to-end encryption is not possible here.',
+        );
+        expect(gatewayTitle(gatewayFor(store, ACC, 'someone@xyz.another.im')!)).toBe('Via xyz.another.im');
+    });
+
+    it('is nobody for a plain contact, ourselves, our server, a room member or the gateway itself', async () => {
+        const { store, transport } = await bare();
+        gateways(store).apply(ACC, LISTED);
+        expect(gatewayFor(store, ACC, 'pavel@another.im')).toBeNull();
+        expect(gatewayFor(store, ACC, ACC)).toBeNull();
+        expect(gatewayFor(store, ACC, 'telegram.another.im')).toBeNull();
+        expect(gatewayFor(store, ACC, 'room@telegram.another.im/nick')).toBeNull();
+        // Our own server's people are never asked about.
+        expect(await gatewayOf(store, ACC, 'pavel@another.im')).toBeNull();
+        expect(transport.calls('disco', 'info')).toEqual([]);
+    });
+
+    it('asks a domain the server does not list, once, and keeps the answer for the session', async () => {
+        const { store, transport } = await bare();
+        let told = 0;
+        gatewayChats(store).subscribe(() => told++);
+        const peer = '42@tg.example.net';
+        // Unknown while asked: a plain chat.
+        expect(gatewayChats(store).want(ACC, peer)).toBeNull();
+        expect(transport.calls('disco', 'info').map(([a]) => a)).toEqual([{ acc: ACC, jid: 'tg.example.net' }]);
+        transport.answer('disco', 'info', { identities: [{ category: 'gateway', type: 'telegram', name: 'Telegram' }], features: [] });
+        await flush();
+        expect(told).toBe(1);
+        expect(gatewayTitle(gatewayFor(store, ACC, peer)!)).toBe('Via Telegram');
+        // Another of its users: no second question.
+        expect(await gatewayOf(store, ACC, '43@tg.example.net')).toEqual({ jid: 'tg.example.net', kind: 'telegram', name: 'Telegram' });
+        expect(transport.calls('disco', 'info')).toHaveLength(1);
+
+        // A plain server: asked once too, and nobody.
+        const p = gatewayOf(store, ACC, 'mira@example.org');
+        transport.answer('disco', 'info', { identities: [{ category: 'server', type: 'im', name: 'ejabberd' }], features: [] });
+        expect(await p).toBeNull();
+        expect(await gatewayOf(store, ACC, 'olga@example.org')).toBeNull();
+        expect(transport.calls('disco', 'info')).toHaveLength(2);
+    });
+});
+
+describe('OmemoChats for a gateway chat', () => {
+    it('reads as off whatever libtacky says, switches libtacky off once, and never turns it on', async () => {
+        const { store, transport } = await bare();
+        gateways(store).apply(ACC, LISTED);
+        const chats = omemoChats(store);
+        expect(chats.get(ACC, TG)).toMatchObject({ known: true, enabled: false, reason: 'gateway', peerSupports: 'no' });
+        // libtacky had it on (its default while the peer's lists are to come).
+        transport.answer('omemo', 'chat_state', { enabled: true, explicit: false, peer_supports: 'unknown', reason: 'default' });
+        await flush();
+        expect(transport.calls('omemo', 'set_enabled').map(([a]) => a)).toEqual([{ acc: ACC, jid: TG, value: 0 }]);
+        expect(chats.get(ACC, TG).enabled).toBe(false);
+        chats.setEnabled(ACC, TG, true);
+        expect(transport.calls('omemo', 'set_enabled')).toHaveLength(1);
+        expect(chats.get(ACC, TG).reason).toBe('gateway');
+    });
+});
+
+// -- the contact card and the window it opens ----------------------------------
+
+function entry(jid: string, name: string): ChatEntry {
+    return {
+        jid,
+        name,
+        source: 'roster',
+        subscription: 'both',
+        groupchat: false,
+        autojoin: false,
+        last_activity: 0,
+        unread: 0,
+        unread_mentions: 0,
+        approved: true,
+        groups: [],
+    };
+}
+
+async function mounted(row: ChatEntry, services = LISTED) {
+    const { transport, backend } = await fakeBackend();
+    const store = new Store(backend);
+    const begun = store.begin();
+    transport.answer('storage', 'status', 'plaintext');
+    await flush();
+    for (const [, tk] of transport.calls('setting', 'get')) transport.deliver(['result', tk!, '']);
+    await flush();
+    transport.answer('audio', 'engine', 'native');
+    await flush();
+    transport.answer('account', 'list', [ACC]);
+    await flush();
+    transport.answer('chatlist', 'get', [row] as never);
+    transport.answer('roster', 'get', []);
+    await flush();
+    transport.answer('calls', 'list', []);
+    await begun;
+    gateways(store).apply(ACC, services);
+    transport.sent = [];
+    const el = document.createElement('aim-contact-info') as AimContactInfo;
+    el.store = store;
+    el.acc = ACC;
+    el.jid = row.jid;
+    document.body.appendChild(el);
+    await el.updateComplete;
+    const q = (sel: string) => el.shadowRoot!.querySelector<HTMLElement>(sel);
+    const redraw = async () => {
+        await flush();
+        await el.updateComplete;
+    };
+    return { transport, store, el, q, redraw };
+}
+
+async function encryptionWindow(store: Store, jid: string) {
+    const w = document.createElement('aim-encryption-info') as AimEncryptionInfo;
+    w.store = store;
+    w.acc = ACC;
+    w.jid = jid;
+    document.body.appendChild(w);
+    await w.updateComplete;
+    return w;
+}
+
+describe('<aim-contact-info> for someone behind a gateway', () => {
+    it('says "Via Telegram" on the Encryption tile, and its window explains instead of listing devices', async () => {
+        const { store, el, q } = await mounted(entry(TG, '911323'));
+        const tile = q('.tiles .tile.encryption')!;
+        expect(tile.classList.contains('gateway')).toBe(true);
+        expect(tile.querySelector('.word')!.textContent).toBe('Via Telegram');
+        expect(tile.querySelector('svg')!.dataset.icon).toBe('lockOpen');
+        expect(tile.getAttribute('title')).toBe('Via Telegram, not end-to-end encrypted');
+        tile.click();
+        expect(store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'encryption-info', props: { acc: ACC, jid: TG } });
+        el.remove();
+
+        const w = await encryptionWindow(store, TG);
+        const root = w.shadowRoot!;
+        expect(root.querySelector('.status.gateway .title')!.textContent).toBe('Via Telegram, not end-to-end encrypted');
+        expect(root.querySelector('.status.gateway .why')!.textContent).toContain('the Telegram gateway at telegram.another.im');
+        expect(root.querySelector('aim-trust-list')).toBeNull();
+        w.remove();
+    });
+
+    it('says "Via Matrix" for a Matrix user', async () => {
+        const { el, q } = await mounted(entry(MX, 'alice'));
+        expect(q('.tile.encryption .word')!.textContent).toBe('Via Matrix');
+        el.remove();
+    });
+
+    it('finds a gateway on another server by its disco info, and keeps the plain tile until then', async () => {
+        const peer = '7@telegram.example.net';
+        const { transport, el, q, redraw } = await mounted(entry(peer, 'Seven'), []);
+        await redraw();
+        expect(q('.tile.encryption .word')!.textContent).toBe('Encryption');
+        expect(transport.calls('disco', 'info').map(([a]) => a)).toEqual([{ acc: ACC, jid: 'telegram.example.net' }]);
+        transport.answer('disco', 'info', { identities: [{ category: 'gateway', type: 'telegram', name: 'Telegram' }], features: [] });
+        await redraw();
+        expect(q('.tile.encryption .word')!.textContent).toBe('Via Telegram');
+        el.remove();
+    });
+
+    it('leaves a plain contact as it was: Encryption, and the devices in its window', async () => {
+        const { store, transport, el, q, redraw } = await mounted(entry('mira@example.org', 'Mira'));
+        await redraw();
+        transport.answer('disco', 'info', { identities: [{ category: 'server', type: 'im', name: 'ejabberd' }], features: [] });
+        await redraw();
+        const tile = q('.tile.encryption')!;
+        expect(tile.classList.contains('gateway')).toBe(false);
+        expect(tile.querySelector('.word')!.textContent).toBe('Encryption');
+        el.remove();
+        const w = await encryptionWindow(store, 'mira@example.org');
+        expect(w.shadowRoot!.querySelector('.status.gateway')).toBeNull();
+        expect(w.shadowRoot!.querySelector('aim-trust-list')).not.toBeNull();
+        w.remove();
+    });
+});

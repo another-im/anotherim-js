@@ -1,5 +1,6 @@
 import type { OmemoMode } from '../protocol/generated/api.js';
 import type { Store } from './store.js';
+import { gatewayChats } from './gateway-chat.js';
 
 /**
  * Whether a 1:1 chat's messages go out encrypted, and why: the Qt client's
@@ -50,6 +51,21 @@ const UNKNOWN: OmemoChatState = {
     legacyJids: [],
 };
 
+/**
+ * A chat through a gateway (state/gateway-chat.ts) as every view reads it:
+ * not encrypted, and nothing to switch on -- the gateway is the far end,
+ * and it reads what it passes on. `gateway` is its reason.
+ */
+const THROUGH_GATEWAY: OmemoChatState = {
+    known: true,
+    enabled: false,
+    explicit: false,
+    peerSupports: 'no',
+    reason: 'gateway',
+    profiles: [],
+    legacyJids: [],
+};
+
 /** A `chat_state` reply or `<ChatState>` payload, as the state the views read. */
 export function chatStateFrom(raw: unknown): OmemoChatState {
     const r = (raw ?? {}) as Record<string, unknown>;
@@ -90,9 +106,19 @@ export class OmemoChats {
     /** Chats read for a room, whose keys are the room module's to fetch. */
     #rooms = new Set<string>();
     #listeners = new Set<() => void>();
+    /** Gateway chats libtacky had on, switched off here once per session (`#settleGateway`). */
+    #gatewayOff = new Set<string>();
 
     constructor(store: Store) {
         this.#store = store;
+        // A chat found to be a gateway's reads as off from then on.
+        gatewayChats(store).subscribe(() => {
+            for (const k of this.#state.keys()) {
+                const at = k.indexOf('\n');
+                this.#settleGateway(k.slice(0, at), k.slice(at + 1));
+            }
+            this.#changed();
+        });
         store.backend.on('omemo', 'ChatState', (args) => {
             const acc = String(args.acc ?? '');
             const jid = String(args.jid ?? '');
@@ -143,9 +169,23 @@ export class OmemoChats {
         return this.get(acc, room);
     }
 
-    /** The chat's state, asked for on first use. */
+    /**
+     * The chat's state, asked for on first use. A 1:1 chat through a
+     * gateway reads as off (`THROUGH_GATEWAY`) whatever libtacky says; its
+     * gateway is looked up here too, once, when the server does not list it.
+     */
     get(acc: string, jid: string): OmemoChatState {
         if (!acc || !jid) return UNKNOWN;
+        const k = key(acc, jid);
+        if (!this.#rooms.has(k) && gatewayChats(this.#store).want(acc, jid)) {
+            this.#read(acc, jid);
+            return THROUGH_GATEWAY;
+        }
+        return this.#read(acc, jid);
+    }
+
+    /** libtacky's own word on the chat, asked for on first use. */
+    #read(acc: string, jid: string): OmemoChatState {
         const k = key(acc, jid);
         const s = this.#state.get(k);
         if (s) return s;
@@ -172,7 +212,9 @@ export class OmemoChats {
      * user's, which then outranks the default.
      */
     setEnabled(acc: string, jid: string, on: boolean): void {
-        const s = this.get(acc, jid);
+        // A gateway chat is never turned on: there is no end to encrypt to.
+        if (on && !this.#rooms.has(key(acc, jid)) && gatewayChats(this.#store).gatewayFor(acc, jid)) return;
+        const s = this.#read(acc, jid);
         if (s.known && s.enabled === on && s.explicit) return;
         this.#reading.delete(key(acc, jid));
         this.#set(acc, jid, { ...s, known: true, enabled: on, explicit: true, reason: on ? 'explicit' : 'off_by_user' });
@@ -242,9 +284,25 @@ export class OmemoChats {
         }
     }
 
+    /**
+     * libtacky's state for a gateway chat made to read as off: on by
+     * default while the peer's lists are still to come, or switched on by
+     * the user before the chat was known to be a gateway's, it is switched
+     * off, once per chat per session, so what goes out matches what is shown.
+     */
+    #settleGateway(acc: string, jid: string): void {
+        const k = key(acc, jid);
+        const s = this.#state.get(k);
+        if (!s?.known || !s.enabled || this.#rooms.has(k) || this.#gatewayOff.has(k)) return;
+        if (!gatewayChats(this.#store).gatewayFor(acc, jid)) return;
+        this.#gatewayOff.add(k);
+        this.setEnabled(acc, jid, false);
+    }
+
     #set(acc: string, jid: string, s: OmemoChatState): void {
         const k = key(acc, jid);
         this.#state.set(k, s);
+        if (s.enabled) this.#settleGateway(acc, jid);
         if ((s.enabled || s.peerSupports === 'unknown') && !this.#prepared.has(k) && !this.#rooms.has(k)) {
             this.#prepared.add(k);
             this.#store.api.omemoPrepareChat(acc, jid);

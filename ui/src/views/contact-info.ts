@@ -7,6 +7,7 @@ import type { AppState, Store } from '../state/store.js';
 import { chatActions } from '../state/chat-actions.js';
 import { presenceTone } from '../state/chat-actions.js';
 import { omemoChats } from '../state/omemo-chat.js';
+import { gatewayChats, gatewayFor, gatewayLine, gatewayTitle } from '../state/gateway-chat.js';
 import { gateways, networkName } from '../state/gateways.js';
 import { deviceTag, offersCommands, peerPresence } from '../state/peer-presence.js';
 import { deviceSeen, seenShow, seenText } from '../state/idle.js';
@@ -718,6 +719,7 @@ export class AimContactInfo extends LitElement {
             this.store.subscribe((s) => (this.snapshot = s)),
             gateways(this.store).subscribe(bump),
             omemoChats(this.store).subscribe(bump),
+            gatewayChats(this.store).subscribe(bump),
             subscriptionRequests(this.store).subscribe(bump),
             blocking(this.store).subscribe(bump),
             ownPresence(this.store).subscribe(bump),
@@ -933,11 +935,18 @@ export class AimContactInfo extends LitElement {
         const via = gateways(this.store).ofPeer(this.acc, this.jid);
         const st = omemoChats(this.store).get(this.acc, this.jid);
         const off = st.known && !st.enabled;
+        // Through a gateway: "Via Telegram", and the window says why there are no keys.
+        const through = gatewayFor(this.store, this.acc, this.jid);
         const tiles = [
             this.#tile('message', 'chatBubble', t('Message'), () => this.#message()),
             modules.calls &&
                 this.#tile('call', 'call', t('Call'), () => this.#call(), { disabled: entry?.callable !== true }),
-            this.#tile('encryption', off ? 'lockOpen' : 'lock', t('Encryption'), () => this.#encryption(this.jid), { off }),
+            through
+                ? this.#tile('encryption gateway', 'lockOpen', gatewayTitle(through), () => this.#encryption(this.jid), {
+                      off: true,
+                      title: gatewayLine(through),
+                  })
+                : this.#tile('encryption', off ? 'lockOpen' : 'lock', t('Encryption'), () => this.#encryption(this.jid), { off }),
             this.#muteTile(entry),
             this.#moreTile(kind, entry, this.jid),
         ];
@@ -1176,8 +1185,14 @@ export class AimContactInfo extends LitElement {
         return shown.length ? html`<div class="tiles">${shown}</div>` : nothing;
     }
 
-    #tile(cls: string, glyph: IconName, word: string, run: (e: Event) => void, o: { disabled?: boolean; off?: boolean } = {}) {
-        return html`<button type="button" class="tile ${cls} ${o.off ? 'off' : ''}" ?disabled=${o.disabled} @click=${run}>
+    #tile(cls: string, glyph: IconName, word: string, run: (e: Event) => void, o: { disabled?: boolean; off?: boolean; title?: string } = {}) {
+        return html`<button
+            type="button"
+            class="tile ${cls} ${o.off ? 'off' : ''}"
+            title=${o.title ?? nothing}
+            ?disabled=${o.disabled}
+            @click=${run}
+        >
             ${icon(glyph, 22)}<span class="word">${word}</span>
         </button>`;
     }

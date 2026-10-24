@@ -5,6 +5,7 @@ import { t } from '../i18n/index.js';
 import type { Store } from '../state/store.js';
 import { sameChat } from '../protocol/model.js';
 import { omemoChats, type OmemoChatState } from '../state/omemo-chat.js';
+import { gatewayExplanation, gatewayFor, gatewayLine, type GatewayChat } from '../state/gateway-chat.js';
 import { omemoRooms, unreachableReason, type OmemoRoomState } from '../state/omemo-room.js';
 import type { OmemoMemberKeys } from '../protocol/generated/api.js';
 import { roomOf } from '../state/chat-actions.js';
@@ -300,7 +301,7 @@ export class AimEncryptionInfo extends LitElement {
         // The keys behind the window: fetched ahead, so a contact whose lists
         // were never asked for gets a verdict rather than "being fetched".
         try {
-            if (this.acc && this.jid && this.jid !== this.acc) this.store.api.omemoPrepareChat(this.acc, this.jid);
+            if (this.acc && this.jid && this.jid !== this.acc && !gatewayFor(this.store, this.acc, this.jid)) this.store.api.omemoPrepareChat(this.acc, this.jid);
         } catch {
             // No backend to ask (it stopped under the open window): nothing to warm.
         }
@@ -326,6 +327,8 @@ export class AimEncryptionInfo extends LitElement {
         if (this.room) return this.#renderRoom();
         if (this.acc && this.jid === this.acc) return this.#renderOwn();
         const st = omemoChats(this.store).get(this.acc, this.jid);
+        const via = gatewayFor(this.store, this.acc, this.jid);
+        if (via) return this.#renderGateway(via);
         const name = this.#name();
         return html`<aim-sheet heading=${t('Encryption information')}>
             <section class="card status ${st.known ? (st.enabled ? 'on' : 'off') : ''}" data-reason=${st.reason}>
@@ -352,6 +355,23 @@ export class AimEncryptionInfo extends LitElement {
                 <aim-trust-list class="theirs" .store=${this.store} .acc=${this.acc} .jid=${this.jid}></aim-trust-list>
             </section>
             ${this.#ownSection()}
+        </aim-sheet>`;
+    }
+
+    /**
+     * A chat through a gateway (state/gateway-chat.ts): no devices to list
+     * and nothing to switch, only why -- the gateway reads what it passes
+     * on, so end-to-end encryption is not possible here.
+     */
+    #renderGateway(via: GatewayChat) {
+        return html`<aim-sheet heading=${t('Encryption information')}>
+            <section class="card status gateway off" data-reason="gateway" data-gateway=${via.jid}>
+                <span class="glyph">${icon('lockOpen', 22)}</span>
+                <div>
+                    <h3 class="title">${gatewayLine(via)}</h3>
+                    <p class="why">${gatewayExplanation(via)}</p>
+                </div>
+            </section>
         </aim-sheet>`;
     }
 

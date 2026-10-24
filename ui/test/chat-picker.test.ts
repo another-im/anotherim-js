@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Backend } from '../src/protocol/backend.js';
 import type { ChatEntry } from '../src/protocol/model.js';
 import { MockTransport } from '../src/protocol/mock/mock-transport.js';
-import { CHATS } from '../src/protocol/mock/fixtures.js';
+import { CHATS, TELEGRAM_PEER } from '../src/protocol/mock/fixtures.js';
 import { Store } from '../src/state/store.js';
 import { gateways } from '../src/state/gateways.js';
 import { addressShaped, type AimChatPicker } from '../src/views/chat-picker.js';
@@ -269,9 +269,9 @@ describe('the new chat picker', () => {
         // The user, 2026-10-22: no account selector, no "Chats" tab -- no tabs at all.
         expect(root.querySelector('.picker-accounts, .picker-account')).toBeNull();
         expect(root.querySelector('.segment, [role="tablist"]')).toBeNull();
-        // The roster (and the list's roster rows) by name, then the bookmarks; Bob's chats are not here.
+        // The roster (and the list's roster rows) by name -- Mari Kask, on Telegram, first -- then the bookmarks; Bob's chats are not here.
         expect(sections(root)).toEqual(['Contacts', 'Rooms']);
-        expect(jids()).toEqual([MIRA, NADIA, PAVEL, REED, TACKY]);
+        expect(jids()).toEqual([TELEGRAM_PEER, MIRA, NADIA, PAVEL, REED, TACKY]);
         expect(jids()).not.toContain('olga@example.org');
         // Saved messages has its own entries; a room's private chat is no one's address.
         expect(jids()).not.toContain(ACC);

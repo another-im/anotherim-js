@@ -5,7 +5,7 @@ import type { Args } from '../src/protocol/frames.js';
 import type { ChatEntry, Message } from '../src/protocol/model.js';
 import { messagePreview } from '../src/protocol/model.js';
 import { MockTransport } from '../src/protocol/mock/mock-transport.js';
-import { CHATS, HISTORY } from '../src/protocol/mock/fixtures.js';
+import { CHATS, HISTORY, TELEGRAM_PEER } from '../src/protocol/mock/fixtures.js';
 import { chatActions } from '../src/state/chat-actions.js';
 import { drafts } from '../src/state/drafts.js';
 import { nthChat, stepChat } from '../src/state/keys.js';
@@ -234,14 +234,15 @@ describe('pinned chats', () => {
         await settle();
         expect([place(MIRA), place(PAVEL), place(ROOM)]).toEqual([1, 2, 0]);
         // The unpinned rest keeps its activity order: the room, the private
-        // message with one of its occupants, then the fixture contact who
-        // has never spoken.
+        // message with one of its occupants, the fixture contact who has
+        // never spoken, then the Telegram one, quiet for two days.
         expect(chatActions(store).ordered(store.state.chats).map((c) => c.jid)).toEqual([
             MIRA,
             PAVEL,
             ROOM,
             `${ROOM}/Kalev`,
             'nadia@example.org',
+            TELEGRAM_PEER,
         ]);
         chatActions(store).unpin(ACC, MIRA);
         await settle();

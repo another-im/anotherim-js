@@ -13,6 +13,7 @@ import { drafts, type Draft } from '../state/drafts.js';
 import { onShellDrop, readDropped, shellDrops, type ShellDrop } from '../state/file-drop.js';
 import type { HistoryState } from '../state/history.js';
 import { omemoChats } from '../state/omemo-chat.js';
+import { gatewayExplanation, gatewayFor, gatewayLine } from '../state/gateway-chat.js';
 import { omemoDevices, type OmemoDevices } from '../state/omemo.js';
 import { chatTrust, outgoingTrust, senderDevice, shieldFill, shieldLabel, shieldStyles } from './shield.js';
 import { pins } from '../state/pins.js';
@@ -2853,6 +2854,8 @@ export class AimChatView extends LitElement {
         const chat = this.chat;
         if (!store || !chat || chat.groupchat || isSelfChat(chat, this.acc) || isPm(chat)) return false;
         const s = omemoChats(store).get(this.acc, chat.jid);
+        // A gateway's chat says it on its padlock: "Via Telegram, not end-to-end encrypted".
+        if (gatewayFor(store, this.acc, chat.jid)) return false;
         return s.known && !s.enabled && !plainCardClosed(this.acc, chat.jid);
     }
 
@@ -2956,9 +2959,12 @@ export class AimChatView extends LitElement {
         const on = this.#lockOn();
         if (on === null) return nothing;
         const mark = on ? this.#chatShield() : null;
-        const title = mark
-            ? t('{what}; tap to choose the encryption, hold for encryption information', { what: mark.label })
-            : t('Not encrypted; tap to choose the encryption, hold for encryption information');
+        const via = this.#gateway();
+        const title = via
+            ? gatewayLine(via)
+            : mark
+              ? t('{what}; tap to choose the encryption, hold for encryption information', { what: mark.label })
+              : t('Not encrypted; tap to choose the encryption, hold for encryption information');
         return html`<button
             class="tool lock ${on ? '' : 'lock--off'}"
             title=${title}
@@ -3016,6 +3022,14 @@ export class AimChatView extends LitElement {
             ? [omemoRooms(store).get(this.acc, roomOf(chat.jid)).profile].filter(Boolean)
             : omemoChats(store).get(this.acc, chat.jid).profiles;
         return { trust, fill: shieldFill(profiles), label: shieldLabel(trust, profiles) };
+    }
+
+    /** The gateway a 1:1 chat goes through (state/gateway-chat.ts), null for any other. */
+    #gateway() {
+        const store = this.store;
+        const chat = this.chat;
+        if (!store || !chat || chat.groupchat || isPm(chat)) return null;
+        return gatewayFor(store, this.acc, chat.jid);
     }
 
     #lockPress: ReturnType<typeof setTimeout> | undefined;
@@ -3088,6 +3102,18 @@ export class AimChatView extends LitElement {
             why = canOn ? '' : roomEncryptionReason(r);
             set = (v) => omemoRooms(store).setEnabled(this.acc, jid, v);
         } else {
+            const via = this.#gateway();
+            if (via) {
+                // Through a gateway: nothing to switch, only what it means.
+                store.ui.menu({
+                    x: at.x,
+                    y: at.y,
+                    title: gatewayLine(via),
+                    subtitle: gatewayExplanation(via),
+                    items: [{ label: t('Encryption information…'), icon: 'fingerprint', run: () => this.#openEncryption() }],
+                });
+                return;
+            }
             const s = omemoChats(store).get(this.acc, chat.jid);
             if (!s.known) return;
             on = s.enabled;

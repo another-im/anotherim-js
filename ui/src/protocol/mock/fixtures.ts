@@ -9,10 +9,15 @@ import type { Attachment, ChatEntry, Message, MessageContent, RosterItem, Styled
 
 export const ACCOUNT = 'ann@another.im';
 
+/** A Telegram user, as the another.im Telegram gateway names one (people.ts lists the gateway). */
+export const TELEGRAM_PEER = '100200300@telegram.another.im';
+
 export const ROSTER: RosterItem[] = [
     { jid: 'pavel@another.im', name: 'Pavel', subscription: 'both', approved: true, groups: ['Duck pond'] },
     { jid: 'mira@example.org', name: 'Mira', subscription: 'both', approved: true, groups: ['Duck pond'] },
     { jid: 'reed@example.net', name: 'Reed', subscription: 'from', ask: 'subscribe', approved: false, groups: [] },
+    // Behind the server's Telegram gateway (people.ts): no end-to-end encryption to be had.
+    { jid: TELEGRAM_PEER, name: 'Mari Kask', subscription: 'both', approved: true, groups: [] },
 ];
 
 /*
@@ -445,6 +450,22 @@ export const HISTORY: Record<string, Message[]> = {
             content: text('ann is spiking it. Asyncify is the fallback.'),
         }),
     ],
+    // Through the gateway: in the clear to it, as every Telegram chat is.
+    [TELEGRAM_PEER]: [
+        msg({
+            timestamp: NOW - 50 * HOUR,
+            is_outgoing: false,
+            nick: 'Mari Kask',
+            from_jid: TELEGRAM_PEER,
+            content: text('Tere! Writing from Telegram.'),
+        }),
+        msg({
+            timestamp: NOW - 49 * HOUR,
+            is_outgoing: true,
+            server_status: '',
+            content: text('Hello Mari, it reaches me fine.'),
+        }),
+    ],
 };
 
 /*
@@ -552,6 +573,23 @@ export const CHATS: ChatEntry[] = [
         groupchat: false,
         autojoin: false,
         last_activity: NOW - 48 * HOUR,
+        unread: 0,
+        unread_mentions: 0,
+        approved: true,
+        groups: [],
+        pinned: 0,
+        callable: false,
+    },
+    // A Telegram user through the server's gateway: "Via Telegram", never encrypted.
+    {
+        jid: TELEGRAM_PEER,
+        name: 'Mari Kask',
+        source: 'roster',
+        subscription: 'both',
+        groupchat: false,
+        autojoin: false,
+        last_activity: NOW - 49 * HOUR,
+        last_message: tail(TELEGRAM_PEER),
         unread: 0,
         unread_mentions: 0,
         approved: true,
