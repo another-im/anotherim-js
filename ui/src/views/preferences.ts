@@ -2145,12 +2145,12 @@ export const SECTION_ALIASES: Readonly<Record<string, string>> = { security: 'pr
 // The dialog-or-list rule is the sheet's (sheet.ts), shared with contact info.
 export { dialogLayout };
 
-/** The page `id` names now: itself, or where an old id's rows went. */
 /** Lower case with the diacritics taken off, so "ä" finds "a" and "Ё" finds "е". */
 function fold(text: string): string {
     return text.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 }
 
+/** The page `id` names now: itself, or where an old id's rows went. */
 export function sectionId(id: string): string {
     return SECTION_ALIASES[id] ?? id;
 }
