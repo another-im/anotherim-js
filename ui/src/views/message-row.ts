@@ -374,20 +374,23 @@ export class AimMessageRow extends LitElement {
             }
 
             /* Our own bubble re-points the accent to its words; a verified
-               shield takes the read ticks' accent-ish colour, made to read
-               on it in every palette (theme.css --receipt). */
+               shield takes the read ticks' accent colour and their ring, so
+               it reads on the bubble as they do (theme.css --receipt,
+               --receipt-edge; shield.ts --shield-edge). */
             .row--own .meta .shield--verified {
                 color: var(--receipt);
+                --shield-edge: var(--receipt-edge);
             }
 
             /* The ticks, three states (the user, 2026-10-05: "one neutral
                mark, two neutral marks and two colored marks"): sent and
                delivered in the meta line's own dim colour, as Saved
                messages draws them; read in the palette's \`--receipt\`,
-               the accent or white edged in it on a bubble the accent fills
-               (theme.css). One glyph, so the pair is narrow rather than
-               two ✓ side by side, and the row's height is the same in
-               every state. */
+               the accent ringed in \`--receipt-edge\` under a soft shadow
+               (the user, 2026-10-25: "accent color but with
+               shadow/outline"; theme.css). One glyph, so the pair is
+               narrow rather than two ✓ side by side, and the row's height
+               is the same in every state. */
             .tick {
                 display: inline-block;
                 width: 16px;
@@ -401,6 +404,16 @@ export class AimMessageRow extends LitElement {
                 color: var(--receipt);
             }
 
+            /* The pair, delivered and read, is ringed and under a soft
+               shadow; delivered keeps the time's colour, which stays as it
+               is (the user, 2026-10-25: "outlined/shadowed delivery report
+               marker should also match with time color ... but time should
+               not be accent color"). */
+            .tick--delivered .tick,
+            .tick--read .tick {
+                filter: drop-shadow(0 1px 1px rgb(0 0 0 / 0.35));
+            }
+
             /* The edge is the pair drawn once more underneath, stroked, so
                it rings the two checks as one shape and does not cut across
                where they overlap. */
@@ -408,6 +421,7 @@ export class AimMessageRow extends LitElement {
                 display: none;
             }
 
+            .tick--delivered .edge,
             .tick--read .edge {
                 display: inline;
                 fill: var(--receipt-edge);

@@ -215,8 +215,9 @@ export function accentTokens(theme: Theme, hex: string): Record<string, string> 
         '--bubble-out': accent,
         '--bubble-out-text': onAccent,
         '--bubble-out-dim': mix(onAccent, accent, 0.75),
-        '--receipt': onAccent,
-        '--receipt-edge': deep,
+        // The read ticks: the accent's light shade ringed in the words colour (theme.css).
+        '--receipt': accent2,
+        '--receipt-edge': onAccent,
     };
     const twins = (o: Record<string, string>) =>
         Object.fromEntries(Object.entries(o).map(([k, v]) => [k.replace(/^--/, '--chat-'), v]));
@@ -227,13 +228,13 @@ export function accentTokens(theme: Theme, hex: string): Record<string, string> 
     // Day's window: day's way, the words on the filled bubble the accent's.
     const wallpaper = { '--wallpaper-fill': mix(accent, '#ffffff', 0.12), '--wallpaper-ink': accent };
     const window = { ...family, ...filled, '--quote': deep, ...wallpaper };
-    // Day's chat side: ocean's way, a tint with dark words and the ticks in the accent, on Day's wallpaper.
+    // Day's chat side: ocean's way, a tint with dark words and the ticks in the accent's deep shade ringed in white, on Day's wallpaper.
     const tint = mix(accent, '#ffffff', 0.2);
     const chat = {
         ...family,
         '--bubble-out': tint,
         '--receipt': deepEnough(deep, tint, UI_CONTRAST),
-        '--receipt-edge': 'transparent',
+        '--receipt-edge': '#ffffff',
         '--selection': mix(accent, '#ffffff', 0.4),
         '--menu-hover': mix(accent, '#ffffff', 0.1),
         ...wallpaper,

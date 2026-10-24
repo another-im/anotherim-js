@@ -17,6 +17,11 @@ talks to the server.
   screenshots, recordings and screen sharing show the windows empty.
   Until you use the switch it follows the app lock, as before.
 
+**Changed**
+- The ticks on your own messages: the read pair is in the accent, and both
+  the delivered and the read pair are ringed and under a soft shadow, so
+  they read on the bubble; the time beside them is unchanged.
+
 **Fixed**
 - In the picture viewer Left and Right step through the pictures and Esc
   closes it whatever has the keyboard, the message field under it

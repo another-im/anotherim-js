@@ -45,7 +45,8 @@ const OLD_OCEAN = {
     '--bubble-out-text': '#29323d',
     '--bubble-out-dim': '#93a1b3',
     '--receipt': '#2c6aa6',
-    '--receipt-edge': 'transparent',
+    // Ocean drew no ring; since 2026-10-25 the read ticks are ringed in white everywhere.
+    '--receipt-edge': '#ffffff',
     '--text-primary': '#29323d',
     '--text-dim': '#93a1b3',
     '--accent': '#3b82c4',
