@@ -144,7 +144,7 @@ export interface AndroidShell {
     screenLockAsk?(title: string, subtitle: string): void;
     /** Whether a call was answered over the phone's lock screen since last asked; the shell forgets it. */
     takeOverLockScreen?(): boolean;
-    /** FLAG_SECURE on the window: no recents card of the chats, no screenshots. */
+    /** FLAG_SECURE on the window: no recents card of the chats, no screenshots (state/screen-protect.ts). */
     setSecure?(on: boolean): void;
 }
 

@@ -9,11 +9,15 @@ import { t } from '../i18n/index.js';
 import { windowFrame } from '../state/window-frame.js';
 import { androidCallbacks, androidShell } from '../state/android-shell.js';
 import { inDesktopApp } from '../state/desktop-key.js';
+import { SCREEN_PROTECT, applyScreenProtect, screenProtectKind, screenProtected } from '../state/screen-protect.js';
 
 // The lock's settings are stored rather than announced, so they are
 // read each time the store opens -- after the storage gate, since `setting`
 // is not there to answer before it.
-onStoreOpen((store) => void appLock(store).refresh());
+onStoreOpen((store) => {
+    void appLock(store).refresh();
+    void store.settings.read(SCREEN_PROTECT).catch(() => '');
+});
 
 /**
  * The lock screen: over everything -- sheets, menus and dialogs included --
@@ -91,6 +95,7 @@ export class AimAppLock extends LitElement {
 
     #lock: AppLock | null = null;
     #off: (() => void) | undefined;
+    #offSettings: (() => void) | undefined;
 
     #onVisibility = () => {
         if (!this.#lock) return;
@@ -108,6 +113,9 @@ export class AimAppLock extends LitElement {
         this.#off = lock.subscribe(() => {
             this.rev++;
             this.#android();
+        });
+        this.#offSettings = this.store.settings.subscribe((key) => {
+            if (key === SCREEN_PROTECT) this.#screen();
         });
         document.addEventListener('visibilitychange', this.#onVisibility);
         for (const ev of ACTIVITY) document.addEventListener(ev, this.#onActivity, { capture: true, passive: true });
@@ -128,26 +136,37 @@ export class AimAppLock extends LitElement {
     /** A call answered over the lock screen before the lock was read. */
     #overLockScreen = false;
 
-    /** The last FLAG_SECURE the shell was told, so it is told only on a change. */
+    /** The last screenshot protection the window was told, so it is told only on a change. */
     #secure: boolean | null = null;
 
     /**
-     * The Android shell's side of the lock: FLAG_SECURE while the lock is on
-     * (no recents card of the chats, no screenshots), and the gate for a call
-     * answered over the lock screen, asked for once the lock is read.
+     * The Android shell's side of the lock: the gate for a call answered
+     * over the lock screen, asked for once the lock is read.
      */
     #android() {
         const shell = androidShell();
         const lock = this.#lock;
-        if (!shell || !lock?.known) return;
-        if (this.#overLockScreen || shell.takeOverLockScreen?.()) {
+        if (shell && lock?.known && (this.#overLockScreen || shell.takeOverLockScreen?.())) {
             this.#overLockScreen = false;
             lock.lockOverLockScreen();
         }
-        const secure = lock.on && lock.available !== false;
+        this.#screen();
+    }
+
+    /**
+     * Screenshot protection (state/screen-protect.ts): its own switch, else
+     * on while the lock is (no recents card of the chats, no screenshots;
+     * the user accepted both, 2026-10-13). Told once the lock and the switch
+     * are read, so the chats are never left open to a screenshot by a
+     * default that has not answered yet.
+     */
+    #screen() {
+        const lock = this.#lock;
+        if (!screenProtectKind() || !lock?.known || !this.store.settings.has(SCREEN_PROTECT)) return;
+        const secure = screenProtected(this.store, lock.active);
         if (secure !== this.#secure) {
             this.#secure = secure;
-            shell.setSecure?.(secure);
+            applyScreenProtect(secure);
         }
     }
 
@@ -157,6 +176,7 @@ export class AimAppLock extends LitElement {
         for (const ev of ACTIVITY) document.removeEventListener(ev, this.#onActivity, { capture: true });
         clearInterval(this.#tick);
         this.#off?.();
+        this.#offSettings?.();
         document.removeEventListener('visibilitychange', this.#onVisibility);
     }
 

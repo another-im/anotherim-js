@@ -63,6 +63,7 @@ import { CONTACTS_FIRST, contactsFirst } from '../state/presence-gate.js';
 import { SEND_CHAT_STATES } from '../state/typing.js';
 import { SEND_IDLE } from '../state/idle.js';
 import { SERVER_MUTE_LISTS, serverMuteLists } from '../state/push.js';
+import { SCREEN_PROTECT, screenProtectKind, screenProtected, setScreenProtected } from '../state/screen-protect.js';
 import { pushOf } from './notifications-sheet.js';
 import './avatar.js';
 import { certificates, certificatesByBrowser } from '../state/certificates.js';
@@ -562,7 +563,7 @@ export class AimPreferences extends LitElement {
                 bump();
             }),
             this.store.settings.subscribe(
-                (key) => (key === CONTACTS_FIRST || key === SEND_CHAT_STATES || key === SEND_IDLE || key === SERVER_MUTE_LISTS) && bump(),
+                (key) => (key === CONTACTS_FIRST || key === SEND_CHAT_STATES || key === SEND_IDLE || key === SERVER_MUTE_LISTS || key === SCREEN_PROTECT) && bump(),
             ),
             trayOf(this.store)?.subscribe(bump) ?? (() => undefined),
             deliveryOf(this.store).subscribe(bump),
@@ -608,6 +609,7 @@ export class AimPreferences extends LitElement {
             void d.refresh();
         }
         void this.store.settings.read(SERVER_MUTE_LISTS).catch(() => '');
+        void this.store.settings.read(SCREEN_PROTECT).catch(() => '');
         const install = installPrompt();
         if (install) this.#off.push(install.subscribe(bump));
         if (this.#outbox.available) void this.#outbox.refreshUsage();
@@ -1597,8 +1599,28 @@ export class AimPreferences extends LitElement {
                       ? t("The device's own lock guards the screen; a passphrase encrypts the data on disk.")
                       : t('A passphrase encrypts the data on disk.'),
             },
-            [...(lock ? this.#lockRows() : []), ...this.#encryptionRows()],
+            [...(lock ? this.#lockRows() : []), this.#screenRow(), ...this.#encryptionRows()],
         );
+    }
+
+    /**
+     * Screenshot protection (state/screen-protect.ts), where the system has
+     * it: Android and macOS. Until it is first switched it follows the app
+     * lock, and shows so.
+     */
+    #screenRow() {
+        const kind = screenProtectKind();
+        if (!kind) return nothing;
+        return toggleRow({
+            title: t('Screenshot protection'),
+            subtitle:
+                kind === 'android'
+                    ? t('Screenshots and screen recordings of the app come out black, and the recent-apps screen shows nothing of your chats.')
+                    : t('Screenshots, recordings and screen sharing show the app’s windows empty.'),
+            checked: screenProtected(this.store, !!this.#lock?.active),
+            cls: 'screen-protect',
+            onChange: (on) => setScreenProtected(this.store, on),
+        });
     }
 
     #lockRows(): unknown[] {

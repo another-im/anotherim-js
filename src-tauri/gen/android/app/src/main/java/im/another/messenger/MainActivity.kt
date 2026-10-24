@@ -597,9 +597,10 @@ class MainActivity : TauriActivity() {
     }
 
     /**
-     * While the app lock is on, the window is FLAG_SECURE: the recent-apps
-     * card shows nothing of the chats, and screenshots are refused (the user
-     * accepted both, 2026-10-13).
+     * Screenshot protection, the page's switch (state/screen-protect.ts; by
+     * default on while the app lock is): the window is FLAG_SECURE, so the
+     * recent-apps card shows nothing of the chats and screenshots are
+     * refused (the user accepted both, 2026-10-13).
      */
     @JavascriptInterface
     fun setSecure(on: Boolean) {

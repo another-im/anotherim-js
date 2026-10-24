@@ -11,6 +11,11 @@ talks to the server.
   "dark" or "proxy", and every setting that matches shows in place, under
   its page's name, ready to change. It reads each setting's name, its
   explanation and its choices, in the app's language.
+- Screenshot protection, a switch of its own in Settings › Privacy on
+  Android and macOS. On Android, screenshots and recordings come out
+  black and the recent-apps screen hides the chats; on macOS,
+  screenshots, recordings and screen sharing show the windows empty.
+  Until you use the switch it follows the app lock, as before.
 
 ## 0.7.1-dev — 2026-10-24
 

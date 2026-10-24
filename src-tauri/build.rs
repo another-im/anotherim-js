@@ -50,6 +50,7 @@ const COMMANDS: &[&str] = &[
     "presence_key_delete",
     "system_lock_available",
     "system_lock_ask",
+    "screen_protect",
     "xml_console_window",
     "xml_console_attach",
     "xml_console_detach",
