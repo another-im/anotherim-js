@@ -71,7 +71,10 @@ pub async fn xml_console_window(app: AppHandle, acc: String, title: String, widt
             .min_inner_size(MIN_SIZE.0, MIN_SIZE.1)
             .resizable(true);
         match crate::window_frame::dress_console(&app, builder).build() {
-            Ok(window) => crate::window_frame::console_made(&window),
+            Ok(window) => {
+                crate::screen_protect::dress(&window);
+                crate::window_frame::console_made(&window)
+            }
             Err(err) => {
                 CONSOLES.remove(&label);
                 return Err(err.to_string());

@@ -60,6 +60,7 @@ pub async fn window_open(app: AppHandle, acc: String) -> Result<String, String> 
         // the page's elsewhere (files.rs, `NATIVE_DROPS`).
         let builder = if crate::files::NATIVE_DROPS { builder } else { builder.disable_drag_drop_handler() };
         let window = builder.build().map_err(|e| e.to_string())?;
+        crate::screen_protect::dress(&window);
         crate::app::page_window_made(&window);
         RECENT.touch(&label);
         Ok(label)

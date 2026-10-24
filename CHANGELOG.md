@@ -4,6 +4,15 @@ What changed in another.im, newest first, in plain words. Each version
 names the libtacky it is built on: that is the library underneath that
 talks to the server.
 
+## Unreleased
+
+**Added**
+- Screenshot protection, a switch of its own in Settings › Privacy on
+  Android and macOS. On Android, screenshots and recordings come out
+  black and the recent-apps screen hides the chats; on macOS,
+  screenshots, recordings and screen sharing show the windows empty.
+  Until you use the switch it follows the app lock, as before.
+
 ## 0.7.1-dev — 2026-10-24
 
 A test build, on libtacky develop (1.1.1 plus the fixes below, to be

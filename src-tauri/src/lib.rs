@@ -153,6 +153,9 @@ mod presence_keyring;
 #[cfg(feature = "desktop")]
 /// The app lock: the system's own "confirm it's you" (Windows Hello, Touch ID).
 mod system_lock;
+#[cfg(feature = "desktop")]
+/// Screenshot protection: the windows' content protection (macOS).
+mod screen_protect;
 // The system tray (desktop only), over `tray_logic` below.
 #[cfg(feature = "desktop")]
 mod tray;
