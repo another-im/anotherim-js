@@ -4,6 +4,14 @@ What changed in another.im, newest first, in plain words. Each version
 names the libtacky it is built on: that is the library underneath that
 talks to the server.
 
+## Unreleased
+
+**Added**
+- A search field at the top of Preferences: type a word, such as "enter",
+  "dark" or "proxy", and every setting that matches shows in place, under
+  its page's name, ready to change. It reads each setting's name, its
+  explanation and its choices, in the app's language.
+
 ## 0.7.1-dev — 2026-10-24
 
 A test build, on libtacky develop (1.1.1 plus the fixes below, to be

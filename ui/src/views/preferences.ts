@@ -339,6 +339,62 @@ export class AimPreferences extends LitElement {
                 color: var(--text-dim);
             }
 
+            /* The search atop the categories, as the chat list's. */
+            .search-box {
+                display: flex;
+                align-items: center;
+                gap: 8px;
+                height: 36px;
+                padding: 0 10px;
+                border-radius: var(--radius-card);
+                background: var(--field);
+                color: var(--text-dim);
+            }
+
+            .search-box:focus-within {
+                box-shadow: 0 0 0 2px var(--accent);
+            }
+
+            .search {
+                flex: 1;
+                min-width: 0;
+                padding: 0;
+                border: 0;
+                background: transparent;
+                color: var(--text-primary);
+                font: inherit;
+                outline: none;
+            }
+
+            .side .search-box {
+                margin: 0 4px 12px;
+            }
+
+            /* What a search left: each page's matching cards under its title. */
+            .results {
+                display: flex;
+                flex-direction: column;
+                gap: 20px;
+            }
+
+            .group-title {
+                margin: 0 0 8px;
+                font-size: var(--font-size-small);
+                font-weight: 600;
+                letter-spacing: 0.4px;
+                text-transform: uppercase;
+                color: var(--text-dim);
+            }
+
+            .no-results {
+                margin: 8px 0;
+                color: var(--text-dim);
+            }
+
+            .search-miss {
+                display: none !important;
+            }
+
             /* The desktop dialog: a large card, the categories on the left. */
             aim-sheet.dialog {
                 --sheet-width: 1180px;
@@ -465,6 +521,8 @@ export class AimPreferences extends LitElement {
     @state() private devices: DevicesState | null = null;
     /** The account whose page the Accounts category shows; '' for the list of them. */
     @state() private account = '';
+    /** What the search field holds; while it is not blank the categories give way to the rows that match. */
+    @state() private query = '';
 
     #prefs: Preferences | null = null;
     #storage: StorageControl | null = null;
@@ -520,6 +578,11 @@ export class AimPreferences extends LitElement {
         if (this.sheetId) {
             this.#off.push(
                 this.store.ui.onBack(this.sheetId, () => {
+                    // A search is cleared before anything closes.
+                    if (this.query.trim()) {
+                        this.query = '';
+                        return true;
+                    }
                     // An account's page steps back to the list of accounts first.
                     if (this.account && sectionId(this.section) === 'accounts') {
                         this.account = '';
@@ -690,20 +753,8 @@ export class AimPreferences extends LitElement {
         if (!open) {
             return html`<aim-sheet heading=${t('Preferences')}>
                 <div class="settings">
-                    <section class="card categories" aria-label=${t('Categories')}>
-                        <div class="rows">
-                            ${sections.map(
-                                (s) => html`<button type="button" class="row action category" data-section=${s.id} @click=${() => (this.section = s.id)}>
-                                    <span class="glyph">${icon(s.icon, 20)}</span>
-                                    <span class="text">
-                                        <span class="title">${s.title}</span>
-                                        <span class="sub">${s.subtitle}</span>
-                                    </span>
-                                    <span class="trail">${chevron()}</span>
-                                </button>`,
-                            )}
-                        </div>
-                    </section>
+                    ${this.#searchField()}
+                    ${this.query.trim() ? this.#results(sections) : this.#categories(sections)}
                 </div>
             </aim-sheet>`;
         }
@@ -729,6 +780,95 @@ export class AimPreferences extends LitElement {
         </aim-sheet>`;
     }
 
+    /** The phone's list of categories: a row per page, its subtitle naming what it holds. */
+    #categories(sections: Section[]) {
+        return html`<section class="card categories" aria-label=${t('Categories')}>
+            <div class="rows">
+                ${sections.map(
+                    (s) => html`<button type="button" class="row action category" data-section=${s.id} @click=${() => (this.section = s.id)}>
+                        <span class="glyph">${icon(s.icon, 20)}</span>
+                        <span class="text">
+                            <span class="title">${s.title}</span>
+                            <span class="sub">${s.subtitle}</span>
+                        </span>
+                        <span class="trail">${chevron()}</span>
+                    </button>`,
+                )}
+            </div>
+        </section>`;
+    }
+
+    /**
+     * The search field atop the categories. Esc and Back clear it before
+     * they step anywhere (`connectedCallback`'s `onBack`).
+     */
+    #searchField() {
+        return html`<label class="search-box">
+            ${icon('search', 18)}
+            <input
+                class="search"
+                type="search"
+                placeholder=${t('Search settings')}
+                aria-label=${t('Search settings')}
+                .value=${this.query}
+                @input=${(e: Event) => (this.query = (e.target as HTMLInputElement).value)}
+            />
+        </label>`;
+    }
+
+    /**
+     * Every category's cards under its title, for `#filter` to thin to the
+     * rows that match once they are drawn: a row is found by its own words
+     * (a choice's options among them), its card's heading and its page's
+     * title, so new settings are found with nothing to register.
+     */
+    #results(sections: Section[]) {
+        return html`<div class="results">
+            ${sections.map(
+                (s) => html`<div class="result-group" data-section=${s.id}>
+                    <h2 class="group-title">${s.title}</h2>
+                    <div class="settings ${this.wide ? 'paned' : ''}">${s.cards()}</div>
+                </div>`,
+            )}
+            <p class="no-results" hidden>${t('No settings match “{query}”.', { query: this.query.trim() })}</p>
+        </div>`;
+    }
+
+    override updated() {
+        this.#filter();
+    }
+
+    /** Hide what the search does not match: rows, then the cards and the pages left with none. */
+    #filter() {
+        const results = this.renderRoot.querySelector('.results');
+        if (!results) return;
+        const words = fold(this.query).split(/\s+/).filter(Boolean);
+        const matches = (text: string) => {
+            const f = fold(text);
+            return words.every((w) => f.includes(w));
+        };
+        let any = false;
+        for (const group of results.querySelectorAll<HTMLElement>('.result-group')) {
+            const page = group.querySelector('.group-title')?.textContent ?? '';
+            let groupShown = false;
+            for (const c of group.querySelectorAll<HTMLElement>('.card')) {
+                const context = `${page} ${c.querySelector(':scope > header')?.textContent ?? ''}`;
+                const rows = [...c.querySelectorAll<HTMLElement>(':scope > .rows > *')];
+                let cardShown = rows.length === 0 && matches(context);
+                for (const row of rows) {
+                    const shown = matches(`${context} ${row.textContent ?? ''}`);
+                    row.classList.toggle('search-miss', !shown);
+                    cardShown ||= shown;
+                }
+                c.classList.toggle('search-miss', !cardShown);
+                groupShown ||= cardShown;
+            }
+            group.classList.toggle('search-miss', !groupShown);
+            any ||= groupShown;
+        }
+        results.querySelector('.no-results')?.toggleAttribute('hidden', any);
+    }
+
     /**
      * The desktop dialog: the categories down the left, the one in front
      * marked; its page on the right, which scrolls on its own and starts at
@@ -739,12 +879,13 @@ export class AimPreferences extends LitElement {
             <div class="dlg">
                 <nav class="side" aria-label=${t('Categories')}>
                     <h2 class="side-title">${t('Preferences')}</h2>
+                    ${this.#searchField()}
                     ${sections.map(
                         (s) => html`<button
                             type="button"
                             class="category nav-item"
                             data-section=${s.id}
-                            aria-current=${s.id === open.id ? 'page' : nothing}
+                            aria-current=${s.id === open.id && !this.query.trim() ? 'page' : nothing}
                             @click=${() => this.#pick(s.id)}
                         >
                             <span class="glyph">${icon(s.icon, 20)}</span>
@@ -753,14 +894,23 @@ export class AimPreferences extends LitElement {
                     )}
                 </nav>
                 <div class="pane">
-                    <h1 class="page-title">${open.title}</h1>
-                    <div class="settings paned">${open.cards()}</div>
+                    ${this.query.trim()
+                        ? html`<h1 class="page-title">${t('Search results')}</h1>
+                              ${this.#results(sections)}`
+                        : html`<h1 class="page-title">${open.title}</h1>
+                              <div class="settings paned">${open.cards()}</div>`}
                 </div>
             </div>
         </aim-sheet>`;
     }
 
     async #pick(id: string) {
+        if (this.query) {
+            this.query = '';
+            this.section = id;
+            this.account = '';
+            return;
+        }
         if (sectionId(this.section) === id) {
             // The category again: an account's page goes back to the list.
             this.account = '';
@@ -1996,6 +2146,11 @@ export const SECTION_ALIASES: Readonly<Record<string, string>> = { security: 'pr
 export { dialogLayout };
 
 /** The page `id` names now: itself, or where an old id's rows went. */
+/** Lower case with the diacritics taken off, so "ä" finds "a" and "Ё" finds "е". */
+function fold(text: string): string {
+    return text.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+}
+
 export function sectionId(id: string): string {
     return SECTION_ALIASES[id] ?? id;
 }

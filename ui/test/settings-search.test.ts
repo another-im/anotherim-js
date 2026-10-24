@@ -1,0 +1,134 @@
+// @vitest-environment happy-dom
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { Backend } from '../src/protocol/backend.js';
+import { MockTransport } from '../src/protocol/mock/mock-transport.js';
+import { Store } from '../src/state/store.js';
+import { ENTER_MODE, preferences } from '../src/state/preferences.js';
+import '../src/views/overlays.js';
+import type { AimOverlays } from '../src/views/overlays.js';
+
+/**
+ * The search atop Preferences: what it finds, in both layouts, and how it
+ * goes away -- Back and Esc first clear it, a category picked ends it.
+ */
+async function opened() {
+    const backend = new Backend(new MockTransport({ autoScript: false }), { timeoutMs: 2000 });
+    await backend.start();
+    const store = new Store(backend);
+    await store.begin();
+    const overlays = document.createElement('aim-overlays') as AimOverlays;
+    overlays.store = store;
+    document.body.replaceChildren(overlays);
+    await overlays.updateComplete;
+    return { backend, store, overlays };
+}
+
+type Prefs = HTMLElement & { updateComplete: Promise<unknown> };
+const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+/** A phone's window (the list) or a desktop's (the dialog). */
+function windowOf(narrow: boolean) {
+    vi.stubGlobal('matchMedia', (q: string) => ({
+        matches: narrow ? q.includes('max-width') : q.includes('min-width'),
+        media: q,
+        addEventListener() {},
+        removeEventListener() {},
+    }));
+}
+
+async function prefsOf(narrow: boolean) {
+    windowOf(narrow);
+    const o = await opened();
+    await wait(30);
+    o.store.ui.open('preferences');
+    await o.overlays.updateComplete;
+    const el = o.overlays.shadowRoot!.querySelector('aim-preferences') as Prefs;
+    await wait(30);
+    await el.updateComplete;
+    return { ...o, el, root: el.shadowRoot! };
+}
+
+async function search(el: Prefs, text: string) {
+    const field = el.shadowRoot!.querySelector<HTMLInputElement>('input.search')!;
+    field.value = text;
+    field.dispatchEvent(new Event('input'));
+    await el.updateComplete;
+}
+
+/** The titles of the rows a search left showing, and the pages they are on. */
+function shown(root: ShadowRoot) {
+    const visible = (e: Element) => !e.closest('.search-miss');
+    return {
+        pages: [...root.querySelectorAll('.result-group')].filter(visible).map((g) => g.querySelector('.group-title')!.textContent!.trim()),
+        rows: [...root.querySelectorAll('.results .card .rows > * .title')].filter(visible).map((t) => t.textContent!.trim()),
+    };
+}
+
+afterEach(() => {
+    vi.unstubAllGlobals();
+    document.body.replaceChildren();
+});
+
+describe('the settings search', () => {
+    it('finds a row by its title, its subtitle or one of its choices, across every page, on a phone', async () => {
+        const { backend, root, el } = await prefsOf(true);
+        expect(root.querySelector('.categories')).not.toBeNull();
+        await search(el, 'enter');
+        expect(root.querySelector('.categories')).toBeNull();
+        expect(shown(root).rows).toContain('Enter key');
+        expect(shown(root).pages).toEqual(['Appearance']);
+        // A choice's own label finds its row; case and extra spaces do not matter.
+        await search(el, '  NEW   line ');
+        expect(shown(root).rows).toContain('Enter key');
+        // Every word has to be somewhere about the row: its page's title counts.
+        await search(el, 'calls camera');
+        expect(shown(root).pages).toEqual(['Calls']);
+        expect(root.querySelector('.no-results')!.hasAttribute('hidden')).toBe(true);
+        await backend.stop();
+    });
+
+    it('works the rows it found where they are, and says when nothing matches', async () => {
+        const { backend, store, root, el } = await prefsOf(true);
+        await search(el, 'enter key');
+        root.querySelector<HTMLButtonElement>('[data-group="enter-mode"] [data-value="0"]')!.click();
+        await wait(20);
+        expect(preferences(store).get(ENTER_MODE)).toBe('0');
+        await search(el, 'zzzz no such setting');
+        expect(shown(root).rows).toEqual([]);
+        expect(root.querySelector('.no-results')!.hasAttribute('hidden')).toBe(false);
+        expect(root.querySelector('.no-results')!.textContent).toContain('zzzz no such setting');
+        await backend.stop();
+    });
+
+    it('ignores diacritics, so a plain letter finds an accented one', async () => {
+        const { backend, root, el } = await prefsOf(true);
+        await search(el, 'Énter');
+        expect(shown(root).rows).toContain('Enter key');
+        await backend.stop();
+    });
+
+    it('is cleared by Back before Back leaves the list', async () => {
+        const { backend, store, root, el } = await prefsOf(true);
+        await search(el, 'enter');
+        expect(store.ui.back()).toBe(true);
+        await el.updateComplete;
+        expect(root.querySelector('.results')).toBeNull();
+        expect(root.querySelector('.categories')).not.toBeNull();
+        expect(root.querySelector<HTMLInputElement>('input.search')!.value).toBe('');
+        await backend.stop();
+    });
+
+    it('takes the dialog\'s pane on a desktop, and a category picked ends it', async () => {
+        const { backend, root, el } = await prefsOf(false);
+        expect(root.querySelector('.side input.search')).not.toBeNull();
+        await search(el, 'enter');
+        expect(root.querySelector('.pane .page-title')!.textContent).toBe('Search results');
+        expect(shown(root).rows).toContain('Enter key');
+        expect(root.querySelector('.nav-item[aria-current]')).toBeNull();
+        root.querySelector<HTMLButtonElement>('.nav-item[data-section="calls"]')!.click();
+        await el.updateComplete;
+        expect(root.querySelector('.results')).toBeNull();
+        expect(root.querySelector('.pane .page-title')!.textContent).toBe('Calls');
+        await backend.stop();
+    });
+});
