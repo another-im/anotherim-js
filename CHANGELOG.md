@@ -12,6 +12,14 @@ talks to the server.
   its page's name, ready to change. It reads each setting's name, its
   explanation and its choices, in the app's language.
 
+**Fixed**
+- In the picture viewer Left and Right step through the pictures and Esc
+  closes it whatever has the keyboard, the message field under it
+  included, from the moment it opens.
+- A message arriving in a chat while a picture or the chat's Media is
+  open over it now gives its notification and sound, and stays unread
+  until the viewer is closed.
+
 ## 0.7.1-dev — 2026-10-24
 
 A test build, on libtacky develop (1.1.1 plus the fixes below, to be

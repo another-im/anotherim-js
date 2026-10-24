@@ -1,6 +1,7 @@
 import type { Store } from './store.js';
 import { mutes } from './mute.js';
 import { roomOf, sameChat } from '../protocol/model.js';
+import { mediaOver } from './chat-screen.js';
 import { noticeJid, noticeKey } from '../push/notice.js';
 import type { AndroidShell } from './android-shell.js';
 import { androidCallbacks } from './android-shell.js';
@@ -262,8 +263,11 @@ export class Notifications {
             const jid = str(args.jid);
             if (!acc || !jid || !this.#notifier.ready()) return;
             // The app in front: the message is a click away. The chat on
-            // screen tacky keeps quiet itself, on Android too.
-            if (focused()) return;
+            // screen tacky keeps quiet itself, on Android too. Not the chat
+            // under a media viewer (chat-screen.ts's `mediaOver`): it is not
+            // on screen, tacky alerts for it, and its notice goes up even
+            // with the window in front.
+            if (focused() && !this.#underMedia(acc, jid)) return;
             const mention = args.mention === true || args.mention === 1 || args.mention === '1';
             // A muted chat is quiet, not hidden (NOTIFY.md §2): its count moves,
             // no notice -- but a mention in a chat muted "mentions only" (a
@@ -302,6 +306,9 @@ export class Notifications {
         // front: no notice says so, so the quieter sound does.
         const onNew = (args: Record<string, unknown>) => {
             if (!this.#chatSound || !soundOn(this.#store) || !focused()) return;
+            // Under a media viewer the chat is not on screen: its notice, with
+            // the notice's sound, says so instead (`onNotify`).
+            if (mediaOver(this.#store.ui)) return;
             const m = args.message as
                 | { is_outgoing?: boolean; timestamp?: number; unreadable?: string; content?: { type?: string } }
                 | undefined;
@@ -325,6 +332,14 @@ export class Notifications {
         store.backend.on('message', 'New', onNew);
         for (const name of ['Notify', '<Notify>']) store.backend.on('notify', name, onNotify);
         for (const name of ['OwnRead', '<OwnRead>']) store.backend.on('message', name, onRead);
+    }
+
+    /** Whether a message of `jid` is for the open chat while a media viewer lies over it. */
+    #underMedia(acc: string, jid: string): boolean {
+        const st = this.#store.state;
+        if (!mediaOver(this.#store.ui) || acc !== st.activeAccount || !st.openChat) return false;
+        // A room's notice names it bare; the open chat may be the list's `room?join`.
+        return roomOf(jid) === roomOf(st.openChat);
     }
 
     /** A notice that passed every rule: shown, or held back by the throttle. */

@@ -126,6 +126,36 @@ describe('the chat on screen', () => {
         detach();
     });
 
+    it('hides the chat while a media viewer or the media browser lies over it, and reads none of it meanwhile', async () => {
+        // The user, 2026-10-24: "notifications are not working when viewing
+        // pictures and receiving messages in same chat (should work so chat
+        // should go 'unfocused')".
+        const { store, screen, told } = await seeded();
+        void store.openChat(PAVEL);
+        await flush();
+        const detach = screen.attach();
+        expect(told()).toEqual([['show', PAVEL]]);
+        store.ui.open('media-viewer', {});
+        expect(told().at(-1)).toEqual(['hide', PAVEL]);
+        expect(screen.showing(ACC, PAVEL)).toBe(false);
+        // A message arriving under the viewer is not read: no view goes out.
+        screen.view(ACC, PAVEL, 5_000);
+        expect(told().at(-1)).toEqual(['hide', PAVEL]);
+        // The media browser covers it as well.
+        store.ui.open('media-browser', {});
+        store.ui.closeKind('media-viewer');
+        expect(told().at(-1)).toEqual(['hide', PAVEL]);
+        // Another sheet over the chat leaves it shown, as it always did.
+        store.ui.closeKind('media-browser');
+        expect(told().at(-1)).toEqual(['show', PAVEL]);
+        store.ui.open('forward', {});
+        expect(told().at(-1)).toEqual(['show', PAVEL]);
+        // Shown again, the chat reads up to what is on screen.
+        screen.view(ACC, PAVEL, 5_000);
+        expect(told().at(-1)).toEqual(['view', PAVEL, 5_000]);
+        detach();
+    });
+
     it('views the chat shown only, forward only, and again from scratch once it is shown again', async () => {
         const { store, screen, told } = await seeded();
         void store.openChat(PAVEL);

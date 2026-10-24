@@ -1,6 +1,7 @@
 import type { Store } from './store.js';
 import { Observable } from './observable.js';
 import { appLock } from './app-lock.js';
+import type { Ui } from './ui.js';
 
 /**
  * Which chat the user is looking at, told to libtacky (`chats show`,
@@ -13,10 +14,20 @@ import { appLock } from './app-lock.js';
  * view is on the page and the page is in front -- visible, and the window
  * focused or pressed in since it last lost the focus (`#touched`: WebKitGTK
  * can answer `document.hasFocus()` false in the window being clicked in) --
- * and the app is not locked. Anything else hides it at once: another chat
- * opened, the chat closed, the page hidden (a background tab, a minimised
- * or tray-hidden window, Android's activity paused), the window left for
- * another, the app lock down. libtacky's own "looking" also asks for an
+ * and the app is not locked, and no media viewer or media browser covers it
+ * (`mediaOver`). Anything else hides it at once: another chat opened, the
+ * chat closed, the page hidden (a background tab, a minimised or
+ * tray-hidden window, Android's activity paused), the window left for
+ * another, the app lock down, a picture opened over the chat.
+ *
+ * A picture over the chat hides it so that a message arriving under the
+ * viewer is alerted for, with its sound and its notice, as one into a chat
+ * behind another window is (the user, 2026-10-24: "notifications are not
+ * working when viewing pictures and receiving messages in same chat
+ * (should work so chat should go 'unfocused')"), and is not read either:
+ * libtacky reads only a chat shown, so the message stays unread, and its
+ * notice up, until the viewer closes and the chat, shown again, says how
+ * far down it is. libtacky's own "looking" also asks for an
  * active app (`conn set_active`, which shell.ts says only after a delay), so
  * hiding here at once is what keeps a chat behind another window from
  * being read or silenced meanwhile.
@@ -30,6 +41,11 @@ import { appLock } from './app-lock.js';
  * hidden chat held was dropped. Subscribers hear every change of what is
  * shown, so a view can say how far down it is straight away.
  */
+/** Whether a media viewer or the media browser lies over the chat: the chat under it is not being looked at. */
+export function mediaOver(ui: Pick<Ui, 'state'>): boolean {
+    return ui.state.sheets.some((s) => s.kind === 'media-viewer' || s.kind === 'media-browser');
+}
+
 export class ChatScreen extends Observable {
     #store: Store;
     #shown: { acc: string; jid: string } | null = null;
@@ -47,6 +63,7 @@ export class ChatScreen extends Observable {
         this.#doc = doc;
         store.subscribe(() => this.#sync());
         appLock(store).subscribe(() => this.#sync());
+        store.ui.subscribe(() => this.#sync());
         store.onConnected((acc) => {
             const s = this.#shown;
             if (s && s.acc === acc) {
@@ -142,7 +159,7 @@ export class ChatScreen extends Observable {
 
     #sync(): void {
         const { activeAccount: acc, openChat: jid } = this.#store.state;
-        const want = this.#views > 0 && !!acc && !!jid && !appLock(this.#store).locked && this.inFront();
+        const want = this.#views > 0 && !!acc && !!jid && !appLock(this.#store).locked && !mediaOver(this.#store.ui) && this.inFront();
         const was = this.#shown;
         if (want ? was?.acc === acc && was.jid === jid : !was) return;
         if (was) this.#tell(() => this.#store.api.chatHide(was.acc, was.jid));

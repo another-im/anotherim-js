@@ -439,25 +439,68 @@ describe('the media viewer: its own close and the focus (#29, #31)', () => {
         expect(el.current!.key).toBe('k1');
     });
 
-    it('takes its keys from the document when the focus is elsewhere, while it is the top layer and no field has the caret', async () => {
+    it('takes its keys whatever has the focus while it is the top layer, a field under it included (the user, 2026-10-24)', async () => {
+        const { store } = fakeStore();
+        store.ui.open('media-viewer', {});
+        // The composer under the viewer, with the caret in it.
+        const field = document.createElement('textarea');
+        field.value = 'half a line';
+        document.body.appendChild(field);
+        const el = await mountViewer(store, photos(3));
+        let closed = 0;
+        el.addEventListener('close', () => closed++);
+        // Fallen to the body: steps.
+        (el.shadowRoot!.activeElement as HTMLElement | null)?.blur();
+        expect(key(document.body, 'ArrowRight')).toBe(false);
+        await el.updateComplete;
+        expect(el.current!.key).toBe('k1');
+        // In the field under it: steps too, the field never hears it, and the focus comes into the viewer.
+        field.focus();
+        const heard: string[] = [];
+        field.addEventListener('keydown', (e) => heard.push(e.key));
+        expect(key(field, 'ArrowRight')).toBe(false);
+        await el.updateComplete;
+        expect(el.current!.key).toBe('k2');
+        expect(el.shadowRoot!.activeElement).toBe(el.shadowRoot!.querySelector('.stage'));
+        field.focus();
+        expect(key(field, 'ArrowLeft')).toBe(false);
+        await el.updateComplete;
+        expect(el.current!.key).toBe('k1');
+        // Escape from the field closes the viewer (a step back), and leaves the field alone.
+        field.focus();
+        expect(key(field, 'Escape')).toBe(false);
+        expect(closed).toBe(1);
+        expect(heard).toEqual([]);
+        expect(field.value).toBe('half a line');
+        // A key the viewer has no use for is the field's.
+        expect(key(field, 'a')).toBe(true);
+        expect(heard).toEqual(['a']);
+    });
+
+    it("leaves the keys to whatever lies over it: a sheet, the shell's add-account sheet, the app lock", async () => {
         const { store } = fakeStore();
         store.ui.open('media-viewer', {});
         const el = await mountViewer(store, photos(3));
-        const field = document.createElement('textarea');
-        document.body.appendChild(field);
-        key(document.body, 'ArrowRight');
-        await el.updateComplete;
-        expect(el.current!.key).toBe('k1');
-        field.focus();
-        key(field, 'ArrowRight');
-        await el.updateComplete;
-        expect(el.current!.key).toBe('k1');
-        field.blur();
-        // A sheet over the viewer has the keys.
+        let closed = 0;
+        el.addEventListener('close', () => closed++);
+        (el.shadowRoot!.activeElement as HTMLElement | null)?.blur();
+        const step = async (k = 'ArrowRight') => {
+            key(document.body, k);
+            await el.updateComplete;
+            return el.current!.key;
+        };
         store.ui.open('forward', {});
-        key(document.body, 'ArrowRight');
-        await el.updateComplete;
-        expect(el.current!.key).toBe('k1');
+        expect(await step()).toBe('k0');
+        expect(await step('Escape')).toBe('k0');
+        store.ui.closeKind('forward');
+        store.ui.shellModal = true;
+        expect(await step()).toBe('k0');
+        store.ui.shellModal = false;
+        el.inert = true;
+        expect(await step()).toBe('k0');
+        el.inert = false;
+        expect(closed).toBe(0);
+        expect(await step()).toBe('k1');
     });
 });
 
