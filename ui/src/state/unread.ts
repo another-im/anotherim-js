@@ -214,9 +214,24 @@ export function unreadTotal(store: Store): UnreadTotal {
     return store.feature('unread', (s) => new UnreadTotal(s));
 }
 
-/** The window's title for N unread: `(N) another.im`, or the name alone at 0. */
-export function titleFor(unread: number): string {
-    return unread > 0 ? `(${unread}) ${APP_NAME}` : APP_NAME;
+/**
+ * The desktop app's profile, `--profile NAME` (src-tauri/src/profile.rs),
+ * which the shell gives every page as `__ANOTHERIM_PROFILE__`: '' for the
+ * default one, and everywhere else.
+ */
+export function shellProfile(g: typeof globalThis = globalThis): string {
+    const p = (g as { __ANOTHERIM_PROFILE__?: unknown }).__ANOTHERIM_PROFILE__;
+    return typeof p === 'string' ? p : '';
+}
+
+/**
+ * The window's title for N unread: `(N) another.im`, or the name alone at
+ * 0; under a profile the name is `another.im — NAME`, so two instances are
+ * told apart.
+ */
+export function titleFor(unread: number, profile = ''): string {
+    const name = profile ? `${APP_NAME} \u2014 ${profile}` : APP_NAME;
+    return unread > 0 ? `(${unread}) ${name}` : name;
 }
 
 /**
@@ -262,7 +277,7 @@ export const TITLE_DEBOUNCE_MS = 250;
  * badge) at the unread count, set at most once per `TITLE_DEBOUNCE_MS` and
  * only when it changed. Returns the way to stop.
  */
-export function installWindowTitle(total: UnreadTotal, sink: TitleSink = defaultTitleSink()): () => void {
+export function installWindowTitle(total: UnreadTotal, sink: TitleSink = defaultTitleSink(), profile = shellProfile()): () => void {
     let shown: number | null = null;
     let timer: ReturnType<typeof setTimeout> | null = null;
     const apply = () => {
@@ -270,7 +285,7 @@ export function installWindowTitle(total: UnreadTotal, sink: TitleSink = default
         const n = total.total;
         if (n === shown) return;
         shown = n;
-        const title = titleFor(n);
+        const title = titleFor(n, profile);
         sink.document(title);
         sink.window?.(title).catch((err: unknown) => console.warn('anotherim: window title', err));
         sink.badge?.(n).catch((err: unknown) => console.warn('anotherim: unread badge', err));

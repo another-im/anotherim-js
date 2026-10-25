@@ -48,19 +48,23 @@ export function firstToken(n: number): number {
     return n > 0 ? n * 2 ** TOKEN_SHIFT : 1;
 }
 
-/** What the page asks of the shell: a new window on an account, and the other windows' focus. */
+/** What the page asks of the shell: a new window on an account, this window's close, and the other windows' focus. */
 export interface WindowShell {
     open(acc: string): Promise<void>;
+    /** Close this window, as its title bar's close does (page_window.rs `on_close_requested`). */
+    close(): Promise<void>;
     /** Another page window gained or lost the focus (told to the main window). */
     onFocus(fn: (label: string, focused: boolean) => void): void;
 }
 
 let shell: WindowShell | null = null;
+let self: PageWindow = { number: 0, acc: '' };
 const focusedOthers = new Set<string>();
 
-/** The shell's windows, where there are any (the desktop app; a test's fake). */
-export function usePageWindows(s: WindowShell | null): void {
+/** The shell's windows, where there are any (the desktop app; a test's fake), and which one this page is. */
+export function usePageWindows(s: WindowShell | null, win: PageWindow = { number: 0, acc: '' }): void {
     shell = s;
+    self = win;
     focusedOthers.clear();
     s?.onFocus((label, focused) => {
         if (focused) focusedOthers.add(label);
@@ -78,6 +82,19 @@ export function openWindow(acc: string): void {
     void shell?.open(acc).catch((err: unknown) => console.warn('anotherim: the new window did not open', err));
 }
 
+/**
+ * Ctrl+Q in a window beside the main one (the user, 2026-10-25: "if we
+ * have two windows and press ctrl+q -- both closes"): that window closes
+ * alone, through the shell's own close, and the others stay. Answers
+ * whether it did; in the main window (or with no shell) it does nothing
+ * and the caller quits the app as before.
+ */
+export function closeThisWindow(): boolean {
+    if (!shell || !secondary(self)) return false;
+    void shell.close().catch((err: unknown) => console.warn('anotherim: the window did not close', err));
+    return true;
+}
+
 /** Whether another of the app's windows has the focus now: the main window's notices stay down then. */
 export function otherWindowFocused(): boolean {
     return focusedOthers.size > 0;
@@ -88,22 +105,31 @@ export function otherWindowFocused(): boolean {
  * `opened`, none is made. A real second window cannot be had outside the
  * desktop app.
  */
-export function mockPageWindows(): WindowShell & { opened: string[] } {
+export function mockPageWindows(): WindowShell & { opened: string[]; closed: number } {
     const opened: string[] = [];
-    return {
+    const mock = {
         opened,
-        open: async (acc) => {
+        closed: 0,
+        open: async (acc: string) => {
             opened.push(acc);
+        },
+        close: async () => {
+            mock.closed++;
         },
         onFocus: () => undefined,
     };
+    return mock;
 }
 
-/** The desktop shell's windows: `window_open`, and `page-window://focus`. */
+/** The desktop shell's windows: `window_open`, the window's own close, and `page-window://focus`. */
 export const tauriWindows: WindowShell = {
     async open(acc) {
         const { invoke } = await import('@tauri-apps/api/core');
         await invoke('window_open', { acc });
+    },
+    async close() {
+        const { getCurrentWindow } = await import('@tauri-apps/api/window');
+        await getCurrentWindow().close();
     },
     onFocus(fn) {
         void import('@tauri-apps/api/event').then(({ listen }) =>

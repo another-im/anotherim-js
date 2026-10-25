@@ -120,7 +120,9 @@ pub fn file_put(app: AppHandle, request: Request<'_>) -> Result<String, String> 
 const OUTBOX: &str = "outbox";
 
 fn outbox_dir(app: &AppHandle) -> Result<PathBuf, String> {
-    let dir = app.path().app_data_dir().map_err(|e| e.to_string())?.join(OUTBOX);
+    // A profile's own under `--profile NAME` (profile.rs): the files its
+    // store names, trimmed by its own bound.
+    let dir = crate::profile::subdir(&app.path().app_data_dir().map_err(|e| e.to_string())?).join(OUTBOX);
     std::fs::create_dir_all(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
     Ok(dir)
 }

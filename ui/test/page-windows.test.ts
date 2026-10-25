@@ -5,7 +5,7 @@ import { MockTransport } from '../src/protocol/mock/mock-transport.js';
 import { ACCOUNT } from '../src/protocol/mock/fixtures.js';
 import type { OutboundFrame } from '../src/protocol/frames.js';
 import { Store } from '../src/state/store.js';
-import { firstToken, mockPageWindows, otherWindowFocused, pageWindow, secondary, usePageWindows, type WindowShell } from '../src/state/windows.js';
+import { closeThisWindow, firstToken, mockPageWindows, otherWindowFocused, pageWindow, secondary, usePageWindows, type WindowShell } from '../src/state/windows.js';
 import { accountMenuItems, moreMenuItems } from '../src/views/account-menu.js';
 import { fakeBackend, flush } from './fake-transport.js';
 import '../src/views/overlays.js';
@@ -173,9 +173,25 @@ describe('the account menu’s windows', () => {
         await backend.stop();
     });
 
+    it('closes this window alone where it is one beside the main one, and never the main one', async () => {
+        expect(closeThisWindow()).toBe(false);
+        const mock = mockPageWindows();
+        usePageWindows(mock);
+        expect(closeThisWindow()).toBe(false);
+        usePageWindows(mock, pageWindow(new URLSearchParams('window=3')));
+        expect(closeThisWindow()).toBe(true);
+        await wait(0);
+        expect(mock.closed).toBe(1);
+        // A close the shell refuses is said, not thrown.
+        const refusing: WindowShell = { open: async () => undefined, close: async () => Promise.reject(new Error('no')), onFocus: () => undefined };
+        usePageWindows(refusing, { number: 2, acc: '' });
+        expect(closeThisWindow()).toBe(true);
+        await wait(0);
+    });
+
     it('keeps the notices down while another of the app’s windows has the focus', () => {
         let tell: (label: string, focused: boolean) => void = () => undefined;
-        const shell: WindowShell = { open: async () => undefined, onFocus: (fn) => void (tell = fn) };
+        const shell: WindowShell = { open: async () => undefined, close: async () => undefined, onFocus: (fn) => void (tell = fn) };
         usePageWindows(shell);
         expect(otherWindowFocused()).toBe(false);
         tell('main-2', true);

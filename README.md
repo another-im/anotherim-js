@@ -305,7 +305,14 @@ build is moved into OPFS once). Two apps cannot hold one profile: the second
 refuses to start and names the first, as a second browser tab does. `--config-dir`, `--data-dir`, `--cache-dir`,
 `--debug-level` and `--debug-file` are passed on to the backend, and
 `ANOTHERIM_DEBUG_LEVEL` and `ANOTHERIM_DEBUG_FILE` stand in for the last two
-where there is no command line. In the apps every HTTP request (uploads,
+where there is no command line. On the desktop, `--profile NAME` (or
+`ANOTHER_IM_PROFILE=NAME`; the flag wins) runs the app on a profile of its
+own -- `profiles/NAME` under each of those directories, its own keyring
+entries and push keys, "another.im — NAME" in the title bar -- so several
+instances can run at once; NAME is 1 to 64 letters, digits, `.`, `_` or `-`.
+Without a profile (and without a directory given by hand) a second launch
+brings up the window already open, and an `xmpp:` link from elsewhere always
+goes to the default profile. In the apps every HTTP request (uploads,
 downloads, the SSO token) is libtacky's own; in a browser tab it is the
 browser's.
 

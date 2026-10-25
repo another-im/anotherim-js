@@ -28,6 +28,12 @@
 //! does not read (`load_keys`): new keys would silently end every push
 //! registered with the old ones, so pushes stay off and the file is left
 //! for the person to look at or move away.
+//!
+//! Under `--profile NAME` (profile.rs) the keys and the mute lists are the
+//! profile's own, in `profiles/NAME` beside the default's. The connector's
+//! bus name is the app's and is held by the instance that took it first
+//! (the default one, as a rule): a distributor delivers a profile's pushes
+//! there, where its token is not known and they are dropped.
 
 // Android has no D-Bus connector and shows no notices itself, so the code
 // behind them is unused there and says so once rather than per item.
@@ -60,11 +66,9 @@ pub struct UnifiedPush {
 
 impl UnifiedPush {
     pub fn load(app: &AppHandle) -> Self {
-        let path = app
-            .path()
-            .app_config_dir()
-            .unwrap_or_else(|_| std::env::temp_dir())
-            .join("unifiedpush.json");
+        // A profile's own under `--profile NAME` (profile.rs): its own token
+        // and keys, never the default store's.
+        let path = crate::profile::subdir(&app.path().app_config_dir().unwrap_or_else(|_| std::env::temp_dir())).join("unifiedpush.json");
         let (keys, broken, new) = match load_keys(&path, |k| !k.p256_secret.is_empty()) {
             Ok(Some(keys)) => (keys, None, false),
             Ok(None) => (Keys::fresh(), None, true),
@@ -200,7 +204,7 @@ pub fn push_mutes(acc: String, json: String, mutes: State<'_, PushMutes>, notice
 
 /// The shell's mute lists, from where the page last left them.
 pub fn load_mutes(app: &AppHandle) -> PushMutes {
-    let dir = app.path().app_data_dir().unwrap_or_else(|_| std::env::temp_dir());
+    let dir = crate::profile::subdir(&app.path().app_data_dir().unwrap_or_else(|_| std::env::temp_dir()));
     PushMutes::load(dir.join("push-mutes.tsv"))
 }
 

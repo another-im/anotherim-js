@@ -28,6 +28,9 @@ talks to the server.
   kept or what the next step costs.
 
 **Added**
+- `--profile NAME` (or `ANOTHER_IM_PROFILE=NAME`) starts the desktop app
+  on a separate profile, with its own accounts, messages and keys, so
+  several copies can run side by side; the window title shows the name.
 - Batch actions are back in Contacts: tap a contact's round check (or
   Select) to tick several, Select all ticks the ones the filter shows,
   and Actions moves them to a group (an existing one or a new one), adds
@@ -152,6 +155,8 @@ talks to the server.
   turn encryption off where the system keeps the key.
 
 **Fixed**
+- Ctrl+Q in a second window closes that window alone; the others stay.
+  In the main window it still quits the app.
 - A picture already shown in a chat, your own in Saved messages
   included, no longer blinks to a blue box for half a second when the
   chat is opened or a delivery tick comes in: it is drawn from the

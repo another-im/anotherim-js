@@ -9,6 +9,7 @@ import { Store } from '../src/state/store.js';
 import { accountsState } from '../src/state/accounts.js';
 import { chatUnread, trayLabels, trayOf, useTrayShell, type TrayLabels, type TrayShell, type TrayState } from '../src/state/tray.js';
 import { dispatchShortcut } from '../src/views/shortcuts.js';
+import { mockPageWindows, usePageWindows } from '../src/state/windows.js';
 import { FakeTransport, fakeBackend, flush } from './fake-transport.js';
 import '../src/views/overlays.js';
 import type { AimOverlays } from '../src/views/overlays.js';
@@ -92,7 +93,10 @@ async function booted(shellOpts: Parameters<typeof fakeShell>[0] = {}) {
     return { st, transport, store, tray, begun };
 }
 
-afterEach(() => useTrayShell(null));
+afterEach(() => {
+    useTrayShell(null);
+    usePageWindows(null);
+});
 
 describe('the tray, the page side', () => {
     it('is not there without a shell: a browser and Android have no tray and no Ctrl+Q', async () => {
@@ -214,6 +218,24 @@ describe('the tray, the page side', () => {
         const e = new KeyboardEvent('keydown', { key: 'q', code: 'KeyQ', ctrlKey: true });
         expect(dispatchShortcut(e, store)).toBe(true);
         await flush();
+        expect(st.quits).toBe(1);
+    });
+
+    it('closes only its own window on Ctrl+Q in a window beside the main one, and quits in the main one', async () => {
+        // The user, 2026-10-25: "if we have two windows and press ctrl+q -- both closes".
+        const { st, store } = await booted();
+        const press = () => dispatchShortcut(new KeyboardEvent('keydown', { key: 'q', code: 'KeyQ', ctrlKey: true }), store);
+        const beside = mockPageWindows();
+        usePageWindows(beside, { number: 2, acc: A });
+        expect(press()).toBe(true);
+        await flush();
+        expect(beside.closed).toBe(1);
+        expect(st.quits).toBe(0);
+        const main = mockPageWindows();
+        usePageWindows(main, { number: 0, acc: '' });
+        expect(press()).toBe(true);
+        await flush();
+        expect(main.closed).toBe(0);
         expect(st.quits).toBe(1);
     });
 

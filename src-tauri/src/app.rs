@@ -539,7 +539,10 @@ fn no_empty_paste(window: &tauri::WebviewWindow) {
 ///
 /// No `-config-dir` either: with none, taco derives the directories from
 /// `-app-name another-im-js` (`args.rs`), `~/.config/libtacky/another-im-js` and
-/// its siblings, this product's own since 0.14.
+/// its siblings, this product's own since 0.14. With `--profile NAME`
+/// (profile.rs) the three are named outright, taco's own with
+/// `profiles/NAME` after them, and made here first; the shell's flag itself
+/// never reaches the backend.
 ///
 /// The media backend is `webrtc`, and it is not a choice: this shell is
 /// built for libwebrtc (ROBOTS.md §10.80), as the Qt client is, so the
@@ -603,9 +606,11 @@ fn build_kind() -> &'static str {
 
 fn backend_args() -> Vec<String> {
     let mut args = crate::args::fixed_backend_args(CLIENT_FORM);
-    // An `xmpp:` URI is the page's (`deep_link.rs`), never the backend's.
-    let own: Vec<String> = std::env::args()
-        .skip(1)
+    // An `xmpp:` URI is the page's (`deep_link.rs`), and `--profile NAME`
+    // the shell's (profile.rs), never the backend's.
+    let all: Vec<String> = std::env::args().skip(1).collect();
+    let own: Vec<String> = crate::profile::strip(&all)
+        .into_iter()
         .filter(|a| a != UNIFIEDPUSH_FLAG && a != background::BACKGROUND_FLAG && !crate::deep_link::has_xmpp_scheme(a))
         .collect();
     let named = |flag: &str| own.iter().any(|a| a.trim_start_matches('-') == flag);
@@ -619,6 +624,22 @@ fn backend_args() -> Vec<String> {
                 args.push(format!("--{flag}"));
                 args.push(v);
             }
+        }
+    }
+    // A profile's store (profile.rs): taco's own directories with
+    // `profiles/NAME` after them, made now. A directory the command line
+    // names wins over the profile's, and is not given twice.
+    if let Some(name) = crate::profile::current() {
+        let dirs = crate::profile::dir_args(&name, crate::profile::Os::this(), crate::args::APP_NAME, |k| std::env::var(k).ok());
+        for (flag, dir) in dirs {
+            if named(flag.trim_start_matches('-')) {
+                continue;
+            }
+            if let Err(e) = crate::profile::make_dir(&dir) {
+                eprintln!("anotherim: profile {name}: cannot make {}: {e}", dir.display());
+            }
+            args.push(flag.to_owned());
+            args.push(dir.to_string_lossy().into_owned());
         }
     }
     args.extend(own);
@@ -734,6 +755,13 @@ pub(crate) fn started_for_a_push() -> bool {
 /// The application. On Android this is what the activity calls.
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    // `--profile NAME` (or ANOTHER_IM_PROFILE) that cannot name a directory:
+    // said and refused before anything opens (profile.rs).
+    #[cfg(not(target_os = "android"))]
+    if let Err(e) = crate::profile::from_process() {
+        eprintln!("anotherim: {e}");
+        std::process::exit(2);
+    }
     // Before GTK, WebKit or any thread: on Wayland with NVIDIA's driver the
     // page dies with a Wayland protocol error unless explicit sync is off
     // (nvidia_wayland.rs).
@@ -759,27 +787,31 @@ pub fn run() {
     let mut context = tauri::generate_context!();
     window_frame::prepare(&mut context);
     let builder = tauri::Builder::default();
-    // One window, however many times the app is launched. Not on Android,
-    // where the system runs one activity anyway and the plugin does not build.
+    // One instance, however many times the app is launched -- for the
+    // default store. Not on Android, where the system runs one activity
+    // anyway and the plugin does not build.
+    //
+    // Two reasons, and the second is the serious one. A second window is
+    // never what was wanted from a chat client -- but more than that, two
+    // instances on one store would connect as the *same* full JID, because
+    // taco keeps a stable per-account resource (`tacky.<hex>`) in that store.
+    // The server then kicks one session, the loser reconnects, and the two
+    // clients knock each other off the server indefinitely: `stream error:
+    // conflict`, then `undefined-condition`. Focusing the window that already
+    // exists is what stops that (and taco's lock on the store refuses a
+    // second backend on it anyway).
+    //
+    // An instance with a store of its own -- `--profile NAME` (profile.rs),
+    // or `--config-dir`, `--data-dir` and `--cache-dir` given by hand --
+    // registers no plugin, so it starts beside any other and a second launch
+    // of it is refused by that store's lock rather than focused. An `xmpp:`
+    // link opened from elsewhere then reaches whichever instance the desktop
+    // launches: the default profile.
     #[cfg(not(target_os = "android"))]
-    let builder = builder
-        // One window, however many times the app is launched.
-        //
-        // Two reasons, and the second is the serious one. A second window is
-        // never what was wanted from a chat client -- but more than that, two
-        // instances sharing `~/.config/libtacky/another-im-js` would connect
-        // as the *same* full JID, because taco keeps a stable per-account
-        // resource (`tacky.<hex>`) in that store. The server then kicks one session, the loser
-        // reconnects, and the two clients knock each other off the server
-        // indefinitely: `stream error: conflict`, then `undefined-condition`.
-        // Focusing the window that already exists is what stops that.
-        //
-        // Running deliberately alongside another client is still possible, and
-        // wants its own store rather than its own window:
-        //     anotherim --config-dir ~/.config/another-im-js \
-        //               --data-dir ~/.local/share/another-im-js \
-        //               --cache-dir ~/.cache/another-im-js
-        .plugin(tauri_plugin_single_instance::init(|app, argv, _cwd| {
+    let builder = if crate::profile::own_store() {
+        builder
+    } else {
+        builder.plugin(tauri_plugin_single_instance::init(|app, argv, _cwd| {
             // `anotherim xmpp:...` from a link clicked elsewhere: kept for
             // the page, which is told one is waiting (`deep_link.rs`).
             if let Some(uri) = crate::deep_link::xmpp_uri_in(argv.iter().skip(1)) {
@@ -791,6 +823,9 @@ pub fn run() {
                 bring_up(&window);
             }
         }))
+    };
+    #[cfg(not(target_os = "android"))]
+    let builder = builder
         // The save dialog behind `file_save` (files.rs), used from Rust
         // alone: no capability grants the page any of its commands.
         .plugin(tauri_plugin_dialog::init());
@@ -841,6 +876,17 @@ pub fn run() {
                 })
                 .build(),
         )
+        // The profile's name for every page (profile.rs), which the unread
+        // count's window title keeps after the app's name
+        // (ui/src/state/unread.ts); nothing under the default one.
+        .plugin(
+            tauri::plugin::Builder::<tauri::Wry>::new("profile")
+                .js_init_script(match crate::profile::current() {
+                    Some(name) => format!("window.__ANOTHERIM_PROFILE__ = {};", serde_json::Value::String(name)),
+                    None => String::new(),
+                })
+                .build(),
+        )
         .invoke_handler(tauri::generate_handler![tacky_send, tacky_ready, files::file_put, files::file_keep, files::outbox_trim, files::outbox_usage, files::file_scratch, files::file_take, files::file_drop, files::file_save, files::file_open, files::file_dropped, clipboard::clipboard_image, clipboard::clipboard_put_image, notify::notify_show, notify::notify_withdraw, unifiedpush::unifiedpush_status, unifiedpush::unifiedpush_register, unifiedpush::unifiedpush_map, unifiedpush::unifiedpush_unregister, unifiedpush::push_mutes, background::background_status, background::background_set, sso::sso_listen, sso::sso_expect, sso::sso_wait, sso::sso_cancel, sso::sso_open, device_keyring::device_key_probe, device_keyring::device_key_create, device_keyring::device_key_read, device_keyring::device_key_delete, presence_keyring::presence_key_probe, presence_keyring::presence_key_create, presence_keyring::presence_key_read, presence_keyring::presence_key_delete, system_lock::system_lock_available, system_lock::system_lock_ask, screen_protect::screen_protect, console_window::xml_console_window, console_window::xml_console_attach, console_window::xml_console_detach, console_window::xml_console_close_all, tray::tray_status, tray::tray_set, tray::tray_unread, tray::tray_labels, tray::app_quit, badge::unread_badge, sso::link_open, deep_link_take, build_kind, window_frame::window_frame, window_frame::window_frame_set, window_frame::window_frame_desktop, page_window::window_open, window_frame::window_touch_move])
         .setup(|app| {
             // Publish the handle before starting the backend: the emit callback
@@ -858,6 +904,12 @@ pub fn run() {
             window_frame::setup(app.handle());
             if let Some(w) = app.get_webview_window(MAIN_WINDOW) {
                 page_window_made(&w);
+                // "another.im — NAME" under a profile (profile.rs), so two
+                // instances are told apart; the page keeps the name on
+                // when it sets the unread count (ui/src/state/unread.ts).
+                if let (Some(_), Ok(t)) = (crate::profile::current(), w.title()) {
+                    let _ = w.set_title(&crate::profile::title(&t));
+                }
             }
             notify::listen(app.handle().clone());
             app.manage(unifiedpush::UnifiedPush::load(app.handle()));

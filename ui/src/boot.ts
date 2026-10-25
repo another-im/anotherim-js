@@ -162,11 +162,11 @@ export async function main(): Promise<void> {
     const android = androidShell();
     // The desktop app's other windows (state/windows.ts): New window in the
     // account menu, and their focus for the notices below.
-    if (inTauri && !android) usePageWindows(tauriWindows);
+    if (inTauri && !android) usePageWindows(tauriWindows, win);
     else if (!(transport instanceof TauriTransport || transport instanceof WorkerTransport) && params.has('windows')) {
         // The mock with a stand-in (`?windows`): the menu's entries, no window.
         const mock = mockPageWindows();
-        usePageWindows(mock);
+        usePageWindows(mock, win);
         Object.defineProperty(globalThis, '__openedWindows', { value: mock.opened, configurable: true });
     }
     // The app's own notice sound, and Settings' Sound switch for it: the

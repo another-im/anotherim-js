@@ -52,7 +52,7 @@ pub async fn window_open(app: AppHandle, acc: String) -> Result<String, String> 
         // the page draws on Linux and the overlay on macOS are the main
         // window's (window_frame.rs), and `window_frame` says so to this one.
         let builder = tauri::WebviewWindowBuilder::new(&app, &label, tauri::WebviewUrl::App(page_windows::page_path(n, acc.trim()).into()))
-            .title(title)
+            .title(crate::profile::title(&title))
             .inner_size(w, h)
             .min_inner_size(min_w, min_h)
             .resizable(true);

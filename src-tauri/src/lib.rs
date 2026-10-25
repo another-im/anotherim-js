@@ -175,6 +175,9 @@ pub mod frame_batch;
 // The page windows, and which of the backend's frames each one gets
 // (`app.rs`): plain `std` (`make test-shell`).
 pub mod page_windows;
+// `--profile NAME`: a store of its own and several instances, its flag,
+// directories and names (`app.rs`): plain `std` (`make test-shell`).
+pub mod profile;
 // The native engine's video frame streams, read for the page's
 // `tackyvideo` requests (`app.rs`): plain `std` (`make test-shell`).
 pub mod video_frames;
