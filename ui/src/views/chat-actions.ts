@@ -2,6 +2,7 @@ import type { ChatEntry, Message } from '../protocol/model.js';
 import { messageAttachments, messageBody, messageCall } from '../protocol/model.js';
 import { chatSearch } from '../state/chat-search.js';
 import { drafts, label } from '../state/drafts.js';
+import { carriesEncryptedFile } from '../state/forward.js';
 import { reason } from '../state/reason.js';
 import { selection } from '../state/selection.js';
 import { threads } from '../state/threads.js';
@@ -154,7 +155,7 @@ contribute('message', 100, ({ acc, chat, message: m }, store) => {
         live && {
             label: t('Forward…'),
             icon: 'send',
-            run: () => store.ui.open('forward', { acc, chat: chat.jid, timestamp: m.timestamp }),
+            run: () => store.ui.open('forward', { acc, chat: chat.jid, timestamp: m.timestamp, encryptedFiles: carriesEncryptedFile(m) ? 1 : 0 }),
         },
         !!picked && { label: t('Copy selection'), icon: 'contentCopy', run: () => void store.ui.copy(picked) },
         live && {

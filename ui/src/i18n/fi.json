@@ -211,7 +211,20 @@
     "Encrypted. The key is held by this phone's secure hardware (StrongBox) and released with your screen lock or fingerprint.": "Salattu. Avainta pitää tämän puhelimen suojattu laitteisto (StrongBox), ja se avataan näytön lukituksella tai sormenjäljellä.",
     "Encrypted. The key is held by the Android Keystore.": "Salattu. Avainta pitää Android Keystore.",
     "Encrypted. The key is held by the Android Keystore and released with your screen lock or fingerprint.": "Salattu. Avainta pitää Android Keystore, ja se avataan näytön lukituksella tai sormenjäljellä.",
+    "It was sent to you encrypted. Some of the chats you picked are not end-to-end encrypted, so the file will be uploaded again without encryption and the server can read it.": {
+        "one": "Se lähetettiin sinulle salattuna. Osa valitsemistasi keskusteluista ei ole päästä päähän salattuja, joten tiedosto ladataan uudelleen ilman salausta ja palvelin voi lukea sen.",
+        "other": "Ne lähetettiin sinulle salattuina. Osa valitsemistasi keskusteluista ei ole päästä päähän salattuja, joten tiedostot ladataan uudelleen ilman salausta ja palvelin voi lukea ne."
+    },
+    "It was sent to you encrypted. {chat} is not end-to-end encrypted, so the file will be uploaded again without encryption and the server can read it.": {
+        "one": "Se lähetettiin sinulle salattuna. {chat} ei ole päästä päähän salattu, joten tiedosto ladataan uudelleen ilman salausta ja palvelin voi lukea sen.",
+        "other": "Ne lähetettiin sinulle salattuina. {chat} ei ole päästä päähän salattu, joten tiedostot ladataan uudelleen ilman salausta ja palvelin voi lukea ne."
+    },
     "Link {network}": "Yhdistä {network}",
+    "Send this file unencrypted?": {
+        "one": "Lähetetäänkö tämä tiedosto salaamatta?",
+        "other": "Lähetetäänkö nämä tiedostot salaamatta?"
+    },
+    "Send unencrypted": "Lähetä salaamatta",
     "Start over": "Aloita alusta",
     "The gateway asks nothing to link.": "Yhdyskäytävä ei kysy mitään yhdistämiseen.",
     "The gateway forgets your {network} account, and its contacts leave your contact list. Your chats with them stay.": "Yhdyskäytävä unohtaa {network}-tilisi, ja sen yhteystiedot poistuvat yhteystietoluettelostasi. Keskustelusi heidän kanssaan säilyvät.",

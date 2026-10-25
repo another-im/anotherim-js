@@ -557,6 +557,14 @@
   "It did not answer.": "",
   "It goes from your other devices too.": "",
   "It isn't known yet whether this room can use encryption: OMEMO needs a members-only, non-anonymous room, and the room says what it is once you join it.": "",
+  "It was sent to you encrypted. Some of the chats you picked are not end-to-end encrypted, so the file will be uploaded again without encryption and the server can read it.": {
+    "one": "It was sent to you encrypted. Some of the chats you picked are not end-to-end encrypted, so the file will be uploaded again without encryption and the server can read it.",
+    "other": "They were sent to you encrypted. Some of the chats you picked are not end-to-end encrypted, so the files will be uploaded again without encryption and the server can read them."
+  },
+  "It was sent to you encrypted. {chat} is not end-to-end encrypted, so the file will be uploaded again without encryption and the server can read it.": {
+    "one": "It was sent to you encrypted. {chat} is not end-to-end encrypted, so the file will be uploaded again without encryption and the server can read it.",
+    "other": "They were sent to you encrypted. {chat} is not end-to-end encrypted, so the files will be uploaded again without encryption and the server can read them."
+  },
   "Items": "",
   "Its commands could not be listed: {reason}": "",
   "Its key has not arrived yet, so there is nothing to decide.": "",
@@ -1148,12 +1156,17 @@
   "Send request": "",
   "Send the video message": "",
   "Send the voice message": "",
+  "Send this file unencrypted?": {
+    "one": "Send this file unencrypted?",
+    "other": "Send these files unencrypted?"
+  },
   "Send to {name}": "",
   "Send to {n} chat": {
     "one": "Send to {n} chat",
     "other": "Send to {n} chats"
   },
   "Send typing notifications": "",
+  "Send unencrypted": "",
   "Send without encryption": "",
   "Sending": "",
   "Sent": "",

@@ -412,6 +412,10 @@ export function messageBody(m: Message): string {
     const c = m.content;
     if (!c || c.type === 'call' || c.type === 'unreadable' || c.type === 'omemo_session') return '';
     const text = (c.type === 'media' ? c.caption : c.body) ?? '';
+    // A caption that is one `aesgcm://` url is the share's stand-in, its key
+    // in the fragment, never words to show: such a forward into a plain chat
+    // (until 2026-10-25) carried the original's url beside a fresh upload.
+    if (c.type === 'media' && /^aesgcm:\/\/\S+$/i.test(text.trim())) return '';
     return isReply(m) ? withoutQuote(text) : text;
 }
 

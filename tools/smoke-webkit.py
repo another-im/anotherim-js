@@ -534,6 +534,20 @@ SCREENS = [
         ('two ticked, and the button counts them', f"(() => {{ const s = {sheet('aim-chat-picker')}; return s.querySelectorAll('.picker-row[aria-pressed=true]').length === 2 && s.querySelector('.picker-action').textContent.trim() === 'Send to 2 chats' && !s.querySelector('.picker-action').disabled; }})()"),
         ('the checks are round and the ticked ones filled', f"(() => {{ const c = [...{sheet('aim-chat-picker')}.querySelectorAll('.picker-check')]; return c.every((e) => Math.round(e.getBoundingClientRect().width) === 22) && c.slice(1, 3).every((e) => getComputedStyle(e).backgroundColor !== 'rgba(0, 0, 0, 0)'); }})()"),
     ]),
+    # A file that came encrypted, forwarded to a chat that is not (the user,
+    # 2026-10-25): asked once before it goes up again in the clear. Reed
+    # has no OMEMO in the mock. The shot is the question.
+    ('forward encrypted file', 1100, 720, [
+        "anotherim.store.openChat('pavel@another.im')",
+        "anotherim.store.ui.open('forward', { acc: 'ann@another.im', chat: 'pavel@another.im', timestamp: (anotherim.store.state.messages[0] || { timestamp: 1 }).timestamp, encryptedFiles: 1 })",
+        f"{sheet('aim-chat-picker')}.querySelector('.picker-row[data-jid=\"reed@example.net\"]').click()",
+        f"{sheet('aim-chat-picker')}.querySelector('.picker-action').click()",
+        "",
+        ('the question names the chat and what happens to the file', f"(() => {{ const d = {OVERLAYS}.querySelector('.dialog'); return !!d && d.querySelector('h2').textContent.trim() === 'Send this file unencrypted?' && d.querySelector('p').textContent.includes('Reed is not end-to-end encrypted, so the file will be uploaded again without encryption and the server can read it.'); }})()"),
+        ('Cancel and Send unencrypted, Cancel with the focus', f"(() => {{ const d = {OVERLAYS}.querySelector('.dialog'); return d.querySelector('button[type=submit]').textContent.trim() === 'Send unencrypted' && !!d.querySelector('.cancel') && {OVERLAYS}.activeElement === d.querySelector('.cancel'); }})()"),
+        ('everything in the question is inside its box', f"(() => {{ const d = {OVERLAYS}.querySelector('.dialog'); const r = d.getBoundingClientRect(); return [...d.querySelectorAll('h2, p, button')].every((e) => {{ const b = e.getBoundingClientRect(); return b.left >= r.left - 0.5 && b.right <= r.right + 0.5 && b.bottom <= r.bottom + 0.5; }}); }})()"),
+        ('the picker waits under it, Reed still ticked', f"{sheet('aim-chat-picker')}.querySelector('.picker-row[data-jid=\"reed@example.net\"]').getAttribute('aria-pressed') === 'true'"),
+    ]),
     ('forward sheet phone', 380, 720, [
         "anotherim.store.openChat('pavel@another.im')",
         "anotherim.store.ui.open('forward', { acc: 'ann@another.im', chat: 'pavel@another.im', timestamp: (anotherim.store.state.messages[0] || { timestamp: 1 }).timestamp })",

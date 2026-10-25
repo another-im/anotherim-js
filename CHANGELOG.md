@@ -252,6 +252,19 @@ talks to the server.
   The same holds in the group chat for a key of someone who is no longer
   a member, and the group chat's list of keys is up to date right after
   joining (libtacky 1.1.3's `omemo find_key`).
+- Forwarding a file that was sent to you encrypted into a chat that is not
+  end-to-end encrypted (an open group chat, a contact without encryption,
+  a Telegram contact) works, and no longer gives its key away. The app
+  asks first, once for everything being forwarded: "Send this file
+  unencrypted?" with Cancel and Send unencrypted, since the file is
+  uploaded again without encryption and the server can read it. It is
+  then sent as an ordinary file, downloaded first if it was not on this
+  device yet, with its Forwarded from line. Before, such a forward put the
+  file's encrypted address, key and all, into the chat as text, showed
+  that address over the picture, and a file someone else sent you stayed
+  "uploading" for good. A forward that already went out that way shows
+  the picture alone. Forwarding into an encrypted chat, and forwarding
+  files that were not encrypted, is as before (libtacky 8eb58e5e).
 
 ## 0.7.1-dev — 2026-10-24
 

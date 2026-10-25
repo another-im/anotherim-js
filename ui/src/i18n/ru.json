@@ -215,7 +215,26 @@
     "Encrypted. The key is held by this phone's secure hardware (StrongBox) and released with your screen lock or fingerprint.": "Зашифровано. Ключ хранит защищённое оборудование этого телефона (StrongBox) и выдаёт его по блокировке экрана или отпечатку пальца.",
     "Encrypted. The key is held by the Android Keystore.": "Зашифровано. Ключ хранит Android Keystore.",
     "Encrypted. The key is held by the Android Keystore and released with your screen lock or fingerprint.": "Зашифровано. Ключ хранит Android Keystore и выдаёт его по блокировке экрана или отпечатку пальца.",
+    "It was sent to you encrypted. Some of the chats you picked are not end-to-end encrypted, so the file will be uploaded again without encryption and the server can read it.": {
+        "one": "Его прислали вам зашифрованным. Некоторые из выбранных чатов без сквозного шифрования, поэтому файл будет загружен заново без шифрования и сервер сможет его прочитать.",
+        "few": "Их прислали вам зашифрованными. Некоторые из выбранных чатов без сквозного шифрования, поэтому файлы будут загружены заново без шифрования и сервер сможет их прочитать.",
+        "many": "Их прислали вам зашифрованными. Некоторые из выбранных чатов без сквозного шифрования, поэтому файлы будут загружены заново без шифрования и сервер сможет их прочитать.",
+        "other": "Их прислали вам зашифрованными. Некоторые из выбранных чатов без сквозного шифрования, поэтому файлы будут загружены заново без шифрования и сервер сможет их прочитать."
+    },
+    "It was sent to you encrypted. {chat} is not end-to-end encrypted, so the file will be uploaded again without encryption and the server can read it.": {
+        "one": "Его прислали вам зашифрованным. Чат {chat} без сквозного шифрования, поэтому файл будет загружен заново без шифрования и сервер сможет его прочитать.",
+        "few": "Их прислали вам зашифрованными. Чат {chat} без сквозного шифрования, поэтому файлы будут загружены заново без шифрования и сервер сможет их прочитать.",
+        "many": "Их прислали вам зашифрованными. Чат {chat} без сквозного шифрования, поэтому файлы будут загружены заново без шифрования и сервер сможет их прочитать.",
+        "other": "Их прислали вам зашифрованными. Чат {chat} без сквозного шифрования, поэтому файлы будут загружены заново без шифрования и сервер сможет их прочитать."
+    },
     "Link {network}": "Привязать {network}",
+    "Send this file unencrypted?": {
+        "one": "Отправить этот файл без шифрования?",
+        "few": "Отправить эти файлы без шифрования?",
+        "many": "Отправить эти файлы без шифрования?",
+        "other": "Отправить эти файлы без шифрования?"
+    },
+    "Send unencrypted": "Отправить без шифрования",
     "Start over": "Начать заново",
     "The gateway asks nothing to link.": "Шлюз ничего не спрашивает для привязки.",
     "The gateway forgets your {network} account, and its contacts leave your contact list. Your chats with them stay.": "Шлюз забудет ваш аккаунт {network}, а его контакты уйдут из списка контактов. Переписка с ними останется.",
