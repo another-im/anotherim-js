@@ -57,6 +57,10 @@ talks to the server.
   contacts' menus have an information icon instead of a fingerprint.
 
 **Fixed**
+- A picture already shown in a chat, your own in Saved messages
+  included, no longer blinks to a blue box for half a second when the
+  chat is opened or a delivery tick comes in: it is drawn from the
+  thumbnail kept the last time and is never redrawn.
 - In the picture viewer Left and Right step through the pictures and Esc
   closes it whatever has the keyboard, the message field under it
   included, from the moment it opens.

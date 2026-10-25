@@ -675,9 +675,10 @@ export class AimMessageRow extends LitElement {
                 cursor: zoom-in;
             }
 
-            /* A picture being fetched: the progress lies over it, so the bar
-               adds nothing to the bubble's height. */
-            .shot-frame--fetch > .shot {
+            /* A picture drawn in place, in its frame in every state (so the
+               <img> is never made again): while it is fetched the progress
+               lies over it, so the bar adds nothing to the bubble's height. */
+            .shot-frame.shot-frame--fetch > .shot {
                 cursor: zoom-in;
             }
             .shot-frame > progress {
@@ -1861,10 +1862,15 @@ export class AimMessageRow extends LitElement {
                 @click=${() => this.#open(a, tr)}
             />`;
             // While it is fetched the bar lies over the thumbnail, so the
-            // bubble is the same height before, during and after.
-            if (tr?.state !== 'active') return img;
+            // bubble is the same height before, during and after. The frame
+            // is there in every state and only the bar comes and goes: with
+            // the bare picture before and after and a frame between, lit
+            // tore the <img> down twice, and a picture already on screen
+            // blinked to the bubble's fill while each new element decoded
+            // (the user, 2026-10-25: "it blinks with blue for 0.5 sec and
+            // then shows again").
             return html`<div class="shot-frame shot-frame--fetch">
-                ${img}<progress .value=${tr.loaded} .max=${tr.total || 1}></progress>
+                ${img}${tr?.state === 'active' ? html`<progress .value=${tr.loaded} .max=${tr.total || 1}></progress>` : nothing}
             </div>`;
         }
         if (tr?.state === 'active') {

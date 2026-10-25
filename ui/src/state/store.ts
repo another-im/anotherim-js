@@ -992,7 +992,7 @@ export class Store {
      */
     fetchPreview(m: Message, a: Attachment): void {
         if (!a.url) return;
-        this.#attachments.want(a.url, { auto: !m.is_outgoing, from: m.from_jid || m.jid || '', mime: a.mime, size: a.size });
+        this.#attachments.want(a.url, { auto: !m.is_outgoing, draw: true, from: m.from_jid || m.jid || '', mime: a.mime, size: a.size });
     }
 
     /**
@@ -1445,6 +1445,9 @@ export class Store {
             if (a.type !== 'image' && a.kind !== 'video_note' && (m.is_outgoing || !this.#attachments.listed(a.url))) continue;
             this.#attachments.want(a.url, {
                 auto: !m.is_outgoing,
+                // Our own picture too is drawn from its kept thumbnail, not
+                // read and decoded again on every open (`want`'s `draw`).
+                draw: true,
                 from: m.from_jid || m.jid || '',
                 mime: a.mime,
                 size: a.size,
@@ -1475,7 +1478,7 @@ export class Store {
                 // The picture the page drew while it went up, when it did;
                 // else read from the path.
                 if (this.#settleOwn(a.url, a.path)) continue;
-                this.#attachments.want(a.url, { mime: a.mime, path: a.path });
+                this.#attachments.want(a.url, { draw: true, mime: a.mime, path: a.path });
             }
         }
     }
