@@ -313,18 +313,47 @@ export class AimMessageRow extends LitElement {
                 --text-dim: inherit;
                 --accent: inherit;
                 --accent-deep: inherit;
+                --text-on-accent: inherit;
+            }
+
+            /* Its time and marks on a pill of the accent over the picture's
+               bottom right, shown while the pointer is on it (the user,
+               2026-10-25, of Telegram's sticker: "its time and status by
+               hover - we can use our accent color (blue default) with 90%
+               opacity"); a screen with no hover keeps the pill shown. */
+            .row .bubble.bubble--sticker {
+                position: relative;
             }
 
             .bubble--sticker .meta {
-                width: fit-content;
-                margin-left: auto;
-                padding: 0 6px;
-                border-radius: 8px;
-                background: color-mix(in srgb, var(--background) 70%, transparent);
+                position: absolute;
+                right: 6px;
+                bottom: 6px;
+                margin: 0;
+                padding: 1px 7px;
+                border-radius: 10px;
+                background: color-mix(in srgb, var(--accent) 90%, transparent);
+                width: max-content;
+                color: var(--text-on-accent);
+                --text-dim: var(--text-on-accent);
+                --receipt: var(--text-on-accent);
+                --shield-cut: var(--accent);
+                opacity: 0;
+                pointer-events: none;
+                transition: opacity 0.12s ease;
             }
 
-            .row:not(.row--own) .bubble--sticker .meta {
-                margin-left: 0;
+            .bubble--sticker:hover .meta,
+            .bubble--sticker:focus-within .meta {
+                opacity: 1;
+                pointer-events: auto;
+            }
+
+            @media (hover: none) {
+                .bubble--sticker .meta {
+                    opacity: 1;
+                    pointer-events: auto;
+                }
             }
 
             .shot.shot--sticker {

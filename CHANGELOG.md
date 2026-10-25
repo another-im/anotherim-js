@@ -7,6 +7,9 @@ talks to the server.
 ## Unreleased
 
 **Changed**
+- A sticker's time, lock and ticks sit on a small pill in your accent colour
+  over the sticker's bottom right corner, shown while the pointer is on it
+  (always shown on a touch screen), as Telegram draws them.
 - Linking a network such as Telegram uses the standard way, registering
   with its gateway: Link… opens a window with the gateway's own questions
   (the phone number, then the code Telegram sends, or a QR code that

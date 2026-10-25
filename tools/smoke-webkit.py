@@ -2835,6 +2835,22 @@ def sticker_screens(theme):
             f"{STK_PAGE}.querySelector('[data-tab=mine]').click()",
             ('My stickers: the two held packs and Create pack', f"[...{STK_PAGE}.querySelectorAll('.pack .name')].map((n) => n.textContent).join() === 'Signs,Ducks' && !!{STK_PAGE}.querySelector('.create')"),
         ], '', None, theme),
+        # The time and the marks of a sticker on a pill of the accent over
+        # the picture's bottom right, shown on hover (the user, 2026-10-25,
+        # Telegram's sticker the model): hidden at rest; the shot holds it
+        # shown, as the pointer would, by a style put into the row.
+        (f'sticker time{suffix}', 1100, 720, [
+            OPEN_PAVEL,
+            "anotherim.store.ui.closeAll()",
+            f"{STK_COMPOSER}.querySelector('.stickers').click()",
+            "",
+            f"{STK_PICKER}.querySelector('.grid button').click()",
+            "",
+            ('hidden at rest', f"(() => {{ const r = {ROWS}.filter((x) => x.message && x.message.sticker && x.message.is_outgoing).pop(); const m = r && r.shadowRoot.querySelector('.bubble--sticker .meta'); return !!m && getComputedStyle(m).opacity === (matchMedia('(hover: none)').matches ? '1' : '0'); }})()"),
+            f"(() => {{ const r = {ROWS}.filter((x) => x.message && x.message.sticker && x.message.is_outgoing).pop(); const s = document.createElement('style'); s.textContent = '.bubble--sticker .meta {{ opacity: 1 !important; transition: none !important; }}'; r.shadowRoot.appendChild(s); r.scrollIntoView({{ block: 'center' }}); }})()",
+            "",
+            ('shown, it lies on the picture\'s bottom right corner, on the accent', f"(() => {{ const r = {ROWS}.filter((x) => x.message && x.message.sticker && x.message.is_outgoing).pop(); const i = r.shadowRoot.querySelector('img.shot--sticker').getBoundingClientRect(); const m = r.shadowRoot.querySelector('.bubble--sticker .meta'); const b = m.getBoundingClientRect(); return b.right <= i.right + 0.5 && b.bottom <= i.bottom + 0.5 && i.right - b.right < 10 && i.bottom - b.bottom < 10 && getComputedStyle(m).backgroundColor !== 'rgba(0, 0, 0, 0)'; }})()"),
+        ], '', None, theme),
         (f'sticker pack sheet{suffix}', 1100, 720, [
             "anotherim.store.openChat('mira@example.org')",
             "anotherim.backend.notify('mock', 'sticker', {})",
