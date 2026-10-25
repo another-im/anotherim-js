@@ -203,6 +203,7 @@
     "Close (Esc)": "Sulje (Esc)",
     "Could not unlink {network}: {reason}": "Palvelun {network} irrottaminen epäonnistui: {reason}",
     "Delete and start over": "Poista ja aloita alusta",
+    "Delete this message for everyone? It will read “Message retracted”, and what it said is not kept.": "Poistetaanko tämä viesti kaikilta? Sen tilalla lukee ”Viesti peruttu”, eikä sen sisältöä säilytetä.",
     "Encrypt now": "Salaa nyt",
     "Encrypt with a passphrase…": "Salaa salalauseella…",
     "Encrypted with your passphrase.": "Salattu salalauseellasi.",
@@ -211,6 +212,7 @@
     "Encrypted. The key is held by this phone's secure hardware (StrongBox) and released with your screen lock or fingerprint.": "Salattu. Avainta pitää tämän puhelimen suojattu laitteisto (StrongBox), ja se avataan näytön lukituksella tai sormenjäljellä.",
     "Encrypted. The key is held by the Android Keystore.": "Salattu. Avainta pitää Android Keystore.",
     "Encrypted. The key is held by the Android Keystore and released with your screen lock or fingerprint.": "Salattu. Avainta pitää Android Keystore, ja se avataan näytön lukituksella tai sormenjäljellä.",
+    "Every earlier version of a message kept so far is deleted from this device.": "Kaikki tähän asti säilytetyt viestien aiemmat versiot poistetaan tältä laitteelta.",
     "It was sent to you encrypted. Some of the chats you picked are not end-to-end encrypted, so the file will be uploaded again without encryption and the server can read it.": {
         "one": "Se lähetettiin sinulle salattuna. Osa valitsemistasi keskusteluista ei ole päästä päähän salattuja, joten tiedosto ladataan uudelleen ilman salausta ja palvelin voi lukea sen.",
         "other": "Ne lähetettiin sinulle salattuina. Osa valitsemistasi keskusteluista ei ole päästä päähän salattuja, joten tiedostot ladataan uudelleen ilman salausta ja palvelin voi lukea ne."
@@ -219,13 +221,16 @@
         "one": "Se lähetettiin sinulle salattuna. {chat} ei ole päästä päähän salattu, joten tiedosto ladataan uudelleen ilman salausta ja palvelin voi lukea sen.",
         "other": "Ne lähetettiin sinulle salattuina. {chat} ei ole päästä päähän salattu, joten tiedostot ladataan uudelleen ilman salausta ja palvelin voi lukea ne."
     },
+    "Keeps every earlier version of a message on this device: the text before each edit, and what a deleted message said. The sender is not told. Off: only the latest version is kept.": "Säilyttää tällä laitteella viestin kaikki aiemmat versiot: tekstin ennen jokaista muokkausta ja sen, mitä poistettu viesti sanoi. Lähettäjälle ei kerrota. Pois: vain uusin versio säilytetään.",
     "Link {network}": "Yhdistä {network}",
+    "Preserve complete history": "Säilytä koko historia",
     "Send this file unencrypted?": {
         "one": "Lähetetäänkö tämä tiedosto salaamatta?",
         "other": "Lähetetäänkö nämä tiedostot salaamatta?"
     },
     "Send unencrypted": "Lähetä salaamatta",
     "Start over": "Aloita alusta",
+    "Stop preserving history?": "Lopetetaanko historian säilyttäminen?",
     "The gateway asks nothing to link.": "Yhdyskäytävä ei kysy mitään yhdistämiseen.",
     "The gateway forgets your {network} account, and its contacts leave your contact list. Your chats with them stay.": "Yhdyskäytävä unohtaa {network}-tilisi, ja sen yhteystiedot poistuvat yhteystietoluettelostasi. Keskustelusi heidän kanssaan säilyvät.",
     "This gateway links on the web: {url}": "Tämä yhdyskäytävä yhdistetään verkossa: {url}",

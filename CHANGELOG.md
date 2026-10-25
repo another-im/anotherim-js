@@ -12,8 +12,13 @@ talks to the server.
   into "Message retracted", and what it said stays on this device. Its
   message menu has Edit history, as every edited message's has, listing
   what it said at first, each edit and the retraction. Delete still
-  retracts the message for everyone; its confirm says so. There is no
-  "Preserve complete history" switch: history is always kept.
+  retracts the message for everyone; its confirm says so. All this is the
+  "Preserve complete history" switch in Privacy and security, on by
+  default. Turned off, an edit replaces the text, a retracted message keeps
+  nothing (its downloaded files go too) and clearing a chat deletes it;
+  turning it off asks first, then erases the history kept so far on this
+  device, in every account. Edit history shows only on a message that has
+  some.
 - A room's header says, under its name, the room's subject, or its
   description where it has no subject, or how many are in it where it has
   neither; its address only when the room has said nothing yet. The People

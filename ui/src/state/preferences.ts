@@ -28,6 +28,20 @@ export const MESSAGES_FROM_STRANGERS = 'messages_from_strangers';
  */
 export const KEEP_DECRYPTED = 'keep_attachments_decrypted';
 /**
+ * libtacky's master switch of kept history (the user, 2026-10-25: "default
+ * is on, preserve"). `1` or unset: no message is ever deleted -- each edit
+ * and a retraction keep what the message said (`message revisions`, the
+ * menu's "Edit history"), and clearing a chat archives it. `0`: an edit
+ * replaces the text, a retraction keeps nothing (its downloaded files go),
+ * and turning it off erases what was kept on this device.
+ */
+export const PRESERVE_HISTORY = 'preserve_history';
+
+/** Whether tacky keeps history (`preserve_history`, on unless `0`). */
+export function preservesHistory(settings: { get(key: string, dflt?: string): string }): boolean {
+    return settings.get(PRESERVE_HISTORY, '1') !== '0';
+}
+/**
  * JINGLE-FT.md: `1` sends a file straight to a contact's device in a
  * one-to-one chat where both ends can; anything else (the default, the
  * user, 2026-10-23: "default is http file transfer. but in settings p2p
@@ -137,6 +151,7 @@ export const DEFAULTS: Readonly<Record<string, string>> = {
     [AUTOFETCH_FOREIGN]: '0',
     [MESSAGES_FROM_STRANGERS]: '0',
     [KEEP_DECRYPTED]: '0',
+    [PRESERVE_HISTORY]: '1',
     [FILE_TRANSFER_P2P]: '0',
     [CHAT_AVATARS]: '1',
     [SHOW_STICKERS]: '1',

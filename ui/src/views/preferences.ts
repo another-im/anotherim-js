@@ -8,6 +8,8 @@ import {
     FILE_TRANSFER_P2P,
     AUTOFETCH_MAX,
     KEEP_DECRYPTED,
+    PRESERVE_HISTORY,
+    preservesHistory,
     MESSAGES_FROM_STRANGERS,
     CHAT_AVATARS,
     DETAILS_PANE,
@@ -1559,8 +1561,45 @@ export class AimPreferences extends LitElement {
             this.#typingRow(),
             this.#idleRow(),
             this.#serverMutesRow(),
+            this.#preserveHistory(),
             this.#blocked(),
         ]);
+    }
+
+    /*
+     * "Preserve complete history" (the user, 2026-10-25: "setting
+     * preserve_history should not be ignored and it should be master
+     * killswitch (default is on, preserve)"): on, no message is deleted --
+     * each edit and a retraction keep what was said, which the message's
+     * menu shows as "Edit history". Off, libtacky erases what it kept on
+     * this device, so turning it off asks first.
+     */
+    #preserveHistory() {
+        return toggleRow({
+            title: t('Preserve complete history'),
+            subtitle: t(
+                'Keeps every earlier version of a message on this device: the text before each edit, and what a deleted message said. The sender is not told. Off: only the latest version is kept.',
+            ),
+            checked: preservesHistory(this.store.settings),
+            cls: 'preserve-history',
+            onChange: (on) => void this.#setPreserveHistory(on),
+        });
+    }
+
+    async #setPreserveHistory(on: boolean) {
+        if (!on) {
+            const ok = await this.store.ui.confirm({
+                title: t('Stop preserving history?'),
+                text: t('Every earlier version of a message kept so far is deleted from this device.'),
+                confirm: t('Delete'),
+                danger: true,
+            });
+            if (!ok) {
+                this.rev++;
+                return;
+            }
+        }
+        this.store.settings.set(PRESERVE_HISTORY, on ? '1' : '0');
     }
 
     /*

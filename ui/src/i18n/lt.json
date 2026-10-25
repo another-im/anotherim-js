@@ -207,6 +207,7 @@
     "Close (Esc)": "Uždaryti (Esc)",
     "Could not unlink {network}: {reason}": "Nepavyko atsieti {network}: {reason}",
     "Delete and start over": "Ištrinti ir pradėti iš naujo",
+    "Delete this message for everyone? It will read “Message retracted”, and what it said is not kept.": "Ištrinti šią žinutę visiems? Vietoj jos bus rodoma „Žinutė atšaukta“, o jos turinys nebus saugomas.",
     "Encrypt now": "Šifruoti dabar",
     "Encrypt with a passphrase…": "Šifruoti slaptafraze…",
     "Encrypted with your passphrase.": "Užšifruota jūsų slaptafraze.",
@@ -215,6 +216,7 @@
     "Encrypted. The key is held by this phone's secure hardware (StrongBox) and released with your screen lock or fingerprint.": "Užšifruota. Raktą saugo saugi šio telefono aparatinė įranga („StrongBox“), o jį atrakina ekrano užraktas arba piršto atspaudas.",
     "Encrypted. The key is held by the Android Keystore.": "Užšifruota. Raktą saugo „Android Keystore“.",
     "Encrypted. The key is held by the Android Keystore and released with your screen lock or fingerprint.": "Užšifruota. Raktą saugo „Android Keystore“, o jį atrakina ekrano užraktas arba piršto atspaudas.",
+    "Every earlier version of a message kept so far is deleted from this device.": "Visos iki šiol išsaugotos ankstesnės žinučių versijos bus ištrintos iš šio įrenginio.",
     "It was sent to you encrypted. Some of the chats you picked are not end-to-end encrypted, so the file will be uploaded again without encryption and the server can read it.": {
         "one": "Jis jums atsiųstas užšifruotas. Kai kurie pasirinkti pokalbiai neturi ištisinio šifravimo, todėl failas bus įkeltas iš naujo be šifravimo ir serveris galės jį perskaityti.",
         "few": "Jie jums atsiųsti užšifruoti. Kai kurie pasirinkti pokalbiai neturi ištisinio šifravimo, todėl failai bus įkelti iš naujo be šifravimo ir serveris galės juos perskaityti.",
@@ -227,7 +229,9 @@
         "many": "Jie jums atsiųsti užšifruoti. {chat} neturi ištisinio šifravimo, todėl failai bus įkelti iš naujo be šifravimo ir serveris galės juos perskaityti.",
         "other": "Jie jums atsiųsti užšifruoti. {chat} neturi ištisinio šifravimo, todėl failai bus įkelti iš naujo be šifravimo ir serveris galės juos perskaityti."
     },
+    "Keeps every earlier version of a message on this device: the text before each edit, and what a deleted message said. The sender is not told. Off: only the latest version is kept.": "Šiame įrenginyje saugo visas ankstesnes žinutės versijas: tekstą prieš kiekvieną keitimą ir tai, kas buvo ištrintoje žinutėje. Siuntėjui apie tai nepranešama. Išjungta: saugoma tik naujausia versija.",
     "Link {network}": "Susieti {network}",
+    "Preserve complete history": "Išsaugoti visą istoriją",
     "Send this file unencrypted?": {
         "one": "Siųsti šį failą be šifravimo?",
         "few": "Siųsti šiuos failus be šifravimo?",
@@ -236,6 +240,7 @@
     },
     "Send unencrypted": "Siųsti be šifravimo",
     "Start over": "Pradėti iš naujo",
+    "Stop preserving history?": "Nebesaugoti istorijos?",
     "The gateway asks nothing to link.": "Šliuzas susiejimui nieko neprašo.",
     "The gateway forgets your {network} account, and its contacts leave your contact list. Your chats with them stay.": "Šliuzas pamirš jūsų {network} paskyrą, o jos kontaktai dings iš kontaktų sąrašo. Pokalbiai su jais išliks.",
     "This gateway links on the web: {url}": "Šis šliuzas susiejamas internete: {url}",

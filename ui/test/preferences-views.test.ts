@@ -361,6 +361,42 @@ describe('the preferences sheet', () => {
         await backend.stop();
     });
 
+    it('offers "Preserve complete history" on the Privacy page, on by default, and asks before turning it off', async () => {
+        const { backend, store, overlays } = await opened();
+        store.ui.open('preferences', { section: 'privacy' });
+        const el = await sheet<Prefs>(overlays, 'aim-preferences');
+        await wait(30);
+        await el.updateComplete;
+        const sw = () => el.shadowRoot!.querySelector<HTMLButtonElement>('.privacy .preserve-history')!;
+        expect(sw().getAttribute('aria-checked')).toBe('true');
+        // Off erases what was kept: a refusal leaves it on, a yes turns it off.
+        sw().click();
+        await wait(20);
+        let dialog = store.ui.state.dialog!;
+        expect(dialog.type === 'confirm' && dialog.title).toBe('Stop preserving history?');
+        expect(dialog.type === 'confirm' && dialog.text).toBe('Every earlier version of a message kept so far is deleted from this device.');
+        if (dialog.type === 'confirm') dialog.resolve(false);
+        await wait(20);
+        await el.updateComplete;
+        expect(store.settings.get('preserve_history', '1')).toBe('1');
+        expect(sw().getAttribute('aria-checked')).toBe('true');
+        sw().click();
+        await wait(20);
+        dialog = store.ui.state.dialog!;
+        if (dialog.type === 'confirm') dialog.resolve(true);
+        await wait(20);
+        await el.updateComplete;
+        expect(store.settings.get('preserve_history')).toBe('0');
+        expect(sw().getAttribute('aria-checked')).toBe('false');
+        // On again asks nothing.
+        sw().click();
+        await wait(20);
+        await el.updateComplete;
+        expect(store.ui.state.dialog).toBeFalsy();
+        expect(store.settings.get('preserve_history')).toBe('1');
+        await backend.stop();
+    });
+
     it('offers "Filter muted chats on the server" on the Privacy page, off by default, a flip registering push again', async () => {
         const { backend, store, overlays } = await opened();
         store.ui.open('preferences', { section: 'privacy' });
@@ -864,6 +900,7 @@ describe('the settings categories', () => {
             '[data-group="enter-mode"]': 'chats',
             'contacts-first': 'privacy',
             'server-mute-lists': 'privacy',
+            'preserve-history': 'privacy',
             '[data-group="call-microphone"]': 'calls',
             'mic-test': 'calls',
             'camera-test': 'calls',

@@ -461,13 +461,14 @@ SCREENS = [
         ('and the reaction bar above it', f"{OVERLAYS}.querySelectorAll('.quick button').length === 6"),
         ('and stays on screen', f"(() => {{ const r = {OVERLAYS}.querySelector('.menu').getBoundingClientRect(); return r.bottom <= innerHeight && r.right <= innerWidth; }})()"),
     ]),
-    # A message is never deleted (the user, 2026-10-25): a retracted row reads
-    # "Message retracted" and its menu keeps "Edit history".
+    # A retracted row reads "Message retracted"; its menu offers "Edit
+    # history" only when something was kept (the fixture's row has nothing:
+    # Message.has_history unset), the next screen's row when it was.
     ('retracted row menu', 1100, 720, [
         OPEN_PAVEL,
         ('a retracted row reads Message retracted', f"{ROWS}.some((r) => r.message?.retracted && r.shadowRoot.querySelector('.body.retracted')?.textContent.trim() === 'Message retracted')"),
         f"{ROWS}.find((r) => r.message?.retracted).shadowRoot.querySelector('.bubble').dispatchEvent(new MouseEvent('contextmenu', {{bubbles: true, composed: true, clientX: 700, clientY: 300}}))",
-        ('and its menu offers Edit history', f"[...{OVERLAYS}.querySelectorAll('.menu button.item')].some((b) => b.textContent.trim() === 'Edit history')"),
+        ('and its menu, with nothing kept, has no Edit history', f"{OVERLAYS}.querySelectorAll('.menu button.item').length > 0 && ![...{OVERLAYS}.querySelectorAll('.menu button.item')].some((b) => b.textContent.trim() === 'Edit history')"),
     ]),
     ('edit history', 1100, 720, [
         OPEN_PAVEL,
@@ -2325,6 +2326,27 @@ SCREENS += [
         "anotherim.store.ui.open('preferences', { section: 'privacy' })",
         f"{PREFS}.querySelector('.privacy').scrollIntoView()",
         ('Preferences has the contacts-first switch, off', f"{PREFS}.querySelector('.contacts-first').getAttribute('aria-checked') === 'false'"),
+    ]),
+    # "Preserve complete history" (the user, 2026-10-25: preserve_history is
+    # the master switch, on by default): on in Privacy and security, and
+    # turning it off asks first, as it erases what was kept.
+    ('history switch', 1100, 720, [
+        "anotherim.store.ui.open('preferences', { section: 'privacy' })",
+        f"{PREFS}.querySelector('.privacy .preserve-history').scrollIntoView()",
+        ('Privacy has Preserve complete history, on', f"{PREFS}.querySelector('.privacy .preserve-history').getAttribute('aria-checked') === 'true'"),
+        f"{PREFS}.querySelector('.privacy .preserve-history').click()",
+        ('turning it off asks first', f"{OVERLAYS}.querySelector('.dialog h2')?.textContent.trim() === 'Stop preserving history?'"),
+        ('saying what is erased', f"{OVERLAYS}.querySelector('.dialog p')?.textContent.includes('deleted from this device')"),
+        ('and the setting is still on while it asks', "anotherim.store.settings.get('preserve_history', '1') !== '0'"),
+    ]),
+    ('history switch off', 1100, 720, [
+        "anotherim.store.ui.open('preferences', { section: 'privacy' })",
+        f"{PREFS}.querySelector('.privacy .preserve-history').scrollIntoView()",
+        f"{PREFS}.querySelector('.privacy .preserve-history').click()",
+        ('the question is up', f"!!{OVERLAYS}.querySelector('.dialog .cancel')"),
+        f"[...{OVERLAYS}.querySelectorAll('.dialog button')].find((b) => b.textContent.trim() === 'Delete').click()",
+        ('a yes turns it off', "anotherim.store.settings.get('preserve_history') === '0'"),
+        ('and the switch reads off', f"{PREFS}.querySelector('.privacy .preserve-history').getAttribute('aria-checked') === 'false'"),
     ]),
     ('profile sheet', 1100, 720, [
         OPEN_PROFILE,

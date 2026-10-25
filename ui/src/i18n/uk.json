@@ -207,6 +207,7 @@
     "Close (Esc)": "Закрити (Esc)",
     "Could not unlink {network}: {reason}": "Не вдалося відв'язати {network}: {reason}",
     "Delete and start over": "Видалити й почати заново",
+    "Delete this message for everyone? It will read “Message retracted”, and what it said is not kept.": "Видалити це повідомлення для всіх? Замість нього буде «Повідомлення відкликано», а його текст не збережеться.",
     "Encrypt now": "Зашифрувати зараз",
     "Encrypt with a passphrase…": "Зашифрувати парольною фразою…",
     "Encrypted with your passphrase.": "Зашифровано вашою парольною фразою.",
@@ -215,6 +216,7 @@
     "Encrypted. The key is held by this phone's secure hardware (StrongBox) and released with your screen lock or fingerprint.": "Зашифровано. Ключ зберігає захищене обладнання цього телефона (StrongBox) і видає його за блокуванням екрана або відбитком пальця.",
     "Encrypted. The key is held by the Android Keystore.": "Зашифровано. Ключ зберігає Android Keystore.",
     "Encrypted. The key is held by the Android Keystore and released with your screen lock or fingerprint.": "Зашифровано. Ключ зберігає Android Keystore і видає його за блокуванням екрана або відбитком пальця.",
+    "Every earlier version of a message kept so far is deleted from this device.": "Усі збережені досі попередні версії повідомлень буде видалено з цього пристрою.",
     "It was sent to you encrypted. Some of the chats you picked are not end-to-end encrypted, so the file will be uploaded again without encryption and the server can read it.": {
         "one": "Його надіслали вам зашифрованим. Деякі з вибраних чатів без наскрізного шифрування, тому файл буде завантажено знову без шифрування і сервер зможе його прочитати.",
         "few": "Їх надіслали вам зашифрованими. Деякі з вибраних чатів без наскрізного шифрування, тому файли буде завантажено знову без шифрування і сервер зможе їх прочитати.",
@@ -227,7 +229,9 @@
         "many": "Їх надіслали вам зашифрованими. Чат {chat} без наскрізного шифрування, тому файли буде завантажено знову без шифрування і сервер зможе їх прочитати.",
         "other": "Їх надіслали вам зашифрованими. Чат {chat} без наскрізного шифрування, тому файли буде завантажено знову без шифрування і сервер зможе їх прочитати."
     },
+    "Keeps every earlier version of a message on this device: the text before each edit, and what a deleted message said. The sender is not told. Off: only the latest version is kept.": "Зберігає на цьому пристрої всі попередні версії повідомлення: текст до кожної зміни і те, що було у видаленому повідомленні. Відправник про це не дізнається. Вимкнено: зберігається лише остання версія.",
     "Link {network}": "Прив'язати {network}",
+    "Preserve complete history": "Зберігати повну історію",
     "Send this file unencrypted?": {
         "one": "Надіслати цей файл без шифрування?",
         "few": "Надіслати ці файли без шифрування?",
@@ -236,6 +240,7 @@
     },
     "Send unencrypted": "Надіслати без шифрування",
     "Start over": "Почати знову",
+    "Stop preserving history?": "Більше не зберігати історію?",
     "The gateway asks nothing to link.": "Шлюз нічого не питає для прив'язки.",
     "The gateway forgets your {network} account, and its contacts leave your contact list. Your chats with them stay.": "Шлюз забуде ваш обліковий запис {network}, а його контакти зникнуть зі списку контактів. Листування з ними залишиться.",
     "This gateway links on the web: {url}": "Цей шлюз прив'язується на сайті: {url}",

@@ -8,7 +8,7 @@ import { chatScreen } from './chat-screen.js';
 import type { ReplyTarget } from './drafts.js';
 import { label } from './drafts.js';
 import type { Store } from './store.js';
-import { USE_THREADS } from './preferences.js';
+import { preservesHistory, USE_THREADS } from './preferences.js';
 import { t } from '../i18n/index.js';
 
 /**
@@ -80,7 +80,7 @@ export class Threads {
     constructor(store: Store) {
         this.#store = store;
         this.#backend = store.backend;
-        this.history = new ChatHistory(store.backend, store.api);
+        this.history = new ChatHistory(store.backend, store.api, { preserving: () => preservesHistory(store.settings) });
         this.history.subscribe(() => this.#notify());
         // A message into a thread of the open chat moves a count on the
         // timeline; the list is asked for again.

@@ -936,7 +936,7 @@ export type Message = {
     forward_timestamp?: TimestampUs;
     /** The sender as stored: bare in a 1:1, `room/nick` in a group chat. */
     from_jid?: Jid;
-    /** Since 1.0.0-rc1. True on an edited or retracted row whose earlier forms were kept: `message revisions` lists them. Since 1.1.3 every correction and retraction keeps them, so it is true on every edited or retracted row except one patched by an older build while `preserve_history` was off; absent otherwise. */
+    /** Since 1.0.0-rc1. True on an edited or retracted row whose earlier forms were kept: `message revisions` lists them. Since 1.1.3 they are kept while the installation setting `preserve_history` is on (the default), so it is true on an edited or retracted row patched while it was on; absent otherwise, and on every row once the setting is turned off, which deletes what was kept. */
     has_history?: boolean;
     is_outgoing: boolean;
     jid?: Jid;
@@ -1074,7 +1074,7 @@ export type MessageOwnReadReply = {
 
 /** Since 1.0.0-rc1. One kept form of a message (`message revisions`): what it said before a correction, each correction, and its retraction. */
 export type MessageRevision = {
-    /** The form's files as the row named them ({url name mime size}); empty for text, a correction and a retraction. Since 1.1.3 a retracted message's downloaded copy stays on the device as well (before, it was deleted). */
+    /** The form's files as the row named them ({url name mime size}); empty for text, a correction and a retraction. Since 1.1.3, while `preserve_history` is on, a retracted message's downloaded copy stays on the device as well; off, it is deleted with the retraction, and turning the setting off deletes those kept. */
     attachments: Dict[];
     /** The text, as `Message.body` holds it; empty for a retraction. */
     body: string;
@@ -7123,7 +7123,7 @@ export type MessageRemovedEvent = {
     timestamp: TimestampUs;
 };
 
-/** A message was retracted. The row stays, reading as retracted (the host's "Message retracted"); since 1.1.3 what it said is always kept as its revisions (`message revisions`, `Message.has_history`). No message is ever removed by a retraction. */
+/** A message was retracted. The row stays, reading as retracted (the host's "Message retracted"); with `preserve_history` on (the default since 1.1.3) what it said is kept as its revisions (`message revisions`, `Message.has_history`); off, nothing of it is. No message is ever removed by a retraction. */
 export type MessageRetractedEvent = {
     /** The account the event is about. */
     acc: Jid;
@@ -9547,7 +9547,7 @@ export class MessageWire {
         return this.#backend.request<T>('message', 'chat_state', args);
     }
 
-    /** Clear a chat's local history from view, or every chat's: its rows leave every read, search and preview and the read watermark goes, while nothing is deleted (since 1.1.3): the rows move to the store's archive with their revisions and reactions kept. Local only, nothing is retracted, and the next catch-up may bring back what the server still holds. Answers the count of rows that left the chat; message <Cleared>. */
+    /** Clear a chat's local history, or every chat's: its rows leave every read, search and preview and the read watermark goes. With the installation setting `preserve_history` on (the default since 1.1.3) nothing is deleted: the rows move to the store's archive with their revisions and reactions kept. Off, they are deleted with their revisions and reactions, and turning the setting off deletes what was archived. Local only, nothing is retracted, and the next catch-up may bring back what the server still holds. Answers the count of rows that left the chat; message <Cleared>. */
     clear_history<T = string>(args: MessageClearHistoryArgs): Promise<T> {
         return this.#backend.request<T>('message', 'clear_history', args);
     }
@@ -9642,7 +9642,7 @@ export class MessageWire {
         this.#backend.notify('message', 'resend', args);
     }
 
-    /** Retract our own message (XEP-0424), in a 1:1, a private message or a room; in a room it names the room's stanza-id, and another occupant's message is moderation's (moderate). Here the row reads as retracted and keeps what it said as its revisions (since 1.1.3, `message revisions`). */
+    /** Retract our own message (XEP-0424), in a 1:1, a private message or a room; in a room it names the room's stanza-id, and another occupant's message is moderation's (moderate). Here the row reads as retracted; with `preserve_history` on (the default since 1.1.3) it keeps what it said as its revisions (`message revisions`), off it keeps nothing and its downloaded files are deleted. */
     retract<T = string>(args: MessageRetractArgs): Promise<T> {
         return this.#backend.request<T>('message', 'retract', args);
     }
@@ -9657,7 +9657,7 @@ export class MessageWire {
         return this.#backend.request<T>('message', 'retry_upload', args);
     }
 
-    /** The earlier forms of a message, oldest first: what it said before each correction and before its retraction (`Message.has_history`). Since 1.1.3 always kept and never deleted: a retracted message reads as retracted and its text and files stay here. Empty for a message never patched (or patched by an older build while `preserve_history` was off). */
+    /** The earlier forms of a message, oldest first: what it said before each correction and before its retraction (`Message.has_history`). Kept while the installation setting `preserve_history` is on (the default since 1.1.3): a retracted message reads as retracted and its text and files stay here. Empty for a message never patched, one patched while the setting was off, and every message once it is turned off. */
     revisions<T = MessageRevision[]>(args: MessageRevisionsArgs): Promise<T> {
         return this.#backend.request<T>('message', 'revisions', args);
     }
@@ -10353,7 +10353,7 @@ export class OtrWire {
         return this.#backend.request<T>('otr', 'fingerprint', args);
     }
 
-    /** End and forget: `otr end`, then the secret chat's entry goes and its history is cleared from view as `message clear_history` clears it, archived and not deleted since 1.1.3 (message <Cleared>, chatlist <Remove>). The fingerprint's trust is kept: it is the peer's, not the chat's. */
+    /** End and forget: `otr end`, then the secret chat's entry goes and its history is cleared as `message clear_history` clears it: archived while `preserve_history` is on (the default since 1.1.3), deleted while it is off (message <Cleared>, chatlist <Remove>). The fingerprint's trust is kept: it is the peer's, not the chat's. */
     forget<T = string>(args: OtrForgetArgs): Promise<T> {
         return this.#backend.request<T>('otr', 'forget', args);
     }
@@ -10702,7 +10702,7 @@ export class SearchWire {
     }
 }
 
-/** Installation-wide settings, a key/value store the host reads and writes, and the installation's answers about certificates that do not verify for the requests of no account (CERTPIN). Keys are free-form. `preserve_history` (since 1.0.0-rc1, deprecated and ignored since 1.1.3): every account always keeps the earlier forms of a message a correction or retraction replaces (`message revisions`) and never deletes them; the key may still be written and read, and changes nothing. `xml_console_backlog` (a count; unset or 0 is none, at most 100000): each account's session keeps the last that many elements of its stream in memory, rendered and redacted as the XML console's and 2 MiB of text at most, whether the console is on or not, for `account xml_console` to answer as its `backlog`; applied to every account at once when set, never stored beyond the setting itself and never logged; 0 drops what was kept. `otr_enabled` (`0` or `1`, unset is `1`, since 1.1.0): OTR v3 secret chats (module `otr`); at 0 nothing of them is offered and an OTR message is the foreign-encryption notice. `mtproto_enabled` (`0` or `1`, unset is `1`, since 1.1.3): Telegram secret chats over a gateway (module `mtproto`); at 0 the feature is not advertised, nothing is started or accepted and the gateway's relaying is refused. `messages_from_strangers` (`0` or `1`, unset is `0`): at 0 a one-to-one stanza (message, sealed or not, call propose, file offer, captcha, mediated invite) from a stranger is dropped unread and told as message `<Blocked>` with reason `stranger`. Not a stranger, as ejabberd's mod_block_strangers allows: a roster item at subscription to, from or both; a user of a transport (XEP-0100), that is a sender whose domain part is a bare domain JID in the roster at subscription to or both (the account registered with and subscribed to that gateway; a gateway at from or none vouches for nobody), whether or not the user is a roster item; a server or component (a JID with no localpart); a room joined or subscribed to; the account's own copies. The archive catch-up applies the same rule. Reserved at 0.9.9-alpha6 and read by nothing yet: `link_previews` (`never`, `sender` or `always`; unset is `never`) -- whether XEP-0511 link previews are attached to links we send (`sender`, `always`) and shown on rows received (`always`), Message.link_metadata. */
+/** Installation-wide settings, a key/value store the host reads and writes, and the installation's answers about certificates that do not verify for the requests of no account (CERTPIN). Keys are free-form. `preserve_history` (`0` or `1`, unset is `1`, since 1.0.0-rc1; on by default since 1.1.3): the master switch of kept history. On, no message is ever deleted: every account keeps the earlier forms of a message a correction or retraction replaces (`message revisions`), a retracted message's downloaded files stay, and `message clear_history` archives rows instead of deleting them. `0`: a correction overwrites and keeps nothing, a retraction leaves only its tombstone and deletes the message's downloaded files, `clear_history` deletes; setting it to `0` deletes everything kept so far (revisions, archived rows, the retracted messages' files) from every account's store, an account not loaded as its client starts; set to `1` again, keeping starts from then. `xml_console_backlog` (a count; unset or 0 is none, at most 100000): each account's session keeps the last that many elements of its stream in memory, rendered and redacted as the XML console's and 2 MiB of text at most, whether the console is on or not, for `account xml_console` to answer as its `backlog`; applied to every account at once when set, never stored beyond the setting itself and never logged; 0 drops what was kept. `otr_enabled` (`0` or `1`, unset is `1`, since 1.1.0): OTR v3 secret chats (module `otr`); at 0 nothing of them is offered and an OTR message is the foreign-encryption notice. `mtproto_enabled` (`0` or `1`, unset is `1`, since 1.1.3): Telegram secret chats over a gateway (module `mtproto`); at 0 the feature is not advertised, nothing is started or accepted and the gateway's relaying is refused. `messages_from_strangers` (`0` or `1`, unset is `0`): at 0 a one-to-one stanza (message, sealed or not, call propose, file offer, captcha, mediated invite) from a stranger is dropped unread and told as message `<Blocked>` with reason `stranger`. Not a stranger, as ejabberd's mod_block_strangers allows: a roster item at subscription to, from or both; a user of a transport (XEP-0100), that is a sender whose domain part is a bare domain JID in the roster at subscription to or both (the account registered with and subscribed to that gateway; a gateway at from or none vouches for nobody), whether or not the user is a roster item; a server or component (a JID with no localpart); a room joined or subscribed to; the account's own copies. The archive catch-up applies the same rule. Reserved at 0.9.9-alpha6 and read by nothing yet: `link_previews` (`never`, `sender` or `always`; unset is `never`) -- whether XEP-0511 link previews are attached to links we send (`sender`, `always`) and shown on rows received (`always`), Message.link_metadata. */
 export class SettingWire {
     readonly #backend: WireBackend;
 

@@ -205,6 +205,7 @@
     "Close (Esc)": "Aizvērt (Esc)",
     "Could not unlink {network}: {reason}": "Neizdevās atsaistīt {network}: {reason}",
     "Delete and start over": "Dzēst un sākt no jauna",
+    "Delete this message for everyone? It will read “Message retracted”, and what it said is not kept.": "Dzēst šo ziņu visiem? Tās vietā būs “Ziņa atsaukta”, un tās saturs netiks saglabāts.",
     "Encrypt now": "Šifrēt tagad",
     "Encrypt with a passphrase…": "Šifrēt ar paroles frāzi…",
     "Encrypted with your passphrase.": "Šifrēts ar jūsu paroles frāzi.",
@@ -213,6 +214,7 @@
     "Encrypted. The key is held by this phone's secure hardware (StrongBox) and released with your screen lock or fingerprint.": "Šifrēts. Atslēgu glabā šī tālruņa drošā aparatūra (StrongBox), un to atbrīvo ar ekrāna bloķēšanu vai pirksta nospiedumu.",
     "Encrypted. The key is held by the Android Keystore.": "Šifrēts. Atslēgu glabā Android Keystore.",
     "Encrypted. The key is held by the Android Keystore and released with your screen lock or fingerprint.": "Šifrēts. Atslēgu glabā Android Keystore, un to atbrīvo ar ekrāna bloķēšanu vai pirksta nospiedumu.",
+    "Every earlier version of a message kept so far is deleted from this device.": "Visas līdz šim saglabātās ziņu iepriekšējās versijas tiks izdzēstas no šīs ierīces.",
     "It was sent to you encrypted. Some of the chats you picked are not end-to-end encrypted, so the file will be uploaded again without encryption and the server can read it.": {
         "zero": "Tie jums tika nosūtīti šifrēti. Dažām no izvēlētajām tērzēšanām nav pilnīgas šifrēšanas, tāpēc faili tiks augšupielādēti vēlreiz bez šifrēšanas un serveris tos varēs izlasīt.",
         "one": "Tas jums tika nosūtīts šifrēts. Dažām no izvēlētajām tērzēšanām nav pilnīgas šifrēšanas, tāpēc fails tiks augšupielādēts vēlreiz bez šifrēšanas un serveris to varēs izlasīt.",
@@ -223,7 +225,9 @@
         "one": "Tas jums tika nosūtīts šifrēts. {chat} nav pilnīgas šifrēšanas, tāpēc fails tiks augšupielādēts vēlreiz bez šifrēšanas un serveris to varēs izlasīt.",
         "other": "Tie jums tika nosūtīti šifrēti. {chat} nav pilnīgas šifrēšanas, tāpēc faili tiks augšupielādēti vēlreiz bez šifrēšanas un serveris tos varēs izlasīt."
     },
+    "Keeps every earlier version of a message on this device: the text before each edit, and what a deleted message said. The sender is not told. Off: only the latest version is kept.": "Glabā šajā ierīcē visas ziņas iepriekšējās versijas: tekstu pirms katra labojuma un to, kas bija dzēstajā ziņā. Sūtītājam par to netiek paziņots. Izslēgts: tiek glabāta tikai jaunākā versija.",
     "Link {network}": "Sasaistīt {network}",
+    "Preserve complete history": "Saglabāt pilnu vēsturi",
     "Send this file unencrypted?": {
         "zero": "Sūtīt šos failus bez šifrēšanas?",
         "one": "Sūtīt šo failu bez šifrēšanas?",
@@ -231,6 +235,7 @@
     },
     "Send unencrypted": "Sūtīt bez šifrēšanas",
     "Start over": "Sākt no jauna",
+    "Stop preserving history?": "Pārtraukt vēstures saglabāšanu?",
     "The gateway asks nothing to link.": "Vārteja sasaistei neko neprasa.",
     "The gateway forgets your {network} account, and its contacts leave your contact list. Your chats with them stay.": "Vārteja aizmirsīs jūsu {network} kontu, un tā kontakti pazudīs no kontaktu saraksta. Sarunas ar viņiem paliks.",
     "This gateway links on the web: {url}": "Šo vārteju sasaista tīmeklī: {url}",

@@ -184,10 +184,12 @@ mockHandler('message.raw_xml', (args, ctx) => {
 
 /**
  * A message's earlier forms as tacky keeps them (messagestore "Revisions"):
- * the row's form before the first patch, then each patch's. Always kept --
- * a message is never deleted -- per transport, keyed by chat and stamp.
+ * the row's form before the first patch, then each patch's, per transport,
+ * keyed by chat and stamp. Kept unless `preserve_history` is `0`
+ * (mock-transport's setting.set marks it, and erases what was kept).
  */
 export function keepRevision(state: Map<string, unknown>, jid: string, m: Message, kind: 'edit' | 'retract', body: string): void {
+    if (state.get('history-off') === true) return;
     const all = (state.get('revisions') ?? new Map()) as Map<string, JsonValue[]>;
     state.set('revisions', all);
     const key = `${jid} ${m.timestamp}`;

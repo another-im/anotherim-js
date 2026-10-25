@@ -22,7 +22,7 @@ import { androidFiles, openBytes, saveToDownloads, shareBytes } from './android-
 import { Avatars } from './avatars.js';
 import { Colors } from './colors.js';
 import { Settings } from './settings.js';
-import { USE_THREADS } from './preferences.js';
+import { preservesHistory, USE_THREADS } from './preferences.js';
 import { modules } from '../edition.js';
 import { Ui } from './ui.js';
 import { copyImage } from './clipboard.js';
@@ -317,6 +317,7 @@ export class Store {
             onInserted: (rows) => {
                 for (const m of rows) this.#fetchInline(m);
             },
+            preserving: () => preservesHistory(this.settings),
         });
     }
 

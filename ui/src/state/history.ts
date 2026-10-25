@@ -69,6 +69,12 @@ export interface HistoryHooks {
     onMessages?: (messages: Message[]) => void;
     /** Rows that are new to the window, for the thumbnails they imply. */
     onInserted?: (rows: Message[]) => void;
+    /**
+     * Whether tacky keeps a message's earlier forms (`preserve_history`, on
+     * unless told otherwise): a `<Retracted>` then leaves the row with a
+     * history, which the event does not carry.
+     */
+    preserving?: () => boolean;
 }
 
 type Listener = (s: HistoryState) => void;
@@ -533,10 +539,15 @@ export class ChatHistory {
                 this.#confirmed(ts, num(args.newtimestamp), str(args.server_status));
                 return;
             case 'Retracted':
-                // A tombstone: kept for paging and anchoring, its payload gone.
-                // What it said is kept as its history (tacky never deletes a
-                // message), which the event does not say.
-                this.#patchRow(ts, (m) => ({ ...m, retracted: true, content: undefined, has_history: true }));
+                // A tombstone: kept for paging and anchoring, its payload gone
+                // -- to its history while tacky keeps one (`preserve_history`,
+                // on by default), which the event does not say.
+                this.#patchRow(ts, (m) => ({
+                    ...m,
+                    retracted: true,
+                    content: undefined,
+                    ...((this.#hooks.preserving?.() ?? true) ? { has_history: true } : {}),
+                }));
                 return;
             case 'Tail':
                 // The event names the scope of the chat's newest message: a

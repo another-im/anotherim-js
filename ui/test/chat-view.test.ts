@@ -655,8 +655,9 @@ describe('<aim-chat-view> with the store', () => {
         await done();
     });
 
-    it('keeps an edit and a retraction as Edit history, with no setting, and shows them in its sheet', async () => {
-        // The user, 2026-10-25: "we are never deleting messages in any protocol".
+    it('keeps an edit and a retraction as Edit history with preserve_history unset (on), and shows them in its sheet', async () => {
+        // The user, 2026-10-25: "we are never deleting messages in any protocol",
+        // and preserve_history is the master switch, on by default.
         const { store, rowOf, done } = await page();
         const chat = CHATS.find((c) => c.jid === PAVEL)!;
         const plain = { ...own, edited: false, retracted: false, has_history: false };
@@ -697,12 +698,15 @@ describe('<aim-chat-view> with the store', () => {
         await done();
     });
 
-    it('offers Edit history on any edited or retracted message, even one with nothing kept', async () => {
+    it('offers Edit history only on a message that has one', async () => {
         const { store, done } = await page();
         const chat = CHATS.find((c) => c.jid === PAVEL)!;
         const retracted = HISTORY[PAVEL]!.find((m) => m.retracted)!;
-        expect(menuItems('message', { acc: ACC, chat, message: retracted }, store).map((i) => i.label)).toContain('Edit history');
-        expect(menuItems('message', { acc: ACC, chat, message: { ...theirs, edited: true } }, store).map((i) => i.label)).toContain('Edit history');
+        const labels = (message: Message) => menuItems('message', { acc: ACC, chat, message }, store).map((i) => i.label);
+        expect(labels(retracted)).not.toContain('Edit history');
+        expect(labels({ ...theirs, edited: true })).not.toContain('Edit history');
+        expect(labels({ ...retracted, has_history: true })).toContain('Edit history');
+        expect(labels({ ...theirs, edited: true, has_history: true })).toContain('Edit history');
         const sheet = document.createElement('aim-message-history');
         sheet.store = store;
         sheet.acc = ACC;
@@ -711,6 +715,47 @@ describe('<aim-chat-view> with the store', () => {
         document.body.append(sheet);
         await vi.waitFor(() => expect(sheet.shadowRoot!.textContent).toContain('No earlier versions of this message were kept.'));
         sheet.remove();
+        await done();
+    });
+
+    it('with preserve_history off keeps nothing: no Edit history after an edit and a retraction, and Delete says so', async () => {
+        const { store, rowOf, done } = await page();
+        store.settings.set('preserve_history', '0');
+        await settle();
+        store.api.messageEdit(ACC, PAVEL, own.timestamp, 'changed');
+        await settle();
+        const el = rowOf(own.timestamp);
+        rightClick(el);
+        expect(store.ui.state.menu!.items.map((i) => i.label)).not.toContain('Edit history');
+        store.ui.state.menu!.items.find((i) => i.label === 'Delete')!.run();
+        await settle();
+        const dialog = store.ui.state.dialog!;
+        expect(dialog.type === 'confirm' && dialog.text).toBe('Delete this message for everyone? It will read “Message retracted”, and what it said is not kept.');
+        if (dialog.type === 'confirm') dialog.resolve(true);
+        await settle();
+        const row = store.state.messages.find((m) => m.timestamp === own.timestamp)!;
+        expect(row.retracted).toBe(true);
+        expect(row.has_history).toBeFalsy();
+        expect(await store.api.messageRevisions(ACC, PAVEL, own.timestamp)).toEqual([]);
+        await done();
+    });
+
+    it('turning preserve_history off erases what was kept: the row no longer offers Edit history', async () => {
+        const { store, done } = await page();
+        const chat = CHATS.find((c) => c.jid === PAVEL)!;
+        store.api.messageEdit(ACC, PAVEL, own.timestamp, 'changed');
+        await settle();
+        expect((await store.api.messageRevisions(ACC, PAVEL, own.timestamp)).length).toBe(2);
+        store.settings.set('preserve_history', '0');
+        await settle();
+        expect(await store.api.messageRevisions(ACC, PAVEL, own.timestamp)).toEqual([]);
+        // Back on, keeping starts again from the next edit.
+        store.settings.set('preserve_history', '1');
+        await settle();
+        store.api.messageEdit(ACC, PAVEL, own.timestamp, 'again');
+        await settle();
+        const row = store.state.messages.find((m) => m.timestamp === own.timestamp)!;
+        expect(menuItems('message', { acc: ACC, chat, message: row }, store).map((i) => i.label)).toContain('Edit history');
         await done();
     });
 

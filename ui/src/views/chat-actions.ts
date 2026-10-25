@@ -3,6 +3,7 @@ import { messageAttachments, messageBody, messageCall } from '../protocol/model.
 import { chatSearch } from '../state/chat-search.js';
 import { drafts, label } from '../state/drafts.js';
 import { carriesEncryptedFile } from '../state/forward.js';
+import { preservesHistory } from '../state/preferences.js';
 import { reason } from '../state/reason.js';
 import { selection } from '../state/selection.js';
 import { threads } from '../state/threads.js';
@@ -49,11 +50,13 @@ export function canEdit(m: Message): boolean {
 }
 
 /**
- * "Edit history": a message is never deleted (the user, 2026-10-25), so an
- * edited or retracted one keeps what it said before (`message revisions`).
+ * "Edit history": offered only on a row that has one -- an edited or
+ * retracted message whose earlier forms tacky kept (`Message.has_history`)
+ * while `preserve_history` was on, its default. Off, nothing is kept and
+ * turning it off erases what was, so the row says none.
  */
 export function hasHistory(m: Message): boolean {
-    return m.edited || m.retracted || m.has_history === true;
+    return m.has_history === true;
 }
 
 /** Hidden in a room, where deleting is moderation and a retract would be ignored. */
@@ -118,7 +121,9 @@ export function viewXml(store: Store, acc: string, chat: string, m: Message): vo
 export async function confirmDelete(store: Store, acc: string, chat: string, m: Message): Promise<void> {
     const ok = await store.ui.confirm({
         title: t('Delete message'),
-        text: t('Delete this message for everyone? It will read “Message retracted”; what it said stays in its edit history on this device.'),
+        text: preservesHistory(store.settings)
+            ? t('Delete this message for everyone? It will read “Message retracted”; what it said stays in its edit history on this device.')
+            : t('Delete this message for everyone? It will read “Message retracted”, and what it said is not kept.'),
         confirm: t('Delete'),
         danger: true,
     });

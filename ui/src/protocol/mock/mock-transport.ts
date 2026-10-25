@@ -1047,6 +1047,15 @@ export class MockTransport implements Transport {
                 return this.#settings.get(String(args.key ?? '')) ?? '';
             case 'setting.set':
                 this.#settings.set(String(args.key ?? ''), String(args.value ?? ''));
+                // tacky's history switch: off keeps nothing and erases what was kept.
+                if (args.key === 'preserve_history') {
+                    const off = String(args.value ?? '') === '0';
+                    this.#featureState.set('history-off', off);
+                    if (off) {
+                        this.#featureState.delete('revisions');
+                        for (const rows of Object.values(this.#history)) for (const m of rows) delete m.has_history;
+                    }
+                }
                 this.#emit('setting', 'Changed', { key: String(args.key ?? ''), value: String(args.value ?? '') });
                 return null;
 
