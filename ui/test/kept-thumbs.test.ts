@@ -171,6 +171,59 @@ describe('a thumbnail once drawn', () => {
     });
 });
 
+describe('our own picture, sent by path', () => {
+    /*
+     * The user, 2026-10-25: "when open a chat (i tried chat with myself) -
+     * the attachment previews are in place. but then it blinks with blue
+     * for 0.5 sec and then shows again". Our own picture is not under the
+     * policy, and was read from its path and decoded again on every open;
+     * a row's own ask (`draw`) takes the kept thumbnail as `auto` does.
+     */
+    function reading(api: TackyApi) {
+        const count = { reads: 0 };
+        (api as unknown as { fileRead: () => Promise<Uint8Array> }).fileRead = async () => {
+            count.reads++;
+            return new Uint8Array([4, 4, 4]);
+        };
+        return count;
+    }
+
+    it('is drawn again from memory after a chat switch, with its original not read again', async () => {
+        const { api } = fakeApi(new Map());
+        const count = reading(api);
+        const a = attachments(api);
+        a.want(OWN, { draw: true, mime: 'image/png', path: '/outbox/pic.png' });
+        await until(() => a.get(OWN)?.state === 'done');
+        expect(count.reads).toBe(1);
+        a.release();
+        a.want(OWN, { draw: true, mime: 'image/png', path: '/outbox/pic.png' });
+        expect(a.get(OWN)).toMatchObject({ state: 'done', width: 4000, height: 3000 });
+        expect(count.reads).toBe(1);
+        expect(thumbnail).toHaveBeenCalledTimes(1);
+        expect(httpGet).not.toHaveBeenCalled();
+    });
+
+    it('is drawn from the store in the next run, before its path is read', async () => {
+        const store = new Map<string, Kept>([[OWN, { bytes: new Uint8Array([7, 7]), mime: 'image/webp', width: 640, height: 480 }]]);
+        const { api } = fakeApi(store);
+        const count = reading(api);
+        const a = attachments(api);
+        a.want(OWN, { draw: true, mime: 'image/png', path: '/outbox/pic.png' });
+        await until(() => a.get(OWN)?.state === 'done');
+        expect(a.get(OWN)).toMatchObject({ width: 640, height: 480 });
+        expect(count.reads).toBe(0);
+        expect(thumbnail).not.toHaveBeenCalled();
+    });
+
+    it('is not stood in for by a kept thumbnail on a tap: that is the reader asking for the picture', async () => {
+        const { api, log } = fakeApi(new Map());
+        const a = attachments(api);
+        a.want(OWN, { mime: 'image/png' });
+        await until(() => a.get(OWN)?.state === 'done');
+        expect(log.some((l) => l.startsWith('get '))).toBe(false);
+    });
+});
+
 describe('a picture loaded by hand', () => {
     it('is drawn from the cache on the next visit, where the policy alone would leave it at "Tap to load"', async () => {
         const held = fakeCaches();

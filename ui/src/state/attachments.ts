@@ -356,8 +356,15 @@ export class Attachments {
      * image -- and is subject to the policy and the size cap. One the reader
      * asked for never is. Calling this repeatedly is free: a finished
      * attachment answers from memory and an in-flight one is joined.
+     *
+     * `draw` is a row drawing what it holds, our own picture included,
+     * which is not under the policy (`auto` is false for it) but is drawn
+     * from its kept thumbnail all the same: reading and decoding the
+     * original again on every open tore down a picture already on screen
+     * (the user, 2026-10-25: "it blinks with blue for 0.5 sec and then
+     * shows again"). `auto` implies it.
      */
-    want(url: string, opts: { auto?: boolean; from?: string; mime?: string; path?: string; size?: number } = {}): void {
+    want(url: string, opts: { auto?: boolean; draw?: boolean; from?: string; mime?: string; path?: string; size?: number } = {}): void {
         this.noteSize(url, opts.size);
         /*
          * Every exit below says so. Three of the four are silent by design --
@@ -388,11 +395,12 @@ export class Attachments {
         }
         // An image drawn before this run is drawn from the thumbnail held
         // in memory: no read, no decryption, no decode, and no request
-        // whatever the policy would say. Only a row's own ask: a tap is the
-        // reader asking for the picture. (One kept in the store from an
-        // earlier run is asked for where the fetch or the refusal would
-        // otherwise begin, `#fetch` and `#refuse`.)
-        if (opts.auto && opts.mime?.startsWith('image/') && this.#drawKept(url)) return;
+        // whatever the policy would say. Only a row's own ask (`draw`, or
+        // `auto`): a tap is the reader asking for the picture. (One kept in
+        // the store from an earlier run is asked for where the fetch or the
+        // refusal would otherwise begin, `#fetch` and `#refuse`.)
+        const draw = opts.auto === true || opts.draw === true;
+        if (draw && opts.mime?.startsWith('image/') && this.#drawKept(url)) return;
         // A direct file is already on this device: reading it asks nobody
         // for anything, so the policy about outbound requests does not apply.
         if (opts.auto && !direct) {
@@ -502,27 +510,6 @@ export class Attachments {
         return this.#drawKept(url);
     }
 
-    /**
-     * A thumbnail of `url` for a chat list row (#34), read-only: the one
-     * held in memory, else the one kept in `acc`'s store (`file
-     * get_thumbnail`), else null. Never fetches, never decodes an original
-     * and never changes what a message row shows: the list is not the chat.
-     */
-    async keptThumb(acc: string, url: string): Promise<Blob | null> {
-        const k = this.#kept.get(url);
-        if (k) return k.blob;
-        if (!acc || !url) return null;
-        try {
-            const got = await Promise.race([
-                this.#api.fileThumbnail(acc, url),
-                new Promise<null>((resolve) => setTimeout(() => resolve(null), KEPT_WAIT_MS)),
-            ]);
-            return got && got.mime.startsWith('image/') ? new Blob([got.bytes as BlobPart], { type: got.mime }) : null;
-        } catch {
-            return null;
-        }
-    }
-
     /** Hold a thumbnail in memory, dropping the least recently drawn past the cap. */
     #remember(url: string, blob: Blob, width: number, height: number, size: number): void {
         const old = this.#kept.get(url);
@@ -553,10 +540,10 @@ export class Attachments {
             .catch((err: unknown) => trace('media', 'keep thumbnail: failed', { url: loggable(url), error: err }));
     }
 
-    #start(url: string, opts: { auto?: boolean; from?: string; mime?: string }): void {
+    #start(url: string, opts: { auto?: boolean; draw?: boolean; from?: string; mime?: string }): void {
         trace('media', 'want: starting', { url: loggable(url), auto: opts.auto === true, mime: opts.mime ?? '' });
         this.#set(url, { state: 'active', loaded: 0, total: 0, src: '', width: 0, height: 0, error: '' });
-        void this.#fetch(url, opts.auto === true, opts.mime ?? '', opts.from ?? '');
+        void this.#fetch(url, opts.auto === true, opts.mime ?? '', opts.from ?? '', opts.auto === true || opts.draw === true);
     }
 
     /**
@@ -846,7 +833,11 @@ export class Attachments {
 
     // -- the fetch -----------------------------------------------------
 
-    async #fetch(url: string, auto: boolean, mime: string, from = ''): Promise<void> {
+    async #fetch(url: string, auto: boolean, mime: string, from = '', draw = auto): Promise<void> {
+        // A picture drawn in an earlier run has its thumbnail in the store:
+        // the row is drawn from it, and the original waits for the viewer
+        // -- our own too, before its original is read from its path.
+        if (draw && mime.startsWith('image/') && (await this.#askKept(url))) return;
         // Our own file, still where the backend was handed it: read there,
         // and no GET of our own upload -- nor a `file read` of a direct url
         // the sender's store does not hold (#47).
@@ -858,9 +849,6 @@ export class Attachments {
                 this.#set(url, { state: 'failed', loaded: 0, total: 0, src: '', width: 0, height: 0, error: message(err) }),
             );
         }
-        // A picture drawn in an earlier run has its thumbnail in the store:
-        // the row is drawn from it, and the original waits for the viewer.
-        if (auto && mime.startsWith('image/') && (await this.#askKept(url))) return;
         const secret = parseAesgcmUrl(url);
         // An `aesgcm://` URL is fetched in its `https://` form, and cached
         // under that, so two messages quoting the same file share one copy.

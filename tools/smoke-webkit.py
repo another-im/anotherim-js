@@ -2546,6 +2546,57 @@ SCREENS.append(('media bubbles', 1100, 720, [
     ('a clip in the clear wears no padlock, as text in the clear does', f"!{MEDIA}[3].shadowRoot.querySelector('.meta .plain, .meta .omemo')"),
 ]))
 
+# A picture already drawn is never drawn again (the user, 2026-10-25: "when
+# open a chat (i tried chat with myself) - the attachment previews are in
+# place. but then it blinks with blue for 0.5 sec and then shows again").
+# A picture of ours goes to Saved messages and is drawn there; the chat is
+# left and opened again, and a probe watches the picture for a second from
+# the open: one <img>, one src, its transfer never fetching again (what
+# took the half second: the original read and decoded on every open), and
+# once drawn never an unfinished image in its place. The
+# chat list's row for it is the glyph and "Picture", no thumbnail, and
+# every row keeps one height. The picture is larger than a row's 320-pixel
+# copy, as a photograph is: a smaller one is its own copy and kept nowhere.
+SELF_PIC = "location.origin + '/icons/icon-512.png'"
+SELF_SEND = (
+    "const c = document.createElement('canvas'); c.width = 72; c.height = 160; "
+    "const g = c.getContext('2d'); g.fillStyle = '#c0392b'; g.fillRect(0, 0, 72, 160); "
+    "anotherim.store.api.messageSendFile('ann@another.im', 'ann@another.im', "
+    f"{{ url: {SELF_PIC}, name: 'self.png', mime: 'image/png', size: 4000, thumb: c.toDataURL('image/png'), thumbWidth: 72, thumbHeight: 160 }})"
+)
+SELF_PROBE = (
+    f"const url = {SELF_PIC}; window.__probe = {{ els: [], srcs: [], states: [], blank: 0, seen: false, samples: 0, done: false }}; "
+    # The cache answers in half a second, as the desktop's `file read
+    # -path` of a photograph does: a picture read again shows in the probe.
+    "const match = Cache.prototype.match; Cache.prototype.match = function (...a) { return new Promise((r) => setTimeout(r, 500)).then(() => match.apply(this, a)); }; "
+    "const stop = anotherim.store.subscribe(() => { const s = anotherim.store.state.transfers[url]?.state || ''; if (s !== window.__probe.states.at(-1)) window.__probe.states.push(s); }); "
+    f"const pic = () => {{ const r = {ROWS}.filter((x) => x.message?.content?.attachments?.[0]?.url === url).at(-1); return r ? r.shadowRoot.querySelector('img.shot, .shot--waiting') : null; }}; "
+    "const t0 = performance.now(); "
+    "const tick = () => { const p = window.__probe; const el = pic(); if (el) { p.samples++; if (el !== p.els.at(-1)) p.els.push(el); "
+    "const src = el.tagName === 'IMG' ? el.getAttribute('src') || '' : ''; const drawn = !!src && el.complete && el.naturalWidth > 0; if (drawn) p.seen = true; else if (p.seen) p.blank++; "
+    "if (src && src !== p.srcs.at(-1)) p.srcs.push(src); } "
+    "if (performance.now() - t0 < 1000) setTimeout(tick, 4); else { p.done = true; stop(); Cache.prototype.match = match; } }; "
+    "anotherim.store.openChat('ann@another.im'); tick()"
+)
+SELF_ROW = f"[...{LIST}.querySelectorAll('li')].find((l) => l.textContent.includes('Saved messages'))"
+SCREENS.append(('saved messages picture', 1100, 720, [
+    SELF_SEND,
+    "anotherim.store.openChat('ann@another.im')",
+    "void 0",
+    "void 0",
+    ('our picture is drawn in Saved messages', f"{ROWS}.some((r) => {{ const i = r.shadowRoot.querySelector('img.shot'); return r.message?.content?.attachments?.[0]?.url === {SELF_PIC} && !!i && i.complete && i.naturalWidth > 0; }})"),
+    OPEN_PAVEL,
+    SELF_PROBE,
+    "void 0",
+    "void 0",
+    "void 0",
+    ('opened again, the picture is one element with one src from the first paint', "window.__probe.done && window.__probe.samples > 20 && window.__probe.els.length === 1 && window.__probe.srcs.length === 1 && window.__probe.els[0].tagName === 'IMG'"),
+    ('nothing read or decoded again: its transfer is drawn from the kept thumbnail, never fetching', "window.__probe.states.length > 0 && !window.__probe.states.includes('active') && window.__probe.states.at(-1) === 'done'"),
+    ('and once drawn, never an unfinished image in its place', "window.__probe.seen && window.__probe.blank === 0"),
+    ('the chat list row is the glyph and "Picture", no thumbnail', f"(() => {{ const p = {SELF_ROW}.querySelector('.preview'); return !p.querySelector('img') && p.querySelector('.media svg')?.getAttribute('data-icon') === 'image' && p.textContent.replace(/\\s+/g, ' ').trim() === 'Me: Picture'; }})()"),
+    ('every chat list row is one height', f"(() => {{ const h = [...{LIST}.querySelectorAll('li > button.row')].map((b) => b.getBoundingClientRect().height); return h.length >= 4 && Math.max(...h) - Math.min(...h) < 0.5; }})()"),
+]))
+
 # Stickers (the user, 2026-10-21: "stickers workflow should be redesigned.
 # first of all interface is ugly", WhatsApp's Stickers page the model): the
 # picker over the composer, its packs as their first sticker's picture and

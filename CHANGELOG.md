@@ -68,8 +68,15 @@ talks to the server.
   only".
 - "Encryption information…" in the padlock's menu and "Details…" in the
   contacts' menus have an information icon instead of a fingerprint.
+- #34 The chat list shows a picture glyph and the word Picture instead
+  of a thumbnail, so the rows keep one height; a video says Video, a
+  sticker Sticker, a voice message Voice message.
 
 **Fixed**
+- A picture already shown in a chat, your own in Saved messages
+  included, no longer blinks to a blue box for half a second when the
+  chat is opened or a delivery tick comes in: it is drawn from the
+  thumbnail kept the last time and is never redrawn.
 - In the picture viewer Left and Right step through the pictures and Esc
   closes it whatever has the keyboard, the message field under it
   included, from the moment it opens.
