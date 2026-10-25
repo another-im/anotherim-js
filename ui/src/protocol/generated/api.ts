@@ -975,12 +975,18 @@ export type Message = {
     reply_to?: Jid;
     reply_to_ts: TimestampUs;
     retracted: boolean;
+    /** Since 1.1.4, on a row of `schedule list` only: the scheduler's id for it, "" while it has not been taken. */
+    schedule_id?: string;
+    /** Since 1.1.4, on a row of `schedule list` only: when the scheduler is to send it, in microseconds since the epoch. */
+    scheduled_at?: TimestampUs;
     /** On an `omemo` row received (or one our other device sent), the fingerprint of the sending device's identity key, lowercase hex, as trust_list's `fingerprint` names it; empty on our own sends from this device, on a placeholder and on a row of no OMEMO. On an `otr` row (since 1.1.0) the peer's OTR fingerprint, 40 upper-case hex: the one it came from, or on our own the one it was encrypted to; `untrusted_sender` does not read it. Documented since 1.0.0-beta4 (it was always sent). Join it with trust_list for the device's id and trust; `untrusted_sender` is that join made for the host. */
     sender_fp?: string;
     /** The XEP-0359 ids as stored: what a reply, or a thread (THREADS.md §2), names a row by. */
     server_id?: string;
-    /** Not in the typed table, so a string: `sent`, `delivered`, ... */
+    /** Not in the typed table, so a string: `sent`, `delivered`, ... On a row of `schedule list` (since 1.1.4): `uploading` (its files going up), `pending` (on its way to the scheduler), `scheduled`, or `failed` with its `error`. */
     server_status?: string;
+    /** Since 1.1.4. 1 on a message sent or received quietly (urn:tacky:silent:0, or XEP-0334's proposed <no-notify/>; docs/protocol/silent-0.md): draw a small bell-off mark by its time; its alert was quiet. Absent when it was not. */
+    silent?: boolean;
     /** Since 1.0.6. The row is a XEP-0449 sticker: a <sticker xmlns='urn:xmpp:stickers:0'/> came (or went, stickers send) beside the XEP-0447 share that is its attachment. Draw the attachment inline as the sticker, not as a file to download; the body (content caption) is its text, an emoji most often, for a reader without the image. 0 on every other row and on a tombstone. */
     sticker: boolean;
     /** Since 1.0.6. On a sticker row only: the pack id its <sticker/> named (an item of the sender's urn:xmpp:stickers:0 node, xmpp:<sender>?pubsub;action=retrieve;node=urn:xmpp:stickers:0;item=<id> to import it), '' when it named none. Absent on every other row. */
@@ -1764,6 +1770,16 @@ export type RosterItem = {
     last_seen?: TimestampS;
     name?: string;
     subscription?: string;
+};
+
+/** Whether a chat's messages can be scheduled (schedule supported). */
+export type ScheduleSupport = {
+    /** The latest time the scheduler takes, microseconds since the epoch; 0 when not supported. */
+    max_at: TimestampUs;
+    /** "" when supported; else `secret`, `pm`, `not_subscribed`, `unsupported` or `offline`. */
+    reason: string;
+    /** Whether `at` may be given for the chat. */
+    supported: boolean;
 };
 
 /** One page of `message search`. Other fields may arrive, as strings. */
@@ -4166,6 +4182,8 @@ export type MessageSearchArgs = {
 export type MessageSendArgs = {
     /** The account's bare JID. */
     acc: Jid;
+    /** Since 1.1.4. Schedule it (urn:tacky:schedule:0, docs/protocol/schedule-0.md): microseconds since the epoch when it is to go. It is built as a send is (encrypted, its files uploaded first, never sent directly) and handed to the chat's scheduler (the chat's domain when it schedules, a gateway; else the account's server) instead of the stream; its row is in `schedule list`, not the history, until the scheduler releases it, when it moves into the history as a sent message (`message <New>`). Refused now, nothing kept: {SCHEDULE UNSUPPORTED} (no scheduler known to serve the chat, or a secret chat or a room's private message), {SCHEDULE NOT_SUBSCRIBED} (a room we are not a MUC/Sub subscriber of), {SCHEDULE TOO_FAR} (past the scheduler's max-horizon, 365 days when it does not say), {SCHEDULE TOO_MANY} (the chat or the account at the scheduler's limit), {SCHEDULE NOT_READY} (the chat's OMEMO keys are still being fetched: try again), {SCHEDULE BAD_AT}. What the scheduler refuses later makes the row `failed` with its `error` (schedule <Changed>). Answers the scheduled row's timestamp, its key for schedule edit, cancel and send_now. An `at` less than 10 seconds ahead goes at once. */
+    at?: TimestampUs;
     /** The message text. */
     body: string;
     /** The chat's JID. */
@@ -4174,6 +4192,8 @@ export type MessageSendArgs = {
     mentions?: Mention[];
     /** The stamp of the message this one answers (XEP-0461). */
     reply_to_ts?: TimestampUs;
+    /** Since 1.1.4. Send it quietly (urn:tacky:silent:0, docs/protocol/silent-0.md): the message carries <silent xmlns='urn:tacky:silent:0'/> outside any encryption, and the recipient's client and push announce it with no sound, vibration or banner; the row keeps `silent` and a retry sends it again. A Telegram secret chat sends it as that protocol's silent flag, an OTR secret chat beside its body. */
+    silent?: boolean | 0 | 1;
     /** The XEP-0201 thread; empty for the timeline. */
     thread?: string;
     /** The thread this one branched from. */
@@ -4183,12 +4203,16 @@ export type MessageSendArgs = {
 export type MessageSendAlbumArgs = {
     /** The account's bare JID. */
     acc: Jid;
+    /** Since 1.1.4. Schedule it (urn:tacky:schedule:0, docs/protocol/schedule-0.md): microseconds since the epoch when it is to go. It is built as a send is (encrypted, its files uploaded first, never sent directly) and handed to the chat's scheduler (the chat's domain when it schedules, a gateway; else the account's server) instead of the stream; its row is in `schedule list`, not the history, until the scheduler releases it, when it moves into the history as a sent message (`message <New>`). Refused now, nothing kept: {SCHEDULE UNSUPPORTED} (no scheduler known to serve the chat, or a secret chat or a room's private message), {SCHEDULE NOT_SUBSCRIBED} (a room we are not a MUC/Sub subscriber of), {SCHEDULE TOO_FAR} (past the scheduler's max-horizon, 365 days when it does not say), {SCHEDULE TOO_MANY} (the chat or the account at the scheduler's limit), {SCHEDULE NOT_READY} (the chat's OMEMO keys are still being fetched: try again), {SCHEDULE BAD_AT}. What the scheduler refuses later makes the row `failed` with its `error` (schedule <Changed>). Answers the scheduled row's timestamp, its key for schedule edit, cancel and send_now. An `at` less than 10 seconds ahead goes at once. Into an OMEMO chat, where an album goes as its files one by one and the caption after them, each is scheduled so (the caption a second later); the answer is then empty, as the album's is. */
+    at?: TimestampUs;
     /** The words sent with the files; may be empty. */
     caption?: string;
     /** The chat's JID. */
     chat: Jid;
     /** Two files or more, in the order shown. */
     files: AlbumFile[];
+    /** Since 1.1.4. Send it quietly (urn:tacky:silent:0, docs/protocol/silent-0.md): the message carries <silent xmlns='urn:tacky:silent:0'/> outside any encryption, and the recipient's client and push announce it with no sound, vibration or banner; the row keeps `silent` and a retry sends it again. A Telegram secret chat sends it as that protocol's silent flag, an OTR secret chat beside its body. */
+    silent?: boolean | 0 | 1;
     /** The XEP-0201 thread. */
     thread?: string;
     /** The thread this one branched from. */
@@ -4209,6 +4233,8 @@ export type MessageSendContactArgs = {
 export type MessageSendFileArgs = {
     /** The account's bare JID. */
     acc: Jid;
+    /** Since 1.1.4. Schedule it (urn:tacky:schedule:0, docs/protocol/schedule-0.md): microseconds since the epoch when it is to go. It is built as a send is (encrypted, its files uploaded first, never sent directly) and handed to the chat's scheduler (the chat's domain when it schedules, a gateway; else the account's server) instead of the stream; its row is in `schedule list`, not the history, until the scheduler releases it, when it moves into the history as a sent message (`message <New>`). Refused now, nothing kept: {SCHEDULE UNSUPPORTED} (no scheduler known to serve the chat, or a secret chat or a room's private message), {SCHEDULE NOT_SUBSCRIBED} (a room we are not a MUC/Sub subscriber of), {SCHEDULE TOO_FAR} (past the scheduler's max-horizon, 365 days when it does not say), {SCHEDULE TOO_MANY} (the chat or the account at the scheduler's limit), {SCHEDULE NOT_READY} (the chat's OMEMO keys are still being fetched: try again), {SCHEDULE BAD_AT}. What the scheduler refuses later makes the row `failed` with its `error` (schedule <Changed>). Answers the scheduled row's timestamp, its key for schedule edit, cancel and send_now. An `at` less than 10 seconds ahead goes at once. */
+    at?: TimestampUs;
     /** The chat's JID. */
     chat: Jid;
     /** A description of the file (XEP-0446 <desc/>), sent with its metadata; not the caption. */
@@ -4225,6 +4251,8 @@ export type MessageSendFileArgs = {
     name?: string;
     /** The file on the host running Tacky. */
     path?: string;
+    /** Since 1.1.4. Send it quietly (urn:tacky:silent:0, docs/protocol/silent-0.md): the message carries <silent xmlns='urn:tacky:silent:0'/> outside any encryption, and the recipient's client and push announce it with no sound, vibration or banner; the row keeps `silent` and a retry sends it again. A Telegram secret chat sends it as that protocol's silent flag, an OTR secret chat beside its body. */
+    silent?: boolean | 0 | 1;
     /** The size in bytes; empty when unknown. */
     size?: number | string;
     /** The XEP-0201 thread. */
@@ -4254,6 +4282,8 @@ export type MessageSendLocationArgs = {
     lat: number;
     /** Longitude in decimal degrees, WGS84. */
     lon: number;
+    /** Since 1.1.4. Send it quietly (urn:tacky:silent:0, docs/protocol/silent-0.md): the message carries <silent xmlns='urn:tacky:silent:0'/> outside any encryption, and the recipient's client and push announce it with no sound, vibration or banner; the row keeps `silent` and a retry sends it again. A Telegram secret chat sends it as that protocol's silent flag, an OTR secret chat beside its body. */
+    silent?: boolean | 0 | 1;
     /** A description of the place. */
     text?: string;
 };
@@ -5680,6 +5710,51 @@ export type RosterUnsubscribeArgs = {
     jid: Jid;
 };
 
+export type ScheduleCancelArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+    /** The chat, as message send names it: a bare JID, or room@service?join for a room. */
+    chat: Jid;
+    /** The scheduled message's key: its `timestamp` in schedule list (what the send answered). */
+    timestamp: TimestampUs;
+};
+
+export type ScheduleEditArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+    /** The new time, microseconds since the epoch. */
+    at?: TimestampUs;
+    /** The new text. */
+    body?: string;
+    /** The chat, as message send names it: a bare JID, or room@service?join for a room. */
+    chat: Jid;
+    /** The scheduled message's key: its `timestamp` in schedule list (what the send answered). */
+    timestamp: TimestampUs;
+};
+
+export type ScheduleListArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+    /** One chat's only. */
+    chat?: Jid;
+};
+
+export type ScheduleSendNowArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+    /** The chat, as message send names it: a bare JID, or room@service?join for a room. */
+    chat: Jid;
+    /** The scheduled message's key: its `timestamp` in schedule list (what the send answered). */
+    timestamp: TimestampUs;
+};
+
+export type ScheduleSupportedArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+    /** The chat, as message send names it: a bare JID, or room@service?join for a room. */
+    chat: Jid;
+};
+
 export type SearchFormArgs = {
     /** The account's bare JID. */
     acc: Jid;
@@ -5875,10 +5950,14 @@ export type StickersRemovePackArgs = {
 export type StickersSendArgs = {
     /** The account's bare JID. */
     acc: Jid;
+    /** Since 1.1.4. Schedule it (urn:tacky:schedule:0, docs/protocol/schedule-0.md): microseconds since the epoch when it is to go. It is built as a send is (encrypted, its files uploaded first, never sent directly) and handed to the chat's scheduler (the chat's domain when it schedules, a gateway; else the account's server) instead of the stream; its row is in `schedule list`, not the history, until the scheduler releases it, when it moves into the history as a sent message (`message <New>`). Refused now, nothing kept: {SCHEDULE UNSUPPORTED} (no scheduler known to serve the chat, or a secret chat or a room's private message), {SCHEDULE NOT_SUBSCRIBED} (a room we are not a MUC/Sub subscriber of), {SCHEDULE TOO_FAR} (past the scheduler's max-horizon, 365 days when it does not say), {SCHEDULE TOO_MANY} (the chat or the account at the scheduler's limit), {SCHEDULE NOT_READY} (the chat's OMEMO keys are still being fetched: try again), {SCHEDULE BAD_AT}. What the scheduler refuses later makes the row `failed` with its `error` (schedule <Changed>). Answers the scheduled row's timestamp, its key for schedule edit, cancel and send_now. An `at` less than 10 seconds ahead goes at once. */
+    at?: TimestampUs;
     /** The chat, as `message send` names it: a bare JID, or room@service?join for a room. */
     jid: Jid;
     /** The pack's id (StickerPack.id). */
     pack_id: string;
+    /** Since 1.1.4. Send it quietly (urn:tacky:silent:0, docs/protocol/silent-0.md): the message carries <silent xmlns='urn:tacky:silent:0'/> outside any encryption, and the recipient's client and push announce it with no sound, vibration or banner; the row keeps `silent` and a retry sends it again. A Telegram secret chat sends it as that protocol's silent flag, an OTR secret chat beside its body. */
+    silent?: boolean | 0 | 1;
     /** The sticker's id within the pack (Sticker.id). */
     sticker_id: string;
 };
@@ -7570,6 +7649,8 @@ export type NotifyNotifyEvent = {
     jid?: Jid;
     mention?: boolean;
     nick?: string;
+    /** Since 1.1.4. The message asked to be announced quietly (docs/protocol/silent-0.md): post it with no sound, no vibration and no heads-up or banner where the platform separates those (Android's low-importance channel, iOS's passive level, the desktop's silent notification); it still lands in the tray. */
+    silent?: boolean;
     timestamp?: number;
     unread?: number;
 };
@@ -7586,6 +7667,8 @@ export type NotifySealedEvent = {
     kind: string;
     /** The occupant's nick for `pm` and `groupchat`, "" for `chat`. */
     nick?: string;
+    /** Since 1.1.4. The message carried the silent marker (urn:tacky:silent:0, or <no-notify xmlns='urn:xmpp:hints'/>) beside its payload: tell of it quietly. */
+    silent: boolean;
     /** When it arrived, in microseconds since the epoch. */
     timestamp: TimestampUs;
 };
@@ -7901,6 +7984,16 @@ export type RosterSubscribeEvent = {
     preauth?: boolean;
     status?: string;
     type?: string;
+};
+
+/** A chat's scheduled messages changed (one added, changed, failed, cancelled, sent; here or on another device, or by the scheduler): read schedule list for it again. */
+export type ScheduleChangedEvent = {
+    /** The account the event is about. */
+    acc: Jid;
+    /** The chat whose list changed. */
+    chat: Jid;
+    /** How many scheduled messages the chat has now (its chip's number). */
+    count: number;
 };
 
 /** The domain's services were found. */
@@ -8234,6 +8327,7 @@ export interface TackyEvents {
     'presence.Own': PresenceOwnEvent;
     'roster.Changed': RosterChangedEvent;
     'roster.Subscribe': RosterSubscribeEvent;
+    'schedule.Changed': ScheduleChangedEvent;
     'search.Services': SearchServicesEvent;
     'setting.CertificateUntrusted': SettingCertificateUntrustedEvent;
     'setting.Changed': SettingChangedEvent;
@@ -10669,6 +10763,40 @@ export class RosterWire {
     /** Stop receiving a contact's presence, or withdraw our own request for it while it is unanswered (RFC 6121 3.3). */
     unsubscribe(args: RosterUnsubscribeArgs): void {
         this.#backend.notify('roster', 'unsubscribe', args);
+    }
+}
+
+/** Scheduled messages (urn:tacky:schedule:0, docs/protocol/schedule-0.md): a message written now and sent later by a scheduler, the chat's own domain when its disco#info lists the feature (a gateway to a network with scheduling of its own, which holds the message there) or else the account's server. message send, send_file, send_album and stickers send take `at` to schedule; this module lists, changes, cancels and sends them early. Every device of the account sees the same list: a device lists every scheduler it knows on each <Ready>, and again for a chat on each <changed/> headline its scheduler sends (taken only from that chat's scheduler). At the release the scheduler sends the message as the user (the server from the user's bare JID, into the archive and every resource's carbons); the copy is matched to the row by its origin-id before anything is decrypted, and the row, with the plaintext this device holds, moves into the history (message <New>). A row the scheduler no longer lists whose time is past waits, hidden, up to 30 days for that copy. Rooms: only while we are a MUC/Sub subscriber (the server's release comes from our bare JID). */
+export class ScheduleWire {
+    readonly #backend: WireBackend;
+
+    constructor(backend: WireBackend) {
+        this.#backend = backend;
+    }
+
+    /** Cancel a scheduled message: the scheduler deletes it (one it no longer has counts as deleted) and it goes from the list; it is never sent. The scheduler's refusal is the error. */
+    cancel<T = string>(args: ScheduleCancelArgs): Promise<T> {
+        return this.#backend.request<T>('schedule', 'cancel', args);
+    }
+
+    /** Change a scheduled message's text, its time, or both. A new text is for a message with no file, location or sticker (else the error): encrypted afresh as a send is, its mentions dropped, its reply kept. The scheduler's refusal is the error ({SCHEDULE TOO_FAR} past its horizon). A failed one goes back to scheduled; one never taken by the scheduler is submitted again. */
+    edit<T = string>(args: ScheduleEditArgs): Promise<T> {
+        return this.#backend.request<T>('schedule', 'edit', args);
+    }
+
+    /** The scheduled messages kept here, by their time: Messages with `scheduled_at`, `schedule_id` and `server_status` (`uploading`, `pending`, `scheduled` or `failed` with `error`), `is_outgoing` 1. Without `chat`, every chat's. Answers what is stored; the module lists from the schedulers on every <Ready> and on each <changed/> headline, and says <Changed> when a chat's list changed. */
+    list<T = Message[]>(args: ScheduleListArgs): Promise<T> {
+        return this.#backend.request<T>('schedule', 'list', args);
+    }
+
+    /** Send a scheduled message now: the scheduler releases it (a failed one is the retry; one never taken is submitted to go at once). It leaves the list and reaches the history when its copy comes back, as at its time. */
+    send_now<T = string>(args: ScheduleSendNowArgs): Promise<T> {
+        return this.#backend.request<T>('schedule', 'send_now', args);
+    }
+
+    /** Whether messages to the chat can be scheduled, asking the chat's domain and the account's server (XEP-0030) what this session has not asked yet. `reason` when not: `secret` (an OTR or Telegram secret chat), `pm` (a room's private message), `not_subscribed` (a room we are not a MUC/Sub subscriber of: offer it greyed, saying so), `unsupported` (no scheduler), `offline` (signed out, and the chat's scheduler not known yet: ask again once online). `max_at` is the latest time the scheduler takes (now plus its max-horizon); a time picker stops there. */
+    supported<T = ScheduleSupport>(args: ScheduleSupportedArgs): Promise<T> {
+        return this.#backend.request<T>('schedule', 'supported', args);
     }
 }
 
@@ -13165,6 +13293,35 @@ export class RosterTell {
     }
 }
 
+/** `schedule` with every method sent as a notify (no token, no reply). */
+export class ScheduleTell {
+    readonly #backend: WireBackend;
+
+    constructor(backend: WireBackend) {
+        this.#backend = backend;
+    }
+
+    cancel(args: ScheduleCancelArgs): void {
+        this.#backend.notify('schedule', 'cancel', args);
+    }
+
+    edit(args: ScheduleEditArgs): void {
+        this.#backend.notify('schedule', 'edit', args);
+    }
+
+    list(args: ScheduleListArgs): void {
+        this.#backend.notify('schedule', 'list', args);
+    }
+
+    send_now(args: ScheduleSendNowArgs): void {
+        this.#backend.notify('schedule', 'send_now', args);
+    }
+
+    supported(args: ScheduleSupportedArgs): void {
+        this.#backend.notify('schedule', 'supported', args);
+    }
+}
+
 /** `search` with every method sent as a notify (no token, no reply). */
 export class SearchTell {
     readonly #backend: WireBackend;
@@ -13616,6 +13773,7 @@ export class TackyTell {
     readonly push: PushTell;
     readonly register: RegisterTell;
     readonly roster: RosterTell;
+    readonly schedule: ScheduleTell;
     readonly search: SearchTell;
     readonly setting: SettingTell;
     readonly spaces: SpacesTell;
@@ -13675,6 +13833,7 @@ export class TackyTell {
         this.push = new PushTell(backend);
         this.register = new RegisterTell(backend);
         this.roster = new RosterTell(backend);
+        this.schedule = new ScheduleTell(backend);
         this.search = new SearchTell(backend);
         this.setting = new SettingTell(backend);
         this.spaces = new SpacesTell(backend);
@@ -13738,6 +13897,7 @@ export class TackyWire {
     readonly push: PushWire;
     readonly register: RegisterWire;
     readonly roster: RosterWire;
+    readonly schedule: ScheduleWire;
     readonly search: SearchWire;
     readonly setting: SettingWire;
     readonly spaces: SpacesWire;
@@ -13798,6 +13958,7 @@ export class TackyWire {
         this.push = new PushWire(backend);
         this.register = new RegisterWire(backend);
         this.roster = new RosterWire(backend);
+        this.schedule = new ScheduleWire(backend);
         this.search = new SearchWire(backend);
         this.setting = new SettingWire(backend);
         this.spaces = new SpacesWire(backend);
@@ -14214,6 +14375,11 @@ export const METHOD_KINDS: Readonly<Record<string, 'notify' | 'request'>> = {
     'roster.subscribe': 'notify',
     'roster.subscription': 'request',
     'roster.unsubscribe': 'notify',
+    'schedule.cancel': 'request',
+    'schedule.edit': 'request',
+    'schedule.list': 'request',
+    'schedule.send_now': 'request',
+    'schedule.supported': 'request',
     'search.form': 'request',
     'search.listing': 'request',
     'search.services': 'request',
