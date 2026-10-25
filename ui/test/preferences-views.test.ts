@@ -188,7 +188,7 @@ describe('the preferences sheet', () => {
         expect(await store.api.settingGet('details_pane')).toBe('modal');
     });
 
-    it('offers three Enter keys, New line and send by default, as the last row of its group', async () => {
+    it('offers three Enter keys, New line by default, as the last row of its group', async () => {
         const { store, overlays } = await opened();
         await wait(30);
         accountMenuItems(store, store.state.activeAccount, () => {}, { x: 0, y: 0 }).find((i) => i.label === 'Settings')!.run();
@@ -202,15 +202,15 @@ describe('the preferences sheet', () => {
             ['2', 'New line'],
             ['1', 'New line and send'],
         ]);
-        expect(seg().querySelector('[aria-checked="true"]')?.getAttribute('data-value')).toBe('1');
+        expect(seg().querySelector('[aria-checked="true"]')?.getAttribute('data-value')).toBe('2');
         const row = seg().closest('.row')!;
         expect(row.nextElementSibling).toBeNull();
         expect(row.textContent).toContain('Ctrl+Enter');
-        seg().querySelector<HTMLButtonElement>('[data-value="2"]')!.click();
+        seg().querySelector<HTMLButtonElement>('[data-value="1"]')!.click();
         await wait(20);
         await el.updateComplete;
-        expect(seg().querySelector('[aria-checked="true"]')?.getAttribute('data-value')).toBe('2');
-        expect(await store.api.settingGet('enter_mode')).toBe('2');
+        expect(seg().querySelector('[aria-checked="true"]')?.getAttribute('data-value')).toBe('1');
+        expect(await store.api.settingGet('enter_mode')).toBe('1');
     });
 
     it('hides what a browser has no use for: the log file, native loggers; and offers no media backend choice', async () => {

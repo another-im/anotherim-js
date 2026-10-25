@@ -48,11 +48,11 @@ export interface ComposerBanner {
 /**
  * The message input. Enter sends, Shift+Enter breaks a line, and the box grows
  * with the text up to a cap -- the same bargain every chat client makes and the
- * one Converse's `message-form` makes too. With `doubleEnter` (the
- * preference's default, `ENTER_MODE`) Enter breaks the line instead and arms
- * the send, and a second Enter straight after sends, as anotherim-tui's
- * compose mode does. With `newlineEnter` (`ENTER_MODE` 2) Enter only ever
- * breaks the line, and Ctrl+Enter (Cmd+Enter) or the Send button sends.
+ * one Converse's `message-form` makes too. With `newlineEnter` (`ENTER_MODE`
+ * 2, the preference's default) Enter only ever breaks the line, and
+ * Ctrl+Enter (Cmd+Enter) or the Send button sends. With `doubleEnter`
+ * (`ENTER_MODE` 1) Enter breaks the line instead and arms the send, and a
+ * second Enter straight after sends, as anotherim-tui's compose mode does.
  *
  * It sends a `compose` event and clears; it never talks to the backend, so a
  * send that fails is reported on the message row where the failure is, not

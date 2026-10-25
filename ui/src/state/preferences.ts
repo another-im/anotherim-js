@@ -141,11 +141,13 @@ export const NOTIFY_THROTTLE = 'notify_throttle';
 export const NOTIFY_THROTTLE_CHOICES: readonly number[] = [0, 10, 30, 60, 300];
 /**
  * What Enter does in the composer, as anotherim-tui's `enter_mode` does:
- * `1` (the default, the user, 2026-10-21) adds a line, and a second Enter
+ * `2` (the default on every platform, the user, 2026-10-26: "please make
+ * the default behaviour of enter - is to emit newline") only ever adds a
+ * line, the Send button and Ctrl+Enter (Cmd+Enter) sending; `1` (the
+ * default from 2026-10-21 until then) adds a line, and a second Enter
  * straight after takes that line back off and sends; `0` sends at once,
- * Shift+Enter adding the line; `2` only ever adds a line, the Send button
- * and Ctrl+Enter (Cmd+Enter) sending. Read by the chat view and the thread
- * pane, which hand it to their composer.
+ * Shift+Enter adding the line. A choice once made is kept as stored. Read
+ * by the chat view and the thread pane, which hand it to their composer.
  */
 export const ENTER_MODE = 'enter_mode';
 export const LOG_TO_FILE = 'log_to_file';
@@ -177,7 +179,7 @@ export const DEFAULTS: Readonly<Record<string, string>> = {
     [NOTIFY_SOUND]: '1',
     [NOTIFY_SOUND_NAME]: 'rising-pair',
     [NOTIFY_THROTTLE]: '0',
-    [ENTER_MODE]: '1',
+    [ENTER_MODE]: '2',
     [LOG_TO_FILE]: '0',
     [LOG_LEVEL]: 'warning',
     [LOG_NATIVE]: '0',
@@ -285,7 +287,7 @@ export class Preferences extends Observable {
 /** What Enter does in the composer (ENTER_MODE): `0` sends, `1` twice sends, `2` adds a line; anything else is the default. */
 export function enterMode(store: Store | undefined | null): '0' | '1' | '2' {
     const v = store ? store.settings.get(ENTER_MODE, DEFAULTS[ENTER_MODE]!) : DEFAULTS[ENTER_MODE]!;
-    return v === '0' || v === '2' ? v : '1';
+    return v === '0' || v === '1' ? v : '2';
 }
 
 /** Whether Enter in the composer only adds a line until it is pressed twice (ENTER_MODE `1`). */

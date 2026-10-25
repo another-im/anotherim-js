@@ -36,6 +36,10 @@ talks to the server.
   messages, what retracted messages said and their downloaded files, the
   cleared history of chats) and what happens from then on, and Delete
   works only once "Yes, I understand" is typed in the box.
+- Enter in the message box starts a new line by default, on the desktop,
+  Android and the web, in a chat and in a thread alike; Ctrl+Enter
+  (Cmd+Enter on a Mac) or the Send button sends. If you picked a setting
+  under Preferences › Chats › Enter key yourself, it stays as you chose it.
 - A room's header says, under its name, the room's subject, or its
   description where it has no subject, or how many are in it where it has
   neither; its address only when the room has said nothing yet. The People

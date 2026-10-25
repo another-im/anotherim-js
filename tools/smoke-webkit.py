@@ -367,18 +367,19 @@ SCREENS = [
     ]),
     # The keyboard stays up after a send (composer.ts `#keepCaret`; the user,
     # on Android: "keyboard is closed when message sent"): the caret is in the
-    # very same <textarea> after Enter twice and after Send, and a press on Send is
+    # very same <textarea> after Ctrl+Enter and after Send, and a press on Send is
     # cancelled, so the engine never moves the focus to the button. The
     # textarea is kept on `window` to compare the node, not just the selector.
     ('composer send', 1100, 720, [
         OPEN_PAVEL,
         f"(() => {{ const a = {COMPOSER}.querySelector('textarea'); a.focus(); a.value = 'smoke'; a.dispatchEvent(new Event('input')); window.__smokeArea = a; }})()",
         ('the caret is in the field, with words in it', f"{DEEP_ACTIVE} === window.__smokeArea && window.__smokeArea.value === 'smoke'"),
-        # Enter twice: the first only adds a line (enter_mode's default, double Enter).
-        "window.__smokeArea.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, composed: true, cancelable: true }))",
-        ('the first Enter added a line and asks for another', f"window.__smokeArea.value === 'smoke\\n' && !!{COMPOSER}.querySelector('.enter-hint')"),
-        "window.__smokeArea.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, composed: true, cancelable: true }))",
-        ('Enter sent it: the field is empty and our row is in the feed', f"window.__smokeArea.value === '' && {ROWS}.some((r) => r.message && r.message.is_outgoing && r.message.content.body === 'smoke')"),
+        # A plain Enter only adds a line (enter_mode's default, New line, the
+        # user, 2026-10-26): the engine's own break, nothing sent, no hint.
+        "window.__smokeEnter = new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, composed: true, cancelable: true }); window.__smokeArea.dispatchEvent(window.__smokeEnter)",
+        ('a plain Enter is left to the field and sends nothing', f"!window.__smokeEnter.defaultPrevented && !{COMPOSER}.querySelector('.enter-hint') && !{ROWS}.some((r) => r.message && r.message.is_outgoing && r.message.content.body === 'smoke')"),
+        "window.__smokeArea.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', ctrlKey: true, bubbles: true, composed: true, cancelable: true }))",
+        ('Ctrl+Enter sent it: the field is empty and our row is in the feed', f"window.__smokeArea.value === '' && {ROWS}.some((r) => r.message && r.message.is_outgoing && r.message.content.body === 'smoke')"),
         ('and the caret is still in the same field', f"{DEEP_ACTIVE} === window.__smokeArea && {COMPOSER}.querySelector('textarea') === window.__smokeArea"),
         "(() => { const a = window.__smokeArea; a.value = 'by the button'; a.dispatchEvent(new Event('input')); })()",
         ('a press on Send is cancelled, so the focus never moves to the button', f"!{COMPOSER}.querySelector('.send').dispatchEvent(new PointerEvent('pointerdown', {{ bubbles: true, composed: true, cancelable: true, pointerType: 'touch', isPrimary: true }}))"),
@@ -635,6 +636,25 @@ SCREENS = [
         ('the feed, the header and the composer end where the pane begins', f"(() => {{ const p = {CHAT}.querySelector('aim-thread-pane').getBoundingClientRect(); return ['header', '.feed', 'aim-composer'].every((s) => Math.abs({CHAT}.querySelector(s).getBoundingClientRect().right - p.left) <= 1); }})()"),
         ('the pane has the root pinned', f"(() => {{ const p = {CHAT}.querySelector('aim-thread-pane'); return !!p && p.shadowRoot.querySelector('.root .body').textContent.startsWith('Lovely'); }})()"),
         ('the replies are the thread\'s, without the root\'s quote', f"(() => {{ const p = {CHAT}.querySelector('aim-thread-pane'); const rows = [...p.shadowRoot.querySelectorAll('aim-message-row')]; return rows.length === 2 && rows.every((r) => !r.shadowRoot.querySelector('.quote')); }})()"),
+
+        ('its composer, as the chat\'s, takes Enter as a new line by default', f"(() => {{ const p = {CHAT}.querySelector('aim-thread-pane'); const c = p.shadowRoot.querySelector('aim-composer'); return c.newlineEnter && !c.doubleEnter && {CHAT}.querySelector('aim-composer').newlineEnter; }})()"),
+    ]),
+    # Enter's default is New line (the user, 2026-10-26: "please make the
+    # default behaviour of enter - is to emit newline"); on a phone the Send
+    # button is there as soon as there are words to send.
+    ('enter key', 1100, 720, [
+        "anotherim.store.ui.open('preferences', { section: 'chats' })",
+        f"{PREFS}.querySelector('.seg[data-group=\"enter-mode\"]').scrollIntoView()",
+        ('Enter key reads New line, the default', f"{PREFS}.querySelector('.seg[data-group=\"enter-mode\"] [aria-checked=\"true\"]')?.getAttribute('data-value') === '2'"),
+    ]),
+    ('composer send phone', 380, 720, [
+        OPEN_PAVEL,
+        f"(() => {{ const a = {COMPOSER}.querySelector('textarea'); a.focus(); a.value = 'on the phone'; a.dispatchEvent(new Event('input')); window.__smokeArea = a; }})()",
+        ('the phone has a Send button once there are words', f"(() => {{ const b = {COMPOSER}.querySelector('.send'); const r = b?.getBoundingClientRect(); return !!b && !b.disabled && r.width > 0 && r.right <= innerWidth; }})()"),
+        "window.__smokeEnter = new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, composed: true, cancelable: true }); window.__smokeArea.dispatchEvent(window.__smokeEnter)",
+        ('Enter there sends nothing', f"!window.__smokeEnter.defaultPrevented && !{ROWS}.some((r) => r.message && r.message.is_outgoing && r.message.content.body === 'on the phone')"),
+        f"{COMPOSER}.querySelector('.send').click()",
+        ('Send sends it', f"window.__smokeArea.value === '' && {ROWS}.some((r) => r.message && r.message.is_outgoing && r.message.content.body === 'on the phone')"),
     ]),
     ('message xml', 1100, 720, [
         OPEN_PAVEL,

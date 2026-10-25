@@ -1144,7 +1144,8 @@ export class AimPreferences extends LitElement {
                 onChange: (on) => p.set(ROOM_MEMBERS, on ? '1' : '0'),
             }),
             // What Enter does in the composer (ENTER_MODE), anotherim-tui's
-            // `enter_mode`: twice to send by default; '2' never sends.
+            // `enter_mode`: '2', the default, never sends (Ctrl+Enter or the
+            // Send button does); '1' sends on a second Enter, '0' at once.
             choiceRow({
                 title: t('Enter key'),
                 subtitle: t(

@@ -7,10 +7,9 @@ import type { AimComposer } from '../src/views/composer.js';
 /*
  * "Send by double Enter", anotherim-tui's compose mode (its `enter_mode` 1):
  * Enter adds a line and arms the send, the next Enter takes the line back
- * off and sends; anything else in between disarms it. The preference's
- * default, "New line and send"; "Send message" ('0') is the old single
- * Enter, and "New line" ('2') never sends on Enter, Ctrl+Enter or Cmd+Enter
- * sending instead.
+ * off and sends; anything else in between disarms it. "New line" ('2', the
+ * preference's default since 2026-10-26) never sends on Enter, Ctrl+Enter or
+ * Cmd+Enter sending instead; "Send message" ('0') is the old single Enter.
  */
 
 async function composer(init: Partial<AimComposer> = {}): Promise<AimComposer> {
@@ -58,17 +57,20 @@ afterEach(() => {
 });
 
 describe('the Enter key preference', () => {
-    it('is double Enter by default, and "0" is the single Enter', () => {
-        expect(DEFAULTS[ENTER_MODE]).toBe('1');
-        expect(doubleEnter(null)).toBe(true);
+    it('is New line by default (the user, 2026-10-26), a stored choice kept as it is', () => {
+        expect(DEFAULTS[ENTER_MODE]).toBe('2');
+        expect(newlineEnter(null)).toBe(true);
+        expect(doubleEnter(null)).toBe(false);
         const settings = (v: string | undefined) => ({ settings: { get: (_k: string, d: string) => v ?? d } }) as never;
-        expect(doubleEnter(settings(undefined))).toBe(true);
+        expect(newlineEnter(settings(undefined))).toBe(true);
+        expect(doubleEnter(settings(undefined))).toBe(false);
+        expect(doubleEnter(settings('1'))).toBe(true);
         expect(doubleEnter(settings('0'))).toBe(false);
         expect(doubleEnter(settings('2'))).toBe(false);
         expect(newlineEnter(settings('2'))).toBe(true);
         expect(newlineEnter(settings('1'))).toBe(false);
-        expect(newlineEnter(null)).toBe(false);
-        expect([enterMode(settings('0')), enterMode(settings('1')), enterMode(settings('2')), enterMode(settings('x'))]).toEqual(['0', '1', '2', '1']);
+        expect(newlineEnter(settings('0'))).toBe(false);
+        expect([enterMode(settings('0')), enterMode(settings('1')), enterMode(settings('2')), enterMode(settings('x'))]).toEqual(['0', '1', '2', '2']);
     });
 });
 
