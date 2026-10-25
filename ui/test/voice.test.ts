@@ -214,6 +214,9 @@ describe('the composer mic', () => {
         await new Promise((r) => setTimeout(r, 0));
         await el.updateComplete;
         expect(el.shadowRoot!.querySelector('.recording')).not.toBeNull();
+        // The recording bar stands where the pill stood; the paperclip stays at the left.
+        expect(el.shadowRoot!.querySelector<HTMLElement>('.field')!.hidden).toBe(true);
+        expect(el.shadowRoot!.querySelector('form > .attach + .recording')).not.toBeNull();
         now.mockReturnValue(t0 + 3000);
         el.shadowRoot!.querySelector<HTMLButtonElement>('.mic')!.dispatchEvent(new MouseEvent('click', { detail: 0 }));
         await new Promise((r) => setTimeout(r, 0));
