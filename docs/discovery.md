@@ -18,9 +18,9 @@ contact' procedure", and "imagine this is Estonian state messenger. I am
 Toomas Akkerman and my friend is Riho Moisaar. I am queuing his name or his
 number or his isikukood and the server returns a contact." So Find people
 is the people directory alone, in the account menu beside Contacts; adding
-someone on another network is Add contact's; linking a network is External
+someone on another network is Add contact's; linking a network was External
 networks', under More › with Connection info, XML console and Service
-discovery.
+discovery, until the sixth pass folded it into Service discovery.
 
 The user, 2026-10-22, a fourth pass: '"Find people" should be greyed
 out/disabled if server not support it', and "contacts should be separate
@@ -38,6 +38,16 @@ by @username should present in 'Add contact'", and "in single Contacts
 window there should be contacts and bookmarks, and be technically roster -
 we should have groups here and can multi select and move/delete for
 example." So the roster and the bookmarks are one list, managed in place.
+
+The user, 2026-10-25, a sixth pass: "Service discovery and External
+networks. I guess we merge these two as a 'Gateways to external networks'
+section in the Service discovery menu. All should be within standard XMPP.
+In Service discovery, 'Identity' should be very short and should be on top
+of service discovery result, just after XMPP URI and Node", "'Useful'
+services (which is Group chats, Telegram transport etc) should be at
+first. 'Commands' should be button in the popup window - just like in
+Contacts." So External networks is a section of Service discovery, and the
+commands sit behind a button in its bottom bar.
 
 ## Contacts
 
@@ -133,22 +143,10 @@ address at once; a Matrix ID as mod_matrix_gw writes it; a Telegram
 gateway, after a short pause; a phone number through the telephone
 gateway's translation. While Telegram is not linked it is not named and an
 @username resolves to nothing; where the domain lists a Telegram gateway,
-an @username then says "Link Telegram under External networks to add
-Telegram contacts.", with a button that opens External networks over the
-sheet, and once linked there the text is asked again.
-
-## External networks
-
-More › External networks. `ui/src/views/networks-sheet.ts`. A row per
-gateway the domain lists, with its icon and name and how it stands: "Not
-linked" with Link…, which runs the gateway's `register` command (XEP-0050:
-a passphrase, then the QR code or the phone, whatever it asks) in the
-command sheet over this one; linked, with the gateway's status text and
-Unlink… (`unregister`); "Through your server" for a gateway with no
-commands (mod_matrix_gw, the telephone). Its other commands (Unlock,
-Lock) and Look inside… (Service discovery on the gateway) are behind the
-row's "…". The `transports` build module (MODULES) drops the item and the
-networks from Add contact.
+an @username then says "Link Telegram under Service discovery to add
+Telegram contacts.", with a button that opens Service discovery over the
+sheet, scrolled to its gateways, and once linked there the text is asked
+again.
 
 ## Being listed
 
@@ -164,17 +162,45 @@ the app's settings, never in the vCard.
 ## Service discovery
 
 More › Service discovery. `ui/src/views/sheets/disco-browser.ts`. XEP-0030
-as a browser. On top, the address queried in a field (with a node field
-beside it): the server at first, an item's JID once it is tapped; Go asks
-whatever was typed, and a bad address, or one where neither `disco info`
-nor `disco items` answers, says so in one line with the level shown
-staying. Then, on the server's level, its Services, each by what it is in
-words (Group chats, People directory, File upload, Telegram transport) over
-its address -- Items, by the names they were listed by, deeper down -- each a
-level down; the Commands (XEP-0050) of whatever advertises them; and last
-the Identity in words beside its raw category/type, with the features
-folded under "Features (n)". No namespace shows until that is unfolded:
-Connection info reads the server's into words.
+as a browser, a level at a time. On top, one short line on what it is
+(intro), then the address queried in a field with a node field beside it:
+the server at first, an item's JID once it is tapped; Go asks whatever was
+typed, and a bad address, or one where neither `disco info` nor `disco
+items` answers, says so in one line with the level shown staying. Under
+the fields, the identity in one line (`identityLine`: "Chat server ·
+ejabberd", the raw category/type on hover) and "Features (n)" beside it,
+unfolding the namespaces. Connection info reads the server's into words.
+
+Then, on the server's own level, Gateways to external networks: a row per
+gateway the domain lists (identity category `gateway`, XEP-0100), with
+its icon and name and how it stands: "Not linked" with Link…, which runs
+the gateway's `register` command (XEP-0050: a passphrase, then the QR code
+or the phone, whatever it asks) in the command sheet over this one;
+linked, with the gateway's status text and Unlink… (`unregister`), or
+Unlock… (`unlock`) while that status says locked; "Through your server"
+for a gateway with no commands (mod_matrix_gw, the telephone). The row,
+and its chevron, look inside the gateway. Then the Services, each by what
+it is in words (Group chats, People directory, File upload) over its
+address -- Items, by the names they were listed by, deeper down -- each a
+level down. The `transports` build module (MODULES) drops the gateways
+section (the gateways are then plain services) and the networks from Add
+contact.
+
+The entity's own nodes are not listed among the services (`isOwnNode`):
+an item with the same JID as the level and a node, at the entity's root
+(ejabberd's API Commands, Announcements, Configuration), unless the entity
+is a publishing service, whose nodes are what it holds. They and the
+entity's XEP-0050 commands (`adhoc list`, asked when it advertises
+http://jabber.org/protocol/commands) are behind Commands, the button in
+the window's bottom bar: a page of the same window, headed Commands with a
+back arrow (Esc and the Android back gesture go back to the level first),
+the commands by name, each opening the command sheet straight into it,
+then the Nodes, each a level down. Commands is greyed, its reason on hover
+("<jid> offers no commands."), where the entity has neither.
+
+Linking a gateway through `jabber:iq:register` (XEP-0077) itself is not on
+libtacky's wire API, so linking goes through the gateway's ad-hoc
+`register` and `unregister` commands, as tackygram offers them.
 
 ## Connection info
 

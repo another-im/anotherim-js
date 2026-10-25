@@ -225,7 +225,7 @@ def sheet(tag):
 
 FP = sheet('aim-find-people-sheet')
 AC = sheet('aim-add-contact-sheet')
-NW = sheet('aim-networks-sheet')
+DISCO = f"{OVERLAYS}.querySelector('aim-disco-browser').shadowRoot"
 CS = sheet('aim-calls-sheet')
 CB = sheet('aim-contacts-sheet')
 
@@ -666,11 +666,11 @@ SCREENS = [
         "anotherim.store.ui.open('add-contact', { acc: 'ann@another.im' })",
         ('not linked: Telegram is not named', f"{AC}.querySelector('.reach').textContent.trim() === 'another.im address · phone (Telephone)'"),
         f"(() => {{ const i = {AC}.querySelector('#add-text'); i.value = '@alice_example'; i.dispatchEvent(new Event('input')); }})()",
-        ('and an @username reaches nothing, but says to link Telegram under External networks, with the way there', f"!{AC}.querySelector('.hits') && !{AC}.querySelector('.unreachable') && {AC}.querySelector('.telegram-unlinked').textContent.includes('Link Telegram under External networks to add Telegram contacts.') && {AC}.querySelector('.telegram-unlinked .open-networks').textContent.trim() === 'External networks'"),
+        ('and an @username reaches nothing, but says to link Telegram under Service discovery, with the way there', f"!{AC}.querySelector('.hits') && !{AC}.querySelector('.unreachable') && {AC}.querySelector('.telegram-unlinked').textContent.includes('Link Telegram under Service discovery to add Telegram contacts.') && {AC}.querySelector('.telegram-unlinked .open-networks').textContent.trim() === 'Service discovery'"),
         ('the line and its button fit the sheet', f"(() => {{ const b = {AC}.querySelector('aim-sheet').shadowRoot.querySelector('.body'); return b.scrollWidth <= b.clientWidth + 1; }})()"),
         f"{AC}.querySelector('.telegram-unlinked .open-networks').click()",
         "",
-        ('the button opens External networks over Add contact, Telegram there with Link…', f"anotherim.store.ui.state.sheets.map((x) => x.kind).join() === 'add-contact,networks' && !!{NW}.querySelector('.network[data-kind=telegram] .link')"),
+        ('the button opens Service discovery over Add contact, at its gateways, Telegram there with Link…', f"anotherim.store.ui.state.sheets.map((x) => x.kind).join() === 'add-contact,disco' && !!{DISCO}.querySelector('.card.gateways .row.gateway[data-kind=telegram] .link')"),
         "anotherim.store.ui.close()",
         f"(() => {{ const i = {AC}.querySelector('#add-text'); i.value = 'just words'; i.dispatchEvent(new Event('input')); }})()",
         ('anything else unreachable says so as before', f"!{AC}.querySelector('.telegram-unlinked') && !!{AC}.querySelector('.unreachable')"),
@@ -694,22 +694,24 @@ SCREENS = [
         ('the log takes the whole window', f"(() => {{ const c = {CS}.querySelector('aim-sheet').shadowRoot.querySelector('.card').getBoundingClientRect(); return c.width === innerWidth && c.height === innerHeight; }})()"),
         ('the rows do not scroll sideways, the glyph inside the window', f"(() => {{ const b = {CS}.querySelector('aim-sheet').shadowRoot.querySelector('.body'); const g = {CS}.querySelector('li.call .back').getBoundingClientRect(); return b.scrollWidth <= b.clientWidth + 1 && g.right <= innerWidth; }})()"),
     ]),
-    # External networks, under More: a row per transport, Link/Unlink, its commands behind "…".
-    ('external networks', 1100, 720, [
-        "anotherim.store.ui.open('networks', { acc: 'ann@another.im' })",
-        ('a row per transport: Telegram linked (locked) with Unlink…, the telephone through the server', f"(() => {{ const r = [...{NW}.querySelectorAll('.network')]; return r.map((x) => x.dataset.kind + ':' + x.dataset.standing).join() === 'telegram:linked,sip:server' && !!r[0].querySelector('.unlink') && !r[1].querySelector('.link, .unlink') && r[1].querySelector('.standing').textContent.trim() === 'Through your server'; }})()"),
-        ('each with its icon and its "…"', f"[...{NW}.querySelectorAll('.network')].map((x) => x.querySelector('.icon [data-icon]').dataset.icon + (x.querySelector('.more') ? '…' : '')).join() === 'telegram…,sip…'"),
-        f"{NW}.querySelector('.network[data-kind=telegram] .more').click()",
-        ('the "…" holds the other commands, then Look inside', f"[...{OVERLAYS}.querySelectorAll('.menu button.item .label')].map((l) => l.textContent.trim()).join('|') === 'Unlock your Telegram session|Lock your Telegram session|Look inside…'"),
-        f"[...{OVERLAYS}.querySelectorAll('.menu button.item')].at(-1).click()",
-        ('Look inside is Service discovery on the gateway', f"{OVERLAYS}.querySelector('aim-disco-browser').shadowRoot.querySelector('input.target').value === 'telegram.another.im'"),
+    # Service discovery's Gateways to external networks (the user, 2026-10-25: "we merge these two as a 'Gateways to external networks' section in the Service discovery menu").
+    ('service discovery gateways', 1100, 720, [
+        "anotherim.store.ui.open('disco', { acc: 'ann@another.im', section: 'gateways' })",
+        "",
+        ('a row per gateway: Telegram linked but locked with Unlock…, the telephone through the server', f"(() => {{ const r = [...{DISCO}.querySelectorAll('.row.gateway')]; return r.map((x) => x.dataset.kind + ':' + x.dataset.standing).join() === 'telegram:linked,sip:server' && !!r[0].querySelector('.unlock') && !r[1].querySelector('.link, .unlink, .unlock') && r[1].querySelector('.standing').textContent.trim() === 'Through your server'; }})()"),
+        ('each with its icon and a chevron in', f"[...{DISCO}.querySelectorAll('.row.gateway')].map((x) => x.querySelector('.look .icon [data-icon]').dataset.icon + (x.querySelector('.in') ? '>' : '')).join() === 'telegram>,sip>'"),
+        ('the rows fit the sheet', f"(() => {{ const b = {DISCO}.querySelector('aim-sheet').shadowRoot.querySelector('.body'); return b.scrollWidth <= b.clientWidth + 1; }})()"),
+        f"{DISCO}.querySelector('.row.gateway[data-kind=telegram] .in').click()",
+        "",
+        ('the chevron is Service discovery on the gateway', f"{DISCO}.querySelector('input.target').value === 'telegram.another.im' && {DISCO}.querySelector('.here').textContent.trim() === 'Telegram'"),
     ]),
-    ('external networks link', 1100, 720, [
+    ('service discovery link', 1100, 720, [
         "anotherim.store.backend.request('adhoc', 'execute', { acc: 'ann@another.im', jid: 'telegram.another.im', node: 'unregister' })",
-        "anotherim.store.ui.open('networks', { acc: 'ann@another.im' })",
-        ('not linked: Not linked, and Link…', f"(() => {{ const r = {NW}.querySelector('.network[data-kind=telegram]'); return r.dataset.standing === 'unlinked' && r.querySelector('.standing').textContent.trim() === 'Not linked' && r.querySelector('.link').textContent.trim() === 'Link…'; }})()"),
-        f"{NW}.querySelector('.network[data-kind=telegram] .link').click()",
-        ("Link runs the gateway's own linking in the command sheet, over External networks", f"anotherim.store.ui.state.sheets.map((x) => x.kind).join() === 'networks,adhoc' && !!{sheet('aim-command-sheet')}.querySelector('aim-data-form').shadowRoot.querySelector('#f-passphrase')"),
+        "anotherim.store.ui.open('disco', { acc: 'ann@another.im' })",
+        "",
+        ('not linked: Not linked, and Link…', f"(() => {{ const r = {DISCO}.querySelector('.row.gateway[data-kind=telegram]'); return r.dataset.standing === 'unlinked' && r.querySelector('.standing').textContent.trim() === 'Not linked' && r.querySelector('.link').textContent.trim() === 'Link…'; }})()"),
+        f"{DISCO}.querySelector('.row.gateway[data-kind=telegram] .link').click()",
+        ("Link runs the gateway's own linking in the command sheet, over Service discovery", f"anotherim.store.ui.state.sheets.map((x) => x.kind).join() === 'disco,adhoc' && !!{sheet('aim-command-sheet')}.querySelector('aim-data-form').shadowRoot.querySelector('#f-passphrase')"),
     ]),
     # Contacts, the account menu's Contacts: one window (the user,
     # 2026-10-25: "make single window for contacts and bookmarks management.
@@ -1410,7 +1412,6 @@ SCREENS += [
 # Service discovery, in Night and in Day.
 MENU = f"{OVERLAYS}.querySelector('.menu')"
 SI = f"{OVERLAYS}.querySelector('aim-server-info').shadowRoot"
-DISCO = f"{OVERLAYS}.querySelector('aim-disco-browser').shadowRoot"
 def account_screens(theme):
     return [
         (f'account menu {theme}', 1100, 720, [
@@ -1425,8 +1426,8 @@ def account_screens(theme):
         (f'account menu more {theme}', 1100, 720, [
             f"{LIST}.querySelector('.title .me').click()",
             f"[...{MENU}.querySelectorAll('button.item')].at(-1).click()",
-            # Find people is Contacts & Bookmarks' (2026-10-22); External networks sits with Connection info, XML console and Service discovery (2026-10-21).
-            ('More is a menu of its own: Back, then Connection info, XML console, Service discovery and External networks together, Night mode', f"[...{MENU}.querySelectorAll('button.item .label')].map((l) => l.textContent.trim()).join('|') === 'Back|Connection info|XML console|Service discovery|External networks|Night mode'"),
+            # Find people is Contacts & Bookmarks' (2026-10-22); External networks went into Service discovery (2026-10-25).
+            ('More is a menu of its own: Back, then Connection info, XML console and Service discovery together, Night mode', f"[...{MENU}.querySelectorAll('button.item .label')].map((l) => l.textContent.trim()).join('|') === 'Back|Connection info|XML console|Service discovery|Night mode'"),
             ('a line above Connection info, none between it and Service discovery', f"(() => {{ const k = [...{MENU}.children].filter((c) => c.matches('button.item, .sep')).map((c) => c.matches('.sep') ? '-' : c.querySelector('.label').textContent.trim()); const i = k.indexOf('Connection info'); return k[i - 1] === '-' && k[i + 1] === 'XML console' && k[i + 2] === 'Service discovery'; }})()"),
         ], '', None, theme),
         (f'connection info {theme}', 1100, 800, [
@@ -1452,18 +1453,26 @@ def account_screens(theme):
         ], '&tray', None, theme),
         (f'service discovery {theme}', 1100, 800, [
             "anotherim.store.ui.open('disco', { acc: 'ann@another.im', jid: 'another.im' })",
-            # Services first, by what each is; the server's commands; the identity with the features folded (2026-10-21).
-            ('the server: its services in words, its commands, its identity with the features folded', f"[...{DISCO}.querySelectorAll('.card')].map((c) => c.classList[1]).join() === 'items,commands,identities' && [...{DISCO}.querySelectorAll('.row.item .title')].map((t) => t.textContent).join('|') === 'Group chats|People directory|Telegram transport|Telephone transport' && {DISCO}.querySelectorAll('.row.command').length === 3 && {DISCO}.querySelector('.identity .value').textContent.trim() === 'server/im'"),
-            ('no namespace on the first screen: Features (n), folded', f"!{DISCO}.querySelector('.ns') && /^Features \\(\\d+\\)$/.test({DISCO}.querySelector('.features-toggle .title').textContent) && {DISCO}.querySelector('.features-toggle').getAttribute('aria-expanded') === 'false'"),
+            # The identity in one line on top, then the gateways and the services; the commands and the server's own nodes behind Commands in the bar (2026-10-25).
+            ('the server: one identity line, its gateways, its services in words, nothing else', f"{DISCO}.querySelector('.identity .who').textContent.trim() === 'Chat server · ejabberd' && [...{DISCO}.querySelectorAll('.card')].map((c) => c.classList[1]).join() === 'gateways,items' && [...{DISCO}.querySelectorAll('.row.item .title')].map((t) => t.textContent).join('|') === 'Group chats|People directory' && !{DISCO}.textContent.includes('Announcements')"),
+            ('no namespace on the first screen: Features (n), folded', f"!{DISCO}.querySelector('.ns') && /^Features \\(\\d+\\)$/.test({DISCO}.querySelector('.features-toggle').textContent.trim()) && {DISCO}.querySelector('.features-toggle').getAttribute('aria-expanded') === 'false'"),
+            ('Commands in the bar at the bottom, on the left', f"(() => {{ const b = {DISCO}.querySelector('.commands-open'); const bar = {DISCO}.querySelector('aim-sheet').shadowRoot.querySelector('.actions').getBoundingClientRect(); const r = b.getBoundingClientRect(); return !b.disabled && b.textContent.trim() === 'Commands' && r.top >= bar.top && r.left - bar.left < 40; }})()"),
             ('the address queried is a field: the server', f"{DISCO}.querySelector('input.target').value === 'another.im'"),
-            f"[...{DISCO}.querySelectorAll('.row.item')][2].click()",
+            f"{DISCO}.querySelector('.row.gateway[data-kind=telegram] .look').click()",
             ('down into Telegram, the field following, with Back', f"{DISCO}.querySelector('.here').textContent.trim() === 'Telegram' && {DISCO}.querySelector('input.target').value === 'telegram.another.im' && !!{DISCO}.querySelector('.back')"),
             f"(() => {{ const i = {DISCO}.querySelector('input.target'); i.value = 'not an address'; i.dispatchEvent(new Event('input')); }})()",
             f"{DISCO}.querySelector('.go').click()",
             ('a bad address says so in one line, the level staying', f"{DISCO}.querySelector('.go-error').textContent === 'That is not an address.' && {DISCO}.querySelector('.here').textContent.trim() === 'Telegram'"),
             f"(() => {{ const i = {DISCO}.querySelector('input.target'); i.value = 'conference.another.im'; i.dispatchEvent(new Event('input')); }})()",
             f"{DISCO}.querySelector('.go').click()",
-            ('another address typed is queried and shown', f"!{DISCO}.querySelector('.go-error') && {DISCO}.querySelector('input.target').value === 'conference.another.im' && {DISCO}.querySelector('.identity .title').textContent === 'Group chats'"),
+            ('another address typed is queried and shown', f"!{DISCO}.querySelector('.go-error') && {DISCO}.querySelector('input.target').value === 'conference.another.im' && {DISCO}.querySelector('.identity .who').textContent.trim() === 'Group chats · Chatrooms'"),
+        ], '', None, theme),
+        (f'service discovery commands {theme}', 1100, 800, [
+            "anotherim.store.ui.open('disco', { acc: 'ann@another.im', jid: 'another.im' })",
+            "",
+            f"{DISCO}.querySelector('.commands-open').click()",
+            "",
+            ('a page of its own: the commands, then the server nodes, Back in the header', f"{DISCO}.querySelector('aim-sheet').getAttribute('heading') === 'Commands' && [...{DISCO}.querySelectorAll('.row.command .title')].map((t) => t.textContent).join('|') === 'Get list of online users|Ping|Send announcement to all users' && [...{DISCO}.querySelectorAll('.row.node-item .title')].map((t) => t.textContent).join('|') === 'API Commands|Announcements|Configuration' && !!{DISCO}.querySelector('.back')"),
         ], '', None, theme),
     ]
 SCREENS += account_screens('night') + account_screens('day')
@@ -1786,7 +1795,16 @@ SCREENS += [
     ]),
     ('service discovery phone', 380, 720, [
         "anotherim.store.ui.open('disco', { acc: 'ann@another.im', jid: 'another.im' })",
-        ('nothing sideways', f"(() => {{ const b = {DISCO}.querySelector('aim-sheet').shadowRoot.querySelector('.body'); return b.scrollWidth <= b.clientWidth + 1; }})()"),
+        "",
+        ('nothing sideways, the gateway buttons inside the window', f"(() => {{ const b = {DISCO}.querySelector('aim-sheet').shadowRoot.querySelector('.body'); const g = {DISCO}.querySelector('.row.gateway .in').getBoundingClientRect(); return b.scrollWidth <= b.clientWidth + 1 && g.right <= innerWidth; }})()"),
+        ('Commands in the bar', f"!!{DISCO}.querySelector('.commands-open')"),
+    ]),
+    ('service discovery commands phone', 380, 720, [
+        "anotherim.store.ui.open('disco', { acc: 'ann@another.im', jid: 'another.im' })",
+        "",
+        f"{DISCO}.querySelector('.commands-open').click()",
+        "",
+        ('the page, nothing sideways', f"(() => {{ const b = {DISCO}.querySelector('aim-sheet').shadowRoot.querySelector('.body'); return b.scrollWidth <= b.clientWidth + 1 && !!{DISCO}.querySelector('.row.command'); }})()"),
     ]),
 ]
 

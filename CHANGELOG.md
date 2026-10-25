@@ -7,6 +7,17 @@ talks to the server.
 ## Unreleased
 
 **Changed**
+- External networks is part of Service discovery now, its own menu entry
+  gone: on your server's page, Gateways to external networks comes first,
+  each network with Link…, Unlink… (or Unlock… while it is locked) and a
+  chevron to look inside, then the Services (Group chats, File upload and
+  so on). What the entity is reads as one short line under the address
+  ("Chat server · ejabberd"), with its features folded beside it. Its
+  commands, and the server's own entries such as Announcements or
+  Configuration, are no longer mixed into the services: Commands, in the
+  bar at the bottom, opens them as a page of the same window, and is
+  greyed with the reason where there are none. Add contact's way to link
+  Telegram opens Service discovery at the gateways.
 - A click or a tap on a message's encryption shield opens the app's own
   menu, as a right click did: the shield's line, the key and the version
   under it, Trust or Refuse for a key still to be decided about, and

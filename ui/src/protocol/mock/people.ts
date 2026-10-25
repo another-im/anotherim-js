@@ -155,12 +155,22 @@ mockHandler('presence.resources', (args): JsonValue => {
 });
 
 /**
- * What each service lists (disco#items): the Telegram gateway lists the
- * user's chats as `<id>@telegram.<domain>` with their names, once unlocked.
+ * What each service lists (disco#items): the server its services and its
+ * own nodes, the Telegram gateway the user's chats as
+ * `<id>@telegram.<domain>` with their names, once unlocked.
  */
 mockHandler('disco.items', (args, ctx): JsonValue => {
     const jid = String(args.jid ?? '').toLowerCase();
-    if (jid === DOMAIN) return SERVICES.map((s) => ({ jid: s.jid, name: s.name, node: '' }));
+    if (jid === DOMAIN && !args.node) {
+        // ejabberd lists its own administration nodes beside the services:
+        // the same JID with a node (mod_configure, mod_announce, mod_adhoc_api).
+        return [
+            ...SERVICES.map((s) => ({ jid: s.jid, name: s.name, node: '' })),
+            { jid: DOMAIN, name: 'API Commands', node: 'api-commands' },
+            { jid: DOMAIN, name: 'Announcements', node: 'announce' },
+            { jid: DOMAIN, name: 'Configuration', node: 'config' },
+        ];
+    }
     if (jid === TELEGRAM) {
         const s = tgState(ctx);
         if (!s.linked) {

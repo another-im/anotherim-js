@@ -5,7 +5,7 @@ import { MockTransport } from '../src/protocol/mock/mock-transport.js';
 import { ACCOUNT } from '../src/protocol/mock/fixtures.js';
 import { Store } from '../src/state/store.js';
 import { serviceOf } from '../src/state/gateways.js';
-import { identityText, identityWords, serviceWords, type AimDiscoBrowser } from '../src/views/sheets/disco-browser.js';
+import { identityLine, identityText, identityWords, isOwnNode, serviceWords, type AimDiscoBrowser } from '../src/views/sheets/disco-browser.js';
 import type { AimCommandSheet } from '../src/views/command-sheet.js';
 import '../src/views/command-sheet.js';
 import '../src/views/overlays.js';
@@ -14,9 +14,11 @@ import { fakeBackend, flush } from './fake-transport.js';
 
 /*
  * Service discovery (disco-browser.ts): the server and what it lists, a
- * level at a time, with each level's ad-hoc commands in a card of their own
- * -- the former "Server commands" (the user, 2026-10-19) -- and an intro
- * saying what the window is.
+ * level at a time -- the identity in one short line on top, the gateways to
+ * external networks and the services first -- with each level's ad-hoc
+ * commands and own nodes behind Commands in the bar at the bottom (the
+ * user, 2026-10-25: "'Commands' should be button in the popup window - just
+ * like in Contacts").
  */
 
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -43,9 +45,10 @@ async function overMock() {
 /** The browser alone over a transport the test answers, with a store that only opens sheets. */
 async function overFake() {
     const { transport, backend } = await fakeBackend();
-    const open = vi.fn();
+    const store = new Store(backend);
+    const open = vi.spyOn(store.ui, 'open').mockImplementation(() => 0);
     const el = document.createElement('aim-disco-browser') as AimDiscoBrowser;
-    el.store = { backend, ui: { open } } as unknown as Store;
+    el.store = store;
     el.acc = ACCOUNT;
     document.body.replaceChildren(el);
     await flush();
@@ -55,7 +58,7 @@ async function overFake() {
 const texts = (root: ParentNode, sel: string) => [...root.querySelectorAll(sel)].map((n) => n.textContent!.trim());
 
 describe('Service discovery', () => {
-    it('says what it is, names the server and its services in words, and runs the server commands from its own card', async () => {
+    it('says what it is in one line, lists the gateways and the services first, and keeps the commands and the server nodes behind Commands', async () => {
         const { backend, store, overlays } = await overMock();
         store.ui.open('disco', { acc: ACCOUNT });
         await wait(30);
@@ -63,42 +66,42 @@ describe('Service discovery', () => {
         const el = overlays.shadowRoot!.querySelector('aim-disco-browser') as AimDiscoBrowser & Shadowed;
         await el.updateComplete;
         const root = el.shadowRoot!;
-        expect(root.querySelector('.intro')!.textContent).toContain('Everything your server offers');
+        expect(root.querySelector('.intro')!.textContent).toContain('What your server offers');
         // Where it is: the server's address, in a field to edit; no name over it, no Back.
         expect(root.querySelector<HTMLInputElement>('input.target')!.value).toBe('another.im');
         expect(root.querySelector('.here')).toBeNull();
         expect(root.querySelector('.back')).toBeNull();
-        // The services first, then the commands, then the identity with the features folded under it.
-        await vi.waitFor(() => expect(root.querySelector('.row.item .sub')?.textContent).toBe('conference.another.im · Chatrooms'));
-        expect([...root.querySelectorAll('.card')].map((c) => c.classList[1])).toEqual(['items', 'commands', 'identities']);
-        expect(root.querySelector('.items h3')!.textContent).toBe('Services');
-        // Each service by what it is, in words, its address under it.
-        const items = [...root.querySelectorAll<HTMLButtonElement>('.row.item')];
-        expect(items.map((r) => r.querySelector('.title')!.textContent)).toEqual(['Group chats', 'People directory', 'Telegram transport', 'Telephone transport']);
-        expect(items.map((r) => r.querySelector('.sub')!.textContent)).toEqual([
-            'conference.another.im · Chatrooms',
-            'people.another.im · People on another.im',
-            'telegram.another.im',
-            'sip.another.im',
-        ]);
-        // No namespace on the first screen: the features are folded.
+        // The identity in one short line under the fields, the raw kind on hover, the features folded beside it.
+        await vi.waitFor(() => expect(root.querySelector('.identity .who')?.textContent).toBe('Chat server · ejabberd'));
+        expect(root.querySelector('.identity')!.getAttribute('title')).toBe('server/im');
         expect(root.querySelector('.ns')).toBeNull();
         expect(root.textContent).not.toContain('urn:xmpp:mam:2');
-        expect(root.querySelector('.features-toggle .title')!.textContent).toBe('Features (4)');
+        expect(root.querySelector('.features-toggle')!.textContent!.trim()).toBe('Features (4)');
         expect(root.querySelector('.features-toggle')!.getAttribute('aria-expanded')).toBe('false');
-        // Identity in words, the raw kind beside it, the software under it.
-        const id = root.querySelector('.identity')!;
-        expect(id.querySelector('.title')!.textContent).toBe('Chat server');
-        expect(id.querySelector('.sub')!.textContent).toBe('ejabberd');
-        expect(id.querySelector('.value')!.textContent).toBe('server/im');
-        await vi.waitFor(() =>
-            expect(texts(root, '.commands .row.command .title')).toEqual(['Get list of online users', 'Ping', 'Send announcement to all users']),
-        );
-        expect(root.querySelector('.commands .desc')!.textContent).toContain('3 commands');
-        expect(root.querySelector('.commands-toggle')).toBeNull();
+        // The gateways, then the services; no commands, no server nodes, no identity card among them.
+        await vi.waitFor(() => expect([...root.querySelectorAll('.card')].map((c) => c.classList[1])).toEqual(['gateways', 'items']));
+        expect(root.querySelector('.items h3')!.textContent).toBe('Services');
+        expect([...root.querySelectorAll<HTMLElement>('.row.gateway')].map((r) => r.dataset.kind)).toEqual(['telegram', 'sip']);
+        const items = [...root.querySelectorAll<HTMLButtonElement>('.row.item')];
+        expect(items.map((r) => r.querySelector('.title')!.textContent)).toEqual(['Group chats', 'People directory']);
+        expect(items.map((r) => r.querySelector('.sub')!.textContent)).toEqual(['conference.another.im · Chatrooms', 'people.another.im · People on another.im']);
+        expect(root.textContent).not.toContain('Announcements');
         root.querySelector<HTMLButtonElement>('.features-toggle')!.click();
         await el.updateComplete;
         expect(texts(root, '#disco-features li')).toContain('urn:xmpp:mam:2');
+        // Commands is the bar's: its page holds the commands, then the server's own nodes.
+        const open = root.querySelector<HTMLButtonElement>('.commands-open')!;
+        expect(open.textContent!.trim()).toBe('Commands');
+        expect(open.disabled).toBe(false);
+        open.click();
+        await el.updateComplete;
+        expect(root.querySelector('aim-sheet')!.getAttribute('heading')).toBe('Commands');
+        expect(root.querySelector('.back')).not.toBeNull();
+        expect(root.querySelector('.commands-open')).toBeNull();
+        await vi.waitFor(() =>
+            expect(texts(root, '.commands .row.command .title')).toEqual(['Get list of online users', 'Ping', 'Send announcement to all users']),
+        );
+        expect(texts(root, '.nodes .row.node-item .title')).toEqual(['API Commands', 'Announcements', 'Configuration']);
         // A command runs straight away, in the command sheet.
         root.querySelectorAll<HTMLButtonElement>('.row.command')[1]!.click();
         expect(store.ui.state.sheets.at(-1)).toMatchObject({
@@ -106,53 +109,88 @@ describe('Service discovery', () => {
             props: { acc: ACCOUNT, jid: 'another.im', name: 'another.im', node: 'ping', target: 'another.im', commandName: 'Ping' },
         });
         store.ui.close();
+        // Esc (a step back) leaves the page before the sheet.
+        expect(store.ui.back()).toBe(true);
+        await el.updateComplete;
+        expect(root.querySelector('aim-sheet')!.getAttribute('heading')).toBe('Service discovery');
+        expect(store.ui.state.sheets.at(-1)?.kind).toBe('disco');
+        // A node is a level down, its items listed as they are.
+        root.querySelector<HTMLButtonElement>('.commands-open')!.click();
+        await el.updateComplete;
+        root.querySelectorAll<HTMLButtonElement>('.row.node-item')[1]!.click();
+        await wait(30);
+        await el.updateComplete;
+        expect(el.here).toEqual({ jid: 'another.im', node: 'announce', name: 'Announcements' });
+        expect(root.querySelector('aim-sheet')!.getAttribute('heading')).toBe('Service discovery');
+        root.querySelector<HTMLButtonElement>('.back')!.click();
+        await wait(30);
+        await el.updateComplete;
         // A level down: the gateway's own words and commands.
-        items[2]!.click();
+        root.querySelector<HTMLButtonElement>('.row.gateway[data-kind=telegram] .look')!.click();
         await wait(30);
         await el.updateComplete;
         expect(el.here.jid).toBe('telegram.another.im');
-        // The field follows, with the name the server gave over the level.
+        // The field follows, with the name over the level.
         expect(root.querySelector<HTMLInputElement>('input.target')!.value).toBe('telegram.another.im');
         expect(root.querySelector('.here')!.textContent).toBe('Telegram');
         expect(root.querySelector('.items h3')!.textContent).toBe('Items');
-        expect(root.querySelector('.identity .title')!.textContent).toBe('Telegram transport');
-        expect(root.querySelector('.identity .value')!.textContent).toBe('gateway/telegram');
+        expect(root.querySelector('.card.gateways')).toBeNull();
+        expect(root.querySelector('.identity .who')!.textContent).toBe('Telegram transport');
+        expect(root.querySelector('.identity')!.getAttribute('title')).toBe('gateway/telegram');
+        root.querySelector<HTMLButtonElement>('.commands-open')!.click();
+        await el.updateComplete;
         await vi.waitFor(() => expect(texts(root, '.row.command .title')).toContain('Unlock your Telegram session'));
+        expect(root.querySelector('.card.nodes')).toBeNull();
+        // Back leaves the page, then goes up.
+        root.querySelector<HTMLButtonElement>('.back')!.click();
+        await el.updateComplete;
+        expect(el.here.jid).toBe('telegram.another.im');
         root.querySelector<HTMLButtonElement>('.back')!.click();
         await wait(30);
         await el.updateComplete;
         expect(el.here.jid).toBe('another.im');
-        // An entry that advertises no commands has no Commands card.
-        root.querySelectorAll<HTMLButtonElement>('.row.item')[3]!.click();
+        // An entry that advertises no commands has Commands greyed, saying why.
+        root.querySelector<HTMLButtonElement>('.row.gateway[data-kind=sip] .in')!.click();
         await wait(30);
         await el.updateComplete;
         expect(el.here.jid).toBe('sip.another.im');
-        await vi.waitFor(() => expect(root.querySelector('.identity .value')?.textContent).toBe('gateway/sip'));
-        expect(root.querySelector('.card.commands')).toBeNull();
+        await vi.waitFor(() => expect(root.querySelector('.identity')?.getAttribute('title')).toBe('gateway/sip'));
+        expect(root.querySelector<HTMLButtonElement>('.commands-open')!.disabled).toBe(true);
+        expect(root.querySelector('.commands-slot')!.getAttribute('title')).toBe('sip.another.im offers no commands.');
         await backend.stop();
     });
 
-    it('asks quietly, folds a long list behind Show all, and says when the list failed', async () => {
+    it('opened at its gateways, scrolls them into view', async () => {
+        const { backend, store, overlays } = await overMock();
+        const scrolled = vi.fn();
+        Element.prototype.scrollIntoView = scrolled;
+        store.ui.open('disco', { acc: ACCOUNT, section: 'gateways' });
+        await wait(30);
+        await overlays.updateComplete;
+        const el = overlays.shadowRoot!.querySelector('aim-disco-browser') as AimDiscoBrowser & Shadowed;
+        await vi.waitFor(() => expect(scrolled).toHaveBeenCalled());
+        expect(scrolled.mock.contexts[0]).toBe(el.shadowRoot!.querySelector('.card.gateways'));
+        await backend.stop();
+    });
+
+    it('asks quietly and lists every command on its page, and says when the list failed', async () => {
         const { transport, el, open, root } = await overFake();
         transport.answer('disco', 'info', { identities: [{ category: 'server', type: 'im', name: '' }], features: [COMMANDS], forms: [] });
         transport.answer('disco', 'items', []);
         await flush();
         await el.updateComplete;
         expect(transport.calls('adhoc', 'list')[0]![0]).toEqual({ acc: ACCOUNT, jid: 'another.im' });
+        // No software name: the words alone.
+        expect(root.querySelector('.identity .who')!.textContent).toBe('Chat server');
+        root.querySelector<HTMLButtonElement>('.commands-open')!.click();
+        await el.updateComplete;
         expect(root.querySelector('.commands-asking')!.textContent).toBe('Asking…');
-        // No software name: no subtitle under the words.
-        expect(root.querySelector('.identity .sub')).toBeNull();
         const many = Array.from({ length: 20 }, (_, i) => ({ node: `n${i}`, name: `Command ${i}`, jid: '' }));
         transport.answer('adhoc', 'list', many);
         await flush();
         await el.updateComplete;
         expect(root.querySelector('.commands-asking')).toBeNull();
-        expect(root.querySelector('.commands .desc')!.textContent).toContain('20 commands');
-        expect(root.querySelectorAll('.row.command')).toHaveLength(8);
-        root.querySelector<HTMLButtonElement>('.commands-toggle')!.click();
-        await el.updateComplete;
         expect(root.querySelectorAll('.row.command')).toHaveLength(20);
-        expect(root.querySelector('.commands-toggle .title')!.textContent).toBe('Show fewer');
         root.querySelectorAll<HTMLButtonElement>('.row.command')[12]!.click();
         expect(open).toHaveBeenCalledWith('adhoc', {
             acc: ACCOUNT,
@@ -171,8 +209,28 @@ describe('Service discovery', () => {
         second.transport.fail('adhoc', 'list', 'forbidden');
         await flush();
         await second.el.updateComplete;
+        second.root.querySelector<HTMLButtonElement>('.commands-open')!.click();
+        await second.el.updateComplete;
         expect(second.root.querySelector('.commands-failed')!.textContent).toContain('forbidden');
         expect(second.root.querySelectorAll('.row.command')).toHaveLength(0);
+    });
+
+    it('greys Commands where the entity offers none, and keeps a publishing service\'s nodes as its items', async () => {
+        const { transport, el, root } = await overFake();
+        transport.answer('disco', 'info', { identities: [{ category: 'server', type: 'im', name: '' }], features: [COMMANDS], forms: [] });
+        transport.answer('disco', 'items', []);
+        await flush();
+        transport.answer('adhoc', 'list', []);
+        await flush();
+        await el.updateComplete;
+        expect(root.querySelector<HTMLButtonElement>('.commands-open')!.disabled).toBe(true);
+        expect(root.querySelector('.commands-slot')!.getAttribute('title')).toBe('another.im offers no commands.');
+        const here = { jid: 'pubsub.x', node: '', name: '' };
+        expect(isOwnNode({ jid: 'pubsub.x', node: 'news' }, here, [{ category: 'pubsub', type: 'service' }])).toBe(false);
+        expect(isOwnNode({ jid: 'pubsub.x', node: 'news' }, here, [{ category: 'component', type: 'generic' }])).toBe(true);
+        expect(isOwnNode({ jid: 'other.x', node: 'news' }, here, [])).toBe(false);
+        expect(isOwnNode({ jid: 'pubsub.x', node: '' }, here, [])).toBe(false);
+        expect(isOwnNode({ jid: 'pubsub.x', node: 'a/b' }, { ...here, node: 'a' }, [])).toBe(false);
     });
 
     it('lists no commands for an entity that does not advertise them', async () => {
@@ -182,8 +240,8 @@ describe('Service discovery', () => {
         await flush();
         await el.updateComplete;
         expect(transport.calls('adhoc', 'list')).toHaveLength(0);
-        expect(root.querySelector('.card.commands')).toBeNull();
-        expect(root.querySelector('.identity .title')!.textContent).toBe('Personal publishing');
+        expect(root.querySelector<HTMLButtonElement>('.commands-open')!.disabled).toBe(true);
+        expect(root.querySelector('.identity .who')!.textContent).toBe('Personal publishing');
     });
 
     it('queries the address typed in its field, and keeps the level shown when that is not an address or does not answer', async () => {
@@ -239,6 +297,11 @@ describe('Service discovery', () => {
     });
 
     it('has words for the common identities and falls back to the raw kind', () => {
+        expect(identityLine([{ category: 'server', type: 'im', name: 'ejabberd' }])).toBe('Chat server · ejabberd');
+        expect(identityLine([{ category: 'conference', type: 'text', name: 'Group chats' }])).toBe('Group chats');
+        expect(identityLine([{ category: 'component', type: 'generic', name: 'apushd' }, { category: 'pubsub', type: 'service', name: '' }])).toBe(
+            'apushd (component/generic), Publishing service',
+        );
         expect(identityText({ category: 'gateway', type: 'sip', name: 'Telephone' })).toEqual({ kind: 'gateway/sip', name: 'Telephone' });
         expect(identityWords('server', 'im')).toBe('Chat server');
         expect(identityWords('pubsub', 'pep')).toBe('Personal publishing');
