@@ -26,6 +26,20 @@ talks to the server.
   gateway and are not end-to-end encrypted".
 
 **Changed**
+- Your data on this computer is encrypted by default, with a key kept by
+  the system: the login keyring (GNOME Keyring or KWallet) on Linux, the
+  Secure Enclave or the keychain on a Mac, Windows Hello or the
+  Credential Manager on Windows. A new install is encrypted at its first
+  start and an unencrypted one at its next start, with a progress line,
+  and either opens with no question asked. There is no passphrase to set
+  and no recovery key to write down; a sealed backup is the way to your
+  data on another device. Where no keyring is found, the data stays
+  unencrypted, Settings › Privacy says so and offers a passphrase, and
+  each start looks for a keyring again. Settings › Privacy says where the
+  key is kept and, on Linux, what that does and does not protect.
+- When this device's key cannot open your data and nothing else does, the
+  start screen says so, with Try again (a keyring still locked, say) and
+  Start over, which asks first.
 - The picture viewer is laid out as Telegram's: the close button alone
   at the top right; at the bottom left the file's name over who sent it,
   the date and the size ("You · 25 October · 2.4 MB"), followed by where
@@ -71,6 +85,11 @@ talks to the server.
 - #34 The chat list shows a picture glyph and the word Picture instead
   of a thumbnail, so the rows keep one height; a video says Video, a
   sticker Sticker, a voice message Voice message.
+
+**Removed**
+- The "Encrypt your data?" step at first start and the recovery key it
+  showed, the one-time request for the recovery key, and the switch to
+  turn encryption off where the system keeps the key.
 
 **Fixed**
 - A picture already shown in a chat, your own in Saved messages

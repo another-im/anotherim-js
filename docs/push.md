@@ -283,8 +283,10 @@ the pushes:
   none) cannot make a key bound to the person: K2 is then sealed under a
   plain Keystore key like K1, no prompt is shown, `deviceUnlockHardware()`
   answers false and the page says that the lock there is not
-  hardware-enforced. The passphrase (the recovery phrase) is the escrow of
-  both tiers and the way in when K2 is lost. With the switch off (strict
+  hardware-enforced. The passphrase, where the store has one, is the escrow
+  of both tiers and the way in when K2 is lost; there is no recovery key
+  any more (2026-10-25), and a store encrypted by this device's key alone
+  is recovered from a sealed backup. With the switch off (strict
   passphrase mode) both keys and both Keystore entries are gone and a push
   shows only the summary.
 - No distributor installed: the Notifications sheet says so, as on the

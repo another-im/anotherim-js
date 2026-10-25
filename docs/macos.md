@@ -177,6 +177,14 @@ and to the plain keychain entry handed out after the system's
 LocalAuthentication prompt. Both are reported as not hardware-protected:
 Preferences, Lock and encryption, names where the key is kept and says so.
 
+Since 2026-10-25 the store is encrypted by default: the first start (or
+the first start after the update, for a plain install) makes both keys
+itself, the first key as the store's only slot and the presence key after
+Touch ID, with no passphrase and no recovery key. Preferences, Lock and
+encryption then reads "Encrypted. The key is held by this Mac's Secure
+Enclave and released with Touch ID or your password." for the enclave, and
+names the keychain for the fallbacks.
+
 Not tried yet: no signed build has run this code. The first notarised
 build after 0.6.4 must be checked by hand on a Mac with Touch ID:
 Preferences should name the Secure Enclave, a restart should ask for Touch
