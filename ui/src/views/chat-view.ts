@@ -14,7 +14,7 @@ import { onShellDrop, readDropped, shellDrops, type ShellDrop } from '../state/f
 import type { HistoryState } from '../state/history.js';
 import { omemoChats } from '../state/omemo-chat.js';
 import { gatewayCardText, gatewayExplanation, gatewayFor, gatewayLine } from '../state/gateway-chat.js';
-import { omemoDevices, type OmemoDevices } from '../state/omemo.js';
+import { keyOwners, omemoDevices, type OmemoDevices } from '../state/omemo.js';
 import { chatTrust, outgoingTrust, senderDevice, shieldFill, shieldLabel, shieldStyles } from './shield.js';
 import { fingerprintGroups } from './fingerprint.js';
 import { pins } from '../state/pins.js';
@@ -1288,6 +1288,9 @@ export class AimChatView extends LitElement {
         this.#keysOff?.();
         this.#keysOff = undefined;
         this.#keysWatched = '';
+        for (const off of this.#ownersOff.values()) off();
+        this.#ownersOff.clear();
+        this.#ownersChat = '';
     }
 
     override willUpdate(changed: PropertyValues<this>) {
@@ -2905,31 +2908,77 @@ export class AimChatView extends LitElement {
 
     /**
      * What we make of the key an OMEMO message was sealed with, for its
-     * shield (shield.ts): an incoming row's key found in the chat's trust
-     * list by `sender_fp` (fingerprints are the key's own, so a room's list
-     * of every member's devices serves as a contact's does); our own row
-     * `verified` when every device of theirs it went to is, else `trusted`.
-     * "" where it is not known. The chat's list is followed, so a trust
-     * change redraws.
+     * shield (shield.ts): an incoming row's key found by `sender_fp` in the
+     * list that holds it (`#keysOf`: the chat's, or for a room's private
+     * message the occupant's real contact's); our own row `verified` when
+     * every device of theirs it went to is, else `trusted`. "" where it is
+     * not known. The list is followed, so a trust change redraws.
      */
     #senderTrust(chat: ChatEntry, m: Message): string {
         const store = this.store;
         if (!store || m.encryption !== 'omemo') return '';
-        const keys = this.#keys(chat);
-        if (!keys) return '';
-        if (m.is_outgoing) return outgoingTrust(keys.rows, keys.blindTrust) === 'verified' ? 'verified' : 'trusted';
+        if (m.is_outgoing) {
+            const keys = this.#keys(chat);
+            if (!keys) return '';
+            return outgoingTrust(keys.rows, keys.blindTrust) === 'verified' ? 'verified' : 'trusted';
+        }
         if (!m.sender_fp) return '';
-        const row = keys.byFingerprint(m.sender_fp);
+        const row = this.#keysOf(chat, m.sender_fp)?.byFingerprint(m.sender_fp);
         if (!row) return '';
         return row.trust === 'trusted' && row.verified ? 'verified' : row.trust;
     }
 
-    /** The device a row came from, for its shield's second line: the chat's list, or ours for our own row. */
+    /** The device a row came from, for its shield's second line: the list that holds its key, or ours for our own row. */
     #senderDevice(chat: ChatEntry, m: Message): string {
         const store = this.store;
         if (!store || m.encryption !== 'omemo') return '';
-        return senderDevice(m, this.#keys(chat), m.is_outgoing && m.sender_fp ? omemoDevices(store, this.acc, this.acc) : null);
+        const theirs = !m.is_outgoing && m.sender_fp ? this.#keysOf(chat, m.sender_fp) : this.#keys(chat);
+        return senderDevice(m, theirs, m.is_outgoing && m.sender_fp ? omemoDevices(store, this.acc, this.acc) : null);
     }
+
+    /**
+     * The trust list that holds an incoming key: the chat's (a contact's,
+     * or a room's of every member's devices) when it does; else, in a room
+     * or a room's private message, the list of the JID libtacky names as the
+     * key's (`keyOwners`, `omemo find_key`). A private message is read with
+     * the occupant's real JID's sessions, so its key is in that contact's
+     * list, never the room/nick chat's, which has none; a room message from
+     * someone the room no longer counts as a member is the same. That list
+     * is followed as the chat's is, so a Refuse or a Trust made anywhere
+     * redraws the row, and its menu acts on it. Where no one is named (asked
+     * yet, or a key no device holds) it is the chat's, or nothing, and the
+     * row reads libtacky's flag as undecided, never as refused.
+     */
+    #keysOf(chat: ChatEntry, fingerprint: string): OmemoDevices | null {
+        const store = this.store;
+        const own = this.#keys(chat);
+        if (!store || !fingerprint || own?.byFingerprint(fingerprint)) return own;
+        if (!chat.groupchat && !isPm(chat)) return own;
+        // Another chat's: the lists its rows' keys led to are not this one's.
+        const here = `${this.acc}\n${chat.jid}`;
+        if (this.#ownersChat !== here) {
+            for (const off of this.#ownersOff.values()) off();
+            this.#ownersOff.clear();
+            this.#ownersChat = here;
+        }
+        const owners = keyOwners(store, this.acc);
+        this.#follow(`owners\n${this.acc}`, owners);
+        const jid = owners.owner(fingerprint);
+        if (!jid) return own;
+        const keys = omemoDevices(store, this.acc, jid);
+        this.#follow(`${this.acc}\n${jid}`, keys);
+        return keys.byFingerprint(fingerprint) ? keys : own;
+    }
+
+    /** Redraw when `what` changes, once per key until the chat changes. */
+    #follow(key: string, what: { subscribe(fn: () => void): () => void }): void {
+        if (this.#ownersOff.has(key)) return;
+        this.#ownersOff.set(key, what.subscribe(() => this.rev++));
+    }
+
+    /** The lists `#keysOf` follows beside the chat's, and the owners' answers. */
+    #ownersOff = new Map<string, () => void>();
+    #ownersChat = '';
 
     /**
      * A message's shield, right-clicked or held (message-row.ts): the trust
@@ -2946,7 +2995,7 @@ export class AimChatView extends LitElement {
         const chat = this.chat;
         if (!store || !chat) return;
         const { fingerprint, title, x, y } = e.detail;
-        const keys = this.#keys(chat);
+        const keys = this.#keysOf(chat, fingerprint);
         const row = keys?.byFingerprint(fingerprint);
         const open = row && row.fingerprint !== '' && (row.trust === 'undecided' || (row.trust === 'trusted' && !row.verified));
         const items: MenuItem[] = [];

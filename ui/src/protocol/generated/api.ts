@@ -363,7 +363,7 @@ export type ChatEntry = {
     /** The chat's newest message this device can read, whole, in the shape `message/history` returns; absent when the chat has no such history. */
     last_message?: Message;
     muted_until?: string;
-    /** The contact's roster name or the room's bookmark name; for a MUC PM the nick when nothing else names it. */
+    /** The room's bookmark name; for a MUC PM the nick when nothing else names it; for a person the roster name, else the nick they publish (XEP-0172 over PEP), else the nick their own latest 1:1 message or subscribe carried (XEP-0172 §4.2/§4.3; never a room's, a PM's or a relayed one, never for a JID the roster names). "" when none says. */
     name?: string;
     /** A room's: our own nick there, from its bookmark. A MUC PM's (`pm`): the occupant's nick in `room`. */
     nick?: string;
@@ -4867,6 +4867,13 @@ export type OmemoDeviceListArgs = {
     jid: Jid;
 };
 
+export type OmemoFindKeyArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+    /** The identity key's fingerprint, hex as trust_list and `sender_fp` give it; case, spaces and colons ignored. */
+    fingerprint: string;
+};
+
 export type OmemoForgetInactiveArgs = {
     /** The account's bare JID. */
     acc: Jid;
@@ -7238,7 +7245,7 @@ export type MucsubUnsubscribedEvent = {
     reason: string;
 };
 
-/** A nick changed. */
+/** A nick changed: one a contact publishes, ours, or the one a person's own 1:1 message or subscribe carried (only while no published nick outranks it; `nick get` reads the published one alone). The chat list re-emits the person's row as `chatlist <Item>` with its new `name`. */
 export type NickChangedEvent = {
     /** The account the event is about. */
     acc: Jid;
@@ -9832,6 +9839,11 @@ export class OmemoWire {
         return this.#backend.request<T>('omemo', 'device_list', args);
     }
 
+    /** Every device on record, of any JID, whose identity key is this fingerprint, as trust_list rows (usually one; none for a key no device holds, or before the account has an identity). What a host joins a row's `sender_fp` with where the chat's own trust_list cannot hold the key: a room's private message (its chat is room/nick, but the message was read with the occupant's real JID's sessions and its key is that JID's), or a room message from someone no longer among its members. The row's `jid` is the trust_list (and the `trust` call) to follow; it is not told as an event, so a host asks again when a list it follows does not hold the key. */
+    find_key<T = OmemoTrust[]>(args: OmemoFindKeyArgs): Promise<T> {
+        return this.#backend.request<T>('omemo', 'find_key', args);
+    }
+
     /** Delete the keys, sessions and trust rows of every device of a JID that no device list names any more ("Clear inactive devices"); answers how many. Nothing is sent to the server, and this device is never one. */
     forget_inactive<T = number>(args: OmemoForgetInactiveArgs): Promise<T> {
         return this.#backend.request<T>('omemo', 'forget_inactive', args);
@@ -12325,6 +12337,10 @@ export class OmemoTell {
         this.#backend.notify('omemo', 'device_list', args);
     }
 
+    find_key(args: OmemoFindKeyArgs): void {
+        this.#backend.notify('omemo', 'find_key', args);
+    }
+
     forget_inactive(args: OmemoForgetInactiveArgs): void {
         this.#backend.notify('omemo', 'forget_inactive', args);
     }
@@ -13637,6 +13653,7 @@ export const METHOD_KINDS: Readonly<Record<string, 'notify' | 'request'>> = {
     'omemo.device_id': 'request',
     'omemo.device_label': 'request',
     'omemo.device_list': 'request',
+    'omemo.find_key': 'request',
     'omemo.forget_inactive': 'request',
     'omemo.is_enabled': 'request',
     'omemo.mode': 'request',

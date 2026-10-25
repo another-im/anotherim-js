@@ -190,6 +190,13 @@ talks to the server.
   menu, as the Encryption page lists it. Only a key you refused, or one
   whose identity changed, turns a message red, and the bubble follows a
   trust change either way at once.
+- A private message from someone in a group chat sent from a key you
+  refused is red, as it is in a one-to-one chat; before, it showed as
+  undecided. Its shield names the device and offers Trust and Refuse as
+  in their own chat, and follows a change made on their Encryption page.
+  The same holds in the group chat for a key of someone who is no longer
+  a member, and the group chat's list of keys is up to date right after
+  joining (libtacky 1.1.3's `omemo find_key`).
 
 ## 0.7.1-dev — 2026-10-24
 

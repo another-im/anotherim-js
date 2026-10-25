@@ -28,7 +28,28 @@ function ago(secs: number): number {
 const OWN_DEVICE = 4242;
 const OWN_FINGERPRINT = '05c0ffee00deadbeef0123456789abcdef0123456789abcdef0123456789abcd';
 
+/**
+ * Kalev, who writes privately from the tacky room (the fixtures' room/nick
+ * chat): the real JID libtacky read his private messages as, with a key of
+ * his own the user refused, which `find_key` names him by.
+ */
+export const MOCK_KALEV = 'kalev@another.im';
+export const MOCK_KALEV_REFUSED = '05ca1e0ca1e0ca1e0ca1e0ca1e0ca1e0ca1e0ca1e0ca1e0ca1e0ca1e0ca1e0ca';
+
 function seed(acc: string, jid: string): OmemoTrust[] {
+    if (jid === MOCK_KALEV) {
+        return [
+            {
+                device: 662001,
+                active: true,
+                trust: 'untrusted',
+                fingerprint: MOCK_KALEV_REFUSED,
+                label: 'Gajim',
+                last_active: ago(30 * 3600),
+                profiles: ['v2'],
+            },
+        ];
+    }
     if (jid === acc) {
         return [
             { device: OWN_DEVICE, active: true, trust: 'trusted', fingerprint: OWN_FINGERPRINT, label: '', last_active: 0, profiles: ['v2', 'legacy'] },
@@ -119,6 +140,26 @@ export function mockMemberKeys(state: Map<string, unknown>, acc: string, jid: st
 }
 
 mockHandler('omemo.trust_list', (_args, ctx) => listFor(ctx, ctx.jid) as unknown as JsonValue);
+
+/**
+ * Whose a key is (`omemo find_key`): every row of the lists read so far, and
+ * Kalev's, that holds it, each naming its JID. The other contacts share the
+ * one seed, so a key of theirs is held by every one of them read so far.
+ */
+mockHandler('omemo.find_key', (args, ctx) => {
+    const fp = String(args.fingerprint ?? '')
+        .toLowerCase()
+        .replace(/[^0-9a-f]/g, '');
+    if (!fp) return [];
+    listFor(ctx, MOCK_KALEV);
+    const out: OmemoTrust[] = [];
+    for (const [key, rows] of lists(ctx)) {
+        const [acc, jid] = key.split('\n') as [string, string];
+        if (acc !== ctx.acc || jid === acc || jid.includes('conference')) continue;
+        for (const r of rows) if (r.fingerprint === fp) out.push({ ...r, jid });
+    }
+    return out as unknown as JsonValue;
+});
 
 mockHandler('omemo.own_fingerprint', () => OWN_FINGERPRINT);
 
