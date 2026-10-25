@@ -154,7 +154,9 @@ describe('the first start on the desktop', () => {
         await stop(backend);
     });
 
-    it('with no keyring found, opens the store plaintext and says why in Preferences', async () => {
+    // The user, 2026-10-25: "display warning on first run when keychain is not available on platform - say that
+    // database will not be encrypted and stays plain".
+    it('with no keyring found, opens the store plaintext, warns once that it stays plain, and says why in Preferences', async () => {
         const shell = keyShell({ device_key_probe: false });
         const { backend, store, begun, sent } = await start({ accounts: [] }, shell.load);
         await begun;
@@ -162,6 +164,16 @@ describe('the first start on the desktop', () => {
         expect(sent.map(([m]) => m)).not.toContain('encrypt');
         expect(store.state.storageStatus).toBe('plaintext');
         expect(storageControl(store).keyStoreMissing).toBe(true);
+        const dialog = store.ui.state.dialog!;
+        expect(dialog).toMatchObject({ type: 'confirm', title: 'Your data is not encrypted', confirm: 'OK' });
+        expect((dialog as { text?: string }).text).toContain('stay in plain files on this device');
+        expect((dialog as { text?: string }).text).toContain('Preferences › Privacy and security');
+        expect(store.settings.get('plain_warned')).toBe('1');
+        (dialog as { resolve: (ok: boolean) => void }).resolve(true);
+        expect(store.ui.state.dialog).toBeNull();
+        // Said once: a later start with the flag kept says nothing more.
+        await storageControl(store).autoEncrypt();
+        expect(store.ui.state.dialog).toBeNull();
         await stop(backend);
     });
 
@@ -176,6 +188,8 @@ describe('the first start on the desktop', () => {
             expect(sent.map(([m]) => m)).not.toContain('encrypt');
             expect(store.state.storageStatus).toBe('plaintext');
             expect(storageControl(store).keyStoreMissing).toBe(false);
+            // A keyring that is there but failed is tried again next start: no plain-files warning for it.
+            expect(store.ui.state.dialog).toBeNull();
             await stop(backend);
         } finally {
             console.warn = warn;

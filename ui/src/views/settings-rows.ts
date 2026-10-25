@@ -196,6 +196,8 @@ export const settingsStyles = css`
             box-shadow 140ms;
     }
 
+    /* The knob a rounded square, as the track (the user, 2026-10-25: "there
+       is round 'switch part' ... maybe try to make it square-ish?"). */
     .switch::after {
         content: '';
         position: absolute;
@@ -203,7 +205,7 @@ export const settingsStyles = css`
         left: 4px;
         width: 16px;
         height: 16px;
-        border-radius: 50%;
+        border-radius: 3px;
         background: var(--text-dim);
         transition:
             transform 140ms,

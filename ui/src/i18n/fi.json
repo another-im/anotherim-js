@@ -2100,5 +2100,8 @@
     "With Touch ID or your Mac password.": "Touch ID:llä tai Macin salasanalla.",
     "With Windows Hello.": "Windows Hellolla.",
     "With your passphrase.": "Salalauseellasi.",
-    "With your screen lock, fingerprint or face.": "Näytön lukituksella, sormenjäljellä tai kasvoilla."
+    "With your screen lock, fingerprint or face.": "Näytön lukituksella, sormenjäljellä tai kasvoilla.",
+    "Write a message…": "Kirjoita viesti…",
+    "Your data is not encrypted": "Tietojasi ei ole salattu",
+    "No keyring (GNOME Keyring or KWallet) answered on this system, so your messages and accounts stay in plain files on this device. To encrypt them, set a passphrase in Preferences › Privacy and security.": "Mikään avainnippu (GNOME Keyring tai KWallet) ei vastannut tässä järjestelmässä, joten viestisi ja tilisi pysyvät salaamattomina tiedostoina tällä laitteella. Salataksesi ne aseta salalause kohdassa Asetukset › Yksityisyys ja turvallisuus."
 }

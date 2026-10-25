@@ -324,16 +324,17 @@ export class AimMediaViewer extends LitElement {
             }
 
             /*
-             * The viewer's own close (#31), alone at the top right (the
-             * user, 2026-10-25: "top right - only close button"): a round
-             * button, not a header's cross where the window's own close is;
-             * where the page draws the window buttons (Linux), low enough to
-             * stay clear of them as they show through the backdrop.
+             * The viewer's own close (#31), alone in the very top right
+             * corner (the user, 2026-10-25: "the close cross should be top
+             * upper right", "semi-transparent ... almost not visible but
+             * when you hover it - its visible"): a round button faded to a
+             * fifth until the pointer or the focus is on it, never moved
+             * down for the window's own buttons showing through.
              */
             .shut {
                 position: absolute;
-                top: 12px;
-                right: 12px;
+                top: 8px;
+                right: 8px;
                 z-index: 3;
                 display: grid;
                 place-items: center;
@@ -344,15 +345,14 @@ export class AimMediaViewer extends LitElement {
                 border-radius: 50%;
                 color: #fff;
                 background: rgb(0 0 0 / 55%);
+                opacity: 0.2;
+                transition: opacity 120ms ease-out;
                 cursor: pointer;
-            }
-
-            .shut.clear {
-                top: calc(36px + var(--csd-inset, 0px));
             }
 
             .shut:hover,
             .shut:focus-visible {
+                opacity: 1;
                 background: rgb(0 0 0 / 80%);
             }
 
@@ -459,10 +459,6 @@ export class AimMediaViewer extends LitElement {
             @media (max-width: 720px) {
                 .frame {
                     background: #000;
-                }
-
-                .shut.clear {
-                    top: calc(var(--header-height, 52px) + 8px + var(--csd-inset, 0px));
                 }
             }
 
@@ -1048,7 +1044,6 @@ export class AimMediaViewer extends LitElement {
         const zoomable = !!item && item.kind === 'image' && !!this.srcs[item.key] && !this.failed[item.key];
         const meta = item ? [item.author, item.ts ? `${longDate(item.ts)}, ${clock(item.ts)}` : '', item.size ? sizeText(item.size) : ''].filter(Boolean) : [];
         // Clear of the window buttons the page draws on Linux (#31), which show faintly through the backdrop.
-        const csd = typeof document !== 'undefined' && document.documentElement.hasAttribute('data-csd');
         // The user, 2026-10-25: "top right - only close button": no title
         // and no tools up there (the sheet bare, its header empty), the file
         // and the counter at the bottom left, the tools at the bottom right,
@@ -1076,7 +1071,7 @@ export class AimMediaViewer extends LitElement {
                               </button>`
                         : nothing}
                 </div>
-                <button class="shut ${csd ? 'clear' : ''}" title=${t('Close (Esc)')} @click=${() => this.#close()}>
+                <button class="shut" title=${t('Close (Esc)')} @click=${() => this.#close()}>
                     ${icon('close', 22)}<span class="sr-only">${t('Close (Esc)')}</span>
                 </button>
                 <div class="band">

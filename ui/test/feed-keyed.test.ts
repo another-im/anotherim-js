@@ -99,9 +99,9 @@ describe('the feed across a catch-up', () => {
 });
 
 /*
- * The eye moved into the bubble, after the read message's three checks (the
- * user, 2026-10-25: "the eye icon should be in the bubble, after delivery
- * report marks"): the feed draws no "read until here" line of its own.
+ * The eye moved to the read message's own row, beside its bubble (the user,
+ * 2026-10-25: "let's move eye icon to the left side of my bubble"): the feed
+ * draws no "read until here" line of its own.
  */
 describe('the feed and the read eye', () => {
     const own = (ts: number, remote_status = '') => ({ ...row(ts), is_outgoing: true, from_jid: ACC, server_status: '', remote_status }) as Message;
@@ -110,7 +110,7 @@ describe('the feed and the read eye', () => {
         const ts = [1, 2, 3].map((i) => T0 + i * 1_000_000);
         const { view, byTs } = await feed([own(ts[0]!, 'read'), own(ts[1]!, 'delivered'), own(ts[2]!)]);
         expect(view.shadowRoot!.querySelectorAll('.read-until')).toHaveLength(0);
-        const eyes = (t: number) => byTs().get(t)!.shadowRoot!.querySelectorAll('.tick--read .eye svg[data-icon="eye"]').length;
+        const eyes = (t: number) => byTs().get(t)!.shadowRoot!.querySelectorAll('.row > .read-eye svg[data-icon="eye"]').length;
         expect([eyes(ts[0]!), eyes(ts[1]!), eyes(ts[2]!)]).toEqual([1, 0, 0]);
         view.remove();
     });

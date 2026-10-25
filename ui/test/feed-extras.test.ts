@@ -34,9 +34,9 @@ const text = (el: HTMLElement) => el.shadowRoot?.textContent?.replace(/\s+/g, ' 
 
 /*
  * The ticks, as the user asked on 2026-10-25: "sent = one dim mark,
- * delivered = two dim marks, read = three colored marks plus eye icon", the
- * eye "in the bubble, after delivery report marks". One glyph per state, so
- * the pair and the triple take little more room than the single.
+ * delivered = two dim marks, read = three colored marks plus eye icon", then
+ * "let's move eye icon to the left side of my bubble". One glyph per state,
+ * so the pair and the triple take little more room than the single.
  */
 describe('the delivery ticks', () => {
     it('is one dim check once the server has it', async () => {
@@ -57,18 +57,21 @@ describe('the delivery ticks', () => {
         const read = await row(msg({ remote_status: 'read' }));
         expect(read.shadowRoot!.querySelectorAll('.tick--read svg.tick > path')).toHaveLength(3);
         expect(read.shadowRoot!.querySelector('svg.tick')!.classList.contains('tick--3')).toBe(true);
-        expect(read.shadowRoot!.querySelector('[title="Read"]')).not.toBeNull();
-        // The eye sits in the same span, after the checks, so it takes their colour.
-        const eye = read.shadowRoot!.querySelector('.tick--read .eye svg');
+        expect(read.shadowRoot!.querySelector('.meta [title="Read"]')).not.toBeNull();
+        // The eye is the row's, before the bubble (so at its left), never in the meta line.
+        const eye = read.shadowRoot!.querySelector('.row > .read-eye svg');
         expect(eye!.getAttribute('data-icon')).toBe('eye');
-        expect(eye!.closest('.tick--read')!.querySelector('svg.tick')!.compareDocumentPosition(eye!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-        expect(read.shadowRoot!.querySelector('.read-until')).toBeNull();
+        expect(eye!.closest('.bubble')).toBeNull();
+        expect(eye!.closest('.read-eye')!.nextElementSibling!.classList.contains('bubble')).toBe(true);
+        expect(read.shadowRoot!.querySelector('.meta svg[data-icon="eye"], .read-until')).toBeNull();
+        expect(delivered.shadowRoot!.querySelector('.read-eye')).toBeNull();
     });
 
     it('colours read alone, edge and all; sent and delivered keep the meta line\'s dim colour', () => {
         const css = String((customElements.get('aim-message-row') as unknown as { styles: unknown }).styles);
         const flat = css.replace(/\s+/g, ' ');
-        expect(flat).toContain('.tick--read { display: inline-flex; align-items: center; gap: 2px; color: var(--receipt); }');
+        expect(flat).toContain('.tick--read { color: var(--receipt); }');
+        expect(flat).toMatch(/\.read-eye \{ flex: none; align-self: flex-end; [^}]*color: var\(--accent\); \}/);
         expect(flat).toMatch(/\.tick--read \.edge \{ display: inline; fill: var\(--receipt-edge\);/);
         expect(flat).not.toMatch(/\.tick--(sent|delivered)[^{]*\{[^}]*color:/);
     });

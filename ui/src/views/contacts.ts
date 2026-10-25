@@ -10,6 +10,7 @@ import { details } from '../state/details.js';
 import { directories, directoryNote } from '../state/people.js';
 import { contribute } from './menus.js';
 import { rename, remove } from './contact-edits.js';
+import { muteEntry } from './quiet-actions.js';
 import './chat-picker.js';
 import './invite-sheet.js';
 import './contact-info.js';
@@ -65,8 +66,11 @@ contribute('chat-row', 140, ({ acc, chat }, store) => [
 
 contribute('chat-row', 150, ({ acc, chat }, store) => [pinEntry(acc, chat, store)]);
 
-// And on contact info's More tile, for a contact or a stranger we have a chat with.
+// And on contact info's More tile, for a contact or a stranger we have a
+// chat with: Mute first (the user, 2026-10-25: "move 'mute' to 'more'"),
+// then the pin.
 contribute('contact-info', 100, ({ acc, kind, chat }, store) => [
+    (kind === 'contact' || kind === 'stranger') && !!chat && muteEntry(acc, chat, store),
     (kind === 'contact' || kind === 'stranger') && !!chat && pinEntry(acc, chat, store),
 ]);
 

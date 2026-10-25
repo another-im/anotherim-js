@@ -137,10 +137,13 @@ export class AimComposer extends LitElement {
     static override styles = [
         sharedStyles,
         css`
+            /* 5px above and below the 40px strip (the user, 2026-10-25: "input
+               bar should be a liiiitle bit slimmer by height ... 3px less
+               from top and 3px less from bottom"). */
             :host {
                 display: block;
                 position: relative;
-                padding: 8px var(--gutter);
+                padding: 5px var(--gutter);
                 background: var(--surface);
                 border-top: var(--hairline-width) solid var(--hairline);
             }
@@ -609,7 +612,8 @@ export class AimComposer extends LitElement {
         `,
     ];
 
-    @property({ type: String }) placeholder = t('Write a message');
+    /** Telegram's words, dim, in the empty field (the user, 2026-10-25: "there should be placeholder - 'Write a message...' like in telegram in dimmed color"). */
+    @property({ type: String }) placeholder = t('Write a message…');
 
     /** The field's name for a screen reader, where it shows no placeholder (the chat's own, "Message <name>"). */
     @property({ type: String }) label = '';

@@ -506,6 +506,28 @@ export class StorageControl extends Observable {
         } finally {
             this.release();
         }
+        if (this.keyStoreMissing) this.#warnPlain();
+    }
+
+    /**
+     * Said once per installation, at the first start that found no keyring
+     * (the user, 2026-10-25: "display warning on first run when keychain is
+     * not available on platform - say that database will not be encrypted
+     * and stays plain"): a dialog over the opened app, and the way to a
+     * passphrase. Not again at later starts (`plain_warned`), where
+     * Preferences keeps saying it.
+     */
+    #warnPlain(): void {
+        const settings = this.#store.settings;
+        if (settings.get('plain_warned') === '1') return;
+        settings.set('plain_warned', '1');
+        void this.#store.ui.confirm({
+            title: t('Your data is not encrypted'),
+            text: t(
+                'No keyring (GNOME Keyring or KWallet) answered on this system, so your messages and accounts stay in plain files on this device. To encrypt them, set a passphrase in Preferences › Privacy and security.',
+            ),
+            confirm: t('OK'),
+        });
     }
 
     /** The store is being started over (`startOver`). */

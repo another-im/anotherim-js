@@ -7,6 +7,21 @@ talks to the server.
 ## Unreleased
 
 **Changed**
+- A click or a tap on a message's encryption shield opens the app's own
+  menu, as a right click did: the shield's line, the key and the version
+  under it, Trust or Refuse for a key still to be decided about, and
+  Encryption information. It closes as menus do; the browser's tooltip on
+  the shield, which stayed open, is gone.
+- The media viewer's close button sits in the very top right corner and
+  is faded until the pointer is over it.
+- The message bar is 6px shorter, and the empty field says
+  "Write a message…" in the dim colour.
+- A contact's page has four buttons: Message, Call, Encryption and More,
+  where Mute now sits ahead of Pin chat.
+- The switches' knob is a rounded square, as their track is.
+- The desktop app says so once, at the first start on a system with no
+  keyring: the data stays in plain files, and a passphrase in
+  Preferences › Privacy and security encrypts it.
 - Preferences › Privacy says less: the card has no help text, the
   switch is "Lock application" with one line on what unlocks it, and the
   store's row is "Database encryption" with one line on where the key is
@@ -77,10 +92,10 @@ talks to the server.
   over its lower edge; a video ends above it, so its own controls stay
   free.
 - The ticks on your own messages: one dim tick for sent, two dim ticks
-  for delivered, and three coloured ticks with an eye after them once the
-  other side has read it, the eye in the same colour, inside the bubble
-  after the ticks. The chat list's corner draws sent and delivered dim,
-  one tick and two, and read as two ticks in the accent, as 0.7 did.
+  for delivered, and three coloured ticks once the other side has read
+  it, with an eye beside the bubble at its left. The chat list's corner
+  draws sent and delivered dim, one tick and two, and read as two ticks
+  in the accent, as 0.7 did.
 - The message bar is laid out as in Telegram Desktop: one flat strip
   with no rounded field and no border, an upright paperclip at its left,
   the text in the middle, and the stickers button and the voice-message

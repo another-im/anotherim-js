@@ -1766,7 +1766,6 @@ export class AimChatView extends LitElement {
                     }}
                     @open-occupant=${this.#onOpenOccupant}
                     @open-encryption=${() => this.#openEncryption()}
-                    @explain=${(e: CustomEvent<{ text: string }>) => this.store?.ui.toast(e.detail.text, 8000)}
                     @shield-menu=${this.#onShieldMenu}
                     @swipe-reply=${this.#onSwipeReply}
                     @react=${this.#onReact}
@@ -2682,7 +2681,7 @@ export class AimChatView extends LitElement {
         return html`${out
                 ? html`<aim-room-gate .store=${store} .acc=${this.acc} .jid=${chat.jid} .gate=${out} .nick=${chat.nick ?? ''}></aim-room-gate>`
                 : nothing}<aim-composer
-            .placeholder=${''}
+            .placeholder=${t('Write a message…')}
             .label=${t('Message {name}', { name })}
             ?disabled=${!!out}
             .value=${live(d.text)}
@@ -2935,7 +2934,7 @@ export class AimChatView extends LitElement {
      * -- verified, refused, compromised, or a key the list does not hold --
      * only says how it stands. Encryption information under them either way.
      */
-    #onShieldMenu = (e: CustomEvent<{ fingerprint: string; title: string; trustable: boolean; x: number; y: number }>) => {
+    #onShieldMenu = (e: CustomEvent<{ fingerprint: string; title: string; subtitle?: string; trustable: boolean; x: number; y: number }>) => {
         const store = this.store;
         const chat = this.chat;
         if (!store || !chat) return;
@@ -2951,7 +2950,7 @@ export class AimChatView extends LitElement {
             );
         }
         items.push({ label: t('Encryption information…'), icon: 'info', separator: items.length > 0, run: () => this.#openEncryption() });
-        store.ui.menu({ x, y, title, subtitle: fingerprintGroups(fingerprint).join(' ') || undefined, items });
+        store.ui.menu({ x, y, title, subtitle: e.detail.subtitle || fingerprintGroups(fingerprint).join(' ') || undefined, items });
     };
 
     /** The chat's trust list (a room's: every member's devices), watched so a change redraws. */

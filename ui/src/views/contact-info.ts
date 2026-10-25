@@ -947,7 +947,7 @@ export class AimContactInfo extends LitElement {
                       title: gatewayLine(through),
                   })
                 : this.#tile('encryption', off ? 'lockOpen' : 'lock', t('Encryption'), () => this.#encryption(this.jid), { off }),
-            this.#muteTile(entry),
+            // Mute is on More (the user, 2026-10-25: "move 'mute' to 'more'. so the 4 buttons remains").
             this.#moreTile(kind, entry, this.jid),
         ];
         const rename = kind === 'contact' ? { current: rosterName, fallback: v?.fn || v?.nickname || shortJid(this.jid) } : undefined;

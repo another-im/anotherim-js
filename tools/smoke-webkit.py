@@ -851,7 +851,7 @@ SCREENS = [
         "anotherim.store.ui.open('contact-info', { acc: 'ann@another.im', jid: 'pavel@another.im' })",
         ('a bare card no wider than 460px, the close button in its corner', f"(() => {{ const sh = {CI}.querySelector('aim-sheet'); const c = sh.shadowRoot.querySelector('.card').getBoundingClientRect(); const x = sh.shadowRoot.querySelector('header .x').getBoundingClientRect(); return sh.hasAttribute('bare') && c.width <= 461 && c.right - x.right <= 24 && x.top - c.top <= 24; }})()"),
         ('the name and the line under the picture', f"{CI}.querySelector('.head .name').textContent.trim().length > 0 && !!{CI}.querySelector('.head .status-line')"),
-        ('five equal tiles: Message, Call, Encryption, Mute, More', f"(() => {{ const t = [...{CI}.querySelectorAll('.tiles .tile')]; const w = t.map((x) => Math.round(x.getBoundingClientRect().width)); return t.map((x) => x.classList[1]).join() === 'message,call,encryption,mute,more' && w.every((v) => Math.abs(v - w[0]) <= 1); }})()"),
+        ('four equal tiles: Message, Call, Encryption, More (Mute on More, the user, 2026-10-25)', f"(() => {{ const t = [...{CI}.querySelectorAll('.tiles .tile')]; const w = t.map((x) => Math.round(x.getBoundingClientRect().width)); return t.map((x) => x.classList[1]).join() === 'message,call,encryption,more' && w.every((v) => Math.abs(v - w[0]) <= 1); }})()"),
         ('the address with its copy and QR tools', f"{CI}.querySelector('.fact.address .jid').textContent.trim() === 'pavel@another.im' && !!{CI}.querySelector('.fact.address .copy-address svg') && !!{CI}.querySelector('.fact.address .qr-toggle')"),
         ('the nickname he publishes over PEP, read only', f"{CI}.querySelector('.fact.pep-nick .caption').textContent === 'Nickname' && {CI}.querySelector('.fact.pep-nick .value').textContent === 'Pasha' && !{CI}.querySelector('.fact.pep-nick input')"),
         ('the name is centred under the picture', f"(() => {{ const n = {CI}.querySelector('.head .name-text').getBoundingClientRect(); const p = {CI}.querySelector('.head .picture').getBoundingClientRect(); return Math.abs((n.left + n.right) / 2 - (p.left + p.right) / 2) <= 2; }})()"),
@@ -868,24 +868,23 @@ SCREENS = [
         ('Escape puts the name back and the page stays', f"!{CI}.querySelector('.head .name-input') && !!{CI}.querySelector('.head .rename')"),
         # Pin chat on More (the user, 2026-10-23: "no pin in contact menu.. there is a 'more' menu, why its not that").
         f"{CI}.querySelector('.tile.more').click()",
-        ('More offers Pin chat, the chat menus\' own entry', f"[...{OVERLAYS}.querySelectorAll('.menu button.item')].map((b) => b.textContent.trim()).some((l) => l === 'Pin chat' || l === 'Unpin chat')"),
-        "anotherim.store.ui.closeMenu()",
-        f"{CI}.querySelector('.tile.mute').click()",
-        ('Mute opens the durations', f"!!{OVERLAYS}.querySelector('aim-mute-sheet')"),
+        ('More offers Mute… and then Pin chat, the chat menus\' own entries; four tiles, no Mute among them (the user, 2026-10-25)', f"(() => {{ const l = [...{OVERLAYS}.querySelectorAll('.menu button.item')].map((b) => b.textContent.trim()); return l[0] === 'Mute…' && (l[1] === 'Pin chat' || l[1] === 'Unpin chat') && {CI}.querySelectorAll('.tiles .tile').length === 4 && !{CI}.querySelector('.tile.mute'); }})()"),
+        f"[...{OVERLAYS}.querySelectorAll('.menu button.item')].find((b) => b.textContent.trim() === 'Mute…').click()",
+        ('Mute… opens the durations', f"!!{OVERLAYS}.querySelector('aim-mute-sheet')"),
     ]),
     ('phone contact info', 360, 720, [
         "anotherim.store.ui.open('contact-info', { acc: 'ann@another.im', jid: 'pavel@another.im' })",
         ('the full-window sheet, with its title bar', f"(() => {{ const sh = {CI}.querySelector('aim-sheet'); return !sh.hasAttribute('bare') && sh.shadowRoot.querySelector('.card').getBoundingClientRect().width === innerWidth; }})()"),
         ('Online on: one line per device at phone width', ONLINE_ON_LINES),
         ('the sheet does not scroll sideways', f"(() => {{ const b = {CI}.querySelector('aim-sheet').shadowRoot.querySelector('.body'); return b.scrollWidth <= b.clientWidth + 1; }})()"),
-        ('the five tiles fit the width', f"(() => {{ const t = {CI}.querySelector('.tiles').getBoundingClientRect(); return t.right <= innerWidth && {CI}.querySelectorAll('.tiles .tile').length === 5; }})()"),
+        ('the four tiles fit the width', f"(() => {{ const t = {CI}.querySelector('.tiles').getBoundingClientRect(); return t.right <= innerWidth && {CI}.querySelectorAll('.tiles .tile').length === 4; }})()"),
         ('every tile word whole in its tile', TILE_WORDS_WHOLE),
     ]),
     # A phone a little wider (393px), where the tiles' words are a size down
     # too: none cut (the review of 2026-10-23; run under SMOKE_LANG=ru too).
     ('phone contact info 393', 393, 760, [
         "anotherim.store.ui.open('contact-info', { acc: 'ann@another.im', jid: 'pavel@another.im' })",
-        ('five tiles, every word whole in its tile', f"{CI}.querySelectorAll('.tiles .tile').length === 5 && {TILE_WORDS_WHOLE}"),
+        ('four tiles, every word whole in its tile', f"{CI}.querySelectorAll('.tiles .tile').length === 4 && {TILE_WORDS_WHOLE}"),
     ]),
     # Photos and Videos apart in the media browser (the user, 2026-10-22);
     # at phone width the five tabs scroll among themselves, not the page.
@@ -956,11 +955,14 @@ SCREENS = [
         ('the window offers the versions: Auto, OMEMO 2 only, legacy only', f"(() => {{ const b = [...{sheet('aim-encryption-info')}.querySelectorAll('[data-group=omemo-mode] button')]; return b.map((x) => x.textContent.trim()).join() === 'Auto,OMEMO 2 only,Legacy only'; }})()"),
     ]),
     # The user, 2026-10-13: "in chats, remove placeholder like "Message Casino
-    # Calavera" and increase system messages font by 1 point".
+    # Calavera" and increase system messages font by 1 point"; then 2026-10-25:
+    # "there should be placeholder - 'Write a message...' like in telegram in
+    # dimmed color", and the bar "3px less from top and 3px less from bottom".
     ('chat field and system lines', 1100, 720, [
         "anotherim.store.openChat('pavel@another.im')",
         "void 0",
-        ('the field shows no placeholder, and keeps its name for a screen reader', f"(() => {{ const a = {CHAT}.querySelector('aim-composer').shadowRoot.querySelector('textarea'); return a.placeholder === '' && a.getAttribute('aria-label') === 'Message Pavel'; }})()"),
+        ("the field says Write a message… in the dim colour, and keeps the chat's name for a screen reader", f"(() => {{ const a = {CHAT}.querySelector('aim-composer').shadowRoot.querySelector('textarea'); const d = document.createElement('span'); d.style.color = 'var(--text-dim)'; a.parentElement.append(d); const dim = getComputedStyle(d).color; d.remove(); return a.placeholder === 'Write a message…' && a.getAttribute('aria-label') === 'Message Pavel' && getComputedStyle(a, '::placeholder').color === dim; }})()"),
+        ('the bar is 5px above and below its 40px strip', f"(() => {{ const c = {CHAT}.querySelector('aim-composer'); const cs = getComputedStyle(c); return cs.paddingTop === '5px' && cs.paddingBottom === '5px' && c.shadowRoot.querySelector('textarea').getBoundingClientRect().height === 40; }})()"),
         ('the day heading is 12px, a point over the tiny size', f"getComputedStyle({CHAT}.querySelector('.daybreak span')).fontSize === '12px'"),
     ]),
     # "not end-to-end encrypted" as a card over the feed in the keys-to-review
@@ -1174,6 +1176,11 @@ SCREENS = [
     # status line per platform, no way back to plaintext; with no keyring,
     # said so, with the passphrase offered.
     (f'settings privacy {kind}{" day" if theme == "day" else ""}', 1440, 960, [
+        # No keyring: the first start warned that the data stays plain (the
+        # user, 2026-10-25), a dialog with OK; the other kinds show none.
+        ('with no keyring, the first start warns that the data stays plain; otherwise no dialog',
+         f"(() => {{ const d = {OVERLAYS}.querySelector('.dialog'); return {json.dumps(kind == 'no keyring')} ? !!d && d.querySelector('h2').textContent === 'Your data is not encrypted' && /plain files on this device/.test(d.textContent) && anotherim.store.settings.get('plain_warned') === '1' : !d; }})()"),
+        "anotherim.store.ui.cancelDialog()",
         "anotherim.store.ui.open('preferences', { section: 'privacy' })",
         f"{PREFS}.querySelector('.lock.storage').scrollIntoView()",
         "",
@@ -1569,7 +1576,7 @@ def shield_screens(theme):
             ('the marks on a fill are cut out in the bubble', f"(() => {{ const s = {SHIELDS}[0]; const g = [...s.querySelectorAll('g')][0]; const b = s.closest('.bubble'); return getComputedStyle(g).stroke === getComputedStyle(b).backgroundColor; }})()"),
             ('the header shows the chat as a lock, its trust in the title', f"!!{LOCK}.querySelector('svg[data-icon=lock]') && /verified|without checking|refused/.test({LOCK}.title)"),
             # One line, device first (the user, 2026-10-25: "'another.im (Js) · Verified (OMEMO 2)'"); these rows name no device.
-            ('a shield says what it means', f"{SHIELDS}[2].closest('button').title === 'Trusted without checking (legacy OMEMO)' && {SHIELDS}[3].closest('button').title === 'Their devices · Verified (OMEMO 2)'"),
+            ('a shield says what it means, for a screen reader, with no native tooltip (the user, 2026-10-25: the popup that did not close)', f"{SHIELDS}[2].closest('button').getAttribute('aria-label') === 'Trusted without checking (legacy OMEMO)' && {SHIELDS}[3].closest('button').getAttribute('aria-label') === 'Their devices · Verified (OMEMO 2)' && !{SHIELDS}[2].closest('button').hasAttribute('title')"),
             # Day outlines each shield in a darker shade of its colour, so it reads on a light bubble (the user, 2026-10-12).
             ('the outline: darker than the fill in Day, the colour itself in Night', f"(() => {{ const p = {SHIELDS}[1].querySelector('path'); const cs = getComputedStyle(p); const same = cs.stroke === cs.fill; return {'!same' if theme == 'day' else 'same'}; }})()"),
         ], '', None, theme))
@@ -1643,7 +1650,7 @@ TICK_ROWS = (
 )
 TICK_HOSTS = f"window.__smokeTicks.map((ts) => {CHAT}.querySelector(`aim-message-row[data-ts=\"${{ts}}\"]`))"
 TICKS = f"{TICK_HOSTS}.map((r) => r.shadowRoot.querySelector('.meta svg.tick'))"
-EYES = f"{TICK_HOSTS}.map((r) => r.shadowRoot.querySelector('.meta .tick--read .eye svg'))"
+EYES = f"{TICK_HOSTS}.map((r) => r.shadowRoot.querySelector('.row > .read-eye svg'))"
 META_COLOUR = "((x) => getComputedStyle(x.closest('.meta')).color)"
 
 
@@ -1654,8 +1661,8 @@ def tick_screens(theme):
         TICK_ROWS,
         ('read three checks, delivered the pair, sent one check', f"{TICKS}.map((x) => x ? x.querySelectorAll(':scope > path').length : 0).join() === '3,3,2,1'"),
         ('titled Read, Read, Delivered, Sent', f"{TICKS}.map((x) => x.parentElement.title).join() === 'Read,Read,Delivered,Sent'"),
-        ('the eye after the checks on the read rows alone, as data-icon eye', f"(() => {{ const e = {EYES}; return e.map((x) => x ? x.getAttribute('data-icon') : '-').join() === 'eye,eye,-,-' && e.slice(0, 2).every((x, i) => ({TICKS}[i].compareDocumentPosition(x) & Node.DOCUMENT_POSITION_FOLLOWING) && x.getBoundingClientRect().left >= {TICKS}[i].getBoundingClientRect().right); }})()"),
-        ('read in --receipt, ringed in --receipt-edge, the eye in the same colour', f"(() => {{ const t = {TICKS}.slice(0, 2); const e = {EYES}.slice(0, 2); return t.every((x, i) => {{ const edge = x.querySelector('.edge'); const d = document.createElement('span'); d.style.color = 'var(--receipt-edge)'; x.parentElement.append(d); const ec = getComputedStyle(d).color; d.remove(); return {TINT_OF}(x, '--receipt') && getComputedStyle(x).color !== {META_COLOUR}(x) && getComputedStyle(edge).display !== 'none' && getComputedStyle(edge).fill === ec && getComputedStyle(e[i]).color === getComputedStyle(x).color; }}); }})()"),
+        ("the eye beside the bubble at its left on the read rows alone, on the meta line's level, in the accent (the user: 'move eye icon to the left side of my bubble')", f"(() => {{ const e = {EYES}; const hosts = {TICK_HOSTS}; return e.map((x) => x ? x.getAttribute('data-icon') : '-').join() === 'eye,eye,-,-' && e.slice(0, 2).every((x, i) => {{ const r = x.getBoundingClientRect(); const b = hosts[i].shadowRoot.querySelector('.bubble').getBoundingClientRect(); const m = hosts[i].shadowRoot.querySelector('.meta').getBoundingClientRect(); const d = document.createElement('span'); d.style.color = 'var(--accent)'; hosts[i].shadowRoot.querySelector('.row').append(d); const ac = getComputedStyle(d).color; d.remove(); return r.right <= b.left && b.left - r.right <= 12 && Math.abs((r.top + r.bottom) / 2 - (m.top + m.bottom) / 2) <= 4 && getComputedStyle(x.parentElement).color === ac; }}); }})()"),
+        ('read in --receipt, ringed in --receipt-edge, no eye in the meta line', f"(() => {{ const t = {TICKS}.slice(0, 2); return t.every((x) => {{ const edge = x.querySelector('.edge'); const d = document.createElement('span'); d.style.color = 'var(--receipt-edge)'; x.parentElement.append(d); const ec = getComputedStyle(d).color; d.remove(); return {TINT_OF}(x, '--receipt') && getComputedStyle(x).color !== {META_COLOUR}(x) && getComputedStyle(edge).display !== 'none' && getComputedStyle(edge).fill === ec && !x.closest('.meta').querySelector('svg[data-icon=eye]'); }}); }})()"),
         ('sent and delivered in the meta line\'s dim colour, no edge', f"{TICKS}.slice(2).every((x) => getComputedStyle(x).color === {META_COLOUR}(x) && getComputedStyle(x.querySelector('.edge')).display === 'none')"),
         ('the single and the pair 16x12, the triple 21x12, the rows one height', f"(() => {{ const t = {TICKS}; const hosts = {TICK_HOSTS}; const bubbles = hosts.map((r) => Math.round(r.shadowRoot.querySelector('.bubble').getBoundingClientRect().height)); const rows = hosts.map((r) => Math.round(r.getBoundingClientRect().height)); return t.every((x, i) => {{ const b = x.getBoundingClientRect(); return Math.round(b.width) === (i < 2 ? 21 : 16) && Math.round(b.height) === 12; }}) && new Set(bubbles).size === 1 && new Set(rows).size === 1; }})()"),
         ('no eye line of the feed\'s own', f"{CHAT}.querySelectorAll('.read-until').length === 0"),
@@ -1826,7 +1833,7 @@ def contact_info_screens(theme):
             OPEN_PAVEL,
             f"{CHAT}.querySelector('header .who-button').click()",
             ('the page is the column beside the chat, no scrim', f"(() => {{ const a = {SHELL}.querySelector('aside.details').getBoundingClientRect(); const c = {SHELL}.querySelector('aim-chat-view').getBoundingClientRect(); return a.width > 200 && a.left >= c.right - 1 && !{OVERLAYS}.querySelector('aim-contact-info'); }})()"),
-            ('with the same tiles and cards', f"{CI_PANE}.querySelectorAll('.tiles .tile').length === 5 && !!{CI_PANE}.querySelector('.card.sharing')"),
+            ('with the same tiles and cards', f"{CI_PANE}.querySelectorAll('.tiles .tile').length === 4 && !!{CI_PANE}.querySelector('.card.sharing')"),
             ('it scrolls inside the column, nothing sideways', f"(() => {{ const sc = {CI_PANE}.querySelector('.scroll'); return sc.scrollWidth <= sc.clientWidth + 1; }})()"),
         ], '', None, theme),
     ]
@@ -2378,10 +2385,10 @@ def viewer_screens(width, theme):
                  f"return c.left === 24 && c.top === 24 && c.right === innerWidth - 24 && c.bottom === innerHeight - 24 && getComputedStyle({VIEWER_CARD}).backgroundColor === 'rgba(0, 0, 0, 0)' && getComputedStyle(host).backgroundColor === 'rgba(0, 0, 0, 0.82)'; }})()")
 
     def common(name, size, csd):
-        corner = (("and clear of the window's own buttons, just under them", f"(() => {{ const r = {VIEWER_SHUT}.getBoundingClientRect(); const b = {WINDOW_BUTTONS_BOX}; const f = {VIEWER_FRAME}.getBoundingClientRect(); "
-                   "return (r.right <= b.left || r.left >= b.right || r.bottom <= b.top || r.top >= b.bottom) && r.top - b.bottom < 24; })()")
-                  if csd else
-                  ('with no window buttons drawn, in the very corner', f"(() => {{ const r = {VIEWER_SHUT}.getBoundingClientRect(); const f = {VIEWER_FRAME}.getBoundingClientRect(); return r.top - f.top === 12 && f.right - r.right === 12; }})()"))
+        # The user, 2026-10-25: in the very corner whether or not the window's
+        # buttons show through, faded to a fifth until hovered.
+        corner = ('in the very corner, 8px in, faded to a fifth at rest', f"(() => {{ const r = {VIEWER_SHUT}.getBoundingClientRect(); const f = {VIEWER_FRAME}.getBoundingClientRect(); return r.top - f.top === 8 && f.right - r.right === 8 && getComputedStyle({VIEWER_SHUT}).opacity === '0.2'; }})()")
+        del csd
         return [
             frame,
             ('no title and no cross in the header: nothing is slotted into it', f"!{VIEWER_CARD}.querySelector('header .x') && !{VIEWER}.querySelector('[slot]') && getComputedStyle({VIEWER_CARD}.querySelector('h2')).display === 'none'"),

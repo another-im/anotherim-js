@@ -117,11 +117,11 @@ describe('mediaRows', () => {
 });
 
 describe('<aim-contact-info> about a contact', () => {
-    it('draws the head, the five tiles, the facts, the status switches and the last card; no keys on the page', async () => {
+    it('draws the head, the four tiles, the facts, the status switches and the last card; no keys on the page', async () => {
         const { transport, q, qa, el } = await mounted(entry({ subscription: 'from', callable: true }));
         expect(q('.head .name .name-text')!.textContent).toBe('Reed');
         expect(q('.head .status-line')!.textContent!.trim()).toBe('Offline');
-        expect(tiles(qa)).toEqual(['message', 'call', 'encryption', 'mute', 'more']);
+        expect(tiles(qa)).toEqual(['message', 'call', 'encryption', 'more']);
         expect(q('.fact.address .jid')!.textContent!.trim()).toBe('reed@example.net');
         expect(q('.fact.address .caption')!.textContent).toBe('XMPP address');
         // The caption is above the value.
@@ -177,19 +177,26 @@ describe('<aim-contact-info> about a contact', () => {
         el.remove();
     });
 
-    it('has Mute for a contact: Mute opens the durations, Unmute is at once', async () => {
+    // The user, 2026-10-25: "move 'mute' to 'more'. so the 4 buttons remains".
+    it('has Mute on More for a contact, ahead of the pin: Mute… opens the durations, Unmute is at once', async () => {
         const { transport, store, q, el, redraw } = await mounted(entry({}));
-        expect(q('.tile.mute .word')!.textContent).toBe('Mute');
-        expect(q('.tile.mute svg')!.getAttribute('data-icon')).toBe('notificationsOff');
-        q('.tile.mute')!.click();
+        expect(q('.tile.mute, .tile.unmute')).toBeNull();
+        q('.tile.more')!.click();
+        const items = () => store.ui.state.menu!.items;
+        expect(items().map((i) => [i.label, i.icon])).toEqual([
+            ['Mute…', 'notificationsOff'],
+            ['Pin chat', 'pushPin'],
+        ]);
+        items()[0]!.run();
         expect(store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'mute-chat', props: { acc: ACC, jid: 'reed@example.net', name: 'Reed' } });
-        // The row comes back muted: the tile turns to Unmute.
+        // The row comes back muted: the entry turns to Unmute.
         transport.event('chatlist', 'Item', { acc: ACC, item: entry({ muted: 1, muted_until: 'never' }) } as never);
         await redraw();
-        expect(q('.tile.mute')).toBeNull();
-        expect(q('.tile.unmute .word')!.textContent).toBe('Unmute');
+        store.ui.closeMenu();
+        q('.tile.more')!.click();
+        expect(items()[0]!.label).toBe('Unmute');
         transport.sent = [];
-        q('.tile.unmute')!.click();
+        items()[0]!.run();
         expect(transport.calls('chats', 'unmute')[0]![0]).toEqual({ acc: ACC, jid: 'reed@example.net' });
         el.remove();
     });
@@ -198,15 +205,15 @@ describe('<aim-contact-info> about a contact', () => {
         // The user, 2026-10-23: "no pin in contact menu.. there is a 'more' menu, why its not that".
         const { transport, store, q, el, redraw } = await mounted(entry({}));
         q('.tile.more')!.click();
-        expect(store.ui.state.menu!.items.map((i) => i.label)).toEqual(['Pin chat']);
+        expect(store.ui.state.menu!.items.map((i) => i.label)).toEqual(['Mute…', 'Pin chat']);
         transport.sent = [];
-        store.ui.state.menu!.items[0]!.run();
+        store.ui.state.menu!.items[1]!.run();
         expect(transport.calls('chatlist', 'pin')[0]![0]).toEqual({ acc: ACC, jid: 'reed@example.net' });
         transport.event('chatlist', 'Item', { acc: ACC, item: entry({ pinned: 1 }) } as never);
         await redraw();
         q('.tile.more')!.click();
-        expect(store.ui.state.menu!.items.map((i) => i.label)).toEqual(['Unpin chat']);
-        store.ui.state.menu!.items[0]!.run();
+        expect(store.ui.state.menu!.items.map((i) => i.label)).toEqual(['Mute…', 'Unpin chat']);
+        store.ui.state.menu!.items[1]!.run();
         expect(transport.calls('chatlist', 'unpin')[0]![0]).toEqual({ acc: ACC, jid: 'reed@example.net' });
         el.remove();
         // No chat, nothing to pin: no More tile.
@@ -653,7 +660,7 @@ describe('<aim-contact-info> about a stranger', () => {
         expect(q('.see-theirs')).toBeNull();
         expect(q('.share')).toBeNull();
         expect(q('.remove-contact')).toBeNull();
-        expect(tiles(qa)).toEqual(['message', 'call', 'encryption', 'mute', 'more']);
+        expect(tiles(qa)).toEqual(['message', 'call', 'encryption', 'more']);
         transport.sent = [];
         q('.ask')!.click();
         expect(transport.sent).toEqual([['roster', 'add', { acc: ACC, jid: 'reed@example.net' }]]);
@@ -887,7 +894,7 @@ describe('the chat header', () => {
         cmd.run();
         expect(store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'adhoc', props: { acc: ACC, jid: 'reed@example.net', name: 'Reed' } });
         // Contact info has it as a row of its own, not in a menu.
-        expect(menuItems('contact-info', { acc: ACC, jid: 'reed@example.net', chat: entry({}), kind: 'contact', address: 'reed@example.net' }, store).map((i) => i.label)).toEqual(['Pin chat']);
+        expect(menuItems('contact-info', { acc: ACC, jid: 'reed@example.net', chat: entry({}), kind: 'contact', address: 'reed@example.net' }, store).map((i) => i.label)).toEqual(['Mute…', 'Pin chat']);
         const service = menuItems('chat-header', { acc: ACC, chat: entry({ jid: 'irc.example.net', name: '' }) }, store);
         service.find((i) => i.label === 'Commands…')!.run();
         expect(store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'adhoc', props: { acc: ACC, jid: 'irc.example.net', name: 'irc.example.net' } });

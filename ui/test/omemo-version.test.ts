@@ -65,7 +65,7 @@ describe('<aim-message-row> OMEMO version mark', () => {
             const m = el.shadowRoot!.querySelector<HTMLElement>('.meta .omemo')!;
             expect(m.querySelector('sup, .omemo-v2')).toBeNull();
             expect(m.textContent!.trim()).toBe('');
-            return [m.querySelector('svg.shield')!.getAttribute('data-fill'), m.title];
+            return [m.querySelector('svg.shield')!.getAttribute('data-fill'), m.getAttribute('aria-label')];
         };
         expect(await mark({ omemo_profiles: ['v2'] })).toEqual(['solid', 'Trusted without checking (OMEMO 2)']);
         expect(await mark({ omemo_profiles: ['v2', 'legacy'], is_outgoing: true })).toEqual(['solid', 'Their devices · Trusted without checking (OMEMO 2)']);

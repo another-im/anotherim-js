@@ -2208,5 +2208,8 @@
     "With Touch ID or your Mac password.": "Touch ID или паролем Mac.",
     "With Windows Hello.": "Через Windows Hello.",
     "With your passphrase.": "Вашим паролем.",
-    "With your screen lock, fingerprint or face.": "Блокировкой экрана, отпечатком или лицом."
+    "With your screen lock, fingerprint or face.": "Блокировкой экрана, отпечатком или лицом.",
+    "Write a message…": "Написать сообщение…",
+    "Your data is not encrypted": "Ваши данные не зашифрованы",
+    "No keyring (GNOME Keyring or KWallet) answered on this system, so your messages and accounts stay in plain files on this device. To encrypt them, set a passphrase in Preferences › Privacy and security.": "В этой системе не ответила ни одна связка ключей (GNOME Keyring или KWallet), поэтому ваши сообщения и учётные записи хранятся на этом устройстве в незашифрованных файлах. Чтобы зашифровать их, задайте пароль в разделе Настройки › Конфиденциальность и безопасность."
 }

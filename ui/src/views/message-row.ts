@@ -385,12 +385,12 @@ export class AimMessageRow extends LitElement {
             /* The ticks (the user, 2026-10-25: "sent = one dim mark,
                delivered = two dim marks, read = three colored marks plus
                eye icon"): sent one check and delivered the pair, both in
-               the meta line's dim colour, as the time; read three checks
-               and the eye after them, in the palette's \`--receipt\`, the
-               accent or white edged in it on a bubble the accent fills
-               (theme.css). One glyph per state, so the pair and the triple
-               are narrow rather than checks side by side, and the row's
-               height is the same in every state. */
+               the meta line's dim colour, as the time; read three checks in
+               the palette's \`--receipt\`, the accent or white edged in it
+               on a bubble the accent fills (theme.css), with the eye beside
+               the bubble (\`.read-eye\`). One glyph per state, so the pair
+               and the triple are narrow rather than checks side by side,
+               and the row's height is the same in every state. */
             .tick {
                 display: inline-block;
                 width: 16px;
@@ -405,14 +405,19 @@ export class AimMessageRow extends LitElement {
             }
 
             .tick--read {
-                display: inline-flex;
-                align-items: center;
-                gap: 2px;
                 color: var(--receipt);
             }
 
-            .tick--read .eye {
+            /* The eye of a read message of ours, beside the bubble at its
+               left (the user, 2026-10-25: "let's move eye icon to the left
+               side of my bubble"), down on the meta line's level, in the
+               accent; its own flex item, so no bubble changes shape for it. */
+            .read-eye {
                 flex: none;
+                align-self: flex-end;
+                padding-bottom: 6px;
+                line-height: 0;
+                color: var(--accent);
             }
 
             /* The edge is the checks drawn once more underneath, stroked, so
@@ -1185,8 +1190,10 @@ export class AimMessageRow extends LitElement {
         const danger = this.#danger(m);
         // A sticker's caption is its name: the picture's words, not a body.
         const sticker = !!m.sticker && !this.noStickers && !m.retracted ? messageBody(m) || t('Sticker') : '';
+        const read = own && (m.server_status ?? '') === '' && m.remote_status === 'read';
         return html`<div class="row ${own ? 'row--own' : ''}" style="--pull:${this.#swipe?.pull ?? 0}">
             ${own ? nothing : gutter}
+            ${read ? html`<span class="read-eye" role="img" title=${t('Read')} aria-label=${t('Read')}>${icon('eye', 14)}</span>` : nothing}
             <div
                 class="bubble ${danger ? 'bubble--danger' : ''} ${m.mentions_me && !m.is_outgoing ? 'bubble--mention' : ''} ${sticker ? 'bubble--sticker' : ''}"
                 @contextmenu=${this.#onContextMenu}
@@ -2105,11 +2112,15 @@ export class AimMessageRow extends LitElement {
      * user put them the same day ("by right clicking or tapping on shield
      * we can set trust level in popup (trust/untrust and only for
      * blindtrusted). and by left clicking -- show in same popup as now -
-     * fingerprint and other information, for any trust level"): a click or
-     * a tap spells the shield out (`explain`, the chat view's toast) with
-     * the key's fingerprint; a right click or, on a touch screen, a long
-     * press on an incoming row's shield asks for the trust menu
-     * (`shield-menu`), which the chat view draws from the chat's trust list.
+     * fingerprint and other information, for any trust level") and then
+     * ("when clicking to omemo shield in chat bubble - the popup does not
+     * close itself; let it be our app styled popup"): a click or a tap, a
+     * right click and a long press all ask the chat view for the same
+     * menu (`shield-menu`, the app's own, which closes as menus do), headed
+     * by the shield's line with the key and the version under it; its
+     * trust items come only for an incoming row's key still to be decided
+     * about. No native tooltip on the button: that was the popup that
+     * stayed.
      */
     #omemoMark(m: Message) {
         const trust = this.#shieldTrust(m);
@@ -2117,9 +2128,8 @@ export class AimMessageRow extends LitElement {
         return html`<button
             type="button"
             class="omemo ${trust === 'refused' ? 'untrusted-sender' : ''}"
-            title=${label}
             aria-label=${label}
-            @click=${this.#explain}
+            @click=${this.#onShieldClick}
             @contextmenu=${this.#onShieldContext}
             @pointerdown=${this.#onShieldDown}
             @pointerup=${this.#cancelShieldPress}
@@ -2158,42 +2168,28 @@ export class AimMessageRow extends LitElement {
         }
     }
 
-    /** A click or a tap on the shield: what it means, in words, with the key's fingerprint. */
-    #explain = (e: Event) => {
+    /** A click or a tap on the shield: the shield's menu, at the pointer (or under the button, from the keyboard). */
+    #onShieldClick = (e: MouseEvent) => {
         e.stopPropagation();
         // The click that ends a long press has opened the menu already.
         if (this.#shieldSwallow) {
             this.#shieldSwallow = false;
             return;
         }
-        const m = this.message;
-        if (!m) return;
-        this.#fire('explain', { text: this.#shieldText(m, this.#shieldTrust(m)) });
+        if (this.selecting) return;
+        let { clientX: x, clientY: y } = e;
+        if (!x && !y) {
+            const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
+            x = r.left;
+            y = r.bottom;
+        }
+        this.#shieldMenu(x, y, true);
     };
 
     /** The shield's one line: "another.im (Js) · Verified (OMEMO 2)"; for our own row, "Their devices · …". */
     #shieldLine(m: Message, trust: ShieldTrust): string {
         const who = m.is_outgoing ? t('Their devices') : this.senderDevice;
         return shieldTitle(who, shieldTrustWord(trust, this.senderTrust), m.omemo_profiles);
-    }
-
-    /**
-     * The shield spelled out, for the click: its line, then the key it was
-     * sealed with in groups (an incoming row's), or for our own row the
-     * device it was sent from, then the version in full, then for a key
-     * still to be decided about how to decide.
-     */
-    #shieldText(m: Message, trust: ShieldTrust): string {
-        const lines = [this.#shieldLine(m, trust)];
-        const fp = m.sender_fp ?? '';
-        if (m.is_outgoing) {
-            if (this.senderDevice) lines.push(t('Sent from: {device}', { device: this.senderDevice }));
-        }
-        if (fp) lines.push(t('Key: {fingerprint}', { fingerprint: fingerprintGroups(fp).join(' ') }));
-        const version = omemoVersionLabel(m.omemo_profiles);
-        if (version) lines.push(t('Version: {version}', { version }));
-        if (this.#trustable(m, trust)) lines.push(t('Right-click or hold the shield to trust or refuse this key.'));
-        return lines.join('\n');
     }
 
     /** Whether the trust menu can change this row's key: an incoming one trusted without checking or undecided. */
@@ -2247,18 +2243,26 @@ export class AimMessageRow extends LitElement {
     };
 
     /**
-     * The trust menu, asked of the chat view: an incoming row's key, its
-     * line, and whether it can be decided about here (`trustable`). Our own
-     * row has none: its trust is that of every device it went to.
+     * The shield's menu, asked of the chat view: the row's key, its line,
+     * what goes under it (the key in groups and the version for an incoming
+     * row; the device it was sent from and the version for our own) and
+     * whether the key can be decided about here (`trustable`). A right
+     * click or a long press asks it for an incoming row alone (our own
+     * row's trust is that of every device it went to); a click (`any`)
+     * for every row, since it only tells.
      */
-    #shieldMenu(x: number, y: number) {
+    #shieldMenu(x: number, y: number, any = false) {
         const m = this.message;
-        if (!m || m.is_outgoing) return;
+        if (!m || (m.is_outgoing && !any)) return;
         const trust = this.#shieldTrust(m);
+        const fp = m.sender_fp ?? '';
+        const version = omemoVersionLabel(m.omemo_profiles);
+        const first = m.is_outgoing ? (this.senderDevice ? t('Sent from: {device}', { device: this.senderDevice }) : '') : fingerprintGroups(fp).join(' ');
         this.#fire('shield-menu', {
             ts: m.timestamp,
-            fingerprint: m.sender_fp ?? '',
+            fingerprint: fp,
             title: this.#shieldLine(m, trust),
+            subtitle: [first, version].filter(Boolean).join(' · '),
             trustable: this.#trustable(m, trust),
             x,
             y,
@@ -2298,8 +2302,8 @@ export class AimMessageRow extends LitElement {
         if (server !== '') {
             return html`<span title=${server === 'uploading' ? t('Uploading') : t('Sending')}>···</span>`;
         }
-        // Read: three checks and the eye after them, in the receipt colour.
-        if (remote === 'read') return html`<span class="tick--read" title=${t('Read')}>${tick(3)}<span class="eye">${icon('eye', 12)}</span></span>`;
+        // Read: three checks in the receipt colour; the eye is the row's, beside the bubble.
+        if (remote === 'read') return html`<span class="tick--read" title=${t('Read')}>${tick(3)}</span>`;
         if (remote === 'delivered') return html`<span class="tick--delivered" title=${t('Delivered')}>${tick(2)}</span>`;
         return html`<span class="tick--sent" title=${t('Sent')}>${tick(1)}</span>`;
     }

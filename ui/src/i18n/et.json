@@ -2100,5 +2100,8 @@
     "With Touch ID or your Mac password.": "Touch ID või Maci parooliga.",
     "With Windows Hello.": "Windows Helloga.",
     "With your passphrase.": "Sinu parooliga.",
-    "With your screen lock, fingerprint or face.": "Ekraaniluku, sõrmejälje või näoga."
+    "With your screen lock, fingerprint or face.": "Ekraaniluku, sõrmejälje või näoga.",
+    "Write a message…": "Kirjuta sõnum…",
+    "Your data is not encrypted": "Sinu andmed pole krüpteeritud",
+    "No keyring (GNOME Keyring or KWallet) answered on this system, so your messages and accounts stay in plain files on this device. To encrypt them, set a passphrase in Preferences › Privacy and security.": "Selles süsteemis ei vastanud ükski võtmerõngas (GNOME Keyring või KWallet), seega jäävad sinu sõnumid ja kontod selles seadmes krüpteerimata failidesse. Krüpteerimiseks määra parool jaotises Eelistused › Privaatsus ja turvalisus."
 }

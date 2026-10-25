@@ -2154,5 +2154,8 @@
     "With Touch ID or your Mac password.": "Ar Touch ID vai Mac paroli.",
     "With Windows Hello.": "Ar Windows Hello.",
     "With your passphrase.": "Ar jūsu paroles frāzi.",
-    "With your screen lock, fingerprint or face.": "Ar ekrāna bloķēšanu, pirksta nospiedumu vai seju."
+    "With your screen lock, fingerprint or face.": "Ar ekrāna bloķēšanu, pirksta nospiedumu vai seju.",
+    "Write a message…": "Rakstiet ziņu…",
+    "Your data is not encrypted": "Jūsu dati nav šifrēti",
+    "No keyring (GNOME Keyring or KWallet) answered on this system, so your messages and accounts stay in plain files on this device. To encrypt them, set a passphrase in Preferences › Privacy and security.": "Šajā sistēmā neatbildēja neviens atslēgu saišķis (GNOME Keyring vai KWallet), tāpēc jūsu ziņas un konti šajā ierīcē paliek nešifrētos failos. Lai tos šifrētu, iestatiet paroles frāzi sadaļā Iestatījumi › Privātums un drošība."
 }

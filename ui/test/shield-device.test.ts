@@ -82,13 +82,14 @@ describe('<aim-message-row> shield device line', () => {
         document.body.appendChild(el);
         await el.updateComplete;
         const button = el.shadowRoot!.querySelector<HTMLButtonElement>('button.omemo')!;
-        expect(button.title).toBe('Reed phone · Verified (OMEMO 2)');
-        let told = '';
-        el.addEventListener('explain', (e) => (told = (e as CustomEvent<{ text: string }>).detail.text));
+        expect(button.getAttribute('aria-label')).toBe('Reed phone · Verified (OMEMO 2)');
+        let told: { title: string; subtitle: string } | null = null;
+        el.addEventListener('shield-menu', (e) => (told = (e as CustomEvent<{ title: string; subtitle: string }>).detail));
         button.click();
-        expect(told).toBe(
-            'Reed phone · Verified (OMEMO 2)\nKey: aaaaaaaa 11111111 22222222 33333333 44444444 55555555 66666666 77777777\nVersion: OMEMO 2',
-        );
+        expect(told).toMatchObject({
+            title: 'Reed phone · Verified (OMEMO 2)',
+            subtitle: 'aaaaaaaa 11111111 22222222 33333333 44444444 55555555 66666666 77777777 · OMEMO 2',
+        });
         el.remove();
     });
 
@@ -100,11 +101,11 @@ describe('<aim-message-row> shield device line', () => {
         document.body.appendChild(el);
         await el.updateComplete;
         const button = el.shadowRoot!.querySelector<HTMLButtonElement>('button.omemo')!;
-        expect(button.title).toBe('Their devices · Verified (OMEMO 2)');
-        let told = '';
-        el.addEventListener('explain', (e) => (told = (e as CustomEvent<{ text: string }>).detail.text));
+        expect(button.getAttribute('aria-label')).toBe('Their devices · Verified (OMEMO 2)');
+        let told: { title: string; subtitle: string } | null = null;
+        el.addEventListener('shield-menu', (e) => (told = (e as CustomEvent<{ title: string; subtitle: string }>).detail));
         button.click();
-        expect(told).toBe('Their devices · Verified (OMEMO 2)\nSent from: This device\nVersion: OMEMO 2');
+        expect(told).toMatchObject({ title: 'Their devices · Verified (OMEMO 2)', subtitle: 'Sent from: This device · OMEMO 2' });
         el.remove();
     });
 });

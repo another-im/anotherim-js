@@ -2208,5 +2208,8 @@
     "With Touch ID or your Mac password.": "„Touch ID“ arba „Mac“ slaptažodžiu.",
     "With Windows Hello.": "Naudojant „Windows Hello“.",
     "With your passphrase.": "Jūsų slaptafraze.",
-    "With your screen lock, fingerprint or face.": "Ekrano užraktu, piršto atspaudu arba veidu."
+    "With your screen lock, fingerprint or face.": "Ekrano užraktu, piršto atspaudu arba veidu.",
+    "Write a message…": "Rašykite žinutę…",
+    "Your data is not encrypted": "Jūsų duomenys nešifruoti",
+    "No keyring (GNOME Keyring or KWallet) answered on this system, so your messages and accounts stay in plain files on this device. To encrypt them, set a passphrase in Preferences › Privacy and security.": "Šioje sistemoje neatsiliepė jokia raktinė („GNOME Keyring“ arba „KWallet“), todėl jūsų žinutės ir paskyros šiame įrenginyje lieka nešifruotuose failuose. Norėdami jas užšifruoti, nustatykite slaptafrazę skiltyje Nuostatos › Privatumas ir sauga."
 }
