@@ -6,6 +6,7 @@ import { isPm } from './muc-pm.js';
 import type { MenuItem } from './ui.js';
 import { t } from '../i18n/index.js';
 import { isSelfChat } from './self-chat.js';
+import { roomMirror } from './room-mirror.js';
 
 /** Where the views have long imported it from. */
 export { roomOf } from '../protocol/model.js';
@@ -134,14 +135,18 @@ export class ChatActions {
      * To the foot of the pinned run, and out of it. tacky answers these,
      * but with nothing the `<Item>` events it provokes do not say -- every
      * pinned row is re-emitted with its new place -- so they go as the
-     * other edits do.
+     * other edits do. A room's pin also goes to its bookmark (XEP-0469,
+     * state/room-mirror.ts); the order, and a 1:1 chat's pin, stay in
+     * `chatlist`'s own synced list.
      */
     pin(acc: string, jid: string): void {
         this.#edit('chatlist', 'pin', acc, { jid });
+        roomMirror(this.#store).pin(acc, jid, true);
     }
 
     unpin(acc: string, jid: string): void {
         this.#edit('chatlist', 'unpin', acc, { jid });
+        roomMirror(this.#store).pin(acc, jid, false);
     }
 
     /**

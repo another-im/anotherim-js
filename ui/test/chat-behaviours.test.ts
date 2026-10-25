@@ -158,10 +158,13 @@ describe('pinned chats', () => {
         const { transport, store } = await seeded();
         chatActions(store).pin(ACC, PAVEL);
         chatActions(store).unpin(ACC, ROOM);
-        expect(transport.sent).toEqual([
+        // A room's pin also goes to its bookmark (room-mirror.test.ts), which
+        // reads the bookmarks first; the chat list's own frames are these.
+        expect(transport.sent.filter((f) => f[0] === 'chatlist')).toEqual([
             ['chatlist', 'pin', { acc: ACC, jid: PAVEL }],
             ['chatlist', 'unpin', { acc: ACC, jid: ROOM }],
         ]);
+        expect(transport.sent.filter((f) => f[0] !== 'chatlist').map((f) => `${f[0]}.${f[1]}`)).toEqual(['bookmarks.get']);
     });
 
     it('orders the pinned run first, in pin order, under either sort', async () => {

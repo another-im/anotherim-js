@@ -33,6 +33,7 @@ import { askToOpen, installLinkGuard, platformOpener } from './state/links.js';
 import { installOsLinks, tauriOsLinks } from './state/os-links.js';
 import { installShareIn } from './state/share-in.js';
 import { installDropGuard, shellTakesDrops, tauriDrops, useShellDrops } from './state/file-drop.js';
+import { roomMirror } from './state/room-mirror.js';
 
 /**
  * Boot, the second half: `main.ts` has put the palette and the language in
@@ -198,6 +199,9 @@ export async function main(): Promise<void> {
                       { sound: sounds ? chosenNoticeSound(s) : null, chatSound: sounds ? chatSound() : null },
                   ),
           );
+    // A room's level and pin read back from its bookmark when another
+    // client changes them (state/room-mirror.ts): the main window's alone.
+    if (!beside) roomMirror(store).watch();
     // The shell (Android's or the desktop's) keeps the mute list, so a push
     // for a muted chat stays quiet.
     if (!beside) shellMuteSync(store, muteShell(android, inTauri));

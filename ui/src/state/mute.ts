@@ -1,6 +1,7 @@
 import { chatAcc, type ChatEntry } from '../protocol/model.js';
 import type { Store } from './store.js';
 import { mutedNow } from '../push/notice.js';
+import { roomMirror } from './room-mirror.js';
 
 /**
  * Muting (NOTIFY.md §2): a muted chat raises no notice and plays no sound;
@@ -173,12 +174,19 @@ export class Mutes {
         return !(mention && this.#until.get(keyOf(acc, jid))?.mentions);
     }
 
-    /** `mentions`, for a room: whether its mentions still get through for the time (`chats mute -mentions`). */
+    /**
+     * `mentions`, for a room: whether its mentions still get through for the
+     * time (`chats mute -mentions`). The user's choice, so a room's level
+     * also goes to its bookmark (state/room-mirror.ts), as with the two below.
+     */
     mute(acc: string, jid: string, until: number | 'never', mentions?: boolean): void {
+        roomMirror(this.#store).level(acc, jid, mentions ? 'on-mention' : 'never', until);
         this.#store.api.chatMute(acc, jid, until, mentions);
     }
 
+    /** A room lands on mentions only. */
     unmute(acc: string, jid: string): void {
+        roomMirror(this.#store).level(acc, jid, 'on-mention');
         this.#store.api.chatUnmute(acc, jid);
     }
 
@@ -188,6 +196,7 @@ export class Mutes {
      * `all`, and the push lists and the other devices follow as for a mute.
      */
     everyMessage(acc: string, jid: string): void {
+        roomMirror(this.#store).level(acc, jid, 'always');
         this.#store.api.chatNotifyAll(acc, jid);
     }
 }

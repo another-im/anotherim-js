@@ -18,6 +18,13 @@ export interface RoomBookmark {
     state: string;
     /** Why a join failed, in the server's words; '' otherwise. */
     reason: string;
+    /**
+     * Its XEP-0492 level as this client applies it (`always`, `on-mention`,
+     * `never`, or `unspecified` for none), and whether XEP-0469 pins it:
+     * what state/room-mirror.ts writes and reads back.
+     */
+    notification: string;
+    pinned: boolean;
 }
 
 const truthy = (v: JsonValue | undefined) => v === true || v === 1 || v === '1' || v === 'true';
@@ -32,6 +39,8 @@ export function bookmarkOf(v: JsonValue): RoomBookmark {
         autojoin: truthy(m.autojoin),
         state: String(m.room_state ?? m.state ?? ''),
         reason: String(m.room_reason ?? m.reason ?? ''),
+        notification: String(m.notification ?? '') || 'unspecified',
+        pinned: truthy(m.pinned),
     };
 }
 
@@ -46,15 +55,17 @@ export function bookmarkJoined(b: Pick<RoomBookmark, 'state'>): boolean {
  * state in place. The Contacts window and New chat read
  * it; the chat list keeps its own rows (only the rooms it lists).
  *
- * A bookmark carries no notification setting here: a room's notifications
- * are the app's own (Mute…, Mentions only in the chat menus, state/mute.ts),
- * so XEP-0492's `get_notification`/`set_notification` are not called, and
- * a value another client stored is left as it is (the user, 2026-10-22).
+ * A bookmark's XEP-0492 notification level and XEP-0469 pin are read
+ * with it: the app keeps a room's level and pin in its own state
+ * (state/mute.ts, the chat list's pins) and mirrors them into the bookmark,
+ * taking another client's change back (state/room-mirror.ts; the user,
+ * 2026-10-25, "do both", reversing 2026-10-22's ruling that left them
+ * alone).
  */
 export class Bookmarks {
     #store: Store;
     #byAcc = new Map<string, RoomBookmark[]>();
-    #reading = new Set<string>();
+    #inflight = new Map<string, Promise<void>>();
     #again = new Set<string>();
     #listeners = new Set<() => void>();
 
@@ -81,6 +92,11 @@ export class Bookmarks {
         return this.#byAcc.get(acc);
     }
 
+    /** The account's bookmarks as read so far, without asking. */
+    peek(acc: string): RoomBookmark[] | undefined {
+        return this.#byAcc.get(acc);
+    }
+
     /** The bookmark for a room, by its bare JID or its chat JID. */
     find(acc: string, jid: string): RoomBookmark | undefined {
         const bare = roomOf(jid);
@@ -92,24 +108,32 @@ export class Bookmarks {
         return () => this.#listeners.delete(fn);
     }
 
-    /** Read them again, once more if a change came in meanwhile. */
-    async refresh(acc: string): Promise<void> {
-        if (!acc) return;
-        if (this.#reading.has(acc)) {
+    /**
+     * Read them again, once more if a change came in meanwhile. Asked while
+     * a read is out, it answers that read's promise, which settles after
+     * the read again it asked for.
+     */
+    refresh(acc: string): Promise<void> {
+        if (!acc) return Promise.resolve();
+        const out = this.#inflight.get(acc);
+        if (out) {
             this.#again.add(acc);
-            return;
+            return out;
         }
-        this.#reading.add(acc);
-        try {
-            do {
-                this.#again.delete(acc);
-                const v = await this.#store.api.wire.bookmarks.get<JsonValue>({ acc }).catch(() => null);
-                if (Array.isArray(v)) this.#set(acc, v.map(bookmarkOf).filter((b) => b.jid).sort(byName));
-                else if (!this.#byAcc.has(acc)) this.#set(acc, []);
-            } while (this.#again.has(acc));
-        } finally {
-            this.#reading.delete(acc);
-        }
+        const read = (async () => {
+            try {
+                do {
+                    this.#again.delete(acc);
+                    const v = await this.#store.api.wire.bookmarks.get<JsonValue>({ acc }).catch(() => null);
+                    if (Array.isArray(v)) this.#set(acc, v.map(bookmarkOf).filter((b) => b.jid).sort(byName));
+                    else if (!this.#byAcc.has(acc)) this.#set(acc, []);
+                } while (this.#again.has(acc));
+            } finally {
+                this.#inflight.delete(acc);
+            }
+        })();
+        this.#inflight.set(acc, read);
+        return read;
     }
 
     // -- the edits, each through the bookmarks module ---------------------------

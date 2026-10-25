@@ -105,9 +105,12 @@ sheet (`ui/src/views/contacts-nav.ts`). It takes the room's address (fixed
 once it is a bookmark), the name, the nick, a password and Join
 automatically: Save is `bookmarks item` (`nick` first for a new nick in a
 room we are in, `leave` when automatic joining is turned off); Remove asks,
-then `bookmarks remove`. A bookmark carries no notification setting: a
-room's notifications are the app's own (Mute…, Mentions only), and a
-XEP-0492 value another client stored is left as it is.
+then `bookmarks remove`. The editor shows no notification setting or pin:
+a room's notifications (Mute…, Mentions only, Every message) and its pin
+are the app's own, mirrored into the bookmark as XEP-0492 and XEP-0469
+for other clients, and taken back when another client changes them
+(`ui/src/state/room-mirror.ts`; the user, 2026-10-25, reversing
+2026-10-22's ruling that left them alone).
 
 ## New chat
 

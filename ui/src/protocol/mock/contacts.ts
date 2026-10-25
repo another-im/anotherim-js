@@ -196,6 +196,38 @@ mockHandler('bookmarks.item', (args, ctx) => {
     ctx.emit('bookmarks', 'Changed', { acc: ctx.acc, action: 'update', jid: room.jid.replace(/\?join$/, '') });
 });
 
+/*
+ * A room's XEP-0492 level and XEP-0469 pin, as its bookmark's extensions
+ * carry them (bookmarks.tcl set_notification, pin): kept beside the row
+ * and answered by `bookmarks get`, each change a <Changed> as the server's
+ * notification would be.
+ */
+const bookmarkExtras = new WeakMap<ChatEntry, { notification: string; pinned: boolean }>();
+
+export function mockBookmarkExtras(chat: ChatEntry): { notification: string; pinned: boolean } {
+    return bookmarkExtras.get(chat) ?? { notification: 'unspecified', pinned: false };
+}
+
+function setExtras(ctx: MockContext, jid: string, v: Partial<{ notification: string; pinned: boolean }>): void {
+    const room = findRoom(ctx, jid);
+    if (!room) throw new Error(`bookmarks: no bookmark for ${jid}`);
+    bookmarkExtras.set(room, { ...mockBookmarkExtras(room), ...v });
+    ctx.emit('bookmarks', 'Changed', { acc: ctx.acc, action: 'update', jid: room.jid.replace(/\?join$/, '') });
+}
+
+mockHandler('bookmarks.set_notification', (args, ctx) => {
+    setExtras(ctx, String(args.jid ?? ''), { notification: String(args.value ?? 'unspecified') });
+    return '';
+});
+
+mockHandler('bookmarks.pin', (args, ctx) => {
+    const pinned = args.pinned === true || args.pinned === 1 || args.pinned === '1' || args.pinned === 'true';
+    const room = findRoom(ctx, String(args.jid ?? ''));
+    if (room && mockBookmarkExtras(room).pinned === pinned) return '';
+    setExtras(ctx, String(args.jid ?? ''), { pinned });
+    return '';
+});
+
 mockHandler('bookmarks.leave', (args, ctx) => {
     const room = findRoom(ctx, String(args.jid ?? ''));
     if (!room) return;

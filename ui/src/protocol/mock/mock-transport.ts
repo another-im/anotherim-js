@@ -9,6 +9,7 @@ import { mockMemberKeys, mockPeerHasOmemo } from './omemo.js';
 import { mockRoomMembers } from './rooms.js';
 import { mockLooking } from './chat.js';
 import { mockSecurity } from './call-security.js';
+import { mockBookmarkExtras } from './contacts.js';
 
 /**
  * A backend that answers in the page, so the UI can be built and tested before
@@ -738,6 +739,7 @@ export class MockTransport implements Transport {
                         autojoin: c.autojoin,
                         room_state: c.room_state || (c.autojoin ? 'joined' : 'idle'),
                         room_reason: c.room_reason ?? '',
+                        ...mockBookmarkExtras(c),
                     })) as JsonValue;
             case 'bookmarks.request':
                 return null;

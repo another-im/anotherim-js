@@ -1,0 +1,345 @@
+// @vitest-environment happy-dom
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { ChatEntry } from '../src/protocol/model.js';
+import { chatActions } from '../src/state/chat-actions.js';
+import { mutes } from '../src/state/mute.js';
+import { RoomMirror, levelOf } from '../src/state/room-mirror.js';
+import { Store } from '../src/state/store.js';
+import { fakeBackend, flush, type FakeTransport } from './fake-transport.js';
+
+/*
+ * A room's level and pin mirrored into its bookmark (the user, 2026-10-25,
+ * "do both" then "agreed", reversing 2026-10-22): XEP-0492 for the level,
+ * XEP-0469 for the pin, written on the user's change here and read back
+ * when another client changes them, with nothing echoing.
+ */
+
+const ACC = 'ann@another.im';
+const ROOM = 'tea@rooms.another.im';
+const BARE = 'bare@rooms.another.im';
+const BOB = 'bob@another.im';
+
+function chat(over: Partial<ChatEntry> & Pick<ChatEntry, 'jid'>): ChatEntry {
+    return {
+        name: over.jid.split('@')[0],
+        source: 'roster',
+        groupchat: false,
+        autojoin: false,
+        last_activity: 1,
+        unread: 0,
+        unread_mentions: 0,
+        approved: true,
+        groups: [],
+        ...over,
+    };
+}
+
+const everyRoom = (over: Partial<ChatEntry> = {}) =>
+    chat({ jid: `${ROOM}?join`, groupchat: true, source: 'bookmarks', muted: 0, notify: 'all', pinned: 0, ...over });
+
+async function seeded(chats: ChatEntry[], settleMs = 0) {
+    const { transport, backend } = await fakeBackend();
+    const store = new Store(backend);
+    const mirror = store.feature('room-mirror', (s) => new RoomMirror(s, settleMs));
+    const begun = store.begin();
+    transport.answer('storage', 'status', 'plaintext');
+    await flush();
+    for (const [, token] of transport.calls('setting', 'get')) transport.deliver(['result', token!, '']);
+    await flush();
+    transport.answer('audio', 'engine', 'native');
+    await flush();
+    transport.answer('account', 'list', [ACC]);
+    await flush();
+    transport.answer('chatlist', 'get', chats as never);
+    transport.answer('roster', 'get', []);
+    await flush();
+    transport.answer('calls', 'list', []);
+    await begun;
+    transport.sent = [];
+    return { transport, store, mirror };
+}
+
+function bookmark(over: Record<string, unknown> = {}) {
+    return { jid: ROOM, name: 'tea', nick: 'ann', password: '', autojoin: 1, room_state: 'joined', room_reason: '', notification: 'unspecified', pinned: 0, ...over };
+}
+
+/** Answer the newest `bookmarks get` with `rows`. */
+async function rows(transport: FakeTransport, list: unknown[]) {
+    transport.answer('bookmarks', 'get', list as never);
+    await flush();
+    await flush();
+}
+
+const levels = (t: FakeTransport) => t.calls('bookmarks', 'set_notification').map(([a]) => [a.jid, a.value]);
+const pins = (t: FakeTransport) => t.calls('bookmarks', 'pin').map(([a]) => [a.jid, a.pinned]);
+/** What the app asked of its own mute state and pins, as module.method. */
+const own = (t: FakeTransport) =>
+    t.sent.filter((f) => (f[0] === 'chats' && (f[1] === 'mute' || f[1] === 'unmute')) || f[0] === 'notify' || (f[0] === 'chatlist' && (f[1] === 'pin' || f[1] === 'unpin'))).map((f) => `${f[0]}.${f[1]}`);
+
+afterEach(() => {
+    vi.useRealTimers();
+    localStorage.clear();
+});
+
+describe('levels', () => {
+    it('map a room mode to XEP-0492: every message always, mentions only on-mention, silenced never', () => {
+        expect(levelOf('every')).toBe('always');
+        expect(levelOf('mentions')).toBe('on-mention');
+        expect(levelOf('mentions-until')).toBe('on-mention');
+        expect(levelOf('muted')).toBe('never');
+        expect(levelOf('muted-until')).toBe('never');
+        expect(levelOf(null)).toBeNull();
+    });
+});
+
+describe('a room level written to its bookmark', () => {
+    it('goes as never for Mute…, on-mention for Mentions only and always for Every message', async () => {
+        const { transport, store } = await seeded([everyRoom()]);
+        mutes(store).mute(ACC, `${ROOM}?join`, 'never');
+        // The bookmarks are read first, once.
+        expect(transport.calls('bookmarks', 'get')).toHaveLength(1);
+        await rows(transport, [bookmark()]);
+        expect(levels(transport)).toEqual([[ROOM, 'never']]);
+        expect(transport.calls('chats', 'mute').map(([a]) => a.until)).toEqual(['never']);
+        mutes(store).unmute(ACC, `${ROOM}?join`);
+        await flush();
+        mutes(store).everyMessage(ACC, `${ROOM}?join`);
+        await flush();
+        // Mentions only for a time from the mute sheet is on-mention too.
+        mutes(store).mute(ACC, `${ROOM}?join`, 'never', true);
+        await flush();
+        expect(levels(transport)).toEqual([
+            [ROOM, 'never'],
+            [ROOM, 'on-mention'],
+            [ROOM, 'always'],
+            [ROOM, 'on-mention'],
+        ]);
+        expect(transport.calls('bookmarks', 'get')).toHaveLength(1);
+        // Never a bookmark made for it.
+        expect(transport.calls('bookmarks', 'item')).toEqual([]);
+    });
+
+    it('is not written for a 1:1 chat, a PM, or a room with no bookmark', async () => {
+        const { transport, store } = await seeded([
+            chat({ jid: BOB, muted: 0 }),
+            chat({ jid: `${BARE}?join`, groupchat: true, notify: 'all', muted: 0 }),
+            chat({ jid: `${ROOM}/bob`, pm: true }),
+        ]);
+        mutes(store).mute(ACC, BOB, 'never');
+        mutes(store).mute(ACC, `${ROOM}/bob`, 'never');
+        // 1:1 and PM never even ask for the bookmarks.
+        expect(transport.calls('bookmarks', 'get')).toEqual([]);
+        mutes(store).mute(ACC, `${BARE}?join`, 'never');
+        await rows(transport, [bookmark()]);
+        chatActions(store).pin(ACC, `${BARE}?join`);
+        await flush();
+        expect(levels(transport)).toEqual([]);
+        expect(pins(transport)).toEqual([]);
+        expect(transport.calls('bookmarks', 'item')).toEqual([]);
+        // The app's own state moved all the same.
+        expect(transport.calls('chats', 'mute')).toHaveLength(3);
+        expect(transport.calls('chatlist', 'pin')).toHaveLength(1);
+    });
+
+    it('for a time is written as its level, and the level the room went back to when the end comes', async () => {
+        vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
+        const tick = (ms = 0) => vi.advanceTimersByTimeAsync(ms);
+        const pending = seeded([everyRoom()]);
+        await tick(50);
+        const { transport, store } = await pending;
+        transport.event('conn', 'State', { acc: ACC, state: 'connected' });
+        await tick();
+        mutes(store).mute(ACC, `${ROOM}?join`, 3600);
+        transport.answer('bookmarks', 'get', [bookmark()] as never);
+        await tick();
+        expect(levels(transport)).toEqual([[ROOM, 'never']]);
+        // The end is kept on this device.
+        expect(localStorage.getItem('anotherim.room-level-ends')).toContain(ROOM);
+        // The row as libtacky shows it meanwhile, then not sent again at the end.
+        transport.event('chatlist', 'Item', { acc: ACC, item: everyRoom({ muted: 1, muted_until: new Date(Date.now() + 3600_000).toISOString(), notify: 'none' }) as never });
+        await tick(3599_000);
+        expect(levels(transport)).toHaveLength(1);
+        await tick(2_000);
+        // Back to every message, as it was before.
+        expect(levels(transport)).toEqual([
+            [ROOM, 'never'],
+            [ROOM, 'always'],
+        ]);
+        expect(localStorage.getItem('anotherim.room-level-ends')).toBeNull();
+    });
+
+    it('ends a time early when the user sets the level again', async () => {
+        vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
+        const tick = (ms = 0) => vi.advanceTimersByTimeAsync(ms);
+        const pending = seeded([everyRoom()]);
+        await tick(50);
+        const { transport, store } = await pending;
+        transport.event('conn', 'State', { acc: ACC, state: 'connected' });
+        await tick();
+        mutes(store).mute(ACC, `${ROOM}?join`, 3600);
+        transport.answer('bookmarks', 'get', [bookmark()] as never);
+        await tick();
+        mutes(store).everyMessage(ACC, `${ROOM}?join`);
+        await tick(4000_000);
+        expect(levels(transport)).toEqual([
+            [ROOM, 'never'],
+            [ROOM, 'always'],
+        ]);
+    });
+});
+
+describe('an end kept on this device', () => {
+    it('that passed while the app was closed is written once the account connects', async () => {
+        localStorage.setItem('anotherim.room-level-ends', JSON.stringify({ [`${ACC}\u001f${ROOM}`]: { at: Date.now() - 60_000, back: 'on-mention' } }));
+        const { transport, mirror } = await seeded([everyRoom({ notify: 'mentions', muted: 1, muted_until: '' })]);
+        mirror.watch();
+        expect(levels(transport)).toEqual([]);
+        transport.event('conn', 'State', { acc: ACC, state: 'connected' });
+        await flush();
+        await rows(transport, [bookmark({ notification: 'never' })]);
+        await new Promise((r) => setTimeout(r, 1100));
+        await flush();
+        // The row says mentions only now: that is what goes.
+        expect(levels(transport)).toEqual([[ROOM, 'on-mention']]);
+        expect(localStorage.getItem('anotherim.room-level-ends')).toBeNull();
+        // The first read was only noted: its never was not taken into the app.
+        expect(own(transport)).toEqual([]);
+    });
+});
+
+describe('a room pin written to its bookmark', () => {
+    it('goes with chatlist pin and unpin, the order left to chatlist', async () => {
+        const { transport, store } = await seeded([everyRoom()]);
+        chatActions(store).pin(ACC, `${ROOM}?join`);
+        await rows(transport, [bookmark()]);
+        chatActions(store).unpin(ACC, `${ROOM}?join`);
+        await flush();
+        expect(pins(transport)).toEqual([
+            [ROOM, 1],
+            [ROOM, 0],
+        ]);
+        expect(transport.calls('chatlist', 'pin').map(([a]) => a.jid)).toEqual([`${ROOM}?join`]);
+        expect(transport.calls('chatlist', 'unpin').map(([a]) => a.jid)).toEqual([`${ROOM}?join`]);
+    });
+
+    it('is not written for a 1:1 chat', async () => {
+        const { transport, store } = await seeded([chat({ jid: BOB })]);
+        chatActions(store).pin(ACC, BOB);
+        await flush();
+        expect(transport.calls('bookmarks', 'get')).toEqual([]);
+        expect(pins(transport)).toEqual([]);
+    });
+});
+
+describe('another client’s change read back', () => {
+    async function watching(chats: ChatEntry[], first: Record<string, unknown> = {}) {
+        const s = await seeded(chats);
+        s.mirror.watch();
+        s.transport.event('conn', 'State', { acc: ACC, state: 'connected' });
+        await flush();
+        await rows(s.transport, [bookmark(first)]);
+        s.transport.sent = [];
+        return s;
+    }
+
+    async function changed(transport: FakeTransport, over: Record<string, unknown>) {
+        transport.event('bookmarks', 'Changed', { acc: ACC, action: 'update', jid: ROOM });
+        await rows(transport, [bookmark(over)]);
+        await flush();
+    }
+
+    it('notes the first read and takes nothing from it', async () => {
+        const { transport } = await watching([everyRoom()], { notification: 'never', pinned: 1 });
+        await flush();
+        expect(own(transport)).toEqual([]);
+    });
+
+    it('takes a level into the app: never mutes, on-mention is mentions only, always every message', async () => {
+        const { transport, store } = await watching([everyRoom()]);
+        await changed(transport, { notification: 'never' });
+        expect(transport.calls('chats', 'mute').map(([a]) => [a.jid, a.until, a.mentions])).toEqual([[`${ROOM}?join`, 'never', undefined]]);
+        transport.event('chatlist', 'Item', { acc: ACC, item: everyRoom({ muted: 1, muted_until: 'never', notify: 'none' }) as never });
+        await changed(transport, { notification: 'on-mention' });
+        expect(transport.calls('chats', 'unmute').map(([a]) => a.jid)).toEqual([`${ROOM}?join`]);
+        transport.event('chatlist', 'Item', { acc: ACC, item: everyRoom({ muted: 1, muted_until: '', notify: 'mentions' }) as never });
+        await changed(transport, { notification: 'always' });
+        expect(transport.calls('notify', 'set').map(([a]) => [a.chat, a.muted])).toEqual([[`${ROOM}?join`, '0']]);
+        // Nothing of it went back to the bookmark.
+        expect(levels(transport)).toEqual([]);
+        expect(store.state.chats).toHaveLength(1);
+    });
+
+    it('leaves the app alone when its row already agrees, a timed mute included', async () => {
+        const until = new Date(Date.now() + 3600_000).toISOString();
+        const { transport } = await watching([everyRoom({ muted: 1, muted_until: until, notify: 'none' })]);
+        await changed(transport, { notification: 'never' });
+        expect(own(transport)).toEqual([]);
+    });
+
+    it('takes no level from a setting removed (unspecified)', async () => {
+        const { transport } = await watching([everyRoom()], { notification: 'always' });
+        await changed(transport, { notification: 'unspecified' });
+        expect(own(transport)).toEqual([]);
+    });
+
+    it('waits for our own nodes first, and takes nothing they already brought', async () => {
+        const s = await seeded([everyRoom()], 2000);
+        vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+        s.mirror.watch();
+        s.transport.event('conn', 'State', { acc: ACC, state: 'connected' });
+        await vi.advanceTimersByTimeAsync(0);
+        s.transport.answer('bookmarks', 'get', [bookmark()] as never);
+        await vi.advanceTimersByTimeAsync(0);
+        s.transport.sent = [];
+        s.transport.event('bookmarks', 'Changed', { acc: ACC, action: 'update', jid: ROOM });
+        await vi.advanceTimersByTimeAsync(0);
+        s.transport.answer('bookmarks', 'get', [bookmark({ notification: 'never' })] as never);
+        await vi.advanceTimersByTimeAsync(500);
+        // Another of our devices muted it for an hour: urn:tacky:mute:0 brings the row.
+        const until = new Date(Date.now() + 3600_000).toISOString();
+        s.transport.event('chatlist', 'Item', { acc: ACC, item: everyRoom({ muted: 1, muted_until: until, notify: 'none' }) as never });
+        await vi.advanceTimersByTimeAsync(3000);
+        expect(own(s.transport)).toEqual([]);
+    });
+
+    it('does not echo: the user’s own write coming back changes nothing', async () => {
+        const { transport, store } = await watching([everyRoom()]);
+        mutes(store).mute(ACC, `${ROOM}?join`, 'never');
+        chatActions(store).pin(ACC, `${ROOM}?join`);
+        await flush();
+        expect(levels(transport)).toEqual([[ROOM, 'never']]);
+        expect(pins(transport)).toEqual([[ROOM, 1]]);
+        transport.event('chatlist', 'Item', { acc: ACC, item: everyRoom({ muted: 1, muted_until: 'never', notify: 'none', pinned: 1 }) as never });
+        transport.sent = [];
+        await changed(transport, { notification: 'never', pinned: 1 });
+        expect(own(transport)).toEqual([]);
+        expect(levels(transport)).toEqual([]);
+        expect(pins(transport)).toEqual([]);
+    });
+
+    it('takes a pin and an unpin into the chat list, and not when it agrees already', async () => {
+        const { transport } = await watching([everyRoom()]);
+        await changed(transport, { pinned: 1 });
+        expect(transport.calls('chatlist', 'pin').map(([a]) => a.jid)).toEqual([`${ROOM}?join`]);
+        // Nothing back to the bookmark.
+        expect(pins(transport)).toEqual([]);
+        transport.event('chatlist', 'Item', { acc: ACC, item: everyRoom({ pinned: 1 }) as never });
+        await changed(transport, { pinned: 0 });
+        expect(transport.calls('chatlist', 'unpin').map(([a]) => a.jid)).toEqual([`${ROOM}?join`]);
+    });
+
+    it('ends our timed level when another client sets the room', async () => {
+        const { transport, store } = await watching([everyRoom()]);
+        mutes(store).mute(ACC, `${ROOM}?join`, 3600);
+        await flush();
+        expect(localStorage.getItem('anotherim.room-level-ends')).toContain(ROOM);
+        transport.event('chatlist', 'Item', {
+            acc: ACC,
+            item: everyRoom({ muted: 1, muted_until: new Date(Date.now() + 3600_000).toISOString(), notify: 'none' }) as never,
+        });
+        await changed(transport, { notification: 'never' });
+        await changed(transport, { notification: 'always' });
+        expect(transport.calls('notify', 'set')).toHaveLength(1);
+        expect(localStorage.getItem('anotherim.room-level-ends')).toBeNull();
+    });
+});
