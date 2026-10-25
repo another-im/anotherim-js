@@ -2166,6 +2166,7 @@
     "{trust} ({version})": "{trust} ({version})",
     "Add to group…": "Додати до групи…",
     "Select {name}": "Виділити {name}",
+    "Select all in {section}": "Вибрати все в розділі «{section}»",
     "The selected contacts are added to it.": "Вибрані контакти буде додано до неї.",
     "A passphrase is asked for at every start and cannot be recovered.": "Пароль запитується під час кожного запуску, відновити його неможливо.",
     "Database encryption": "Шифрування бази даних",

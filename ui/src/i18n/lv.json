@@ -2113,6 +2113,7 @@
     "{trust} ({version})": "{trust} ({version})",
     "Add to group…": "Pievienot grupai…",
     "Select {name}": "Atlasīt {name}",
+    "Select all in {section}": "Atlasīt visu: {section}",
     "The selected contacts are added to it.": "Atlasītie kontakti tiks pievienoti tai.",
     "A passphrase is asked for at every start and cannot be recovered.": "Paroles frāze tiek prasīta katrā palaišanā, un to nevar atgūt.",
     "Database encryption": "Datubāzes šifrēšana",

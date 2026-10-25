@@ -84,8 +84,8 @@ async function contactsSheet(start: ContactsPageSpec[] = []) {
     document.body.appendChild(el);
     await settle(el);
     const root = el.shadowRoot!;
-    const ids = () => [...root.querySelectorAll<HTMLButtonElement>('.contact-actions .action')].map((b) => b.dataset.action);
-    const action = (id: string) => root.querySelector<HTMLButtonElement>(`.contact-actions .action[data-action="${id}"]`)!;
+    const ids = () => [...root.querySelectorAll<HTMLButtonElement>('[slot=actions].action')].map((b) => b.dataset.action);
+    const action = (id: string) => root.querySelector<HTMLButtonElement>(`[slot=actions].action[data-action="${id}"]`)!;
     const sections = () => [...root.querySelectorAll('.contact-list .group .group-name')].map((s) => s.textContent!.trim());
     const services = async (list: unknown[]) => {
         transport.event('search', 'Services', { acc: ACC, services: list as never });
@@ -121,24 +121,39 @@ describe('the Contacts window', () => {
         expect(open).toHaveBeenCalledWith('contacts', { acc: ACC });
     });
 
-    it('leads with two ways in, Find people greyed while unknown and without a directory, each with its reason, enabled with one', async () => {
-        const { transport, root, ids, action, services, heading, sheet } = await contactsSheet();
+    it('has the two ways in on the left of the bar, then Select; Find people greyed while unknown and without a directory, its reason on a hover and in a toast, enabled with one', async () => {
+        const { transport, store, open, root, ids, action, services, heading, sheet, closed } = await contactsSheet();
         expect(heading()).toBe('Contacts');
         expect(sheet().dataset.page).toBe('contacts');
         expect(sheet().closeFirst).toBe(true);
         expect(root.querySelector('.back')).toBeNull();
-        expect(ids()).toEqual(['add-contact', 'find-people']);
-        expect([...root.querySelectorAll('.contact-actions .action .name')].map((n) => n.textContent)).toEqual(['Add contact…', 'Find people…']);
-        // Not known yet: greyed, saying so, and the domain is asked (#45).
-        expect(action('find-people').disabled).toBe(true);
-        expect(action('find-people').querySelector('.note')!.textContent).toBe('Checking for a people directory…');
+        // No ways in over the list any more: they are the bar's, before Select.
+        expect(root.querySelector('.contact-actions')).toBeNull();
+        expect([...root.querySelectorAll<HTMLElement>('[slot=actions]')].map((b) => b.dataset.action ?? b.className)).toEqual([
+            'add-contact',
+            'find-people',
+            'btn btn--quiet select',
+        ]);
+        expect([...root.querySelectorAll('[slot=actions].action .label')].map((n) => n.textContent)).toEqual(['Add contact…', 'Find people…']);
+        expect(action('add-contact').getAttribute('aria-disabled')).toBeNull();
+        // Not known yet: greyed but focusable, saying so, and the domain is asked (#45).
+        const toast = vi.spyOn(store.ui, 'toast');
+        expect(action('find-people').getAttribute('aria-disabled')).toBe('true');
+        expect(action('find-people').disabled).toBe(false);
+        expect(action('find-people').title).toBe('Checking for a people directory…');
         expect(transport.calls('search', 'services').length).toBeGreaterThan(0);
         await services([SIP]);
-        expect(action('find-people').disabled).toBe(true);
-        expect(action('find-people').querySelector('.note')!.textContent).toBe('This server has no people directory.');
+        expect(action('find-people').getAttribute('aria-disabled')).toBe('true');
+        expect(action('find-people').title).toBe('This server has no people directory.');
+        // A tap says why, and opens nothing.
+        action('find-people').click();
+        expect(toast).toHaveBeenLastCalledWith('This server has no people directory.');
+        expect(open).not.toHaveBeenCalledWith('find-people', expect.anything());
+        expect(closed()).toBe(0);
         await services([PEOPLE, SIP]);
-        expect(action('find-people').disabled).toBe(false);
-        expect(action('find-people').querySelector('.note')).toBeNull();
+        expect(action('find-people').getAttribute('aria-disabled')).toBeNull();
+        expect(action('find-people').title).toBe('Find people…');
+        expect(ids()).toEqual(['add-contact', 'find-people']);
     });
 
     it('has no Find on <network>, even for a linked gateway: a Telegram @username is Add contact\'s', async () => {
@@ -161,7 +176,7 @@ describe('the Contacts window', () => {
         expect(closed()).toBe(2);
     });
 
-    it('lists the roster under its groups, then No group, then the bookmarks under Rooms; the search filters them and hides the ways in', async () => {
+    it('lists the roster under its groups, then No group, then the bookmarks under Rooms; the search filters them', async () => {
         const { transport, root, sections, answerBookmarks, el } = await contactsSheet();
         expect(transport.calls('bookmarks', 'get')).toEqual([[{ acc: ACC }, expect.any(Number)]]);
         // Rooms is there while the bookmarks are read, saying so.
@@ -179,15 +194,17 @@ describe('the Contacts window', () => {
         const sub = (jid: string) => root.querySelector(`.entry.room[data-jid="${jid}"] .sub`)!.textContent!.trim();
         expect(sub(TACKY.jid)).toBe('tacky@conference.another.im · Joined · Joins automatically');
         expect(sub(POND.jid)).toBe('pond@conference.another.im · Not joined');
-        // Every row has its round check and its "…".
-        expect(root.querySelectorAll('.entry .row-check')).toHaveLength(6);
+        // Every row has its "…"; the round checks are a selection's only.
+        expect(root.querySelectorAll('.entry .row-check')).toHaveLength(0);
+        expect(root.querySelectorAll('.row-check')).toHaveLength(0);
         expect(root.querySelectorAll('.entry .row-more')).toHaveLength(6);
         const input = root.querySelector<HTMLInputElement>('#contacts-search')!;
         input.value = 'pond';
         input.dispatchEvent(new Event('input'));
         await el.updateComplete;
-        expect(root.querySelector('.contact-actions')).toBeNull();
         expect(sections()).toEqual(['Rooms']);
+        // The ways in stay in the bar while searching.
+        expect(root.querySelectorAll('[slot=actions].action')).toHaveLength(2);
         input.value = 'example.org';
         input.dispatchEvent(new Event('input'));
         await el.updateComplete;
@@ -317,18 +334,76 @@ describe('the bookmark editor, the one page inside Contacts', () => {
 });
 
 describe('the selection, rooms included', () => {
-    const count = (root: ShadowRoot) => root.querySelector('.selection-count')?.textContent;
+    /** What a section's heading says of its ticked rows. */
+    const count = (root: ShadowRoot, section: string) => root.querySelector(`.group[data-section=${section}] .selection-count`)?.textContent;
+    const bar = (root: ShadowRoot) => [...root.querySelectorAll<HTMLElement>('[slot=actions]')].map((b) => b.dataset.action ?? b.classList[b.classList.length - 1]);
+
+    it('Select shows the checks and turns the bar to Cancel and Actions, the ways in staying; Cancel lets go', async () => {
+        const { root, click, answerBookmarks } = await contactsSheet();
+        await answerBookmarks([TACKY, POND]);
+        expect(bar(root)).toEqual(['add-contact', 'find-people', 'select']);
+        expect(root.querySelector('.selection-count, .section-check')).toBeNull();
+        await click('.select');
+        expect(bar(root)).toEqual(['add-contact', 'find-people', 'cancel', 'batch']);
+        expect(root.querySelector('.clear, .all')).toBeNull();
+        expect(root.querySelector<HTMLButtonElement>('.batch')!.disabled).toBe(true);
+        // A check on every row, none on the headings' "…", which give way to the count and the section's check.
+        expect(root.querySelectorAll('.entry .row-check')).toHaveLength(6);
+        expect(root.querySelectorAll('.entry .row-more, .group-more')).toHaveLength(0);
+        expect([...root.querySelectorAll('.group')].map((g) => g.querySelector('.selection-count')?.textContent)).toEqual([
+            '0 selected',
+            '0 selected',
+            '0 selected',
+            '0 selected',
+            '0 selected',
+        ]);
+        expect(root.querySelector('.group[data-section=rooms] .section-check')!.getAttribute('aria-label')).toBe('Select all in Rooms');
+        await click(`.entry.room[data-jid="${TACKY.jid}"] .open`);
+        expect(root.querySelector<HTMLButtonElement>('.batch')!.disabled).toBe(false);
+        await click('.cancel');
+        expect(bar(root)).toEqual(['add-contact', 'find-people', 'select']);
+        expect(root.querySelectorAll('.row-check')).toHaveLength(0);
+        await click('.select');
+        expect(count(root, 'rooms')).toBe('0 selected');
+    });
+
+    it("a section heading's check ticks every row of it, then, all ticked, lets them go", async () => {
+        const { root, click, answerBookmarks, menu } = await contactsSheet();
+        await answerBookmarks([TACKY, POND]);
+        await click('.select');
+        await click('.group[data-section=rooms] .section-check');
+        expect(count(root, 'rooms')).toBe('2 selected');
+        expect(root.querySelector('.group[data-section=rooms] .section-check')!.getAttribute('aria-pressed')).toBe('true');
+        expect(root.querySelectorAll('.entry.room .row-check[aria-pressed="true"]')).toHaveLength(2);
+        expect(root.querySelectorAll('.entry.contact .row-check[aria-pressed="true"]')).toHaveLength(0);
+        // Carol is in Friends and in Work: ticking Friends ticks her in both.
+        await click('.group[data-group=Friends] .section-check');
+        expect(count(root, 'group')).toBe('1 selected');
+        expect(root.querySelectorAll('.entry.contact[data-jid="carol@example.org"] .row-check[aria-pressed="true"]')).toHaveLength(2);
+        await click('.batch');
+        expect(menu()!.title).toBe('3 selected');
+        // One room let go: the check is not all any more, and a tap ticks it again.
+        await click(`.entry.room[data-jid="${POND.jid}"] .open`);
+        expect(count(root, 'rooms')).toBe('1 selected');
+        expect(root.querySelector('.group[data-section=rooms] .section-check')!.getAttribute('aria-pressed')).toBe('false');
+        await click('.group[data-section=rooms] .section-check');
+        expect(count(root, 'rooms')).toBe('2 selected');
+        await click('.group[data-section=rooms] .section-check');
+        expect(count(root, 'rooms')).toBe('0 selected');
+        expect(root.querySelectorAll('.entry.room .row-check[aria-pressed="true"]')).toHaveLength(0);
+    });
 
     it('a room is ticked as a contact is: Actions offers Remove bookmarks…, asked once with the count, each bookmark removed', async () => {
         const m = await contactsSheet();
         const { transport, store, root, click, answerBookmarks, menu, pick } = m;
         await answerBookmarks([TACKY, POND]);
+        await click('.select');
         await click(`.entry.room[data-jid="${TACKY.jid}"] .row-check`);
-        expect(count(root)).toBe('1 selected');
+        expect(count(root, 'rooms')).toBe('1 selected');
         expect(root.querySelector(`.entry.room[data-jid="${TACKY.jid}"]`)!.hasAttribute('data-selected')).toBe(true);
         // In the selection a tap on a room ticks it, and the rows' "…" give way.
         await click(`.entry.room[data-jid="${POND.jid}"] .open`);
-        expect(count(root)).toBe('2 selected');
+        expect(count(root, 'rooms')).toBe('2 selected');
         expect(root.querySelector('.entry .row-more')).toBeNull();
         await click('.batch');
         expect(menu()!.title).toBe('2 selected');
@@ -345,14 +420,17 @@ describe('the selection, rooms included', () => {
         expect(root.querySelector('.selection-count')).toBeNull();
     });
 
-    it('a mixed selection offers both kinds, each acting on its own; Select all ticks every row the search shows', async () => {
+    it('a mixed selection offers both kinds, each acting on its own; the section checks tick only the rows the search shows', async () => {
         const m = await contactsSheet();
         const { transport, store, root, click, answerBookmarks, menu, pick } = m;
         await answerBookmarks([TACKY, POND]);
+        await click('.select');
         await click('.entry.contact[data-jid="bob@example.org"] .row-check');
         await click(`.entry.room[data-jid="${POND.jid}"] .row-check`);
-        expect(count(root)).toBe('2 selected');
+        expect(count(root, 'contacts')).toBe('1 selected');
+        expect(count(root, 'rooms')).toBe('1 selected');
         await click('.batch');
+        expect(menu()!.title).toBe('2 selected');
         expect(menu()!.items.map((i) => i.label)).toEqual([
             'Approve',
             'Stop receiving presence',
@@ -368,20 +446,30 @@ describe('the selection, rooms included', () => {
         await settle(m.el);
         expect(notify.mock.calls.filter(([mod]) => mod === 'roster').map(([, f, a]) => [f, a])).toEqual([['remove', { acc: ACC, jid: 'bob@example.org' }]]);
         expect(transport.calls('bookmarks', 'remove')).toEqual([]);
-        // Select all: the three contacts (Carol once) and the two rooms.
+        // A search for "pond": its section's check ticks the one room it shows.
         await click('.select');
-        expect(count(root)).toBe('0 selected');
-        await click('.all');
-        expect(count(root)).toBe('5 selected');
-        expect(root.querySelectorAll('.entry .row-check[aria-pressed="true"]')).toHaveLength(6);
+        const input = root.querySelector<HTMLInputElement>('#contacts-search')!;
+        input.value = 'pond';
+        input.dispatchEvent(new Event('input'));
+        await m.el.updateComplete;
+        await click('.group[data-section=rooms] .section-check');
+        expect(count(root, 'rooms')).toBe('1 selected');
+        input.value = '';
+        input.dispatchEvent(new Event('input'));
+        await m.el.updateComplete;
+        expect(count(root, 'rooms')).toBe('1 selected');
+        expect(root.querySelector(`.entry.room[data-jid="${POND.jid}"] .row-check`)!.getAttribute('aria-pressed')).toBe('true');
+        expect(root.querySelector(`.entry.room[data-jid="${TACKY.jid}"] .row-check`)!.getAttribute('aria-pressed')).toBe('false');
     });
 
     it('Esc leaves the selection before the sheet', async () => {
         const { el, store, sheetId, root, click } = await contactsSheet();
+        await click('.select');
         await click('.entry.contact[data-jid="bob@example.org"] .row-check');
         expect(store.ui.back(sheetId)).toBe(true);
         await settle(el);
-        expect(root.querySelector('.selection-count')).toBeNull();
+        expect(root.querySelector('.selection-count, .row-check')).toBeNull();
+        expect(root.querySelector('.select')).not.toBeNull();
         expect(store.ui.state.sheets.map((s) => s.id)).toEqual([sheetId]);
     });
 });

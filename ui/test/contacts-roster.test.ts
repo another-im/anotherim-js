@@ -133,8 +133,8 @@ describe('the roster in the Contacts window', () => {
 
     it("Groups… ticks a contact into a group with the whole list, the menu staying up; New group… there is the one way to a new group", async () => {
         const { el, store, root, heads, contactMenu, pick, calls, menu, pushed } = await mounted();
-        // No New group… of its own in the bar: Select alone.
-        expect([...root.querySelectorAll('[slot=actions]')].map((b) => b.textContent!.trim())).toEqual(['Select']);
+        // No New group… of its own in the bar: the ways in, then Select.
+        expect([...root.querySelectorAll('[slot=actions]')].map((b) => b.textContent!.trim())).toEqual(['Add contact…', 'Find people…', 'Select']);
         await contactMenu('bob@tg.another.im');
         pick('Groups…');
         expect(menu().title).toBe('Groups');
@@ -307,9 +307,17 @@ describe('the roster in the Contacts window', () => {
     describe('selection and batch actions', () => {
         const ticked = (root: ShadowRoot) =>
             [...new Set([...root.querySelectorAll<HTMLElement>('.entry.contact .row-check[aria-pressed="true"]')].map((b) => b.closest<HTMLElement>('.entry.contact')!.dataset.jid))];
-        const count = (root: ShadowRoot) => root.querySelector('.selection-count')?.textContent;
-        /** Select mode with the given JIDs ticked by their round checks. */
+        /** How many the selection holds, as Actions' menu titles it; undefined out of one. */
+        const count = (root: ShadowRoot) => {
+            const el = root.host as AimContactsSheet;
+            return el.selecting ? `${el.selected().length + el.selectedRooms().length} selected` : undefined;
+        };
+        /** What each section's heading says of its ticked rows, by section name. */
+        const heads = (root: ShadowRoot) =>
+            [...root.querySelectorAll<HTMLElement>('.group')].map((g) => `${g.querySelector('.group-name')!.textContent}:${g.querySelector('.selection-count')?.textContent ?? ''}`);
+        /** Select mode (Select, when out of it) with the given JIDs ticked by their round checks. */
         const select = async (m: Awaited<ReturnType<typeof mounted>>, ...jids: string[]) => {
+            if (m.root.querySelector('.select')) await m.click('.select');
             for (const j of jids) await m.click(`.entry.contact[data-jid="${j}"] .row-check`);
         };
         const actionsMenu = async (m: Awaited<ReturnType<typeof mounted>>) => {
@@ -317,15 +325,18 @@ describe('the roster in the Contacts window', () => {
             return m.menu();
         };
 
-        it('a tap on a round check starts selection mode, ticking that contact; Clear selection leaves it', async () => {
+        it('Select shows the round checks, a tap on one ticks that contact, each heading counts its own; Cancel leaves it', async () => {
             const m = await mounted();
             const { root, click } = m;
             expect(root.querySelector('.selection-count')).toBeNull();
             expect(root.querySelector('.select')).not.toBeNull();
-            expect(root.querySelectorAll('.row-check').length).toBe(5);
+            expect(root.querySelectorAll('.row-check').length).toBe(0);
+            await click('.select');
+            expect(root.querySelectorAll('.entry .row-check').length).toBe(5);
             await select(m, 'dave@example.org');
             expect(ticked(root)).toEqual(['dave@example.org']);
             expect(count(root)).toBe('1 selected');
+            expect(heads(root)).toEqual(['Friends:0 selected', 'Telegram:0 selected', 'Work:1 selected', 'No group:0 selected', 'Rooms:']);
             // A row's "…" gives way to its tick, and a tap on the row ticks it.
             expect(root.querySelector('.row-more:not(.group-more)')).toBeNull();
             await click('.entry.contact[data-jid="bob@tg.another.im"] .picker-row');
@@ -335,11 +346,13 @@ describe('the roster in the Contacts window', () => {
             await click('.entry.contact[data-jid="carol@example.org"] .row-check');
             expect(root.querySelectorAll('.entry.contact[data-jid="carol@example.org"] .row-check[aria-pressed="true"]').length).toBe(2);
             expect(count(root)).toBe('3 selected');
+            expect(heads(root)).toEqual(['Friends:1 selected', 'Telegram:0 selected', 'Work:2 selected', 'No group:1 selected', 'Rooms:']);
             await click('.entry.contact[data-jid="bob@tg.another.im"] .picker-row');
             expect(count(root)).toBe('2 selected');
-            await click('.clear');
+            await click('.cancel');
             expect(root.querySelector('.selection-count')).toBeNull();
             expect(ticked(root)).toEqual([]);
+            expect(root.querySelectorAll('.row-check').length).toBe(0);
             // Out of it a tap on a row opens its menu again.
             expect(root.querySelector('.entry.contact[data-jid="bob@tg.another.im"] .row-more')).not.toBeNull();
         });
@@ -353,12 +366,13 @@ describe('the roster in the Contacts window', () => {
             expect(root.querySelector<HTMLButtonElement>('.batch')!.disabled).toBe(false);
         });
 
-        it('Select all ticks the rows the filter shows; a tick the filter hides is not counted', async () => {
+        it("a heading's check ticks the rows of its section the filter shows; a tick the filter hides is not counted", async () => {
             const m = await mounted();
             const { root, click, filter } = m;
             await click('.select');
             await filter('tg.another.im');
-            await click('.all');
+            await click('.group[data-group="Telegram"] .section-check');
+            await click('.group[data-section="contacts"] .section-check');
             expect(count(root)).toBe('2 selected');
             await filter('');
             expect(ticked(root)).toEqual(['alice@tg.another.im', 'bob@tg.another.im']);
@@ -366,10 +380,14 @@ describe('the roster in the Contacts window', () => {
             expect(count(root)).toBe('3 selected');
             await filter('example.org');
             expect(count(root)).toBe('1 selected');
-            await click('.all');
+            await click('.group[data-group="Work"] .section-check');
             expect(count(root)).toBe('2 selected');
+            expect(root.querySelector('.group[data-group="Work"] .section-check')!.getAttribute('aria-pressed')).toBe('true');
             await filter('');
             expect(count(root)).toBe('4 selected');
+            // All of Work ticked: its check lets them go, Carol from Friends too.
+            await click('.group[data-group="Work"] .section-check');
+            expect(ticked(root)).toEqual(['alice@tg.another.im', 'bob@tg.another.im']);
         });
 
         it("the actions: the subscription's verbs that apply to any, the groups, then the deletes", async () => {
@@ -389,7 +407,7 @@ describe('the roster in the Contacts window', () => {
             ]);
             expect(menu.items.at(-1)!.danger).toBe(true);
             // Bob alone has no group: no Remove from group.
-            await m.click('.clear');
+            await m.click('.cancel');
             await select(m, 'bob@tg.another.im');
             expect((await actionsMenu(m)).items.map((i) => i.label)).not.toContain('Remove from group');
         });
@@ -501,7 +519,7 @@ describe('the roster in the Contacts window', () => {
             m.pick('Delete from roster');
             await flush();
             expect(m.calls()).toEqual([]);
-            expect(m.root.querySelector('.selection-count')!.textContent).toBe('2 selected');
+            expect(count(m.root)).toBe('2 selected');
             m.pick('Delete from roster');
             await flush();
             expect(confirm).toHaveBeenCalledTimes(2);

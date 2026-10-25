@@ -2060,6 +2060,7 @@
     "{trust} ({version})": "{trust} ({version})",
     "Add to group…": "Lisa gruppi…",
     "Select {name}": "Vali {name}",
+    "Select all in {section}": "Vali kõik jaotises {section}",
     "The selected contacts are added to it.": "Valitud kontaktid lisatakse sinna.",
     "A passphrase is asked for at every start and cannot be recovered.": "Parooli küsitakse igal käivitusel ja seda ei saa taastada.",
     "Database encryption": "Andmebaasi krüpteerimine",
