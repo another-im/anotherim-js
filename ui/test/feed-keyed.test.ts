@@ -4,7 +4,7 @@ import type { Message } from '../src/protocol/model.js';
 import '../src/views/features.js';
 import '../src/views/chat-view.js';
 import type { AimChatView } from '../src/views/chat-view.js';
-import type { AimMessageRow } from '../src/views/message-row.js';
+import { AimMessageRow } from '../src/views/message-row.js';
 
 /*
  * The flicker during a catch-up (the user, 2026-10-21: "UI blinks/flickers
@@ -94,6 +94,69 @@ describe('the feed across a catch-up', () => {
         await set(rows.map((m, i) => (i === 1 ? { ...m, remote_status: 'displayed' } : m)));
         const after = byTs();
         for (const [ts, el] of before) expect(after.get(ts)).toBe(el);
+        view.remove();
+    });
+});
+
+/*
+ * "Read until here" (the user, 2026-10-25: "add a read indicator as a
+ * separate eye icon - let it act just like Conversations's 'this chat read
+ * until this message'"): one eye in the feed, after our newest message the
+ * peer's display marker reached.
+ */
+describe('the read-until eye', () => {
+    const own = (ts: number, remote_status = '') => ({ ...row(ts), is_outgoing: true, from_jid: ACC, server_status: '', remote_status }) as Message;
+    const eyes = (view: AimChatView) => [...view.shadowRoot!.querySelectorAll<HTMLElement>('.read-until')];
+    // The row the eye follows: the message row just before it.
+    const under = (view: AimChatView) => eyes(view).map((e) => (e.previousElementSibling as AimMessageRow).message!.timestamp);
+
+    it('sits after the newest read message of ours alone', async () => {
+        const ts = [1, 2, 3, 4, 5].map((i) => T0 + i * 1_000_000);
+        const { view } = await feed([own(ts[0]!, 'read'), own(ts[1]!, 'read'), row(ts[2]!), own(ts[3]!, 'delivered'), own(ts[4]!)]);
+        expect(eyes(view)).toHaveLength(1);
+        expect(under(view)).toEqual([ts[1]]);
+        expect(eyes(view)[0]!.querySelector('svg')!.getAttribute('data-icon')).toBe('eye');
+        view.remove();
+    });
+
+    it('is absent while nothing is read', async () => {
+        const { view } = await feed([own(T0 + 1_000_000, 'delivered'), own(T0 + 2_000_000), row(T0 + 3_000_000)]);
+        expect(eyes(view)).toHaveLength(0);
+        view.remove();
+    });
+
+    it("names the contact in a 1:1 chat and says Read in a room", async () => {
+        const { view } = await feed([own(T0 + 1_000_000, 'read')]);
+        expect(eyes(view)[0]!.getAttribute('title')).toBe('Read by Pavel');
+        view.chat = { jid: 'room@muc.another.im', name: 'Room', groupchat: true } as AimChatView['chat'];
+        await view.updateComplete;
+        expect(eyes(view)[0]!.getAttribute('title')).toBe('Read');
+        view.remove();
+    });
+
+    it('moves forward when a newer message is read, drawing only the rows involved again', async () => {
+        const ts = [1, 2, 3, 4].map((i) => T0 + i * 1_000_000);
+        const start = [own(ts[0]!, 'read'), own(ts[1]!, 'delivered'), own(ts[2]!, 'delivered'), own(ts[3]!)];
+        const { view, byTs, set } = await feed(start);
+        expect(under(view)).toEqual([ts[0]]);
+        const before = byTs();
+        const drawn = new Set<number>();
+        const update = AimMessageRow.prototype['update' as keyof AimMessageRow] as (this: AimMessageRow, c: Map<string, unknown>) => void;
+        const proto = AimMessageRow.prototype as unknown as { update: typeof update };
+        proto.update = function (this: AimMessageRow, c) {
+            drawn.add(this.message!.timestamp);
+            update.call(this, c);
+        };
+        try {
+            await set(start.map((m, i) => (i === 2 ? { ...m, remote_status: 'read' } : m)));
+        } finally {
+            proto.update = update;
+        }
+        expect(under(view)).toEqual([ts[2]]);
+        const after = byTs();
+        for (const [t, el] of before) expect(after.get(t), `row ${t}`).toBe(el);
+        // The row the receipt landed on; the row the eye left kept its element and was not drawn again.
+        expect([...drawn]).toEqual([ts[2]]);
         view.remove();
     });
 });

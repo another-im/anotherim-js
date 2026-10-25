@@ -826,6 +826,7 @@
     "Reached by address": "Sasniedzams pēc adreses",
     "Reaction not sent: {reason}": "Reakcija nav nosūtīta: {reason}",
     "Read": "Izlasīta",
+    "Read by {name}": "Izlasīja {name}",
     "Read a picture instead": "Labāk nolasīt attēlu",
     "Reading…": "Nolasa…",
     "Reason": "Iemesls",

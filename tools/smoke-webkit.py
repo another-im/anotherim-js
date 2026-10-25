@@ -1543,21 +1543,26 @@ def red_screens(theme):
 
 SCREENS += red_screens('night') + red_screens('day')
 
-# The delivery ticks (the user, 2026-10-25: "sent -- one dim tick;
-# delivered -- one 'coloured' (same color logic as in 0.7.0-beta); read -
-# two 'coloured'"): three rows of ours put into Pavel's feed by hand, sent,
-# delivered and read, in OMEMO so none is red; the single in the meta line's
-# dim colour, the delivered single and the read pair in --receipt with its
-# edge, and the same 16x12 box in every state. The list's corner follows the
-# same rule in the accent.
+# The delivery ticks (the user, 2026-10-25: "one tick sent, two ticks
+# delivered, and separate eye icon for 'read until...'", "in the chat list
+# the sent/delivered icon should be accent (blue default) color, while in
+# chat it should be always colored"): four rows of ours put into Pavel's
+# feed through the chat view's own messages, two read, one delivered, one
+# sent, in OMEMO so none is red. The single and the pair both in --receipt
+# with its edge, a read row the delivered pair, the same 16x12 box in every
+# state; one dim eye after the newest read row, at its bubble's right edge,
+# titled with Pavel's name, and no row taller for it. The list's corner: a
+# check, the pair and the eye, all in the accent.
 TICK_ROWS = (
-    "(() => { const feed = " + CHAT + ".querySelector('.scroll'); const box = document.createElement('div'); box.id = 'smoke-ticks'; "
-    "for (const [n, rs] of [[1, ''], [2, 'delivered'], [3, 'read']]) { const r = document.createElement('aim-message-row'); "
-    "r.message = { timestamp: 9100 + n, is_outgoing: true, from_jid: '', server_status: '', remote_status: rs, reactions: {}, encryption: 'omemo', omemo_profiles: ['v2'], content: { type: 'text', body: 'See you at eight' } }; "
-    "r.senderTrust = 'verified'; box.append(r); } "
-    "feed.append(box); feed.scrollTop = feed.scrollHeight; })()"
+    "(() => { const v = " + SHELL + ".querySelector('aim-chat-view'); const base = Date.now() * 1000; "
+    "const mine = [[1, 'read'], [2, 'read'], [3, 'delivered'], [4, '']].map(([n, rs]) => ({ timestamp: base + n, is_outgoing: true, from_jid: 'ann@another.im', server_status: '', remote_status: rs, "
+    "edited: false, edited_ts: 0, retracted: false, reply_to_ts: 0, reactions: {}, encryption: 'omemo', omemo_profiles: ['v2'], content: { type: 'text', body: 'See you at eight' } })); "
+    "window.__smokeTicks = mine.map((m) => m.timestamp); v.messages = [...v.messages, ...mine]; "
+    "return v.updateComplete.then(() => { const feed = v.shadowRoot.querySelector('.scroll'); feed.scrollTop = feed.scrollHeight; }); })()"
 )
-TICKS = f"[...{CHAT}.querySelectorAll('#smoke-ticks aim-message-row')].map((r) => r.shadowRoot.querySelector('.meta svg.tick'))"
+TICK_HOSTS = f"window.__smokeTicks.map((ts) => {CHAT}.querySelector(`aim-message-row[data-ts=\"${{ts}}\"]`))"
+TICKS = f"{TICK_HOSTS}.map((r) => r.shadowRoot.querySelector('.meta svg.tick'))"
+EYES = f"[...{CHAT}.querySelectorAll('.read-until')]"
 
 
 def tick_screens(theme):
@@ -1565,12 +1570,14 @@ def tick_screens(theme):
         OPEN_PAVEL,
         "while (anotherim.store.ui.state.sheets.length) anotherim.store.ui.close()",
         TICK_ROWS,
-        ('sent one check, delivered one, read the pair', f"{TICKS}.map((x) => x ? x.querySelectorAll(':scope > path').length : 0).join() === '1,1,2'"),
-        ('titled Sent, Delivered, Read', f"{TICKS}.map((x) => x.parentElement.title).join() === 'Sent,Delivered,Read'"),
-        ("sent in the meta line's dim colour, no edge", f"(() => {{ const x = {TICKS}[0]; return getComputedStyle(x).color === getComputedStyle(x.closest('.meta')).color && getComputedStyle(x.querySelector('.edge')).display === 'none' && !{TINT_OF}(x, '--receipt'); }})()"),
-        ('delivered and read in --receipt, ringed in --receipt-edge', f"{TICKS}.slice(1).every((x) => {{ const e = x.querySelector('.edge'); const d = document.createElement('span'); d.style.color = 'var(--receipt-edge)'; x.parentElement.append(d); const edge = getComputedStyle(d).color; d.remove(); return {TINT_OF}(x, '--receipt') && getComputedStyle(e).display !== 'none' && getComputedStyle(e).fill === edge; }})"),
-        ('one 16x12 box in every state, the rows one height', f"(() => {{ const t = {TICKS}; const rows = [...{CHAT}.querySelectorAll('#smoke-ticks aim-message-row')].map((r) => Math.round(r.shadowRoot.querySelector('.bubble').getBoundingClientRect().height)); return t.every((x) => {{ const b = x.getBoundingClientRect(); return Math.round(b.width) === 16 && Math.round(b.height) === 12; }}) && new Set(rows).size === 1; }})()"),
-        ("the list's corner: sent a dim check, delivered an accent check, read the accent pair", f"(() => {{ const ts = [...{LIST}.querySelectorAll('.marks .tick')].filter((x) => /tick--(sent|delivered|read)/.test(x.className)); const accent = (x) => {{ const d = document.createElement('span'); d.style.color = 'var(--accent)'; x.parentElement.append(d); const c = getComputedStyle(d).color; d.remove(); return c === getComputedStyle(x).color; }}; const icon = (x) => x.querySelector('svg').getAttribute('data-icon'); return ts.length > 0 && ts.every((x) => x.classList.contains('tick--read') ? icon(x) === 'doneAll' && accent(x) : x.classList.contains('tick--delivered') ? icon(x) === 'check' && accent(x) : icon(x) === 'check' && !accent(x)); }})()"),
+        ('read and delivered the pair, sent one check', f"{TICKS}.map((x) => x ? x.querySelectorAll(':scope > path').length : 0).join() === '2,2,2,1'"),
+        ('titled Read, Read, Delivered, Sent', f"{TICKS}.map((x) => x.parentElement.title).join() === 'Read,Read,Delivered,Sent'"),
+        ('every state in --receipt, ringed in --receipt-edge, never the dim meta colour', f"{TICKS}.every((x) => {{ const e = x.querySelector('.edge'); const d = document.createElement('span'); d.style.color = 'var(--receipt-edge)'; x.parentElement.append(d); const edge = getComputedStyle(d).color; d.remove(); return {TINT_OF}(x, '--receipt') && getComputedStyle(x).color !== getComputedStyle(x.closest('.meta')).color && getComputedStyle(e).display !== 'none' && getComputedStyle(e).fill === edge; }})"),
+        ('one 16x12 box in every state, the rows one height', f"(() => {{ const t = {TICKS}; const hosts = {TICK_HOSTS}; const bubbles = hosts.map((r) => Math.round(r.shadowRoot.querySelector('.bubble').getBoundingClientRect().height)); const rows = hosts.map((r) => Math.round(r.getBoundingClientRect().height)); return t.every((x) => {{ const b = x.getBoundingClientRect(); return Math.round(b.width) === 16 && Math.round(b.height) === 12; }}) && new Set(bubbles).size === 1 && new Set(rows).size === 1; }})()"),
+        ('one eye in the feed, right after the newest read row', f"{EYES}.length === 1 && {EYES}[0].previousElementSibling === {TICK_HOSTS}[1] && {EYES}[0].querySelector('svg').getAttribute('data-icon') === 'eye'"),
+        ("titled with Pavel's name, in the dim colour", f"/^Read by Pavel/.test({EYES}[0].title) && getComputedStyle({EYES}[0]).color === (() => {{ const d = document.createElement('span'); d.style.color = 'var(--text-dim)'; {EYES}[0].append(d); const c = getComputedStyle(d).color; d.remove(); return c; }})()"),
+        ("under the bubble, at its right edge", f"(() => {{ const e = {EYES}[0].querySelector('svg').getBoundingClientRect(); const b = {TICK_HOSTS}[1].shadowRoot.querySelector('.bubble').getBoundingClientRect(); return e.top >= b.bottom - 1 && e.top - b.bottom < 8 && Math.abs(e.right - b.right) <= 8; }})()"),
+        ("the list's corner: a check, the pair and the eye, all in the accent", f"(() => {{ const ts = [...{LIST}.querySelectorAll('.marks .tick')].filter((x) => /tick--(sent|delivered|read)/.test(x.className)); const accent = (x) => {{ const d = document.createElement('span'); d.style.color = 'var(--accent)'; x.parentElement.append(d); const c = getComputedStyle(d).color; d.remove(); return c === getComputedStyle(x).color; }}; const icon = (x) => x.querySelector('svg').getAttribute('data-icon'); return ts.length > 0 && ts.every((x) => accent(x) && icon(x) === (x.classList.contains('tick--read') ? 'eye' : x.classList.contains('tick--delivered') ? 'doneAll' : 'check')); }})()"),
     ], '', None, theme)]
 
 

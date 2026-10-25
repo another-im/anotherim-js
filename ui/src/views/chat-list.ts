@@ -538,9 +538,10 @@ export class AimChatList extends LitElement {
                 display: inline-flex;
             }
 
-            /* As the bubble draws them (the user, 2026-10-25): sent one
-               check in the corner's own colour, delivered one check in
-               the accent, read the pair in the accent. */
+            /* The user, 2026-10-25: "in the chat list the sent/delivered
+               icon should be accent (blue default) color": sent one
+               check, delivered the pair, read the eye, all in the accent. */
+            .tick--sent,
             .tick--delivered,
             .tick--read {
                 color: var(--accent);
@@ -966,7 +967,7 @@ export class AimChatList extends LitElement {
                                 : nothing}
                             ${tick
                                 ? html`<span class="tick tick--${tick}" title=${tickTitle(tick)}
-                                      >${tick === 'pending' ? icon('schedule', 14) : tick === 'failed' ? icon('close', 14) : tick === 'read' ? icon('doneAll', 14) : icon('check', 14)}</span
+                                      >${tick === 'pending' ? icon('schedule', 14) : tick === 'failed' ? icon('close', 14) : tick === 'read' ? icon('eye', 14) : tick === 'delivered' ? icon('doneAll', 14) : icon('check', 14)}</span
                                   >`
                                 : nothing}
                             ${c.pinned ? html`<span class="state pin" title=${t('Pinned')}>${icon('pushPin', 15)}</span>` : nothing}

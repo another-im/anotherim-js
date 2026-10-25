@@ -819,6 +819,7 @@
     "Reached by address": "Tavoitettavissa osoitteella",
     "Reaction not sent: {reason}": "Reaktiota ei lähetetty: {reason}",
     "Read": "Luettu",
+    "Read by {name}": "Lukenut {name}",
     "Read a picture instead": "Lue kuva sen sijaan",
     "Reading…": "Luetaan…",
     "Reason": "Syy",

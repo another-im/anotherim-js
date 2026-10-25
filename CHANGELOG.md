@@ -26,9 +26,12 @@ talks to the server.
   gateway and are not end-to-end encrypted".
 
 **Changed**
-- The ticks on your own messages: sent is one dim tick, delivered is
-  one tick in the read colour, and read is two ticks in that colour.
-  The chat list's corner follows the same rule.
+- The ticks on your own messages are back to one tick for sent and two
+  for delivered, both always in the read colour; a read message keeps
+  its two ticks. How far the other side has read is a small eye under
+  the newest message they read, "read until here" as in Conversations,
+  titled with their name. The chat list's corner draws sent, delivered
+  and read as a tick, two ticks and the eye, all in the accent.
 - The message bar is laid out as in Telegram: an upright paperclip at
   the left, the text field a rounded pill with the stickers button inside
   it at its right end, and the round voice-message or Send button beside
