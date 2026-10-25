@@ -8,9 +8,11 @@ import { mockHandler, mockStartup, type MockContext } from './handlers.js';
  * another.im people directory at people.<domain> (jabber:iq:search with a
  * form of name, phone and code; the `list` and `unlist` commands that
  * publish and take back one's own listing), and two
- * gateways -- Telegram (another-telegram-gateway: the `register`, `unlock`,
- * `lock` and `unregister` commands of gateway.tcl, the QR as an inline BoB
- * image, a presence status that says `locked` until unlocked) and SIP
+ * gateways -- Telegram (tackygram: registration with it, XEP-0077
+ * jabber:iq:register, its login stages -- method, QR code or phone, the code
+ * -- as successive forms, the next carried in the refusal of the last; the
+ * same stages as its `register` ad-hoc command, with `unregister` and
+ * `status`; unavailable until linked) and SIP
  * (mod_jingle: no commands, reached by a phone number). `gateway resolve`
  * classifies an address the way search.tcl does, and `disco info` answers
  * for each service. Both gateways translate (jabber:iq:gateway): Telegram
@@ -23,6 +25,7 @@ const TELEGRAM = `telegram.${DOMAIN}`;
 const SIP = `sip.${DOMAIN}`;
 const COMMANDS = 'http://jabber.org/protocol/commands';
 const GATEWAY = 'jabber:iq:gateway';
+const REGISTER = 'jabber:iq:register';
 
 interface MockService {
     jid: string;
@@ -56,7 +59,7 @@ const SERVICES: MockService[] = [
         category: 'gateway',
         type: 'telegram',
         // Searchable: a public username answers with the person's address here.
-        features: [COMMANDS, GATEWAY, 'jabber:iq:search', 'http://jabber.org/protocol/disco#info', 'http://jabber.org/protocol/disco#items', 'vcard-temp'],
+        features: [COMMANDS, GATEWAY, REGISTER, 'jabber:iq:search', 'http://jabber.org/protocol/disco#info', 'http://jabber.org/protocol/disco#items', 'vcard-temp'],
         identities: [{ category: 'gateway', type: 'telegram', name: 'Telegram' }],
     },
     {
@@ -91,29 +94,30 @@ mockHandler('disco.info', (args) => {
     return { identities: s.identities, features: s.features } as unknown as JsonValue;
 });
 
-// -- the Telegram gateway's presence: locked until the passphrase, linked after --
+// -- the Telegram gateway: linked, or a login under way, as tackygram has it --
 
-function tgState(ctx: MockContext): { linked: boolean; locked: boolean } {
-    let s = ctx.state.get('telegram') as { linked: boolean; locked: boolean } | undefined;
+interface TgState {
+    linked: boolean;
+    /** The login under way: idle, qr (a code to scan), code (one sent by Telegram). */
+    step: 'idle' | 'qr' | 'code';
+    /** How often the QR stage was asked again: the fake phone scans on the second. */
+    qrRounds: number;
+}
+
+function tgState(ctx: MockContext): TgState {
+    let s = ctx.state.get('telegram') as TgState | undefined;
     if (!s) {
-        s = { linked: true, locked: true };
+        s = { linked: true, step: 'idle', qrRounds: 0 };
         ctx.state.set('telegram', s);
     }
     return s;
 }
 
-function tgStatus(ctx: MockContext): string {
-    const s = tgState(ctx);
-    if (!s.linked) return '';
-    return s.locked ? 'locked: unlock with your passphrase' : 'linked';
-}
-
 mockHandler('presence.get', (args, ctx) => {
     const jid = String(args.jid ?? '').toLowerCase();
     if (jid === TELEGRAM) {
-        const s = tgState(ctx);
-        // Unavailable until linked, as tackygram is; away while locked.
-        return { show: !s.linked ? 'offline' : s.locked ? 'away' : '', status: tgStatus(ctx), priority: 0, idle_since: 0, client: {} };
+        // Unavailable until linked, as tackygram is; a plain presence once it is.
+        return { show: tgState(ctx).linked ? '' : 'offline', status: '', priority: 0, idle_since: 0, client: {} };
     }
     if (jid === SIP) return { show: '', status: '', priority: 0, idle_since: 0, client: {} };
     return { show: 'offline', status: '', priority: 0, idle_since: 0, client: {} };
@@ -157,7 +161,7 @@ mockHandler('presence.resources', (args): JsonValue => {
 /**
  * What each service lists (disco#items): the server its services and its
  * own nodes, the Telegram gateway the user's chats as
- * `<id>@telegram.<domain>` with their names, once unlocked.
+ * `<id>@telegram.<domain>` with their names, once linked.
  */
 mockHandler('disco.items', (args, ctx): JsonValue => {
     const jid = String(args.jid ?? '').toLowerCase();
@@ -186,10 +190,6 @@ mockHandler('disco.items', (args, ctx): JsonValue => {
     }
     return [];
 });
-
-function tgPresenceChanged(ctx: MockContext): void {
-    ctx.emit('presence', 'Changed', { acc: ctx.acc, jid: TELEGRAM });
-}
 
 /** The gateway subscribes back once linked: the knock the requests card tells apart. */
 mockStartup((ctx) => {
@@ -251,7 +251,6 @@ mockHandler('gateway.translate', (args, ctx) => {
     if (jid === TELEGRAM) {
         const tg = tgState(ctx);
         if (!tg.linked) throw new Error('Not registered.');
-        if (tg.locked) throw new Error('Locked: unlock with your passphrase first.');
         // A phone number in international format: its digits at the gateway.
         const digits = address.replace(/[\s().-]/g, '');
         if (/^\+?\d{6,15}$/.test(digits)) return `${digits.replace(/^\+/, '')}@${TELEGRAM}`;
@@ -365,12 +364,11 @@ mockHandler('search.submit', (args, ctx) => {
 
 // -- commands --------------------------------------------------------------------
 
-/** gateway.tcl's `Commands`, with the item's own JID as adhoc.tcl lists it. */
+/** tackygram's commands (component/main.tcl), with the item's own JID as adhoc.tcl lists it. */
 const TELEGRAM_COMMANDS = [
-    { node: 'register', name: 'Link a Telegram account (QR code)', jid: TELEGRAM },
-    { node: 'unlock', name: 'Unlock your Telegram session', jid: TELEGRAM },
-    { node: 'lock', name: 'Lock your Telegram session', jid: TELEGRAM },
-    { node: 'unregister', name: 'Unlink and log out of Telegram', jid: TELEGRAM },
+    { node: 'register', name: 'Link Telegram account', jid: TELEGRAM },
+    { node: 'unregister', name: 'Unlink Telegram account', jid: TELEGRAM },
+    { node: 'status', name: 'Telegram status', jid: TELEGRAM },
 ];
 
 /** The server's own commands (ejabberd's mod_configure), a result form among them. */
@@ -478,94 +476,171 @@ mockHandler('adhoc.execute', (args, ctx) => {
     const tg = tgState(ctx);
     switch (node) {
         case 'register': {
-            if (tg.linked && !tg.locked) return completed('info', "Already linked. Run 'unregister' first to use another account.");
-            if (values.password !== undefined && values.password !== '') {
-                tg.linked = true;
-                tg.locked = false;
-                tgPresenceChanged(ctx);
-                return completed('info', 'Linked as Ann Tamm.');
-            }
-            if (values.url !== undefined) {
-                // Next while the QR was up: the phone accepted it, the 2FA password is owed.
-                return stage({
-                    actions: ['complete'],
-                    default: 'complete',
-                    form: {
-                        type: 'form',
-                        title: 'Two-factor password',
-                        instructions: "The phone accepted the login. Enter the account's two-factor password.",
-                        fields: [{ var: 'password', type: 'text-private', label: 'Password', required: true, value: [] }],
-                    },
-                });
-            }
-            if (values.passphrase) {
-                const url = `tg://login?token=${sessionid}`;
-                return stage({
-                    actions: ['next'],
-                    default: 'next',
-                    form: {
-                        type: 'form',
-                        title: 'Scan with Telegram',
-                        instructions:
-                            'On your phone: Telegram, Settings, Devices, Link Desktop Device. The code changes every 30 seconds; press Next to refresh it, or after scanning.',
-                        fields: [
-                            {
-                                type: 'fixed',
-                                label: 'QR code',
-                                required: false,
-                                value: ['Scan with Telegram'],
-                                media: { cid: `sha1+${sessionid}@bob.xmpp.org`, type: 'image/svg+xml' },
-                            },
-                            { var: 'url', type: 'text-single', label: 'Login link', required: false, value: [url] },
-                        ],
-                    },
-                    media: { _fixed1: { type: 'image/svg+xml', data: qrImage(url) } },
-                });
-            }
-            return stage({
-                actions: ['next'],
-                default: 'next',
-                form: {
-                    type: 'form',
-                    title: 'Link your Telegram account',
-                    instructions:
-                        'Choose a passphrase. It seals your Telegram session on this server; without it nobody, including the server, can open it. You will need it again after the server restarts.',
-                    fields: [{ var: 'passphrase', type: 'text-private', label: 'Passphrase', required: true, value: [] }],
-                },
-            });
+            // tackygram's stages (docs/linking.md) under its own FORM_TYPE.
+            if (tg.linked) return completed('info', 'Linked to Telegram as Ann Tamm.');
+            const sent = (args.form ?? {}) as { fields?: Array<{ var?: string; value?: string[] }> };
+            const shown = args.sessionid ? String(sent.fields?.find((f) => f.var === 'step')?.value?.[0] ?? '') : '';
+            const r = tgRound(ctx, shown, values);
+            if (r.linked) return completed('info', 'Telegram is linked. Linked to Telegram as Ann Tamm.');
+            const form = { ...r.form, fields: r.form.fields.map((f) => (f.var === 'FORM_TYPE' ? { ...f, value: [TG_LOGIN_FORM] } : f)) };
+            return stage({ actions: ['next'], default: 'next', notes: r.error ? [{ type: 'error', body: r.error }] : [], form, media: r.media });
         }
-        case 'unlock': {
-            if (!tg.linked) return completed('error', 'Not registered.');
-            if (values.passphrase !== undefined) {
-                if (values.passphrase !== 'correct horse') return completed('error', 'Wrong passphrase.');
-                tg.locked = false;
-                tgPresenceChanged(ctx);
-                return completed('info', 'Unlocked.');
-            }
-            return stage({
-                actions: ['complete'],
-                default: 'complete',
-                form: {
-                    type: 'form',
-                    title: 'Unlock your Telegram session',
-                    fields: [{ var: 'passphrase', type: 'text-private', label: 'Passphrase', required: true, value: [] }],
-                },
-            });
-        }
-        case 'lock':
-            if (!tg.linked) return completed('error', 'Not registered.');
-            tg.locked = true;
-            tgPresenceChanged(ctx);
-            return completed('info', 'Locked. Unlock with your passphrase when you want Telegram back.');
         case 'unregister':
-            if (!tg.linked) return completed('info', 'Not registered.');
-            tg.linked = false;
-            tg.locked = false;
-            tgPresenceChanged(ctx);
-            return completed('info', 'Unlinked. The Telegram session on this server is gone.');
+            if (!tg.linked) return completed('info', 'No Telegram account is linked.');
+            tgUnlink(ctx);
+            return completed('info', 'Unlinking… the result follows as a chat message.');
+        case 'status':
+            return completed('info', tg.linked ? 'Linked to Telegram as Ann Tamm.' : 'No Telegram account is linked.');
         default:
             throw new Error('No such command (item-not-found)');
     }
+});
+
+// -- XEP-0077 registration with the Telegram gateway (tackygram's register.tcl) --
+
+const TG_LOGIN_FORM = 'urn:tackygram:login:1';
+
+interface TgForm {
+    type: string;
+    instructions: string;
+    fields: Array<Record<string, JsonValue>>;
+}
+
+function tgForm(step: string, instructions: string, fields: Array<Record<string, JsonValue>>): TgForm {
+    return {
+        type: 'form',
+        instructions,
+        fields: [
+            { var: 'FORM_TYPE', type: 'hidden', value: [REGISTER] },
+            { var: 'step', type: 'hidden', value: [step] },
+            ...fields,
+        ],
+    };
+}
+
+const TG_METHOD = () =>
+    tgForm('method', 'Link your Telegram account: scan a QR code with Telegram on your phone, or log in with your phone number.', [
+        {
+            var: 'method',
+            type: 'list-single',
+            label: 'Log in with',
+            required: false,
+            value: ['qr'],
+            options: [
+                { label: 'QR code', value: 'qr' },
+                { label: 'Phone number', value: 'phone' },
+            ],
+        },
+        { var: 'phone', type: 'text-single', label: 'Phone number, e.g. +12345678900', required: false, value: [] },
+    ]);
+
+const TG_CODE = () =>
+    tgForm('code', 'Telegram sent you a login code (in the Telegram app).', [
+        { var: 'code', type: 'text-single', label: 'Code', required: true, value: [] },
+    ]);
+
+function tgQr(): { form: TgForm; media: Record<string, JsonValue> } {
+    const url = `tg://login?token=mock${Date.now() % 100000}`;
+    const cid = `sha1+${(Date.now() % 1e9).toString(16)}@bob.xmpp.org`;
+    return {
+        form: tgForm('qr', 'Open Telegram on your phone, go to Settings → Devices → Link Desktop Device, and scan this code. It changes every 30 seconds.', [
+            { var: 'qr', type: 'fixed', label: 'QR code', required: false, value: [], media: { cid, type: 'image/svg+xml' } },
+            { var: 'url', type: 'text-single', label: 'Or open this link on a device logged in to Telegram', required: false, value: [url] },
+        ]),
+        media: { qr: { type: 'image/svg+xml', data: qrImage(url) } },
+    };
+}
+
+/**
+ * One round of the login, after the form of step SHOWN came back with
+ * VALUES: linked, or the next stage's form with the refusal's words. The
+ * fake phone scans the QR code on its second round; the code is 12345.
+ */
+function tgRound(
+    ctx: MockContext,
+    shown: string,
+    values: Record<string, string>,
+): { linked: boolean; form: TgForm; media: Record<string, JsonValue>; error: string } {
+    const tg = tgState(ctx);
+    const out = (form: TgForm, error = '', media: Record<string, JsonValue> = {}) => ({ linked: false, form, media, error });
+    const link = () => {
+        tg.linked = true;
+        tg.step = 'idle';
+        tgLinked(ctx);
+        return { linked: true, form: TG_METHOD(), media: {}, error: '' };
+    };
+    switch (shown) {
+        case 'method': {
+            const phone = String(values.phone ?? '').trim();
+            if (phone) {
+                tg.step = 'code';
+                return out(TG_CODE(), 'Telegram sent you a login code (in the Telegram app).');
+            }
+            if (values.method === 'phone') return out(TG_METHOD(), 'Enter your phone number.');
+            tg.step = 'qr';
+            tg.qrRounds = 0;
+            const q = tgQr();
+            return out(q.form, 'Open Telegram on your phone and scan the code.', q.media);
+        }
+        case 'qr': {
+            if (tg.step !== 'qr') return out(TG_METHOD());
+            if (++tg.qrRounds >= 2) return link();
+            const q = tgQr();
+            return out(q.form, 'Open Telegram on your phone and scan the code.', q.media);
+        }
+        case 'code': {
+            if (tg.step !== 'code') return out(TG_METHOD());
+            const code = String(values.code ?? '').replace(/[\s-]/g, '');
+            if (code !== '12345') return out(TG_CODE(), 'wrong code');
+            return link();
+        }
+        default:
+            tg.step = 'idle';
+            return out(TG_METHOD());
+    }
+}
+
+/** Linked: the gateway available, and it asks for the user's presence (XEP-0100 4.1 step 9). */
+function tgLinked(ctx: MockContext): void {
+    ctx.emit('presence', 'Changed', { acc: ctx.acc, jid: TELEGRAM });
+}
+
+/** Unlinked (XEP-0100 4.3): unavailable, the subscriptions cancelled. */
+function tgUnlink(ctx: MockContext): void {
+    const tg = tgState(ctx);
+    tg.linked = false;
+    tg.step = 'idle';
+    ctx.emit('presence', 'Changed', { acc: ctx.acc, jid: TELEGRAM });
+}
+
+mockHandler('gateway.registration', (args, ctx): JsonValue => {
+    const jid = String(args.jid ?? '').toLowerCase();
+    if (jid !== TELEGRAM) throw new Error('The service does not register accounts (service-unavailable)');
+    const tg = tgState(ctx);
+    if (tg.linked) return { registered: true, instructions: 'Linked to Telegram as Ann Tamm.' };
+    const form = tg.step === 'code' ? TG_CODE() : TG_METHOD();
+    if (tg.step === 'qr') tg.step = 'idle';
+    return { registered: false, instructions: form.instructions, form: form as unknown as JsonValue, media: {} };
+});
+
+mockHandler('gateway.register', (args, ctx): JsonValue => {
+    const jid = String(args.jid ?? '').toLowerCase();
+    if (jid !== TELEGRAM) throw new Error('The service refused the registration (service-unavailable)');
+    const tg = tgState(ctx);
+    if (tg.linked) return { registered: true };
+    const form = (args.form ?? {}) as { fields?: Array<{ var?: string; value?: string[] }> };
+    const hidden = (v: string) => String(form.fields?.find((f) => f.var === v)?.value?.[0] ?? '');
+    const values = Object.fromEntries(Object.entries((args.values ?? {}) as Record<string, JsonValue>).map(([k, v]) => [k, String(v ?? '')]));
+    const r = tgRound(ctx, hidden('step'), values);
+    if (r.linked) return { registered: true };
+    return { registered: false, form: r.form as unknown as JsonValue, media: r.media, instructions: r.form.instructions, error: r.error };
+});
+
+mockHandler('gateway.unregister', (args, ctx): JsonValue => {
+    const jid = String(args.jid ?? '').toLowerCase();
+    if (jid !== TELEGRAM) throw new Error('The service did not remove the registration (service-unavailable)');
+    tgUnlink(ctx);
+    return '';
 });
 
 /** ejabberd's admin commands, enough of them to show each stage shape. */

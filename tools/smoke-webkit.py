@@ -226,6 +226,7 @@ def sheet(tag):
 FP = sheet('aim-find-people-sheet')
 AC = sheet('aim-add-contact-sheet')
 DISCO = f"{OVERLAYS}.querySelector('aim-disco-browser').shadowRoot"
+GREG = sheet('aim-gateway-register')
 CS = sheet('aim-calls-sheet')
 CB = sheet('aim-contacts-sheet')
 
@@ -647,7 +648,6 @@ SCREENS = [
     # Add contact, from Contacts & Bookmarks: an address, a Matrix ID, a
     # Telegram @username once linked, a phone number.
     ('add contact', 1100, 720, [
-        "anotherim.store.backend.request('adhoc', 'execute', { acc: 'ann@another.im', jid: 'telegram.another.im', node: 'unlock', values: { passphrase: 'correct horse' } })",
         "anotherim.store.ui.open('contacts', { acc: 'ann@another.im' })",
         "",
         ('Add contact… leads the two ways in on the bar, no Find on Telegram beside them even linked', f"[...{CB}.querySelectorAll('[slot=actions].action')].map((b) => b.dataset.action).join() === 'add-contact,find-people'"),
@@ -662,7 +662,7 @@ SCREENS = [
         ('the rows fit the sheet', f"(() => {{ const b = {AC}.querySelector('aim-sheet').shadowRoot.querySelector('.body'); return b.scrollWidth <= b.clientWidth + 1; }})()"),
     ]),
     ('add contact unlinked', 1100, 720, [
-        "anotherim.store.backend.request('adhoc', 'execute', { acc: 'ann@another.im', jid: 'telegram.another.im', node: 'unregister' })",
+        "anotherim.store.backend.request('gateway', 'unregister', { acc: 'ann@another.im', jid: 'telegram.another.im' })",
         "anotherim.store.ui.open('add-contact', { acc: 'ann@another.im' })",
         ('not linked: Telegram is not named', f"{AC}.querySelector('.reach').textContent.trim() === 'another.im address · phone (Telephone)'"),
         f"(() => {{ const i = {AC}.querySelector('#add-text'); i.value = '@alice_example'; i.dispatchEvent(new Event('input')); }})()",
@@ -698,20 +698,47 @@ SCREENS = [
     ('service discovery gateways', 1100, 720, [
         "anotherim.store.ui.open('disco', { acc: 'ann@another.im', section: 'gateways' })",
         "",
-        ('a row per gateway: Telegram linked but locked with Unlock…, the telephone through the server', f"(() => {{ const r = [...{DISCO}.querySelectorAll('.row.gateway')]; return r.map((x) => x.dataset.kind + ':' + x.dataset.standing).join() === 'telegram:linked,sip:server' && !!r[0].querySelector('.unlock') && !r[1].querySelector('.link, .unlink, .unlock') && r[1].querySelector('.standing').textContent.trim() === 'Through your server'; }})()"),
+        ('a row per gateway: Telegram linked (registered, XEP-0077) with Unlink…, the telephone through the server', f"(() => {{ const r = [...{DISCO}.querySelectorAll('.row.gateway')]; return r.map((x) => x.dataset.kind + ':' + x.dataset.standing).join() === 'telegram:linked,sip:server' && r[0].querySelector('.standing').textContent.trim() === 'Linked' && r[0].querySelector('.unlink').textContent.trim() === 'Unlink…' && !r[0].querySelector('.link') && !{DISCO}.querySelector('.unlock') && !r[1].querySelector('.link, .unlink') && r[1].querySelector('.standing').textContent.trim() === 'Through your server'; }})()"),
         ('each with its icon and a chevron in', f"[...{DISCO}.querySelectorAll('.row.gateway')].map((x) => x.querySelector('.look .icon [data-icon]').dataset.icon + (x.querySelector('.in') ? '>' : '')).join() === 'telegram>,sip>'"),
         ('the rows fit the sheet', f"(() => {{ const b = {DISCO}.querySelector('aim-sheet').shadowRoot.querySelector('.body'); return b.scrollWidth <= b.clientWidth + 1; }})()"),
         f"{DISCO}.querySelector('.row.gateway[data-kind=telegram] .in').click()",
         "",
         ('the chevron is Service discovery on the gateway', f"{DISCO}.querySelector('input.target').value === 'telegram.another.im' && {DISCO}.querySelector('.here').textContent.trim() === 'Telegram'"),
     ]),
+    # Link… registers with the gateway (XEP-0077, the user, 2026-10-25: "yes. please use standard things wherever possible."):
+    # the mock answers as tackygram does, the phone, then the code's form in the refusal, "wrong code", then linked.
     ('service discovery link', 1100, 720, [
-        "anotherim.store.backend.request('adhoc', 'execute', { acc: 'ann@another.im', jid: 'telegram.another.im', node: 'unregister' })",
+        "anotherim.store.backend.request('gateway', 'unregister', { acc: 'ann@another.im', jid: 'telegram.another.im' })",
         "anotherim.store.ui.open('disco', { acc: 'ann@another.im' })",
         "",
         ('not linked: Not linked, and Link…', f"(() => {{ const r = {DISCO}.querySelector('.row.gateway[data-kind=telegram]'); return r.dataset.standing === 'unlinked' && r.querySelector('.standing').textContent.trim() === 'Not linked' && r.querySelector('.link').textContent.trim() === 'Link…'; }})()"),
         f"{DISCO}.querySelector('.row.gateway[data-kind=telegram] .link').click()",
-        ("Link runs the gateway's own linking in the command sheet, over Service discovery", f"anotherim.store.ui.state.sheets.map((x) => x.kind).join() === 'disco,adhoc' && !!{sheet('aim-command-sheet')}.querySelector('aim-data-form').shadowRoot.querySelector('#f-passphrase')"),
+        "",
+        ("Link registers with the gateway in its own sheet over Service discovery: the gateway's first form", f"anotherim.store.ui.state.sheets.map((x) => x.kind).join() === 'disco,gateway-register' && {GREG}.querySelector('aim-sheet').getAttribute('heading') === 'Link Telegram' && {GREG}.querySelector('.instructions').textContent.startsWith('Link your Telegram account') && !!{GREG}.querySelector('aim-data-form').shadowRoot.querySelector('#f-phone') && {GREG}.querySelector('.next').textContent.trim() === 'Next'"),
+        f"(() => {{ const f = {GREG}.querySelector('aim-data-form').shadowRoot.querySelector('#f-phone'); f.value = '+372 5550 0001'; f.dispatchEvent(new Event('input')); }})()",
+        f"{GREG}.querySelector('.next').click()",
+        "",
+        ('the next form is the code, with the gateway\'s words over it and no refusal', f"!!{GREG}.querySelector('aim-data-form').shadowRoot.querySelector('#f-code') && {GREG}.querySelector('.instructions').textContent.includes('login code') && !{GREG}.querySelector('.refused')"),
+        f"(() => {{ const f = {GREG}.querySelector('aim-data-form').shadowRoot.querySelector('#f-code'); f.value = '11111'; f.dispatchEvent(new Event('input')); }})()",
+        f"{GREG}.querySelector('.next').click()",
+        "",
+        ('a wrong code asks again, saying so', f"{GREG}.querySelector('.refused').textContent.trim() === 'wrong code' && !!{GREG}.querySelector('aim-data-form').shadowRoot.querySelector('#f-code')"),
+        ('the sheet fits', f"(() => {{ const b = {GREG}.querySelector('aim-sheet').shadowRoot.querySelector('.body'); return b.scrollWidth <= b.clientWidth + 1; }})()"),
+        f"(() => {{ const f = {GREG}.querySelector('aim-data-form').shadowRoot.querySelector('#f-code'); f.value = '12345'; f.dispatchEvent(new Event('input')); }})()",
+        f"{GREG}.querySelector('.next').click()",
+        "",
+        ('the right one links: said, Close alone', f"{GREG}.querySelector('.linked').textContent.trim() === 'Telegram is linked.' && !{GREG}.querySelector('.next') && {GREG}.querySelector('.dismiss').textContent.trim() === 'Close'"),
+        f"{GREG}.querySelector('.dismiss').click()",
+        "",
+        ('and the row stands linked, with Unlink…', f"(() => {{ const r = {DISCO}.querySelector('.row.gateway[data-kind=telegram]'); return r.dataset.standing === 'linked' && !!r.querySelector('.unlink'); }})()"),
+    ]),
+    ('service discovery link qr', 1100, 720, [
+        "anotherim.store.backend.request('gateway', 'unregister', { acc: 'ann@another.im', jid: 'telegram.another.im' })",
+        "anotherim.store.ui.open('gateway-register', { acc: 'ann@another.im', jid: 'telegram.another.im', name: 'Telegram' })",
+        "",
+        f"{GREG}.querySelector('.next').click()",
+        "",
+        ('a QR code to scan, drawn under its label, with no Next: it goes again by itself', f"(() => {{ const d = {GREG}.querySelector('aim-data-form').shadowRoot; const i = d.querySelector('img.media'); return !!i && i.naturalWidth > 0 && d.querySelector('.fixed .label').textContent === 'QR code' && !{GREG}.querySelector('.next'); }})()"),
     ]),
     # Contacts, the account menu's Contacts: one window (the user,
     # 2026-10-25: "make single window for contacts and bookmarks management.
@@ -845,8 +872,8 @@ SCREENS = [
         ('a number resolves by telephone, with the roster tick inside the address row', f"(() => {{ const s = {sheet('aim-chat-picker')}; const r = s.querySelector('.resolution'); return !!r && r.dataset.kind === 'sip' && r.textContent.includes('by telephone') && !!s.querySelector('.picker-list li:first-child #new-chat-add'); }})()"),
     ]),
     ('command', 1100, 720, [
+        "anotherim.store.backend.request('gateway', 'unregister', { acc: 'ann@another.im', jid: 'telegram.another.im' })",
         "anotherim.store.ui.open('adhoc', { acc: 'ann@another.im', jid: 'telegram.another.im', name: 'Telegram', node: 'register' })",
-        f"(() => {{ const f = {sheet('aim-command-sheet')}.querySelector('aim-data-form').shadowRoot.querySelector('#f-passphrase'); f.value = 'correct horse'; f.dispatchEvent(new Event('input')); }})()",
         f"{sheet('aim-command-sheet')}.querySelector('[data-action=next]').click()",
         ('the second stage draws its QR image under its label', f"(() => {{ const d = {sheet('aim-command-sheet')}.querySelector('aim-data-form').shadowRoot; const i = d.querySelector('img.media'); return !!i && i.naturalWidth > 0 && d.querySelector('.fixed .label').textContent === 'QR code'; }})()"),
         ('with Next alone', f"[...{sheet('aim-command-sheet')}.querySelectorAll('.action')].map((b) => b.textContent.trim()).join() === 'Next'"),

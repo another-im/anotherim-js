@@ -52,19 +52,26 @@ export function isDirectory(s: Service): boolean {
     return true;
 }
 
-/** The node of the command that links an account to a gateway: the Telegram gateway's `register` ("Link Telegram account"). */
+/**
+ * The node of the ad-hoc command that links an account to a gateway, for
+ * one that does not register (jabber:iq:register, the standard way): the
+ * fallback only.
+ */
 export const LINK_NODE = 'register';
-/** The node of the command that unlinks it. */
+/** The node of the command that unlinks it, likewise. */
 export const UNLINK_NODE = 'unregister';
 
 /**
  * The account has to link itself to this gateway before it reaches anyone
- * there: it has commands (the `register` that links) and it is offline to
- * us -- tackygram sends unavailable until a Telegram account is linked, and
- * a plain available presence once it is.
+ * there. One that registers (XEP-0077) says so itself: not registered
+ * (XEP-0100 4.2's <registered/> missing). Until it has said, or for one
+ * reached through its commands only, by its presence: offline to us with
+ * commands -- tackygram sends unavailable until a Telegram account is
+ * linked, and a plain available presence once it is.
  */
-export function needsLink(g: Pick<Gateway, 'features' | 'show' | 'commands' | 'kind'>): boolean {
-    return g.commands && g.show === 'offline' && (translates(g) || searchable(g) || g.kind === 'telegram');
+export function needsLink(g: Pick<Gateway, 'features' | 'show' | 'commands' | 'kind'> & Partial<Pick<Gateway, 'registers' | 'registered'>>): boolean {
+    if (g.registers && g.registered !== undefined) return !g.registered;
+    return (g.commands || !!g.registers) && g.show === 'offline' && (translates(g) || searchable(g) || g.kind === 'telegram');
 }
 
 /** A Telegram username, with or without its @, or a Telegram user id: what tackygram's jabber:iq:gateway takes. */

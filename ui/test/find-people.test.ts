@@ -389,13 +389,12 @@ describe("Service discovery's gateways to external networks", () => {
         return { transport, store, el, root: el.shadowRoot! };
     }
 
-    it('lists each gateway first with how it stands: Link… while not linked, Unlink… once linked, Unlock… while locked, the rest through the server', async () => {
+    it('lists each gateway first with how it stands: Link… while not linked, Unlink… once linked, the rest through the server', async () => {
+        // Gateways that do not register (jabber:iq:register): linked by their ad-hoc commands, the fallback.
         const other = { ...TELEGRAM, jid: 'wa.x', name: 'WhatsApp', type: 'whatsapp', identities: [{ category: 'gateway', type: 'whatsapp', name: 'WhatsApp' }] };
-        const signal = { ...TELEGRAM, jid: 'sig.x', name: 'Signal', type: 'signal', identities: [{ category: 'gateway', type: 'signal', name: 'Signal' }] };
-        const { store, el, root } = await browser([PEOPLE, TELEGRAM, other, signal, MATRIX], {
+        const { store, el, root } = await browser([PEOPLE, TELEGRAM, other, MATRIX], {
             'tg.x': PRESENCE('', 'offline'),
             'wa.x': PRESENCE('linked as +37255501234'),
-            'sig.x': PRESENCE('locked: unlock with your passphrase', 'away'),
         });
         // The gateways before the services, which no longer hold them.
         expect([...root.querySelectorAll('.card')].map((c) => c.classList[1])).toEqual(['gateways', 'items']);
@@ -404,18 +403,16 @@ describe("Service discovery's gateways to external networks", () => {
         expect(rows.map((r) => [r.dataset.kind, r.dataset.standing, r.querySelector('.standing')!.textContent])).toEqual([
             ['telegram', 'unlinked', 'Not linked'],
             ['whatsapp', 'linked', 'linked as +37255501234'],
-            ['signal', 'linked', 'locked: unlock with your passphrase'],
             ['matrix', 'server', 'Through your server'],
         ]);
         expect([...root.querySelectorAll('.row.item .title')].map((n) => n.textContent)).toEqual(['People directory']);
-        expect(rows[3]!.querySelector('.link, .unlink, .unlock')).toBeNull();
-        expect(rows[2]!.querySelector('.unlink')).toBeNull();
+        expect(rows[2]!.querySelector('.link, .unlink')).toBeNull();
+        expect(root.querySelector('.unlock')).toBeNull();
         rows[0]!.querySelector<HTMLButtonElement>('.link')!.click();
         expect(store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'adhoc', props: { acc: ACC, jid: 'tg.x', name: 'Telegram', node: 'register' } });
         rows[1]!.querySelector<HTMLButtonElement>('.unlink')!.click();
+        await flush();
         expect(store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'adhoc', props: { acc: ACC, jid: 'wa.x', node: 'unregister' } });
-        rows[2]!.querySelector<HTMLButtonElement>('.unlock')!.click();
-        expect(store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'adhoc', props: { acc: ACC, jid: 'sig.x', node: 'unlock' } });
         // The row itself, and its chevron, look inside the gateway.
         rows[0]!.querySelector<HTMLButtonElement>('.in')!.click();
         await el.updateComplete;

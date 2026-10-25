@@ -9,6 +9,8 @@ import { chatActions } from './chat-actions.js';
 export const COMMANDS_NS = 'http://jabber.org/protocol/commands';
 /** XEP-0100 jabber:iq:gateway: the gateway translates what its network goes by into a JID. */
 export const GATEWAY_NS = 'jabber:iq:gateway';
+/** XEP-0077 jabber:iq:register: the account links to the gateway by registering with it (XEP-0100 4.1). */
+export const REGISTER_NS = 'jabber:iq:register';
 
 /** One service the account's domain lists (XEP-0030), as `search services` reports it. */
 export interface Service {
@@ -27,6 +29,14 @@ export interface Gateway extends Service {
     kind: string;
     /** Has `http://jabber.org/protocol/commands`: reached through its commands. */
     commands: boolean;
+    /** Has jabber:iq:register: linked by registering with it (XEP-0077, XEP-0100 4.1). */
+    registers: boolean;
+    /**
+     * What its registration says (`gateway registration`): true once the
+     * account is registered (<registered/>), false while it is not;
+     * undefined until asked, or for one that does not register.
+     */
+    registered?: boolean;
     /** Its presence: `show` as the server has it, and the status text ("locked", "linked"). */
     show: string;
     status: string;
@@ -76,11 +86,6 @@ export function networkName(kind: string): string {
         default:
             return kind ? kind.charAt(0).toUpperCase() + kind.slice(1) : t('Another network');
     }
-}
-
-/** The gateway's status says it is waiting for the passphrase ("locked: unlock with ..."). */
-export function isLocked(status: string): boolean {
-    return /^locked\b/i.test(status.trim());
 }
 
 /**
@@ -152,7 +157,12 @@ export class Gateways {
                 return;
             }
             const jid = String(args.jid ?? '').toLowerCase();
-            if (jid && this.find(acc, jid)) this.#readPresence(acc, jid);
+            const g = jid ? this.find(acc, jid) : undefined;
+            if (!g) return;
+            this.#readPresence(acc, jid);
+            // Its presence moved (linked or unlinked elsewhere, the gateway
+            // restarted): what its registration says may have too.
+            if (g.registers) this.readRegistration(acc, g.jid);
         });
     }
 
@@ -213,12 +223,40 @@ export class Gateways {
                 name: id.name || s.name,
                 kind: id.type || s.type,
                 commands: s.features.includes(COMMANDS_NS),
+                registers: s.features.includes(REGISTER_NS),
+                registered: old?.registered,
                 show: old?.show ?? '',
                 status: old?.status ?? '',
             });
         }
         this.#set(acc, rows);
-        for (const g of rows) if (!before.some((o) => o.jid.toLowerCase() === g.jid.toLowerCase())) this.#readPresence(acc, g.jid);
+        for (const g of rows) {
+            if (before.some((o) => o.jid.toLowerCase() === g.jid.toLowerCase())) continue;
+            this.#readPresence(acc, g.jid);
+            if (g.registers) this.readRegistration(acc, g.jid);
+        }
+    }
+
+    /**
+     * Ask the gateway whether the account is registered with it (XEP-0077's
+     * get, its <registered/>: XEP-0100 4.2), the standard word for linked.
+     * A gateway that will not say keeps what was known.
+     */
+    readRegistration(acc: string, jid: string): void {
+        this.#store.backend
+            .request<Record<string, JsonValue>>('gateway', 'registration', { acc, jid })
+            .then((r) => this.setRegistered(acc, jid, r?.registered === true))
+            .catch(() => {
+                // No answer: the presence still says how it stands.
+            });
+    }
+
+    /** What a registration said, from here or from a sheet that registered or unregistered. */
+    setRegistered(acc: string, jid: string, registered: boolean): void {
+        const rows = this.list(acc);
+        const at = rows.findIndex((g) => g.jid.toLowerCase() === jid.toLowerCase());
+        if (at < 0 || rows[at]!.registered === registered) return;
+        this.#set(acc, rows.with(at, { ...rows[at]!, registered }));
     }
 
     #readPresence(acc: string, jid: string): void {
