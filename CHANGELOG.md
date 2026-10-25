@@ -24,6 +24,17 @@ Built on libtacky 1.1.3.
   right-to-left characters that change how it reads.
 
 **Changed**
+- Someone who is not in your contacts and gave themselves a name is shown
+  with their address beside that name, so nobody can pose as one of your
+  contacts by picking the same name: "Mom" from a stranger reads
+  "Mom mallory@evil.example" in the chat list, the address leads the line
+  under the name in the chat's header, stands whole under the name on
+  their contact page, and follows it in brackets in notifications, the
+  ask-first notice, search results, the call screen and the call list. A
+  name you gave a contact stands alone as before, and so does the name a
+  contact publishes. A stranger through the Telegram gateway shows
+  "via Telegram" instead of a number nobody reads, a Matrix user their
+  Matrix address. Group chats are unchanged for now.
 - Voice messages are recorded in Opus wherever the system can: in Ogg
   Opus, as Conversations and Telegram send them, on Linux, Windows,
   Android, macOS 15.4 and later, and in Firefox, Chrome and Edge (where

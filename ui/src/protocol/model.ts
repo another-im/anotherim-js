@@ -898,6 +898,14 @@ export interface ChatEntry {
      * (`ChatRowMenu.qml`). Not in the typed table, so a string.
      */
     source?: 'roster' | 'bookmarks' | 'free' | (string & {});
+    /**
+     * Since libtacky 1.1.3, on a person's row: what `name` comes from --
+     * `roster` (the user's own name for them), `pep` (the nick they
+     * publish) or `carried` (the nick a stranger's own message or subscribe
+     * carried, nobody vouching for it); '' or absent for a room, a PM or no
+     * name. `state/stranger-name.ts` puts the address beside an unvouched one.
+     */
+    name_source?: 'roster' | 'pep' | 'carried' | '' | (string & {});
     /** The roster item's, carried whole: `none`, `to`, `from`, `both`. */
     subscription?: string;
     /** `subscribe` while our own request is unanswered. */

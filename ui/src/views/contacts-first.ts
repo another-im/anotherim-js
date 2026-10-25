@@ -3,6 +3,7 @@ import { onStoreOpen } from '../state/store.js';
 import { chatActions } from '../state/chat-actions.js';
 import { CONTACTS_FIRST, contactsFirst, gateText, presenceGate } from '../state/presence-gate.js';
 import { registerComposerGate } from './composer-gates.js';
+import { plainName } from '../state/stranger-name.js';
 import './presence-gate.js';
 import './profile-setup-sheet.js';
 
@@ -19,7 +20,7 @@ registerComposerGate(({ store, acc, chat, messages }) => {
     const gate = presenceGate(chat, messages, contactsFirst(store));
     if (gate === 'open') return null;
     return html`<aim-presence-gate
-        .text=${gateText(gate, chat.name || chat.jid)}
+        .text=${gateText(gate, plainName(store, acc, chat))}
         ?canAsk=${gate !== 'waiting'}
         @request-presence=${() => chatActions(store).addContact(acc, chat.jid, chat.name ?? '')}
     ></aim-presence-gate>`;

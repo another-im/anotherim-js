@@ -141,7 +141,8 @@ describe('Notifications: which notice, for which account', () => {
             transport.event('notify', 'Notify', { acc: ANN, jid: MIRA, nick: 'Mira', body: String(mention), mention });
         }
         expect(n.shown.map(([, a]) => a.mention)).toEqual([true, true, true, false, false, false]);
-        expect(n.shown.every(([, a]) => a.unread === 0 && a.title === 'Mira')).toBe(true);
+        // No row for Mira: the nick is the one her message carried, so her address stands beside it (state/stranger-name.ts).
+        expect(n.shown.every(([, a]) => a.unread === 0 && a.title === `Mira (${MIRA})`)).toBe(true);
     });
 
     it("keeps a muted chat quiet on the account not in front, and lets the other account's same chat through", async () => {

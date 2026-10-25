@@ -14,7 +14,7 @@ import { drafts, type Draft } from '../state/drafts.js';
 import { onShellDrop, readDropped, shellDrops, type ShellDrop } from '../state/file-drop.js';
 import type { HistoryState } from '../state/history.js';
 import { omemoChats } from '../state/omemo-chat.js';
-import { gatewayCardText, gatewayExplanation, gatewayFor, gatewayLine } from '../state/gateway-chat.js';
+import { gatewayCardText, gatewayChats, gatewayExplanation, gatewayFor, gatewayLine } from '../state/gateway-chat.js';
 import { keyOwners, omemoDevices, type OmemoDevices } from '../state/omemo.js';
 import { chatTrust, outgoingTrust, senderDevice, shieldFill, shieldLabel, shieldStyles } from './shield.js';
 import type { OmemoDevice } from '../state/omemo.js';
@@ -92,6 +92,8 @@ import { hasTextSelection } from './text-selection.js';
 import { deepActiveElement, dialogLayout } from './sheet.js';
 import { ENTER_MODE, SHOW_STICKERS, doubleEnter, newlineEnter } from '../state/preferences.js';
 import './sticker-picker.js';
+import { strangerAddress } from '../state/stranger-name.js';
+import { addressStyles, addressTag } from './address-tag.js';
 
 /**
  * One conversation: a header, the messages, the composer -- `ChatPage.qml`.
@@ -179,6 +181,7 @@ export class AimChatView extends LitElement {
         typingStyles,
         presenceTones,
         shieldStyles,
+        addressStyles,
         css`
             @media (min-width: 960px) {
                 :host([threaded]) > :not(aim-thread-pane) {
@@ -469,6 +472,24 @@ export class AimChatView extends LitElement {
                 white-space: nowrap;
                 overflow: hidden;
                 text-overflow: ellipsis;
+            }
+
+            /* A stranger's subtitle: the address, then the presence line. */
+            .stranger-line {
+                display: flex;
+                align-items: baseline;
+                gap: 4px;
+                min-width: 0;
+            }
+
+            .stranger-line .addr--lead {
+                flex: 0 1 auto;
+                min-width: auto;
+            }
+
+            .stranger-line > .subject {
+                flex: 0 1000 auto;
+                min-width: 0;
             }
 
             /* A Telegram secret chat's subtitle: the padlock with the plane before the words. */
@@ -1142,6 +1163,8 @@ export class AimChatView extends LitElement {
             chatSearch(store).subscribe(bump),
             omemoChats(store).subscribe(bump),
             omemoRooms(store).subscribe(bump),
+            // A stranger's "via Telegram", once their domain is known for a gateway.
+            gatewayChats(store).subscribe(bump),
             authors(store).subscribe(bump),
             threads(store).subscribe(bump),
             pins(store).subscribe(bump),
@@ -1848,6 +1871,9 @@ export class AimChatView extends LitElement {
         // chat's kind under the name (the bar under the header says the rest).
         const secret = isMtproto(chat);
         const plain = self || chat.groupchat || pm || secret;
+        // A name its person chose and nobody vouched for: their address
+        // leads the line under it (state/stranger-name.ts).
+        const address = plain ? '' : strangerAddress(store, this.acc, chat);
         return html`<button class="tool back" title=${t('Back')} @click=${() => store?.closeChat()}>
                 ${icon('arrowBack', 20)}<span class="sr-only">${t('Back')}</span>
             </button>
@@ -1866,14 +1892,17 @@ export class AimChatView extends LitElement {
                     </span>
                     ${self
                         ? nothing
-                        : (this.#typingLine(chat) ??
-                          (chat.groupchat
-                              ? this.#roomLine(chat)
-                              : pm
-                                ? this.#pmLine(chat)
-                                : secret
-                                  ? html`<span class="subject secret-line">${icon('secretChat', 13)} ${t('Telegram secret chat')}</span>`
-                                  : this.#presenceLine(chat)))}
+                        : this.#strangerLine(
+                              address,
+                              this.#typingLine(chat) ??
+                                  (chat.groupchat
+                                      ? this.#roomLine(chat)
+                                      : pm
+                                        ? this.#pmLine(chat)
+                                        : secret
+                                          ? html`<span class="subject secret-line">${icon('secretChat', 13)} ${t('Telegram secret chat')}</span>`
+                                          : this.#presenceLine(chat)),
+                          )}
                 </span>
                 <span class="sr-only">${info}</span>
                 ${plain ? nothing : this.#presencePop(chat)}
@@ -1906,6 +1935,16 @@ export class AimChatView extends LitElement {
     #typingLine(chat: ChatEntry) {
         const text = this.store ? typingText(typing(this.store).who(this.acc, chat.jid), chat.groupchat) : '';
         return text ? html`<span class="subject typing-line" role="status">${typingDots()}${text}</span>` : null;
+    }
+
+    /**
+     * Under a stranger's self-chosen name: their address first, then the
+     * presence (or typing) line after a dot, the address giving way last;
+     * the line alone for anyone else.
+     */
+    #strangerLine(address: string, line: unknown) {
+        if (!address) return line;
+        return html`<span class="subject stranger-line">${addressTag(address, 'addr--lead')}<span class="sep" aria-hidden="true">·</span>${line}</span>`;
     }
 
     /**

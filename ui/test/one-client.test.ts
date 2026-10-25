@@ -281,7 +281,8 @@ describe('the contacts-first gate, a preference in every build', () => {
         expect(view.shadowRoot!.querySelector('aim-composer')).toBeNull();
         await gate()!.updateComplete;
         expect(gate()!.shadowRoot!.querySelector('.text')!.textContent).toBe(
-            'Kadri Kask is not a contact yet. Ask first; messages to strangers are not delivered here.',
+            // Her name is the one her message carried: her address beside it (state/stranger-name.ts).
+            'Kadri Kask (kadri.kask@another.im) is not a contact yet. Ask first; messages to strangers are not delivered here.',
         );
         gate()!.shadowRoot!.querySelector<HTMLButtonElement>('.ask')!.click();
         expect(frames.filter(([m, n]) => m === 'roster' && n === 'add').map(([, , a]) => a)).toEqual([
