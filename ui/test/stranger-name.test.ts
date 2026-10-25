@@ -149,7 +149,7 @@ describe('the chat header', () => {
         const line = q('header .who .stranger-line')!;
         expect(line).not.toBeNull();
         expect(line.querySelector('.addr')!.getAttribute('data-address')).toBe(EVIL);
-        expect(line.querySelector('.presence')).not.toBeNull();
+        expect(line.querySelector('.rest .presence')).not.toBeNull();
         // The address comes first.
         expect(line.firstElementChild!.classList.contains('addr')).toBe(true);
     });

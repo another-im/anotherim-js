@@ -484,11 +484,20 @@ export class AimChatView extends LitElement {
 
             .stranger-line .addr--lead {
                 flex: 0 1 auto;
-                min-width: auto;
+                min-width: var(--addr-min, 0);
+                overflow: hidden;
             }
 
-            .stranger-line > .subject {
+            .stranger-line > .rest {
                 flex: 0 1000 auto;
+                min-width: 0;
+                display: flex;
+                align-items: baseline;
+                gap: 4px;
+                overflow: hidden;
+            }
+
+            .stranger-line .rest > .subject {
                 min-width: 0;
             }
 
@@ -1944,7 +1953,11 @@ export class AimChatView extends LitElement {
      */
     #strangerLine(address: string, line: unknown) {
         if (!address) return line;
-        return html`<span class="subject stranger-line">${addressTag(address, 'addr--lead')}<span class="sep" aria-hidden="true">·</span>${line}</span>`;
+        // The dot goes with the presence, so a narrow header that has room
+        // for the address alone leaves no dot hanging after it.
+        return html`<span class="subject stranger-line">${addressTag(address, 'addr--lead')}<span class="rest"
+                ><span class="sep" aria-hidden="true">·</span>${line}</span
+            ></span>`;
     }
 
     /**

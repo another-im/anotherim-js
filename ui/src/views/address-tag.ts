@@ -25,7 +25,11 @@ export function splitAddress(a: string): [string, string] {
 export function addressTag(address: string, cls = '') {
     if (!address) return nothing;
     const [head, tail] = splitAddress(address);
-    return html`<bdi class="addr ${cls}" dir=${address.includes('@') ? 'ltr' : 'auto'} title=${address} data-address=${address}
+    // How narrow it may get beside a name: the tail and a few letters of the
+    // head, in ch (a box's intrinsic minimum is its whole text, overflow or
+    // not, so the floor is given rather than left to min-width: auto).
+    const floor = tail ? tail.length + 1 : Math.min(address.length, 8);
+    return html`<bdi class="addr ${cls}" dir=${address.includes('@') ? 'ltr' : 'auto'} title=${address} data-address=${address} style="--addr-min:${floor}ch"
         ><span class="addr-head">${head}</span>${tail ? html`<span class="addr-tail">${tail}</span>` : nothing}</bdi
     >`;
 }
@@ -53,14 +57,14 @@ export const addressStyles = css`
     }
 
     /* Beside a name on one line (a list row's title): the address gives
-       way first, but never below its tail and a letter or two of its head
-       (its min-content: the head's min-width and the unshrinking tail), so
-       a long chosen name cannot push it out of sight; the name keeps a few
-       letters too. */
+       way first, but never below its tail and a few letters of its head
+       (--addr-min), so a long chosen name cannot push it out of sight; the
+       name keeps the rest of the line, a few letters at the very least. */
     .title .addr,
     .addr--inline {
         flex: 0 1000 auto;
-        min-width: auto;
+        min-width: var(--addr-min, 0);
+        overflow: hidden;
         font-size: var(--font-size-small);
     }
 
