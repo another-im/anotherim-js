@@ -12,7 +12,7 @@ import { sizeText } from '../format.js';
 import { icon } from '../icon.js';
 import { formatXml } from './message-xml.js';
 import { windowFrame } from '../../state/window-frame.js';
-import { xmlConsoleDock } from '../../state/xml-console-dock.js';
+import { consoleFullScreen, xmlConsoleDock } from '../../state/xml-console-dock.js';
 import { canPopOut, popOutXmlConsole } from '../../state/xml-console-window.js';
 import '../window-controls.js';
 import { t, tn } from '../../i18n/index.js';
@@ -489,11 +489,11 @@ export class AimXmlConsole extends LitElement {
         </aim-sheet>`;
     }
 
-    /** Pop out (a desktop) and Stop, beside the minimize button. */
+    /** Pop out (a desktop, not at phone width) and Stop, beside the minimize button. */
     #headerButtons(c: XmlConsole) {
         if (!this.store) return nothing;
         const store = this.store;
-        return html`${canPopOut()
+        return html`${canPopOut() && !consoleFullScreen()
                 ? html`<button slot="header" class="tool pop-out" title=${t('Open in a window')} @click=${() => void popOutXmlConsole(store, c.acc)}>
                       ${icon('openInNew', 18)}<span class="sr-only">${t('Open in a window')}</span>
                   </button>`

@@ -19,7 +19,7 @@ import { androidShell } from './android-shell.js';
  *
  * Where it is drawn is the shell's (views/app-shell.ts): a column docked at
  * the window's right edge, beside the chat and the details column, while the
- * window has room for it (`docked`), else the whole window over the app --
+ * window has room for it (CONSOLE_MIN_WIDTH), else the whole window over the app --
  * always on a phone and in the Android app. On the desktop it may still be
  * popped out to a window of its own (`state/xml-console-window.ts`), which
  * takes the stream over: this capture stops first, since the backend has
@@ -31,7 +31,7 @@ export const WIDTH_KEY = 'anotherim.xmlConsole.width';
 /** The narrowest the docked column goes; with less room than this it is drawn over the window. */
 export const CONSOLE_MIN_WIDTH = 320;
 /** The docked column's width until it is dragged. */
-export const CONSOLE_DEFAULT_WIDTH = 480;
+export const CONSOLE_DEFAULT_WIDTH = 380;
 
 function storedWidth(): number {
     try {

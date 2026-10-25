@@ -162,7 +162,7 @@ export class AimAppShell extends LitElement {
                 display: flex;
                 flex-direction: column;
                 flex: 0 0 auto;
-                width: var(--console-width, 480px);
+                width: var(--console-width, 380px);
                 min-height: 0;
                 min-width: 0;
                 border-left: var(--hairline-width) solid var(--hairline);

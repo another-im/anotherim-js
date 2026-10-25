@@ -1671,8 +1671,9 @@ def account_screens(theme):
             f"{LIST}.querySelector('.title .me').click()",
             f"[...{MENU}.querySelectorAll('button.item')].at(-1).click()",
             # Find people is Contacts & Bookmarks' (2026-10-22); External networks went into Service discovery (2026-10-25).
-            ('More is a menu of its own: Back, then Connection info, XML console and Service discovery together, Night mode', f"[...{MENU}.querySelectorAll('button.item .label')].map((l) => l.textContent.trim()).join('|') === 'Back|Connection info|XML console|Service discovery|Night mode'"),
-            ('a line above Connection info, none between it and Service discovery', f"(() => {{ const k = [...{MENU}.children].filter((c) => c.matches('button.item, .sep')).map((c) => c.matches('.sep') ? '-' : c.querySelector('.label').textContent.trim()); const i = k.indexOf('Connection info'); return k[i - 1] === '-' && k[i + 1] === 'XML console' && k[i + 2] === 'Service discovery'; }})()"),
+            # Connection info is My profile's More alone since 2026-10-25.
+            ('More is a menu of its own: Back, then XML console and Service discovery together, Night mode', f"[...{MENU}.querySelectorAll('button.item .label')].map((l) => l.textContent.trim()).join('|') === 'Back|XML console|Service discovery|Night mode'"),
+            ('a line above XML console, none between it and Service discovery', f"(() => {{ const k = [...{MENU}.children].filter((c) => c.matches('button.item, .sep')).map((c) => c.matches('.sep') ? '-' : c.querySelector('.label').textContent.trim()); const i = k.indexOf('XML console'); return k[i - 1] === '-' && k[i + 1] === 'Service discovery'; }})()"),
         ], '', None, theme),
         (f'connection info {theme}', 1100, 800, [
             "anotherim.store.ui.open('server-info', { acc: 'ann@another.im' })",
@@ -1720,6 +1721,60 @@ def account_screens(theme):
         ], '', None, theme),
     ]
 SCREENS += account_screens('night') + account_screens('day')
+
+# The XML console docked in the main window (state/xml-console-dock.ts; the
+# user, 2026-10-25: "it should attach a window like MUC member list. in
+# Android it should be fullscreen but detachable/hideable"): opened from the
+# account menu's More, a column at the right edge beside the room's Members;
+# on a phone the whole window, and put away it records on behind the chip.
+XMLC_DOCKED = f"{SHELL}.querySelector('aside.console aim-xml-console')"
+XMLC_OVER = f"{SHELL}.querySelector('aim-xml-console:not([docked])')"
+XMLC_CHIP = f"{SHELL}.querySelector('aim-xml-console-chip')"
+OPEN_XMLC = [
+    f"{LIST}.querySelector('.title .me').click()",
+    f"[...{MENU}.querySelectorAll('button.item')].at(-1).click()",
+    f"[...{MENU}.querySelectorAll('button.item')].find((b) => b.querySelector('.label').textContent.trim().startsWith('XML console')).click()",
+]
+def xml_console_screens(theme):
+    return [
+        (f'xml console docked {theme}', 1440, 900, [
+            OPEN_ROOM,
+            *OPEN_XMLC,
+            '',
+            '',
+            ('a column at the right edge, after the Members column, the chat keeping its room', f"(() => {{ const c = {SHELL}.querySelector('aside.console').getBoundingClientRect(); const m = {SHELL}.querySelector('aside.details').getBoundingClientRect(); const v = {SHELL}.querySelector('aim-chat-view').getBoundingClientRect(); return Math.abs(c.right - innerWidth) <= 1 && Math.abs(m.right - c.left) <= 4 && c.width >= 320 && v.width >= 380 && c.top <= 1 && Math.abs(c.bottom - innerHeight) <= 1; }})()"),
+            ('its edge to drag, a separator', f"{SHELL}.querySelector('aim-column-divider').getAttribute('role') === 'separator'"),
+            ('the stream drawn in it', f"{XMLC_DOCKED}.shadowRoot.querySelectorAll('.entry').length >= 1"),
+            ('Minimize, Stop and Open in a window in its header', f"(() => {{ const r = {XMLC_DOCKED}.shadowRoot; const sh = r.querySelector('aim-sheet'); return sh.hasAttribute('inline') && !!sh.shadowRoot.querySelector('header .x') && !!r.querySelector('button.stop') && !!r.querySelector('button.pop-out'); }})()"),
+            ('no chip while it is on screen', f"{XMLC_CHIP}.hidden"),
+        ], '', None, theme),
+        (f'xml console hidden {theme}', 1440, 900, [
+            OPEN_ROOM,
+            *OPEN_XMLC,
+            "document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, composed: true, cancelable: true }))",
+            '',
+            ('Esc put the console away, the Members column staying', f"!{SHELL}.querySelector('aside.console') && !!{SHELL}.querySelector('aside.details')"),
+            ('the chip says it records, inside the window', f"(() => {{ const c = {XMLC_CHIP}; const r = c.getBoundingClientRect(); return !c.hidden && r.width > 0 && r.right <= innerWidth && r.bottom <= innerHeight && /\\d/.test(c.shadowRoot.querySelector('.count').textContent); }})()"),
+        ], '', None, theme),
+        (f'xml console phone {theme}', 360, 780, [
+            *OPEN_XMLC,
+            '',
+            ('the whole window, over the list', f"(() => {{ const card = {XMLC_OVER}.shadowRoot.querySelector('aim-sheet').shadowRoot.querySelector('.card').getBoundingClientRect(); return card.left <= 0.5 && card.top <= 0.5 && Math.abs(card.right - innerWidth) <= 1 && Math.abs(card.bottom - innerHeight) <= 1; }})()"),
+            ('Minimize and Stop, no window to pop out to', f"(() => {{ const r = {XMLC_OVER}.shadowRoot; return !!r.querySelector('aim-sheet').shadowRoot.querySelector('header .x') && !!r.querySelector('button.stop') && !r.querySelector('button.pop-out'); }})()"),
+            ('the controls fit the width', f"(() => {{ const c = {XMLC_OVER}.shadowRoot.querySelector('.controls'); return c.scrollWidth <= c.clientWidth + 1; }})()"),
+        ], '', None, theme),
+        (f'xml console phone hidden {theme}', 360, 780, [
+            *OPEN_XMLC,
+            f"{XMLC_OVER}.shadowRoot.querySelector('aim-sheet').shadowRoot.querySelector('header .x').click()",
+            '',
+            '',
+            ('hidden, recording on: the chip over the list, inside the window', f"(() => {{ const c = {XMLC_CHIP}; const r = c.getBoundingClientRect(); return !{XMLC_OVER} && !c.hidden && r.left >= 0 && r.right <= innerWidth && r.bottom <= innerHeight && /\\d/.test(c.shadowRoot.querySelector('.count').textContent); }})()"),
+            f"{XMLC_CHIP}.shadowRoot.querySelector('.show').click()",
+            ('the chip brings it back with its log', f"{XMLC_OVER}.shadowRoot.querySelectorAll('.entry').length >= 1 && {XMLC_CHIP}.hidden"),
+            f"{XMLC_OVER}.shadowRoot.querySelector('aim-sheet').shadowRoot.querySelector('header .x').click()",
+        ], '', None, theme),
+    ]
+SCREENS += xml_console_screens('night') + xml_console_screens('day')
 # The calls in a chat as Telegram draws them (call-log-row.ts; the user,
 # 2026-10-12: "Calls should be displayed like this"): the mock's five logged
 # calls with Pavel, each a bubble on the side of whoever placed it -- ours
