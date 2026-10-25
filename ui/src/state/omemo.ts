@@ -380,6 +380,88 @@ export function needsReview(d: OmemoDevice): boolean {
     return d.trust === 'compromised' || d.newFingerprint !== '';
 }
 
+/**
+ * Whose a key is, by its fingerprint (`omemo find_key`): the bare JID whose
+ * trust list holds it, for a row whose chat's own list cannot. A room's
+ * private message (its chat room/nick) was read by libtacky with the
+ * occupant's real JID's sessions, so its `sender_fp` is a key of that JID's
+ * list, which only libtacky can name -- the occupant may have left, or come
+ * back under another nick, since; a room message from someone no longer a
+ * member is the same. The answer is the JID alone: the trust itself is read
+ * from that JID's `omemoDevices`, the one list the Encryption page reads
+ * and that follows every decision, so nothing here goes stale.
+ *
+ * `owner` is "" while asked and for a key no device holds (a room that
+ * hides real JIDs gives libtacky no one to read the message as, so such a
+ * row never opens), or one two JIDs claim. An answer of no one is asked
+ * again once any list changes, or the account connects; one of someone is
+ * kept, as a key is its device's for good.
+ */
+export class KeyOwners extends Observable {
+    readonly acc: string;
+    #store: Store;
+    /** Fingerprint (lowercase hex) to its JID, "" for no one; absent while not asked. */
+    #owners = new Map<string, string>();
+    #asking = new Set<string>();
+
+    constructor(store: Store, acc: string) {
+        super();
+        this.#store = store;
+        this.acc = acc;
+        // Told, so a view showing such a key asks again.
+        const forgetNoOne = () => {
+            let forgot = false;
+            for (const [fp, jid] of this.#owners) {
+                if (jid) continue;
+                this.#owners.delete(fp);
+                forgot = true;
+            }
+            if (forgot) this.changed();
+        };
+        const listed = (args: Record<string, JsonValue>) => {
+            if (args.acc === acc) forgetNoOne();
+        };
+        store.backend.on('omemo', 'TrustList', listed);
+        store.backend.on('omemo', 'NewDevice', listed);
+        store.onConnected((a) => {
+            if (a === acc) forgetNoOne();
+        });
+    }
+
+    /** The JID whose list holds the key, asked for the first time here; "" while not known. */
+    owner(fingerprint: string): string {
+        const fp = fingerprint.toLowerCase().replace(/[^0-9a-f]/g, '');
+        if (!fp || !this.acc) return '';
+        const known = this.#owners.get(fp);
+        if (known !== undefined) return known;
+        if (!this.#asking.has(fp)) this.#ask(fp);
+        return '';
+    }
+
+    #ask(fp: string): void {
+        this.#asking.add(fp);
+        const done = (jid: string) => {
+            this.#asking.delete(fp);
+            this.#owners.set(fp, jid);
+            if (jid) this.changed();
+        };
+        this.#store.api.omemoFindKey(this.acc, fp).then(
+            (rows) => {
+                const jids = new Set((Array.isArray(rows) ? rows : []).map((r) => String(r.jid ?? '')).filter((j) => j !== ''));
+                done(jids.size === 1 ? [...jids][0]! : '');
+            },
+            // A backend before find_key (libtacky 1.1.3), or one not ready:
+            // no one, asked again as an answer of no one is.
+            () => done(''),
+        );
+    }
+}
+
+/** The account's `KeyOwners`. */
+export function keyOwners(store: Store, acc: string): KeyOwners {
+    return store.feature(`omemo-owners:${acc}`, (s) => new KeyOwners(s, acc));
+}
+
 /** The shared controller for one (account, subject) pair. */
 export function omemoDevices(store: Store, acc: string, jid: string): OmemoDevices {
     return store.feature(`omemo:${acc}\n${jid}`, (s) => new OmemoDevices(s, acc, jid));

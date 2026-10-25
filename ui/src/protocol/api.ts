@@ -1118,6 +1118,11 @@ export class TackyApi {
         return this.wire.omemo.trust_list<OmemoTrust[]>({ acc, jid });
     }
 
+    /** Every device on record, of any JID, whose key is `fingerprint` (since libtacky 1.1.3): whose trust list a room's private message's key is in. */
+    omemoFindKey(acc: string, fingerprint: string): Promise<OmemoTrust[]> {
+        return this.wire.omemo.find_key<OmemoTrust[]>({ acc, fingerprint });
+    }
+
     /** Notifies, as `OmemoChat` sends them; the outcome is `omemo <Enabled>`. */
     omemoSetEnabled(acc: string, jid: string, value: boolean): void {
         this.wire.tell.omemo.set_enabled({ acc, jid, value: value ? 1 : 0 });

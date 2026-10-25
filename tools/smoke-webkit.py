@@ -1668,6 +1668,50 @@ def red_screens(theme):
 
 SCREENS += red_screens('night') + red_screens('day')
 
+# A room's private message from a refused key (the user, 2026-10-25, of the
+# bubble left undecided where the 1:1 chat draws it red: "fix it?"):
+# libtacky reads Kalev's private message from the tacky room with his real
+# JID's sessions, so its key is in kalev@another.im's list, which `omemo
+# find_key` names; the chat view follows that list. Two of his rows put into
+# the room/nick chat through the chat view's own messages, both flagged
+# `untrusted_sender`: one from the key the user refused (the mock's Gajim),
+# red; one from a key no list holds, undecided. The refusal taken back on
+# his list turns the row, and refused again turns it red once more. In
+# Night and Day, at a desktop's width and a phone's.
+OPEN_KALEV_PM = "anotherim.store.openChat('tacky@conference.another.im/Kalev')"
+PM_ROWS = (
+    "(() => { const v = " + SHELL + ".querySelector('aim-chat-view'); const base = Date.now() * 1000; "
+    "const row = (n, fp, body) => ({ timestamp: base + n, is_outgoing: false, from_jid: 'tacky@conference.another.im/Kalev', nick: 'Kalev', server_status: '', remote_status: '', "
+    "edited: false, edited_ts: 0, retracted: false, reply_to_ts: 0, reactions: {}, encryption: 'omemo', omemo_profiles: ['v2'], sender_fp: fp, untrusted_sender: true, content: { type: 'text', body } }); "
+    "const mine = [row(1, '05ca1e0ca1e0ca1e0ca1e0ca1e0ca1e0ca1e0ca1e0ca1e0ca1e0ca1e0ca1e0ca', 'Off the room: the key is on the wiki'), row(2, '05' + '7e'.repeat(31), 'And from the laptop')]; "
+    "window.__smokePm = mine.map((m) => m.timestamp); v.messages = [...v.messages, ...mine]; "
+    "return v.updateComplete.then(() => { const feed = v.shadowRoot.querySelector('.scroll'); feed.scrollTop = feed.scrollHeight; }); })()"
+)
+PM_HOSTS = f"window.__smokePm.map((ts) => {CHAT}.querySelector(`aim-message-row[data-ts=\"${{ts}}\"]`))"
+PM_SHIELD = "((r) => r.shadowRoot.querySelector('.meta .omemo svg.shield'))"
+KALEV_TRUST = "anotherim.store.api.omemoTrust(anotherim.store.state.activeAccount, 'kalev@another.im', 662001, '{0}')"
+
+
+def pm_trust_screens(theme):
+    out = []
+    for kind, w in (('', 1100), (' phone', 380)):
+        out.append((f'private message trust{kind} {theme}', w, 720, [
+            OPEN_KALEV_PM,
+            "while (anotherim.store.ui.state.sheets.length) anotherim.store.ui.close()",
+            PM_ROWS,
+            ('his row from the key he holds that the user refused is red, says so, and names his device', f"(() => {{ const r = {PM_HOSTS}[0]; return {RED_OF}(r) && r.shadowRoot.querySelector('.danger-line').textContent.trim() === 'Sent from a key you refused' && {PM_SHIELD}(r).dataset.trust === 'refused' && {PM_SHIELD}(r).closest('button').getAttribute('aria-label') === 'Gajim · Refused (OMEMO 2)'; }})()"),
+            ('his row from a key no list holds is undecided, flagged or not: not red', f"(() => {{ const r = {PM_HOSTS}[1]; return !r.shadowRoot.querySelector('.bubble--danger') && {PM_SHIELD}(r).dataset.trust === 'unchecked' && / · Undecided \\(OMEMO 2\\)$/.test({PM_SHIELD}(r).closest('button').getAttribute('aria-label')); }})()"),
+            KALEV_TRUST.format('undecided'),
+            ('the refusal taken back on his list turns the row undecided', f"(() => {{ const r = {PM_HOSTS}[0]; return !r.shadowRoot.querySelector('.bubble--danger') && {PM_SHIELD}(r).dataset.trust === 'unchecked' && {PM_SHIELD}(r).closest('button').getAttribute('aria-label') === 'Gajim · Undecided (OMEMO 2)'; }})()"),
+            KALEV_TRUST.format('untrusted'),
+            ('and refused again, red again', f"{RED_OF}({PM_HOSTS}[0]) && {PM_SHIELD}({PM_HOSTS}[0]).dataset.trust === 'refused'"),
+            ('the words stand 4.5:1 off the red', f"{CONTRAST}({PM_HOSTS}[0])"),
+        ], '', None, theme))
+    return out
+
+
+SCREENS += pm_trust_screens('night') + pm_trust_screens('day')
+
 # The delivery ticks and the read eye (the user, 2026-10-25: "in the chat
 # list, let's have 0.7.0 behaviour of ticks - one dim = sent, two dim =
 # delivered, two colored = read. in the chat itself, we have only color and
