@@ -461,6 +461,26 @@ SCREENS = [
         ('and the reaction bar above it', f"{OVERLAYS}.querySelectorAll('.quick button').length === 6"),
         ('and stays on screen', f"(() => {{ const r = {OVERLAYS}.querySelector('.menu').getBoundingClientRect(); return r.bottom <= innerHeight && r.right <= innerWidth; }})()"),
     ]),
+    # A message is never deleted (the user, 2026-10-25): a retracted row reads
+    # "Message retracted" and its menu keeps "Edit history".
+    ('retracted row menu', 1100, 720, [
+        OPEN_PAVEL,
+        ('a retracted row reads Message retracted', f"{ROWS}.some((r) => r.message?.retracted && r.shadowRoot.querySelector('.body.retracted')?.textContent.trim() === 'Message retracted')"),
+        f"{ROWS}.find((r) => r.message?.retracted).shadowRoot.querySelector('.bubble').dispatchEvent(new MouseEvent('contextmenu', {{bubbles: true, composed: true, clientX: 700, clientY: 300}}))",
+        ('and its menu offers Edit history', f"[...{OVERLAYS}.querySelectorAll('.menu button.item')].some((b) => b.textContent.trim() === 'Edit history')"),
+    ]),
+    ('edit history', 1100, 720, [
+        OPEN_PAVEL,
+        "anotherim.store.api.messageEdit('ann@another.im', 'pavel@another.im', anotherim.store.state.messages.find((x) => x.own_id === 'oid-starting').timestamp, 'Starting on the UI now.')",
+        ('the edit lands', "anotherim.store.state.messages.find((x) => x.own_id === 'oid-starting')?.content?.body === 'Starting on the UI now.'"),
+        "anotherim.store.api.messageRetract('ann@another.im', 'pavel@another.im', anotherim.store.state.messages.find((x) => x.own_id === 'oid-starting').timestamp)",
+        ('the retraction leaves the row, reading Message retracted', f"{ROWS}.some((r) => r.message?.own_id === 'oid-starting' && r.message.retracted && r.shadowRoot.querySelector('.body.retracted')?.textContent.trim() === 'Message retracted')"),
+        f"{ROWS}.find((r) => r.message?.own_id === 'oid-starting').shadowRoot.querySelector('.bubble').dispatchEvent(new MouseEvent('contextmenu', {{bubbles: true, composed: true, clientX: 700, clientY: 300}}))",
+        f"[...{OVERLAYS}.querySelectorAll('.menu button.item')].find((b) => b.textContent.trim() === 'Edit history').click()",
+        ('the sheet lists the original, the edit and the retraction', f"{sheet('aim-message-history')}.querySelectorAll('li').length === 3"),
+        ('the original first, with what it said', f"{sheet('aim-message-history')}.querySelector('li .text').textContent.startsWith('Starting on it now')"),
+        ('the retraction last, as Message retracted', f"{sheet('aim-message-history')}.querySelector('li.retract .text').textContent.trim() === 'Message retracted'"),
+    ]),
     # A touch screen selects nothing on a long press but what is typed into
     # (app.css, the user on Android: "when you long tap somewhere, the
     # selection two cursors appears"). Broadway has no mouse and answers

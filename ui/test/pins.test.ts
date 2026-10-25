@@ -152,7 +152,7 @@ describe('the pinned bar', () => {
         document.body.append(bar);
         await bar.updateComplete;
         expect(bar.shadowRoot!.querySelector('.label')?.textContent).toBe('Pinned message');
-        expect(bar.shadowRoot!.querySelector('.text')?.textContent).toBe('This message was deleted');
+        expect(bar.shadowRoot!.querySelector('.text')?.textContent).toBe('Message retracted');
         bar.remove();
     });
 

@@ -7,7 +7,7 @@ import { findMockHandler, mockHandler, mockStartups, type MockContext } from './
 import './features.js';
 import { mockMemberKeys, mockPeerHasOmemo } from './omemo.js';
 import { mockRoomMembers } from './rooms.js';
-import { mockLooking } from './chat.js';
+import { keepRevision, mockLooking } from './chat.js';
 import { mockSecurity } from './call-security.js';
 import { mockBookmarkExtras } from './contacts.js';
 
@@ -998,9 +998,11 @@ export class MockTransport implements Transport {
             }
             case 'message.retract': {
                 const row = (this.#history[jid] ?? []).find((m) => m.timestamp === Number(args.timestamp));
-                if (row) {
+                if (row && !row.retracted) {
+                    // What it said stays as its history: a message is never deleted.
+                    keepRevision(this.#featureState, jid, row, 'retract', '');
                     row.retracted = true;
-                    row.content = undefined; // a tombstone carries no payload
+                    row.content = undefined; // the row carries no payload, its revisions do
                     this.#emit('message', 'Retracted', { acc, jid, timestamp: row.timestamp });
                     // The real backend re-emits the chat's row when its
                     // newest message changes, and only then.

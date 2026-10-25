@@ -182,9 +182,39 @@ mockHandler('message.raw_xml', (args, ctx) => {
     );
 });
 
+/**
+ * A message's earlier forms as tacky keeps them (messagestore "Revisions"):
+ * the row's form before the first patch, then each patch's. Always kept --
+ * a message is never deleted -- per transport, keyed by chat and stamp.
+ */
+export function keepRevision(state: Map<string, unknown>, jid: string, m: Message, kind: 'edit' | 'retract', body: string): void {
+    const all = (state.get('revisions') ?? new Map()) as Map<string, JsonValue[]>;
+    state.set('revisions', all);
+    const key = `${jid} ${m.timestamp}`;
+    const list = all.get(key) ?? [];
+    if (!list.length) {
+        list.push({
+            timestamp: m.edited_ts || m.timestamp,
+            kind: m.edited ? 'edit' : 'original',
+            body: messageBody(m),
+            attachments: [],
+            encryption: m.encryption ?? '',
+        });
+    }
+    list.push({ timestamp: nowUs(), kind, body, attachments: [], encryption: m.encryption ?? '' });
+    all.set(key, list);
+    m.has_history = true;
+}
+
+mockHandler('message.revisions', (args, ctx) => {
+    const all = ctx.state.get('revisions') as Map<string, JsonValue[]> | undefined;
+    return all?.get(`${ctx.jid} ${Number(args.timestamp)}`) ?? [];
+});
+
 mockHandler('message.edit', (args, ctx) => {
     const m = row(ctx, args.timestamp);
     if (!m || !m.content || m.content.type !== 'text') return null;
+    keepRevision(ctx.state, ctx.jid, m, 'edit', String(args.body ?? ''));
     m.content = { ...m.content, body: String(args.body ?? '') };
     m.edited = true;
     m.edited_ts = nowUs();

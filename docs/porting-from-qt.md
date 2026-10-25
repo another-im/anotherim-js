@@ -351,7 +351,7 @@ Archive and mute: **the Qt client has none**, so there is no gap.
 - **Qt behaviour:** "Delete" on your own non-retracted messages, 1:1 chats only (hidden in rooms). A confirm dialog: "Delete this message? This cannot be undone." The tombstone reads "This message was deleted".
 - **Frames:** `message retract {acc, chat, timestamp}` → `message Retracted`.
 - **JS:** partial. It renders the tombstone but has no action.
-- **Status:** done: own, non-retracted, 1:1 only, on the bubble menu and the selection bar; `store.ui.confirm` with Qt's words; the tombstone reads "This message was deleted".
+- **Status:** done: own, non-retracted, 1:1 only, on the bubble menu and the selection bar; `store.ui.confirm`. Since 2026-10-25 a message is never deleted (the user: "we are never deleting messages in any protocol. Any retracting is just editing to 'Message retracted', but we keeping its history and can view if we wish"): the row reads "Message retracted" (also as a chat list preview), the confirm says it is retracted for everyone and kept here, and every edited or retracted row's menu has "Edit history" (`views/sheets/message-history.ts`, `message revisions`: the original, each edit, the retraction). No setting: libtacky keeps every form and ignores `preserve_history`.
 
 ### C5. Reactions — size S
 - **Qt behaviour:** a quick bar (👍 ❤️ 😂 😮 😢 🙏) opens with the context menu. Chips show counts with your own reactions outlined, and tapping a chip toggles it.

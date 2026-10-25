@@ -17,6 +17,7 @@ import './chat-picker.js';
 import { omemoVersionLabel } from './omemo-version.js';
 import './sheets/message-text.js';
 import './sheets/message-xml.js';
+import './sheets/message-history.js';
 
 /*
  * What can be done to a message, and the chat page's keys: the bubble menu of
@@ -45,6 +46,14 @@ export function canResendPlain(m: Message): boolean {
 /** Our own and not withdrawn: a retraction is sticky, and tacky refuses an edit past one. */
 export function canEdit(m: Message): boolean {
     return m.is_outgoing && !m.retracted;
+}
+
+/**
+ * "Edit history": a message is never deleted (the user, 2026-10-25), so an
+ * edited or retracted one keeps what it said before (`message revisions`).
+ */
+export function hasHistory(m: Message): boolean {
+    return m.edited || m.retracted || m.has_history === true;
 }
 
 /** Hidden in a room, where deleting is moderation and a retract would be ignored. */
@@ -109,7 +118,7 @@ export function viewXml(store: Store, acc: string, chat: string, m: Message): vo
 export async function confirmDelete(store: Store, acc: string, chat: string, m: Message): Promise<void> {
     const ok = await store.ui.confirm({
         title: t('Delete message'),
-        text: t('Delete this message? This cannot be undone.'),
+        text: t('Delete this message for everyone? It will read “Message retracted”; what it said stays in its edit history on this device.'),
         confirm: t('Delete'),
         danger: true,
     });
@@ -404,7 +413,18 @@ contribute('message', 450, ({ message: m }, store) => {
 // Ungated: a message with nothing recorded is itself an answer the viewer gives.
 contribute('message', 900, ({ acc, chat, message: m }, store) => [
     // A logged call was never on the wire: there is no XML to show.
-    m.content?.type !== 'call' && { label: t('View XML'), icon: 'code', separator: true, run: () => viewXml(store, acc, chat.jid, m) },
+    hasHistory(m) && {
+        label: t('Edit history'),
+        icon: 'history',
+        separator: true,
+        run: () => store.ui.open('message-history', { acc, chat: chat.jid, timestamp: m.timestamp }),
+    },
+    m.content?.type !== 'call' && {
+        label: t('View XML'),
+        icon: 'code',
+        separator: !hasHistory(m),
+        run: () => viewXml(store, acc, chat.jid, m),
+    },
 ]);
 
 contribute('chat-header', 50, (_ctx, store) => [

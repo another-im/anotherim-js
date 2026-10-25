@@ -657,7 +657,7 @@ describe('the row indicators', () => {
             previewParts({ ...plain, is_outgoing: false, content: { type: 'media', caption: '', attachments: [{ type: 'file', name: 'notes.pdf' }] as never } }, false),
         ).toEqual({ lead: '', forwarded: false, kind: 'file', words: 'notes.pdf' });
         // A tombstone and a call are words, not a glyph; nobody says a call.
-        expect(previewParts({ ...plain, is_outgoing: true, retracted: true, content: undefined }, false)).toEqual({ lead: 'Me:', forwarded: false, kind: '', words: 'Message deleted' });
+        expect(previewParts({ ...plain, is_outgoing: true, retracted: true, content: undefined }, false)).toEqual({ lead: 'Me:', forwarded: false, kind: '', words: 'Message retracted' });
         expect(previewParts({ ...plain, is_outgoing: true, content: { type: 'call', state: 'missed', direction: 'in' } }, false).lead).toBe('');
     });
 

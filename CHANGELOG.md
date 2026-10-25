@@ -7,6 +7,13 @@ talks to the server.
 ## Unreleased
 
 **Changed**
+- A message is never deleted any more, in any chat: deleting one (Delete,
+  or the other person or a room's moderator retracting theirs) turns it
+  into "Message retracted", and what it said stays on this device. Its
+  message menu has Edit history, as every edited message's has, listing
+  what it said at first, each edit and the retraction. Delete still
+  retracts the message for everyone; its confirm says so. There is no
+  "Preserve complete history" switch: history is always kept.
 - A room's header says, under its name, the room's subject, or its
   description where it has no subject, or how many are in it where it has
   neither; its address only when the room has said nothing yet. The People

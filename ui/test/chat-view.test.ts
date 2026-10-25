@@ -2,8 +2,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Backend } from '../src/protocol/backend.js';
 import type { Args, InboundFrame, JsonValue } from '../src/protocol/frames.js';
-import type { Message } from '../src/protocol/model.js';
-import { messageCall } from '../src/protocol/model.js';
+import { messageBody, messageCall, type Message } from '../src/protocol/model.js';
 import { MockTransport } from '../src/protocol/mock/mock-transport.js';
 import { CHATS, HISTORY, TELEGRAM_PEER } from '../src/protocol/mock/fixtures.js';
 import { noticeFor } from '../src/state/calls.js';
@@ -634,10 +633,69 @@ describe('<aim-chat-view> with the store', () => {
         items.find((i) => i.label === 'Delete')!.run();
         await settle();
         const dialog = store.ui.state.dialog!;
-        expect(dialog.type === 'confirm' && dialog.text).toBe('Delete this message? This cannot be undone.');
+        expect(dialog.type === 'confirm' && dialog.text).toBe('Delete this message for everyone? It will read “Message retracted”; what it said stays in its edit history on this device.');
         if (dialog.type === 'confirm') dialog.resolve(true);
         await settle();
         expect(frames('message', 'retract')).toEqual([{ acc: ACC, chat: PAVEL, timestamp: own.timestamp }]);
+        await done();
+    });
+
+    it('keeps an edit and a retraction as Edit history, with no setting, and shows them in its sheet', async () => {
+        // The user, 2026-10-25: "we are never deleting messages in any protocol".
+        const { store, rowOf, done } = await page();
+        const chat = CHATS.find((c) => c.jid === PAVEL)!;
+        const plain = { ...own, edited: false, retracted: false, has_history: false };
+        expect(menuItems('message', { acc: ACC, chat, message: plain }, store).map((i) => i.label)).not.toContain('Edit history');
+        const before = messageBody(store.state.messages.find((m) => m.timestamp === own.timestamp)!);
+        store.api.messageEdit(ACC, PAVEL, own.timestamp, 'changed');
+        await settle();
+        store.api.messageRetract(ACC, PAVEL, own.timestamp);
+        await settle();
+        const row = store.state.messages.find((m) => m.timestamp === own.timestamp)!;
+        expect(row.retracted).toBe(true);
+        expect(row.has_history).toBe(true);
+        const el = rowOf(own.timestamp);
+        await el.updateComplete;
+        expect(el.shadowRoot!.querySelector('.body.retracted')?.textContent?.trim()).toBe('Message retracted');
+        rightClick(el);
+        const item = store.ui.state.menu!.items.find((i) => i.label === 'Edit history');
+        expect(item).toBeDefined();
+        expect(store.ui.state.menu!.items.map((i) => i.label)).not.toContain('Delete');
+        store.ui.closeMenu();
+        const revisions = await store.api.messageRevisions(ACC, PAVEL, own.timestamp);
+        expect(revisions.map((r) => [r.kind, r.body])).toEqual([
+            [own.edited ? 'edit' : 'original', before],
+            ['edit', 'changed'],
+            ['retract', ''],
+        ]);
+        const sheet = document.createElement('aim-message-history');
+        sheet.store = store;
+        sheet.acc = ACC;
+        sheet.chat = PAVEL;
+        sheet.timestamp = own.timestamp;
+        document.body.append(sheet);
+        await vi.waitFor(() => expect(sheet.shadowRoot!.querySelectorAll('li')).toHaveLength(3));
+        const texts = [...sheet.shadowRoot!.querySelectorAll('li .text')].map((t) => t.textContent!.trim());
+        expect(texts).toEqual([before, 'changed', 'Message retracted']);
+        expect(sheet.shadowRoot!.querySelector('li .head span')!.textContent).toBe('Original');
+        sheet.remove();
+        await done();
+    });
+
+    it('offers Edit history on any edited or retracted message, even one with nothing kept', async () => {
+        const { store, done } = await page();
+        const chat = CHATS.find((c) => c.jid === PAVEL)!;
+        const retracted = HISTORY[PAVEL]!.find((m) => m.retracted)!;
+        expect(menuItems('message', { acc: ACC, chat, message: retracted }, store).map((i) => i.label)).toContain('Edit history');
+        expect(menuItems('message', { acc: ACC, chat, message: { ...theirs, edited: true } }, store).map((i) => i.label)).toContain('Edit history');
+        const sheet = document.createElement('aim-message-history');
+        sheet.store = store;
+        sheet.acc = ACC;
+        sheet.chat = PAVEL;
+        sheet.timestamp = retracted.timestamp;
+        document.body.append(sheet);
+        await vi.waitFor(() => expect(sheet.shadowRoot!.textContent).toContain('No earlier versions of this message were kept.'));
+        sheet.remove();
         await done();
     });
 

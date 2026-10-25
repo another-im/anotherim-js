@@ -365,7 +365,7 @@ describe('chat list previews', () => {
         expect(messagePreview(note('voice'), false)).toBe('Voice message');
         expect(messagePreview(note('video_note'), false)).toBe('Video message');
         // A tombstone and a call are never marked as forwards.
-        expect(messagePreview(row({ retracted: true, forward_author: 'Mira', content: undefined }), false)).toBe('Message deleted');
+        expect(messagePreview(row({ retracted: true, forward_author: 'Mira', content: undefined }), false)).toBe('Message retracted');
     });
 });
 
@@ -649,7 +649,7 @@ describe('the selection bar', () => {
         view.shadowRoot!.querySelector<HTMLButtonElement>('header button[title="Delete"]')!.click();
         await settle();
         const dialog = store.ui.state.dialog!;
-        expect(dialog.type === 'confirm' && dialog.text).toBe('Delete this message? This cannot be undone.');
+        expect(dialog.type === 'confirm' && dialog.text).toBe('Delete this message for everyone? It will read “Message retracted”; what it said stays in its edit history on this device.');
         if (dialog.type === 'confirm') dialog.resolve(true);
         await settle();
         expect(frames('message', 'retract')).toEqual([{ acc: ACC, chat: PAVEL, timestamp: own.timestamp }]);

@@ -1225,7 +1225,7 @@ export class AimMessageRow extends LitElement {
                 ${(m.forward_author || m.forward_from) && !m.retracted ? this.#forwarded(m) : nothing}
                 ${(m.reply_body || m.reply_kind) && !m.retracted ? this.#quote(m) : nothing}
                 ${m.retracted
-                    ? html`<div class="body retracted">${t('This message was deleted')}</div>`
+                    ? html`<div class="body retracted">${t('Message retracted')}</div>`
                     : isAlbum(m) || sticker
                       ? nothing
                       : this.#body(m)}

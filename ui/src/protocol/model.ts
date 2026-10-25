@@ -29,6 +29,11 @@ export interface Message {
     edited: boolean;
     edited_ts: number;
     retracted: boolean;
+    /**
+     * An edited or retracted row whose earlier forms tacky kept: `message
+     * revisions` lists them ("Edit history").
+     */
+    has_history?: boolean;
     reply_to_ts: number;
     reactions: Record<string, { reactors: string[]; mine: boolean }>;
     /** Absent on a retracted row, which is a tombstone with no payload. */
@@ -472,7 +477,7 @@ export function messageAttachments(m: Message): Attachment[] {
 export function messagePreview(m: Message, groupchat: boolean, limit = 60): string {
     const call = messageCall(m);
     let text: string;
-    if (m.retracted) text = t('Message deleted');
+    if (m.retracted) text = t('Message retracted');
     else if (call) text = callPreview(call);
     else if (m.sticker) text = stickerWord(m);
     else {
