@@ -414,7 +414,7 @@ export class AimContactsSheet extends LitElement {
         const items: Array<MenuItem | false> = [
             { label: t('Open chat'), icon: 'openInNew', run: () => this.#openContact(r.jid) },
             row.callable === true && { label: t('Start call'), icon: 'call', run: () => (this.#close(), store.startCall(r.jid)) },
-            { label: t('Details…'), icon: 'fingerprint', run: () => (this.#close(), details(store).open(acc, r.jid, false)) },
+            { label: t('Details…'), icon: 'info', run: () => (this.#close(), details(store).open(acc, r.jid, false)) },
             { label: t('Rename…'), icon: 'edit', separator: true, run: () => void rename(store, acc, row, r.name || '') },
             { label: t('Remove…'), icon: 'trash', danger: true, run: () => void remove(store, acc, row) },
         ];

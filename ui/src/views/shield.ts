@@ -3,7 +3,6 @@ import { t } from '../i18n/index.js';
 import type { Message } from '../protocol/model.js';
 import type { OmemoDevice } from '../state/omemo.js';
 import { fingerprintGroups } from './fingerprint.js';
-import { trustWord } from './trust-list.js';
 import { icons } from './icons.js';
 import { strokeFor } from './icon.js';
 
@@ -18,24 +17,20 @@ import { strokeFor } from './icon.js';
  * sits in: the meta line's dim, the header's tools; the user, 2026-10-12:
  * "plain, uncolored" in place of the warning's amber), "x" for a
  * key the user refused (--negative). The fill is the OMEMO version: solid
- * for OMEMO 2, an outline for OMEMO 0.3 alone, and for both -- our own
- * message in its double envelope -- filled to a level line across the
- * shield, 14 units down the 24 (`LEVEL`), outlined below it. Split level
- * rather than down the middle so the "!" keeps both its parts at 16px: its
- * bar is in the filled part, its dot under the line, where a vertical
- * split would have cut the dot in two (the coordinator's ask). A mark on
- * the filled part is cut out of it in `--shield-cut`, the colour of what
- * the shield sits on (the bubble, the header), which each user sets.
+ * for OMEMO 2, an outline for OMEMO 0.3 alone. A message that went in both
+ * -- our own, in its double envelope -- is OMEMO 2's solid: the half-filled
+ * shield it had was only ever on our own rows (the user, 2026-10-25:
+ * "'dual envelope mode' icon now makes no sense because it is shown only
+ * in our messages"). A mark on the filled part is cut out of it in
+ * `--shield-cut`, the colour of what the shield sits on (the bubble, the
+ * header), which each user sets.
  */
 
 /** What we make of the keys: verified, trusted without checking, or refused. */
 export type ShieldTrust = 'verified' | 'unchecked' | 'refused';
 
-/** The OMEMO version as the fill: OMEMO 2, OMEMO 0.3 alone, or both. */
-export type ShieldFill = 'solid' | 'outline' | 'half';
-
-/** Where the half-filled shield's fill ends, in the 24-unit grid. */
-const LEVEL = 14;
+/** The OMEMO version as the fill: OMEMO 2 (alone or with 0.3), or OMEMO 0.3 alone. */
+export type ShieldFill = 'solid' | 'outline';
 
 const SHIELD = (icons.shield[0] as ['path', { d: string }])[1].d;
 
@@ -46,13 +41,11 @@ const MARKS: Record<ShieldTrust, string[]> = {
     refused: ['m14.5 9.5-5 5', 'm9.5 9.5 5 5'],
 };
 
-/** From libtacky's profiles (`v2`, `legacy`): both is half, 0.3 alone the outline, else solid. */
+/** From libtacky's profiles (`v2`, `legacy`): 0.3 alone is the outline, anything with OMEMO 2 (or none known) solid. */
 export function shieldFill(profiles: readonly string[] | undefined): ShieldFill {
     const v2 = profiles?.includes('v2') ?? false;
     const legacy = profiles?.includes('legacy') ?? false;
-    if (v2 && legacy) return 'half';
-    if (legacy) return 'outline';
-    return 'solid';
+    return legacy && !v2 ? 'outline' : 'solid';
 }
 
 /** The version in words for the label; "OMEMO" when none is known. */
@@ -104,16 +97,13 @@ export function chatTrust(rows: readonly OmemoDevice[]): ShieldTrust {
     return 'unchecked';
 }
 
-let clips = 0;
-
 /** The shield itself: `<svg class="shield shield--{trust} shield--{fill}">`, in currentColor. */
 export function shield(trust: ShieldTrust, fill: ShieldFill, size = 16): SVGTemplateResult {
     const marks = MARKS[trust];
     const sw = strokeFor(size);
     // The cut colour is a custom property, which a presentation attribute
     // does not resolve: it goes in as a style.
-    const mark = (stroke: string, clip = '') =>
-        svg`<g style=${`stroke: ${stroke}`} clip-path=${clip ? `url(#${clip})` : 'none'}>${marks.map((d) => svg`<path d=${d}></path>`)}</g>`;
+    const mark = (stroke: string) => svg`<g style=${`stroke: ${stroke}`}>${marks.map((d) => svg`<path d=${d}></path>`)}</g>`;
     let body: SVGTemplateResult;
     // The shield's own edge in `--shield-edge`: Day's a darker shade of the
     // trust colour, so an amber or accent shield keeps its outline on a light
@@ -121,15 +111,8 @@ export function shield(trust: ShieldTrust, fill: ShieldFill, size = 16): SVGTemp
     const edge = 'stroke: var(--shield-edge, currentColor)';
     if (fill === 'solid') {
         body = svg`<path d=${SHIELD} fill="currentColor" style=${edge}></path>${mark('var(--shield-cut, var(--surface))')}`;
-    } else if (fill === 'outline') {
-        body = svg`<path d=${SHIELD} style=${edge}></path>${mark('currentColor')}`;
     } else {
-        const id = `shield-clip-${++clips}`;
-        body = svg`<clipPath id=${`${id}-a`}><rect x="0" y="0" width="24" height=${LEVEL}></rect></clipPath>
-            <clipPath id=${`${id}-b`}><rect x="0" y=${LEVEL} width="24" height=${24 - LEVEL}></rect></clipPath>
-            <path d=${SHIELD} fill="currentColor" clip-path=${`url(#${id}-a)`}></path>
-            <path d=${SHIELD} style=${edge}></path>
-            ${mark('var(--shield-cut, var(--surface))', `${id}-a`)}${mark('currentColor', `${id}-b`)}`;
+        body = svg`<path d=${SHIELD} style=${edge}></path>${mark('currentColor')}`;
     }
     return svg`<svg
         class="shield shield--${trust} shield--${fill}"
@@ -166,24 +149,59 @@ export interface DeviceList {
 }
 
 /**
- * The shield's second line: the device a row came from, by its published
- * name, else "Device <id>", with its trust as the keys views word it.
+ * The device a row came from, by name, for the shield's title (the user,
+ * 2026-10-25: "maybe better 'another.im (Js) · Verified (OMEMO 2)' or 'key
+ * fprint/id · Blind trusted (Legacy OMEMO)'"): its published name, else
+ * "Device <id>"; a key no listed device holds, or any key while no list
+ * has been read, by its short fingerprint (the first group of eight).
  * Our own row is "This device" when it has no `sender_fp` (sent from
  * here), else looked up in the account's own list (`mine`); an incoming
- * one in the chat's (`theirs`). A key no listed device holds is "Unknown
- * device" with its fingerprint; with no list read yet, the fingerprint
- * alone. "" for a row of no OMEMO, or an incoming one with no key named.
+ * one in the chat's (`theirs`). "" for a row of no OMEMO, or an incoming
+ * one with no key named.
  */
 export function senderDevice(m: Message, theirs: DeviceList | null, mine: DeviceList | null): string {
     if (m.encryption !== 'omemo') return '';
     const fp = m.sender_fp ?? '';
     if (m.is_outgoing && !fp) return t('This device');
     if (!fp) return '';
-    const list = m.is_outgoing ? mine : theirs;
-    const d = list?.byFingerprint(fp);
-    const groups = fingerprintGroups(fp).slice(0, 8).join(' ');
-    if (!d) return list?.rows.length ? t('Unknown device · {fingerprint}', { fingerprint: groups }) : groups;
-    const name = d.label || t('Device {id}', { id: d.device });
-    const word = trustWord(d.trust, d.verified);
-    return word ? t('{device} · {trust}', { device: name, trust: word }) : name;
+    const d = (m.is_outgoing ? mine : theirs)?.byFingerprint(fp);
+    if (!d) return fingerprintGroups(fp)[0] ?? '';
+    return d.label || t('Device {id}', { id: d.device });
+}
+
+/**
+ * The trust of the key behind a row, as a word for its shield's title, from
+ * the shield's trust and what the chat view looked up (`senderTrust`:
+ * `verified`, `trusted`, `undecided`, `untrusted`, `compromised`): Verified,
+ * Trusted without checking, Undecided, Refused, Compromised.
+ */
+export function shieldTrustWord(trust: ShieldTrust, detail = ''): string {
+    switch (trust) {
+        case 'verified':
+            return t('Verified');
+        case 'refused':
+            return detail === 'compromised' ? t('Compromised') : t('Refused');
+        default:
+            return detail === 'undecided' ? t('Undecided') : t('Trusted without checking');
+    }
+}
+
+/** The version in the title's brackets: OMEMO 2 whenever it is one of them, legacy OMEMO alone, "" for none known. */
+function titleVersion(profiles: readonly string[] | undefined): string {
+    if (profiles?.includes('v2')) return t('OMEMO 2');
+    if (profiles?.includes('legacy')) return t('legacy OMEMO');
+    return '';
+}
+
+/**
+ * A message's shield in one line: who, then how far trusted, then the
+ * version -- "another.im (Js) · Verified (OMEMO 2)", "a1b2c3d4 · Trusted
+ * without checking (legacy OMEMO)". `who` is the sending device for an
+ * incoming row, "Their devices" for our own (whose trust is that of the
+ * devices it went to); with no device known the line starts at the trust.
+ */
+export function shieldTitle(who: string, word: string, profiles: readonly string[] | undefined): string {
+    const version = titleVersion(profiles);
+    const what = version ? t('{trust} ({version})', { trust: word, version }) : word;
+    return who ? t('{device} · {trust}', { device: who, trust: what }) : what;
 }

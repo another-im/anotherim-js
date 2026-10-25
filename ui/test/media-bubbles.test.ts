@@ -172,7 +172,7 @@ describe('a video clip', () => {
         const sealed = await draw(
             (r) => (r.message = clip({ url: 'aesgcm://tg.another.im/f/clip.mp4#00' }, { encryption: 'omemo' })),
         );
-        expect(sealed.shadowRoot!.querySelector('.meta [title="OMEMO · keys trusted without checking"] svg.shield')).not.toBeNull();
+        expect(sealed.shadowRoot!.querySelector('.meta [title="Trusted without checking"] svg.shield')).not.toBeNull();
     });
 });
 

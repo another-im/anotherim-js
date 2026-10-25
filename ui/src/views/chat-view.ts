@@ -16,6 +16,7 @@ import { omemoChats } from '../state/omemo-chat.js';
 import { gatewayCardText, gatewayExplanation, gatewayFor, gatewayLine } from '../state/gateway-chat.js';
 import { omemoDevices, type OmemoDevices } from '../state/omemo.js';
 import { chatTrust, outgoingTrust, senderDevice, shieldFill, shieldLabel, shieldStyles } from './shield.js';
+import { fingerprintGroups } from './fingerprint.js';
 import { pins } from '../state/pins.js';
 import './pinned-bar.js';
 import { omemoRooms, unreachableReason } from '../state/omemo-room.js';
@@ -57,8 +58,6 @@ import { sharedStyles } from './shared-styles.js';
 import { chatSide } from './chat-side.js';
 import { icon } from './icon.js';
 import type { MenuItem, MenuSpec } from '../state/ui.js';
-import type { OmemoMode } from '../protocol/generated/api.js';
-import { reason } from '../state/reason.js';
 import { canRecord, canRecordVideo } from '../state/voice-recorder.js';
 import { callDevices } from '../state/call-devices.js';
 import './avatar.js';
@@ -1767,7 +1766,8 @@ export class AimChatView extends LitElement {
                     }}
                     @open-occupant=${this.#onOpenOccupant}
                     @open-encryption=${() => this.#openEncryption()}
-                    @explain=${(e: CustomEvent<{ text: string }>) => this.store?.ui.toast(e.detail.text, 4000)}
+                    @explain=${(e: CustomEvent<{ text: string }>) => this.store?.ui.toast(e.detail.text, 8000)}
+                    @shield-menu=${this.#onShieldMenu}
                     @swipe-reply=${this.#onSwipeReply}
                     @react=${this.#onReact}
                     @retry-upload=${(e: CustomEvent<{ id: string }>) => this.store?.retryUpload(e.detail.id)}
@@ -2925,6 +2925,35 @@ export class AimChatView extends LitElement {
         return senderDevice(m, this.#keys(chat), m.is_outgoing && m.sender_fp ? omemoDevices(store, this.acc, this.acc) : null);
     }
 
+    /**
+     * A message's shield, right-clicked or held (message-row.ts): the trust
+     * menu of the key that sealed it (the user, 2026-10-25: "by right
+     * clicking or tapping on shield we can set trust level in popup
+     * (trust/untrust and only for blindtrusted)"). A key trusted without
+     * checking, or undecided, is offered Trust this key and Refuse this
+     * key (`omemo trust`, on the member that holds it in a room); any other
+     * -- verified, refused, compromised, or a key the list does not hold --
+     * only says how it stands. Encryption information under them either way.
+     */
+    #onShieldMenu = (e: CustomEvent<{ fingerprint: string; title: string; trustable: boolean; x: number; y: number }>) => {
+        const store = this.store;
+        const chat = this.chat;
+        if (!store || !chat) return;
+        const { fingerprint, title, x, y } = e.detail;
+        const keys = this.#keys(chat);
+        const row = keys?.byFingerprint(fingerprint);
+        const open = row && row.fingerprint !== '' && (row.trust === 'undecided' || (row.trust === 'trusted' && !row.verified));
+        const items: MenuItem[] = [];
+        if (keys && open && e.detail.trustable) {
+            items.push(
+                { label: t('Trust this key'), icon: 'shieldCheck', run: () => keys.trustKey(fingerprint, 'trusted') },
+                { label: t('Refuse this key'), icon: 'shieldCross', danger: true, run: () => keys.trustKey(fingerprint, 'untrusted') },
+            );
+        }
+        items.push({ label: t('Encryption information…'), icon: 'info', separator: items.length > 0, run: () => this.#openEncryption() });
+        store.ui.menu({ x, y, title, subtitle: fingerprintGroups(fingerprint).join(' ') || undefined, items });
+    };
+
     /** The chat's trust list (a room's: every member's devices), watched so a change redraws. */
     #keys(chat: ChatEntry): OmemoDevices | null {
         const store = this.store;
@@ -3066,31 +3095,18 @@ export class AimChatView extends LitElement {
     }
 
     /**
-     * The padlock's menu, on a tap (the user, 2026-10-12: "let it be not
-     * the switch on/off -- let it be 'Prefer OMEMO2', that will be default,
-     * 'OMEMO2 required', 'Legacy OMEMO only' (for debug purposes), 'Disable
-     * encryption'"): the four modes, the one in force checked, and the
-     * Encryption information window under them. Each encrypted one is
-     * `omemo set_mode` (auto, modern, legacy) with encryption switched on
-     * when it was off; they are greyed where encryption cannot be had (a
-     * contact with no OMEMO device, a room that is not members-only and
-     * non-anonymous), the menu's title saying why. Turning encryption off
-     * asks first; turning it on does not. The mode is kept while
-     * encryption is off, so it shows again when it is back on.
+     * The padlock's menu, on a tap: OMEMO on or off, and the Encryption
+     * information window. The versions were two switches under OMEMO
+     * (2026-10-13, "Enable OMEMO2" and "Enable legacy OMEMO") until the
+     * user, 2026-10-25: "i guess we are stable enough to set the OMEMO in
+     * auto mode - i mean in the lock icon we no more can disable/enable
+     * single omemo version (but still can be done through encryption menu
+     * with this contact)": the mode is the Encryption information window's
+     * now (encryption-info.ts). The switch keeps the menu up when it turns
+     * OMEMO on and draws it again as it now is (`next`, ahead of the
+     * store's answer); turning OMEMO off asks first.
      */
-    /**
-     * The padlock's menu (the user, 2026-10-13: "there should be select
-     * between "OMEMO" and sliding out entries "Enable OMEMO2" and "Enable
-     * legacy OMEMO" - at least one should be selected, so two selected =
-     * dual mode, one selected = single mode"): OMEMO on or off, and while on,
-     * the two versions under it, each a switch, the last one on not to be
-     * turned off. Both on is libtacky's `auto` (each device under the newest
-     * version it speaks), OMEMO 2 alone `modern`, legacy alone `legacy`.
-     * The switches keep the menu up and draw it again as it now is (`next`,
-     * what was just asked for, ahead of the store's answer); turning OMEMO
-     * off asks first, as before.
-     */
-    #lockMenu(at: { x: number; y: number }, next?: { on: boolean; mode: OmemoMode }) {
+    #lockMenu(at: { x: number; y: number }, next?: { on: boolean }) {
         const store = this.store;
         const chat = this.chat;
         if (!store || !chat || isPm(chat)) return;
@@ -3118,7 +3134,7 @@ export class AimChatView extends LitElement {
                     y: at.y,
                     title: gatewayLine(via),
                     subtitle: gatewayExplanation(via),
-                    items: [{ label: t('Encryption information…'), icon: 'fingerprint', run: () => this.#openEncryption() }],
+                    items: [{ label: t('Encryption information…'), icon: 'info', run: () => this.#openEncryption() }],
                 });
                 return;
             }
@@ -3130,21 +3146,7 @@ export class AimChatView extends LitElement {
             why = canOn ? '' : encryptionReason(s, chat.name || shortJid(chat.jid));
             set = (v) => omemoChats(store).setEnabled(this.acc, chat.jid, v);
         }
-        let mode = omemoChats(store).mode(this.acc, jid) ?? 'auto';
-        if (next) {
-            on = next.on;
-            mode = next.mode;
-        }
-        const modern = mode !== 'legacy';
-        const legacy = mode !== 'modern';
-        const setMode = (want: OmemoMode) => {
-            if (want === mode) return;
-            omemoChats(store)
-                .setMode(this.acc, jid, want)
-                .catch((err: unknown) => store.ui.toast(t('Could not change the encryption: {reason}', { reason: reason(err) }), 5000));
-        };
-        // The two versions as a mode: both on is auto, never neither.
-        const versions = (m: boolean, l: boolean): OmemoMode => (m && l ? 'auto' : m ? 'modern' : 'legacy');
+        if (next) on = next.on;
         const items: MenuItem[] = [
             {
                 label: t('OMEMO'),
@@ -3159,46 +3161,13 @@ export class AimChatView extends LitElement {
                         return;
                     }
                     set(true);
-                    this.#lockMenu(at, { on: true, mode });
+                    this.#lockMenu(at, { on: true });
                 },
             },
         ];
-        if (on) {
-            items.push(
-                {
-                    label: t('Enable OMEMO 2'),
-                    icon: 'shield',
-                    toggle: true,
-                    checked: modern,
-                    sub: true,
-                    stay: true,
-                    // The last version on stays on: one of the two always is.
-                    disabled: modern && !legacy,
-                    run: () => {
-                        const want = versions(!modern, legacy);
-                        setMode(want);
-                        this.#lockMenu(at, { on, mode: want });
-                    },
-                },
-                {
-                    label: t('Enable legacy OMEMO'),
-                    icon: 'shield',
-                    toggle: true,
-                    checked: legacy,
-                    sub: true,
-                    stay: true,
-                    disabled: legacy && !modern,
-                    run: () => {
-                        const want = versions(modern, !legacy);
-                        setMode(want);
-                        this.#lockMenu(at, { on, mode: want });
-                    },
-                },
-            );
-        }
         items.push({
             label: t('Encryption information…'),
-            icon: 'fingerprint',
+            icon: 'info',
             separator: true,
             run: () => this.#openEncryption(),
         });

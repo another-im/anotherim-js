@@ -189,7 +189,7 @@ contribute('compose', 120, (_ctx, store) => {
 contribute('chat-header', 100, ({ acc, chat }, store) => [
     chat.groupchat
         ? { label: t('Room details\u2026'), icon: 'group', run: () => details(store).open(acc, chat.jid, true) }
-        : { label: t('Details\u2026'), icon: 'fingerprint', run: () => details(store).open(acc, chat.jid, false) },
+        : { label: t('Details\u2026'), icon: 'info', run: () => details(store).open(acc, chat.jid, false) },
     !chat.groupchat &&
         offersCommands(store, acc, chat.jid) && {
             label: t('Commands\u2026'),

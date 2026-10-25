@@ -119,6 +119,34 @@ describe('the state line', () => {
 });
 
 describe('<aim-encryption-info>', () => {
+    // The user, 2026-10-25: "in the lock icon we no more can disable/enable single omemo version (but
+    // still can be done through encryption menu with this contact)".
+    it('offers the OMEMO versions under the state line: Auto, OMEMO 2 only, legacy only', async () => {
+        const { transport, el, q, done } = await opened();
+        const seg = () => [...q('[data-group=omemo-mode]')!.querySelectorAll<HTMLButtonElement>('button')];
+        // Nothing picked while the mode is read.
+        expect(seg().map((b) => [b.textContent!.trim(), b.getAttribute('aria-checked')])).toEqual([
+            ['Auto', 'false'],
+            ['OMEMO 2 only', 'false'],
+            ['Legacy only', 'false'],
+        ]);
+        transport.answer('omemo', 'mode', 'auto');
+        await flush();
+        await el.updateComplete;
+        expect(seg().map((b) => b.getAttribute('aria-checked'))).toEqual(['true', 'false', 'false']);
+        seg()[1]!.click();
+        await el.updateComplete;
+        expect(transport.calls('omemo', 'set_mode').map(([args]) => args)).toEqual([{ acc: ACC, jid: PEER, mode: 'modern' }]);
+        expect(seg().map((b) => b.getAttribute('aria-checked'))).toEqual(['false', 'true', 'false']);
+        done();
+    });
+
+    it('offers no versions while the chat is not encrypted', async () => {
+        const { q, done } = await opened(state({ enabled: false, reason: 'off_by_user', explicit: true }));
+        expect(q('[data-group=omemo-mode]')).toBeNull();
+        done();
+    });
+
     it('lists their devices with trust and last seen, and neither ours nor the switch', async () => {
         const { transport, el, lists, q, done } = await opened();
         expect(transport.calls('omemo', 'prepare_chat')[0]![0]).toEqual({ acc: ACC, jid: PEER });

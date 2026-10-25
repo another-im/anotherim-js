@@ -1049,6 +1049,8 @@ export interface AvatarMeta {
 /** `omemo_trust` -- one row of the trust list. */
 export interface OmemoTrust {
     device: number;
+    /** Whose device: a room's list holds every member's. */
+    jid?: string;
     active: boolean;
     fingerprint?: string;
     new_fingerprint?: string;

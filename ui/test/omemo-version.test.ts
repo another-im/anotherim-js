@@ -56,7 +56,7 @@ describe('chatStateFrom', () => {
 });
 
 describe('<aim-message-row> OMEMO version mark', () => {
-    it('fills the shield by the version -- solid OMEMO 2, outline 0.3, level-filled both -- and says it in the title', async () => {
+    it('fills the shield by the version -- solid OMEMO 2 (alone or with 0.3), outline 0.3 alone -- and says it in the title', async () => {
         const el = await mount(document.createElement('aim-message-row'));
         const mark = async (over: Partial<Message>, trust = '') => {
             el.message = row({ encryption: 'omemo', ...over });
@@ -67,11 +67,11 @@ describe('<aim-message-row> OMEMO version mark', () => {
             expect(m.textContent!.trim()).toBe('');
             return [m.querySelector('svg.shield')!.getAttribute('data-fill'), m.title];
         };
-        expect(await mark({ omemo_profiles: ['v2'] })).toEqual(['solid', 'OMEMO 2 · keys trusted without checking']);
-        expect(await mark({ omemo_profiles: ['v2', 'legacy'], is_outgoing: true })).toEqual(['half', 'OMEMO 2 and 0.3 · keys trusted without checking']);
-        expect(await mark({ omemo_profiles: ['legacy'] })).toEqual(['outline', 'OMEMO 0.3 · keys trusted without checking']);
-        expect(await mark({})).toEqual(['solid', 'OMEMO · keys trusted without checking']);
-        expect(await mark({ omemo_profiles: ['v2'], sender_fp: '05ab' }, 'verified')).toEqual(['solid', 'OMEMO 2 · keys verified']);
+        expect(await mark({ omemo_profiles: ['v2'] })).toEqual(['solid', 'Trusted without checking (OMEMO 2)']);
+        expect(await mark({ omemo_profiles: ['v2', 'legacy'], is_outgoing: true })).toEqual(['solid', 'Their devices · Trusted without checking (OMEMO 2)']);
+        expect(await mark({ omemo_profiles: ['legacy'] })).toEqual(['outline', 'Trusted without checking (legacy OMEMO)']);
+        expect(await mark({})).toEqual(['solid', 'Trusted without checking']);
+        expect(await mark({ omemo_profiles: ['v2'], sender_fp: '05ab' }, 'verified')).toEqual(['solid', 'Verified (OMEMO 2)']);
         // Not OMEMO: no mark at all.
         el.message = row({ omemo_profiles: [] });
         await el.updateComplete;
