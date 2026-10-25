@@ -7146,6 +7146,20 @@ export type MucInviteEvent = {
     request?: boolean;
 };
 
+/** The room refused a mediated invitation of ours (`invite`): its error message, matched by the invitation's id. A room lets owners and admins invite, and others only where its configuration allows (ejabberd: not-allowed, "Invitations are not allowed in this conference"). Nothing comes for an invitation the room relayed, which is the usual case. */
+export type MucInviteFailedEvent = {
+    /** The account the event is about. */
+    acc: Jid;
+    /** The error's defined condition (`unknown` when it has none). */
+    error: string;
+    /** The room's bare JID. */
+    jid: Jid;
+    /** The room's own words, "" when it sent none. */
+    text: string;
+    /** Whom the invitation was for, as `invite` was given it. */
+    to: Jid;
+};
+
 /** We joined a room. */
 export type MucJoinedEvent = {
     /** The account the event is about. */
@@ -7943,6 +7957,7 @@ export interface TackyEvents {
     'muc.Destroyed': MucDestroyedEvent;
     'muc.Error': MucErrorEvent;
     'muc.Invite': MucInviteEvent;
+    'muc.InviteFailed': MucInviteFailedEvent;
     'muc.Joined': MucJoinedEvent;
     'muc.Joining': MucJoiningEvent;
     'muc.Kicked': MucKickedEvent;
@@ -9634,7 +9649,7 @@ export class MucWire {
         return this.#backend.request<T>('muc', 'has_voice', args);
     }
 
-    /** Invite a contact to a room. */
+    /** Invite a contact to a room (XEP-0045 7.8.2, mediated: a message to the room, which relays it). A refusal is <InviteFailed> (since 1.1.3). Into a members-only room the room itself adds the invitee as a member when an owner or admin invites (ejabberd, Prosody); a host that wants the grant regardless sets `affiliation` member first. */
     invite(args: MucInviteArgs): void {
         this.#backend.notify('muc', 'invite', args);
     }

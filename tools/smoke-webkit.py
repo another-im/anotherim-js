@@ -616,6 +616,7 @@ SCREENS = [
         ('the people are a column beside the chat as the room opens, no sheet', f"!!{SHELL}.querySelector('aside.details.members aim-muc-details[people]') && {OVERLAYS}.querySelectorAll('aim-sheet').length === 0"),
         ('the column is the narrow one', f"{SHELL}.querySelector('aside.details.members').getBoundingClientRect().width === 264"),
         ('everyone, grouped', f"{SHELL}.querySelector('aside.details aim-muc-details').shadowRoot.querySelectorAll('.occupant').length === 6"),
+        ('Invite… in the column\'s bar too', f"(() => {{ const b = {SHELL}.querySelector('aside.details aim-muc-details').shadowRoot.querySelector('.action.invite').getBoundingClientRect(); const a = {SHELL}.querySelector('aside.details').getBoundingClientRect(); return b.width > 60 && b.left >= a.left && b.right <= a.right && b.bottom <= a.bottom; }})()"),
         ('the button is pressed, with the count beside the icon', f"{CHAT}.querySelector('header .tool.people').getAttribute('aria-pressed') === 'true' && {CHAT}.querySelector('header .tool.people .people-count').textContent === '6'"),
         f"{CHAT}.querySelector('header .tool.people').click()",
         "",
@@ -627,6 +628,42 @@ SCREENS = [
         "anotherim.store.ui.open('muc-people', { acc: 'ann@another.im', jid: 'tacky@conference.another.im' })",
         f"{sheet('aim-muc-details')}.querySelector('[data-nick=mira] .occupant-menu').click()",
         ('the menu offers what the caps allow', f"{OVERLAYS}.querySelectorAll('.menu button.item').length >= 5"),
+    ]),
+    # Invite… where it is looked for (the user, 2026-10-25: "i cannot invite
+    # anyone there is just no option"): the members page's bar, on its left.
+    ('room people invite', 1100, 720, [
+        "anotherim.store.ui.open('muc-people', { acc: 'ann@another.im', jid: 'tacky@conference.another.im' })",
+        ('Invite… on the left of the bar along the bottom, its glyph and its word', f"(() => {{ const r = {sheet('aim-muc-details')}; const b = r.querySelector('[slot=actions].action.invite'); const c = r.querySelector('aim-sheet').shadowRoot.querySelector('.card').getBoundingClientRect(); const q = b.getBoundingClientRect(); return b.textContent.trim() === 'Invite…' && q.left - c.left < 40 && c.bottom - q.bottom < 30 && q.width > 60 && b.querySelector('svg').getBoundingClientRect().width === 20; }})()"),
+        ('a right-click on a row is its menu at the pointer, never the webview\'s', f"(() => {{ const a = {sheet('aim-muc-details')}.querySelector('[data-nick=mira] aim-avatar'); const e = new MouseEvent('contextmenu', {{ bubbles: true, composed: true, cancelable: true, clientX: 300, clientY: 200 }}); a.dispatchEvent(e); return e.defaultPrevented && anotherim.store.ui.state.menu?.title === 'mira'; }})()"),
+        "anotherim.store.ui.closeMenu()",
+        ('a right-click between the rows shows nothing', f"(() => {{ const m = {sheet('aim-muc-details')}.querySelector('.members'); const e = new MouseEvent('contextmenu', {{ bubbles: true, composed: true, cancelable: true }}); m.dispatchEvent(e); return e.defaultPrevented && !anotherim.store.ui.state.menu; }})()"),
+    ]),
+    ('room people invite phone', 380, 720, [
+        "anotherim.store.ui.open('muc-people', { acc: 'ann@another.im', jid: 'tacky@conference.another.im' })",
+        ('Invite… along the bottom of the whole-window sheet, inside the screen', f"(() => {{ const q = {sheet('aim-muc-details')}.querySelector('.action.invite').getBoundingClientRect(); return q.left >= 0 && q.right <= innerWidth && q.bottom <= innerHeight && q.bottom > innerHeight - 70; }})()"),
+    ]),
+    # The invite picker: the contacts not in the room, multi-select, a line
+    # to go with it, and someone outside the roster by address.
+    ('invite picker', 1100, 720, [
+        "anotherim.store.ui.open('muc-invite', { acc: 'ann@another.im', jid: 'tacky@conference.another.im', name: 'tacky' })",
+        "",
+        ('the heading names the room; Invite by address… leads; nobody in the room is offered', f"(() => {{ const s = {sheet('aim-chat-picker')}; const j = [...s.querySelectorAll('.picker-row[data-jid]')].map((b) => b.dataset.jid); return s.querySelector('aim-sheet').getAttribute('heading') === 'Invite to tacky' && s.querySelector('.picker-row').classList.contains('by-address') && j.length > 0 && !j.some((x) => ['pavel@another.im', 'mira@example.org', 'reed@example.net', 'ann@another.im'].includes(x)); }})()"),
+        ('Select people waits, disabled, under the line to go with it', f"(() => {{ const s = {sheet('aim-chat-picker')}; const b = s.querySelector('.picker-action'); const w = s.querySelector('#invite-why').getBoundingClientRect(); return b.disabled && b.textContent.trim() === 'Select people' && w.height >= 30 && w.bottom <= b.getBoundingClientRect().top; }})()"),
+        f"{sheet('aim-chat-picker')}.querySelector('.picker-row[data-jid]').click()",
+        ('a tick, and the button names them', f"(() => {{ const s = {sheet('aim-chat-picker')}; return s.querySelectorAll('.picker-row[aria-pressed=true]').length === 1 && s.querySelector('.picker-action').textContent.trim().startsWith('Invite ') && !s.querySelector('.picker-action').disabled; }})()"),
+        f"(() => {{ const i = {sheet('aim-chat-picker')}.querySelector('#new-chat-jid'); i.value = 'zoe@example.com'; i.dispatchEvent(new Event('input')); }})()",
+        "",
+        ('a typed address no row has is offered as Invite <address>', f"{sheet('aim-chat-picker')}.querySelector('.picker-address .name').textContent === 'Invite zoe@example.com'"),
+        f"{sheet('aim-chat-picker')}.querySelector('.picker-address').click()",
+        "",
+        ('ticked under By address, the count on the button', f"(() => {{ const s = {sheet('aim-chat-picker')}; return [...s.querySelectorAll('.section')].some((x) => x.textContent.trim() === 'By address') && s.querySelector('.picker-row[data-jid=\"zoe@example.com\"]').getAttribute('aria-pressed') === 'true' && s.querySelector('.picker-action').textContent.trim() === 'Invite 2 people'; }})()"),
+    ]),
+    ('invite picker phone', 380, 720, [
+        "anotherim.store.ui.open('muc-invite', { acc: 'ann@another.im', jid: 'tacky@conference.another.im', name: 'tacky' })",
+        "",
+        f"{sheet('aim-chat-picker')}.querySelector('.picker-row[data-jid]').click()",
+        ('the picker takes the whole window, nothing sideways', f"(() => {{ const s = {sheet('aim-chat-picker')}; const c = s.querySelector('aim-sheet').shadowRoot.querySelector('.card').getBoundingClientRect(); const l = s.querySelector('.picker-list'); return c.width === innerWidth && c.height === innerHeight && l.scrollWidth <= l.clientWidth + 1; }})()"),
+        ('the line and the button along the bottom, inside the screen', f"(() => {{ const s = {sheet('aim-chat-picker')}; const w = s.querySelector('#invite-why').getBoundingClientRect(); const b = s.querySelector('.picker-action').getBoundingClientRect(); return w.left >= 0 && w.right <= innerWidth && b.width > innerWidth - 60 && b.bottom <= innerHeight && w.bottom <= b.top; }})()"),
     ]),
     # Find people is the server's people directory, one field (2026-10-21:
     # "I am queuing his name or his number or his isikukood and the server

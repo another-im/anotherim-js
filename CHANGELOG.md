@@ -194,6 +194,18 @@ talks to the server.
   turn encryption off where the system keeps the key.
 
 **Fixed**
+- Inviting people to a group chat can be found: Invite… sits at the
+  bottom of the room's member list, in the chat's own … menu and in Room
+  details. It opens a list of your contacts, without the people already
+  in the room, to tick one or several, with a search and a line to go with
+  the invitation; someone not in your contacts is invited by typing their
+  address or through Invite by address…. A toast says how many were
+  invited. In a members-only room you own or administer they are made
+  members too, so they can come in, and a room that refuses an invitation
+  now says so instead of nothing happening (libtacky 11e44c79).
+- A right click on someone in a room's member list opens their menu, as
+  a tap does, instead of the browser's menu; a right click elsewhere in
+  the list shows nothing.
 - Android: messages from several people arriving together no longer leave
   the notifications half sealed and half readable. Each chat has one
   notice with its messages, one line each and under the sender's name in

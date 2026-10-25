@@ -142,7 +142,42 @@ mockHandler('muc.role', (args, ctx) => {
     return '';
 });
 
+/*
+ * The affiliations of people not in the room (an invitee made a member, say),
+ * kept per room beside its occupants' own.
+ */
+function absent(ctx: MockContext, jid: string): Map<string, string> {
+    const key = `affiliations:${jid.replace(/\?join$/, '')}`;
+    let m = ctx.state.get(key) as Map<string, string> | undefined;
+    if (!m) {
+        m = new Map();
+        ctx.state.set(key, m);
+    }
+    return m;
+}
+
+/** What a mock room says it is: its own rooms members-only and non-anonymous (mockRoomMembers). */
+mockHandler('muc.room_info', (_args, ctx) => {
+    const r = room(ctx, ctx.jid);
+    return { jid: ctx.jid, fetched: !!r, members_only: !!r, non_anonymous: !!r, features: [] } as unknown as JsonValue;
+});
+
+/** An affiliation list: the occupants' real JIDs with it, and the absent people given it. */
+mockHandler('muc.get_list', (args, ctx) => {
+    const what = String(args.what ?? '').replace(/s$/, '');
+    const r = room(ctx, ctx.jid);
+    if (!r) throw new Error('item-not-found');
+    const here = r.occupants.filter((o) => o.jid && o.affiliation === what).map((o) => ({ jid: o.jid!, affiliation: what }));
+    const away = [...absent(ctx, ctx.jid)].filter(([, a]) => a === what).map(([jid]) => ({ jid, affiliation: what }));
+    return [...here, ...away] as unknown as JsonValue;
+});
+
 mockHandler('muc.affiliation', (args, ctx) => {
+    const target = String(args.target ?? '');
+    if (target && room(ctx, ctx.jid) && !room(ctx, ctx.jid)!.occupants.some((x) => x.jid === target)) {
+        absent(ctx, ctx.jid).set(target, String(args.affiliation ?? ''));
+        return '';
+    }
     const o = find(ctx, args);
     const affiliation = String(args.affiliation ?? '');
     if (affiliation === 'outcast') {

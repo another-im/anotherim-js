@@ -41,7 +41,7 @@ async function seeded() {
     return { store, chatList };
 }
 
-async function mounted(mode: 'forward' | 'new-chat', over: Partial<AimChatPicker> = {}, before?: (store: Store) => void) {
+async function mounted(mode: 'forward' | 'new-chat' | 'invite', over: Partial<AimChatPicker> = {}, before?: (store: Store) => void) {
     const { store, chatList } = await seeded();
     before?.(store);
     const el = document.createElement('aim-chat-picker');
@@ -450,5 +450,95 @@ describe('the new chat picker', () => {
         expect(addressShaped('42')).toBe(false);
         // A Telegram username: asked of the resolver, whose answer is the gateway's.
         expect(addressShaped('@durov')).toBe(true);
+    });
+});
+
+describe('the invite picker (the user, 2026-10-25: "i cannot invite anyone there is just no option")', () => {
+    const ROOM = 'tacky@conference.another.im';
+
+    async function inviting() {
+        const m = await mounted('invite', { room: `${ROOM}?join`, roomName: 'tacky' });
+        // The room's reads (mock/rooms.ts): who is in it already.
+        for (let i = 0; i < 5; i++) await flush();
+        await m.el.updateComplete;
+        return m;
+    }
+
+    it('lists the contacts not in the room, by real JID, under a heading naming the room, with no account row', async () => {
+        const { root, jids, action } = await inviting();
+        expect(root.querySelector('aim-sheet')!.getAttribute('heading')).toBe('Invite to tacky');
+        expect(root.querySelector('.picker-accounts')).toBeNull();
+        // Pavel, Mira and Reed are in the room (mock/rooms.ts), so not offered.
+        expect(jids().filter(Boolean)).toEqual([TELEGRAM_PEER, NADIA]);
+        expect(sections(root)).toEqual(['Contacts']);
+        expect(root.querySelector('.by-address .name')!.textContent).toBe('Invite by address…');
+        expect(action().disabled).toBe(true);
+        expect(action().textContent!.trim()).toBe('Select people');
+        expect(root.querySelector<HTMLInputElement>('#invite-why')!.getAttribute('slot')).toBeNull();
+        expect(root.querySelector('.invite-why')!.getAttribute('slot')).toBe('actions');
+    });
+
+    it('ticks several, sends one invitation each with the line, makes them members of the members-only room we own, and says how many', async () => {
+        const { store, el, root, row, action, closed } = await inviting();
+        const notify = vi.spyOn(store.backend, 'notify');
+        const request = vi.spyOn(store.backend, 'request');
+        row(NADIA).click();
+        await el.updateComplete;
+        expect(action().textContent!.trim()).toBe('Invite Nadia');
+        row(TELEGRAM_PEER).click();
+        await el.updateComplete;
+        expect(row(TELEGRAM_PEER).getAttribute('aria-pressed')).toBe('true');
+        expect(action().textContent!.trim()).toBe('Invite 2 people');
+        const why = root.querySelector<HTMLInputElement>('#invite-why')!;
+        why.value = 'come in';
+        why.dispatchEvent(new Event('input'));
+        action().click();
+        expect(closed()).toBe(1);
+        for (let i = 0; i < 10; i++) await flush();
+        const grants = request.mock.calls.filter(([m, f]) => m === 'muc' && f === 'affiliation').map(([, , a]) => (a as { target: string }).target);
+        expect(grants.sort()).toEqual([NADIA, TELEGRAM_PEER].sort());
+        const invites = notify.mock.calls.filter(([m, f]) => m === 'muc' && f === 'invite').map(([, , a]) => a);
+        expect(invites).toEqual([
+            { acc: ACC, jid: ROOM, to: TELEGRAM_PEER, reason: 'come in' },
+            { acc: ACC, jid: ROOM, to: NADIA, reason: 'come in' },
+        ]);
+        expect(store.ui.state.toast).toBe('Invitations sent to 2 people');
+    });
+
+    it('offers a typed address no row has as "Invite <address>", ticked into By address on a tap or Enter', async () => {
+        const { el, root, row, type, action } = await inviting();
+        await type('pavel@another.im');
+        // In the room already: nothing to offer.
+        expect(root.querySelector('.picker-address')).toBeNull();
+        await type(' Zoe@Example.com/phone ');
+        const offer = root.querySelector<HTMLButtonElement>('.picker-address')!;
+        expect(offer.querySelector('.name')!.textContent).toBe('Invite zoe@example.com');
+        offer.click();
+        await el.updateComplete;
+        expect(root.querySelector<HTMLInputElement>('#new-chat-jid')!.value).toBe('');
+        expect(sections(root)).toEqual(['Contacts', 'By address']);
+        expect(row('zoe@example.com').getAttribute('aria-pressed')).toBe('true');
+        expect(action().textContent!.trim()).toBe('Invite zoe@example.com');
+        await type('yan@example.com');
+        root.querySelector('form')!.dispatchEvent(new Event('submit', { cancelable: true }));
+        await el.updateComplete;
+        expect(row('yan@example.com').getAttribute('aria-pressed')).toBe('true');
+        expect(action().textContent!.trim()).toBe('Invite 2 people');
+    });
+
+    it('asks for an address through Invite by address…, refusing what is none', async () => {
+        const { store, el, root, row } = await inviting();
+        root.querySelector<HTMLButtonElement>('.by-address')!.click();
+        let d = store.ui.state.dialog;
+        expect(d?.type).toBe('prompt');
+        if (d?.type === 'prompt') d.resolve('not an address');
+        await flush();
+        expect(store.ui.state.toast).toBe('“not an address” is not an address');
+        root.querySelector<HTMLButtonElement>('.by-address')!.click();
+        d = store.ui.state.dialog;
+        if (d?.type === 'prompt') d.resolve('Uma@Example.org');
+        await flush();
+        await el.updateComplete;
+        expect(row('uma@example.org').getAttribute('aria-pressed')).toBe('true');
     });
 });

@@ -230,6 +230,15 @@ export class AimMucDetails extends LitElement {
                 padding-bottom: 8px;
             }
 
+            /* The members page's bar: Invite… on its left, a quiet text
+               button as the Contacts window's ways in are. */
+            .action.invite {
+                display: inline-flex;
+                align-items: center;
+                gap: 6px;
+                margin-right: auto;
+            }
+
             .room {
                 display: flex;
                 gap: 14px;
@@ -634,9 +643,29 @@ export class AimMucDetails extends LitElement {
                 />
                 ${filter ? html`<span class="count">${t('{n} of {total}', { n: shown.length, total: r.occupants.length })}</span>` : nothing}
             </div>
-            <div class="members">${this.#sections(muc, shown)}</div>
-            ${shown.length ? nothing : html`<p class="caption empty">${this.#emptyText(r)}</p>`}
+            <div class="members" @contextmenu=${this.#quietMenu}>${this.#sections(muc, shown)}</div>
+            ${shown.length ? nothing : html`<p class="caption empty" @contextmenu=${this.#quietMenu}>${this.#emptyText(r)}</p>`}
+            <button slot="actions" type="button" class="btn btn--quiet action invite" title=${t('Invite people to this room')} @click=${() => this.#openInvite()}>
+                ${icon('personAdd', 20)}<span class="label">${t('Invite…')}</span>
+            </button>
         </aim-sheet>`;
+    }
+
+    /**
+     * The members page's own right-click: nothing, rather than the webview's
+     * Back, Forward and Reload -- a row's right-click is its menu (#occupant),
+     * the find field keeps its Cut, Copy and Paste.
+     */
+    #quietMenu = (e: MouseEvent) => e.preventDefault();
+
+    /**
+     * Invite… (the members page's bar, the room menu and the chat's): the
+     * contacts picker in invite mode (chat-picker.ts, `muc-invite`), which
+     * leaves out whoever is here already. A phone's members sheet stays
+     * under it.
+     */
+    #openInvite() {
+        this.store.ui.open('muc-invite', { acc: this.acc, jid: this.#muc!.room, name: this.#title(this.#muc!) });
     }
 
     #title(muc: MucRoom): string {
@@ -770,6 +799,14 @@ export class AimMucDetails extends LitElement {
             class="occupant ${menu ? 'can' : ''} ${ignored ? 'ignored' : ''} ${self ? 'self' : ''}"
             data-nick=${o.nick}
             @click=${(e: MouseEvent) => menu && this.#occupantMenu(o, { x: e.clientX, y: e.clientY }, self)}
+            @contextmenu=${(e: MouseEvent) => {
+                // The row's menu at the pointer, never the webview's (its
+                // picture would have had Copy Image): a right-click, and a
+                // long press, which a touch WebView sends as this too.
+                e.preventDefault();
+                e.stopPropagation();
+                if (menu) this.#occupantMenu(o, { x: e.clientX, y: e.clientY }, self);
+            }}
         >
             <span class="pic">
                 <aim-avatar .acc=${this.acc} .jid=${muc.occupantJid(o.nick)} .nick=${o.nick} .name=${o.nick}></aim-avatar>
@@ -862,18 +899,10 @@ export class AimMucDetails extends LitElement {
     #roomMenu = (e: MouseEvent) => {
         const muc = this.#muc!;
         const me = muc.me;
-        const title = this.#title(muc);
         this.store.ui.menu({
             ...below(e.currentTarget as Element),
             items: [
-                {
-                    label: t('Invite someone…'),
-                    icon: 'personAdd',
-                    run: () =>
-                        void this.#ask({ title: t('Invite to {title}', { title }), text: t('Their address:'), label: t('Address') }).then(
-                            (v) => v && muc.invite(bareJid(v)),
-                        ),
-                },
+                { label: t('Invite…'), icon: 'personAdd', run: () => this.#openInvite() },
                 {
                     label: t('Change subject…'),
                     icon: 'edit',

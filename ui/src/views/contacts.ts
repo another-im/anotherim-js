@@ -194,6 +194,14 @@ contribute('chat-header', 100, ({ acc, chat }, store) => [
     chat.groupchat
         ? { label: t('Room details\u2026'), icon: 'group', run: () => details(store).open(acc, chat.jid, true) }
         : { label: t('Details\u2026'), icon: 'info', run: () => details(store).open(acc, chat.jid, false) },
+    // A room's way to invite someone, where it is looked for first (the
+    // user, 2026-10-25: "i cannot invite even in '...' despite im an owner").
+    chat.groupchat &&
+        !isPm(chat) && {
+            label: t('Invite\u2026'),
+            icon: 'personAdd',
+            run: () => store.ui.open('muc-invite', { acc, jid: roomOf(chat.jid), name: chat.name || roomOf(chat.jid) }),
+        },
     !chat.groupchat &&
         offersCommands(store, acc, chat.jid) && {
             label: t('Commands\u2026'),

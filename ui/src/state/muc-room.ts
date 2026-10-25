@@ -87,6 +87,53 @@ export function memberCount(occupants: readonly Occupant[], ignored: (o: Occupan
     return n;
 }
 
+/** What `MucRoom.inviteAll` did: invitations sent, memberships granted, grants refused. */
+export interface InviteOutcome {
+    sent: string[];
+    granted: string[];
+    failed: Array<{ jid: string; message: string }>;
+}
+
+/**
+ * The words for a room's refusal of an invitation (`muc <InviteFailed>`):
+ * the room's own text where it gave one, else its condition read aloud.
+ */
+export function inviteRefusalText(error: string, text: string): string {
+    if (text) return text;
+    switch (error) {
+        case 'not-allowed':
+        case 'forbidden':
+            return t('This room does not let you invite people');
+        case 'item-not-found':
+            return t('The room is gone');
+        case 'bad-request':
+        case 'jid-malformed':
+            return t('That address is not valid');
+        default:
+            return error || t('Refused');
+    }
+}
+
+const watched = new WeakSet<Store>();
+
+/**
+ * A room's refusal of one of our invitations, told as a toast whatever page
+ * is up (the picker is gone by the time a refusal comes back): the room's
+ * name or address, whom it was for and why. Registered once per store, at
+ * boot.
+ */
+export function watchInviteRefusals(store: Store): void {
+    if (watched.has(store)) return;
+    watched.add(store);
+    store.backend.on('muc', 'InviteFailed', (args) => {
+        const room = String(args.jid ?? '');
+        const to = String(args.to ?? '');
+        const row = store.state.chats.find((c) => c.groupchat && roomOf(c.jid) === room);
+        const why = inviteRefusalText(String(args.error ?? ''), String(args.text ?? ''));
+        store.ui.toast(t('Could not invite {who} to {room}: {why}', { who: to, room: row?.name || room, why }), 6000);
+    });
+}
+
 export interface RoomState {
     /** Everyone, in page order (`compareOccupants`). */
     occupants: Occupant[];
@@ -223,6 +270,57 @@ export class MucRoom {
 
     invite(to: string, why = ''): void {
         if (to) this.#notify('muc', 'invite', { to, ...(why ? { reason: why } : {}) });
+    }
+
+    /**
+     * Invite everyone of `targets` (bare JIDs), one mediated invitation each
+     * (XEP-0045 7.8.2, `muc invite`), with `why` when given.
+     *
+     * Into a members-only room an owner's or admin's invitation is also the
+     * invitee's membership, which is what an owner expects of it: ejabberd
+     * and Prosody add an invitee with no affiliation to the member list on
+     * their own when an owner or admin invites, and this sets it first with
+     * the standard admin request (`muc affiliation` member, XEP-0045 9.3)
+     * so a room that does not do so admits them too. Only for someone on
+     * none of the affiliation lists: an admin is not demoted to member nor a
+     * ban lifted by an invitation, and when the lists cannot be read the
+     * grant is left to the room. A refused grant is in `failed`; the
+     * invitation goes out regardless. A room that refuses the invitation
+     * itself says so later, as `muc <InviteFailed>` (`watchInviteRefusals`).
+     */
+    async inviteAll(targets: readonly string[], why = ''): Promise<InviteOutcome> {
+        const out: InviteOutcome = { sent: [], granted: [], failed: [] };
+        const all = [...new Set(targets.map((j) => j.trim()).filter(Boolean))];
+        if (!this.#acc || !this.room || !all.length) return out;
+        const args = { acc: this.#acc, jid: this.room };
+        const backend = this.#store.backend;
+        const mine = this.me?.affiliation;
+        if (mine === 'owner' || mine === 'admin') {
+            const info = await backend.request<{ members_only?: boolean }>('muc', 'room_info', args).catch(() => null);
+            if (info?.members_only === true) {
+                const lists = await Promise.all(
+                    ['owners', 'admins', 'members', 'outcasts'].map((what) =>
+                        backend.request<Array<{ jid?: string }>>('muc', 'get_list', { ...args, what }).catch(() => null),
+                    ),
+                );
+                if (lists.every((l) => Array.isArray(l))) {
+                    const listed = new Set(lists.flatMap((l) => l!.map((i) => String(i.jid ?? '').split('/')[0]!.toLowerCase())));
+                    for (const jid of all.filter((j) => !listed.has(j.toLowerCase()))) {
+                        try {
+                            await backend.request('muc', 'affiliation', { ...args, target: jid, affiliation: 'member' });
+                            out.granted.push(jid);
+                        } catch (err) {
+                            out.failed.push({ jid, message: reason(err) });
+                        }
+                    }
+                }
+            }
+        }
+        for (const jid of all) {
+            this.invite(jid, why);
+            out.sent.push(jid);
+        }
+        return out;
     }
 
     setSubject(body: string): void {

@@ -874,6 +874,17 @@ describe('the chat header', () => {
         const room = menuItems('chat-header', { acc: ACC, chat: entry({ jid: 'r@x?join', groupchat: true }) }, store);
         room.find((i) => i.label === 'Room details…')!.run();
         expect(store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'muc-details', props: { acc: ACC, jid: 'r@x?join' } });
+        expect(one.map((i) => i.label)).not.toContain('Invite…');
+    });
+
+    it("offers a room's Invite… right after Room details…, opening the invite picker on the bare room", async () => {
+        const { store, el } = await mounted(entry({}));
+        el.remove();
+        const room = menuItems('chat-header', { acc: ACC, chat: entry({ jid: 'r@x?join', name: 'Rx', groupchat: true }) }, store);
+        const labels = room.map((i) => i.label);
+        expect(labels.indexOf('Invite…')).toBe(labels.indexOf('Room details…') + 1);
+        room.find((i) => i.label === 'Invite…')!.run();
+        expect(store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'muc-invite', props: { acc: ACC, jid: 'r@x', name: 'Rx' } });
     });
 
     it('offers Commands… for a contact whose online resource advertises commands, beside Details…', async () => {
