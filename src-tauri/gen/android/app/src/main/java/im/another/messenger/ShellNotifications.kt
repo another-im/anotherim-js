@@ -12,20 +12,32 @@ import android.os.Build
 import android.os.Bundle
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
+import androidx.core.app.Person
 import androidx.core.content.ContextCompat
 
 /**
  * The app's notices, one per chat as the page keeps them (state/notifications.ts:
- * `key` is `acc\u001fjid`, a newer alert replaces the older, `withdraw` when
- * the chat is read). Shown for the live session by the page through the
- * bridge, and for a push by PushServiceImpl; a tap opens the activity on
- * that chat (ACTION_OPEN with the account and the JID as extras).
+ * `key` is `acc\u001fjid`, `withdraw` when the chat is read). Shown for the
+ * live session by the page through the bridge ([showMessage]), for a push
+ * by PushServiceImpl and the push worker's fallback ([showSealed]), and for
+ * the messages the push worker's headless backend read ([showMessage]); a
+ * tap opens the activity on that chat (ACTION_OPEN with the account and the
+ * JID as extras).
+ *
+ * What each chat's notice holds and how a message or a push changes it are
+ * ChatNotices' rules: a chat's messages read out of the store are drawn as
+ * MessagingStyle, one line a message, and replace the push's sealed "3 new
+ * messages" for that chat; a push never replaces messages already read.
+ * The state rides in the notice's extras, so a process the distributor
+ * started only for one push reads back what the last one left.
  *
  * They are one group: when two or more chats have a notice, an InboxStyle
- * summary lists them by sender and count ("3 new messages from alice", "1
- * new message from bob", PushNotices.summary), read back from the notices
- * themselves (their key, title and a push's count ride in their extras), so
- * it holds across a process the distributor started only for one push.
+ * summary counts their messages and lists them, a line a chat ("Bob: hi",
+ * "3 new messages from alice"; ChatNotices.summary).
+ *
+ * Synchronized: the page's bridge thread, the push service and the push
+ * worker post from threads of their own, and each post reads what the last
+ * one left.
  */
 object ShellNotifications {
   const val CHANNEL = "messages"
@@ -34,9 +46,15 @@ object ShellNotifications {
   const val EXTRA_JID = "jid"
   const val GROUP = "im.another.messenger.MESSAGES"
   private const val EXTRA_KEY = "im.another.messenger.key"
+  /** An older build's push count, read back from a notice it left. */
   private const val EXTRA_COUNT = "im.another.messenger.pushCount"
+  /** The chat's ChatNotices.Notice, as JSON. */
+  private const val EXTRA_STATE = "im.another.messenger.notice"
   /** The group summary's id: no chat's key hashes to it (key.hashCode() of "acc\u001fjid"). */
   private val SUMMARY_ID = "\u001f\u001fsummary".hashCode()
+
+  /** What this process posted last, by key, until the active list shows it (ChatNotices.shade). */
+  private val posted = HashMap<String, ChatNotices.Notice>()
 
   fun allowed(context: Context): Boolean {
     if (Build.VERSION.SDK_INT >= 33 &&
@@ -70,24 +88,50 @@ object ShellNotifications {
     )
 
   /**
-   * A chat's notice; `count` is a push's message count (PushServiceImpl), 0
-   * for the page's own notice, which carries the decrypted message.
-   * `silent`: shown without sound or vibration (a push for a chat muted
-   * with mentions on, PushMutes).
+   * A message read out of the store: the page's own notice, or the push
+   * worker's headless backend's. `text` is the message, `sender` a room
+   * member's nick ("" in a 1:1), `unread` the chat's unread count as tacky
+   * says it (0: not known). `silent`: shown without sound or vibration.
    */
-  fun show(context: Context, rawKey: String, title: String, body: String, acc: String, jid: String, count: Int = 0, silent: Boolean = false) {
+  @Synchronized
+  fun showMessage(
+    context: Context, rawKey: String, title: String, text: String, acc: String, jid: String,
+    sender: String = "", unread: Int = 0, silent: Boolean = false,
+  ) {
     if (!allowed(context)) return
-    // One spelling for the page's keys and a push's (PushNotices.keyOf).
-    val key = PushNotices.normKey(rawKey)
+    val key = ChatNotices.key(rawKey)
+    val now = System.currentTimeMillis()
+    val shade = shade(context, now)
+    val post = ChatNotices.readable(shade[key], key, acc, jid, title, sender, text, unread, now)
+    post(context, post.notice, silent || !post.alert, shade)
+  }
+
+  /**
+   * A push's own summary ("3 new messages", PushNotices): `count` the
+   * push's message count, 0 for a call or a senderless push. Not shown
+   * over the chat's messages already read (ChatNotices.sealed). `silent`:
+   * a repeat, or a chat muted with mentions on (PushMutes).
+   */
+  @Synchronized
+  fun showSealed(context: Context, rawKey: String, title: String, body: String, acc: String, jid: String, count: Int, silent: Boolean = false) {
+    if (!allowed(context)) return
+    val key = ChatNotices.key(rawKey)
+    val now = System.currentTimeMillis()
+    val shade = shade(context, now)
+    val post = ChatNotices.sealed(shade[key], key, acc, jid, title, body, count, now) ?: return
+    post(context, post.notice, silent || !post.alert, shade)
+  }
+
+  private fun post(context: Context, n: ChatNotices.Notice, silent: Boolean, shade: LinkedHashMap<String, ChatNotices.Notice>) {
     channel(context)
     val tap = PendingIntent.getActivity(
-      context, id(key), openIntent(context, acc, jid), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+      context, id(n.key), openIntent(context, n.acc, n.jid), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
     )
-    val n = NotificationCompat.Builder(context, CHANNEL)
+    val b = NotificationCompat.Builder(context, CHANNEL)
       .setSmallIcon(R.drawable.ic_stat_notify)
-      .setContentTitle(title)
-      .setContentText(body)
-      .setStyle(NotificationCompat.BigTextStyle().bigText(body))
+      .setContentTitle(n.title)
+      .setContentText(n.text)
+      .setNumber(n.count)
       .setCategory(Notification.CATEGORY_MESSAGE)
       .setPriority(NotificationCompat.PRIORITY_HIGH)
       .setAutoCancel(true)
@@ -96,42 +140,85 @@ object ShellNotifications {
       .setContentIntent(tap)
       .setGroup(GROUP)
       .addExtras(Bundle().apply {
-        putString(EXTRA_KEY, key)
-        putInt(EXTRA_COUNT, count)
+        putString(EXTRA_KEY, n.key)
+        putString(EXTRA_STATE, ChatNotices.toJson(n))
       })
-      .build()
-    NotificationManagerCompat.from(context).notify(id(key), n)
-    summarize(context, PushNotices.Pending(key, title, count), emptySet())
+    if (n.readable) b.setStyle(messaging(n)) else b.setStyle(NotificationCompat.BigTextStyle().bigText(n.body))
+    NotificationManagerCompat.from(context).notify(id(n.key), b.build())
+    posted[n.key] = n
+    shade[n.key] = n
+    summarize(context, shade)
   }
 
+  /** A readable notice's messages: a room's under its name, each by its sender; a 1:1's by the chat. */
+  private fun messaging(n: ChatNotices.Notice): NotificationCompat.MessagingStyle {
+    val style = NotificationCompat.MessagingStyle(Person.Builder().setName("You").build())
+    val room = n.lines.any { it.sender.isNotEmpty() }
+    if (room) {
+      style.setConversationTitle(n.title)
+      style.setGroupConversation(true)
+    }
+    val chat = Person.Builder().setName(n.title).setKey(n.key).build()
+    for (l in n.lines) {
+      val who = if (l.sender.isEmpty()) chat else Person.Builder().setName(l.sender).build()
+      style.addMessage(l.text, l.at, who)
+    }
+    if (n.more > 0) style.addMessage(ChatNotices.moreText(n.more), n.at, chat)
+    return style
+  }
+
+  @Synchronized
   fun withdraw(context: Context, rawKey: String) {
-    val key = PushNotices.normKey(rawKey)
+    val key = ChatNotices.key(rawKey)
     PushNotices.forgetAlert(key)
     NotificationManagerCompat.from(context).cancel(id(key))
-    summarize(context, null, setOf(key))
+    val shade = shade(context, System.currentTimeMillis())
+    posted.remove(key)
+    shade.remove(key)
+    summarize(context, shade)
   }
 
   /**
-   * Post, update or remove the group summary. The notice just posted and the
-   * ones just withdrawn are taken as given, since the active list may not
-   * show them yet.
+   * The chats' notices showing now (ChatNotices.shade): the active list's,
+   * read back from their extras, and what this process just posted.
    */
-  private fun summarize(context: Context, posted: PushNotices.Pending?, dropped: Set<String>) {
+  private fun shade(context: Context, now: Long): LinkedHashMap<String, ChatNotices.Notice> {
     val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
     val active = try {
       nm.activeNotifications.toList()
     } catch (_: RuntimeException) {
       emptyList()
     }
-    val pending = active
+    val read = active
       .filter { it.id != SUMMARY_ID && it.notification.group == GROUP && it.notification.flags and Notification.FLAG_GROUP_SUMMARY == 0 }
-      .mapNotNull { sbn ->
-        val x = sbn.notification.extras
-        val key = x.getString(EXTRA_KEY) ?: return@mapNotNull null
-        PushNotices.Pending(key, x.getCharSequence(Notification.EXTRA_TITLE)?.toString() ?: "", x.getInt(EXTRA_COUNT, 0))
-      }
-      .filter { it.key !in dropped && it.key != posted?.key } + listOfNotNull(posted)
-    val summary = PushNotices.summary(pending)
+      .mapNotNull { sbn -> notice(sbn.notification, sbn.postTime) }
+    val out = ChatNotices.shade(read, posted, now)
+    // What is neither listed nor recent was swiped away: forgotten.
+    posted.keys.retainAll(out.keys)
+    return out
+  }
+
+  /** A chat's notice read back from its extras; one an older build left is taken by its title, count and words. */
+  private fun notice(n: Notification, postTime: Long): ChatNotices.Notice? {
+    val x = n.extras
+    ChatNotices.fromJson(x.getString(EXTRA_STATE))?.let { return it }
+    val key = x.getString(EXTRA_KEY) ?: return null
+    val title = x.getCharSequence(Notification.EXTRA_TITLE)?.toString() ?: ""
+    val text = x.getCharSequence(Notification.EXTRA_TEXT)?.toString() ?: ""
+    val count = x.getInt(EXTRA_COUNT, 0)
+    val at = key.indexOf('\u001f')
+    val acc = if (at < 0) "" else key.substring(0, at)
+    val jid = if (at < 0) "" else key.substring(at + 1)
+    return if (count > 0) {
+      ChatNotices.Notice(ChatNotices.key(key), acc, jid, title, emptyList(), 0, count, text, postTime)
+    } else {
+      ChatNotices.Notice(ChatNotices.key(key), acc, jid, title, listOf(ChatNotices.Line("", text, postTime)), 1, 0, "", postTime, postTime)
+    }
+  }
+
+  /** Post, update or remove the group summary for the chats' notices showing. */
+  private fun summarize(context: Context, shade: Map<String, ChatNotices.Notice>) {
+    val summary = ChatNotices.summary(shade.values)
     if (summary == null) {
       NotificationManagerCompat.from(context).cancel(SUMMARY_ID)
       return
@@ -148,7 +235,8 @@ object ShellNotifications {
     val n = NotificationCompat.Builder(context, CHANNEL)
       .setSmallIcon(R.drawable.ic_stat_notify)
       .setContentTitle(summary.title)
-      .setContentText(summary.lines.joinToString(", "))
+      .setContentText(summary.text)
+      .setNumber(shade.values.sumOf { it.count })
       .setStyle(inbox)
       .setCategory(Notification.CATEGORY_MESSAGE)
       .setGroup(GROUP)
@@ -166,21 +254,15 @@ object ShellNotifications {
    * Withdraw every chat notice whose key (`acc\u001fjid`) `drop` picks -- the
    * chats the page has just said are muted outright -- and gather the rest.
    */
+  @Synchronized
   fun withdrawWhere(context: Context, drop: (String) -> Boolean) {
-    val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-    val active = try {
-      nm.activeNotifications.toList()
-    } catch (_: RuntimeException) {
-      emptyList()
+    val shade = shade(context, System.currentTimeMillis())
+    val gone = shade.keys.filter(drop)
+    for (key in gone) {
+      NotificationManagerCompat.from(context).cancel(id(key))
+      posted.remove(key)
+      shade.remove(key)
     }
-    val gone = HashSet<String>()
-    for (sbn in active) {
-      if (sbn.id == SUMMARY_ID || sbn.notification.group != GROUP) continue
-      val key = sbn.notification.extras.getString(EXTRA_KEY) ?: continue
-      if (!drop(key)) continue
-      NotificationManagerCompat.from(context).cancel(sbn.id)
-      gone.add(key)
-    }
-    if (gone.isNotEmpty()) summarize(context, null, gone)
+    if (gone.isNotEmpty()) summarize(context, shade)
   }
 }

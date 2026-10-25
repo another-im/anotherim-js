@@ -114,7 +114,7 @@ class PushServiceImpl : PushService() {
       // A repeat inside the window (PushNotices.alerts) updates the notice
       // without a second sound: one message pushed three times alerts once.
       val repeat = !PushNotices.alerts(push.key, System.currentTimeMillis())
-      ShellNotifications.show(
+      ShellNotifications.showSealed(
         context, push.key, push.title, push.body, acc, jid, if (push.call) 0 else push.count,
         silent = decision == PushMutes.Decision.SILENT || repeat,
       )

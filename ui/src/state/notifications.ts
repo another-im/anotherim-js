@@ -195,6 +195,10 @@ export interface Alert {
     mention: boolean;
     /** The chat's picture as a `data:` URL, when one is loaded. */
     icon?: string;
+    /** In a room, the member who wrote (`body` leads with the nick); "" or absent in a 1:1. */
+    sender?: string;
+    /** The message alone, without the nick `body` leads with in a room. */
+    text?: string;
 }
 
 /** Whether the page's window is in front and has the keyboard. */
@@ -205,8 +209,17 @@ export function windowFocused(doc: Document | undefined = globalThis.document): 
 export interface Notifier {
     /** Whether notices can be shown right now (permission granted). */
     ready(): boolean;
-    show(key: string, alert: Alert): void;
+    /** `quiet`: shown without sound or vibration, where the notifier can say so. */
+    show(key: string, alert: Alert, quiet?: boolean): void;
     withdraw(key: string): void;
+    /**
+     * Whether the notifier gathers the chats' notices itself, as Android's
+     * shell does (a notice per chat with its messages, and a group summary
+     * counting them, ShellNotifications.kt): the throttle then does not post
+     * its own "New messages" notice beside them, which would be one more
+     * notice that is no chat's and that reading a chat never withdraws.
+     */
+    readonly grouped?: boolean;
 }
 
 /**
@@ -288,6 +301,8 @@ export class Notifications {
                 // An alert with a blank sender is worse than one naming the JID.
                 title: chatName,
                 body: room && nick ? `${nick}: ${body}` : body,
+                sender: room ? nick : '',
+                text: body,
                 unread,
                 mention,
                 icon: this.#store.avatars?.src(acc, jid) || undefined,
@@ -373,6 +388,18 @@ export class Notifications {
         const held = [...this.#held];
         this.#held.clear();
         if (!held.length) return;
+        if (this.#notifier.grouped) {
+            // Each chat's newest message, its count as held, and one sound
+            // for them all: the shell's group summary counts them together.
+            held.forEach(([key, { n, alert }], i) => {
+                const a = { ...alert, unread: Math.max(alert.unread, n) };
+                if (i === 0) this.#show(key, a);
+                else this.#notifier.show(key, a, true);
+            });
+            const span = throttleMs(this.#store);
+            if (span) this.#open(span);
+            return;
+        }
         const n = held.reduce((sum, [, h]) => sum + h.n, 0);
         const body = tn('{n} new message', '{n} new messages', n);
         if (held.length === 1) {
@@ -542,11 +569,14 @@ export class TauriNotifier implements Notifier {
 /**
  * The Android app's notices: the shell's NotificationManager behind the
  * bridge (ShellNotifications.kt), which also shows the pushes that arrive
- * while the page is not in front. A tap comes back as `__anotherActivate`,
+ * while the page is not in front, and keeps the two apart: a chat's
+ * messages read here replace its push's "3 new messages", and a push never
+ * replaces messages read (ChatNotices.kt). A tap comes back as `__anotherActivate`,
  * or through `takeActivation` when the tap is what started the app.
  */
 export class AndroidNotifier implements Notifier {
     #shell: AndroidShell;
+    readonly grouped = true;
 
     constructor(shell: AndroidShell, onClick: (acc: string, jid: string) => void) {
         this.#shell = shell;
@@ -566,8 +596,14 @@ export class AndroidNotifier implements Notifier {
         return this.#shell.notificationsAllowed();
     }
 
-    show(key: string, a: Alert): void {
-        this.#shell.notify(key, a.title, a.body, a.acc, a.jid);
+    /**
+     * The chat's message, read: the shell draws it as a line of the chat's
+     * notice (MessagingStyle, under the sender in a room) and counts the
+     * chat's unread in the group summary, so it is handed the words and the
+     * sender apart.
+     */
+    show(key: string, a: Alert, quiet = false): void {
+        this.#shell.notify(key, a.title, a.text ?? a.body, a.acc, a.jid, Math.max(0, Math.floor(a.unread) || 0), a.sender ?? '', quiet);
     }
 
     withdraw(key: string): void {

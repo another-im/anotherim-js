@@ -1,0 +1,213 @@
+package im.another.messenger
+
+import org.json.JSONArray
+import org.json.JSONException
+import org.json.JSONObject
+
+/**
+ * What the shade holds for each chat, and the rules by which a new message
+ * or a push changes it, apart from Android's notification classes so the
+ * JVM tests can drive a whole batch (ChatNoticesTest). ShellNotifications
+ * only draws what these rules give.
+ *
+ * A chat's notice is one of two kinds, never both at once:
+ *
+ * - readable: the messages themselves, as the page or the push's headless
+ *   backend read them out of the store (`notify <Notify>`), drawn as
+ *   MessagingStyle, one line a message;
+ * - sealed: a push's own summary ("3 new messages", the sender's name over
+ *   it), all the push can say while the store is shut or before anything
+ *   has read the messages.
+ *
+ * The user (2026-10-25): "if notifications are coming in batch, and there
+ * is different senders -- and phone is unlocked -- it works a bit strange.
+ * it shows '4 new messages' in notification area but pushes coming
+ * decrypted or vice versa." The rules that keep the shade consistent:
+ *
+ * - a readable notice replaces the chat's sealed one (same notification,
+ *   same id: a room's `?join` is not part of the key, [key]), and when it
+ *   only reads what a push already rang for, it does not ring again;
+ * - a sealed push never replaces a readable notice: mod_apush's coalesced
+ *   trailing push for a burst comes after the live session has read the
+ *   burst, and counts messages the readable notice already shows. Only a
+ *   push that counts more than was read, and after [COVER_MS], says the
+ *   rest is still coming, as one more line under the messages read;
+ * - the group summary counts the messages, not the chats, from the same
+ *   notices, so its "N new messages" is the sum of what the chats show.
+ */
+object ChatNotices {
+  /** The most messages a chat's notice keeps; older ones fall off its top. */
+  const val MAX_LINES = 7
+
+  /**
+   * How long after a chat's readable notice a push for it is taken as one
+   * for the messages it shows, whatever it counts: longer than
+   * mod_apush's push window (20 s), whose trailing push for a burst comes
+   * that long after the burst's first message. PushNotices.REPEAT_WINDOW_MS.
+   */
+  const val COVER_MS = PushNotices.REPEAT_WINDOW_MS
+
+  /**
+   * How long a notice just posted is taken as shown though the system's
+   * active list does not list it yet: NotificationManager.notify is queued
+   * in the system server, so a batch posted in a row reads a list behind it.
+   */
+  const val RECENT_MS = 5_000L
+
+  /** One message of a readable notice; `sender` is a room member's nick, "" in a 1:1. */
+  data class Line(val sender: String, val text: String, val at: Long)
+
+  data class Notice(
+    val key: String,
+    val acc: String,
+    val jid: String,
+    /** The chat's name, or a push's sender. */
+    val title: String,
+    /** The messages read, oldest first; empty for a sealed notice. */
+    val lines: List<Line>,
+    /** How many messages the lines stand for (tacky's unread count, at least the lines). */
+    val read: Int,
+    /** A sealed notice's count; for a readable one, what a later push counted beyond [read]. */
+    val sealed: Int,
+    /** A sealed notice's words: "3 new messages", "Mentioned you", a call's. */
+    val body: String,
+    /** When it was last posted. */
+    val at: Long,
+    /** When its newest message was read; 0 for a sealed notice. */
+    val readAt: Long = 0,
+    /** How many messages the last ring was for, and when it rang: reading those again does not ring. */
+    val rung: Int = 0,
+    val rungAt: Long = 0,
+  ) {
+    val readable: Boolean get() = lines.isNotEmpty()
+
+    /** The messages it stands for: what was read, or what a push counted, whichever is more; one at least. */
+    val count: Int get() = maxOf(read, sealed, 1)
+
+    /** Messages a push counted that the readable lines do not show yet. */
+    val more: Int get() = if (readable) maxOf(0, sealed - read) else 0
+
+    /** The words the notice shows when collapsed: the newest message, or the push's. */
+    val text: String get() = lines.lastOrNull()?.let { if (it.sender.isEmpty()) it.text else "${it.sender}: ${it.text}" } ?: body
+  }
+
+  /** What to post: the notice, and whether it may ring (the caller may still keep it quiet). */
+  data class Post(val notice: Notice, val alert: Boolean)
+
+  /**
+   * The chat's key, `acc\u001fjid` as PushNotices.normKey writes it, with a
+   * room's `?join` dropped: the page and the headless backend name a room by
+   * its bookmark's `room@service?join`, a push by the bare address, and the
+   * three are the same chat, one notice.
+   */
+  fun key(rawKey: String): String = PushNotices.normKey(rawKey.removeSuffix("?join"))
+
+  /** A message read out of the store, for the chat whose notice is `prev` (null: none showing). */
+  fun readable(
+    prev: Notice?, key: String, acc: String, jid: String, title: String, sender: String, text: String,
+    unread: Int, now: Long,
+  ): Post {
+    val kept = if (prev != null && prev.readable) prev.lines else emptyList()
+    val lines = (kept + Line(sender, text, now)).takeLast(MAX_LINES)
+    val read = if (unread > 0) maxOf(unread, lines.size) else (if (prev != null && prev.readable) prev.read + 1 else 1)
+    // Messages a push just rang for (or this notice did), read now: no second ring.
+    val echo = prev != null && now >= prev.rungAt && now - prev.rungAt < COVER_MS && read <= prev.rung
+    // The reader is the authority from here: whatever a push counted is read now.
+    val n = Notice(
+      key, acc, jid, title, lines, read, 0, "", now, now,
+      rung = if (echo) prev!!.rung else read, rungAt = if (echo) prev!!.rungAt else now,
+    )
+    return Post(n, !echo)
+  }
+
+  /**
+   * A push for the chat whose notice is `prev`: the sealed notice to post,
+   * or null when the readable one showing already has these messages.
+   */
+  fun sealed(prev: Notice?, key: String, acc: String, jid: String, title: String, body: String, count: Int, now: Long): Post? {
+    if (prev != null && prev.readable) {
+      // The trailing push of a burst the reader has shown, or a repeat.
+      if (count <= prev.read || (now >= prev.readAt && now - prev.readAt < COVER_MS)) return null
+      // More than was read, and long after: the rest has not reached the
+      // reader. The messages read stay; one line says what is still to come.
+      if (count <= prev.sealed) return null
+      return Post(prev.copy(sealed = count, at = now, rung = count, rungAt = now), true)
+    }
+    return Post(Notice(key, acc, jid, title, emptyList(), 0, count, body, now, rung = count, rungAt = now), true)
+  }
+
+  /** "2 more new messages": the line under a readable notice for what a push counted beyond it. */
+  fun moreText(more: Int): String = if (more <= 1) "1 more new message" else "$more more new messages"
+
+  // -- the shade ---------------------------------------------------------------
+
+  /**
+   * The notices showing, by key: the system's active list, and the ones
+   * just posted that it does not list yet (younger than [RECENT_MS]; an
+   * older one missing from it was swiped away). Where both have a key, the
+   * later post wins.
+   */
+  fun shade(active: List<Notice>, posted: Map<String, Notice>, now: Long): LinkedHashMap<String, Notice> {
+    val out = LinkedHashMap<String, Notice>()
+    for (n in active) out[n.key] = n
+    for ((k, n) in posted) {
+      val a = out[k]
+      if (a == null) {
+        if (now - n.at < RECENT_MS) out[k] = n
+      } else if (n.at > a.at) {
+        out[k] = n
+      }
+    }
+    return out
+  }
+
+  /** The group summary's words. */
+  data class Summary(val title: String, val text: String, val lines: List<String>)
+
+  /** The group summary: "5 new messages", "from 2 chats", a line per chat; null for fewer than two chats. */
+  fun summary(notices: Collection<Notice>): Summary? {
+    if (notices.size < 2) return null
+    val all = notices.toList()
+    val total = all.sumOf { it.count }
+    return Summary(PushNotices.newMessages(total), "from ${all.size} chats", all.map(::line))
+  }
+
+  /** A chat's line in the summary: "Bob: hi" when read, "3 new messages from bob" when sealed. */
+  fun line(n: Notice): String = when {
+    n.readable -> "${n.title}: ${n.text}"
+    n.sealed >= 1 -> "${PushNotices.newMessages(n.sealed)} from ${n.title}"
+    else -> n.title
+  }
+
+  // -- in the notification's extras --------------------------------------------
+
+  fun toJson(n: Notice): String {
+    val lines = JSONArray()
+    for (l in n.lines) lines.put(JSONObject().put("s", l.sender).put("t", l.text).put("at", l.at))
+    return JSONObject()
+      .put("key", n.key).put("acc", n.acc).put("jid", n.jid).put("title", n.title).put("lines", lines)
+      .put("read", n.read).put("sealed", n.sealed).put("body", n.body).put("at", n.at).put("readAt", n.readAt)
+      .put("rung", n.rung).put("rungAt", n.rungAt)
+      .toString()
+  }
+
+  fun fromJson(text: String?): Notice? {
+    if (text.isNullOrEmpty()) return null
+    return try {
+      val o = JSONObject(text)
+      val a = o.optJSONArray("lines") ?: JSONArray()
+      val lines = (0 until a.length()).mapNotNull { i ->
+        a.optJSONObject(i)?.let { Line(it.optString("s"), it.optString("t"), it.optLong("at")) }
+      }
+      val key = o.optString("key")
+      if (key.isEmpty()) return null
+      Notice(
+        key, o.optString("acc"), o.optString("jid"), o.optString("title"), lines,
+        o.optInt("read"), o.optInt("sealed"), o.optString("body"), o.optLong("at"), o.optLong("readAt"),
+        o.optInt("rung"), o.optLong("rungAt"),
+      )
+    } catch (_: JSONException) {
+      null
+    }
+  }
+}

@@ -88,6 +88,9 @@ class PushConnectTest {
     val room = PushConnect.notice(notify("""{"acc":"a","jid":"team@rooms.example.org?join","nick":"mira","body":"lunch?","mention":1}"""), chats, emptyMap(), t0)!!
     assertEquals("Team", room.title)
     assertEquals("mira: lunch?", room.body)
+    // the shell draws a room's message under its sender: the nick and the words apart
+    assertEquals("mira", room.sender)
+    assertEquals("lunch?", room.text)
     assertEquals("a\u001fteam@rooms.example.org?join", room.key)
     // a room not in the list: no nick for a title, the JID instead
     assertEquals("x@rooms.example.org?join", PushConnect.notice(notify("""{"acc":"a","jid":"x@rooms.example.org?join","nick":"mira","body":"b"}"""), emptyMap(), emptyMap(), t0)!!.title)

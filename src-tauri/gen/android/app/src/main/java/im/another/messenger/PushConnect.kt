@@ -214,8 +214,12 @@ object PushConnect {
     return out
   }
 
-  /** A notice for ShellNotifications.show, keyed as the page keys it (state/notifications.ts keyFor). */
-  data class Notice(val key: String, val title: String, val body: String, val acc: String, val jid: String)
+  /** A notice for ShellNotifications.showMessage, keyed as the page keys it (state/notifications.ts keyFor). */
+  data class Notice(
+    val key: String, val title: String, val body: String, val acc: String, val jid: String,
+    /** A room member's nick, "" in a 1:1; `text` the message alone; `unread` the chat's count, 0 when not said. */
+    val sender: String = "", val text: String = body, val unread: Int = 0,
+  )
 
   /**
    * What a `notify <Notify>` becomes, as the page's handler words it
@@ -242,7 +246,9 @@ object PushConnect {
     val room = row?.groupchat ?: jid.endsWith("?join")
     val title = row?.name?.ifEmpty { null } ?: (if (room) "" else nick).ifEmpty { null } ?: jid
     val body = args.optString("body")
-    return Notice(PushNotices.keyOf(acc, jid), title, if (room && nick.isNotEmpty()) "$nick: $body" else body, acc, jid)
+    val sender = if (room) nick else ""
+    val unread = args.optInt("unread", 0).coerceAtLeast(0)
+    return Notice(PushNotices.keyOf(acc, jid), title, if (sender.isNotEmpty()) "$sender: $body" else body, acc, jid, sender, body, unread)
   }
 
   // -- a run ------------------------------------------------------------------

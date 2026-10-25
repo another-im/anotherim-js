@@ -15,7 +15,8 @@ export interface AndroidShell {
     notificationsAllowed(): boolean;
     /** Answered through `__anotherNotificationPermission(granted)`. */
     requestNotifications(): void;
-    notify(key: string, title: string, body: string, acc: string, jid: string): void;
+    /** A chat's message: `text` alone, `sender` the room member ("" in a 1:1), the chat's `unread`, `quiet` without sound. */
+    notify(key: string, title: string, text: string, acc: string, jid: string, unread: number, sender: string, quiet: boolean): void;
     withdraw(key: string): void;
     /** The notice tapped to open the app, once: `{"acc","jid"}` as JSON, or "". */
     takeActivation(): string;
