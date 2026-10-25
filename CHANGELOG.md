@@ -6,6 +6,12 @@ talks to the server.
 
 ## Unreleased
 
+**Changed**
+- Preferences › Privacy says less: the card has no help text, the
+  switch is "Lock application" with one line on what unlocks it, and the
+  store's row is "Database encryption" with one line on where the key is
+  kept or what the next step costs.
+
 **Added**
 - Batch actions are back in Contacts › Show roster: tap a contact's
   round check (or Select) to tick several, Select all ticks the ones the

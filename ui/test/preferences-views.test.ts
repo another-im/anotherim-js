@@ -667,7 +667,7 @@ describe('the preferences sheet', () => {
         await go(el, 'privacy');
         const toggle = root.querySelector<HTMLButtonElement>('.app-lock')!;
         const passphrase = root.querySelector<HTMLElement>('.storage-action')!;
-        expect(toggle.closest('.row')!.textContent).toContain("Your phone's fingerprint, face or screen lock");
+        expect(toggle.closest('.row')!.textContent).toContain("With your screen lock, fingerprint or face.");
         expect(toggle.getAttribute('aria-checked')).toBe('false');
         expect(passphrase.textContent).toContain('Encrypt with a passphrase');
         const both = toggle.closest('.card')!;
@@ -675,7 +675,8 @@ describe('the preferences sheet', () => {
         expect(both.getAttribute('aria-label')).toBe('Lock and encryption');
         // The old classes still name it, for whatever selects by them.
         expect(both.matches('.lock.storage')).toBe(true);
-        expect(both.querySelector('header .desc')?.textContent).toContain("The device's own lock guards the screen; encryption protects the data on disk.");
+        // No help line under the heading (the user, 2026-10-25): the rows say it.
+        expect(both.querySelector('header .desc')).toBeNull();
         const rows = [...both.querySelectorAll('.row')];
         expect(rows.indexOf(toggle.closest('.row')!)).toBeLessThan(rows.indexOf(passphrase.closest('.row')!));
         expect(root.querySelector('[data-group="lock-timeout"]')).toBeNull();
@@ -702,7 +703,7 @@ describe('the preferences sheet', () => {
         await go(el, 'privacy');
         const root = el.shadowRoot!;
         expect(root.querySelector('.app-lock')).toBeNull();
-        expect(root.querySelector('.lock-status')!.textContent).toContain('Lock the screen of your session instead');
+        expect(root.querySelector('.lock-status')!.textContent).toContain('Lock your screen instead');
         await backend.stop();
     });
 
@@ -781,7 +782,7 @@ describe('Lock and encryption, encrypted by default', () => {
         expect(asked).toContain('device_key_probe');
         expect(store.state.storageStatus).toBe('plaintext');
         expect(store.state.storageBlocked).toBe(false);
-        expect(status(root)).toContain('No keyring was found on this system, so your data is stored unencrypted.');
+        expect(status(root)).toContain('No keyring was found on this system.');
         expect(root.querySelector('.storage-action')!.textContent).toContain('Encrypt with a passphrase');
         expect(root.querySelector('.encrypt-now')).toBeNull();
         await backend.stop();
@@ -791,8 +792,8 @@ describe('Lock and encryption, encrypted by default', () => {
         const { load } = keyShell({ device_key_probe: true, device_key_read: K, presence_key_probe: { available: true, hardware: false, kind: 'secret-service' } });
         const { backend, root } = await page({ storageStatus: 'unlocked', deviceKey: K, keyOnly: true }, (s) => desktopKey(s, load, 'linux'));
         expect(root.querySelector('.storage-status')!.textContent).toBe('Encrypted');
-        expect(status(root)).toContain('The key is kept in your login keyring (GNOME Keyring or KWallet).');
-        expect(status(root)).toContain('With automatic login and no keyring password it is not protected at rest.');
+        expect(status(root)).toContain('Key in your login keyring (GNOME Keyring or KWallet).');
+        expect(status(root)).toContain('Readable while you are logged in.');
         // No Remove encryption, no switch, no recovery key.
         expect(root.querySelector('.storage-action')).toBeNull();
         expect(root.querySelector('.device-unlock')).toBeNull();
@@ -808,7 +809,7 @@ describe('Lock and encryption, encrypted by default', () => {
         await el.updateComplete;
         const now = root.querySelector<HTMLButtonElement>('.encrypt-now')!;
         expect(now.textContent).toContain('Encrypt now');
-        expect(status(root)).toContain('encrypt now, with no passphrase to remember');
+        expect(status(root)).toContain('This device can keep the key.');
         now.click();
         await wait(60);
         await el.updateComplete;
@@ -825,14 +826,14 @@ describe('Lock and encryption, encrypted by default', () => {
         const acl = { available: true, hardware: false, kind: 'keychain-acl' as const };
         const hello = { available: true, hardware: true, kind: 'windows-hello' as const };
         const plain = { available: true, hardware: false, kind: 'secret-service' as const };
-        expect(deviceKeyStatus('macos', enclave, true)).toBe("Encrypted. The key is held by this Mac's Secure Enclave and released with Touch ID or your password.");
-        expect(deviceKeyStatus('macos', { ...enclave, hardware: false }, true)).toBe("Encrypted. The key is kept in this Mac's keychain and released with Touch ID or your password.");
-        expect(deviceKeyStatus('macos', acl, true)).toBe("Encrypted. The key is kept in this Mac's keychain and released with Touch ID or your password.");
-        expect(deviceKeyStatus('macos', enclave, false)).toBe("Encrypted. The key is kept in this Mac's keychain.");
-        expect(deviceKeyStatus('windows', hello, true)).toBe('Encrypted. The key is held by Windows Hello.');
-        expect(deviceKeyStatus('windows', plain, true)).toBe('Encrypted. The key is kept in the Windows Credential Manager.');
-        expect(deviceKeyStatus('windows', hello, false)).toBe('Encrypted. The key is kept in the Windows Credential Manager.');
-        expect(deviceKeyStatus('linux', plain, true)).toContain('Your data is readable while you are logged in; lock your screen to protect it.');
+        expect(deviceKeyStatus('macos', enclave, true)).toBe("Key in the Secure Enclave, released with Touch ID or your password.");
+        expect(deviceKeyStatus('macos', { ...enclave, hardware: false }, true)).toBe("Key in the keychain, released with Touch ID or your password.");
+        expect(deviceKeyStatus('macos', acl, true)).toBe("Key in the keychain, released with Touch ID or your password.");
+        expect(deviceKeyStatus('macos', enclave, false)).toBe("Key in the keychain.");
+        expect(deviceKeyStatus('windows', hello, true)).toBe('Key held by Windows Hello.');
+        expect(deviceKeyStatus('windows', plain, true)).toBe('Key in the Credential Manager.');
+        expect(deviceKeyStatus('windows', hello, false)).toBe('Key in the Credential Manager.');
+        expect(deviceKeyStatus('linux', plain, true)).toContain('Readable while you are logged in.');
     });
 });
 
@@ -1292,7 +1293,7 @@ describe('unlock with this device', () => {
         const sw = root.querySelector<HTMLButtonElement>('.device-unlock')!;
         expect(sw.getAttribute('aria-checked')).toBe('true');
         expect(sw.disabled).toBe(true);
-        expect(root.querySelector('.device-unlock-hint')!.textContent).toContain("This device's key is the only way into your messages");
+        expect(root.querySelector('.device-unlock-hint')!.textContent).toContain("The only key to your messages, so it stays on.");
         sw.click();
         expect(s.actions).toEqual([]);
         await backend.stop();
@@ -1322,11 +1323,11 @@ describe('unlock with this device', () => {
         vi.spyOn(store.api, 'storageInfo').mockResolvedValue({ slots: ['device'], split, mainSlots: ['device'] } as never);
 
     for (const [what, o, split, words] of [
-        ['StrongBox and the presence key', { strongBox: true }, true, "Encrypted. The key is held by this phone's secure hardware (StrongBox) and released with your screen lock or fingerprint."],
-        ['StrongBox, not split yet', { strongBox: true }, false, "Encrypted. The key is held by this phone's secure hardware (StrongBox)."],
-        ['the Keystore and the presence key', { strongBox: false }, true, 'Encrypted. The key is held by the Android Keystore and released with your screen lock or fingerprint.'],
-        ['the Keystore, not split yet', { strongBox: false }, false, 'Encrypted. The key is held by the Android Keystore.'],
-        ['the Keystore on a phone with no screen lock', { strongBox: false, hardware: false }, true, 'Encrypted. The key is held by the Android Keystore.'],
+        ['StrongBox and the presence key', { strongBox: true }, true, "Key in StrongBox, released with your screen lock or fingerprint."],
+        ['StrongBox, not split yet', { strongBox: true }, false, "Key in StrongBox."],
+        ['the Keystore and the presence key', { strongBox: false }, true, 'Key in the Android Keystore, released with your screen lock or fingerprint.'],
+        ['the Keystore, not split yet', { strongBox: false }, false, 'Key in the Android Keystore.'],
+        ['the Keystore on a phone with no screen lock', { strongBox: false, hardware: false }, true, 'Key in the Android Keystore.'],
     ] as const) {
         it(`with the phone's key as the only slot says where it is held (${what}), with no way back to plaintext`, async () => {
             const s = keystoreShell(o);
@@ -1362,7 +1363,7 @@ describe('unlock with this device', () => {
         const { backend, root } = await page('unlocked', (store) =>
             vi.spyOn(store.api, 'storageInfo').mockResolvedValue({ slots: ['passphrase', 'device'], split: false } as never),
         );
-        expect(root.querySelector('.storage-status')!.closest('.row')!.textContent).toContain('Encrypted with your passphrase.');
+        expect(root.querySelector('.storage-status')!.closest('.row')!.textContent).toContain('With your passphrase.');
         expect(root.querySelector('.device-unlock')).not.toBeNull();
         expect(root.querySelector('.storage-action')).toBeNull();
         await backend.stop();

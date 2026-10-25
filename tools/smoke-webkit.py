@@ -1177,7 +1177,7 @@ SCREENS = [
         "anotherim.store.ui.open('preferences', { section: 'privacy' })",
         f"{PREFS}.querySelector('.lock.storage').scrollIntoView()",
         "",
-        ('the status line says where the key is kept', f"{PREFS}.querySelector('.storage-status').closest('.row').textContent.includes({json.dumps(words)})"),
+        ('the status line says where the key is kept, under Database encryption, and the card has no help text', f"{PREFS}.querySelector('.storage-status').closest('.row').textContent.includes({json.dumps(words)}) && {PREFS}.querySelector('.storage-status').closest('.row').textContent.includes('Database encryption') && !{PREFS}.querySelector('.lock.storage header .desc')"),
         ('no switch back to plaintext' if kind != 'no keyring' else 'the passphrase offered instead',
          f"!{PREFS}.querySelector('.storage-action')" if kind != 'no keyring' else f"{PREFS}.querySelector('.storage-action').textContent.includes('Encrypt with a passphrase')"),
         ('no recovery key anywhere', f"!/recovery key/i.test({PREFS}.textContent)"),
@@ -1185,15 +1185,15 @@ SCREENS = [
     ], f'&keyring={param}', None, theme)
     for theme in ('night', 'day')
     for kind, param, words in (
-        ('linux', 'linux', 'The key is kept in your login keyring (GNOME Keyring or KWallet).'),
-        ('macos', 'macos', "The key is held by this Mac's Secure Enclave and released with Touch ID or your password."),
-        ('windows', 'windows', 'The key is held by Windows Hello.'),
-        ('no keyring', 'none', 'No keyring was found on this system, so your data is stored unencrypted.'),
+        ('linux', 'linux', 'Key in your login keyring (GNOME Keyring or KWallet). Readable while you are logged in.'),
+        ('macos', 'macos', 'Key in the Secure Enclave, released with Touch ID or your password.'),
+        ('windows', 'windows', 'Key held by Windows Hello.'),
+        ('no keyring', 'none', 'No keyring was found on this system.'),
         # The phone's Keystore stand-in (`?keyring=android`, state/storage.ts's
         # mockDeviceUnlockShell): encrypted at start and split, no switch for
         # the device key (the user, 2026-10-25: "android - keychain").
-        ('android', 'android', "The key is held by this phone's secure hardware (StrongBox) and released with your screen lock or fingerprint."),
-        ('android keystore', 'android-keystore', 'The key is held by the Android Keystore and released with your screen lock or fingerprint.'),
+        ('android', 'android', 'Key in StrongBox, released with your screen lock or fingerprint.'),
+        ('android keystore', 'android-keystore', 'Key in the Android Keystore, released with your screen lock or fingerprint.'),
     )
 ] + [
     # Android's lost key (a Keystore wiped, a restore onto a new phone): the

@@ -1588,16 +1588,9 @@ export class AimPreferences extends LitElement {
             {
                 title: lock ? t('Lock and encryption') : t('Encryption'),
                 cls: 'lock storage',
-                // A split store (the split-vault design, 2026-10-20): the
-                // device's lock is what opens the messages now, not a gate
-                // over the screen alone.
-                // Not on Linux, where no prompt stands in front of the key
-                // (the status line says what the keyring protects).
-                desc: this.#storage!.split && !(desktopKey(this.store).present && !this.#storage!.deviceAvailable && desktopKey(this.store).os === 'linux')
-                    ? t("Your messages open only with the device's own lock (Touch ID, Windows Hello or your screen lock). Account credentials stay reachable for incoming calls.")
-                    : lock
-                      ? t("The device's own lock guards the screen; encryption protects the data on disk.")
-                      : t('Encryption protects the data on disk.'),
+                // No help line (the user, 2026-10-25: "remove verbose
+                // description in App lock / Encryption"): each row says its
+                // one thing in a line.
             },
             [...(lock ? this.#lockRows() : []), this.#screenRow(), ...this.#encryptionRows()],
         );
@@ -1615,8 +1608,8 @@ export class AimPreferences extends LitElement {
             title: t('Screenshot protection'),
             subtitle:
                 kind === 'android'
-                    ? t('Screenshots and screen recordings of the app come out black, and the recent-apps screen shows nothing of your chats.')
-                    : t('Screenshots, recordings and screen sharing show the app’s windows empty.'),
+                    ? t('Screenshots and the recent-apps preview show nothing.')
+                    : t('Screenshots and screen sharing show the windows empty.'),
             checked: screenProtected(this.store, !!this.#lock?.active),
             cls: 'screen-protect',
             onChange: (on) => setScreenProtected(this.store, on),
@@ -1627,13 +1620,13 @@ export class AimPreferences extends LitElement {
         const lock = this.#lock!;
         if (!lock.available) {
             return [
-                infoRow({ label: t('App lock'), value: t('Not available') }),
+                infoRow({ label: t('Lock application'), value: t('Not available') }),
                 noteRow(lockMissing(lock.kind), { cls: 'lock-status' }),
             ];
         }
         return [
             toggleRow({
-                title: t('App lock'),
+                title: t('Lock application'),
                 subtitle: lockName(lock.kind),
                 checked: lock.on,
                 cls: 'app-lock',
@@ -1738,27 +1731,26 @@ export class AimPreferences extends LitElement {
                 : status === 'plaintext' || status === 'pending-encrypt'
                   ? t('Not encrypted')
                   : t('Encrypted');
+        // One line under the state (the user, 2026-10-25: "be not such
+        // verbose but clean and understandable"): where the key is, or
+        // what the next step costs.
         let detail: string | undefined;
         if (status === 'plaintext') {
             detail = c.keyStoreMissing
-                ? t('No keyring was found on this system, so your data is stored unencrypted.')
+                ? t('No keyring was found on this system.')
                 : keyStore
-                  ? t('This device can keep the key: encrypt now, with no passphrase to remember.')
-                  : t(
-                        'Encrypting sets a passphrase you will be asked for every time another.im starts. There is no way to recover the data if you forget it. Takes effect the next time another.im starts.',
-                    );
+                  ? t('This device can keep the key.')
+                  : t('A passphrase is asked for at every start and cannot be recovered.');
         } else if (status === 'unlocked') {
             detail = desktop && deviceKeyed
                 ? deviceKeyStatus(dk.os, dk.presence, c.split)
                 : phoneKeyed
                   ? androidKeyStatus(c.deviceStrongBox === true, c.split && c.deviceHardware === true)
-                  : keyStore
-                    ? t('Encrypted with your passphrase.')
-                    : t('Removing encryption writes everything back out as plaintext. Takes effect the next time another.im starts.');
+                  : t('With your passphrase.');
         } else if (status === 'pending-encrypt') {
-            detail = t('Encryption is set to be enabled the next time another.im starts.');
+            detail = t('Turns on at the next start.');
         } else if (status === 'pending-decrypt') {
-            detail = t('Removing encryption is set to happen the next time another.im starts.');
+            detail = t('Turns off at the next start.');
         }
         const action: Record<string, string> = {
             plaintext: keyStore ? t('Encrypt now') : t('Encrypt with a passphrase…'),
@@ -1769,7 +1761,7 @@ export class AimPreferences extends LitElement {
         if (!keyStore) action.unlocked = t('Remove encryption…');
         return [
             infoRow({
-                label: t('Messages and accounts on this device'),
+                label: t('Database encryption'),
                 value: html`<span class="storage-status">${value}</span>`,
                 subtitle: detail,
             }),
@@ -1792,9 +1784,7 @@ export class AimPreferences extends LitElement {
             status === 'unlocked' && c.deviceAvailable && !phoneKeyed
                 ? toggleRow({
                       title: t('Unlock with this device'),
-                      subtitle: t(
-                          'The passphrase is not asked for when another.im starts, and new messages can be fetched when a push arrives. Anyone who can unlock this phone can read your chats. The passphrase still opens them.',
-                      ),
+                      subtitle: t('No passphrase at start. Anyone who can unlock this phone can read your chats.'),
                       checked: c.deviceOn,
                       cls: 'device-unlock',
                       // Not off while this device's key is the only way into
@@ -1806,7 +1796,7 @@ export class AimPreferences extends LitElement {
                   })
                 : nothing,
             status === 'unlocked' && c.deviceAvailable && !phoneKeyed && c.deviceOn && c.mainPassphraseMissing
-                ? noteRow(t("This device's key is the only way into your messages, so it stays on."), { cls: 'device-unlock-hint' })
+                ? noteRow(t('The only key to your messages, so it stays on.'), { cls: 'device-unlock-hint' })
                 : nothing,
         ];
     }
@@ -1820,7 +1810,7 @@ export class AimPreferences extends LitElement {
      */
     #presenceRows(c: StorageControl, phoneKeyed = false): unknown[] {
         if (!c.split || !c.deviceTiers) return [];
-        const note = c.deviceHardware === false ? t('This phone has no secure screen lock, so the key that opens your messages is not protected by hardware.') : '';
+        const note = c.deviceHardware === false ? t('No secure screen lock on this phone: the key is not protected by hardware.') : '';
         return [
             phoneKeyed
                 ? nothing
@@ -2190,21 +2180,15 @@ declare global {
  */
 export function deviceKeyStatus(os: DesktopOs, presence: PresenceProbe | null, split: boolean): string {
     if (os === 'linux') {
-        return t(
-            'Encrypted. The key is kept in your login keyring (GNOME Keyring or KWallet). Your data is readable while you are logged in; lock your screen to protect it. With automatic login and no keyring password it is not protected at rest.',
-        );
+        return t('Key in your login keyring (GNOME Keyring or KWallet). Readable while you are logged in.');
     }
     if (os === 'macos') {
         if (split && presence?.kind === 'secure-enclave' && presence.hardware) {
-            return t("Encrypted. The key is held by this Mac's Secure Enclave and released with Touch ID or your password.");
+            return t('Key in the Secure Enclave, released with Touch ID or your password.');
         }
-        return split
-            ? t("Encrypted. The key is kept in this Mac's keychain and released with Touch ID or your password.")
-            : t("Encrypted. The key is kept in this Mac's keychain.");
+        return split ? t('Key in the keychain, released with Touch ID or your password.') : t('Key in the keychain.');
     }
-    return split && presence?.kind === 'windows-hello'
-        ? t('Encrypted. The key is held by Windows Hello.')
-        : t('Encrypted. The key is kept in the Windows Credential Manager.');
+    return split && presence?.kind === 'windows-hello' ? t('Key held by Windows Hello.') : t('Key in the Credential Manager.');
 }
 
 /**
@@ -2217,24 +2201,20 @@ export function deviceKeyStatus(os: DesktopOs, presence: PresenceProbe | null, s
  */
 export function androidKeyStatus(strongBox: boolean, presence: boolean): string {
     if (strongBox) {
-        return presence
-            ? t("Encrypted. The key is held by this phone's secure hardware (StrongBox) and released with your screen lock or fingerprint.")
-            : t("Encrypted. The key is held by this phone's secure hardware (StrongBox).");
+        return presence ? t('Key in StrongBox, released with your screen lock or fingerprint.') : t('Key in StrongBox.');
     }
-    return presence
-        ? t('Encrypted. The key is held by the Android Keystore and released with your screen lock or fingerprint.')
-        : t('Encrypted. The key is held by the Android Keystore.');
+    return presence ? t('Key in the Android Keystore, released with your screen lock or fingerprint.') : t('Key in the Android Keystore.');
 }
 
 /** What lifts the app lock on this device, under the switch. */
 function lockName(kind: SystemLockKind): string {
     switch (kind) {
         case 'android':
-            return t("Your phone's fingerprint, face or screen lock, at start and after time away.");
+            return t('With your screen lock, fingerprint or face.');
         case 'windows':
-            return t('Windows Hello, at start and after time away.');
+            return t('With Windows Hello.');
         case 'macos':
-            return t('Touch ID or your Mac password, at start and after time away.');
+            return t('With Touch ID or your Mac password.');
         default:
             return '';
     }
@@ -2244,12 +2224,12 @@ function lockName(kind: SystemLockKind): string {
 function lockMissing(kind: SystemLockKind): string {
     switch (kind) {
         case 'android':
-            return t('Set a screen lock on the phone first: the app lock is the phone\'s own.');
+            return t('Set a screen lock on the phone first.');
         case 'windows':
-            return t('Set up Windows Hello first: the app lock is the system\'s own.');
+            return t('Set up Windows Hello first.');
         case 'macos':
-            return t('Set a password for your Mac account first: the app lock is the system\'s own.');
+            return t('Set a password for your Mac account first.');
         default:
-            return t('There is no app lock here: the system has none another.im can ask for. Lock the screen of your session instead.');
+            return t('Not available on this system. Lock your screen instead.');
     }
 }
