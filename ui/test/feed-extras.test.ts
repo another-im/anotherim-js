@@ -64,7 +64,7 @@ describe('the delivery ticks', () => {
         expect(read.shadowRoot!.querySelector('.read-eye, svg[data-icon="eye"]')).toBeNull();
     });
 
-    it('draws the eye first in the meta line, inside the bubble, on the row handed readHere', async () => {
+    it('draws the eye in the meta line after the time and before the ticks, on the row handed readHere', async () => {
         const el = document.createElement('aim-message-row') as AimMessageRow;
         el.message = msg({ remote_status: 'read' });
         el.readHere = true;
@@ -72,7 +72,8 @@ describe('the delivery ticks', () => {
         await el.updateComplete;
         const eye = el.shadowRoot!.querySelector('.read-eye')!;
         expect(eye.parentElement!.classList.contains('meta')).toBe(true);
-        expect(eye.parentElement!.firstElementChild).toBe(eye);
+        expect(eye.previousElementSibling!.textContent).toMatch(/\d/);
+        expect(eye.nextElementSibling!.querySelector('svg.tick')).not.toBeNull();
         expect(eye.closest('.bubble')).not.toBeNull();
         expect(eye.getAttribute('title')).toBe('Read up to here');
         expect(el.shadowRoot!.querySelector('.row > .read-eye')).toBeNull();
@@ -105,12 +106,12 @@ describe('the delivery ticks', () => {
         expect(el.shadowRoot!.querySelector('.read-eye')!.classList.contains('read-eye--verified')).toBe(false);
     });
 
-    it('colours no tick; the eye pushed left, in the verified shield\'s colour beside one', () => {
+    it('colours no tick; the eye in the verified shield\'s colour beside one', () => {
         const css = String((customElements.get('aim-message-row') as unknown as { styles: unknown }).styles);
         const flat = css.replace(/\s+/g, ' ');
         expect(flat).not.toMatch(/\.tick--(sent|delivered|read)[^{]*\{[^}]*color:/);
         expect(flat).not.toContain('receipt-edge');
-        expect(flat).toContain('.meta .read-eye { display: inline-flex; margin-right: auto; }');
+        expect(flat).toContain('.meta .read-eye { display: inline-flex; }');
         expect(flat).toContain('.row--own .meta .read-eye--verified { color: var(--receipt); }');
         expect(flat).toContain('.row--own .meta .shield--verified { color: var(--receipt); }');
     });

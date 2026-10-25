@@ -432,16 +432,16 @@ export class AimMessageRow extends LitElement {
                indicator - it should be at the left side INSIDE bubble.
                color and shape is the same as omemo shield. should be
                aligned left side of bubble. and should be only ONE eye -
-               in the last read message"): first in the meta line, pushed
-               to the bubble's left edge while the time, the shield and the
-               ticks keep the right. The shield's size, fill, edge and cut
+               in the last read message"; then, "final adjustment of the
+               eye: move it to the right, after clock, BEFORE delivery
+               mark"): in the meta line between the time and the ticks. The
+               shield's size, fill, edge and cut
                (shield.ts \`readEye\`), in the colour the row's shield has:
                the meta line's, or \`--receipt\` beside a verified one. In
                the line's flow, so the bubble widens for it only where the
                meta line is already its widest part. */
             .meta .read-eye {
                 display: inline-flex;
-                margin-right: auto;
             }
 
             .row--own .meta .read-eye--verified {
@@ -1239,11 +1239,11 @@ export class AimMessageRow extends LitElement {
                 ${modules.threads && this.threadFooter && this.threadFooter.count > 0 && !m.retracted ? this.#threadFooter(this.threadFooter) : nothing}
                 ${danger ? html`<div class="danger-line" role="note">${icon(danger === 'refused' ? 'shieldCross' : 'lockOpen', 14)}<span>${danger === 'refused' ? t('Sent from a key you refused') : t('Not encrypted')}</span></div>` : nothing}
                 <div class="meta">
-                    ${readHere ? this.#readEye(m) : nothing}
                     ${m.encryption === 'omemo' ? this.#omemoMark(m) : nothing}
                     ${this.pinned ? html`<span class="pinned" title=${t('Pinned')}>${icon('pushPin', 12)}</span>` : nothing}
                     ${m.edited ? html`<span title=${t('Edited')}>${t('edited')}</span>` : nothing}
                     <span>${clock(m.newtimestamp || m.timestamp)}</span>
+                    ${readHere ? this.#readEye(m) : nothing}
                     ${own ? this.#status() : nothing}
                 </div>
                 ${own ? this.#failedLine(m) : nothing}
