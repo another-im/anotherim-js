@@ -119,7 +119,8 @@ describe('the badge on <aim-avatar>', () => {
         expect(rule).toMatch(/left: max\(-1px, calc\(var\(--size, var\(--avatar\)\) \* 0\.1464 - var\(--nb\) \/ 2\)\)/);
         expect(rule).toMatch(/top: max\(-1px, calc\(var\(--size, var\(--avatar\)\) \* 0\.1464 - var\(--nb\) \/ 2\)\)/);
         expect(rule).not.toMatch(/right|bottom/);
-        expect(rule).toMatch(/border: 2px solid/);
+        // No edge: one in the surface colour read as a dark ring on the chat list.
+        expect(rule).not.toMatch(/border:/);
     });
 
     it('marks a bridged room as a room, and an occupant by the real JID the room gives', async () => {

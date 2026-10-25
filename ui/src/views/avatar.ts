@@ -120,8 +120,10 @@ export class AimAvatar extends LitElement {
 
             /* The network a contact lives on, through a gateway: its mark on
                a disc of its colour at the top left, opposite the presence
-               dot at the bottom right, edged like the dot in the surface's
-               colour so it reads over any picture. 16px on the chat list's
+               dot at the bottom right, with no edge (the user, 2026-10-25:
+               "the telegram icon have strange dark border. looks awful": an
+               edge in the surface's colour read as a dark ring on the chat
+               list, whose ground is not the surface). 16px on the chat list's
                40px faces, kept between 14px and 24px; centred on the round
                picture's edge at 45 degrees (0.1464 of the picture in from
                the corner), as far out as the dot's -1px on a small one. */
@@ -133,7 +135,6 @@ export class AimAvatar extends LitElement {
                 width: var(--nb);
                 height: var(--nb);
                 border-radius: 50%;
-                border: 2px solid var(--badge-ring, var(--surface));
                 background: var(--net);
                 display: grid;
                 place-items: center;
