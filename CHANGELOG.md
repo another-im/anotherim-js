@@ -26,6 +26,10 @@ talks to the server.
   gateway and are not end-to-end encrypted".
 
 **Changed**
+- The message bar is laid out as in Telegram: an upright paperclip at
+  the left, the text field a rounded pill with the stickers button inside
+  it at its right end, and the round voice-message or Send button beside
+  it. The buttons stay on the field's bottom line as it grows.
 - A chat without OMEMO says what it lacks: "Not end-to-end encrypted" on
   the padlock and in Encryption information, and "Messages in this chat
   are not end-to-end encrypted" on the card under the header, which

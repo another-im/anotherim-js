@@ -2485,7 +2485,7 @@ def sticker_screens(theme):
             OPEN_PAVEL,
             # The delivery sheet the mock's first connection may open is not the picker's.
             "anotherim.store.ui.closeAll()",
-            f"{STK_COMPOSER}.querySelector('.attach.stickers').click()",
+            f"{STK_COMPOSER}.querySelector('.stickers').click()",
             "",
             ('the picker floats over the field, 400 by 420 at most', f"(() => {{ const r = {STK_PICKER_EL}.getBoundingClientRect(); return {STK_PICKER_EL}.hasAttribute('floating') && r.width <= 400.5 && r.width > 300 && r.height <= 420.5 && r.height > 300; }})()"),
             ('a search field over the tabs', f"!!{STK_PICKER}.querySelector('.search input[type=search]')"),
@@ -2495,7 +2495,7 @@ def sticker_screens(theme):
             f"{STK_PICKER}.querySelectorAll('.grid button')[2].click()",
             ('a tap sends it and puts the picker away', f"!{CHAT}.querySelector('aim-sticker-picker') && {ROWS}.some((r) => r.message && r.message.sticker && r.message.is_outgoing)"),
             "anotherim.store.ui.closeAll()",
-            f"{STK_COMPOSER}.querySelector('.attach.stickers').click()",
+            f"{STK_COMPOSER}.querySelector('.stickers').click()",
             "",
             ('opened again, the clock comes first and shows the one sent', f"(() => {{ const t = {STK_PICKER}.querySelectorAll('[role=tab]'); return t[0].classList.contains('recent') && t[0].getAttribute('aria-selected') === 'true' && {STK_PICKER}.querySelectorAll('.grid button').length === 1; }})()"),
             f"(() => {{ const i = {STK_PICKER}.querySelector('.search input'); i.value = 'yes'; i.dispatchEvent(new Event('input')); }})()",
@@ -2503,7 +2503,7 @@ def sticker_screens(theme):
         ], '', None, theme),
         (f'sticker picker phone{suffix}', 380, 720, [
             OPEN_PAVEL,
-            f"{STK_COMPOSER}.querySelector('.attach.stickers').click()",
+            f"{STK_COMPOSER}.querySelector('.stickers').click()",
             "",
             ('on a phone the picker is the stickers sheet, the whole window wide', f"(() => {{ const p = {OVERLAYS}.querySelector('.sheet-slot[data-kind=stickers] aim-sticker-picker'); return !!p && Math.abs(p.getBoundingClientRect().width - innerWidth) < 1; }})()"),
             ('its cells sit inside it', STK_INSIDE(STK_PICKER_EL, STK_PICKER, '.grid button')),
@@ -2545,6 +2545,62 @@ def sticker_screens(theme):
 
 
 SCREENS += sticker_screens('night') + sticker_screens('day')
+
+# The input bar in Telegram's arrangement (the user, 2026-10-25: "symbolic
+# attach icon at the left; emojis/stickers button at the right; next to it -
+# voicemessage/send button; design similar but not same"): the paperclip,
+# the pill with the sticker button inside its right end, then the round
+# mic or Send in the accent, all 40px and on one bottom line, 8px apart.
+# Empty, and with three lines typed (Send, the buttons still at the bottom),
+# at desktop and phone width, in Night and Day.
+BAR_ROOT = f"{CHAT}.querySelector('aim-composer').shadowRoot"
+BAR_PARTS = (f"(() => {{ const r = {BAR_ROOT}; const g = (s) => r.querySelector(s).getBoundingClientRect(); "
+             "const go = r.querySelector('.send') || r.querySelector('.mic'); "
+             "return { a: g('.attach'), f: g('.field'), t: g('textarea'), s: g('.stickers'), b: go.getBoundingClientRect(), go }; })()")
+BAR_ORDER = (f"(() => {{ const p = {BAR_PARTS}; const near = (x, y) => Math.abs(x - y) <= 1; "
+             "return p.a.right <= p.f.left && p.f.left - p.a.right >= 6 && p.f.left - p.a.right <= 10 "
+             "&& p.t.left >= p.f.left && p.t.right <= p.s.left + 0.5 && p.s.left >= p.f.left && p.s.right <= p.f.right + 0.5 "
+             "&& p.b.left >= p.f.right && p.b.left - p.f.right >= 6 && p.b.left - p.f.right <= 10 "
+             "&& [p.a, p.s, p.b].every((x) => near(x.bottom, p.f.bottom) || near(x.bottom, p.f.bottom - 1)) "
+             "&& near(p.b.height, 40) && near(p.a.height, 40); })()")
+BAR_ACCENT = (f"(() => {{ const r = {BAR_ROOT}; const go = r.querySelector('.send') || r.querySelector('.mic'); "
+              "const probe = document.createElement('i'); probe.style.cssText = 'background: var(--accent); color: var(--text-on-accent)'; r.append(probe); "
+              "const want = getComputedStyle(probe); const bg = want.backgroundColor, fg = want.color; probe.remove(); "
+              "const cs = getComputedStyle(go); const b = go.getBoundingClientRect(); "
+              "return cs.backgroundColor === bg && cs.color === fg && cs.borderRadius === '50%' && Math.abs(b.width - b.height) < 0.5; })()")
+BAR_PILL = (f"(() => {{ const r = {BAR_ROOT}; const f = r.querySelector('.field'); const cs = getComputedStyle(f); "
+            "const probe = document.createElement('i'); probe.style.cssText = 'background: var(--field); color: var(--text-dim)'; r.append(probe); "
+            "const want = getComputedStyle(probe); const bg = want.backgroundColor, dim = want.color; probe.remove(); "
+            "return cs.backgroundColor === bg && cs.borderTopLeftRadius === '20px' "
+            "&& getComputedStyle(r.querySelector('.attach')).color === dim && getComputedStyle(r.querySelector('.stickers')).color === dim "
+            "&& r.querySelector('.attach svg').dataset.icon === 'paperclip'; })()")
+BAR_TYPE = f"(() => {{ const a = {BAR_ROOT}.querySelector('textarea'); a.focus(); a.value = 'one line\\ntwo lines\\nand a third that runs on a little'; a.dispatchEvent(new Event('input')); }})()"
+
+
+def composer_screens(theme):
+    suffix = f' {theme}'
+    out = []
+    for label, width in (('', 1100), (' phone', 380)):
+        out.append((f'composer{label}{suffix}', width, 720, [
+            OPEN_PAVEL,
+            "anotherim.store.ui.closeAll()",
+            ('attach, the pill with the stickers at its right end, then the round button', BAR_ORDER),
+            ('the pill in --field, its icons dim, the paperclip upright', BAR_PILL),
+            ('the mic or Send a filled accent circle of the field\'s height', BAR_ACCENT),
+        ], '', None, theme))
+        out.append((f'composer typed{label}{suffix}', width, 720, [
+            OPEN_PAVEL,
+            "anotherim.store.ui.closeAll()",
+            BAR_TYPE,
+            "",
+            ('three lines grow the pill', f"{BAR_PARTS}.f.height >= 78"),
+            ('and Send stands at the right, the buttons on the pill\'s bottom line', f"{BAR_ROOT}.querySelector('.send') && !{BAR_ROOT}.querySelector('.send').disabled && {BAR_ORDER}"),
+            ('Send is the accent circle', BAR_ACCENT),
+        ], '', None, theme))
+    return out
+
+
+SCREENS += composer_screens('night') + composer_screens('day')
 
 # The XML console's own window (`?view=xml-console`, console-window.ts):
 # the console alone, fed over the BroadcastChannel its opener would answer

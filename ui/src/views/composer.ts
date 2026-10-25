@@ -145,25 +145,53 @@ export class AimComposer extends LitElement {
                 border-top: var(--hairline-width) solid var(--hairline);
             }
 
+            /* Telegram's arrangement, in our own look (the user,
+               2026-10-25): the paperclip at the left, the field a pill
+               with the sticker button inside it at its right end, and the
+               round mic or Send beside it. Every part is the field's 40px
+               and sits on the bar's bottom line, so a field grown to
+               several lines keeps its buttons by its last one. */
             form {
                 display: flex;
                 gap: 8px;
                 align-items: flex-end;
             }
 
+            .field {
+                flex: 1;
+                min-width: 0;
+                display: flex;
+                align-items: flex-end;
+                border: var(--hairline-width) solid var(--hairline);
+                border-radius: 20px;
+                background: var(--field);
+            }
+
+            .field[hidden] {
+                display: none;
+            }
+
+            .field:has(textarea:focus-visible) {
+                border-color: var(--accent);
+            }
+
             /* border-box, and #fit() measures the same way whether the box
                is empty or not: the box once grew 2px on the first keystroke,
                because the empty box was its min-height while a typed line
                was scrollHeight (padding, no border) plus the border. */
+            /* The words' box inside the pill: no border or fill of its
+               own, the pill draws both. min-height is the pill's 40px less
+               its two hairlines, so the empty pill is 40px as the buttons. */
             textarea {
                 flex: 1;
+                min-width: 0;
                 box-sizing: border-box;
-                min-height: 40px;
+                min-height: calc(40px - 2 * var(--hairline-width));
                 max-height: 40vh;
-                padding: 10px 12px;
-                border: var(--hairline-width) solid var(--hairline);
-                border-radius: var(--radius-card);
-                background: var(--field);
+                padding: 9px 4px 9px 16px;
+                border: 0;
+                border-radius: 20px;
+                background: transparent;
                 color: var(--text-primary);
                 /* The line-height after the font: the shorthand resets it,
                    and declared before it the 20px was lost to the page's
@@ -201,8 +229,12 @@ export class AimComposer extends LitElement {
             }
 
             textarea:focus-visible {
-                border-color: var(--accent);
                 outline: none;
+            }
+
+            /* No sticker button (a thread pane): the words keep a margin at the right too. */
+            textarea:last-child {
+                padding-right: 16px;
             }
 
             .send {
@@ -323,8 +355,8 @@ export class AimComposer extends LitElement {
                 display: flex;
                 align-items: center;
                 gap: 10px;
-                padding: 9px 14px;
-                border-radius: var(--radius-card);
+                padding: 9px 16px;
+                border-radius: 20px;
                 background: var(--field);
                 color: var(--text-dim);
                 font-size: var(--font-size-small);
@@ -371,6 +403,33 @@ export class AimComposer extends LitElement {
             .attach:hover {
                 background: var(--menu-hover);
                 color: var(--text-primary);
+            }
+
+            /* Inside the pill at its right end, a little narrower than tall. */
+            .stickers {
+                width: 40px;
+                height: calc(40px - 2 * var(--hairline-width));
+                border-radius: 20px;
+                color: var(--text-dim);
+                display: grid;
+                place-items: center;
+                flex: 0 0 auto;
+            }
+
+            .stickers:hover {
+                color: var(--text-primary);
+            }
+
+            .attach:disabled,
+            .stickers:disabled {
+                opacity: 0.45;
+                cursor: default;
+            }
+
+            .attach:disabled:hover,
+            .stickers:disabled:hover {
+                background: none;
+                color: var(--text-dim);
             }
 
             input[type='file'] {
@@ -802,41 +861,43 @@ export class AimComposer extends LitElement {
                 @mousedown=${this.#keepCaret}
                 @click=${this.#pick}
             >
-                ${icon('attachFile')}<span class="sr-only">${t('Attach a file')}</span>
+                ${icon('paperclip', 22)}<span class="sr-only">${t('Attach a file')}</span>
             </button>
-            ${this.stickers
-                ? html`<button
-                      class="attach stickers"
-                      type="button"
-                      ?disabled=${this.disabled}
-                      title=${t('Stickers')}
-                      @pointerdown=${this.#keepCaret}
-                      @mousedown=${this.#keepCaret}
-                      @click=${() => this.#fire('stickers', {})}
-                  >
-                      ${icon('sticker')}<span class="sr-only">${t('Stickers')}</span>
-                  </button>`
-                : nothing}
             ${this.rec ? this.#recordingBar(this.rec) : nothing}
-            <textarea
-                ?hidden=${!!this.rec}
-                id="draft"
-                rows="1"
-                placeholder=${this.placeholder || nothing}
-                aria-label=${this.label || this.placeholder || nothing}
-                aria-autocomplete=${this.mentionSource ? 'list' : nothing}
-                aria-controls=${this.mentionPicker ? 'mention-picker' : nothing}
-                aria-expanded=${this.mentionSource ? (this.mentionPicker ? 'true' : 'false') : nothing}
-                aria-activedescendant=${this.mentionPicker ? `mention-${this.mentionPicker.active}` : nothing}
-                ?disabled=${this.disabled}
-                .value=${this.draft}
-                @input=${this.#onInput}
-                @click=${this.#syncPicker}
-                @keyup=${this.#onKeyup}
-                @blur=${this.#onBlur}
-                @keydown=${this.#onKeydown}
-                @paste=${this.#onPaste}
-            ></textarea>
+            <div class="field" ?hidden=${!!this.rec}>
+                <textarea
+                    ?hidden=${!!this.rec}
+                    id="draft"
+                    rows="1"
+                    placeholder=${this.placeholder || nothing}
+                    aria-label=${this.label || this.placeholder || nothing}
+                    aria-autocomplete=${this.mentionSource ? 'list' : nothing}
+                    aria-controls=${this.mentionPicker ? 'mention-picker' : nothing}
+                    aria-expanded=${this.mentionSource ? (this.mentionPicker ? 'true' : 'false') : nothing}
+                    aria-activedescendant=${this.mentionPicker ? `mention-${this.mentionPicker.active}` : nothing}
+                    ?disabled=${this.disabled}
+                    .value=${this.draft}
+                    @input=${this.#onInput}
+                    @click=${this.#syncPicker}
+                    @keyup=${this.#onKeyup}
+                    @blur=${this.#onBlur}
+                    @keydown=${this.#onKeydown}
+                    @paste=${this.#onPaste}
+                ></textarea>
+                ${this.stickers
+                    ? html`<button
+                          class="stickers"
+                          type="button"
+                          ?disabled=${this.disabled}
+                          title=${t('Stickers')}
+                          @pointerdown=${this.#keepCaret}
+                          @mousedown=${this.#keepCaret}
+                          @click=${() => this.#fire('stickers', {})}
+                      >
+                          ${icon('sticker', 22)}<span class="sr-only">${t('Stickers')}</span>
+                      </button>`
+                    : nothing}
+            </div>
             ${mic || this.rec
                 ? this.#micButton()
                 : html`<button

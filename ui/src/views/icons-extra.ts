@@ -6,7 +6,8 @@ import type { IconNode } from './icon-node.js';
  * strokes the generated set). Lucide carries no brand marks, so the networks
  * a gateway stands for are drawn here: Telegram's paper plane in its ring,
  * and Matrix's bracketed m. The telephone's dial pad is Lucide's `grip`
- * (icons.ts, `sip`).
+ * (icons.ts, `sip`). The composer's attach button is an upright paperclip,
+ * three straight runs and three turns, where Lucide's lies at a slant.
  */
 export const extraIcons = {
     telegram: [
@@ -22,4 +23,5 @@ export const extraIcons = {
         ['path', { d: 'M8 11a2 2 0 0 1 4 0v5' }],
         ['path', { d: 'M12 11a2 2 0 0 1 4 0v5' }],
     ],
+    paperclip: [['path', { d: 'M17 8v8a5 5 0 0 1-10 0V6.5a3.5 3.5 0 0 1 7 0V16a2 2 0 0 1-4 0V8' }]],
 } satisfies Record<string, IconNode>;

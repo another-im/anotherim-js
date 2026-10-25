@@ -172,16 +172,17 @@ describe('the caret after a send', () => {
         expect(deepActiveElement()).not.toBe(area(el));
     });
 
-    it('the paperclip, the mic, the banner and the tray leave the caret in the field too', async () => {
+    it('the paperclip, the stickers, the mic, the banner and the tray leave the caret in the field too', async () => {
         const el = await composer({
             voice: true,
+            stickers: true,
             banner: { title: 'Reply to Pavel', body: 'the line', cancel: 'Cancel reply' },
             tray: [{ id: 'q-1', file: new File(['x'], 'x.txt'), name: 'x.txt', size: 1, mime: 'text/plain', preview: '' }],
         });
         const a = area(el);
         a.focus();
         const root = el.shadowRoot!;
-        for (const sel of ['.attach', '.banner .x', '.tile .x']) {
+        for (const sel of ['.attach', '.stickers', '.banner .x', '.tile .x']) {
             const down = tap(root.querySelector<HTMLElement>(sel)!);
             expect(down.defaultPrevented, sel).toBe(true);
             expect(deepActiveElement(), sel).toBe(a);
@@ -232,6 +233,51 @@ async function page(jid = PAVEL) {
     };
     return { store, view, composer, settle, done };
 }
+
+describe('the bar, in Telegram\'s arrangement', () => {
+    // The user, 2026-10-25: "symbolic attach icon at the left; emojis/stickers
+    // button at the right; next to it - voicemessage/send button".
+    const order = (c: AimComposer) =>
+        [...c.shadowRoot!.querySelectorAll('form > button, form > .field, form > .field > *')].map((e) =>
+            e.matches('.field') ? 'field' : e.localName === 'textarea' ? 'textarea' : e.classList[0],
+        );
+
+    it('puts the paperclip left of the pill, the stickers inside it at its right end, and the mic beside it', async () => {
+        const c = await composer({ voice: true, stickers: true });
+        expect(order(c)).toEqual(['attach', 'field', 'textarea', 'stickers', 'mic']);
+        expect(c.shadowRoot!.querySelector('.attach svg')!.getAttribute('data-icon')).toBe('paperclip');
+        expect(c.shadowRoot!.querySelector('.stickers svg')!.getAttribute('data-icon')).toBe('sticker');
+        expect(c.shadowRoot!.querySelector('.stickers')!.getAttribute('title')).toBe('Stickers');
+    });
+
+    it('turns the mic into Send once there are words, in the same place', async () => {
+        const c = await composer({ voice: true, stickers: true });
+        type(c, 'hi');
+        await c.updateComplete;
+        expect(order(c)).toEqual(['attach', 'field', 'textarea', 'stickers', 'send']);
+    });
+
+    it('has no sticker button where the owner offers none (a thread pane)', async () => {
+        const c = await composer({ voice: false });
+        expect(order(c)).toEqual(['attach', 'field', 'textarea', 'send']);
+    });
+
+    it('greys every button out with the field', async () => {
+        const c = await composer({ voice: false, stickers: true, disabled: true, value: 'x' });
+        for (const sel of ['.attach', '.stickers', '.send']) {
+            expect(c.shadowRoot!.querySelector<HTMLButtonElement>(sel)!.disabled, sel).toBe(true);
+        }
+        expect(area(c).disabled).toBe(true);
+    });
+
+    it('opens the sticker picker from the button in the pill', async () => {
+        const c = await composer({ stickers: true });
+        let asked = 0;
+        c.addEventListener('stickers', () => asked++);
+        c.shadowRoot!.querySelector<HTMLButtonElement>('.stickers')!.click();
+        expect(asked).toBe(1);
+    });
+});
 
 describe('the caret after a send, on the chat page', () => {
     it('Enter and a tap on Send each leave the same field focused and empty, the message in the feed', async () => {
