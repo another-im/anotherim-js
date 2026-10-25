@@ -20,6 +20,8 @@ import './trust-list.js';
 import './verify-keys.js';
 import './own-review.js';
 import { omemoDevices } from '../state/omemo.js';
+import type { OmemoMode } from '../protocol/generated/api.js';
+import { reason } from '../state/reason.js';
 import { ownDevicesToReview } from '../state/own-review.js';
 
 /** The state line's heading: what the next message will be. */
@@ -115,9 +117,14 @@ export function canEnable(s: OmemoChatState): boolean {
  * the devices no list names any more behind "Show inactive devices".
  * Neither our own devices nor the switch are here any more (the user,
  * 2026-10-05): ours are this window opened on our own account, from the
- * Encryption tile of contact info about ourselves, and the mode is the padlock's menu, on a tap
+ * Encryption tile of contact info about ourselves, and the switch is the padlock's menu, on a tap
  * (chat-view.ts, `#lockMenu`), where turning it off asks first; a
- * right-click or a long press on the padlock opens this window.
+ * right-click or a long press on the padlock opens this window. The
+ * OMEMO versions (`omemo set_mode`: auto, OMEMO 2 only, legacy only) are
+ * chosen here, under the state line, since the padlock's menu stopped
+ * offering them (the user, 2026-10-25: "in the lock icon we no more can
+ * disable/enable single omemo version (but still can be done through
+ * encryption menu with this contact)").
  *
  * Closing changes nothing: ✕, Esc and a click outside only close
  * (`<aim-sheet>`'s `close`, which the sheet stack takes).
@@ -166,6 +173,50 @@ export class AimEncryptionInfo extends LitElement {
                 margin: 2px 0 0;
                 color: var(--text-dim);
                 font-size: var(--font-size-small);
+            }
+
+            /* The versions: a row across the card, under the state line. */
+            .versions {
+                grid-column: 1 / -1;
+                display: grid;
+                gap: 6px;
+                margin-top: 6px;
+            }
+
+            .versions-title {
+                font-size: var(--font-size-small);
+                color: var(--text-dim);
+            }
+
+            .seg {
+                display: flex;
+                padding: 3px;
+                border-radius: var(--radius-control);
+                background: var(--field);
+                border: var(--hairline-width) solid var(--hairline);
+            }
+
+            .seg button {
+                flex: 1 1 0;
+                min-width: 0;
+                padding: 6px 8px;
+                border-radius: var(--radius-control);
+                font-size: var(--font-size-small);
+                color: var(--text-dim);
+                white-space: nowrap;
+                overflow: hidden;
+                text-overflow: ellipsis;
+            }
+
+            .seg button:hover:not([aria-checked='true']) {
+                color: var(--text-primary);
+            }
+
+            .seg button[aria-checked='true'] {
+                background: var(--surface);
+                color: var(--text-primary);
+                font-weight: 600;
+                box-shadow: var(--shadow-raised);
             }
 
             .toggle .switch {
@@ -338,6 +389,7 @@ export class AimEncryptionInfo extends LitElement {
                     <p class="why">${encryptionReason(st, name)}</p>
                     ${st.enabled ? this.#version(st) : nothing}
                 </div>
+                ${st.enabled ? this.#modeRow(this.jid) : nothing}
             </section>
 
             <section class="card keys">
@@ -414,6 +466,38 @@ export class AimEncryptionInfo extends LitElement {
                 : nothing}`;
     }
 
+    /**
+     * Which OMEMO versions the chat writes in (`omemo mode`): Auto (each
+     * device under the newest it speaks), OMEMO 2 only, or legacy only.
+     * Nothing is picked while the mode is being read; a refusal puts the
+     * old one back (OmemoChats.setMode) and says why.
+     */
+    #modeRow(jid: string) {
+        const chats = omemoChats(this.store);
+        const mode = chats.mode(this.acc, jid);
+        const options: ReadonlyArray<{ value: OmemoMode; label: string }> = [
+            { value: 'auto', label: t('Auto') },
+            { value: 'modern', label: t('OMEMO 2 only') },
+            { value: 'legacy', label: t('Legacy only') },
+        ];
+        const pick = (want: OmemoMode) => {
+            if (want === mode) return;
+            chats
+                .setMode(this.acc, jid, want)
+                .catch((err: unknown) => this.store.ui.toast(t('Could not change the encryption: {reason}', { reason: reason(err) }), 5000));
+        };
+        return html`<div class="versions">
+            <span class="versions-title">${t('OMEMO versions')}</span>
+            <div class="seg" role="radiogroup" data-group="omemo-mode" aria-label=${t('OMEMO versions')}>
+                ${options.map(
+                    (o) => html`<button type="button" role="radio" data-value=${o.value} aria-checked=${o.value === mode ? 'true' : 'false'} @click=${() => pick(o.value)}>
+                        ${o.label}
+                    </button>`,
+                )}
+            </div>
+        </div>`;
+    }
+
     #renderRoom() {
         const st = omemoRooms(this.store).get(this.acc, this.jid);
         const partial = st.memberList === 'partial' || st.memberList === 'presence';
@@ -433,6 +517,7 @@ export class AimEncryptionInfo extends LitElement {
                           </p>`
                         : nothing}
                 </div>
+                ${st.enabled ? this.#modeRow(this.jid) : nothing}
             </section>
 
             ${st.unreachable.length

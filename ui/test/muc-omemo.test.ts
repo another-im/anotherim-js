@@ -187,7 +187,7 @@ describe('the padlock in a room', () => {
         await done();
     });
 
-    it('switches the versions from its menu on a tap, kept under the room\'s bare JID; OMEMO off only after a confirm', async () => {
+    it('offers OMEMO and the window from its menu on a tap, no versions; OMEMO off only after a confirm', async () => {
         const { store, overlays, frames, lock, redraw, done } = await page();
         const menu = () => {
             lock()!.click();
@@ -196,16 +196,8 @@ describe('the padlock in a room', () => {
         let items = menu();
         expect(items.map((i) => [i.label, i.checked])).toEqual([
             ['OMEMO', true],
-            ['Enable OMEMO 2', true],
-            ['Enable legacy OMEMO', true],
             ['Encryption information…', undefined],
         ]);
-        // Legacy off: OMEMO 2 alone, the room's mode under its bare JID.
-        items[2]!.run();
-        await settle();
-        expect(frames('omemo', 'set_mode')).toEqual([{ acc: ACC, jid: ROOM, mode: 'modern' }]);
-        expect(menu().map((i) => i.checked)).toEqual([true, true, false, undefined]);
-        items = menu();
         items[0]!.run();
         await settle();
         await overlays.updateComplete;
@@ -220,10 +212,10 @@ describe('the padlock in a room', () => {
             ['OMEMO', false],
             ['Encryption information…', undefined],
         ]);
-        // On again at once, with no confirm, in the mode kept.
+        // On again at once, with no confirm.
         items[0]!.run();
         expect(frames('omemo', 'set_enabled').at(-1)).toEqual({ acc: ACC, jid: ROOM, value: 1 });
-        expect(frames('omemo', 'set_mode')).toHaveLength(1);
+        expect(frames('omemo', 'set_mode')).toEqual([]);
         await done();
     });
 

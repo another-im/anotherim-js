@@ -17,7 +17,9 @@ import { linkStyles } from './linkify.js';
 import { sharedStyles } from './shared-styles.js';
 import { bubbleStyles } from './bubble-styles.js';
 import { icon, KIND_ICON } from './icon.js';
-import { shield, shieldFill, shieldLabel, shieldStyles, type ShieldTrust } from './shield.js';
+import { shield, shieldFill, shieldStyles, shieldTitle, shieldTrustWord, type ShieldTrust } from './shield.js';
+import { fingerprintGroups } from './fingerprint.js';
+import { omemoVersionLabel } from './omemo-version.js';
 import './avatar.js';
 import { modules } from '../edition.js';
 
@@ -975,7 +977,7 @@ export class AimMessageRow extends LitElement {
      * which draws the shield trusted without checking.
      */
     @property({ type: String }) senderTrust = '';
-    /** The device the row came from, in words (shield.ts `senderDevice`): the shield's second line. */
+    /** The device the row came from, by name (shield.ts `senderDevice`): the start of the shield's title. */
     @property({ type: String }) senderDevice = '';
 
     /** Pinned by this account (state/pins.ts): a pin in the meta line. */
@@ -1490,12 +1492,6 @@ export class AimMessageRow extends LitElement {
         e.stopPropagation();
         this.#fire('goto-forwarded', { chat: m.forward_chat, ts: m.forward_timestamp });
     }
-
-    #openEncryption = (e: Event) => {
-        if (this.selecting || !this.message) return;
-        e.stopPropagation();
-        this.#fire('open-encryption', { ts: this.message.timestamp });
-    };
 
     /**
      * The footer of a thread's root, as Mattermost draws one (the user,
@@ -2084,24 +2080,36 @@ export class AimMessageRow extends LitElement {
      * a check for a key the user verified, "!" for one trusted without
      * checking, "x" for one refused -- and its fill the OMEMO version of
      * this very row (`omemo_profiles`): solid for OMEMO 2, an outline for
-     * 0.3 alone, filled to a level line for both. An incoming row is
-     * judged by its sender's key (`senderTrust`, which the chat view looks
-     * up by `sender_fp`) and libtacky's `untrusted_sender`; our own by
-     * whether every device it went to is verified (the chat view hands
-     * `verified` or `trusted`). The title, and a tap, spell it out ("OMEMO
-     * 2 and 0.3 · keys trusted without checking"); on a refused key the
-     * tap opens the chat's Encryption information, where that device can
-     * be decided about, as the padlock's did.
+     * 0.3 alone. An incoming row is judged by its sender's key
+     * (`senderTrust`, which the chat view looks up by `sender_fp`) and
+     * libtacky's `untrusted_sender`; our own by whether every device it
+     * went to is verified (the chat view hands `verified` or `trusted`).
+     *
+     * The title is one line, device first (the user, 2026-10-25: "maybe
+     * better 'another.im (Js) · Verified (OMEMO 2)'"). The clicks, as the
+     * user put them the same day ("by right clicking or tapping on shield
+     * we can set trust level in popup (trust/untrust and only for
+     * blindtrusted). and by left clicking -- show in same popup as now -
+     * fingerprint and other information, for any trust level"): a click or
+     * a tap spells the shield out (`explain`, the chat view's toast) with
+     * the key's fingerprint; a right click or, on a touch screen, a long
+     * press on an incoming row's shield asks for the trust menu
+     * (`shield-menu`), which the chat view draws from the chat's trust list.
      */
     #omemoMark(m: Message) {
         const trust = this.#shieldTrust(m);
-        const label = this.#shieldText(m, trust);
+        const label = this.#shieldLine(m, trust);
         return html`<button
             type="button"
             class="omemo ${trust === 'refused' ? 'untrusted-sender' : ''}"
             title=${label}
             aria-label=${label}
-            @click=${trust === 'refused' ? this.#openEncryption : this.#explain}
+            @click=${this.#explain}
+            @contextmenu=${this.#onShieldContext}
+            @pointerdown=${this.#onShieldDown}
+            @pointerup=${this.#cancelShieldPress}
+            @pointercancel=${this.#cancelShieldPress}
+            @pointermove=${this.#onShieldMove}
         >
             ${shield(trust, shieldFill(m.omemo_profiles), 16)}
         </button>`;
@@ -2135,18 +2143,111 @@ export class AimMessageRow extends LitElement {
         }
     }
 
-    /** A tap on the shield: what it means, in words, for a finger that has no hover. */
+    /** A click or a tap on the shield: what it means, in words, with the key's fingerprint. */
     #explain = (e: Event) => {
         e.stopPropagation();
+        // The click that ends a long press has opened the menu already.
+        if (this.#shieldSwallow) {
+            this.#shieldSwallow = false;
+            return;
+        }
         const m = this.message;
         if (!m) return;
         this.#fire('explain', { text: this.#shieldText(m, this.#shieldTrust(m)) });
     };
 
-    /** The shield in words, and on a second line the device that sent the row. */
+    /** The shield's one line: "another.im (Js) · Verified (OMEMO 2)"; for our own row, "Their devices · …". */
+    #shieldLine(m: Message, trust: ShieldTrust): string {
+        const who = m.is_outgoing ? t('Their devices') : this.senderDevice;
+        return shieldTitle(who, shieldTrustWord(trust, this.senderTrust), m.omemo_profiles);
+    }
+
+    /**
+     * The shield spelled out, for the click: its line, then the key it was
+     * sealed with in groups (an incoming row's), or for our own row the
+     * device it was sent from, then the version in full, then for a key
+     * still to be decided about how to decide.
+     */
     #shieldText(m: Message, trust: ShieldTrust): string {
-        const label = shieldLabel(trust, m.omemo_profiles);
-        return this.senderDevice ? `${label}\n${this.senderDevice}` : label;
+        const lines = [this.#shieldLine(m, trust)];
+        const fp = m.sender_fp ?? '';
+        if (m.is_outgoing) {
+            if (this.senderDevice) lines.push(t('Sent from: {device}', { device: this.senderDevice }));
+        }
+        if (fp) lines.push(t('Key: {fingerprint}', { fingerprint: fingerprintGroups(fp).join(' ') }));
+        const version = omemoVersionLabel(m.omemo_profiles);
+        if (version) lines.push(t('Version: {version}', { version }));
+        if (this.#trustable(m, trust)) lines.push(t('Right-click or hold the shield to trust or refuse this key.'));
+        return lines.join('\n');
+    }
+
+    /** Whether the trust menu can change this row's key: an incoming one trusted without checking or undecided. */
+    #trustable(m: Message, trust: ShieldTrust): boolean {
+        return !m.is_outgoing && !!m.sender_fp && trust === 'unchecked';
+    }
+
+    // -- the shield's own gestures: a right click or a long press is its trust menu
+
+    #shieldPress: ReturnType<typeof setTimeout> | undefined;
+    /** Set when a long press opened the menu, so the click (or context menu) that ends it opens nothing more. */
+    #shieldSwallow = false;
+    #shieldAt = { x: 0, y: 0 };
+
+    #onShieldContext = (e: MouseEvent) => {
+        e.preventDefault();
+        e.stopPropagation();
+        if (this.selecting) return;
+        // A finger's long press may bring this too: the menu opens once,
+        // by whichever comes first.
+        const pressing = this.#shieldPress !== undefined;
+        this.#cancelShieldPress();
+        if (this.#shieldSwallow && !pressing) return;
+        if (pressing) this.#shieldSwallow = true;
+        this.#shieldMenu(e.clientX, e.clientY);
+    };
+
+    /** A finger on the shield is the shield's: not the bubble's long press, nor the start of a reply swipe. */
+    #onShieldDown = (e: PointerEvent) => {
+        this.#cancelShieldPress();
+        this.#shieldSwallow = false;
+        if (e.pointerType !== 'touch' || this.selecting) return;
+        e.stopPropagation();
+        const { clientX: x, clientY: y } = e;
+        this.#shieldAt = { x, y };
+        this.#shieldPress = setTimeout(() => {
+            this.#shieldPress = undefined;
+            this.#shieldSwallow = true;
+            this.#shieldMenu(x, y);
+        }, LONG_PRESS_MS);
+    };
+
+    #onShieldMove = (e: PointerEvent) => {
+        if (!this.#shieldPress) return;
+        if (Math.hypot(e.clientX - this.#shieldAt.x, e.clientY - this.#shieldAt.y) > SLOP_PX) this.#cancelShieldPress();
+    };
+
+    #cancelShieldPress = () => {
+        clearTimeout(this.#shieldPress);
+        this.#shieldPress = undefined;
+    };
+
+    /**
+     * The trust menu, asked of the chat view: an incoming row's key, its
+     * line, and whether it can be decided about here (`trustable`). Our own
+     * row has none: its trust is that of every device it went to.
+     */
+    #shieldMenu(x: number, y: number) {
+        const m = this.message;
+        if (!m || m.is_outgoing) return;
+        const trust = this.#shieldTrust(m);
+        this.#fire('shield-menu', {
+            ts: m.timestamp,
+            fingerprint: m.sender_fp ?? '',
+            title: this.#shieldLine(m, trust),
+            trustable: this.#trustable(m, trust),
+            x,
+            y,
+        });
     }
 
     /**

@@ -6,6 +6,8 @@ import { Observable } from './observable.js';
 /** One device as the trust list shows it. */
 export interface OmemoDevice {
     device: number;
+    /** Whose device it is, as the list names it: a room's list holds every member's. Absent from an older list. */
+    jid?: string;
     /** `trusted`, `untrusted`, `undecided` or `compromised`. */
     trust: string;
     fingerprint: string;
@@ -242,6 +244,19 @@ export class OmemoDevices extends Observable {
     }
 
     /**
+     * `omemo trust` on the device that holds this key, wherever the list
+     * found it: a room's list holds every member's devices, and the trust
+     * goes to the member (the row's `jid`), whose <TrustList> brings the
+     * room's again. Not for a key no row holds, nor one that is not `settable`.
+     */
+    trustKey(fingerprint: string, state: TrustChoice): void {
+        if (!this.acc || !this.jid || !CHOICES.includes(state)) return;
+        const row = this.byFingerprint(fingerprint);
+        if (!row || !settable(row)) return;
+        this.#store.api.omemoTrust(this.acc, row.jid || this.jid, row.device, state);
+    }
+
+    /**
      * Take the new key a device claims (`newFingerprint`) once the user has
      * checked it: `omemo accept_identity` with that very fingerprint, so a
      * device that has claimed yet another key since is refused rather than
@@ -306,6 +321,7 @@ export class OmemoDevices extends Observable {
         const list = Array.isArray(raw) ? (raw as unknown as OmemoTrust[]) : [];
         this.#all = list.map((m) => ({
             device: Number(m.device) || 0,
+            jid: String(m.jid ?? ''),
             trust: String(m.trust ?? ''),
             fingerprint: String(m.fingerprint ?? ''),
             active: truthy(m.active as unknown as JsonValue),

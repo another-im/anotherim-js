@@ -919,19 +919,21 @@ SCREENS = [
         ('the sheet does not scroll sideways', f"(() => {{ const b = {sheet('aim-encryption-info')}.querySelector('aim-sheet').shadowRoot.querySelector('.body'); return b.scrollWidth <= b.clientWidth + 1; }})()"),
     ]),
     # The padlock's menu, a left click since 0.4.4 (a right click or a long
-    # press opens Encryption information itself), since 2026-10-13 OMEMO and
-    # its two versions under it, slid out and set in (the user: "select
-    # between "OMEMO" and sliding out entries "Enable OMEMO2" and "Enable
-    # legacy OMEMO" - at least one should be selected"); both on by default.
+    # press opens Encryption information itself): OMEMO and Encryption
+    # information, the versions gone to that window (the user, 2026-10-25:
+    # "in the lock icon we no more can disable/enable single omemo version
+    # (but still can be done through encryption menu with this contact)"),
+    # the window's item an information glyph ("Details icon is wrong - now
+    # its fingerprint, bad icon").
     ('padlock menu', 1100, 720, [
         "anotherim.store.openChat('pavel@another.im')",
         "void 0",
         ('the button is a closed lock, not a shield', f"!!{LOCK}.querySelector('svg[data-icon=lock]') && !{LOCK}.querySelector('svg.shield')"),
         f"{LOCK}.click()",
-        ('OMEMO, then its two versions set in under it, all on, then Encryption information', f"(() => {{ const items = [...{OVERLAYS}.querySelectorAll('.menu button.item')]; const inset = (i) => items[i].getBoundingClientRect().left + parseFloat(getComputedStyle(items[i]).paddingLeft); return items.length === 4 && items.slice(0, 3).every((i) => i.getAttribute('aria-checked') === 'true' && i.getAttribute('role') === 'menuitemcheckbox') && items[1].classList.contains('sub') && items[2].classList.contains('sub') && inset(1) > inset(0) + 20 && items[3].textContent.includes('Encryption information'); }})()"),
-        f"[...{OVERLAYS}.querySelectorAll('.menu button.item')][2].click()",
+        ('OMEMO on, then Encryption information with the info glyph, and no versions', f"(() => {{ const items = [...{OVERLAYS}.querySelectorAll('.menu button.item')]; return items.length === 2 && items[0].getAttribute('aria-checked') === 'true' && items[0].getAttribute('role') === 'menuitemcheckbox' && items[1].textContent.includes('Encryption information') && !!items[1].querySelector('svg[data-icon=info]') && !{OVERLAYS}.querySelector('.menu .item.sub'); }})()"),
+        f"[...{OVERLAYS}.querySelectorAll('.menu button.item')][1].click()",
         "",
-        ('legacy off keeps the menu up, and OMEMO 2, the last on, cannot be turned off', f"(() => {{ const items = [...{OVERLAYS}.querySelectorAll('.menu button.item')]; return items.length === 4 && items[2].getAttribute('aria-checked') === 'false' && items[1].getAttribute('aria-checked') === 'true' && items[1].disabled; }})()"),
+        ('the window offers the versions: Auto, OMEMO 2 only, legacy only', f"(() => {{ const b = [...{sheet('aim-encryption-info')}.querySelectorAll('[data-group=omemo-mode] button')]; return b.map((x) => x.textContent.trim()).join() === 'Auto,OMEMO 2 only,Legacy only'; }})()"),
     ]),
     # The user, 2026-10-13: "in chats, remove placeholder like "Message Casino
     # Calavera" and increase system messages font by 1 point".
@@ -1449,9 +1451,10 @@ SCREENS += call_bubble_screens('night') + call_bubble_screens('day')
 # The encryption marks as shields (shield.ts; the design agreed with the
 # user, 2026-10-12, "16px will be better"): a few OMEMO rows put into
 # Pavel's feed by hand -- his OMEMO 2 with a verified key, OMEMO 2 and 0.3
-# trusted without checking, ours in the double envelope to verified keys,
-# and his from a key the user refused -- each with its 16px shield, the mark
-# the trust and the fill the version; and the header's shield for the chat.
+# trusted without checking, ours in the double envelope to verified keys
+# (solid since 2026-10-25, the half fill gone), and his from a key the user
+# refused -- each with its 16px shield, the mark the trust and the fill the
+# version; and the header's shield for the chat.
 # In Night and Day, at a desktop's width and a phone's.
 SHIELD_ROWS = (
     "(() => { const feed = " + CHAT + ".querySelector('.scroll'); const box = document.createElement('div'); box.id = 'smoke-shields'; "
@@ -1478,14 +1481,15 @@ def shield_screens(theme):
             "while (anotherim.store.ui.state.sheets.length) anotherim.store.ui.close()",
             SHIELD_ROWS,
             ('five shields, 16px each, and no padlock left in a meta line', f"(() => {{ const s = {SHIELDS}; return s.length === 5 && s.every((x) => x && Math.round(x.getBoundingClientRect().width) === 16) && ![...{CHAT}.querySelectorAll('#smoke-shields aim-message-row')].some((r) => r.shadowRoot.querySelector('.meta svg[data-icon=lock]')); }})()"),
-            ('the mark is the trust and the fill the version', f"{SHIELDS}.map((x) => x.dataset.trust + '/' + x.dataset.fill).join() === 'verified/solid,unchecked/solid,unchecked/outline,verified/half,refused/solid'"),
+            ('the mark is the trust and the fill the version', f"{SHIELDS}.map((x) => x.dataset.trust + '/' + x.dataset.fill).join() === 'verified/solid,unchecked/solid,unchecked/outline,verified/solid,refused/solid'"),
             # A refused key's row is red (red bubbles below): its shield is
             # drawn in the red bubble's words, the negative being its ground.
             ('verified in the accent, unchecked plain in the meta line\'s colour, refused in the red bubble\'s words', f"(() => {{ const s = {SHIELDS}; const meta = (x) => getComputedStyle(x).color === getComputedStyle(x.closest('.meta')).color; return {TINT_OF}(s[0], '--accent') && meta(s[1]) && meta(s[2]) && {TINT_OF}(s[4], '--bubble-danger-text'); }})()"),
             ("ours, verified, in the read ticks' colour that reads on our bubble", f"{TINT_OF}({SHIELDS}[3], '--receipt')"),
             ('the marks on a fill are cut out in the bubble', f"(() => {{ const s = {SHIELDS}[0]; const g = [...s.querySelectorAll('g')][0]; const b = s.closest('.bubble'); return getComputedStyle(g).stroke === getComputedStyle(b).backgroundColor; }})()"),
             ('the header shows the chat as a lock, its trust in the title', f"!!{LOCK}.querySelector('svg[data-icon=lock]') && /verified|without checking|refused/.test({LOCK}.title)"),
-            ('a shield says what it means', f"{SHIELDS}[2].closest('button').title === 'OMEMO 0.3 · keys trusted without checking' && {SHIELDS}[3].closest('button').title === 'OMEMO 2 and 0.3 · keys verified'"),
+            # One line, device first (the user, 2026-10-25: "'another.im (Js) · Verified (OMEMO 2)'"); these rows name no device.
+            ('a shield says what it means', f"{SHIELDS}[2].closest('button').title === 'Trusted without checking (legacy OMEMO)' && {SHIELDS}[3].closest('button').title === 'Their devices · Verified (OMEMO 2)'"),
             # Day outlines each shield in a darker shade of its colour, so it reads on a light bubble (the user, 2026-10-12).
             ('the outline: darker than the fill in Day, the colour itself in Night', f"(() => {{ const p = {SHIELDS}[1].querySelector('path'); const cs = getComputedStyle(p); const same = cs.stroke === cs.fill; return {'!same' if theme == 'day' else 'same'}; }})()"),
         ], '', None, theme))

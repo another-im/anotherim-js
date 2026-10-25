@@ -37,6 +37,24 @@ talks to the server.
   the padlock and in Encryption information, and "Messages in this chat
   are not end-to-end encrypted" on the card under the header, which
   closes as before.
+- The shield on an encrypted message says it in one line, the sending
+  device first: "another.im (Js) · Verified (OMEMO 2)", "a1b2c3d4 ·
+  Trusted without checking (legacy OMEMO)"; on your own messages "Their
+  devices · Verified (OMEMO 2)". A click or a tap on it shows the key's
+  fingerprint and the version as well, whatever the trust.
+- A right click on the shield of someone else's message, or a long press
+  on a touch screen, opens a small menu for that key: "Trust this key"
+  and "Refuse this key" while it is trusted without checking or
+  undecided; for a verified or refused key it says so and offers
+  Encryption information.
+- A message that went out in both OMEMO 2 and legacy OMEMO shows OMEMO
+  2's solid shield; the half-filled one is gone.
+- The padlock's menu no longer has "Enable OMEMO 2" and "Enable legacy
+  OMEMO": OMEMO picks the version on its own. The choice is in
+  Encryption information, as "OMEMO versions: Auto, OMEMO 2 only, Legacy
+  only".
+- "Encryption information…" in the padlock's menu and "Details…" in the
+  contacts' menus have an information icon instead of a fingerprint.
 
 **Fixed**
 - In the picture viewer Left and Right step through the pictures and Esc
