@@ -43,7 +43,7 @@ function text(body: string, extra: Partial<MessageContent> = {}): MessageContent
     return { type: 'text', body, ...extra };
 }
 
-function media(caption: string, attachments: Attachment[]): MessageContent {
+export function media(caption: string, attachments: Attachment[]): MessageContent {
     return { type: 'media', caption, attachments };
 }
 

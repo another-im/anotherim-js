@@ -46,7 +46,16 @@ export interface Message {
     fail_reason?: string;
     /** What tacky said about a failed send, in words for the user; absent when it said nothing. */
     error?: string;
+    /** `omemo`, `mtproto` (a Telegram secret chat's row), '' for none, or `unreadable:<ns>`. */
     encryption?: string;
+    /**
+     * A Telegram secret chat's message with a self-destruct timer: its
+     * seconds (`ttl`), and once the timer runs -- it starts when the message
+     * is read -- when it goes (`expires_at`, microseconds). The row is
+     * removed (`message <Removed>`) then. Absent elsewhere.
+     */
+    ttl?: number;
+    expires_at?: number;
     /**
      * OMEMO messages this device cannot read. `not_for_us`, `crypto` or
      * `unknown_sender` (a room that hides its members' real JIDs did not say
@@ -624,7 +633,11 @@ export interface Attachment {
     /** The **thumbnail's** size, as XEP-0264 defines those attributes. */
     thumb_width: number;
     thumb_height: number;
-    /** `voice` or `video_note` for a recorded note, '' for any other file. */
+    /**
+     * `voice` or `video_note` for a recorded note, `animation` for a GIF (a
+     * Telegram secret chat's: drawn playing, muted and looping), '' for any
+     * other file.
+     */
     kind?: string;
     /** A note's length, in milliseconds. */
     duration?: number;
@@ -832,10 +845,26 @@ export interface ChatEntry {
     groupchat: boolean;
     /**
      * What kind of conversation the row is: `muc` for a XEP-0045 room,
-     * `chat` for anyone else. Absent from an older backend, which reads as
+     * `mtproto` for a Telegram secret chat (state/mtproto.ts), `chat` for
+     * anyone else. Absent from an older backend, which reads as
      * `groupchat ? 'muc' : 'chat'`.
      */
-    kind?: 'chat' | 'muc';
+    kind?: 'chat' | 'muc' | 'mtproto';
+    /**
+     * A Telegram secret chat's contact (`kind` `mtproto`): the bare JID whose
+     * name, picture and presence the row shows; its own `jid` is
+     * `<peer>@<gateway>/e2e-<chat id>`. Absent on other rows.
+     */
+    peer?: string;
+    /** A Telegram secret chat's state (MtprotoChatState); absent on other rows. */
+    mtproto_state?: 'requested' | 'offered' | 'ready' | 'ended' | 'elsewhere' | (string & {});
+    /** The device of ours that owns a Telegram secret chat, a resource; absent on other rows. */
+    mtproto_owner?: string;
+    /**
+     * On a contact's own row: their gateway relays Telegram secret chats, so
+     * one can be started with them (`mtproto start`).
+     */
+    mtproto_capable?: boolean;
     /**
      * A XEP-0045 private message with one of a room's occupants: the row's
      * `jid` is `room@muc/nick`, the only chat JID with a resource, and

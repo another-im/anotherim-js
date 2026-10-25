@@ -41,6 +41,8 @@ export const STALE_MS = 60_000;
  * still end it at once.
  */
 export const LINGER_MS = 3_000;
+/** A Telegram secret chat's `composing` again after this long while typing goes on. */
+export const REPEAT_MS = 5_000;
 
 type Sent = 'composing' | 'paused';
 
@@ -137,11 +139,32 @@ export class Typing extends Observable {
             return;
         }
         if (this.#out && !here) this.#send(this.#out.acc, this.#out.jid, 'inactive');
-        if (here?.state !== 'composing') {
+        // A Telegram secret chat's typing has no stop and lapses on the far
+        // side: said again every REPEAT_MS while the words keep coming, as
+        // Telegram's own clients do (libtacky sends it as setEncryptedTyping).
+        if (here?.state !== 'composing' || (this.#repeats(acc, jid) && Date.now() - this.#composedAt >= REPEAT_MS)) {
             this.#where = this.#open();
             this.#send(acc, jid, 'composing');
         }
         this.#pause = setTimeout(() => this.#send(acc, jid, 'paused'), PAUSE_MS);
+    }
+
+    /**
+     * A typer with no stop to come: a Telegram secret chat's peer
+     * (`mtproto <Typing>`), typing for `ms` unless it is said again.
+     */
+    pulse(acc: string, jid: string, ms: number): void {
+        this.#start(acc, jid, '');
+        const chat = this.#in.get(key(acc, jid));
+        clearTimeout(chat?.get(''));
+        chat?.set('', setTimeout(() => this.#stop(acc, jid, ''), ms));
+    }
+
+    /** When `composing` last went out. */
+    #composedAt = 0;
+
+    #repeats(acc: string, jid: string): boolean {
+        return this.#store.state.chats.some((c) => c.kind === 'mtproto' && c.jid === jid && (!c.acc || c.acc === acc));
     }
 
     /** A message went: it carries <active/> itself, so only forget. */
@@ -163,6 +186,7 @@ export class Typing extends Observable {
     #send(acc: string, jid: string, state: Sent | 'active' | 'inactive'): void {
         if (state !== 'paused') clearTimeout(this.#pause);
         this.#out = state === 'composing' || state === 'paused' ? { acc, jid, state } : null;
+        if (state === 'composing') this.#composedAt = Date.now();
         // A courtesy: the pause timer can fire after the backend stopped
         // (quit, lock), and a chat state then is simply not sent.
         try {

@@ -31,7 +31,7 @@ function element(e: IconElement): SVGTemplateResult {
         case 'line':
             return svg`<line x1=${e[1].x1} y1=${e[1].y1} x2=${e[1].x2} y2=${e[1].y2}></line>`;
         case 'rect':
-            return svg`<rect x=${e[1].x} y=${e[1].y} width=${e[1].width} height=${e[1].height} rx=${opt(e[1].rx)} ry=${opt(e[1].ry)}></rect>`;
+            return svg`<rect x=${e[1].x} y=${e[1].y} width=${e[1].width} height=${e[1].height} rx=${opt(e[1].rx)} ry=${opt(e[1].ry)} fill=${opt(e[1].fill)}></rect>`;
         case 'polyline':
             return svg`<polyline points=${e[1].points}></polyline>`;
         case 'polygon':

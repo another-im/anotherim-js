@@ -38,6 +38,7 @@ import './media-browser.js';
 import './sheet.js';
 import './encryption-info.js';
 import './account-menu.js';
+import { mtproto } from '../state/mtproto.js';
 
 /**
  * The glyph for a client identity type (XEP-0030's client/pc, phone, tablet,
@@ -725,6 +726,7 @@ export class AimContactInfo extends LitElement {
             ownPresence(this.store).subscribe(bump),
             accountsState(this.store).subscribe(bump),
             peerPresence(this.store).subscribe(bump),
+            mtproto(this.store).subscribe(bump),
             this.store.onConnected((acc) => {
                 if (acc !== this.acc) return;
                 void this.#readDevices();
@@ -958,6 +960,11 @@ export class AimContactInfo extends LitElement {
                     ${this.#addressFact(this.jid)} ${this.#nickFact(name, rosterName)} ${this.#vcardFacts(rosterName)} ${this.#devicesFact()}
                     ${via
                         ? this.#fact(t('{network} via {gateway}', { network: networkName(via.kind), gateway: via.jid }), t('Network'), 'network')
+                        : nothing}
+                    ${via
+                        ? mtproto(this.store)
+                              .elsewhere(this.acc, this.jid)
+                              .map((c) => this.#fact(t('Telegram secret chat on {device}', { device: c.owner }), t('On another device of yours'), 'secret-elsewhere'))
                         : nothing}
                 </div>
             </section>
