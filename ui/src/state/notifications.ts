@@ -382,7 +382,35 @@ export class Notifications {
             const title = kind === 'chat' ? known?.name || local(chat) : nick ? `${nick} · ${roomName}` : roomName;
             this.#deliver(key, { acc, jid: chat, title, body: tn('{n} new message', '{n} new messages', n), unread: n, mention: false, sealed: true });
         };
+        // A Telegram secret chat's message waiting at the gateway for the
+        // device that owns it (`mtproto <Nudge>`, the gateway's offline
+        // nudge): no text, ever -- the message is sealed to that device --
+        // only that there is one, under the chat's key when the chat is
+        // here, else the contact's, which a tap opens.
+        const onNudge = (args: Record<string, unknown>) => {
+            const acc = str(args.acc);
+            const chat = str(args.chat);
+            if (!acc || !chat || !this.#notifier.ready()) return;
+            const st = this.#store.state;
+            const here = st.chats.find((c) => sameChat(c, acc, chat));
+            const peer = here?.peer || chat.split('/')[0] || chat;
+            if (focused() && st.activeAccount === acc && st.openChat === (here ? chat : peer)) return;
+            const jid = here ? chat : peer;
+            if (mutes(this.#store).silences(acc, jid, false)) return;
+            const contact = st.chats.find((c) => sameChat(c, acc, peer));
+            const name = here?.name || contact?.name || peer;
+            this.#deliver(keyFor(acc, jid), {
+                acc,
+                jid,
+                title: name,
+                body: t('New message in your Telegram secret chat with {name}', { name }),
+                unread: 1,
+                mention: false,
+                icon: this.#store.avatars?.src(acc, peer) || undefined,
+            });
+        };
         store.backend.on('message', 'New', onNew);
+        for (const name of ['Nudge', '<Nudge>']) store.backend.on('mtproto', name, onNudge);
         for (const name of ['Notify', '<Notify>']) store.backend.on('notify', name, onNotify);
         for (const name of ['Sealed', '<Sealed>']) store.backend.on('notify', name, onSealed);
         for (const name of ['OwnRead', '<OwnRead>']) store.backend.on('message', name, onRead);

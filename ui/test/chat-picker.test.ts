@@ -84,7 +84,10 @@ describe('the forward picker', () => {
         expect(sheet.hasAttribute('close-first')).toBe(true);
         expect(sheet.getAttribute('style')).toContain('--sheet-width: 560px');
         expect(sheet.getAttribute('style')).toContain('--sheet-height: 80%');
-        const others = annChats(store).filter((c) => c.jid !== PAVEL).map((c) => c.jid);
+        // Not the Telegram secret chat: nothing is forwarded into one.
+        const others = annChats(store)
+            .filter((c) => c.jid !== PAVEL && c.kind !== 'mtproto')
+            .map((c) => c.jid);
         // The chats under "Chats", then the roster's Reed, who has no chat yet, under "Contacts".
         expect(jids()).toEqual([ACC, ...others, REED]);
         expect(sections(root)).toEqual(['Chats', 'Contacts']);

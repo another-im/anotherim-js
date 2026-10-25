@@ -83,6 +83,21 @@ talks to the server.
   is up, while another.im is running (or the next time it starts). Rooms
   without a bookmark, chats with people and the order of your pinned chats
   stay another.im's own.
+- Telegram secret chats, with a Telegram contact whose gateway carries
+  them: Start Telegram secret chat on the contact's page or the chat's
+  menu. The chat is a row of its own beside the contact's, with a
+  padlock and a paper plane; its key is made and kept on this device
+  only, and the gateway passes on what it cannot read. A contact's offer
+  shows as a row with Accept and Decline. A bar under the chat's header
+  says where it stands, sets the self-destruct timer (off, 5 seconds up
+  to a week, counted from when a message is read) and opens the
+  encryption key: the same picture, numbers and five emoji Telegram
+  shows, to compare with the contact's phone. Text, replies, files,
+  stickers and GIFs go both ways, and so does typing; editing, reactions
+  and forwarding are not possible there, and say so. While the device
+  that owns the chat is closed, another of yours is told "New message in
+  your Telegram secret chat", with no text. Only in the desktop and
+  Android apps, and only once the server's Telegram gateway is updated.
 - `--profile NAME` (or `ANOTHER_IM_PROFILE=NAME`) starts the desktop app
   on a separate profile, with its own accounts, messages and keys, so
   several copies can run side by side; the window title shows the name.
