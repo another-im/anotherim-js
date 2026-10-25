@@ -1585,6 +1585,12 @@
         "many": "Ще {n} пристроїв чекають",
         "other": "Ще {n} пристрою чекають"
     },
+    "{n} member": {
+        "one": "{n} учасник",
+        "few": "{n} учасники",
+        "many": "{n} учасників",
+        "other": "{n} учасника"
+    },
     "{n} of {total}": "{n} з {total}",
     "{n} of {total} digits": "{n} з {total} цифр",
     "{n} person": {
@@ -2009,12 +2015,6 @@
     "Off opens them over the chat. A narrow window always shows them over the chat.": "Якщо вимкнено, вони відкриваються поверх чату. У вузькому вікні вони завжди показуються поверх чату.",
     "New line and send: Enter adds a line, and Enter again sends. New line: Ctrl+Enter (Cmd+Enter on a Mac) or the Send button sends. Shift+Enter always adds a line.": "Новий рядок і надсилання: Enter додає рядок, повторний Enter надсилає. Новий рядок: надсилають Ctrl+Enter (Cmd+Enter на Mac) або кнопка «Надіслати». Shift+Enter завжди додає рядок.",
     "A room opens with its members in a side panel on a wide window. Closing the panel turns this off; the People button turns it back on.": "У широкому вікні кімната відкривається з учасниками на бічній панелі. Закриття панелі вимикає це; кнопка «Люди» вмикає знову.",
-    "{n} person in this room": {
-        "one": "{n} особа в цій кімнаті",
-        "few": "{n} особи в цій кімнаті",
-        "many": "{n} осіб у цій кімнаті",
-        "other": "{n} особи в цій кімнаті"
-    },
     "Actions": "Дії",
     "Approve": "Схвалити",
     "Ask for presence": "Запитати присутність",

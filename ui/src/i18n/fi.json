@@ -1537,6 +1537,10 @@
         "one": "{n} laite odottaa vielä",
         "other": "{n} laitetta odottaa vielä"
     },
+    "{n} member": {
+        "one": "{n} jäsen",
+        "other": "{n} jäsentä"
+    },
     "{n} of {total}": "{n} / {total}",
     "{n} of {total} digits": "{n} / {total} numeroa",
     "{n} person": {
@@ -1911,10 +1915,6 @@
     "Off opens them over the chat. A narrow window always shows them over the chat.": "Pois päältä ne avautuvat keskustelun päälle. Kapea ikkuna näyttää ne aina keskustelun päällä.",
     "New line and send: Enter adds a line, and Enter again sends. New line: Ctrl+Enter (Cmd+Enter on a Mac) or the Send button sends. Shift+Enter always adds a line.": "Uusi rivi ja lähetä: Enter lisää rivin, ja toinen Enter lähettää. Uusi rivi: Ctrl+Enter (Macissa Cmd+Enter) tai Lähetä-painike lähettää. Vaihto+Enter lisää aina rivin.",
     "A room opens with its members in a side panel on a wide window. Closing the panel turns this off; the People button turns it back on.": "Leveässä ikkunassa huone avautuu jäsenineen sivupaneeliin. Paneelin sulkeminen poistaa tämän käytöstä; Henkilöt-painike ottaa sen takaisin käyttöön.",
-    "{n} person in this room": {
-        "one": "{n} henkilö tässä huoneessa",
-        "other": "{n} henkilöä tässä huoneessa"
-    },
     "Actions": "Toiminnot",
     "Approve": "Hyväksy",
     "Ask for presence": "Pyydä läsnäolotietoa",

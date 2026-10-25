@@ -11,6 +11,7 @@ import {
     canModerate,
     groupOf,
     memberSections,
+    memberCount,
     occupantIgnored,
     occupantMatches,
     type MemberSection,
@@ -629,7 +630,11 @@ export class AimMucDetails extends LitElement {
     #peoplePage(muc: MucRoom, r: RoomState) {
         const filter = this.filter.trim();
         const shown = r.occupants.filter((o) => occupantMatches(o, filter));
-        return html`<aim-sheet class="members-sheet" heading=${t('Members')} ?inline=${this.inline}>
+        // How many are in, beside the heading (the header's People button
+        // has no count: the user, 2026-10-25); the ignored are not counted.
+        const blocked = blocking(this.store).list(this.acc);
+        const count = r.occupants.length ? memberCount(r.occupants, (o) => occupantIgnored(o, muc.room, blocked)) : null;
+        return html`<aim-sheet class="members-sheet" heading=${t('Members')} .count=${count} ?inline=${this.inline}>
             <div class="filter">
                 ${icon('search', 15)}
                 <label class="sr-only" for="occupant-filter">${t('Find someone in this room')}</label>

@@ -7,6 +7,11 @@ talks to the server.
 ## Unreleased
 
 **Changed**
+- A room's header says, under its name, the room's subject, or its
+  description where it has no subject, or how many are in it where it has
+  neither; its address only when the room has said nothing yet. The People
+  button has no count beside it any more: the count is in the Members
+  pane's heading, beside the word Members.
 - A sticker's time, lock and ticks sit on a small pill in your accent colour
   over the sticker's bottom right corner, shown while the pointer is on it
   (always shown on a touch screen), as Telegram draws them.

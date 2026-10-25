@@ -608,7 +608,9 @@ SCREENS = [
     # a headerbar, between encryption and search, people button that opens
     # sidebar with MUC participants"): the room's people in the column.
     # A room opens with them up (the user, 2026-10-20: "we have too much
-    # empty space nowadays"), and the button says how many are in.
+    # empty space nowadays"). The count is in the column's heading, not on
+    # the button, and the header's line under the name is the room's
+    # subject (the user, 2026-10-25).
     ('room people beside the chat', 1100, 720, [
         OPEN_ROOM,
         "",
@@ -617,7 +619,9 @@ SCREENS = [
         ('the column is the narrow one', f"{SHELL}.querySelector('aside.details.members').getBoundingClientRect().width === 264"),
         ('everyone, grouped', f"{SHELL}.querySelector('aside.details aim-muc-details').shadowRoot.querySelectorAll('.occupant').length === 6"),
         ('Invite… in the column\'s bar too', f"(() => {{ const b = {SHELL}.querySelector('aside.details aim-muc-details').shadowRoot.querySelector('.action.invite').getBoundingClientRect(); const a = {SHELL}.querySelector('aside.details').getBoundingClientRect(); return b.width > 60 && b.left >= a.left && b.right <= a.right && b.bottom <= a.bottom; }})()"),
-        ('the button is pressed, with the count beside the icon', f"{CHAT}.querySelector('header .tool.people').getAttribute('aria-pressed') === 'true' && {CHAT}.querySelector('header .tool.people .people-count').textContent === '6'"),
+        ('the button is pressed, with no count beside the icon', f"{CHAT}.querySelector('header .tool.people').getAttribute('aria-pressed') === 'true' && !{CHAT}.querySelector('header .tool.people .people-count') && {CHAT}.querySelector('header .tool.people').getBoundingClientRect().width <= 40"),
+        ('the count beside the column\'s heading', f"(() => {{ const h = {SHELL}.querySelector('aside.details aim-muc-details').shadowRoot.querySelector('aim-sheet').shadowRoot.querySelector('h2'); const c = h.querySelector('.heading-count'); const w = h.querySelector('.heading-text').getBoundingClientRect(); const r = c && c.getBoundingClientRect(); return h.querySelector('.heading-text').textContent === 'Members' && c.textContent === '6' && r.left >= w.right && r.left - w.right <= 12 && Math.abs((r.top + r.bottom) / 2 - (w.top + w.bottom) / 2) <= 3; }})()"),
+        ('the room\'s subject under its name, on one line', f"(() => {{ const l = {CHAT}.querySelector('header .subject.room-line'); return l.textContent.trim() === 'Tacky in the browser -- stage 5 is the crux' && l.getBoundingClientRect().height <= 20; }})()"),
         f"{CHAT}.querySelector('header .tool.people').click()",
         "",
         ('a second tap puts them away', f"!{SHELL}.querySelector('aside.details') && {CHAT}.querySelector('header .tool.people').getAttribute('aria-pressed') === 'false'"),
@@ -1126,6 +1130,21 @@ SCREENS = [
     ('phone room details', 380, 720, [
         "anotherim.store.ui.open('muc-details', { acc: 'ann@another.im', jid: 'tacky@conference.another.im' })",
         ('the sheet takes the whole window', f"{sheet('aim-muc-details')}.querySelector('aim-sheet').shadowRoot.querySelector('.card').getBoundingClientRect().width === innerWidth"),
+    ]),
+    # A phone's room header: the subject under the name, cut to one line,
+    # the People button bare; its sheet's heading says how many are in (the
+    # user, 2026-10-25).
+    ('phone room header', 380, 720, [
+        OPEN_ROOM,
+        "",
+        ('the subject under the name, cut to one line inside the header', f"(() => {{ const l = {CHAT}.querySelector('header .subject.room-line'); const r = l.getBoundingClientRect(); return l.textContent.trim().startsWith('Tacky in the browser') && r.height <= 20 && r.right <= innerWidth && l.scrollWidth > l.clientWidth; }})()"),
+        ('the People button has no count', f"!{CHAT}.querySelector('header .tool.people .people-count')"),
+    ]),
+    ('phone room members', 380, 720, [
+        OPEN_ROOM,
+        "",
+        "anotherim.store.ui.open('muc-people', { acc: 'ann@another.im', jid: 'tacky@conference.another.im' })",
+        ('Members with its count beside it', f"(() => {{ const h = {sheet('aim-muc-details')}.querySelector('aim-sheet').shadowRoot.querySelector('h2'); return h.querySelector('.heading-text').textContent === 'Members' && h.querySelector('.heading-count').textContent === '6'; }})()"),
     ]),
     # Settings, Notifications: the notices themselves, no push state.
     ('notifications', 1100, 720, [

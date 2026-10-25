@@ -1557,6 +1557,11 @@
         "one": "Vēl {n} ierīce gaida",
         "other": "Vēl {n} ierīces gaida"
     },
+    "{n} member": {
+        "zero": "{n} dalībnieku",
+        "one": "{n} dalībnieks",
+        "other": "{n} dalībnieki"
+    },
     "{n} of {total}": "{n} no {total}",
     "{n} of {total} digits": "{n} no {total} cipariem",
     "{n} person": {
@@ -1960,11 +1965,6 @@
     "Off opens them over the chat. A narrow window always shows them over the chat.": "Izslēgta tā atveras virs sarunas. Šaurā logā tā vienmēr tiek rādīta virs sarunas.",
     "New line and send: Enter adds a line, and Enter again sends. New line: Ctrl+Enter (Cmd+Enter on a Mac) or the Send button sends. Shift+Enter always adds a line.": "Jauna rinda un sūtīt: Enter pievieno rindu, un vēlreiz Enter nosūta. Jauna rinda: sūta Ctrl+Enter (Mac datorā Cmd+Enter) vai poga Sūtīt. Shift+Enter vienmēr pievieno rindu.",
     "A room opens with its members in a side panel on a wide window. Closing the panel turns this off; the People button turns it back on.": "Platā logā istaba atveras ar dalībniekiem sānu panelī. Aizverot paneli, tas tiek izslēgts; poga “Cilvēki” to atkal ieslēdz.",
-    "{n} person in this room": {
-        "zero": "{n} cilvēku šajā istabā",
-        "one": "{n} cilvēks šajā istabā",
-        "other": "{n} cilvēki šajā istabā"
-    },
     "Actions": "Darbības",
     "Approve": "Apstiprināt",
     "Ask for presence": "Lūgt klātbūtni",

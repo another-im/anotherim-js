@@ -81,7 +81,7 @@ import { typing, typingText } from '../state/typing.js';
 import { mentionAsks, mentionSource, type MentionsDetail } from '../state/mentions.js';
 import { typingDots, typingStyles } from './typing-dots.js';
 import { details } from '../state/details.js';
-import { roomHeadcount } from '../state/room-headcount.js';
+import { roomHeadcount, roomSubtitle } from '../state/room-headcount.js';
 import { hasTextSelection } from './text-selection.js';
 import { deepActiveElement, dialogLayout } from './sheet.js';
 import { ENTER_MODE, SHOW_STICKERS, doubleEnter, newlineEnter } from '../state/preferences.js';
@@ -400,22 +400,6 @@ export class AimChatView extends LitElement {
             /* People, while the room's people are up beside the chat. */
             .tool.people[aria-pressed='true'] {
                 color: var(--accent);
-            }
-
-            /* The room's headcount beside the icon: the button widens to a pill. */
-            .tool.people--count {
-                display: inline-flex;
-                align-items: center;
-                width: auto;
-                min-width: var(--tool-button);
-                gap: 4px;
-                padding: 0 8px;
-            }
-
-            .people-count {
-                font-size: var(--font-size-small);
-                font-weight: 600;
-                font-variant-numeric: tabular-nums;
             }
 
             /* The shield's marks are cut out of it in the bar's colour. */
@@ -1144,7 +1128,7 @@ export class AimChatView extends LitElement {
             pins(store).subscribe(bump),
             // The People button shows whether the room's people are up.
             details(store).subscribe(bump),
-            // And how many are in the room, beside it.
+            // And what a room's header says of it (subject, description, headcount).
             roomHeadcount(store).subscribe(bump),
             // The chat on screen, as libtacky is told it: shown again (back
             // in front, unlocked), it hears how far down the feed is.
@@ -1848,7 +1832,7 @@ export class AimChatView extends LitElement {
                         ? nothing
                         : (this.#typingLine(chat) ??
                           (chat.groupchat
-                              ? html`<span class="subject">${roomOf(chat.jid)}</span>`
+                              ? this.#roomLine(chat)
                               : pm
                                 ? this.#pmLine(chat)
                                 : this.#presenceLine(chat)))}
@@ -1884,6 +1868,18 @@ export class AimChatView extends LitElement {
     #typingLine(chat: ChatEntry) {
         const text = this.store ? typingText(typing(this.store).who(this.acc, chat.jid), chat.groupchat) : '';
         return text ? html`<span class="subject typing-line" role="status">${typingDots()}${text}</span>` : null;
+    }
+
+    /**
+     * Under a room's name: its subject, else its description, else how many
+     * are in it, else its bare address (`roomSubtitle`; the user,
+     * 2026-10-25: "In room we may show the description or what do we have
+     * in room metadata; if no description/etc we can show here count of
+     * members"). One line, cut short with an ellipsis.
+     */
+    #roomLine(chat: ChatEntry) {
+        const about = this.store ? roomHeadcount(this.store).about(this.acc, chat.jid) : null;
+        return html`<span class="subject room-line">${roomSubtitle(about, chat.jid)}</span>`;
     }
 
     /**
@@ -3333,18 +3329,15 @@ export class AimChatView extends LitElement {
         if (!store) return nothing;
         const d = details(store);
         const up = d.visible && d.panel === 'people';
-        // How many are in, beside the icon, as Fluux's header has it (the
-        // user, 2026-10-20); the ignored are not counted (`room-headcount.ts`).
-        const n = roomHeadcount(store).count(this.acc, chat.jid);
+        // No count beside the icon (the user, 2026-10-25: "please remove
+        // count of members in header"): the members pane's heading has it.
         return html`<button
-            class="tool people ${n === null ? '' : 'people--count'}"
-            title=${n === null ? t('People') : tn('{n} person in this room', '{n} people in this room', n)}
+            class="tool people"
+            title=${t('People')}
             aria-pressed=${up ? 'true' : 'false'}
             @click=${() => d.togglePeople(this.acc, chat.jid)}
         >
-            ${icon('group', 18)}${n === null ? nothing : html`<span class="people-count" aria-hidden="true">${n}</span>`}<span class="sr-only"
-                >${t('People')}</span
-            >
+            ${icon('group', 18)}<span class="sr-only">${t('People')}</span>
         </button>`;
     }
 
