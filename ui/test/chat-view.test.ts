@@ -1125,8 +1125,9 @@ describe('<aim-chat-view> with the store', () => {
         await sheet.updateComplete;
         const targets = [...sheet.shadowRoot!.querySelectorAll<HTMLButtonElement>('.picker-row')];
         // Saved messages first, then every chat but the one the message is in.
-        // The picker also lists the roster's Reed, who has no chat yet, under Contacts.
-        expect(targets).toHaveLength(CHATS.length + 1);
+        // The picker also lists the roster's Reed, who has no chat yet, under
+        // Contacts, and not the Telegram secret chat, which takes no forward.
+        expect(targets).toHaveLength(CHATS.filter((c) => c.kind !== 'mtproto').length + 1);
         expect(targets[0]!.dataset.jid).toBe(ACC);
         expect(targets.map((b) => b.dataset.jid)).not.toContain(PAVEL);
         const first = CHATS.find((c) => c.jid !== PAVEL)!.jid;

@@ -22,6 +22,7 @@ import { bareJid, plausibleJid } from './jid.js';
 import { MucRoom } from '../state/muc-room.js';
 import './sheet.js';
 import './avatar.js';
+import { isMtproto } from '../state/mtproto.js';
 
 /**
  * Which strip a row sits under. Forward and Share: an existing chat, or a
@@ -516,8 +517,9 @@ export class AimChatPicker extends LitElement {
         const foreign = forward && acc !== this.acc;
         const skip = (jid: string) => forward && acc === this.acc && jid === this.chat;
         // The conversations, and the rooms we are bookmarked in but left:
-        // a room is a chat to pick whatever its join stands at.
-        const rest = chats.filter((c) => !isSelfChat(c, acc) && !skip(c.jid) && (isActive(c) || c.groupchat));
+        // a room is a chat to pick whatever its join stands at. Nothing is
+        // forwarded into a Telegram secret chat (mtproto refuses it).
+        const rest = chats.filter((c) => !isSelfChat(c, acc) && !skip(c.jid) && !(forward && isMtproto(c)) && (isActive(c) || c.groupchat));
         const self = chats.find((c) => isSelfChat(c, acc)) ?? selfEntry(acc);
         const out: Row[] = [];
         if (acc && !skip(self.jid)) {
@@ -551,7 +553,7 @@ export class AimChatPicker extends LitElement {
         // is where the contacts are), plus any roster item the list has no
         // row for. A forward to one starts the chat as a new chat would.
         const listed = chats
-            .filter((c) => !isSelfChat(c, acc) && !skip(c.jid) && !c.groupchat && !isActive(c) && c.jid !== acc)
+            .filter((c) => !isSelfChat(c, acc) && !skip(c.jid) && !c.groupchat && !isMtproto(c) && !isActive(c) && c.jid !== acc)
             .map((c) => ({ jid: c.jid, name: c.name ?? '', presence: this.#seen(acc, c) }));
         const unlisted = roster
             .filter((r) => r.jid !== acc && !chats.some((c) => c.jid === r.jid))
@@ -609,7 +611,8 @@ export class AimChatPicker extends LitElement {
         for (const c of chats) if (c.groupchat && !rooms.has(roomOf(c.jid))) rooms.set(roomOf(c.jid), room(roomOf(c.jid), c.name ?? ''));
         const roomRows = [...rooms.values()].sort((a, b) => a.name.localeCompare(b.name));
         const others = chats
-            .filter((c) => !c.groupchat && !isSelfChat(c, acc) && !people.has(c.jid) && !isPm(c) && isActive(c))
+            // Not a Telegram secret chat: it is its contact's, who is listed.
+            .filter((c) => !c.groupchat && !isSelfChat(c, acc) && !people.has(c.jid) && !isPm(c) && !isMtproto(c) && isActive(c))
             .map((c) => person(c.jid, c.name ?? '', 'others'));
         return [...contacts, ...roomRows, ...others];
     }

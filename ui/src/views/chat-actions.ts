@@ -12,6 +12,7 @@ import type { Store } from '../state/store.js';
 import { failure, saveAttachment, shareAttachment } from './file-actions.js';
 import { callText } from './call-log-row.js';
 import { contribute } from './menus.js';
+import { isMtproto } from '../state/mtproto.js';
 import { shortcut } from './shortcuts.js';
 import { t } from '../i18n/index.js';
 import './chat-picker.js';
@@ -190,7 +191,9 @@ contribute('message', 100, ({ acc, chat, message: m }, store) => {
     const image = messageAttachments(m).find((a) => a.type === 'image' && !!a.url);
     return [
         live && { label: t('Reply'), icon: 'reply', run: () => drafts(store).replyTo(acc, chat.jid, m) },
-        live && {
+        // Nothing is forwarded out of a Telegram secret chat (mtproto refuses it).
+        live &&
+            !isMtproto(chat) && {
             label: t('Forward…'),
             icon: 'send',
             run: () => store.ui.open('forward', { acc, chat: chat.jid, timestamp: m.timestamp, encryptedFiles: carriesEncryptedFile(m) ? 1 : 0 }),
@@ -229,7 +232,8 @@ contribute('message', 100, ({ acc, chat, message: m }, store) => {
 });
 
 contribute('message', 200, ({ acc, chat, message: m }, store) => [
-    canEdit(m) && { label: t('Edit'), icon: 'edit', separator: true, run: () => drafts(store).edit(acc, chat.jid, m) },
+    // A Telegram secret chat has no edits (mtproto refuses them).
+    canEdit(m) && !isMtproto(chat) && { label: t('Edit'), icon: 'edit', separator: true, run: () => drafts(store).edit(acc, chat.jid, m) },
     canDelete(m, chat) && {
         label: t('Delete'),
         icon: 'trash',

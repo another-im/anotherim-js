@@ -20,6 +20,7 @@ import { icon, KIND_ICON } from './icon.js';
 import { incomingTrust, readEye, shield, shieldFill, shieldStyles, shieldTitle, shieldTrustWord, type ShieldTrust } from './shield.js';
 import { fingerprintGroups } from './fingerprint.js';
 import { omemoVersionLabel } from './omemo-version.js';
+import { ttlLabel, ttlLeft, ttlShort } from '../state/mtproto.js';
 import './avatar.js';
 import { modules } from '../edition.js';
 
@@ -34,6 +35,8 @@ const REPLY_PULL_MAX_PX = REPLY_COMMIT_PX + 28;
 
 /** Movement beyond this is a gesture, not a press that wobbled. */
 const SLOP_PX = 8;
+/** Telegram's animated stickers (Lottie, gzipped): no player here, the emoji stands in. */
+const TGS = 'application/x-tgsticker';
 
 /**
  * A tap on a picture or a clip whose bytes are not here yet: the fetch is
@@ -282,6 +285,34 @@ export class AimMessageRow extends LitElement {
             .meta .omemo,
             .meta .pinned {
                 display: inline-flex;
+            }
+
+            /* A Telegram secret chat's self-destruct timer, counting down once read. */
+            .meta .ttl {
+                display: inline-flex;
+                align-items: center;
+                gap: 2px;
+                font-variant-numeric: tabular-nums;
+            }
+
+            /* A GIF before it is fetched: the word over its thumbnail. */
+            .gif-badge {
+                position: absolute;
+                left: 8px;
+                top: 8px;
+                padding: 1px 6px;
+                border-radius: 6px;
+                background: rgb(0 0 0 / 55%);
+                color: #fff;
+                font-size: var(--font-size-tiny);
+                font-weight: 600;
+            }
+
+            /* An animated sticker with no player here: its emoji, large. */
+            .tgs-sticker {
+                display: block;
+                font-size: 96px;
+                line-height: 1.1;
             }
 
             .meta .omemo {
@@ -1098,6 +1129,8 @@ export class AimMessageRow extends LitElement {
 
     override disconnectedCallback() {
         super.disconnectedCallback();
+        clearTimeout(this.#tick);
+        this.#tick = undefined;
         unwatchTints(this);
         if (intent?.owner === this) giveUp();
     }
@@ -1247,6 +1280,7 @@ export class AimMessageRow extends LitElement {
                     ${m.encryption === 'omemo' ? this.#omemoMark(m) : nothing}
                     ${this.pinned ? html`<span class="pinned" title=${t('Pinned')}>${icon('pushPin', 12)}</span>` : nothing}
                     ${m.edited ? html`<span title=${t('Edited')}>${t('edited')}</span>` : nothing}
+                    ${m.ttl ? this.#ttlMark(m) : nothing}
                     <span>${clock(m.newtimestamp || m.timestamp)}</span>
                     ${readHere ? this.#readEye(m) : nothing}
                     ${own ? this.#status() : nothing}
@@ -1671,6 +1705,8 @@ export class AimMessageRow extends LitElement {
             </div>`;
         }
         if (a.kind === 'video_note') return this.#videoNote(a, tr);
+        if (sticker && (isVideo(a) || a.mime === TGS)) return this.#movingSticker(a, tr, sticker);
+        if (a.kind === 'animation' && isVideo(a)) return this.#animation(a, tr);
         if (isVideo(a)) return this.#video(a, tr, at);
         // A file here to open: a click on its name asks Open or Save…
         // (chat-actions.ts openOrSave).
@@ -1888,6 +1924,57 @@ export class AimMessageRow extends LitElement {
             @click=${() => this.#fire('open-sticker', { uri: this.message?.sticker_pack_uri ?? '', url: a.url, mime: a.mime ?? '', name })}
         />`;
     }
+
+    /**
+     * A sticker that moves (a Telegram secret chat's): a video one plays
+     * muted and looping at a sticker's size once fetched; an animated one
+     * (Telegram's Lottie `.tgs`) has no player here and shows its emoji.
+     */
+    #movingSticker(a: Attachment, tr: Transfer | undefined, name: string) {
+        if (a.mime === TGS) return html`<span class="tgs-sticker" title=${name}>${name}</span>`;
+        if (tr?.state !== 'done') return this.#animation(a, tr, name);
+        return html`<video class="shot shot--sticker" src=${tr.src} autoplay muted loop playsinline title=${name}></video>`;
+    }
+
+    /**
+     * A GIF (Telegram's animation, an MP4 with no sound): played at once,
+     * muted and looping, without controls, once fetched; before, its
+     * thumbnail with "GIF" on it, a tap fetching it.
+     */
+    #animation(a: Attachment, tr: Transfer | undefined, name = '') {
+        const ratio = clipBox(a.thumb_width || a.width || tr?.width || 0, a.thumb_height || a.height || tr?.height || 0);
+        if (tr?.state === 'done') {
+            return html`<div class="player">
+                <video class="clip animation" src=${tr.src} style=${ratio} autoplay muted loop playsinline title=${name || a.name || t('GIF')}></video>
+            </div>`;
+        }
+        return html`<button
+            class="clip clip--idle animation"
+            style=${ratio}
+            @click=${() => this.#load(a)}
+            ?disabled=${tr?.state === 'active'}
+            title=${tr?.state === 'failed' ? tr.error || t('Could not fetch it') : name || a.name || t('GIF')}
+        >
+            ${inlineThumb(a.thumb) ? html`<img class="under" src=${inlineThumb(a.thumb)} alt="" decoding="async" />` : nothing}
+            <span class="gif-badge">${t('GIF')}</span>
+            <span class="clip-meta"><span>${tr?.state === 'active' ? percent(tr) : size(a.size)}</span></span>
+        </button>`;
+    }
+
+    /**
+     * A Telegram secret chat's self-destruct timer: the glyph and its time,
+     * then once it runs (the message was read) what is left, counted down.
+     */
+    #ttlMark(m: Message) {
+        const at = m.expires_at ? m.expires_at / 1000 : 0;
+        const left = at ? at - Date.now() : 0;
+        if (at && left > 0 && !this.#tick) this.#tick = setTimeout(() => ((this.#tick = undefined), this.requestUpdate()), Math.min(1000, left));
+        return html`<span class="ttl" title=${t('Self-destruct timer: {time}', { time: ttlLabel(m.ttl ?? 0) })}
+            >${icon('timer', 12)}${at ? ttlLeft(left) : ttlShort(m.ttl ?? 0)}</span
+        >`;
+    }
+
+    #tick: ReturnType<typeof setTimeout> | undefined;
 
     #picture(a: Attachment, tr: Transfer | undefined) {
         const ratio = shotBox(...pictureSize(a, tr));
@@ -2516,6 +2603,9 @@ export function failReasonText(reason: string | undefined): string {
             // The contact refused the file itself, not the transport: nothing
             // falls back to an upload.
             return t('Declined by the contact');
+        case 'mtproto':
+            // A Telegram secret chat's message the gateway did not take; Retry sends it again.
+            return t('Not sent: the Telegram gateway did not take it');
         default:
             return t('Not sent');
     }

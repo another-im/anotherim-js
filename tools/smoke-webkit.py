@@ -254,6 +254,15 @@ ONLINE_ON_LINES = (f"(() => {{ const d = [...{sheet('aim-contact-info')}.querySe
                    "return d.length === 3 && r.every((b, i) => b.height < 30 && (i === 0 || b.top >= r[i - 1].bottom - 1)) "
                    "&& d.at(-1).querySelector('.device-show .dot').classList.contains('dot--busy') "
                    "&& d.every((x) => { const s = x.querySelector('.device-show'); return s.scrollWidth <= s.clientWidth + 1; }); })()")
+# Telegram secret chats: the mock's ready chat with Mari Kask and the one she offers (mock/mtproto.ts).
+SECRET_JS = '100200300@telegram.another.im/e2e-1001'
+OFFER_JS = '100200300@telegram.another.im/e2e-2002'
+OPEN_SECRET = f"anotherim.store.openChat('{SECRET_JS}')"
+OPEN_OFFER = f"anotherim.store.openChat('{OFFER_JS}')"
+E2E = f"{CHAT}.querySelector('aim-e2e-bar').shadowRoot"
+KEY = sheet('aim-e2e-key-sheet')
+MENU_ON_SECRET = (f"{ROWS}.filter((r) => r.message && !r.message.retracted).at(-1).shadowRoot.querySelector('.bubble')"
+                  ".dispatchEvent(new MouseEvent('contextmenu', {bubbles: true, composed: true, clientX: 700, clientY: 420}))")
 SCREENS = [
     ('chat list', 1100, 720, [
         ('the fixture chats are rows, the rooms among them', f"{LIST}.querySelectorAll('li').length >= 4"),
@@ -561,7 +570,7 @@ SCREENS = [
     ('forward sheet', 1100, 720, [
         "anotherim.store.openChat('pavel@another.im')",
         "anotherim.store.ui.open('forward', { acc: 'ann@another.im', chat: 'pavel@another.im', timestamp: (anotherim.store.state.messages[0] || { timestamp: 1 }).timestamp })",
-        ('Saved messages first, then every other chat, and the contact without one', f"(() => {{ const r = [...{sheet('aim-chat-picker')}.querySelectorAll('.picker-row')]; const jids = r.map((b) => b.dataset.jid); return r[0].querySelector('.name').textContent === 'Saved messages' && !jids.includes('pavel@another.im') && anotherim.store.state.chats.every((c) => c.jid === 'pavel@another.im' || jids.includes(c.jid)) && jids.includes('reed@example.net'); }})()"),
+        ('Saved messages first, then every other chat but a Telegram secret chat, and the contact without one', f"(() => {{ const r = [...{sheet('aim-chat-picker')}.querySelectorAll('.picker-row')]; const jids = r.map((b) => b.dataset.jid); return r[0].querySelector('.name').textContent === 'Saved messages' && !jids.includes('pavel@another.im') && anotherim.store.state.chats.every((c) => c.jid === 'pavel@another.im' || c.kind === 'mtproto' || jids.includes(c.jid)) && !jids.some((j) => j.includes('/e2e-')) && jids.includes('reed@example.net'); }})()"),
         ('one account in the row, ringed', f"(() => {{ const a = {sheet('aim-chat-picker')}.querySelectorAll('.picker-account'); return a.length === 1 && a[0].getAttribute('aria-pressed') === 'true' && a[0].querySelector('aim-avatar').getBoundingClientRect().width === 52; }})()"),
         ('the card is 560 wide and 80% high', f"(() => {{ const c = {sheet('aim-chat-picker')}.querySelector('aim-sheet').shadowRoot.querySelector('.card').getBoundingClientRect(); return Math.round(c.width) === 560 && Math.abs(c.height - (innerHeight - 48) * 0.8) < 2; }})()"),
         ('Select chats waits, disabled, along the bottom', f"(() => {{ const b = {sheet('aim-chat-picker')}.querySelector('.picker-action'); const c = {sheet('aim-chat-picker')}.querySelector('aim-sheet').shadowRoot.querySelector('.card').getBoundingClientRect(); return b.disabled && b.textContent.trim() === 'Select chats' && b.getBoundingClientRect().width > c.width - 60; }})()"),
@@ -1203,6 +1212,78 @@ SCREENS = [
         ('it offers to turn them on, or says why it cannot', f"(() => {{ const r = {PREFS}.querySelector('aim-notification-settings').shadowRoot; return !!r.querySelector('button.row, button.btn') || /cannot/.test(r.textContent); }})()"),
         # No account's push here (that is the account's page); the delivery check moved here from Connection info (2026-10-19).
         ('no account rows; the Delivery check with its Fix…', f"(() => {{ const r = {PREFS}.querySelector('aim-notification-settings').shadowRoot; const d = {PREFS}.querySelector('.delivery-card .row.delivery'); return !r.querySelector('.row.account') && !!d && d.textContent.includes('Fix…') && d.textContent.includes('Messages arrive'); }})()"),
+    ]),
+    # Telegram secret chats (the user, 2026-10-25: "Let's implement telegram
+    # secret chats"; the design's §5): the mock's ready chat with Mari Kask,
+    # her offer, the bar, the timer, the key sheet, the refusals.
+    ('secret chat row', 1100, 720, [
+        ("the ready chat is a row of its own, the padlock with the plane after Mari's name, green", f"(() => {{ const l = {LIST}.querySelector(`li[data-jid='{SECRET_JS}']`); const g = l.querySelector('.secret-glyph'); return l.dataset.secret === 'ready' && l.querySelector('.name').textContent.trim() === 'Mari Kask' && !!g.querySelector('svg[data-icon=secretChat]') && getComputedStyle(g).color !== getComputedStyle(l.querySelector('.when')).color; }})()"),
+        "anotherim.backend.notify('mock', 'mtprotoOffer', {})",
+        "",
+        ('her offer is a row with Decline and Accept under it, inside the list', f"(() => {{ const l = {LIST}.querySelector(`li[data-jid='{OFFER_JS}']`); const o = l.querySelector('.secret-offer'); const r = o.getBoundingClientRect(); return l.dataset.secret === 'offered' && [...o.querySelectorAll('button')].map((b) => b.textContent.trim()).join() === 'Decline,Accept' && r.right <= l.getBoundingClientRect().right + 1 && r.height > 0; }})()"),
+        ('the list does not scroll sideways', f"{LIST}.querySelector('ul').scrollWidth <= {LIST}.querySelector('ul').clientWidth + 1"),
+    ]),
+    ('secret chat', 1100, 720, [
+        OPEN_SECRET,
+        ('the header is Mari\'s, "Telegram secret chat" under her name, and no padlock or call button', f"{CHAT}.querySelector('header .secret-line').textContent.trim() === 'Telegram secret chat' && !{CHAT}.querySelector('header .tool.lock') && !{CHAT}.querySelector('header .tool.call')"),
+        ('the bar says it is end-to-end encrypted, its timer 30s and the key beside it', f"(() => {{ const b = {E2E}; return b.querySelector('.bar').dataset.state === 'ready' && b.querySelector('.state').textContent.trim() === 'End-to-end encrypted' && b.querySelector('.ttl .short').textContent.trim() === '30s' && !!b.querySelector('.key svg[data-icon=fingerprint]'); }})()"),
+        ('the bar is one line under the header', f"(() => {{ const r = {E2E}.querySelector('.bar').getBoundingClientRect(); return r.height <= 40 && r.top >= {CHAT}.querySelector('header').getBoundingClientRect().bottom - 1; }})()"),
+        ('her message with a timer shows it in its meta line', f"{ROWS}.some((r) => r.shadowRoot.querySelector('.meta .ttl')?.textContent.trim() === '30s')"),
+        ('no "not encrypted" card here', f"!{CHAT}.querySelector('.plain-card')"),
+        ('the composer is there, its sticker button too', f"!!{CHAT}.querySelector('aim-composer') && !!{COMPOSER}.querySelector('.stickers, [data-tool=stickers], button[title*=ticker]')"),
+        MENU_ON_SECRET,
+        ('a message menu without Edit, Forward or reactions', f"(() => {{ const t = [...{OVERLAYS}.querySelectorAll('.menu button.item')].map((b) => b.textContent.trim()); return t.includes('Reply') && !t.includes('Edit') && !t.includes('Forward…') && !{OVERLAYS}.querySelector('.quick'); }})()"),
+    ]),
+    ('secret chat timer', 1100, 720, [
+        OPEN_SECRET,
+        f"{E2E}.querySelector('.ttl').click()",
+        ("the timer's menu: Telegram's eight, 30 seconds ticked", f"(() => {{ const t = [...{OVERLAYS}.querySelectorAll('.menu button.item')].map((b) => b.textContent.trim()); return t.length === 8 && t[0].startsWith('Off') && t[7].startsWith('1 week'); }})()"),
+        ('and stays on screen', f"(() => {{ const r = {OVERLAYS}.querySelector('.menu').getBoundingClientRect(); return r.bottom <= innerHeight && r.right <= innerWidth && r.left >= 0; }})()"),
+        f"[...{OVERLAYS}.querySelectorAll('.menu button.item')].find((b) => b.textContent.trim().startsWith('1 hour')).click()",
+        "",
+        ('picked: the button says 1h', f"{E2E}.querySelector('.ttl .short').textContent.trim() === '1h'"),
+    ]),
+    ('secret key sheet', 1100, 720, [
+        OPEN_SECRET,
+        f"{E2E}.querySelector('.key').click()",
+        "",
+        ('the identicon: 144 cells in Telegram\'s four colours, square', f"(() => {{ const svg = {KEY}.querySelector('svg.identicon'); const r = svg.getBoundingClientRect(); const fills = new Set([...svg.querySelectorAll('rect')].map((x) => x.getAttribute('fill'))); return svg.querySelectorAll('rect').length === 144 && fills.size === 4 && Math.abs(r.width - r.height) < 1 && r.width >= 150; }})()"),
+        ('the five emoji, the hex in four lines, Telegram\'s words', f"{KEY}.querySelector('.emoji').textContent.trim().split(' ').length === 5 && {KEY}.querySelector('.hex').textContent.split('\\n').length === 4 && {KEY}.querySelector('.words').textContent.includes(\"look the same on Mari Kask's device\")"),
+        ('the sheet fits', f"(() => {{ const b = {KEY}.querySelector('aim-sheet').shadowRoot.querySelector('.body'); return b.scrollWidth <= b.clientWidth + 1; }})()"),
+    ]),
+    ('secret key sheet phone', 380, 720, [
+        OPEN_SECRET,
+        f"{E2E}.querySelector('.key').click()",
+        "",
+        ('the identicon and the hex fit a phone', f"(() => {{ const b = {KEY}.querySelector('aim-sheet').shadowRoot.querySelector('.body'); const h = {KEY}.querySelector('.hex').getBoundingClientRect(); return b.scrollWidth <= b.clientWidth + 1 && h.right <= innerWidth && {KEY}.querySelector('svg.identicon').getBoundingClientRect().right <= innerWidth; }})()"),
+    ]),
+    ('secret chat phone', 380, 720, [
+        OPEN_SECRET,
+        ('the bar fits a phone, its timer and key on screen', f"(() => {{ const b = {E2E}; const k = b.querySelector('.key').getBoundingClientRect(); return k.right <= innerWidth && b.querySelector('.bar').scrollWidth <= b.querySelector('.bar').clientWidth + 1; }})()"),
+    ]),
+    ('secret offer', 1100, 720, [
+        "anotherim.backend.notify('mock', 'mtprotoOffer', {})",
+        "",
+        OPEN_OFFER,
+        ('the composer gives way to Decline and Accept', f"(() => {{ const g = {CHAT}.querySelector('aim-e2e-gate').shadowRoot; return g.querySelector('.why').textContent.includes('invites you') && !{CHAT}.querySelector('aim-composer') && !!g.querySelector('.accept'); }})()"),
+        ('no timer or key before it is accepted', f"!{E2E}.querySelector('.ttl') && !{E2E}.querySelector('.key')"),
+        f"{CHAT}.querySelector('aim-e2e-gate').shadowRoot.querySelector('.accept').click()",
+        "",
+        ('accepted: ready, the composer back', f"{E2E}.querySelector('.bar').dataset.state === 'ready' && !!{CHAT}.querySelector('aim-composer')"),
+    ]),
+    ('secret start', 1100, 720, [
+        "anotherim.store.ui.open('contact-info', { acc: 'ann@another.im', jid: '100200300@telegram.another.im' })",
+        "",
+        ('Mari\'s page lists the secret chat her phone owns', f"[...{CI}.querySelectorAll('.secret-elsewhere')].some((f) => f.textContent.includes('Telegram secret chat on phone'))"),
+        "anotherim.store.ui.closeAll ? anotherim.store.ui.closeAll() : anotherim.store.ui.close()",
+        "anotherim.store.openChat('100200300@telegram.another.im')",
+        "",
+        f"{CHAT}.querySelector('header .tool[title=\"Conversation details\"]').click()",
+        "",
+        ('her chat\'s menu offers Start Telegram secret chat', f"[...{OVERLAYS}.querySelectorAll('.menu button.item')].some((b) => b.textContent.trim() === 'Start Telegram secret chat')"),
+        f"[...{OVERLAYS}.querySelectorAll('.menu button.item')].find((b) => b.textContent.trim() === 'Start Telegram secret chat').click()",
+        "",
+        ('the new chat opens, waiting for her', f"anotherim.store.state.openChat.includes('/e2e-') && {CHAT}.querySelector('aim-e2e-gate').shadowRoot.querySelector('.why').textContent.includes('Waiting for Mari Kask')"),
     ]),
     ('pwa', 1100, 720, [
         ('the page names its manifest', "!!document.querySelector('link[rel=manifest]')"),

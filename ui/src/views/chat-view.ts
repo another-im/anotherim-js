@@ -71,6 +71,9 @@ import './omemo-session-row.js';
 import './call-notice.js';
 import './request-bar.js';
 import './key-review-bar.js';
+import './e2e-bar.js';
+import { openSecretDetails } from './e2e-bar.js';
+import { isMtproto, mtproto, mtprotoPeer } from '../state/mtproto.js';
 import './chat-search-bar.js';
 import './composer.js';
 import { composerGate } from './composer-gates.js';
@@ -466,6 +469,17 @@ export class AimChatView extends LitElement {
                 white-space: nowrap;
                 overflow: hidden;
                 text-overflow: ellipsis;
+            }
+
+            /* A Telegram secret chat's subtitle: the padlock with the plane before the words. */
+            .secret-line {
+                display: flex;
+                align-items: center;
+                gap: 4px;
+            }
+
+            .secret-line .icon {
+                flex: 0 0 auto;
             }
 
             /* A private message's room, in its subtitle: the way to the room. */
@@ -1727,8 +1741,11 @@ export class AimChatView extends LitElement {
             <header data-window-drag>
                 <aim-window-controls side="start"></aim-window-controls>${this.#header(name, self)}<aim-window-controls side="end"></aim-window-controls>
             </header>
-            ${this.store && !self && !this.chat.groupchat
+            ${this.store && !self && !this.chat.groupchat && !isMtproto(this.chat)
                 ? html`<aim-request-bar .store=${this.store} .acc=${this.acc} .jid=${this.chat.jid} .name=${name}></aim-request-bar>`
+                : nothing}
+            ${this.store && isMtproto(this.chat)
+                ? html`<aim-e2e-bar .store=${this.store} .acc=${this.acc} .chat=${this.chat} .name=${name}></aim-e2e-bar>`
                 : nothing}
             ${this.#plainNotice()}
             ${this.store && pins(this.store).list(this.acc, this.chat.jid).some((p) => p.timestamp > 0)
@@ -1745,7 +1762,7 @@ export class AimChatView extends LitElement {
                 @selectstart=${this.#sweep.selectstart}
             >
                 ${this.#plainCard()}
-                ${this.store && !self && !isPm(this.chat)
+                ${this.store && !self && !isPm(this.chat) && !isMtproto(this.chat)
                     ? html`<aim-key-review-bar
                           .store=${this.store}
                           .acc=${this.acc}
@@ -1827,14 +1844,17 @@ export class AimChatView extends LitElement {
         // presence line or devices, the room it is in under the nick instead.
         const pm = isPm(chat);
         const info = chat.groupchat ? t('Room info') : pm ? t('Room member') : t('Contact info');
-        const plain = self || chat.groupchat || pm;
+        // A Telegram secret chat is the contact's: their picture, and the
+        // chat's kind under the name (the bar under the header says the rest).
+        const secret = isMtproto(chat);
+        const plain = self || chat.groupchat || pm || secret;
         return html`<button class="tool back" title=${t('Back')} @click=${() => store?.closeChat()}>
                 ${icon('arrowBack', 20)}<span class="sr-only">${t('Back')}</span>
             </button>
             <button class="who-button" data-window-drag-through title=${plain ? info : nothing} @click=${this.#openInfo}>
                 <aim-avatar
                     .acc=${this.acc}
-                    .jid=${chat.jid}
+                    .jid=${secret ? mtprotoPeer(chat) : chat.jid}
                     .nick=${pm ? name : ''}
                     .name=${name}
                     ?room=${chat.groupchat}
@@ -1851,7 +1871,9 @@ export class AimChatView extends LitElement {
                               ? this.#roomLine(chat)
                               : pm
                                 ? this.#pmLine(chat)
-                                : this.#presenceLine(chat)))}
+                                : secret
+                                  ? html`<span class="subject secret-line">${icon('secretChat', 13)} ${t('Telegram secret chat')}</span>`
+                                  : this.#presenceLine(chat)))}
                 </span>
                 <span class="sr-only">${info}</span>
                 ${plain ? nothing : this.#presencePop(chat)}
@@ -2048,6 +2070,8 @@ export class AimChatView extends LitElement {
 
     /** The picked messages a forward can carry, oldest first: not the retracted, not a call. */
     #forwardable(rows: readonly Message[]): Message[] {
+        // Nothing leaves a Telegram secret chat.
+        if (isMtproto(this.chat)) return [];
         return rows.filter((m) => !m.retracted && selectable(m)).sort((a, b) => a.timestamp - b.timestamp);
     }
 
@@ -2525,6 +2549,7 @@ export class AimChatView extends LitElement {
         const store = this.store;
         const chat = this.chat;
         if (!store || !chat) return;
+        if (isMtproto(chat)) return openSecretDetails(store, this.acc, chat);
         details(store).open(this.acc, chat.jid, chat.groupchat);
     };
 
@@ -2654,7 +2679,8 @@ export class AimChatView extends LitElement {
             x,
             y,
             items,
-            quick: m.retracted || call
+            // A Telegram secret chat has no reactions (mtproto refuses them).
+            quick: m.retracted || call || isMtproto(chat)
                 ? undefined
                 : {
                       emoji: QUICK_REACTIONS,
@@ -2682,6 +2708,7 @@ export class AimChatView extends LitElement {
 
     #onReact(e: CustomEvent<{ ts: number; emoji: string }>) {
         if (!this.store || !this.chat) return;
+        if (isMtproto(this.chat)) return mtproto(this.store).refuse('react');
         react(this.store, this.acc, this.chat.jid, e.detail.ts, e.detail.emoji);
     }
 
@@ -2798,6 +2825,8 @@ export class AimChatView extends LitElement {
         const own = newestOwnEditable(this.messages, this.hist?.atTail ?? true);
         if (!own) return;
         e.preventDefault();
+        // No edits in a Telegram secret chat: said, never sent.
+        if (isMtproto(chat)) return mtproto(store).refuse('edit');
         drafts(store).edit(this.acc, chat.jid, own);
     }
 
@@ -2912,7 +2941,7 @@ export class AimChatView extends LitElement {
     #plainCardText(): string {
         const store = this.store;
         const chat = this.chat;
-        if (!store || !chat || chat.groupchat || isSelfChat(chat, this.acc) || isPm(chat)) return '';
+        if (!store || !chat || chat.groupchat || isSelfChat(chat, this.acc) || isPm(chat) || isMtproto(chat)) return '';
         if (plainCardClosed(this.acc, chat.jid)) return '';
         const via = gatewayFor(store, this.acc, chat.jid);
         if (via) return gatewayCardText(via);
@@ -3246,7 +3275,8 @@ export class AimChatView extends LitElement {
     #lockOn(): boolean | null {
         const store = this.store;
         const chat = this.chat;
-        if (!store || !chat || isPm(chat)) return null;
+        // A Telegram secret chat is Telegram's encryption, its bar says so: no padlock.
+        if (!store || !chat || isPm(chat) || isMtproto(chat)) return null;
         if (chat.groupchat) {
             const r = omemoRooms(store).get(this.acc, chat.jid);
             // Asked ahead, so the menu opens on the mode in force.
@@ -3481,7 +3511,7 @@ export class AimChatView extends LitElement {
     #callButtons() {
         // A build without the calls module has no call to start (MODULES=, edition.ts).
         if (!modules.calls) return nothing;
-        if (!this.chat || this.chat.groupchat || isPm(this.chat) || !this.chat.callable) return nothing;
+        if (!this.chat || this.chat.groupchat || isPm(this.chat) || isMtproto(this.chat) || !this.chat.callable) return nothing;
         const busy = this.#busy();
         return html`<button
             class="tool call"

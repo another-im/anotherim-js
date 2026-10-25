@@ -35,6 +35,7 @@ import { unreadTotal } from '../state/unread.js';
 import { typing, typingText } from '../state/typing.js';
 import { typingDots, typingStyles } from './typing-dots.js';
 import { subscriptionRequests } from '../state/requests.js';
+import { isMtproto, mtproto, mtprotoPeer, stateText as secretStateText } from '../state/mtproto.js';
 
 /** How long a finger has to stay down for the row menu (Qt's press-and-hold). */
 const LONG_PRESS_MS = 500;
@@ -109,7 +110,7 @@ function kindWord(m: Message, kind: PreviewKind): string {
         case 'voice':
             return t('Voice message');
         case 'video':
-            return a?.kind === 'video_note' ? t('Video message') : t('Video');
+            return a?.kind === 'video_note' ? t('Video message') : a?.kind === 'animation' ? t('GIF') : t('Video');
         default:
             return a?.name || t('File');
     }
@@ -518,6 +519,34 @@ export class AimChatList extends LitElement {
                 color: var(--text-dim);
             }
 
+            /* A Telegram secret chat (state/mtproto.ts): its padlock green once ready, its name struck once ended. */
+            .secret-glyph {
+                flex: 0 0 auto;
+                display: inline-flex;
+                color: var(--text-dim);
+            }
+
+            .secret-glyph.secret--ready {
+                color: var(--positive);
+            }
+
+            .name--ended {
+                text-decoration: line-through;
+                color: var(--text-dim);
+            }
+
+            /* An offered secret chat's answer, under its row. */
+            .secret-offer {
+                display: flex;
+                justify-content: flex-end;
+                gap: 6px;
+                padding: 0 var(--list-gutter, 12px) 8px;
+            }
+
+            .secret-offer .btn {
+                padding-block: 3px;
+            }
+
             /* Ahead of the words: "Me:" or the nick, then the media kind's glyph. */
             .preview .lead {
                 color: var(--text-dim);
@@ -622,6 +651,7 @@ export class AimChatList extends LitElement {
     #offUnread: (() => void) | undefined;
     #offTyping: (() => void) | undefined;
     #offRequests: (() => void) | undefined;
+    #offSecret: (() => void) | undefined;
     /** A contact's dot moves with their idle time and no stanza to say so (state/idle.ts). */
     #minute: ReturnType<typeof setInterval> | undefined;
 
@@ -660,6 +690,8 @@ export class AimChatList extends LitElement {
             this.#offTyping = this.store ? typing(this.store).subscribe(() => this.requestUpdate()) : undefined;
             this.#offRequests?.();
             this.#offRequests = this.store ? subscriptionRequests(this.store).subscribe(() => this.requestUpdate()) : undefined;
+            this.#offSecret?.();
+            this.#offSecret = this.store ? mtproto(this.store).subscribe(() => this.requestUpdate()) : undefined;
         }
     }
 
@@ -679,6 +711,8 @@ export class AimChatList extends LitElement {
         this.#offTyping = undefined;
         this.#offRequests?.();
         this.#offRequests = undefined;
+        this.#offSecret?.();
+        this.#offSecret = undefined;
         clearInterval(this.#minute);
         this.#minute = undefined;
         this.#cancelPress();
@@ -910,7 +944,13 @@ export class AimChatList extends LitElement {
         // The media kind's glyph; never a thumbnail, which made the rows
         // two heights (the user, 2026-10-25, over #34's thumbnails).
         const media = parts.kind ? icon(KIND_ICON[parts.kind], 14) : nothing;
-        return html`<li aria-current=${open ? 'true' : 'false'}>
+        // A Telegram secret chat: the contact's picture, the padlock with the
+        // plane after the name in its state's tone (grey asked or offered,
+        // green ready, the name struck once ended), and where it stands in
+        // place of an empty preview; an offer carries Accept and Decline.
+        const secret = isMtproto(c) && !!this.store;
+        const sstate = secret ? mtproto(this.store!).info(acc, c.jid).state : '';
+        return html`<li aria-current=${open ? 'true' : 'false'} data-jid=${c.jid} data-secret=${secret ? sstate || 'unknown' : nothing}>
             <button
                 class="row"
                 @click=${() => {
@@ -933,7 +973,7 @@ export class AimChatList extends LitElement {
                 <span class="face">
                     <aim-avatar
                         .acc=${acc}
-                        .jid=${c.jid}
+                        .jid=${secret ? mtprotoPeer(c) : c.jid}
                         .nick=${pm ? pmNick(c) : ''}
                         .name=${pm ? pmNick(c) : name}
                         ?room=${c.groupchat}
@@ -944,7 +984,12 @@ export class AimChatList extends LitElement {
                 <span class="who">
                     <span class="line">
                         <span class="title">
-                            <span class="name ${tone}">${name}</span>
+                            <span class="name ${tone} ${sstate === 'ended' ? 'name--ended' : ''}">${name}</span>
+                            ${secret
+                                ? html`<span class="secret-glyph secret--${sstate || 'unknown'}" title=${t('Telegram secret chat')}
+                                      >${icon('secretChat', 15)}<span class="sr-only">${t('Telegram secret chat')}</span></span
+                                  >`
+                                : nothing}
                             ${c.groupchat ? html`<span class="room-glyph" title=${t('Room')}>${icon('group', 14)}</span>` : nothing}
                             ${pm
                                 ? html`<span class="room-glyph pm-glyph" title=${t('Private message')}>${icon('chatBubble', 14)}</span>`
@@ -966,7 +1011,11 @@ export class AimChatList extends LitElement {
                                           : ''}${parts.kind ? html`<span class="media">${media}</span>` : ''}${parts.words}`
                                     : asking
                                       ? html`<span class="asking">${t('wants to be a contact')}</span>`
-                                      : c.jid}
+                                      : secret
+                                        ? html`<span class="secret-state ${sstate === 'offered' ? 'asking' : ''}"
+                                              >${sstate === 'offered' ? t('invites you to a secret chat') : secretStateText(sstate, name) || t('Telegram secret chat')}</span
+                                          >`
+                                        : c.jid}
                         </span>
                         <span class="marks">
                             ${asking && (hasPreview || draft || typed)
@@ -988,6 +1037,12 @@ export class AimChatList extends LitElement {
                     </span>
                 </span>
             </button>
+            ${secret && sstate === 'offered'
+                ? html`<div class="secret-offer">
+                      <button class="btn btn--quiet decline" @click=${() => void mtproto(this.store!).decline(acc, c.jid)}>${t('Decline')}</button>
+                      <button class="btn accept" @click=${() => void mtproto(this.store!).accept(acc, c.jid)}>${t('Accept')}</button>
+                  </div>`
+                : nothing}
         </li>`;
     }
 

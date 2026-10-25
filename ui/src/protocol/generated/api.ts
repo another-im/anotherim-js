@@ -142,7 +142,7 @@ export type Attachment = {
     hash?: string;
     /** The original's height in pixels (XEP-0446 <height/>), 0 when unknown. */
     height?: number;
-    /** `voice` or `video_note` for a recorded note, '' for any other file. */
+    /** `voice` or `video_note` for a recorded note, since 1.1.3 `animation` for a GIF of a Telegram secret chat (Telegram's animated document, drawn looping and silent), '' for any other file. */
     kind?: string;
     localpath?: string;
     mime: string;
@@ -921,7 +921,7 @@ export type Message = {
     encryption?: string;
     /** What tacky said about a failed send, in words: the upload's reason ("file exceeds server limit (N > M)", an HTTP status), the server's error text, the encryption's; on a failed row only, absent when nothing said. Kept on the row since 1.1 (before, never set). */
     error?: string;
-    /** Reserved (XEP-0466 ephemeral messages, module `ephemeral`): when the row disappears, here and on the peer's side; unset today. At that time it is deleted and announced as `message <Expired>`. */
+    /** Since 1.1.3, on a row of a Telegram secret chat (encryption `mtproto`) whose self-destruct timer (`ttl`) runs: when it ends. It starts when the message is read (ours by the peer, the peer's when we display it); at its end the row is retracted (`message <Retracted>`), what it said kept as its history (`has_history`, `message revisions`), and the peer's app deletes its copy. Otherwise reserved (XEP-0466 ephemeral messages, module `ephemeral`) and unset. */
     expires_at?: TimestampUs;
     /** On a `failed` row, why: `encrypt` (it could not be encrypted), `delivery` (the server or the peer's side bounced it, or it predates the archive's floor), `blocked` (we block the addressee), since 1.0.0-beta8 `upload` (its upload failed, or a restart cut it off; `retry_upload` runs it again and clears it), since 1.0.0-rc5 `too-large` (over the stanza size the server takes in one element, XEP-0478's max-bytes or 256 KiB; nothing was written and no retry sends it: shorten it and send again), since 1.1.0 `otr` (a secret chat's message its session could not carry: not encrypted, or secret chats turned off) and `otr_fingerprint_changed` (the secret chat's peer fingerprint changed and the user has not seen it yet, otr <State> `fingerprint_changed`), since 1.1.3 `mtproto` (a Telegram secret chat's message that could not go: the chat not ready, or the gateway refused it; a retry sends the same message again), and a direct transfer's own reasons (`cancelled`, `expired`, ...); '' otherwise. */
     fail_reason?: string;
@@ -994,6 +994,8 @@ export type Message = {
     thread_root_ts?: TimestampUs;
     /** Microseconds, and also the row's key within a chat. */
     timestamp: TimestampUs;
+    /** Since 1.1.3, on a row of a Telegram secret chat: the message's self-destruct timer in seconds, absent when it has none; `expires_at` says when it ends once it runs. */
+    ttl?: number;
     /** Since 1.0.0-beta2. OMEMO messages this device cannot read. `not_for_us` (the sender's device did not encrypt for this one: sent before this device was added, or by a client that does not trust it yet) or `crypto` (keyed for this device but it would not decrypt; tacky repairs the session on its own) on a placeholder row, and since 1.0.0-alpha12 `unknown_sender` (a group chat's or a room private message's whose sender the room did not name, so there was no session to read it with): one such message that arrived live, while online, shown as itself, its body tacky's notice. `run` on the chat's run row for one day (content type `unreadable`): every other such message of that day -- what a catch-up, a backfilled page, a room's history or the offline queue brought, and a live one that follows a placeholder or the run from the same sender -- counted there rather than stored. Neither kind is ever a chat list entry's `last_message`, counted as unread or notified; absent on every other row. */
     unreadable?: string;
     /** Since 1.0.0-beta4. True on an `omemo` row whose sending device (the one holding `sender_fp` as its key) is one the user does not trust now: `untrusted`, `compromised` (a message under the key pinned before the change; one under the key it now claims is never read), or `undecided` while blind trust does not decide for its JID (off, or a device of that JID verified) -- a device a send would not be encrypted to. Such messages are decrypted and stored like any other (as Conversations does); draw them marked, e.g. "not trusted" by the sender. Read when the row is served, so a trust decision made since counts: after omemo <TrustList> or <TrustChanged> a host reloading its rows gets the current value. Absent otherwise, and on a row whose key no device holds any more (forgotten, or replaced by accept_identity). */
@@ -9786,7 +9788,7 @@ export class MoodWire {
     }
 }
 
-/** Telegram secret chats (MTProto 2.0 end-to-end, Telegram's own protocol) with a contact who is a gateway's user, relayed by that gateway over urn:tacky:mtproto-e2e:0 (docs/protocol/mtproto-e2e-0.md). The key is agreed and kept on this device only (the account's encrypted store): the gateway and both servers carry the Diffie-Hellman halves and ciphertext, never a key or a text. One device owns a chat, as on Telegram: the one that started it or whose accept won; another device of the account learns of it as `elsewhere` (`mtproto chats`) and may end it, nothing more. A chat is a chat of its own in the chat list (ChatEntry kind `mtproto`) beside the contact's ordinary chat: its jid is <peer>@<gateway>/e2e-<chat id>, a resource of the contact, `peer` the contact. Text, replies, files (photos, videos, voice notes, documents), stickers and GIFs go through `message send`, `send_file` and `stickers send` with that jid; `message retract` deletes a message on both sides, `mark_displayed` tells the peer it was read and starts the self-destruct timers, `chat_state` composing is typing; an edit, a reaction, a forward, an album and a location are refused with errorcode {MTPROTO REFUSED <what>}, never sent in clear. Incoming files are fetched only when opened (`file download` of the row's `mtproto:` url: the gateway is asked for the ciphertext, the device decrypts it). Its rows (Message.encryption `mtproto`) are never archived, synced, backed up, searched or shown in a notification's text (`Secret message`). The comparison of keys is the user's: `mtproto fingerprint` gives Telegram's picture (a 12x12 grid of key_hash), hex and five emoji, which the peer's Telegram app shows too. With the installation setting `mtproto_enabled` at 0 the feature is not advertised and `start` and `accept` are refused {MTPROTO REFUSED disabled}. The browser build has no module. */
+/** Telegram secret chats (MTProto 2.0 end-to-end, Telegram's own protocol) with a contact who is a gateway's user, relayed by that gateway over urn:tacky:mtproto-e2e:0 (docs/protocol/mtproto-e2e-0.md). The key is agreed and kept on this device only (the account's encrypted store): the gateway and both servers carry the Diffie-Hellman halves and ciphertext, never a key or a text. One device owns a chat, as on Telegram: the one that started it or whose accept won; another device of the account learns of it as `elsewhere` (`mtproto chats`) and may end it, nothing more. A chat is a chat of its own in the chat list (ChatEntry kind `mtproto`) beside the contact's ordinary chat: its jid is <peer>@<gateway>/e2e-<chat id>, a resource of the contact, `peer` the contact. Text, replies, files (photos, videos, voice notes, documents), stickers and GIFs go through `message send`, `send_file` and `stickers send` with that jid; `message retract` deletes a message at the peer (Telegram's DeleteMessages) and retracts it here, its content kept as its history, as everywhere: nothing of a chat is deleted on this device (a timer's end and the peer's deletions retract the rows too; a clearing of the history by either side archives them as `message clear_history` does), `mark_displayed` tells the peer it was read and starts the self-destruct timers, `chat_state` composing is typing; an edit, a reaction, a forward, an album and a location are refused with errorcode {MTPROTO REFUSED <what>}, never sent in clear. Incoming files are fetched only when opened (`file download` of the row's `mtproto:` url: the gateway is asked for the ciphertext, the device decrypts it). Its rows (Message.encryption `mtproto`) are never archived, synced, backed up, searched or shown in a notification's text (`Secret message`). The comparison of keys is the user's: `mtproto fingerprint` gives Telegram's picture (a 12x12 grid of key_hash), hex and five emoji, which the peer's Telegram app shows too. With the installation setting `mtproto_enabled` at 0 the feature is not advertised and `start` and `accept` are refused {MTPROTO REFUSED disabled}. The browser build has no module. */
 export class MtprotoWire {
     readonly #backend: WireBackend;
 
@@ -9804,7 +9806,7 @@ export class MtprotoWire {
         return this.#backend.request<T>('mtproto', 'chats', args);
     }
 
-    /** Clear the chat's history on both sides (Telegram's FlushHistory): every row here deleted (message <Cleared>) and the peer's app told to do the same. Errorcode {MTPROTO NOT_READY} unless the chat is ready. */
+    /** Clear the chat's history (Telegram's FlushHistory): the peer's app deletes its copy, and the rows here leave the chat for the message archive as `message clear_history` moves any chat's (message <Cleared>), none deleted. Errorcode {MTPROTO NOT_READY} unless the chat is ready. */
     clear_history<T = string>(args: MtprotoClearHistoryArgs): Promise<T> {
         return this.#backend.request<T>('mtproto', 'clear_history', args);
     }
@@ -9824,7 +9826,7 @@ export class MtprotoWire {
         return this.#backend.request<T>('mtproto', 'fingerprint', args);
     }
 
-    /** End the chat with its history deleted on both sides, then every row, file and the chat's state deleted from this device (message <Cleared>, chatlist <Remove>). */
+    /** End the chat asking both sides to delete its history: the peer's app deletes its copy, the rows here leave the chat for the message archive as `message clear_history` moves them (message <Cleared>), none deleted, and the key and counters are forgotten; the chat stays, state `ended`. A pending offer is declined and its row goes. */
     forget<T = string>(args: MtprotoForgetArgs): Promise<T> {
         return this.#backend.request<T>('mtproto', 'forget', args);
     }
@@ -9834,7 +9836,7 @@ export class MtprotoWire {
         return this.#backend.request<T>('mtproto', 'pull', args);
     }
 
-    /** Set the chat's self-destruct timer (Telegram's SetMessageTTL): every message sent from now on is deleted on both sides that many seconds after it was read; 0 turns it off. A notice row (content `mtproto_ttl`) records it here and at the peer. Telegram's apps offer 0, 5, 10, 30, 60, 3600, 86400 and 604800. Errorcode {MTPROTO NOT_READY} unless the chat is ready. */
+    /** Set the chat's self-destruct timer (Telegram's SetMessageTTL): every message sent from now on is deleted by the peer's app and retracted here that many seconds after it was read (Message.ttl, then Message.expires_at while it runs; its content kept as its history); 0 turns it off. A notice row (content `mtproto_ttl`) records it here and at the peer. Telegram's apps offer 0, 5, 10, 30, 60, 3600, 86400 and 604800. Errorcode {MTPROTO NOT_READY} unless the chat is ready. */
     set_ttl<T = number>(args: MtprotoSetTtlArgs): Promise<T> {
         return this.#backend.request<T>('mtproto', 'set_ttl', args);
     }
