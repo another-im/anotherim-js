@@ -357,6 +357,21 @@ SCREENS = [
         f"{COMPOSER}.querySelector('.send').click()",
         ('Send sent it and the caret stayed in the same field', f"window.__smokeArea.value === '' && {ROWS}.some((r) => r.message && r.message.is_outgoing && r.message.content.body === 'by the button') && {DEEP_ACTIVE} === window.__smokeArea && {COMPOSER}.querySelector('textarea') === window.__smokeArea"),
     ]),
+    # Ctrl+Up in the field replies to the newest message, again to the one
+    # before it (Telegram's keys; the user, 2026-10-25); the target is lit
+    # up and in view, the banner over the field names it. The shot is taken
+    # after the second press.
+    ('ctrl up reply', 1100, 720, [
+        OPEN_PAVEL,
+        f"(() => {{ const a = {COMPOSER}.querySelector('textarea'); a.focus(); window.__smokeArea = a; window.__smokeReplyable = anotherim.store.state.messages.filter((m) => !m.retracted && !['call', 'unreadable', 'omemo_session'].includes(m.content?.type)).map((m) => m.timestamp); }})()",
+        "window.__smokeArea.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowUp', ctrlKey: true, bubbles: true, composed: true, cancelable: true }))",
+        ('the first Ctrl+Up replies to the newest message', "anotherim.store.feature('drafts').get(anotherim.store.state.activeAccount, 'pavel@another.im').reply?.ts === window.__smokeReplyable.at(-1)"),
+        "window.__smokeArea.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowUp', ctrlKey: true, bubbles: true, composed: true, cancelable: true }))",
+        ('the second moves the reply one message older', "anotherim.store.feature('drafts').get(anotherim.store.state.activeAccount, 'pavel@another.im').reply?.ts === window.__smokeReplyable.at(-2)"),
+        ('the banner over the field says whom it answers', f"{COMPOSER}.querySelector('.banner strong')?.textContent.startsWith('Reply to')"),
+        ('the target row is lit up and inside the feed', f"(() => {{ const r = {ROWS}.find((x) => x.message?.timestamp === window.__smokeReplyable.at(-2)); const b = r.getBoundingClientRect(); const f = {CHAT}.querySelector('.scroll').getBoundingClientRect(); return r.hasAttribute('highlighted') && b.bottom > f.top && b.top < f.bottom; }})()"),
+        ('and the caret is still in the field', f"{DEEP_ACTIVE} === window.__smokeArea"),
+    ]),
     # Sweeping rows to select them (drag-select.ts): the left button pressed
     # on a bubble and dragged two rows on picks the three, as WebKit lays the
     # rows out; Esc lets go; and held in the band along the feed's top, the
