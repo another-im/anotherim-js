@@ -40,7 +40,7 @@ export interface AddContactState {
     unreachable: boolean;
     /**
      * The text is a Telegram @username and the domain's Telegram gateway is
-     * not linked: External networks would make it reachable.
+     * not linked: linking it under Service discovery would make it reachable.
      */
     telegramUnlinked: boolean;
 }
@@ -93,7 +93,7 @@ export function reachWords(domain: string, list: Gateway[]): string[] {
  *   a Telegram @username, or an id: jabber:iq:gateway on the Telegram
  *   gateway, only while the account is linked to it (`linkedTelegram`);
  *   while it is not, an @username says so (`telegramUnlinked`), for the
- *   sheet's way to External networks;
+ *   sheet's way to Service discovery's gateways;
  *   a phone number: the telephone gateway's address for it, its own
  *   translation (jabber:iq:gateway) where it has one, else tacky's
  *   `gateway resolve`.

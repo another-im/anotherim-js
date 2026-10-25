@@ -2,15 +2,18 @@ import { LitElement, css, html, nothing } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
 import type { Store } from '../../state/store.js';
 import type { DiscoInfo, DiscoItem } from '../../protocol/generated/api.js';
-import { COMMANDS_NS, networkName, serviceOf, type Service } from '../../state/gateways.js';
+import { COMMANDS_NS, gatewayIcon, gateways, isGateway, isLocked, networkName, serviceOf, type Gateway, type Service } from '../../state/gateways.js';
+import { LINK_NODE, UNLINK_NODE, needsLink } from '../../state/people.js';
 import { listCommands, type AdhocItem } from '../../state/adhoc.js';
 import type { JsonValue } from '../../protocol/frames.js';
 import { errorText } from '../../state/observable.js';
+import { modules } from '../../edition.js';
 import { sharedStyles } from '../shared-styles.js';
-import { actionRow, blockRow, card, infoRow, noteRow, settingsStyles } from '../settings-rows.js';
+import { actionRow, card, chevron, noteRow, settingsStyles } from '../settings-rows.js';
 import { icon } from '../icon.js';
 import { registerSheet } from './registry.js';
-import { t, tn } from '../../i18n/index.js';
+import { t } from '../../i18n/index.js';
+import '../command-sheet.js';
 import '../sheet.js';
 
 /** One entity on the way down: the JID, the node, and the name its parent listed it by. */
@@ -66,11 +69,59 @@ export function serviceWords(s: Service, raw = true): string {
     return raw && first && (first.category || first.type) ? `${first.category}/${first.type}` : '';
 }
 
+/**
+ * The entity's identities in one short line: each in words with the name
+ * it gives itself after a dot ("Chat server · ejabberd"), the raw
+ * category/type where we have no words. Connection info says the rest.
+ */
+export function identityLine(identities: ReadonlyArray<Record<string, unknown>>): string {
+    return identities
+        .map((id) => {
+            const { kind, name } = identityText(id);
+            const words = identityWords(String(id.category ?? ''), String(id.type ?? ''));
+            if (!words) return name ? `${name} (${kind})` : kind;
+            return name && !words.toLowerCase().includes(name.toLowerCase()) ? `${words} · ${name}` : words;
+        })
+        .join(', ');
+}
+
+/**
+ * An item that is a node of the entity itself rather than another entity:
+ * the same JID as the level, with a node (ejabberd's API Commands,
+ * Announcements, Configuration, Statistics; XEP-0050's commands node).
+ * They are the entity's own administration and commands, kept behind
+ * Commands -- except on a publishing service, whose nodes are what it
+ * holds, and below the entity's root, where the user went looking for them.
+ */
+export function isOwnNode(item: Pick<DiscoItem, 'jid' | 'node'>, here: DiscoPlace, identities: ReadonlyArray<Record<string, unknown>>): boolean {
+    if (!item.node || here.node) return false;
+    if (String(item.jid).toLowerCase() !== here.jid.toLowerCase()) return false;
+    return !identities.some((id) => String(id.category ?? '') === 'pubsub');
+}
+
+/** How a transport stands with this account, for its row. */
+export type NetworkStanding = 'unlinked' | 'linked' | 'server';
+
+/**
+ * Whether the account is linked to the gateway: one that links (it has
+ * commands) is `unlinked` while it is offline to us (`needsLink`, as
+ * tackygram is until a Telegram account is linked) and `linked` after; one
+ * with no commands needs no linking -- mod_matrix_gw, the telephone -- and
+ * is reached `server`, through the account's own server.
+ */
+export function standing(g: Gateway): NetworkStanding {
+    if (!g.commands) return 'server';
+    return needsLink(g) ? 'unlinked' : 'linked';
+}
+
+/** A linked gateway's line: its own status text where it says more than "linked". */
+function linkedLine(g: Gateway): string {
+    const status = g.status.trim();
+    return status && !/^linked$/i.test(status) ? status : t('Linked');
+}
+
 /** An address to query: a domain, with a local part and a resource or not; no spaces. */
 const JID = /^(?:[^@\s/]+@)?[^@\s/.][^@\s/]*(?:\/\S+)?$/;
-
-/** Commands shown before the rest fold away: the server lists a couple of hundred. */
-const COMMANDS_SHOWN = 8;
 
 /**
  * Service discovery (XEP-0030), from the account menu's More: the account's
@@ -79,33 +130,34 @@ const COMMANDS_SHOWN = 8;
  * `disco items` (libtacky follows a paged listing to its end), both answered
  * for any JID and node.
  *
- * It also holds the ad-hoc commands (XEP-0050) that used to be a menu entry
- * of their own (the user, 2026-10-19: "Server commands should run into
- * service discovery as it does similar or same thing. Please add few
- * information for that window because now it's not obvious what it is.").
+ * The user, 2026-10-19, folded Server commands in here; 2026-10-21 asked
+ * for services in words and any address queried; 2026-10-25 merged External
+ * networks into it: "I guess we merge these two as a 'Gateways to external
+ * networks' section in the Service discovery menu. All should be within
+ * standard XMPP. In Service discovery, 'Identity' should be very short and
+ * should be on top ... 'Useful' services (which is Group chats, Telegram
+ * transport etc) should be at first. 'Commands' should be button in the
+ * popup window - just like in Contacts." A level reads, top to bottom:
  *
- * Reworked on 2026-10-21 to read as a list of services rather than a dump
- * (the user: "'Service discovery' I guess should be reworked completely as
- * now it's not human understandable - which is what? features - we have
- * that in connection info. commands and transports - but now its
- * everything in one place and chaos.. do it more gently maybe?"), and to
- * query any address ("the JID being queried must be editable"). Each level
- * reads, top to bottom:
+ * The address queried and its node, in fields: the server at first, the
+ * item's JID (and node) once one is tapped; Go (or Enter) asks whatever was
+ * typed, and a bad address or a query that fails says so in one line, the
+ * level shown staying. The identity in one short line ("Chat server ·
+ * ejabberd", `identityLine`) with Features (n) beside it, folded. On the
+ * server's own level, Gateways to external networks: each gateway
+ * (identity category `gateway`, XEP-0100) with its network's icon and how
+ * the account stands with it -- Not linked with Link… (its `register`
+ * command), linked with Unlink… (`unregister`) or Unlock… while its status
+ * says locked, Through your server for one with no commands -- and a
+ * chevron in. Then the Services (Items below the server), each by what it
+ * is in words ("Group chats", "File upload"; `identityWords`) over its
+ * address, a level down each. The entity's own nodes (`isOwnNode`) and its
+ * XEP-0050 commands are not listed there: Commands, in the bar at the
+ * bottom, opens them as a page of this window (its back arrow, Esc and the
+ * Android back gesture return), greyed with the reason when there are none.
  *
- * The address queried, in a field: the server at first, the item's JID
- * (and node) once one is tapped; Go (or Enter) asks whatever was typed,
- * and a bad address or a query that fails says so in one line, the level
- * shown staying. Services (Items below the top), each by what it is in
- * words ("Group chats", "File upload", "Telegram transport";
- * `identityWords`) with its address under it -- on the server's own level
- * from the domain's services as `search services` already knows them,
- * deeper by the name the parent gave -- a level down each. Commands, when
- * the entity advertises http://jabber.org/protocol/commands: its `adhoc
- * list` by name, the first few with the rest behind "Show all", each
- * opening the command sheet straight into that command. Identity last: in
- * words, the raw category/type beside it, the software's name under it,
- * and the features folded under "Features (n)", the namespaces only once
- * unfolded (Connection info reads the server's into words).
+ * Opened with `section: 'gateways'` (Add contact's way to link Telegram),
+ * the gateways are scrolled into view once listed.
  */
 @customElement('aim-disco-browser')
 export class AimDiscoBrowser extends LitElement {
@@ -127,7 +179,7 @@ export class AimDiscoBrowser extends LitElement {
                 align-items: center;
                 gap: 8px;
                 min-width: 0;
-                margin-bottom: 12px;
+                margin-bottom: 8px;
             }
 
             form.where input {
@@ -147,20 +199,41 @@ export class AimDiscoBrowser extends LitElement {
 
             .here {
                 display: block;
-                margin: -4px 0 12px;
+                margin: 0 0 4px;
                 overflow-wrap: anywhere;
             }
 
             .go-error {
-                margin: -4px 0 12px;
+                margin: 0 0 8px;
+            }
+
+            .identity {
+                display: flex;
+                flex-wrap: wrap;
+                align-items: baseline;
+                gap: 2px 10px;
+                margin: 0 0 12px;
+                color: var(--text-dim);
+                font-size: var(--font-size-small);
+            }
+
+            .identity .who {
+                overflow-wrap: anywhere;
+            }
+
+            .identity .features-toggle {
+                padding: 0;
+                color: var(--accent);
+                font-size: inherit;
             }
 
             ul.ns {
-                margin: 0;
+                margin: -4px 0 12px;
                 padding: 0;
                 list-style: none;
                 font-family: var(--font-mono, monospace);
                 font-size: var(--font-size-small);
+                color: var(--text-dim);
                 overflow-wrap: anywhere;
                 user-select: text;
                 -webkit-user-select: text;
@@ -177,6 +250,45 @@ export class AimDiscoBrowser extends LitElement {
             .row.item .title {
                 overflow-wrap: anywhere;
             }
+
+            .row.gateway {
+                gap: 8px;
+                padding: 0 8px 0 0;
+            }
+
+            .row.gateway .look {
+                flex: 1 1 auto;
+                min-width: 0;
+                display: flex;
+                align-items: center;
+                gap: 12px;
+                align-self: stretch;
+                padding: 12px 0 12px 16px;
+                text-align: left;
+                color: inherit;
+            }
+
+            .row.gateway .look > .icon {
+                flex: none;
+                color: var(--text-dim);
+            }
+
+            .row.gateway .sub.tone-good {
+                color: var(--positive, var(--text-dim));
+            }
+
+            .row.gateway .btn {
+                flex: none;
+            }
+
+            .row.gateway .in {
+                flex: none;
+                color: var(--text-dim);
+            }
+
+            .spacer {
+                flex: 1;
+            }
         `,
     ];
 
@@ -184,6 +296,10 @@ export class AimDiscoBrowser extends LitElement {
     @property({ type: String }) acc = '';
     /** Where the browser starts: the account's server unless told. */
     @property({ type: String }) jid = '';
+    /** `gateways`: scroll the gateways into view once they are listed. */
+    @property({ type: String }) section = '';
+    /** The sheet's id in the stack, under which a step back leaves the Commands page first (`Ui.onBack`). */
+    @property({ type: Number }) sheetId = 0;
 
     /** The way down; the last is the entity shown. */
     @state() private path: DiscoPlace[] = [];
@@ -195,7 +311,8 @@ export class AimDiscoBrowser extends LitElement {
     @state() private commands: AdhocItem[] | null = null;
     @state() private commandsAsking = false;
     @state() private commandsFailed = '';
-    @state() private showAllCommands = false;
+    /** The Commands page is up, over the level. */
+    @state() private commandsPage = false;
     /** The address and node in the field, to query on Go. */
     @state() private target = '';
     @state() private targetNode = '';
@@ -204,15 +321,27 @@ export class AimDiscoBrowser extends LitElement {
     @state() private going = false;
     /** The domain's services by lower-cased JID (`search services`), to say what the server's items are. */
     @state() private services = new Map<string, Service>();
+    /** The domain's services have been heard once, so no gateway means none. */
+    @state() private servicesKnown = false;
+    @state() private rev = 0;
 
     #gen = 0;
+    #off: Array<() => void> = [];
+    #scrolled = false;
 
     override connectedCallback() {
         super.connectedCallback();
         const jid = this.jid || this.domain;
         this.path = [{ jid, node: '', name: '' }];
+        if (modules.transports) this.#off.push(gateways(this.store).subscribe(() => this.rev++));
+        if (this.sheetId) this.#off.push(this.store.ui.onBack(this.sheetId, () => this.#leavePage()));
         void this.#load();
         void this.#loadServices();
+    }
+
+    override disconnectedCallback() {
+        super.disconnectedCallback();
+        for (const off of this.#off.splice(0)) off();
     }
 
     /** The account's domain, the level `search services` describes. */
@@ -220,20 +349,30 @@ export class AimDiscoBrowser extends LitElement {
         return this.acc.slice(this.acc.indexOf('@') + 1);
     }
 
+    /** Asked afresh: a gateway linked or unlinked elsewhere shows as it stands now. */
     async #loadServices() {
         try {
-            const v = await this.store.backend.request<JsonValue>('search', 'services', { acc: this.acc });
+            const v = await this.store.backend.request<JsonValue>('search', 'services', { acc: this.acc, refresh: 1 });
+            const list = Array.isArray(v) ? v : [];
             const map = new Map<string, Service>();
-            for (const s of (Array.isArray(v) ? v : []).map(serviceOf)) if (s.jid) map.set(s.jid.toLowerCase(), s);
+            for (const s of list.map(serviceOf)) if (s.jid) map.set(s.jid.toLowerCase(), s);
             this.services = map;
+            if (modules.transports) gateways(this.store).apply(this.acc, list);
         } catch {
             // Without them the server's items show as the server lists them.
         }
+        this.servicesKnown = true;
     }
 
     /** Where the browser is now, for tests. */
     get here(): DiscoPlace {
         return this.path[this.path.length - 1]!;
+    }
+
+    /** The server's own level: where the gateways and the services are. */
+    get #top(): boolean {
+        const here = this.here;
+        return !here.node && here.jid.toLowerCase() === this.domain.toLowerCase();
     }
 
     /** Show the level at the end of the path, asking it afresh. */
@@ -258,7 +397,7 @@ export class AimDiscoBrowser extends LitElement {
         this.commands = null;
         this.commandsAsking = false;
         this.commandsFailed = '';
-        this.showAllCommands = false;
+        this.commandsPage = false;
     }
 
     /** One `disco info` and one `disco items`; `failed` when neither answered. */
@@ -335,31 +474,74 @@ export class AimDiscoBrowser extends LitElement {
         });
     }
 
-    #open(item: DiscoItem) {
+    #open(item: Pick<DiscoItem, 'jid' | 'node' | 'name'>) {
         this.path = [...this.path, { jid: String(item.jid), node: item.node ?? '', name: item.name ?? '' }];
         void this.#load();
     }
 
+    /** Back: off the Commands page first, else a level up. */
     #back() {
+        if (this.#leavePage()) return;
         if (this.path.length < 2) return;
         this.path = this.path.slice(0, -1);
         void this.#load();
     }
 
+    /** Esc and the back gesture leave the Commands page before the sheet. */
+    #leavePage(): boolean {
+        if (!this.commandsPage) return false;
+        this.commandsPage = false;
+        return true;
+    }
+
+    /** The entity's own nodes on this level (`isOwnNode`), shown under Commands. */
+    get #nodes(): DiscoItem[] {
+        const ids = (this.info?.identities ?? []) as Array<Record<string, unknown>>;
+        return (this.items ?? []).filter((i) => isOwnNode(i, this.here, ids));
+    }
+
+    /** The gateways the server's level shows, once the domain was heard. */
+    get #gateways(): Gateway[] {
+        if (!modules.transports || !this.#top || !this.servicesKnown) return [];
+        void this.rev;
+        return gateways(this.store).list(this.acc);
+    }
+
+    /** Why Commands is greyed: '' when it is not. */
+    get #noCommands(): string {
+        if (this.failed || !this.info) return t('Nothing has answered yet.');
+        if (this.#nodes.length) return '';
+        const advertised = (this.info.features ?? []).includes(COMMANDS_NS);
+        if (!advertised || (this.commands && !this.commands.length)) return t('{jid} offers no commands.', { jid: this.here.jid });
+        return '';
+    }
+
+    override updated() {
+        if (this.section !== 'gateways' || this.#scrolled) return;
+        const at = this.renderRoot.querySelector<HTMLElement>('.card.gateways');
+        if (!at) return;
+        this.#scrolled = true;
+        at.scrollIntoView?.({ block: 'start' });
+        at.querySelector<HTMLElement>('.row.gateway .btn, .row.gateway .look')?.focus({ preventScroll: true });
+    }
+
     override render() {
+        const page = this.commandsPage;
+        return html`<aim-sheet heading=${page ? t('Commands') : t('Service discovery')}>
+            ${page || this.path.length > 1
+                ? html`<button slot="lead" type="button" class="tool back" title=${t('Back')} @click=${() => this.#back()}>
+                      ${icon('arrowBack', 18)}<span class="sr-only">${t('Back')}</span>
+                  </button>`
+                : nothing}
+            ${page ? this.#commandsPage() : this.#level()}
+        </aim-sheet>`;
+    }
+
+    #level() {
         const here = this.here;
-        return html`<aim-sheet heading=${t('Service discovery')}>
-            <p class="caption intro">
-                ${t(
-                    'Everything your server offers, and the services beside it: chatrooms, file upload, gateways to other networks, and what each one can do for you. Tap an entry to look inside.',
-                )}
-            </p>
+        const reason = this.#noCommands;
+        return html`<p class="caption intro">${t('What your server offers and the services beside it. Tap one to look inside.')}</p>
             <form class="where" @submit=${this.#go}>
-                ${this.path.length > 1
-                    ? html`<button type="button" class="tool back" title=${t('Back')} @click=${() => this.#back()}>
-                          ${icon('arrowBack', 18)}<span class="sr-only">${t('Back')}</span>
-                      </button>`
-                    : nothing}
                 <input
                     class="target"
                     type="text"
@@ -382,57 +564,107 @@ export class AimDiscoBrowser extends LitElement {
                 <button type="submit" class="btn go" ?disabled=${this.going || !this.target.trim()}>${t('Go')}</button>
             </form>
             ${this.goError ? html`<p class="error go-error" role="alert">${this.goError}</p>` : nothing}
-            ${here.name ? html`<strong class="here">${here.name}</strong>` : nothing}
+            ${here.name ? html`<strong class="here">${here.name}</strong>` : nothing} ${this.#identity()}
             <div class="settings">${this.#body()}</div>
-        </aim-sheet>`;
+            <span slot="actions" class="commands-slot" title=${reason || nothing}>
+                <button type="button" class="btn btn--quiet commands-open" ?disabled=${!!reason} @click=${() => (this.commandsPage = true)}>
+                    ${t('Commands')}
+                </button>
+            </span>
+            <span slot="actions" class="spacer"></span>`;
+    }
+
+    /** The identity in one line, Features (n) beside it, unfolding the namespaces under it. */
+    #identity() {
+        const info = this.info;
+        if (!info || this.failed) return nothing;
+        const ids = (info.identities ?? []) as Array<Record<string, unknown>>;
+        const features = [...(info.features ?? [])];
+        return html`<p class="identity" title=${ids.map((id) => identityText(id).kind).join(', ') || nothing}>
+                <span class="who">${ids.length ? identityLine(ids) : t('No identity given.')}</span>
+                ${features.length
+                    ? html`<button
+                          type="button"
+                          class="features-toggle"
+                          aria-expanded=${this.showFeatures ? 'true' : 'false'}
+                          aria-controls="disco-features"
+                          @click=${() => (this.showFeatures = !this.showFeatures)}
+                      >
+                          ${t('Features ({n})', { n: features.length })}
+                      </button>`
+                    : nothing}
+            </p>
+            ${this.showFeatures ? html`<ul class="ns" id="disco-features">${features.map((f) => html`<li>${f}</li>`)}</ul>` : nothing}`;
     }
 
     #body() {
         if (this.failed) return noteRow(this.failed, { cls: 'failed', error: true });
-        const info = this.info;
         const items = this.items;
-        if (!info || !items) return html`<p class="dim loading">${t('Reading…')}</p>`;
-        const features = [...(info.features ?? [])];
-        return html`${this.#items(items)}
-            ${features.includes(COMMANDS_NS) ? this.#commands() : nothing}
-            ${card({ title: t('Identity'), cls: 'identities' }, [
-                ...(info.identities ?? []).map((id) => {
-                    const { kind, name } = identityText(id as Record<string, unknown>);
-                    const r = id as Record<string, unknown>;
-                    const words = identityWords(String(r.category ?? ''), String(r.type ?? ''));
-                    return infoRow({
-                        label: words || name || kind,
-                        subtitle: words && name && name !== words ? name : undefined,
-                        value: kind,
-                        mono: true,
-                        cls: 'identity',
-                    });
-                }),
-                (info.identities ?? []).length ? nothing : noteRow(t('None.'), { cls: 'no-identity' }),
-                actionRow({
-                    title: t('Features ({n})', { n: features.length }),
-                    cls: 'features-toggle',
-                    expanded: this.showFeatures,
-                    controls: 'disco-features',
-                    disabled: !features.length,
-                    onClick: () => (this.showFeatures = !this.showFeatures),
-                }),
-                this.showFeatures ? blockRow(html`<ul class="ns" id="disco-features">${features.map((f) => html`<li>${f}</li>`)}</ul>`) : nothing,
-            ])}`;
+        if (!this.info || !items) return html`<p class="dim loading">${t('Reading…')}</p>`;
+        const list = this.#gateways;
+        return html`${list.length ? this.#gatewayCard(list) : nothing}${this.#items(items, list)}`;
+    }
+
+    /** Gateways to external networks (XEP-0100), each with how the account stands with it. */
+    #gatewayCard(list: Gateway[]) {
+        return card(
+            {
+                title: t('Gateways to external networks'),
+                desc: t('Link an account on another network to chat with its people from here.'),
+                cls: 'gateways',
+            },
+            list.map((g) => this.#gateway(g)),
+        );
+    }
+
+    #gateway(g: Gateway) {
+        const network = networkName(g.kind);
+        const title = g.name && g.name !== network ? t('{name} ({network})', { name: g.name, network }) : network;
+        const s = standing(g);
+        const locked = s === 'linked' && isLocked(g.status);
+        const line = s === 'unlinked' ? t('Not linked') : s === 'server' ? t('Through your server') : linkedLine(g);
+        const tone = s === 'linked' && !locked ? 'tone-good' : '';
+        const look = () => this.#open({ jid: g.jid, node: '', name: g.name || network });
+        return html`<div class="row gateway" data-kind=${g.kind} data-jid=${g.jid} data-standing=${s}>
+            <button type="button" class="look" @click=${look}>
+                <span class="icon">${icon(gatewayIcon(g.kind), 22)}</span>
+                <span class="text">
+                    <span class="title">${title}</span>
+                    <span class="sub standing ${tone}">${line}</span>
+                </span>
+            </button>
+            ${s === 'unlinked' ? html`<button type="button" class="btn link" @click=${() => this.#command(g, LINK_NODE)}>${t('Link…')}</button>` : nothing}
+            ${locked ? html`<button type="button" class="btn unlock" @click=${() => this.#command(g, 'unlock')}>${t('Unlock…')}</button>` : nothing}
+            ${s === 'linked' && !locked
+                ? html`<button type="button" class="btn btn--quiet unlink" @click=${() => this.#command(g, UNLINK_NODE)}>${t('Unlink…')}</button>`
+                : nothing}
+            <button type="button" class="tool in" title=${t('Look inside')} aria-label=${t('{network}: look inside', { network: title })} @click=${look}>
+                ${chevron()}
+            </button>
+        </div>`;
+    }
+
+    /** One of the gateway's commands, in the command sheet over this one. */
+    #command(g: Gateway, node: string) {
+        this.store.ui.open('adhoc', { acc: this.acc, jid: g.jid, name: g.name || networkName(g.kind), node });
     }
 
     /**
-     * A level down each. On the server's own level these are its services,
-     * each by what it is in words over its address, as the domain's
-     * services were described; deeper, by the name the parent gave.
+     * A level down each. On the server's own level these are its services
+     * (the gateways above them left out), each by what it is in words over
+     * its address; deeper, by the name the parent gave. The entity's own
+     * nodes are Commands'.
      */
-    #items(items: DiscoItem[]) {
-        const here = this.here;
-        const top = !here.node && here.jid.toLowerCase() === this.domain.toLowerCase();
+    #items(items: DiscoItem[], gws: Gateway[]) {
+        const top = this.#top;
+        const ids = (this.info?.identities ?? []) as Array<Record<string, unknown>>;
+        const skip = new Set(gws.map((g) => g.jid.toLowerCase()));
+        const shown = items.filter((i) => !isOwnNode(i, this.here, ids) && !(top && !i.node && skip.has(String(i.jid).toLowerCase())));
+        if (!shown.length && gws.length) return nothing;
         return card(
             { title: top ? t('Services') : t('Items'), cls: 'items' },
-            items.length
-                ? items.map((item) => {
+            shown.length
+                ? shown.map((item) => {
                       const jid = String(item.jid);
                       const service = top && !item.node ? this.services.get(jid.toLowerCase()) : undefined;
                       if (service) {
@@ -443,7 +675,7 @@ export class AimDiscoBrowser extends LitElement {
                           return actionRow({
                               title,
                               subtitle: [jid, extra].filter(Boolean).join(' · '),
-                              cls: 'item',
+                              cls: `item${isGateway(service) ? ' gateway-item' : ''}`,
                               onClick: () => this.#open(item),
                           });
                       }
@@ -458,43 +690,57 @@ export class AimDiscoBrowser extends LitElement {
         );
     }
 
-    /** The entity's commands, by name; tapping one runs it in the command sheet. */
-    #commands() {
-        const list = this.commands;
-        const long = !!list && list.length > COMMANDS_SHOWN;
-        const shown = list ? (long && !this.showAllCommands ? list.slice(0, COMMANDS_SHOWN) : list) : [];
-        return card(
-            {
-                title: t('Commands'),
-                desc: list?.length
-                    ? tn('{n} command it runs when asked. Tap one to run it.', '{n} commands it runs when asked. Tap one to run it.', list.length)
-                    : undefined,
-                cls: 'commands',
-            },
-            [
-                this.commandsAsking ? noteRow(t('Asking…'), { cls: 'commands-asking' }) : nothing,
-                this.commandsFailed
-                    ? noteRow(t('Its commands could not be listed: {reason}', { reason: this.commandsFailed }), { cls: 'commands-failed', error: true })
-                    : nothing,
-                list && !list.length ? noteRow(t('None.'), { cls: 'no-commands' }) : nothing,
-                ...shown.map((cmd) => actionRow({ title: cmd.name, cls: 'command', onClick: () => this.#run(cmd) })),
-                long
-                    ? actionRow({
-                          title: this.showAllCommands ? t('Show fewer') : t('Show all'),
-                          cls: 'commands-toggle',
-                          expanded: this.showAllCommands,
-                          onClick: () => (this.showAllCommands = !this.showAllCommands),
-                      })
-                    : nothing,
-            ],
-        );
+    /**
+     * The Commands page: the entity's XEP-0050 commands, each run in the
+     * command sheet straight into it, then its own nodes, each a level down.
+     */
+    #commandsPage() {
+        const here = this.here;
+        const list = this.commands ?? [];
+        const nodes = this.#nodes;
+        const advertised = (this.info?.features ?? []).includes(COMMANDS_NS);
+        return html`<p class="caption intro where-commands">${here.name ? `${here.name} · ${here.jid}` : here.jid}</p>
+            <div class="settings">
+                ${advertised
+                    ? card({ title: t('Commands'), cls: 'commands' }, [
+                          this.commandsAsking ? noteRow(t('Asking…'), { cls: 'commands-asking' }) : nothing,
+                          this.commandsFailed
+                              ? noteRow(t('Its commands could not be listed: {reason}', { reason: this.commandsFailed }), {
+                                    cls: 'commands-failed',
+                                    error: true,
+                                })
+                              : nothing,
+                          this.commands && !list.length ? noteRow(t('None.'), { cls: 'no-commands' }) : nothing,
+                          ...list.map((cmd) => actionRow({ title: cmd.name, cls: 'command', onClick: () => this.#run(cmd) })),
+                      ])
+                    : nothing}
+                ${nodes.length
+                    ? card(
+                          { title: t('Nodes'), cls: 'nodes' },
+                          nodes.map((item) =>
+                              actionRow({
+                                  title: item.name || item.node,
+                                  subtitle: item.name ? item.node : undefined,
+                                  cls: 'node-item',
+                                  onClick: () => this.#open(item),
+                              }),
+                          ),
+                      )
+                    : nothing}
+            </div>`;
     }
 }
 
 registerSheet(
     'disco',
-    (props, { store }) =>
-        html`<aim-disco-browser .store=${store} .acc=${String(props.acc ?? store.state.activeAccount)} .jid=${String(props.jid ?? '')}></aim-disco-browser>`,
+    (props, { store, id }) =>
+        html`<aim-disco-browser
+            .store=${store}
+            .acc=${String(props.acc ?? store.state.activeAccount)}
+            .jid=${String(props.jid ?? '')}
+            .section=${String(props.section ?? '')}
+            .sheetId=${id}
+        ></aim-disco-browser>`,
 );
 
 declare global {

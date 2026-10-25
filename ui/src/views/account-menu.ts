@@ -13,7 +13,6 @@ import { shortJid } from './format.js';
 import { contribute, menuItems } from './menus.js';
 import { modules } from '../edition.js';
 import './contacts-sheet.js';
-import './networks-sheet.js';
 import './sheets/server-info.js';
 import './sheets/disco-browser.js';
 import './sheets/xml-console.js';
@@ -34,8 +33,9 @@ import './sheets/xml-console.js';
  *   front. Then Add account.
  *   Set status, My profile (contact info about oneself), Saved messages,
  *   Contacts (the Contacts window, contacts-sheet.ts), Settings.
- *   More ›: Connection info, XML console, Service discovery and External
- *   networks together -- a second menu in the first one's place -- Night
+ *   More ›: Connection info, XML console and Service discovery (the
+ *   gateways to other networks inside it since 2026-10-25) together -- a
+ *   second menu in the first one's place -- Night
  *   mode, a switch for the theme there and then, as Preferences'
  *   (picking it stops following the system; the user, 2026-10-12)
  *   -- and, in the desktop app, New window: another window on the account
@@ -74,7 +74,8 @@ import './sheets/xml-console.js';
  * should go from 'More...' to main menu", and "I am queuing his name or his
  * number or his isikukood and the server returns a contact"). The networks
  * left it for Add contact (adding someone through one) and External
- * networks under More (linking and unlinking one, its commands).
+ * networks under More (linking and unlinking one, its commands), which
+ * became Service discovery's Gateways to external networks on 2026-10-25.
  *
  * Find people left the menu again on 2026-10-22, for the Contacts window,
  * which Contacts opens now in place of the new-chat picker's Contacts tab:
@@ -189,7 +190,6 @@ export function moreMenuItems(store: Store, acc: string, addAccount: () => void,
         { label: t('Connection info'), icon: 'globe', separator: true, run: () => store.ui.open('server-info', { acc }) },
         { label: t('XML console'), icon: 'code', run: () => void openXmlConsole(store, acc) },
         { label: t('Service discovery'), icon: 'search', run: () => store.ui.open('disco', { acc, jid: domain }) },
-        modules.transports && { label: t('External networks'), icon: 'link', run: () => store.ui.open('networks', { acc }) },
         { label: t('Night mode'), icon: 'moon', toggle: true, checked: currentTheme() === 'night', separator: true, run: () => chooseTheme(currentTheme() === 'night' ? 'day' : 'night') },
         canOpenWindows() && { label: t('New window'), icon: 'openInNew', separator: true, run: () => openWindow(acc) },
     ];

@@ -30,7 +30,7 @@ import './sheet.js';
  *   address, with Add contact… (#45).
  *
  * Adding someone through a transport is Add contact's (add-contact-sheet.ts);
- * linking one is External networks' (networks-sheet.ts). docs/discovery.md.
+ * linking one is Service discovery's (sheets/disco-browser.ts). docs/discovery.md.
  */
 @customElement('aim-find-people-sheet')
 export class AimFindPeopleSheet extends LitElement {

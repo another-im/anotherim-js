@@ -153,7 +153,7 @@ describe('PeopleFinder', () => {
         expect(transport.sent).toEqual([['search', 'services', { acc: ACC, refresh: 1 }, expect.any(Number)]]);
         transport.answer('search', 'services', [SERVICES[1], GATEWAYS[2], GATEWAYS[1], GATEWAYS[0]] as never);
         await flush();
-        // The directory alone: the gateways are Add contact's and External networks'.
+        // The directory alone: the gateways are Add contact's and Service discovery's.
         expect(people.directories.map((d) => d.jid)).toEqual(['vjud.x']);
         expect(people.state.servicesKnown).toBe(true);
         // Nothing is asked of a directory before a search.

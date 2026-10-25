@@ -183,26 +183,24 @@ describe('the account menu', () => {
         });
     });
 
-    it('opens More in its place: Back, then Connection info, XML console, Service discovery and External networks together', async () => {
+    it('opens More in its place: Back, then Connection info, XML console and Service discovery together (the gateways inside it)', async () => {
         const { backend, store } = await opened();
         const at = { x: 0, y: 0 };
         accountMenuItems(store, ACCOUNT, () => {}, at).at(-1)!.run();
         const more = store.ui.state.menu!;
         expect(more.title).toBe('More');
-        expect(more.items.map((i) => i.label)).toEqual(['Back', 'Connection info', 'XML console', 'Service discovery', 'External networks', 'Night mode']);
+        expect(more.items.map((i) => i.label)).toEqual(['Back', 'Connection info', 'XML console', 'Service discovery', 'Night mode']);
         // Find people is Contacts & Bookmarks'; the server's tools are one group, a line above it, no label.
         expect(more.items.map((i) => i.label)).not.toContain('Find people');
         expect(more.items.map((i) => i.label)).not.toContain('Transports');
-        expect(more.items.map((i) => !!i.separator)).toEqual([false, true, false, false, false, true]);
+        expect(more.items.map((i) => i.label)).not.toContain('External networks');
+        expect(more.items.map((i) => !!i.separator)).toEqual([false, true, false, false, true]);
         expect(more.items[2]).toMatchObject({ icon: 'code' });
         more.items[1]!.run();
         expect(store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'server-info', props: { acc: ACCOUNT } });
         expect(more.items.map((i) => i.label)).not.toContain('Server commands');
         more.items[3]!.run();
         expect(store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'disco', props: { acc: ACCOUNT, jid: 'another.im' } });
-        expect(more.items[4]).toMatchObject({ icon: 'link' });
-        more.items[4]!.run();
-        expect(store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'networks', props: { acc: ACCOUNT } });
         more.items[0]!.run();
         expect(store.ui.state.menu!.items.map((i) => i.label)).toContain('My profile');
         // Night mode switches the theme there and then, and back.
@@ -215,7 +213,7 @@ describe('the account menu', () => {
         night().run();
         expect(document.documentElement.dataset.theme).toBe(before);
         forgetTheme();
-        expect(moreMenuItems(store, ACCOUNT, () => {}, at)).toHaveLength(6);
+        expect(moreMenuItems(store, ACCOUNT, () => {}, at)).toHaveLength(5);
         await backend.stop();
     });
 

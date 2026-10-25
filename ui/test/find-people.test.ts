@@ -10,7 +10,7 @@ import { directories, directoryAnswers, phoneNumber, queryShape } from '../src/s
 import { Store } from '../src/state/store.js';
 import '../src/views/find-people-sheet.js';
 import '../src/views/add-contact-sheet.js';
-import '../src/views/networks-sheet.js';
+import '../src/views/sheets/disco-browser.js';
 import { fakeBackend, flush } from './fake-transport.js';
 
 const ACC = 'toomas@another.im';
@@ -273,7 +273,7 @@ describe('Add contact', () => {
         expect(a.state.candidates).toEqual([]);
         expect(a.state.unreachable).toBe(true);
         expect(transport.calls('gateway', 'translate')).toEqual([]);
-        // Linked from External networks: the text is asked again.
+        // Linked under Service discovery: the text is asked again.
         transport.event('presence', 'Changed', { acc: ACC, jid: 'tg.x' });
         transport.answer('presence', 'get', PRESENCE('linked'));
         await flush();
@@ -320,7 +320,7 @@ describe('Add contact', () => {
         el.remove();
     });
 
-    it('says where to link Telegram when an @username is typed and the Telegram gateway is not linked, and opens External networks', async () => {
+    it('says where to link Telegram when an @username is typed and the Telegram gateway is not linked, and opens Service discovery at its gateways', async () => {
         const { transport, backend } = await fakeBackend();
         const store = new Store(backend);
         const open = vi.spyOn(store.ui, 'open');
@@ -341,10 +341,10 @@ describe('Add contact', () => {
             await el.updateComplete;
         };
         await type('@riho_m');
-        expect(root.querySelector('.telegram-unlinked')!.textContent).toContain('Link Telegram under External networks to add Telegram contacts.');
+        expect(root.querySelector('.telegram-unlinked')!.textContent).toContain('Link Telegram under Service discovery to add Telegram contacts.');
         expect(root.querySelector('.unreachable')).toBeNull();
         root.querySelector<HTMLButtonElement>('.telegram-unlinked .open-networks')!.click();
-        expect(open).toHaveBeenCalledWith('networks', { acc: ACC });
+        expect(open).toHaveBeenCalledWith('disco', { acc: ACC, section: 'gateways' });
         // Anything else unreachable is said as before.
         await type('just words');
         expect(root.querySelector('.telegram-unlinked')).toBeNull();
@@ -367,59 +367,67 @@ describe('Add contact', () => {
     });
 });
 
-describe('<aim-networks-sheet>', () => {
-    it('lists each transport with how it stands: Link… while not linked, Unlink… once linked, the rest through the server', async () => {
+describe("Service discovery's gateways to external networks", () => {
+    /** The browser on the account's server, its disco answered: the services and the server's own nodes. */
+    async function browser(services: unknown[], present: Record<string, ReturnType<typeof PRESENCE>>) {
         const { transport, backend } = await fakeBackend();
         const store = new Store(backend);
-        const el = document.createElement('aim-networks-sheet');
+        const el = document.createElement('aim-disco-browser');
         el.store = store;
         el.acc = ACC;
         document.body.appendChild(el);
         await el.updateComplete;
-        const other = { ...TELEGRAM, jid: 'wa.x', name: 'WhatsApp', type: 'whatsapp', identities: [{ category: 'gateway', type: 'whatsapp', name: 'WhatsApp' }] };
-        transport.answer('search', 'services', [PEOPLE, TELEGRAM, other, MATRIX] as never);
+        transport.answer('disco', 'info', { identities: [{ category: 'server', type: 'im', name: 'ejabberd' }], features: [], forms: [] });
+        transport.answer('disco', 'items', [
+            ...(services as Array<{ jid: string; name: string }>).map((x) => ({ jid: x.jid, name: x.name, node: '' })),
+            { jid: 'another.im', name: 'Announcements', node: 'announce' },
+        ]);
+        transport.answer('search', 'services', services as never);
         await flush();
-        await presences(transport, { 'tg.x': PRESENCE('', 'offline'), 'wa.x': PRESENCE('linked as +37255501234') });
+        await presences(transport, present);
         await el.updateComplete;
-        const root = el.shadowRoot!;
-        const rows = [...root.querySelectorAll<HTMLElement>('.network')];
+        return { transport, store, el, root: el.shadowRoot! };
+    }
+
+    it('lists each gateway first with how it stands: Link… while not linked, Unlink… once linked, Unlock… while locked, the rest through the server', async () => {
+        const other = { ...TELEGRAM, jid: 'wa.x', name: 'WhatsApp', type: 'whatsapp', identities: [{ category: 'gateway', type: 'whatsapp', name: 'WhatsApp' }] };
+        const signal = { ...TELEGRAM, jid: 'sig.x', name: 'Signal', type: 'signal', identities: [{ category: 'gateway', type: 'signal', name: 'Signal' }] };
+        const { store, el, root } = await browser([PEOPLE, TELEGRAM, other, signal, MATRIX], {
+            'tg.x': PRESENCE('', 'offline'),
+            'wa.x': PRESENCE('linked as +37255501234'),
+            'sig.x': PRESENCE('locked: unlock with your passphrase', 'away'),
+        });
+        // The gateways before the services, which no longer hold them.
+        expect([...root.querySelectorAll('.card')].map((c) => c.classList[1])).toEqual(['gateways', 'items']);
+        expect(root.querySelector('.gateways h3')!.textContent).toBe('Gateways to external networks');
+        const rows = [...root.querySelectorAll<HTMLElement>('.row.gateway')];
         expect(rows.map((r) => [r.dataset.kind, r.dataset.standing, r.querySelector('.standing')!.textContent])).toEqual([
             ['telegram', 'unlinked', 'Not linked'],
             ['whatsapp', 'linked', 'linked as +37255501234'],
+            ['signal', 'linked', 'locked: unlock with your passphrase'],
             ['matrix', 'server', 'Through your server'],
         ]);
-        expect(rows[2]!.querySelector('.link, .unlink')).toBeNull();
+        expect([...root.querySelectorAll('.row.item .title')].map((n) => n.textContent)).toEqual(['People directory']);
+        expect(rows[3]!.querySelector('.link, .unlink, .unlock')).toBeNull();
+        expect(rows[2]!.querySelector('.unlink')).toBeNull();
         rows[0]!.querySelector<HTMLButtonElement>('.link')!.click();
         expect(store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'adhoc', props: { acc: ACC, jid: 'tg.x', name: 'Telegram', node: 'register' } });
         rows[1]!.querySelector<HTMLButtonElement>('.unlink')!.click();
         expect(store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'adhoc', props: { acc: ACC, jid: 'wa.x', node: 'unregister' } });
-        // The "…": the other commands, Look inside last.
-        rows[0]!.querySelector<HTMLButtonElement>('.more')!.click();
-        transport.answer('adhoc', 'list', [
-            { node: 'register', name: 'Link Telegram account' },
-            { node: 'unlock', name: 'Unlock' },
-            { node: 'unregister', name: 'Unlink Telegram account' },
-        ]);
-        await flush();
-        const menu = store.ui.state.menu!;
-        expect(menu.items.map((i) => i.label)).toEqual(['Unlock', 'Look inside…']);
-        menu.items[1]!.run();
-        expect(store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'disco', props: { acc: ACC, jid: 'tg.x' } });
+        rows[2]!.querySelector<HTMLButtonElement>('.unlock')!.click();
+        expect(store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'adhoc', props: { acc: ACC, jid: 'sig.x', node: 'unlock' } });
+        // The row itself, and its chevron, look inside the gateway.
+        rows[0]!.querySelector<HTMLButtonElement>('.in')!.click();
+        await el.updateComplete;
+        expect(el.here).toEqual({ jid: 'tg.x', node: '', name: 'Telegram' });
         el.remove();
     });
 
-    it('says so when the server reaches no other network', async () => {
-        const { transport, backend } = await fakeBackend();
-        const store = new Store(backend);
-        const el = document.createElement('aim-networks-sheet');
-        el.store = store;
-        el.acc = ACC;
-        document.body.appendChild(el);
-        transport.answer('search', 'services', [PEOPLE] as never);
-        await flush();
-        await el.updateComplete;
-        expect(el.shadowRoot!.querySelector('.none')!.textContent).toBe('This server reaches no other networks.');
+    it('shows no gateways card where the server reaches no other network', async () => {
+        const { store, root, el } = await browser([PEOPLE], {});
+        expect(root.querySelector('.card.gateways')).toBeNull();
         expect(gateways(store).list(ACC)).toEqual([]);
+        expect([...root.querySelectorAll('.card')].map((c) => c.classList[1])).toEqual(['items']);
         el.remove();
     });
 });
