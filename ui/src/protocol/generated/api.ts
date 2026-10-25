@@ -1926,7 +1926,7 @@ export type Sticker = {
     id: string;
     /** The file's media type (`image/webp`, `image/png`, ...), '' when the pack states none. */
     mime: string;
-    /** Its text, the pack item's <desc/> (often an emoji): the body a sticker goes out with and what a client without stickers shows (and the XEP-0514 custom emoji shortcode, when that comes). */
+    /** Its text, the pack item's <desc/> (often an emoji): the sticker row's body, and the <desc/> of the share and of the OOB a sticker goes out with (since 1.1.3 a client without stickers is shown the picture: stickers send) (and the XEP-0514 custom emoji shortcode, when that comes). */
     name?: string;
     /** Since 1.0.6. The file's size in bytes as the pack states it, 0 when it does not. */
     size?: number;
@@ -5794,7 +5794,7 @@ export type SpacesListArgs = {
 export type StickersAddArgs = {
     /** The account's bare JID. */
     acc: Jid;
-    /** The sticker's text, its <desc/>: the body it is sent with and what a client without stickers shows (an emoji, say). By default the file's name without its extension. */
+    /** The sticker's text, its <desc/>: the body of its rows (an emoji, say). By default the file's name without its extension. */
     name?: string;
     /** The pack to add it to (StickerPack.id), one the account holds that is not restricted; by default "My stickers". */
     pack_id?: string;
@@ -10833,7 +10833,7 @@ export class StickersWire {
         return this.#backend.request<T>('stickers', 'remove_pack', args);
     }
 
-    /** Send a sticker to a chat or room: a message whose body is the sticker's name, with <sticker xmlns='urn:xmpp:stickers:0' pack='PACK_ID'/> (in a room with jid='<our bare JID>' too, since 1.0.8: the room's occupants cannot tell whose node the pack is on) and a XEP-0447 <file-sharing/> built from the pack's item (XEP-0446 media type, desc, size, dimensions and hashes; its https source as <url-data/>). It goes the way `message send` does: stored first as a row with `sticker` 1 and the sticker as its attachment, sent, retried and confirmed as any message; in an OMEMO chat the <sticker/> and the share ride inside the OMEMO 2 envelope with the body (a device reading OMEMO 0.3 alone gets the body). Answers the stored row's timestamp, as `message send` does. A pack or sticker the account does not hold, or a sticker with no source, is the error. Reserved at 0.9.9-alpha6 (answering "not implemented", and documented to answer the message's id); implemented since 1.0.6, answering the row's timestamp as message send does. */
+    /** Send a sticker to a chat or room: a message with <sticker xmlns='urn:xmpp:stickers:0' pack='PACK_ID'/> (in a room with jid='<our bare JID>' too, since 1.0.8: the room's occupants cannot tell whose node the pack is on) and a XEP-0447 <file-sharing/> built from the pack's item (XEP-0446 media type, desc, size, dimensions and hashes; its https source as <url-data/>). It goes the way `message send` does: stored first as a row with `sticker` 1 and the sticker as its attachment, sent, retried and confirmed as any message; in an OMEMO chat the <sticker/> and the share ride inside the OMEMO 2 envelope with the body (a device reading OMEMO 0.3 alone gets the body). Since 1.1.3 the body is the fallback a client without stickers draws as a picture, marked as one by XEP-0428 (<fallback xmlns='urn:xmpp:fallback:0' for='urn:xmpp:sfs:0'/> and for='urn:xmpp:stickers:0', whole body): in the clear the sticker's https URL with a XEP-0066 <x xmlns='jabber:x:oob'> naming it (its <desc/> the sticker's name), as Conversations, Monal, Gajim and Dino draw an image; in an OMEMO chat the aesgcm:// URL of a copy encrypted and uploaded (XEP-0454) for this send, the way those clients send their own pictures, with no OOB (the row is sent once that upload answers; the body is the sticker's name when no copy could be fetched or uploaded). Before, the body was the sticker's name, which such clients showed as text. The stored row's body stays the sticker's name, and a received sticker whose body is such a fallback is stored with its share's <desc/> as its body. Answers the stored row's timestamp, as `message send` does. A pack or sticker the account does not hold, or a sticker with no source, is the error. Reserved at 0.9.9-alpha6 (answering "not implemented", and documented to answer the message's id); implemented since 1.0.6, answering the row's timestamp as message send does. */
     send<T = TimestampUs>(args: StickersSendArgs): Promise<T> {
         return this.#backend.request<T>('stickers', 'send', args);
     }
