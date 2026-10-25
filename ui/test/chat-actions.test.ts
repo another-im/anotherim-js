@@ -681,6 +681,24 @@ describe('the row indicators', () => {
         expect(presenceTone(undefined)).toBe('');
     });
 
+    // The corner follows the bubble (the user, 2026-10-25: "sent -- one dim tick;
+    // delivered -- one 'coloured' ...; read - two 'coloured'").
+    it('draws sent as one plain check, delivered as one accent check, read as the accent pair', async () => {
+        const own = { ...CHATS[0]!.last_message!, is_outgoing: true, retracted: false, server_status: '' };
+        const { el } = await list(
+            (['', 'delivered', 'read'] as const).map((rs, i) =>
+                chat({ jid: `p${i}@x`, name: `P${i}`, source: 'roster', last_activity: 300 - i, last_message: { ...own, remote_status: rs } }),
+            ),
+        );
+        const ticks = [...el.shadowRoot!.querySelectorAll('li .tick')];
+        expect(ticks.map((x) => x.className)).toEqual(['tick tick--sent', 'tick tick--delivered', 'tick tick--read']);
+        expect(ticks.map((x) => x.querySelector('svg')!.getAttribute('data-icon'))).toEqual(['check', 'check', 'doneAll']);
+        expect(ticks.map((x) => x.getAttribute('title'))).toEqual(['Sent', 'Delivered', 'Read']);
+        const css = String((customElements.get('aim-chat-list') as unknown as { styles: unknown }).styles).replace(/\s+/g, ' ');
+        expect(css).toContain('.tick--delivered, .tick--read { color: var(--accent); }');
+        el.remove();
+    });
+
     it('draws the glyph after a room\'s name, the ticks, one state glyph, the badge and the presence dot', async () => {
         const own = { ...CHATS[0]!.last_message!, is_outgoing: true, retracted: false, nick: undefined, forward_author: undefined, forward_from: undefined, forward_date: undefined };
         const { el } = await list([
@@ -745,9 +763,11 @@ describe('the row indicators', () => {
         expect(q(1, '.tick')).toBeNull();
         expect(q(1, '.preview')!.textContent!.trim()).toBe('bo: hey');
         expect(q(1, '.face .dot')).toBeNull();
-        // Bob: delivered is two plain ticks; a 1:1 chat wears no bell; available
-        // with no idle time to confirm it is the "recent" dot (state/idle.ts).
-        expect(q(2, '.tick svg')!.getAttribute('data-icon')).toBe('doneAll');
+        // Bob: delivered is one tick in the read tone (the user, 2026-10-25); a 1:1
+        // chat wears no bell; available with no idle time to confirm it is the
+        // "recent" dot (state/idle.ts).
+        expect(q(2, '.tick svg')!.getAttribute('data-icon')).toBe('check');
+        expect(q(2, '.tick')!.classList.contains('tick--delivered')).toBe(true);
         expect(q(2, '.tick')!.classList.contains('tick--read')).toBe(false);
         expect(q(2, '.bell')).toBeNull();
         expect(q(2, '.face .dot')!.classList.contains('dot--recent')).toBe(true);

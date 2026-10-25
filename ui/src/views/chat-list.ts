@@ -538,8 +538,10 @@ export class AimChatList extends LitElement {
                 display: inline-flex;
             }
 
-            /* Sent and delivered in the corner's own colour; the pair in
-               the accent once read, as the bubble draws it. */
+            /* As the bubble draws them (the user, 2026-10-25): sent one
+               check in the corner's own colour, delivered one check in
+               the accent, read the pair in the accent. */
+            .tick--delivered,
             .tick--read {
                 color: var(--accent);
             }
@@ -964,7 +966,7 @@ export class AimChatList extends LitElement {
                                 : nothing}
                             ${tick
                                 ? html`<span class="tick tick--${tick}" title=${tickTitle(tick)}
-                                      >${tick === 'pending' ? icon('schedule', 14) : tick === 'failed' ? icon('close', 14) : tick === 'sent' ? icon('check', 14) : icon('doneAll', 14)}</span
+                                      >${tick === 'pending' ? icon('schedule', 14) : tick === 'failed' ? icon('close', 14) : tick === 'read' ? icon('doneAll', 14) : icon('check', 14)}</span
                                   >`
                                 : nothing}
                             ${c.pinned ? html`<span class="state pin" title=${t('Pinned')}>${icon('pushPin', 15)}</span>` : nothing}

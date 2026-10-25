@@ -355,6 +355,7 @@ describe('<aim-message-row>', () => {
         el.message = { ...base, is_outgoing: true, server_status: '', remote_status: 'read' };
         await el.updateComplete;
         expect(el.shadowRoot!.querySelector('.tick--read')).toBeTruthy();
+        expect(el.shadowRoot!.querySelectorAll('.tick--read svg.tick > path')).toHaveLength(2);
     });
 
     // The four values in message.tcl's header, and nothing else. '' is the
@@ -395,6 +396,7 @@ describe('<aim-message-row>', () => {
         el.message = { ...base, is_outgoing: true, server_status: '', remote_status: 'delivered' };
         await el.updateComplete;
         expect(el.shadowRoot!.querySelector('[title="Delivered"]')).toBeTruthy();
+        expect(el.shadowRoot!.querySelectorAll('.tick--delivered svg.tick > path')).toHaveLength(1);
     });
 
     it('marks a failed send', async () => {

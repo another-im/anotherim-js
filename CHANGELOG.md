@@ -26,6 +26,9 @@ talks to the server.
   gateway and are not end-to-end encrypted".
 
 **Changed**
+- The ticks on your own messages: sent is one dim tick, delivered is
+  one tick in the read colour, and read is two ticks in that colour.
+  The chat list's corner follows the same rule.
 - A chat without OMEMO says what it lacks: "Not end-to-end encrypted" on
   the padlock and in Encryption information, and "Messages in this chat
   are not end-to-end encrypted" on the card under the header, which
