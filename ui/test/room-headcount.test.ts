@@ -1,0 +1,82 @@
+// @vitest-environment happy-dom
+import { describe, expect, it } from 'vitest';
+import type { JsonValue } from '../src/protocol/frames.js';
+import { roomHeadcount, roomSubtitle } from '../src/state/room-headcount.js';
+import { Store } from '../src/state/store.js';
+import { fakeBackend, flush } from './fake-transport.js';
+
+/*
+ * The line under a room's name (the user, 2026-10-25: "In room we may show
+ * the description or what do we have in room metadata; if no
+ * description/etc we can show here count of members"): its subject, else
+ * its description, else how many are in it, else its bare address.
+ */
+
+const ACC = 'ann@another.im';
+const ROOM = 'tacky@conference.another.im';
+
+const person = (nick: string, jid = '') => ({ nick, role: 'participant', affiliation: 'none', show: '', status: '', ...(jid ? { jid } : {}) });
+
+describe('roomSubtitle', () => {
+    it('takes the subject, then the description, then the headcount, then the address', () => {
+        const all = { subject: 'Stage 5', description: 'The lobby', count: 7 };
+        expect(roomSubtitle(all, `${ROOM}?join`)).toBe('Stage 5');
+        expect(roomSubtitle({ ...all, subject: '  ' }, ROOM)).toBe('The lobby');
+        expect(roomSubtitle({ ...all, subject: '', description: '' }, ROOM)).toBe('7 members');
+        expect(roomSubtitle({ subject: '', description: '', count: 1 }, ROOM)).toBe('1 member');
+        expect(roomSubtitle({ subject: '', description: '', count: null }, `${ROOM}?join`)).toBe(ROOM);
+        expect(roomSubtitle({ subject: '', description: '', count: 0 }, ROOM)).toBe(ROOM);
+        expect(roomSubtitle(null, `${ROOM}?join`)).toBe(ROOM);
+    });
+
+    it('reads a subject of several lines as one', () => {
+        expect(roomSubtitle({ subject: 'Stage 5\n\nis  the crux', description: '', count: null }, ROOM)).toBe('Stage 5 is the crux');
+    });
+});
+
+describe('RoomHeadcount.about', () => {
+    async function watched() {
+        const { transport, backend } = await fakeBackend();
+        const store = new Store(backend);
+        void store.begin();
+        transport.sent = [];
+        const rc = roomHeadcount(store);
+        let news = 0;
+        rc.subscribe(() => news++);
+        expect(rc.about(ACC, `${ROOM}?join`)).toEqual({ subject: '', description: '', count: null });
+        return { transport, rc, news: () => news };
+    }
+
+    it('fills from the room: its subject and occupants, and room_info for the description', async () => {
+        const { transport, rc, news } = await watched();
+        expect(transport.calls('muc', 'room_info')[0]![0]).toEqual({ acc: ACC, jid: ROOM });
+        transport.answer('muc', 'room_info', { jid: ROOM, fetched: true, description: 'The lobby', occupants: 9 } as JsonValue);
+        await flush();
+        // Not joined yet: the room's own count stands in.
+        expect(rc.about(ACC, ROOM)).toEqual({ subject: '', description: 'The lobby', count: 9 });
+        transport.answer('muc', 'occupants', [person('ann', ACC), person('bob', 'bob@x')] as unknown as JsonValue);
+        transport.answer('muc', 'get_subject', 'Stage 5');
+        await flush();
+        expect(rc.about(ACC, ROOM)).toEqual({ subject: 'Stage 5', description: 'The lobby', count: 2 });
+        expect(rc.count(ACC, ROOM)).toBe(2);
+        expect(news()).toBeGreaterThanOrEqual(3);
+        // A new subject, and a new description after a configuration change.
+        transport.event('muc', 'Subject', { acc: ACC, jid: ROOM, subject: '' });
+        transport.event('muc', 'RoomInfo', { acc: ACC, jid: ROOM, info: { jid: ROOM, fetched: true, description: 'Upstairs' } });
+        await flush();
+        expect(rc.about(ACC, ROOM)).toEqual({ subject: '', description: 'Upstairs', count: 2 });
+        // Another room's word is not this one's.
+        transport.event('muc', 'RoomInfo', { acc: ACC, jid: 'other@conference.another.im', info: { jid: 'x', fetched: true, description: 'No' } });
+        await flush();
+        expect(rc.about(ACC, ROOM)!.description).toBe('Upstairs');
+        rc.dispose();
+    });
+
+    it('ignores a room that has not described itself', async () => {
+        const { transport, rc } = await watched();
+        transport.answer('muc', 'room_info', { jid: ROOM, fetched: false } as JsonValue);
+        await flush();
+        expect(rc.about(ACC, ROOM)).toEqual({ subject: '', description: '', count: null });
+        rc.dispose();
+    });
+});

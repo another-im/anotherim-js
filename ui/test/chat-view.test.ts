@@ -11,6 +11,7 @@ import { drafts } from '../src/state/drafts.js';
 import { exportStamp, selection } from '../src/state/selection.js';
 import { Store } from '../src/state/store.js';
 import { details } from '../src/state/details.js';
+import { roomHeadcount } from '../src/state/room-headcount.js';
 import { authors } from '../src/state/authors.js';
 import { counter } from '../src/views/chat-search-bar.js';
 import { markup, runs } from '../src/views/markup.js';
@@ -1174,9 +1175,14 @@ describe('<aim-chat-view> opening a chat', () => {
         expect(d.shown && d.panel).toBe('people');
         expect(view.shadowRoot!.querySelector('.tool.people')!.getAttribute('aria-pressed')).toBe('true');
         await settle();
-        // How many are in, beside the icon, once the room has said.
-        await vi.waitFor(() => expect(view.shadowRoot!.querySelector('.tool.people .people-count')?.textContent).toBe('6'));
-        expect(view.shadowRoot!.querySelector<HTMLButtonElement>('.tool.people')!.title).toBe('6 people in this room');
+        // No count beside the icon (the user, 2026-10-25: "please remove
+        // count of members in header"), even once the room has said.
+        await vi.waitFor(() => expect(roomHeadcount(store).count(ACC, ROOM)).toBe(6));
+        await view.updateComplete;
+        const button = view.shadowRoot!.querySelector<HTMLButtonElement>('.tool.people')!;
+        expect(button.querySelector('.people-count')).toBeNull();
+        expect(button.textContent!.trim()).toBe('People');
+        expect(button.title).toBe('People');
         await done();
     });
 

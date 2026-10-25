@@ -280,6 +280,7 @@ describe('<aim-muc-details>', () => {
     it('draws the room card and you on the details page, and no people there', async () => {
         const { el, root } = await mounted();
         expect(root.querySelector('aim-sheet')!.getAttribute('heading')).toBe('Room details');
+        expect((root.querySelector('aim-sheet') as HTMLElement & { count: number | null }).count).toBeNull();
         expect(root.querySelector('.room-card .chip--count')!.textContent).toBe('4 people');
         expect(root.querySelector('.not-joined')).toBeNull();
         expect(root.querySelector('.subject')!.textContent).toBe('Stage 5');
@@ -297,6 +298,13 @@ describe('<aim-muc-details>', () => {
         expect(root.querySelector('aim-sheet')!.getAttribute('heading')).toBe('Members');
         expect(root.querySelector('.room-card')).toBeNull();
         expect(root.querySelector('.you-card')).toBeNull();
+        // How many are in, beside the heading (the user, 2026-10-25: "show
+        // this counter somewhere (I guess in Members pane)").
+        const sheet = root.querySelector('aim-sheet') as HTMLElement & { count: number | null; updateComplete: Promise<unknown> };
+        await sheet.updateComplete;
+        expect(sheet.count).toBe(4);
+        expect(sheet.shadowRoot!.querySelector('h2 .heading-text')!.textContent).toBe('Members');
+        expect(sheet.shadowRoot!.querySelector('h2 .heading-count')!.textContent).toBe('4');
         // No count in the field until something is typed in it.
         expect(root.querySelector('.filter .count')).toBeNull();
         expect([...root.querySelectorAll('.group .label')].map((g) => g.textContent)).toEqual(['Moderators', 'Participants', 'Visitors']);
@@ -329,6 +337,8 @@ describe('<aim-muc-details>', () => {
         await flush();
         await el.updateComplete;
         expect(blocking(store).list(ACC)).toEqual(['bob@x']);
+        // The heading's count leaves the ignored out.
+        expect((root.querySelector('aim-sheet') as HTMLElement & { count: number | null }).count).toBe(3);
         expect([...root.querySelectorAll('.section')].map((x) => x.getAttribute('data-section'))).toEqual([
             'moderator',
             'participant',

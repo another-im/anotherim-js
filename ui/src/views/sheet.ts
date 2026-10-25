@@ -75,6 +75,33 @@ export class AimSheet extends LitElement {
             }
 
 
+            /* A heading with its count: the words cut short, the chip whole. */
+            h2.counted {
+                display: flex;
+                align-items: center;
+                gap: 8px;
+            }
+
+            .heading-text {
+                min-width: 0;
+                overflow: hidden;
+                text-overflow: ellipsis;
+            }
+
+            .heading-count {
+                flex: none;
+                min-width: 20px;
+                padding: 0 6px;
+                border-radius: 10px;
+                background: var(--field);
+                color: var(--text-dim);
+                font-size: var(--font-size-small);
+                font-weight: 500;
+                line-height: 20px;
+                text-align: center;
+                font-variant-numeric: tabular-nums;
+            }
+
             /* --sheet-body lets a page of cards sit on the window colour. */
             .body {
                 flex: 1 1 auto;
@@ -246,6 +273,13 @@ export class AimSheet extends LitElement {
 
     @property({ type: String }) heading = '';
 
+    /**
+     * A count beside the heading, in a dim chip as the Contacts window's
+     * sections have theirs (the room's members: the user, 2026-10-25, "show
+     * this counter somewhere (I guess in Members pane)"); null for none.
+     */
+    @property({ attribute: false }) count: number | null = null;
+
     /** Hide the close button, for a sheet that must be answered (the PIN gate). */
     @property({ type: Boolean }) sticky = false;
 
@@ -329,7 +363,9 @@ export class AimSheet extends LitElement {
             <header>
                 ${this.closeFirst ? this.#x() : nothing}
                 <slot name="lead"></slot>
-                <h2>${this.heading}</h2>
+                ${this.count === null
+                    ? html`<h2>${this.heading}</h2>`
+                    : html`<h2 class="counted"><span class="heading-text">${this.heading}</span><span class="heading-count">${this.count}</span></h2>`}
                 <slot name="header"></slot>
                 ${this.closeFirst ? nothing : this.#x()}
             </header>

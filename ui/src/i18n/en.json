@@ -1831,6 +1831,10 @@
     "one": "{n} link",
     "other": "{n} links"
   },
+  "{n} member": {
+    "one": "{n} member",
+    "other": "{n} members"
+  },
   "{n} message came from a member the room doesn't name. This room hides its members' addresses, and OMEMO cannot work there: without the sender's address there are no keys to decrypt with, and nobody can encrypt for the others either.": {
     "one": "{n} message came from a member the room doesn't name. This room hides its members' addresses, and OMEMO cannot work there: without the sender's address there are no keys to decrypt with, and nobody can encrypt for the others either.",
     "other": "{n} messages came from members the room doesn't name. This room hides its members' addresses, and OMEMO cannot work there: without the sender's address there are no keys to decrypt with, and nobody can encrypt for the others either."
@@ -1867,10 +1871,6 @@
   "{n} person": {
     "one": "{n} person",
     "other": "{n} people"
-  },
-  "{n} person in this room": {
-    "one": "{n} person in this room",
-    "other": "{n} people in this room"
   },
   "{n} person is typing": {
     "one": "{n} person is typing",

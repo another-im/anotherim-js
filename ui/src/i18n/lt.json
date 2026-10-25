@@ -1585,6 +1585,12 @@
         "many": "Dar {n} įrenginio laukia",
         "other": "Dar {n} įrenginių laukia"
     },
+    "{n} member": {
+        "one": "{n} narys",
+        "few": "{n} nariai",
+        "many": "{n} nario",
+        "other": "{n} narių"
+    },
     "{n} of {total}": "{n} iš {total}",
     "{n} of {total} digits": "{n} iš {total} skaitmenų",
     "{n} person": {
@@ -2009,12 +2015,6 @@
     "Off opens them over the chat. A narrow window always shows them over the chat.": "Išjungus ji atidaroma virš pokalbio. Siaurame lange ji visada rodoma virš pokalbio.",
     "New line and send: Enter adds a line, and Enter again sends. New line: Ctrl+Enter (Cmd+Enter on a Mac) or the Send button sends. Shift+Enter always adds a line.": "Nauja eilutė ir siųsti: Enter prideda eilutę, o dar kartą paspaudus Enter išsiunčiama. Nauja eilutė: siunčia Ctrl+Enter (Mac kompiuteryje Cmd+Enter) arba mygtukas Siųsti. Shift+Enter visada prideda eilutę.",
     "A room opens with its members in a side panel on a wide window. Closing the panel turns this off; the People button turns it back on.": "Plačiame lange kambarys atsidaro su nariais šoniniame skydelyje. Uždarius skydelį tai išjungiama; mygtukas „Žmonės“ vėl tai įjungia.",
-    "{n} person in this room": {
-        "one": "{n} žmogus šiame kambaryje",
-        "few": "{n} žmonės šiame kambaryje",
-        "many": "{n} žmogaus šiame kambaryje",
-        "other": "{n} žmonių šiame kambaryje"
-    },
     "Actions": "Veiksmai",
     "Approve": "Patvirtinti",
     "Ask for presence": "Prašyti būsenos",

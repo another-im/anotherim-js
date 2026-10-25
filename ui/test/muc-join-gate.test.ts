@@ -127,12 +127,13 @@ async function page() {
         const { acc: _acc, ...item } = { ...now, ...over } as ChatEntry & { acc?: string };
         inject(['event', 'chatlist', 'Item', { acc, item: item as unknown as JsonValue }]);
     };
+    const event = (module: string, name: string, args: Record<string, JsonValue>) => inject(['event', module, name, args]);
     const done = async () => {
         await backend.stop();
         view.remove();
     };
     await redraw();
-    return { store, acc, chat, view, frames, composer, gate, row, redraw, done };
+    return { store, acc, chat, view, frames, composer, gate, row, event, redraw, done };
 }
 
 describe('a room we cannot write to', () => {
@@ -223,11 +224,33 @@ describe("a room's header", () => {
     // The user, 2026-10-25: "header within MUC shows address
     // 'muc@server.com?join' - for what it is? what is ?join?": the chat
     // list's own key for a room, never shown.
-    it('names the room by its bare address, without the chat list\'s ?join', async () => {
+    it('names a room that has said nothing of itself by its bare address, without the chat list\'s ?join', async () => {
         const p = await page();
-        p.view.chat = room({ jid: `${ROOM}?join` });
+        const quiet = 'quiet@conference.another.im';
+        p.view.chat = room({ jid: `${quiet}?join` });
         await p.view.updateComplete;
-        expect(p.view.shadowRoot!.querySelector('header .subject')?.textContent?.trim()).toBe(ROOM);
+        expect(p.view.shadowRoot!.querySelector('header .subject')?.textContent?.trim()).toBe(quiet);
+        await p.done();
+    });
+
+    // The user, 2026-10-25: "In room we may show the description or what
+    // do we have in room metadata; if no description/etc we can show here
+    // count of members".
+    it('says the subject, else the description, else how many are in, else the address', async () => {
+        const p = await page();
+        const line = () => p.view.shadowRoot!.querySelector('header .subject')?.textContent?.trim();
+        // The mock's room has a subject once it is in.
+        await vi.waitFor(() => expect(line()).toBe('Tacky in the browser -- stage 5 is the crux'));
+        expect(p.view.shadowRoot!.querySelector('header .subject')!.classList.contains('room-line')).toBe(true);
+        p.event('muc', 'RoomInfo', { acc: p.acc, jid: ROOM, info: { jid: ROOM, fetched: true, description: 'Where the tacky folk talk', occupants: 6 } });
+        await p.redraw();
+        expect(line()).toBe('Tacky in the browser -- stage 5 is the crux');
+        p.event('muc', 'Subject', { acc: p.acc, jid: ROOM, nick: 'ann', subject: '' });
+        await p.redraw();
+        expect(line()).toBe('Where the tacky folk talk');
+        p.event('muc', 'RoomInfo', { acc: p.acc, jid: ROOM, info: { jid: ROOM, fetched: true } });
+        await p.redraw();
+        expect(line()).toBe('6 members');
         await p.done();
     });
 });

@@ -1537,6 +1537,10 @@
         "one": "Veel {n} seade ootab",
         "other": "Veel {n} seadet ootab"
     },
+    "{n} member": {
+        "one": "{n} liige",
+        "other": "{n} liiget"
+    },
     "{n} of {total}": "{n} / {total}",
     "{n} of {total} digits": "{n} / {total} numbrit",
     "{n} person": {
@@ -1911,10 +1915,6 @@
     "Off opens them over the chat. A narrow window always shows them over the chat.": "Väljas avab need vestluse peal. Kitsas aken näitab neid alati vestluse peal.",
     "New line and send: Enter adds a line, and Enter again sends. New line: Ctrl+Enter (Cmd+Enter on a Mac) or the Send button sends. Shift+Enter always adds a line.": "Uus rida ja saada: Enter lisab rea ja teine Enter saadab. Uus rida: saadab Ctrl+Enter (Macis Cmd+Enter) või nupp Saada. Shift+Enter lisab alati rea.",
     "A room opens with its members in a side panel on a wide window. Closing the panel turns this off; the People button turns it back on.": "Lai aken avab ruumi koos liikmetega külgpaneelil. Paneeli sulgemine lülitab selle välja; nupp Inimesed lülitab selle tagasi sisse.",
-    "{n} person in this room": {
-        "one": "{n} inimene selles ruumis",
-        "other": "{n} inimest selles ruumis"
-    },
     "Actions": "Toimingud",
     "Approve": "Kinnita",
     "Ask for presence": "Küsi kohalolekut",
