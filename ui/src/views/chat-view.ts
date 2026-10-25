@@ -17,6 +17,7 @@ import { omemoChats } from '../state/omemo-chat.js';
 import { gatewayCardText, gatewayExplanation, gatewayFor, gatewayLine } from '../state/gateway-chat.js';
 import { keyOwners, omemoDevices, type OmemoDevices } from '../state/omemo.js';
 import { chatTrust, outgoingTrust, senderDevice, shieldFill, shieldLabel, shieldStyles } from './shield.js';
+import type { OmemoDevice } from '../state/omemo.js';
 import { fingerprintGroups } from './fingerprint.js';
 import { pins } from '../state/pins.js';
 import './pinned-bar.js';
@@ -2209,6 +2210,7 @@ export class AimChatView extends LitElement {
                     .replyTarget=${(m.reply_to_ts && byTs.get(m.reply_to_ts)) || null}
                     .senderTrust=${this.#senderTrust(chat, m)}
                     .senderDevice=${this.#senderDevice(chat, m)}
+                    .weakDevices=${this.#weakDevices(chat, m)}
                     ?exposed=${secret && m.encryption !== 'omemo'}
                     ?pinned=${store ? pins(store).isPinned(this.acc, chat.jid, m.timestamp) : false}
                     ?readHere=${readTs !== 0 && m.timestamp === readTs}
@@ -2908,22 +2910,57 @@ export class AimChatView extends LitElement {
      * What we make of the key an OMEMO message was sealed with, for its
      * shield (shield.ts): an incoming row's key found by `sender_fp` in the
      * list that holds it (`#keysOf`: the chat's, or for a room's private
-     * message the occupant's real contact's); our own row `verified` when
-     * every device of theirs it went to is, else `trusted`. "" where it is
-     * not known. The list is followed, so a trust change redraws.
+     * message the occupant's real contact's); our own row by the weakest of
+     * every device it went to, theirs and our own other ones (`#ownSend`):
+     * `verified`, `trusted` or `undecided`. "" where it is not known. The
+     * lists are followed, so a trust change redraws.
      */
     #senderTrust(chat: ChatEntry, m: Message): string {
         const store = this.store;
         if (!store || m.encryption !== 'omemo') return '';
         if (m.is_outgoing) {
-            const keys = this.#keys(chat);
-            if (!keys) return '';
-            return outgoingTrust(keys.rows, keys.blindTrust) === 'verified' ? 'verified' : 'trusted';
+            const send = this.#ownSend(chat, m);
+            if (!send) return '';
+            return send.trust === 'verified' || send.trust === 'trusted' ? send.trust : 'undecided';
         }
         if (!m.sender_fp) return '';
         const row = this.#keysOf(chat, m.sender_fp)?.byFingerprint(m.sender_fp);
         if (!row) return '';
         return row.trust === 'trusted' && row.verified ? 'verified' : row.trust;
+    }
+
+    /**
+     * The devices our own OMEMO row went to and how far they are trusted
+     * (shield.ts `outgoingTrust`): the chat's list (a room's: every member's
+     * but ours) and our account's own, this device left out, each as
+     * libtacky picks whom to encrypt to. Null for a row of no OMEMO, or
+     * where the chat has no list (a room's private message). Both lists are
+     * followed.
+     */
+    #ownSend(chat: ChatEntry, m: Message): { trust: string; weak: { device: OmemoDevice; mine: boolean }[] } | null {
+        const store = this.store;
+        if (!store || !m.is_outgoing || m.encryption !== 'omemo') return null;
+        const keys = this.#keys(chat);
+        if (!keys) return null;
+        const own = omemoDevices(store, this.acc, this.acc);
+        this.#follow(`own\n${this.acc}`, own);
+        const { trust, weak } = outgoingTrust(keys.rows, own.rows, keys.blindTrust, this.acc, m.sender_fp ?? '');
+        const mine = new Set(own.rows);
+        return { trust, weak: weak.map((device) => ({ device, mine: mine.has(device) })) };
+    }
+
+    /** The devices that leave our own row unchecked, by name, for its shield's line: "" when none does. */
+    #weakDevices(chat: ChatEntry, m: Message): string {
+        const weak = this.#ownSend(chat, m)?.weak ?? [];
+        return weak.map((w) => this.#deviceName(w.device, w.mine)).join(', ');
+    }
+
+    /** A device by name: its published one, else "Device <id>"; ours marked "(you)", a room member's with the member before it. */
+    #deviceName(d: OmemoDevice, mine: boolean): string {
+        const name = d.label || t('Device {id}', { id: d.device });
+        if (mine) return `${name} ${t('(you)')}`;
+        if (this.chat?.groupchat && d.jid) return `${this.#memberName(d.jid)}: ${name}`;
+        return name;
     }
 
     /** The device a row came from, for its shield's second line: the list that holds its key, or ours for our own row. */
@@ -2988,11 +3025,15 @@ export class AimChatView extends LitElement {
      * -- verified, refused, compromised, or a key the list does not hold --
      * only says how it stands. Encryption information under them either way.
      */
-    #onShieldMenu = (e: CustomEvent<{ fingerprint: string; title: string; subtitle?: string; trustable: boolean; x: number; y: number }>) => {
+    #onShieldMenu = (e: CustomEvent<{ ts: number; outgoing?: boolean; fingerprint: string; title: string; subtitle?: string; trustable: boolean; x: number; y: number }>) => {
         const store = this.store;
         const chat = this.chat;
         if (!store || !chat) return;
         const { fingerprint, title, x, y } = e.detail;
+        if (e.detail.outgoing) {
+            this.#ownShieldMenu(e.detail.ts, title, e.detail.subtitle, x, y);
+            return;
+        }
         const keys = this.#keysOf(chat, fingerprint);
         const row = keys?.byFingerprint(fingerprint);
         const open = row && row.fingerprint !== '' && (row.trust === 'undecided' || (row.trust === 'trusted' && !row.verified));
@@ -3006,6 +3047,31 @@ export class AimChatView extends LitElement {
         items.push({ label: t('Encryption information…'), icon: 'info', separator: items.length > 0, run: () => this.#openEncryption() });
         store.ui.menu({ x, y, title, subtitle: e.detail.subtitle || fingerprintGroups(fingerprint).join(' ') || undefined, items });
     };
+
+    /**
+     * Our own row's shield menu: its line, and when a device it went to is
+     * one nobody decided about, a Trust item for each such device by name
+     * (on the list that holds it: the chat's, or ours for a device of our
+     * own), so the warning says which and can be settled here; Encryption
+     * information under them for the rest.
+     */
+    #ownShieldMenu(ts: number, title: string, subtitle: string | undefined, x: number, y: number) {
+        const store = this.store;
+        const chat = this.chat;
+        if (!store || !chat) return;
+        const m = this.messages.find((r) => r.timestamp === ts && r.is_outgoing);
+        const send = m ? this.#ownSend(chat, m) : null;
+        const keys = this.#keys(chat);
+        const own = omemoDevices(store, this.acc, this.acc);
+        const items: MenuItem[] = [];
+        for (const w of send?.weak ?? []) {
+            const list = w.mine ? own : keys;
+            if (!list) continue;
+            items.push({ label: t('Trust {device}', { device: this.#deviceName(w.device, w.mine) }), icon: 'shieldCheck', run: () => list.trustKey(w.device.fingerprint, 'trusted') });
+        }
+        items.push({ label: t('Encryption information…'), icon: 'info', separator: items.length > 0, run: () => this.#openEncryption() });
+        store.ui.menu({ x, y, title, subtitle: subtitle || undefined, items });
+    }
 
     /** The chat's trust list (a room's: every member's devices), watched so a change redraws. */
     #keys(chat: ChatEntry): OmemoDevices | null {

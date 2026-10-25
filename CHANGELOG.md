@@ -257,6 +257,19 @@ talks to the server.
   menu, as the Encryption page lists it. Only a key you refused, or one
   whose identity changed, turns a message red, and the bubble follows a
   trust change either way at once.
+- Your own encrypted messages no longer show the warning shield ("!",
+  "Trusted without checking") when every device you and they use is
+  trusted. Their shield is the weakest of the devices the message was
+  encrypted to, theirs and your own other devices alike, with the same
+  rule as a message you receive: a check in the accent colour when all are
+  verified, a plain check when you trusted one without verifying it, and
+  the "!" only when a device nobody decided about received it, which
+  blind trust sends to. Before, anything short of every one of their
+  devices verified was the "!", a device of theirs left undecided beside a
+  verified one counted although it gets nothing, and your own devices did
+  not count at all. The shield then names the device, and its menu has
+  Trust for it. A key you trusted without verifying shows the plain check
+  on messages you receive and in the chat's header too.
 - A private message from someone in a group chat sent from a key you
   refused is red, as it is in a one-to-one chat; before, it showed as
   undecided. Its shield names the device and offers Trust and Refuse as

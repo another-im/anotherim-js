@@ -132,17 +132,19 @@ describe('<aim-message-row> for the chat page', () => {
         };
         // No device named: the line starts at the trust (the user, 2026-10-25: "'another.im (Js) · Verified (OMEMO 2)'").
         expect(await mark('verified')).toEqual(['verified', 'Verified (OMEMO 2)']);
-        expect(await mark('trusted')).toEqual(['unchecked', 'Trusted without checking (OMEMO 2)']);
+        // A key the user trusted without verifying it: the check, never the "!" (the user, 2026-10-25).
+        expect(await mark('trusted')).toEqual(['trusted', 'Trusted, not verified (OMEMO 2)']);
         expect(await mark('undecided')).toEqual(['unchecked', 'Undecided (OMEMO 2)']);
         expect(await mark('untrusted')).toEqual(['refused', 'Refused (OMEMO 2)']);
         expect(await mark('compromised')).toEqual(['refused', 'Compromised (OMEMO 2)']);
         expect(await mark('')).toEqual(['unchecked', 'Trusted without checking (OMEMO 2)']);
-        // Verified in the accent, refused in the negative; unchecked plain, in the colour it sits in.
+        // Verified in the accent, refused in the negative; trusted and unchecked plain, in the colour they sit in.
         const css = (customElements.get('aim-message-row') as unknown as { styles: Array<{ cssText: string }> }).styles
             .map((x) => x.cssText)
             .join('\n');
         expect(css).toMatch(/\.shield--verified\s*\{\s*color:\s*var\(--accent\)/);
         expect(css).not.toMatch(/\.shield--unchecked\s*\{/);
+        expect(css).not.toMatch(/\.shield--trusted\s*\{/);
         expect(css).toMatch(/\.shield--refused\s*\{\s*color:\s*var\(--negative\)/);
     });
 
@@ -175,14 +177,14 @@ describe('<aim-message-row> for the chat page', () => {
         el.addEventListener('shield-menu', (e) => asked.push((e as CustomEvent).detail));
         el.addEventListener('open-encryption', (e) => opened.push((e as CustomEvent<{ ts: number }>).detail.ts));
         m.dispatchEvent(new MouseEvent('click', { bubbles: true, composed: true, clientX: 12, clientY: 34 }));
-        expect(asked).toEqual([{ ts: 5, fingerprint: '05ab', title: 'Reed phone · Refused (OMEMO 2)', subtitle: '05ab · OMEMO 2', trustable: false, x: 12, y: 34 }]);
+        expect(asked).toEqual([{ ts: 5, outgoing: false, fingerprint: '05ab', title: 'Reed phone · Refused (OMEMO 2)', subtitle: '05ab · OMEMO 2', trustable: false, x: 12, y: 34 }]);
         expect(opened).toEqual([]);
-        // A key trusted without checking: the same, now decidable.
+        // A key trusted without verifying it: the same, still decidable (to verify it, or refuse it).
         el.message = row({ timestamp: 5, encryption: 'omemo', sender_fp: '05ab', omemo_profiles: ['legacy'] });
         el.senderTrust = 'trusted';
         await el.updateComplete;
         el.shadowRoot!.querySelector<HTMLButtonElement>('.meta button.omemo')!.click();
-        expect(asked.at(-1)).toMatchObject({ title: 'Reed phone · Trusted without checking (legacy OMEMO)', subtitle: '05ab · OMEMO 0.3', trustable: true });
+        expect(asked.at(-1)).toMatchObject({ title: 'Reed phone · Trusted, not verified (legacy OMEMO)', subtitle: '05ab · OMEMO 0.3', trustable: true });
         // From the keyboard (no pointer place), under the button.
         const r = el.shadowRoot!.querySelector<HTMLButtonElement>('.meta button.omemo')!.getBoundingClientRect();
         expect(asked.at(-1)).toMatchObject({ x: r.left, y: r.bottom });
@@ -192,11 +194,24 @@ describe('<aim-message-row> for the chat page', () => {
         el.senderTrust = 'verified';
         await el.updateComplete;
         el.shadowRoot!.querySelector<HTMLButtonElement>('.meta button.omemo')!.click();
-        expect(asked.at(-1)).toMatchObject({ ts: 6, title: 'Their devices · Verified (OMEMO 2)', subtitle: 'Sent from: Ann laptop · OMEMO 2', trustable: false });
+        expect(asked.at(-1)).toMatchObject({ ts: 6, outgoing: true, title: 'Their devices · Verified (OMEMO 2)', subtitle: 'Sent from: Ann laptop · OMEMO 2', trustable: false });
+        // Our own row a device no one decided about went to: the "!", and the line names that device.
+        el.senderTrust = 'undecided';
+        el.weakDevices = 'another.im (Qt) (you)';
+        await el.updateComplete;
+        el.shadowRoot!.querySelector<HTMLButtonElement>('.meta button.omemo')!.click();
+        expect(el.shadowRoot!.querySelector('.meta button.omemo svg.shield')!.getAttribute('data-trust')).toBe('unchecked');
+        expect(asked.at(-1)).toMatchObject({ ts: 6, outgoing: true, title: 'another.im (Qt) (you) · Undecided (OMEMO 2)', trustable: false });
+        // Trusted by the user: the plain check, and the names go.
+        el.senderTrust = 'trusted';
+        await el.updateComplete;
+        el.shadowRoot!.querySelector<HTMLButtonElement>('.meta button.omemo')!.click();
+        expect(el.shadowRoot!.querySelector('.meta button.omemo svg.shield')!.getAttribute('data-trust')).toBe('trusted');
+        expect(asked.at(-1)).toMatchObject({ title: 'Their devices · Trusted, not verified (OMEMO 2)' });
     });
 
     // The user, 2026-10-25: "by right clicking or tapping on shield we can set trust level in popup (trust/untrust and only for blindtrusted)".
-    it('asks for the trust menu on a right click of the shield, not the message menu; trustable only for an unchecked key', async () => {
+    it('asks for the trust menu on a right click of the shield, not the message menu; trustable only for a key neither verified nor refused', async () => {
         const el = await mount(document.createElement('aim-message-row'));
         el.message = row({ timestamp: 7, encryption: 'omemo', sender_fp: '05ab', omemo_profiles: ['v2'] });
         el.senderDevice = 'Reed phone';
@@ -212,7 +227,7 @@ describe('<aim-message-row> for the chat page', () => {
             );
             return asked.at(-1)!;
         };
-        expect(await right('trusted')).toMatchObject({ fingerprint: '05ab', title: 'Reed phone · Trusted without checking (OMEMO 2)', trustable: true });
+        expect(await right('trusted')).toMatchObject({ fingerprint: '05ab', title: 'Reed phone · Trusted, not verified (OMEMO 2)', trustable: true });
         expect((await right('undecided')).trustable).toBe(true);
         expect((await right('verified')).trustable).toBe(false);
         expect((await right('untrusted')).trustable).toBe(false);
@@ -1383,11 +1398,11 @@ describe('the header\'s encryption button', () => {
         await done();
     });
 
-    it('judges the chat by the weakest active key: refused, else unchecked, verified only when all are', () => {
+    it('judges the chat by the weakest active key: refused, else unchecked, else trusted, verified only when all are', () => {
         const d = (trust: string, verified = false, active = true): OmemoDevice => ({
             device: 1,
             trust,
-            fingerprint: '',
+            fingerprint: '05',
             active,
             label: '',
             profiles: [],
@@ -1397,12 +1412,14 @@ describe('the header\'s encryption button', () => {
         });
         expect(chatTrust([d('trusted', true), d('compromised')])).toBe('refused');
         expect(chatTrust([d('trusted', true), d('untrusted', false, false)])).toBe('verified');
-        expect(chatTrust([d('trusted', true), d('trusted')])).toBe('unchecked');
+        expect(chatTrust([d('trusted', true), d('trusted')])).toBe('trusted');
         expect(chatTrust([d('trusted', true), d('undecided')])).toBe('unchecked');
         expect(chatTrust([])).toBe('unchecked');
-        expect(outgoingTrust([d('trusted', true), d('undecided')])).toBe('verified');
-        expect(outgoingTrust([d('trusted', true), d('undecided')], true)).toBe('unchecked');
-        expect(outgoingTrust([d('untrusted')])).toBe('unchecked');
+        // Our own row: an undecided device beside a verified one gets nothing (libtacky's Usable), so it does not count.
+        expect(outgoingTrust([d('trusted', true), d('undecided')], [], true).trust).toBe('verified');
+        expect(outgoingTrust([d('trusted', true), d('undecided')], [], false).trust).toBe('verified');
+        expect(outgoingTrust([d('undecided')], [], true)).toMatchObject({ trust: 'unchecked', weak: [{ trust: 'undecided' }] });
+        expect(outgoingTrust([d('untrusted')], [], true).trust).toBe('unchecked');
     });
 
     it('marks our OMEMO 2 row by the devices it went to and says the version in its details', async () => {
@@ -1413,11 +1430,44 @@ describe('the header\'s encryption button', () => {
         await row.updateComplete;
         const mark = row.shadowRoot!.querySelector<HTMLElement>('.meta .omemo')!;
         expect(mark.querySelector('.omemo-v2, sup')).toBeNull();
-        // Blind trust is on in the mock, so Pavel's undecided device got it too.
-        expect(mark.getAttribute('aria-label')).toBe('Their devices · Trusted without checking (OMEMO 2)');
+        // Pavel's undecided device sits beside his verified one, so it got nothing; but blind trust is on and none
+        // of ours is verified, so our own undecided Qt device got it, and it is the one the shield names.
+        expect(mark.querySelector('svg.shield')!.getAttribute('data-trust')).toBe('unchecked');
+        expect(mark.getAttribute('aria-label')).toBe('another.im (Qt) (you) · Undecided (OMEMO 2)');
         rightClick(row);
         store.ui.state.menu!.items.find((i) => i.label === 'View XML')!.run();
         expect(store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'message-xml', props: { version: 'OMEMO 2' } });
+        await done();
+    });
+
+    // The user, 2026-10-25: "mine shield is with warning... all theirs device trusted. all my devices are trusted".
+    it('settles our own row\'s "!" from its menu, which names the device, and draws a key the user trusted as the check', async () => {
+        const { store, rowOf, frames, done } = await page();
+        const own = HISTORY[PAVEL]!.find((m) => m.is_outgoing && m.omemo_profiles?.includes('v2'))!;
+        await settle();
+        const row = rowOf(own.timestamp);
+        await row.updateComplete;
+        const button = () => row.shadowRoot!.querySelector<HTMLButtonElement>('.meta button.omemo')!;
+        const look = async () => {
+            await settle();
+            await row.updateComplete;
+            return [button().querySelector('svg.shield')!.getAttribute('data-trust'), button().getAttribute('aria-label')];
+        };
+        button().click();
+        const menu = store.ui.state.menu!;
+        expect(menu.title).toBe('another.im (Qt) (you) · Undecided (OMEMO 2)');
+        const trust = menu.items.find((i) => i.label === 'Trust another.im (Qt) (you)')!;
+        expect(trust).toBeTruthy();
+        expect(menu.items.at(-1)!.label).toBe('Encryption information…');
+        trust.run();
+        expect(frames('omemo', 'trust').at(-1)).toMatchObject({ acc: ACC, jid: ACC, device: 771001 });
+        // Every device it went to is verified now: Pavel's phone and our Qt.
+        expect(await look()).toEqual(['verified', 'Their devices · Verified (OMEMO 2)']);
+        button().click();
+        expect(store.ui.state.menu!.items.map((i) => i.label)).toEqual(['Encryption information…']);
+        // Trusted without verifying (the new-device prompt's Trust blind): the plain check, no warning.
+        store.api.omemoTrust(ACC, ACC, 771001, 'trusted', true);
+        expect(await look()).toEqual(['trusted', 'Their devices · Trusted, not verified (OMEMO 2)']);
         await done();
     });
 });

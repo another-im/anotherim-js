@@ -2142,5 +2142,7 @@
     "Nothing has answered yet.": "Keegi pole veel vastanud.",
     "What your server offers and the services beside it. Tap one to look inside.": "Mida su server pakub ja teenused selle kõrval. Puuduta, et sisse vaadata.",
     "{jid} offers no commands.": "{jid} ei paku käske.",
-    "{network}: look inside": "{network}: vaata sisse"
+    "{network}: look inside": "{network}: vaata sisse",
+    "Trust {device}": "Usalda: {device}",
+    "keys you trusted": "võtmeid usaldate teie"
 }

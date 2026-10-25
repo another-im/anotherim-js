@@ -1699,19 +1699,25 @@ SCREENS += call_bubble_screens('night') + call_bubble_screens('day')
 # version; and the header's shield for the chat. A sixth from a key never
 # decided on, which libtacky flags `untrusted_sender` once another of his
 # devices is verified, keeps the undecided "!" (the user, 2026-10-25: "in
-# encryption list - it is undecided").
+# encryption list - it is undecided"). A key the user trusted without
+# verifying it is the plain check, never the "!", and so is ours to such
+# keys; ours to a device no one decided about (an own one under blind
+# trust) is the "!" and names it (the user, 2026-10-25: "mine shield is
+# with warning... all theirs device trusted. all my devices are trusted").
 # In Night and Day, at a desktop's width and a phone's.
 SHIELD_ROWS = (
     "(() => { const feed = " + CHAT + ".querySelector('.scroll'); const box = document.createElement('div'); box.id = 'smoke-shields'; "
-    "const add = (n, over, trust) => { const r = document.createElement('aim-message-row'); "
+    "const add = (n, over, trust, weak = '') => { const r = document.createElement('aim-message-row'); "
     "r.message = { timestamp: 9000 + n, is_outgoing: false, from_jid: 'pavel@another.im', server_status: '', reactions: {}, encryption: 'omemo', content: { type: 'text', body: 'See you at eight' }, ...over }; "
-    "r.senderTrust = trust; box.append(r); }; "
+    "r.senderTrust = trust; r.weakDevices = weak; box.append(r); }; "
     "add(1, { omemo_profiles: ['v2'], sender_fp: '05a1' }, 'verified'); "
     "add(2, { omemo_profiles: ['v2'], sender_fp: '05ff' }, 'trusted'); "
     "add(3, { omemo_profiles: ['legacy'], sender_fp: '05ff' }, 'trusted'); "
     "add(4, { is_outgoing: true, from_jid: '', remote_status: 'read', omemo_profiles: ['v2', 'legacy'] }, 'verified'); "
     "add(5, { omemo_profiles: ['v2'], sender_fp: '0500', untrusted_sender: true }, 'compromised'); "
     "add(6, { omemo_profiles: ['v2'], sender_fp: '05dd', untrusted_sender: true }, 'undecided'); "
+    "add(7, { is_outgoing: true, from_jid: '', omemo_profiles: ['v2'] }, 'undecided', 'another.im (Qt) (you)'); "
+    "add(8, { is_outgoing: true, from_jid: '', omemo_profiles: ['v2'] }, 'trusted'); "
     "feed.append(box); feed.scrollTop = feed.scrollHeight; })()"
 )
 SHIELDS = f"[...{CHAT}.querySelectorAll('#smoke-shields aim-message-row')].map((r) => r.shadowRoot.querySelector('.meta .omemo svg.shield'))"
@@ -1726,17 +1732,18 @@ def shield_screens(theme):
             OPEN_PAVEL,
             "while (anotherim.store.ui.state.sheets.length) anotherim.store.ui.close()",
             SHIELD_ROWS,
-            ('six shields, 16px each, and no padlock left in a meta line', f"(() => {{ const s = {SHIELDS}; return s.length === 6 && s.every((x) => x && Math.round(x.getBoundingClientRect().width) === 16) && ![...{CHAT}.querySelectorAll('#smoke-shields aim-message-row')].some((r) => r.shadowRoot.querySelector('.meta svg[data-icon=lock]')); }})()"),
-            ('the mark is the trust and the fill the version', f"{SHIELDS}.map((x) => x.dataset.trust + '/' + x.dataset.fill).join() === 'verified/solid,unchecked/solid,unchecked/outline,verified/solid,refused/solid,unchecked/solid'"),
+            ('eight shields, 16px each, and no padlock left in a meta line', f"(() => {{ const s = {SHIELDS}; return s.length === 8 && s.every((x) => x && Math.round(x.getBoundingClientRect().width) === 16) && ![...{CHAT}.querySelectorAll('#smoke-shields aim-message-row')].some((r) => r.shadowRoot.querySelector('.meta svg[data-icon=lock]')); }})()"),
+            ('the mark is the trust and the fill the version', f"{SHIELDS}.map((x) => x.dataset.trust + '/' + x.dataset.fill).join() === 'verified/solid,trusted/solid,trusted/outline,verified/solid,refused/solid,unchecked/solid,unchecked/solid,trusted/solid'"),
             ('an undecided key the flag holds is no refusal: Undecided, the meta colour, not red', f"{SHIELDS}[5].closest('button').getAttribute('aria-label') === 'Undecided (OMEMO 2)' && getComputedStyle({SHIELDS}[5]).color === getComputedStyle({SHIELDS}[5].closest('.meta')).color && !{SHIELDS}[5].closest('.bubble--danger')"),
             # A refused key's row is red (red bubbles below): its shield is
             # drawn in the red bubble's words, the negative being its ground.
-            ('verified in the accent, unchecked plain in the meta line\'s colour, refused in the red bubble\'s words', f"(() => {{ const s = {SHIELDS}; const meta = (x) => getComputedStyle(x).color === getComputedStyle(x.closest('.meta')).color; return {TINT_OF}(s[0], '--accent') && meta(s[1]) && meta(s[2]) && {TINT_OF}(s[4], '--bubble-danger-text'); }})()"),
+            ('verified in the accent, trusted and unchecked plain in the meta line\'s colour, refused in the red bubble\'s words', f"(() => {{ const s = {SHIELDS}; const meta = (x) => getComputedStyle(x).color === getComputedStyle(x.closest('.meta')).color; return {TINT_OF}(s[0], '--accent') && meta(s[1]) && meta(s[2]) && meta(s[6]) && meta(s[7]) && {TINT_OF}(s[4], '--bubble-danger-text'); }})()"),
+            ('ours to a device no one decided about names it; ours to keys the user trusted is no warning', f"{SHIELDS}[6].closest('button').getAttribute('aria-label') === 'another.im (Qt) (you) · Undecided (OMEMO 2)' && {SHIELDS}[7].closest('button').getAttribute('aria-label') === 'Their devices · Trusted, not verified (OMEMO 2)'"),
             ("ours, verified, in the read ticks' colour that reads on our bubble", f"{TINT_OF}({SHIELDS}[3], '--receipt')"),
             ('the marks on a fill are cut out in the bubble', f"(() => {{ const s = {SHIELDS}[0]; const g = [...s.querySelectorAll('g')][0]; const b = s.closest('.bubble'); return getComputedStyle(g).stroke === getComputedStyle(b).backgroundColor; }})()"),
-            ('the header shows the chat as a lock, its trust in the title', f"!!{LOCK}.querySelector('svg[data-icon=lock]') && /verified|without checking|refused/.test({LOCK}.title)"),
+            ('the header shows the chat as a lock, its trust in the title', f"!!{LOCK}.querySelector('svg[data-icon=lock]') && /verified|trusted|refused/.test({LOCK}.title)"),
             # One line, device first (the user, 2026-10-25: "'another.im (Js) · Verified (OMEMO 2)'"); these rows name no device.
-            ('a shield says what it means, for a screen reader, with no native tooltip (the user, 2026-10-25: the popup that did not close)', f"{SHIELDS}[2].closest('button').getAttribute('aria-label') === 'Trusted without checking (legacy OMEMO)' && {SHIELDS}[3].closest('button').getAttribute('aria-label') === 'Their devices · Verified (OMEMO 2)' && !{SHIELDS}[2].closest('button').hasAttribute('title')"),
+            ('a shield says what it means, for a screen reader, with no native tooltip (the user, 2026-10-25: the popup that did not close)', f"{SHIELDS}[2].closest('button').getAttribute('aria-label') === 'Trusted, not verified (legacy OMEMO)' && {SHIELDS}[3].closest('button').getAttribute('aria-label') === 'Their devices · Verified (OMEMO 2)' && !{SHIELDS}[2].closest('button').hasAttribute('title')"),
             # Day outlines each shield in a darker shade of its colour, so it reads on a light bubble (the user, 2026-10-12).
             ('the outline: darker than the fill in Day, the colour itself in Night', f"(() => {{ const p = {SHIELDS}[1].querySelector('path'); const cs = getComputedStyle(p); const same = cs.stroke === cs.fill; return {'!same' if theme == 'day' else 'same'}; }})()"),
         ], '', None, theme))

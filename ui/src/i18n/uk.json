@@ -2260,5 +2260,7 @@
     "Nothing has answered yet.": "Ще нічого не відповіло.",
     "What your server offers and the services beside it. Tap one to look inside.": "Що пропонує ваш сервер і сервіси поруч із ним. Торкніться, щоб зазирнути всередину.",
     "{jid} offers no commands.": "{jid} не пропонує команд.",
-    "{network}: look inside": "{network}: зазирнути всередину"
+    "{network}: look inside": "{network}: зазирнути всередину",
+    "Trust {device}": "Довіряти: {device}",
+    "keys you trusted": "ключам довіряєте ви"
 }

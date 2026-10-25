@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Message } from '../src/protocol/model.js';
 import type { OmemoDevice } from '../src/state/omemo.js';
-import { incomingTrust, senderDevice, shieldTitle, shieldTrustWord, type DeviceList } from '../src/views/shield.js';
+import { deviceTrust, incomingTrust, outgoingTrust, senderDevice, sentTo, shieldTitle, shieldTrustWord, type DeviceList } from '../src/views/shield.js';
 import '../src/views/message-row.js';
 import type { AimMessageRow } from '../src/views/message-row.js';
 
@@ -62,13 +62,59 @@ describe('senderDevice', () => {
 });
 
 describe('incomingTrust', () => {
-    it('refuses only a key the user refused or one whose identity changed; undecided is unchecked', () => {
+    it('refuses only a key the user refused or one whose identity changed; trusted is trusted; undecided is unchecked', () => {
         expect(incomingTrust('verified')).toBe('verified');
         expect(incomingTrust('untrusted')).toBe('refused');
         expect(incomingTrust('compromised')).toBe('refused');
         expect(incomingTrust('undecided')).toBe('unchecked');
-        expect(incomingTrust('trusted')).toBe('unchecked');
+        expect(incomingTrust('trusted')).toBe('trusted');
         expect(incomingTrust('')).toBe('unchecked');
+    });
+});
+
+describe('deviceTrust', () => {
+    it('is the one rule: verified, trusted by the user, no one decided, refused', () => {
+        expect(deviceTrust(device({ trust: 'trusted', verified: true }))).toBe('verified');
+        expect(deviceTrust(device({ trust: 'trusted', verified: false }))).toBe('trusted');
+        expect(deviceTrust(device({ trust: 'undecided' }))).toBe('unchecked');
+        expect(deviceTrust(device({ trust: 'untrusted' }))).toBe('refused');
+        expect(deviceTrust(device({ trust: 'compromised' }))).toBe('refused');
+    });
+});
+
+// The user, 2026-10-25: "mine shield is with warning... all theirs device trusted. all my devices are trusted".
+describe('outgoingTrust', () => {
+    const v = (dev: number, over: Partial<OmemoDevice> = {}) => device({ device: dev, fingerprint: `05${dev}`, trust: 'trusted', verified: true, ...over });
+
+    it('picks the devices a send goes to as libtacky does: trusted, or undecided while blind trust decides for that JID', () => {
+        const rows = [v(1), v(2, { trust: 'undecided', verified: false }), v(3, { trust: 'untrusted', verified: false }), v(4, { active: false }), v(5, { fingerprint: '' })];
+        // A verified device of the JID ends blind trust for its undecided ones.
+        expect(sentTo(rows, true).map((d) => d.device)).toEqual([1]);
+        const blindOnly = [v(1, { verified: false, trust: 'undecided' }), v(2, { verified: false })];
+        expect(sentTo(blindOnly, true).map((d) => d.device)).toEqual([1, 2]);
+        expect(sentTo(blindOnly, false).map((d) => d.device)).toEqual([2]);
+        // Per JID in a room's list; our own JID left to our own list.
+        const room = [v(1, { jid: 'a@x' }), v(2, { jid: 'b@x', trust: 'undecided', verified: false }), v(3, { jid: 'me@x' })];
+        expect(sentTo(room, true, 'me@x').map((d) => d.device)).toEqual([1, 2]);
+    });
+
+    it('is verified when every device it went to is, theirs and ours', () => {
+        expect(outgoingTrust([v(1), v(2)], [v(3)], true)).toEqual({ trust: 'verified', weak: [] });
+    });
+
+    it('is trusted, never the "!", when the user trusted a device without verifying it', () => {
+        expect(outgoingTrust([v(1), v(2, { verified: false })], [v(3)], true)).toEqual({ trust: 'trusted', weak: [] });
+        expect(outgoingTrust([v(1)], [v(3, { verified: false })], true).trust).toBe('trusted');
+    });
+
+    it('is unchecked only for a device no one decided about that it went to, and names it, ours included', () => {
+        const qt = v(3, { trust: 'undecided', verified: false });
+        expect(outgoingTrust([v(1)], [qt], true)).toEqual({ trust: 'unchecked', weak: [qt] });
+        // Blind trust off: the undecided device got nothing, so it is no warning.
+        expect(outgoingTrust([v(1)], [qt], false)).toEqual({ trust: 'verified', weak: [] });
+        // The device of ours that sent it is not one it went to.
+        expect(outgoingTrust([v(1)], [qt], true, '', qt.fingerprint)).toEqual({ trust: 'verified', weak: [] });
+        expect(outgoingTrust([], [], true)).toEqual({ trust: 'unchecked', weak: [] });
     });
 });
 
@@ -76,7 +122,8 @@ describe('shieldTitle', () => {
     // The user, 2026-10-25: "maybe better 'another.im (Js) · Verified (OMEMO 2)' or 'key fprint/id · Blind trusted (Legacy OMEMO)'".
     it('says device, trust and version in one line', () => {
         expect(shieldTitle('another.im (Js)', shieldTrustWord('verified'), ['v2'])).toBe('another.im (Js) · Verified (OMEMO 2)');
-        expect(shieldTitle('a1b2c3d4', shieldTrustWord('unchecked', 'trusted'), ['legacy'])).toBe('a1b2c3d4 · Trusted without checking (legacy OMEMO)');
+        expect(shieldTitle('a1b2c3d4', shieldTrustWord('unchecked'), ['legacy'])).toBe('a1b2c3d4 · Trusted without checking (legacy OMEMO)');
+        expect(shieldTitle('a1b2c3d4', shieldTrustWord('trusted', 'trusted'), ['legacy'])).toBe('a1b2c3d4 · Trusted, not verified (legacy OMEMO)');
         expect(shieldTitle('x', shieldTrustWord('unchecked', 'undecided'), ['v2', 'legacy'])).toBe('x · Undecided (OMEMO 2)');
         expect(shieldTitle('x', shieldTrustWord('refused', 'untrusted'), ['v2'])).toBe('x · Refused (OMEMO 2)');
         expect(shieldTitle('x', shieldTrustWord('refused', 'compromised'), [])).toBe('x · Compromised');

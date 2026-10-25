@@ -2201,5 +2201,7 @@
     "Nothing has answered yet.": "Vēl neviens nav atbildējis.",
     "What your server offers and the services beside it. Tap one to look inside.": "Ko piedāvā jūsu serveris, un pakalpojumi tam blakus. Pieskarieties, lai ielūkotos.",
     "{jid} offers no commands.": "{jid} nepiedāvā komandas.",
-    "{network}: look inside": "{network}: ieskatīties"
+    "{network}: look inside": "{network}: ieskatīties",
+    "Trust {device}": "Uzticēties: {device}",
+    "keys you trusted": "atslēgām uzticaties jūs"
 }

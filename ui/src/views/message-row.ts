@@ -1000,12 +1000,16 @@ export class AimMessageRow extends LitElement {
      * For an incoming OMEMO message, what we make of the key it was sealed
      * with (the chat view looks its `sender_fp` up in the trust list):
      * `verified` (the user trusted this key), `trusted` (blindly),
-     * `undecided`, `untrusted` or `compromised`; for our own, `verified`
-     * when every device it went to is, else `trusted`; "" when not known,
-     * which draws the shield trusted without checking, or undecided when
-     * libtacky flags the row `untrusted_sender` (the list not in yet).
+     * `undecided`, `untrusted` or `compromised`; for our own, the weakest
+     * of every device it went to, theirs and our own other ones, in the same
+     * words (`verified`, `trusted`, `undecided`; shield.ts `outgoingTrust`);
+     * "" when not known, which draws the shield trusted without checking,
+     * or undecided when libtacky flags the row `untrusted_sender` (the list
+     * not in yet).
      */
     @property({ type: String }) senderTrust = '';
+    /** Our own row's devices nobody decided about, by name ("" for none): its shield's line starts with them. */
+    @property({ type: String }) weakDevices = '';
     /** The device the row came from, by name (shield.ts `senderDevice`): the start of the shield's title. */
     @property({ type: String }) senderDevice = '';
 
@@ -2125,8 +2129,11 @@ export class AimMessageRow extends LitElement {
      * 0.3 alone. An incoming row is judged by its sender's key
      * (`senderTrust`, which the chat view looks up by `sender_fp`), and
      * by libtacky's `untrusted_sender` only while the list does not hold
-     * the key (shield.ts `incomingTrust`); our own by whether every device it
-     * went to is verified (the chat view hands `verified` or `trusted`).
+     * the key (shield.ts `incomingTrust`); our own by the weakest of every
+     * device it went to, theirs and ours, by the same rule (the chat view
+     * hands `verified`, `trusted` or `undecided`): a key the user trusted
+     * is never the "!" (the user, 2026-10-25: "mine shield is with
+     * warning... all theirs device trusted. all my devices are trusted").
      *
      * The title is one line, device first (the user, 2026-10-25: "maybe
      * better 'another.im (Js) · Verified (OMEMO 2)'"). The clicks, as the
@@ -2203,15 +2210,19 @@ export class AimMessageRow extends LitElement {
         this.#shieldMenu(x, y, true);
     };
 
-    /** The shield's one line: "another.im (Js) · Verified (OMEMO 2)"; for our own row, "Their devices · …". */
+    /**
+     * The shield's one line: "another.im (Js) · Verified (OMEMO 2)"; for our
+     * own row, "Their devices · …", or the devices that leave it unchecked
+     * by name: "Pixel, Device 1234 · Undecided (OMEMO 2)".
+     */
     #shieldLine(m: Message, trust: ShieldTrust): string {
-        const who = m.is_outgoing ? t('Their devices') : this.senderDevice;
+        const who = m.is_outgoing ? (trust === 'unchecked' && this.weakDevices) || t('Their devices') : this.senderDevice;
         return shieldTitle(who, shieldTrustWord(trust, this.#senderDetail(m)), m.omemo_profiles);
     }
 
-    /** Whether the trust menu can change this row's key: an incoming one trusted without checking or undecided. */
+    /** Whether the trust menu can change this row's key: an incoming one not verified nor refused. */
     #trustable(m: Message, trust: ShieldTrust): boolean {
-        return !m.is_outgoing && !!m.sender_fp && trust === 'unchecked';
+        return !m.is_outgoing && !!m.sender_fp && (trust === 'unchecked' || trust === 'trusted');
     }
 
     // -- the shield's own gestures: a right click or a long press is its trust menu
@@ -2277,6 +2288,7 @@ export class AimMessageRow extends LitElement {
         const first = m.is_outgoing ? (this.senderDevice ? t('Sent from: {device}', { device: this.senderDevice }) : '') : fingerprintGroups(fp).join(' ');
         this.#fire('shield-menu', {
             ts: m.timestamp,
+            outgoing: m.is_outgoing,
             fingerprint: fp,
             title: this.#shieldLine(m, trust),
             subtitle: [first, version].filter(Boolean).join(' · '),

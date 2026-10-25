@@ -2260,5 +2260,7 @@
     "Nothing has answered yet.": "Dar niekas neatsakė.",
     "What your server offers and the services beside it. Tap one to look inside.": "Ką siūlo jūsų serveris ir šalia jo esančios paslaugos. Bakstelėkite, kad pažiūrėtumėte vidun.",
     "{jid} offers no commands.": "{jid} nesiūlo komandų.",
-    "{network}: look inside": "{network}: pažiūrėti viduje"
+    "{network}: look inside": "{network}: pažiūrėti viduje",
+    "Trust {device}": "Pasitikėti: {device}",
+    "keys you trusted": "raktais pasitikite jūs"
 }
