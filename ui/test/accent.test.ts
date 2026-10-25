@@ -195,9 +195,9 @@ describe('the tokens an accent writes', () => {
         expect(contrast(t['--chat-bubble-out'] as string, '#ffffff')).toBeLessThan(1.6);
         expect(t['--chat-bubble-out-text']).toBeUndefined();
         expect(contrast(t['--chat-bubble-out'] as string, '#29323d')).toBeGreaterThanOrEqual(TEXT_CONTRAST);
-        // The read ticks stand 3:1 off the tint, ringed in white (2026-10-25).
+        // The read ticks stand 3:1 off the tint, with no edge.
         expect(contrast(t['--chat-receipt'] as string, t['--chat-bubble-out'] as string)).toBeGreaterThanOrEqual(UI_CONTRAST);
-        expect(t['--chat-receipt-edge']).toBe('#ffffff');
+        expect(t['--chat-receipt-edge']).toBe('transparent');
         expect(t['--chat-wallpaper-fill']).toBe(t['--wallpaper-fill']);
         expect(t['--chat-wallpaper-ink']).toBe(accent);
     });

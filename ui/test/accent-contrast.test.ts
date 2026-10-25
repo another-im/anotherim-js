@@ -44,9 +44,7 @@ for (const theme of THEMES) {
                     pairs.push(
                         [`${where}: words on a button`, v('text-on-accent'), v('accent'), AA_TEXT],
                         [`${where}: words on our own bubble`, v('bubble-out-text'), v('bubble-out'), AA_TEXT],
-                        // The read ticks are the accent ringed in the edge: on a filled bubble the ring
-                        // reads, on Day's tint the fill does; whichever stands further off the bubble.
-                        [`${where}: the read ticks on our own bubble`, contrast(v('receipt'), v('bubble-out')) >= contrast(v('receipt-edge'), v('bubble-out')) ? v('receipt') : v('receipt-edge'), v('bubble-out'), AA_UI],
+                        [`${where}: the read ticks on our own bubble`, v('receipt'), v('bubble-out'), AA_UI],
                         [`${where}: the accent on the background`, v('accent'), v('background'), AA_UI],
                         [`${where}: the accent on a surface`, v('accent'), v('surface'), AA_UI],
                     );

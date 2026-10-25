@@ -30,9 +30,6 @@ talks to the server.
   the padlock and in Encryption information, and "Messages in this chat
   are not end-to-end encrypted" on the card under the header, which
   closes as before.
-- The ticks on your own messages: the read pair is in the accent, and both
-  the delivered and the read pair are ringed and under a soft shadow, so
-  they read on the bubble; the time beside them is unchanged.
 
 **Fixed**
 - In the picture viewer Left and Right step through the pictures and Esc
