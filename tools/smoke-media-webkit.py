@@ -21,7 +21,12 @@ WebKit's mock microphone (its type and size), and how long the file is when
 decoded again (decodeAudioData). The recorder tries the offered types in
 that order until one starts, so this fails unless one of them records and
 decodes. getUserMedia is granted by the embedder, as
-src-tauri/src/app.rs grants it for the app's own page.
+src-tauri/src/app.rs grants it for the app's own page. A WebM recording is
+then rewritten as Ogg Opus by ui/src/state/ogg-opus.ts, as the app sends a
+voice note, and that is decoded too, and turned back into WebM (what the
+voice note player hands an engine that plays no Ogg) and decoded again; the
+type the recorder lands on must survive both. The module is bundled with
+the UI's esbuild (ui/node_modules, `make ui-install`).
 
 Playing (--play DIR): every file in DIR goes into a muted <video>, once by
 its http URL and once from a blob: URL as the app plays an attachment, and
@@ -90,6 +95,11 @@ m = re.search(r'const AUDIO_TYPES = \[([^\]]*)\]', (here / 'ui/src/state/voice-r
 if not m:
     sys.exit('no AUDIO_TYPES list in ui/src/state/voice-recorder.ts')
 TYPES = re.findall(r"'([^']+)'", m.group(1))
+esbuild = here / 'ui/node_modules/.bin/esbuild'
+if not esbuild.exists():
+    sys.exit('no ui/node_modules/.bin/esbuild: make ui-install first')
+OGG_OPUS = subprocess.run([str(esbuild), str(here / 'ui/src/state/ogg-opus.ts'), '--bundle', '--format=iife',
+                           '--global-name=OggOpus', '--log-level=warning'], check=True, capture_output=True, text=True).stdout
 
 # Before GStreamer is loaded anywhere, in this process or the web process
 # WebKit spawns (which inherits the environment): only DIR, and a registry of
@@ -130,7 +140,7 @@ else:
 
 FILES = sorted(p.name for p in play.iterdir() if p.is_file()) if play else []
 
-PAGE = """<!doctype html><meta charset=utf-8><body><script>
+PAGE = """<!doctype html><meta charset=utf-8><body><script>%s</script><script>
 const TYPES = %s, FILES = %s;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const why = (e) => (e && e.name ? e.name + ': ' : '') + ((e && e.message) || String(e));
@@ -151,10 +161,27 @@ async function record(stream, type) {
         row.mime = rec.mimeType;
         row.bytes = blob.size;
         if (blob.size) {
-            const ctx = new AudioContext();
-            const buf = await ctx.decodeAudioData(await blob.arrayBuffer());
-            row.decoded = Math.round(buf.duration * 100) / 100;
-            await ctx.close();
+            const decode = async (bytes) => {
+                const ctx = new AudioContext();
+                try {
+                    const buf = await ctx.decodeAudioData(bytes.slice().buffer);
+                    return Math.round(buf.duration * 100) / 100;
+                } finally {
+                    await ctx.close();
+                }
+            };
+            const bytes = new Uint8Array(await blob.arrayBuffer());
+            row.container = OggOpus.sniffContainer(bytes);
+            row.decoded = await decode(bytes);
+            if (row.container === 'webm') {
+                const ogg = OggOpus.webmToOggOpus(bytes);
+                if (!ogg) row.ogg = 'not rewritten';
+                else {
+                    try { row.ogg = await decode(ogg); } catch (e) { row.ogg = 'FAILED ' + why(e); }
+                    const back = OggOpus.oggOpusToWebm(ogg);
+                    try { row.webm = back ? await decode(back) : 'not rewritten'; } catch (e) { row.webm = 'FAILED ' + why(e); }
+                }
+            }
         }
     } catch (e) {
         row.error = why(e);
@@ -213,7 +240,7 @@ async function playOne(name, viaBlob) {
     }
     window.webkit.messageHandlers.done.postMessage(JSON.stringify(out));
 })();
-</script>""" % (json.dumps(TYPES), json.dumps(FILES))
+</script>""" % (OGG_OPUS, json.dumps(TYPES), json.dumps(FILES))
 
 serve = pathlib.Path(tempfile.mkdtemp(prefix='media-smoke-'))
 (serve / 'index.html').write_text(PAGE)
@@ -290,7 +317,10 @@ for r in result['rows']:
     elif r.get('error'):
         print(f'  {r["type"]:30} offered, FAILED: {r["error"]}')
     else:
-        print(f'  {r["type"]:30} recorded as {r.get("mime")}, {r.get("bytes", 0)} bytes, decodes to {r.get("decoded")} s')
+        line = f'  {r["type"]:30} recorded as {r.get("mime")}, {r.get("bytes", 0)} bytes ({r.get("container") or "unknown"}), decodes to {r.get("decoded")} s'
+        if 'ogg' in r:
+            line += f'; as Ogg Opus {r["ogg"]} s, back as WebM {r.get("webm")} s'
+        print(line)
 # The recorder tries every offered type in order until one starts
 # (voice-recorder.ts): the first that records is the one it lands on.
 works = lambda r: r['supported'] and not r.get('error') and r.get('bytes') and r.get('decoded')  # noqa: E731
@@ -301,6 +331,15 @@ elif not picked:
     failed.append('no offered type records')
 else:
     print(f'  ok: the recorder lands on {picked["type"]}, which records and decodes')
+    # What the app sends: WebM rewritten as Ogg Opus, which must decode
+    # here, and as WebM again for a player that plays no Ogg.
+    if 'ogg' in picked:
+        if not isinstance(picked['ogg'], (int, float)) or not picked['ogg']:
+            failed.append(f'its Ogg Opus rewrite does not decode: {picked["ogg"]}')
+        elif not isinstance(picked.get('webm'), (int, float)) or not picked['webm']:
+            failed.append(f'the Ogg rewritten back as WebM does not decode: {picked.get("webm")}')
+        else:
+            print('  ok: rewritten as Ogg Opus and back as WebM, both decode')
 if FILES:
     print('playing:')
 for r in result['plays']:

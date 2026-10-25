@@ -1,10 +1,17 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { isVoiceNote } from '../src/protocol/model.js';
-import { canRecord, offeredTypes, VoiceRecorder } from '../src/state/voice-recorder.js';
+import { readFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { oggOpusPackets, oggOpusToWebm, webmOpusPackets } from '../src/state/ogg-opus.js';
+import { asOggOpus, canRecord, offeredTypes, VoiceRecorder } from '../src/state/voice-recorder.js';
 import { AimVoiceNote, clock } from '../src/views/voice-note.js';
 import '../src/views/composer.js';
 import type { AimComposer } from '../src/views/composer.js';
+
+/** ffmpeg's two seconds of Ogg Opus (tools/media-samples); a path, happy-dom's URL being no file URL. */
+const OPUS_OGG = join(dirname(fileURLToPath(import.meta.url)), '../../tools/media-samples/opus.ogg');
 
 describe('voice notes: what counts as one', () => {
     it('is what the Qt client draws as a player', () => {
@@ -16,14 +23,43 @@ describe('voice notes: what counts as one', () => {
         expect(isVoiceNote({ mime: 'application/pdf', type: 'file', kind: '', duration: 3000 })).toBe(false);
     });
 
-    it('records in the first container the engine supports, MP4 AAC first, then Ogg Opus', () => {
-        // What Conversations, Dino and Monal all play.
-        expect(offeredTypes(() => true)[0] ?? '').toBe('audio/mp4;codecs=mp4a.40.2');
-        // Firefox.
-        expect(offeredTypes((t) => !t.startsWith('audio/mp4'))[0] ?? '').toBe('audio/ogg;codecs=opus');
-        // Chromium without an AAC encoder: Opus in MP4 before WebM.
-        expect(offeredTypes((t) => t === 'audio/mp4;codecs=opus' || t.startsWith('audio/webm'))[0] ?? '').toBe('audio/mp4;codecs=opus');
-        expect(offeredTypes((t) => t.startsWith('audio/webm'))[0] ?? '').toBe('audio/webm;codecs=opus');
+    it('records a voice note in Opus wherever the engine records it, AAC only where none does', () => {
+        // Every engine below, by what its MediaRecorder offers.
+        const engines: Record<string, (t: string) => boolean> = {
+            // Firefox: Ogg (and WebM) Opus.
+            firefox: (t) => t.startsWith('audio/ogg') || t.startsWith('audio/webm'),
+            // Chromium -- WebView2, Android's WebView, Chrome -- with an AAC encoder.
+            chromium: (t) => t.startsWith('audio/webm') || t.startsWith('audio/mp4'),
+            // Chromium without one (Debian's, measured: no mp4a.40.2).
+            'chromium, no AAC': (t) => t.startsWith('audio/webm') || t === 'audio/mp4;codecs=opus' || t === 'audio/mp4',
+            // WebKitGTK: offers Ogg and refuses it at start (tried in turn), records WebM.
+            webkitgtk: (t) => t.startsWith('audio/ogg') || t.startsWith('audio/webm'),
+            // WKWebView from macOS 15.4 (Safari 18.4): WebM Opus and MP4 AAC.
+            'wkwebview 15.4': (t) => t.startsWith('audio/webm') || t === 'audio/mp4;codecs=mp4a.40.2' || t === 'audio/mp4',
+            // WKWebView before: MP4 AAC alone.
+            'wkwebview old': (t) => t === 'audio/mp4;codecs=mp4a.40.2' || t === 'audio/mp4',
+        };
+        const first = Object.fromEntries(Object.entries(engines).map(([k, f]) => [k, offeredTypes(f)[0] ?? '']));
+        expect(first).toEqual({
+            firefox: 'audio/ogg;codecs=opus',
+            chromium: 'audio/webm;codecs=opus',
+            'chromium, no AAC': 'audio/webm;codecs=opus',
+            webkitgtk: 'audio/ogg;codecs=opus',
+            'wkwebview 15.4': 'audio/webm;codecs=opus',
+            'wkwebview old': 'audio/mp4;codecs=mp4a.40.2',
+        });
+        // WebKitGTK's refused Ogg is followed by WebM Opus.
+        expect(offeredTypes(engines.webkitgtk!)[1]).toBe('audio/webm;codecs=opus');
+        // Opus in MP4 where it is the only Opus offered, before AAC.
+        expect(offeredTypes((t) => t.startsWith('audio/mp4'))[0]).toBe('audio/mp4;codecs=opus');
+        expect(offeredTypes(() => true)).toEqual([
+            'audio/ogg;codecs=opus',
+            'audio/webm;codecs=opus',
+            'audio/mp4;codecs=opus',
+            'audio/mp4;codecs=mp4a.40.2',
+            'audio/mp4',
+            'audio/webm',
+        ]);
         expect(offeredTypes(() => false)[0] ?? '').toBe('');
     });
 
@@ -123,6 +159,44 @@ describe('VoiceRecorder', () => {
         expect(track.stop).toHaveBeenCalled();
     });
 
+    it('sends a WebM Opus recording as Ogg Opus, the same packets', async () => {
+        stubMedia();
+        const ogg = new Uint8Array(readFileSync(OPUS_OGG));
+        const webm = oggOpusToWebm(ogg)!;
+        class Records extends FakeRecorder {
+            override stop() {
+                this.state = 'inactive';
+                const e = new Event('dataavailable') as Event & { data: Blob };
+                e.data = new Blob([webm], { type: this.mimeType });
+                this.dispatchEvent(e);
+                this.dispatchEvent(new Event('stop'));
+            }
+        }
+        vi.stubGlobal('MediaRecorder', Records);
+        const r = new VoiceRecorder();
+        const t0 = performance.now();
+        vi.spyOn(performance, 'now').mockReturnValueOnce(t0).mockReturnValue(t0 + 2000);
+        await r.start();
+        const note = await r.stop();
+        expect(note?.blob.type).toBe('audio/ogg');
+        const sent = new Uint8Array(await note!.blob.arrayBuffer());
+        expect(oggOpusPackets(sent)!.packets).toEqual(webmOpusPackets(webm)!.packets);
+        expect(note?.durationMs).toBe(2000);
+    });
+
+    it('names a recording by its bytes, and sends what it cannot rewrite as it came', async () => {
+        const mp4 = Uint8Array.of(0, 0, 0, 0x20, 0x66, 0x74, 0x79, 0x70, 0x4d, 0x34, 0x41, 0x20);
+        // An engine that called its MP4 WebM.
+        expect((await asOggOpus(new Blob([mp4], { type: 'audio/webm' }))).type).toBe('audio/mp4');
+        const ogg = new Blob([readFileSync(OPUS_OGG)], { type: 'audio/ogg' });
+        expect(await asOggOpus(ogg)).toBe(ogg);
+        const unknown = new Blob([new Uint8Array(64)], { type: 'audio/webm' });
+        expect(await asOggOpus(unknown)).toBe(unknown);
+        // A WebM with no Opus in it that can be read: as it came, a WebM.
+        const broken = new Blob([Uint8Array.of(0x1a, 0x45, 0xdf, 0xa3, 0x80)], { type: 'audio/webm' });
+        expect((await asOggOpus(broken)).type).toBe('audio/webm');
+    });
+
     it('says the system cannot record when every offered type is refused, and lets the microphone go', async () => {
         const track = stubMedia();
         class Refuses extends FakeRecorder {
@@ -166,6 +240,54 @@ describe('<aim-voice-note>', () => {
         expect(el.shadowRoot!.querySelector<HTMLButtonElement>('.play')!.disabled).toBe(false);
         el.shadowRoot!.querySelector<HTMLButtonElement>('.play')!.click();
         expect(asked).toHaveBeenCalledTimes(2);
+        el.remove();
+    });
+
+    it('hands an engine that refuses an Ogg note the same note as WebM, and plays it', async () => {
+        const ogg = new Uint8Array(readFileSync(OPUS_OGG));
+        const fetched = vi.fn(async () => new Response(ogg));
+        vi.stubGlobal('fetch', fetched);
+        let made: Blob | null = null;
+        vi.spyOn(URL, 'createObjectURL').mockImplementation((b) => {
+            made = b as Blob;
+            return 'blob:webm';
+        });
+        const revoked = vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {});
+        // WKWebView before macOS 15.4: Ogg refused, WebM played.
+        const play = vi.spyOn(HTMLMediaElement.prototype, 'play').mockImplementation(function (this: HTMLMediaElement) {
+            return this.src.endsWith('blob:webm') ? Promise.resolve() : Promise.reject(new DOMException('no', 'NotSupportedError'));
+        });
+        const el = document.createElement('aim-voice-note') as AimVoiceNote;
+        el.src = 'blob:ogg';
+        document.body.appendChild(el);
+        await el.updateComplete;
+        el.shadowRoot!.querySelector<HTMLButtonElement>('.play')!.click();
+        await vi.waitFor(() => expect(play).toHaveBeenCalledTimes(2));
+        expect(fetched).toHaveBeenCalledWith('blob:ogg');
+        expect(made!.type).toBe('audio/webm');
+        expect(webmOpusPackets(new Uint8Array(await made!.arrayBuffer()))!.packets).toEqual(oggOpusPackets(ogg)!.packets);
+        expect(el.shadowRoot!.querySelector('audio')!.src).toContain('blob:webm');
+        expect(el.shadowRoot!.querySelector('.error')).toBeNull();
+        // The element's own error for the Ogg shares the one rewrite.
+        el.shadowRoot!.querySelector('audio')!.dispatchEvent(new Event('error'));
+        await el.updateComplete;
+        expect(fetched).toHaveBeenCalledOnce();
+        el.remove();
+        expect(revoked).toHaveBeenCalledWith('blob:webm');
+        play.mockRestore();
+    });
+
+    it('says it failed when the note is not Ogg Opus, as before', async () => {
+        vi.stubGlobal('fetch', vi.fn(async () => new Response(new Uint8Array(64))));
+        const el = document.createElement('aim-voice-note') as AimVoiceNote;
+        el.src = 'blob:other';
+        document.body.appendChild(el);
+        await el.updateComplete;
+        el.shadowRoot!.querySelector('audio')!.dispatchEvent(new Event('error'));
+        await vi.waitFor(async () => {
+            await el.updateComplete;
+            expect(el.shadowRoot!.querySelector('.error')?.textContent).toBe('Failed');
+        });
         el.remove();
     });
 
