@@ -814,7 +814,7 @@ export class AimMucDetails extends LitElement {
             }}
         >
             <span class="pic">
-                <aim-avatar .acc=${this.acc} .jid=${muc.occupantJid(o.nick)} .nick=${o.nick} .name=${o.nick}></aim-avatar>
+                <aim-avatar .acc=${this.acc} .jid=${muc.occupantJid(o.nick)} .via=${o.jid ? bareJid(o.jid) : ''} .nick=${o.nick} .name=${o.nick}></aim-avatar>
                 ${showStatusDots(this.store)
                     ? html`<span
                           class="dot ${o.show === 'xa' ? 'dot--hollow' : ''}"

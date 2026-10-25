@@ -2149,5 +2149,10 @@
     "{jid} offers no commands.": "{jid} ei tarjoa komentoja.",
     "{network}: look inside": "{network}: katso sisään",
     "Trust {device}": "Luota: {device}",
-    "keys you trusted": "avaimiin luotat itse"
+    "keys you trusted": "avaimiin luotat itse",
+    "Show network badges": "Näytä verkkomerkit",
+    "The mark of Telegram, Matrix or another network on the picture of a contact who is there, through a gateway.": "Telegramin, Matrixin tai muun verkon merkki siellä yhdyskäytävän kautta olevan yhteystiedon kuvassa.",
+    "{network} contact": "{network}-yhteystieto",
+    "{network} room": "{network}-huone",
+    "Email": "Sähköposti"
 }

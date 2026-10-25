@@ -10,7 +10,8 @@ import { StorageControl, installAutoEncrypt, mockDeviceUnlockShell } from './sta
 import { installCsiWatch, installNetworkWatch, installShellBack, installShellLiveness } from './state/shell.js';
 import { deviceLock } from './state/device-lock.js';
 import './views/app-shell.js';
-import { useAvatars } from './views/avatar.js';
+import { useAvatars, useNetworkBadges } from './views/avatar.js';
+import { networkBadges } from './state/network-badge.js';
 import { useTints } from './views/tint.js';
 import { installEmptySpace } from './views/empty-space.js';
 import { installNoZoom } from './views/no-zoom.js';
@@ -156,6 +157,8 @@ export async function main(): Promise<void> {
     // Our own XEP-0319 idle time, sent with our presence (state/idle.ts).
     if (!beside) idleReport(store);
     useAvatars(store.avatars);
+    // The network a contact on a gateway lives on, on their picture.
+    useNetworkBadges(networkBadges(store));
     useTints(store.colors);
     const inTauri = TauriTransport.available();
     // A press on empty space keeps the caret in the field, and in the shells

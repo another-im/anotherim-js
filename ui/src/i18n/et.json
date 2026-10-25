@@ -2149,5 +2149,10 @@
     "{jid} offers no commands.": "{jid} ei paku käske.",
     "{network}: look inside": "{network}: vaata sisse",
     "Trust {device}": "Usalda: {device}",
-    "keys you trusted": "võtmeid usaldate teie"
+    "keys you trusted": "võtmeid usaldate teie",
+    "Show network badges": "Näita võrgumärke",
+    "The mark of Telegram, Matrix or another network on the picture of a contact who is there, through a gateway.": "Telegrami, Matrixi või muu võrgu märk lüüsi kaudu seal oleva kontakti pildil.",
+    "{network} contact": "{network} kontakt",
+    "{network} room": "{network} jututuba",
+    "Email": "E-post"
 }

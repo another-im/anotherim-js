@@ -22,6 +22,7 @@ import {
     USE_THREADS,
     ENTER_MODE,
     STATUS_DOTS,
+    NETWORK_BADGES,
     preferences,
     type Preferences,
 } from '../state/preferences.js';
@@ -1077,6 +1078,13 @@ export class AimPreferences extends LitElement {
                 checked: p.get(STATUS_DOTS) !== '0',
                 cls: 'status-dots',
                 onChange: (on) => p.set(STATUS_DOTS, on ? '1' : '0'),
+            }),
+            toggleRow({
+                title: t('Show network badges'),
+                subtitle: t("The mark of Telegram, Matrix or another network on the picture of a contact who is there, through a gateway."),
+                checked: p.get(NETWORK_BADGES) !== '0',
+                cls: 'network-badges',
+                onChange: (on) => p.set(NETWORK_BADGES, on ? '1' : '0'),
             }),
             toggleRow({
                 title: t('Render message styling'),

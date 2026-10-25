@@ -2267,5 +2267,10 @@
     "{jid} offers no commands.": "{jid} не пропонує команд.",
     "{network}: look inside": "{network}: зазирнути всередину",
     "Trust {device}": "Довіряти: {device}",
-    "keys you trusted": "ключам довіряєте ви"
+    "keys you trusted": "ключам довіряєте ви",
+    "Show network badges": "Показувати значки мереж",
+    "The mark of Telegram, Matrix or another network on the picture of a contact who is there, through a gateway.": "Значок Telegram, Matrix або іншої мережі на фото контакту, який перебуває там, через шлюз.",
+    "{network} contact": "Контакт {network}",
+    "{network} room": "Кімната {network}",
+    "Email": "Ел. пошта"
 }

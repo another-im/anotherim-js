@@ -88,6 +88,13 @@ talks to the server.
   over; Escape drops the reply as ever, and plain Up still edits your last
   message. On a Mac, where Ctrl+Up opens Mission Control, Cmd+Up does the
   same. It works in a thread's pane too.
+- A contact who is on another network through a gateway (Telegram,
+  Matrix, WhatsApp, Signal, Discord, IRC, a telephone gateway and others)
+  has that network's small mark at the top left of their picture, opposite
+  the status dot: in the chat list, the chat's header, their details, the
+  Contacts window, a room's members and the pickers. A room bridged from
+  another network has it too. Settings, Chats, "Show network badges", right
+  under "Show status dots", turns them off; they are on by default.
 - A room's notifications and its pin now reach your other apps on the
   same account that understand the standards for them: Mute… is saved in
   the room's bookmark as "never", Mentions only as "on mention", Every

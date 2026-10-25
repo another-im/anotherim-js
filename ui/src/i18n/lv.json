@@ -2208,5 +2208,10 @@
     "{jid} offers no commands.": "{jid} nepiedāvā komandas.",
     "{network}: look inside": "{network}: ieskatīties",
     "Trust {device}": "Uzticēties: {device}",
-    "keys you trusted": "atslēgām uzticaties jūs"
+    "keys you trusted": "atslēgām uzticaties jūs",
+    "Show network badges": "Rādīt tīklu nozīmītes",
+    "The mark of Telegram, Matrix or another network on the picture of a contact who is there, through a gateway.": "Telegram, Matrix vai cita tīkla zīme uz tā kontakta attēla, kurš atrodas tur, caur vārteju.",
+    "{network} contact": "{network} kontakts",
+    "{network} room": "{network} istaba",
+    "Email": "E-pasts"
 }
