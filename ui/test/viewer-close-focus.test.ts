@@ -305,7 +305,12 @@ describe('closing the media viewer over the chat', () => {
         const p = await page();
         const top = await viewing(p);
         expect(p.sheet(p.viewer()).shadowRoot!.querySelector('.x')).toBeNull();
-        p.viewer().shadowRoot!.querySelector<HTMLButtonElement>('.shut')!.click();
+        // The top right holds the close alone (the user, 2026-10-25): the
+        // sheet bare, nothing in its header, the tools down in the band.
+        expect(p.sheet(p.viewer()).hasAttribute('bare')).toBe(true);
+        expect(p.viewer().shadowRoot!.querySelector('[slot]')).toBeNull();
+        expect(p.viewer().shadowRoot!.querySelector('.band .tools')).not.toBeNull();
+        p.viewer().shadowRoot!.querySelector<HTMLButtonElement>('.frame > .shut')!.click();
         await p.drawn();
         landed(p, top);
         await p.backend.stop();
