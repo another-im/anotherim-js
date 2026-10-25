@@ -137,8 +137,7 @@ export class AppLock extends Observable {
     async refresh(): Promise<void> {
         const read = (k: string) => this.#store.settings.read(k).catch(() => '');
         const [on, timeout, ...old] = await Promise.all([read(ON_KEY), read(TIMEOUT_KEY), ...OLD_KEYS.map(read)]);
-        // Looked up again: the shell's bridge may come after the page, as
-        // state/encryption-offer.ts reads it afresh for the same reason.
+        // Looked up again: the shell's bridge may come after the page.
         if (!this.#given) this.#system = systemLock();
         this.#available = this.#system
             ? await this.#system.available().catch((err: unknown) => {

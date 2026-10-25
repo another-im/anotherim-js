@@ -23,7 +23,23 @@ import { t } from '../i18n/index.js';
  * hardware behind it, which the gate and Preferences say). `unlockOnce` is
  * K1 at start; `unlockMainOnce` is the gate's prompt for K2; `migrate`
  * splits a store from before the split, on the first unlock by the person.
+ *
+ * Since 2026-10-25 (the user: "default on - encryption and keyring") a
+ * plaintext store is encrypted with K1 as its only slot wherever the
+ * credential store answers (`encryptStore`, run by state/storage.ts at
+ * start): no passphrase and no recovery key, the sealed backup being the
+ * way back to the data on another device.
  */
+
+/** Which desktop this is, for the words Preferences says about where the key is kept. */
+export type DesktopOs = 'linux' | 'macos' | 'windows';
+
+/** The desktop as its webview names it: WebKitGTK says Linux, WKWebView Macintosh, WebView2 Windows. */
+export function desktopOs(ua: string = globalThis.navigator?.userAgent ?? ''): DesktopOs {
+    if (/Windows/.test(ua)) return 'windows';
+    if (/Mac OS X|Macintosh/.test(ua)) return 'macos';
+    return 'linux';
+}
 
 /** Where the presence key lives here (`presence_key_probe`). */
 export type PresenceKind = 'secure-enclave' | 'keychain-acl' | 'windows-hello' | 'secret-service' | 'none';
@@ -89,12 +105,19 @@ export class DesktopKey extends Observable {
     #mainTrying = false;
     #mainFailure: MainFailure = '';
     #migrating = false;
+    #os: DesktopOs;
 
-    /** `load` null: not the desktop app, nothing is ever kept. */
-    constructor(store: Store, load: (() => Promise<Invoke>) | null = inDesktopApp() ? tauriInvoke : null) {
+    /** `load` null: not the desktop app, nothing is ever kept. `os`: a test's or the mock's; else the webview's. */
+    constructor(store: Store, load: (() => Promise<Invoke>) | null = inDesktopApp() ? tauriInvoke : null, os: DesktopOs = desktopOs()) {
         super();
         this.#store = store;
         this.#load = load;
+        this.#os = os;
+    }
+
+    /** Which desktop this is. */
+    get os(): DesktopOs {
+        return this.#os;
     }
 
     #call<T>(cmd: string, args?: Record<string, unknown>): Promise<T> {
@@ -172,6 +195,15 @@ export class DesktopKey extends Observable {
         return this.#load ? this.#available : false;
     }
 
+    /**
+     * The desktop app asked and no credential store answered (Linux with no
+     * Secret Service, a Keychain that failed): the store stays plaintext
+     * and Preferences offers a passphrase instead.
+     */
+    get missing(): boolean {
+        return !!this.#load && this.#available === false;
+    }
+
     /** The start's attempt with the kept key is out. */
     get trying(): boolean {
         return this.#trying;
@@ -182,10 +214,14 @@ export class DesktopKey extends Observable {
         return this.#error;
     }
 
-    /** Ask the shell whether a credential store answers (once; the answer is kept). */
-    async probe(): Promise<boolean> {
+    /**
+     * Ask the shell whether a credential store answers (once; the answer is
+     * kept). `again` asks afresh: a keyring that was not there at the last
+     * start may be now.
+     */
+    async probe(again = false): Promise<boolean> {
         if (!this.#load) return false;
-        if (this.#available !== null) return this.#available;
+        if (this.#available !== null && !again) return this.#available;
         let on = false;
         try {
             on = !!(await this.#call<boolean>('device_key_probe'));
@@ -212,12 +248,14 @@ export class DesktopKey extends Observable {
     /**
      * Open the locked store with the kept key, once per start. Marked
      * trying before its first wait, so the gate never draws the passphrase
-     * field for a store about to open. Resolves whether it opened.
+     * field for a store about to open. Resolves whether it opened. `again`:
+     * the gate's Try again, after a keyring that did not answer.
      */
-    async unlockOnce(): Promise<boolean> {
-        if (!this.#load || this.#tried) return false;
+    async unlockOnce(again = false): Promise<boolean> {
+        if (!this.#load || (this.#tried && !again) || this.#trying) return false;
         this.#tried = true;
         this.#trying = true;
+        this.#error = '';
         this.changed();
         let key: string | null = null;
         try {
@@ -264,7 +302,8 @@ export class DesktopKey extends Observable {
      * Resolves whether the messages opened. A cancel leaves the store in
      * `call` and the gate up without a word, its Unlock button asking again;
      * a key that is gone (a Hello reset, a new Mac) or refused says so, and
-     * the gate asks for the recovery key instead.
+     * the gate asks for the passphrase where the messages have one, or
+     * offers to start over where they do not.
      */
     async unlockMainOnce(reason: string): Promise<boolean> {
         if (!this.#load || this.#mainTrying) return false;
@@ -315,12 +354,12 @@ export class DesktopKey extends Observable {
     }
 
     /**
-     * A presence key made again after the recovery key opened a split store
+     * A presence key made again after the passphrase opened a split store
      * (the review of 2026-10-20, finding 6): the old one is gone or refused
      * (a Hello reset, a new Mac, a removed keychain item), so the store's
      * main device slot is written anew with a new K2 beside this device's
      * K1, and the next start asks for Touch ID or Hello again instead of the
-     * recovery key. Quiet: a prompt where the platform has one, a log line
+     * passphrase. Quiet: a prompt where the platform has one, a log line
      * when anything fails, never in the person's way.
      */
     async healPresence(): Promise<boolean> {
@@ -333,9 +372,57 @@ export class DesktopKey extends Observable {
             await this.#store.api.storageSetDeviceKey(key, main.key);
             return true;
         } catch (err) {
-            console.warn('anotherim: the presence key was not made again; the recovery key still opens the messages', errorText(err));
+            console.warn('anotherim: the presence key was not made again; the passphrase still opens the messages', errorText(err));
             return false;
         }
+    }
+
+    /**
+     * Encrypt the plaintext store with this device's keys (the user,
+     * 2026-10-25: "default on - encryption and keyring"): a new K1, kept in
+     * the credential store, as the store's first and only slot (`storage
+     * encrypt {key}`), then -- where a presence key can be kept -- the
+     * split, with a new K2 after the platform's prompt (Touch ID, Windows
+     * Hello; none on Linux, where K2 is a plain keyring entry) as the main
+     * keyring's only slot. No passphrase and no recovery key. Rejects when
+     * the store was not encrypted; a presence key cancelled or refused
+     * leaves it encrypted in one tier, which the gate splits at a later
+     * start (`unlockOnce` holds it, `migrate`).
+     */
+    async encryptStore(): Promise<void> {
+        if (!this.#load) throw new Error('no desktop app');
+        const key = await this.create();
+        await this.#store.api.storageEncryptWithKey(key);
+        if (!(await this.probePresence()).available) return;
+        const lock = appLock(this.#store);
+        let made: PresenceKey;
+        try {
+            made = await this.createPresence(t('Protect your messages'));
+        } catch (err) {
+            if (!cancelled(errorText(err))) console.warn('anotherim: no presence key; the store is encrypted in one tier for now', errorText(err));
+            return;
+        }
+        // The person answered the prompt: the app lock's start takes it.
+        if (made.prompted) lock.expectGrant();
+        this.#migrating = true;
+        this.changed();
+        try {
+            await this.#store.api.storageSplit({ mainKey: made.key });
+        } catch (err) {
+            console.warn('anotherim: the store is encrypted in one tier for now', errorText(err));
+            lock.dropGrant();
+            return;
+        } finally {
+            this.#migrating = false;
+            this.changed();
+        }
+        if (made.prompted) lock.grantFromStore();
+    }
+
+    /** A new K1 as the device slot of the open, unsplit store beside its passphrase (a restored backup). */
+    async addDeviceSlot(): Promise<void> {
+        if (!this.#load || !(await this.probe())) return;
+        await this.#store.api.storageSetDeviceKey(await this.create());
     }
 
     /**
@@ -343,8 +430,8 @@ export class DesktopKey extends Observable {
      * `unlockOnce`, or by the gate around a passphrase unlock): a new
      * presence key after the person's prompt, then `storage split {mainKey}`
      * (and the passphrase, when the person just typed it, as the main
-     * keyring's passphrase slot too), then the gate lets go or asks for the
-     * recovery key once. A cancel keeps the gate held for Unlock to ask
+     * keyring's passphrase slot too), then the gate lets go. A cancel keeps
+     * the gate held for Unlock to ask
      * again; a failure lets the person in on the unsplit store, which is
      * tried again at the next start.
      */
@@ -394,18 +481,18 @@ export class DesktopKey extends Observable {
     }
 }
 
-export function desktopKey(store: Store, load?: (() => Promise<Invoke>) | null): DesktopKey {
-    return store.feature('desktop-key', (s) => new DesktopKey(s, load));
+export function desktopKey(store: Store, load?: (() => Promise<Invoke>) | null, os?: DesktopOs): DesktopKey {
+    return store.feature('desktop-key', (s) => new DesktopKey(s, load, os));
 }
 
 /**
- * After the recovery key opened a split store (the review of 2026-10-20,
+ * After the passphrase opened a split store (the review of 2026-10-20,
  * finding 6): where the call keyring has this device's slot and a presence
  * key can be kept here, make the presence key again, quietly -- on the
  * desktop through the shell's commands (`healPresence`), on Android
- * through the bridge's `on` (`healDevice`). The person typed the recovery
- * key because the old one was gone or refused; without this every start
- * after would ask for the recovery key again.
+ * through the bridge's `on` (`healDevice`). The person typed the passphrase
+ * because the old key was gone or refused; without this every start
+ * after would ask for it again.
  */
 export async function healAfterRecovery(store: Store): Promise<boolean> {
     const control = storageControl(store);
@@ -414,4 +501,55 @@ export async function healAfterRecovery(store: Store): Promise<boolean> {
     const dk = desktopKey(store);
     if (dk.present && !control.deviceAvailable) return dk.healPresence();
     return control.healDevice();
+}
+
+/**
+ * A stand-in for the desktop shell's key commands, for the mock build
+ * (`?keyring=linux`, `macos`, `macos-keychain`, `windows`, `windows-plain`
+ * or `none`, boot.ts): the keys kept in memory, the platform's presence key
+ * as its probe would answer, so the gate and Preferences can be worked on,
+ * and smoke-checked, outside the desktop app.
+ */
+export function mockDesktopKeyShell(kind: string): { load: () => Promise<Invoke>; os: DesktopOs } {
+    const os: DesktopOs = kind.startsWith('macos') ? 'macos' : kind.startsWith('windows') ? 'windows' : 'linux';
+    const probes: Record<string, PresenceProbe> = {
+        linux: { available: true, hardware: false, kind: 'secret-service' },
+        macos: { available: true, hardware: true, kind: 'secure-enclave' },
+        'macos-keychain': { available: true, hardware: false, kind: 'keychain-acl' },
+        windows: { available: true, hardware: true, kind: 'windows-hello' },
+        'windows-plain': { available: true, hardware: false, kind: 'secret-service' },
+    };
+    const presence = probes[kind] ?? NO_PRESENCE;
+    const keyring = kind !== 'none';
+    const prompted = presence.hardware || presence.kind === 'keychain-acl';
+    const kept: Record<string, string | null> = { k1: null, k2: null };
+    const fresh = () => btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(32))));
+    const invoke = async (cmd: string): Promise<unknown> => {
+        switch (cmd) {
+            case 'device_key_probe':
+                return keyring;
+            case 'device_key_create':
+                if (!keyring) throw new Error('no credential store: no Secret Service');
+                return (kept.k1 = fresh());
+            case 'device_key_read':
+                if (!keyring) throw new Error('no credential store: no Secret Service');
+                return kept.k1;
+            case 'device_key_delete':
+                kept.k1 = null;
+                return null;
+            case 'presence_key_probe':
+                return presence;
+            case 'presence_key_create':
+                if (!presence.available) throw new Error('no presence key here');
+                return { key: (kept.k2 = fresh()), prompted };
+            case 'presence_key_read':
+                return kept.k2 ? { key: kept.k2, prompted } : null;
+            case 'presence_key_delete':
+                kept.k2 = null;
+                return null;
+            default:
+                throw new Error(`no such command: ${cmd}`);
+        }
+    };
+    return { load: async () => invoke as Invoke, os };
 }

@@ -1129,6 +1129,46 @@ SCREENS = [
         ('the no-recovery warning', f"{GATE}.textContent.includes('no way to recover')"),
         ('a passphrase field and Cancel', f"{GATE}.querySelector('#pass') !== null && {GATE}.querySelector('.cancel') !== null"),
     ], '&storage=pending-encrypt'),
+] + [
+    # A store this device's key alone opens, whose key the keyring no longer
+    # has (the user, 2026-10-25: no recovery key): said in plain words, Try
+    # again and Start over, no passphrase field; Start over asks first.
+    (f'storage gate lost key{" day" if theme == "day" else ""}', 1100, 720, [
+        "",
+        ('the gate, and nothing behind it', f"{SHELL}.querySelector('aim-storage-gate') !== null && {SHELL}.querySelector('aim-chat-list') === null"),
+        ('your data cannot be opened, in plain words', f"{GATE}.querySelector('h2').textContent === 'Your data cannot be opened' && {GATE}.querySelector('.why').textContent.includes('could not open your data')"),
+        ('Try again and Start over, no passphrase field and no recovery key', f"!!{GATE}.querySelector('.retry') && !!{GATE}.querySelector('.start-over') && !{GATE}.querySelector('#pass') && !/recovery key/i.test({GATE}.textContent)"),
+        ('the card fits the window', f"(() => {{ const r = {GATE}.querySelector('.card').getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth && r.bottom <= innerHeight; }})()"),
+    ], '&storage=locked&keyring=linux&keyonly', None, theme)
+    for theme in ('night', 'day')
+] + [
+    (f'storage gate start over{" day" if theme == "day" else ""}', 1100, 720, [
+        "",
+        f"{GATE}.querySelector('.start-over').click()",
+        ('Start over asks first, Cancel beside the danger button', f"!!{GATE}.querySelector('.confirm-start-over') && {GATE}.querySelector('.confirm-start-over').getAttribute('role') === 'alertdialog' && !!{GATE}.querySelector('.cancel') && {GATE}.querySelector('.confirm').classList.contains('btn--danger')"),
+        ('nothing destroyed yet', "anotherim.store.state.storageStatus === 'locked'"),
+    ], '&storage=locked&keyring=linux&keyonly', None, theme)
+    for theme in ('night', 'day')
+] + [
+    # Settings › Privacy over the stand-in keyring: encrypted at start, the
+    # status line per platform, no way back to plaintext; with no keyring,
+    # said so, with the passphrase offered.
+    (f'settings privacy {kind}{" day" if theme == "day" else ""}', 1440, 960, [
+        "anotherim.store.ui.open('preferences', { section: 'privacy' })",
+        f"{PREFS}.querySelector('.lock.storage').scrollIntoView()",
+        "",
+        ('the status line says where the key is kept', f"{PREFS}.querySelector('.storage-status').closest('.row').textContent.includes({json.dumps(words)})"),
+        ('no switch back to plaintext' if kind != 'no keyring' else 'the passphrase offered instead',
+         f"!{PREFS}.querySelector('.storage-action')" if kind != 'no keyring' else f"{PREFS}.querySelector('.storage-action').textContent.includes('Encrypt with a passphrase')"),
+        ('no recovery key anywhere', f"!/recovery key/i.test({PREFS}.textContent)"),
+    ], f'&keyring={param}', None, theme)
+    for theme in ('night', 'day')
+    for kind, param, words in (
+        ('linux', 'linux', 'The key is kept in your login keyring (GNOME Keyring or KWallet).'),
+        ('macos', 'macos', "The key is held by this Mac's Secure Enclave and released with Touch ID or your password."),
+        ('windows', 'windows', 'The key is held by Windows Hello.'),
+        ('no keyring', 'none', 'No keyring was found on this system, so your data is stored unencrypted.'),
+    )
 ]
 
 # The settings for a picture of them (SHOTS=...): the desktop dialog on four
@@ -1891,8 +1931,8 @@ CARD_SURFACE = ("(() => { const c = " + WELCOME + ".querySelector('.card'); cons
                 "const d = document.createElement('div'); d.style.color = want; document.body.append(d); const rgb = getComputedStyle(d).color; d.remove(); "
                 "return getComputedStyle(c).backgroundColor === rgb; })()")
 BROKER = "anotherim.store.settings.set('sso_broker_url', 'https://sso.example.org')"
-# A phone whose shell can keep the store's key in the Keystore (feat/device-unlock's bridge), for the first start's offer.
-FAKE_KEYSTORE = ("localStorage.removeItem('anotherim.encryption-offer'); window.AndroidShell = { pushStatus: () => '{}', setSystemBars: () => {}, notificationsAllowed: () => true, "
+# A phone whose shell keeps the store's key in the Keystore (feat/device-unlock's bridge) and has a screen lock.
+FAKE_KEYSTORE = ("window.AndroidShell = { pushStatus: () => '{}', setSystemBars: () => {}, notificationsAllowed: () => true, "
                  "deviceUnlockSaved: () => false, deviceUnlock: () => setTimeout(() => window.__anotherDeviceUnlock && window.__anotherDeviceUnlock(''), 10), "
                  # The phone's screen lock (ScreenLock.kt): there, and its prompt answers
                  # window.__screenLock, the owner ('') unless a screen says otherwise.
@@ -1911,9 +1951,6 @@ SCREENS += [
         ('it says the app is locked, with Unlock and no PIN pad', f"(() => {{ const r = {SHELL}.querySelector('aim-app-lock').shadowRoot; return r.textContent.includes('another.im is locked') && !!r.querySelector('.unlock') && !r.querySelector('aim-pin-pad'); }})()"),
     ]),
 ]
-
-
-OFFER = f"{WELCOME}.querySelector('aim-encryption-offer').shadowRoot"
 
 
 def welcome_shots(name, width, height, theme):
@@ -2001,39 +2038,15 @@ SCREENS += [
         f"{WELCOME}.querySelector('.have').click()",
         ('a broker configured: the organisation button', f"{WAYS} === 'qr,sso'"),
     ]),
-    ('welcome encryption offer', 380, 760, [
-        FAKE_KEYSTORE,
+    # Encryption on by default (the user, 2026-10-25): the mock's stand-in
+    # keyring (`?keyring=linux`, boot.ts) encrypts the store at start, and
+    # the welcome has no "Protect your data" step and no recovery key.
+    ('welcome first start', 380, 760, [
         FORGET_ACCOUNT,
-        "",
-        ('a phone with a Keystore is asked first', f"!!{WELCOME}.querySelector('aim-encryption-offer') && !{WELCOME}.querySelector('aim-signin-card')"),
-        ('Encrypt your data?: Enable, and Not now', f"{OFFER}.querySelector('h1').textContent.trim() === 'Encrypt your data?' && {OFFER}.querySelector('.enable').textContent.trim() === 'Enable' && !!{OFFER}.querySelector('.later')"),
-    ]),
-    ('welcome encryption offer day', 380, 760, [
-        FAKE_KEYSTORE,
-        FORGET_ACCOUNT,
-        "",
-        ('Encrypt your data?', f"{OFFER}.querySelector('h1').textContent.trim() === 'Encrypt your data?'"),
-    ], '', None, 'day'),
-    ('welcome recovery key', 380, 760, [
-        FAKE_KEYSTORE,
-        FORGET_ACCOUNT,
-        "",
-        f"{OFFER}.querySelector('.enable').click()",
-        "",
-        "",
-        ('the key is shown once, six groups', f"{OFFER}.querySelector('h1').textContent.trim() === 'Save your recovery key' && {OFFER}.querySelectorAll('.phrase span').length === 6"),
-        ('Copy, Save as file, and Continue waits for the tick', f"!!{OFFER}.querySelector('.copy') && !!{OFFER}.querySelector('.save-file') && {OFFER}.querySelector('.phrase-done').disabled"),
-        ("the app lock is on: the phone's own, through its prompt", "anotherim.store.feature('app-lock').on === true"),
-    ]),
-    ('welcome recovery key day', 380, 760, [
-        FAKE_KEYSTORE,
-        FORGET_ACCOUNT,
-        "",
-        f"{OFFER}.querySelector('.enable').click()",
-        "",
-        "",
-        ('the key screen in Day', f"{OFFER}.querySelectorAll('.phrase span').length === 6"),
-    ], '', None, 'day'),
+        "anotherim.store.ui.closeAll()",
+        ('the store was encrypted at start, with no question', "anotherim.store.state.storageStatus === 'unlocked'"),
+        ('the welcome comes first: no encryption step, no recovery key', f"!!{WELCOME}.querySelector('.have') && !{WELCOME}.querySelector('aim-encryption-offer') && !/recovery key/i.test({WELCOME}.textContent)"),
+    ], '&keyring=linux'),
     ('registration', 380, 760, [
         FORGET_ACCOUNT,
         f"{WELCOME}.querySelector('.create').click()",

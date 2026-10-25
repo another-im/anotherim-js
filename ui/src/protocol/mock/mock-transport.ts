@@ -218,9 +218,12 @@ export class MockTransport implements Transport {
             hostUploads?: boolean;
             /** A locked store's device slot (base64), for the desktop keyring's unlock. */
             deviceKey?: string;
+            /** With `deviceKey`: the store was encrypted with it alone (`encrypt {key}`), no passphrase slot. */
+            keyOnly?: boolean;
         } = {},
     ) {
         this.#deviceKey = options.deviceKey ?? '';
+        this.#keyOnly = !!options.keyOnly && !!this.#deviceKey;
         this.hostUploads = options.hostUploads ?? false;
         this.#latencyMs = options.latencyMs ?? 0;
         this.#autoScript = options.autoScript ?? true;
@@ -248,8 +251,9 @@ export class MockTransport implements Transport {
             for (const m of rows) if (m.server_status === 'uploading') m.server_status = 'failed';
         }
         // The real backend emits for already-known accounts as taco is built,
-        // before anyone has asked it anything.
-        for (const acc of this.#accounts) {
+        // before anyone has asked it anything -- not for a locked store,
+        // whose accounts.db it cannot read yet.
+        for (const acc of this.#storageStatus === 'locked' ? [] : this.#accounts) {
             this.#later(() => {
                 this.#emit('account', 'Added', { acc });
                 if (!this.#enabled.has(acc)) return;
@@ -387,6 +391,11 @@ export class MockTransport implements Transport {
     /** The store's device slot (base64) and the passphrase its encrypt was given, for unlock. */
     #deviceKey = '';
     #passphrase = '';
+    /** Encrypted with the device key as its only slot (`encrypt {key}`): no passphrase opens it. */
+    #keyOnly = false;
+    /** Split into two tiers (`split`); the main tier's slots. */
+    #split = false;
+    #mainKey = '';
 
     #oauthBegin(args: Args): JsonValue {
         const acc = String(args.acc ?? '');
@@ -541,22 +550,31 @@ export class MockTransport implements Transport {
                 // A bare string, as `storage.tcl` returns it: `plaintext`,
                 // `unlocked`, `locked`, `pending-encrypt`, `pending-decrypt`.
                 return this.#storageStatus;
-            case 'storage.info':
-                // No device slot here: that half is the Android shell's.
+            case 'storage.info': {
+                // The passphrase slot unless the store was encrypted with a
+                // key alone; the device slot once a key was set.
+                const plain = this.#storageStatus === 'plaintext' || this.#storageStatus === 'pending-encrypt';
+                const slots = plain ? [] : [...(this.#keyOnly ? [] : ['passphrase']), ...(this.#deviceKey ? ['device'] : [])];
+                const mainSlots = this.#split ? [...(this.#mainKey ? ['device'] : [])] : slots;
                 return {
                     status: this.#storageStatus,
-                    slots: this.#storageStatus === 'plaintext' || this.#storageStatus === 'pending-encrypt' ? [] : ['passphrase'],
+                    slots,
                     hardware: [],
                     autolock: 0,
                     autolockVerified: true,
+                    split: this.#split,
+                    tier: this.#storageStatus === 'unlocked' ? 'main' : 'none',
+                    mainSlots,
+                    mainHardware: [],
                 };
+            }
             case 'storage.unlock':
                 if (this.#storageStatus !== 'locked') throw new Error('storage is not locked');
                 if ('key' in args) {
                     // The device slot, as storage.tcl's: 32 bytes, and only the one set.
                     if (!this.#deviceKey) throw new Error('storage has no key slot');
                     if (String(args.key) !== this.#deviceKey) throw new Error('incorrect key');
-                } else if (String(args.passphrase ?? '') !== 'hunter2' && String(args.passphrase ?? '') !== this.#passphrase) {
+                } else if (this.#keyOnly || (String(args.passphrase ?? '') !== 'hunter2' && String(args.passphrase ?? '') !== this.#passphrase)) {
                     throw new Error('incorrect passphrase');
                 }
                 this.#storageStatus = 'unlocked';
@@ -595,11 +613,38 @@ export class MockTransport implements Transport {
                 // As storage.tcl: from a plaintext store, marked for it or not
                 // (the marker is only what a restart would act on).
                 if (this.#storageStatus !== 'pending-encrypt' && this.#storageStatus !== 'plaintext') throw new Error('storage is not plaintext');
-                if (!String(args.passphrase ?? '')) throw new Error('a passphrase is required');
-                this.#passphrase = String(args.passphrase);
+                if ('key' in args) {
+                    // The device slot as the first and only one (libtacky 1.0.0-beta7).
+                    if (atob(String(args.key ?? '')).length !== 32) throw new Error('key must be exactly 32 bytes');
+                    this.#deviceKey = String(args.key);
+                    this.#keyOnly = true;
+                } else {
+                    if (!String(args.passphrase ?? '')) throw new Error('a passphrase is required');
+                    this.#passphrase = String(args.passphrase);
+                }
                 for (let done = 1; done <= 3; done++) this.#emit('storage', 'MigrateProgress', { done, total: 3 });
                 this.#storageStatus = 'unlocked';
                 this.#emit('storage', 'Unlocked', {});
+                return null;
+            case 'storage.split':
+                if (this.#storageStatus !== 'unlocked') throw new Error('storage is not unlocked');
+                if (this.#split) throw new Error('storage is already split');
+                if (!args.mainKey && !args.passphrase) throw new Error('split needs at least one of -passphrase, -pin or -mainKey');
+                for (let done = 1; done <= 3; done++) this.#emit('storage', 'MigrateProgress', { done, total: 3 });
+                this.#split = true;
+                this.#mainKey = String(args.mainKey ?? '');
+                this.#emit('storage', 'Split', {});
+                return null;
+            case 'storage.destroy':
+                // Every account and key gone; a fresh plaintext store.
+                if (this.#storageStatus === 'plaintext') throw new Error('storage is plaintext');
+                for (const acc of [...this.#accounts]) this.#emit('conn', 'State', { acc, state: 'disconnected' });
+                this.#accounts.clear();
+                this.#enabled.clear();
+                this.#deviceKey = this.#passphrase = this.#mainKey = '';
+                this.#keyOnly = this.#split = false;
+                this.#storageStatus = 'plaintext';
+                this.#emit('storage', 'Destroyed', {});
                 return null;
             case 'storage.decrypt':
                 if (this.#storageStatus !== 'pending-decrypt') throw new Error('storage is not unlocked');

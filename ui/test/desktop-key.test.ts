@@ -109,7 +109,7 @@ describe('the desktop’s presence key', () => {
         expect([store.state.storageStatus, store.state.storageBlocked]).toEqual(['call', true]);
     });
 
-    it('a key that is gone, or one the store refuses, sends the person to the recovery key', async () => {
+    it('a key that is gone, or one the store refuses, says so; the passphrase only where it opens the messages', async () => {
         const gone = await lockedStore();
         const none = desktopKey(gone.store, shell({ presence_key_read: null }).load);
         expect(await none.unlockMainOnce('r')).toBe(false);
@@ -123,7 +123,8 @@ describe('the desktop’s presence key', () => {
         await until(() => refused.transport.calls('storage', 'unlock').length > 0, 'storage unlock');
         refused.transport.fail('storage', 'unlock', 'incorrect key');
         expect(await done).toBe(false);
-        expect(dk.mainError).toContain('Enter your recovery key');
+        // A store encrypted by default has no passphrase to send them to.
+        expect(dk.mainError).toBe('This device could not open your messages. Try again.');
         expect(refused.store.state.storageBlocked).toBe(true);
     });
 
@@ -139,7 +140,7 @@ describe('the desktop’s presence key', () => {
         void done;
     });
 
-    it('splits a store from before the split after presence_key_create, holding the gate until the recovery key is in', async () => {
+    it('splits a store from before the split after presence_key_create, holding the gate until it is split', async () => {
         const { transport, store } = await lockedStore();
         const { asked, load } = shell({
             device_key_read: K1,
@@ -170,22 +171,14 @@ describe('the desktop’s presence key', () => {
         transport.answer('storage', 'split', null);
         await until(() => transport.calls('storage', 'info').length > 1, 'storage info after the split');
         transport.answer('storage', 'info', { slots: ['passphrase', 'device'], split: true, mainSlots: ['device'] });
+        // Split by the presence key alone: no recovery key is asked for any
+        // more (the user, 2026-10-25), the gate lets go at once.
+        await status(transport, 'unlocked');
         expect(await split).toBe(true);
-        // Split by the presence key alone: the recovery key is asked for once.
-        expect(control.tierStep).toBe('phrase');
-        expect(control.phraseMissing).toBe(true);
-        expect(store.state.storageBlocked).toBe(true);
-
-        const added = control.addRecoveryPhrase('ABCDE-FGHJK');
-        expect(transport.calls('storage', 'set_passphrase')[0]![0]).toEqual({ passphrase: 'ABCDE-FGHJK' });
-        transport.answer('storage', 'set_passphrase', null);
-        await status(transport, 'unlocked');
-        await until(() => transport.calls('storage', 'info').length > 2, 'storage info after the phrase');
-        transport.answer('storage', 'info', { slots: ['passphrase', 'device'], split: true, mainSlots: ['passphrase', 'device'] });
-        await status(transport, 'unlocked');
-        expect(await added).toBe(true);
+        expect(control.mainPassphraseMissing).toBe(true);
         expect(control.tierStep).toBe('');
         expect(store.state.storageBlocked).toBe(false);
+        expect(transport.calls('storage', 'set_passphrase')).toHaveLength(0);
     });
 
     it('a presence key that cannot be made lets the person in on the store as it was', async () => {
@@ -234,7 +227,7 @@ describe('the desktop’s presence key', () => {
  * The review of 2026-10-20: the start asks once with the app lock on, even
  * though the store opens (and the lock reads its switch) before the unlock's
  * reply comes back; a key nobody was asked for is not the person's yes; an
- * older libtacky is not split; the recovery key makes the presence key
+ * older libtacky is not split; the passphrase makes the presence key
  * again; a cancel is the exact word.
  */
 describe('the desktop’s presence key, after the review', () => {
@@ -332,25 +325,29 @@ describe('the desktop’s presence key, after the review', () => {
         const { transport, store } = await lockedStore();
         void store.recheckStorage();
         await status(transport, 'call');
+        const control = storageControl(store);
+        const read = control.readSlots();
+        transport.answer('storage', 'info', { slots: ['passphrase', 'device'], split: true, mainSlots: ['passphrase', 'device'] });
+        await read;
         const dk = desktopKey(store, shell({ presence_key_read: new Error('the presence key failed: the operation was cancelled by the system') }).load);
         expect(await dk.unlockMainOnce('r')).toBe(false);
         expect(dk.mainFailure).toBe('failed');
-        expect(dk.mainError).toContain('Enter your recovery key');
+        expect(dk.mainError).toContain('Enter your passphrase');
     });
 
-    it('does not send the person to a recovery key that does not open the messages yet', async () => {
+    it('does not send the person to a passphrase that does not open the messages', async () => {
         const { transport, store } = await lockedStore();
         const control = storageControl(store);
         const read = control.readSlots();
         transport.answer('storage', 'info', { slots: ['passphrase', 'device'], split: true, mainSlots: ['device'] });
         await read;
-        expect(control.phraseMissing).toBe(true);
+        expect(control.mainPassphraseMissing).toBe(true);
         const gone = desktopKey(store, shell({ presence_key_read: null }).load);
         expect(await gone.unlockMainOnce('r')).toBe(false);
         expect(gone.mainError).toBe('This device no longer has the key that opens your messages.');
     });
 
-    it('the recovery key on a split store makes the presence key again, beside this device’s key', async () => {
+    it('the passphrase on a split store makes the presence key again, beside this device’s key', async () => {
         const { transport, store } = await lockedStore();
         const { asked, load } = shell({
             device_key_read: K1,

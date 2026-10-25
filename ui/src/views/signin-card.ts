@@ -1166,8 +1166,7 @@ export class AimSignInCard extends LitElement {
         const state = accounts.connState(acc);
         if (state === 'connected') {
             this.pending = '';
-            // `signedUp`: a new account, for the shell's question about
-            // encrypting the store (state/encryption-offer.ts, dueAfterSignUp).
+            // `signedUp`: a new account, rather than one signed into.
             this.#emit('signed-in', this.#watchingSignUp ? { acc, signedUp: true } : { acc });
             this.#watchingSignUp = false;
             return;

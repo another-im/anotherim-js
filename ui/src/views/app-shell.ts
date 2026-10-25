@@ -9,11 +9,9 @@ import { noticeFor } from '../state/calls.js';
 import { backupControl, type BackupControl } from '../state/backup.js';
 import { InviteCode } from '../state/invite.js';
 import { watchLinkVerified } from '../state/device-link.js';
-import { encryptionOffer } from '../state/encryption-offer.js';
 import { omemoDevices } from '../state/omemo.js';
 import { ownDevicesToReview } from '../state/own-review.js';
 import './own-review.js';
-import './encryption-offer.js';
 import { chatActions } from '../state/chat-actions.js';
 import { drafts } from '../state/drafts.js';
 import { withSelfRow } from '../state/self-chat.js';
@@ -350,7 +348,6 @@ export class AimAppShell extends LitElement {
     #onSignedIn = (e: Event) => {
         const detail = (e as CustomEvent<{ acc: string; signedUp?: boolean }>).detail;
         if (detail?.acc) this.store.selectAccount(detail.acc);
-        if (detail?.signedUp && encryptionOffer(this.store).dueAfterSignUp) this.store.ui.open('encrypt-storage', {});
     };
 
     override render() {

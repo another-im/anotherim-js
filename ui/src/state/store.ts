@@ -155,6 +155,21 @@ export function onStoreOpen(fn: (store: Store) => void): () => void {
 
 const openStores = new Set<Store>();
 
+const plaintextStartHooks = new Set<(store: Store) => void>();
+
+/**
+ * Run `fn` when the main window's store answers `plaintext` at start, before
+ * anything opens: a hook that takes `holdStorageGate()` there keeps the
+ * storage gate up over the plaintext store until it lets go. What
+ * state/storage.ts does to encrypt a plaintext store with this device's
+ * key (the user, 2026-10-25: encryption on by default wherever a platform
+ * key store exists).
+ */
+export function onPlaintextStart(fn: (store: Store) => void): () => void {
+    plaintextStartHooks.add(fn);
+    return () => plaintextStartHooks.delete(fn);
+}
+
 function runOpenHook(fn: (store: Store) => void, store: Store): void {
     try {
         fn(store);
@@ -340,6 +355,11 @@ export class Store {
      * How a feature holds state of its own (a room's occupants, the trust
      * list) without this class having to know it exists.
      */
+    /** Whether `feature(key, …)` has made its feature already. */
+    hasFeature(key: string): boolean {
+        return this.#features.has(key);
+    }
+
     feature<T>(key: string, make: (store: Store) => T): T {
         let f = this.#features.get(key) as T | undefined;
         if (f === undefined) {
@@ -384,8 +404,12 @@ export class Store {
             // A bare string, not an object -- `storage.tcl`'s `status` returns
             // the state directly and the schema table gives it no shape.
             const status = await this.api.storageStatus();
-            this.#patch({ storageStatus: status, storageBlocked: storageGating(status) });
-            if (storageGating(status)) {
+            // A window beside the main one finds the store as the main one
+            // left it; only the main window's start encrypts it.
+            if (status === 'plaintext' && !front) for (const fn of [...plaintextStartHooks]) runOpenHook(fn, this);
+            const gating = storageGating(status) || this.#gateHolds > 0;
+            this.#patch({ storageStatus: status, storageBlocked: gating });
+            if (gating) {
                 // `storage` is the only module installed while the gate is up,
                 // so there is nothing else worth asking for yet. The unlock or
                 // the migration will send us through `storage <Unlocked>`.
@@ -413,10 +437,11 @@ export class Store {
      * returned release is called (the split-vault design, 2026-10-20): an
      * unsplit encrypted store opened by this device's key at start is
      * `unlocked` at once, but the gate has to split it with the presence key
-     * -- the person's Touch ID, Windows Hello or screen lock -- and may ask
-     * for the recovery phrase once, before any chat is drawn. Taken before
-     * the unlock is sent, so the `<Unlocked>` it brings cannot open the app
-     * first. Releasing re-reads the status, which opens the app.
+     * -- the person's Touch ID, Windows Hello or screen lock -- before any
+     * chat is drawn; likewise a plaintext store being encrypted with this
+     * device's key at start (`onPlaintextStart`). Taken before the unlock is
+     * sent, so the `<Unlocked>` it brings cannot open the app first.
+     * Releasing re-reads the status, which opens the app.
      */
     holdStorageGate(): () => void {
         this.#gateHolds++;
@@ -1040,7 +1065,7 @@ export class Store {
         return this.saveBytes(name, await this.#attachments.bytes(url), mime, options);
     }
 
-    /** Bytes the page made (the recovery key), saved the way an attachment is. */
+    /** Bytes the page made (the XML console's log), saved the way an attachment is. */
     saveBytes(name: string, bytes: Uint8Array, mime = '', options?: { quiet?: boolean }): Promise<string> {
         const android = androidFiles();
         if (android) return saveToDownloads(android, name, mime, bytes, t('Saved to Downloads'));

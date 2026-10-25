@@ -16,8 +16,9 @@ import { fakeBackend, flush } from './fake-transport.js';
  * The storage gate over a split store (the design of 2026-10-20): in `call`
  * the accounts are open for calls and the chats stay shut behind "Your
  * messages are locked", whose Unlock is the presence key's prompt; the
- * recovery key is asked for only when that key failed, once after a split
- * made without it, and the gate says where no hardware holds the key.
+ * passphrase is asked for only when that key failed and it opens the
+ * messages, Start over offered where nothing else does, and the gate says
+ * where no hardware holds the key.
  */
 
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -101,12 +102,13 @@ describe('the storage gate in call', () => {
         await backend.stop();
     });
 
-    it('asks for the recovery key, with the reason, when the presence key is gone', async () => {
+    it('asks for the passphrase, with the reason, when the presence key is gone and the passphrase opens the messages', async () => {
         const { backend, store } = await callStore({ presence_key_probe: ENCLAVE, presence_key_read: null });
         const g = await gate(store, 'call');
         expect(g.shadowRoot!.querySelector('#pass')).not.toBeNull();
-        // Called the recovery key, as everywhere else on the gate.
-        expect(g.shadowRoot!.querySelector<HTMLInputElement>('#pass')!.placeholder).toBe('Recovery key');
+        // The passphrase, by that name: there is no recovery key any more.
+        expect(g.shadowRoot!.querySelector<HTMLInputElement>('#pass')!.placeholder).toBe('passphrase');
+        expect(g.shadowRoot!.querySelector('.start-over')).toBeNull();
         expect(g.shadowRoot!.querySelector('.why')!.textContent).toContain('no longer has the key that opens your messages');
         // The prompt stays on offer beside it.
         expect(g.shadowRoot!.querySelector('.presence')).not.toBeNull();
@@ -114,8 +116,8 @@ describe('the storage gate in call', () => {
     });
 });
 
-describe('the one-time recovery key request', () => {
-    it('comes after a split made without it; Later lets the gate go', async () => {
+describe('a split made without the passphrase', () => {
+    it('lets the gate go at once: no recovery key is asked for (the user, 2026-10-25)', async () => {
         const { transport, backend } = await fakeBackend();
         const store = new Store(backend);
         void store.begin();
@@ -123,39 +125,14 @@ describe('the one-time recovery key request', () => {
         await flush();
         const c = storageControl(store);
         c.hold();
+        const before = transport.calls('storage', 'status').length;
         const after = c.afterSplit();
         transport.answer('storage', 'info', { slots: ['passphrase', 'device'], split: true, mainSlots: ['device'] });
         await after;
-        expect(c.tierStep).toBe('phrase');
-        const g = await gate(store, 'unlocked');
-        const form = g.shadowRoot!.querySelector('.phrase')!;
-        expect(form.textContent).toContain("Enter your recovery key once so it can still open your messages if this device's key is lost.");
-        const before = transport.calls('storage', 'status').length;
-        g.shadowRoot!.querySelector<HTMLButtonElement>('.later')!.click();
         expect(c.tierStep).toBe('');
         // Let go: the status is read again, which opens the app.
         expect(transport.calls('storage', 'status').length).toBe(before + 1);
-    });
-
-    it('Save sends set_passphrase with what was typed', async () => {
-        const { transport, backend } = await fakeBackend();
-        const store = new Store(backend);
-        void store.begin();
-        transport.answer('storage', 'status', 'locked');
-        await flush();
-        const c = storageControl(store);
-        c.hold();
-        const after = c.afterSplit();
-        transport.answer('storage', 'info', { slots: ['passphrase', 'device'], split: true, mainSlots: ['device'] });
-        await after;
-        const g = await gate(store, 'unlocked');
-        const input = g.shadowRoot!.querySelector<HTMLInputElement>('#pass')!;
-        input.value = ' ABCDE-FGHJK ';
-        input.dispatchEvent(new Event('input'));
-        await g.updateComplete;
-        g.shadowRoot!.querySelector<HTMLFormElement>('form')!.requestSubmit();
-        await flush();
-        expect(transport.calls('storage', 'set_passphrase')[0]![0]).toEqual({ passphrase: 'ABCDE-FGHJK' });
+        expect(transport.calls('storage', 'set_passphrase')).toHaveLength(0);
     });
 });
 
@@ -163,7 +140,7 @@ describe('the one-time recovery key request', () => {
  * The review of 2026-10-20 over the gate: a window hidden in the tray waits
  * for sight before it prompts; a store held for its split draws a call that
  * rings; over the phone's lock screen nothing prompts until the phone is
- * unlocked; a cancelled split keeps the hold; the recovery key is not asked
+ * unlocked; a cancelled split keeps the hold; the passphrase is not asked
  * for where it does not open the messages; the field does not flash before
  * the desktop's probe answers.
  */
@@ -289,7 +266,7 @@ describe('the storage gate after the review', () => {
         await backend.stop();
     });
 
-    it('in call with the recovery key not yet on the messages, it does not ask for it', async () => {
+    it('in call with no passphrase on the messages, it does not ask for one and offers Start over', async () => {
         const { backend, store } = await callStore({ presence_key_probe: ENCLAVE, presence_key_read: null });
         vi.spyOn(store.api, 'storageInfo').mockResolvedValue({ slots: ['passphrase', 'device'], split: true, mainSlots: ['device'] } as never);
         await storageControl(store).readSlots();
@@ -297,11 +274,12 @@ describe('the storage gate after the review', () => {
         expect(g.shadowRoot!.querySelector('#pass')).toBeNull();
         const why = g.shadowRoot!.querySelector('.why')!.textContent!;
         expect(why).toContain('no longer has the key that opens your messages');
-        expect(why).not.toContain('recovery key');
+        expect(why).not.toContain('passphrase');
+        expect(g.shadowRoot!.querySelector('.start-over')!.textContent).toContain('Start over');
         await backend.stop();
     });
 
-    it('draws no recovery key field before the desktop’s probe has answered', async () => {
+    it('draws no passphrase field before the desktop’s probe has answered', async () => {
         const backend = new Backend(new MockTransport({ autoScript: false, accounts: [], storageStatus: 'call' }), { timeoutMs: 2000 });
         await backend.start();
         const store = new Store(backend);

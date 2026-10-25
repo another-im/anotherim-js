@@ -1,14 +1,12 @@
 import { LitElement, css, html, nothing } from 'lit';
 import { customElement, property, query, state } from 'lit/decorators.js';
 import type { AppState, Store } from '../state/store.js';
-import { encryptionOffer, type EncryptionOffer } from '../state/encryption-offer.js';
 import { sharedStyles } from './shared-styles.js';
 import { t } from '../i18n/index.js';
 import { edition, modules } from '../edition.js';
 import logo from './anotherim-logo.svg';
 import type { AimSignInCard, SignInStage } from './signin-card.js';
 import './signin-card.js';
-import './encryption-offer.js';
 
 /** boot | signin | done, as `WelcomeScreen.qml` phases it (its `locked` is `<aim-app-lock>`'s). */
 export type WelcomePhase = 'boot' | 'signin' | 'done';
@@ -37,8 +35,10 @@ export const SITE = 'https://another.im';
  * alike:
  *
  * - the brand alone while the backend boots;
- * - on a first start where the device can hold the store's key, "Encrypt
- *   your data" (`<aim-encryption-offer>`: the recovery key, the app lock);
+ * - no "Protect your data" step since 2026-10-25 (the user: encryption on
+ *   by default with the platform's key store, no recovery key): the store
+ *   is encrypted at start where the device keeps a key (state/storage.ts),
+ *   and the app lock, a choice, waits in Preferences;
  * - the welcome: the logo, "another.im", the slogan, *I have an account*,
  *   *Create an account*, a quiet *Restore a backup*, and "Don't trust the
  *   words, read the code" under them;
@@ -199,7 +199,6 @@ export class AimWelcome extends LitElement {
                 color: inherit;
             }
 
-            aim-encryption-offer,
             aim-signin-card {
                 flex: 1;
             }
@@ -220,26 +219,6 @@ export class AimWelcome extends LitElement {
 
     @query('aim-signin-card') private card!: AimSignInCard | null;
 
-    #offer: EncryptionOffer | null = null;
-    #offOffer: (() => void) | undefined;
-    #offStore: (() => void) | undefined;
-
-    override willUpdate() {
-        if (this.store && !this.#offer) {
-            this.#offer = encryptionOffer(this.store);
-            this.#offOffer = this.#offer.subscribe(() => this.requestUpdate());
-            this.#offStore = this.store.subscribe(() => this.requestUpdate());
-        }
-    }
-
-    override disconnectedCallback() {
-        super.disconnectedCallback();
-        this.#offOffer?.();
-        this.#offStore?.();
-        this.#offOffer = this.#offStore = undefined;
-        this.#offer = null;
-    }
-
     /** A step back (Esc, the Android back gesture): the card's screen first, then the welcome. False on the welcome. */
     back(): boolean {
         if (this.way === null) return false;
@@ -256,12 +235,6 @@ export class AimWelcome extends LitElement {
                 <div class="tile"><img src=${logo} alt="" /></div>
                 <p class="wordmark">another.im</p>
                 <div class="grow"></div>
-            </div>`;
-        }
-        const offer = this.#offer?.visible ? this.#offer : null;
-        if (offer) {
-            return html`<div class="safe" role="region" aria-label=${t('Welcome')}>
-                <aim-encryption-offer .offer=${offer} .store=${this.store}></aim-encryption-offer>
             </div>`;
         }
         if (this.way) {

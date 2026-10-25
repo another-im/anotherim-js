@@ -5,6 +5,8 @@ import { TauriTransport } from './protocol/tauri-transport.js';
 import { WorkerTransport } from './protocol/worker-transport.js';
 import type { Transport } from './protocol/transport.js';
 import { Store } from './state/store.js';
+import { desktopKey, mockDesktopKeyShell } from './state/desktop-key.js';
+import { installAutoEncrypt } from './state/storage.js';
 import { installCsiWatch, installNetworkWatch, installShellBack, installShellLiveness } from './state/shell.js';
 import './views/app-shell.js';
 import { useAvatars } from './views/avatar.js';
@@ -65,8 +67,12 @@ async function pickTransport(params: URLSearchParams): Promise<Transport> {
         // at 6 s, the call at 20 s), for screens that must not change
         // under a check.
         const { MockTransport } = await import('./protocol/mock/mock-transport.js');
+        // `?keyonly` with `?storage=locked`: a store this device's key
+        // alone opened, whose key the stand-in keyring (`?keyring=`) no
+        // longer has -- the gate's "Your data cannot be opened".
         return new MockTransport({
             storageStatus: params.get('storage') ?? undefined,
+            ...(params.has('keyonly') ? { deviceKey: btoa('k'.repeat(32)), keyOnly: true } : {}),
             accounts: params.has('fresh') ? [] : undefined,
             autoScript: !params.has('quiet'),
         });
@@ -102,6 +108,16 @@ export async function main(): Promise<void> {
     const backend = new Backend(transport, { firstToken: firstToken(win.number) });
     stopOnPageHide(window, backend);
     const store = new Store(backend);
+    // Encryption on by default: a plaintext store is encrypted at start with
+    // this device's key, wherever it keeps one (state/storage.ts).
+    installAutoEncrypt();
+    // The mock with a stand-in for the desktop shell's key store
+    // (`?keyring=linux`, `macos`, `windows`, `none`, …): the store is
+    // encrypted at start with its key, as the desktop app's is.
+    if (!(transport instanceof TauriTransport || transport instanceof WorkerTransport) && params.has('keyring')) {
+        const { load, os } = mockDesktopKeyShell(params.get('keyring') ?? 'linux');
+        desktopKey(store, load, os);
+    }
     // In the Tauri shell the page's uploads and downloads are Tacky's
     // (`http upload` / `http download`, over rustls with the account's
     // certificate answers); a browser tab's worker has no sockets and keeps

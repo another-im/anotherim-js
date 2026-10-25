@@ -374,15 +374,6 @@ export class TackyApi {
     }
 
     /**
-     * Give a split store's main keyring the passphrase slot it lacks (a store
-     * split by the presence key alone): the passphrase must open the call
-     * keyring. It fills a missing slot; it cannot change a passphrase.
-     */
-    storageSetPassphrase(passphrase: string): Promise<unknown> {
-        return this.wire.storage.set_passphrase({ passphrase });
-    }
-
-    /**
      * Add or replace the store's `device` slot (base64, 32 bytes); the store
      * must be unlocked. A split store needs `mainKey`, the presence key, for
      * the main keyring's device slot.
@@ -400,6 +391,26 @@ export class TackyApi {
     /** Answer `pending-encrypt`: encrypt now, with this passphrase. */
     storageEncrypt(passphrase: string): Promise<unknown> {
         return this.wire.storage.encrypt({ passphrase });
+    }
+
+    /**
+     * Encrypt a plaintext store with this device's key (base64, 32 bytes) as
+     * its first and only slot: no passphrase at all (libtacky 1.0.0-beta7).
+     * The desktop's K1 from the platform's credential store
+     * (state/desktop-key.ts); runs at once, in this process.
+     */
+    storageEncryptWithKey(key: string): Promise<unknown> {
+        return this.wire.storage.encrypt({ key });
+    }
+
+    /**
+     * Destroy the whole store and every keyring that opened it, locked or
+     * not; the backend reopens a fresh, empty, plaintext store. What the
+     * storage gate's Start over and a restore onto an empty encrypted store
+     * run, each behind the person's confirm.
+     */
+    storageDestroy(): Promise<unknown> {
+        return this.wire.storage.destroy({});
     }
 
     /** Answer `pending-decrypt`: write the store back out as plaintext. */

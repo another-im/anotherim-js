@@ -24,9 +24,7 @@ import {
     type Preferences,
 } from '../state/preferences.js';
 import { storageControl, type StorageControl } from '../state/storage.js';
-import { desktopKey, type PresenceKind } from '../state/desktop-key.js';
-import { encryptionOffer } from '../state/encryption-offer.js';
-import { encryptionPitch } from './encryption-offer.js';
+import { desktopKey, type DesktopOs, type PresenceProbe } from '../state/desktop-key.js';
 import { shortJid, sizeText } from './format.js';
 import { outbox, type Outbox } from '../state/outbox.js';
 import { appLock, type AppLock } from '../state/app-lock.js';
@@ -538,8 +536,10 @@ export class AimPreferences extends LitElement {
         this.#storage = storageControl(this.store);
         // Whether this device opens the store: the keyring's slots (Android only).
         void this.#storage.readSlots();
-        // Where the key to the messages lives, for Lock and encryption.
+        // Where the key to the messages lives, and whether a credential
+        // store answers at all, for Lock and encryption.
         void desktopKey(this.store).probePresence();
+        void desktopKey(this.store).probe();
         this.#outbox = outbox(this.store);
         this.#lock = appLock(this.store);
         // Of the store's state the page draws two fields; the store notifies
@@ -550,9 +550,7 @@ export class AimPreferences extends LitElement {
         this.#off.push(
             this.#prefs.subscribe(bump),
             this.#storage.subscribe(bump),
-            // Whether the device holds a key in hardware (the desktop's probe answers late).
-            encryptionOffer(this.store).subscribe(bump),
-            // Where the presence key lives (the desktop's probe answers late).
+            // Where the keys live, and whether there is a key store (the desktop's probes answer late).
             desktopKey(this.store).subscribe(bump),
             this.#outbox.subscribe(bump),
             this.#lock.subscribe(bump),
@@ -1593,11 +1591,13 @@ export class AimPreferences extends LitElement {
                 // A split store (the split-vault design, 2026-10-20): the
                 // device's lock is what opens the messages now, not a gate
                 // over the screen alone.
-                desc: this.#storage!.split
-                    ? t("Your messages open only with the device's own lock (Touch ID, Windows Hello or your screen lock); the recovery key is the way in without this device. Account credentials stay reachable for incoming calls.")
+                // Not on Linux, where no prompt stands in front of the key
+                // (the status line says what the keyring protects).
+                desc: this.#storage!.split && !(desktopKey(this.store).present && !this.#storage!.deviceAvailable && desktopKey(this.store).os === 'linux')
+                    ? t("Your messages open only with the device's own lock (Touch ID, Windows Hello or your screen lock). Account credentials stay reachable for incoming calls.")
                     : lock
-                      ? t("The device's own lock guards the screen; a passphrase encrypts the data on disk.")
-                      : t('A passphrase encrypts the data on disk.'),
+                      ? t("The device's own lock guards the screen; encryption protects the data on disk.")
+                      : t('Encryption protects the data on disk.'),
             },
             [...(lock ? this.#lockRows() : []), this.#screenRow(), ...this.#encryptionRows()],
         );
@@ -1708,56 +1708,73 @@ export class AimPreferences extends LitElement {
     }
 
     /*
-     * Nothing here takes effect now: both actions only request a migration,
-     * which tacky runs at the next start before any account connects, and
-     * the storage gate collects the passphrase there.
+     * Encryption on by default (the user, 2026-10-25: "default on -
+     * encryption and keyring"): where this device keeps a key -- the
+     * desktop's credential store, an Android shell with
+     * `deviceUnlockEncrypt` -- the store is encrypted with it at start, there
+     * is no switch to turn that off, and the status line says where the key
+     * is kept, per platform. Where no key store answers the card says so and
+     * offers a passphrase, which (as removing it, where that is still
+     * offered) only requests a migration for the next start, where the
+     * storage gate collects it.
      */
     #encryptionRows(): unknown[] {
         const c = this.#storage!;
         const status = this.store.state.storageStatus;
         const pending = status.startsWith('pending-');
+        const dk = desktopKey(this.store);
+        const desktop = dk.present && !c.deviceAvailable;
+        const deviceKeyed = c.slots.includes('device');
+        // This device keeps the store's key: encryption is forced on.
+        const keyStore = desktop ? dk.available === true || deviceKeyed : c.deviceEncrypt;
         const value =
             status === ''
                 ? t('Checking…')
                 : status === 'plaintext' || status === 'pending-encrypt'
                   ? t('Not encrypted')
                   : t('Encrypted');
-        // A key this device's hardware holds: encrypted now, with a recovery
-        // phrase drawn and shown once (state/encryption-offer.ts).
-        const hardware = encryptionOffer(this.store).key !== null;
-        const detail: Record<string, string> = {
-            plaintext: hardware
-                ? t('Encrypts everything on this device now, with a key this device keeps and a recovery phrase you write down.')
-                : t(
-                'Encrypting sets a passphrase you will be asked for every time another.im starts. There is no way to recover the data if you forget it. Takes effect the next time another.im starts.',
-            ),
-            unlocked: t(
-                'Removing encryption writes everything back out as plaintext. Takes effect the next time another.im starts.',
-            ),
-            'pending-encrypt': t('Encryption is set to be enabled the next time another.im starts.'),
-            'pending-decrypt': t('Removing encryption is set to happen the next time another.im starts.'),
-        };
+        let detail: string | undefined;
+        if (status === 'plaintext') {
+            detail = c.keyStoreMissing
+                ? t('No keyring was found on this system, so your data is stored unencrypted.')
+                : keyStore
+                  ? t('This device can keep the key: encrypt now, with no passphrase to remember.')
+                  : t(
+                        'Encrypting sets a passphrase you will be asked for every time another.im starts. There is no way to recover the data if you forget it. Takes effect the next time another.im starts.',
+                    );
+        } else if (status === 'unlocked') {
+            detail = desktop && deviceKeyed
+                ? deviceKeyStatus(dk.os, dk.presence, c.split)
+                : keyStore
+                  ? t('Encrypted with your passphrase.')
+                  : t('Removing encryption writes everything back out as plaintext. Takes effect the next time another.im starts.');
+        } else if (status === 'pending-encrypt') {
+            detail = t('Encryption is set to be enabled the next time another.im starts.');
+        } else if (status === 'pending-decrypt') {
+            detail = t('Removing encryption is set to happen the next time another.im starts.');
+        }
         const action: Record<string, string> = {
-            plaintext: t('Encrypt local storage…'),
-            unlocked: t('Remove encryption…'),
+            plaintext: keyStore ? t('Encrypt now') : t('Encrypt with a passphrase…'),
             'pending-encrypt': t('Cancel pending encryption'),
             'pending-decrypt': t('Cancel pending removal'),
         };
+        // No way back to plaintext where this device keeps the key.
+        if (!keyStore) action.unlocked = t('Remove encryption…');
         return [
             infoRow({
                 label: t('Messages and accounts on this device'),
                 value: html`<span class="storage-status">${value}</span>`,
-                subtitle: detail[status],
+                subtitle: detail,
             }),
             c.error ? noteRow(c.error, { cls: 'storage-error', error: true }) : nothing,
             ...(status === 'unlocked' ? this.#presenceRows(c) : []),
             action[status]
                 ? actionRow({
                       title: action[status]!,
-                      cls: 'storage-action',
+                      cls: `storage-action${status === 'plaintext' && keyStore ? ' encrypt-now' : ''}`,
                       danger: status === 'unlocked',
                       disabled: c.busy,
-                      onClick: () => void this.#storageAction(status, pending),
+                      onClick: () => void this.#storageAction(status, pending, keyStore),
                   })
                 : nothing,
             // A way to open the store without typing the passphrase, after
@@ -1776,63 +1793,29 @@ export class AimPreferences extends LitElement {
                       // Not off while this device's key is the only way into
                       // the messages (the review of 2026-10-20, finding 11):
                       // a store split by the presence key alone has no
-                      // recovery key slot on its main tier yet.
-                      disabled: c.busy || (c.deviceOn && c.phraseMissing),
+                      // passphrase slot on its main tier.
+                      disabled: c.busy || (c.deviceOn && c.mainPassphraseMissing),
                       onChange: (on) => void c.setDeviceUnlock(on),
                   })
                 : nothing,
-            status === 'unlocked' && c.deviceAvailable && c.deviceOn && c.phraseMissing
-                ? noteRow(t('Enter your recovery key first: until then this device is the only way into your messages.'), { cls: 'device-unlock-hint' })
+            status === 'unlocked' && c.deviceAvailable && c.deviceOn && c.mainPassphraseMissing
+                ? noteRow(t("This device's key is the only way into your messages, so it stays on."), { cls: 'device-unlock-hint' })
                 : nothing,
         ];
     }
 
     /**
-     * The split store's presence key (the split-vault design, 2026-10-20):
-     * where it is kept, the honest note where no hardware holds it to the
-     * person, and, while the recovery key does not yet open the messages
-     * (a store split by the presence key alone), the row that asks for it.
+     * The Android split store's presence key (the split-vault design,
+     * 2026-10-20): where it is kept, and the honest note where no hardware
+     * holds it to the person. The desktop's says it in the status line.
      */
     #presenceRows(c: StorageControl): unknown[] {
-        if (!c.split) return [];
-        const dk = desktopKey(this.store);
-        let where = '';
-        let note = '';
-        if (dk.present && !c.deviceAvailable) {
-            const p = dk.presence;
-            if (p?.available) {
-                where = presenceName(p.kind);
-                if (!p.hardware) {
-                    note = t('On this computer the key that opens your messages is kept in the system keyring and is not protected by hardware; the lock is a screen lock only.');
-                }
-            }
-        } else if (c.deviceTiers) {
-            where = t('Android Keystore, with your screen lock');
-            if (c.deviceHardware === false) note = t('This phone has no secure screen lock, so the key that opens your messages is not protected by hardware.');
-        }
+        if (!c.split || !c.deviceTiers) return [];
+        const note = c.deviceHardware === false ? t('This phone has no secure screen lock, so the key that opens your messages is not protected by hardware.') : '';
         return [
-            where ? infoRow({ label: t('Key to your messages'), value: html`<span class="presence-kind">${where}</span>` }) : nothing,
+            infoRow({ label: t('Key to your messages'), value: html`<span class="presence-kind">${t('Android Keystore, with your screen lock')}</span>` }),
             note ? noteRow(note, { cls: 'presence-note' }) : nothing,
-            c.phraseMissing
-                ? actionRow({
-                      title: t('Your recovery key does not yet protect your messages on this device.'),
-                      cls: 'phrase-missing',
-                      disabled: c.busy,
-                      onClick: () => void this.#enterRecoveryKey(c),
-                  })
-                : nothing,
         ];
-    }
-
-    async #enterRecoveryKey(c: StorageControl) {
-        const phrase = await this.store.ui.prompt({
-            title: t('Recovery key'),
-            text: t("Enter your recovery key once so it can still open your messages if this device's key is lost."),
-            label: t('Recovery key'),
-            confirm: t('Save'),
-        });
-        if (!phrase?.trim()) return;
-        if (!(await c.addRecoveryPhrase(phrase.trim())) && c.error) this.store.ui.toast(c.error, 5000);
     }
 
     /*
@@ -1910,24 +1893,20 @@ export class AimPreferences extends LitElement {
         ]);
     }
 
-    async #storageAction(status: string, pending: boolean) {
+    async #storageAction(status: string, pending: boolean, keyStore: boolean) {
         const c = this.#storage!;
         if (pending) {
             await c.cancelPending();
             return;
         }
-        // Both are worth asking about twice: one costs the data if the
-        // passphrase is lost, the other gives up the protection.
         const encrypt = status === 'plaintext';
-        if (encrypt && encryptionOffer(this.store).key !== null) {
-            const now = await this.store.ui.confirm({
-                title: t('Encrypt your data?'),
-                text: encryptionPitch(),
-                confirm: t('Continue'),
-            });
-            if (now) this.store.ui.open('encrypt-storage', { now: true });
+        // This device keeps the key: nothing to ask, nothing to remember.
+        if (encrypt && keyStore) {
+            if (!(await c.encryptWithDevice()) && c.error) this.store.ui.toast(c.error, 5000);
             return;
         }
+        // Both are worth asking about twice: one costs the data if the
+        // passphrase is lost, the other gives up the protection.
         const ok = await this.store.ui.confirm({
             title: encrypt ? t('Encrypt local storage') : t('Remove encryption'),
             text: encrypt
@@ -2190,19 +2169,31 @@ declare global {
 }
 
 /** Where the desktop's presence key is kept, in Preferences' words. */
-function presenceName(kind: PresenceKind): string {
-    switch (kind) {
-        case 'secure-enclave':
-            return t('Secure Enclave, with Touch ID');
-        case 'keychain-acl':
-            return t('Keychain, with Touch ID');
-        case 'windows-hello':
-            return t('Windows Hello');
-        case 'secret-service':
-            return t('System keyring');
-        default:
-            return '';
+/**
+ * Where this desktop keeps the store's key, as the Privacy card's status
+ * line says it (the user, 2026-10-25): on Linux the login keyring and what
+ * that does and does not protect; on a Mac the Secure Enclave where the
+ * presence key is held there (the probe's hardware flag), else the
+ * keychain; on Windows, Hello or the Credential Manager. An unsplit store
+ * (a presence key not made yet) is opened by the plain keychain entry.
+ */
+export function deviceKeyStatus(os: DesktopOs, presence: PresenceProbe | null, split: boolean): string {
+    if (os === 'linux') {
+        return t(
+            'Encrypted. The key is kept in your login keyring (GNOME Keyring or KWallet). Your data is readable while you are logged in; lock your screen to protect it. With automatic login and no keyring password it is not protected at rest.',
+        );
     }
+    if (os === 'macos') {
+        if (split && presence?.kind === 'secure-enclave' && presence.hardware) {
+            return t("Encrypted. The key is held by this Mac's Secure Enclave and released with Touch ID or your password.");
+        }
+        return split
+            ? t("Encrypted. The key is kept in this Mac's keychain and released with Touch ID or your password.")
+            : t("Encrypted. The key is kept in this Mac's keychain.");
+    }
+    return split && presence?.kind === 'windows-hello'
+        ? t('Encrypted. The key is held by Windows Hello.')
+        : t('Encrypted. The key is kept in the Windows Credential Manager.');
 }
 
 /** What lifts the app lock on this device, under the switch. */

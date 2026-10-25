@@ -1,0 +1,390 @@
+// @vitest-environment happy-dom
+import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
+import { Backend } from '../src/protocol/backend.js';
+import { MockTransport } from '../src/protocol/mock/mock-transport.js';
+import { ACCOUNT } from '../src/protocol/mock/fixtures.js';
+import { Store } from '../src/state/store.js';
+import { desktopKey, type DesktopOs } from '../src/state/desktop-key.js';
+import { StorageControl, installAutoEncrypt, storageControl, type DeviceUnlockShell } from '../src/state/storage.js';
+import { appLock } from '../src/state/app-lock.js';
+import { androidCallbacks } from '../src/state/android-shell.js';
+import { backupControl } from '../src/state/backup.js';
+import '../src/views/storage-gate.js';
+// The shell's views at load, so their store-open hooks are there before any store opens.
+import '../src/views/app-shell.js';
+import type { AimStorageGate } from '../src/views/storage-gate.js';
+import type { AimWelcome } from '../src/views/welcome.js';
+
+/*
+ * Encryption on by default (the user, 2026-10-25: "default on - encryption
+ * and keyring", "force on encryption ... everywhere it's available", "remove
+ * recovery key entirely"): a plaintext store is held behind the gate at the
+ * main window's start and encrypted with this device's key as its only slot
+ * wherever the desktop's credential store answers (or the Android shell has
+ * `deviceUnlockEncrypt`), then split with the presence key; no passphrase
+ * and no recovery key, anywhere. A store this device's key alone opens and
+ * that key fails says so, with Try again and Start over. The desktop
+ * shell's commands are a fake here: each answers by name, an Error thrown,
+ * a function called; no real keyring is reached.
+ */
+
+const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+async function until(ok: () => boolean, what: string, ms = 2000) {
+    const end = Date.now() + ms;
+    while (!ok()) {
+        if (Date.now() > end) throw new Error(`never: ${what}`);
+        await wait(5);
+    }
+}
+
+type Answer = unknown | Error | ((args: Record<string, unknown> | undefined) => unknown);
+
+/** The desktop shell's key commands, answered by name; what was asked is kept. */
+function keyShell(answers: Record<string, Answer>) {
+    const asked: string[] = [];
+    let n = 0;
+    const fresh = () => btoa(String.fromCharCode(...new Uint8Array(32).fill(++n)));
+    const kept: { k1: string | null; k2: string | null } = { k1: null, k2: null };
+    const defaults: Record<string, Answer> = {
+        device_key_probe: true,
+        device_key_create: () => (kept.k1 = fresh()),
+        device_key_read: () => kept.k1,
+        device_key_delete: () => (kept.k1 = null),
+        presence_key_probe: { available: false, hardware: false, kind: 'none' },
+        presence_key_create: () => ({ key: (kept.k2 = fresh()), prompted: true }),
+        presence_key_read: () => (kept.k2 ? { key: kept.k2, prompted: true } : null),
+        presence_key_delete: () => (kept.k2 = null),
+    };
+    const load = async () =>
+        (async (cmd: string, args?: Record<string, unknown>) => {
+            asked.push(cmd);
+            const a = cmd in answers ? answers[cmd] : defaults[cmd];
+            if (a instanceof Error) throw a;
+            return typeof a === 'function' ? (a as (x: unknown) => unknown)(args) : (a ?? null);
+        }) as never;
+    return { asked, load, kept };
+}
+
+/** The store-open hooks (the preferences, the app lock) finish before the backend goes. */
+async function stop(backend: Backend) {
+    await wait(80);
+    await backend.stop();
+}
+
+const ENCLAVE = { available: true, hardware: true, kind: 'secure-enclave' };
+const KEYRING = { available: true, hardware: false, kind: 'secret-service' };
+
+let uninstall: () => void;
+beforeAll(() => {
+    uninstall = installAutoEncrypt();
+});
+afterAll(() => uninstall());
+afterEach(() => document.body.replaceChildren());
+
+/** A store over the mock with the desktop's key commands given before it begins; `begin` not awaited. */
+async function start(options: ConstructorParameters<typeof MockTransport>[0], load: (() => Promise<never>) | null, os: DesktopOs = 'linux', front = '') {
+    const transport = new MockTransport({ autoScript: false, ...options });
+    const backend = new Backend(transport, { timeoutMs: 2000 });
+    await backend.start();
+    const store = new Store(backend);
+    appLock(store, null);
+    if (load) desktopKey(store, load, os);
+    const begun = store.begin(front);
+    const sent: Array<[string, Record<string, unknown>]> = [];
+    const request = backend.request.bind(backend);
+    backend.request = ((module: string, method: string, args?: Record<string, unknown>) => {
+        if (module === 'storage') sent.push([method, args ?? {}]);
+        return request(module, method, args as never);
+    }) as typeof backend.request;
+    return { transport, backend, store, begun, sent };
+}
+
+async function gate(store: Store) {
+    const el = document.createElement('aim-storage-gate') as AimStorageGate;
+    el.store = store;
+    el.status = store.state.storageStatus;
+    store.subscribe(() => (el.status = store.state.storageStatus));
+    document.body.replaceChildren(el);
+    await el.updateComplete;
+    return el;
+}
+
+describe('the first start on the desktop', () => {
+    it('encrypts the fresh store with the device key alone, then splits it with the presence key: no prompt of ours, no passphrase', async () => {
+        const shell = keyShell({ presence_key_probe: ENCLAVE });
+        const { backend, store, begun, sent } = await start({ accounts: [] }, shell.load, 'macos');
+        await begun;
+        // Held behind the gate while it runs: nothing opens first.
+        expect(store.state.storageBlocked).toBe(true);
+        expect(storageControl(store).tierStep).toBe('encrypt');
+        await until(() => !store.state.storageBlocked, 'the gate let go');
+        const encrypt = sent.find(([m]) => m === 'encrypt')!;
+        expect(Object.keys(encrypt[1])).toEqual(['key']);
+        expect(encrypt[1].key).toBe(shell.kept.k1);
+        expect(sent.find(([m]) => m === 'split')![1]).toEqual({ mainKey: shell.kept.k2 });
+        expect(sent.some(([m, a]) => m === 'set_passphrase' || 'passphrase' in a)).toBe(false);
+        expect(shell.asked).toEqual(expect.arrayContaining(['device_key_probe', 'device_key_create', 'presence_key_probe', 'presence_key_create']));
+        expect(store.state.storageStatus).toBe('unlocked');
+        const c = storageControl(store);
+        await c.readSlots();
+        expect([c.slots, c.mainSlots, c.split]).toEqual([['device'], ['device'], true]);
+        expect(c.tierStep).toBe('');
+        await stop(backend);
+    });
+
+    it('on Linux splits with the keyring entry, which asks nothing', async () => {
+        const shell = keyShell({ presence_key_probe: KEYRING, presence_key_create: () => ({ key: btoa('k'.repeat(32)), prompted: false }) });
+        const { backend, store, begun, sent } = await start({ accounts: [] }, shell.load, 'linux');
+        await begun;
+        await until(() => !store.state.storageBlocked, 'the gate let go');
+        expect(sent.map(([m]) => m)).toEqual(expect.arrayContaining(['encrypt', 'split']));
+        expect(store.state.storageStatus).toBe('unlocked');
+        await stop(backend);
+    });
+
+    it('a presence prompt cancelled leaves the store encrypted in one tier', async () => {
+        const shell = keyShell({ presence_key_probe: ENCLAVE, presence_key_create: new Error('cancelled') });
+        const { backend, store, begun, sent } = await start({ accounts: [] }, shell.load, 'macos');
+        await begun;
+        await until(() => !store.state.storageBlocked, 'the gate let go');
+        expect(sent.map(([m]) => m)).toContain('encrypt');
+        expect(sent.map(([m]) => m)).not.toContain('split');
+        expect(store.state.storageStatus).toBe('unlocked');
+        await stop(backend);
+    });
+
+    it('with no keyring found, opens the store plaintext and says why in Preferences', async () => {
+        const shell = keyShell({ device_key_probe: false });
+        const { backend, store, begun, sent } = await start({ accounts: [] }, shell.load);
+        await begun;
+        await until(() => !store.state.storageBlocked, 'the gate let go');
+        expect(sent.map(([m]) => m)).not.toContain('encrypt');
+        expect(store.state.storageStatus).toBe('plaintext');
+        expect(storageControl(store).keyStoreMissing).toBe(true);
+        await stop(backend);
+    });
+
+    it('a keyring that fails to keep the key leaves the store plaintext, to try again next start', async () => {
+        const shell = keyShell({ device_key_create: new Error('the credential store refused: locked collection') });
+        const warn = console.warn;
+        console.warn = () => undefined;
+        try {
+            const { backend, store, begun, sent } = await start({ accounts: [] }, shell.load);
+            await begun;
+            await until(() => !store.state.storageBlocked, 'the gate let go');
+            expect(sent.map(([m]) => m)).not.toContain('encrypt');
+            expect(store.state.storageStatus).toBe('plaintext');
+            expect(storageControl(store).keyStoreMissing).toBe(false);
+            await stop(backend);
+        } finally {
+            console.warn = warn;
+        }
+    });
+
+    it('neither a browser nor a window beside the main one holds or encrypts anything', async () => {
+        const browser = await start({ accounts: [] }, null);
+        await browser.begun;
+        expect(browser.store.state.storageBlocked).toBe(false);
+        expect(browser.sent.map(([m]) => m)).not.toContain('encrypt');
+        await stop(browser.backend);
+
+        const beside = await start({}, keyShell({}).load, 'linux', ACCOUNT);
+        await beside.begun;
+        expect(beside.store.state.storageBlocked).toBe(false);
+        expect(beside.sent.map(([m]) => m)).not.toContain('encrypt');
+        await stop(beside.backend);
+    });
+
+    it('the welcome screen has no "Protect your data" step and no recovery key', async () => {
+        const shell = keyShell({});
+        const { backend, store, begun } = await start({ accounts: [] }, shell.load);
+        await begun;
+        await until(() => !store.state.storageBlocked && store.state.accountsKnown, 'the store open');
+        const welcome = document.createElement('aim-welcome') as AimWelcome;
+        welcome.store = store;
+        welcome.phase = 'signin';
+        document.body.replaceChildren(welcome);
+        await welcome.updateComplete;
+        expect(welcome.shadowRoot!.querySelector('aim-encryption-offer')).toBeNull();
+        expect(welcome.shadowRoot!.querySelector('.have')).not.toBeNull();
+        expect(welcome.shadowRoot!.textContent).not.toMatch(/recovery key/i);
+        await stop(backend);
+    });
+});
+
+describe('an existing plaintext install', () => {
+    it('is encrypted at start with the gate’s progress line, then opens with its accounts', async () => {
+        let go!: () => void;
+        const ready = new Promise<void>((r) => (go = r));
+        const shell = keyShell({});
+        const create = shell.load;
+        // The key is made only once the test has looked at the gate.
+        const slow = async () => {
+            const i = (await create()) as unknown as (cmd: string) => Promise<unknown>;
+            return (async (cmd: string) => {
+                if (cmd === 'device_key_create') await ready;
+                return i(cmd);
+            }) as never;
+        };
+        const { backend, store, begun, sent } = await start({}, slow);
+        await begun;
+        const g = await gate(store);
+        await until(() => storageControl(store).busy, 'the encryption under way');
+        await g.updateComplete;
+        expect(g.shadowRoot!.querySelector('h2')!.textContent).toBe('Encrypting your data…');
+        expect(g.shadowRoot!.querySelector('[role=progressbar]')).not.toBeNull();
+        expect(g.shadowRoot!.querySelector('#pass')).toBeNull();
+        go();
+        await until(() => !store.state.storageBlocked, 'the gate let go');
+        expect(sent.find(([m]) => m === 'encrypt')![1]).toEqual({ key: shell.kept.k1 });
+        await until(() => store.state.accounts.length === 1, 'the accounts');
+        expect(store.state.storageStatus).toBe('unlocked');
+        await stop(backend);
+    });
+});
+
+describe('the Android seam', () => {
+    const shellWith = (encrypt?: () => void): DeviceUnlockShell =>
+        ({ deviceUnlockSaved: () => false, deviceUnlock: () => undefined, ...(encrypt ? { deviceUnlockEncrypt: encrypt } : {}) }) as DeviceUnlockShell;
+
+    it('calls deviceUnlockEncrypt where the shell has it, and holds the gate until it answers', async () => {
+        let asked = 0;
+        const transport = new MockTransport({ autoScript: false, accounts: [] });
+        const backend = new Backend(transport, { timeoutMs: 2000 });
+        await backend.start();
+        const store = new Store(backend);
+        const c = store.feature('storage', (s) => new StorageControl(s, shellWith(() => void asked++)));
+        expect(c.deviceEncrypt).toBe(true);
+        const begun = store.begin();
+        await begun;
+        await until(() => asked === 1, 'the shell asked');
+        expect(store.state.storageBlocked).toBe(true);
+        expect(c.tierStep).toBe('encrypt');
+        // The shell encrypts and answers (the next worker's Kotlin).
+        await store.api.storageEncryptWithKey(btoa('a'.repeat(32)));
+        androidCallbacks().__anotherDeviceUnlock!('');
+        await until(() => !store.state.storageBlocked, 'the gate let go');
+        expect(store.state.storageStatus).toBe('unlocked');
+        await stop(backend);
+    });
+
+    it('leaves the store as it is where the shell has no such method yet', async () => {
+        const transport = new MockTransport({ autoScript: false, accounts: [] });
+        const backend = new Backend(transport, { timeoutMs: 2000 });
+        await backend.start();
+        const store = new Store(backend);
+        const c = store.feature('storage', (s) => new StorageControl(s, shellWith()));
+        await store.begin();
+        expect([c.deviceEncrypt, store.state.storageBlocked, store.state.storageStatus, c.tierStep]).toEqual([false, false, 'plaintext', '']);
+        expect(c.keyStoreMissing).toBe(false);
+        await stop(backend);
+    });
+});
+
+describe('the gate over a store this device’s key alone opens', () => {
+    const K = btoa(String.fromCharCode(...new Uint8Array(32).fill(7)));
+
+    it('opens it silently with the kept key', async () => {
+        const shell = keyShell({ device_key_read: K });
+        const { backend, store, begun } = await start({ storageStatus: 'locked', deviceKey: K, keyOnly: true }, shell.load);
+        await begun;
+        const g = await gate(store);
+        expect(g.shadowRoot!.querySelector('#pass')).toBeNull();
+        await until(() => store.state.storageStatus === 'unlocked', 'unlocked');
+        expect(g.shadowRoot!.querySelector('#pass')).toBeNull();
+        await stop(backend);
+    });
+
+    it('when the key fails, says the data cannot be opened, with Try again and Start over and no passphrase field', async () => {
+        let read: string | null = null;
+        const shell = keyShell({ device_key_read: () => read });
+        const { backend, store, begun, sent } = await start({ storageStatus: 'locked', deviceKey: K, keyOnly: true }, shell.load);
+        await begun;
+        const g = await gate(store);
+        await until(() => !!g.shadowRoot!.querySelector('.lost'), 'the lost card');
+        const root = g.shadowRoot!;
+        expect(root.querySelector('h2')!.textContent).toBe('Your data cannot be opened');
+        expect(root.querySelector('.why')!.textContent).toContain("This device's key could not open your data.");
+        expect(root.querySelector('#pass')).toBeNull();
+        expect(root.textContent).not.toMatch(/recovery key/i);
+        // Try again: the keyring answers now.
+        read = K;
+        root.querySelector<HTMLButtonElement>('.retry')!.click();
+        await until(() => store.state.storageStatus === 'unlocked', 'unlocked after Try again');
+        expect(sent.filter(([m]) => m === 'destroy')).toHaveLength(0);
+        await stop(backend);
+    });
+
+    it('Start over asks first; Cancel goes back, and the confirm destroys the store and makes it again under new keys', async () => {
+        const shell = keyShell({ device_key_read: () => null, device_key_create: () => (shell.kept.k1 = btoa(String.fromCharCode(...new Uint8Array(32).fill(3)))) });
+        const { backend, store, begun, sent } = await start({ storageStatus: 'locked', deviceKey: K, keyOnly: true }, shell.load);
+        await begun;
+        const g = await gate(store);
+        await until(() => !!g.shadowRoot!.querySelector('.lost'), 'the lost card');
+        g.shadowRoot!.querySelector<HTMLButtonElement>('.start-over')!.click();
+        await g.updateComplete;
+        const confirm = g.shadowRoot!.querySelector('.confirm-start-over')!;
+        expect(confirm.getAttribute('role')).toBe('alertdialog');
+        expect(confirm.textContent).toContain('Everything stored on this device is deleted');
+        expect(sent.filter(([m]) => m === 'destroy')).toHaveLength(0);
+        confirm.querySelector<HTMLButtonElement>('.cancel')!.click();
+        await g.updateComplete;
+        expect(g.shadowRoot!.querySelector('.lost')).not.toBeNull();
+        expect(sent.filter(([m]) => m === 'destroy')).toHaveLength(0);
+
+        g.shadowRoot!.querySelector<HTMLButtonElement>('.start-over')!.click();
+        await g.updateComplete;
+        g.shadowRoot!.querySelector<HTMLButtonElement>('.confirm-start-over .confirm')!.click();
+        await until(() => !store.state.storageBlocked, 'the gate let go');
+        const methods = sent.map(([m]) => m);
+        expect(methods.indexOf('destroy')).toBeGreaterThan(-1);
+        expect(methods.indexOf('encrypt')).toBeGreaterThan(methods.indexOf('destroy'));
+        expect(shell.asked).toContain('device_key_delete');
+        expect(store.state.storageStatus).toBe('unlocked');
+        await until(() => store.state.accountsKnown, 'the accounts read');
+        expect(store.state.accounts).toEqual([]);
+        await stop(backend);
+    });
+
+    it('a store with a passphrase slot asks for the passphrase when the key fails, as before', async () => {
+        const shell = keyShell({ device_key_read: () => null });
+        const { backend, store, begun } = await start({ storageStatus: 'locked', deviceKey: K }, shell.load);
+        await begun;
+        const g = await gate(store);
+        await until(() => !!g.shadowRoot!.querySelector('#pass'), 'the passphrase field');
+        expect(g.shadowRoot!.querySelector('.lost')).toBeNull();
+        expect(g.shadowRoot!.querySelector<HTMLInputElement>('#pass')!.placeholder).toBe('passphrase');
+        await stop(backend);
+    });
+});
+
+describe('a restore onto a first start’s encrypted store', () => {
+    it('starts the empty store afresh, restores, and adds this device’s key beside the backup’s passphrase', async () => {
+        // A backup of the mock's one account.
+        const source = new Backend(new MockTransport({ autoScript: false }), { timeoutMs: 2000 });
+        await source.start();
+        const s = new Store(source);
+        await s.begin();
+        const at = await source.files!.scratch('b.aimbak');
+        await s.api.storageExport(at, 'correct horse');
+        const bytes = await source.files!.take(at);
+        await stop(source);
+
+        const shell = keyShell({});
+        const { backend, store, begun, sent } = await start({ accounts: [] }, shell.load);
+        await begun;
+        await until(() => !store.state.storageBlocked && store.state.accountsKnown, 'the store open');
+        expect(store.state.storageStatus).toBe('unlocked');
+        const summary = await backupControl(store).restore(new File([bytes as BlobPart], 'b.aimbak'), 'correct horse');
+        expect(backupControl(store).error).toBe('');
+        expect(summary?.accounts).toEqual([ACCOUNT]);
+        const methods = sent.map(([m]) => m);
+        expect(methods.indexOf('destroy')).toBeLessThan(methods.indexOf('import'));
+        expect(methods.indexOf('set_device_key')).toBeGreaterThan(methods.indexOf('import'));
+        const c = storageControl(store);
+        await c.readSlots();
+        expect(c.slots).toEqual(['passphrase', 'device']);
+        await stop(backend);
+    });
+});

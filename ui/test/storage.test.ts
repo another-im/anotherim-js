@@ -240,9 +240,12 @@ describe('StorageControl, the presence key through the Android shell', () => {
         void done;
     });
 
-    it('a cancel leaves the gate without a word; a failure asks for the recovery key', async () => {
+    it('a cancel leaves the gate without a word; a failure asks for the passphrase where it opens the messages', async () => {
         const s = tiers();
-        const { store, c } = await opened('call', s);
+        const { transport, store, c } = await opened('call', s);
+        const read = c.readSlots();
+        transport.answer('storage', 'info', { slots: ['passphrase', 'device'], split: true, mainSlots: ['passphrase', 'device'] });
+        await read;
         const first = c.unlockMainWithDevice();
         reply('cancelled');
         expect(await first).toBe(false);
@@ -250,7 +253,7 @@ describe('StorageControl, the presence key through the Android shell', () => {
         const second = c.unlockMainWithDevice();
         reply('KeyPermanentlyInvalidatedException');
         expect(await second).toBe(false);
-        expect(c.mainError).toContain('Enter your recovery key');
+        expect(c.mainError).toBe('This device could not open your messages. Enter your passphrase.');
     });
 
     it('holds an unsplit store behind the gate through open, splits it with the prompt, then lets go', async () => {
@@ -281,7 +284,7 @@ describe('StorageControl, the presence key through the Android shell', () => {
         expect(store.state.storageBlocked).toBe(false);
     });
 
-    it('splits with the passphrase through deviceUnlockSplit, and a store split without it asks for it once', async () => {
+    it('splits with the passphrase through deviceUnlockSplit, and a store split without it lets the gate go at once', async () => {
         const s = tiers();
         const { transport, c } = await opened('unlocked', s);
         c.hold();
@@ -291,11 +294,8 @@ describe('StorageControl, the presence key through the Android shell', () => {
         await flush();
         transport.answer('storage', 'info', { slots: ['passphrase', 'device'], split: true, mainSlots: ['device'] });
         await split;
-        expect([c.tierStep, c.phraseMissing]).toEqual(['phrase', true]);
-        // Later: the gate goes, Preferences keeps the reminder.
-        c.recoveryLater();
-        expect(c.tierStep).toBe('');
-        expect(c.phraseMissing).toBe(true);
+        // No recovery key is asked for (the user, 2026-10-25).
+        expect([c.tierStep, c.mainPassphraseMissing]).toEqual(['', true]);
     });
 
     it('says whether hardware holds the key, and leaves an older shell as it was', async () => {
@@ -326,7 +326,7 @@ describe('StorageControl, the presence key through the Android shell', () => {
  * The review of 2026-10-20 over the Android half: the start asks once with
  * the app lock on (libtacky's <Unlocked> comes before the bridge answers);
  * a shell that shows no prompt is no yes; nothing prompts, holds or splits
- * over the lock screen; an older libtacky is not split; the recovery key
+ * over the lock screen; an older libtacky is not split; the passphrase
  * makes the presence key again; Off is refused while it is the only way in;
  * hardware is asked once; a cancel is the exact word.
  */
@@ -436,7 +436,7 @@ describe('StorageControl, the Android half after the review', () => {
         expect(c.overLockScreen).toBe(false);
     });
 
-    it('the recovery key on a split store makes the presence key again with on, one prompt', async () => {
+    it('the passphrase on a split store makes the presence key again with on, one prompt', async () => {
         const s = tiers();
         const { transport, c } = await opened('unlocked', s);
         const healed = c.healDevice();
@@ -459,7 +459,7 @@ describe('StorageControl, the Android half after the review', () => {
         const s = tiers();
         const { transport, c } = await opened('unlocked', s);
         await info(transport, c, { slots: ['passphrase', 'device'], split: true, mainSlots: ['device'] });
-        expect(c.phraseMissing).toBe(true);
+        expect(c.mainPassphraseMissing).toBe(true);
         await c.setDeviceUnlock(false);
         expect(s.actions).toEqual([]);
     });

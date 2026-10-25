@@ -5,7 +5,7 @@ import { Backend } from '../src/protocol/backend.js';
 import { MockTransport } from '../src/protocol/mock/mock-transport.js';
 import { Store } from '../src/state/store.js';
 import { preferences } from '../src/state/preferences.js';
-import { encryptionOffer } from '../src/state/encryption-offer.js';
+import { desktopKey } from '../src/state/desktop-key.js';
 import { appLock } from '../src/state/app-lock.js';
 import type { SystemLock } from '../src/state/system-lock.js';
 import { fakeSystem } from './fake-system-lock.js';
@@ -17,11 +17,10 @@ import { LANGUAGE_KEY } from '../src/i18n/index.js';
 import { dispatchShortcut } from '../src/views/shortcuts.js';
 import { clampListWidth } from '../src/views/pane-divider.js';
 import { fakeBackend } from './fake-transport.js';
-import { SECTION_ALIASES, aboutText, buildKindOf, describeLabel, sectionId } from '../src/views/preferences.js';
+import { SECTION_ALIASES, aboutText, buildKindOf, describeLabel, deviceKeyStatus, sectionId } from '../src/views/preferences.js';
 import { callDevices } from '../src/state/call-devices.js';
 import { pushOf } from '../src/views/notifications-sheet.js';
 import '../src/views/overlays.js';
-import '../src/views/encryption-offer.js';
 import type { AimOverlays } from '../src/views/overlays.js';
 import type { AimThemePicker } from '../src/views/theme-picker.js';
 import { fakeAndroidShell } from './android-shell-fake.js';
@@ -670,13 +669,13 @@ describe('the preferences sheet', () => {
         const passphrase = root.querySelector<HTMLElement>('.storage-action')!;
         expect(toggle.closest('.row')!.textContent).toContain("Your phone's fingerprint, face or screen lock");
         expect(toggle.getAttribute('aria-checked')).toBe('false');
-        expect(passphrase.textContent).toContain('Encrypt local storage');
+        expect(passphrase.textContent).toContain('Encrypt with a passphrase');
         const both = toggle.closest('.card')!;
         expect(passphrase.closest('.card')).toBe(both);
         expect(both.getAttribute('aria-label')).toBe('Lock and encryption');
         // The old classes still name it, for whatever selects by them.
         expect(both.matches('.lock.storage')).toBe(true);
-        expect(both.querySelector('header .desc')?.textContent).toContain("The device's own lock guards the screen; a passphrase encrypts the data on disk.");
+        expect(both.querySelector('header .desc')?.textContent).toContain("The device's own lock guards the screen; encryption protects the data on disk.");
         const rows = [...both.querySelectorAll('.row')];
         expect(rows.indexOf(toggle.closest('.row')!)).toBeLessThan(rows.indexOf(passphrase.closest('.row')!));
         expect(root.querySelector('[data-group="lock-timeout"]')).toBeNull();
@@ -714,7 +713,7 @@ describe('the preferences sheet', () => {
         const root = el.shadowRoot!;
         await go(el, 'privacy');
         const action = () => root.querySelector<HTMLButtonElement>('.storage-action')!;
-        expect(action().textContent).toContain('Encrypt local storage');
+        expect(action().textContent).toContain('Encrypt with a passphrase');
         action().click();
         const d = store.ui.state.dialog!;
         expect(d.type === 'confirm' && d.text).toContain('no way to recover');
@@ -729,37 +728,111 @@ describe('the preferences sheet', () => {
         expect(store.state.storageStatus).toBe('plaintext');
         await backend.stop();
     });
+});
 
-    it('with a key this device keeps in hardware, encrypts now and shows the recovery key', async () => {
-        const system = fakeSystem();
-        const { backend, store, overlays } = await opened(system);
-        // A phone with feat/device-unlock's bridge: the Keystore keeps the key.
-        encryptionOffer(store, {
-            android: { deviceUnlockSaved: () => false, deviceUnlock: () => setTimeout(() => (globalThis as unknown as { __anotherDeviceUnlock: (e: string) => void }).__anotherDeviceUnlock(''), 1) } as never,
-            desktop: false,
-            desktopKeyring: false,
-        });
+/*
+ * Encryption on by default (the user, 2026-10-25): where the desktop's
+ * credential store answers there is no way back to plaintext and the status
+ * line says where the key is kept; where none answers the card says so and
+ * offers a passphrase. The shell's commands are a fake: each answer by name.
+ */
+describe('Lock and encryption, encrypted by default', () => {
+    const K = btoa(String.fromCharCode(...new Uint8Array(32).fill(5)));
+
+    function keyShell(answers: Record<string, unknown>) {
+        const asked: string[] = [];
+        const load = async () =>
+            (async (cmd: string) => {
+                asked.push(cmd);
+                const a = answers[cmd];
+                if (a instanceof Error) throw a;
+                return a ?? null;
+            }) as never;
+        return { asked, load };
+    }
+
+    async function page(options: ConstructorParameters<typeof MockTransport>[0], before?: (store: Store) => void, afterBegin?: (store: Store) => void) {
+        const transport = new MockTransport({ autoScript: false, ...options });
+        const backend = new Backend(transport, { timeoutMs: 2000 });
+        await backend.start();
+        const store = new Store(backend);
+        appLock(store, null);
+        before?.(store);
+        await store.begin();
+        await wait(30);
+        afterBegin?.(store);
+        const overlays = document.createElement('aim-overlays') as AimOverlays;
+        overlays.store = store;
+        document.body.replaceChildren(overlays);
+        await overlays.updateComplete;
         store.ui.open('preferences');
-        const el = await sheet<HTMLElement & { updateComplete: Promise<unknown> }>(overlays, 'aim-preferences');
-        const root = el.shadowRoot!;
+        const el = await sheet<Prefs>(overlays, 'aim-preferences');
         await go(el, 'privacy');
-        expect(root.querySelector('.storage-status')!.closest('.row')!.textContent).toContain('recovery phrase you write down');
-        root.querySelector<HTMLButtonElement>('.storage-action')!.click();
-        const d = store.ui.state.dialog!;
-        expect(d.type === 'confirm' && d.title).toBe('Encrypt your data?');
-        expect(d.type === 'confirm' && d.text).toContain('a key kept by this device');
-        if (d.type === 'confirm') d.resolve(true);
-        await wait(80);
-        const run = await sheet<HTMLElement & { updateComplete: Promise<unknown> }>(overlays, 'aim-encryption-offer');
-        await run.updateComplete;
-        // No PIN to choose: the run goes on at once, and turns the app lock on through the system's prompt.
-        expect(run.shadowRoot!.querySelector('aim-pin-pad')).toBeNull();
-        await wait(80);
-        await run.updateComplete;
-        expect(system.asked).toEqual(['Turn on the app lock']);
-        expect(run.shadowRoot!.querySelector('h1')!.textContent!.trim()).toBe('Save your recovery key');
-        expect(store.state.storageStatus).not.toBe('pending-encrypt');
+        await wait(30);
+        await el.updateComplete;
+        return { backend, store, el, root: el.shadowRoot! };
+    }
+
+    const status = (root: ShadowRoot) => root.querySelector('.storage-status')!.closest('.row')!.textContent!.replace(/\s+/g, ' ');
+
+    it('with no keyring found, says the data is stored unencrypted and offers a passphrase', async () => {
+        const { asked, load } = keyShell({ device_key_probe: false });
+        const { backend, store, root } = await page({}, (s) => desktopKey(s, load, 'linux'));
+        expect(asked).toContain('device_key_probe');
+        expect(store.state.storageStatus).toBe('plaintext');
+        expect(store.state.storageBlocked).toBe(false);
+        expect(status(root)).toContain('No keyring was found on this system, so your data is stored unencrypted.');
+        expect(root.querySelector('.storage-action')!.textContent).toContain('Encrypt with a passphrase');
+        expect(root.querySelector('.encrypt-now')).toBeNull();
         await backend.stop();
+    });
+
+    it('on a store this device’s key opens, has no switch to turn encryption off, and says where the key is kept', async () => {
+        const { load } = keyShell({ device_key_probe: true, device_key_read: K, presence_key_probe: { available: true, hardware: false, kind: 'secret-service' } });
+        const { backend, root } = await page({ storageStatus: 'unlocked', deviceKey: K, keyOnly: true }, (s) => desktopKey(s, load, 'linux'));
+        expect(root.querySelector('.storage-status')!.textContent).toBe('Encrypted');
+        expect(status(root)).toContain('The key is kept in your login keyring (GNOME Keyring or KWallet).');
+        expect(status(root)).toContain('With automatic login and no keyring password it is not protected at rest.');
+        // No Remove encryption, no switch, no recovery key.
+        expect(root.querySelector('.storage-action')).toBeNull();
+        expect(root.querySelector('.device-unlock')).toBeNull();
+        expect(root.textContent).not.toContain('Remove encryption');
+        expect(root.textContent).not.toMatch(/recovery key/i);
+        await backend.stop();
+    });
+
+    it('a plaintext store where the keyring answers is encrypted by Encrypt now, with no question and no passphrase', async () => {
+        const { asked, load } = keyShell({ device_key_probe: true, device_key_create: K, presence_key_probe: { available: false, hardware: false, kind: 'none' } });
+        // The keyring answers after the start (no hold, no encryption at begin).
+        const { backend, store, el, root } = await page({}, undefined, (s) => void desktopKey(s, load, 'linux'));
+        await el.updateComplete;
+        const now = root.querySelector<HTMLButtonElement>('.encrypt-now')!;
+        expect(now.textContent).toContain('Encrypt now');
+        expect(status(root)).toContain('encrypt now, with no passphrase to remember');
+        now.click();
+        await wait(60);
+        await el.updateComplete;
+        expect(store.ui.state.dialog).toBeFalsy();
+        expect(asked).toContain('device_key_create');
+        expect(store.state.storageStatus).toBe('unlocked');
+        expect(root.querySelector('.storage-status')!.textContent).toBe('Encrypted');
+        expect(root.querySelector('.storage-action')).toBeNull();
+        await backend.stop();
+    });
+
+    it('says where the key is kept on each desktop, by the probe’s hardware flag', () => {
+        const enclave = { available: true, hardware: true, kind: 'secure-enclave' as const };
+        const acl = { available: true, hardware: false, kind: 'keychain-acl' as const };
+        const hello = { available: true, hardware: true, kind: 'windows-hello' as const };
+        const plain = { available: true, hardware: false, kind: 'secret-service' as const };
+        expect(deviceKeyStatus('macos', enclave, true)).toBe("Encrypted. The key is held by this Mac's Secure Enclave and released with Touch ID or your password.");
+        expect(deviceKeyStatus('macos', { ...enclave, hardware: false }, true)).toBe("Encrypted. The key is kept in this Mac's keychain and released with Touch ID or your password.");
+        expect(deviceKeyStatus('macos', acl, true)).toBe("Encrypted. The key is kept in this Mac's keychain and released with Touch ID or your password.");
+        expect(deviceKeyStatus('macos', enclave, false)).toBe("Encrypted. The key is kept in this Mac's keychain.");
+        expect(deviceKeyStatus('windows', hello, true)).toBe('Encrypted. The key is held by Windows Hello.');
+        expect(deviceKeyStatus('windows', plain, true)).toBe('Encrypted. The key is kept in the Windows Credential Manager.');
+        expect(deviceKeyStatus('windows', hello, false)).toBe('Encrypted. The key is kept in the Windows Credential Manager.');
+        expect(deviceKeyStatus('linux', plain, true)).toContain('Your data is readable while you are logged in; lock your screen to protect it.');
     });
 });
 
@@ -1219,7 +1292,7 @@ describe('unlock with this device', () => {
         const sw = root.querySelector<HTMLButtonElement>('.device-unlock')!;
         expect(sw.getAttribute('aria-checked')).toBe('true');
         expect(sw.disabled).toBe(true);
-        expect(root.querySelector('.device-unlock-hint')!.textContent).toContain('Enter your recovery key first');
+        expect(root.querySelector('.device-unlock-hint')!.textContent).toContain("This device's key is the only way into your messages");
         sw.click();
         expect(s.actions).toEqual([]);
         await backend.stop();

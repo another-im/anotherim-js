@@ -318,7 +318,12 @@ describe('the storage gate', () => {
         await shell.updateComplete;
 
         expect(store.state.storageBlocked).toBe(true);
-        const gate = await child(shell, 'aim-storage-gate');
+        let gate = await child(shell, 'aim-storage-gate');
+        // The store's slots are read first: whether it has a passphrase to ask for.
+        for (let i = 0; i < 50 && !gate.querySelector('#pass'); i++) {
+            await new Promise((r) => setTimeout(r, 5));
+            gate = await child(shell, 'aim-storage-gate');
+        }
         expect(gate.textContent).toContain('locked');
         expect(shell.shadowRoot!.querySelector('aim-chat-list')).toBeFalsy();
         // Nothing but `storage` is installed while the gate is up, so the UI

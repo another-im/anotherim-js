@@ -15,7 +15,14 @@ import { t } from '../i18n/index.js';
  * migration pending, tacky has installed no other module, so anything else the
  * UI asked for would go unanswered.
  *
- * - `locked` asks for the passphrase;
+ * - a plaintext store this device can encrypt is held here at start while
+ *   it is encrypted with this device's key (encryption on by default, the
+ *   user, 2026-10-25), with the migration's progress;
+ * - `locked` opens with this device's key without a word; it asks for the
+ *   passphrase only when that key failed and the store has one, and where
+ *   it has none, says the data cannot be opened and offers Try again and
+ *   Start over (behind its own confirm: `storage destroy`, then a fresh
+ *   store encrypted as a first start's is);
  * - `pending-encrypt` sets one, with the no-recovery warning -- tacky keeps no
  *   escrow, so that sentence is the whole of the informed part of choosing;
  * - `pending-decrypt` only confirms: the passphrase is already in memory
@@ -32,11 +39,11 @@ import { t } from '../i18n/index.js';
  * sight (Touch ID, Windows Hello, the phone's fingerprint, face or screen
  * lock; on Linux the keyring hands it over with no prompt) and keeps an
  * Unlock button for after a cancel. Only when the presence key failed or is
- * gone does it ask for the recovery key. A store from before the split,
- * opened by this device's key or the passphrase, is held here while it is
- * split (the person's first unlock after the update, never a background
- * one), and a store split without the recovery key asks for it once, with
- * Later. Where no hardware holds the key, it says so. A successful prompt
+ * gone does it ask for the passphrase, where the messages have one, or offer
+ * to start over, where they do not. A store from before the split, opened
+ * by this device's key or the passphrase, is held here while it is split
+ * (the person's first unlock after the update, never a background one).
+ * Where no hardware holds the key, it says so. A successful prompt
  * here is the app lock's too (`grantFromStore`, marked pending before the
  * unlock is sent, state/desktop-key.ts and state/storage.ts), so the start
  * asks once.
@@ -45,7 +52,7 @@ import { t } from '../i18n/index.js';
  * holds or splits: the presence key needs an unlocked phone (the review of
  * 2026-10-20, finding 3). The one-time prompt is armed again when the phone
  * is unlocked, and whenever the page comes back into sight after it was.
- * After the recovery key opened a split store, the presence key is made
+ * After the passphrase opened a split store, the presence key is made
  * again quietly (`healAfterRecovery`, finding 6).
  *
  * A migration can be abandoned (Cancel, `cancel_pending`) and retried in place
@@ -165,6 +172,11 @@ export class AimStorageGate extends LitElement {
                 color: var(--text-dim);
                 text-align: center;
             }
+
+            .buttons .start-over {
+                margin-right: auto;
+                color: var(--negative);
+            }
         `,
     ];
 
@@ -178,8 +190,10 @@ export class AimStorageGate extends LitElement {
     @state() private again = '';
     @state() private reveal = false;
     @state() private rev = 0;
+    /** Start over's own confirm is up. */
+    @state() private confirmStartOver = false;
 
-    /** The recovery key typed at the passphrase prompt of an unsplit store, for its split. */
+    /** The passphrase typed at the prompt of an unsplit store, for its split. */
     #migratePassphrase = '';
     /** The prompt was put up by itself for this `call` / this split; Unlock asks again. */
     #autoCall = false;
@@ -256,6 +270,9 @@ export class AimStorageGate extends LitElement {
         // Before the first draw of a locked store, so the passphrase field
         // never flashes up for one this device opens.
         if (changed.has('status') && this.status === 'locked') void this.#control?.unlockWithDevice();
+        // Which slots the store has: a store this device's key alone opens
+        // has no passphrase to ask for when the key fails.
+        if (changed.has('status') && (this.status === 'locked' || this.status === 'call') && !this.#control?.slotsKnown) void this.#control?.readSlots();
         // A locked store in the desktop app: the kept key first, once.
         if (this.status === 'locked') void this.#key?.unlockOnce();
         if (changed.has('status') && this.status !== 'call') this.#autoCall = false;
@@ -305,7 +322,7 @@ export class AimStorageGate extends LitElement {
         return !!(this.#key?.mainTrying || this.#control?.mainTrying);
     }
 
-    /** Why the presence key did not open the messages: the gate asks for the recovery key then. */
+    /** Why the presence key did not open the messages: the gate asks for the passphrase then, or offers a start over. */
     #presenceError(): string {
         return (this.#desktop() ? this.#key?.mainError : this.#control?.mainError) ?? '';
     }
@@ -368,7 +385,7 @@ export class AimStorageGate extends LitElement {
             this.#migratePassphrase = '';
             c.release();
         }
-        // A split store opened by the recovery key: its presence key again.
+        // A split store opened by the passphrase: its presence key again.
         if (!migrate && !c.error && c.split) void healAfterRecovery(this.store);
     }
 
@@ -379,14 +396,17 @@ export class AimStorageGate extends LitElement {
     override render() {
         const c = this.#control;
         const s = this.status;
-        if (c?.tierStep === 'phrase') return this.#phraseCard(c);
+        if (c?.tierStep === 'encrypt') return this.#encryptingCard(c);
+        if (c && this.confirmStartOver) return this.#startOverCard(c);
         if (c && (s === 'call' || (c.tierStep === 'migrate' && s === 'unlocked'))) return this.#lockedCard(c, s === 'call');
         const unlocking = s === 'locked';
         const encrypting = s === 'pending-encrypt';
         const decrypting = s === 'pending-decrypt';
-        if (!c || (!unlocking && !encrypting && !decrypting) || (unlocking && (c.deviceTrying || this.#key?.trying))) {
+        if (!c || (!unlocking && !encrypting && !decrypting) || (unlocking && (c.deviceTrying || this.#key?.trying || !c.slotsKnown))) {
             return html`<p class="plain">${t('Opening your message store…')}</p>`;
         }
+        // This device's key is the store's only one and it did not open it.
+        if (unlocking && c.slots.includes('device') && !c.hasPassphrase) return this.#lostCard(c);
         const why = c.error || (unlocking ? (this.#key?.error ?? '') : '');
         const wantsPassphrase = unlocking || encrypting;
         // Said once the second entry is as long as the first, not at every key.
@@ -465,7 +485,7 @@ export class AimStorageGate extends LitElement {
     /**
      * The messages locked, the accounts open (`call`), or a store from
      * before the split held while it is split: the presence key's Unlock,
-     * the recovery key only when that key failed or is gone, the honest
+     * the passphrase or Start over only when that key failed or is gone, the honest
      * note where no hardware holds it.
      */
     #lockedCard(c: StorageControl, call: boolean) {
@@ -483,10 +503,12 @@ export class AimStorageGate extends LitElement {
         // the field, so the field does not flash up for a computer whose
         // presence key is about to prompt (finding 15).
         const probing = this.#desktop() && this.#key!.presence === null;
-        // The recovery key: only when the presence key failed or there is
-        // none here, and only where it opens the messages at all -- not on a
-        // store split by the presence key alone (`phraseMissing`).
-        const wantsPassphrase = call && !probing && !c.phraseMissing && (!!this.#presenceError() || !this.#presenceReady());
+        // The passphrase: only when the presence key failed or there is none
+        // here, and only where it opens the messages at all.
+        const stuck = call && !probing && c.slotsKnown && (!!this.#presenceError() || !this.#presenceReady());
+        const wantsPassphrase = stuck && c.mainHasPassphrase;
+        // Nothing else opens them: Start over, behind its confirm.
+        const startOver = stuck && !c.mainHasPassphrase;
         const note = this.#notHardware();
         // Over the phone's lock screen the prompt cannot be had: said, and the button waits.
         const overLock = c.overLockScreen;
@@ -496,19 +518,21 @@ export class AimStorageGate extends LitElement {
             ${overLock ? html`<p class="blurb over-lock">${t('Unlock your phone to open your messages.')}</p>` : nothing}
             ${note ? html`<p class="blurb not-hardware">${note}</p>` : nothing}
             ${why ? html`<p class="why" role="alert">${why}</p>` : nothing}
+            ${startOver ? html`<p class="blurb lost">${t('Nothing else opens your messages on this device. Try again, or start over: sign in again, or restore a backup.')}</p>` : nothing}
             ${wantsPassphrase
-                ? html`<label class="sr-only" for="pass">${t('Recovery key')}</label>
+                ? html`<label class="sr-only" for="pass">${t('Passphrase')}</label>
                       <input
                           id="pass"
                           type=${this.reveal ? 'text' : 'password'}
                           autocomplete="current-password"
-                          placeholder=${t('Recovery key')}
+                          placeholder=${t('passphrase')}
                           ?disabled=${c.busy}
                           .value=${this.entry}
                           @input=${(e: Event) => (this.entry = (e.target as HTMLInputElement).value)}
                       />`
                 : nothing}
             <div class="buttons">
+                ${startOver ? this.#startOverButton(c) : nothing}
                 ${this.#presenceReady()
                     ? html`<button
                           type="button"
@@ -526,27 +550,73 @@ export class AimStorageGate extends LitElement {
         </form>`;
     }
 
-    /** The one-time request for the recovery key, after a split made without it. */
-    #phraseCard(c: StorageControl) {
-        return html`<form class="card phrase" role="dialog" aria-modal="true" aria-label=${t('Recovery key')} @submit=${this.#submitPhrase}>
-            <div class="title">${icon('lock', 22)}<h2>${t('Recovery key')}</h2></div>
-            <p class="blurb">${t("Enter your recovery key once so it can still open your messages if this device's key is lost.")}</p>
-            <label class="sr-only" for="pass">${t('Recovery key')}</label>
-            <input
-                id="pass"
-                type="text"
-                autocomplete="off"
-                spellcheck="false"
-                ?disabled=${c.busy}
-                .value=${this.entry}
-                @input=${(e: Event) => (this.entry = (e.target as HTMLInputElement).value)}
-            />
+    /** The store is being encrypted with this device's key, or started over: the migration's progress. */
+    #encryptingCard(c: StorageControl) {
+        if (!c.busy && !c.startingOver) return html`<p class="plain">${t('Opening your message store…')}</p>`;
+        const title = c.startingOver && !c.busy ? t('Starting over…') : t('Encrypting your data…');
+        return html`<div class="card encrypting" role="dialog" aria-modal="true" aria-label=${title}>
+            <div class="title">${icon('lock', 22)}<h2>${title}</h2></div>
+            <p class="blurb">${t('Everything stored on this device is being rewritten, encrypted. It can take a while.')}</p>
+            ${this.#bar(c)}
+        </div>`;
+    }
+
+    /**
+     * A store whose only key is this device's, which did not open it: the
+     * keyring may be locked or still starting (Try again), or the key gone
+     * for good (Start over, behind its confirm). Nothing is offered that
+     * could not open it.
+     */
+    #lostCard(c: StorageControl) {
+        const why = c.error || this.#key?.error || '';
+        return html`<div class="card lost" role="dialog" aria-modal="true" aria-label=${t('Your data cannot be opened')}>
+            <div class="title">${icon('lock', 22)}<h2>${t('Your data cannot be opened')}</h2></div>
+            <p class="why" role="alert">${t("This device's key could not open your data. Nothing else opens it, so without this key the messages on this device cannot be recovered.")}</p>
+            <p class="blurb">${t('If your keyring is locked or still starting, unlock it and try again. Otherwise start over: sign in again, or restore a backup.')}</p>
+            ${why ? html`<p class="blurb detail">${why}</p>` : nothing}
+            <div class="buttons">
+                ${this.#startOverButton(c)}
+                <button type="button" class="btn go retry" ?disabled=${c.busy} @click=${() => void this.#retryDevice()}>${t('Try again')}</button>
+            </div>
+        </div>`;
+    }
+
+    #startOverButton(c: StorageControl) {
+        return html`<button type="button" class="btn btn--quiet start-over" ?disabled=${c.busy} @click=${() => (this.confirmStartOver = true)}>
+            ${t('Start over…')}
+        </button>`;
+    }
+
+    /** Start over's confirm, in the gate itself: nothing else is drawn while the store is shut. */
+    #startOverCard(c: StorageControl) {
+        return html`<div class="card confirm-start-over" role="alertdialog" aria-modal="true" aria-label=${t('Start over?')}>
+            <div class="title">${icon('triangleAlert', 22)}<h2>${t('Start over?')}</h2></div>
+            <p class="blurb">
+                ${t('Everything stored on this device is deleted: your accounts, chats and keys here. Your accounts stay on their servers; sign in again or restore a backup afterwards.')}
+            </p>
             ${c.error ? html`<p class="why" role="alert">${c.error}</p>` : nothing}
             <div class="buttons">
-                <button type="button" class="btn btn--quiet later" ?disabled=${c.busy} @click=${() => c.recoveryLater()}>${t('Later')}</button>
-                <button type="submit" class="btn go" ?disabled=${c.busy || !this.entry.trim()}>${t('Save')}</button>
+                <button type="button" class="btn btn--quiet cancel" ?disabled=${c.busy} @click=${() => (this.confirmStartOver = false)}>${t('Cancel')}</button>
+                <button
+                    type="button"
+                    class="btn btn--danger confirm"
+                    ?disabled=${c.busy}
+                    @click=${() => {
+                        this.confirmStartOver = false;
+                        void c.startOver();
+                    }}
+                >
+                    ${t('Delete and start over')}
+                </button>
             </div>
-        </form>`;
+        </div>`;
+    }
+
+    /** Try again: this device's key once more (a keyring that was locked or still starting). */
+    async #retryDevice(): Promise<void> {
+        if (this.#desktop()) await this.#key!.unlockOnce(true);
+        else await this.#control?.unlockWithDevice(true);
+        await this.#control?.readSlots();
     }
 
     #submitMain(e: Event) {
@@ -554,18 +624,8 @@ export class AimStorageGate extends LitElement {
         const c = this.#control;
         if (!c || c.busy || !this.entry) return;
         void c.unlockMain(this.entry).then(() => {
-            // The recovery key opened the messages: the presence key again.
+            // The passphrase opened the messages: the presence key again.
             if (!c.error) void healAfterRecovery(this.store);
-        });
-    }
-
-    #submitPhrase(e: Event) {
-        e.preventDefault();
-        const c = this.#control;
-        const phrase = this.entry.trim();
-        if (!c || c.busy || !phrase) return;
-        void c.addRecoveryPhrase(phrase).then((ok) => {
-            if (ok) this.entry = '';
         });
     }
 

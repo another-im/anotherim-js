@@ -1,14 +1,27 @@
-import type { Store } from './store.js';
+import { onPlaintextStart, type Store } from './store.js';
 import { Observable, errorText } from './observable.js';
+import { desktopKey, inDesktopApp } from './desktop-key.js';
 import { androidCallbacks, androidShell, type AndroidShell, type DeviceUnlockAction } from './android-shell.js';
 import type { StorageInfoReply } from '../protocol/generated/api.js';
 import { appLock } from './app-lock.js';
 import { t } from '../i18n/index.js';
 
-/** The Android shell's half of "unlock with this device" (DeviceUnlock.kt, PresenceUnlock.kt). */
+/**
+ * The Android shell's half of "unlock with this device" (DeviceUnlock.kt,
+ * PresenceUnlock.kt).
+ *
+ * `deviceUnlockEncrypt` is the seam for encryption on by default (the
+ * user, 2026-10-25): optional, and in no shell yet. Where the shell has it,
+ * `StorageControl.encryptWithDevice` calls it -- at start for a plaintext
+ * store (`autoEncrypt`), and from Preferences -- and the shell encrypts the
+ * store with a new Keystore key as its only slot, splits it with the
+ * presence key where it keeps one, and answers `__anotherDeviceUnlock`
+ * ('' done, `cancelled`, or why not). Without it the Android app keeps its
+ * passphrase path and the "Unlock with this device" switch as before.
+ */
 export type DeviceUnlockShell = Pick<
     AndroidShell,
-    'deviceUnlockSaved' | 'deviceUnlock' | 'deviceUnlockSplit' | 'deviceUnlockPrompt' | 'deviceUnlockHardware' | 'deviceLocked'
+    'deviceUnlockSaved' | 'deviceUnlock' | 'deviceUnlockSplit' | 'deviceUnlockPrompt' | 'deviceUnlockHardware' | 'deviceLocked' | 'deviceUnlockEncrypt'
 >;
 
 /**
@@ -31,12 +44,16 @@ export function cancelled(error: string): boolean {
 export type MainFailure = '' | 'failed' | 'gone';
 
 /**
- * The gate's split-vault step (the design of 2026-10-20): '' none; `migrate`
- * an unsplit store this device opened, held behind the gate until the
- * presence key splits it; `phrase` the one-time request for the recovery
- * key, for a store split without it.
+ * The gate's hold over the store: '' none; `migrate` an unsplit store this
+ * device opened, held behind the gate until the presence key splits it (the
+ * split-vault design of 2026-10-20); `encrypt` a plaintext store held while
+ * it is encrypted with this device's key at start (the user, 2026-10-25),
+ * and an unopenable one while it is started over.
  */
-export type TierStep = '' | 'migrate' | 'phrase';
+export type TierStep = '' | 'migrate' | 'encrypt';
+
+/** How long the start waits for the credential store to answer before it opens a plaintext store as it is (a keyring asking for its password may take a while). */
+export const KEY_STORE_WAIT_MS = 30_000;
 
 /** The Android shell's half of it; null in a browser and on the desktop. */
 export function deviceUnlockShell(shell: AndroidShell | null = androidShell()): DeviceUnlockShell | null {
@@ -61,6 +78,15 @@ export function deviceUnlockShell(shell: AndroidShell | null = androidShell()): 
  * page never holds it; the page asks for `on`, `off` or `open` and reads
  * the slots (`storage info`). The passphrase slot stays either way.
  *
+ * Encryption is on by default (the user, 2026-10-25: "default on -
+ * encryption and keyring"): a plaintext store is held behind the gate at
+ * start and encrypted with this device's key as its only slot wherever a
+ * platform key store answers (`autoEncrypt`, `encryptWithDevice`: the
+ * desktop's credential store through state/desktop-key.ts, the Android
+ * shell's `deviceUnlockEncrypt` once it has one). No passphrase and no
+ * recovery key; where no key store answers the store stays plaintext and
+ * Preferences offers a passphrase.
+ *
  * The split vault (the design of 2026-10-20): the store has two tiers,
  * accounts.db (the credentials a call needs, under the device key K1, which
  * opens without anybody) and every account's messages (under their own key,
@@ -68,9 +94,8 @@ export function deviceUnlockShell(shell: AndroidShell | null = androidShell()): 
  * releases only to the person). `storage status` says `call` while only the
  * first is open; the gate stays up then (`storageGating`), and calls ring.
  * Here: the Android half of it (the shell's `open-main` and `split`, with
- * the prompt's words set first), the gate's hold over an unsplit store it is
- * splitting, and the one-time recovery key request after a split made
- * without the passphrase. The desktop half is state/desktop-key.ts.
+ * the prompt's words set first) and the gate's hold over an unsplit store it
+ * is splitting. The desktop half is state/desktop-key.ts.
  */
 export class StorageControl extends Observable {
     #store: Store;
@@ -96,6 +121,8 @@ export class StorageControl extends Observable {
     #hardware: boolean | null | undefined = undefined;
     /** A call was answered over the lock screen and the page has not been hidden since (an older shell without `deviceLocked`). */
     #overLockSeen = false;
+    /** The store was started over (`startOver`) and is being made again. */
+    #startingOver = false;
 
     constructor(store: Store, device: DeviceUnlockShell | null = deviceUnlockShell()) {
         super();
@@ -125,6 +152,11 @@ export class StorageControl extends Observable {
     /** 0 while the size of the migration is not known yet. */
     get progressTotal(): number {
         return this.#total;
+    }
+
+    /** The Android shell encrypts a plaintext store with its own key (`deviceUnlockEncrypt`, the seam the Android work fills in). */
+    get deviceEncrypt(): boolean {
+        return typeof this.#device?.deviceUnlockEncrypt === 'function';
     }
 
     /** Whether this shell can keep a device key at all: the Android app. */
@@ -175,13 +207,27 @@ export class StorageControl extends Observable {
     }
 
     /**
-     * A split store whose recovery key opens accounts.db but not yet the
-     * messages: split by the presence key alone, at the first start after
-     * the update. Until the person enters it once, losing this device's key
-     * loses the messages, so the gate asks and Preferences keeps saying so.
+     * A split store whose passphrase opens accounts.db but not the messages:
+     * split by the presence key alone. This device's key is then the only
+     * way into the messages, so Android's switch does not turn it off.
      */
-    get phraseMissing(): boolean {
+    get mainPassphraseMissing(): boolean {
         return this.split && this.slots.includes('passphrase') && !this.mainSlots.includes('passphrase');
+    }
+
+    /** The store has a passphrase slot (`storage info` as last read): the gate asks for it when this device's key fails. */
+    get hasPassphrase(): boolean {
+        return this.slots.includes('passphrase');
+    }
+
+    /** The messages open with the passphrase too: the main keyring's slot, or the one keyring of an unsplit store. */
+    get mainHasPassphrase(): boolean {
+        return this.mainSlots.includes('passphrase');
+    }
+
+    /** Whether `storage info` has been read since the start. */
+    get slotsKnown(): boolean {
+        return this.#slots !== null;
     }
 
     /** The shell has the presence key's actions (a shell from before the split has not). */
@@ -263,7 +309,7 @@ export class StorageControl extends Observable {
         return this.#mainTrying;
     }
 
-    /** Why the presence key did not open the messages; the gate then asks for the recovery key. */
+    /** Why the presence key did not open the messages; the gate then asks for the passphrase, or offers to start over. */
     get mainError(): string {
         return this.mainFailureText(this.#mainFailure);
     }
@@ -274,21 +320,21 @@ export class StorageControl extends Observable {
     }
 
     /**
-     * A presence key's failure in words. Not "enter your recovery key"
-     * while the recovery key does not open the messages yet (the review of
-     * 2026-10-20, finding 15: a store split by the presence key alone, whose
-     * main keyring has no passphrase slot): it could not.
+     * A presence key's failure in words. "Enter your passphrase" only where
+     * the passphrase opens the messages (the review of 2026-10-20, finding
+     * 15): not on a store whose main keyring has no passphrase slot, which
+     * since 2026-10-25 is every store encrypted by default.
      */
     mainFailureText(failure: MainFailure): string {
         if (!failure) return '';
-        if (this.phraseMissing) {
+        if (!this.mainHasPassphrase) {
             return failure === 'gone'
                 ? t('This device no longer has the key that opens your messages.')
                 : t('This device could not open your messages. Try again.');
         }
         return failure === 'gone'
-            ? t('This device no longer has the key that opens your messages. Enter your recovery key.')
-            : t('This device could not open your messages. Enter your recovery key.');
+            ? t('This device no longer has the key that opens your messages. Enter your passphrase.')
+            : t('This device could not open your messages. Enter your passphrase.');
     }
 
     /** Read the keyring again (`storage info`, answered in every state). */
@@ -307,10 +353,10 @@ export class StorageControl extends Observable {
      * taken before an unsplit store is opened by this device's key, so the
      * split runs before any chat is drawn.
      */
-    hold(): void {
+    hold(step: Exclude<TierStep, ''> = 'migrate'): void {
         if (this.#release) return;
         this.#release = this.#store.holdStorageGate();
-        this.#step = 'migrate';
+        this.#step = step;
         this.changed();
     }
 
@@ -323,38 +369,117 @@ export class StorageControl extends Observable {
         r?.();
     }
 
-    /**
-     * The split is done: read the keyring and either let the gate go or ask
-     * for the recovery key once, when the main tier has no passphrase slot
-     * and the call tier has one to check it against.
-     */
+    /** The split is done: read the keyring and let the gate go. */
     async afterSplit(): Promise<void> {
         await this.readSlots();
-        if (this.phraseMissing) {
-            this.#release ??= this.#store.holdStorageGate();
-            this.#step = 'phrase';
-            this.changed();
-        } else {
+        this.release();
+    }
+
+    /**
+     * Whether this device can encrypt the store with a key of its own: the
+     * desktop app's credential store answers (asked afresh with `again`),
+     * or the Android shell has `deviceUnlockEncrypt`. Never in a browser.
+     */
+    async canEncryptWithDevice(again = false): Promise<boolean> {
+        const d = this.#device;
+        if (d) return typeof d.deviceUnlockEncrypt === 'function';
+        const dk = desktopKey(this.#store);
+        return dk.present && (await dk.probe(again));
+    }
+
+    /**
+     * No key store answered here, so the store stays plaintext: the desktop
+     * app asked its credential store and none answered. Preferences says so
+     * and offers a passphrase. False in a browser and on Android, which have
+     * their own words.
+     */
+    get keyStoreMissing(): boolean {
+        return !this.#device && desktopKey(this.#store).missing;
+    }
+
+    /**
+     * Encrypt the plaintext store with this device's key as its only slot
+     * (the user, 2026-10-25): on the desktop `DesktopKey.encryptStore` (K1
+     * in the credential store, then the split with K2), on Android the
+     * shell's `deviceUnlockEncrypt`. Runs at once, in this process, with the
+     * migration's progress; the accounts reconnect after. Resolves whether
+     * the store is encrypted now; `error` says why not.
+     */
+    async encryptWithDevice(): Promise<boolean> {
+        if (this.#busy || !(await this.canEncryptWithDevice())) return false;
+        const d = this.#device;
+        await this.#act(() => (d ? this.#answered(() => d.deviceUnlockEncrypt!()) : desktopKey(this.#store).encryptStore()));
+        if (this.#error) return false;
+        this.#hardware = undefined;
+        await this.readSlots();
+        return true;
+    }
+
+    /**
+     * At start, a plaintext store where this device has a key store (the
+     * user, 2026-10-25: "force on encryption ... everywhere it's
+     * available"): held behind the gate -- taken before the first wait, so
+     * Store.begin sees the hold and opens nothing -- and encrypted with
+     * this device's key, the gate's progress line meanwhile; then let go.
+     * Where no key store answers in time, or the encryption fails, the
+     * store opens as it was and is tried again at the next start.
+     */
+    async autoEncrypt(): Promise<void> {
+        if (this.#release) return;
+        const d = this.#device;
+        const desktop = !d && (this.#store.hasFeature('desktop-key') || inDesktopApp()) && desktopKey(this.#store).present;
+        if (d ? typeof d.deviceUnlockEncrypt !== 'function' : !desktop) return;
+        this.hold('encrypt');
+        try {
+            let timer: ReturnType<typeof setTimeout> | undefined;
+            const late = new Promise<boolean>((resolve) => (timer = setTimeout(() => resolve(false), KEY_STORE_WAIT_MS)));
+            const can = await Promise.race([this.canEncryptWithDevice(true), late]);
+            clearTimeout(timer);
+            if (can && !(await this.encryptWithDevice())) {
+                console.warn('anotherim: the store was not encrypted with this device\'s key; it opens as it was', this.#error);
+            }
+        } finally {
             this.release();
         }
     }
 
-    /** The recovery key, once: the main tier's passphrase slot. Lets the gate go when it took. */
-    async addRecoveryPhrase(passphrase: string): Promise<boolean> {
-        await this.#act(() => this.#store.api.storageSetPassphrase(passphrase));
-        if (this.#error) return false;
-        await this.readSlots();
-        if (this.#step === 'phrase') this.release();
-        return true;
+    /** The store is being started over (`startOver`). */
+    get startingOver(): boolean {
+        return this.#startingOver;
     }
 
-    /** "Later": the gate goes; Preferences keeps the reminder. */
-    recoveryLater(): void {
+    /**
+     * Start over (the gate's, behind its own confirm): the store this
+     * device's key no longer opens, and nothing else does, is destroyed
+     * with every keyring (`storage destroy`), the kept keys are forgotten,
+     * and the fresh plaintext store is encrypted with new ones, as a first
+     * start's is. The accounts are signed in again, or a backup restored.
+     */
+    async startOver(): Promise<void> {
+        if (this.#busy || this.#startingOver) return;
+        this.#startingOver = true;
         this.#error = '';
-        this.release();
+        this.#release?.();
+        this.#release = this.#store.holdStorageGate();
+        this.#step = 'encrypt';
+        this.changed();
+        try {
+            await this.#store.api.storageDestroy();
+            await desktopKey(this.#store).forget();
+            this.#slots = null;
+            this.#info = null;
+            this.#mainFailure = '';
+            if (await this.canEncryptWithDevice(true)) await this.encryptWithDevice();
+        } catch (err) {
+            this.#error = errorText(err);
+            console.warn('anotherim: the store was not started over', this.#error);
+        } finally {
+            this.#startingOver = false;
+            this.release();
+        }
     }
 
-    /** The messages opened with the recovery key, from `call`. */
+    /** The messages opened with the passphrase, from `call`. */
     unlockMain(passphrase: string): Promise<void> {
         return this.#act(() => this.#store.api.storageUnlockMain({ passphrase }));
     }
@@ -364,7 +489,7 @@ export class StorageControl extends Observable {
         // Never off while the device slot is the only way into the messages
         // (the review of 2026-10-20, finding 11); Preferences disables the
         // switch and says why, this is the backstop.
-        if (!on && this.phraseMissing) return;
+        if (!on && this.mainPassphraseMissing) return;
         // On a split store the shell prompts for the presence key as well.
         if (on) this.setDevicePrompt();
         await this.#act(() => this.#askDevice(on ? 'on' : 'off'));
@@ -374,7 +499,7 @@ export class StorageControl extends Observable {
     }
 
     /**
-     * The presence key made again after the recovery key opened a split
+     * The presence key made again after the passphrase opened a split
      * store (the review of 2026-10-20, finding 6): the shell's `on` writes
      * K1 and a new K2 into both device slots, one prompt. Only where the
      * shell keeps a device key already; quiet, logged when it fails.
@@ -386,7 +511,7 @@ export class StorageControl extends Observable {
         try {
             await this.#askDevice('on');
         } catch (err) {
-            console.warn('anotherim: the presence key was not made again; the recovery key still opens the messages', errorText(err));
+            console.warn('anotherim: the presence key was not made again; the passphrase still opens the messages', errorText(err));
             return false;
         }
         this.#hardware = undefined;
@@ -404,7 +529,8 @@ export class StorageControl extends Observable {
      * BiometricPrompt, then `storage unlock {mainKey}` from `call`, or
      * `{key, mainKey}` from `locked`). Resolves whether they opened. A
      * cancel leaves the store in `call` and the gate up without a word;
-     * anything else is said, and the gate offers the recovery key.
+     * anything else is said, and the gate offers the passphrase or a start
+     * over.
      */
     async unlockMainWithDevice(): Promise<boolean> {
         if (!this.deviceTiers || this.#mainTrying) return false;
@@ -442,7 +568,7 @@ export class StorageControl extends Observable {
     /**
      * Split the open, unsplit store with the shell's presence key (`split`,
      * or `deviceUnlockSplit` with the passphrase as the main keyring's
-     * passphrase slot too), then let the gate go or ask for the recovery key.
+     * passphrase slot too), then let the gate go.
      * A cancel keeps the gate held for Unlock to ask again; a failure lets
      * the person in on the unsplit store, which is tried again next start.
      */
@@ -484,9 +610,10 @@ export class StorageControl extends Observable {
      * why. Marked trying before its first wait, so the gate never draws the
      * passphrase field for a store about to open.
      */
-    async unlockWithDevice(): Promise<boolean> {
+    async unlockWithDevice(again = false): Promise<boolean> {
         const device = this.#device;
-        if (!device || this.#deviceTried || !device.deviceUnlockSaved()) return false;
+        if (!device || (this.#deviceTried && !again) || this.#deviceTrying || !device.deviceUnlockSaved()) return false;
+        this.#error = '';
         this.#deviceTried = true;
         this.#deviceTrying = true;
         this.changed();
@@ -591,4 +718,14 @@ export class StorageControl extends Observable {
 
 export function storageControl(store: Store): StorageControl {
     return store.feature('storage', (s) => new StorageControl(s));
+}
+
+/**
+ * A plaintext store at the main window's start: encrypted with this
+ * device's key where it has a key store (`autoEncrypt`). Installed by
+ * boot.ts before the store begins (not at this module's load: store.ts may
+ * still be loading then, through the import cycle with desktop-key.ts).
+ */
+export function installAutoEncrypt(): () => void {
+    return onPlaintextStart((store) => void storageControl(store).autoEncrypt());
 }
