@@ -231,9 +231,11 @@ export type Bookmark = {
     jid: Jid;
     name?: string;
     nick?: string;
+    /** The room's XEP-0492 notification setting as this client applies it, what `bookmarks get_notification` answers with no category: `always`, `on-mention`, `never` or `unspecified` (since 1.1.3). */
+    notification?: string;
     /** The room's password as the bookmark stores it (XEP-0402 <password/>), "" for none; `bookmarks item -password` sets it. Documented since 1.1.0-rc3 (`bookmarks get` always returned it). */
     password?: string;
-    /** Whether the room is pinned in its XEP-0402 bookmark (XEP-0469 Bookmark Pinning, set with bookmarks pin), so on every device of the account. Reserved at 0.9.9-alpha6: never set yet; the chat list's own pin (ChatEntry.pinned, chatlist pin) is this device's alone. */
+    /** Whether the room is pinned in its XEP-0402 bookmark (XEP-0469 Bookmark Pinning, a <pinned xmlns='urn:xmpp:bookmarks-pinning:0'/> in its extensions, set with bookmarks pin), so on every device of the account and in any other client that reads XEP-0469 (since 1.1.3; reserved at 0.9.9-alpha6). The chat list's pins and their order (ChatEntry.pinned, chatlist pin, urn:tacky:chatpins:0) are separate: neither changes the other. */
     pinned?: boolean;
     /** The stanza error condition the last join failed with (`registration-required`, `not-authorized`, ...), as ChatEntry.room_error and bookmarks <RoomState> -error; "" unless room_state is `error`. Documented since 1.1.0-rc3 (`bookmarks get` always returned it). */
     room_error?: string;
@@ -8414,7 +8416,7 @@ export class BookmarksWire {
         this.#backend.notify('bookmarks', 'nick', args);
     }
 
-    /** Pin or unpin a room in its XEP-0402 bookmark (XEP-0469 Bookmark Pinning), so it is pinned on every device of the account; Bookmark.pinned carries it. Reserved in the API at 0.9.9-alpha6 and not implemented: every call answers the error "not implemented: bookmarks pin (XEP-0469; reserved in the API at 0.9.9-alpha6)" and sends nothing. */
+    /** Pin or unpin a room in its XEP-0402 bookmark (XEP-0469 Bookmark Pinning: <pinned xmlns='urn:xmpp:bookmarks-pinning:0'/> added to or removed from its extensions, every other extension kept) and republish it, so it is pinned on every device of the account; Bookmark.pinned carries it. Fails on a room with no bookmark (none is made for a pin). A pin already as asked sends nothing. Reserved in the API at 0.9.9-alpha6; until 1.1.3 every call answered the error "not implemented: bookmarks pin (XEP-0469; reserved in the API at 0.9.9-alpha6)" and sent nothing. The chat list's own pin (chatlist pin) is not touched. */
     pin<T = string>(args: BookmarksPinArgs): Promise<T> {
         return this.#backend.request<T>('bookmarks', 'pin', args);
     }

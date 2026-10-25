@@ -63,6 +63,14 @@ talks to the server.
   simply dropped, with no question.
 
 **Added**
+- A room's notifications and its pin now reach your other apps on the
+  same account that understand the standards for them: Mute… is saved in
+  the room's bookmark as "never", Mentions only as "on mention", Every
+  message as "always", and pinning a room pins it there too. When one of those apps changes them, another.im
+  follows. A mute for a time is saved as muted and set back when the time
+  is up, while another.im is running (or the next time it starts). Rooms
+  without a bookmark, chats with people and the order of your pinned chats
+  stay another.im's own.
 - `--profile NAME` (or `ANOTHER_IM_PROFILE=NAME`) starts the desktop app
   on a separate profile, with its own accounts, messages and keys, so
   several copies can run side by side; the window title shows the name.
