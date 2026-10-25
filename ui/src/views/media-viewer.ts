@@ -165,30 +165,35 @@ export class AimMediaViewer extends LitElement {
                 display: contents;
             }
 
-            .tools {
-                color: rgb(255 255 255 / 80%);
+            /*
+             * The frame: the stage, the close button over its top right and
+             * the band at the bottom (the user, 2026-10-25: "file name -
+             * above 'You 25 October 2.4 MB' (bottom left). counter - after
+             * file info, in same area. control buttons, like zoom, copy,
+             * save - bottom right. close button - top right"). A picture
+             * takes the whole frame, the band fading in over its lower edge
+             * as Telegram's does; a video or a sound ends above the band, so
+             * the player's own controls are not under it. The frame is what
+             * goes full screen, the close and the tools with it.
+             */
+            .frame {
+                position: relative;
+                flex: 1 1 auto;
+                min-height: 0;
+                display: grid;
+                grid-template-columns: minmax(0, 1fr);
+                grid-template-rows: minmax(0, 1fr) auto;
             }
 
-            .tools .tool {
-                color: inherit;
-            }
-
-            .tools .tool:hover:not(:disabled),
-            .tools .tool:focus-visible {
-                background: rgb(255 255 255 / 14%);
-                color: #fff;
-            }
-
-            .pos {
-                padding: 0 6px;
-                font-variant-numeric: tabular-nums;
-                font-size: var(--font-size-small);
-                white-space: nowrap;
+            .frame:fullscreen {
+                width: 100vw;
+                height: 100vh;
+                background: #000;
             }
 
             .stage {
                 position: relative;
-                flex: 1 1 auto;
+                grid-area: 1 / 1 / 3 / 2;
                 min-height: 0;
                 display: flex;
                 align-items: center;
@@ -199,9 +204,91 @@ export class AimMediaViewer extends LitElement {
                 outline: none;
             }
 
-            .stage:fullscreen {
-                width: 100vw;
-                height: 100vh;
+            .frame.video .stage,
+            .frame.audio .stage {
+                grid-area: 1 / 1 / 2 / 2;
+            }
+
+            .band {
+                grid-area: 2 / 1 / 3 / 2;
+                z-index: 2;
+                display: flex;
+                flex-wrap: wrap;
+                align-items: flex-end;
+                justify-content: space-between;
+                gap: 4px 16px;
+                padding: 40px 16px calc(12px + env(safe-area-inset-bottom, 0px));
+                background: linear-gradient(to bottom, rgb(0 0 0 / 0%), rgb(0 0 0 / 35%) 45%, rgb(0 0 0 / 65%));
+                color: #fff;
+                text-shadow: 0 1px 3px rgb(0 0 0 / 60%);
+                /* The gradient is the picture's: a tap on it is a tap on the backdrop. */
+                pointer-events: none;
+            }
+
+            .frame.video .band,
+            .frame.audio .band {
+                padding-top: 12px;
+                background: none;
+            }
+
+            .info,
+            .tools {
+                pointer-events: auto;
+            }
+
+            /* As wide as its lines: the tools go under it, rather than cut them short, where both do not fit. */
+            .info {
+                flex: 1 1 auto;
+                min-width: 0;
+                display: flex;
+                align-items: flex-end;
+                gap: 16px;
+            }
+
+            .file {
+                display: flex;
+                flex-direction: column;
+                min-width: 0;
+            }
+
+            .file .name {
+                font-weight: 600;
+                overflow: hidden;
+                text-overflow: ellipsis;
+                white-space: nowrap;
+            }
+
+            .file .meta {
+                color: rgb(255 255 255 / 80%);
+                font-size: var(--font-size-small);
+                overflow: hidden;
+                text-overflow: ellipsis;
+                white-space: nowrap;
+            }
+
+            .pos {
+                flex: 0 0 auto;
+                color: rgb(255 255 255 / 80%);
+                font-size: var(--font-size-small);
+                font-variant-numeric: tabular-nums;
+                white-space: nowrap;
+            }
+
+            .tools {
+                display: flex;
+                align-items: center;
+                margin-left: auto;
+                color: rgb(255 255 255 / 90%);
+            }
+
+            .tools .tool {
+                color: inherit;
+            }
+
+            .tools .tool:hover:not(:disabled),
+            .tools .tool:focus-visible {
+                background: rgb(255 255 255 / 14%);
+                color: #fff;
             }
 
             .photo {
@@ -237,15 +324,17 @@ export class AimMediaViewer extends LitElement {
             }
 
             /*
-             * The viewer's own close (#31): a round button over the top
-             * corner of the picture, well inside the backdrop's margin, not
-             * the header's cross at the spot of the window's own close.
+             * The viewer's own close (#31), alone at the top right (the
+             * user, 2026-10-25: "top right - only close button"): a round
+             * button, not a header's cross where the window's own close is;
+             * where the page draws the window buttons (Linux), low enough to
+             * stay clear of them as they show through the backdrop.
              */
             .shut {
                 position: absolute;
                 top: 12px;
                 right: 12px;
-                z-index: 2;
+                z-index: 3;
                 display: grid;
                 place-items: center;
                 width: 40px;
@@ -256,6 +345,10 @@ export class AimMediaViewer extends LitElement {
                 color: #fff;
                 background: rgb(0 0 0 / 55%);
                 cursor: pointer;
+            }
+
+            .shut.clear {
+                top: calc(36px + var(--csd-inset, 0px));
             }
 
             .shut:hover,
@@ -362,29 +455,14 @@ export class AimMediaViewer extends LitElement {
                 right: 10px;
             }
 
-            .caption {
-                display: flex;
-                gap: 6px;
-                padding: 8px var(--gutter) calc(8px + env(safe-area-inset-bottom, 0px));
-                color: rgb(255 255 255 / 75%);
-                font-size: var(--font-size-small);
-                white-space: nowrap;
-                overflow: hidden;
-                flex: 0 0 auto;
-            }
-
-            .caption .who {
-                color: #fff;
-                font-weight: 600;
-                overflow: hidden;
-                text-overflow: ellipsis;
-                min-width: 0;
-            }
-
             /* The whole window at phone width (sheet.ts): the stage black under the picture. */
             @media (max-width: 720px) {
-                .stage {
+                .frame {
                     background: #000;
+                }
+
+                .shut.clear {
+                    top: calc(var(--header-height, 52px) + 8px + var(--csd-inset, 0px));
                 }
             }
 
@@ -662,7 +740,7 @@ export class AimMediaViewer extends LitElement {
 
     #key(e: KeyboardEvent) {
         const item = this.items[this.at];
-        // ⌘C / Ctrl+C copies the picture, unless text is selected (the caption, a name): that is copied as text.
+        // ⌘C / Ctrl+C copies the picture, unless text is selected (the file's name and line): that is copied as text.
         if ((e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 'c') {
             if (!item || !this.#canCopy(item) || !(document.getSelection()?.isCollapsed ?? true)) return;
             e.preventDefault();
@@ -920,7 +998,7 @@ export class AimMediaViewer extends LitElement {
     async #toggleFullscreen() {
         try {
             if (document.fullscreenElement) await document.exitFullscreen();
-            else await this.renderRoot.querySelector<HTMLElement>('.stage')?.requestFullscreen();
+            else await this.renderRoot.querySelector<HTMLElement>('.frame')?.requestFullscreen();
         } catch {
             // Refused (no gesture the engine counts, or an embedder that says no): the viewer stays as it is.
         }
@@ -968,77 +1046,89 @@ export class AimMediaViewer extends LitElement {
         const n = this.items.length;
         const title = item ? item.name || kindLabel(item.kind) : '';
         const zoomable = !!item && item.kind === 'image' && !!this.srcs[item.key] && !this.failed[item.key];
-        return html`<aim-sheet stage own-close heading=${title}>
-            <div slot="header" class="tools">
-                ${n > 1 ? html`<span class="pos" aria-live="polite">${this.at + 1} / ${n}</span>` : nothing}
-                ${zoomable
-                    ? html`<span class="zoom">
-                          <button class="tool zoom-out" title=${t('Zoom out')} ?disabled=${this.zoom <= 1} @click=${() => this.#zoomAt(0, 0, this.zoom / 1.5)}>
-                              ${icon('zoomOut', 18)}<span class="sr-only">${t('Zoom out')}</span>
-                          </button>
-                          <button class="tool pct" title=${t('Fit to window')} @click=${() => this.#resetZoom()}>${this.#percent()}%</button>
-                          <button class="tool zoom-in" title=${t('Zoom in')} ?disabled=${this.zoom >= MAX_ZOOM} @click=${() => this.#zoomAt(0, 0, this.zoom * 1.5)}>
-                              ${icon('zoomIn', 18)}<span class="sr-only">${t('Zoom in')}</span>
-                          </button>
-                      </span>`
-                    : nothing}
-                ${item && item.kind !== 'audio' && this.#canFullscreen
-                    ? html`<button
-                          class="tool fs"
-                          title=${this.fullscreen ? t('Exit full screen') : t('Full screen')}
-                          @click=${() => void this.#toggleFullscreen()}
-                      >
-                          ${icon(this.fullscreen ? 'fullscreenExit' : 'fullscreen', 18)}
-                          <span class="sr-only">${this.fullscreen ? t('Exit full screen') : t('Full screen')}</span>
-                      </button>`
-                    : nothing}
-                ${item && this.#canShare
-                    ? html`<button class="tool share" title=${t('Share')} @click=${() => void this.#share(item)}>
-                          ${icon('share', 18)}<span class="sr-only">${t('Share')}</span>
-                      </button>`
-                    : nothing}
-                ${item && this.#canCopy(item)
-                    ? html`<button class="tool copy" title=${t('Copy image')} @click=${() => void this.#copy(item)}>
-                          ${icon('contentCopy', 18)}<span class="sr-only">${t('Copy image')}</span>
-                      </button>`
-                    : nothing}
-                ${item && this.#canSave
-                    ? html`<button class="tool save" title=${t('Save')} @click=${() => void this.#save(item)}>
-                          ${icon('save', 18)}<span class="sr-only">${t('Save')}</span>
-                      </button>`
-                    : nothing}
-            </div>
-            <div
-                class="stage ${this.panning ? 'panning' : ''}"
-                tabindex="-1"
-                autofocus
-                @pointerdown=${this.#down}
-                @pointermove=${this.#move}
-                @pointerup=${this.#up}
-                @pointercancel=${this.#up}
-                @click=${this.#backdropClick}
-                @wheel=${this.#wheel}
-            >
-                ${item ? this.#content(item) : nothing}
-                <button class="shut" title=${t('Close (Esc)')} @click=${() => this.#close()}>
+        const meta = item ? [item.author, item.ts ? `${longDate(item.ts)}, ${clock(item.ts)}` : '', item.size ? sizeText(item.size) : ''].filter(Boolean) : [];
+        // Clear of the window buttons the page draws on Linux (#31), which show faintly through the backdrop.
+        const csd = typeof document !== 'undefined' && document.documentElement.hasAttribute('data-csd');
+        // The user, 2026-10-25: "top right - only close button": no title
+        // and no tools up there (the sheet bare, its header empty), the file
+        // and the counter at the bottom left, the tools at the bottom right,
+        // in a band that fades in over the picture's lower edge.
+        return html`<aim-sheet stage bare own-close heading=${title}>
+            <div class="frame ${item ? item.kind : ''}">
+                <div
+                    class="stage ${this.panning ? 'panning' : ''}"
+                    tabindex="-1"
+                    autofocus
+                    @pointerdown=${this.#down}
+                    @pointermove=${this.#move}
+                    @pointerup=${this.#up}
+                    @pointercancel=${this.#up}
+                    @click=${this.#backdropClick}
+                    @wheel=${this.#wheel}
+                >
+                    ${item ? this.#content(item) : nothing}
+                    ${n > 1
+                        ? html`<button class="step prev" title=${t('Previous')} ?disabled=${this.at <= 0} @click=${() => this.go(this.at - 1)}>
+                                  ${icon('chevronLeft', 26)}<span class="sr-only">${t('Previous')}</span>
+                              </button>
+                              <button class="step next" title=${t('Next')} ?disabled=${this.at >= n - 1} @click=${() => this.go(this.at + 1)}>
+                                  ${icon('chevronRight', 26)}<span class="sr-only">${t('Next')}</span>
+                              </button>`
+                        : nothing}
+                </div>
+                <button class="shut ${csd ? 'clear' : ''}" title=${t('Close (Esc)')} @click=${() => this.#close()}>
                     ${icon('close', 22)}<span class="sr-only">${t('Close (Esc)')}</span>
                 </button>
-                ${n > 1
-                    ? html`<button class="step prev" title=${t('Previous')} ?disabled=${this.at <= 0} @click=${() => this.go(this.at - 1)}>
-                              ${icon('chevronLeft', 26)}<span class="sr-only">${t('Previous')}</span>
-                          </button>
-                          <button class="step next" title=${t('Next')} ?disabled=${this.at >= n - 1} @click=${() => this.go(this.at + 1)}>
-                              ${icon('chevronRight', 26)}<span class="sr-only">${t('Next')}</span>
-                          </button>`
-                    : nothing}
+                <div class="band">
+                    ${item
+                        ? html`<div class="info">
+                              <div class="file">
+                                  <span class="name">${title}</span>
+                                  ${meta.length ? html`<span class="meta">${meta.join(' · ')}</span>` : nothing}
+                              </div>
+                              ${n > 1 ? html`<span class="pos" aria-live="polite">${t('{n} of {total}', { n: this.at + 1, total: n })}</span>` : nothing}
+                          </div>`
+                        : nothing}
+                    <div class="tools">
+                        ${zoomable
+                            ? html`<span class="zoom">
+                                  <button class="tool zoom-out" title=${t('Zoom out')} ?disabled=${this.zoom <= 1} @click=${() => this.#zoomAt(0, 0, this.zoom / 1.5)}>
+                                      ${icon('zoomOut', 18)}<span class="sr-only">${t('Zoom out')}</span>
+                                  </button>
+                                  <button class="tool pct" title=${t('Fit to window')} @click=${() => this.#resetZoom()}>${this.#percent()}%</button>
+                                  <button class="tool zoom-in" title=${t('Zoom in')} ?disabled=${this.zoom >= MAX_ZOOM} @click=${() => this.#zoomAt(0, 0, this.zoom * 1.5)}>
+                                      ${icon('zoomIn', 18)}<span class="sr-only">${t('Zoom in')}</span>
+                                  </button>
+                              </span>`
+                            : nothing}
+                        ${item && item.kind !== 'audio' && this.#canFullscreen
+                            ? html`<button
+                                  class="tool fs"
+                                  title=${this.fullscreen ? t('Exit full screen') : t('Full screen')}
+                                  @click=${() => void this.#toggleFullscreen()}
+                              >
+                                  ${icon(this.fullscreen ? 'fullscreenExit' : 'fullscreen', 18)}
+                                  <span class="sr-only">${this.fullscreen ? t('Exit full screen') : t('Full screen')}</span>
+                              </button>`
+                            : nothing}
+                        ${item && this.#canShare
+                            ? html`<button class="tool share" title=${t('Share')} @click=${() => void this.#share(item)}>
+                                  ${icon('share', 18)}<span class="sr-only">${t('Share')}</span>
+                              </button>`
+                            : nothing}
+                        ${item && this.#canCopy(item)
+                            ? html`<button class="tool copy" title=${t('Copy image')} @click=${() => void this.#copy(item)}>
+                                  ${icon('contentCopy', 18)}<span class="sr-only">${t('Copy image')}</span>
+                              </button>`
+                            : nothing}
+                        ${item && this.#canSave
+                            ? html`<button class="tool save" title=${t('Save')} @click=${() => void this.#save(item)}>
+                                  ${icon('save', 18)}<span class="sr-only">${t('Save')}</span>
+                              </button>`
+                            : nothing}
+                    </div>
+                </div>
             </div>
-            ${item && (item.author || item.ts)
-                ? html`<div class="caption">
-                      ${item.author ? html`<span class="who">${item.author}</span>` : nothing}
-                      ${item.ts ? html`<span class="when">${longDate(item.ts)}, ${clock(item.ts)}</span>` : nothing}
-                      ${item.size ? html`<span class="size">${sizeText(item.size)}</span>` : nothing}
-                  </div>`
-                : nothing}
         </aim-sheet>`;
     }
 

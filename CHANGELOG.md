@@ -26,6 +26,13 @@ talks to the server.
   gateway and are not end-to-end encrypted".
 
 **Changed**
+- The picture viewer is laid out as Telegram's: the close button alone
+  at the top right; at the bottom left the file's name over who sent it,
+  the date and the size ("You · 25 October · 2.4 MB"), followed by where
+  you are ("3 of 12"); at the bottom right zoom, full screen, share, copy
+  and save. A picture fills the window with the bottom row fading in
+  over its lower edge; a video ends above it, so its own controls stay
+  free.
 - The ticks on your own messages: sent is one dim tick, delivered is
   one tick in the read colour, and read is two ticks in that colour.
   The chat list's corner follows the same rule.

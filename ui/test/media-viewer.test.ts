@@ -180,7 +180,8 @@ describe('the media viewer: what it shows', () => {
         expect(img.getAttribute('src')).toMatch(/^blob:/);
         expect(root.querySelector('aim-sheet')!.hasAttribute('stage')).toBe(true);
         expect(root.querySelector('aim-sheet')!.getAttribute('heading')).toBe('a.jpg');
-        expect(root.querySelector('.caption')!.textContent).toContain('Pavel');
+        expect(root.querySelector('.band .info .name')!.textContent).toBe('a.jpg');
+        expect(root.querySelector('.band .info .meta')!.textContent).toMatch(/^Pavel · .+, \d{1,2}:\d{2}.* · \S+/);
         el.go(1);
         await settle();
         await el.updateComplete;
@@ -204,14 +205,14 @@ describe('the media viewer: moving through a chat', () => {
         const { store } = fakeStore();
         const el = await mountViewer(store, photos(17), 2);
         const root = el.shadowRoot!;
-        expect(root.querySelector('.pos')!.textContent).toBe('3 / 17');
+        expect(root.querySelector('.pos')!.textContent).toBe('3 of 17');
         root.querySelector<HTMLButtonElement>('.next')!.click();
         await el.updateComplete;
-        expect(root.querySelector('.pos')!.textContent).toBe('4 / 17');
+        expect(root.querySelector('.pos')!.textContent).toBe('4 of 17');
         root.querySelector<HTMLButtonElement>('.prev')!.click();
         root.querySelector<HTMLButtonElement>('.prev')!.click();
         await el.updateComplete;
-        expect(root.querySelector('.pos')!.textContent).toBe('2 / 17');
+        expect(root.querySelector('.pos')!.textContent).toBe('2 of 17');
         key(el, 'ArrowRight');
         await el.updateComplete;
         expect(el.current!.key).toBe('k2');
@@ -223,7 +224,7 @@ describe('the media viewer: moving through a chat', () => {
         expect(root.querySelector<HTMLButtonElement>('.prev')!.disabled).toBe(true);
         key(el, 'End');
         await el.updateComplete;
-        expect(root.querySelector('.pos')!.textContent).toBe('17 / 17');
+        expect(root.querySelector('.pos')!.textContent).toBe('17 of 17');
         expect(root.querySelector<HTMLButtonElement>('.next')!.disabled).toBe(true);
         key(el, 'Home');
         await el.updateComplete;
@@ -332,7 +333,7 @@ describe('the media viewer: zoom by a click and by the buttons (#30)', () => {
         expect(scaleOf(el)).toBe(1);
     });
 
-    it('the header buttons zoom out, in, and back to fit; each stops where it must', async () => {
+    it('the bottom-right buttons zoom out, in, and back to fit; each stops where it must', async () => {
         const { store } = fakeStore();
         const el = await mountViewer(store, photos(1));
         const root = el.shadowRoot!;
@@ -409,11 +410,76 @@ describe('the media viewer: its own close and the focus (#29, #31)', () => {
         await sheet.updateComplete;
         expect(sheet.hasAttribute('own-close')).toBe(true);
         expect(sheet.shadowRoot!.querySelector('.x')).toBeNull();
-        const shut = el.shadowRoot!.querySelector<HTMLButtonElement>('.stage .shut')!;
+        const shut = el.shadowRoot!.querySelector<HTMLButtonElement>('.frame > .shut')!;
         expect(shut.title).toBe('Close (Esc)');
         shut.click();
         expect(closed).toBe(1);
         expect(el.current!.key).toBe('k0');
+    });
+
+    // The user, 2026-10-25: "file name - above 'You 25 October 2.4 MB'
+    // (bottom left). counter - after file info, in same area. control
+    // buttons, like zoom, copy, save - bottom right. close button - top
+    // right. top right - only close button, yes."
+    it('keeps the top for the close alone: the sheet bare, no title, nothing slotted into its header', async () => {
+        const { store } = fakeStore();
+        const el = await mountViewer(store, photos(3), 1);
+        const root = el.shadowRoot!;
+        const sheet = root.querySelector('aim-sheet')!;
+        await sheet.updateComplete;
+        expect(sheet.hasAttribute('bare')).toBe(true);
+        expect(root.querySelector('[slot]')).toBeNull();
+        // The sheet's heading names the dialog for a screen reader; bare hides its h2.
+        expect(sheet.getAttribute('heading')).toBe('1.png');
+        const css = (sheet.constructor as unknown as { styles: Array<{ cssText: string }> }).styles.map((x) => x.cssText).join('\n');
+        expect(css).toMatch(/:host\(\[bare\]\) h2 \{[^}]*display: none/);
+        // Only the close is outside the stage and the band.
+        const loose = [...root.querySelectorAll('.frame > *')].filter((x) => !x.matches('.stage, .band'));
+        expect(loose.map((x) => x.className.trim())).toEqual(['shut']);
+    });
+
+    it('the bottom band: the name over author · date · size, the counter after them, the tools at the right in order', async () => {
+        const store = Object.assign(fakeStore().store, { canShareFiles: true });
+        const items = photos(12).map((p) => ({ ...p, author: 'You', ts: Date.UTC(2026, 9, 25, 12, 0) * 1000, size: 2.4 * 1024 * 1024 }));
+        const el = await mountViewer(store, items, 2);
+        const root = el.shadowRoot!;
+        const band = root.querySelector('.band')!;
+        const info = band.querySelector('.info')!;
+        expect(info.querySelector('.file .name')!.textContent).toBe('2.png');
+        const meta = info.querySelector('.file .meta')!.textContent!;
+        expect(meta.split(' · ')).toHaveLength(3);
+        expect(meta).toMatch(/^You · .*25.*, \d{1,2}:\d{2}.* · 2\.4 MB$/);
+        expect(info.querySelector('.file + .pos')!.textContent).toBe('3 of 12');
+        const tools = [...band.querySelectorAll('.tools button')].map((b) => b.classList[1]);
+        expect(tools.filter((c) => c !== 'fs')).toEqual(['zoom-out', 'pct', 'zoom-in', 'share', 'copy', 'save']);
+        expect(band.lastElementChild!.classList.contains('tools')).toBe(true);
+    });
+
+    it('says only what it knows: the kind for a nameless item, no counter for one, no empty parts', async () => {
+        const { store } = fakeStore();
+        const el = await mountViewer(store, [{ ...photos(1)[0]!, name: '', author: '', ts: 0, size: 2048 }]);
+        const root = el.shadowRoot!;
+        expect(root.querySelector('.info .name')!.textContent).toBe('Photo');
+        expect(root.querySelector('.info .meta')!.textContent).toBe('2 KB');
+        expect(root.querySelector('.pos')).toBeNull();
+        expect(root.querySelector('.step')).toBeNull();
+    });
+
+    it('lets a video or a sound end above the band, so their own controls are not under it', async () => {
+        const { store } = fakeStore();
+        const el = await mountViewer(store, viewerItemsOf([PHOTO, CLIP, SONG], CHAT), 1);
+        await settle();
+        await el.updateComplete;
+        expect(el.shadowRoot!.querySelector('.frame')!.classList.contains('video')).toBe(true);
+        const css = (el.constructor as typeof AimMediaViewer & { styles: Array<{ cssText: string }> }).styles.map((x) => x.cssText).join('\n');
+        expect(css).toMatch(/\.frame\.video \.stage,\s*\.frame\.audio \.stage \{[^}]*grid-area: 1 \/ 1 \/ 2 \/ 2/);
+        expect(css).toMatch(/\.stage \{[^}]*grid-area: 1 \/ 1 \/ 3 \/ 2/);
+        el.go(2);
+        await settle();
+        await el.updateComplete;
+        expect(el.shadowRoot!.querySelector('.frame')!.classList.contains('audio')).toBe(true);
+        expect(el.shadowRoot!.querySelector('.zoom, .tool.copy')).toBeNull();
+        expect(el.shadowRoot!.querySelector('.tool.save')).not.toBeNull();
     });
 
     it('closes on a click in the margin round the picture (the backdrop)', async () => {

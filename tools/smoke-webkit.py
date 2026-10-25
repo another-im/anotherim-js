@@ -2286,35 +2286,70 @@ OPEN_VIEWER = (
 # title bar over the top right. The viewer's close must stay out of it (#31).
 WINDOW_BUTTONS_BOX = (f"(() => {{ const h = {SHELL}.querySelector('aim-chat-view')?.shadowRoot?.querySelector('header'); "
                       "const bottom = Math.max(40, h ? h.getBoundingClientRect().bottom : 0); return { left: innerWidth - 3 * 34 - 16, right: innerWidth, top: 0, bottom }; })()")
-VIEWER_SHUT = f"{VIEWER}.querySelector('.stage .shut')"
+VIEWER_SHUT = f"{VIEWER}.querySelector('.frame > .shut')"
+VIEWER_FRAME = f"{VIEWER}.querySelector('.frame')"
+VIEWER_BAND = f"{VIEWER}.querySelector('.band')"
+VIEWER_INFO = f"{VIEWER}.querySelector('.band .info')"
+VIEWER_TOOLS = f"{VIEWER}.querySelector('.band .tools')"
+# Two boxes share no pixel.
+APART = "((a, b) => a.right <= b.left + 1 || b.right <= a.left + 1 || a.bottom <= b.top + 1 || b.bottom <= a.top + 1)"
 
 
-def viewer_screens(width):
+def viewer_screens(width, theme):
+    """The viewer in Telegram's arrangement (the user, 2026-10-25: "file
+    name - above 'You 25 October 2.4 MB' (bottom left). counter - after file
+    info, in same area. control buttons, like zoom, copy, save - bottom
+    right. close button - top right. top right - only close button, yes."):
+    the close alone at the top right, the name over author · date · size and
+    the counter at the bottom left, the tools at the bottom right of a band
+    that fades in over a picture's lower edge and that a video's player ends
+    above. The picture's screen runs as the page that draws the window
+    buttons on Linux (data-csd), whose close the viewer's must stay clear of
+    (#31); the video's as one that does not, where the close sits in the
+    corner."""
     phone = ' phone' if width < 600 else ''
+    day = ' day' if theme == 'day' else ''
     if phone:
         frame = ('the viewer takes the whole window, dark', f"(() => {{ const c = {VIEWER_CARD}.getBoundingClientRect(); return c.width === innerWidth && c.height === innerHeight && getComputedStyle({VIEWER_CARD}).backgroundColor === 'rgb(13, 13, 13)'; }})()")
     else:
         frame = ('the viewer lies inset on a dim backdrop the chat shows through', f"(() => {{ const c = {VIEWER_CARD}.getBoundingClientRect(); const host = {VIEWER}.querySelector('aim-sheet'); "
                  f"return c.left === 24 && c.top === 24 && c.right === innerWidth - 24 && c.bottom === innerHeight - 24 && getComputedStyle({VIEWER_CARD}).backgroundColor === 'rgba(0, 0, 0, 0)' && getComputedStyle(host).backgroundColor === 'rgba(0, 0, 0, 0.82)'; }})()")
-    common = [
-        frame,
-        ('no cross in the header: the close is its own', f"!{VIEWER_CARD}.querySelector('header .x') && !!{VIEWER_SHUT} && {VIEWER_SHUT}.title === 'Close (Esc)'"),
-        ('the close is a 40px round over the top corner of the stage', inside(VIEWER_STAGE, '.shut') + f" && (() => {{ const r = {VIEWER_SHUT}.getBoundingClientRect(); const s = {VIEWER_STAGE}.getBoundingClientRect(); return r.width === 40 && r.height === 40 && s.right - r.right < 30 && r.top - s.top < 30 && getComputedStyle({VIEWER_SHUT}).borderRadius === '50%'; }})()"),
-        ("and clear of the window's own buttons", f"(() => {{ const r = {VIEWER_SHUT}.getBoundingClientRect(); const b = {WINDOW_BUTTONS_BOX}; return r.right <= b.left || r.left >= b.right || r.bottom <= b.top || r.top >= b.bottom; }})()"),
-        ('the position reads n / 2', f"/^[12] \\/ 2$/.test({VIEWER}.querySelector('.pos').textContent)"),
-        # The tools are the viewer's, slotted into the sheet's header: measured against it.
-        ('the header keeps its tools inside it', f"(() => {{ const h = {VIEWER_CARD}.querySelector('header').getBoundingClientRect(); const kids = [...{VIEWER}.querySelectorAll('.tools button')]; "
-         "return h.height > 0 && kids.length > 0 && kids.every((b) => { const r = b.getBoundingClientRect(); return r.left >= h.left - 1 && r.right <= h.right + 1 && r.top >= h.top - 1 && r.bottom <= h.bottom + 1; }); })()"),
-        ('the steps sit on the stage', inside(VIEWER_STAGE, '.step')),
-        ('the caption says who, under the stage', f"(() => {{ const c = {VIEWER}.querySelector('.caption'); return c.textContent.includes('Mira') && c.getBoundingClientRect().top >= {VIEWER_STAGE}.getBoundingClientRect().bottom - 1 && c.getBoundingClientRect().bottom <= innerHeight; }})()"),
-    ]
+
+    def common(name, size, csd):
+        corner = (("and clear of the window's own buttons, just under them", f"(() => {{ const r = {VIEWER_SHUT}.getBoundingClientRect(); const b = {WINDOW_BUTTONS_BOX}; const f = {VIEWER_FRAME}.getBoundingClientRect(); "
+                   "return (r.right <= b.left || r.left >= b.right || r.bottom <= b.top || r.top >= b.bottom) && r.top - b.bottom < 24; })()")
+                  if csd else
+                  ('with no window buttons drawn, in the very corner', f"(() => {{ const r = {VIEWER_SHUT}.getBoundingClientRect(); const f = {VIEWER_FRAME}.getBoundingClientRect(); return r.top - f.top === 12 && f.right - r.right === 12; }})()"))
+        return [
+            frame,
+            ('no title and no cross in the header: nothing is slotted into it', f"!{VIEWER_CARD}.querySelector('header .x') && !{VIEWER}.querySelector('[slot]') && getComputedStyle({VIEWER_CARD}.querySelector('h2')).display === 'none'"),
+            ('the close is a 40px round at the top right', f"!!{VIEWER_SHUT} && {VIEWER_SHUT}.title === 'Close (Esc)' && (() => {{ const r = {VIEWER_SHUT}.getBoundingClientRect(); const f = {VIEWER_FRAME}.getBoundingClientRect(); "
+             "return r.width === 40 && r.height === 40 && f.right - r.right <= 12 && r.top - f.top < 90 && r.left > f.left + f.width / 2; })() && " + f"getComputedStyle({VIEWER_SHUT}).borderRadius === '50%'"),
+            corner,
+            ('and the only thing up there: every other button and line sits lower', f"(() => {{ const s = {VIEWER_SHUT}.getBoundingClientRect(); return [...{VIEWER}.querySelectorAll('button, .info, .tools')].filter((x) => x !== {VIEWER_SHUT}).every((x) => {{ const r = x.getBoundingClientRect(); return r.height === 0 || r.top >= s.bottom; }}); }})()"),
+            ('the band lies along the bottom, white text with a soft shadow', f"(() => {{ const b = {VIEWER_BAND}.getBoundingClientRect(); const f = {VIEWER_FRAME}.getBoundingClientRect(); const cs = getComputedStyle({VIEWER_BAND}); "
+             "return Math.abs(b.bottom - f.bottom) <= 1 && b.left === f.left && b.right === f.right && cs.color === 'rgb(255, 255, 255)' && cs.textShadow !== 'none' && b.top > f.top + f.height / 2; })()"),
+            ('at the bottom left, 16px in (over the tools where a phone wraps them): the name, then author · date · size', f"(() => {{ const i = {VIEWER_INFO}; const r = i.getBoundingClientRect(); const f = {VIEWER_FRAME}.getBoundingClientRect(); const n = i.querySelector('.name'); const m = i.querySelector('.meta'); "
+             f"return r.left - f.left === 16 && (f.bottom - r.bottom < 24 || r.bottom <= {VIEWER_TOOLS}.getBoundingClientRect().top + 1) && n.textContent === '{name}' && /^Mira · .+, \\d{{1,2}}:\\d{{2}}.* · {size}$/.test(m.textContent) && n.getBoundingClientRect().bottom <= m.getBoundingClientRect().top + 1 && Math.abs(n.getBoundingClientRect().left - m.getBoundingClientRect().left) <= 1; }})()"),
+            ('the counter after them, in the same area', f"(() => {{ const p = {VIEWER_INFO}.querySelector('.file + .pos'); const t = {VIEWER_INFO}.querySelector('.file').getBoundingClientRect(); const r = p.getBoundingClientRect(); "
+             "return /^[12] of 2$/.test(p.textContent) && r.left >= t.right && Math.abs(r.bottom - t.bottom) <= 3; })()"),
+            ('the tools at the bottom right, 16px in, clear of the file', f"(() => {{ const t = {VIEWER_TOOLS}.getBoundingClientRect(); const f = {VIEWER_FRAME}.getBoundingClientRect(); "
+             f"return Math.abs(f.right - 16 - t.right) <= 1 && f.bottom - t.bottom < 24 && t.left > f.left + 16 && {APART}(t, {VIEWER_INFO}.getBoundingClientRect()); }})()"),
+            ('every tool inside the frame', inside(VIEWER_FRAME, '.tools button')),
+            ('the steps sit on the stage, clear of the band', inside(VIEWER_STAGE, '.step') + f" && [...{VIEWER}.querySelectorAll('.step')].every((s) => s.getBoundingClientRect().bottom <= {VIEWER_BAND}.getBoundingClientRect().top)"),
+        ]
+
     return [
-        (f'media viewer image{phone}', width, 720, [
+        (f'media viewer image{phone}{day}', width, 720, [
+            "document.documentElement.setAttribute('data-csd', '')",
             OPEN_VIEWER.replace('INDEX', '0'),
             "",
             ('the picture decoded, at its own size', f"(() => {{ const i = {VIEWER}.querySelector('img.photo'); return !!i && i.naturalWidth === 1600 && i.src.startsWith('blob:'); }})()"),
             ('and fitted inside the stage', inside(VIEWER_STAGE, 'img.photo')),
-            *common,
+            ('the stage takes the whole frame, under the band', f"(() => {{ const s = {VIEWER_STAGE}.getBoundingClientRect(); const f = {VIEWER_FRAME}.getBoundingClientRect(); return s.top === f.top && s.bottom === f.bottom; }})()"),
+            ('the band fades in over the picture', f"getComputedStyle({VIEWER_BAND}).backgroundImage.startsWith('linear-gradient')"),
+            *common('pond.jpg', '180 KB', True),
+            ('the tools: zoom out, the percentage, zoom in, full screen, copy, save, in that order', f"[...{VIEWER_TOOLS}.querySelectorAll('button')].map((b) => b.classList[1]).filter((c) => c !== 'share').join() === 'zoom-out,pct,zoom-in,fs,copy,save'"),
             ('Previous is disabled on the first', f"{VIEWER}.querySelector('.prev').disabled && !{VIEWER}.querySelector('.next').disabled"),
             ('the cursor over the picture says zoom in', f"getComputedStyle({VIEWER}.querySelector('img.photo')).cursor === 'zoom-in'"),
             ('the zoom buttons: out disabled at fit, the scale in percent', f"{VIEWER}.querySelector('.zoom-out').disabled && !{VIEWER}.querySelector('.zoom-in').disabled && /^\\d+%$/.test({VIEWER}.querySelector('.pct').textContent)"),
@@ -2327,24 +2362,35 @@ def viewer_screens(width):
             ('Zoom in scales it by half again', f"{VIEWER}.querySelector('img.photo').style.transform.includes('scale(1.5)') && !{VIEWER}.querySelector('.zoom-out').disabled"),
             f"{VIEWER}.querySelector('.pct').click()",
             ('the percentage fits it again', f"{VIEWER}.querySelector('img.photo').style.transform.includes('scale(1)')"),
-        ]),
-        (f'media viewer video{phone}', width, 720, [
+            f"{VIEWER}.dispatchEvent(new KeyboardEvent('keydown', {{ key: 'ArrowRight', bubbles: true, composed: true }}))",
+            ('the right arrow steps on: the counter and the name follow', f"{VIEWER_INFO}.querySelector('.pos').textContent === '2 of 2' && {VIEWER_INFO}.querySelector('.name').textContent === 'ducks.webm'"),
+            f"{VIEWER}.dispatchEvent(new KeyboardEvent('keydown', {{ key: 'ArrowLeft', bubbles: true, composed: true }}))",
+            "",
+        ], '', None, theme),
+        (f'media viewer video{phone}{day}', width, 720, [
             OPEN_VIEWER.replace('INDEX', '1'),
             "",
             ('the video is a player with controls', f"(() => {{ const v = {VIEWER}.querySelector('video.movie'); return !!v && v.controls && v.src.startsWith('blob:'); }})()"),
             ('VP8 in WebM decodes here: its size is read', f"(() => {{ const v = {VIEWER}.querySelector('video.movie'); return !!v && v.readyState >= 1 && v.videoWidth === 96; }})()"),
             ('the player fills the stage and no more', inside(VIEWER_STAGE, 'video.movie')),
-            *common,
+            ("and ends above the band: its own controls are not under it", f"{VIEWER}.querySelector('video.movie').getBoundingClientRect().bottom <= {VIEWER_BAND}.getBoundingClientRect().top + 1"),
+            *common('ducks.webm', '3 KB', False),
+            ('the tools: full screen and save, no zoom or copy for a video', f"[...{VIEWER_TOOLS}.querySelectorAll('button')].map((b) => b.classList[1]).filter((c) => c !== 'share').join() === 'fs,save'"),
             ('Next is disabled on the last', f"{VIEWER}.querySelector('.next').disabled && !{VIEWER}.querySelector('.prev').disabled"),
             f"{VIEWER}.dispatchEvent(new KeyboardEvent('keydown', {{ key: 'ArrowLeft', bubbles: true, composed: true }}))",
-            ('the left arrow steps back to the picture', f"{VIEWER}.querySelector('.pos').textContent === '1 / 2' && !!{VIEWER}.querySelector('img.photo')"),
+            ('the left arrow steps back to the picture', f"{VIEWER}.querySelector('.pos').textContent === '1 of 2' && !!{VIEWER}.querySelector('img.photo')"),
             f"{VIEWER_SHUT}.click()",
             ('the close button closes it', f"!{OVERLAYS}.querySelector('aim-media-viewer')"),
-        ]),
+            # Open again on the video, for the picture.
+            OPEN_VIEWER.replace('INDEX', '1'),
+            "",
+            ('opened again on the video', f"!!{VIEWER}.querySelector('video.movie') && {VIEWER_INFO}.querySelector('.pos').textContent === '2 of 2'"),
+        ], '', None, theme),
     ]
 
 
-SCREENS += viewer_screens(1100) + viewer_screens(380)
+for _theme in ('night', 'day'):
+    SCREENS += viewer_screens(1100, _theme) + viewer_screens(380, _theme)
 
 
 # The clip a phone sends: H.264 (constrained baseline) with AAC in MP4, 0.6 s
