@@ -225,7 +225,7 @@
         "one": "Tas jums tika nosūtīts šifrēts. {chat} nav pilnīgas šifrēšanas, tāpēc fails tiks augšupielādēts vēlreiz bez šifrēšanas un serveris to varēs izlasīt.",
         "other": "Tie jums tika nosūtīti šifrēti. {chat} nav pilnīgas šifrēšanas, tāpēc faili tiks augšupielādēti vēlreiz bez šifrēšanas un serveris tos varēs izlasīt."
     },
-    "Keeps every earlier version of a message on this device: the text before each edit, and what a deleted message said. The sender is not told. Off: only the latest version is kept.": "Glabā šajā ierīcē visas ziņas iepriekšējās versijas: tekstu pirms katra labojuma un to, kas bija dzēstajā ziņā. Sūtītājam par to netiek paziņots. Izslēgts: tiek glabāta tikai jaunākā versija.",
+    "Keeps every earlier version of a message on this device: the text before each edit, and what a retracted message said. The sender is not told. Off: only the latest version is kept.": "Glabā šajā ierīcē visas ziņas iepriekšējās versijas: tekstu pirms katra labojuma un to, kas bija atsauktajā ziņā. Sūtītājam par to netiek paziņots. Izslēgts: tiek glabāta tikai jaunākā versija.",
     "Link {network}": "Sasaistīt {network}",
     "Preserve complete history": "Saglabāt pilnu vēsturi",
     "Send this file unencrypted?": {

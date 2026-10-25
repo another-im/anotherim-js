@@ -229,7 +229,7 @@
         "many": "Jie jums atsiųsti užšifruoti. {chat} neturi ištisinio šifravimo, todėl failai bus įkelti iš naujo be šifravimo ir serveris galės juos perskaityti.",
         "other": "Jie jums atsiųsti užšifruoti. {chat} neturi ištisinio šifravimo, todėl failai bus įkelti iš naujo be šifravimo ir serveris galės juos perskaityti."
     },
-    "Keeps every earlier version of a message on this device: the text before each edit, and what a deleted message said. The sender is not told. Off: only the latest version is kept.": "Šiame įrenginyje saugo visas ankstesnes žinutės versijas: tekstą prieš kiekvieną keitimą ir tai, kas buvo ištrintoje žinutėje. Siuntėjui apie tai nepranešama. Išjungta: saugoma tik naujausia versija.",
+    "Keeps every earlier version of a message on this device: the text before each edit, and what a retracted message said. The sender is not told. Off: only the latest version is kept.": "Šiame įrenginyje saugo visas ankstesnes žinutės versijas: tekstą prieš kiekvieną keitimą ir tai, kas buvo atšauktoje žinutėje. Siuntėjui apie tai nepranešama. Išjungta: saugoma tik naujausia versija.",
     "Link {network}": "Susieti {network}",
     "Preserve complete history": "Išsaugoti visą istoriją",
     "Send this file unencrypted?": {

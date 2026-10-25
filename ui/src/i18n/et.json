@@ -221,7 +221,7 @@
         "one": "See saadeti sulle krüpteeritult. {chat} pole otspunktkrüpteeritud, seega laaditakse fail uuesti üles krüpteerimata ja server saab seda lugeda.",
         "other": "Need saadeti sulle krüpteeritult. {chat} pole otspunktkrüpteeritud, seega laaditakse failid uuesti üles krüpteerimata ja server saab neid lugeda."
     },
-    "Keeps every earlier version of a message on this device: the text before each edit, and what a deleted message said. The sender is not told. Off: only the latest version is kept.": "Hoiab selles seadmes sõnumi kõiki varasemaid versioone: teksti enne iga muudatust ja seda, mida kustutatud sõnum ütles. Saatjale sellest ei teatata. Väljas: hoitakse ainult viimast versiooni.",
+    "Keeps every earlier version of a message on this device: the text before each edit, and what a retracted message said. The sender is not told. Off: only the latest version is kept.": "Hoiab selles seadmes sõnumi kõiki varasemaid versioone: teksti enne iga muudatust ja seda, mida tagasi võetud sõnum ütles. Saatjale sellest ei teatata. Väljas: hoitakse ainult viimast versiooni.",
     "Link {network}": "Seo {network}",
     "Preserve complete history": "Säilita täielik ajalugu",
     "Send this file unencrypted?": {

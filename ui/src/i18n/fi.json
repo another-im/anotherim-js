@@ -221,7 +221,7 @@
         "one": "Se lähetettiin sinulle salattuna. {chat} ei ole päästä päähän salattu, joten tiedosto ladataan uudelleen ilman salausta ja palvelin voi lukea sen.",
         "other": "Ne lähetettiin sinulle salattuina. {chat} ei ole päästä päähän salattu, joten tiedostot ladataan uudelleen ilman salausta ja palvelin voi lukea ne."
     },
-    "Keeps every earlier version of a message on this device: the text before each edit, and what a deleted message said. The sender is not told. Off: only the latest version is kept.": "Säilyttää tällä laitteella viestin kaikki aiemmat versiot: tekstin ennen jokaista muokkausta ja sen, mitä poistettu viesti sanoi. Lähettäjälle ei kerrota. Pois: vain uusin versio säilytetään.",
+    "Keeps every earlier version of a message on this device: the text before each edit, and what a retracted message said. The sender is not told. Off: only the latest version is kept.": "Säilyttää tällä laitteella viestin kaikki aiemmat versiot: tekstin ennen jokaista muokkausta ja sen, mitä peruttu viesti sanoi. Lähettäjälle ei kerrota. Pois: vain uusin versio säilytetään.",
     "Link {network}": "Yhdistä {network}",
     "Preserve complete history": "Säilytä koko historia",
     "Send this file unencrypted?": {

@@ -1578,7 +1578,7 @@ export class AimPreferences extends LitElement {
         return toggleRow({
             title: t('Preserve complete history'),
             subtitle: t(
-                'Keeps every earlier version of a message on this device: the text before each edit, and what a deleted message said. The sender is not told. Off: only the latest version is kept.',
+                'Keeps every earlier version of a message on this device: the text before each edit, and what a retracted message said. The sender is not told. Off: only the latest version is kept.',
             ),
             checked: preservesHistory(this.store.settings),
             cls: 'preserve-history',

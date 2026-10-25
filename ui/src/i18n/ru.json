@@ -229,7 +229,7 @@
         "many": "Их прислали вам зашифрованными. Чат {chat} без сквозного шифрования, поэтому файлы будут загружены заново без шифрования и сервер сможет их прочитать.",
         "other": "Их прислали вам зашифрованными. Чат {chat} без сквозного шифрования, поэтому файлы будут загружены заново без шифрования и сервер сможет их прочитать."
     },
-    "Keeps every earlier version of a message on this device: the text before each edit, and what a deleted message said. The sender is not told. Off: only the latest version is kept.": "Хранит на этом устройстве все прежние версии сообщения: текст до каждого изменения и то, что было в удалённом сообщении. Отправитель об этом не узнает. Выключено: хранится только последняя версия.",
+    "Keeps every earlier version of a message on this device: the text before each edit, and what a retracted message said. The sender is not told. Off: only the latest version is kept.": "Хранит на этом устройстве все прежние версии сообщения: текст до каждого изменения и то, что было в отозванном сообщении. Отправитель об этом не узнает. Выключено: хранится только последняя версия.",
     "Link {network}": "Привязать {network}",
     "Preserve complete history": "Сохранять полную историю",
     "Send this file unencrypted?": {

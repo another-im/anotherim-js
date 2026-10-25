@@ -588,7 +588,7 @@
   },
   "Keep attachments decrypted on disk": "",
   "Keep copies of sent files up to": "",
-  "Keeps every earlier version of a message on this device: the text before each edit, and what a deleted message said. The sender is not told. Off: only the latest version is kept.": "",
+  "Keeps every earlier version of a message on this device: the text before each edit, and what a retracted message said. The sender is not told. Off: only the latest version is kept.": "",
   "Kept in this browser.": "",
   "Key held by Windows Hello.": "",
   "Key in StrongBox, released with your screen lock or fingerprint.": "",
