@@ -80,6 +80,30 @@ export function isDirectUrl(url: string): boolean {
 }
 
 /**
+ * A Telegram secret chat's file (libtacky's mtproto.tcl): `mtproto:<id>/<chat
+ * tag>/<name>` since libtacky 1.1.3, `mtproto:<id>/<name>` before. Nothing
+ * to GET: the ciphertext stays on Telegram until the reader asks for it,
+ * when the backend fetches it through the gateway (`file download`, never
+ * automatically) and keeps it sealed at rest; the bytes are then read
+ * through `file read`, decrypted there.
+ */
+export function isMtprotoUrl(url: string): boolean {
+    return /^mtproto:/i.test(url);
+}
+
+/**
+ * The file name an `mtproto:` url ends in, either shape: the chat tag is
+ * the first 16 hex digits of the chat JID's SHA-1. '' for any other url.
+ */
+export function mtprotoFileName(url: string): string {
+    if (!isMtprotoUrl(url)) return '';
+    const parts = url.slice('mtproto:'.length).split('/');
+    if (parts.length < 2) return '';
+    const rest = parts.length > 2 && /^[0-9a-f]{16}$/i.test(parts[1]!) ? parts.slice(2) : parts.slice(1);
+    return rest.join('/');
+}
+
+/**
  * The media types a blob made from an attachment may carry.
  *
  * An object URL has this page's origin, and "Open" and "Save" put one where
@@ -373,11 +397,12 @@ export class Attachments {
          * "nothing happened and nobody said why" looks like from the outside.
          */
         const direct = isDirectUrl(url);
+        const secret = isMtprotoUrl(url);
         // A direct file of our own keeps its path too: the backend rewrites
         // the url to `p2p:` once the contact's device has it, and the sender
         // reads the file where it was sent from (#47).
         if (opts.path) this.#paths.set(url, opts.path);
-        if (!direct && !fetchable(url)) {
+        if (!direct && !secret && !fetchable(url)) {
             trace('media', 'want: not a fetchable url', { url: loggable(url) });
             return;
         }
@@ -401,6 +426,12 @@ export class Attachments {
         // refusal would otherwise begin, `#fetch` and `#refuse`.)
         const draw = opts.auto === true || opts.draw === true;
         if (draw && opts.mime?.startsWith('image/') && this.#drawKept(url)) return;
+        // A Telegram secret chat's file is never fetched by itself: drawn
+        // when this device already holds it, else it waits for a tap.
+        if (opts.auto && secret) {
+            this.#heldOrIdle(url, opts);
+            return;
+        }
         // A direct file is already on this device: reading it asks nobody
         // for anything, so the policy about outbound requests does not apply.
         if (opts.auto && !direct) {
@@ -443,6 +474,29 @@ export class Attachments {
             if (!(await this.#isCached(url)) || this.#state.get(url)?.state !== 'idle') return;
             trace('media', 'want: refused, but the bytes are in the cache', { url: loggable(url) });
             this.#start(url, { ...opts, auto: false });
+        })();
+    }
+
+    /**
+     * A Telegram secret chat's file a row draws by itself: `idle` ("Tap to
+     * load"), then drawn from its kept thumbnail or, when the backend holds
+     * the file already (opened before), from `file read` -- which asks
+     * nobody for anything. A file not on this device stays `idle`: only a
+     * tap has the gateway asked for it (`#fetchMtproto`).
+     */
+    #heldOrIdle(url: string, opts: { mime?: string }): void {
+        trace('media', 'want: a secret chat file, never fetched by itself', { url: loggable(url) });
+        this.#set(url, { state: 'idle', loaded: 0, total: 0, src: '', width: 0, height: 0, error: '' });
+        void (async () => {
+            if (opts.mime?.startsWith('image/') && (await this.#askKept(url))) return;
+            let bytes: Uint8Array;
+            try {
+                bytes = await this.#api.fileRead(this.#account(), url);
+            } catch {
+                return; // Not on this device yet.
+            }
+            if (this.#state.get(url)?.state !== 'idle') return;
+            await this.#finish(url, new Blob([bytes as BlobPart], { type: safeBlobType(opts.mime ?? '') }), opts.mime ?? '').catch(() => undefined);
         })();
     }
 
@@ -666,8 +720,8 @@ export class Attachments {
         if (local) return local.arrayBuffer();
         const own = await this.#ownBytes(url);
         if (own) return own.buffer.slice(own.byteOffset, own.byteOffset + own.byteLength) as ArrayBuffer;
-        if (isDirectUrl(url)) {
-            const bytes = await this.#api.fileRead(this.#account(), url);
+        if (isDirectUrl(url) || isMtprotoUrl(url)) {
+            const bytes = isMtprotoUrl(url) ? await this.#mtprotoBytes(url) : await this.#api.fileRead(this.#account(), url);
             return bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer;
         }
         const secret = parseAesgcmUrl(url);
@@ -843,6 +897,7 @@ export class Attachments {
         // the sender's store does not hold (#47).
         const own = await this.#ownBytes(url);
         if (!own && isDirectUrl(url)) return this.#read(url, mime);
+        if (!own && isMtprotoUrl(url)) return this.#fetchMtproto(url, mime);
         if (own) {
             trace('media', 'fetch: our own file, from its path', { url: loggable(url), bytes: own.byteLength });
             return this.#finish(url, new Blob([own as BlobPart], { type: safeBlobType(mime) }), mime).catch((err: unknown) =>
@@ -1060,6 +1115,47 @@ export class Attachments {
             trace('media', 'read: failed', { url, error: err });
             this.#set(url, { state: 'failed', loaded: 0, total: 0, src: '', width: 0, height: 0, error: message(err) });
         }
+    }
+
+    /**
+     * A Telegram secret chat's file the reader asked for: the backend has
+     * the gateway hand over the ciphertext, opens it and keeps it sealed
+     * (`#mtprotoBytes`), and the bytes go the way a fetched file's go.
+     * Progress comes as `file <Update>` (`progress`).
+     */
+    async #fetchMtproto(url: string, mime: string): Promise<void> {
+        try {
+            const bytes = await this.#mtprotoBytes(url);
+            trace('media', 'mtproto: got bytes', { url: loggable(url), bytes: bytes.byteLength });
+            await this.#finish(url, new Blob([bytes as BlobPart], { type: safeBlobType(mime) }), mime);
+        } catch (err) {
+            trace('media', 'mtproto: failed', { url: loggable(url), error: err });
+            this.#set(url, { state: 'failed', loaded: 0, total: 0, src: '', width: 0, height: 0, error: message(err) });
+        }
+    }
+
+    /**
+     * The plain bytes of an `mtproto:` file: `file download` (the backend's
+     * own cache when it has the file, else the gateway asked for it), then
+     * `file read`. Since libtacky 1.1.3 the download answers no path -- the
+     * file is kept encrypted at rest unless the reader keeps attachments
+     * decrypted -- so the bytes always come through `file read`, which
+     * decrypts what it keeps sealed.
+     */
+    async #mtprotoBytes(url: string): Promise<Uint8Array> {
+        const acc = this.#account();
+        await this.#api.fileDownload(acc, url);
+        return this.#api.fileRead(acc, url);
+    }
+
+    /**
+     * How far the backend's own download of `url` is (`file <Update>`):
+     * only for a transfer this page is waiting on, and only while it runs.
+     */
+    progress(url: string, loaded: number, total: number): void {
+        const t = this.#state.get(url);
+        if (t?.state !== 'active') return;
+        this.#set(url, { ...t, loaded: Math.max(0, loaded) || 0, total: Math.max(0, total) || 0 });
     }
 
     /**

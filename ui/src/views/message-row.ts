@@ -21,6 +21,7 @@ import { incomingTrust, readEye, shield, shieldFill, shieldStyles, shieldTitle, 
 import { fingerprintGroups } from './fingerprint.js';
 import { omemoVersionLabel } from './omemo-version.js';
 import { ttlLabel, ttlLeft, ttlShort } from '../state/mtproto.js';
+import { mtprotoFileName } from '../state/attachments.js';
 import './avatar.js';
 import { modules } from '../edition.js';
 
@@ -1719,9 +1720,9 @@ export class AimMessageRow extends LitElement {
                       title=${t('Open or save')}
                       @click=${() => this.#fire('choose-attachment', { url: a.url, name: a.name, mime: a.mime })}
                   >
-                      ${a.name || a.url}
+                      ${a.name || mtprotoFileName(a.url) || a.url}
                   </button>`
-                : html`<span class="grow">${a.name || a.url}</span>`}
+                : html`<span class="grow">${a.name || mtprotoFileName(a.url) || a.url}</span>`}
             <span class="dim">${size(a.size)}</span>
             ${here
                 ? html`<button

@@ -6,6 +6,23 @@ talks to the server.
 
 ## Unreleased
 
+Built on libtacky 1.1.3.
+
+**From libtacky 1.1.3** (after a review of everything since 1.1.1):
+- Telegram secret chats: a picture or file in one stays encrypted on this
+  device, as an encrypted chat's files do; two secret chats can no longer
+  mix up their files' keys; a file you send there is never sent in the
+  clear; a contact on a gateway that does not relay secret chats is never
+  taken for one, nor a private message in a group chat; one accept of an
+  offer at a time; messages that come out of order or garbled no longer
+  end the chat.
+- Linking or unlinking a network can never be pointed at your own server
+  or account: it could have deleted the account or changed its password.
+- A gateway's registration form can show only a web address (http or
+  https) and only plain pictures, never a script or an SVG.
+- A stranger's name in the chat list cannot carry hidden or
+  right-to-left characters that change how it reads.
+
 **Changed**
 - The XML console opens inside the main window: on a computer as a column
   at the right edge, beside the chat and its Members or details column,
@@ -273,6 +290,10 @@ talks to the server.
   turn encryption off where the system keeps the key.
 
 **Fixed**
+- A picture or file in a Telegram secret chat opens: a tap has it fetched
+  through the gateway and shows it, and Open, Save and the gallery work as
+  in any chat. It is never downloaded by itself; one already on this
+  device shows at once. Its name shows where the address used to.
 - Inviting people to a group chat can be found: Invite… sits at the
   bottom of the room's member list, in the chat's own … menu and in Room
   details. It opens a list of your contacts, without the people already

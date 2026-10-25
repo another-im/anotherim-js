@@ -1,7 +1,7 @@
 import type { Args, JsonValue } from '../frames.js';
 import type { MtprotoChatInfo, MtprotoKey, MtprotoState } from '../generated/api.js';
 import type { ChatEntry, Message } from '../model.js';
-import { ACCOUNT, CHATS, HISTORY, TELEGRAM_PEER, nowUs } from './fixtures.js';
+import { ACCOUNT, AVATARS, CHATS, HISTORY, TELEGRAM_PEER, nowUs, share } from './fixtures.js';
 import { findMockHandler, mockHandler, mockStartup, type MockContext } from './handlers.js';
 
 /*
@@ -14,7 +14,11 @@ import { findMockHandler, mockHandler, mockStartup, type MockContext } from './h
  * gateway's offline nudge. A chat started here is `requested` and, in a
  * scripted run, `ready` two seconds later, as if she accepted on her phone.
  * Edits and reactions in a secret chat are refused, as libtacky refuses
- * them. The key is a fixed 36-byte hash, drawn as Telegram draws it.
+ * them. The key is a fixed 36-byte hash, drawn as Telegram draws it. Mari
+ * sent a picture, `mtproto:<id>/<chat tag>/<name>` as libtacky 1.1.3 names
+ * a secret chat's file: not on the device until it is opened (`file
+ * download`, which the mock answers at once, the file then kept for `file
+ * read`), never fetched by itself.
  */
 
 /** The ready chat's JID: Mari's, on the gateway, chat 1001. */
@@ -65,8 +69,12 @@ function row(body: string, outgoing: boolean, ago: number, extra: Partial<Messag
     } as Message;
 }
 
+/** Mari's picture in the ready chat: the chat tag is the first 16 hex digits of the chat JID's SHA-1. */
+export const SECRET_PHOTO_URL = 'mtproto:5077001/3f1c9a07b2d45e86/harbour.png';
+
 const secretRows: Message[] = [
     row('Tere! Is this the secret one?', false, 300),
+    row('', false, 270, { content: share({ url: SECRET_PHOTO_URL, name: 'harbour.png', mime: 'image/png', size: 2_780, width: 48, height: 48 }) }),
     row('Yes: only my laptop and your phone have the key.', true, 240),
     row('Then this goes away 30 seconds after you read it.', false, 60, { ttl: 30 }),
 ];
@@ -283,6 +291,35 @@ function offer(ctx: MockContext): void {
     addRow(ctx, OFFERED_CHAT, 'offered');
     ctx.emit('mtproto', 'Request', { acc: ctx.acc, chat: OFFERED_CHAT, peer: TELEGRAM_PEER, name: 'Mari Kask', date: Math.floor(Date.now() / 1000) });
 }
+
+/*
+ * A secret chat's file: `file download` fetches it through the gateway (here
+ * at once, with the progress libtacky's file <Update> gives) and answers ''
+ * since it is kept sealed; `file read` answers its bytes once it is here,
+ * else libtacky's "file is not on disk".
+ */
+function held(ctx: MockContext): Set<string> {
+    let s = ctx.state.get('mtproto-files') as Set<string> | undefined;
+    if (!s) ctx.state.set('mtproto-files', (s = new Set()));
+    return s;
+}
+
+mockHandler('file.download', (args, ctx) => {
+    const url = String(args.url ?? '');
+    if (!/^mtproto:/i.test(url)) throw new Error('unsupported url scheme');
+    if (args.auto === true || args.auto === 1) return '';
+    const total = 2_780;
+    ctx.emit('file', 'Update', { acc: ctx.acc, id: 1, url, direction: 'download', state: 'active', loaded: 0, total, encrypted: true, localpath: '' });
+    held(ctx).add(url);
+    ctx.emit('file', 'Update', { acc: ctx.acc, id: 1, url, direction: 'download', state: 'done', loaded: total, total, encrypted: true, localpath: '' });
+    return '';
+});
+
+mockHandler('file.read', (args, ctx) => {
+    const url = String(args.url ?? '');
+    if (!held(ctx).has(url)) throw new Error('file is not on disk');
+    return AVATARS['pavel@another.im']!.data;
+});
 
 mockHandler('mock.mtprotoOffer', (_args, ctx) => offer(ctx));
 mockHandler('mock.mtprotoTyping', (args, ctx) => ctx.emit('mtproto', 'Typing', { acc: ctx.acc, chat: String(args.chat ?? SECRET_CHAT) }));

@@ -82,6 +82,13 @@ The `mtproto` module of the design's §3.3 (`start`, `accept`, `decline`,
 - a sticker is `stickers send` with the chat's JID, and arrives as any
   sticker row (`Message.sticker`), a video one (`video/webm`) played, an
   animated one (`application/x-tgsticker`) shown as its emoji.
+- a file's url is `mtproto:<id>/<chat tag>/<name>` (since 1.1.3;
+  `mtproto:<id>/<name>` before, still read): never fetched by itself, a
+  row waits for a tap, then `file download` has the gateway hand the
+  ciphertext over and `file read` gives the bytes, since libtacky keeps
+  the file sealed at rest and the download answers no path
+  (`state/attachments.ts`, `#fetchMtproto`); a file already on the device
+  is drawn from `file read` at once.
 
 `ui/src/protocol/generated/api.ts` is generated from the libtacky
 submodule's schema (`tools/api/api.py gen --ts`).

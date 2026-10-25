@@ -47,11 +47,14 @@ export class Backend {
      * the page's clock does not. A sticker pack made or grown from files
      * answers once libtacky has uploaded every picture (XEP-0363, each
      * bounded as `message send_file`'s upload is): a pack of many pictures
-     * took longer than 30 s and was given up on mid-upload (#39).
+     * took longer than 30 s and was given up on mid-upload (#39). A
+     * Telegram secret chat's file is `file download`ed through its gateway
+     * (state/attachments.ts).
      */
     static readonly UNTIMED: ReadonlySet<string> = new Set([
         'http.upload',
         'http.download',
+        'file.download',
         'stickers.create_pack',
         'stickers.add',
         'stickers.add_files',

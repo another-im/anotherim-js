@@ -1663,6 +1663,10 @@ export class Store {
         this.#backend.on('file', 'Update', (args) => {
             if (str(args.acc) && str(args.acc) !== this.#state.activeAccount) return;
             this.#direct.handle(args);
+            // A Telegram secret chat's file the backend fetches for a row.
+            if (str(args.direction) === 'download' && /^mtproto:/i.test(str(args.url))) {
+                this.#attachments.progress(str(args.url), Number(args.loaded) || 0, Number(args.total) || 0);
+            }
             // The backend's own upload could not open its file (`file
             // upload`'s words): it is gone, and a retry would fail the same.
             if (str(args.state) === 'failed' && str(args.error) === 'file not readable' && str(args.localpath)) {

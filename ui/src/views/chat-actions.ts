@@ -3,6 +3,7 @@ import { messageAttachments, messageBody, messageCall } from '../protocol/model.
 import { chatSearch } from '../state/chat-search.js';
 import { drafts, label } from '../state/drafts.js';
 import { carriesEncryptedFile } from '../state/forward.js';
+import { mtprotoFileName } from '../state/attachments.js';
 import { preservesHistory } from '../state/preferences.js';
 import { reason } from '../state/reason.js';
 import { selectable, selection } from '../state/selection.js';
@@ -337,7 +338,7 @@ export function openAttachment(store: Store, url: string, mime = '', name = ''):
  * shell keeps it saved and the toast says so (`open.rs`).
  */
 export async function openOrSave(store: Store, a: { url: string; name?: string; mime?: string }): Promise<void> {
-    const name = a.name || t('file');
+    const name = a.name || mtprotoFileName(a.url) || t('file');
     const choice = await store.ui.choose({
         title: name,
         text: t('Open it with the app your system uses for this kind of file, or save it?'),

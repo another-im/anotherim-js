@@ -4,7 +4,9 @@ import type { JsonValue } from '../src/protocol/frames.js';
 import type { ChatEntry, Message, Transfer } from '../src/protocol/model.js';
 import { Backend } from '../src/protocol/backend.js';
 import { MockTransport } from '../src/protocol/mock/mock-transport.js';
-import { MOCK_KEY_HASH, SECRET_CHAT, telegramHex } from '../src/protocol/mock/mtproto.js';
+import { MOCK_KEY_HASH, SECRET_CHAT, SECRET_PHOTO_URL, telegramHex } from '../src/protocol/mock/mtproto.js';
+import { TackyApi } from '../src/protocol/api.js';
+import { Attachments, isMtprotoUrl, mtprotoFileName } from '../src/state/attachments.js';
 import { TELEGRAM_PEER, attachment, media } from '../src/protocol/mock/fixtures.js';
 import {
     IDENTICON_COLORS,
@@ -496,6 +498,103 @@ describe('the mock', () => {
         expect(store.state.chats.find((c) => c.jid === `${TELEGRAM_PEER}/e2e-2002`)?.mtproto_state).toBe('offered');
         const key = await backend.request<Record<string, JsonValue>>('mtproto', 'fingerprint', { acc: ACC, chat: SECRET_CHAT });
         expect(key.hex).toBe(telegramHex(MOCK_KEY_HASH));
+        await backend.stop();
+    });
+});
+
+describe("a secret chat's files (libtacky 1.1.3: mtproto:<id>/<chat tag>/<name>, kept sealed)", () => {
+    const NEW = 'mtproto:5077001/3f1c9a07b2d45e86/harbour.png';
+    const OLD = 'mtproto:5077001/harbour.png';
+
+    it('reads the name from either shape of url', () => {
+        expect(isMtprotoUrl(NEW) && isMtprotoUrl(OLD) && isMtprotoUrl('MTPROTO:1/a')).toBe(true);
+        expect(isMtprotoUrl('https://x/y.png') || isMtprotoUrl('p2p:ab/c')).toBe(false);
+        expect(mtprotoFileName(NEW)).toBe('harbour.png');
+        expect(mtprotoFileName(OLD)).toBe('harbour.png');
+        // A name of 16 hex digits alone is a name, not a tag.
+        expect(mtprotoFileName('mtproto:9/0123456789abcdef')).toBe('0123456789abcdef');
+        expect(mtprotoFileName('mtproto:9/0123456789abcdef/a b.pdf')).toBe('a b.pdf');
+        expect(mtprotoFileName('mtproto:9')).toBe('');
+        expect(mtprotoFileName('https://x/y.png')).toBe('');
+    });
+
+    function backendWith(onDisk: Set<string>, fail = '') {
+        const calls: string[] = [];
+        const api = {
+            fileDownload: async (_acc: string, url: string) => {
+                calls.push(`download ${url}`);
+                if (fail) throw new Error(fail);
+                onDisk.add(url);
+                return '';
+            },
+            fileRead: async (_acc: string, url: string) => {
+                calls.push(`read ${url}`);
+                if (!onDisk.has(url)) throw new Error('file is not on disk');
+                return new Uint8Array([1, 2, 3]);
+            },
+            fileThumbnail: async () => null,
+            settingGet: async () => '',
+        } as unknown as TackyApi;
+        vi.stubGlobal('URL', Object.assign(URL, { createObjectURL: () => 'blob:tg', revokeObjectURL: () => undefined }));
+        const att = new Attachments(api, () => undefined);
+        att.useAccount(() => ACC);
+        att.useContactTest(() => true);
+        return { att, calls };
+    }
+
+    const settle = async () => {
+        for (let i = 0; i < 5; i++) await flush();
+    };
+
+    it('is never fetched by itself: a row waits for a tap, unless the device holds it already', async () => {
+        for (const url of [NEW, OLD]) {
+            const { att, calls } = backendWith(new Set());
+            att.want(url, { auto: true, mime: 'application/pdf', from: PEER });
+            await settle();
+            expect(att.get(url)?.state).toBe('idle');
+            expect(calls).toEqual([`read ${url}`]);
+        }
+        const { att, calls } = backendWith(new Set([NEW]));
+        att.want(NEW, { auto: true, mime: 'application/pdf', from: PEER });
+        await settle();
+        expect(att.get(NEW)).toMatchObject({ state: 'done', loaded: 3 });
+        expect(calls).toEqual([`read ${NEW}`]);
+    });
+
+    it('a tap has the backend download it, then reads it through file read (no local path)', async () => {
+        const { att, calls } = backendWith(new Set());
+        att.want(NEW, { mime: 'application/pdf' });
+        await settle();
+        expect(calls).toEqual([`download ${NEW}`, `read ${NEW}`]);
+        expect(att.get(NEW)).toMatchObject({ state: 'done', loaded: 3, total: 3 });
+        // Open and Save get the same bytes, asked of the backend again.
+        expect([...(await att.bytes(NEW))]).toEqual([1, 2, 3]);
+        expect(calls.slice(2)).toEqual([`download ${NEW}`, `read ${NEW}`]);
+    });
+
+    it('a download the gateway refuses ends failed, with its words; progress shows while it runs', async () => {
+        const { att } = backendWith(new Set(), 'download: the gateway has no such file');
+        att.want(OLD, { mime: 'application/pdf' });
+        att.progress(OLD, 10, 40);
+        expect(att.get(OLD)).toMatchObject({ state: 'active', loaded: 10, total: 40 });
+        await settle();
+        expect(att.get(OLD)).toMatchObject({ state: 'failed', error: expect.stringContaining('no such file') });
+        // Not a transfer in hand: nothing moves.
+        att.progress(OLD, 20, 40);
+        expect(att.get(OLD)?.state).toBe('failed');
+    });
+
+    it("the mock's picture from Mari opens only once downloaded, kept sealed", async () => {
+        const backend = new Backend(new MockTransport({ autoScript: false }), { timeoutMs: 2000 });
+        await backend.start();
+        const api = new TackyApi(backend);
+        await expect(api.fileRead(ACC, SECRET_PHOTO_URL)).rejects.toThrow(/not on disk/);
+        const updates: JsonValue[] = [];
+        backend.on('file', 'Update', (a) => updates.push(a.state ?? ''));
+        expect(await api.fileDownload(ACC, SECRET_PHOTO_URL)).toBe('');
+        expect((await api.fileRead(ACC, SECRET_PHOTO_URL)).byteLength).toBeGreaterThan(100);
+        await flush();
+        expect(updates).toEqual(['active', 'done']);
         await backend.stop();
     });
 });

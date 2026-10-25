@@ -927,6 +927,19 @@ export class TackyApi {
     }
 
     /**
+     * Have the backend fetch a file to its own store (`file download`) and
+     * wait for it: what a Telegram secret chat's `mtproto:` file needs
+     * before `fileRead`, since only the backend can ask the gateway for it.
+     * Answers the local path, '' for a file kept encrypted at rest (always
+     * so for an `mtproto:` file since libtacky 1.1.3, unless attachments
+     * are kept decrypted); a failure is the error reply. Untimed
+     * (`Backend.UNTIMED`): the backend bounds the transfer itself.
+     */
+    async fileDownload(acc: string, url: string): Promise<string> {
+        return String((await this.wire.file.download<string>({ acc, url })) ?? '');
+    }
+
+    /**
      * The plain bytes of a file the backend holds (`file read`): a `p2p:`
      * url, which no HTTP GET could fetch since the file never touched a
      * server. Decrypted by the backend when it keeps ciphertext, so the page

@@ -25,6 +25,7 @@ import { registerSheet } from './sheets/registry.js';
 import { sharedStyles } from './shared-styles.js';
 import { sizeText } from './format.js';
 import { saveAttachment } from './file-actions.js';
+import { mtprotoFileName } from '../state/attachments.js';
 import './sheet.js';
 import './voice-note.js';
 import { itemAuthor, openMediaViewer, viewerItem } from './media-viewer.js';
@@ -463,7 +464,7 @@ export class AimMediaBrowser extends LitElement {
         return html`<div class="row file" data-key=${item.key}>
             <span class="kind">${icon('attachFile', 20)}</span>
             <div class="two">
-                <span class="l1">${a.name || a.url}</span>
+                <span class="l1">${a.name || mtprotoFileName(a.url) || a.url}</span>
                 <span class="l2">${a.size ? `${sizeText(a.size)} · ` : ''}${when}</span>
             </div>
             <div class="acts">${this.#saveButton(item)}${this.#showButton(item)}</div>

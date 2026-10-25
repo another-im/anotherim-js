@@ -278,6 +278,8 @@ SECRET_JS = '100200300@telegram.another.im/e2e-1001'
 OFFER_JS = '100200300@telegram.another.im/e2e-2002'
 OPEN_SECRET = f"anotherim.store.openChat('{SECRET_JS}')"
 OPEN_OFFER = f"anotherim.store.openChat('{OFFER_JS}')"
+# Mari's picture in it, a secret chat's file as libtacky 1.1.3 names one (mock/mtproto.ts SECRET_PHOTO_URL).
+SECRET_PHOTO = 'mtproto:5077001/3f1c9a07b2d45e86/harbour.png'
 E2E = f"{CHAT}.querySelector('aim-e2e-bar').shadowRoot"
 KEY = sheet('aim-e2e-key-sheet')
 MENU_ON_SECRET = (f"{ROWS}.filter((r) => r.message && !r.message.retracted).at(-1).shadowRoot.querySelector('.bubble')"
@@ -1272,6 +1274,17 @@ SCREENS = [
         ('the composer is there, its sticker button too', f"!!{CHAT}.querySelector('aim-composer') && !!{COMPOSER}.querySelector('.stickers, [data-tool=stickers], button[title*=ticker]')"),
         MENU_ON_SECRET,
         ('a message menu without Edit, Forward or reactions', f"(() => {{ const t = [...{OVERLAYS}.querySelectorAll('.menu button.item')].map((b) => b.textContent.trim()); return t.includes('Reply') && !t.includes('Edit') && !t.includes('Forward…') && !{OVERLAYS}.querySelector('.quick'); }})()"),
+    ]),
+    # libtacky 1.1.3: a secret chat's file is fetched only when asked for,
+    # through the gateway (`file download`), kept sealed and read back with
+    # `file read`.
+    ('secret chat file', 1100, 720, [
+        OPEN_SECRET,
+        "",
+        ("Mari's picture waits for a tap: nothing fetched by itself", f"anotherim.store.state.transfers['{SECRET_PHOTO}']?.state === 'idle' && {ROWS}.some((r) => !!r.shadowRoot.querySelector('.shot--waiting'))"),
+        f"anotherim.store.loadAttachment('{SECRET_PHOTO}', 'image/png')",
+        "",
+        ('tapped: downloaded, read back and drawn', f"anotherim.store.state.transfers['{SECRET_PHOTO}']?.state === 'done' && {ROWS}.some((r) => !!r.shadowRoot.querySelector('img.shot'))"),
     ]),
     ('secret chat timer', 1100, 720, [
         OPEN_SECRET,
