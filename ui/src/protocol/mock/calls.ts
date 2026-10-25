@@ -1,6 +1,6 @@
 import type { Args, JsonValue } from '../frames.js';
 import type { Message } from '../model.js';
-import { ACCOUNT } from './fixtures.js';
+import { ACCOUNT, nowUs } from './fixtures.js';
 import { mockHandler, type MockContext } from './handlers.js';
 import { mockSecurity } from './call-security.js';
 import { mockFrames } from './video-frames.js';
@@ -95,7 +95,7 @@ mockHandler('mock.callActive', (args: Args, ctx: MockContext) => {
         trust: 'undecided',
     });
     ctx.emit('calls', 'Security', mockSecurity(acc, sid));
-    ctx.emit('calls', 'Active', { acc, sid });
+    ctx.emit('calls', 'Active', { acc, sid, since: nowUs() });
     return sid;
 });
 

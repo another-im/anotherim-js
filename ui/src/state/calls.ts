@@ -487,6 +487,7 @@ export class Calls {
                     peer: str(args.to),
                     direction: 'outgoing',
                     state: 'calling',
+                    video: bool(args.video),
                 });
                 return;
             case 'Incoming':

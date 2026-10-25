@@ -1133,7 +1133,7 @@ export class MockTransport implements Transport {
                 const to = String(args.to ?? '');
                 const video = args.video === 1 || args.video === '1' || args.video === true;
                 this.#calls.set(sid, { sid, acc, peer: to, video, pc: null });
-                this.#emit('calls', 'Outgoing', { acc, sid, to });
+                this.#emit('calls', 'Outgoing', { acc, sid, to, video });
                 this.#later(() => this.#emit('calls', 'Ringing', { acc, sid }), 700);
                 this.#later(() => {
                     if (!this.#calls.has(sid)) return;
@@ -1176,7 +1176,7 @@ export class MockTransport implements Transport {
                 const state = String(args.state ?? '');
                 if (state === 'connected') {
                     this.#verified(call);
-                    this.#emit('calls', 'Active', { acc, sid });
+                    this.#emit('calls', 'Active', { acc, sid, since: nowUs() });
                 }
                 if (state === 'failed') {
                     this.#calls.delete(sid);
@@ -1395,7 +1395,7 @@ export class MockTransport implements Transport {
             // Nothing can connect here, so pretend the peer did.
             this.#later(() => {
                 this.#verified(call);
-                this.#emit('calls', 'Active', { acc, sid });
+                this.#emit('calls', 'Active', { acc, sid, since: nowUs() });
             }, 300);
             return;
         }
