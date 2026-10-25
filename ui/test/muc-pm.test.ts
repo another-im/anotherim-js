@@ -160,6 +160,8 @@ describe('the header of a private message', () => {
         const labels = menuItems('chat-header', { acc: ACC, chat: row as ChatEntry }, store).map((i) => i.label);
         expect(labels).toContain('Details…');
         expect(labels.some((l) => l.startsWith('Block'))).toBe(false);
+        // A private chat is no room to invite anyone to.
+        expect(labels).not.toContain('Invite…');
         await done();
     });
 });

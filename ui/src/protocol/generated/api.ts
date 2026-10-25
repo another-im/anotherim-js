@@ -358,12 +358,20 @@ export type ChatEntry = {
     /** A group chat we are not in (no `autojoin`) that holds an invite still `pending`: usually why an unjoined room is listed at all. */
     invited?: boolean;
     jid: Jid;
-    /** What kind of conversation the row is: `muc` for a XEP-0045 room, `secret` (since 1.1.0) for an OTR v3 secret chat (module `otr`), and `chat` for anyone else. A secret chat is a row of its own beside the contact's `chat` row, which it never changes: its `jid` is the peer's full JID, its `peer` the contact's bare JID (whose name, avatar and presence it shows), its own last message, unread count, mute, pin and closed state; it exists on this device only (never synced, its pin and mute stay here) and goes away (<Remove>) with `otr forget` or `otr decline`. */
+    /** What kind of conversation the row is: `muc` for a XEP-0045 room, `secret` (since 1.1.0) for an OTR v3 secret chat (module `otr`), `mtproto` (since 1.1.3) for a Telegram secret chat (module `mtproto`, jid <peer>@<gateway>/e2e-<id>, the same shape otherwise: peer, its own history, mute and pin, this device's alone; `mtproto_state`, `mtproto_owner`, `mtproto_ttl`), and `chat` for anyone else. A secret chat is a row of its own beside the contact's `chat` row, which it never changes: its `jid` is the peer's full JID, its `peer` the contact's bare JID (whose name, avatar and presence it shows), its own last message, unread count, mute, pin and closed state; it exists on this device only (never synced, its pin and mute stay here) and goes away (<Remove>) with `otr forget` or `otr decline`. */
     kind?: string;
     /** The stamp of `last_message`; for a chat whose every message this device cannot read (Message.unreadable), the newest of those, so the chat is listed with no preview; 0 for a chat with no history. */
     last_activity: TimestampUs;
     /** The chat's newest message this device can read, whole, in the shape `message/history` returns; absent when the chat has no such history. */
     last_message?: Message;
+    /** Since 1.1.3. A 1:1 contact who is a gateway's user and whose caps or gateway carry urn:tacky:mtproto-e2e:0: a front end offers "Start Telegram secret chat" (`mtproto start`). */
+    mtproto_capable?: boolean;
+    /** Since 1.1.3. A kind `mtproto` row: the resource of the device that owns the chat (this one). */
+    mtproto_owner?: string;
+    /** Since 1.1.3. A kind `mtproto` row: where the chat stands. */
+    mtproto_state?: MtprotoChatState;
+    /** Since 1.1.3. A kind `mtproto` row: the self-destruct timer in seconds, 0 for none. */
+    mtproto_ttl?: number;
     muted_until?: string;
     /** The room's bookmark name; for a MUC PM the nick when nothing else names it; for a person the roster name, else the nick they publish (XEP-0172 over PEP), else the nick their own latest 1:1 message or subscribe carried (XEP-0172 §4.2/§4.3; never a room's, a PM's or a relayed one, never for a JID the roster names). "" when none says. */
     name?: string;
@@ -909,13 +917,13 @@ export type Message = {
     content?: MessageContent;
     edited: boolean;
     edited_ts: TimestampUs;
-    /** How the row is protected: `omemo` (OMEMO, either version: `omemo_profiles` says which), `otr` (since 1.1.0: a row of an OTR v3 secret chat, ChatEntry kind `secret`, kept on this device only: never archived, synced, backed up, searched or previewed in a notification), empty for cleartext, or `unreadable:<namespace>` for a message encrypted with a method tacky cannot read (XEP-0380; e.g. `unreadable:urn:xmpp:openpgp:0`), whose body is then tacky's notice naming the method, not the sender's fallback text. */
+    /** How the row is protected: `omemo` (OMEMO, either version: `omemo_profiles` says which), `otr` (since 1.1.0: a row of an OTR v3 secret chat, ChatEntry kind `secret`, kept on this device only: never archived, synced, backed up, searched or previewed in a notification), `mtproto` (since 1.1.3: a row of a Telegram secret chat, ChatEntry kind `mtproto`, kept the same way; its origin_id is Telegram's random_id), empty for cleartext, or `unreadable:<namespace>` for a message encrypted with a method tacky cannot read (XEP-0380; e.g. `unreadable:urn:xmpp:openpgp:0`), whose body is then tacky's notice naming the method, not the sender's fallback text. */
     encryption?: string;
     /** What tacky said about a failed send, in words: the upload's reason ("file exceeds server limit (N > M)", an HTTP status), the server's error text, the encryption's; on a failed row only, absent when nothing said. Kept on the row since 1.1 (before, never set). */
     error?: string;
     /** Reserved (XEP-0466 ephemeral messages, module `ephemeral`): when the row disappears, here and on the peer's side; unset today. At that time it is deleted and announced as `message <Expired>`. */
     expires_at?: TimestampUs;
-    /** On a `failed` row, why: `encrypt` (it could not be encrypted), `delivery` (the server or the peer's side bounced it, or it predates the archive's floor), `blocked` (we block the addressee), since 1.0.0-beta8 `upload` (its upload failed, or a restart cut it off; `retry_upload` runs it again and clears it), since 1.0.0-rc5 `too-large` (over the stanza size the server takes in one element, XEP-0478's max-bytes or 256 KiB; nothing was written and no retry sends it: shorten it and send again), since 1.1.0 `otr` (a secret chat's message its session could not carry: not encrypted, or secret chats turned off) and `otr_fingerprint_changed` (the secret chat's peer fingerprint changed and the user has not seen it yet, otr <State> `fingerprint_changed`), and a direct transfer's own reasons (`cancelled`, `expired`, ...); '' otherwise. */
+    /** On a `failed` row, why: `encrypt` (it could not be encrypted), `delivery` (the server or the peer's side bounced it, or it predates the archive's floor), `blocked` (we block the addressee), since 1.0.0-beta8 `upload` (its upload failed, or a restart cut it off; `retry_upload` runs it again and clears it), since 1.0.0-rc5 `too-large` (over the stanza size the server takes in one element, XEP-0478's max-bytes or 256 KiB; nothing was written and no retry sends it: shorten it and send again), since 1.1.0 `otr` (a secret chat's message its session could not carry: not encrypted, or secret chats turned off) and `otr_fingerprint_changed` (the secret chat's peer fingerprint changed and the user has not seen it yet, otr <State> `fingerprint_changed`), since 1.1.3 `mtproto` (a Telegram secret chat's message that could not go: the chat not ready, or the gateway refused it; a retry sends the same message again), and a direct transfer's own reasons (`cancelled`, `expired`, ...); '' otherwise. */
     fail_reason?: string;
     /** A XEP-0297 forward, as `messagestore` flattens its header: who wrote the original, and when -- in seconds, unlike every other stamp here. */
     forward_author?: string;
@@ -1143,6 +1151,64 @@ export type Mood = {
 /** A XEP-0107 (version 1.2) mood value. `undefined` is the XEP's value for a mood its list does not name, which a text alone goes out as. */
 export type MoodValue = 'afraid' | 'amazed' | 'amorous' | 'angry' | 'annoyed' | 'anxious' | 'aroused' | 'ashamed' | 'bored' | 'brave' | 'calm' | 'cautious' | 'cold' | 'confident' | 'confused' | 'contemplative' | 'contented' | 'cranky' | 'crazy' | 'creative' | 'curious' | 'dejected' | 'depressed' | 'disappointed' | 'disgusted' | 'dismayed' | 'distracted' | 'embarrassed' | 'envious' | 'excited' | 'flirtatious' | 'frustrated' | 'grateful' | 'grieving' | 'grumpy' | 'guilty' | 'happy' | 'hopeful' | 'hot' | 'humbled' | 'humiliated' | 'hungry' | 'hurt' | 'impressed' | 'in_awe' | 'in_love' | 'indignant' | 'interested' | 'intoxicated' | 'invincible' | 'jealous' | 'lonely' | 'lost' | 'lucky' | 'mean' | 'moody' | 'nervous' | 'neutral' | 'offended' | 'outraged' | 'playful' | 'proud' | 'relaxed' | 'relieved' | 'remorseful' | 'restless' | 'sad' | 'sarcastic' | 'satisfied' | 'serious' | 'shocked' | 'shy' | 'sick' | 'sleepy' | 'spontaneous' | 'stressed' | 'strong' | 'surprised' | 'thankful' | 'thirsty' | 'tired' | 'undefined' | 'weak' | 'worried';
 export const MoodValueValues = ['afraid', 'amazed', 'amorous', 'angry', 'annoyed', 'anxious', 'aroused', 'ashamed', 'bored', 'brave', 'calm', 'cautious', 'cold', 'confident', 'confused', 'contemplative', 'contented', 'cranky', 'crazy', 'creative', 'curious', 'dejected', 'depressed', 'disappointed', 'disgusted', 'dismayed', 'distracted', 'embarrassed', 'envious', 'excited', 'flirtatious', 'frustrated', 'grateful', 'grieving', 'grumpy', 'guilty', 'happy', 'hopeful', 'hot', 'humbled', 'humiliated', 'hungry', 'hurt', 'impressed', 'in_awe', 'in_love', 'indignant', 'interested', 'intoxicated', 'invincible', 'jealous', 'lonely', 'lost', 'lucky', 'mean', 'moody', 'nervous', 'neutral', 'offended', 'outraged', 'playful', 'proud', 'relaxed', 'relieved', 'remorseful', 'restless', 'sad', 'sarcastic', 'satisfied', 'serious', 'shocked', 'shy', 'sick', 'sleepy', 'spontaneous', 'stressed', 'strong', 'surprised', 'thankful', 'thirsty', 'tired', 'undefined', 'weak', 'worried'] as const;
+
+/** One Telegram secret chat of the account (`mtproto chats`). */
+export type MtprotoChatInfo = {
+    /** The chat's JID. */
+    chat: Jid;
+    /** Whether this device holds it. */
+    mine: boolean;
+    /** The owning device's resource. */
+    owner: string;
+    /** The contact's bare JID. */
+    peer: Jid;
+    /** `elsewhere` for one another device owns. */
+    state: MtprotoChatState;
+};
+
+/** Where a Telegram secret chat stands: `requested` (we asked; the peer's app has not accepted), `offered` (the peer's app asked: `mtproto accept` or `decline` is wanted), `ready`, `ended` (discarded by either side: no key, the history kept unless deleted) or `elsewhere` (another device of the account owns it: listed by `mtproto chats`, no row here). */
+export type MtprotoChatState = 'requested' | 'offered' | 'ready' | 'ended' | 'elsewhere';
+export const MtprotoChatStateValues = ['requested', 'offered', 'ready', 'ended', 'elsewhere'] as const;
+
+/** A secret chat's key as Telegram's apps show it for comparison (`mtproto fingerprint`): all from the original key's 36-byte hash, which re-keying never changes. */
+export type MtprotoKey = {
+    /** Five emoji from Telegram for Android's emojiSecret table. */
+    emoji: string[];
+    /** The first 32 bytes as hex: four lines of eight bytes, a space after every four. */
+    hex: string;
+    /** The 36 bytes the picture is drawn from: a 12x12 grid, 2 bits a cell read LSB first ((byte[bit/8] >> (bit%8)) & 3), colours by value #ffffff, #d5e6f3, #2d5775, #2f99c9. */
+    identicon: Base64;
+    /** The 36-byte hash. */
+    key_hash: Base64;
+};
+
+/** A Telegram secret chat's state (`mtproto state`; mtproto <State> carries the same). */
+export type MtprotoState = {
+    /** When this device started or took the chat; 0 for one owned elsewhere. */
+    created: TimestampS;
+    /** The original key's five emoji (Telegram's emojiSecret table); empty before the key. */
+    emoji: string[];
+    /** The original key's hash, its first 32 bytes as hex in four lines of eight, two groups of four, as Telegram's apps show it; empty before the key. */
+    hex: string;
+    /** The original key's 36-byte hash (SHA-1 then SHA-256 of the key, cut); empty before the key. */
+    key_hash: Base64;
+    /** The end-to-end layer written to the peer (the smaller of ours, 144, and the peer's); 0 before the key. */
+    layer: number;
+    /** The resource of the device that owns the chat. */
+    owner: string;
+    /** The layer the peer announced (46 until it says). */
+    peer_layer: number;
+    /** Why it ended (mtproto <State>'s reason); empty otherwise. */
+    reason: string;
+    /** When a re-key last completed here, 0 for never. */
+    rekeyed_at: TimestampS;
+    /** `creator` (we asked) or `recipient`; empty for one owned elsewhere. */
+    role: string;
+    /** Where the chat stands. */
+    state: MtprotoChatState;
+    /** The self-destruct timer, seconds; 0 for none. */
+    ttl: number;
+};
 
 /** How much of a room's history to ask for on joining (XEP-0045 §7.2.13); every field is optional, and the room applies all that are given. */
 export type MucHistory = {
@@ -4339,6 +4405,85 @@ export type MoodSetArgs = {
     text?: string;
 };
 
+export type MtprotoAcceptArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+    /** The secret chat's JID: <peer>@<gateway>/e2e-<chat id>, a resource of the contact (ChatEntry kind `mtproto`). */
+    chat: Jid;
+};
+
+export type MtprotoChatsArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+};
+
+export type MtprotoClearHistoryArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+    /** The secret chat's JID: <peer>@<gateway>/e2e-<chat id>, a resource of the contact (ChatEntry kind `mtproto`). */
+    chat: Jid;
+};
+
+export type MtprotoDeclineArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+    /** The secret chat's JID: <peer>@<gateway>/e2e-<chat id>, a resource of the contact (ChatEntry kind `mtproto`). */
+    chat: Jid;
+};
+
+export type MtprotoEndArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+    /** The secret chat's JID: <peer>@<gateway>/e2e-<chat id>, a resource of the contact (ChatEntry kind `mtproto`). */
+    chat: Jid;
+};
+
+export type MtprotoFingerprintArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+    /** The secret chat's JID: <peer>@<gateway>/e2e-<chat id>, a resource of the contact (ChatEntry kind `mtproto`). */
+    chat: Jid;
+};
+
+export type MtprotoForgetArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+    /** The secret chat's JID: <peer>@<gateway>/e2e-<chat id>, a resource of the contact (ChatEntry kind `mtproto`). */
+    chat: Jid;
+};
+
+export type MtprotoPullArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+    /** The secret chat's JID: <peer>@<gateway>/e2e-<chat id>, a resource of the contact (ChatEntry kind `mtproto`). */
+    chat: Jid;
+    /** The event to re-emit, `State`. */
+    event: string;
+};
+
+export type MtprotoSetTtlArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+    /** The secret chat's JID: <peer>@<gateway>/e2e-<chat id>, a resource of the contact (ChatEntry kind `mtproto`). */
+    chat: Jid;
+    /** Seconds after the read; 0 for none. */
+    seconds: number;
+};
+
+export type MtprotoStartArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+    /** The contact's bare JID, <peer>@<gateway>. */
+    jid: Jid;
+};
+
+export type MtprotoStateArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+    /** The secret chat's JID: <peer>@<gateway>/e2e-<chat id>, a resource of the contact (ChatEntry kind `mtproto`). */
+    chat: Jid;
+};
+
 export type MucAcceptInviteArgs = {
     /** The account's bare JID. */
     acc: Jid;
@@ -6968,7 +7113,7 @@ export type MessageReactionsEvent = {
     timestamp?: number;
 };
 
-/** A row left the chat's history without a tombstone: the day's unreadable run (Message.unreadable `run`) moved to the stamp of a newer message that joined it, which comes next as `<New>`, or a placeholder row folded into that run. A view drops the row at `timestamp`. */
+/** A row left the chat's history without a tombstone: the day's unreadable run (Message.unreadable `run`) moved to the stamp of a newer message that joined it, which comes next as `<New>`, or a placeholder row folded into that run. A view drops the row at `timestamp`. Since 1.1.3 also a Telegram secret chat's message deleted outright: by the peer (DeleteMessages), by `message retract`, or when its self-destruct timer ran out. */
 export type MessageRemovedEvent = {
     /** The account the event is about. */
     acc: Jid;
@@ -7078,6 +7223,78 @@ export type MoodChangedEvent = {
     text?: string;
 };
 
+/** Something went wrong in a secret chat: the key exchange failed, a message could not be fetched, or the chat was aborted (a sequence gap not filled, a layer below 73). */
+export type MtprotoErrorEvent = {
+    /** The account the event is about. */
+    acc: Jid;
+    /** The secret chat's JID. */
+    chat: Jid;
+    /** What went wrong, for the user. */
+    text: string;
+};
+
+/** The gateway says a message waits in a secret chat for its owner device (the offline nudge: an ordinary message with a body for other clients, which is not stored as a row here). Show "New message in your Telegram secret chat" for the chat, with no preview. */
+export type MtprotoNudgeEvent = {
+    /** The account the event is about. */
+    acc: Jid;
+    /** The secret chat's JID. */
+    chat: Jid;
+};
+
+/** The contact's Telegram app asked for a secret chat: a row of kind `mtproto`, state `offered`, is in the chat list until `mtproto accept` or `decline`. Offers are bounded: three per contact and 32 in all, the oldest dropped here. */
+export type MtprotoRequestEvent = {
+    /** The account the event is about. */
+    acc: Jid;
+    /** The secret chat's JID. */
+    chat: Jid;
+    /** When the peer asked, Telegram's clock. */
+    date: TimestampS;
+    /** The contact's name as the chat list gives it, empty when none. */
+    name: string;
+    /** The contact's bare JID. */
+    peer: Jid;
+};
+
+/** The peer's app took a screenshot of the chat (a notice row, content `mtproto_screenshot`, is stored too). */
+export type MtprotoScreenshotEvent = {
+    /** The account the event is about. */
+    acc: Jid;
+    /** The secret chat's JID. */
+    chat: Jid;
+    /** The random_ids (Message.origin_id) of the messages on the screen, as the peer's app named them. */
+    ids: string[];
+};
+
+/** A secret chat's state changed (also on `start`, `accept`, `set_ttl` and a re-key); pullable with `mtproto pull`. mtproto state carries the same fields. */
+export type MtprotoStateEvent = {
+    /** The account the event is about. */
+    acc: Jid;
+    /** The secret chat's JID. */
+    chat: Jid;
+    /** The key's five emoji; empty before the key. */
+    emoji: string[];
+    /** The original key's 36-byte hash; empty before the key. */
+    key_hash: Base64;
+    /** The layer written to the peer; 0 before the key. */
+    layer: number;
+    /** The resource of the device that owns the chat. */
+    owner: string;
+    /** On `ended`: `peer` (the peer's app discarded it), `owner` (we did), `gateway` (the gateway no longer has it), `queue` (the gateway's limit for a device away too long), `key` (the key exchange failed), or an abort's `seq`, `layer`, `gap`, `resend`, `dh`, `fingerprint`; empty otherwise. */
+    reason: string;
+    /** Where the chat stands. */
+    state: MtprotoChatState;
+    /** The self-destruct timer in seconds, 0 for none. */
+    ttl: number;
+};
+
+/** The peer is typing in the chat (Telegram's setEncryptedTyping, relayed by the gateway; it lasts a few seconds unless repeated). */
+export type MtprotoTypingEvent = {
+    /** The account the event is about. */
+    acc: Jid;
+    /** The secret chat's JID. */
+    chat: Jid;
+};
+
 /** An affiliation changed, as the room said in a message rather than a presence: ours while we were out of it (status 101), or, in a room we are in, someone's who is not in it (the room's notice from its bare JID). An occupant's own change comes as its <Presence>. */
 export type MucAffiliationChangedEvent = {
     /** The account the event is about. */
@@ -7146,6 +7363,20 @@ export type MucInviteEvent = {
     reason?: string;
     /** 1 for a mediated invitation from a room we neither know nor admit, passed only because it names a roster contact as `from` and the room's disco#info says it is a conference: `from` is the room's unchecked word, so show it as a request for the user to accept or decline, never join on it unasked. 0 otherwise. Before 1.0.0-beta2 such an invitation was dropped as a stranger's. */
     request?: boolean;
+};
+
+/** The room refused a mediated invitation of ours (`invite`): its error message, matched by the invitation's id. A room lets owners and admins invite, and others only where its configuration allows (ejabberd: not-allowed, "Invitations are not allowed in this conference"). Nothing comes for an invitation the room relayed, which is the usual case. */
+export type MucInviteFailedEvent = {
+    /** The account the event is about. */
+    acc: Jid;
+    /** The error's defined condition (`unknown` when it has none). */
+    error: string;
+    /** The room's bare JID. */
+    jid: Jid;
+    /** The room's own words, "" when it sent none. */
+    text: string;
+    /** Whom the invitation was for, as `invite` was given it. */
+    to: Jid;
 };
 
 /** We joined a room. */
@@ -7938,6 +8169,12 @@ export interface TackyEvents {
     'microblog.Post': MicroblogPostEvent;
     'microblog.Retracted': MicroblogRetractedEvent;
     'mood.Changed': MoodChangedEvent;
+    'mtproto.Error': MtprotoErrorEvent;
+    'mtproto.Nudge': MtprotoNudgeEvent;
+    'mtproto.Request': MtprotoRequestEvent;
+    'mtproto.Screenshot': MtprotoScreenshotEvent;
+    'mtproto.State': MtprotoStateEvent;
+    'mtproto.Typing': MtprotoTypingEvent;
     'muc.AffiliationChanged': MucAffiliationChangedEvent;
     'muc.Banned': MucBannedEvent;
     'muc.ConfigChanged': MucConfigChangedEvent;
@@ -7945,6 +8182,7 @@ export interface TackyEvents {
     'muc.Destroyed': MucDestroyedEvent;
     'muc.Error': MucErrorEvent;
     'muc.Invite': MucInviteEvent;
+    'muc.InviteFailed': MucInviteFailedEvent;
     'muc.Joined': MucJoinedEvent;
     'muc.Joining': MucJoiningEvent;
     'muc.Kicked': MucKickedEvent;
@@ -9429,7 +9667,7 @@ export class MessageWire {
         return this.#backend.request<T>('message', 'search', args);
     }
 
-    /** Send a message: stored first, then sent, confirmed on the echo or ack. Answers the stored row's timestamp, the key its <New> carries, so a host can match the bubble it drew while waiting (it was a notify, answering nothing). Since 1.1.0-beta1 a secret chat's jid (ChatEntry kind `secret`) sends through its OTR session (module `otr`): refused with errorcode {OTR NOT_ENCRYPTED} and the row stored failed (fail_reason `otr`) unless it is encrypted; `edit` and `retract` go the same way, and what OTR cannot carry is refused with {OTR REFUSED secret}. */
+    /** Send a message: stored first, then sent, confirmed on the echo or ack. Answers the stored row's timestamp, the key its <New> carries, so a host can match the bubble it drew while waiting (it was a notify, answering nothing). Since 1.1.0-beta1 a secret chat's jid (ChatEntry kind `secret`) sends through its OTR session (module `otr`): refused with errorcode {OTR NOT_ENCRYPTED} and the row stored failed (fail_reason `otr`) unless it is encrypted; `edit` and `retract` go the same way, and what OTR cannot carry is refused with {OTR REFUSED secret}. Since 1.1.3 a Telegram secret chat's jid (ChatEntry kind `mtproto`) sends through the module `mtproto`: the row is stored first and failed (fail_reason `mtproto`, errorcode {MTPROTO NOT_READY}) unless the chat is ready and this device's; an edit and what Telegram's secret chats do not carry are refused {MTPROTO REFUSED <what>}. */
     send<T = TimestampUs>(args: MessageSendArgs): Promise<T> {
         return this.#backend.request<T>('message', 'send', args);
     }
@@ -9548,6 +9786,70 @@ export class MoodWire {
     }
 }
 
+/** Telegram secret chats (MTProto 2.0 end-to-end, Telegram's own protocol) with a contact who is a gateway's user, relayed by that gateway over urn:tacky:mtproto-e2e:0 (docs/protocol/mtproto-e2e-0.md). The key is agreed and kept on this device only (the account's encrypted store): the gateway and both servers carry the Diffie-Hellman halves and ciphertext, never a key or a text. One device owns a chat, as on Telegram: the one that started it or whose accept won; another device of the account learns of it as `elsewhere` (`mtproto chats`) and may end it, nothing more. A chat is a chat of its own in the chat list (ChatEntry kind `mtproto`) beside the contact's ordinary chat: its jid is <peer>@<gateway>/e2e-<chat id>, a resource of the contact, `peer` the contact. Text, replies, files (photos, videos, voice notes, documents), stickers and GIFs go through `message send`, `send_file` and `stickers send` with that jid; `message retract` deletes a message on both sides, `mark_displayed` tells the peer it was read and starts the self-destruct timers, `chat_state` composing is typing; an edit, a reaction, a forward, an album and a location are refused with errorcode {MTPROTO REFUSED <what>}, never sent in clear. Incoming files are fetched only when opened (`file download` of the row's `mtproto:` url: the gateway is asked for the ciphertext, the device decrypts it). Its rows (Message.encryption `mtproto`) are never archived, synced, backed up, searched or shown in a notification's text (`Secret message`). The comparison of keys is the user's: `mtproto fingerprint` gives Telegram's picture (a 12x12 grid of key_hash), hex and five emoji, which the peer's Telegram app shows too. With the installation setting `mtproto_enabled` at 0 the feature is not advertised and `start` and `accept` are refused {MTPROTO REFUSED disabled}. The browser build has no module. */
+export class MtprotoWire {
+    readonly #backend: WireBackend;
+
+    constructor(backend: WireBackend) {
+        this.#backend = backend;
+    }
+
+    /** Accept a pending offer (mtproto <Request>, state `offered`): the gateway's DH parameters fetched and checked, the creator's g_a checked, our half sent. Answers the chat's jid once the gateway took it; the chat goes `ready` (mtproto <State>). Errorcode {MTPROTO NO_REQUEST} when no offer is pending; {MTPROTO REFUSED disabled}. A refusal of the gateway answers its text: another device of the account accepted first (the chat becomes `elsewhere`), or the offer is gone. */
+    accept<T = Jid>(args: MtprotoAcceptArgs): Promise<T> {
+        return this.#backend.request<T>('mtproto', 'accept', args);
+    }
+
+    /** This device's secret chats and, from the gateways' lists, the ones another device of the account owns. */
+    chats<T = MtprotoChatInfo[]>(args: MtprotoChatsArgs): Promise<T> {
+        return this.#backend.request<T>('mtproto', 'chats', args);
+    }
+
+    /** Clear the chat's history on both sides (Telegram's FlushHistory): every row here deleted (message <Cleared>) and the peer's app told to do the same. Errorcode {MTPROTO NOT_READY} unless the chat is ready. */
+    clear_history<T = string>(args: MtprotoClearHistoryArgs): Promise<T> {
+        return this.#backend.request<T>('mtproto', 'clear_history', args);
+    }
+
+    /** Decline a pending offer: the chat is discarded on Telegram and its row goes (chatlist <Remove>). Errorcode {MTPROTO NO_REQUEST} when no offer is pending. */
+    decline<T = string>(args: MtprotoDeclineArgs): Promise<T> {
+        return this.#backend.request<T>('mtproto', 'decline', args);
+    }
+
+    /** End the chat (Telegram's discard without deleting history): the peer is told, the key is forgotten here and the row stays, state `ended`, with its history. A chat another device owns (`elsewhere`) may be ended from any device of the account. Replies `ended`. */
+    end<T = string>(args: MtprotoEndArgs): Promise<T> {
+        return this.#backend.request<T>('mtproto', 'end', args);
+    }
+
+    /** The chat's key as Telegram shows it for comparison with the peer's app: the original key's hash (the picture, the hex and the emoji stay those of the first key for the chat's life, whatever re-keying follows). Errorcode {MTPROTO NO_KEY} before the key is agreed. */
+    fingerprint<T = MtprotoKey>(args: MtprotoFingerprintArgs): Promise<T> {
+        return this.#backend.request<T>('mtproto', 'fingerprint', args);
+    }
+
+    /** End the chat with its history deleted on both sides, then every row, file and the chat's state deleted from this device (message <Cleared>, chatlist <Remove>). */
+    forget<T = string>(args: MtprotoForgetArgs): Promise<T> {
+        return this.#backend.request<T>('mtproto', 'forget', args);
+    }
+
+    /** Re-emit a secret chat's mtproto <State>. */
+    pull<T = string>(args: MtprotoPullArgs): Promise<T> {
+        return this.#backend.request<T>('mtproto', 'pull', args);
+    }
+
+    /** Set the chat's self-destruct timer (Telegram's SetMessageTTL): every message sent from now on is deleted on both sides that many seconds after it was read; 0 turns it off. A notice row (content `mtproto_ttl`) records it here and at the peer. Telegram's apps offer 0, 5, 10, 30, 60, 3600, 86400 and 604800. Errorcode {MTPROTO NOT_READY} unless the chat is ready. */
+    set_ttl<T = number>(args: MtprotoSetTtlArgs): Promise<T> {
+        return this.#backend.request<T>('mtproto', 'set_ttl', args);
+    }
+
+    /** Start a secret chat with a contact who is a gateway's user (ChatEntry.mtproto_capable): the gateway's DH parameters fetched and checked, our half sent as a request. Answers the chat's jid once the gateway took the request; the chat is `requested` until the peer's app accepts it, then `ready` (mtproto <State>). Errorcode {MTPROTO REFUSED unsupported} when the contact is no gateway's user, {MTPROTO REFUSED disabled} under mtproto_enabled 0; a gateway that does not relay secret chats, refuses the request or sends parameters that fail the checks answers its text. */
+    start<T = Jid>(args: MtprotoStartArgs): Promise<T> {
+        return this.#backend.request<T>('mtproto', 'start', args);
+    }
+
+    /** Where a secret chat stands. Errorcode {MTPROTO NO_CHAT} for a chat neither this device nor the gateways' lists know. */
+    state<T = MtprotoState>(args: MtprotoStateArgs): Promise<T> {
+        return this.#backend.request<T>('mtproto', 'state', args);
+    }
+}
+
 /** XEP-0045 group chats: join, leave, moderation, configuration and occupants. */
 export class MucWire {
     readonly #backend: WireBackend;
@@ -9636,7 +9938,7 @@ export class MucWire {
         return this.#backend.request<T>('muc', 'has_voice', args);
     }
 
-    /** Invite a contact to a room. */
+    /** Invite a contact to a room (XEP-0045 7.8.2, mediated: a message to the room, which relays it). A refusal is <InviteFailed> (since 1.1.3). Into a members-only room the room itself adds the invitee as a member when an owner or admin invites (ejabberd, Prosody); a host that wants the grant regardless sets `affiliation` member first. */
     invite(args: MucInviteArgs): void {
         this.#backend.notify('muc', 'invite', args);
     }
@@ -10400,7 +10702,7 @@ export class SearchWire {
     }
 }
 
-/** Installation-wide settings, a key/value store the host reads and writes, and the installation's answers about certificates that do not verify for the requests of no account (CERTPIN). Keys are free-form. `preserve_history` (`1` or unset, since 1.0.0-rc1): every account keeps the earlier forms of a message a correction or retraction replaces (`message revisions`); setting it to anything else deletes all that was kept. `xml_console_backlog` (a count; unset or 0 is none, at most 100000): each account's session keeps the last that many elements of its stream in memory, rendered and redacted as the XML console's and 2 MiB of text at most, whether the console is on or not, for `account xml_console` to answer as its `backlog`; applied to every account at once when set, never stored beyond the setting itself and never logged; 0 drops what was kept. `otr_enabled` (`0` or `1`, unset is `1`, since 1.1.0): OTR v3 secret chats (module `otr`); at 0 nothing of them is offered and an OTR message is the foreign-encryption notice. `messages_from_strangers` (`0` or `1`, unset is `0`): at 0 a one-to-one stanza (message, sealed or not, call propose, file offer, captcha, mediated invite) from a stranger is dropped unread and told as message `<Blocked>` with reason `stranger`. Not a stranger, as ejabberd's mod_block_strangers allows: a roster item at subscription to, from or both; a user of a transport (XEP-0100), that is a sender whose domain part is a bare domain JID in the roster at subscription to or both (the account registered with and subscribed to that gateway; a gateway at from or none vouches for nobody), whether or not the user is a roster item; a server or component (a JID with no localpart); a room joined or subscribed to; the account's own copies. The archive catch-up applies the same rule. Reserved at 0.9.9-alpha6 and read by nothing yet: `link_previews` (`never`, `sender` or `always`; unset is `never`) -- whether XEP-0511 link previews are attached to links we send (`sender`, `always`) and shown on rows received (`always`), Message.link_metadata. */
+/** Installation-wide settings, a key/value store the host reads and writes, and the installation's answers about certificates that do not verify for the requests of no account (CERTPIN). Keys are free-form. `preserve_history` (`1` or unset, since 1.0.0-rc1): every account keeps the earlier forms of a message a correction or retraction replaces (`message revisions`); setting it to anything else deletes all that was kept. `xml_console_backlog` (a count; unset or 0 is none, at most 100000): each account's session keeps the last that many elements of its stream in memory, rendered and redacted as the XML console's and 2 MiB of text at most, whether the console is on or not, for `account xml_console` to answer as its `backlog`; applied to every account at once when set, never stored beyond the setting itself and never logged; 0 drops what was kept. `otr_enabled` (`0` or `1`, unset is `1`, since 1.1.0): OTR v3 secret chats (module `otr`); at 0 nothing of them is offered and an OTR message is the foreign-encryption notice. `mtproto_enabled` (`0` or `1`, unset is `1`, since 1.1.3): Telegram secret chats over a gateway (module `mtproto`); at 0 the feature is not advertised, nothing is started or accepted and the gateway's relaying is refused. `messages_from_strangers` (`0` or `1`, unset is `0`): at 0 a one-to-one stanza (message, sealed or not, call propose, file offer, captcha, mediated invite) from a stranger is dropped unread and told as message `<Blocked>` with reason `stranger`. Not a stranger, as ejabberd's mod_block_strangers allows: a roster item at subscription to, from or both; a user of a transport (XEP-0100), that is a sender whose domain part is a bare domain JID in the roster at subscription to or both (the account registered with and subscribed to that gateway; a gateway at from or none vouches for nobody), whether or not the user is a roster item; a server or component (a JID with no localpart); a room joined or subscribed to; the account's own copies. The archive catch-up applies the same rule. Reserved at 0.9.9-alpha6 and read by nothing yet: `link_previews` (`never`, `sender` or `always`; unset is `never`) -- whether XEP-0511 link previews are attached to links we send (`sender`, `always`) and shown on rows received (`always`), Message.link_metadata. */
 export class SettingWire {
     readonly #backend: WireBackend;
 
@@ -12130,6 +12432,59 @@ export class MoodTell {
     }
 }
 
+/** `mtproto` with every method sent as a notify (no token, no reply). */
+export class MtprotoTell {
+    readonly #backend: WireBackend;
+
+    constructor(backend: WireBackend) {
+        this.#backend = backend;
+    }
+
+    accept(args: MtprotoAcceptArgs): void {
+        this.#backend.notify('mtproto', 'accept', args);
+    }
+
+    chats(args: MtprotoChatsArgs): void {
+        this.#backend.notify('mtproto', 'chats', args);
+    }
+
+    clear_history(args: MtprotoClearHistoryArgs): void {
+        this.#backend.notify('mtproto', 'clear_history', args);
+    }
+
+    decline(args: MtprotoDeclineArgs): void {
+        this.#backend.notify('mtproto', 'decline', args);
+    }
+
+    end(args: MtprotoEndArgs): void {
+        this.#backend.notify('mtproto', 'end', args);
+    }
+
+    fingerprint(args: MtprotoFingerprintArgs): void {
+        this.#backend.notify('mtproto', 'fingerprint', args);
+    }
+
+    forget(args: MtprotoForgetArgs): void {
+        this.#backend.notify('mtproto', 'forget', args);
+    }
+
+    pull(args: MtprotoPullArgs): void {
+        this.#backend.notify('mtproto', 'pull', args);
+    }
+
+    set_ttl(args: MtprotoSetTtlArgs): void {
+        this.#backend.notify('mtproto', 'set_ttl', args);
+    }
+
+    start(args: MtprotoStartArgs): void {
+        this.#backend.notify('mtproto', 'start', args);
+    }
+
+    state(args: MtprotoStateArgs): void {
+        this.#backend.notify('mtproto', 'state', args);
+    }
+}
+
 /** `muc` with every method sent as a notify (no token, no reply). */
 export class MucTell {
     readonly #backend: WireBackend;
@@ -13244,6 +13599,7 @@ export class TackyTell {
     readonly message: MessageTell;
     readonly microblog: MicroblogTell;
     readonly mood: MoodTell;
+    readonly mtproto: MtprotoTell;
     readonly muc: MucTell;
     readonly mucsub: MucsubTell;
     readonly nick: NickTell;
@@ -13302,6 +13658,7 @@ export class TackyTell {
         this.message = new MessageTell(backend);
         this.microblog = new MicroblogTell(backend);
         this.mood = new MoodTell(backend);
+        this.mtproto = new MtprotoTell(backend);
         this.muc = new MucTell(backend);
         this.mucsub = new MucsubTell(backend);
         this.nick = new NickTell(backend);
@@ -13364,6 +13721,7 @@ export class TackyWire {
     readonly message: MessageWire;
     readonly microblog: MicroblogWire;
     readonly mood: MoodWire;
+    readonly mtproto: MtprotoWire;
     readonly muc: MucWire;
     readonly mucsub: MucsubWire;
     readonly nick: NickWire;
@@ -13423,6 +13781,7 @@ export class TackyWire {
         this.message = new MessageWire(backend);
         this.microblog = new MicroblogWire(backend);
         this.mood = new MoodWire(backend);
+        this.mtproto = new MtprotoWire(backend);
         this.muc = new MucWire(backend);
         this.mucsub = new MucsubWire(backend);
         this.nick = new NickWire(backend);
@@ -13698,6 +14057,17 @@ export const METHOD_KINDS: Readonly<Record<string, 'notify' | 'request'>> = {
     'mood.get': 'request',
     'mood.list': 'request',
     'mood.set': 'request',
+    'mtproto.accept': 'request',
+    'mtproto.chats': 'request',
+    'mtproto.clear_history': 'request',
+    'mtproto.decline': 'request',
+    'mtproto.end': 'request',
+    'mtproto.fingerprint': 'request',
+    'mtproto.forget': 'request',
+    'mtproto.pull': 'request',
+    'mtproto.set_ttl': 'request',
+    'mtproto.start': 'request',
+    'mtproto.state': 'request',
     'muc.accept_invite': 'request',
     'muc.affiliation': 'request',
     'muc.answer_voice_request': 'notify',

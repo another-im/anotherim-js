@@ -17,6 +17,8 @@ import { sharedStyles } from './shared-styles.js';
 import { chatRowStyles } from './chat-row-styles.js';
 import { icon } from './icon.js';
 import { shortJid } from './format.js';
+import { bareJid, plausibleJid } from './jid.js';
+import { MucRoom } from '../state/muc-room.js';
 import './sheet.js';
 import './avatar.js';
 
@@ -25,7 +27,7 @@ import './avatar.js';
  * roster contact with no chat yet. New chat: a contact, a bookmarked room,
  * or another chat with someone in neither the roster nor the bookmarks.
  */
-type Section = 'chats' | 'contacts' | 'rooms' | 'others';
+type Section = 'chats' | 'contacts' | 'rooms' | 'others' | 'addresses';
 
 /** One row of the list: a chat, or a contact who has no chat yet. */
 interface Row {
@@ -101,6 +103,16 @@ export function addressShaped(text: string): boolean {
  * rows with no tabs and no address, and the chat picked opens with the
  * files in its tray and the words in its field, for the user to send.
  * Closed any other way -- Cancel, Esc, Back -- the share is dropped.
+ *
+ * Invite (`muc-invite`, the room's Invite…: the members page's bar, the
+ * room's chat menu and its details' menu -- the user, 2026-10-25: "i cannot
+ * invite anyone there is just no option") is multi-select as Forward, over
+ * the room's account's contacts alone, less whoever is in the room already
+ * by real JID where the room gives it, and someone outside the roster by
+ * address: typed into the search ("Invite <address>"), or through "Invite
+ * by address…". A line under the list goes with every invitation, and the
+ * room is told once per person ticked (`MucRoom.inviteAll`, which in a
+ * members-only room we own or administer also makes them members).
  *
  * The store holds only the active account's chats and roster, so another
  * account's are read once through the API for the sheet's life; picking a
@@ -327,6 +339,21 @@ export class AimChatPicker extends LitElement {
                 font-size: var(--font-size-small);
             }
 
+            /* Invite's line to go with it, over the button along the bottom. */
+            .invite-why {
+                display: flex;
+                width: 100%;
+            }
+
+            .invite-why input {
+                flex: 1;
+                min-width: 0;
+                height: 38px;
+                padding: 0 12px;
+                border-radius: var(--radius-control);
+                font: inherit;
+            }
+
             .picker-action {
                 width: 100%;
                 padding: 12px;
@@ -338,7 +365,11 @@ export class AimChatPicker extends LitElement {
 
     @property({ attribute: false }) store!: Store;
 
-    @property({ type: String }) mode: 'forward' | 'new-chat' | 'share' = 'new-chat';
+    @property({ type: String }) mode: 'forward' | 'new-chat' | 'share' | 'invite' = 'new-chat';
+
+    /** Invite: the room's JID (`?join` or bare) and its name for the heading. */
+    @property({ type: String }) room = '';
+    @property({ type: String }) roomName = '';
 
     /** The account the picker was opened from: the message's for a forward. */
     @property({ type: String }) acc = '';
@@ -371,6 +402,10 @@ export class AimChatPicker extends LitElement {
     @state() private chosen: Choice = null;
     @state() private add = true;
     @state() private resolving: ResolveState = { address: '', resolution: null, busy: false, error: '' };
+    /** Invite: addresses added by hand, ticked like rows (`picked`). */
+    @state() private addresses: string[] = [];
+    /** Invite: the line that goes with it. */
+    @state() private why = '';
     /** Bumped when the bookmarks move (New chat's Rooms). */
     @state() private marksRev = 0;
     @state() private error = '';
@@ -383,11 +418,19 @@ export class AimChatPicker extends LitElement {
     #resolver: AddressResolver | undefined;
     #unsubscribe: (() => void) | undefined;
     #offMarks: (() => void) | undefined;
+    /** Invite: the room, read for who is in it already and told the invitations. */
+    #muc: MucRoom | undefined;
 
     override connectedCallback() {
         super.connectedCallback();
         this.account = this.acc || this.store.state.activeAccount;
         this.#unsubscribe = this.store.subscribe(() => this.requestUpdate());
+        if (this.mode === 'invite') {
+            this.#muc = new MucRoom(this.store, this.account, this.room);
+            this.#muc.subscribe(() => this.requestUpdate());
+            this.#muc.onActionFailed = (action, message) => this.store.ui.toast(t('{action} failed: {message}', { action, message }), 5000);
+            this.#muc.refresh();
+        }
         if (this.mode === 'new-chat') {
             this.#useResolver(this.account);
             const marks = bookmarks(this.store);
@@ -410,6 +453,8 @@ export class AimChatPicker extends LitElement {
         this.#resolver = undefined;
         this.#offMarks?.();
         this.#offMarks = undefined;
+        this.#muc?.dispose();
+        this.#muc = undefined;
     }
 
     /** The resolver, for tests. */
@@ -455,6 +500,7 @@ export class AimChatPicker extends LitElement {
     /** The rows of the selected account (or of `acc`), unfiltered and in their order. */
     rows(acc = this.account): Row[] {
         if (this.mode === 'new-chat') return this.#newChatRows(acc);
+        if (this.mode === 'invite') return this.#inviteRows(acc);
         const forward = this.mode === 'forward';
         const { chats, roster } = this.#listOf(acc);
         const foreign = forward && acc !== this.acc;
@@ -559,6 +605,33 @@ export class AimChatPicker extends LitElement {
     }
 
     /**
+     * Invite's rows: the contacts by name, as New chat lists them, less our
+     * own JID and whoever the room shows us in it by real JID; then the
+     * addresses added by hand, under "By address".
+     */
+    #inviteRows(acc: string): Row[] {
+        const inside = this.#inside();
+        const contacts = this.#newChatRows(acc).filter((r) => r.section === 'contacts' && !inside.has(r.jid));
+        const extra = this.addresses
+            .filter((a) => !contacts.some((r) => r.jid === a))
+            .map((a): Row => ({ acc, jid: a, name: a, sub: t('Not in your contacts'), groupchat: false, self: false, section: 'addresses', disabled: false, presence: '' }));
+        return [...contacts, ...extra];
+    }
+
+    /** Invite: the real JIDs of whoever the room shows us in it. */
+    #inside(): Set<string> {
+        return new Set((this.#muc?.state.occupants ?? []).map((o) => bareJid(o.jid ?? '')).filter(Boolean));
+    }
+
+    /** Invite: text typed that is an address no row is, offered as "Invite <address>". */
+    #typedAddress(): string {
+        if (this.mode !== 'invite') return '';
+        const a = bareJid(this.query);
+        if (!plausibleJid(a) || a === this.account || this.#inside().has(a)) return '';
+        return this.rows().some((r) => r.jid === a) ? '' : a;
+    }
+
+    /**
      * A person's dot as the chat list draws it: the presence read through
      * the idle time and what they are doing in the chat (state/idle.ts
      * seenShow), so "online" is green only while it is confirmed and a
@@ -587,13 +660,13 @@ export class AimChatPicker extends LitElement {
     // -- selection ------------------------------------------------------------
 
     #isPicked(r: Row): boolean {
-        if (this.mode === 'forward') return this.picked.includes(r.jid);
+        if (this.mode === 'forward' || this.mode === 'invite') return this.picked.includes(r.jid);
         return this.chosen?.kind === 'row' && this.chosen.acc === r.acc && this.chosen.jid === r.jid;
     }
 
     #tap(r: Row) {
         if (r.disabled) return;
-        if (this.mode === 'forward') {
+        if (this.mode === 'forward' || this.mode === 'invite') {
             this.picked = this.picked.includes(r.jid) ? this.picked.filter((j) => j !== r.jid) : [...this.picked, r.jid];
             return;
         }
@@ -623,6 +696,15 @@ export class AimChatPicker extends LitElement {
             }
             return { label: tn('Send to {n} chat', 'Send to {n} chats', n), enabled: true };
         }
+        if (this.mode === 'invite') {
+            const n = this.picked.length;
+            if (!n) return { label: t('Select people'), enabled: false };
+            if (n === 1) {
+                const one = this.rows().find((r) => r.jid === this.picked[0]);
+                return { label: t('Invite {name}', { name: one?.name ?? shortJid(this.picked[0]!) }), enabled: true };
+            }
+            return { label: tn('Invite {n} person', 'Invite {n} people', n), enabled: true };
+        }
         const c = this.chosen;
         if (this.mode === 'share') return { label: t('Open chat'), enabled: c?.kind === 'row' };
         const enabled = !this.starting && (c?.kind === 'row' || (c?.kind === 'address' && !!this.resolving.resolution?.ok));
@@ -634,11 +716,19 @@ export class AimChatPicker extends LitElement {
     override render() {
         const forward = this.mode === 'forward';
         const sharing = this.mode === 'share';
-        const heading = forward ? t('Forward to') : sharing ? t('Share to…') : t('New chat');
+        const inviting = this.mode === 'invite';
+        const heading = forward
+            ? t('Forward to')
+            : sharing
+              ? t('Share to…')
+              : inviting
+                ? t('Invite to {title}', { title: this.roomName || roomOf(this.room) })
+                : t('New chat');
         const action = this.#action();
         const rows = this.#visible();
         const newChat = this.mode === 'new-chat';
         const address = newChat && addressShaped(this.query);
+        const typed = this.#typedAddress();
         return html`<aim-sheet
             heading=${heading}
             close-first
@@ -662,14 +752,28 @@ export class AimChatPicker extends LitElement {
             ${newChat && this.gateway
                 ? html`<p class="picker-gateway">${t('Addresses are resolved through {gateway}.', { gateway: this.gateway })}</p>`
                 : nothing}
-            ${newChat ? nothing : this.#accountRow()}
+            ${newChat || inviting ? nothing : this.#accountRow()}
             <ul class="picker-list">
+                ${inviting && !this.query.trim() ? this.#byAddressRow() : nothing} ${typed ? this.#inviteAddressRow(typed) : nothing}
                 ${address ? this.#addressRow() : nothing} ${this.#sections(rows)}
-                ${!rows.length && !address
+                ${!rows.length && !address && !typed
                     ? html`<li><p class="empty">${this.#emptyText()}</p></li>`
                     : nothing}
             </ul>
             ${this.error ? html`<p class="error">${this.error}</p>` : nothing}
+            ${inviting
+                ? html`<label slot="actions" class="invite-why">
+                      <span class="sr-only">${t('Message (optional)')}</span>
+                      <input
+                          id="invite-why"
+                          type="text"
+                          autocomplete="off"
+                          placeholder=${t('Message (optional)')}
+                          .value=${this.why}
+                          @input=${(e: Event) => (this.why = (e.target as HTMLInputElement).value)}
+                      />
+                  </label>`
+                : nothing}
             <button slot="actions" type="button" class="btn picker-action start" ?disabled=${!action.enabled} @click=${this.#confirm}>
                 ${action.label}
             </button>
@@ -677,8 +781,9 @@ export class AimChatPicker extends LitElement {
     }
 
     #emptyText(): string {
-        if (this.query.trim()) return t('Nothing matches.');
+        if (this.query.trim()) return this.mode === 'invite' ? t('Nothing matches. Type their whole address to invite them by it.') : t('Nothing matches.');
         if (this.mode === 'forward') return t('No other chats yet.');
+        if (this.mode === 'invite') return t('No contacts to invite: everyone you know is here already.');
         return this.mode === 'new-chat' ? t('No contacts yet.') : t('No conversations yet.');
     }
 
@@ -706,7 +811,7 @@ export class AimChatPicker extends LitElement {
 
     /** The search field's placeholder. */
     #placeholder(): string {
-        return this.mode === 'new-chat' ? t('Search, or type an address') : t('Search');
+        return this.mode === 'new-chat' || this.mode === 'invite' ? t('Search, or type an address') : t('Search');
     }
 
     /**
@@ -722,6 +827,7 @@ export class AimChatPicker extends LitElement {
             ['contacts', t('Contacts')],
             ['rooms', t('Rooms')],
             ['others', t('Other chats')],
+            ['addresses', t('By address')],
         ];
         return strips.map(([id, title]) => {
             const in_ = rows.filter((r) => r.section === id);
@@ -761,6 +867,58 @@ export class AimChatPicker extends LitElement {
                 <span class="picker-check">${icon('check', 14)}</span>
             </button>
         </li>`;
+    }
+
+    /** Invite: someone outside the roster, by an address asked for in a dialog. */
+    #byAddressRow() {
+        return html`<li>
+            <button type="button" class="picker-row by-address" @click=${this.#askAddress}>
+                <aim-avatar style="--size:44px" .name=${'@'} mark="personAdd"></aim-avatar>
+                <span class="who">
+                    <span class="name">${t('Invite by address…')}</span>
+                    <span class="sub">${t('Someone who is not in your contacts')}</span>
+                </span>
+            </button>
+        </li>`;
+    }
+
+    /** Invite: the typed address as a row of its own, ticked into the list on a tap. */
+    #inviteAddressRow(a: string) {
+        return html`<li>
+            <button type="button" class="picker-row picker-address" data-jid=${a} aria-pressed="false" @click=${() => this.#addAddress(a)}>
+                <aim-avatar style="--size:44px" .name=${a} .jid=${a} mark="personAdd"></aim-avatar>
+                <span class="who">
+                    <span class="name">${t('Invite {address}', { address: a })}</span>
+                    <span class="sub">${t('Not in your contacts')}</span>
+                </span>
+                <span class="picker-check">${icon('check', 14)}</span>
+            </button>
+        </li>`;
+    }
+
+    #askAddress = async () => {
+        const v = await this.store.ui.prompt({
+            title: t('Invite by address'),
+            text: t('Their address, such as name@example.org:'),
+            label: t('Address'),
+            placeholder: 'name@example.org',
+            confirm: t('Add'),
+        });
+        if (v === null) return;
+        const a = bareJid(v);
+        if (!plausibleJid(a)) {
+            this.store.ui.toast(t('“{text}” is not an address', { text: v.trim() }));
+            return;
+        }
+        this.#addAddress(a);
+    };
+
+    /** An address into the list, ticked; the search cleared so it shows. */
+    #addAddress(a: string) {
+        if (a === this.account) return;
+        if (!this.rows().some((r) => r.jid === a)) this.addresses = [...this.addresses, a];
+        if (!this.picked.includes(a)) this.picked = [...this.picked, a];
+        this.query = '';
     }
 
     /** "Start a chat with <address>", with the resolver's verdict under it and the roster tick. */
@@ -853,10 +1011,21 @@ export class AimChatPicker extends LitElement {
 
     #submit = (e: Event) => {
         e.preventDefault();
+        // Invite: Enter on a typed address ticks it; the button sends.
+        if (this.mode === 'invite') {
+            const typed = this.#typedAddress();
+            if (typed) this.#addAddress(typed);
+            else if (!this.query.trim()) this.#confirm();
+            return;
+        }
         this.#confirm();
     };
 
     #confirm = () => {
+        if (this.mode === 'invite') {
+            this.#invite();
+            return;
+        }
         if (this.mode === 'forward') {
             if (!this.picked.length) return;
             // Only the message's own account's rows can be ticked: its list,
@@ -886,6 +1055,30 @@ export class AimChatPicker extends LitElement {
         }
         this.#startAddress();
     };
+
+    /**
+     * One invitation per person ticked, in the list's order, then close;
+     * the toast says how many went, and any membership the room refused.
+     */
+    #invite() {
+        const muc = this.#muc;
+        if (!muc || !this.picked.length) return;
+        const order = this.rows().map((r) => r.jid);
+        const targets = [...this.picked].sort((a, b) => order.indexOf(a) - order.indexOf(b));
+        const store = this.store;
+        const room = this.roomName || roomOf(this.room);
+        // The page goes now; the room is kept until the invitations are out.
+        this.#muc = undefined;
+        this.#close();
+        void muc.inviteAll(targets, this.why.trim()).then((out) => {
+            muc.dispose();
+            const sent = out.sent.length;
+            let text = tn('Invitation sent to {n} person', 'Invitations sent to {n} people', sent);
+            if (sent === 1) text = t('Invitation sent to {who}', { who: out.sent[0]! });
+            for (const f of out.failed) text += ` ${t('{who} could not be made a member of {room}: {why}', { who: f.jid, room, why: f.message })}`;
+            store.ui.toast(text, out.failed.length ? 6000 : 2600);
+        });
+    }
 
     /** Open a chat on its account, which comes to the front with it (`Store.openChat`). */
     #openOn(acc: string, jid: string): Promise<void> {
@@ -936,6 +1129,17 @@ registerSheet(
         .chat=${String(props.chat ?? '')}
         .timestamp=${Number(props.timestamp ?? 0)}
         .timestamps=${Array.isArray(props.timestamps) ? (props.timestamps as unknown[]).map(Number) : []}
+    ></aim-chat-picker>`,
+);
+
+registerSheet(
+    'muc-invite',
+    (props, { store }) => html`<aim-chat-picker
+        mode="invite"
+        .store=${store}
+        .acc=${String(props.acc ?? store.state.activeAccount)}
+        .room=${String(props.jid ?? '')}
+        .roomName=${String(props.name ?? '')}
     ></aim-chat-picker>`,
 );
 

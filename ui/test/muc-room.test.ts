@@ -2,7 +2,17 @@
 import { describe, expect, it } from 'vitest';
 import type { JsonValue } from '../src/protocol/frames.js';
 import type { Occupant } from '../src/protocol/model.js';
-import { MucRoom, canModerate, compareOccupants, groupOf, memberCount, memberSections, occupantIgnored } from '../src/state/muc-room.js';
+import {
+    MucRoom,
+    canModerate,
+    compareOccupants,
+    groupOf,
+    inviteRefusalText,
+    memberCount,
+    memberSections,
+    occupantIgnored,
+    watchInviteRefusals,
+} from '../src/state/muc-room.js';
 import { mentionAsks } from '../src/state/mentions.js';
 import { Store } from '../src/state/store.js';
 import { blocking } from '../src/state/blocking.js';
@@ -408,7 +418,7 @@ describe('<aim-muc-details>', () => {
         await el.updateComplete;
         root.querySelector<HTMLButtonElement>('.room-menu')!.click();
         expect(store.ui.state.menu!.items.map((i) => i.label)).toEqual([
-            'Invite someone…',
+            'Invite…',
             'Change subject…',
             'Change my nickname…',
             'Leave room',
@@ -476,6 +486,164 @@ describe('<aim-muc-details>', () => {
         el.people = true;
         await el.updateComplete;
         expect(root.querySelector('.empty')!.textContent).toContain('You are not in this room');
+        el.remove();
+    });
+});
+
+describe('inviting (the user, 2026-10-25: "i cannot invite anyone there is just no option")', () => {
+    /** Answer one of the parallel get_list reads by its list. */
+    function answerList(transport: Awaited<ReturnType<typeof setup>>['transport'], what: string, items: JsonValue) {
+        const c = transport.calls('muc', 'get_list').find(([a]) => a.what === what);
+        if (!c) throw new Error(`no get_list ${what}`);
+        transport.deliver(['result', c[1]!, items]);
+    }
+
+    async function owned(people: Occupant[] = PEOPLE) {
+        const { transport, store } = await setup();
+        const room = new MucRoom(store, ACC, `${ROOM}?join`);
+        room.refresh();
+        transport.answer('muc', 'occupants', people as unknown as JsonValue);
+        transport.answer('muc', 'my_nick', 'ann');
+        await flush();
+        transport.sent = [];
+        return { transport, store, room };
+    }
+
+    it('sends one mediated invitation per person, with the line, and asks nothing more when we are no owner or admin', async () => {
+        const { transport, room } = await owned(PEOPLE.map((o) => (o.nick === 'ann' ? { ...o, affiliation: 'member' as const } : o)));
+        const out = await room.inviteAll(['carol@x', 'dave@x', 'carol@x', ' '], 'come');
+        expect(out).toEqual({ sent: ['carol@x', 'dave@x'], granted: [], failed: [] });
+        expect(transport.sent.map((f) => [f[1], f[2]])).toEqual([
+            ['invite', { acc: ACC, jid: ROOM, to: 'carol@x', reason: 'come' }],
+            ['invite', { acc: ACC, jid: ROOM, to: 'dave@x', reason: 'come' }],
+        ]);
+    });
+
+    it('makes the unlisted members first in a members-only room we own, sparing admins and the banned', async () => {
+        const { transport, room } = await owned();
+        const done = room.inviteAll(['carol@x', 'boss@x', 'troll@x', 'Old@x']);
+        await flush();
+        transport.answer('muc', 'room_info', { jid: ROOM, members_only: true } as JsonValue);
+        await flush();
+        expect(transport.calls('muc', 'get_list').map(([a]) => a.what)).toEqual(['owners', 'admins', 'members', 'outcasts']);
+        answerList(transport, 'owners', [{ jid: ACC }]);
+        answerList(transport, 'admins', [{ jid: 'boss@x' }]);
+        answerList(transport, 'members', [{ jid: 'old@x/phone' }]);
+        answerList(transport, 'outcasts', [{ jid: 'troll@x' }]);
+        await flush();
+        expect(transport.calls('muc', 'affiliation').map(([a]) => a)).toEqual([{ acc: ACC, jid: ROOM, target: 'carol@x', affiliation: 'member' }]);
+        expect(transport.calls('muc', 'invite')).toHaveLength(0);
+        transport.answer('muc', 'affiliation', '');
+        const out = await done;
+        expect(out).toEqual({ sent: ['carol@x', 'boss@x', 'troll@x', 'Old@x'], granted: ['carol@x'], failed: [] });
+        expect(transport.calls('muc', 'invite').map(([a]) => a.to)).toEqual(['carol@x', 'boss@x', 'troll@x', 'Old@x']);
+    });
+
+    it('still invites when the grant is refused, and says so; leaves the grant to the room when the lists cannot be read', async () => {
+        const { transport, room } = await owned();
+        const done = room.inviteAll(['carol@x']);
+        await flush();
+        transport.answer('muc', 'room_info', { jid: ROOM, members_only: true } as JsonValue);
+        await flush();
+        for (const w of ['owners', 'admins', 'members', 'outcasts']) answerList(transport, w, []);
+        await flush();
+        transport.fail('muc', 'affiliation', 'You do not have permission to do that');
+        expect(await done).toEqual({ sent: ['carol@x'], granted: [], failed: [{ jid: 'carol@x', message: 'You do not have permission to do that' }] });
+        expect(transport.calls('muc', 'invite')).toHaveLength(1);
+
+        transport.sent = [];
+        const again = room.inviteAll(['dave@x']);
+        await flush();
+        transport.answer('muc', 'room_info', { jid: ROOM, members_only: true } as JsonValue);
+        await flush();
+        transport.fail('muc', 'get_list', 'forbidden');
+        for (const w of ['owners', 'admins', 'members']) answerList(transport, w, []);
+        expect(await again).toEqual({ sent: ['dave@x'], granted: [], failed: [] });
+        expect(transport.calls('muc', 'affiliation')).toHaveLength(0);
+
+        // An open room is no one's to be made a member of.
+        transport.sent = [];
+        const open = room.inviteAll(['erin@x']);
+        await flush();
+        transport.answer('muc', 'room_info', { jid: ROOM, members_only: false } as JsonValue);
+        expect(await open).toEqual({ sent: ['erin@x'], granted: [], failed: [] });
+        expect(transport.calls('muc', 'get_list')).toHaveLength(0);
+    });
+
+    it("tells a room's refusal as a toast, in the room's words or the condition's", async () => {
+        const { transport, store } = await setup();
+        watchInviteRefusals(store);
+        watchInviteRefusals(store);
+        transport.event('muc', 'InviteFailed', { acc: ACC, jid: ROOM, to: 'carol@x', error: 'not-allowed', text: '' });
+        await flush();
+        expect(store.ui.state.toast).toBe(`Could not invite carol@x to ${ROOM}: This room does not let you invite people`);
+        transport.event('muc', 'InviteFailed', { acc: ACC, jid: ROOM, to: 'dave@x', error: 'not-allowed', text: 'Invitations are not allowed in this conference' });
+        await flush();
+        expect(store.ui.state.toast).toBe(`Could not invite dave@x to ${ROOM}: Invitations are not allowed in this conference`);
+        expect(inviteRefusalText('item-not-found', '')).toBe('The room is gone');
+        expect(inviteRefusalText('undefined-condition', '')).toBe('undefined-condition');
+    });
+});
+
+describe('<aim-muc-details> invite and right-click', () => {
+    async function people() {
+        const { transport, store } = await setup();
+        const el = document.createElement('aim-muc-details') as AimMucDetails;
+        el.people = true;
+        el.store = store;
+        el.acc = ACC;
+        el.jid = `${ROOM}?join`;
+        document.body.appendChild(el);
+        await el.updateComplete;
+        await answerReads(transport);
+        await el.updateComplete;
+        return { transport, store, el, root: el.shadowRoot! };
+    }
+
+    const rightClick = (target: Element, x = 40, y = 50) => {
+        const e = new MouseEvent('contextmenu', { bubbles: true, composed: true, cancelable: true, clientX: x, clientY: y });
+        target.dispatchEvent(e);
+        return e;
+    };
+
+    it('puts Invite… on the left of the members page\'s bar, opening the invite picker on the room', async () => {
+        const { store, el, root } = await people();
+        const invite = root.querySelector<HTMLButtonElement>('aim-sheet > .action.invite')!;
+        expect(invite.getAttribute('slot')).toBe('actions');
+        expect(invite.textContent!.trim()).toBe('Invite…');
+        expect(invite.querySelector('svg')!.getAttribute('data-icon')).toBe('personAdd');
+        invite.click();
+        expect(store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'muc-invite', props: { acc: ACC, jid: ROOM, name: ROOM } });
+        el.remove();
+    });
+
+    it("keeps Invite… on the details page's room menu, opening the same picker", async () => {
+        const { store, el, root } = await people();
+        el.people = false;
+        await el.updateComplete;
+        root.querySelector<HTMLButtonElement>('.room-menu')!.click();
+        store.ui.state.menu!.items.find((i) => i.label === 'Invite…')!.run();
+        expect(store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'muc-invite', props: { acc: ACC, jid: ROOM } });
+        expect(store.ui.state.dialog).toBeFalsy();
+        el.remove();
+    });
+
+    it("opens an occupant's menu at the pointer on a right-click, the picture's included, and never the webview's", async () => {
+        const { store, el, root } = await people();
+        const e = rightClick(root.querySelector('[data-nick=alice] aim-avatar')!, 120, 80);
+        expect(e.defaultPrevented).toBe(true);
+        expect(store.ui.state.menu).toMatchObject({ title: 'alice', x: 120, y: 80 });
+        expect(store.ui.state.menu!.items.map((i) => i.label)).toContain('Kick…');
+        // Our own row has no menu: the right-click is still nobody's.
+        store.ui.closeMenu();
+        expect(rightClick(root.querySelector('[data-nick=ann]')!).defaultPrevented).toBe(true);
+        expect(store.ui.state.menu).toBeNull();
+        // Between the rows and under them, nothing either.
+        expect(rightClick(root.querySelector('.members')!).defaultPrevented).toBe(true);
+        expect(rightClick(root.querySelector('.group')!).defaultPrevented).toBe(true);
+        expect(store.ui.state.menu).toBeNull();
+        // The find field keeps its Cut, Copy and Paste.
+        expect(rightClick(root.querySelector('#occupant-filter')!).defaultPrevented).toBe(false);
         el.remove();
     });
 });

@@ -21,6 +21,7 @@ import { androidShell } from './state/android-shell.js';
 import { muteShell, shellMuteSync } from './state/shell-mutes.js';
 import { installNativeCalls } from './state/native-calls.js';
 import { roomInvites } from './state/room-invites.js';
+import { watchInviteRefusals } from './state/muc-room.js';
 import { pushOf } from './views/notifications-sheet.js';
 import { Push, shellEnv } from './state/push.js';
 import { Delivery, platformDeliveryEnv } from './state/delivery.js';
@@ -150,6 +151,8 @@ export async function main(): Promise<void> {
     // Listening from the start: an invitation that arrives while the chat
     // list is not on screen waits for it rather than being lost.
     roomInvites(store);
+    // A room's refusal of an invitation of ours comes after the picker is gone.
+    watchInviteRefusals(store);
     // Our own XEP-0319 idle time, sent with our presence (state/idle.ts).
     if (!beside) idleReport(store);
     useAvatars(store.avatars);
