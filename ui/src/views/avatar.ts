@@ -122,13 +122,16 @@ export class AimAvatar extends LitElement {
                a disc of its colour at the top left, opposite the presence
                dot at the bottom right, edged like the dot in the surface's
                colour so it reads over any picture. 16px on the chat list's
-               40px faces, kept between 14px and 24px. */
+               40px faces, kept between 14px and 24px; centred on the round
+               picture's edge at 45 degrees (0.1464 of the picture in from
+               the corner), as far out as the dot's -1px on a small one. */
             .net {
+                --nb: var(--badge-size, clamp(14px, calc(var(--size, var(--avatar)) * 0.4), 24px));
                 position: absolute;
-                left: -1px;
-                top: -1px;
-                width: var(--badge-size, clamp(14px, calc(var(--size, var(--avatar)) * 0.4), 24px));
-                height: var(--badge-size, clamp(14px, calc(var(--size, var(--avatar)) * 0.4), 24px));
+                left: max(-1px, calc(var(--size, var(--avatar)) * 0.1464 - var(--nb) / 2));
+                top: max(-1px, calc(var(--size, var(--avatar)) * 0.1464 - var(--nb) / 2));
+                width: var(--nb);
+                height: var(--nb);
                 border-radius: 50%;
                 border: 2px solid var(--badge-ring, var(--surface));
                 background: var(--net);

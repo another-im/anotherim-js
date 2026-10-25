@@ -116,8 +116,8 @@ describe('the badge on <aim-avatar>', () => {
         const css = AimAvatar.elementStyles.map((s) => ('cssText' in s ? s.cssText : '')).join('\n');
         const rule = /\.net \{([^}]*)\}/.exec(css)![1]!;
         expect(rule).toMatch(/position: absolute/);
-        expect(rule).toMatch(/left: -1px/);
-        expect(rule).toMatch(/top: -1px/);
+        expect(rule).toMatch(/left: max\(-1px, calc\(var\(--size, var\(--avatar\)\) \* 0\.1464 - var\(--nb\) \/ 2\)\)/);
+        expect(rule).toMatch(/top: max\(-1px, calc\(var\(--size, var\(--avatar\)\) \* 0\.1464 - var\(--nb\) \/ 2\)\)/);
         expect(rule).not.toMatch(/right|bottom/);
         expect(rule).toMatch(/border: 2px solid/);
     });
