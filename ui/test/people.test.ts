@@ -245,9 +245,9 @@ describe('gateways', () => {
         expect(gateways(store).list(ACC).map((g) => g.kind)).toEqual(['telegram']);
         // Each gateway's presence was read once it appeared.
         expect(transport.calls('presence', 'get').map(([a]) => a.jid)).toEqual(['tg.x', 'matrix.x', 'sip.x']);
-        transport.deliver(['result', transport.calls('presence', 'get')[0]![1]!, PRESENCE('locked: unlock with your passphrase', 'away')]);
+        transport.deliver(['result', transport.calls('presence', 'get')[0]![1]!, PRESENCE('Connecting to Telegram…', 'away')]);
         await flush();
-        expect(gateways(store).list(ACC)[0]!.status).toBe('locked: unlock with your passphrase');
+        expect(gateways(store).list(ACC)[0]!.status).toBe('Connecting to Telegram…');
         // A presence change re-reads it.
         transport.event('presence', 'Changed', { acc: ACC, jid: 'tg.x' });
         expect(transport.calls('presence', 'get')).toHaveLength(4);

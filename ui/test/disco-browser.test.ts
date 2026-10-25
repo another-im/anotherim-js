@@ -139,7 +139,7 @@ describe('Service discovery', () => {
         expect(root.querySelector('.identity')!.getAttribute('title')).toBe('gateway/telegram');
         root.querySelector<HTMLButtonElement>('.commands-open')!.click();
         await el.updateComplete;
-        await vi.waitFor(() => expect(texts(root, '.row.command .title')).toContain('Unlock your Telegram session'));
+        await vi.waitFor(() => expect(texts(root, '.row.command .title')).toContain('Telegram status'));
         expect(root.querySelector('.card.nodes')).toBeNull();
         // Back leaves the page, then goes up.
         root.querySelector<HTMLButtonElement>('.back')!.click();

@@ -181,12 +181,28 @@ unfolding the namespaces. Connection info reads the server's into words.
 
 Then, on the server's own level, Gateways to external networks: a row per
 gateway the domain lists (identity category `gateway`, XEP-0100), with
-its icon and name and how it stands: "Not linked" with Link…, which runs
-the gateway's `register` command (XEP-0050: a passphrase, then the QR code
-or the phone, whatever it asks) in the command sheet over this one;
-linked, with the gateway's status text and Unlink… (`unregister`), or
-Unlock… (`unlock`) while that status says locked; "Through your server"
-for a gateway with no commands (mod_matrix_gw, the telephone). The row,
+its icon and name and how it stands. A gateway that advertises
+`jabber:iq:register` is asked its registration (XEP-0077, libtacky's
+`gateway registration`) and stands by it: "Not linked" with Link… until it
+says `<registered/>` (XEP-0100 4.2), linked with Unlink… after. Link… opens
+the Link sheet (`views/sheets/gateway-register.ts`,
+`state/gateway-register.ts`) over this one: the gateway's form, drawn as
+any data form, its images inline, and Next, which sends it (`gateway
+register`); a gateway whose linking takes more than one round (tackygram:
+the phone, then the code Telegram sends, or a QR code to scan) answers
+with the next form inside its refusal, as XEP-0077 3.3 has it, and the
+sheet shows that form with the gateway's words above it ("wrong code"); a
+stage only waited on (tackygram's `qr` and `wait` steps) goes again by
+itself every 1.5 s, so the QR code stays current and the scan is
+noticed. Linked, libtacky adds the gateway to the roster and approves its
+subscription request (XEP-0100 4.1). Unlink… asks first, then sends
+`<remove/>` (`gateway unregister`), after which libtacky takes the gateway
+and its contacts out of the roster (4.3); a refusal is a toast with the
+gateway's words. A gateway with ad-hoc commands and no `jabber:iq:register`
+stands by its presence (offline to us until linked) and links by its
+`register` and `unregister` commands in the command sheet, the fallback.
+"Through your server" for a gateway that links neither way
+(mod_matrix_gw, the telephone). The row,
 and its chevron, look inside the gateway. Then the Services, each by what
 it is in words (Group chats, People directory, File upload) over its
 address -- Items, by the names they were listed by, deeper down -- each a
@@ -206,9 +222,11 @@ the commands by name, each opening the command sheet straight into it,
 then the Nodes, each a level down. Commands is greyed, its reason on hover
 ("<jid> offers no commands."), where the entity has neither.
 
-Linking a gateway through `jabber:iq:register` (XEP-0077) itself is not on
-libtacky's wire API, so linking goes through the gateway's ad-hoc
-`register` and `unregister` commands, as tackygram offers them.
+Still custom in this flow: the multi-round linking (XEP-0077 has one form
+and one answer; the next form in the refusal follows its 3.3 password
+change), tackygram's `step` names that tell a waited-on stage from one to
+fill (its docs/linking.md), and the ad-hoc commands for a gateway that does
+not register.
 
 ## Connection info
 

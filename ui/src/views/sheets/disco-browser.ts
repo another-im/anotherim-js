@@ -2,11 +2,13 @@ import { LitElement, css, html, nothing } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
 import type { Store } from '../../state/store.js';
 import type { DiscoInfo, DiscoItem } from '../../protocol/generated/api.js';
-import { COMMANDS_NS, gatewayIcon, gateways, isGateway, isLocked, networkName, serviceOf, type Gateway, type Service } from '../../state/gateways.js';
+import { COMMANDS_NS, gatewayIcon, gateways, isGateway, networkName, serviceOf, type Gateway, type Service } from '../../state/gateways.js';
+import { unregister } from '../../state/gateway-register.js';
 import { LINK_NODE, UNLINK_NODE, needsLink } from '../../state/people.js';
 import { listCommands, type AdhocItem } from '../../state/adhoc.js';
 import type { JsonValue } from '../../protocol/frames.js';
 import { errorText } from '../../state/observable.js';
+import { reason } from '../../state/reason.js';
 import { modules } from '../../edition.js';
 import { sharedStyles } from '../shared-styles.js';
 import { actionRow, card, chevron, noteRow, settingsStyles } from '../settings-rows.js';
@@ -14,6 +16,7 @@ import { icon } from '../icon.js';
 import { registerSheet } from './registry.js';
 import { t } from '../../i18n/index.js';
 import '../command-sheet.js';
+import './gateway-register.js';
 import '../sheet.js';
 
 /** One entity on the way down: the JID, the node, and the name its parent listed it by. */
@@ -103,14 +106,16 @@ export function isOwnNode(item: Pick<DiscoItem, 'jid' | 'node'>, here: DiscoPlac
 export type NetworkStanding = 'unlinked' | 'linked' | 'server';
 
 /**
- * Whether the account is linked to the gateway: one that links (it has
- * commands) is `unlinked` while it is offline to us (`needsLink`, as
- * tackygram is until a Telegram account is linked) and `linked` after; one
- * with no commands needs no linking -- mod_matrix_gw, the telephone -- and
- * is reached `server`, through the account's own server.
+ * Whether the account is linked to the gateway. One that registers
+ * (jabber:iq:register, XEP-0100 4.1) is `linked` while its registration
+ * says <registered/> (XEP-0100 4.2) and `unlinked` while it does not
+ * (`needsLink`); one reached through its commands only, by its presence,
+ * offline to us until linked. One with neither needs no linking --
+ * mod_matrix_gw, the telephone -- and is reached `server`, through the
+ * account's own server.
  */
 export function standing(g: Gateway): NetworkStanding {
-    if (!g.commands) return 'server';
+    if (!g.commands && !g.registers) return 'server';
     return needsLink(g) ? 'unlinked' : 'linked';
 }
 
@@ -146,10 +151,11 @@ const JID = /^(?:[^@\s/]+@)?[^@\s/.][^@\s/]*(?:\/\S+)?$/;
  * ejabberd", `identityLine`) with Features (n) beside it, folded. On the
  * server's own level, Gateways to external networks: each gateway
  * (identity category `gateway`, XEP-0100) with its network's icon and how
- * the account stands with it -- Not linked with Link… (its `register`
- * command), linked with Unlink… (`unregister`) or Unlock… while its status
- * says locked, Through your server for one with no commands -- and a
- * chevron in. Then the Services (Items below the server), each by what it
+ * the account stands with it -- Not linked with Link… (XEP-0077
+ * registration with it, gateway-register.ts; its `register` command only
+ * where it does not register), linked with Unlink… (<remove/>, or its
+ * `unregister`), Through your server for one that links neither way --
+ * and a chevron in. Then the Services (Items below the server), each by what it
  * is in words ("Group chats", "File upload"; `identityWords`) over its
  * address, a level down each. The entity's own nodes (`isOwnNode`) and its
  * XEP-0050 commands are not listed there: Commands, in the bar at the
@@ -621,9 +627,8 @@ export class AimDiscoBrowser extends LitElement {
         const network = networkName(g.kind);
         const title = g.name && g.name !== network ? t('{name} ({network})', { name: g.name, network }) : network;
         const s = standing(g);
-        const locked = s === 'linked' && isLocked(g.status);
         const line = s === 'unlinked' ? t('Not linked') : s === 'server' ? t('Through your server') : linkedLine(g);
-        const tone = s === 'linked' && !locked ? 'tone-good' : '';
+        const tone = s === 'linked' ? 'tone-good' : '';
         const look = () => this.#open({ jid: g.jid, node: '', name: g.name || network });
         return html`<div class="row gateway" data-kind=${g.kind} data-jid=${g.jid} data-standing=${s}>
             <button type="button" class="look" @click=${look}>
@@ -633,20 +638,50 @@ export class AimDiscoBrowser extends LitElement {
                     <span class="sub standing ${tone}">${line}</span>
                 </span>
             </button>
-            ${s === 'unlinked' ? html`<button type="button" class="btn link" @click=${() => this.#command(g, LINK_NODE)}>${t('Link…')}</button>` : nothing}
-            ${locked ? html`<button type="button" class="btn unlock" @click=${() => this.#command(g, 'unlock')}>${t('Unlock…')}</button>` : nothing}
-            ${s === 'linked' && !locked
-                ? html`<button type="button" class="btn btn--quiet unlink" @click=${() => this.#command(g, UNLINK_NODE)}>${t('Unlink…')}</button>`
-                : nothing}
+            ${s === 'unlinked' ? html`<button type="button" class="btn link" @click=${() => this.#link(g)}>${t('Link…')}</button>` : nothing}
+            ${s === 'linked' ? html`<button type="button" class="btn btn--quiet unlink" @click=${() => void this.#unlink(g)}>${t('Unlink…')}</button>` : nothing}
             <button type="button" class="tool in" title=${t('Look inside')} aria-label=${t('{network}: look inside', { network: title })} @click=${look}>
                 ${chevron()}
             </button>
         </div>`;
     }
 
-    /** One of the gateway's commands, in the command sheet over this one. */
-    #command(g: Gateway, node: string) {
-        this.store.ui.open('adhoc', { acc: this.acc, jid: g.jid, name: g.name || networkName(g.kind), node });
+    /**
+     * Link…: registration with the gateway (XEP-0077, XEP-0100 4.1) in its
+     * own sheet over this one; a gateway that does not register is linked
+     * by its ad-hoc `register` command, the fallback.
+     */
+    #link(g: Gateway) {
+        const name = g.name || networkName(g.kind);
+        if (g.registers) this.store.ui.open('gateway-register', { acc: this.acc, jid: g.jid, name });
+        else this.store.ui.open('adhoc', { acc: this.acc, jid: g.jid, name, node: LINK_NODE });
+    }
+
+    /**
+     * Unlink…: asked first, then XEP-0077's <remove/>, after which libtacky
+     * takes the gateway and its contacts out of the roster (XEP-0100 4.3);
+     * the ad-hoc `unregister` for one that does not register.
+     */
+    async #unlink(g: Gateway) {
+        const name = g.name || networkName(g.kind);
+        if (!g.registers) {
+            this.store.ui.open('adhoc', { acc: this.acc, jid: g.jid, name, node: UNLINK_NODE });
+            return;
+        }
+        const ok = await this.store.ui.confirm({
+            title: t('Unlink {network}?', { network: name }),
+            text: t('The gateway forgets your {network} account, and its contacts leave your contact list. Your chats with them stay.', { network: name }),
+            confirm: t('Unlink'),
+            danger: true,
+            safeFocus: true,
+        });
+        if (!ok) return;
+        try {
+            await unregister(this.store.backend, this.acc, g.jid);
+            gateways(this.store).setRegistered(this.acc, g.jid, false);
+        } catch (err) {
+            this.store.ui.toast(t('Could not unlink {network}: {reason}', { network: name, reason: reason(err) }), 5000);
+        }
     }
 
     /**

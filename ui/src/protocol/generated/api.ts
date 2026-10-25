@@ -568,6 +568,22 @@ export type GatewayPrompt = {
     prompt: string;
 };
 
+/** What a service says of registering with it (XEP-0077), as `gateway registration` and `gateway register` answer. Other fields may arrive, as strings. */
+export type GatewayRegistration = {
+    /** `register` only: the text of the error that carried the next form. */
+    error?: string;
+    /** What to fill in; absent when the service asks nothing (registered, or an answer without fields). `legacy` is set on one made from XEP-0077 3.1 fields. */
+    form?: DataForm;
+    /** The service's <instructions/>, or its form's. */
+    instructions?: string;
+    /** XEP-0231 images the form's fields name (a QR code), keyed by field var, base64, each checked against its cid. */
+    media?: Record<string, AdhocStageMedia>;
+    /** The account is registered: the service's <registered/>, or a result to `register`. */
+    registered: boolean;
+    /** An XEP-0066 address the service sends the user to, to register on the web. */
+    url?: string;
+};
+
 /** What `gateway resolve` answers about a typed address. Other fields may arrive, as strings. */
 export type GatewayResolution = {
     error: string;
@@ -3393,6 +3409,24 @@ export type GatewayPromptArgs = {
     jid: Jid;
 };
 
+export type GatewayRegisterArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+    /** The form as `registration` (or the last `register`) answered it. */
+    form: Dict;
+    /** The service's JID: a gateway's, usually. */
+    jid: Jid;
+    /** The answers by field var: a string, or a list for a multi-valued field. */
+    values?: Dict;
+};
+
+export type GatewayRegistrationArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+    /** The service's JID: a gateway's, usually. */
+    jid: Jid;
+};
+
 export type GatewayResolveArgs = {
     /** The account's bare JID. */
     acc: Jid;
@@ -3406,6 +3440,13 @@ export type GatewayTranslateArgs = {
     /** What the user typed, as the prompt asked for it. */
     address: string;
     /** The gateway's JID. */
+    jid: Jid;
+};
+
+export type GatewayUnregisterArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+    /** The service's JID: a gateway's, usually. */
     jid: Jid;
 };
 
@@ -8911,7 +8952,7 @@ export class FileWire {
     }
 }
 
-/** On an account, XEP-0100 gateways: `gateway resolve`, what an address means on this domain, and the gateway's own address translation (jabber:iq:gateway): `gateway prompt` and `gateway translate`. */
+/** On an account, XEP-0100 gateways: `gateway resolve`, what an address means on this domain; the gateway's own address translation (jabber:iq:gateway): `gateway prompt` and `gateway translate`; and registering with a gateway or any other service (XEP-0077 jabber:iq:register, XEP-0100 4.1 and 4.3): `gateway registration`, `gateway register` and `gateway unregister`. */
 export class GatewayWire {
     readonly #backend: WireBackend;
 
@@ -8924,6 +8965,16 @@ export class GatewayWire {
         return this.#backend.request<T>('gateway', 'prompt', args);
     }
 
+    /** Register with a service (XEP-0077 jabber:iq:register set): the form `registration` answered, filled from `values`, sent back as it came (a data form, or the legacy elements). Answers `registered` true on a result; then, when the service is a gateway, it is added to the roster with its presence asked for, and its own subscription request is approved ahead (XEP-0100 4.1 steps 10 and 11). A service whose registration takes more than one round answers an error carrying the next form in its query, as XEP-0077 3.3 has it: that is `registered` false with the next `form`, `media`, `instructions` and the error's text as `error`, to be filled and registered again. Any other error is an error reply with the service's words. Tcl: the search module's `gateway_register`. A form whose required fields are left empty is refused before anything is sent. */
+    register<T = GatewayRegistration>(args: GatewayRegisterArgs): Promise<T> {
+        return this.#backend.request<T>('gateway', 'register', args);
+    }
+
+    /** Ask a service what registering with it takes (XEP-0077 jabber:iq:register get): its form, a data form or its legacy fields made into one, or that the account is registered already (<registered/>, XEP-0100 4.2). Tcl: the search module's `gateway_registration`. A service that answers an error does not register. */
+    registration<T = GatewayRegistration>(args: GatewayRegistrationArgs): Promise<T> {
+        return this.#backend.request<T>('gateway', 'registration', args);
+    }
+
     /** What a typed address means on the account's domain: which gateway, and the JID to chat with. Tcl: the `resolve` method (snit keeps `resolve` for itself): the account's `search resolve`. */
     resolve<T = GatewayResolution>(args: GatewayResolveArgs): Promise<T> {
         return this.#backend.request<T>('gateway', 'resolve', args);
@@ -8932,6 +8983,11 @@ export class GatewayWire {
     /** Have a gateway turn what the user typed into the JID to chat with (jabber:iq:gateway set), answered as a bare, normalised JID. An answer outside the gateway's own domain (or below it) is refused as an error. Tcl: the search module's `gateway_translate`. */
     translate<T = Jid>(args: GatewayTranslateArgs): Promise<T> {
         return this.#backend.request<T>('gateway', 'translate', args);
+    }
+
+    /** Cancel the account's registration with a service (XEP-0077 3.2, <remove/>). Answers "" on the service's result; then, when the service is a gateway, the gateway and every roster item at its domain (its users) are removed from the roster (XEP-0100 4.3 step 6). A refusal is an error reply with the service's words. Tcl: the search module's `gateway_unregister`. */
+    unregister<T = string>(args: GatewayUnregisterArgs): Promise<T> {
+        return this.#backend.request<T>('gateway', 'unregister', args);
     }
 }
 
@@ -11589,12 +11645,24 @@ export class GatewayTell {
         this.#backend.notify('gateway', 'prompt', args);
     }
 
+    register(args: GatewayRegisterArgs): void {
+        this.#backend.notify('gateway', 'register', args);
+    }
+
+    registration(args: GatewayRegistrationArgs): void {
+        this.#backend.notify('gateway', 'registration', args);
+    }
+
     resolve(args: GatewayResolveArgs): void {
         this.#backend.notify('gateway', 'resolve', args);
     }
 
     translate(args: GatewayTranslateArgs): void {
         this.#backend.notify('gateway', 'translate', args);
+    }
+
+    unregister(args: GatewayUnregisterArgs): void {
+        this.#backend.notify('gateway', 'unregister', args);
     }
 }
 
@@ -13530,8 +13598,11 @@ export const METHOD_KINDS: Readonly<Record<string, 'notify' | 'request'>> = {
     'file.uncache': 'notify',
     'file.upload': 'request',
     'gateway.prompt': 'request',
+    'gateway.register': 'request',
+    'gateway.registration': 'request',
     'gateway.resolve': 'request',
     'gateway.translate': 'request',
+    'gateway.unregister': 'request',
     'geoloc.allowed': 'request',
     'geoloc.fetch': 'request',
     'geoloc.get': 'request',

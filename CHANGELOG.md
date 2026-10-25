@@ -7,10 +7,19 @@ talks to the server.
 ## Unreleased
 
 **Changed**
+- Linking a network such as Telegram uses the standard way, registering
+  with its gateway: Link… opens a window with the gateway's own questions
+  (the phone number, then the code Telegram sends, or a QR code that
+  refreshes by itself), each answer moving to the next, and the network
+  shows as linked as soon as the gateway says so. Unlink… asks first, then
+  unlinks and takes the network's contacts out of your contact list; your
+  chats with them stay. A gateway that cannot be registered with still
+  links through its commands. The Unlock… button is gone: the Telegram
+  gateway never locks.
 - External networks is part of Service discovery now, its own menu entry
   gone: on your server's page, Gateways to external networks comes first,
-  each network with Link…, Unlink… (or Unlock… while it is locked) and a
-  chevron to look inside, then the Services (Group chats, File upload and
+  each network with Link… or Unlink… and a chevron to look inside, then
+  the Services (Group chats, File upload and
   so on). What the entity is reads as one short line under the address
   ("Chat server · ejabberd"), with its features folded beside it. Its
   commands, and the server's own entries such as Announcements or
