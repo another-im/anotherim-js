@@ -7,14 +7,11 @@ import org.json.JSONObject
  * the JVM tests can read them (PushNoticesTest). A push never carries a
  * message's text: what PushCrypto.open hands back is the sender, the count
  * and the kind (push_notice.rs words the title and "3 new messages"), and
- * the group summary lists the chats with pending notices by those alone:
- * "3 new messages from alice", "1 new message from bob". English, as the
- * shell's other notices are.
+ * the group summary lists a sealed chat by those alone: "3 new messages
+ * from alice" (ChatNotices.summary). English, as the shell's other notices
+ * are.
  */
 object PushNotices {
-  /** One notice in the group: a push's (count >= 1) or the page's own (count 0). */
-  data class Pending(val key: String, val title: String, val count: Int)
-
   /** A push as PushServiceImpl shows it. */
   data class Push(val acc: String, val jid: String, val call: Boolean, val title: String, val body: String, val count: Int, val mention: Boolean = false) {
     /** The page's key for the chat (state/notifications.ts keyFor): its own notice replaces this one. */
@@ -42,9 +39,6 @@ object PushNotices {
     val at = key.indexOf('\u001f')
     return if (at < 0) noticeJid(key) else keyOf(key.substring(0, at), key.substring(at + 1))
   }
-
-  /** The group summary: shown when two or more chats have notices. */
-  data class Summary(val title: String, val text: String, val lines: List<String>)
 
   fun newMessages(count: Int): String = if (count <= 1) "1 new message" else "$count new messages"
 
@@ -96,17 +90,5 @@ object PushNotices {
   @Synchronized
   fun forgetAlert(key: String) {
     alertedAt.remove(key)
-  }
-
-  fun line(n: Pending): String = if (n.count >= 1) "${newMessages(n.count)} from ${n.title}" else n.title
-
-  /** The summary of the group's notices, or null when fewer than two chats have one. */
-  fun summary(notices: List<Pending>): Summary? {
-    val byKey = LinkedHashMap<String, Pending>()
-    for (n in notices) byKey[n.key] = n
-    if (byKey.size < 2) return null
-    val all = byKey.values.toList()
-    val total = all.sumOf { it.count.coerceAtLeast(1) }
-    return Summary(newMessages(total), "from ${all.size} chats", all.map(::line))
   }
 }

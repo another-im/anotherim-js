@@ -3,7 +3,6 @@ package im.another.messenger
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -67,22 +66,6 @@ class PushNoticesTest {
     assertEquals("Call from mira", p.title)
   }
 
-  @Test fun theGroupSummaryListsTheChats() {
-    val alice = PushNotices.Pending("a@x\u001falice@example.org", "alice", 3)
-    val bob = PushNotices.Pending("a@x\u001fbob@example.org", "bob", 1)
-    assertNull(PushNotices.summary(listOf(alice)))
-    // the same chat twice is one chat, the newer notice counting
-    assertNull(PushNotices.summary(listOf(alice.copy(count = 2), alice)))
-    val s = PushNotices.summary(listOf(alice, bob))!!
-    assertEquals("4 new messages", s.title)
-    assertEquals("from 2 chats", s.text)
-    assertEquals(listOf("3 new messages from alice", "1 new message from bob"), s.lines)
-    // the page's own notice (no count) is listed by its title, one message
-    val live = PushNotices.Pending("a@x\u001fcarol@example.org", "Carol", 0)
-    assertEquals(listOf("3 new messages from alice", "Carol"), PushNotices.summary(listOf(alice, live))!!.lines)
-    assertEquals("4 new messages", PushNotices.summary(listOf(alice, live))!!.title)
-  }
-
   @Test fun aBurstForOneChatAlertsOnce() {
     val k = "ann@another.im\u001fanother.im"
     val other = "ann@another.im\u001falice@example.org"
@@ -125,17 +108,6 @@ class PushNoticesTest {
     assertTrue(named.call)
     // Only `voip` is a call.
     assertFalse(open("jid" to "mira@example.org", "kind" to "VOIP").call)
-  }
-
-  @Test fun theSummaryKeepsAChatInItsPlaceWithItsNewestCount() {
-    val alice = PushNotices.Pending("a@x\u001falice@example.org", "alice", 3)
-    val bob = PushNotices.Pending("a@x\u001fbob@example.org", "bob", 1)
-    val carol = PushNotices.Pending("a@x\u001fcarol@example.org", "carol", 2)
-    val s = PushNotices.summary(listOf(alice, bob, carol, alice.copy(count = 5)))!!
-    assertEquals(listOf("5 new messages from alice", "1 new message from bob", "2 new messages from carol"), s.lines)
-    assertEquals("8 new messages", s.title)
-    assertEquals("from 3 chats", s.text)
-    assertNull(PushNotices.summary(emptyList()))
   }
 
   @Test fun aClockThatWentBackAlertsAgain() {

@@ -162,6 +162,10 @@ describe('Notifications: which notice, for which account', () => {
         transport.event('notify', 'Notify', { acc: WORK, jid: ROOM, nick: 'boss', body: 'all hands', unread: 1, mention: 0 });
         transport.event('notify', 'Notify', { acc: WORK, jid: ROOM, nick: 'boss', body: 'ann: you too', unread: 2, mention: 1 });
         expect(n.shown.map(([, a]) => [a.title, a.body, a.mention])).toEqual([['lobby', 'boss: ann: you too', true]]);
+        // the sender and the words apart too, for Android's MessagingStyle; a 1:1 has no sender
+        expect(n.shown.map(([, a]) => [a.sender, a.text])).toEqual([['boss', 'ann: you too']]);
+        transport.event('notify', 'Notify', { acc: ANN, jid: MIRA, nick: 'Mira', body: 'hi', unread: 1 });
+        expect(n.shown.map(([, a]) => [a.sender, a.text])[1]).toEqual(['', 'hi']);
     });
 });
 

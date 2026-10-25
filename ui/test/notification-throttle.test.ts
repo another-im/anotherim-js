@@ -17,12 +17,15 @@ const PAVEL = 'pavel@example.net';
 
 class Recorder implements Notifier {
     shown: Array<[string, Alert]> = [];
+    quiet: string[] = [];
     withdrawn: string[] = [];
+    grouped?: boolean;
     ready() {
         return true;
     }
-    show(key: string, a: Alert) {
+    show(key: string, a: Alert, quiet?: boolean) {
         this.shown.push([key, a]);
+        if (quiet) this.quiet.push(key);
     }
     withdraw(key: string) {
         this.withdrawn.push(key);
@@ -30,10 +33,11 @@ class Recorder implements Notifier {
 }
 
 /** A store with Mira's and Pavel's chats, notices over a recorder, a counted sound, and the page's timers faked. */
-async function wired(focused = () => false) {
+async function wired(focused = () => false, grouped = false) {
     const seeded = await seededStore({ [ANN]: [chatRow({ jid: MIRA, name: 'Mira' }), chatRow({ jid: PAVEL, name: 'Pavel' })] });
     vi.useFakeTimers();
     const n = new Recorder();
+    if (grouped) n.grouped = true;
     let sounds = 0;
     new Notifications(seeded.store, n, focused, { sound: () => void sounds++ });
     const message = (jid: string, body: string) =>
@@ -99,6 +103,25 @@ describe('Notification throttling', () => {
         expect(n.shown).toHaveLength(1);
         vi.advanceTimersByTime(60_000);
         expect(n.shown[1]).toEqual([SUMMARY_KEY, expect.objectContaining({ title: 'New messages', body: '3 new messages', acc: '', jid: '' })]);
+    });
+
+    it("on Android, where the shell groups the chats, ends the window with each chat's own notice and no New messages beside them", async () => {
+        // The user, 2026-10-25: "it shows '4 new messages' in notification
+        // area but pushes coming decrypted or vice versa".
+        const { store, n, message } = await wired(() => false, true);
+        store.settings.set(NOTIFY_THROTTLE, '60');
+        message(MIRA, 'first');
+        message(MIRA, 'a');
+        message(PAVEL, 'b');
+        message(PAVEL, 'c');
+        expect(n.shown).toHaveLength(1);
+        vi.advanceTimersByTime(60_000);
+        expect(n.shown.map(([k]) => k)).toEqual([keyFor(ANN, MIRA), keyFor(ANN, MIRA), keyFor(ANN, PAVEL)]);
+        expect(n.shown.some(([k]) => k === SUMMARY_KEY)).toBe(false);
+        // each the chat's newest message, counted as held, one of them ringing
+        expect(n.shown[1]![1]).toMatchObject({ title: 'Mira', text: 'a', unread: 1 });
+        expect(n.shown[2]![1]).toMatchObject({ title: 'Pavel', text: 'c', unread: 2 });
+        expect(n.quiet).toEqual([keyFor(ANN, PAVEL)]);
     });
 
     it('drops a chat read meanwhile from the count', async () => {

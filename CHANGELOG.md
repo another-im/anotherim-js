@@ -172,6 +172,16 @@ talks to the server.
   turn encryption off where the system keeps the key.
 
 **Fixed**
+- Android: messages from several people arriving together no longer leave
+  the notifications half sealed and half readable. Each chat has one
+  notice with its messages, one line each and under the sender's name in
+  a group; a push's "3 new messages" for a chat is replaced by the
+  messages as soon as the app has read them, and a late push for messages
+  already shown no longer turns them back into a count. A group's notice
+  and its push's are the same notice now. The summary over them counts
+  the messages the chats show, not the chats, and with notification
+  throttling on Android shows each chat's notice instead of a separate
+  "New messages" one that reading the chats never took away.
 - Ctrl+Q in a second window closes that window alone; the others stay.
   In the main window it still quits the app.
 - A picture already shown in a chat, your own in Saved messages

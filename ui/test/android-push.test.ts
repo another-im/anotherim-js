@@ -11,7 +11,7 @@ import { fakeAndroidShell } from './android-shell-fake.js';
  * through the window callbacks the way Kotlin's evaluateJavascript sends them.
  */
 function fakeShell(status: Record<string, unknown> = { available: true }) {
-    const calls: string[][] = [];
+    const calls: Array<Array<string | number | boolean>> = [];
     let allowed = false;
     const shell: AndroidShell = fakeAndroidShell({
         setSystemBars: (a, b) => void calls.push(['setSystemBars', a, b]),
@@ -151,7 +151,20 @@ describe('the Android notifier', () => {
         expect(n.ready()).toBe(true);
         n.show('a\u001fb', { acc: 'a', jid: 'b', title: 'B', body: 'hi', unread: 1, mention: false });
         n.withdraw('a\u001fb');
-        expect(calls).toEqual([['notify', 'a\u001fb', 'B', 'hi', 'a', 'b'], ['withdraw', 'a\u001fb']]);
+        expect(calls).toEqual([['notify', 'a\u001fb', 'B', 'hi', 'a', 'b', 1, '', false], ['withdraw', 'a\u001fb']]);
+    });
+
+    it("hands a room's message to the shell as the words and the sender apart, its unread count, and quiet when asked", () => {
+        const { shell, calls } = fakeShell();
+        const n = new AndroidNotifier(shell, () => {});
+        expect(n.grouped).toBe(true);
+        const room = { acc: 'a', jid: 'r@m?join', title: 'Team', body: 'mira: lunch?', sender: 'mira', text: 'lunch?', unread: 3, mention: false };
+        n.show('a\u001fr@m?join', room);
+        n.show('a\u001fr@m?join', { ...room, unread: Number.NaN }, true);
+        expect(calls).toEqual([
+            ['notify', 'a\u001fr@m?join', 'Team', 'lunch?', 'a', 'r@m?join', 3, 'mira', false],
+            ['notify', 'a\u001fr@m?join', 'Team', 'lunch?', 'a', 'r@m?join', 0, 'mira', true],
+        ]);
     });
 
     it('opens the chat a notice was tapped for: at start, and while running', () => {

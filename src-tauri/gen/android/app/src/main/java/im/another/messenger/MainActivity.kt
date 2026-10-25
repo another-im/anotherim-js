@@ -438,9 +438,14 @@ class MainActivity : TauriActivity() {
       }
     }
 
+    /**
+     * A chat's message, read: `text` the message, `sender` a room member's
+     * nick ("" in a 1:1), `unread` the chat's count, `quiet` shown without
+     * sound (the throttle's catch-up, state/notifications.ts).
+     */
     @JavascriptInterface
-    fun notify(key: String, title: String, body: String, acc: String, jid: String) {
-      ShellNotifications.show(this@MainActivity, key, title, body, acc, jid)
+    fun notify(key: String, title: String, text: String, acc: String, jid: String, unread: Int, sender: String, quiet: Boolean) {
+      ShellNotifications.showMessage(this@MainActivity, key, title, text, acc, jid, sender, unread, quiet)
     }
 
     @JavascriptInterface
