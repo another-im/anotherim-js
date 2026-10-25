@@ -24,6 +24,16 @@ Built on libtacky 1.1.3.
   right-to-left characters that change how it reads.
 
 **Changed**
+- Voice messages are recorded in Opus wherever the system can: in Ogg
+  Opus, as Conversations and Telegram send them, on Linux, Windows,
+  Android, macOS 15.4 and later, and in Firefox, Chrome and Edge (where
+  the system records Opus only in WebM, the recording is rewritten as Ogg
+  Opus before it is sent, with nothing re-encoded). Only an older macOS,
+  which records no Opus, still sends AAC in M4A. Through the Telegram
+  gateway a voice message from Linux now arrives as a Telegram voice
+  message rather than as an audio file. On a Mac before macOS 15.4, which plays no Ogg,
+  a voice message in Ogg Opus (ours or Conversations') is played as WebM
+  instead of saying Failed. Monal, Siskin and the iOS app play no Ogg.
 - The XML console opens inside the main window: on a computer as a column
   at the right edge, beside the chat and its Members or details column,
   that you can widen or narrow by dragging its edge; on a phone over the
