@@ -95,7 +95,7 @@ describe('a forward', () => {
         const p = previewParts(msg({ is_outgoing: true, forward_author: 'Mira', content: { type: 'text', body: 'Hi' } }), false);
         expect(p).toEqual({ lead: 'Me:', forwarded: true, kind: '', words: 'Hi' });
         const photo = previewParts({ ...PHOTO, forward_from: 'mira@example.org' }, false);
-        expect(photo).toMatchObject({ forwarded: true, kind: 'image', words: '' });
+        expect(photo).toMatchObject({ forwarded: true, kind: 'image', words: 'Picture' });
         expect(previewParts(msg({ retracted: true, forward_author: 'Mira', content: undefined }), false).forwarded).toBe(false);
     });
 

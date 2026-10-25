@@ -2500,9 +2500,10 @@ SCREENS.append(('media bubbles', 1100, 720, [
 # left and opened again, and a probe watches the picture for a second from
 # the open: one <img>, one src, its transfer never fetching again (what
 # took the half second: the original read and decoded on every open), and
-# once drawn never an unfinished image in its place. The picture is larger
-# than a row's 320-pixel copy, as a photograph is: a smaller one is its own
-# copy and kept nowhere.
+# once drawn never an unfinished image in its place. The
+# chat list's row for it is the glyph and "Picture", no thumbnail, and
+# every row keeps one height. The picture is larger than a row's 320-pixel
+# copy, as a photograph is: a smaller one is its own copy and kept nowhere.
 SELF_PIC = "location.origin + '/icons/icon-512.png'"
 SELF_SEND = (
     "const c = document.createElement('canvas'); c.width = 72; c.height = 160; "
@@ -2524,6 +2525,7 @@ SELF_PROBE = (
     "if (performance.now() - t0 < 1000) setTimeout(tick, 4); else { p.done = true; stop(); Cache.prototype.match = match; } }; "
     "anotherim.store.openChat('ann@another.im'); tick()"
 )
+SELF_ROW = f"[...{LIST}.querySelectorAll('li')].find((l) => l.textContent.includes('Saved messages'))"
 SCREENS.append(('saved messages picture', 1100, 720, [
     SELF_SEND,
     "anotherim.store.openChat('ann@another.im')",
@@ -2538,6 +2540,8 @@ SCREENS.append(('saved messages picture', 1100, 720, [
     ('opened again, the picture is one element with one src from the first paint', "window.__probe.done && window.__probe.samples > 20 && window.__probe.els.length === 1 && window.__probe.srcs.length === 1 && window.__probe.els[0].tagName === 'IMG'"),
     ('nothing read or decoded again: its transfer is drawn from the kept thumbnail, never fetching', "window.__probe.states.length > 0 && !window.__probe.states.includes('active') && window.__probe.states.at(-1) === 'done'"),
     ('and once drawn, never an unfinished image in its place', "window.__probe.seen && window.__probe.blank === 0"),
+    ('the chat list row is the glyph and "Picture", no thumbnail', f"(() => {{ const p = {SELF_ROW}.querySelector('.preview'); return !p.querySelector('img') && p.querySelector('.media svg')?.getAttribute('data-icon') === 'image' && p.textContent.replace(/\\s+/g, ' ').trim() === 'Me: Picture'; }})()"),
+    ('every chat list row is one height', f"(() => {{ const h = [...{LIST}.querySelectorAll('li > button.row')].map((b) => b.getBoundingClientRect().height); return h.length >= 4 && Math.max(...h) - Math.min(...h) < 0.5; }})()"),
 ]))
 
 # Stickers (the user, 2026-10-21: "stickers workflow should be redesigned.

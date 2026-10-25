@@ -642,16 +642,16 @@ describe('the row indicators', () => {
         expect(previewParts({ ...plain, is_outgoing: true, content: { type: 'text', body: 'see you' } }, false)).toEqual({ lead: 'Me:', forwarded: false, kind: '', words: 'see you' });
         expect(previewParts({ ...plain, is_outgoing: false, from_jid: 'r@m/bo', content: { type: 'text', body: 'hi' } }, true)).toEqual({ lead: 'bo:', forwarded: false, kind: '', words: 'hi' });
         expect(previewParts({ ...plain, is_outgoing: false, content: { type: 'text', body: 'hi' } }, false)).toEqual({ lead: '', forwarded: false, kind: '', words: 'hi' });
-        // A picture with no caption is the prefix and the glyph; a caption follows the glyph.
+        // A picture with no caption is the prefix, the glyph and "Picture"; a caption follows the glyph.
         expect(
             previewParts({ ...plain, is_outgoing: true, content: { type: 'media', caption: '', attachments: [{ type: 'image', name: 'roof.jpg' }] as never } }, false),
-        ).toEqual({ lead: 'Me:', forwarded: false, kind: 'image', words: '' });
+        ).toEqual({ lead: 'Me:', forwarded: false, kind: 'image', words: 'Picture' });
         expect(
             previewParts({ ...plain, is_outgoing: false, content: { type: 'media', caption: 'the roof', attachments: [{ type: 'file', name: 'c.mp4', mime: 'video/mp4' }] as never } }, false),
         ).toEqual({ lead: '', forwarded: false, kind: 'video', words: 'the roof' });
         expect(
             previewParts({ ...plain, is_outgoing: false, content: { type: 'media', caption: '', attachments: [{ type: 'audio', name: 'n.ogg', kind: 'voice' }] as never } }, false),
-        ).toEqual({ lead: '', forwarded: false, kind: 'voice', words: '' });
+        ).toEqual({ lead: '', forwarded: false, kind: 'voice', words: 'Voice message' });
         // A file keeps its name, the one thing its glyph cannot say.
         expect(
             previewParts({ ...plain, is_outgoing: false, content: { type: 'media', caption: '', attachments: [{ type: 'file', name: 'notes.pdf' }] as never } }, false),
@@ -747,14 +747,14 @@ describe('the row indicators', () => {
         const rows = [...el.shadowRoot!.querySelectorAll('li')];
         expect(rows).toHaveLength(4);
         const q = (i: number, sel: string) => rows[i]!.querySelector(sel);
-        // Amy: read is the two ticks in the read tone; the star, never a bell beside it; "Me:" and the picture; away.
+        // Amy: read is the two ticks in the read tone; the star, never a bell beside it; "Me:", the picture's glyph and "Picture"; away.
         expect(q(0, '.tick')!.classList.contains('tick--read')).toBe(true);
         expect(q(0, '.tick svg')!.getAttribute('data-icon')).toBe('doneAll');
         expect(q(0, '.pin svg')!.getAttribute('data-icon')).toBe('pushPin');
         expect(q(0, '.bell')).toBeNull();
         expect(q(0, '.preview .lead')!.textContent).toBe('Me:');
         expect(q(0, '.preview .media svg')!.getAttribute('data-icon')).toBe('image');
-        expect(q(0, '.preview')!.textContent!.trim()).toBe('Me:');
+        expect(q(0, '.preview')!.textContent!.replace(/\s+/g, ' ').trim()).toBe('Me: Picture');
         expect(q(0, '.face .dot')!.classList.contains('dot--busy')).toBe(true);
         expect(q(0, '.room-glyph')).toBeNull();
         // The room: the group glyph after the name, the bell, no ticks on a mate's words, the nick, no dot.

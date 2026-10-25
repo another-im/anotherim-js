@@ -55,6 +55,9 @@ talks to the server.
   only".
 - "Encryption information…" in the padlock's menu and "Details…" in the
   contacts' menus have an information icon instead of a fingerprint.
+- #34 The chat list shows a picture glyph and the word Picture instead
+  of a thumbnail, so the rows keep one height; a video says Video, a
+  sticker Sticker, a voice message Voice message.
 
 **Fixed**
 - A picture already shown in a chat, your own in Saved messages
