@@ -835,6 +835,7 @@
     "Reached by address": "Доступний за адресою",
     "Reaction not sent: {reason}": "Реакцію не надіслано: {reason}",
     "Read": "Прочитано",
+    "Read by {name}": "Прочитано: {name}",
     "Read a picture instead": "Краще прочитати зображення",
     "Reading…": "Читання…",
     "Reason": "Причина",

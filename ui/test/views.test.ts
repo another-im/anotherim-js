@@ -396,7 +396,7 @@ describe('<aim-message-row>', () => {
         el.message = { ...base, is_outgoing: true, server_status: '', remote_status: 'delivered' };
         await el.updateComplete;
         expect(el.shadowRoot!.querySelector('[title="Delivered"]')).toBeTruthy();
-        expect(el.shadowRoot!.querySelectorAll('.tick--delivered svg.tick > path')).toHaveLength(1);
+        expect(el.shadowRoot!.querySelectorAll('.tick--delivered svg.tick > path')).toHaveLength(2);
     });
 
     it('marks a failed send', async () => {

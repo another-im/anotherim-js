@@ -33,37 +33,41 @@ async function row(m: Message, transfers: Record<string, Transfer> = {}): Promis
 const text = (el: HTMLElement) => el.shadowRoot?.textContent?.replace(/\s+/g, ' ').trim() ?? '';
 
 /*
- * The ticks, as the user asked on 2026-10-25: "sent -- one dim tick;
- * delivered -- one 'coloured' (same color logic as in 0.7.0-beta); read -
- * two 'coloured'". One glyph, so the pair takes the same room as the single.
+ * The ticks, as the user asked on 2026-10-25: "one tick sent, two ticks
+ * delivered, and separate eye icon for 'read until...'" and "in chat it
+ * should be always colored". One glyph, so the pair takes the same room as
+ * the single; read keeps the pair, the feed's eye says it.
  */
 describe('the delivery ticks', () => {
-    it('is one dim check once the server has it', async () => {
+    it('is one coloured check once the server has it', async () => {
         const el = await row(msg({ server_status: '' }));
         expect(el.shadowRoot!.querySelectorAll('svg.tick > path')).toHaveLength(1);
+        expect(el.shadowRoot!.querySelectorAll('.tick--sent svg.tick > path')).toHaveLength(1);
         expect(el.shadowRoot!.querySelector('[title="Sent"]')).not.toBeNull();
         expect(el.shadowRoot!.querySelector('.tick--delivered, .tick--read')).toBeNull();
     });
 
-    it("is one coloured check on the peer's receipt, and the coloured pair once displayed", async () => {
+    it("is the coloured pair on the peer's receipt, and the same pair once read", async () => {
         const delivered = await row(msg({ remote_status: 'delivered' }));
-        expect(delivered.shadowRoot!.querySelectorAll('svg.tick > path')).toHaveLength(1);
-        expect(delivered.shadowRoot!.querySelectorAll('.tick--delivered svg.tick > path')).toHaveLength(1);
+        expect(delivered.shadowRoot!.querySelectorAll('svg.tick > path')).toHaveLength(2);
+        expect(delivered.shadowRoot!.querySelectorAll('.tick--delivered svg.tick > path')).toHaveLength(2);
         expect(delivered.shadowRoot!.querySelector('.tick--read')).toBeNull();
         expect(delivered.shadowRoot!.querySelector('[title="Delivered"]')).not.toBeNull();
 
         const read = await row(msg({ remote_status: 'read' }));
         expect(read.shadowRoot!.querySelectorAll('svg.tick > path')).toHaveLength(2);
-        expect(read.shadowRoot!.querySelectorAll('.tick--read svg.tick > path')).toHaveLength(2);
-        expect(read.shadowRoot!.querySelector('.tick--delivered')).toBeNull();
+        const pair = (el: AimMessageRow) => [...el.shadowRoot!.querySelectorAll('svg.tick > path')].map((x) => x.getAttribute('d'));
+        expect(pair(read)).toEqual(pair(delivered));
         expect(read.shadowRoot!.querySelector('[title="Read"]')).not.toBeNull();
+        // The eye is the feed's, never the bubble's.
+        expect(read.shadowRoot!.querySelector('.read-until, svg[data-icon="eye"]')).toBeNull();
     });
 
-    it('colours the delivered single as the read pair, edge and all', () => {
+    it('colours every state alike, edge and all, never the dim meta colour', () => {
         const css = String((customElements.get('aim-message-row') as unknown as { styles: unknown }).styles);
         const flat = css.replace(/\s+/g, ' ');
-        expect(flat).toContain('.tick--delivered, .tick--read { color: var(--receipt); }');
-        expect(flat).toMatch(/\.tick--delivered \.edge, \.tick--read \.edge \{ display: inline; fill: var\(--receipt-edge\);/);
+        expect(flat).toContain('.tick--sent, .tick--delivered, .tick--read { color: var(--receipt); }');
+        expect(flat).toMatch(/\.tick--sent \.edge, \.tick--delivered \.edge, \.tick--read \.edge \{ display: inline; fill: var\(--receipt-edge\);/);
     });
 
     it('is an ellipsis while on its way, and no tick at all', async () => {

@@ -681,9 +681,10 @@ describe('the row indicators', () => {
         expect(presenceTone(undefined)).toBe('');
     });
 
-    // The corner follows the bubble (the user, 2026-10-25: "sent -- one dim tick;
-    // delivered -- one 'coloured' ...; read - two 'coloured'").
-    it('draws sent as one plain check, delivered as one accent check, read as the accent pair', async () => {
+    // The user, 2026-10-25: "one tick sent, two ticks delivered, and separate eye
+    // icon for 'read until...'" and "in the chat list the sent/delivered icon
+    // should be accent (blue default) color".
+    it('draws sent as one accent check, delivered as the accent pair, read as the accent eye', async () => {
         const own = { ...CHATS[0]!.last_message!, is_outgoing: true, retracted: false, server_status: '' };
         const { el } = await list(
             (['', 'delivered', 'read'] as const).map((rs, i) =>
@@ -692,10 +693,10 @@ describe('the row indicators', () => {
         );
         const ticks = [...el.shadowRoot!.querySelectorAll('li .tick')];
         expect(ticks.map((x) => x.className)).toEqual(['tick tick--sent', 'tick tick--delivered', 'tick tick--read']);
-        expect(ticks.map((x) => x.querySelector('svg')!.getAttribute('data-icon'))).toEqual(['check', 'check', 'doneAll']);
+        expect(ticks.map((x) => x.querySelector('svg')!.getAttribute('data-icon'))).toEqual(['check', 'doneAll', 'eye']);
         expect(ticks.map((x) => x.getAttribute('title'))).toEqual(['Sent', 'Delivered', 'Read']);
         const css = String((customElements.get('aim-chat-list') as unknown as { styles: unknown }).styles).replace(/\s+/g, ' ');
-        expect(css).toContain('.tick--delivered, .tick--read { color: var(--accent); }');
+        expect(css).toContain('.tick--sent, .tick--delivered, .tick--read { color: var(--accent); }');
         el.remove();
     });
 
@@ -747,9 +748,9 @@ describe('the row indicators', () => {
         const rows = [...el.shadowRoot!.querySelectorAll('li')];
         expect(rows).toHaveLength(4);
         const q = (i: number, sel: string) => rows[i]!.querySelector(sel);
-        // Amy: read is the two ticks in the read tone; the star, never a bell beside it; "Me:" and the picture; away.
+        // Amy: read is the eye in the accent; the star, never a bell beside it; "Me:" and the picture; away.
         expect(q(0, '.tick')!.classList.contains('tick--read')).toBe(true);
-        expect(q(0, '.tick svg')!.getAttribute('data-icon')).toBe('doneAll');
+        expect(q(0, '.tick svg')!.getAttribute('data-icon')).toBe('eye');
         expect(q(0, '.pin svg')!.getAttribute('data-icon')).toBe('pushPin');
         expect(q(0, '.bell')).toBeNull();
         expect(q(0, '.preview .lead')!.textContent).toBe('Me:');
@@ -763,10 +764,10 @@ describe('the row indicators', () => {
         expect(q(1, '.tick')).toBeNull();
         expect(q(1, '.preview')!.textContent!.trim()).toBe('bo: hey');
         expect(q(1, '.face .dot')).toBeNull();
-        // Bob: delivered is one tick in the read tone (the user, 2026-10-25); a 1:1
+        // Bob: delivered is the pair in the accent (the user, 2026-10-25); a 1:1
         // chat wears no bell; available with no idle time to confirm it is the
         // "recent" dot (state/idle.ts).
-        expect(q(2, '.tick svg')!.getAttribute('data-icon')).toBe('check');
+        expect(q(2, '.tick svg')!.getAttribute('data-icon')).toBe('doneAll');
         expect(q(2, '.tick')!.classList.contains('tick--delivered')).toBe(true);
         expect(q(2, '.tick')!.classList.contains('tick--read')).toBe(false);
         expect(q(2, '.bell')).toBeNull();

@@ -382,15 +382,16 @@ export class AimMessageRow extends LitElement {
                 color: var(--receipt);
             }
 
-            /* The ticks, three states (the user, 2026-10-25: "sent -- one
-               dim tick; delivered -- one 'coloured' (same color logic as
-               in 0.7.0-beta); read - two 'coloured'"): sent one check in
-               the meta line's own dim colour, as Saved messages draws it;
-               delivered one check and read the pair, both in the
-               palette's \`--receipt\`, the accent or white edged in it on
-               a bubble the accent fills (theme.css). One glyph, so the
-               pair is narrow rather than two ✓ side by side, and the
-               row's height is the same in every state. */
+            /* The ticks (the user, 2026-10-25: "one tick sent, two ticks
+               delivered, and separate eye icon for 'read until...'" and
+               "in chat it should be always colored"): sent one check,
+               delivered the pair, both in the palette's \`--receipt\`, the
+               accent or white edged in it on a bubble the accent fills
+               (theme.css), never the meta line's dim colour. Read changes
+               nothing here: the feed's eye under the newest read message
+               says it (chat-view.ts). One glyph, so the pair is narrow
+               rather than two ✓ side by side, and the row's height is the
+               same in every state. */
             .tick {
                 display: inline-block;
                 width: 16px;
@@ -400,6 +401,7 @@ export class AimMessageRow extends LitElement {
                 overflow: visible;
             }
 
+            .tick--sent,
             .tick--delivered,
             .tick--read {
                 color: var(--receipt);
@@ -412,6 +414,7 @@ export class AimMessageRow extends LitElement {
                 display: none;
             }
 
+            .tick--sent .edge,
             .tick--delivered .edge,
             .tick--read .edge {
                 display: inline;
@@ -2283,15 +2286,17 @@ export class AimMessageRow extends LitElement {
         if (server !== '') {
             return html`<span title=${server === 'uploading' ? t('Uploading') : t('Sending')}>···</span>`;
         }
+        // A read message keeps the delivered pair; the eye says how far
+        // the peer has read (chat-view.ts `.read-until`).
         if (remote === 'read') return html`<span class="tick--read" title=${t('Read')}>${tick(2)}</span>`;
-        if (remote === 'delivered') return html`<span class="tick--delivered" title=${t('Delivered')}>${tick(1)}</span>`;
-        return html`<span title=${t('Sent')}>${tick(1)}</span>`;
+        if (remote === 'delivered') return html`<span class="tick--delivered" title=${t('Delivered')}>${tick(2)}</span>`;
+        return html`<span class="tick--sent" title=${t('Sent')}>${tick(1)}</span>`;
     }
 }
 
 /**
- * The tick glyph: one check for sent and delivered, two overlapping ones
- * for read. One 16×12 drawing, so the double is narrow -- the second check
+ * The tick glyph: one check for sent, two overlapping ones for delivered
+ * (and read). One 16×12 drawing, so the double is narrow -- the second check
  * sits four units right of the first and shares its stroke -- and both
  * states take the same room in the corner.
  */
