@@ -375,6 +375,8 @@ export type ChatEntry = {
     muted_until?: string;
     /** The room's bookmark name; for a MUC PM the nick when nothing else names it; for a person the roster name, else the nick they publish (XEP-0172 over PEP), else the nick their own latest 1:1 message or subscribe carried (XEP-0172 §4.2/§4.3; never a room's, a PM's or a relayed one, never for a JID the roster names). "" when none says. */
     name?: string;
+    /** Since 1.1.3, for a person's row: what `name` comes from, `roster` (the user's own name for the contact), `pep` (the nick the person publishes) or `carried` (the nick a stranger's own message or subscribe carried, which nobody vouched for: show the address beside it); '' for a room's, a PM's or no name. A carried nick arrives with control and invisible format characters (bidi overrides, zero-width) taken out. */
+    name_source?: string;
     /** A room's: our own nick there, from its bookmark. A MUC PM's (`pm`): the occupant's nick in `room`. */
     nick?: string;
     notify?: string;
@@ -586,11 +588,11 @@ export type GatewayRegistration = {
     form?: DataForm;
     /** The service's <instructions/>, or its form's. */
     instructions?: string;
-    /** XEP-0231 images the form's fields name (a QR code), keyed by field var, base64, each checked against its cid. */
+    /** XEP-0231 images the form's fields name (a QR code), keyed by field var, base64, each checked against its cid; since 1.1.3 only raster types (image/png, image/jpeg, image/gif, image/webp). */
     media?: Record<string, AdhocStageMedia>;
     /** The account is registered: the service's <registered/>, or a result to `register`. */
     registered: boolean;
-    /** An XEP-0066 address the service sends the user to, to register on the web. */
+    /** An XEP-0066 address the service sends the user to, to register on the web; since 1.1.3 only an http(s) one, else absent. */
     url?: string;
 };
 
@@ -1060,7 +1062,7 @@ export type MessageContent = {
     state?: string;
     /** `location` only (XEP-0080, since 1.0.0-beta8): a description of the place, '' for none. */
     text?: string;
-    /** `text`; `media`; `call` for a one-to-one call that ended (see {@link messageCall}); `invite` for an invitation to a group chat (XEP-0045 mediated or XEP-0249 direct; `room`, `inviter`, `reason`, `state`, `body`), answered with `muc accept_invite` / `muc decline_invite`; `call_invite` for an invitation to a group call (XEP-0482 with XEP-0272 Muji; `room`, `id`, `inviter`, `video`, `state`, `active`, `live`, `body`), answered with `groupcall join` / `groupcall decline`. A `call_invite` is never a `call`: `call` stays the record of a finished one-to-one call. Since 1.0.0-beta8, `location` for a shared place (XEP-0080 in the message, or a body that is only a geo: URI; lat, lon, accuracy, text, and the geo: URI as `body`), sent by `send_location`. Reserved at 0.9.9-alpha6, sent and stored by nothing yet: `poll` (urn:tacky:poll:0; poll) and `contact` (urn:tacky:contact:0; jid, name). Since 1.0.0-beta2, `unreadable` for a chat's run row of one day (Message.unreadable `run`; `count`, `not_for_us`, `crypto`, `unknown_sender`, `first_ts`, `last_ts`, and a `body` in English for a host that draws no notice of its own). Since 1.0.0-beta4, `omemo_session`, a notice tacky writes into the chat (Message `from_jid` empty, never unread, notified, the chat's preview or backed up; `jid`, `device`, `profile`, `direction`, `body`): a device of the chat's recipients wrote a message to us in an OMEMO 0.3 session started where there was none (by its key exchange, or by our send from its 0.3 bundle), while the chat's mode is `auto` -- a device writing OMEMO 0.3 where OMEMO 2 was possible (one that could speak OMEMO 2 now writing 0.3, or a new 0.3-only device), worth showing so a downgrade is noticed. Once per session start, not per message, and since 1.1.1 once per chat and sender per connection: only a sender's first such device to write a message in the chat after a connect is told, at its first message in the session (which may come on a later connection than the one the session started on) (before 1.1.1 every device a send reached in 0.3 was told at the send, direction `out`); never for a key transport or a call's seal, and a room's private message is told in its room/nick chat; never under the modes `legacy` and `modern`, for an OMEMO 2 session, or for our own devices. A host shows an unknown type as its fallback body. */
+    /** `text`; `media`; `call` for a one-to-one call that ended (see {@link messageCall}); `invite` for an invitation to a group chat (XEP-0045 mediated or XEP-0249 direct; `room`, `inviter`, `reason`, `state`, `body`), answered with `muc accept_invite` / `muc decline_invite`; `call_invite` for an invitation to a group call (XEP-0482 with XEP-0272 Muji; `room`, `id`, `inviter`, `video`, `state`, `active`, `live`, `body`), answered with `groupcall join` / `groupcall decline`. A `call_invite` is never a `call`: `call` stays the record of a finished one-to-one call. Since 1.0.0-beta8, `location` for a shared place (XEP-0080 in the message, or a body that is only a geo: URI; lat, lon, accuracy, text, and the geo: URI as `body`), sent by `send_location`. Reserved at 0.9.9-alpha6, sent and stored by nothing yet: `poll` (urn:tacky:poll:0; poll) and `contact` (urn:tacky:contact:0; jid, name). Since 1.0.0-beta2, `unreadable` for a chat's run row of one day (Message.unreadable `run`; `count`, `not_for_us`, `crypto`, `unknown_sender`, `first_ts`, `last_ts`, and a `body` in English for a host that draws no notice of its own). Since 1.0.0-beta4, `omemo_session`, a notice tacky writes into the chat (Message `from_jid` empty, never unread, notified, the chat's preview or backed up; `jid`, `device`, `profile`, `direction`, `body`): a device of the chat's recipients wrote a message to us in an OMEMO 0.3 session started where there was none (by its key exchange, or by our send from its 0.3 bundle), while the chat's mode is `auto` -- a device writing OMEMO 0.3 where OMEMO 2 was possible (one that could speak OMEMO 2 now writing 0.3, or a new 0.3-only device), worth showing so a downgrade is noticed. Once per session start, not per message, and since 1.1.1 once per chat and sender per connection: only a sender's first such device to write a message in the chat after a connect is told, at its first message in the session (which may come on a later connection than the one the session started on) (before 1.1.1 every device a send reached in 0.3 was told at the send, direction `out`); never for a key transport or a call's seal, and a room's private message is told in its room/nick chat; never under the modes `legacy` and `modern`, for an OMEMO 2 session, or for our own devices. Since 1.1.3, in a Telegram secret chat: `mtproto_ttl` (`seconds`, the self-destruct timer set, 0 for off, as a string; `by`, who set it: `me` or `peer`) and `mtproto_screenshot` (`by`: the peer's app took a screenshot of the chat), notices tacky writes into the chat. A host shows an unknown type as its fallback body. */
     type: string;
     /** Since 1.0.0-alpha12. `unreadable` only: how many of `count` came from senders the room did not name (a group chat's or a room private message's, read with no session since the room did not say who wrote it). A run stored by an older tacky reads 0. */
     unknown_sender?: number;
@@ -1184,7 +1186,7 @@ export type MtprotoKey = {
     key_hash: Base64;
 };
 
-/** A Telegram secret chat's state (`mtproto state`; mtproto <State> carries the same). */
+/** A Telegram secret chat's state (`mtproto state`). mtproto <State> carries part of it: chat, state, reason, owner, key_hash, emoji, ttl and layer. */
 export type MtprotoState = {
     /** When this device started or took the chat; 0 for one owned elsewhere. */
     created: TimestampS;
@@ -3484,7 +3486,7 @@ export type GatewayRegisterArgs = {
     acc: Jid;
     /** The form as `registration` (or the last `register`) answered it. */
     form: Dict;
-    /** The service's JID: a gateway's, usually. */
+    /** The service's JID: a gateway's, usually. A remote service's domain JID: the account's own domain, a JID with a localpart (the account's own above all) or an invalid one is refused as an error before anything is sent. */
     jid: Jid;
     /** The answers by field var: a string, or a list for a multi-valued field. */
     values?: Dict;
@@ -3493,7 +3495,7 @@ export type GatewayRegisterArgs = {
 export type GatewayRegistrationArgs = {
     /** The account's bare JID. */
     acc: Jid;
-    /** The service's JID: a gateway's, usually. */
+    /** The service's JID: a gateway's, usually. A remote service's domain JID: the account's own domain, a JID with a localpart (the account's own above all) or an invalid one is refused as an error before anything is sent. */
     jid: Jid;
 };
 
@@ -3516,7 +3518,7 @@ export type GatewayTranslateArgs = {
 export type GatewayUnregisterArgs = {
     /** The account's bare JID. */
     acc: Jid;
-    /** The service's JID: a gateway's, usually. */
+    /** The service's JID: a gateway's, usually. A remote service's domain JID: the account's own domain, a JID with a localpart (the account's own above all) or an invalid one is refused as an error before anything is sent. */
     jid: Jid;
 };
 
@@ -7115,7 +7117,7 @@ export type MessageReactionsEvent = {
     timestamp?: number;
 };
 
-/** A row left the chat's history without a tombstone: the day's unreadable run (Message.unreadable `run`) moved to the stamp of a newer message that joined it, which comes next as `<New>`, or a placeholder row folded into that run. A view drops the row at `timestamp`. Since 1.1.3 also a Telegram secret chat's message deleted outright: by the peer (DeleteMessages), by `message retract`, or when its self-destruct timer ran out. */
+/** A row left the chat's history without a tombstone: the day's unreadable run (Message.unreadable `run`) moved to the stamp of a newer message that joined it, which comes next as `<New>`, or a placeholder row folded into that run. A view drops the row at `timestamp`. A Telegram secret chat's message deleted by the peer (DeleteMessages), by `message retract` or by its self-destruct timer is never told so: it is retracted (`<Retracted>`), what it said kept as its history. */
 export type MessageRemovedEvent = {
     /** The account the event is about. */
     acc: Jid;
@@ -7572,7 +7574,7 @@ export type NotifyNotifyEvent = {
     unread?: number;
 };
 
-/** A message came while the main tier was closed (storage `call`), and the call tier kept it sealed for the main tier without reading it: who wrote, never what. Emitted for a message with a body or an encrypted payload from someone else (a 1:1, a room's private message, a room's message); never for our own sends' copies, receipts, markers, chat states or pubsub events. Names, mutes and mention rules live in the shut main tier, so they are the host's to apply from what it keeps itself; the message reaches the history, with its own notifications as a full client decides them, once the main tier opens again. */
+/** A message came while the main tier was closed (storage `call`), and the call tier kept it sealed for the main tier without reading it: who wrote, never what. Emitted for a message with a body or an encrypted payload from someone else (a 1:1, a room's private message, a room's message); never for our own sends' copies, receipts, markers, chat states or pubsub events. Names, mutes, mention rules and the roster live in the shut main tier, so they are the host's to apply from what it keeps itself: it is emitted for strangers too, whatever `messages_from_strangers` says (the full client applies that rule at the replay), so a host that tells the user should check the sender against its own copy of the roster; the message reaches the history, with its own notifications as a full client decides them, once the main tier opens again. */
 export type NotifySealedEvent = {
     /** The account the event is about. */
     acc: Jid;
@@ -9709,7 +9711,7 @@ export class MessageWire {
         return this.#backend.request<T>('message', 'upload_slot', args);
     }
 
-    /** A host that PUT the bytes itself after <UploadNeeded> finishes the row with the URL. */
+    /** A host that PUT the bytes itself after <UploadNeeded> finishes the row with the URL. A secret chat's row (OTR, Telegram) is its module's own upload and is refused with errorcode {OTR REFUSED secret} or {MTPROTO REFUSED file} (since 1.1.3): nothing of it is sent in clear. */
     uploaded<T = string>(args: MessageUploadedArgs): Promise<T> {
         return this.#backend.request<T>('message', 'uploaded', args);
     }
@@ -9796,7 +9798,7 @@ export class MtprotoWire {
         this.#backend = backend;
     }
 
-    /** Accept a pending offer (mtproto <Request>, state `offered`): the gateway's DH parameters fetched and checked, the creator's g_a checked, our half sent. Answers the chat's jid once the gateway took it; the chat goes `ready` (mtproto <State>). Errorcode {MTPROTO NO_REQUEST} when no offer is pending; {MTPROTO REFUSED disabled}. A refusal of the gateway answers its text: another device of the account accepted first (the chat becomes `elsewhere`), or the offer is gone. */
+    /** Accept a pending offer (mtproto <Request>, state `offered`): the gateway's DH parameters fetched and checked, the creator's g_a checked, our half sent. Answers the chat's jid once the gateway took it; the chat goes `ready` (mtproto <State>). Errorcode {MTPROTO NO_REQUEST} when no offer is pending; {MTPROTO BUSY} while an accept of the same offer is in flight (since 1.1.3); {MTPROTO REFUSED disabled}. A refusal of the gateway answers its text: another device of the account accepted first (the chat becomes `elsewhere`), or the offer is gone. */
     accept<T = Jid>(args: MtprotoAcceptArgs): Promise<T> {
         return this.#backend.request<T>('mtproto', 'accept', args);
     }
@@ -9826,7 +9828,7 @@ export class MtprotoWire {
         return this.#backend.request<T>('mtproto', 'fingerprint', args);
     }
 
-    /** End the chat asking both sides to delete its history: the peer's app deletes its copy, the rows here leave the chat for the message archive as `message clear_history` moves them (message <Cleared>), none deleted, and the key and counters are forgotten; the chat stays, state `ended`. A pending offer is declined and its row goes. */
+    /** End the chat asking both sides to delete its history: the peer's app deletes its copy, the rows here leave the chat for the message archive as `message clear_history` moves them (message <Cleared>), none deleted (while `preserve_history` is off they are deleted instead, and since 1.1.3 the chat's downloaded files and file keys with them, as on `clear_history`, the peer's flush and a retraction), and the key and counters are forgotten; the chat stays, state `ended`. A pending offer is declined and its row goes. */
     forget<T = string>(args: MtprotoForgetArgs): Promise<T> {
         return this.#backend.request<T>('mtproto', 'forget', args);
     }
@@ -10704,7 +10706,7 @@ export class SearchWire {
     }
 }
 
-/** Installation-wide settings, a key/value store the host reads and writes, and the installation's answers about certificates that do not verify for the requests of no account (CERTPIN). Keys are free-form. `preserve_history` (`0` or `1`, unset is `1`, since 1.0.0-rc1; on by default since 1.1.3): the master switch of kept history. On, no message is ever deleted: every account keeps the earlier forms of a message a correction or retraction replaces (`message revisions`), a retracted message's downloaded files stay, and `message clear_history` archives rows instead of deleting them. `0`: a correction overwrites and keeps nothing, a retraction leaves only its tombstone and deletes the message's downloaded files, `clear_history` deletes; setting it to `0` deletes everything kept so far (revisions, archived rows, the retracted messages' files) from every account's store, an account not loaded as its client starts; set to `1` again, keeping starts from then. `xml_console_backlog` (a count; unset or 0 is none, at most 100000): each account's session keeps the last that many elements of its stream in memory, rendered and redacted as the XML console's and 2 MiB of text at most, whether the console is on or not, for `account xml_console` to answer as its `backlog`; applied to every account at once when set, never stored beyond the setting itself and never logged; 0 drops what was kept. `otr_enabled` (`0` or `1`, unset is `1`, since 1.1.0): OTR v3 secret chats (module `otr`); at 0 nothing of them is offered and an OTR message is the foreign-encryption notice. `mtproto_enabled` (`0` or `1`, unset is `1`, since 1.1.3): Telegram secret chats over a gateway (module `mtproto`); at 0 the feature is not advertised, nothing is started or accepted and the gateway's relaying is refused. `messages_from_strangers` (`0` or `1`, unset is `0`): at 0 a one-to-one stanza (message, sealed or not, call propose, file offer, captcha, mediated invite) from a stranger is dropped unread and told as message `<Blocked>` with reason `stranger`. Not a stranger, as ejabberd's mod_block_strangers allows: a roster item at subscription to, from or both; a user of a transport (XEP-0100), that is a sender whose domain part is a bare domain JID in the roster at subscription to or both (the account registered with and subscribed to that gateway; a gateway at from or none vouches for nobody), whether or not the user is a roster item; a server or component (a JID with no localpart); a room joined or subscribed to; the account's own copies. The archive catch-up applies the same rule. Reserved at 0.9.9-alpha6 and read by nothing yet: `link_previews` (`never`, `sender` or `always`; unset is `never`) -- whether XEP-0511 link previews are attached to links we send (`sender`, `always`) and shown on rows received (`always`), Message.link_metadata. */
+/** Installation-wide settings, a key/value store the host reads and writes, and the installation's answers about certificates that do not verify for the requests of no account (CERTPIN). Keys are free-form. `preserve_history` (`0` or `1`, unset is `1`, since 1.0.0-rc1; on by default since 1.1.3): the master switch of kept history. On, no message is ever deleted: every account keeps the earlier forms of a message a correction or retraction replaces (`message revisions`), a retracted message's downloaded files stay, and `message clear_history` archives rows instead of deleting them. `0`: a correction overwrites and keeps nothing, a retraction leaves only its tombstone and deletes the message's downloaded files, `clear_history` deletes; turning it off PURGES at once, with no undo, everything kept so far: every message's kept revisions (what corrections and retractions replaced), every archived row and the downloaded files only those named, from every account's store (an account not loaded as its client starts), so a host should ask the user to confirm before it writes `0`; set to `1` again, keeping starts from then and nothing purged comes back. A build before 1.1.3 reads an unset key as off and purges the same way when it starts. `xml_console_backlog` (a count; unset or 0 is none, at most 100000): each account's session keeps the last that many elements of its stream in memory, rendered and redacted as the XML console's and 2 MiB of text at most, whether the console is on or not, for `account xml_console` to answer as its `backlog`; applied to every account at once when set, never stored beyond the setting itself and never logged; 0 drops what was kept. `otr_enabled` (`0` or `1`, unset is `1`, since 1.1.0): OTR v3 secret chats (module `otr`); at 0 nothing of them is offered and an OTR message is the foreign-encryption notice. `mtproto_enabled` (`0` or `1`, unset is `1`, since 1.1.3): Telegram secret chats over a gateway (module `mtproto`); at 0 the feature is not advertised, nothing is started or accepted and the gateway's relaying is refused. `messages_from_strangers` (`0` or `1`, unset is `0`): at 0 a one-to-one stanza (message, sealed or not, call propose, file offer, captcha, mediated invite) from a stranger is dropped unread and told as message `<Blocked>` with reason `stranger`. Not a stranger, as ejabberd's mod_block_strangers allows: a roster item at subscription to, from or both; a user of a transport (XEP-0100), that is a sender whose domain part is a bare domain JID in the roster at subscription to or both (the account registered with and subscribed to that gateway; a gateway at from or none vouches for nobody), whether or not the user is a roster item; a server or component (a JID with no localpart); a room joined or subscribed to; the account's own copies. The archive catch-up applies the same rule. Reserved at 0.9.9-alpha6 and read by nothing yet: `link_previews` (`never`, `sender` or `always`; unset is `never`) -- whether XEP-0511 link previews are attached to links we send (`sender`, `always`) and shown on rows received (`always`), Message.link_metadata. */
 export class SettingWire {
     readonly #backend: WireBackend;
 
