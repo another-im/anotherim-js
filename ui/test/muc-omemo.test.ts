@@ -140,7 +140,7 @@ describe('the room state line', () => {
     it('says what a room that cannot use OMEMO is missing', () => {
         const s = (over: Partial<OmemoRoomStatus>) => roomStateFrom(status(over));
         expect(roomEncryptionTitle(s({}))).toBe('Encrypted with OMEMO');
-        expect(roomEncryptionTitle(s({ eligible: false, enabled: false, reasons: ['anonymous'] }))).toBe('Not encrypted');
+        expect(roomEncryptionTitle(s({ eligible: false, enabled: false, reasons: ['anonymous'] }))).toBe('Not end-to-end encrypted');
         expect(roomEncryptionReason(s({ eligible: false, enabled: false, reasons: ['not_members_only'] }))).toMatch(/^Anyone may join this room, so/);
         expect(roomEncryptionReason(s({ eligible: false, enabled: false, reasons: ['anonymous'] }))).toMatch(/needs a non-anonymous room/);
         expect(roomEncryptionReason(s({ eligible: false, enabled: false, reasons: ['not_members_only', 'anonymous'] }))).toMatch(
@@ -340,7 +340,7 @@ describe('the room\'s Encryption information window', () => {
         const { store, done } = await page(status({ eligible: false, enabled: false, reasons: ['anonymous'], members: [], member_list: 'none' }));
         const el = await info(store);
         const root = el.shadowRoot!;
-        expect(root.querySelector('.status .title')!.textContent).toBe('Not encrypted');
+        expect(root.querySelector('.status .title')!.textContent).toBe('Not end-to-end encrypted');
         expect(root.querySelector('.status .why')!.textContent).toMatch(/does not show its members' addresses/);
         expect(root.querySelector('.members')).toBeNull();
         el.remove();

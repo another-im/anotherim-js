@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import type { ChatEntry } from '../src/protocol/model.js';
 import { Store } from '../src/state/store.js';
 import { gateways } from '../src/state/gateways.js';
-import { gatewayChats, gatewayExplanation, gatewayFor, gatewayLine, gatewayOf, gatewayTitle } from '../src/state/gateway-chat.js';
+import { gatewayCardText, gatewayChats, gatewayExplanation, gatewayFor, gatewayLine, gatewayOf, gatewayTitle } from '../src/state/gateway-chat.js';
 import { omemoChats } from '../src/state/omemo-chat.js';
 import type { AimContactInfo } from '../src/views/contact-info.js';
 import '../src/views/contact-info.js';
@@ -52,6 +52,7 @@ describe('gatewayFor', () => {
         expect(tg).toEqual({ jid: 'telegram.another.im', kind: 'telegram', name: 'Telegram' });
         expect(gatewayTitle(tg)).toBe('Via Telegram');
         expect(gatewayLine(tg)).toBe('Via Telegram, not end-to-end encrypted');
+        expect(gatewayCardText(tg)).toBe('Messages go through the Telegram gateway and are not end-to-end encrypted');
         expect(gatewayExplanation(tg)).toBe(
             'This chat goes through the Telegram gateway at telegram.another.im. Messages are protected between your device and your server, and between the gateway and Telegram, but not end to end: the gateway reads them to pass them on. End-to-end encryption is not possible here.',
         );
@@ -59,8 +60,10 @@ describe('gatewayFor', () => {
         expect(gatewayTitle(mx)).toBe('Via Matrix');
         expect(gatewayExplanation(mx)).toContain('the Matrix gateway at matrix.another.im');
         expect(gatewayExplanation(mx)).toContain('between the gateway and Matrix');
+        expect(gatewayCardText(mx)).toBe('Messages go through the Matrix gateway and are not end-to-end encrypted');
         const irc = gatewayFor(store, ACC, 'nick@irc.another.im')!;
         expect(gatewayTitle(irc)).toBe('Via IRC');
+        expect(gatewayCardText(irc)).toBe('Messages go through the gateway at irc.another.im and are not end-to-end encrypted');
         expect(gatewayExplanation(irc)).toBe(
             'This chat goes through the gateway at irc.another.im. Messages are protected between your device and your server, and between the gateway and the other network, but not end to end: the gateway reads them to pass them on. End-to-end encryption is not possible here.',
         );

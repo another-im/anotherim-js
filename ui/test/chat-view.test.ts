@@ -713,7 +713,7 @@ describe('<aim-chat-view> with the store', () => {
         await view.updateComplete;
         view.shadowRoot!.querySelector<HTMLButtonElement>('header .tools .lock')!.click();
         const menu = store.ui.state.menu!;
-        expect(menu.title).toBe('Not encrypted');
+        expect(menu.title).toBe('Not end-to-end encrypted');
         expect(menu.subtitle).toContain("doesn't support OMEMO");
         expect(menu.items.map((i) => [i.label, i.checked, !!i.disabled])).toEqual([
             ['OMEMO', false, true],
@@ -723,7 +723,7 @@ describe('<aim-chat-view> with the store', () => {
     });
 
     // The user, 2026-10-25, deciding against faking OMEMO through gateways: "yes, let's say about it".
-    it('draws a Telegram chat\'s padlock open, "Via Telegram", with no encryption switch and no red rows or card', async () => {
+    it('draws a Telegram chat\'s padlock open, "Via Telegram", with no encryption switch and no red rows', async () => {
         const { store, view, frames, done } = await page(TELEGRAM_PEER);
         await settle();
         await settle();
@@ -745,7 +745,6 @@ describe('<aim-chat-view> with the store', () => {
         expect(store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'encryption-info', props: { acc: ACC, jid: TELEGRAM_PEER } });
         // Nothing switched it on, and nothing reads red.
         expect(frames('omemo', 'set_enabled').filter((a) => a.value)).toEqual([]);
-        expect(view.shadowRoot!.querySelector('.feed > .plain-card')).toBeNull();
         const rows = [...view.shadowRoot!.querySelectorAll('aim-message-row')] as AimMessageRow[];
         expect(rows.length).toBeGreaterThan(0);
         expect(rows.some((r) => r.exposed)).toBe(false);
@@ -789,7 +788,7 @@ describe('<aim-chat-view> with the store', () => {
     // The user, 2026-10-13: "Message in this chat are not encrypted" should be the same style as keys
     // review - but Encryption information ... its useless here. maybe even allow to close it and
     // remember it locally".
-    it('says "Messages in this chat are not encrypted" in a card over the feed while the chat is not encrypted, closed for the chat on this device', async () => {
+    it('says "Messages in this chat are not end-to-end encrypted" in a card over the feed while the chat is not encrypted, closed for the chat on this device', async () => {
         localStorage.removeItem('anotherim.plainNotice.closed');
         const { store, view, done } = await page();
         await settle();
@@ -800,7 +799,7 @@ describe('<aim-chat-view> with the store', () => {
         store.api.omemoSetEnabled(ACC, PAVEL, false);
         await settle();
         await view.updateComplete;
-        expect(card()!.textContent).toContain('Messages in this chat are not encrypted');
+        expect(card()!.querySelector('.text')!.textContent).toBe('Messages in this chat are not end-to-end encrypted');
         // No way to Encryption information here: the padlock has it.
         expect(card()!.querySelector('button.link')).toBeNull();
         expect(view.shadowRoot!.querySelector('header .lock')!.classList.contains('lock--off')).toBe(true);
@@ -817,6 +816,26 @@ describe('<aim-chat-view> with the store', () => {
         await settle();
         await view.updateComplete;
         expect(card()).toBeNull();
+        localStorage.removeItem('anotherim.plainNotice.closed');
+        await done();
+    });
+
+    // The user, 2026-10-25: the card "be closable, but have no idea only with transports or in any
+    // chat" -- in any chat without OMEMO, then, and through a gateway in the gateway's words.
+    it('says "Messages go through the Telegram gateway and are not end-to-end encrypted" in a Telegram chat, closed for the chat on this device', async () => {
+        localStorage.removeItem('anotherim.plainNotice.closed');
+        const { view, done } = await page(TELEGRAM_PEER);
+        await settle();
+        await settle();
+        await view.updateComplete;
+        const card = () => view.shadowRoot!.querySelector<HTMLElement>('.feed > .plain-card');
+        expect(card()!.querySelector('.text')!.textContent).toBe('Messages go through the Telegram gateway and are not end-to-end encrypted');
+        expect(card()!.querySelector('svg')!.dataset.icon).toBe('lockOpen');
+        expect(card()!.querySelector('button.link')).toBeNull();
+        card()!.querySelector<HTMLButtonElement>('.close')!.click();
+        await view.updateComplete;
+        expect(card()).toBeNull();
+        expect(JSON.parse(localStorage.getItem('anotherim.plainNotice.closed')!)).toEqual([`${ACC} ${TELEGRAM_PEER}`]);
         localStorage.removeItem('anotherim.plainNotice.closed');
         await done();
     });
@@ -1152,7 +1171,7 @@ describe('the header\'s encryption button', () => {
         lock = await lockOf(view);
         expect(lock.classList.contains('lock--off')).toBe(true);
         expect(lock.querySelector('svg[data-icon=lockOpen]')).not.toBeNull();
-        expect(lock.title).toBe('Not encrypted; tap to choose the encryption, hold for encryption information');
+        expect(lock.title).toBe('Not end-to-end encrypted; tap to choose the encryption, hold for encryption information');
         await done();
     });
 

@@ -21,10 +21,15 @@ talks to the server.
   and explains that the gateway reads the messages to pass them on, so
   end-to-end encryption is not possible there; the chat's padlock is the
   open one with the same words and offers no encryption switch. Such a
-  chat is never turned to OMEMO, and no "not encrypted" warnings show in
-  it.
+  chat is never turned to OMEMO, and no red "not encrypted" messages
+  show in it; its closable card reads "Messages go through the Telegram
+  gateway and are not end-to-end encrypted".
 
 **Changed**
+- A chat without OMEMO says what it lacks: "Not end-to-end encrypted" on
+  the padlock and in Encryption information, and "Messages in this chat
+  are not end-to-end encrypted" on the card under the header, which
+  closes as before.
 - The ticks on your own messages: the read pair is in the accent, and both
   the delivered and the read pair are ringed and under a soft shadow, so
   they read on the bubble; the time beside them is unchanged.

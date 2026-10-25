@@ -941,14 +941,16 @@ SCREENS = [
         ('the field shows no placeholder, and keeps its name for a screen reader', f"(() => {{ const a = {CHAT}.querySelector('aim-composer').shadowRoot.querySelector('textarea'); return a.placeholder === '' && a.getAttribute('aria-label') === 'Message Pavel'; }})()"),
         ('the day heading is 12px, a point over the tiny size', f"getComputedStyle({CHAT}.querySelector('.daybreak span')).fontSize === '12px'"),
     ]),
-    # "not encrypted" as a card over the feed in the keys-to-review card's
-    # style, closed for the chat on this device (the user, 2026-10-13).
+    # "not end-to-end encrypted" as a card over the feed in the keys-to-review
+    # card's style, closed for the chat on this device (the user, 2026-10-13;
+    # its words end to end, 2026-10-25).
     ('not encrypted card up', 1100, 720, [
         "localStorage.removeItem('anotherim.plainNotice.closed'); anotherim.store.openChat('pavel@another.im')",
         "void 0",
         "anotherim.store.api.omemoSetEnabled('ann@another.im', 'pavel@another.im', false)",
         "",
         ('the card is up, with its close', f"!!{CHAT}.querySelector('.feed > .plain-card .close')"),
+        ('it says not end-to-end encrypted', f"{CHAT}.querySelector('.feed > .plain-card .text').textContent.trim() === 'Messages in this chat are not end-to-end encrypted'"),
     ]),
     ('not encrypted card', 1100, 720, [
         "localStorage.removeItem('anotherim.plainNotice.closed'); anotherim.store.openChat('pavel@another.im')",
@@ -1574,8 +1576,10 @@ SCREENS += review_screens('night') + review_screens('day')
 # at telegram.another.im. Her contact card's Encryption tile says "Via
 # Telegram" and opens the why in place of a device list; the chat's
 # padlock is the open one, "Via Telegram, not end-to-end encrypted", its
-# menu with no OMEMO switch; no red rows, no "not encrypted" card, no keys
-# to review. In Night and Day, at a desktop's width.
+# menu with no OMEMO switch; no red rows, no keys to review; the closable
+# card says it in the gateway's words (the user, 2026-10-25: "be closable,
+# but have no idea only with transports or in any chat"). In Night and
+# Day, at a desktop's width.
 TG_PEER = '100200300@telegram.another.im'
 TG_WHY = ('This chat goes through the Telegram gateway at telegram.another.im. Messages are protected between your device and your server, '
           'and between the gateway and Telegram, but not end to end: the gateway reads them to pass them on. End-to-end encryption is not possible here.')
@@ -1592,10 +1596,11 @@ def gateway_screens(theme):
             ('it opens the why, naming the gateway, and no device list', f"(() => {{ const w = {sheet('aim-encryption-info')}; return w.querySelector('.status.gateway .title').textContent.trim() === 'Via Telegram, not end-to-end encrypted' && w.querySelector('.status.gateway .why').textContent.trim() === {TG_WHY!r} && !w.querySelector('aim-trust-list'); }})()"),
         ], '', None, theme),
         (f'gateway chat {theme}', 1100, 720, [
-            f"anotherim.store.openChat('{TG_PEER}')",
+            f"localStorage.removeItem('anotherim.plainNotice.closed'); anotherim.store.openChat('{TG_PEER}')",
             "while (anotherim.store.ui.state.sheets.length) anotherim.store.ui.close()",
             ('the padlock is the open one, saying Via Telegram', f"!!{LOCK} && {LOCK}.classList.contains('lock--off') && !!{LOCK}.querySelector('svg[data-icon=lockOpen]') && {LOCK}.title === 'Via Telegram, not end-to-end encrypted'"),
-            ('no red row, no "not encrypted" card, no keys to review', f"{ROWS}.length > 0 && {ROWS}.every((r) => !r.shadowRoot.querySelector('.bubble--danger, .danger-line')) && !{CHAT}.querySelector('.plain-card') && !{CHAT}.querySelector('aim-key-review-bar')?.shadowRoot?.querySelector('.bar')"),
+            ('no red row, no keys to review', f"{ROWS}.length > 0 && {ROWS}.every((r) => !r.shadowRoot.querySelector('.bubble--danger, .danger-line')) && !{CHAT}.querySelector('aim-key-review-bar')?.shadowRoot?.querySelector('.bar')"),
+            ('the closable card says the gateway, under the open padlock', f"(() => {{ const c = {CHAT}.querySelector('.feed > .plain-card'); return !!c && c.querySelector('.text').textContent.trim() === 'Messages go through the Telegram gateway and are not end-to-end encrypted' && !!c.querySelector('svg[data-icon=lockOpen]') && !!c.querySelector('.close'); }})()"),
             f"{LOCK}.click()",
             ('its menu has no encryption switch, only the window, under the why', f"(() => {{ const items = [...{OVERLAYS}.querySelectorAll('.menu button.item')]; const head = {OVERLAYS}.querySelector('.menu .menu-title'); return items.length === 1 && items[0].textContent.includes('Encryption information') && !{OVERLAYS}.querySelector('.menu [role=menuitemcheckbox]') && head.querySelector('strong').textContent === 'Via Telegram, not end-to-end encrypted' && head.querySelector('span').textContent === {TG_WHY!r}; }})()"),
         ], '', None, theme),

@@ -13,7 +13,7 @@ import { drafts, type Draft } from '../state/drafts.js';
 import { onShellDrop, readDropped, shellDrops, type ShellDrop } from '../state/file-drop.js';
 import type { HistoryState } from '../state/history.js';
 import { omemoChats } from '../state/omemo-chat.js';
-import { gatewayExplanation, gatewayFor, gatewayLine } from '../state/gateway-chat.js';
+import { gatewayCardText, gatewayExplanation, gatewayFor, gatewayLine } from '../state/gateway-chat.js';
 import { omemoDevices, type OmemoDevices } from '../state/omemo.js';
 import { chatTrust, outgoingTrust, senderDevice, shieldFill, shieldLabel, shieldStyles } from './shield.js';
 import { pins } from '../state/pins.js';
@@ -198,7 +198,7 @@ export class AimChatView extends LitElement {
                 isolation: isolate;
             }
 
-            /* "Messages in this chat are not encrypted", under the header bar
+            /* The line under the header bar
                (the user, 2026-10-05: "should be under header bar, not the
                above inputbar"). */
             .plain-notice {
@@ -235,7 +235,7 @@ export class AimChatView extends LitElement {
                 overflow-wrap: anywhere;
             }
 
-            /* "Messages in this chat are not encrypted" as the keys-to-review
+            /* "Messages in this chat are not end-to-end encrypted" as the keys-to-review
                card is (the user, 2026-10-13): floating over the top of the
                feed in the system lines' pill, so it moves nothing, with a
                close that this device remembers for the chat. */
@@ -1750,7 +1750,7 @@ export class AimChatView extends LitElement {
                           .jid=${this.chat.jid}
                           .name=${name}
                           ?room=${!!this.chat.groupchat}
-                          ?below=${this.#plainCardShown()}
+                          ?below=${!!this.#plainCardText()}
                       ></aim-key-review-bar>`
                     : nothing}
                 <div
@@ -2848,19 +2848,26 @@ export class AimChatView extends LitElement {
         return nothing;
     }
 
-    /** Whether the "not encrypted" card is up: a 1:1 known to be in the clear, its card not closed here. */
-    #plainCardShown(): boolean {
+    /**
+     * What the "not end-to-end encrypted" card says, or '' when it is not
+     * up: a 1:1 known to be in the clear, its card not closed here. A
+     * gateway's chat has it too, in the gateway's words (the user,
+     * 2026-10-25: the card "be closable, but have no idea only with
+     * transports or in any chat" -- in any chat, then, the gateway's named).
+     */
+    #plainCardText(): string {
         const store = this.store;
         const chat = this.chat;
-        if (!store || !chat || chat.groupchat || isSelfChat(chat, this.acc) || isPm(chat)) return false;
+        if (!store || !chat || chat.groupchat || isSelfChat(chat, this.acc) || isPm(chat)) return '';
+        if (plainCardClosed(this.acc, chat.jid)) return '';
+        const via = gatewayFor(store, this.acc, chat.jid);
+        if (via) return gatewayCardText(via);
         const s = omemoChats(store).get(this.acc, chat.jid);
-        // A gateway's chat says it on its padlock: "Via Telegram, not end-to-end encrypted".
-        if (gatewayFor(store, this.acc, chat.jid)) return false;
-        return s.known && !s.enabled && !plainCardClosed(this.acc, chat.jid);
+        return s.known && !s.enabled ? t('Messages in this chat are not end-to-end encrypted') : '';
     }
 
     /**
-     * "Messages in this chat are not encrypted", as a card over the top of
+     * "Messages in this chat are not end-to-end encrypted", as a card over the top of
      * the feed in the keys-to-review card's style, without the way to
      * Encryption information (the user, 2026-10-13: "its useless here") and
      * with a close this device remembers for the chat ("allow to close it
@@ -2869,11 +2876,12 @@ export class AimChatView extends LitElement {
      */
     #plainCard() {
         const chat = this.chat;
-        if (!chat || !this.#plainCardShown()) return nothing;
+        const text = this.#plainCardText();
+        if (!chat || !text) return nothing;
         return html`<div class="plain-card">
             <div class="bar" role="status">
                 ${icon('lockOpen', 16)}
-                <span class="text">${t('Messages in this chat are not encrypted')}</span>
+                <span class="text">${text}</span>
                 <button
                     type="button"
                     class="close"
@@ -2964,7 +2972,7 @@ export class AimChatView extends LitElement {
             ? gatewayLine(via)
             : mark
               ? t('{what}; tap to choose the encryption, hold for encryption information', { what: mark.label })
-              : t('Not encrypted; tap to choose the encryption, hold for encryption information');
+              : t('Not end-to-end encrypted; tap to choose the encryption, hold for encryption information');
         return html`<button
             class="tool lock ${on ? '' : 'lock--off'}"
             title=${title}

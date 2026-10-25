@@ -175,6 +175,14 @@ export function gatewayLine(g: GatewayChat): string {
     return t('Via {network}, not end-to-end encrypted', { network: gatewayName(g) });
 }
 
+/** The chat's closable card: "Messages go through the Telegram gateway and are not end-to-end encrypted". */
+export function gatewayCardText(g: GatewayChat): string {
+    const network = knownNetwork(g);
+    return network
+        ? t('Messages go through the {network} gateway and are not end-to-end encrypted', { network })
+        : t('Messages go through the gateway at {gateway} and are not end-to-end encrypted', { gateway: g.jid });
+}
+
 /** Why there is no end-to-end encryption here, naming the bridge. */
 export function gatewayExplanation(g: GatewayChat): string {
     const network = knownNetwork(g);
