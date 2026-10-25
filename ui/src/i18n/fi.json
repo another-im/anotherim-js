@@ -2070,6 +2070,7 @@
     "{trust} ({version})": "{trust} ({version})",
     "Add to group…": "Lisää ryhmään…",
     "Select {name}": "Valitse {name}",
+    "Select all in {section}": "Valitse kaikki: {section}",
     "The selected contacts are added to it.": "Valitut yhteystiedot lisätään siihen.",
     "A passphrase is asked for at every start and cannot be recovered.": "Salalause kysytään joka käynnistyksellä, eikä sitä voi palauttaa.",
     "Database encryption": "Tietokannan salaus",

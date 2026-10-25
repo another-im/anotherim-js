@@ -43,10 +43,14 @@ example." So the roster and the bookmarks are one list, managed in place.
 
 Account menu › Contacts. `ui/src/views/contacts-sheet.ts`. For the account
 in front: a search field, filtering the contacts and the rooms by name or
-address (a group it found no one in is hidden, and so are the ways in);
-two ways in -- Add contact… and Find people… (greyed, with "This server has
-no people directory." under it, where the domain lists none: `directories`
-in `ui/src/state/people.ts`; greyed while that is not known); then the list.
+address (a group it found no one in is hidden), then the list; and the
+bar along the bottom, with the two ways in on its left in every mode --
+Add contact… and Find people… (greyed where the domain lists no people
+directory, `directories` in `ui/src/state/people.ts`, and while that is not
+known; it stays focusable, "This server has no people directory." is its
+hover text and description and a tap shows it in a toast) -- and Select on
+its right. At phone width the two ways in are their glyphs, so the bar
+stays one row.
 
 The list is the roster by group, then No group (Contacts while there are
 no groups), then Rooms, the account's bookmarks (`bookmarks get`,
@@ -70,10 +74,14 @@ groups. `roster item` reports nothing back, so a change the roster push
 does not show within eight seconds is said to be refused, in one line over
 the list.
 
-Every row carries a round check: a tap on one (or Select) starts a
-selection, where a tap on a row ticks it, a contact in two groups ticked
-once. The bar says how many are selected, with Clear selection, Select all
-(the rows the search shows) and Actions: for the contacts the
+Select starts a selection (the user, 2026-10-25: "The selectors should be
+visible only after Select press"): every row gets a round check in place
+of its "…", a tap on a row ticks it, a contact in two groups ticked once.
+Each section's heading says on its right how many of its rows are ticked
+and has a check of its own after that, in the column of the rows' checks,
+that ticks every row of the section the search shows (or, all of them
+ticked, lets them go); the headings' "…" give way to them. The bar's right
+is Cancel and Actions: for the contacts the
 subscription's verbs that apply to any of them, Move to group… and Add to
 group… (the groups, then New group…), Remove from group, Delete from roster
 and Unsubscribe and delete (one question naming the count); for the rooms

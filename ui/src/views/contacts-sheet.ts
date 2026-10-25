@@ -80,15 +80,21 @@ function subscriptionHint(r: RosterItem): string {
     return r.ask === 'subscribe' ? t('{subscription}, asked', { subscription: word }) : word;
 }
 
-/** One of the ways in along the top: what it opens, and why not when it cannot. */
+/** One of the ways in, on the left of the bar: what it opens, and why not when it cannot. */
 interface Action {
     id: string;
     label: string;
     icon: IconName;
     run: () => void;
     disabled?: boolean;
-    /** The dim line under it: why it is greyed out. */
+    /** Why it is greyed out: its hover text, and a toast on a tap. */
     note?: string;
+}
+
+/** A section's rows for its check: the set their ticks are in and the JIDs the search shows. */
+interface Pick {
+    set: Set<string>;
+    jids: string[];
 }
 
 /**
@@ -100,11 +106,7 @@ interface Action {
  * multi select and move/delete for example"). For the account in front:
  *
  *   a search field, filtering the contacts and the rooms as it is typed (a
- *   group it found no one in is hidden, and so are the ways in);
- *   the ways in: Add contact… (add-contact-sheet.ts, where a Telegram
- *   @username is added too) and Find people… (greyed, with the reason under
- *   it, where the server has no people directory -- state/people.ts
- *   `directories`; greyed while that is not known yet, #45);
+ *   group it found no one in is hidden);
  *   the roster by group, then No group (Contacts while there are no groups),
  *   each heading folding its rows away on a tap and counting them, a
  *   group's "…" renaming or deleting it; a row's tap opens the chat and its
@@ -119,10 +121,18 @@ interface Action {
  * the server's roster push does not show within ROSTER_CONFIRM_MS is said to
  * be refused, in one line over the list.
  *
- * Every row has the chat picker's round check: a tap on one (or Select)
- * starts a selection, where a tap on a row ticks it; the bar says how many,
- * and holds Clear selection, Select all (the rows the search shows) and
- * Actions: for contacts the subscription's verbs where they apply, Move to
+ * The bar along the bottom has the ways in on its left in both modes, Add
+ * contact… (add-contact-sheet.ts, where a Telegram @username is added too)
+ * and Find people… (greyed where the server has no people directory --
+ * state/people.ts `directories` -- or while that is not known yet, #45; the
+ * reason is its hover text and a tap says it in a toast), and on its right
+ * Select (the user, 2026-10-25: "in default (non-select) mode there are left
+ * side same Add contact Find people - and the right is Select"). Select
+ * starts a selection: the rows get the chat picker's round check, a tap on a
+ * row ticks it, each section's heading says how many of its rows are ticked
+ * and has a check of its own on its right that ticks (or, all ticked,
+ * unticks) every row of it the search shows, and the bar's right holds
+ * Cancel and Actions: for contacts the subscription's verbs where they apply, Move to
  * group…, Add to group…, Remove from group, Delete from roster and
  * Unsubscribe and delete; for rooms Remove bookmarks…. Esc or the back
  * gesture leave the selection before the sheet.
@@ -161,20 +171,44 @@ export class AimContactsSheet extends LitElement {
                 white-space: nowrap;
             }
 
-            .action-icon {
-                display: grid;
-                flex: none;
-                place-items: center;
-                width: 44px;
-                height: 44px;
-                border-radius: 50%;
-                background: color-mix(in srgb, var(--accent) 14%, transparent);
-                color: var(--accent);
+            /* The ways in, on the left of the bar; the rest of it to the right. */
+            .action {
+                display: inline-flex;
+                align-items: center;
+                gap: 6px;
             }
 
-            .picker-row:disabled .action-icon {
-                background: var(--field);
-                color: var(--text-dim);
+            .action[data-action='find-people'] {
+                margin-right: auto;
+            }
+
+            .action[aria-disabled='true'] {
+                opacity: 0.5;
+                cursor: default;
+            }
+
+            .action[aria-disabled='true']:hover {
+                background: transparent;
+            }
+
+            .action .glyph {
+                display: none;
+            }
+
+            /* At phone width the ways in are their glyphs, so the bar stays one row. */
+            @media (max-width: 520px) {
+                .action .glyph {
+                    display: grid;
+                }
+
+                .action .label {
+                    position: absolute;
+                    width: 1px;
+                    height: 1px;
+                    overflow: hidden;
+                    clip-path: inset(50%);
+                    white-space: nowrap;
+                }
             }
 
             .row-more {
@@ -281,10 +315,12 @@ export class AimContactsSheet extends LitElement {
                 margin: 10px 4px 0;
             }
 
+            /* A section's own count in a selection, before its check. */
             .selection-count {
-                margin-right: auto;
-                align-self: center;
+                flex: none;
+                padding: 4px 6px 0;
                 color: var(--text-dim);
+                font-size: var(--font-size-small);
                 white-space: nowrap;
             }
 
@@ -484,10 +520,13 @@ export class AimContactsSheet extends LitElement {
         this.requestUpdate();
     }
 
-    #selectAll() {
-        for (const r of this.#shown()) this.#picked.add(r.jid);
-        for (const b of this.#shownRooms()) this.#pickedRooms.add(b.jid);
-        this.selecting = true;
+    /** A section's check: every row of it ticked, or, all of them ticked already, none. */
+    #pickSection(p: Pick) {
+        const all = p.jids.every((j) => p.set.has(j));
+        for (const j of p.jids) {
+            if (all) p.set.delete(j);
+            else p.set.add(j);
+        }
         this.requestUpdate();
     }
 
@@ -501,7 +540,7 @@ export class AimContactsSheet extends LitElement {
 
     // -- drawing --------------------------------------------------------------
 
-    /** The ways in along the top. */
+    /** The ways in, on the left of the bar. */
     actions(): Action[] {
         const acc = this.acc;
         const open = (kind: string) => () => {
@@ -546,7 +585,7 @@ export class AimContactsSheet extends LitElement {
         </aim-sheet>`;
     }
 
-    /** The list: the search, the ways in, the groups, No group and Rooms. */
+    /** The list: the search, the groups, No group and Rooms. */
     #list() {
         const q = this.#q();
         const chats = this.#chats();
@@ -570,50 +609,77 @@ export class AimContactsSheet extends LitElement {
                     @input=${(e: Event) => (this.query = (e.target as HTMLInputElement).value)}
                 />
             </div>
-            ${q ? nothing : html`<ul class="picker-list contact-actions">${this.actions().map((a) => this.#action(a))}</ul>`}
             ${this.error ? html`<p class="error roster-error" role="alert">${this.error}</p>` : nothing}
             <ul class="picker-list contact-list">
                 ${groups.map((g) => {
                     const members = rows.filter((r) => r.groups?.includes(g));
                     // A search shows only the groups it found someone in.
                     if (q && !members.length) return nothing;
-                    return this.#section(g, g, 'group', members.length, members.length ? '' : t('No one in this group yet: add contacts from their menu.'), () =>
-                        members.map((r) => this.#contact(r, g, chats.get(r.jid))),
+                    return this.#section(
+                        g,
+                        g,
+                        'group',
+                        members.length,
+                        members.length ? '' : t('No one in this group yet: add contacts from their menu.'),
+                        () => members.map((r) => this.#contact(r, g, chats.get(r.jid))),
+                        { set: this.#picked, jids: members.map((r) => r.jid) },
                     );
                 })}
                 ${ungrouped.length
-                    ? this.#section('', groups.length ? t('No group') : t('Contacts'), 'contacts', ungrouped.length, '', () =>
-                          ungrouped.map((r) => this.#contact(r, '', chats.get(r.jid))),
+                    ? this.#section(
+                          '',
+                          groups.length ? t('No group') : t('Contacts'),
+                          'contacts',
+                          ungrouped.length,
+                          '',
+                          () => ungrouped.map((r) => this.#contact(r, '', chats.get(r.jid))),
+                          { set: this.#picked, jids: ungrouped.map((r) => r.jid) },
                       )
                     : nothing}
                 ${!q && !all.length && !groups.length ? html`<li><p class="empty">${t('No contacts yet.')}</p></li>` : nothing}
                 ${rooms.length || !q
-                    ? this.#section(ROOMS, t('Rooms'), 'rooms', rooms.length, rooms.length ? '' : marks === undefined ? t('Loading…') : t('No bookmarks yet.'), () =>
-                          rooms.map((b) => this.#room(b)),
+                    ? this.#section(
+                          ROOMS,
+                          t('Rooms'),
+                          'rooms',
+                          rooms.length,
+                          rooms.length ? '' : marks === undefined ? t('Loading…') : t('No bookmarks yet.'),
+                          () => rooms.map((b) => this.#room(b)),
+                          { set: this.#pickedRooms, jids: rooms.map((b) => b.jid) },
                       )
                     : nothing}
                 ${q && !rows.length && !rooms.length ? html`<li><p class="empty">${t('Nothing matches.')}</p></li>` : nothing}
             </ul>`;
     }
 
+    /*
+     * A way in, a quiet button on the left of the bar. A greyed one stays
+     * focusable (aria-disabled, not disabled) so that its reason shows on a
+     * hover, is read as its description, and comes up in a toast on a tap.
+     */
     #action(a: Action) {
-        return html`<li>
-            <button type="button" class="picker-row action" data-action=${a.id} ?disabled=${!!a.disabled} @click=${a.run}>
-                <span class="action-icon">${icon(a.icon, 22)}</span>
-                <span class="who">
-                    <span class="name">${a.label}</span>
-                    ${a.note ? html`<span class="sub note">${a.note}</span>` : nothing}
-                </span>
-            </button>
-        </li>`;
+        const run = a.disabled ? () => a.note && this.store.ui.toast(a.note) : a.run;
+        return html`<button
+            slot="actions"
+            type="button"
+            class="btn btn--quiet action"
+            data-action=${a.id}
+            aria-disabled=${a.disabled ? 'true' : nothing}
+            title=${a.note ?? a.label}
+            @click=${run}
+        >
+            <span class="glyph">${icon(a.icon, 20)}</span><span class="label">${a.label}</span>
+        </button>`;
     }
 
     /**
      * A section's heading -- folding it on a tap, its count, its "…" (a
      * group's Rename group… and Delete group…, Rooms' Add bookmark…; No group
-     * has none) -- and, unfolded, its rows or the line saying there are none.
+     * has none), in a selection on its right instead how many of its rows
+     * are ticked and its own check -- and, unfolded, its rows or the line
+     * saying there are none.
      */
-    #section(key: string, title: string, kind: 'group' | 'contacts' | 'rooms', count: number, empty: string, rows: () => unknown) {
+    #section(key: string, title: string, kind: 'group' | 'contacts' | 'rooms', count: number, empty: string, rows: () => unknown, pick: Pick) {
         const searching = !!this.#q();
         const open = searching || !this.#folded.has(key);
         const toggle = () => {
@@ -634,7 +700,7 @@ export class AimContactsSheet extends LitElement {
                         <span class="group-name">${title}</span>
                         <span class="group-count">${count}</span>
                     </button>
-                    ${more
+                    ${this.selecting ? this.#sectionPick(title, pick) : more
                         ? html`<button type="button" class="row-more group-more" aria-label=${t('More')} title=${t('More')} @click=${more}>${icon('moreHoriz', 18)}</button>`
                         : nothing}
                 </div>
@@ -643,7 +709,25 @@ export class AimContactsSheet extends LitElement {
             ${open ? rows() : nothing}`;
     }
 
-    /** The round check every row carries: a tap starts the selection, or ticks in it. */
+    /** A section heading's right in a selection: "{n} selected" of its rows, and the check that ticks them all. */
+    #sectionPick(title: string, p: Pick) {
+        if (!p.jids.length) return nothing;
+        const n = p.jids.filter((j) => p.set.has(j)).length;
+        const all = n === p.jids.length;
+        return html`<span class="selection-count">${tn('{n} selected', '{n} selected', n)}</span>
+            <button
+                type="button"
+                class="row-check section-check"
+                aria-pressed=${all ? 'true' : 'false'}
+                aria-label=${t('Select all in {section}', { section: title })}
+                title=${t('Select all in {section}', { section: title })}
+                @click=${() => this.#pickSection(p)}
+            >
+                <span class="picker-check">${icon('check', 14)}</span>
+            </button>`;
+    }
+
+    /** The round check of a row in a selection: a tap ticks it or lets it go. */
     #check(on: boolean, name: string, tick: () => void) {
         return html`<button type="button" class="row-check" aria-pressed=${on ? 'true' : 'false'} aria-label=${t('Select {name}', { name })} title=${t('Select')} @click=${tick}>
             <span class="picker-check">${icon('check', 14)}</span>
@@ -678,8 +762,9 @@ export class AimContactsSheet extends LitElement {
                 </span>
                 ${hint ? html`<span class="state">${hint}</span>` : nothing}
             </button>
-            ${this.#check(on, name, tick)}
-            ${this.selecting ? nothing : html`<button type="button" class="row-more" aria-label=${t('More')} title=${t('More')} @click=${menu}>${icon('moreHoriz', 18)}</button>`}
+            ${this.selecting
+                ? this.#check(on, name, tick)
+                : html`<button type="button" class="row-more" aria-label=${t('More')} title=${t('More')} @click=${menu}>${icon('moreHoriz', 18)}</button>`}
         </li>`;
     }
 
@@ -703,21 +788,25 @@ export class AimContactsSheet extends LitElement {
                     <span class="sub">${b.jid} · ${bookmarkLine(b)}</span>
                 </span>
             </button>
-            ${this.#check(on, name, tick)}
-            ${this.selecting ? nothing : html`<button type="button" class="row-more" aria-label=${t('More')} title=${t('More')} @click=${menu}>${icon('moreHoriz', 18)}</button>`}
+            ${this.selecting
+                ? this.#check(on, name, tick)
+                : html`<button type="button" class="row-more" aria-label=${t('More')} title=${t('More')} @click=${menu}>${icon('moreHoriz', 18)}</button>`}
         </li>`;
     }
 
-    /** The actions bar: Select; in a selection the count, Clear selection, Select all and Actions. */
+    /**
+     * The bar (the user, 2026-10-25: "in selection mode in the bottom of
+     * window we have a row of buttons, left side - Add contact and Find
+     * people [...] and the Cancel and Actions"): the ways in on the left,
+     * then Select, or in a selection Cancel and Actions.
+     */
     #bar() {
+        const ways = this.actions().map((a) => this.#action(a));
         if (!this.selecting) {
-            return html`<button slot="actions" type="button" class="btn btn--quiet select" @click=${() => (this.selecting = true)}>${t('Select')}</button>`;
+            return html`${ways}<button slot="actions" type="button" class="btn btn--quiet select" @click=${() => (this.selecting = true)}>${t('Select')}</button>`;
         }
         const n = this.selected().length + this.selectedRooms().length;
-        const any = this.#shown().length + this.#shownRooms().length > 0;
-        return html`<span slot="actions" class="selection-count" role="status">${tn('{n} selected', '{n} selected', n)}</span>
-            <button slot="actions" type="button" class="btn btn--quiet clear" @click=${() => this.#leave()}>${t('Clear selection')}</button>
-            <button slot="actions" type="button" class="btn btn--quiet all" ?disabled=${!any} @click=${() => this.#selectAll()}>${t('Select all')}</button>
+        return html`${ways}<button slot="actions" type="button" class="btn btn--quiet cancel" @click=${() => this.#leave()}>${t('Cancel')}</button>
             <button slot="actions" type="button" class="btn batch" ?disabled=${!n} @click=${(e: MouseEvent) => this.#batchMenu(e)}>${t('Actions')}</button>`;
     }
 

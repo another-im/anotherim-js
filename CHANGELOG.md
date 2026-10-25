@@ -31,14 +31,15 @@ talks to the server.
 - `--profile NAME` (or `ANOTHER_IM_PROFILE=NAME`) starts the desktop app
   on a separate profile, with its own accounts, messages and keys, so
   several copies can run side by side; the window title shows the name.
-- Batch actions are back in Contacts: tap a contact's round check (or
-  Select) to tick several, Select all ticks the ones the filter shows,
-  and Actions moves them to a group (an existing one or a new one), adds
+- Batch actions are back in Contacts: Select, at the bottom right, puts
+  a round check on every row; tick several, or tick a section's heading
+  to tick everyone the filter shows in it (each heading says how many of
+  its rows are ticked), and Actions moves them to a group (an existing one or a new one), adds
   them to one beside their own, takes them out of their groups, asks for
   or stops sharing presence, or deletes them (with or without
   unsubscribing) after one question naming how many. What the server
-  does not take is said in one line with the count. Esc or Back leaves
-  the selection first.
+  does not take is said in one line with the count. Cancel, Esc or Back
+  leaves the selection first.
 - A search field at the top of Preferences: type a word, such as "enter",
   "dark" or "proxy", and every setting that matches shows in place, under
   its page's name, ready to change. It reads each setting's name, its
@@ -58,15 +59,17 @@ talks to the server.
   gateway and are not end-to-end encrypted".
 
 **Changed**
-- Contacts is one window: the search, Add contact… and Find people… at
-  the top, then your contacts under their groups (each folds away and
+- Contacts is one window: the search, then your contacts under their groups (each folds away and
   counts its people; its "…" renames or deletes it), those in no group,
   and your rooms (the bookmarks) under Rooms, whose "…" adds one. A
   contact's "…" opens the chat, calls, shows details, puts them in groups
   or takes them out (or in a new one), renames them, asks for or stops
   sharing presence, or removes them; a room's opens it, ticks Join
-  automatically, edits or removes the bookmark. The round check on any
-  row starts a selection, rooms included: Actions moves the contacts to a
+  automatically, edits or removes the bookmark. Add contact… and Find
+  people… are buttons at the bottom left, beside Select; Find people is
+  greyed where your server has no people directory, and says so when
+  pointed at or tapped. Select starts a selection, rooms included,
+  with Cancel and Actions in its place: Actions moves the contacts to a
   group, adds them to one, takes them out of their groups or deletes them,
   and removes the rooms' bookmarks, each after one question naming how
   many. A contact's subscription is shown only when it is not both ways.

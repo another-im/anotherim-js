@@ -2178,6 +2178,7 @@
     "{trust} ({version})": "{trust} ({version})",
     "Add to group…": "Pridėti į grupę…",
     "Select {name}": "Pažymėti {name}",
+    "Select all in {section}": "Pažymėti visus: {section}",
     "The selected contacts are added to it.": "Pažymėti kontaktai bus pridėti į ją.",
     "A passphrase is asked for at every start and cannot be recovered.": "Slaptafrazės prašoma kiekvieną kartą paleidžiant ir jos atkurti negalima.",
     "Database encryption": "Duomenų bazės šifravimas",
