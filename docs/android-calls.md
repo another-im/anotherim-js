@@ -206,6 +206,16 @@ more:
 An unsplit store (an old install before the person's first unlock after
 the update) is opened whole by `open`, as before the split.
 
+Since 2026-10-25 the app in memory goes back to the call tier whenever the
+phone locks (`DeviceLock.kt`: the screen off over a secure keyguard, no
+call up, `storage close_main`), so a call that rings over the lock screen
+then meets the store as above, with the backend already up. A call already
+up keeps the messages open: the proximity sensor turns the screen off at
+every ear, and a close held back until the call ended would lock them in
+front of the person who just hung up. libtacky itself holds a close back
+while a call or a file transfer is under way and carries it out once they
+end; the phone unlocked first (`ACTION_USER_PRESENT`) calls it off.
+
 ## The push → call flow, as a table
 
 | moment | key | what shows | what the backend is told |

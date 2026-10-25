@@ -262,7 +262,6 @@ html[data-theme="day"] {
     --z-sheet: 20;
     --z-menu: 30;
     --z-dialog: 40;
-    --z-lock: 70;
 
     /* The system's own face on every platform (the user, 2026-10-02: "in
        android they are beautiful, so I wish fonts to be beautiful and

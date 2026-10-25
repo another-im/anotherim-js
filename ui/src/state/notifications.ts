@@ -5,6 +5,7 @@ import { mediaOver } from './chat-screen.js';
 import { noticeJid, noticeKey } from '../push/notice.js';
 import type { AndroidShell } from './android-shell.js';
 import { androidCallbacks } from './android-shell.js';
+import { noticeContext } from './notice-context.js';
 import { DEFAULTS, NOTIFY_SOUND, NOTIFY_SOUND_NAME, NOTIFY_THROTTLE } from './preferences.js';
 import { t, tn } from '../i18n/index.js';
 
@@ -199,6 +200,12 @@ export interface Alert {
     sender?: string;
     /** The message alone, without the nick `body` leads with in a room. */
     text?: string;
+    /**
+     * A message kept sealed while the messages are locked with the device
+     * (`notify <Sealed>`): `body` says how many, `unread` counts them since
+     * the lock, and there is no text to show.
+     */
+    sealed?: boolean;
 }
 
 /** Whether the page's window is in front and has the keyboard. */
@@ -243,6 +250,8 @@ export class Notifications {
     #timer: unknown;
     /** The notices held back in the window: per chat, how many and the newest. */
     #held = new Map<string, { n: number; alert: Alert }>();
+    /** Per chat, how many messages came sealed while the messages were locked (`onSealed`). */
+    #sealed = new Map<string, number>();
 
     /**
      * `focused`: whether the user is looking at the app now, in which case
@@ -314,6 +323,7 @@ export class Notifications {
             if (!acc || !jid) return;
             const key = keyFor(acc, jid);
             this.#held.delete(key);
+            this.#sealed.delete(key);
             this.#notifier.withdraw(key);
         };
         // Bare on the JSON wire, bracketed in the Qt client's C++; both.
@@ -344,8 +354,37 @@ export class Notifications {
             this.#chatSoundAt = now;
             this.#chatSound();
         };
+        // A message that came while the messages were locked with the
+        // device (state/device-lock.ts): libtacky's call tier keeps it
+        // sealed and knows only who sent it, so the notice says that, as a
+        // push's does -- the chat's name as the page knew it before the
+        // lock, else the address, and how many -- under the chat's key, so
+        // the real notice replaces it once the messages open. Shown whatever
+        // the window's focus: the chat cannot be on screen behind the gate.
+        const onSealed = (args: Record<string, unknown>) => {
+            const acc = str(args.acc);
+            const chat = str(args.chat ?? args.jid);
+            if (!acc || !chat || !this.#notifier.ready()) return;
+            const kind = str(args.kind) || 'chat';
+            const nick = str(args.nick);
+            const bare = kind === 'pm' ? roomOf(chat.split('/')[0] ?? chat) : chat;
+            const known = noticeContext()[keyFor(acc, kind === 'pm' ? bare : chat)];
+            // A room alerts only where it was set to every message; a muted
+            // chat never; a room's private message unless the room is muted.
+            if (known?.quiet === 2) return;
+            if (kind === 'groupchat' && (!known || known.quiet !== 0)) return;
+            if (kind === 'chat' && known && known.quiet !== 0) return;
+            const key = keyFor(acc, chat);
+            const n = (this.#sealed.get(key) ?? 0) + (Number(args.count ?? 1) || 1);
+            this.#sealed.set(key, n);
+            const local = (j: string) => j.split('@')[0] || j;
+            const roomName = known?.name || local(bare);
+            const title = kind === 'chat' ? known?.name || local(chat) : nick ? `${nick} · ${roomName}` : roomName;
+            this.#deliver(key, { acc, jid: chat, title, body: tn('{n} new message', '{n} new messages', n), unread: n, mention: false, sealed: true });
+        };
         store.backend.on('message', 'New', onNew);
         for (const name of ['Notify', '<Notify>']) store.backend.on('notify', name, onNotify);
+        for (const name of ['Sealed', '<Sealed>']) store.backend.on('notify', name, onSealed);
         for (const name of ['OwnRead', '<OwnRead>']) store.backend.on('message', name, onRead);
     }
 
@@ -603,6 +642,12 @@ export class AndroidNotifier implements Notifier {
      * sender apart.
      */
     show(key: string, a: Alert, quiet = false): void {
+        // Who and how many, never what (ShellNotifications.showLocked): on
+        // top of the chat's messages read before the lock, as their count.
+        if (a.sealed && this.#shell.notifyLocked) {
+            this.#shell.notifyLocked(key, a.title, a.body, a.acc, a.jid, Math.max(1, Math.floor(a.unread) || 0), quiet);
+            return;
+        }
         this.#shell.notify(key, a.title, a.text ?? a.body, a.acc, a.jid, Math.max(0, Math.floor(a.unread) || 0), a.sender ?? '', quiet);
     }
 

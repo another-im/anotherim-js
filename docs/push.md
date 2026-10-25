@@ -247,14 +247,13 @@ the pushes:
   person backed out of the prompt, `error:<why>` when the prompt failed,
   else libtacky's or the Keystore's words. The storage gate tries `open`
   at start (K1: status `call` on a split store, `unlocked` on an unsplit
-  one) and then `open-main` (the one prompt; the app lock takes it as its
-  own), and asks for the passphrase only when the keys fail (a wiped
+  one) and then `open-main` (the one prompt: there is no app lock), and asks for the passphrase only when the keys fail (a wiped
   Keystore, a restored phone); an unsplit store found open is split
   there, once, through the same prompt.
 
   `deviceUnlockHardware()` false also means no prompt is ever shown for
-  K2, so the page grants its app lock after `open-main` or `split` only
-  when it answers true; it is cheap to ask (the Keystore's answer is kept
+  K2, so the page says the messages lock with the phone only when it
+  answers true; it is cheap to ask (the Keystore's answer is kept
   for the process once a key exists, dropped on `off` and on a new key).
   `deviceLocked()` is the keyguard right now (`isKeyguardLocked`), for the
   page to ask before it prompts on its own while the activity may be over
@@ -272,7 +271,20 @@ the pushes:
   still breaks the run). So while the app is not open, a
   message push is a summary ("who and how many"), never the fetched
   message: the messages need the person, who is not there for a push.
-  Full notices come while the app is open. Calls are unaffected: a call
+  Full notices come while the app is open and the phone unlocked: since
+  2026-10-25 the messages lock with the phone (`DeviceLock.kt`,
+  `ui/src/state/device-lock.ts`). As the screen goes off over a secure
+  keyguard, no call up, the shell sends `storage close_main` itself (the
+  page is asleep): libtacky shuts the main tier and drops K2, the
+  sessions go on in the call tier, and what arrives is kept sealed for
+  the main tier and filed when it opens. The page reloads on `storage
+  <Locked> -reason main`, keeping only each chat's name and mute state
+  (sessionStorage) for the notices of the locked time: libtacky's
+  `notify <Sealed>` names the chat and nothing of the message, so they
+  read as a push's ("Mira", "2 new messages"; a room only where it is set
+  to every message). The gate asks for K2 again when the app is next in
+  front with the phone unlocked; `ACTION_USER_PRESENT` calls off a close
+  libtacky held back for a transfer. Calls are unaffected: a call
   push rings from its summary on the native surface, and when the person
   answers, the backend comes up with K1 in the call tier, where the
   propose arrives and the call connects (docs/android-calls.md). An

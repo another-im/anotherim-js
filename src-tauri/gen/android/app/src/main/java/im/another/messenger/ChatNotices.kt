@@ -136,6 +136,25 @@ object ChatNotices {
     return Post(Notice(key, acc, jid, title, emptyList(), 0, count, body, now, rung = count, rungAt = now), true)
   }
 
+  /**
+   * A message that came while the messages were locked with the phone
+   * (DeviceLock.kt; libtacky's `notify <Sealed>`, which says who and never
+   * what), for the chat whose notice is `prev`: `count` how many came since
+   * the lock. Unlike a push's, the count starts at the lock, so a readable
+   * notice from before keeps its lines and gains "N more new messages" for
+   * them rather than being taken to show them already; anything else is a
+   * sealed notice of that many, the larger of a push's count and this one
+   * where a push's is showing. It rings: these are new messages.
+   */
+  fun locked(prev: Notice?, key: String, acc: String, jid: String, title: String, body: String, count: Int, now: Long): Post {
+    if (prev != null && prev.readable) {
+      val sealed = prev.read + count
+      return Post(prev.copy(sealed = sealed, at = now, rung = sealed, rungAt = now), true)
+    }
+    val n = maxOf(count, prev?.sealed ?: 0, 1)
+    return Post(Notice(key, acc, jid, title, emptyList(), 0, n, body, now, rung = n, rungAt = now), true)
+  }
+
   /** "2 more new messages": the line under a readable notice for what a push counted beyond it. */
   fun moreText(more: Int): String = if (more <= 1) "1 more new message" else "$more more new messages"
 

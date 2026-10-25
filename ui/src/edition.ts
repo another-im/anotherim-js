@@ -173,5 +173,4 @@ export const modules = {
     transports: __MODULE_TRANSPORTS__,
     threads: __MODULE_THREADS__,
     backup: __MODULE_BACKUP__,
-    lock: __MODULE_LOCK__,
 } as const;

@@ -1,0 +1,246 @@
+// @vitest-environment happy-dom
+import { afterEach, describe, expect, it } from 'vitest';
+import { Backend } from '../src/protocol/backend.js';
+import { MockTransport } from '../src/protocol/mock/mock-transport.js';
+import { Store } from '../src/state/store.js';
+import { DeviceLock, OLD_LOCK_KEYS, dropOldLockSettings } from '../src/state/device-lock.js';
+import { keepNoticeContext, noticeContext } from '../src/state/notice-context.js';
+import { AndroidNotifier, Notifications, type Alert, type Notifier } from '../src/state/notifications.js';
+import type { AndroidShell } from '../src/state/android-shell.js';
+import { androidCallbacks } from '../src/state/android-shell.js';
+import { SCREEN_PROTECT } from '../src/state/screen-protect.js';
+import { lockLine } from '../src/views/preferences.js';
+import { chatRow, seededStore } from './seeded-store.js';
+import { fakeBackend, flush } from './fake-transport.js';
+
+/*
+ * The messages lock with the device (the user, 2026-10-25; state/device-lock.ts):
+ * the page reloads when libtacky closes the main tier, the device's lock arms
+ * the gate's prompt again, the old app lock's settings go quietly, the notices
+ * of the locked time say who and how many from what the page kept, and the
+ * privacy page's one line per platform.
+ */
+
+const ANN = 'ann@another.im';
+const MIRA = 'mira@example.net';
+const ROOM = 'lobby@rooms.example.net';
+const LOUD = 'loud@rooms.example.net';
+
+class Recorder implements Notifier {
+    shown: Array<[string, Alert]> = [];
+    withdrawn: string[] = [];
+    ready() {
+        return true;
+    }
+    show(key: string, a: Alert) {
+        this.shown.push([key, a]);
+    }
+    withdraw(key: string) {
+        this.withdrawn.push(key);
+    }
+}
+
+afterEach(() => {
+    sessionStorage.clear();
+    delete androidCallbacks().__anotherDeviceLocked;
+});
+
+describe('the main tier closed with the device', () => {
+    it('reloads the page on `storage <Locked> -reason main`, keeping the notices’ context first, and on nothing else', async () => {
+        const { transport, store } = await seededStore({ [ANN]: [chatRow({ jid: MIRA, name: 'Mira' })] });
+        let reloads = 0;
+        new DeviceLock(store, () => reloads++);
+        transport.event('storage', 'Locked', { reason: 'manual' });
+        await flush();
+        expect(reloads).toBe(0);
+        expect(noticeContext()).toEqual({});
+        transport.event('storage', 'Locked', { reason: 'main' });
+        await flush();
+        expect(reloads).toBe(1);
+        expect(noticeContext()[`${ANN}\u001f${MIRA}`]).toEqual({ name: 'Mira', room: false, quiet: 0 });
+    });
+
+    it('counts the device’s locks the shell tells, for the gate to ask again', async () => {
+        const { store } = await seededStore({ [ANN]: [] });
+        const lock = new DeviceLock(store, () => undefined);
+        let heard = 0;
+        lock.subscribe(() => heard++);
+        androidCallbacks().__anotherDeviceLocked!();
+        androidCallbacks().__anotherDeviceLocked!();
+        expect([lock.locks, heard]).toEqual([2, 2]);
+    });
+});
+
+describe('the notices’ context', () => {
+    it('keeps names and how quiet each chat is, never a message', async () => {
+        const { store } = await seededStore({
+            [ANN]: [
+                chatRow({ jid: MIRA, name: 'Mira', last_message: { body: 'secret' } as never }),
+                chatRow({ jid: 'muted@example.net', name: 'Muted', muted: 1, muted_until: 'never' }),
+                chatRow({ jid: `${ROOM}?join`, name: 'Lobby', groupchat: true, notify: 'mentions' }),
+                chatRow({ jid: `${LOUD}?join`, name: 'Loud', groupchat: true, notify: 'all' }),
+            ],
+        });
+        await flush();
+        const kept: Record<string, string> = {};
+        keepNoticeContext(store, { setItem: (k, v) => (kept[k] = v) });
+        const raw = Object.values(kept)[0]!;
+        expect(raw).not.toContain('secret');
+        const ctx = noticeContext({ getItem: () => raw });
+        expect(ctx[`${ANN}\u001f${MIRA}`]).toEqual({ name: 'Mira', room: false, quiet: 0 });
+        expect(ctx[`${ANN}\u001fmuted@example.net`]?.quiet).toBe(2);
+        expect(ctx[`${ANN}\u001f${ROOM}`]).toEqual({ name: 'Lobby', room: true, quiet: 1 });
+        expect(ctx[`${ANN}\u001f${LOUD}`]).toEqual({ name: 'Loud', room: true, quiet: 0 });
+    });
+
+    it('reads as empty from nothing kept, a broken value, or a storage that throws', () => {
+        expect(noticeContext({ getItem: () => null })).toEqual({});
+        expect(noticeContext({ getItem: () => '{nope' })).toEqual({});
+        expect(
+            noticeContext({
+                getItem: () => {
+                    throw new Error('blocked');
+                },
+            }),
+        ).toEqual({});
+    });
+});
+
+describe('the locked time’s notices (`notify <Sealed>`)', () => {
+    async function wired() {
+        const { transport, backend } = await fakeBackend();
+        const store = new Store(backend);
+        const n = new Recorder();
+        new Notifications(store, n, () => true);
+        sessionStorage.setItem(
+            'anotherim.noticeContext',
+            JSON.stringify({
+                v: 1,
+                chats: {
+                    [`${ANN}\u001f${MIRA}`]: { name: 'Mira', room: false, quiet: 0 },
+                    [`${ANN}\u001fmuted@example.net`]: { name: 'Muted', room: false, quiet: 2 },
+                    [`${ANN}\u001f${ROOM}`]: { name: 'Lobby', room: true, quiet: 1 },
+                    [`${ANN}\u001f${LOUD}`]: { name: 'Loud', room: true, quiet: 0 },
+                },
+            }),
+        );
+        return { transport, n };
+    }
+
+    it('says who and how many, under the chat’s key, whatever the focus', async () => {
+        const { transport, n } = await wired();
+        transport.event('notify', 'Sealed', { acc: ANN, chat: MIRA, kind: 'chat' });
+        transport.event('notify', 'Sealed', { acc: ANN, chat: MIRA, kind: 'chat' });
+        expect(n.shown.map(([k, a]) => [k, a.title, a.body])).toEqual([
+            [`${ANN}\u001f${MIRA}`, 'Mira', '1 new message'],
+            [`${ANN}\u001f${MIRA}`, 'Mira', '2 new messages'],
+        ]);
+        // No text: the call tier cannot read it.
+        expect(n.shown.every(([, a]) => !a.body.includes(':'))).toBe(true);
+    });
+
+    it('names a stranger by the address’s local part', async () => {
+        const { transport, n } = await wired();
+        transport.event('notify', 'Sealed', { acc: ANN, chat: 'new@example.org', kind: 'chat' });
+        expect(n.shown[0]![1].title).toBe('new');
+    });
+
+    it('keeps a muted chat quiet, and a room on its default of mentions', async () => {
+        const { transport, n } = await wired();
+        transport.event('notify', 'Sealed', { acc: ANN, chat: 'muted@example.net', kind: 'chat' });
+        transport.event('notify', 'Sealed', { acc: ANN, chat: ROOM, kind: 'groupchat', nick: 'bob' });
+        transport.event('notify', 'Sealed', { acc: ANN, chat: 'unknown@rooms.example.net', kind: 'groupchat', nick: 'bob' });
+        expect(n.shown).toEqual([]);
+    });
+
+    it('rings for a room on every message, and a room’s private message, with the nick', async () => {
+        const { transport, n } = await wired();
+        transport.event('notify', 'Sealed', { acc: ANN, chat: LOUD, kind: 'groupchat', nick: 'bob' });
+        transport.event('notify', 'Sealed', { acc: ANN, chat: `${ROOM}/eve`, kind: 'pm', nick: 'eve' });
+        expect(n.shown.map(([, a]) => a.title)).toEqual(['bob · Loud', 'eve · Lobby']);
+    });
+
+    it('starts the count again once the chat is read', async () => {
+        const { transport, n } = await wired();
+        transport.event('notify', 'Sealed', { acc: ANN, chat: MIRA, kind: 'chat' });
+        transport.event('message', 'OwnRead', { acc: ANN, jid: MIRA });
+        transport.event('notify', 'Sealed', { acc: ANN, chat: MIRA, kind: 'chat' });
+        expect(n.shown.map(([, a]) => a.body)).toEqual(['1 new message', '1 new message']);
+        expect(n.withdrawn).toEqual([`${ANN}\u001f${MIRA}`]);
+    });
+});
+
+describe('the locked time’s notices on Android', () => {
+    function shell(locked: boolean) {
+        const calls: unknown[][] = [];
+        const s = {
+            notificationsAllowed: () => true,
+            takeActivation: () => '',
+            notify: (...a: unknown[]) => void calls.push(['notify', ...a]),
+            withdraw: () => undefined,
+            ...(locked ? { notifyLocked: (...a: unknown[]) => void calls.push(['locked', ...a]) } : {}),
+        };
+        return { calls, s: s as unknown as AndroidShell };
+    }
+    const sealed: Alert = { acc: ANN, jid: MIRA, title: 'Mira', body: '2 new messages', unread: 2, mention: false, sealed: true };
+
+    it('go to the shell as a count over what was read before the lock (ShellNotifications.showLocked)', () => {
+        const { calls, s } = shell(true);
+        new AndroidNotifier(s, () => undefined).show('k', sealed);
+        expect(calls).toEqual([['locked', 'k', 'Mira', '2 new messages', ANN, MIRA, 2, false]]);
+    });
+
+    it('go as a plain notice to a shell from before', () => {
+        const { calls, s } = shell(false);
+        new AndroidNotifier(s, () => undefined).show('k', sealed);
+        expect(calls[0]![0]).toBe('notify');
+        expect(calls[0]![3]).toBe('2 new messages');
+    });
+});
+
+describe('the old app lock’s settings', () => {
+    async function store() {
+        const backend = new Backend(new MockTransport({ autoScript: false }), { timeoutMs: 2000 });
+        await backend.start();
+        const s = new Store(backend);
+        await s.begin();
+        return s;
+    }
+
+    it('go without a word, and the screenshot protection the lock gave stays on', async () => {
+        const s = await store();
+        s.settings.set('app_lock_system', '1');
+        s.settings.set('app_lock_timeout', '60');
+        s.settings.set('app_lock_pin', 'hash');
+        s.settings.set(SCREEN_PROTECT, '');
+        await dropOldLockSettings(s);
+        for (const k of OLD_LOCK_KEYS) expect(await s.api.settingGet(k), k).toBe('');
+        expect(s.settings.get(SCREEN_PROTECT)).toBe('1');
+        expect(s.ui.state.dialog).toBeFalsy();
+    });
+
+    it('leave a screenshot switch the person set as it is', async () => {
+        const s = await store();
+        s.settings.set('app_lock_system', '1');
+        s.settings.set(SCREEN_PROTECT, '0');
+        await dropOldLockSettings(s);
+        expect(s.settings.get(SCREEN_PROTECT)).toBe('0');
+    });
+});
+
+describe('the privacy page’s line', () => {
+    const split = { split: true, deviceTiers: true, deviceHardware: true as boolean | null };
+
+    it('says the messages lock with the phone, the Mac or the PC, and with what they open', () => {
+        expect(lockLine(split, null)).toBe('Your messages lock when the phone locks and open again with your fingerprint, face or screen lock.');
+        expect(lockLine(split, { os: 'macos', presence: { available: true, hardware: true, kind: 'secure-enclave' } })).toContain('when the Mac locks');
+        expect(lockLine(split, { os: 'windows', presence: { available: true, hardware: true, kind: 'windows-hello' } })).toContain('Windows Hello');
+    });
+
+    it('says nothing on Linux, without Hello, on a phone with no secure lock, or on a store not split', () => {
+        expect(lockLine(split, { os: 'linux', presence: { available: true, hardware: false, kind: 'secret-service' } })).toBe('');
+        expect(lockLine(split, { os: 'windows', presence: { available: true, hardware: false, kind: 'credential-manager' as never } })).toBe('');
+        expect(lockLine({ ...split, deviceHardware: false }, null)).toBe('');
+        expect(lockLine({ ...split, split: false }, null)).toBe('');
+    });
+});

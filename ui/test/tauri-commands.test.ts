@@ -39,8 +39,9 @@ describe("the shell's commands", () => {
         expect(handlers().filter((c) => !listed.has(c))).toEqual([]);
     });
 
-    it('include the system lock in the main window\'s capability', () => {
-        expect(allowed()).toEqual(expect.arrayContaining(['system_lock_available', 'system_lock_ask', 'device_key_probe']));
+    it('include the device key in the main window\'s capability, and no app lock any more', () => {
+        expect(allowed()).toEqual(expect.arrayContaining(['device_key_probe']));
+        expect([...handlers(), ...commands(), ...allowed()].filter((c) => c.startsWith('system_lock'))).toEqual([]);
     });
 
     it('include the presence key of the split vault (2026-10-20) in all three places', () => {

@@ -6,7 +6,6 @@ import { ACCOUNT } from '../src/protocol/mock/fixtures.js';
 import { Store } from '../src/state/store.js';
 import { desktopKey, type DesktopOs } from '../src/state/desktop-key.js';
 import { StorageControl, installAutoEncrypt, storageControl, type DeviceUnlockShell } from '../src/state/storage.js';
-import { appLock } from '../src/state/app-lock.js';
 import { androidCallbacks } from '../src/state/android-shell.js';
 import { backupControl } from '../src/state/backup.js';
 import '../src/views/storage-gate.js';
@@ -88,7 +87,6 @@ async function start(options: ConstructorParameters<typeof MockTransport>[0], lo
     const backend = new Backend(transport, { timeoutMs: 2000 });
     await backend.start();
     const store = new Store(backend);
-    appLock(store, null);
     if (load) desktopKey(store, load, os);
     const begun = store.begin(front);
     const sent: Array<[string, Record<string, unknown>]> = [];
@@ -469,8 +467,7 @@ describe('on a phone', () => {
         const backend = new Backend(transport, { timeoutMs: 2000 });
         await backend.start();
         const store = new Store(backend);
-        appLock(store, null);
-        const shell = phone(store, opts);
+            const shell = phone(store, opts);
         const c = store.feature('storage', (s) => new StorageControl(s, shell));
         const sent: Array<[string, Record<string, unknown>]> = [];
         const request = backend.request.bind(backend);

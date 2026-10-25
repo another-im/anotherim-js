@@ -1,7 +1,6 @@
 import type { JsonValue } from '../protocol/frames.js';
 import type { Store } from './store.js';
 import { Observable } from './observable.js';
-import { appLock } from './app-lock.js';
 
 /*
  * The new-device prompt (libtacky's `omemo <NewDevice>`, Contract C of the
@@ -18,9 +17,9 @@ import { appLock } from './app-lock.js';
  *   decline      `omemo trust -state untrusted`
  *   later        nothing is sent; the next start asks again
  *
- * Nothing is asked while the app lock is down (or not yet known, so a
- * stored lock's startup gate cannot be beaten to the screen): the queue keeps
- * filling and the questions come after the unlock. On each account's first
+ * The questions come once the messages are open: nothing reaches here
+ * while the storage gate stands (the store is in `call`, with no OMEMO).
+ * On each account's first
  * connect in this page the queue is filled from `pull -event NewDevice`,
  * which re-tells every device still waiting, so a question nobody answered
  * before the app closed is asked again. A device the trust list shows
@@ -96,13 +95,10 @@ export class NewDevicePrompts extends Observable {
             this.#pulled.add(acc);
             void this.#store.api.wire.omemo.pull({ acc, event: 'NewDevice' }).catch(() => undefined);
         });
-        appLock(store).subscribe(() => this.changed());
     }
 
-    /** The question to show now, or null: none waiting, or the app is locked. */
+    /** The question to show now, or null: none waiting. */
     get pending(): NewDevice | null {
-        const lock = appLock(this.#store);
-        if (!lock.known || lock.locked) return null;
         return this.#queue[0] ?? null;
     }
 

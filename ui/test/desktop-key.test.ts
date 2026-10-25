@@ -1,10 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { DesktopKey, desktopKey, healAfterRecovery } from '../src/state/desktop-key.js';
 import { storageControl } from '../src/state/storage.js';
-import { appLock } from '../src/state/app-lock.js';
-import { Store, onStoreOpen } from '../src/state/store.js';
+import { Store } from '../src/state/store.js';
 import { fakeBackend, flush, type FakeTransport } from './fake-transport.js';
-import { fakeSystem } from './fake-system-lock.js';
 
 /*
  * The desktop's two keys (the split-vault design, 2026-10-20): K1, the
@@ -224,84 +222,10 @@ describe('the desktop’s presence key', () => {
 });
 
 /*
- * The review of 2026-10-20: the start asks once with the app lock on, even
- * though the store opens (and the lock reads its switch) before the unlock's
- * reply comes back; a key nobody was asked for is not the person's yes; an
- * older libtacky is not split; the passphrase makes the presence key
- * again; a cancel is the exact word.
+ * The review of 2026-10-20: an older libtacky is not split; the passphrase
+ * makes the presence key again; a cancel is the exact word.
  */
 describe('the desktop’s presence key, after the review', () => {
-    /** The app lock as the app wires it: read when the store opens, its switch on. */
-    function lockOn(transport: FakeTransport) {
-        const answered = new Set<number>();
-        return async () => {
-            for (const [args, token] of transport.calls('setting', 'get')) {
-                if (token === undefined || answered.has(token)) continue;
-                answered.add(token);
-                transport.deliver(['result', token, String(args.key) === 'app_lock_system' ? '1' : '']);
-            }
-            await flush();
-        };
-    }
-
-    async function startAsksOnce(prompted: boolean) {
-        const off = onStoreOpen((s) => void appLock(s).refresh());
-        try {
-            const { transport, store } = await lockedStore();
-            const system = fakeSystem();
-            const lock = appLock(store, system);
-            void store.recheckStorage();
-            await status(transport, 'call');
-            const dk = desktopKey(store, shell({ presence_key_read: { key: K2, prompted } }).load);
-            const main = dk.unlockMainOnce('Unlock another.im');
-            await until(() => transport.calls('storage', 'unlock').length > 0, 'storage unlock');
-            // libtacky's order: <Unlocked> first, the store opens and the
-            // app lock reads its switch -- all before the unlock's reply.
-            transport.event('storage', 'Unlocked', { tier: 'main' });
-            await status(transport, 'unlocked');
-            await until(() => transport.calls('setting', 'get').length > 0, 'the app lock reads its switch');
-            await lockOn(transport)();
-            await until(() => lock.known, 'the app lock known');
-            const lockedBeforeReply = lock.locked;
-            transport.answer('storage', 'unlock', null);
-            await status(transport, 'unlocked');
-            expect(await main).toBe(true);
-            return { lock, system, lockedBeforeReply };
-        } finally {
-            off();
-        }
-    }
-
-    it('a prompted key: the app lock never goes down at start and never asks', async () => {
-        const { lock, system, lockedBeforeReply } = await startAsksOnce(true);
-        expect(lockedBeforeReply).toBe(false);
-        expect([lock.on, lock.locked]).toEqual([true, false]);
-        expect(system.asked).toEqual([]);
-    });
-
-    it('a key nobody was asked for (Linux, Windows without Hello): the app lock asks as it would have', async () => {
-        const { lock } = await startAsksOnce(false);
-        expect([lock.on, lock.locked]).toEqual([true, true]);
-    });
-
-    it('a refused key lets the start’s lock fall as it would have', async () => {
-        const { transport, store } = await lockedStore();
-        const lock = appLock(store, fakeSystem());
-        void store.recheckStorage();
-        await status(transport, 'call');
-        const dk = desktopKey(store, shell({ presence_key_read: PROMPTED }).load);
-        const done = dk.unlockMainOnce('r');
-        await until(() => transport.calls('storage', 'unlock').length > 0, 'storage unlock');
-        // The switch comes to light while the grant is out (as it would from a <Changed>).
-        const ready = lock.refresh();
-        await lockOn(transport)();
-        await ready;
-        expect(lock.locked).toBe(false);
-        transport.fail('storage', 'unlock', 'incorrect key');
-        expect(await done).toBe(false);
-        expect(lock.locked).toBe(true);
-    });
-
     it('an older libtacky, whose storage info says nothing of split, is opened as before and never held', async () => {
         const { transport, store } = await lockedStore();
         const { asked, load } = shell({ device_key_read: K1, presence_key_probe: { available: true, hardware: true, kind: 'secure-enclave' } });

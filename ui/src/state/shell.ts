@@ -2,7 +2,6 @@ import type { Store } from './store.js';
 import { chatSearch } from './chat-search.js';
 import { selection } from './selection.js';
 import { certificates } from './certificates.js';
-import { appLock } from './app-lock.js';
 
 /**
  * The Android shell's back gesture (and button), answered by the page.
@@ -22,9 +21,6 @@ import { appLock } from './app-lock.js';
  */
 export function installShellBack(store: Store): void {
     const back = (): boolean => {
-        // Behind the lock there is nothing to step back through: the app goes
-        // to the background, as when nothing floats.
-        if (behindLock(store)) return false;
         if (dismissTopLayer(store)) return true;
         if (store.state.openChat) {
             if (chatSearch(store).state.open) {
@@ -43,11 +39,6 @@ export function installShellBack(store: Store): void {
         return false;
     };
     (globalThis as { __anotherBack?: () => boolean }).__anotherBack = back;
-}
-
-/** The app lock is down: what is under it is not to be touched. */
-function behindLock(store: Store): boolean {
-    return appLock(store).locked;
 }
 
 /**
@@ -73,9 +64,6 @@ export function onDismissLayer(step: () => boolean): () => void {
  * hung up.
  */
 export function dismissTopLayer(store: Store): boolean {
-    // Nothing under the lock is the user's to close (the 2026-10-13 review):
-    // Esc and Back stop at it.
-    if (behindLock(store)) return false;
     const ui = store.ui;
     if (ui.state.menu) {
         ui.closeMenu();

@@ -25,7 +25,6 @@ import { deviceLoginUri, invitationFromUri, type DeviceLoginUri } from '../proto
 import type { SignInStage } from './signin-card.js';
 import { welcomePhase } from './welcome.js';
 import './add-account.js';
-import './app-lock.js';
 import './backend-notice.js';
 import './certificate-prompt.js';
 import './new-device-prompt.js';
@@ -48,7 +47,6 @@ import { t, tn } from '../i18n/index.js';
 import { dispatchShortcut } from './shortcuts.js';
 import { onDismissLayer } from '../state/shell.js';
 import { windowFrame } from '../state/window-frame.js';
-import { appLock } from '../state/app-lock.js';
 
 /**
  * The window, laid out as Telegram for macOS (the user, 2026-10-05): the
@@ -216,22 +214,10 @@ export class AimAppShell extends LitElement {
     #deepLink: DeepLink | null = null;
 
     #onKey = (e: KeyboardEvent) => {
-        // Behind the PIN gate the window's shortcuts are not the user's:
-        // Ctrl+Tab or Alt+1 would page through the chats under the cover.
-        if (this.#behindLock()) return;
         if (!e.defaultPrevented) dispatchShortcut(e, this.store);
     };
 
-    /** Whether `<aim-app-lock>` covers the window: locked, or the lock not read yet. */
-    #behindLock(): boolean {
-        const s = this.snapshot;
-        if (!s || s.fatal || s.storageBlocked) return false;
-        const lock = appLock(this.store);
-        return !lock.known || lock.locked;
-    }
-
     #offLayer: (() => void) | undefined;
-    #offLock: (() => void) | undefined;
     #offDetails: (() => void) | undefined;
     /** Watches the panes and the list (its divider) for the room the details column needs. */
     #roomWatch: ResizeObserver | undefined;
@@ -260,7 +246,6 @@ export class AimAppShell extends LitElement {
         });
         this.#offDetails = details(this.store).subscribe(() => this.requestUpdate());
         this.#offRequests = subscriptionRequests(this.store).subscribe(() => this.requestUpdate());
-        this.#offLock = appLock(this.store).subscribe(() => this.requestUpdate());
         this.snapshot = this.store.state;
         this.#unsubscribe = this.store.subscribe((s) => {
             // An account may have come up before the accounts were known:
@@ -304,7 +289,6 @@ export class AimAppShell extends LitElement {
         this.#roomWatch = undefined;
         this.#roomWatched = undefined;
         this.#offRequests?.();
-        this.#offLock?.();
         this.#unsubscribe?.();
         this.#offBackup?.();
         this.#offConnected?.();
@@ -453,7 +437,6 @@ export class AimAppShell extends LitElement {
             <aim-certificate-prompt .store=${this.store}></aim-certificate-prompt>
             <aim-new-device-prompt .store=${this.store}></aim-new-device-prompt>
             <aim-connection-notice .store=${this.store}></aim-connection-notice>
-            <aim-app-lock .store=${this.store}></aim-app-lock>
         `;
     }
 
@@ -527,13 +510,6 @@ export class AimAppShell extends LitElement {
         // No header bar on screen: the window buttons float over its corner (window-controls.ts).
         const s = this.snapshot;
         if (s) windowFrame()?.setBare('shell', !!s.fatal || s.storageBlocked || this.#welcomePhase(s) !== 'done');
-        // The cover hides the window but does not stop Tab: everything but
-        // the lock is inert under it, so no key reaches a field or a call's
-        // Answer behind the PIN.
-        const behind = this.#behindLock();
-        for (const el of this.renderRoot.children) {
-            if (el instanceof HTMLElement && el.localName !== 'aim-app-lock') el.inert = behind;
-        }
     }
 
     /**
@@ -547,7 +523,7 @@ export class AimAppShell extends LitElement {
         const panes = this.renderRoot.querySelector<HTMLElement>('.panes');
         const list = this.renderRoot.querySelector<HTMLElement>('aim-chat-list');
         if (!panes || !list) return;
-        // The panes drawn anew (the lock screen or the welcome in their
+        // The panes drawn anew (the storage gate or the welcome in their
         // place meanwhile) are new elements: the watch moves to them.
         if (this.#roomWatched === panes) return;
         this.#roomWatch?.disconnect();

@@ -33,10 +33,22 @@ talks to the server.
 - The desktop app says so once, at the first start on a system with no
   keyring: the data stays in plain files, and a passphrase in
   Preferences › Privacy and security encrypts it.
-- Preferences › Privacy says less: the card has no help text, the
-  switch is "Lock application" with one line on what unlocks it, and the
+- Preferences › Privacy says less: the card has no help text, and the
   store's row is "Database encryption" with one line on where the key is
   kept or what the next step costs.
+- The app lock is gone, on every platform: your messages lock with your
+  device instead. On Android, macOS and Windows they open with the
+  device's own prompt -- your fingerprint, face or screen lock, Touch ID
+  or your password, Windows Hello -- when the app starts, and again the
+  first time you open it after the phone, the Mac or the PC was locked;
+  switching to another app and back asks nothing. While they are locked
+  the key that opens them is not in memory at all, calls still ring, and
+  messages that arrive are kept sealed and appear once you open them.
+  Their notifications then say who wrote and how many, not what, as a
+  push does. A phone with no secure screen lock, and Linux, open the
+  messages once at start, as before. Settings › Privacy says it in one
+  line on Android, macOS and Windows. An app lock you had switched on is
+  simply dropped, with no question.
 
 **Added**
 - `--profile NAME` (or `ANOTHER_IM_PROFILE=NAME`) starts the desktop app
@@ -59,7 +71,8 @@ talks to the server.
   Android and macOS. On Android, screenshots and recordings come out
   black and the recent-apps screen hides the chats; on macOS,
   screenshots, recordings and screen sharing show the windows empty.
-  Until you use the switch it follows the app lock, as before.
+  It is off until you switch it on, except where the app lock was on,
+  which it stays on for.
 - A chat with someone on Telegram or Matrix, through a gateway, says so:
   the contact's Encryption tile reads "Via Telegram" (or "Via Matrix")
   and explains that the gateway reads the messages to pass them on, so
@@ -106,8 +119,8 @@ talks to the server.
   with your screen lock or fingerprint" once the second key is in use;
   there is no Remove encryption and no "Unlock with this device"
   switch any more, except for a store encrypted earlier with a
-  passphrase. The app lock stays optional. A restored backup gains the
-  phone's key beside its passphrase.
+  passphrase. A restored backup gains the phone's key beside its
+  passphrase.
 - When this device's key cannot open your data and nothing else does, the
   start screen says so, with Try again (a keyring still locked, say) and
   Start over, which asks first. On a phone this is what a restore onto a

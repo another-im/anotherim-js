@@ -4,7 +4,6 @@ import { Backend } from '../src/protocol/backend.js';
 import { MockTransport } from '../src/protocol/mock/mock-transport.js';
 import { ACCOUNT, HISTORY } from '../src/protocol/mock/fixtures.js';
 import { Store } from '../src/state/store.js';
-import { appLock } from '../src/state/app-lock.js';
 import { chatSearch } from '../src/state/chat-search.js';
 import { drafts } from '../src/state/drafts.js';
 import { AimAppShell } from '../src/views/app-shell.js';
@@ -28,8 +27,6 @@ async function boot() {
     document.body.replaceChildren(shell);
     await backend.start();
     await store.begin();
-    // The window's keys wait for the lock to be read (`#behindLock`).
-    for (let i = 0; i < 50 && !appLock(store).known; i++) await wait(5);
     await store.openChat(PAVEL);
     await shell.updateComplete;
     return { backend, store, shell };

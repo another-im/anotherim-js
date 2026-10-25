@@ -99,8 +99,11 @@ tauri = { version = "2", optional = true, features = ["tray-icon", "image-png"] 
 [target.'cfg(target_os = "macos")'.dependencies]
 objc2 = { version = "0.6", optional = true }
 objc2-app-kit = { version = "0.3", optional = true, default-features = false, features = ["std", "NSResponder", "NSView", "NSWindow", "NSControl", "NSButton", "NSToolbar", "NSPasteboard", "NSImageRep", "NSBitmapImageRep"] }
-objc2-foundation = { version = "0.3", optional = true, default-features = false, features = ["std", "NSGeometry", "NSString", "NSData", "NSDictionary", "NSError"] }
-# The app lock (src/system_lock.rs): Touch ID, else the login password.
+# The screen's lock and unlock (src/device_lock_watch.rs): the distributed
+# notification centre, a block per name.
+objc2-foundation = { version = "0.3", optional = true, default-features = false, features = ["std", "NSGeometry", "NSString", "NSData", "NSDictionary", "NSError", "NSDistributedNotificationCenter", "NSNotification", "NSOperation", "block2"] }
+# The presence key's plain fallback (src/presence_keyring.rs): Touch ID, else
+# the login password, through LocalAuthentication.
 objc2-local-authentication = { version = "0.3", optional = true, default-features = false, features = ["std", "block2", "LAContext", "LAError"] }
 block2 = { version = "0.6", optional = true }
 # The store's presence key (src/presence_keyring.rs, the split-vault design
@@ -109,15 +112,15 @@ block2 = { version = "0.6", optional = true }
 # item with the same access control. The version keyring already links.
 security-framework = { version = "3", optional = true, features = ["OSX_10_15"] }
 
-# The app lock (src/system_lock.rs): Windows Hello, through the window-owned
-# interop so its prompt comes up in front of the app. The version tauri links.
 [target.'cfg(target_os = "windows")'.dependencies]
 # The store's presence key (src/presence_keyring.rs, the split-vault design
 # of 2026-10-20): Windows Hello's KeyCredentialManager signs the kept
 # challenge, its buffers through Storage.Streams. The toasts' AppUserModelID
 # (src/aumid_windows.rs): the process's, through UI.Shell, and a portable
-# copy's registration under HKCU, through System.Registry.
-windows = { version = "0.61", optional = true, features = ["Foundation", "Security_Credentials", "Security_Credentials_UI", "Storage_Streams", "Win32_Foundation", "Win32_System_Registry", "Win32_System_WinRT", "Win32_UI_Shell"] }
+# copy's registration under HKCU, through System.Registry. The session's
+# lock and unlock (src/device_lock_watch.rs): System.RemoteDesktop's session
+# notifications to the main window, its procedure subclassed through UI.Shell.
+windows = { version = "0.61", optional = true, features = ["Foundation", "Security_Credentials", "Storage_Streams", "Win32_Foundation", "Win32_System_Registry", "Win32_System_RemoteDesktop", "Win32_UI_Shell"] }
 # IAsyncOperation and its blocking `get`, out of `windows` since 0.61.
 windows-future = { version = "0.2", optional = true }
 

@@ -17,6 +17,12 @@ export interface AndroidShell {
     requestNotifications(): void;
     /** A chat's message: `text` alone, `sender` the room member ("" in a 1:1), the chat's `unread`, `quiet` without sound. */
     notify(key: string, title: string, text: string, acc: string, jid: string, unread: number, sender: string, quiet: boolean): void;
+    /**
+     * A message kept sealed while the messages are locked with the phone
+     * (`notify <Sealed>`): `body` the words ("2 new messages"), `count` how
+     * many came for the chat since the lock. Absent on an older shell.
+     */
+    notifyLocked?(key: string, title: string, body: string, acc: string, jid: string, count: number, quiet: boolean): void;
     withdraw(key: string): void;
     /** The notice tapped to open the app, once: `{"acc","jid"}` as JSON, or "". */
     takeActivation(): string;
@@ -162,13 +168,6 @@ export interface AndroidShell {
      * puts no prompt up then. Synchronous; absent on an older shell.
      */
     deviceLocked?(): boolean;
-    // -- the app lock: the phone's screen lock (state/system-lock.ts, ScreenLock.kt) --
-    /** Whether the phone has a screen lock the system prompt can ask for. Absent on an older shell. */
-    screenLockAvailable?(): boolean;
-    /** The system prompt; answered through `__anotherScreenLock(answer)`. */
-    screenLockAsk?(title: string, subtitle: string): void;
-    /** Whether a call was answered over the phone's lock screen since last asked; the shell forgets it. */
-    takeOverLockScreen?(): boolean;
     /** FLAG_SECURE on the window: no recents card of the chats, no screenshots (state/screen-protect.ts). */
     setSecure?(on: boolean): void;
 }
@@ -202,10 +201,14 @@ export interface AndroidCallbacks {
     __anotherBackgroundChanged?: (status: { exempt?: boolean; service?: boolean }) => void;
     /** A `deviceUnlock` action done: "" when it was, else why not. */
     __anotherDeviceUnlock?: (error: string) => void;
-    /** The screen lock's prompt answered: "" when it was the owner, `cancelled`, `busy`, or `error:<why>`. */
-    __anotherScreenLock?: (answer: string) => void;
-    /** A call was just answered over the phone's lock screen: the app lock goes up. */
+    /** A call was just answered over the phone's lock screen: the storage gate prompts for nothing until the phone is unlocked. */
     __anotherOverLockScreen?: () => void;
+    /**
+     * The phone locked over a secure keyguard (DeviceLock.kt): the shell has
+     * asked libtacky to close the messages' tier, and the gate asks for them
+     * again at the next show (state/device-lock.ts).
+     */
+    __anotherDeviceLocked?: () => void;
 }
 
 /**

@@ -3,7 +3,7 @@ import { customElement, property, state } from 'lit/decorators.js';
 import type { Store } from '../state/store.js';
 import { storageControl, type StorageControl } from '../state/storage.js';
 import { desktopKey, healAfterRecovery, type DesktopKey } from '../state/desktop-key.js';
-import { appLock } from '../state/app-lock.js';
+import { deviceLock } from '../state/device-lock.js';
 import { androidCallbacks } from '../state/android-shell.js';
 import { sharedStyles } from './shared-styles.js';
 import { icon } from './icon.js';
@@ -45,10 +45,11 @@ import { t } from '../i18n/index.js';
  * to start over, where they do not. A store from before the split, opened
  * by this device's key or the passphrase, is held here while it is split
  * (the person's first unlock after the update, never a background one).
- * Where no hardware holds the key, it says so. A successful prompt
- * here is the app lock's too (`grantFromStore`, marked pending before the
- * unlock is sent, state/desktop-key.ts and state/storage.ts), so the start
- * asks once.
+ * Where no hardware holds the key, it says so. There is no other lock in
+ * front of the app (the user, 2026-10-25): this prompt is the one the
+ * person meets, at every start and, on Android, macOS and Windows, again
+ * after the device locked (state/device-lock.ts: the shell closes the main
+ * tier then, and the device lock arms the prompt once more).
  *
  * Over the phone's lock screen (a call answered there) nothing prompts,
  * holds or splits: the presence key needs an unlocked phone (the review of
@@ -204,12 +205,15 @@ export class AimStorageGate extends LitElement {
     #lockSeen = false;
     /** Asks the shell again while the phone is locked under the page, to see it unlocked. */
     #lockPoll: ReturnType<typeof setInterval> | undefined;
+    /** The device locks the page has seen counted (state/device-lock.ts): each arms the prompt again. */
+    #locksSeen = 0;
+    #offLocks: (() => void) | undefined;
     #onVisible = () => {
         if (typeof document !== 'undefined' && document.visibilityState === 'hidden') this.#control?.pageHidden();
         else this.#rearm();
         this.rev++;
     };
-    /** `__anotherOverLockScreen` as it was before the gate took it (the app lock's, if any). */
+    /** `__anotherOverLockScreen` as it was before the gate took it, if anyone listened. */
     #prevOverLock: (() => void) | undefined;
     #onOverLock = () => {
         this.#control?.noteOverLockScreen();
@@ -227,6 +231,17 @@ export class AimStorageGate extends LitElement {
         this.#off = this.#control.subscribe(() => this.rev++);
         this.#key = desktopKey(this.store);
         this.#offKey = this.#key.subscribe(() => this.rev++);
+        // The device locked: the prompt by itself once more at the next show,
+        // even for a cancel answered before (the main tier is closed again).
+        const locks = deviceLock(this.store);
+        this.#locksSeen = locks.locks;
+        this.#offLocks = locks.subscribe(() => {
+            if (locks.locks === this.#locksSeen) return;
+            this.#locksSeen = locks.locks;
+            this.#autoCall = false;
+            this.#autoMigrate = false;
+            this.rev++;
+        });
         if (this.#key.present) void this.#key.probePresence();
         if (typeof document !== 'undefined') document.addEventListener('visibilitychange', this.#onVisible);
         // A call answered over the lock screen while the gate is up: told
@@ -240,6 +255,7 @@ export class AimStorageGate extends LitElement {
         super.disconnectedCallback();
         this.#off?.();
         this.#offKey?.();
+        this.#offLocks?.();
         if (typeof document !== 'undefined') document.removeEventListener('visibilitychange', this.#onVisible);
         const cbs = androidCallbacks();
         if (cbs.__anotherOverLockScreen === this.#onOverLock) {
@@ -349,17 +365,17 @@ export class AimStorageGate extends LitElement {
         if (kind === 'secure-enclave' || kind === 'keychain-acl') return t('Unlock with Touch ID');
         if (kind === 'windows-hello') return t('Unlock with Windows Hello');
         // The plain entry: behind LocalAuthentication on a Mac, nothing on Linux.
-        if (kind === 'secret-service' && appLock(this.store).kind === 'macos') return t('Unlock with Touch ID');
+        if (kind === 'secret-service' && this.#key!.os === 'macos') return t('Unlock with Touch ID');
         return t('Unlock');
     }
 
-    /** The presence key's prompt, then the messages; the app lock takes its yes (in the state, before the store opens). */
+    /** The presence key's prompt, then the messages. */
     async #unlockMain(): Promise<void> {
         if (this.#desktop()) await this.#key!.unlockMainOnce(t('Unlock another.im'));
         else await this.#control!.unlockMainWithDevice();
     }
 
-    /** Split the store from before the split; its prompt is the app lock's yes too. */
+    /** Split the store from before the split, behind the presence key's prompt. */
     async #migrate(): Promise<void> {
         const passphrase = this.#migratePassphrase;
         const ok = this.#desktop()

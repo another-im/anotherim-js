@@ -1,10 +1,8 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { StorageControl, deviceUnlockShell, type DeviceUnlockShell } from '../src/state/storage.js';
 import { androidCallbacks } from '../src/state/android-shell.js';
-import { Store, onStoreOpen } from '../src/state/store.js';
-import { appLock } from '../src/state/app-lock.js';
+import { Store } from '../src/state/store.js';
 import { fakeBackend, flush } from './fake-transport.js';
-import { fakeSystem } from './fake-system-lock.js';
 import { fakeAndroidShell } from './android-shell-fake.js';
 
 async function setup() {
@@ -364,46 +362,21 @@ describe('StorageControl, the Android half after the review', () => {
         await read;
     }
 
-    async function openMainAtStart(hardware: boolean) {
-        const off = onStoreOpen((st) => void appLock(st).refresh());
-        try {
-            const s = tiers({ hardware });
-            const { transport, store, c } = await opened('call', s);
-            const system = fakeSystem();
-            const lock = appLock(store, system);
-            const done = c.unlockMainWithDevice();
-            expect(s.actions).toEqual(['prompt', 'open-main']);
-            // The shell sent the unlock: libtacky's <Unlocked> and the store
-            // opening, the app lock reading its switch -- before the bridge answers.
-            transport.event('storage', 'Unlocked', { tier: 'main' });
-            await flush();
-            transport.answer('storage', 'status', 'unlocked');
-            await flush();
-            for (const [args, token] of transport.calls('setting', 'get')) {
-                transport.deliver(['result', token!, String(args.key) === 'app_lock_system' ? '1' : '']);
-            }
-            for (let i = 0; i < 10 && !lock.known; i++) await flush();
-            expect(lock.known).toBe(true);
-            const before = lock.locked;
-            reply();
-            await flush();
-            transport.answer('storage', 'status', 'unlocked');
-            expect(await done).toBe(true);
-            return { before, lock, system };
-        } finally {
-            off();
-        }
-    }
-
-    it('open-main at start: the app lock never goes down and never asks', async () => {
-        const { before, lock, system } = await openMainAtStart(true);
-        expect([before, lock.locked]).toEqual([false, false]);
-        expect(system.asked).toEqual([]);
-    });
-
-    it('a shell that shows no prompt for the key (no secure lock screen) is no yes: the app lock stands', async () => {
-        const { lock } = await openMainAtStart(false);
-        expect(lock.locked).toBe(true);
+    it('open-main at start: one prompt, and the messages open with nothing else asked', async () => {
+        const s = tiers({ hardware: true });
+        const { transport, c } = await opened('call', s);
+        const done = c.unlockMainWithDevice();
+        expect(s.actions).toEqual(['prompt', 'open-main']);
+        transport.event('storage', 'Unlocked', { tier: 'main' });
+        await flush();
+        transport.answer('storage', 'status', 'unlocked');
+        await flush();
+        reply();
+        await flush();
+        transport.answer('storage', 'status', 'unlocked');
+        expect(await done).toBe(true);
+        // No other prompt went up: the presence key's is the only one.
+        expect(s.actions).toEqual(['prompt', 'open-main']);
     });
 
     it('does not hold an unsplit store it opens over the lock screen, nor one an older libtacky opens', async () => {

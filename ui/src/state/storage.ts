@@ -3,7 +3,6 @@ import { Observable, errorText } from './observable.js';
 import { desktopKey, inDesktopApp } from './desktop-key.js';
 import { androidCallbacks, androidShell, type AndroidShell, type DeviceUnlockAction } from './android-shell.js';
 import type { StorageInfoReply } from '../protocol/generated/api.js';
-import { appLock } from './app-lock.js';
 import { t } from '../i18n/index.js';
 
 /**
@@ -446,24 +445,15 @@ export class StorageControl extends Observable {
     /**
      * The Android half of `encryptWithDevice`: the shell encrypts and
      * splits (DeviceUnlock.encrypt), its prompt worded for protecting the
-     * messages. Where the shell will put a prompt up (a presence key bound
-     * to the screen lock, the phone not locked under the window), the
-     * person's yes there is the app lock's too, as at the gate's unlock:
-     * marked before the shell is asked, taken once the store is split,
-     * dropped when the prompt was cancelled (one tier, split later).
+     * messages.
      */
     async #encryptOnPhone(d: DeviceUnlockShell): Promise<boolean> {
         d.deviceUnlockPrompt?.(t('Protect your messages'), t('Your messages open only with your fingerprint, face or screen lock.'));
-        const prompted = this.deviceHardware === true && !this.overLockScreen;
-        const lock = appLock(this.#store);
-        if (prompted) lock.expectGrant();
         await this.#act(() => this.#answered(() => d.deviceUnlockEncrypt!()));
         // The shell made both keys: where they are kept is asked again.
         this.#hardware = undefined;
         this.#strongBox = undefined;
         await this.readSlots();
-        if (prompted && !this.#error && this.split) lock.grantFromStore();
-        else if (prompted) lock.dropGrant();
         return !this.#error;
     }
 
@@ -628,17 +618,9 @@ export class StorageControl extends Observable {
         this.#mainFailure = '';
         this.changed();
         this.setDevicePrompt();
-        // Marked before the shell is asked (the review of 2026-10-20,
-        // finding 1): libtacky's `<Unlocked>` reaches the page before the
-        // bridge answers, and the store opening would put the app lock's own
-        // prompt up. Only where the shell prompts at all (finding 4).
-        const prompted = this.deviceHardware === true;
-        const lock = appLock(this.#store);
-        if (prompted) lock.expectGrant();
         try {
             await this.#askDevice('open-main');
         } catch (err) {
-            lock.dropGrant();
             this.#mainTrying = false;
             const why = errorText(err);
             if (!cancelled(why)) {
@@ -648,7 +630,6 @@ export class StorageControl extends Observable {
             this.changed();
             return false;
         }
-        if (prompted) lock.grantFromStore();
         await this.#store.recheckStorage().catch(() => undefined);
         this.#mainTrying = false;
         this.changed();
@@ -668,13 +649,9 @@ export class StorageControl extends Observable {
         this.#mainFailure = '';
         this.changed();
         this.setDevicePrompt();
-        const prompted = this.deviceHardware === true;
-        const lock = appLock(this.#store);
-        if (prompted) lock.expectGrant();
         try {
             await (passphrase ? this.#askDeviceSplit(passphrase) : this.#askDevice('split'));
         } catch (err) {
-            lock.dropGrant();
             this.#mainTrying = false;
             const why = errorText(err);
             if (cancelled(why)) {
@@ -687,7 +664,6 @@ export class StorageControl extends Observable {
         }
         // `split` may have made the presence key: hardware is asked again.
         this.#hardware = undefined;
-        if (prompted) lock.grantFromStore();
         this.#mainTrying = false;
         await this.afterSplit();
         return true;
@@ -717,8 +693,8 @@ export class StorageControl extends Observable {
         // before it opens, so the split (one prompt) comes before any chat.
         // Not from a libtacky that does not say `split` (finding 5), and not
         // over the lock screen (finding 3): the presence key cannot be had
-        // there, so the store opens as before, under the app lock the call
-        // forces, and is split at a later start.
+        // there, so the store opens as before, in one tier, and is split
+        // at a later start (the gate holds it then, behind the prompt).
         if (this.deviceTiers && this.splitKnown && !this.split && !this.overLockScreen) this.hold();
         try {
             await this.#askDevice('open');

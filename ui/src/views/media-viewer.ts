@@ -595,8 +595,7 @@ export class AimMediaViewer extends LitElement {
     /**
      * Whether the viewer is the top layer, the one keys are for: the last of
      * the sheets, with no menu or dialog over it, not behind the shell's
-     * add-account sheet (`Ui.shellModal`) nor the app lock, which makes
-     * everything under it inert (app-shell.ts).
+     * add-account sheet (`Ui.shellModal`).
      */
     #onTop(): boolean {
         const ui = this.store?.ui;

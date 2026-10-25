@@ -1,6 +1,4 @@
 // @vitest-environment happy-dom
-import { appLock } from '../src/state/app-lock.js';
-import type { SystemLock } from '../src/state/system-lock.js';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Backend } from '../src/protocol/backend.js';
 import { MockTransport } from '../src/protocol/mock/mock-transport.js';
@@ -38,11 +36,9 @@ afterEach(() => {
 
 const settle = (ms = 20) => new Promise((r) => setTimeout(r, ms));
 
-/** `system`: the device's lock, given before the store opens and the lock is read. */
-async function freshStore(system?: SystemLock | null) {
+async function freshStore() {
     const backend = new Backend(new MockTransport({ autoScript: false, accounts: [] }), { timeoutMs: 2000 });
     const store = new Store(backend);
-    if (system !== undefined) appLock(store, system);
     await backend.start();
     await store.begin();
     return { backend, store };

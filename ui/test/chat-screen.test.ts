@@ -1,6 +1,5 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { appLock } from '../src/state/app-lock.js';
 import { chatScreen } from '../src/state/chat-screen.js';
 import { threads } from '../src/state/threads.js';
 import { flush } from './fake-transport.js';
@@ -108,21 +107,6 @@ describe('the chat on screen', () => {
         // WebKitGTK can say no focus in the window being clicked in.
         window.dispatchEvent(new PointerEvent('pointerdown'));
         expect(told().at(-1)).toEqual(['show', PAVEL]);
-        detach();
-    });
-
-    it('hides the chat while the app is locked', async () => {
-        const { store, screen, told } = await seeded();
-        void store.openChat(PAVEL);
-        await flush();
-        const detach = screen.attach();
-        const locked = vi.spyOn(appLock(store), 'locked', 'get').mockReturnValue(true);
-        document.dispatchEvent(new Event('visibilitychange'));
-        expect(told().at(-1)).toEqual(['hide', PAVEL]);
-        locked.mockReturnValue(false);
-        document.dispatchEvent(new Event('visibilitychange'));
-        expect(told().at(-1)).toEqual(['show', PAVEL]);
-        locked.mockRestore();
         detach();
     });
 

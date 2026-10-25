@@ -41,6 +41,14 @@ class ChatNoticesTest {
       if (p.alert) rang.add(key)
     }
 
+    fun locked(rawKey: String, title: String, count: Int, now: Long) {
+      val key = ChatNotices.key(rawKey)
+      val at = rawKey.indexOf('\u001f')
+      val p = ChatNotices.locked(notices[key], key, rawKey.substring(0, at), rawKey.substring(at + 1), title, PushNotices.newMessages(count), count, now)
+      notices[key] = p.notice
+      if (p.alert) rang.add(key)
+    }
+
     fun summary() = ChatNotices.summary(notices.values)
   }
 
@@ -137,6 +145,40 @@ class ChatNoticesTest {
     assertEquals("4 new messages", s.summary()!!.title)
     // and they ring again, being past the window the pushes rang in
     assertEquals(3, s.rang.size)
+  }
+
+  @Test fun whileTheMessagesAreLockedWithThePhoneTheyAreCountedOnTopOfWhatWasReadAndTheReaderTakesThemBack() {
+    // The user, 2026-10-25: the messages lock with the phone; what comes then
+    // is sealed (libtacky's notify <Sealed>), who and how many, never what.
+    val s = Shade()
+    val t0 = 1_000_000L
+    s.message("$acc\u001falice@example.org", "Alice", "a", unread = 2, now = t0)
+    // Locked; a minute later two more from alice, one from bob.
+    s.locked("$acc\u001falice@example.org", "Alice", 1, t0 + 60_000)
+    s.locked("$acc\u001falice@example.org", "Alice", 2, t0 + 61_000)
+    s.locked("$acc\u001fbob@example.org", "bob", 1, t0 + 62_000)
+    val alice = s.notices[k("alice@example.org")]!!
+    assertTrue(alice.readable)
+    assertEquals(listOf("a"), alice.lines.map { it.text })
+    assertEquals(2, alice.more)
+    assertEquals(4, alice.count)
+    assertFalse(s.notices[k("bob@example.org")]!!.readable)
+    assertEquals("5 new messages", s.summary()!!.title)
+    // each one rang: they are new
+    assertEquals(4, s.rang.size)
+    // Opened: the four of alice's read replace the count.
+    s.message("$acc\u001falice@example.org", "Alice", "d", unread = 4, now = t0 + 120_000)
+    assertEquals(0, s.notices[k("alice@example.org")]!!.more)
+  }
+
+  @Test fun aLockedCountNeverShowsFewerThanAPushAlreadyDid() {
+    val s = Shade()
+    val t0 = 1_000_000L
+    s.push("$acc\u001fbob@example.org", "bob", 3, t0)
+    s.locked("$acc\u001fbob@example.org", "bob", 1, t0 + 1_000)
+    assertEquals(3, s.notices[k("bob@example.org")]!!.count)
+    s.locked("$acc\u001fbob@example.org", "bob", 4, t0 + 2_000)
+    assertEquals(4, s.notices[k("bob@example.org")]!!.count)
   }
 
   @Test fun aSealedChatIsReplacedNotJoinedAndAReadOneKeepsItsNewestLines() {

@@ -1212,18 +1212,26 @@ SCREENS = [
          f"!{PREFS}.querySelector('.storage-action')" if kind != 'no keyring' else f"{PREFS}.querySelector('.storage-action').textContent.includes('Encrypt with a passphrase')"),
         ('no recovery key anywhere', f"!/recovery key/i.test({PREFS}.textContent)"),
         ('no switch for the device key', f"!{PREFS}.querySelector('.device-unlock')"),
+        # No app lock (the user, 2026-10-25): the messages lock with the
+        # device, one line where they do (Android, macOS, Windows), none on
+        # Linux or with no keyring.
+        ('no app lock anywhere', f"!{PREFS}.querySelector('.app-lock, .lock-status, [data-group=\"lock-timeout\"]') && !{PREFS}.textContent.includes('Lock application')"),
+        ('the messages lock with the device, said in one line where they do' if lock else 'no line about locking with the device',
+         f"(() => {{ const r = {PREFS}.querySelector('.device-lock'); return {json.dumps(lock)} ? !!r && r.textContent.includes({json.dumps(lock)}) : !r; }})()"),
     ], f'&keyring={param}', None, theme)
     for theme in ('night', 'day')
-    for kind, param, words in (
-        ('linux', 'linux', 'Key in your login keyring (GNOME Keyring or KWallet). Readable while you are logged in.'),
-        ('macos', 'macos', 'Key in the Secure Enclave, released with Touch ID or your password.'),
-        ('windows', 'windows', 'Key held by Windows Hello.'),
-        ('no keyring', 'none', 'No keyring was found on this system.'),
+    for kind, param, words, lock in (
+        ('linux', 'linux', 'Key in your login keyring (GNOME Keyring or KWallet). Readable while you are logged in.', ''),
+        ('macos', 'macos', 'Key in the Secure Enclave, released with Touch ID or your password.', 'Your messages lock when the Mac locks and open again with Touch ID or your password.'),
+        ('windows', 'windows', 'Key held by Windows Hello.', 'Your messages lock when the PC locks and open again with Windows Hello.'),
+        ('no keyring', 'none', 'No keyring was found on this system.', ''),
         # The phone's Keystore stand-in (`?keyring=android`, state/storage.ts's
         # mockDeviceUnlockShell): encrypted at start and split, no switch for
         # the device key (the user, 2026-10-25: "android - keychain").
-        ('android', 'android', 'Key in StrongBox, released with your screen lock or fingerprint.'),
-        ('android keystore', 'android-keystore', 'Key in the Android Keystore, released with your screen lock or fingerprint.'),
+        ('android', 'android', 'Key in StrongBox, released with your screen lock or fingerprint.', 'Your messages lock when the phone locks and open again with your fingerprint, face or screen lock.'),
+        ('android keystore', 'android-keystore', 'Key in the Android Keystore, released with your screen lock or fingerprint.', 'Your messages lock when the phone locks and open again with your fingerprint, face or screen lock.'),
+        # A phone with no secure screen lock: no line that would not be true, the honest note instead.
+        ('android no lock', 'android-nolock', 'Key in the Android Keystore.', ''),
     )
 ] + [
     # Android's lost key (a Keystore wiped, a restore onto a new phone): the
@@ -2072,26 +2080,7 @@ CARD_SURFACE = ("(() => { const c = " + WELCOME + ".querySelector('.card'); cons
                 "const d = document.createElement('div'); d.style.color = want; document.body.append(d); const rgb = getComputedStyle(d).color; d.remove(); "
                 "return getComputedStyle(c).backgroundColor === rgb; })()")
 BROKER = "anotherim.store.settings.set('sso_broker_url', 'https://sso.example.org')"
-# A phone whose shell keeps the store's key in the Keystore (feat/device-unlock's bridge) and has a screen lock.
-FAKE_KEYSTORE = ("window.AndroidShell = { pushStatus: () => '{}', setSystemBars: () => {}, notificationsAllowed: () => true, "
-                 "deviceUnlockSaved: () => false, deviceUnlock: () => setTimeout(() => window.__anotherDeviceUnlock && window.__anotherDeviceUnlock(''), 10), "
-                 # The phone's screen lock (ScreenLock.kt): there, and its prompt answers
-                 # window.__screenLock, the owner ('') unless a screen says otherwise.
-                 "screenLockAvailable: () => true, screenLockAsk: () => setTimeout(() => window.__anotherScreenLock && window.__anotherScreenLock(window.__screenLock || ''), 10) }")
 REG_FORM = f"{CARD}.querySelector('aim-data-form').shadowRoot"
-
-SCREENS += [
-    # The app lock is the device's own (the user, 2026-10-12): a stand-in
-    # phone screen lock, switched on through its prompt, then locked with
-    # the prompt cancelled, so the lock screen stays up with Unlock.
-    ('app lock', 1100, 720, [
-        FAKE_KEYSTORE,
-        "const l = anotherim.store.feature('app-lock'); l.refresh().then(() => l.setOn(true)).then(() => { window.__screenLock = 'cancelled'; l.lock(); })",
-        "",
-        ('the gate is over everything', f"(() => {{ const g = {SHELL}.querySelector('aim-app-lock'); const r = g.getBoundingClientRect(); return !g.hidden && r.width === innerWidth && r.height === innerHeight; }})()"),
-        ('it says the app is locked, with Unlock and no PIN pad', f"(() => {{ const r = {SHELL}.querySelector('aim-app-lock').shadowRoot; return r.textContent.includes('another.im is locked') && !!r.querySelector('.unlock') && !r.querySelector('aim-pin-pad'); }})()"),
-    ]),
-]
 
 
 def welcome_shots(name, width, height, theme):

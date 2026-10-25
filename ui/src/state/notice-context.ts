@@ -1,0 +1,66 @@
+import type { Store } from './store.js';
+import { mutes } from './mute.js';
+import { noticeKey } from '../push/notice.js';
+import { chatAcc, roomOf } from '../protocol/model.js';
+
+/*
+ * What the notices of the time the messages are locked with the device
+ * (state/device-lock.ts) know of the chats: kept by the page just before it
+ * reloads for the lock, read by the reloaded page's notices
+ * (state/notifications.ts, `notify <Sealed>`), which otherwise know only
+ * the addresses libtacky's call tier hands them.
+ */
+
+/** What the locked time's notices know of a chat: its name, whether it is a room, how quiet it is. */
+export interface NoticeChat {
+    name: string;
+    room: boolean;
+    /** 0 every message alerts, 1 only mentions (a room's default), 2 nothing. */
+    quiet: 0 | 1 | 2;
+}
+
+const CONTEXT_KEY = 'anotherim.noticeContext';
+
+/**
+ * Keep each chat's name and quiet for the reloaded page (sessionStorage:
+ * this window's, gone with it). Names and mute states only: no message,
+ * no preview, nothing the call tier could not learn from the server.
+ */
+export function keepNoticeContext(store: Store, storage: Pick<Storage, 'setItem'> | null = session()): void {
+    if (!storage) return;
+    const m = mutes(store);
+    const chats: Record<string, NoticeChat> = {};
+    const { chats: rows, activeAccount } = store.state;
+    for (const c of rows) {
+        const acc = chatAcc(c, activeAccount);
+        if (!acc || !c.jid) continue;
+        const room = !!c.groupchat;
+        const jid = roomOf(c.jid);
+        const quiet = m.silences(acc, c.jid, true) ? 2 : m.silences(acc, c.jid, false) || (room && c.notify !== 'all') ? 1 : 0;
+        chats[noticeKey(acc, jid)] = { name: c.name || '', room, quiet };
+    }
+    try {
+        storage.setItem(CONTEXT_KEY, JSON.stringify({ v: 1, chats }));
+    } catch {
+        // A storage that refuses: the notices name addresses instead.
+    }
+}
+
+/** The kept context: chat key → what a notice needs, empty when nothing was kept. */
+export function noticeContext(storage: Pick<Storage, 'getItem'> | null = session()): Record<string, NoticeChat> {
+    try {
+        const raw = storage?.getItem(CONTEXT_KEY);
+        const parsed = raw ? (JSON.parse(raw) as { v?: number; chats?: Record<string, NoticeChat> }) : null;
+        return parsed?.v === 1 && parsed.chats ? parsed.chats : {};
+    } catch {
+        return {};
+    }
+}
+
+function session(): Storage | null {
+    try {
+        return typeof sessionStorage === 'undefined' ? null : sessionStorage;
+    } catch {
+        return null;
+    }
+}

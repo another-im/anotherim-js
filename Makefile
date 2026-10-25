@@ -129,13 +129,13 @@ endif
 # `xmpp` (Log in with Jabber, Create an account) and `sso` (Sign in through
 # your organisation: the build's SSO_BROKER_URL by default and changeable on
 # the screen); both when unset. MODULES: the optional feature areas, a comma
-# list out of calls, transports, threads, backup, lock.
+# list out of calls, transports, threads, backup.
 # Unset, or `all`, it is every module. A module that is off is not in the
 # bundle (ui/src/views/features.ts). Both reach vite as VITE_*
 # (ui/src/edition.ts, ui/vite.config.ts), the same knobs
 # anotherim-desktop's CMake takes as ANOTHER_QT_AUTH_SOURCES and
 # ANOTHER_QT_MODULES:
-#     make build AUTH_SOURCES=xmpp,sso MODULES=calls,backup,lock
+#     make build AUTH_SOURCES=xmpp,sso MODULES=calls,backup
 ifneq ($(AUTH_SOURCES),)
 UIENV += VITE_AUTH_SOURCES=$(AUTH_SOURCES)
 endif
@@ -401,7 +401,7 @@ test-ui: $(UI_MODULES)
 COV_DIR := build/coverage
 LLVM_PROFDATA ?= $(shell command -v llvm-profdata || command -v llvm-profdata-19)
 LLVM_COV ?= $(shell command -v llvm-cov || command -v llvm-cov-19)
-SHELL_TEST_MODULES := loopback aumid device_key presence_key args open dropped navigation links deep_link shell_frames call_events outbox push_notice notify_icon push_mutes ipc_body media_permission tray_logic console_windows launcher clipboard_pick frame_logic id_migrate frame_batch config_file page_windows profile video_frames nvidia_wayland
+SHELL_TEST_MODULES := loopback aumid device_key presence_key device_lock args open dropped navigation links deep_link shell_frames call_events outbox push_notice notify_icon push_mutes ipc_body media_permission tray_logic console_windows launcher clipboard_pick frame_logic id_migrate frame_batch config_file page_windows profile video_frames nvidia_wayland
 
 ## coverage: coverage-ui and coverage-shell
 coverage: coverage-ui coverage-shell
@@ -434,7 +434,7 @@ test-embed-if-built:
 	@if [ -f $(LIBTACKY) ]; then $(MAKE) test-embed; else \
 	    echo "test-embed: skipped, $(LIBTACKY) is not built (make libtacky, then make test-embed)"; fi
 
-## test-shell: the shell's plain-std modules (the SSO loopback, the opener's check, the files dropped on a window and what a window may load, the link opener's check, an xmpp: URI the system opened the app with, the outbox bound, a push's notice words and its muted chats, a notice's picture, a sent file's IPC body, which pages may record, where an XML console event goes, the tray's badge, close and menu, the launcher badge's desktop IDs, the Windows toasts' AppUserModelID and its registry key, a pasted picture's clipboard target, the window frame's defaults and macOS's title-bar double-click, the backend's frames gathered into runs for the page, and shared out among the page windows), no libtacky needed
+## test-shell: the shell's plain-std modules (the SSO loopback, the opener's check, the files dropped on a window and what a window may load, the link opener's check, an xmpp: URI the system opened the app with, the outbox bound, a push's notice words and its muted chats, a notice's picture, a sent file's IPC body, which pages may record, where an XML console event goes, the tray's badge, close and menu, the launcher badge's desktop IDs, the Windows toasts' AppUserModelID and its registry key, the session's lock on macOS and Windows and what it asks of libtacky, a pasted picture's clipboard target, the window frame's defaults and macOS's title-bar double-click, the backend's frames gathered into runs for the page, and shared out among the page windows), no libtacky needed
 # rustc rather than `cargo test --lib`, which runs the same tests: every cargo
 # test binary of the crate links libtacky.a, and the shell's own logic should
 # not wait on the backend archive being built to be tested.

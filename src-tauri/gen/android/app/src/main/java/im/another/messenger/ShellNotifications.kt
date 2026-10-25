@@ -122,6 +122,21 @@ object ShellNotifications {
     post(context, post.notice, silent || !post.alert, shade)
   }
 
+  /**
+   * A message kept sealed while the messages are locked with the phone
+   * (ChatNotices.locked): `count` how many came for the chat since the
+   * lock, `body` the page's words for them ("2 new messages").
+   */
+  @Synchronized
+  fun showLocked(context: Context, rawKey: String, title: String, body: String, acc: String, jid: String, count: Int, silent: Boolean = false) {
+    if (!allowed(context)) return
+    val key = ChatNotices.key(rawKey)
+    val now = System.currentTimeMillis()
+    val shade = shade(context, now)
+    val post = ChatNotices.locked(shade[key], key, acc, jid, title, body, count, now)
+    post(context, post.notice, silent || !post.alert, shade)
+  }
+
   private fun post(context: Context, n: ChatNotices.Notice, silent: Boolean, shade: LinkedHashMap<String, ChatNotices.Notice>) {
     channel(context)
     val tap = PendingIntent.getActivity(

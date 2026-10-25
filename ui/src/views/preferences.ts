@@ -24,11 +24,9 @@ import {
     type Preferences,
 } from '../state/preferences.js';
 import { storageControl, type StorageControl } from '../state/storage.js';
-import { desktopKey, type DesktopOs, type PresenceProbe } from '../state/desktop-key.js';
+import { desktopKey, type DesktopKey, type DesktopOs, type PresenceProbe } from '../state/desktop-key.js';
 import { shortJid, sizeText } from './format.js';
 import { outbox, type Outbox } from '../state/outbox.js';
-import { appLock, type AppLock } from '../state/app-lock.js';
-import type { SystemLockKind } from '../state/system-lock.js';
 import { chooseTheme, currentTheme, followSystem, followsSystem, onThemeChange } from '../state/theme.js';
 import { SCALES, chooseScale, currentScale, onScaleChange } from '../state/scale.js';
 import {
@@ -153,14 +151,6 @@ const SENT_FILES_CAP_OPTIONS = [
     { label: t('8 GB'), value: String(8 * 1024 * 1024 * 1024) },
 ];
 
-const TIMEOUT_OPTIONS = [
-    { label: t('Leaving the app'), value: 0 },
-    { label: t('1 minute'), value: 60 },
-    { label: t('5 minutes'), value: 300 },
-    { label: t('15 minutes'), value: 900 },
-    { label: t('Only at start'), value: -1 },
-];
-
 /**
  * "System default" first, then the seven languages each named in itself,
  * never translated: a reader who cannot read the current language finds
@@ -190,8 +180,8 @@ const LEVEL_OPTIONS = [
  * `AppSettingsPage.qml`, as the `preferences` sheet. Categories, each a
  * page of cards (`settings-rows.ts`): Chats and appearance, Calls (the
  * devices, and a check of each), Notifications, Privacy and security (the
- * privacy rules with the contacts-first switch, then the app lock
- * beside the storage passphrase), Data and storage (auto-download, sent
+ * privacy rules with the contacts-first switch, then encryption and
+ * screenshot protection), Data and storage (auto-download, sent
  * files, backup), Advanced (the log, the app's certificates), About.
  *
  * Two layouts of the same pages (the user, 2026-10-12: "quickly rework
@@ -531,7 +521,6 @@ export class AimPreferences extends LitElement {
     #prefs: Preferences | null = null;
     #storage: StorageControl | null = null;
     #outbox: Outbox | null = null;
-    #lock: AppLock | null = null;
     #off: Array<() => void> = [];
 
     override connectedCallback() {
@@ -546,7 +535,6 @@ export class AimPreferences extends LitElement {
         void desktopKey(this.store).probePresence();
         void desktopKey(this.store).probe();
         this.#outbox = outbox(this.store);
-        this.#lock = appLock(this.store);
         // Of the store's state the page draws two fields; the store notifies
         // on every patch (a message, a presence), so the seven cards were
         // re-rendered on all of the app's traffic while open. Only a change
@@ -558,7 +546,6 @@ export class AimPreferences extends LitElement {
             // Where the keys live, and whether there is a key store (the desktop's probes answer late).
             desktopKey(this.store).subscribe(bump),
             this.#outbox.subscribe(bump),
-            this.#lock.subscribe(bump),
             this.store.subscribe(() => {
                 const now = this.#drawnState();
                 if (now === drawn) return;
@@ -707,11 +694,9 @@ export class AimPreferences extends LitElement {
             {
                 id: 'privacy',
                 title: t('Privacy and security'),
-                subtitle: modules.lock
-                    ? t('Strangers, contact requests, typing, last active, blocked, app lock, encryption')
-                    : t('Strangers, contact requests, typing, last active, blocked, encryption'),
+                subtitle: t('Strangers, contact requests, typing, last active, blocked, encryption'),
                 icon: 'shield',
-                cards: () => [this.#privacy(p), this.#lockAndEncryption()],
+                cards: () => [this.#privacy(p), this.#encryption()],
             },
             {
                 id: 'storage',
@@ -1579,33 +1564,26 @@ export class AimPreferences extends LitElement {
     }
 
     /*
-     * The two protections side by side (the user, 2026-10-01: "a pin is
-     * implemented separately from passphrase? they should be near each
-     * other"), though they share nothing underneath: the app lock is a gate
-     * over the page that the system's own lock lifts (`state/app-lock.ts`);
-     * the passphrase is the store's keyring slot (`state/storage.ts`). The
-     * lock first, then local storage. The card keeps both old classes,
-     * `lock` and `storage`, for the selectors that know them.
+     * Encryption, and screenshot protection beside it where the system has
+     * it. There is no app lock (the user, 2026-10-25): the messages lock with
+     * the device and open with its own prompt (state/device-lock.ts), which
+     * the status lines say. The card keeps both old classes, `lock` and
+     * `storage`, for the selectors that know them.
      */
-    #lockAndEncryption() {
-        const lock = modules.lock;
+    #encryption() {
         return card(
             {
-                title: lock ? t('Lock and encryption') : t('Encryption'),
+                title: t('Encryption'),
                 cls: 'lock storage',
                 // No help line (the user, 2026-10-25: "remove verbose
                 // description in App lock / Encryption"): each row says its
                 // one thing in a line.
             },
-            [...(lock ? this.#lockRows() : []), this.#screenRow(), ...this.#encryptionRows()],
+            [this.#screenRow(), ...this.#encryptionRows()],
         );
     }
 
-    /**
-     * Screenshot protection (state/screen-protect.ts), where the system has
-     * it: Android and macOS. Until it is first switched it follows the app
-     * lock, and shows so.
-     */
+    /** Screenshot protection (state/screen-protect.ts), where the system has it: Android and macOS. */
     #screenRow() {
         const kind = screenProtectKind();
         if (!kind) return nothing;
@@ -1615,44 +1593,10 @@ export class AimPreferences extends LitElement {
                 kind === 'android'
                     ? t('Screenshots and the recent-apps preview show nothing.')
                     : t('Screenshots and screen sharing show the windows empty.'),
-            checked: screenProtected(this.store, !!this.#lock?.active),
+            checked: screenProtected(this.store),
             cls: 'screen-protect',
             onChange: (on) => setScreenProtected(this.store, on),
         });
-    }
-
-    #lockRows(): unknown[] {
-        const lock = this.#lock!;
-        if (!lock.available) {
-            return [
-                infoRow({ label: t('Lock application'), value: t('Not available') }),
-                noteRow(lockMissing(lock.kind), { cls: 'lock-status' }),
-            ];
-        }
-        return [
-            toggleRow({
-                title: t('Lock application'),
-                subtitle: lockName(lock.kind),
-                checked: lock.on,
-                cls: 'app-lock',
-                disabled: lock.asking,
-                onChange: (on) => {
-                    void lock.setOn(on).then((done) => {
-                        if (!done && lock.error) this.store.ui.toast(lock.error, 5000);
-                    });
-                },
-            }),
-            lock.on
-                ? choiceRow({
-                      title: t('Lock again after'),
-                      name: 'lock-timeout',
-                      options: TIMEOUT_OPTIONS,
-                      value: lock.timeoutSeconds,
-                      control: 'select',
-                      onPick: (v) => lock.setTimeoutSeconds(v),
-                  })
-                : nothing,
-        ];
     }
 
     /**
@@ -1771,6 +1715,7 @@ export class AimPreferences extends LitElement {
                 subtitle: detail,
             }),
             c.error ? noteRow(c.error, { cls: 'storage-error', error: true }) : nothing,
+            status === 'unlocked' && lockLine(c, desktop ? dk : null) ? noteRow(lockLine(c, desktop ? dk : null), { cls: 'device-lock' }) : nothing,
             ...(status === 'unlocked' ? this.#presenceRows(c, phoneKeyed) : []),
             action[status]
                 ? actionRow({
@@ -2211,30 +2156,22 @@ export function androidKeyStatus(strongBox: boolean, presence: boolean): string 
     return presence ? t('Key in the Android Keystore, released with your screen lock or fingerprint.') : t('Key in the Android Keystore.');
 }
 
-/** What lifts the app lock on this device, under the switch. */
-function lockName(kind: SystemLockKind): string {
-    switch (kind) {
-        case 'android':
-            return t('With your screen lock, fingerprint or face.');
-        case 'windows':
-            return t('With Windows Hello.');
-        case 'macos':
-            return t('With Touch ID or your Mac password.');
-        default:
-            return '';
+/**
+ * The one line that says the messages lock with the device (the user,
+ * 2026-10-25: state/device-lock.ts): on a split store whose key the
+ * platform releases only with its prompt -- the phone's fingerprint, face
+ * or screen lock where the presence key is bound to it in hardware, Touch
+ * ID on a Mac, Windows Hello. '' elsewhere: Linux, whose key needs nobody
+ * and is never dropped; a phone with no secure screen lock, which the
+ * presence rows' note covers; a store not split yet.
+ */
+export function lockLine(c: Pick<StorageControl, 'split' | 'deviceTiers' | 'deviceHardware'>, dk: Pick<DesktopKey, 'os' | 'presence'> | null): string {
+    if (!c.split) return '';
+    if (dk) {
+        const p = dk.presence;
+        if (dk.os === 'macos' && p?.available) return t('Your messages lock when the Mac locks and open again with Touch ID or your password.');
+        if (dk.os === 'windows' && p?.kind === 'windows-hello') return t('Your messages lock when the PC locks and open again with Windows Hello.');
+        return '';
     }
-}
-
-/** Why there is no app lock here. */
-function lockMissing(kind: SystemLockKind): string {
-    switch (kind) {
-        case 'android':
-            return t('Set a screen lock on the phone first.');
-        case 'windows':
-            return t('Set up Windows Hello first.');
-        case 'macos':
-            return t('Set a password for your Mac account first.');
-        default:
-            return t('Not available on this system. Lock your screen instead.');
-    }
+    return c.deviceTiers && c.deviceHardware === true ? t('Your messages lock when the phone locks and open again with your fingerprint, face or screen lock.') : '';
 }

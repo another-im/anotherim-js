@@ -8,7 +8,7 @@ import logo from './anotherim-logo.svg';
 import type { AimSignInCard, SignInStage } from './signin-card.js';
 import './signin-card.js';
 
-/** boot | signin | done, as `WelcomeScreen.qml` phases it (its `locked` is `<aim-app-lock>`'s). */
+/** boot | signin | done, as `WelcomeScreen.qml` phases it (its `locked` is the storage gate's here). */
 export type WelcomePhase = 'boot' | 'signin' | 'done';
 
 /**
@@ -37,8 +37,9 @@ export const SITE = 'https://another.im';
  * - the brand alone while the backend boots;
  * - no "Protect your data" step since 2026-10-25 (the user: encryption on
  *   by default with the platform's key store, no recovery key): the store
- *   is encrypted at start where the device keeps a key (state/storage.ts),
- *   and the app lock, a choice, waits in Preferences;
+ *   is encrypted at start where the device keeps a key (state/storage.ts);
+ *   there is no app lock to offer (the messages lock with the device,
+ *   state/device-lock.ts);
  * - the welcome: the logo, "another.im", the slogan, *I have an account*,
  *   *Create an account*, a quiet *Restore a backup*, and "Don't trust the
  *   words, read the code" under them;

@@ -152,6 +152,7 @@ describe('the storage gate after the review', () => {
         if (realVisibility) Object.defineProperty(document, 'visibilityState', realVisibility);
         delete androidCallbacks().__anotherDeviceUnlock;
         delete androidCallbacks().__anotherOverLockScreen;
+        delete androidCallbacks().__anotherDeviceLocked;
     });
     function seen(state: DocumentVisibilityState) {
         visibility = state;
@@ -243,6 +244,33 @@ describe('the storage gate after the review', () => {
         androidCallbacks().__anotherDeviceUnlock!('cancelled');
         await wait(10);
         expect(g.shadowRoot!.querySelector('.over-lock')).toBeNull();
+        await backend.stop();
+    });
+
+    it('after a cancel it asks nothing on coming back, but the phone locking again arms one more prompt (the user, 2026-10-25)', async () => {
+        const s = phone();
+        const { backend, store } = await androidStore('call', s);
+        await gate(store, 'call');
+        expect(s.actions).toEqual(['open-main']);
+        androidCallbacks().__anotherDeviceUnlock!('cancelled');
+        await wait(10);
+        // Switching away and back asks nothing.
+        seen('hidden');
+        seen('visible');
+        await wait(20);
+        expect(s.actions).toEqual(['open-main']);
+        // The phone locked (DeviceLock.kt), then the app is seen again: one prompt, not a loop.
+        seen('hidden');
+        androidCallbacks().__anotherDeviceLocked!();
+        seen('visible');
+        await wait(20);
+        expect(s.actions).toEqual(['open-main', 'open-main']);
+        androidCallbacks().__anotherDeviceUnlock!('cancelled');
+        await wait(10);
+        seen('hidden');
+        seen('visible');
+        await wait(20);
+        expect(s.actions).toEqual(['open-main', 'open-main']);
         await backend.stop();
     });
 

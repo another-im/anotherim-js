@@ -60,13 +60,6 @@ class MainActivity : TauriActivity() {
   private val calls by lazy { CallsShell.get(this) }
   /** The files Save and Share are handing out (FileHandout), staged under the cache. */
   private val handout by lazy { FileHandout(cacheDir) }
-  /**
-   * A call was answered while the phone was locked, so the window shows over
-   * the lock screen: the page puts the app lock up at once (the 2026-10-13
-   * review), told now or, when it is not up yet, when it asks
-   * (takeOverLockScreen).
-   */
-  @Volatile private var overLockScreen = false
   /** The presence prompt's texts, from the page (deviceUnlockPrompt); the defaults serve an old page. */
   @Volatile private var promptTitle = "another.im"
   @Volatile private var promptSubtitle = ""
@@ -100,6 +93,9 @@ class MainActivity : TauriActivity() {
     calls.coordinator.addListener(callsChanged)
     super.onCreate(savedInstanceState)
     current = WeakReference(this)
+    // The messages lock with the phone (DeviceLock.kt): heard for the life
+    // of the process from here on.
+    DeviceLock.watch(this)
     // Once: not again for a window recreated (a renderer gone, a
     // configuration change) or brought back from Recents, which hand the
     // intent that opened it a second time -- an Answer, a link, a chat.
@@ -346,8 +342,10 @@ class MainActivity : TauriActivity() {
     val key = intent.getStringExtra(CallNotifier.EXTRA_KEY) ?: return
     val video = intent.getBooleanExtra(CallNotifier.EXTRA_VIDEO, false)
     if (calls.coordinator.ringing(key) == null) return
+    // Over the lock screen the storage gate prompts for nothing (the
+    // presence key needs an unlocked phone): an older shell's page learns
+    // it from here, a newer one asks deviceLocked.
     if (getSystemService(KeyguardManager::class.java)?.isKeyguardLocked == true) {
-      overLockScreen = true
       page("window.__anotherOverLockScreen && window.__anotherOverLockScreen()")
     }
     setShowWhenLocked(true)
@@ -446,6 +444,16 @@ class MainActivity : TauriActivity() {
     @JavascriptInterface
     fun notify(key: String, title: String, text: String, acc: String, jid: String, unread: Int, sender: String, quiet: Boolean) {
       ShellNotifications.showMessage(this@MainActivity, key, title, text, acc, jid, sender, unread, quiet)
+    }
+
+    /**
+     * A message that came while the messages were locked with the phone
+     * (state/notifications.ts, libtacky's `notify <Sealed>`): who and how
+     * many since the lock, never what (ShellNotifications.showLocked).
+     */
+    @JavascriptInterface
+    fun notifyLocked(key: String, title: String, body: String, acc: String, jid: String, count: Int, quiet: Boolean) {
+      ShellNotifications.showLocked(this@MainActivity, key, title, body, acc, jid, count, quiet)
     }
 
     @JavascriptInterface
@@ -581,29 +589,9 @@ class MainActivity : TauriActivity() {
       }
     }
 
-    // -- the app lock: the phone's screen lock (state/app-lock.ts, ScreenLock.kt) --
-
-    /** Whether the phone has a screen lock the system prompt can ask for. */
-    @JavascriptInterface
-    fun screenLockAvailable(): Boolean = ScreenLock.available(this@MainActivity)
-
-    /** The system prompt; answered as `__anotherScreenLock(result)`, "" when it was the owner. */
-    @JavascriptInterface
-    fun screenLockAsk(title: String, subtitle: String) {
-      screenLockAskOnUi(title, subtitle)
-    }
-
-    /** Whether a call was answered over the lock screen since the page last asked (`overLockScreen`). */
-    @JavascriptInterface
-    fun takeOverLockScreen(): Boolean {
-      val was = overLockScreen
-      overLockScreen = false
-      return was
-    }
-
     /**
-     * Screenshot protection, the page's switch (state/screen-protect.ts; by
-     * default on while the app lock is): the window is FLAG_SECURE, so the
+     * Screenshot protection, the page's switch (state/screen-protect.ts):
+     * the window is FLAG_SECURE, so the
      * recent-apps card shows nothing of the chats and screenshots are
      * refused (the user accepted both, 2026-10-13).
      */
@@ -612,14 +600,6 @@ class MainActivity : TauriActivity() {
       runOnUiThread {
         if (on) window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
         else window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
-      }
-    }
-
-    private fun screenLockAskOnUi(title: String, subtitle: String) {
-      runOnUiThread {
-        ScreenLock.ask(this@MainActivity, title, subtitle) { result ->
-          page("window.__anotherScreenLock && window.__anotherScreenLock(" + JSONObject.quote(result) + ")")
-        }
       }
     }
 
@@ -636,10 +616,9 @@ class MainActivity : TauriActivity() {
      * hardware-enforced here (the split-vault design, 2026-10-20).
      *
      * False also means that no prompt is ever shown for K2 on this phone:
-     * `open-main`, `split` and `on` then release it without asking anyone.
-     * So the page grants its app lock after `open-main` or `split` only when
-     * this answers true, i.e. only when the person really passed a prompt
-     * (the review of 2026-10-20). Cheap to call as often as the page likes:
+     * `open-main`, `split` and `on` then release it without asking anyone,
+     * and DeviceLock does not close the messages as the phone locks (the
+     * keyguard is not secure). Cheap to call as often as the page likes:
      * PresenceUnlock.hardware keeps the Keystore's answer for the process
      * once a key exists, and drops it on `off` and on every new key; ask
      * again after `on` or `split`, which may have made the key.

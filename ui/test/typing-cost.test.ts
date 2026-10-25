@@ -5,7 +5,6 @@ import { MockTransport } from '../src/protocol/mock/mock-transport.js';
 import { ACCOUNT, CHATS, HISTORY, nowUs } from '../src/protocol/mock/fixtures.js';
 import type { ChatEntry, Message } from '../src/protocol/model.js';
 import { Store } from '../src/state/store.js';
-import { appLock } from '../src/state/app-lock.js';
 import { drafts } from '../src/state/drafts.js';
 import { AimAppShell } from '../src/views/app-shell.js';
 import { AimChatList } from '../src/views/chat-list.js';
@@ -36,7 +35,6 @@ async function boot() {
     document.body.replaceChildren(shell);
     await backend.start();
     await store.begin();
-    for (let i = 0; i < 50 && !appLock(store).known; i++) await wait(5);
     await store.openChat(PAVEL);
     for (let i = 0; i < 100 && store.history.state.messages.length < MESSAGES; i++) await wait(5);
     await settle(shell);

@@ -2,7 +2,6 @@ import type { Store } from './store.js';
 import { Observable, errorText } from './observable.js';
 import { androidShell } from './android-shell.js';
 import { cancelled, storageControl, type MainFailure } from './storage.js';
-import { appLock } from './app-lock.js';
 import { t } from '../i18n/index.js';
 
 /**
@@ -57,9 +56,9 @@ const NO_PRESENCE: PresenceProbe = { available: false, hardware: false, kind: 'n
 /**
  * K2 as `presence_key_read` / `presence_key_create` answer it: the key in
  * base64 and whether a prompt stood in front of it (the review of
- * 2026-10-20, finding 4). Only a prompted key is the person's yes, which
- * the app lock may take as its own; the plain entry of Linux and of a
- * Windows without Hello hands the key out to anybody at the session.
+ * 2026-10-20, finding 4). Only a prompted key is the person's yes; the
+ * plain entry of Linux and of a Windows without Hello hands the key out to
+ * anybody at the session.
  */
 export interface PresenceKey {
     key: string;
@@ -310,10 +309,8 @@ export class DesktopKey extends Observable {
         this.#mainTrying = true;
         this.#mainFailure = '';
         this.changed();
-        const lock = appLock(this.#store);
         const fail = (failure: MainFailure, why: unknown) => {
             console.warn('anotherim: the presence key did not open the messages', errorText(why));
-            lock.dropGrant();
             this.#mainFailure = failure;
             this.#mainTrying = false;
             this.changed();
@@ -331,10 +328,6 @@ export class DesktopKey extends Observable {
             return fail('failed', err);
         }
         if (!main) return fail('gone', 'none kept');
-        // The person answered the prompt: the app lock's start waits for
-        // this unlock instead of asking again (finding 1), and only for a
-        // prompt that was there (finding 4).
-        if (main.prompted) lock.expectGrant();
         try {
             if (this.#store.state.storageStatus === 'locked') {
                 const key = await this.#call<string | null>('device_key_read').catch(() => null);
@@ -346,7 +339,6 @@ export class DesktopKey extends Observable {
         } catch (err) {
             return fail('failed', err);
         }
-        if (main.prompted) lock.grantFromStore();
         await this.#store.recheckStorage().catch(() => undefined);
         this.#mainTrying = false;
         this.changed();
@@ -394,7 +386,6 @@ export class DesktopKey extends Observable {
         const key = await this.create();
         await this.#store.api.storageEncryptWithKey(key);
         if (!(await this.probePresence()).available) return;
-        const lock = appLock(this.#store);
         let made: PresenceKey;
         try {
             made = await this.createPresence(t('Protect your messages'));
@@ -402,21 +393,17 @@ export class DesktopKey extends Observable {
             if (!cancelled(errorText(err))) console.warn('anotherim: no presence key; the store is encrypted in one tier for now', errorText(err));
             return;
         }
-        // The person answered the prompt: the app lock's start takes it.
-        if (made.prompted) lock.expectGrant();
         this.#migrating = true;
         this.changed();
         try {
             await this.#store.api.storageSplit({ mainKey: made.key });
         } catch (err) {
             console.warn('anotherim: the store is encrypted in one tier for now', errorText(err));
-            lock.dropGrant();
             return;
         } finally {
             this.#migrating = false;
             this.changed();
         }
-        if (made.prompted) lock.grantFromStore();
     }
 
     /** A new K1 as the device slot of the open, unsplit store beside its passphrase (a restored backup). */
@@ -438,17 +425,12 @@ export class DesktopKey extends Observable {
     async migrate(reason: string, passphrase = ''): Promise<boolean> {
         if (!this.#load || this.#mainTrying) return false;
         const control = storageControl(this.#store);
-        const lock = appLock(this.#store);
         this.#mainTrying = true;
         this.#mainFailure = '';
         this.changed();
         let mainKey: string;
-        let prompted = false;
         try {
-            const made = await this.createPresence(reason);
-            mainKey = made.key;
-            prompted = made.prompted;
-            if (prompted) lock.expectGrant();
+            mainKey = (await this.createPresence(reason)).key;
         } catch (err) {
             this.#mainTrying = false;
             if (!cancelled(errorText(err))) {
@@ -464,15 +446,12 @@ export class DesktopKey extends Observable {
             await this.#store.api.storageSplit(passphrase ? { passphrase, mainKey } : { mainKey });
         } catch (err) {
             console.warn('anotherim: the store was not split; it opens as it was', errorText(err));
-            lock.dropGrant();
             this.#migrating = false;
             this.#mainTrying = false;
             this.changed();
             control.release();
             return false;
         }
-        // Before the gate lets go: its prompt was the start's.
-        if (prompted) lock.grantFromStore();
         this.#migrating = false;
         this.#mainTrying = false;
         this.changed();

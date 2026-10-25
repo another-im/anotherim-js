@@ -8,6 +8,7 @@ import { Store } from './state/store.js';
 import { desktopKey, mockDesktopKeyShell } from './state/desktop-key.js';
 import { StorageControl, installAutoEncrypt, mockDeviceUnlockShell } from './state/storage.js';
 import { installCsiWatch, installNetworkWatch, installShellBack, installShellLiveness } from './state/shell.js';
+import { deviceLock } from './state/device-lock.js';
 import './views/app-shell.js';
 import { useAvatars } from './views/avatar.js';
 import { useTints } from './views/tint.js';
@@ -134,6 +135,9 @@ export async function main(): Promise<void> {
     if (transport instanceof WorkerTransport) serveWorkerHttp(backend);
     installShellBack(store);
     installShellLiveness(store);
+    // The messages lock with the device (state/device-lock.ts): this page
+    // reloads when the shell closes their tier, and the gate asks again.
+    deviceLock(store);
     // The Android app's native call surface (docs/android-calls.md): a
     // no-op everywhere else.
     installNativeCalls(store);

@@ -48,8 +48,6 @@
         "allow-presence-key-create",
         "allow-presence-key-read",
         "allow-presence-key-delete",
-        "allow-system-lock-available",
-        "allow-system-lock-ask",
         "allow-screen-protect",
         "allow-xml-console-window",
         "allow-xml-console-close-all",

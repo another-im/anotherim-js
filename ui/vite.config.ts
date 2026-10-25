@@ -199,8 +199,8 @@ function mockSsoBroker(): Plugin {
  * comma list out of OPTIONAL_MODULES, the one list of them (src/edition.ts's
  * `modules` mirrors the defines for the views). Unset, empty or `all` is
  * every module. Each becomes a literal `__MODULE_<NAME>__` boolean, so `if
- * (__MODULE_LOCK__) ...` is either the code or nothing, and the bundle has
- * no app lock in it when it is off; and each module that is on is one
+ * (__MODULE_CALLS__) ...` is either the code or nothing, and the bundle has
+ * no calls in it when it is off; and each module that is on is one
  * static import in the two virtual modules below. The tests run with every
  * module unless VITE_MODULES says otherwise.
  *
@@ -210,7 +210,6 @@ function mockSsoBroker(): Plugin {
  * for the in-page mock backend where it has any.
  */
 const OPTIONAL_MODULES: ReadonlyArray<{ name: string; views?: string; mock?: string }> = [
-    { name: 'lock', views: 'views/app-lock.ts' },
     { name: 'backup', views: 'views/backup-sheet.ts' },
     // Find people's sections for the other networks (find-people-sheet.ts, `modules.transports`): no file of its own.
     { name: 'transports' },

@@ -112,7 +112,7 @@ The Qt re-read rule (`BackendBinding.h`) applies everywhere: every model asks ag
   - **Images:** autofetch from everyone / contacts only / never; max size 1 MB / 5 MB / 25 MB / unlimited.
   - **Appearance:** palette chips plus "system"; "Show avatars in chats".
   - **Local storage:** encryption status and actions (A5).
-  - **App lock:** set, change or remove PIN; relock timeout (A6).
+  - **App lock:** none; the messages lock with the device (A6).
   - **Calls:** no choice; the shell is built for libwebrtc and says so ("Calls run on libwebrtc"), see ROBOTS.md §10.80. (Until 2026-09-24 this was a picker over `media_backend`.)
   - **Diagnostics:** write log file; log level verbose, debug, info, warning, error, off (`none`); "Log WebRTC internals"; open the log folder or share the log.
 - **Qt files:** `AppSettingsPage.qml`, `AppSettingsWindow.qml`, `backend/AppSettings.{h,cpp}`, `backend/AppController.cpp` (log wiring).
@@ -131,7 +131,7 @@ The Qt re-read rule (`BackendBinding.h`) applies everywhere: every model asks ag
   - `state/attachments.ts` reads the two autofetch keys, but nothing lets the user change them.
   - The log level can be set only from a URL parameter or the console (`main.ts`).
   - No preferences view, no `setting Changed` listener, and none of the other keys.
-- **Status:** done, with what a browser cannot use left out: "Write a log file" only in the Tauri shell, where the path is shown and copied on click (there is no "open the folder" or share); "Log WebRTC internals" only where `log getnativelevel` answers; the Calls card only with the `native` media engine. `?log=` in the URL wins over the stored level, as `--debug-level` does. `state/attachments.ts` now follows `setting <Changed>` (and `0` is unlimited). The palette pick stays in localStorage (K1). Not ported: the contacts-first switch (edition-specific, C18). Since 0.6.1 the sheet is one column of cards from `views/settings-rows.ts` -- Appearance, Chats, Calls, Privacy, Lock and encryption (the app lock's PIN beside the storage passphrase), Backup, Certificates, Diagnostics, About (the version, from `package.json` at build time) -- in a few fixed row kinds (toggle, choice as segmented control or select, action, info, field, note); the palette chooser is `<aim-palette-picker>`: one round swatch per palette in its own colours, the one in force ringed with a check, the name and a two-bubble preview under it, with a "Follow the system" switch above.
+- **Status:** done, with what a browser cannot use left out: "Write a log file" only in the Tauri shell, where the path is shown and copied on click (there is no "open the folder" or share); "Log WebRTC internals" only where `log getnativelevel` answers; the Calls card only with the `native` media engine. `?log=` in the URL wins over the stored level, as `--debug-level` does. `state/attachments.ts` now follows `setting <Changed>` (and `0` is unlimited). The palette pick stays in localStorage (K1). Not ported: the contacts-first switch (edition-specific, C18). Since 0.6.1 the sheet is one column of cards from `views/settings-rows.ts` -- Appearance, Chats, Calls, Privacy, Encryption, Backup, Certificates, Diagnostics, About (the version, from `package.json` at build time) -- in a few fixed row kinds (toggle, choice as segmented control or select, action, info, field, note); the palette chooser is `<aim-palette-picker>`: one round swatch per palette in its own colours, the one in force ringed with a check, the name and a two-bubble preview under it, with a "Follow the system" switch above.
 
 ### A3a. Media browser — size M (0.13.0, MEDIA.md §5.1)
 - **Qt behaviour:** the details page of a contact or room has "Media, files and links"; the page lists the chat's pictures and videos, files, voice notes and links, newest first, in month sections, with a viewer that steps through the pictures.
@@ -188,7 +188,7 @@ The Qt re-read rule (`BackendBinding.h`) applies everywhere: every model asks ag
   - Record format: `pbkdf2-sha256$<iterations>$<b64 salt(16)>$<b64 key(32)>`, 100 000 iterations. Compare in constant time. WebCrypto PBKDF2 can produce this.
   - Clearing the PIN writes `app_lock_pin=""` and `app_lock_biometrics="0"`, and resets failures and retry.
 - **JS:** missing.
-- **Status:** done, no biometrics. `state/app-lock.ts` (record format, trivial-PIN rules, backoff, relock arithmetic -- the PBKDF2 vectors in `test/app-lock.test.ts` were computed independently); `views/app-lock.ts` holds `<aim-app-lock>` (over everything, and a blank cover until the five keys have answered) and the `pin-setup` sheet (props `{mode: create|change|remove}`); `views/pin-pad.ts` the pad. "Time away" is `document.visibilityState`. WebCrypto exists only in a secure context, so over plain http the Preferences card says a PIN cannot be set rather than failing.
+- **Status:** removed (2026-10-25), not ported. The PIN went first (2026-10-12, for the system's own prompt), then the app lock altogether: the messages lock with the device (`state/device-lock.ts`, the store's main tier closed by the shell as the phone, the Mac or the PC locks, its key asked for again by the storage gate). The old keys (`app_lock_system`, `app_lock_timeout` and the PIN's above) are wiped at the first open, without a word.
 
 ### A7. SSO sign-in (Estonian edition only) — size M
 - **Qt behaviour:** "Sign in with Estonian ID" opens the system browser to the broker.
@@ -838,7 +838,7 @@ Call-log rows in chat: JS has `call-log-row.ts`, equivalent to Qt `CallRow.qml`,
 | Ctrl+V (composer) | Paste files or image | `ChatPage.qml` |
 | Digits, Backspace | PIN pad | `PinPad.qml` |
 
-**JS:** Ctrl+F (C11, `views/shortcuts.ts`), Ctrl+T (K1), Enter / Shift+Enter in the search bar and the composer, Ctrl+V (C15), the PIN pad's digits and Backspace (A6), and Esc where Qt has it -- the call sheet (minimizes; it never hangs up or declines), chat search, the list filter, the occupant filter -- are done. Missing: Ctrl+N (no windows) and Ctrl+Tab / Ctrl+Shift+Tab.
+**JS:** Ctrl+F (C11, `views/shortcuts.ts`), Ctrl+T (K1), Enter / Shift+Enter in the search bar and the composer, Ctrl+V (C15), and Esc where Qt has it -- the call sheet (minimizes; it never hangs up or declines), chat search, the list filter, the occupant filter -- are done. Missing: Ctrl+N (no windows) and Ctrl+Tab / Ctrl+Shift+Tab.
 
 ---
 

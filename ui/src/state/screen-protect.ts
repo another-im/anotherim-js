@@ -3,8 +3,9 @@ import { androidShell } from './android-shell.js';
 import { inDesktopApp } from './desktop-key.js';
 
 /**
- * Screenshot protection: '1' on, '0' off, unset following the app lock (on
- * while the lock is, as it was before the switch of its own). On Android it
+ * Screenshot protection: '1' on, '0' off, unset off. An install whose app
+ * lock (gone since 2026-10-25) was on, with this switch never touched,
+ * keeps it on (state/device-lock.ts `dropOldLockSettings`). On Android it
  * is FLAG_SECURE (MainActivity.kt `setSecure`): no screenshots, no
  * recordings, and an empty recent-apps card. On macOS it is the windows'
  * content protection (src-tauri/src/screen_protect.rs): screenshots,
@@ -22,10 +23,9 @@ export function screenProtectKind(): ScreenProtectKind {
     return null;
 }
 
-/** The switch as it stands, given whether the app lock guards the app. */
-export function screenProtected(store: Store, lockActive: boolean): boolean {
-    const v = store.settings.get(SCREEN_PROTECT);
-    return v === '' ? lockActive : v === '1';
+/** The switch as it stands. */
+export function screenProtected(store: Pick<Store, 'settings'>): boolean {
+    return store.settings.get(SCREEN_PROTECT) === '1';
 }
 
 export function setScreenProtected(store: Store, on: boolean): void {

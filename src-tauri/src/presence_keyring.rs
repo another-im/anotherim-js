@@ -392,7 +392,7 @@ mod mac {
     }
 
     /// LocalAuthentication's prompt with `reason`, for the plain fallback:
-    /// Touch ID, else the login password (as src/system_lock.rs asks).
+    /// Touch ID, else the login password.
     fn la_gate(reason: &str) -> Result<(), PresenceError> {
         use block2::RcBlock;
         use objc2::runtime::Bool;

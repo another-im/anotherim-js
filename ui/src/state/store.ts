@@ -142,7 +142,7 @@ const openHooks = new Set<(store: Store) => void>();
 /**
  * Run `fn` each time a store opens for business -- the storage gate has
  * cleared, so every module is installed and `setting` answers. The Qt
- * client's `AppController::applyStoredPreferences`: the app lock, the log
+ * client's `AppController::applyStoredPreferences`: screenshot protection, the log
  * switches and the preferences are stored rather than announced, so whoever
  * holds them asks here. Registered at import time by a feature module, which
  * has no store yet; a store already open runs it at once.

@@ -150,9 +150,12 @@ mod device_keyring;
 pub mod presence_key;
 #[cfg(feature = "desktop")]
 mod presence_keyring;
+// The messages lock with the device (2026-10-25): what macOS and Windows
+// say of the session's lock and what the shell sends libtacky for it,
+// plain `std` (`make test-shell`); the hooks in device_lock_watch.rs.
+pub mod device_lock;
 #[cfg(feature = "desktop")]
-/// The app lock: the system's own "confirm it's you" (Windows Hello, Touch ID).
-mod system_lock;
+mod device_lock_watch;
 #[cfg(feature = "desktop")]
 /// Screenshot protection: the windows' content protection (macOS).
 mod screen_protect;

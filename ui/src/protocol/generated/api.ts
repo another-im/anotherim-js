@@ -1896,6 +1896,14 @@ export type StickerRemoved = {
     pack_id: string;
 };
 
+/** What `storage close_main` did. */
+export type StorageCloseMainReply = {
+    /** Whether the main tier is closed now (status `call`). */
+    closed?: boolean;
+    /** What the close waits for when it is not closed yet: `call` (a call is up or ringing) or `transfer` (a file is being sent or received); "" otherwise. The close then happens by itself once nothing is in the way. */
+    pending?: string;
+};
+
 /** A reply or event object; fields not listed arrive as strings. Other fields may arrive, as strings. */
 export type StorageInfoReply = {
     autolock?: number;
@@ -5689,6 +5697,11 @@ export type StorageClearDeviceKeyArgs = Record<string, never>;
 
 export type StorageClearPinArgs = Record<string, never>;
 
+export type StorageCloseMainArgs = {
+    /** Drop a close that waits on a call or a transfer instead; any unlock, `lock` and `destroy` drop it too. */
+    cancel?: boolean | 0 | 1;
+};
+
 export type StorageDecryptArgs = Record<string, never>;
 
 export type StorageDestroyArgs = Record<string, never>;
@@ -7283,6 +7296,22 @@ export type NotifyNotifyEvent = {
     unread?: number;
 };
 
+/** A message came while the main tier was closed (storage `call`), and the call tier kept it sealed for the main tier without reading it: who wrote, never what. Emitted for a message with a body or an encrypted payload from someone else (a 1:1, a room's private message, a room's message); never for our own sends' copies, receipts, markers, chat states or pubsub events. Names, mutes and mention rules live in the shut main tier, so they are the host's to apply from what it keeps itself; the message reaches the history, with its own notifications as a full client decides them, once the main tier opens again. */
+export type NotifySealedEvent = {
+    /** The account the event is about. */
+    acc: Jid;
+    /** The sender's bare JID for a 1:1; the room's bare JID for a room's message or private message. */
+    chat: Jid;
+    /** Whether it came encrypted (OMEMO, OTR). */
+    encrypted: boolean;
+    /** `chat` (a 1:1), `pm` (a room's private message) or `groupchat` (a room's message). */
+    kind: string;
+    /** The occupant's nick for `pm` and `groupchat`, "" for `chat`. */
+    nick?: string;
+    /** When it arrived, in microseconds since the epoch. */
+    timestamp: TimestampUs;
+};
+
 /** A chat's notification policy changed. */
 export type NotifySettingsEvent = {
     /** The account the event is about. */
@@ -7685,7 +7714,7 @@ export type StorageImportedEvent = {
 
 /** The store locked. */
 export type StorageLockedEvent = {
-    /** `manual` (the host's `lock`) or `startup` (found locked at start). */
+    /** `manual` (the host's `lock`), `startup` (found locked at start) or, since 1.1.3, `main` (`close_main`: the main tier closed, the call tier still open; status `call`). */
     reason?: string;
 };
 
@@ -7892,6 +7921,7 @@ export interface TackyEvents {
     'nick.Changed': NickChangedEvent;
     'notify.MissedCall': NotifyMissedCallEvent;
     'notify.Notify': NotifyNotifyEvent;
+    'notify.Sealed': NotifySealedEvent;
     'notify.Settings': NotifySettingsEvent;
     'omemo.BlindTrust': OmemoBlindTrustEvent;
     'omemo.ChatState': OmemoChatStateEvent;
@@ -10472,6 +10502,11 @@ export class StorageWire {
         return this.#backend.request<T>('storage', 'clear_pin', args);
     }
 
+    /** Close the main tier again and keep the call tier open: `unlocked` to `call` on a split store, for a host that drops the main tier's key when the device locks and asks the person for it at the next show (`unlock -mainKey` from `call`). Every client is committed, acked and closed, the main tier's key dropped, `<Locked> -reason main` emitted, and every enabled account built again in its call tier, where a call still rings and every other message is kept sealed in accounts.db to a key only the main tier holds, filed into the history by the account's next full client (`notify <Sealed>` says who wrote, never what). Not while a call is up, ringing ones included, or a file is on its way: the reply says which, and the close happens by itself once nothing is in the way, unless cancelled. Refused on a store that is not split or not unlocked; from `call` it answers closed. */
+    close_main<T = StorageCloseMainReply>(args: StorageCloseMainArgs = {}): Promise<T> {
+        return this.#backend.request<T>('storage', 'close_main', args);
+    }
+
     /** Answer a pending decrypt: write the store back out as plaintext. */
     decrypt<T = string>(args: StorageDecryptArgs = {}): Promise<T> {
         return this.#backend.request<T>('storage', 'decrypt', args);
@@ -12865,6 +12900,10 @@ export class StorageTell {
         this.#backend.notify('storage', 'clear_pin', args);
     }
 
+    close_main(args: StorageCloseMainArgs = {}): void {
+        this.#backend.notify('storage', 'close_main', args);
+    }
+
     decrypt(args: StorageDecryptArgs = {}): void {
         this.#backend.notify('storage', 'decrypt', args);
     }
@@ -13758,6 +13797,7 @@ export const METHOD_KINDS: Readonly<Record<string, 'notify' | 'request'>> = {
     'storage.cancel_pending': 'request',
     'storage.clear_device_key': 'request',
     'storage.clear_pin': 'request',
+    'storage.close_main': 'request',
     'storage.decrypt': 'request',
     'storage.destroy': 'request',
     'storage.encrypt': 'request',

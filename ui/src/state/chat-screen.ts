@@ -1,6 +1,5 @@
 import type { Store } from './store.js';
 import { Observable } from './observable.js';
-import { appLock } from './app-lock.js';
 import type { Ui } from './ui.js';
 
 /**
@@ -14,11 +13,11 @@ import type { Ui } from './ui.js';
  * view is on the page and the page is in front -- visible, and the window
  * focused or pressed in since it last lost the focus (`#touched`: WebKitGTK
  * can answer `document.hasFocus()` false in the window being clicked in) --
- * and the app is not locked, and no media viewer or media browser covers it
+ * and no media viewer or media browser covers it
  * (`mediaOver`). Anything else hides it at once: another chat opened, the
  * chat closed, the page hidden (a background tab, a minimised or
  * tray-hidden window, Android's activity paused), the window left for
- * another, the app lock down, a picture opened over the chat.
+ * another, a picture opened over the chat.
  *
  * A picture over the chat hides it so that a message arriving under the
  * viewer is alerted for, with its sound and its notice, as one into a chat
@@ -62,7 +61,6 @@ export class ChatScreen extends Observable {
         this.#win = win;
         this.#doc = doc;
         store.subscribe(() => this.#sync());
-        appLock(store).subscribe(() => this.#sync());
         store.ui.subscribe(() => this.#sync());
         store.onConnected((acc) => {
             const s = this.#shown;
@@ -159,7 +157,7 @@ export class ChatScreen extends Observable {
 
     #sync(): void {
         const { activeAccount: acc, openChat: jid } = this.#store.state;
-        const want = this.#views > 0 && !!acc && !!jid && !appLock(this.#store).locked && !mediaOver(this.#store.ui) && this.inFront();
+        const want = this.#views > 0 && !!acc && !!jid && !mediaOver(this.#store.ui) && this.inFront();
         const was = this.#shown;
         if (want ? was?.acc === acc && was.jid === jid : !was) return;
         if (was) this.#tell(() => this.#store.api.chatHide(was.acc, was.jid));
