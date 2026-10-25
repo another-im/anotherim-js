@@ -12,6 +12,12 @@ import type {
     HttpUploadArgs,
     HttpUploadReply,
     LogTail,
+    MatrixChatState,
+    MatrixDevice,
+    MatrixMember,
+    MatrixOwnKeys,
+    MatrixSas,
+    MatrixTrust,
     Mention,
     MessageOwnReadReply,
     MessageRevision,
@@ -1120,6 +1126,54 @@ export class TackyApi {
     /** Let go of the session and the connection tacky holds for it. */
     registerCancel(token: string): void {
         this.wire.register.cancel({ token });
+    }
+
+    // -- Matrix end-to-end encryption (the design's §3.3, module `matrix`) --
+
+    /** A Matrix chat's encryption: the room, whether it is encrypted, its members and their devices. */
+    matrixState(acc: string, jid: string): Promise<MatrixChatState> {
+        return this.wire.matrix.state<MatrixChatState>({ acc, jid });
+    }
+
+    /** Turn encryption on in a Matrix chat (m.room.encryption); {MATRIX FORBIDDEN} without the power to. */
+    async matrixSetEncrypted(acc: string, jid: string): Promise<void> {
+        await this.wire.matrix.set_encrypted({ acc, jid });
+    }
+
+    matrixMembers(acc: string, jid: string): Promise<MatrixMember[]> {
+        return this.wire.matrix.members<MatrixMember[]>({ acc, jid });
+    }
+
+    matrixDevices(acc: string, mxid: string): Promise<MatrixDevice[]> {
+        return this.wire.matrix.devices<MatrixDevice[]>({ acc, mxid });
+    }
+
+    /** A device's trust set by hand; `<Members>` follows. */
+    matrixTrust(acc: string, mxid: string, device: string, trust: MatrixTrust): void {
+        this.wire.tell.matrix.trust({ acc, mxid, device, trust });
+    }
+
+    /** Start an emoji verification: with one of their devices, or in the DM when `device` is empty. */
+    matrixVerifyUser(acc: string, mxid: string, device = ''): Promise<MatrixSas> {
+        return this.wire.matrix.verify_user<MatrixSas>(device ? { acc, mxid, device } : { acc, mxid });
+    }
+
+    /** The user's answer to a verification: accept a request, the emoji match or not, cancel. */
+    async matrixSas(acc: string, txn: string, answer: 'accept' | 'match' | 'mismatch' | 'cancel'): Promise<void> {
+        const m = this.wire.matrix;
+        if (answer === 'accept') await m.sas_accept({ acc, txn });
+        else if (answer === 'match') await m.sas_match({ acc, txn });
+        else if (answer === 'mismatch') await m.sas_mismatch({ acc, txn });
+        else await m.sas_cancel({ acc, txn });
+    }
+
+    matrixOwnKeys(acc: string): Promise<MatrixOwnKeys> {
+        return this.wire.matrix.own_keys<MatrixOwnKeys>({ acc });
+    }
+
+    /** Ask our own devices again for the keys of every message of the chat still waiting for one. */
+    async matrixRequestKeys(acc: string, jid: string): Promise<void> {
+        await this.wire.matrix.request_keys({ acc, jid });
     }
 
     // -- OMEMO ---------------------------------------------------------

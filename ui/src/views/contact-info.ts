@@ -7,7 +7,8 @@ import type { AppState, Store } from '../state/store.js';
 import { chatActions } from '../state/chat-actions.js';
 import { presenceTone } from '../state/chat-actions.js';
 import { omemoChats } from '../state/omemo-chat.js';
-import { gatewayChats, gatewayFor, gatewayLine, gatewayTitle } from '../state/gateway-chat.js';
+import { gatewayChats, gatewayFor, gatewayLine, gatewayTitle, matrixLine } from '../state/gateway-chat.js';
+import { matrixChats } from '../state/matrix.js';
 import { gateways, networkName } from '../state/gateways.js';
 import { deviceTag, offersCommands, peerPresence } from '../state/peer-presence.js';
 import { deviceSeen, seenShow, seenText } from '../state/idle.js';
@@ -720,6 +721,7 @@ export class AimContactInfo extends LitElement {
             gateways(this.store).subscribe(bump),
             omemoChats(this.store).subscribe(bump),
             gatewayChats(this.store).subscribe(bump),
+            matrixChats(this.store).subscribe(bump),
             subscriptionRequests(this.store).subscribe(bump),
             blocking(this.store).subscribe(bump),
             ownPresence(this.store).subscribe(bump),
@@ -937,14 +939,16 @@ export class AimContactInfo extends LitElement {
         const off = st.known && !st.enabled;
         // Through a gateway: "Via Telegram", and the window says why there are no keys.
         const through = gatewayFor(this.store, this.acc, this.jid);
+        // A Matrix chat with Matrix's own encryption on: the closed padlock, "Via Matrix, end-to-end encrypted".
+        const mx = matrixChats(this.store).entry(this.acc, this.jid);
         const tiles = [
             this.#tile('message', 'chatBubble', t('Message'), () => this.#message()),
             modules.calls &&
                 this.#tile('call', 'call', t('Call'), () => this.#call(), { disabled: entry?.callable !== true }),
             through
-                ? this.#tile('encryption gateway', 'lockOpen', gatewayTitle(through), () => this.#encryption(this.jid), {
-                      off: true,
-                      title: gatewayLine(through),
+                ? this.#tile('encryption gateway', mx?.encrypted ? 'lock' : 'lockOpen', gatewayTitle(through), () => this.#encryption(this.jid), {
+                      off: !mx?.encrypted,
+                      title: mx ? matrixLine(through, mx.encrypted) : gatewayLine(through),
                   })
                 : this.#tile('encryption', off ? 'lockOpen' : 'lock', t('Encryption'), () => this.#encryption(this.jid), { off }),
             // Mute is on More (the user, 2026-10-25: "move 'mute' to 'more'. so the 4 buttons remains").

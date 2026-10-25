@@ -14,9 +14,11 @@ import { drafts, type Draft } from '../state/drafts.js';
 import { onShellDrop, readDropped, shellDrops, type ShellDrop } from '../state/file-drop.js';
 import type { HistoryState } from '../state/history.js';
 import { omemoChats } from '../state/omemo-chat.js';
-import { gatewayCardText, gatewayExplanation, gatewayFor, gatewayLine } from '../state/gateway-chat.js';
+import { gatewayCardText, gatewayExplanation, gatewayFor, gatewayLine, matrixExplanation, matrixLine, matrixRoomLine } from '../state/gateway-chat.js';
+import { matrixChats, mxidOf } from '../state/matrix.js';
+import { reason } from '../state/reason.js';
 import { keyOwners, omemoDevices, type OmemoDevices } from '../state/omemo.js';
-import { chatTrust, outgoingTrust, senderDevice, shieldFill, shieldLabel, shieldStyles } from './shield.js';
+import { chatTrust, matrixShieldFill, matrixShieldLabel, matrixShieldTrust, outgoingTrust, senderDevice, shield, shieldFill, shieldLabel, shieldStyles } from './shield.js';
 import { fingerprintGroups } from './fingerprint.js';
 import { pins } from '../state/pins.js';
 import './pinned-bar.js';
@@ -74,7 +76,7 @@ import './composer.js';
 import { composerGate } from './composer-gates.js';
 import './room-gate.js';
 import './message-row.js';
-import { newestRead, type ThreadFooter } from './message-row.js';
+import { newestRead, openMessageHistory, type ThreadFooter } from './message-row.js';
 import { DragSelect } from './drag-select.js';
 import './thread-pane.js';
 import { modules } from '../edition.js';
@@ -406,6 +408,11 @@ export class AimChatView extends LitElement {
             /* The shield's marks are cut out of it in the bar's colour. */
             header {
                 --shield-cut: var(--surface);
+            }
+
+            /* A Matrix chat's padlock is its shield (shield.ts): the trust in its colour. */
+            .matrix-shield {
+                display: inline-flex;
             }
 
             /* The name and the picture are one button: the contact's, or the
@@ -1124,6 +1131,7 @@ export class AimChatView extends LitElement {
             chatSearch(store).subscribe(bump),
             omemoChats(store).subscribe(bump),
             omemoRooms(store).subscribe(bump),
+            matrixChats(store).subscribe(bump),
             authors(store).subscribe(bump),
             threads(store).subscribe(bump),
             pins(store).subscribe(bump),
@@ -1754,6 +1762,9 @@ export class AimChatView extends LitElement {
                     }}
                     @open-occupant=${this.#onOpenOccupant}
                     @open-encryption=${() => this.#openEncryption()}
+                    @show-history=${(e: CustomEvent<{ ts: number }>) => {
+                        if (this.store && this.chat) openMessageHistory(this.store, this.acc, this.chat.jid, e.detail.ts);
+                    }}
                     @shield-menu=${this.#onShieldMenu}
                     @swipe-reply=${this.#onSwipeReply}
                     @react=${this.#onReact}
@@ -2133,6 +2144,23 @@ export class AimChatView extends LitElement {
                 );
                 continue;
             }
+            // A Matrix message whose room key has not come yet: a pill that
+            // waits for it, and turns into the message itself when the key
+            // arrives (libtacky decrypts the row in place, an <Edited>).
+            if (m.unreadable === 'matrix_key') {
+                put(
+                    `m:${m.timestamp}`,
+                    html`<aim-matrix-utd-row
+                        data-ts=${m.timestamp}
+                        .message=${m}
+                        .store=${store ?? null}
+                        .acc=${this.acc}
+                        .chat=${chat.jid}
+                        ?room=${chat.groupchat}
+                    ></aim-matrix-utd-row>`,
+                );
+                continue;
+            }
             // A day's run of messages this device could not read: one muted
             // pill, like the day heading, that says why when tapped.
             if (m.unreadable === 'run' || m.content?.type === 'unreadable') {
@@ -2209,7 +2237,7 @@ export class AimChatView extends LitElement {
                     .replyTarget=${(m.reply_to_ts && byTs.get(m.reply_to_ts)) || null}
                     .senderTrust=${this.#senderTrust(chat, m)}
                     .senderDevice=${this.#senderDevice(chat, m)}
-                    ?exposed=${secret && m.encryption !== 'omemo'}
+                    ?exposed=${secret && m.encryption !== 'omemo' && m.encryption !== 'matrix'}
                     ?pinned=${store ? pins(store).isPinned(this.acc, chat.jid, m.timestamp) : false}
                     ?readHere=${readTs !== 0 && m.timestamp === readTs}
                     .marks=${marks.ts === m.timestamp ? marks.ranges : NO_MARKS}
@@ -2867,6 +2895,8 @@ export class AimChatView extends LitElement {
         const chat = this.chat;
         if (!store || !chat || chat.groupchat || isSelfChat(chat, this.acc) || isPm(chat)) return '';
         if (plainCardClosed(this.acc, chat.jid)) return '';
+        const mx = this.#matrix();
+        if (mx) return mx.encrypted ? '' : t('This Matrix chat is not end-to-end encrypted');
         const via = gatewayFor(store, this.acc, chat.jid);
         if (via) return gatewayCardText(via);
         const s = omemoChats(store).get(this.acc, chat.jid);
@@ -2914,6 +2944,7 @@ export class AimChatView extends LitElement {
      */
     #senderTrust(chat: ChatEntry, m: Message): string {
         const store = this.store;
+        if (store && m.encryption === 'matrix') return this.#matrixSenderTrust(chat, m);
         if (!store || m.encryption !== 'omemo') return '';
         if (m.is_outgoing) {
             const keys = this.#keys(chat);
@@ -2929,6 +2960,11 @@ export class AimChatView extends LitElement {
     /** The device a row came from, for its shield's second line: the list that holds its key, or ours for our own row. */
     #senderDevice(chat: ChatEntry, m: Message): string {
         const store = this.store;
+        if (store && m.encryption === 'matrix') {
+            if (m.is_outgoing && !m.sender_fp) return t('This device');
+            const d = matrixChats(store).deviceByKey(this.acc, chat.jid, m.sender_fp ?? '');
+            return d ? d.name || d.device_id : '';
+        }
         if (!store || m.encryption !== 'omemo') return '';
         const theirs = !m.is_outgoing && m.sender_fp ? this.#keysOf(chat, m.sender_fp) : this.#keys(chat);
         return senderDevice(m, theirs, m.is_outgoing && m.sender_fp ? omemoDevices(store, this.acc, this.acc) : null);
@@ -3048,9 +3084,14 @@ export class AimChatView extends LitElement {
     #lockButton() {
         const on = this.#lockOn();
         if (on === null) return nothing;
-        const mark = on ? this.#chatShield() : null;
+        const mx = this.#matrix();
+        const mark = on && !mx ? this.#chatShield() : null;
         const via = this.#gateway();
-        const title = via
+        const title = mx
+            ? on
+                ? t('{what}; tap for the encryption, hold for encryption information', { what: `${this.#matrixLine(true)} · ${matrixShieldLabel(mx.trust)}` })
+                : this.#matrixLine(false)
+            : via
             ? gatewayLine(via)
             : mark
               ? t('{what}; tap to choose the encryption, hold for encryption information', { what: mark.label })
@@ -3092,8 +3133,58 @@ export class AimChatView extends LitElement {
             @pointerup=${() => this.#cancelLockPress()}
             @pointercancel=${() => this.#cancelLockPress()}
         >
-            ${icon(on ? 'lock' : 'lockOpen', 18)}<span class="sr-only">${title}</span>
+            ${mx && on
+                ? html`<span class="matrix-shield" data-matrix-trust=${mx.trust}>${shield(matrixShieldTrust(mx.trust), matrixShieldFill(mx.trust), 18)}</span>`
+                : icon(on ? 'lock' : 'lockOpen', 18)}<span class="sr-only">${title}</span>
         </button>`;
+    }
+
+    /** The Matrix chat's line: a 1:1's "Via Matrix, end-to-end encrypted", a room's "This room is encrypted on Matrix". */
+    #matrixLine(encrypted: boolean): string {
+        const store = this.store;
+        const chat = this.chat;
+        if (!store || !chat) return '';
+        return chat.groupchat ? matrixRoomLine(encrypted) : matrixLine(gatewayFor(store, this.acc, chat.jid), encrypted);
+    }
+
+    /**
+     * A Matrix chat's padlock menu: what the chat is, "Encrypt this chat
+     * (Matrix)" while it is not (once on, a Matrix room stays encrypted,
+     * so there is no switch back), "Verify with emoji" in a 1:1 whose
+     * devices are not all verified, and the Encryption information window.
+     */
+    #matrixMenu(at: { x: number; y: number }, encrypted: boolean, trust: string) {
+        const store = this.store;
+        const chat = this.chat;
+        if (!store || !chat) return;
+        const room = chat.groupchat;
+        const via = room ? null : gatewayFor(store, this.acc, chat.jid);
+        const items: MenuItem[] = [];
+        if (!encrypted) {
+            items.push({
+                label: t('Encrypt this chat (Matrix)'),
+                icon: 'lock',
+                run: () => {
+                    matrixChats(store)
+                        .setEncrypted(this.acc, chat.jid)
+                        .catch((err: unknown) => store.ui.toast(t('Could not encrypt the chat: {reason}', { reason: reason(err) }), 5000));
+                },
+            });
+        }
+        const peer = room ? '' : mxidOf(chat.jid);
+        if (encrypted && peer && trust !== 'verified') {
+            items.push({
+                label: t('Verify with emoji'),
+                icon: 'shieldCheck',
+                run: () => {
+                    matrixChats(store)
+                        .verify(this.acc, peer)
+                        .catch((err: unknown) => store.ui.toast(t('Could not start the verification: {reason}', { reason: reason(err) }), 5000));
+                },
+            });
+        }
+        items.push({ label: t('Encryption information…'), icon: 'info', separator: items.length > 0, run: () => this.#openEncryption() });
+        store.ui.menu({ x: at.x, y: at.y, title: this.#matrixLine(encrypted), subtitle: matrixExplanation(via, encrypted, room), items });
     }
 
     /**
@@ -3112,6 +3203,31 @@ export class AimChatView extends LitElement {
             ? [omemoRooms(store).get(this.acc, roomOf(chat.jid)).profile].filter(Boolean)
             : omemoChats(store).get(this.acc, chat.jid).profiles;
         return { trust, fill: shieldFill(profiles), label: shieldLabel(trust, profiles) };
+    }
+
+    /**
+     * A Matrix row's trust for its shield (shield.ts `matrixShieldTrust`):
+     * an incoming row's device found by its Ed25519 key (`sender_fp`)
+     * among the chat's members (`verified`, `unverified`, `blocked`; ""
+     * while unknown, and `blocked` when libtacky flags it untrusted); our
+     * own row the chat's, `verified` when every device it went to is.
+     */
+    #matrixSenderTrust(chat: ChatEntry, m: Message): string {
+        const store = this.store;
+        if (!store) return '';
+        const chats = matrixChats(store);
+        if (m.is_outgoing) return chats.entry(this.acc, chat.jid)?.trust === 'verified' ? 'verified' : 'unverified';
+        const d = chats.deviceByKey(this.acc, chat.jid, m.sender_fp ?? '');
+        if (d) return d.trust;
+        return m.untrusted_sender === true ? 'blocked' : '';
+    }
+
+    /** The chat's Matrix facts (`ChatEntry.matrix`), null for a chat that is no Matrix chat, and for a room's private message. */
+    #matrix() {
+        const store = this.store;
+        const chat = this.chat;
+        if (!store || !chat || isPm(chat)) return null;
+        return matrixChats(store).entry(this.acc, chat.jid);
     }
 
     /** The gateway a 1:1 chat goes through (state/gateway-chat.ts), null for any other. */
@@ -3136,6 +3252,9 @@ export class AimChatView extends LitElement {
         const store = this.store;
         const chat = this.chat;
         if (!store || !chat || isPm(chat)) return null;
+        // A Matrix chat is Matrix's encryption, never OMEMO's.
+        const mx = this.#matrix();
+        if (mx) return mx.encrypted;
         if (chat.groupchat) {
             const r = omemoRooms(store).get(this.acc, chat.jid);
             // Asked ahead, so the menu opens on the mode in force.
@@ -3163,6 +3282,11 @@ export class AimChatView extends LitElement {
         const store = this.store;
         const chat = this.chat;
         if (!store || !chat || isPm(chat)) return;
+        const mx = this.#matrix();
+        if (mx) {
+            this.#matrixMenu(at, mx.encrypted, mx.trust);
+            return;
+        }
         let on = false;
         let canOn = false;
         let title = '';

@@ -6,6 +6,8 @@ import type { Store } from '../state/store.js';
 import type { MenuItem } from '../state/ui.js';
 import { chatActions, roomGate } from '../state/chat-actions.js';
 import { omemoRooms } from '../state/omemo-room.js';
+import { matrixChats } from '../state/matrix.js';
+import { matrixRoomLine } from '../state/gateway-chat.js';
 import {
     MucRoom,
     canModerate,
@@ -576,6 +578,7 @@ export class AimMucDetails extends LitElement {
         const update = () => this.requestUpdate();
         const offStore = this.store.subscribe(update);
         const offRooms = omemoRooms(this.store).subscribe(update);
+        const offMatrix = matrixChats(this.store).subscribe(update);
         // Who is ignored follows the account's block list.
         const offBlocking = blocking(this.store).subscribe(update);
         blocking(this.store).ensure(this.acc);
@@ -583,6 +586,7 @@ export class AimMucDetails extends LitElement {
         this.#offStore = () => {
             offStore();
             offRooms();
+            offMatrix();
             offBlocking();
             unwatchTints(this);
         };
@@ -857,6 +861,24 @@ export class AimMucDetails extends LitElement {
      * Encryption information window on the room.
      */
     #encryptionRow() {
+        // A room through a Matrix gateway that carries Matrix's own
+        // encryption (state/matrix.ts) says so in Matrix's words: "This
+        // room is encrypted on Matrix", or that it is not.
+        const mx = matrixChats(this.store).entry(this.acc, this.jid);
+        if (mx) {
+            return html`<button
+                type="button"
+                class="row-button encryption-info matrix ${mx.encrypted ? '' : 'off'}"
+                @click=${() => openRoomEncryptionInfo(this.store, this.acc, this.jid)}
+            >
+                <span class="lock">${icon(mx.encrypted ? 'lock' : 'lockOpen', 20)}</span>
+                <span class="text">
+                    <strong>${t('Encryption information')}</strong>
+                    <span class="encryption-state">${matrixRoomLine(mx.encrypted)}</span>
+                </span>
+                ${icon('chevronRight', 18)}
+            </button>`;
+        }
         const st = omemoRooms(this.store).get(this.acc, this.jid);
         const word = !st.known
             ? t('Checking…')

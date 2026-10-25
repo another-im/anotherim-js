@@ -364,6 +364,8 @@ export type ChatEntry = {
     last_activity: TimestampUs;
     /** The chat's newest message this device can read, whole, in the shape `message/history` returns; absent when the chat has no such history. */
     last_message?: Message;
+    /** Since 1.1.3. On a Matrix chat (a 1:1 or a room on a gateway with urn:tacky:matrix-e2e:0): whether it is encrypted and its trust in a word; absent on any other row. */
+    matrix?: MatrixChatEntry;
     /** Since 1.1.3. A 1:1 contact who is a gateway's user and whose caps or gateway carry urn:tacky:mtproto-e2e:0: a front end offers "Start Telegram secret chat" (`mtproto start`). */
     mtproto_capable?: boolean;
     /** Since 1.1.3. A kind `mtproto` row: the resource of the device that owns the chat (this one). */
@@ -869,6 +871,116 @@ export type MamQueryReply = {
     messages?: string[];
 };
 
+/** A Matrix chat's row facts (ChatEntry.matrix). */
+export type MatrixChatEntry = {
+    /** Whether the room has m.room.encryption. */
+    encrypted: boolean;
+    /** The members' devices in one word. */
+    trust: MatrixChatTrust;
+};
+
+/** A Matrix chat's encryption (`matrix state`). */
+export type MatrixChatState = {
+    /** The room's algorithm, m.megolm.v1.aes-sha2; "" when not encrypted. */
+    algorithm: string;
+    /** Devices waiting for the user: a changed key, a new device of a verified user. */
+    attention: number;
+    /** A DM. */
+    direct: boolean;
+    /** Whether the room has m.room.encryption. */
+    encrypted: boolean;
+    /** The chat. */
+    jid: Jid;
+    /** The members and their devices. */
+    members: MatrixMember[];
+    /** This device's Matrix device id. */
+    own_device: string;
+    /** This device is cross-signed by the account's self-signing key. */
+    own_verified: boolean;
+    /** The Matrix room id, "" before the room exists (a DM not yet created). */
+    room_id: string;
+};
+
+/** A Matrix chat's trust in one word: `verified` (every device of every member verified), `unverified` (none verified), `mixed`, or `none` (not encrypted). */
+export type MatrixChatTrust = 'verified' | 'unverified' | 'mixed' | 'none';
+export const MatrixChatTrustValues = ['verified', 'unverified', 'mixed', 'none'] as const;
+
+/** One Matrix device (`matrix devices`). */
+export type MatrixDevice = {
+    /** Its Curve25519 key, unpadded base64. */
+    curve25519: string;
+    /** The Matrix device id. */
+    device_id: string;
+    /** Its Ed25519 key, unpadded base64 (Message.sender_fp of its messages). */
+    ed25519: string;
+    /** When this device first saw it. */
+    first_seen: TimestampMs;
+    /** When a message last came from or went to it, 0 for never. */
+    last_used: TimestampMs;
+    /** The owner. */
+    mxid: string;
+    /** Its display name, "" for none. */
+    name: string;
+    /** Its keys carry its owner's self-signing signature (cross-signed). */
+    signed_by_ssk: boolean;
+    /** How it is trusted. */
+    trust: MatrixTrust;
+};
+
+/** A member of a Matrix chat and their devices (`matrix members`). */
+export type MatrixMember = {
+    /** Their devices. */
+    devices: MatrixDevice[];
+    /** The member's Matrix id. */
+    mxid: string;
+    /** Their display name, "" for none. */
+    name: string;
+    /** Their master key is verified here. */
+    verified: boolean;
+};
+
+/** This device's Matrix identity (`matrix own_keys`). */
+export type MatrixOwnKeys = {
+    /** The account's cross-signing keys are here and this device is signed. */
+    cross_signing_ready: boolean;
+    /** Its Curve25519 key. */
+    curve25519: string;
+    /** This device's id. */
+    device_id: string;
+    /** Its Ed25519 key. */
+    ed25519: string;
+    /** The master key, "" before cross-signing. */
+    master_key: string;
+    /** The account's Matrix id. */
+    mxid: string;
+};
+
+/** An emoji verification (`matrix verify_user`; matrix <Sas> carries the same). */
+export type MatrixSas = {
+    /** The three numbers from stage `keys` on; empty before. */
+    decimal: number[];
+    /** Their device, "" until known (an in-room request). */
+    device: string;
+    /** The seven emoji from stage `keys` on; empty before. */
+    emoji: SasEmoji[];
+    /** The other user. */
+    mxid: string;
+    /** Why it was cancelled (the m.key.verification.cancel code), "" otherwise. */
+    reason: string;
+    /** Where it stands. */
+    stage: MatrixSasStage;
+    /** The transaction id. */
+    txn: string;
+};
+
+/** Where an emoji verification stands. */
+export type MatrixSasStage = 'requested' | 'ready' | 'started' | 'keys' | 'mac' | 'done' | 'cancelled';
+export const MatrixSasStageValues = ['requested', 'ready', 'started', 'keys', 'mac', 'done', 'cancelled'] as const;
+
+/** How a Matrix device is trusted here: `verified` (by emoji, by hand, or through a verified master key), `unverified` (keys shared to it and its messages read: Element's grey shield) or `blocked` (withheld m.blacklisted; its messages marked untrusted_sender; also a device whose key changed under its id, until the user decides). */
+export type MatrixTrust = 'verified' | 'unverified' | 'blocked';
+export const MatrixTrustValues = ['verified', 'unverified', 'blocked'] as const;
+
 /** Which side holds the peer connection (`audio engine`). */
 export type MediaEngine = 'native' | 'remote';
 export const MediaEngineValues = ['native', 'remote'] as const;
@@ -917,7 +1029,7 @@ export type Message = {
     content?: MessageContent;
     edited: boolean;
     edited_ts: TimestampUs;
-    /** How the row is protected: `omemo` (OMEMO, either version: `omemo_profiles` says which), `otr` (since 1.1.0: a row of an OTR v3 secret chat, ChatEntry kind `secret`, kept on this device only: never archived, synced, backed up, searched or previewed in a notification), `mtproto` (since 1.1.3: a row of a Telegram secret chat, ChatEntry kind `mtproto`, kept the same way; its origin_id is Telegram's random_id), empty for cleartext, or `unreadable:<namespace>` for a message encrypted with a method tacky cannot read (XEP-0380; e.g. `unreadable:urn:xmpp:openpgp:0`), whose body is then tacky's notice naming the method, not the sender's fallback text. */
+    /** How the row is protected: `omemo` (OMEMO, either version: `omemo_profiles` says which), `otr` (since 1.1.0: a row of an OTR v3 secret chat, ChatEntry kind `secret`, kept on this device only: never archived, synced, backed up, searched or previewed in a notification), `mtproto` (since 1.1.3: a row of a Telegram secret chat, ChatEntry kind `mtproto`, kept the same way; its origin_id is Telegram's random_id), empty for cleartext, or `unreadable:<namespace>` for a message encrypted with a method tacky cannot read (XEP-0380; e.g. `unreadable:urn:xmpp:openpgp:0`), whose body is then tacky's notice naming the method, not the sender's fallback text. Since 1.1.3 also `matrix`: a Megolm row of a Matrix chat (sender_fp the sending device's Ed25519 key). */
     encryption?: string;
     /** What tacky said about a failed send, in words: the upload's reason ("file exceeds server limit (N > M)", an HTTP status), the server's error text, the encryption's; on a failed row only, absent when nothing said. Kept on the row since 1.1 (before, never set). */
     error?: string;
@@ -994,7 +1106,7 @@ export type Message = {
     thread_root_ts?: TimestampUs;
     /** Microseconds, and also the row's key within a chat. */
     timestamp: TimestampUs;
-    /** Since 1.0.0-beta2. OMEMO messages this device cannot read. `not_for_us` (the sender's device did not encrypt for this one: sent before this device was added, or by a client that does not trust it yet) or `crypto` (keyed for this device but it would not decrypt; tacky repairs the session on its own) on a placeholder row, and since 1.0.0-alpha12 `unknown_sender` (a group chat's or a room private message's whose sender the room did not name, so there was no session to read it with): one such message that arrived live, while online, shown as itself, its body tacky's notice. `run` on the chat's run row for one day (content type `unreadable`): every other such message of that day -- what a catch-up, a backfilled page, a room's history or the offline queue brought, and a live one that follows a placeholder or the run from the same sender -- counted there rather than stored. Neither kind is ever a chat list entry's `last_message`, counted as unread or notified; absent on every other row. */
+    /** Since 1.0.0-beta2. OMEMO messages this device cannot read. `not_for_us` (the sender's device did not encrypt for this one: sent before this device was added, or by a client that does not trust it yet) or `crypto` (keyed for this device but it would not decrypt; tacky repairs the session on its own) on a placeholder row, and since 1.0.0-alpha12 `unknown_sender` (a group chat's or a room private message's whose sender the room did not name, so there was no session to read it with): one such message that arrived live, while online, shown as itself, its body tacky's notice. `run` on the chat's run row for one day (content type `unreadable`): every other such message of that day -- what a catch-up, a backfilled page, a room's history or the offline queue brought, and a live one that follows a placeholder or the run from the same sender -- counted there rather than stored. Neither kind is ever a chat list entry's `last_message`, counted as unread or notified; absent on every other row. Since 1.1.3 also `matrix_key`: a Matrix placeholder waiting for its room key, decrypted in place (<Edited>) when the key comes; its body says why when the key was withheld. */
     unreadable?: string;
     /** Since 1.0.0-beta4. True on an `omemo` row whose sending device (the one holding `sender_fp` as its key) is one the user does not trust now: `untrusted`, `compromised` (a message under the key pinned before the change; one under the key it now claims is never read), or `undecided` while blind trust does not decide for its JID (off, or a device of that JID verified) -- a device a send would not be encrypted to. Such messages are decrypted and stored like any other (as Conversations does); draw them marked, e.g. "not trusted" by the sender. Read when the row is served, so a trust decision made since counts: after omemo <TrustList> or <TrustChanged> a host reloading its rows gets the current value. Absent otherwise, and on a row whose key no device holds any more (forgotten, or replaced by accept_identity). */
     untrusted_sender?: boolean;
@@ -1760,6 +1872,14 @@ export type RosterItem = {
     last_seen?: TimestampS;
     name?: string;
     subscription?: string;
+};
+
+/** One emoji of a short authentication string and its English name (the Matrix SAS table, sas.tcl SAS_EMOJI). */
+export type SasEmoji = {
+    /** The emoji. */
+    emoji: string;
+    /** Its name in the spec's table. */
+    name: string;
 };
 
 /** One page of `message search`. Other fields may arrive, as strings. */
@@ -3864,6 +3984,108 @@ export type MamQueryArgs = {
     to?: Jid;
     /** The JID to query the archive for. */
     with?: string;
+};
+
+export type MatrixDevicesArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+    /** A Matrix user id, @user:server. */
+    mxid: string;
+};
+
+export type MatrixMembersArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+    /** The Matrix chat: a 1:1 contact u%srv@<gateway> or a room on the gateway. */
+    jid: Jid;
+};
+
+export type MatrixOwnKeysArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+};
+
+export type MatrixPullArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+    /** State, Sas or Members. */
+    event: string;
+    /** The chat, for State and Members. */
+    jid?: Jid;
+};
+
+export type MatrixRequestKeysArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+    /** The Matrix chat: a 1:1 contact u%srv@<gateway> or a room on the gateway. */
+    jid: Jid;
+};
+
+export type MatrixResetCrossSigningArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+};
+
+export type MatrixSasAcceptArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+    /** The verification's transaction id (MatrixSas.txn). */
+    txn: string;
+};
+
+export type MatrixSasCancelArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+    /** The verification's transaction id (MatrixSas.txn). */
+    txn: string;
+};
+
+export type MatrixSasMatchArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+    /** The verification's transaction id (MatrixSas.txn). */
+    txn: string;
+};
+
+export type MatrixSasMismatchArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+    /** The verification's transaction id (MatrixSas.txn). */
+    txn: string;
+};
+
+export type MatrixSetEncryptedArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+    /** The Matrix chat: a 1:1 contact u%srv@<gateway> or a room on the gateway. */
+    jid: Jid;
+};
+
+export type MatrixStateArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+    /** The Matrix chat: a 1:1 contact u%srv@<gateway> or a room on the gateway. */
+    jid: Jid;
+};
+
+export type MatrixTrustArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+    /** The device id. */
+    device: string;
+    /** A Matrix user id, @user:server. */
+    mxid: string;
+    /** verified, unverified or blocked. */
+    trust: MatrixTrust;
+};
+
+export type MatrixVerifyUserArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+    /** One device of theirs. */
+    device?: string;
+    /** A Matrix user id, @user:server. */
+    mxid: string;
 };
 
 export type MediaBackendArgs = Record<string, never>;
@@ -6996,6 +7218,84 @@ export type MamQueryEndEvent = {
     id?: string;
 };
 
+/** A Matrix message could not be read. */
+export type MatrixDecryptFailedEvent = {
+    /** The account the event is about. */
+    acc: Jid;
+    /** The Matrix chat: a 1:1 contact u%srv@<gateway> or a room on the gateway. */
+    jid: Jid;
+    /** no_key, crypto, check or withheld. */
+    reason: string;
+    /** Why, for the user. */
+    text: string;
+};
+
+/** A device's Ed25519 key changed under its id: it is blocked until the user decides. */
+export type MatrixKeyChangedEvent = {
+    /** The account the event is about. */
+    acc: Jid;
+    /** The device id. */
+    device: string;
+    /** A Matrix user id, @user:server. */
+    mxid: string;
+};
+
+/** A chat's members or their devices changed: ask `matrix members` again. */
+export type MatrixMembersEvent = {
+    /** The account the event is about. */
+    acc: Jid;
+    /** The Matrix chat: a 1:1 contact u%srv@<gateway> or a room on the gateway. */
+    jid: Jid;
+};
+
+/** A device seen for the first time on a verified user. */
+export type MatrixNewDeviceEvent = {
+    /** The account the event is about. */
+    acc: Jid;
+    /** The device id. */
+    device: string;
+    /** A Matrix user id, @user:server. */
+    mxid: string;
+};
+
+/** This device's Matrix keys are registered and cross-signed. */
+export type MatrixOwnKeysReadyEvent = {
+    /** The account the event is about. */
+    acc: Jid;
+};
+
+/** An emoji verification moved. */
+export type MatrixSasEvent = {
+    /** The account the event is about. */
+    acc: Jid;
+    /** The three numbers from `keys` on. */
+    decimal: number[];
+    /** Their device, "" until known. */
+    device: string;
+    /** The seven emoji from `keys` on. */
+    emoji: SasEmoji[];
+    /** A Matrix user id, @user:server. */
+    mxid: string;
+    /** Why it was cancelled. */
+    reason: string;
+    /** Where it stands. */
+    stage: MatrixSasStage;
+    /** The verification's transaction id (MatrixSas.txn). */
+    txn: string;
+};
+
+/** A Matrix chat's encryption changed. */
+export type MatrixStateEvent = {
+    /** The account the event is about. */
+    acc: Jid;
+    /** Devices waiting for the user. */
+    attention: number;
+    /** Whether the room is encrypted. */
+    encrypted: boolean;
+    /** The Matrix chat: a 1:1 contact u%srv@<gateway> or a room on the gateway. */
+    jid: Jid;
+};
+
 /** A command for the host's media stack (the host backend). */
 export type MediaHostCommandEvent = {
     iceServers?: string[];
@@ -8147,6 +8447,13 @@ export interface TackyEvents {
     'groupcall.Warning': GroupcallWarningEvent;
     'http.Progress': HttpProgressEvent;
     'mam.QueryEnd': MamQueryEndEvent;
+    'matrix.DecryptFailed': MatrixDecryptFailedEvent;
+    'matrix.KeyChanged': MatrixKeyChangedEvent;
+    'matrix.Members': MatrixMembersEvent;
+    'matrix.NewDevice': MatrixNewDeviceEvent;
+    'matrix.OwnKeysReady': MatrixOwnKeysReadyEvent;
+    'matrix.Sas': MatrixSasEvent;
+    'matrix.State': MatrixStateEvent;
     'media.HostCommand': MediaHostCommandEvent;
     'message.Blocked': MessageBlockedEvent;
     'message.CatchupDone': MessageCatchupDoneEvent;
@@ -9487,6 +9794,85 @@ export class MamWire {
     /** Query the archive directly. */
     query<T = MamQueryReply>(args: MamQueryArgs): Promise<T> {
         return this.#backend.request<T>('mam', 'query', args);
+    }
+}
+
+/** Matrix end-to-end encryption (Olm/Megolm, cross-signing, SAS) for chats through a gateway that advertises urn:tacky:matrix-e2e:0 (docs/protocol/matrix-e2e-0.md). Keys stay on the device. */
+export class MatrixWire {
+    readonly #backend: WireBackend;
+
+    constructor(backend: WireBackend) {
+        this.#backend = backend;
+    }
+
+    /** A Matrix user's devices. */
+    devices<T = MatrixDevice[]>(args: MatrixDevicesArgs): Promise<T> {
+        return this.#backend.request<T>('matrix', 'devices', args);
+    }
+
+    /** The chat's members and their devices. */
+    members<T = MatrixMember[]>(args: MatrixMembersArgs): Promise<T> {
+        return this.#backend.request<T>('matrix', 'members', args);
+    }
+
+    /** This device's Matrix identity. */
+    own_keys<T = MatrixOwnKeys>(args: MatrixOwnKeysArgs): Promise<T> {
+        return this.#backend.request<T>('matrix', 'own_keys', args);
+    }
+
+    /** Re-emit an event. */
+    pull<T = string>(args: MatrixPullArgs): Promise<T> {
+        return this.#backend.request<T>('matrix', 'pull', args);
+    }
+
+    /** Send m.room_key_request again for every pending session of the chat. */
+    request_keys<T = string>(args: MatrixRequestKeysArgs): Promise<T> {
+        return this.#backend.request<T>('matrix', 'request_keys', args);
+    }
+
+    /** New master, self-signing and user-signing keys, re-signed, re-uploaded, re-sealed. */
+    reset_cross_signing<T = string>(args: MatrixResetCrossSigningArgs): Promise<T> {
+        return this.#backend.request<T>('matrix', 'reset_cross_signing', args);
+    }
+
+    /** Accept an incoming verification request. */
+    sas_accept<T = string>(args: MatrixSasAcceptArgs): Promise<T> {
+        return this.#backend.request<T>('matrix', 'sas_accept', args);
+    }
+
+    /** Cancel a verification (m.user). */
+    sas_cancel<T = string>(args: MatrixSasCancelArgs): Promise<T> {
+        return this.#backend.request<T>('matrix', 'sas_cancel', args);
+    }
+
+    /** The user says the emoji match. */
+    sas_match<T = string>(args: MatrixSasMatchArgs): Promise<T> {
+        return this.#backend.request<T>('matrix', 'sas_match', args);
+    }
+
+    /** The user says the emoji differ: cancelled m.mismatched_sas. */
+    sas_mismatch<T = string>(args: MatrixSasMismatchArgs): Promise<T> {
+        return this.#backend.request<T>('matrix', 'sas_mismatch', args);
+    }
+
+    /** Turn on encryption in the chat (m.room.encryption); a new DM is created encrypted. Errorcode {MATRIX FORBIDDEN} when our power level is below the room's. */
+    set_encrypted<T = string>(args: MatrixSetEncryptedArgs): Promise<T> {
+        return this.#backend.request<T>('matrix', 'set_encrypted', args);
+    }
+
+    /** A Matrix chat's encryption. */
+    state<T = MatrixChatState>(args: MatrixStateArgs): Promise<T> {
+        return this.#backend.request<T>('matrix', 'state', args);
+    }
+
+    /** Set a device's trust by hand; verified records verified_by manual. */
+    trust(args: MatrixTrustArgs): void {
+        this.#backend.notify('matrix', 'trust', args);
+    }
+
+    /** Start an emoji verification: to-device to one device, or in-room in the DM when -device is absent. */
+    verify_user<T = MatrixSas>(args: MatrixVerifyUserArgs): Promise<T> {
+        return this.#backend.request<T>('matrix', 'verify_user', args);
     }
 }
 
@@ -12188,6 +12574,71 @@ export class MamTell {
     }
 }
 
+/** `matrix` with every method sent as a notify (no token, no reply). */
+export class MatrixTell {
+    readonly #backend: WireBackend;
+
+    constructor(backend: WireBackend) {
+        this.#backend = backend;
+    }
+
+    devices(args: MatrixDevicesArgs): void {
+        this.#backend.notify('matrix', 'devices', args);
+    }
+
+    members(args: MatrixMembersArgs): void {
+        this.#backend.notify('matrix', 'members', args);
+    }
+
+    own_keys(args: MatrixOwnKeysArgs): void {
+        this.#backend.notify('matrix', 'own_keys', args);
+    }
+
+    pull(args: MatrixPullArgs): void {
+        this.#backend.notify('matrix', 'pull', args);
+    }
+
+    request_keys(args: MatrixRequestKeysArgs): void {
+        this.#backend.notify('matrix', 'request_keys', args);
+    }
+
+    reset_cross_signing(args: MatrixResetCrossSigningArgs): void {
+        this.#backend.notify('matrix', 'reset_cross_signing', args);
+    }
+
+    sas_accept(args: MatrixSasAcceptArgs): void {
+        this.#backend.notify('matrix', 'sas_accept', args);
+    }
+
+    sas_cancel(args: MatrixSasCancelArgs): void {
+        this.#backend.notify('matrix', 'sas_cancel', args);
+    }
+
+    sas_match(args: MatrixSasMatchArgs): void {
+        this.#backend.notify('matrix', 'sas_match', args);
+    }
+
+    sas_mismatch(args: MatrixSasMismatchArgs): void {
+        this.#backend.notify('matrix', 'sas_mismatch', args);
+    }
+
+    set_encrypted(args: MatrixSetEncryptedArgs): void {
+        this.#backend.notify('matrix', 'set_encrypted', args);
+    }
+
+    state(args: MatrixStateArgs): void {
+        this.#backend.notify('matrix', 'state', args);
+    }
+
+    trust(args: MatrixTrustArgs): void {
+        this.#backend.notify('matrix', 'trust', args);
+    }
+
+    verify_user(args: MatrixVerifyUserArgs): void {
+        this.#backend.notify('matrix', 'verify_user', args);
+    }
+}
+
 /** `media` with every method sent as a notify (no token, no reply). */
 export class MediaTell {
     readonly #backend: WireBackend;
@@ -13595,6 +14046,7 @@ export class TackyTell {
     readonly jinglefile: JinglefileTell;
     readonly log: LogTell;
     readonly mam: MamTell;
+    readonly matrix: MatrixTell;
     readonly media: MediaTell;
     readonly message: MessageTell;
     readonly microblog: MicroblogTell;
@@ -13654,6 +14106,7 @@ export class TackyTell {
         this.jinglefile = new JinglefileTell(backend);
         this.log = new LogTell(backend);
         this.mam = new MamTell(backend);
+        this.matrix = new MatrixTell(backend);
         this.media = new MediaTell(backend);
         this.message = new MessageTell(backend);
         this.microblog = new MicroblogTell(backend);
@@ -13717,6 +14170,7 @@ export class TackyWire {
     readonly jinglefile: JinglefileWire;
     readonly log: LogWire;
     readonly mam: MamWire;
+    readonly matrix: MatrixWire;
     readonly media: MediaWire;
     readonly message: MessageWire;
     readonly microblog: MicroblogWire;
@@ -13777,6 +14231,7 @@ export class TackyWire {
         this.jinglefile = new JinglefileWire(backend);
         this.log = new LogWire(backend);
         this.mam = new MamWire(backend);
+        this.matrix = new MatrixWire(backend);
         this.media = new MediaWire(backend);
         this.message = new MessageWire(backend);
         this.microblog = new MicroblogWire(backend);
@@ -14005,6 +14460,20 @@ export const METHOD_KINDS: Readonly<Record<string, 'notify' | 'request'>> = {
     'mam.fulltext_supported': 'request',
     'mam.metadata': 'request',
     'mam.query': 'request',
+    'matrix.devices': 'request',
+    'matrix.members': 'request',
+    'matrix.own_keys': 'request',
+    'matrix.pull': 'request',
+    'matrix.request_keys': 'request',
+    'matrix.reset_cross_signing': 'request',
+    'matrix.sas_accept': 'request',
+    'matrix.sas_cancel': 'request',
+    'matrix.sas_match': 'request',
+    'matrix.sas_mismatch': 'request',
+    'matrix.set_encrypted': 'request',
+    'matrix.state': 'request',
+    'matrix.trust': 'notify',
+    'matrix.verify_user': 'request',
     'media.backend': 'request',
     'media.backends': 'request',
     'media.capabilities': 'request',

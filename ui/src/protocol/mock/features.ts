@@ -19,5 +19,6 @@ import './stickers.js';
 import './profile.js';
 import './rooms.js';
 import './server-info.js';
+import './matrix.js';
 
 import 'virtual:optional-mocks';

@@ -23,6 +23,12 @@ import { gateways } from './gateways.js';
  * one. The one rule for the contact card, the chat header's padlock and
  * its menu, the Encryption information window, and OmemoChats, which reads
  * such a chat as not encrypted and never turns it on.
+ *
+ * The exception is a Matrix gateway that carries Matrix's own end-to-end
+ * encryption to the device (urn:tacky:matrix-e2e:0, matrix-e2ee-design.md):
+ * the chat list marks its chats (`ChatEntry.matrix`, state/matrix.ts), and
+ * those say "Via Matrix, end-to-end encrypted" once their room is, or offer
+ * to encrypt it -- still never OMEMO (`matrixLine`, `matrixExplanation`).
  */
 export interface GatewayChat {
     /** The gateway's JID: the peer's domain. */
@@ -194,5 +200,38 @@ export function gatewayExplanation(g: GatewayChat): string {
         : t(
               'This chat goes through the gateway at {gateway}. Messages are protected between your device and your server, and between the gateway and the other network, but not end to end: the gateway reads them to pass them on. End-to-end encryption is not possible here.',
               { gateway: g.jid },
+          );
+}
+
+/** A Matrix chat's padlock line (`ChatEntry.matrix`): "Via Matrix, end-to-end encrypted", else the gateway's own line. */
+export function matrixLine(g: GatewayChat | null, encrypted: boolean): string {
+    const network = g ? gatewayName(g) : 'Matrix';
+    return encrypted ? t('Via {network}, end-to-end encrypted', { network }) : t('Via {network}, not end-to-end encrypted', { network });
+}
+
+/** A Matrix room's line: "This room is encrypted on Matrix". */
+export function matrixRoomLine(encrypted: boolean): string {
+    return encrypted ? t('This room is encrypted on Matrix') : t('This room is not end-to-end encrypted on Matrix');
+}
+
+/** Why a Matrix chat is the way it is, naming the gateway; `room` for a room's words. */
+export function matrixExplanation(g: GatewayChat | null, encrypted: boolean, room = false): string {
+    const gateway = g?.jid ?? '';
+    if (encrypted) {
+        return room
+            ? t(
+                  "Messages in this room are end-to-end encrypted with Matrix's own encryption. The keys are on your devices and the members' devices; the gateway passes on what it cannot read.",
+              )
+            : gateway
+              ? t(
+                    "This chat goes through the Matrix gateway at {gateway}. Its messages are end-to-end encrypted with Matrix's own encryption: the keys are on your devices and theirs, and the gateway passes on what it cannot read.",
+                    { gateway },
+                )
+              : t("Its messages are end-to-end encrypted with Matrix's own encryption: the keys are on your devices and theirs, and the gateway passes on what it cannot read.");
+    }
+    return room
+        ? t("This room's messages are not end-to-end encrypted: the servers it goes through can read them. Encrypt it to protect them with Matrix's own encryption; once on, it cannot be turned off.")
+        : t(
+              "This chat's messages are not end-to-end encrypted: the gateway and the Matrix servers can read them. Encrypt it to protect them with Matrix's own encryption; once on, it cannot be turned off.",
           );
 }

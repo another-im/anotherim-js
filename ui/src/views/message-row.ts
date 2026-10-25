@@ -18,6 +18,10 @@ import { sharedStyles } from './shared-styles.js';
 import { bubbleStyles } from './bubble-styles.js';
 import { icon, KIND_ICON } from './icon.js';
 import { incomingTrust, readEye, shield, shieldFill, shieldStyles, shieldTitle, shieldTrustWord, type ShieldTrust } from './shield.js';
+import { matrixShieldFill, matrixShieldTitle, matrixShieldTrust } from './shield.js';
+import { matrixTrustWord } from '../state/matrix.js';
+import { sheetRenderer } from './sheets/registry.js';
+import type { Store } from '../state/store.js';
 import { fingerprintGroups } from './fingerprint.js';
 import { omemoVersionLabel } from './omemo-version.js';
 import './avatar.js';
@@ -190,6 +194,19 @@ export class AimMessageRow extends LitElement {
 
             .body {
                 white-space: pre-wrap;
+            }
+
+            .show-history {
+                display: block;
+                margin: 2px 0 0;
+                padding: 0;
+                font: inherit;
+                font-size: var(--font-size-small);
+                color: var(--accent-deep);
+                background: none;
+                border: 0;
+                cursor: pointer;
+                text-decoration: underline;
             }
 
             .retracted {
@@ -1229,6 +1246,7 @@ export class AimMessageRow extends LitElement {
                     : isAlbum(m) || sticker
                       ? nothing
                       : this.#body(m)}
+                ${m.retracted && m.has_history === true && sheetRenderer('message-history') ? this.#historyLink(m) : nothing}
                 ${isAlbum(m)
                     ? html`<div class="album" data-n=${Math.min(messageAttachments(m).length, 4)}>
                           ${messageAttachments(m).map((a, i) => this.#attachment(a, i))}
@@ -1240,6 +1258,7 @@ export class AimMessageRow extends LitElement {
                 ${danger ? html`<div class="danger-line" role="note">${icon(danger === 'refused' ? 'shieldCross' : 'lockOpen', 14)}<span>${danger === 'refused' ? t('Sent from a key you refused') : t('Not encrypted')}</span></div>` : nothing}
                 <div class="meta">
                     ${m.encryption === 'omemo' ? this.#omemoMark(m) : nothing}
+                    ${m.encryption === 'matrix' ? this.#matrixMark(m) : nothing}
                     ${this.pinned ? html`<span class="pinned" title=${t('Pinned')}>${icon('pushPin', 12)}</span>` : nothing}
                     ${m.edited ? html`<span title=${t('Edited')}>${t('edited')}</span>` : nothing}
                     <span>${clock(m.newtimestamp || m.timestamp)}</span>
@@ -2162,6 +2181,57 @@ export class AimMessageRow extends LitElement {
     }
 
     /**
+     * A Matrix row's shield (matrix-e2ee-design.md §5): the same 16px
+     * shield, its mark the sending device's trust (`senderTrust`, which the
+     * chat view finds by the device's Ed25519 key, `sender_fp`) -- the
+     * check verified, "!" not verified, "x" blocked -- solid only when
+     * verified; our own row's the chat's. A tap asks the chat view for the
+     * shield's menu as an OMEMO row's does, with the key under the line
+     * and no trust items (those are the Encryption information window's).
+     */
+    #matrixMark(m: Message) {
+        const word = this.senderTrust || (m.is_outgoing ? 'unverified' : '');
+        const label = matrixShieldTitle(m.is_outgoing ? t('Their devices') : this.senderDevice, matrixTrustWord(word));
+        return html`<button
+            type="button"
+            class="omemo matrix ${word === 'blocked' ? 'untrusted-sender' : ''}"
+            aria-label=${label}
+            data-matrix-trust=${word || 'unverified'}
+            @click=${(e: MouseEvent) => {
+                e.stopPropagation();
+                if (this.selecting) return;
+                const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
+                const fp = m.sender_fp ?? '';
+                this.#fire('shield-menu', {
+                    ts: m.timestamp,
+                    fingerprint: fp,
+                    title: label,
+                    subtitle: m.is_outgoing ? (this.senderDevice ? t('Sent from: {device}', { device: this.senderDevice }) : '') : fp,
+                    trustable: false,
+                    x: e.clientX || r.left,
+                    y: e.clientY || r.bottom,
+                });
+            }}
+        >
+            ${shield(matrixShieldTrust(word), matrixShieldFill(word), 16)}
+        </button>`;
+    }
+
+    /**
+     * A retracted row whose earlier forms libtacky kept (`has_history`: a
+     * message is never deleted, a retraction -- a Matrix redaction too --
+     * keeps what it said as a revision): "Show history" under the
+     * tombstone, opening the message's history where this build has that
+     * window (`message-history`).
+     */
+    #historyLink(m: Message) {
+        return html`<button type="button" class="show-history link" @click=${(e: Event) => {
+            e.stopPropagation();
+            this.#fire('show-history', { ts: m.timestamp });
+        }}>${t('Show history')}</button>`;
+    }
+
+    /**
      * Why the bubble is red, if it is (the user, 2026-10-12: "if refused
      * key - the *incoming message* bubble background should be red. as well
      * as unencrypted message in encrypted conversation should be red"): an
@@ -2172,6 +2242,7 @@ export class AimMessageRow extends LitElement {
     #danger(m: Message): 'refused' | 'plain' | '' {
         if (m.retracted) return '';
         if (m.encryption === 'omemo') return !m.is_outgoing && this.#shieldTrust(m) === 'refused' ? 'refused' : '';
+        if (m.encryption === 'matrix') return !m.is_outgoing && this.senderTrust === 'blocked' ? 'refused' : '';
         return this.exposed ? 'plain' : '';
     }
 
@@ -2545,4 +2616,12 @@ export function transportText(transport: string): string {
 function resourceOf(jid: string): string {
     const slash = jid.indexOf('/');
     return slash < 0 ? jid : jid.slice(slash + 1);
+}
+
+/**
+ * Open a message's history (its kept revisions) where this build has that
+ * window, the `message-history` sheet; nothing otherwise.
+ */
+export function openMessageHistory(store: Store, acc: string, chat: string, timestamp: number): void {
+    if (sheetRenderer('message-history')) store.ui.open('message-history', { acc, chat, timestamp });
 }

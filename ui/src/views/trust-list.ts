@@ -9,6 +9,18 @@ import { icon, type IconName } from './icon.js';
 import { sharedStyles } from './shared-styles.js';
 import './fingerprint.js';
 
+/**
+ * One segment of the picker. `tone` colours it when picked where its value
+ * is not one of OMEMO's three (a Matrix picker's `verified`, `unverified`,
+ * `blocked`: encryption-info.ts).
+ */
+export interface TrustOption {
+    value: string;
+    label: string;
+    glyph: IconName;
+    tone?: 'positive' | 'warning' | 'negative';
+}
+
 const OPTIONS: ReadonlyArray<{ value: TrustChoice; label: string; glyph: IconName }> = [
     { value: 'trusted', label: t('Trust'), glyph: 'check' },
     { value: 'undecided', label: t('Undecided'), glyph: 'questionMark' },
@@ -112,6 +124,21 @@ export class AimTrustPicker extends LitElement {
                 border-color: var(--negative);
             }
 
+            button[aria-checked='true'][data-tone='positive'] {
+                color: var(--positive);
+                border-color: var(--positive);
+            }
+
+            button[aria-checked='true'][data-tone='warning'] {
+                color: var(--warning);
+                border-color: var(--warning);
+            }
+
+            button[aria-checked='true'][data-tone='negative'] {
+                color: var(--negative);
+                border-color: var(--negative);
+            }
+
             button:hover:not([aria-checked='true']) {
                 color: var(--text-primary);
             }
@@ -122,13 +149,17 @@ export class AimTrustPicker extends LitElement {
 
     @property({ type: String }) label = t('Trust');
 
+    /** The segments: OMEMO's three unless a caller gives its own (`TrustOption`). */
+    @property({ attribute: false }) options: ReadonlyArray<TrustOption> = OPTIONS;
+
     override render() {
         return html`<div class="track" role="radiogroup" aria-label=${this.label}>
-            ${OPTIONS.map(
-                (o) => html`<button
+            ${this.options.map(
+                (o: TrustOption) => html`<button
                     type="button"
                     role="radio"
                     data-value=${o.value}
+                    data-tone=${o.tone ?? nothing}
                     title=${o.label}
                     aria-checked=${this.trust === o.value ? 'true' : 'false'}
                     @click=${() => this.#pick(o.value)}
@@ -139,7 +170,7 @@ export class AimTrustPicker extends LitElement {
         </div>`;
     }
 
-    #pick(value: TrustChoice) {
+    #pick(value: string) {
         if (value === this.trust) return;
         this.dispatchEvent(new CustomEvent('pick', { detail: { trust: value }, bubbles: true, composed: true }));
     }

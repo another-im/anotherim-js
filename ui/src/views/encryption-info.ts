@@ -5,7 +5,7 @@ import { t } from '../i18n/index.js';
 import type { Store } from '../state/store.js';
 import { sameChat } from '../protocol/model.js';
 import { omemoChats, type OmemoChatState } from '../state/omemo-chat.js';
-import { gatewayExplanation, gatewayFor, gatewayLine, type GatewayChat } from '../state/gateway-chat.js';
+import { gatewayExplanation, gatewayFor, gatewayLine, matrixExplanation, matrixLine, matrixRoomLine, type GatewayChat } from '../state/gateway-chat.js';
 import { omemoRooms, unreachableReason, type OmemoRoomState } from '../state/omemo-room.js';
 import type { OmemoMemberKeys } from '../protocol/generated/api.js';
 import { roomOf } from '../state/chat-actions.js';
@@ -22,6 +22,35 @@ import './own-review.js';
 import { omemoDevices } from '../state/omemo.js';
 import type { OmemoMode } from '../protocol/generated/api.js';
 import { reason } from '../state/reason.js';
+import { matrixChats, matrixTrustWord, type MatrixView } from '../state/matrix.js';
+import type { MatrixDevice, MatrixMember, MatrixTrust } from '../protocol/generated/api.js';
+import { fromBase64 } from '../protocol/bytes.js';
+import { matrixShieldFill, matrixShieldTrust, shield, shieldStyles } from './shield.js';
+import type { TrustOption } from './trust-list.js';
+
+/** A Matrix device's three trusts as the picker's segments, in Matrix's words (Element's). */
+export const MATRIX_TRUST_OPTIONS: ReadonlyArray<TrustOption> = [
+    { value: 'verified', label: t('Verified'), glyph: 'check', tone: 'positive' },
+    { value: 'unverified', label: t('Not verified'), glyph: 'questionMark', tone: 'warning' },
+    { value: 'blocked', label: t('Blocked'), glyph: 'close', tone: 'negative' },
+];
+
+/** A Matrix key (unpadded base64, as Matrix carries it) as hex, for the fingerprint widget's groups; '' when it does not decode. */
+export function matrixKeyHex(b64: string): string {
+    const clean = b64.replace(/\s+/g, '').replace(/-/g, '+').replace(/_/g, '/');
+    if (!clean) return '';
+    try {
+        const bytes = fromBase64(clean + '='.repeat((4 - (clean.length % 4)) % 4));
+        return Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
+    } catch {
+        return '';
+    }
+}
+
+/** A Matrix key as Element shows it for comparison: base64 in groups of four. */
+export function matrixKeyGroups(b64: string): string {
+    return (b64.match(/.{1,4}/g) ?? []).join(' ');
+}
 import { ownDevicesToReview } from '../state/own-review.js';
 
 /** The state line's heading: what the next message will be. */
@@ -141,9 +170,70 @@ export class AimEncryptionInfo extends LitElement {
     static override styles = [
         sharedStyles,
         formStyles,
+        shieldStyles,
         css`
             :host {
                 display: contents;
+            }
+
+            /* A Matrix device: its shield, name and trust, the picker at the end, the key under. */
+            .mx-device {
+                display: grid;
+                grid-template-columns: auto minmax(0, 1fr) auto;
+                grid-template-areas:
+                    'shield text picker'
+                    'key key key';
+                column-gap: 10px;
+                row-gap: 4px;
+                align-items: center;
+                padding: 6px 0;
+                --shield-cut: var(--surface);
+            }
+
+            .mx-device .mx-shield {
+                grid-area: shield;
+                display: inline-flex;
+            }
+
+            .mx-device .text {
+                grid-area: text;
+                min-width: 0;
+                overflow-wrap: anywhere;
+            }
+
+            .mx-device .sub {
+                display: block;
+                color: var(--text-dim);
+                font-size: var(--font-size-small);
+            }
+
+            .mx-device aim-trust-picker {
+                grid-area: picker;
+            }
+
+            .mx-device .key {
+                grid-area: key;
+                min-width: 0;
+            }
+
+            .mx-device .b64 {
+                margin: 0;
+                font-family: var(--font-mono);
+                font-size: var(--font-size-tiny);
+                color: var(--text-dim);
+                overflow-wrap: anywhere;
+            }
+
+            .mx-member-head {
+                display: flex;
+                flex-wrap: wrap;
+                align-items: center;
+                gap: 8px;
+            }
+
+            .mx-member-head h4 {
+                flex: 1;
+                min-width: 0;
             }
 
             .status {
@@ -339,6 +429,7 @@ export class AimEncryptionInfo extends LitElement {
         super.connectedCallback();
         const bump = () => this.rev++;
         this.#off = [
+            matrixChats(this.store).subscribe(bump),
             omemoChats(this.store).subscribe(bump),
             omemoRooms(this.store).subscribe(bump),
             this.store.subscribe(bump),
@@ -347,8 +438,10 @@ export class AimEncryptionInfo extends LitElement {
         if (this.jid.endsWith('?join')) this.room = true;
         if (this.room) {
             this.jid = roomOf(this.jid);
+            this.#matrixRead();
             return;
         }
+        if (this.#matrixRead()) return;
         // The keys behind the window: fetched ahead, so a contact whose lists
         // were never asked for gets a verdict rather than "being fetched".
         try {
@@ -375,6 +468,7 @@ export class AimEncryptionInfo extends LitElement {
 
     override render() {
         void this.rev;
+        if (this.acc && this.jid && matrixChats(this.store).isMatrix(this.acc, this.jid)) return this.#renderMatrix();
         if (this.room) return this.#renderRoom();
         if (this.acc && this.jid === this.acc) return this.#renderOwn();
         const st = omemoChats(this.store).get(this.acc, this.jid);
@@ -408,6 +502,142 @@ export class AimEncryptionInfo extends LitElement {
             </section>
             ${this.#ownSection()}
         </aim-sheet>`;
+    }
+
+
+    /** A Matrix chat's devices read afresh as the window opens; true for a Matrix chat. */
+    #matrixRead(): boolean {
+        const mx = matrixChats(this.store);
+        if (!this.acc || !this.jid || !mx.isMatrix(this.acc, this.jid)) return false;
+        try {
+            mx.refresh(this.acc, this.jid);
+            mx.ownKeys(this.acc);
+        } catch {
+            // No backend to ask: the row's facts stand.
+        }
+        return true;
+    }
+
+    /**
+     * A Matrix chat (state/matrix.ts; matrix-e2ee-design.md §5): what it is
+     * -- "Via Matrix, end-to-end encrypted", "This room is encrypted on
+     * Matrix", or not yet, with Encrypt this chat --, then each member with
+     * "Verify with emoji" and their devices, each with its shield, its
+     * Ed25519 key (the hex groups the app compares keys in, and the base64
+     * Element shows), and a picker: Verified, Not verified, Blocked. Our own
+     * devices last, each marked cross-signed or not: the OMEMO device link
+     * verifies them (§3.5), so there is nothing to pick there.
+     */
+    #renderMatrix() {
+        const mx = matrixChats(this.store);
+        const v = mx.view(this.acc, this.jid);
+        const via = this.room ? null : gatewayFor(this.store, this.acc, this.jid);
+        const title = this.room ? matrixRoomLine(v.encrypted) : matrixLine(via, v.encrypted);
+        const own = this.#matrixOwnMxid(v);
+        const others = v.members.filter((m) => m.mxid !== own);
+        const mine = v.members.find((m) => m.mxid === own);
+        return html`<aim-sheet heading=${t('Encryption information')}>
+            <section class="card status matrix ${v.encrypted ? 'on' : 'off'}" data-matrix-trust=${v.trust}>
+                <span class="glyph">${v.encrypted ? shield(matrixShieldTrust(v.trust), matrixShieldFill(v.trust), 22) : icon('lockOpen', 22)}</span>
+                <div>
+                    <h3 class="title">${title}</h3>
+                    <p class="why">${matrixExplanation(via, v.encrypted, this.room)}</p>
+                </div>
+                ${v.encrypted
+                    ? nothing
+                    : html`<button type="button" class="btn encrypt" @click=${() => this.#matrixEncrypt()}>${t('Encrypt this chat')}</button>`}
+            </section>
+            <section class="card keys matrix-members">
+                <h3>${this.room ? t("Members' devices") : t('Their devices')}</h3>
+                <p class="caption">${t("Verify with emoji, or compare a device's key with what their app shows, before you mark it verified.")}</p>
+                ${!v.known
+                    ? html`<p class="caption reading">${t("Reading the members' devices…")}</p>`
+                    : others.length
+                      ? repeat(
+                            others,
+                            (m) => m.mxid,
+                            (m) => this.#matrixMember(m),
+                        )
+                      : html`<p class="caption no-members">${t('No other members are known yet.')}</p>`}
+            </section>
+            ${mine && mine.devices.length
+                ? html`<section class="card keys matrix-own">
+                      <h3>${t('Your devices')}</h3>
+                      <p class="caption">${t('Your devices are verified for Matrix through the device link, as for OMEMO.')}</p>
+                      ${mine.devices.map((d) => this.#matrixOwnDevice(d, v))}
+                  </section>`
+                : nothing}
+        </aim-sheet>`;
+    }
+
+    /** Our own Matrix id: `own_keys`, else the member holding this device. */
+    #matrixOwnMxid(v: MatrixView): string {
+        const keys = matrixChats(this.store).ownKeys(this.acc);
+        if (keys?.mxid) return keys.mxid;
+        return v.members.find((m) => m.devices.some((d) => d.device_id === v.ownDevice))?.mxid ?? '';
+    }
+
+    #matrixMember(m: MatrixMember) {
+        const name = m.name || m.mxid;
+        return html`<div class="member matrix-member" data-mxid=${m.mxid}>
+            <div class="mx-member-head">
+                <h4 class="member-name">
+                    ${name} ${name !== m.mxid ? html`<span class="member-jid">${m.mxid}</span>` : nothing}
+                </h4>
+                ${m.verified
+                    ? html`<span class="caption verified-user">${t('Verified')}</span>`
+                    : html`<button type="button" class="btn btn--quiet verify-emoji" @click=${() => this.#matrixVerify(m.mxid)}>${t('Verify with emoji')}</button>`}
+            </div>
+            ${m.devices.length
+                ? m.devices.map((d) => this.#matrixDevice(d))
+                : html`<p class="caption member-attention">${t('No devices with keys: messages cannot be encrypted for them.')}</p>`}
+        </div>`;
+    }
+
+    #matrixDevice(d: MatrixDevice) {
+        const hex = matrixKeyHex(d.ed25519);
+        return html`<div class="mx-device" data-device=${d.device_id} data-trust=${d.trust}>
+            <span class="mx-shield">${shield(matrixShieldTrust(d.trust), matrixShieldFill(d.trust), 18)}</span>
+            <span class="text">
+                <strong>${d.name || d.device_id}</strong>
+                <span class="sub">${d.name ? `${d.device_id} · ` : ''}${matrixTrustWord(d.trust)}${d.signed_by_ssk ? ` · ${t('cross-signed')}` : ''}</span>
+            </span>
+            <aim-trust-picker
+                .options=${MATRIX_TRUST_OPTIONS}
+                .trust=${d.trust}
+                .label=${t('Trust for {device}', { device: d.name || d.device_id })}
+                @pick=${(e: CustomEvent<{ trust: MatrixTrust }>) => matrixChats(this.store).setTrust(this.acc, d.mxid, d.device_id, e.detail.trust)}
+            ></aim-trust-picker>
+            <div class="key">
+                ${hex ? html`<aim-fingerprint compact .value=${hex} .ui=${this.store.ui}></aim-fingerprint>` : nothing}
+                <p class="b64" title=${t('The key as Matrix apps show it')}>${matrixKeyGroups(d.ed25519)}</p>
+            </div>
+        </div>`;
+    }
+
+    #matrixOwnDevice(d: MatrixDevice, v: MatrixView) {
+        const here = d.device_id === v.ownDevice;
+        return html`<div class="mx-device own" data-device=${d.device_id}>
+            <span class="mx-shield">${shield(d.signed_by_ssk ? 'verified' : 'unchecked', d.signed_by_ssk ? 'solid' : 'outline', 18)}</span>
+            <span class="text">
+                <strong>${here ? t('This device') : d.name || d.device_id}</strong>
+                <span class="sub">${d.device_id} · ${d.signed_by_ssk ? t('cross-signed') : t('not cross-signed yet')}</span>
+            </span>
+            <span></span>
+            <div class="key"><p class="b64">${matrixKeyGroups(d.ed25519)}</p></div>
+        </div>`;
+    }
+
+    #matrixEncrypt() {
+        matrixChats(this.store)
+            .setEncrypted(this.acc, this.jid)
+            .catch((err: unknown) => this.store.ui.toast(t('Could not encrypt the chat: {reason}', { reason: reason(err) }), 5000));
+    }
+
+    #matrixVerify(mxid: string) {
+        matrixChats(this.store)
+            .verify(this.acc, mxid)
+            .catch((err: unknown) => this.store.ui.toast(t('Could not start the verification: {reason}', { reason: reason(err) }), 5000));
     }
 
     /**

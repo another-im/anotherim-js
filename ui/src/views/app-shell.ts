@@ -28,6 +28,7 @@ import './add-account.js';
 import './backend-notice.js';
 import './certificate-prompt.js';
 import './new-device-prompt.js';
+import './matrix-sas.js';
 import './connection-notice.js';
 import { connectivity } from '../state/connectivity.js';
 import './pane-divider.js';
@@ -436,6 +437,7 @@ export class AimAppShell extends LitElement {
             <aim-backend-notice .store=${this.store}></aim-backend-notice>
             <aim-certificate-prompt .store=${this.store}></aim-certificate-prompt>
             <aim-new-device-prompt .store=${this.store}></aim-new-device-prompt>
+            <aim-matrix-sas .store=${this.store}></aim-matrix-sas>
             <aim-connection-notice .store=${this.store}></aim-connection-notice>
         `;
     }

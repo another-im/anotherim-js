@@ -1,0 +1,598 @@
+import type { JsonValue } from '../protocol/frames.js';
+import type { MatrixChatEntry, MatrixChatTrust, MatrixDevice, MatrixMember, MatrixOwnKeys, MatrixSas, MatrixSasStage, MatrixTrust } from '../protocol/generated/api.js';
+import { roomOf, type ChatEntry, type Message, type SasEmoji } from '../protocol/model.js';
+import { t } from '../i18n/index.js';
+import { onStoreOpen, type Store } from './store.js';
+import { reason } from './reason.js';
+
+/*
+ * Matrix end-to-end encryption in the app, the design's WP5
+ * (matrix-e2ee-design.md §5; the user, 2026-10-25: "let's start the Matrix
+ * plan which involves fork of mod_matrix_gw, olm/megolm rust library
+ * include", then "just go"). libtacky's module `matrix` (§3.3) holds the
+ * keys and does the crypto; this is what the views need of it:
+ *
+ *  - which chats are Matrix chats: a row the chat list marks with
+ *    `ChatEntry.matrix` (a 1:1 or a room through a gateway that advertises
+ *    urn:tacky:matrix-e2e:0), whether its room is encrypted and how far its
+ *    members' devices are verified, kept current by matrix <State>;
+ *  - each chat's members and their devices (`matrix state`, again on
+ *    <Members>), for the Encryption information window's device pickers and
+ *    the bubbles' shields, which find a row's device by its `sender_fp`
+ *    (the sending device's Ed25519 key);
+ *  - the devices waiting for the user (<KeyChanged>, <NewDevice>), which
+ *    the key-review card counts until a trust is picked for each;
+ *  - why a message could not be read yet (<DecryptFailed>, a withheld key);
+ *  - the emoji verifications under way (<Sas>), ours (`verify_user`) and
+ *    those asked of us, which the SAS sheet (views/matrix-sas.ts) draws.
+ *
+ * Own devices need nothing here: the OMEMO device link verifies them and
+ * carries the cross-signing keys (§3.5); `own_keys` only says whether this
+ * device is cross-signed.
+ */
+
+/** A Matrix chat as the views read it: what `matrix state` said, else what the chat list's row says. */
+export interface MatrixView {
+    /** `matrix state` has answered (members and devices are real). */
+    known: boolean;
+    encrypted: boolean;
+    trust: MatrixChatTrust;
+    roomId: string;
+    direct: boolean;
+    members: MatrixMember[];
+    ownDevice: string;
+    ownVerified: boolean;
+    attention: number;
+}
+
+/** An emoji verification, ours or asked of us. */
+export interface MatrixSasView {
+    acc: string;
+    txn: string;
+    mxid: string;
+    device: string;
+    stage: MatrixSasStage;
+    emoji: SasEmoji[];
+    decimal: number[];
+    reason: string;
+    /** We started it (`verify_user`); else the other side asked. */
+    ours: boolean;
+    /** The user answered "They match": waiting for the other side's. */
+    matched: boolean;
+}
+
+/** A device waiting for the user's look: its key changed under its id, or a verified user has a new one. */
+export interface MatrixAttention {
+    acc: string;
+    mxid: string;
+    device: string;
+    kind: 'changed' | 'new';
+}
+
+/** Why a chat's messages could not be read yet (<DecryptFailed>). */
+export interface MatrixFailure {
+    reason: string;
+    text: string;
+}
+
+const STAGES: readonly MatrixSasStage[] = ['requested', 'ready', 'started', 'keys', 'mac', 'done', 'cancelled'];
+
+function str(v: unknown): string {
+    return typeof v === 'string' ? v : v === undefined || v === null ? '' : String(v);
+}
+
+function bool(v: unknown): boolean {
+    return v === true || v === 1 || v === '1' || v === 'true';
+}
+
+function num(v: unknown): number {
+    const n = Number(v);
+    return Number.isFinite(n) ? n : 0;
+}
+
+function trustOf(v: unknown): MatrixTrust {
+    const s = str(v);
+    return s === 'verified' || s === 'blocked' ? s : 'unverified';
+}
+
+/** One `MatrixDevice`, whatever came. */
+export function deviceFrom(raw: unknown, mxid = ''): MatrixDevice {
+    const r = (raw ?? {}) as Record<string, unknown>;
+    return {
+        mxid: str(r.mxid) || mxid,
+        device_id: str(r.device_id),
+        name: str(r.name),
+        ed25519: str(r.ed25519),
+        curve25519: str(r.curve25519),
+        trust: trustOf(r.trust),
+        signed_by_ssk: bool(r.signed_by_ssk),
+        first_seen: num(r.first_seen),
+        last_used: num(r.last_used),
+    };
+}
+
+/** `MatrixMember`s, whatever came. */
+export function membersFrom(raw: unknown): MatrixMember[] {
+    if (!Array.isArray(raw)) return [];
+    return raw
+        .map((m) => {
+            const r = (m ?? {}) as Record<string, unknown>;
+            const mxid = str(r.mxid);
+            return {
+                mxid,
+                name: str(r.name),
+                verified: bool(r.verified),
+                devices: Array.isArray(r.devices) ? r.devices.map((d) => deviceFrom(d, mxid)).filter((d) => d.device_id) : [],
+            };
+        })
+        .filter((m) => m.mxid);
+}
+
+/**
+ * The SAS emoji as <Sas> gives them: `SasEmoji` objects, or -- what the
+ * calls' SAS does -- two lists, the emoji and their names.
+ */
+export function sasEmojiFrom(raw: unknown, names?: unknown): SasEmoji[] {
+    if (!Array.isArray(raw)) return [];
+    const n = Array.isArray(names) ? names : [];
+    return raw.map((e, i) => {
+        if (e && typeof e === 'object') {
+            const r = e as Record<string, unknown>;
+            return { emoji: str(r.emoji), name: str(r.name) };
+        }
+        return { emoji: str(e), name: str(n[i]) };
+    });
+}
+
+/** A `MatrixSas` reply or a <Sas> event, as the sheet reads it. */
+export function sasFrom(acc: string, raw: unknown, ours: boolean): MatrixSasView {
+    const r = (raw ?? {}) as Record<string, unknown>;
+    const stage = str(r.stage) as MatrixSasStage;
+    return {
+        acc,
+        txn: str(r.txn),
+        mxid: str(r.mxid),
+        device: str(r.device),
+        stage: STAGES.includes(stage) ? stage : 'requested',
+        emoji: sasEmojiFrom(r.emoji, r.emoji_names),
+        decimal: Array.isArray(r.decimal) ? r.decimal.map(num) : [],
+        reason: str(r.reason),
+        ours,
+        matched: false,
+    };
+}
+
+/**
+ * The chat's trust in a word from its members' devices, as libtacky words
+ * `ChatEntry.matrix.trust`: our own devices left out (the OMEMO link
+ * verifies those), `verified` when every other device is, `unverified`
+ * when none is, `mixed` between; `none` when the room is not encrypted.
+ */
+export function chatTrustOf(members: readonly MatrixMember[], ownMxid: string, encrypted: boolean): MatrixChatTrust {
+    if (!encrypted) return 'none';
+    const devices = members.filter((m) => m.mxid !== ownMxid).flatMap((m) => m.devices);
+    if (devices.length === 0) return 'unverified';
+    const verified = devices.filter((d) => d.trust === 'verified').length;
+    if (verified === devices.length) return 'verified';
+    return verified === 0 ? 'unverified' : 'mixed';
+}
+
+const ESCAPES: Record<string, string> = {
+    '20': ' ',
+    '22': '"',
+    '26': '&',
+    '27': "'",
+    '2f': '/',
+    '3a': ':',
+    '3c': '<',
+    '3e': '>',
+    '40': '@',
+    '5c': '\\',
+};
+
+/** XEP-0106's escapes undone, as mod_matrix_gw escapes a Matrix localpart into a JID's. */
+function unescapeNode(s: string): string {
+    return s.replace(/\\([0-9a-fA-F]{2})/g, (all, hex: string) => ESCAPES[hex.toLowerCase()] ?? all);
+}
+
+/**
+ * The Matrix id a gateway JID stands for: a 1:1's `bob%matrix.org@<gateway>`
+ * is `@bob:matrix.org`, a room occupant's `<room>@<gateway>/bob:matrix.org`
+ * too; '' for anything else.
+ */
+export function mxidOf(jid: string): string {
+    const slash = jid.indexOf('/');
+    if (slash >= 0) {
+        const nick = jid.slice(slash + 1);
+        const colon = nick.indexOf(':');
+        if (colon > 0) return `@${nick.replace(/^@/, '')}`;
+        return '';
+    }
+    const at = jid.indexOf('@');
+    if (at <= 0) return '';
+    const node = unescapeNode(jid.slice(0, at));
+    const pct = node.lastIndexOf('%');
+    if (pct <= 0 || node.startsWith('!') || node.startsWith('#')) return '';
+    return `@${node.slice(0, pct)}:${node.slice(pct + 1)}`;
+}
+
+/** A device's trust in words: Verified, Not verified, Blocked. */
+export function matrixTrustWord(trust: string): string {
+    switch (trust) {
+        case 'verified':
+            return t('Verified');
+        case 'blocked':
+            return t('Blocked');
+        default:
+            return t('Not verified');
+    }
+}
+
+/** Why a verification was cancelled, by its m.key.verification.cancel code. */
+export function sasCancelText(code: string): string {
+    switch (code) {
+        case '':
+        case 'm.user':
+            return t('The verification was cancelled.');
+        case 'm.timeout':
+            return t('The verification took too long and was cancelled.');
+        case 'm.mismatched_sas':
+            return t('The emoji did not match. The verification was cancelled.');
+        case 'm.key_mismatch':
+        case 'm.mismatched_commitment':
+            return t("The keys did not match what the other side announced. Don't trust this device until you have checked it again.");
+        case 'm.accepted':
+            return t('The request was answered on another of your devices.');
+        case 'm.unknown_method':
+        case 'm.unexpected_message':
+        case 'm.unknown_transaction':
+            return t("The other app doesn't support this kind of verification.");
+        default:
+            return t('The verification was cancelled ({code}).', { code });
+    }
+}
+
+const NONE: MatrixView = {
+    known: false,
+    encrypted: false,
+    trust: 'none',
+    roomId: '',
+    direct: false,
+    members: [],
+    ownDevice: '',
+    ownVerified: false,
+    attention: 0,
+};
+
+function key(acc: string, jid: string): string {
+    return `${acc}\n${roomOf(jid)}`;
+}
+
+export class MatrixChats {
+    #store: Store;
+    #views = new Map<string, MatrixView>();
+    /** What <State> said ahead of the row and `matrix state`, by chat. */
+    #encrypted = new Map<string, boolean>();
+    #asking = new Set<string>();
+    #failed = new Set<string>();
+    #failures = new Map<string, MatrixFailure>();
+    #attention: MatrixAttention[] = [];
+    #sas = new Map<string, MatrixSasView>();
+    /** Requests asked of us that the user put away (Ignore): not shown again. */
+    #ignored = new Set<string>();
+    #own = new Map<string, MatrixOwnKeys | null>();
+    #listeners = new Set<() => void>();
+
+    constructor(store: Store) {
+        this.#store = store;
+        const on = (name: string, fn: (acc: string, args: Record<string, JsonValue>) => void) =>
+            store.backend.on('matrix', name, (args) => {
+                const a = (args ?? {}) as Record<string, JsonValue>;
+                fn(str(a.acc) || store.state.activeAccount, a);
+            });
+        on('State', (acc, a) => {
+            const jid = str(a.jid);
+            if (!jid) return;
+            const k = key(acc, jid);
+            this.#encrypted.set(k, bool(a.encrypted));
+            const v = this.#views.get(k);
+            if (v) this.#views.set(k, { ...v, encrypted: bool(a.encrypted), attention: num(a.attention) });
+            this.#reread(acc, jid);
+            this.#changed();
+        });
+        on('Members', (acc, a) => {
+            const jid = str(a.jid);
+            if (jid) this.#reread(acc, jid);
+        });
+        on('KeyChanged', (acc, a) => this.#attend({ acc, mxid: str(a.mxid), device: str(a.device), kind: 'changed' }));
+        on('NewDevice', (acc, a) => this.#attend({ acc, mxid: str(a.mxid), device: str(a.device), kind: 'new' }));
+        on('DecryptFailed', (acc, a) => {
+            const jid = str(a.jid);
+            if (!jid) return;
+            this.#failures.set(key(acc, jid), { reason: str(a.reason), text: str(a.text) });
+            this.#changed();
+        });
+        on('Sas', (acc, a) => this.#onSas(acc, a));
+        on('OwnKeysReady', (acc) => {
+            this.#own.delete(acc);
+            this.ownKeys(acc);
+        });
+        store.subscribe(() => this.#changed());
+        store.onConnected((acc) => {
+            for (const k of [...this.#failed]) if (k.startsWith(`${acc}\n`)) this.#failed.delete(k);
+        });
+    }
+
+    subscribe(fn: () => void): () => void {
+        this.#listeners.add(fn);
+        return () => this.#listeners.delete(fn);
+    }
+
+    /** The chat list's row for the chat (a room's under `?join`). */
+    #row(acc: string, jid: string): ChatEntry | undefined {
+        const bare = roomOf(jid);
+        return this.#store.state.chats.find((c) => roomOf(c.jid) === bare && (!c.acc || c.acc === acc));
+    }
+
+    /** The row's Matrix facts, with <State> laid over them; null for a chat that is no Matrix chat. */
+    entry(acc: string, jid: string): MatrixChatEntry | null {
+        const k = key(acc, jid);
+        const row = this.#row(acc, jid)?.matrix;
+        const view = this.#views.get(k);
+        if (!row && !view) return null;
+        const encrypted = this.#encrypted.get(k) ?? view?.encrypted ?? bool(row?.encrypted);
+        const trust = view?.known ? chatTrustOf(view.members, this.#own.get(acc)?.mxid ?? '', encrypted) : encrypted ? (row?.trust ?? 'unverified') : 'none';
+        return { encrypted, trust: encrypted && trust === 'none' ? 'unverified' : trust };
+    }
+
+    /** Whether the chat is a Matrix chat this device can encrypt in. */
+    isMatrix(acc: string, jid: string): boolean {
+        return !!acc && !!jid && this.entry(acc, jid) !== null;
+    }
+
+    /** The chat as known now, `matrix state` asked behind it once. */
+    view(acc: string, jid: string): MatrixView {
+        const k = key(acc, jid);
+        const v = this.#views.get(k);
+        if (!v && !this.#asking.has(k) && !this.#failed.has(k) && this.#row(acc, jid)?.matrix) this.#read(acc, jid);
+        const e = this.entry(acc, jid);
+        if (!v) return e ? { ...NONE, encrypted: e.encrypted, trust: e.trust } : NONE;
+        return { ...v, encrypted: e?.encrypted ?? v.encrypted, trust: e?.trust ?? v.trust };
+    }
+
+    /** Ask again, now: after <Members>, a trust set, or a chat opened anew. */
+    refresh(acc: string, jid: string): void {
+        this.#failed.delete(key(acc, jid));
+        this.#read(acc, jid);
+    }
+
+    #reread(acc: string, jid: string): void {
+        if (this.#views.has(key(acc, jid))) this.#read(acc, jid);
+    }
+
+    #read(acc: string, jid: string): void {
+        const k = key(acc, jid);
+        if (this.#asking.has(k)) return;
+        this.#asking.add(k);
+        let p: Promise<unknown>;
+        try {
+            p = this.#store.api.matrixState(acc, roomOf(jid));
+        } catch {
+            this.#asking.delete(k);
+            return;
+        }
+        p.then(
+            (raw) => {
+                const r = (raw ?? {}) as Record<string, unknown>;
+                const members = membersFrom(r.members);
+                const encrypted = bool(r.encrypted);
+                this.#encrypted.set(k, encrypted);
+                this.#views.set(k, {
+                    known: true,
+                    encrypted,
+                    trust: chatTrustOf(members, this.#own.get(acc)?.mxid ?? '', encrypted),
+                    roomId: str(r.room_id),
+                    direct: bool(r.direct),
+                    members,
+                    ownDevice: str(r.own_device),
+                    ownVerified: bool(r.own_verified),
+                    attention: num(r.attention),
+                });
+                this.#changed();
+            },
+            () => {
+                this.#failed.add(k);
+            },
+        ).finally(() => this.#asking.delete(k));
+    }
+
+    /** Every device of every member of every chat read, by owner and id. */
+    #devices(acc: string): MatrixDevice[] {
+        const out: MatrixDevice[] = [];
+        for (const [k, v] of this.#views) if (k.startsWith(`${acc}\n`)) for (const m of v.members) out.push(...m.devices);
+        return out;
+    }
+
+    /** The device whose Ed25519 key a row names (`sender_fp`), among the chat's members, else any chat's. */
+    deviceByKey(acc: string, jid: string, ed25519: string): MatrixDevice | undefined {
+        if (!ed25519) return undefined;
+        const here = this.#views.get(key(acc, jid))?.members.flatMap((m) => m.devices) ?? [];
+        return here.find((d) => d.ed25519 === ed25519) ?? this.#devices(acc).find((d) => d.ed25519 === ed25519);
+    }
+
+    /** A member's name as the chat has it, else the Matrix id. */
+    memberName(acc: string, mxid: string): string {
+        for (const [k, v] of this.#views) {
+            if (!k.startsWith(`${acc}\n`)) continue;
+            const m = v.members.find((x) => x.mxid === mxid);
+            if (m?.name) return m.name;
+        }
+        return mxid;
+    }
+
+    /** Encryption on (`matrix set_encrypted`); the row and <State> follow. */
+    async setEncrypted(acc: string, jid: string): Promise<void> {
+        await this.#store.api.matrixSetEncrypted(acc, roomOf(jid));
+        this.#encrypted.set(key(acc, jid), true);
+        this.#reread(acc, jid);
+        this.#changed();
+    }
+
+    /** A device's trust picked: drawn at once, told to libtacky, and the devices read again. */
+    setTrust(acc: string, mxid: string, device: string, trust: MatrixTrust): void {
+        for (const [k, v] of this.#views) {
+            if (!k.startsWith(`${acc}\n`)) continue;
+            if (!v.members.some((m) => m.mxid === mxid)) continue;
+            const members = v.members.map((m) =>
+                m.mxid !== mxid ? m : { ...m, devices: m.devices.map((d) => (d.device_id === device ? { ...d, trust } : d)) },
+            );
+            this.#views.set(k, { ...v, members, trust: chatTrustOf(members, this.#own.get(acc)?.mxid ?? '', v.encrypted) });
+        }
+        this.#attention = this.#attention.filter((a) => !(a.acc === acc && a.mxid === mxid && a.device === device));
+        this.#store.api.matrixTrust(acc, mxid, device, trust);
+        this.#changed();
+    }
+
+    // -- attention: the key-review card's Matrix items --
+
+    #attend(a: MatrixAttention): void {
+        if (!a.mxid || !a.device) return;
+        if (this.#attention.some((x) => x.acc === a.acc && x.mxid === a.mxid && x.device === a.device)) {
+            // A key change outranks a new device.
+            if (a.kind === 'changed') this.#attention = this.#attention.map((x) => (x.acc === a.acc && x.mxid === a.mxid && x.device === a.device ? a : x));
+        } else {
+            this.#attention = [...this.#attention, a];
+        }
+        for (const [k, v] of this.#views) if (k.startsWith(`${a.acc}\n`) && v.members.some((m) => m.mxid === a.mxid)) this.#read(a.acc, k.slice(a.acc.length + 1));
+        this.#changed();
+    }
+
+    /** The devices of the chat's members waiting for the user. */
+    attention(acc: string, jid: string): MatrixAttention[] {
+        const v = this.#views.get(key(acc, jid));
+        const direct = mxidOf(roomOf(jid));
+        return this.#attention.filter((a) => a.acc === acc && (a.mxid === direct || (v?.members.some((m) => m.mxid === a.mxid) ?? false)));
+    }
+
+    // -- unreadable messages --
+
+    /** Why the chat's last unreadable message could not be read, if libtacky said. */
+    failure(acc: string, jid: string): MatrixFailure | null {
+        return this.#failures.get(key(acc, jid)) ?? null;
+    }
+
+    /** Ask our own devices again for the missing keys (`matrix request_keys`). */
+    async requestKeys(acc: string, jid: string): Promise<void> {
+        await this.#store.api.matrixRequestKeys(acc, roomOf(jid));
+    }
+
+    // -- own keys --
+
+    /** This device's Matrix identity, asked once; null until it answers (or when it cannot). */
+    ownKeys(acc: string): MatrixOwnKeys | null {
+        if (this.#own.has(acc)) return this.#own.get(acc) ?? null;
+        this.#own.set(acc, null);
+        try {
+            this.#store.api.matrixOwnKeys(acc).then(
+                (k) => {
+                    this.#own.set(acc, k);
+                    this.#changed();
+                },
+                () => this.#own.delete(acc),
+            );
+        } catch {
+            this.#own.delete(acc);
+        }
+        return null;
+    }
+
+    // -- emoji verification --
+
+    #onSas(acc: string, a: Record<string, JsonValue>): void {
+        const txn = str(a.txn);
+        if (!txn) return;
+        const was = this.#sas.get(txn);
+        const next = sasFrom(acc, a, was?.ours ?? false);
+        // A request asked of us that the user ignored stays away; a later
+        // stage of it (they started from another of our devices) too.
+        if (!was && this.#ignored.has(txn)) return;
+        this.#sas.set(txn, { ...next, matched: (was?.matched ?? false) && next.stage !== 'cancelled', device: next.device || was?.device || '' });
+        if (next.stage === 'done') this.#rereadAbout(acc, next.mxid);
+        this.#changed();
+    }
+
+    #rereadAbout(acc: string, mxid: string): void {
+        for (const [k, v] of this.#views) if (k.startsWith(`${acc}\n`) && v.members.some((m) => m.mxid === mxid)) this.#read(acc, k.slice(acc.length + 1));
+    }
+
+    /** The verification the sheet shows: the newest one under way or just ended and not put away. */
+    get sas(): MatrixSasView | null {
+        const all = [...this.#sas.values()];
+        return all.length ? all[all.length - 1]! : null;
+    }
+
+    /** Every verification held, oldest first. */
+    get verifications(): MatrixSasView[] {
+        return [...this.#sas.values()];
+    }
+
+    /** Start an emoji verification with a user (in the DM) or one device of theirs. */
+    async verify(acc: string, mxid: string, device = ''): Promise<MatrixSasView> {
+        const reply = await this.#store.api.matrixVerifyUser(acc, mxid, device);
+        const view = sasFrom(acc, reply as MatrixSas, true);
+        const txn = view.txn || `local-${mxid}-${device}`;
+        // A <Sas> may have come ahead of the reply: it keeps its later stage.
+        const ahead = this.#sas.get(txn);
+        this.#sas.delete(txn);
+        this.#sas.set(txn, ahead ? { ...ahead, ours: true } : { ...view, txn, mxid: view.mxid || mxid, device: view.device || device });
+        this.#changed();
+        return this.#sas.get(txn)!;
+    }
+
+    /** The user's answer: accept a request, the emoji match or not, or cancel. */
+    async answer(txn: string, answer: 'accept' | 'match' | 'mismatch' | 'cancel'): Promise<void> {
+        const s = this.#sas.get(txn);
+        if (!s) return;
+        if (answer === 'match') this.#sas.set(txn, { ...s, matched: true });
+        if (answer === 'accept') this.#sas.set(txn, { ...s, stage: 'ready' });
+        this.#changed();
+        try {
+            await this.#store.api.matrixSas(s.acc, txn, answer);
+        } catch (err) {
+            if (answer === 'match') this.#sas.set(txn, { ...s, matched: false });
+            this.#store.ui.toast(t('Could not answer the verification: {reason}', { reason: reason(err) }), 5000);
+            this.#changed();
+            return;
+        }
+        if (answer === 'cancel' || answer === 'mismatch') {
+            const now = this.#sas.get(txn);
+            if (now && now.stage !== 'cancelled') this.#sas.set(txn, { ...now, stage: 'cancelled', reason: answer === 'mismatch' ? 'm.mismatched_sas' : 'm.user' });
+            this.#changed();
+        }
+    }
+
+    /** Put a request asked of us away without answering (it expires on its own), or close an ended one. */
+    dismiss(txn: string): void {
+        const s = this.#sas.get(txn);
+        if (!s) return;
+        if (!s.ours && s.stage === 'requested') this.#ignored.add(txn);
+        this.#sas.delete(txn);
+        this.#changed();
+    }
+
+    #changed(): void {
+        for (const fn of [...this.#listeners]) fn();
+    }
+}
+
+export function matrixChats(store: Store): MatrixChats {
+    return store.feature('matrix', (s) => new MatrixChats(s));
+}
+
+// A <Sas> asked of us before any view looked is not lost.
+onStoreOpen((store) => void matrixChats(store));
+
+/** Whether a message row is a Matrix one: encrypted with Megolm, or a placeholder waiting for its key. */
+export function isMatrixRow(m: Pick<Message, 'encryption' | 'unreadable'>): boolean {
+    return m.encryption === 'matrix' || m.unreadable === 'matrix_key';
+}

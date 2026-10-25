@@ -75,6 +75,22 @@ talks to the server.
   simply dropped, with no question.
 
 **Added**
+- Matrix chats can be end-to-end encrypted, with Matrix's own encryption,
+  where your server's Matrix gateway supports it: the chat's padlock
+  becomes a shield (solid when every device of theirs is verified), its
+  menu offers Encrypt this chat (Matrix) or Verify with emoji, and the
+  line under it says "Via Matrix, end-to-end encrypted". Encryption
+  information lists each member's devices with their keys (as the app
+  shows keys and as Matrix apps do) and Verified, Not verified or Blocked
+  for each, and Verify with emoji compares seven emoji with the other
+  person's app, as Element does; a request from them asks you to Accept
+  or Ignore. A message whose key has not come yet says "Waiting for the
+  key…" and turns into the message when it does (a tap asks your other
+  devices again); a device that changed its key, or a new device of
+  someone you verified, shows in the key review bar. A retracted message
+  you can see the history of says Show history under it. Your own devices
+  are verified for Matrix through the device link, as for OMEMO. Rooms
+  through the gateway say whether they are encrypted on Matrix.
 - A room's notifications and its pin now reach your other apps on the
   same account that understand the standards for them: Mute… is saved in
   the room's bookmark as "never", Mentions only as "on mention", Every

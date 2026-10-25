@@ -7,6 +7,7 @@ import { omemoRooms } from '../state/omemo-room.js';
 import { needsReview, omemoDevices, wantsReview } from '../state/omemo.js';
 import { ownDevicesToReview } from '../state/own-review.js';
 import { roomOf } from '../state/chat-actions.js';
+import { matrixChats } from '../state/matrix.js';
 import { shield, shieldStyles } from './shield.js';
 import { openEncryptionInfo } from './encryption-info.js';
 import { sharedStyles } from './shared-styles.js';
@@ -44,6 +45,13 @@ import { sharedStyles } from './shared-styles.js';
  * no longer receive encrypted messages -- are counted again: the window
  * shows them now ("Your devices", `<aim-own-review>`), with Trust and Verify,
  * so the bar can be cleared there (`state/own-review.ts`).
+ *
+ * A Matrix chat (state/matrix.ts) has Matrix's devices in place of the
+ * OMEMO lists (matrix-e2ee-design.md §5): the card is up while one of its
+ * members' devices claims a new key under its id (<KeyChanged>, blocked
+ * until decided: "Bob's device changed its key") or a verified member has
+ * a new one (<NewDevice>), and goes once a trust is picked for each in the
+ * Encryption information window.
  *
  * Draws nothing otherwise.
  */
@@ -176,6 +184,7 @@ export class AimKeyReviewBar extends LitElement {
             omemoRooms(this.store).subscribe(bump),
             omemoDevices(this.store, this.acc, subject).subscribe(bump),
             omemoDevices(this.store, this.acc, this.acc).subscribe(bump),
+            matrixChats(this.store).subscribe(bump),
         ];
     }
 
@@ -194,6 +203,8 @@ export class AimKeyReviewBar extends LitElement {
         const store = this.store;
         const subject = this.#subject();
         if (!store || !this.acc || !subject) return false;
+        const mx = matrixChats(store);
+        if (mx.isMatrix(this.acc, subject)) return (mx.entry(this.acc, subject)?.encrypted ?? false) && mx.attention(this.acc, subject).length > 0;
         const on = this.room ? omemoRooms(store).get(this.acc, subject).enabled : omemoChats(store).get(this.acc, subject).enabled;
         if (!on) return false;
         return wantsReview(omemoDevices(store, this.acc, subject).rows) || ownDevicesToReview(omemoDevices(store, this.acc, this.acc)).length > 0;
@@ -213,6 +224,8 @@ export class AimKeyReviewBar extends LitElement {
         const store = this.store;
         const subject = this.#subject();
         if (!store || !subject) return '';
+        const mx = matrixChats(store);
+        if (mx.isMatrix(this.acc, subject)) return this.#matrixWords();
         const theirs = omemoDevices(store, this.acc, subject).rows.filter(needsReview);
         const ours = ownDevicesToReview(omemoDevices(store, this.acc, this.acc)).length;
         const name = this.name || subject;
@@ -235,6 +248,27 @@ export class AimKeyReviewBar extends LitElement {
             }
         }
         if (ours) parts.push(tn('{n} device of yours to review', '{n} devices of yours to review', ours));
+        return parts.join(' · ') || t('Review encryption keys');
+    }
+
+    /** A Matrix chat's devices to look at, in words. */
+    #matrixWords(): string {
+        const mx = matrixChats(this.store);
+        const subject = this.#subject();
+        const items = mx.attention(this.acc, subject);
+        const name = this.name || subject;
+        const changed = items.filter((a) => a.kind === 'changed');
+        const fresh = items.length - changed.length;
+        const parts: string[] = [];
+        if (changed.length === 1) parts.push(t("{name}'s device changed its key", { name: this.room ? mx.memberName(this.acc, changed[0]!.mxid) : name }));
+        else if (changed.length > 1) parts.push(this.room ? tn('{n} key in {name} to review', '{n} keys in {name} to review', changed.length, { name }) : tn('{n} key of {name} to review', '{n} keys of {name} to review', changed.length, { name }));
+        if (fresh > 0) {
+            parts.push(
+                this.room
+                    ? tn('{n} new device in {name} to review', '{n} new devices in {name} to review', fresh, { name })
+                    : tn('{n} new device of {name} to review', '{n} new devices of {name} to review', fresh, { name }),
+            );
+        }
         return parts.join(' · ') || t('Review encryption keys');
     }
 

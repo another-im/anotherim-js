@@ -8,6 +8,8 @@ import { registerSheet } from './sheets/registry.js';
 import { sharedStyles } from './shared-styles.js';
 import { icon } from './icon.js';
 import { openEncryptionInfo } from './encryption-info.js';
+import { matrixChats } from '../state/matrix.js';
+import { reason } from '../state/reason.js';
 import './sheet.js';
 
 /**
@@ -113,6 +115,95 @@ export function unreadableFailedText(run: UnreadableRun): string {
 /** The pill's suffix when some came from members a room that hides their real JIDs did not name. */
 export function unreadableUnknownText(run: UnreadableRun): string {
     return tn("({n} from a member the room doesn't name)", "({n} from members the room doesn't name)", run.unknownSender);
+}
+
+/**
+ * A Matrix message this device cannot read yet (`unreadable: matrix_key`,
+ * matrix-e2ee-design.md §3.3, the UTD handling): libtacky stored it as a
+ * placeholder with its ciphertext and asked our other devices for the room
+ * key. Drawn as the run's pill is -- muted, dashed, a lock -- with
+ * "Waiting for the key…" and, when the sender withheld it, why (the chat's
+ * last <DecryptFailed> of reason `withheld`). A tap asks
+ * our devices again (`matrix request_keys`). Nothing removes it: when the
+ * key comes libtacky decrypts the row in place (<Edited>), and the chat view
+ * draws the message where the pill was.
+ */
+@customElement('aim-matrix-utd-row')
+export class AimMatrixUtdRow extends LitElement {
+    static override styles = AimUnreadableRow.styles;
+
+    @property({ attribute: false }) message: Message | null = null;
+    @property({ attribute: false }) store: Store | null = null;
+    @property() acc = '';
+    @property() chat = '';
+    @property({ type: Boolean }) room = false;
+
+    /** A request is on its way: the pill says so until it is answered. */
+    #asking = false;
+    #off: (() => void) | undefined;
+
+    override connectedCallback() {
+        super.connectedCallback();
+        this.#follow();
+    }
+
+    override disconnectedCallback() {
+        super.disconnectedCallback();
+        this.#off?.();
+        this.#off = undefined;
+    }
+
+    override willUpdate() {
+        if (!this.#off) this.#follow();
+    }
+
+    /** A withheld key's reason (<DecryptFailed>) redraws the pill. */
+    #follow() {
+        if (!this.store || this.#off) return;
+        this.#off = matrixChats(this.store).subscribe(() => this.requestUpdate());
+    }
+
+    override render() {
+        const m = this.message;
+        if (!m || m.unreadable !== 'matrix_key') return nothing;
+        const why = matrixWithheldText(this.store ? matrixChats(this.store).failure(this.acc, this.chat) : null);
+        return html`<button
+            class="pill matrix-key"
+            type="button"
+            title=${t('Ask your other devices for the key again')}
+            ?disabled=${this.#asking}
+            @click=${() => void this.#ask()}
+        >
+            ${icon('lock', 14)}
+            <span class="what">${t('Waiting for the key…')}</span>
+            ${why ? html`<span class="failed withheld">${why}</span>` : nothing}
+        </button>`;
+    }
+
+    async #ask() {
+        const store = this.store;
+        if (!store || !this.acc || !this.chat || this.#asking) return;
+        this.#asking = true;
+        this.requestUpdate();
+        try {
+            await matrixChats(store).requestKeys(this.acc, this.chat);
+            store.ui.toast(t('Asked your other devices for the key'), 3000);
+        } catch (err) {
+            store.ui.toast(t('Could not ask for the key: {reason}', { reason: reason(err) }), 5000);
+        } finally {
+            this.#asking = false;
+            this.requestUpdate();
+        }
+    }
+}
+
+/**
+ * Why a Matrix placeholder's key is not here, when that is known: the
+ * chat's last <DecryptFailed> of reason `withheld` (the sender's app said
+ * why, `m.room_key.withheld`); '' while the key is simply on its way.
+ */
+export function matrixWithheldText(failure: { reason: string; text: string } | null): string {
+    return failure && failure.reason === 'withheld' ? failure.text : '';
 }
 
 /** Why the messages cannot be read, and what helps: the pill's sheet. */
@@ -234,6 +325,7 @@ registerSheet(
 declare global {
     interface HTMLElementTagNameMap {
         'aim-unreadable-row': AimUnreadableRow;
+        'aim-matrix-utd-row': AimMatrixUtdRow;
         'aim-unreadable-info': AimUnreadableInfo;
     }
 }

@@ -1,0 +1,491 @@
+// @vitest-environment happy-dom
+import { afterEach, describe, expect, it } from 'vitest';
+import { html } from 'lit';
+import { Backend } from '../src/protocol/backend.js';
+import type { InboundFrame, JsonValue, OutboundFrame } from '../src/protocol/frames.js';
+import type { Message } from '../src/protocol/model.js';
+import type { Transport } from '../src/protocol/transport.js';
+import { MockTransport } from '../src/protocol/mock/mock-transport.js';
+import { MATRIX_BOB, MATRIX_DAVE, MATRIX_ROOM, MOCK_SAS_EMOJI } from '../src/protocol/mock/matrix.js';
+import { Store } from '../src/state/store.js';
+import { chatTrustOf, matrixChats, mxidOf, sasCancelText, sasEmojiFrom } from '../src/state/matrix.js';
+import { matrixLine, matrixRoomLine } from '../src/state/gateway-chat.js';
+import { matrixShieldFill, matrixShieldTrust } from '../src/views/shield.js';
+import { registerSheet } from '../src/views/sheets/registry.js';
+import '../src/views/features.js';
+import '../src/views/chat-view.js';
+import '../src/views/matrix-sas.js';
+import '../src/views/encryption-info.js';
+import '../src/views/muc-details.js';
+import '../src/views/message-row.js';
+import type { AimChatView } from '../src/views/chat-view.js';
+import type { AimMatrixSas } from '../src/views/matrix-sas.js';
+import type { AimEncryptionInfo } from '../src/views/encryption-info.js';
+import type { AimMessageRow } from '../src/views/message-row.js';
+import type { AimMucDetails } from '../src/views/muc-details.js';
+import { matrixKeyGroups, matrixKeyHex } from '../src/views/encryption-info.js';
+
+/*
+ * Matrix end-to-end encryption in the app, the design's WP5
+ * (matrix-e2ee-design.md §5; the user, 2026-10-25: "let's start the Matrix
+ * plan", "just go"), over the mock's Matrix world (protocol/mock/matrix.ts,
+ * §3.3 until WP3 lands): the header's states for an encrypted and a plain
+ * DM and an encrypted room, the SAS sheet driven by a <Sas> sequence, the
+ * pill of a message waiting for its key and its turning into the message,
+ * the retracted row with its history, and the members' devices with their
+ * pickers.
+ */
+
+const settle = () => new Promise((r) => setTimeout(r, 30));
+const until = async (ok: () => boolean, ms = 3000) => {
+    const end = Date.now() + ms;
+    while (!ok()) {
+        if (Date.now() > end) throw new Error('timed out');
+        await settle();
+    }
+};
+
+class Tapped implements Transport {
+    #inner: MockTransport;
+    #onFrame: ((f: InboundFrame) => void) | null = null;
+    sent: OutboundFrame[] = [];
+    constructor(inner: MockTransport) {
+        this.#inner = inner;
+    }
+    start(onFrame: (f: InboundFrame) => void) {
+        this.#onFrame = onFrame;
+        return this.#inner.start(onFrame);
+    }
+    send(frame: OutboundFrame) {
+        this.sent.push(frame);
+        this.#inner.send(frame);
+    }
+    stop() {
+        this.#onFrame = null;
+        return this.#inner.stop();
+    }
+    event(module: string, name: string, args: Record<string, JsonValue>) {
+        this.#onFrame?.(['event', module, name, args]);
+    }
+    /** The args of every frame sent as `module method`. */
+    calls(module: string, method: string): Record<string, JsonValue>[] {
+        return this.sent.filter((f) => f[0] === module && f[1] === method).map((f) => (f[2] ?? {}) as Record<string, JsonValue>);
+    }
+}
+
+async function world() {
+    const transport = new Tapped(new MockTransport({ autoScript: false }));
+    const backend = new Backend(transport, { timeoutMs: 2000 });
+    await backend.start();
+    const store = new Store(backend);
+    await store.begin();
+    backend.notify('mock', 'matrix', {});
+    await until(() => store.state.chats.some((c) => c.jid === MATRIX_ROOM));
+    return { transport, backend, store };
+}
+
+async function page(jid: string) {
+    const w = await world();
+    const { store } = w;
+    await store.openChat(jid);
+    const view = document.createElement('aim-chat-view') as AimChatView;
+    const draw = () => {
+        const s = store.state;
+        view.acc = s.activeAccount;
+        view.chat = s.chats.find((c) => c.jid === s.openChat) ?? null;
+        view.messages = s.messages;
+        view.transfers = s.transfers;
+        view.uploads = s.uploads;
+    };
+    view.store = store;
+    draw();
+    store.subscribe(draw);
+    document.body.append(view);
+    await view.updateComplete;
+    await settle();
+    const root = view.shadowRoot!;
+    const redraw = async () => {
+        await settle();
+        await view.updateComplete;
+    };
+    return { ...w, view, root, redraw };
+}
+
+afterEach(() => {
+    document.body.innerHTML = '';
+});
+
+describe('the words', () => {
+    it('reads a gateway JID as its Matrix id', () => {
+        expect(mxidOf('bob%matrix.org@matrix.another.im')).toBe('@bob:matrix.org');
+        expect(mxidOf('first\\20last%example.org@matrix.another.im')).toBe('@first last:example.org');
+        expect(mxidOf('!lounge%matrix.org@matrix.another.im/carol:matrix.org')).toBe('@carol:matrix.org');
+        expect(mxidOf('!lounge%matrix.org@matrix.another.im')).toBe('');
+        expect(mxidOf('pavel@another.im')).toBe('');
+    });
+
+    it('words a chat by its members, our own devices left out', () => {
+        const dev = (trust: 'verified' | 'unverified' | 'blocked') => ({
+            mxid: '',
+            device_id: 'D',
+            name: '',
+            ed25519: '',
+            curve25519: '',
+            trust,
+            signed_by_ssk: false,
+            first_seen: 0,
+            last_used: 0,
+        });
+        const me = { mxid: '@ann:another.im', name: '', verified: true, devices: [dev('unverified')] };
+        const bob = (...t: Array<'verified' | 'unverified' | 'blocked'>) => ({ mxid: '@bob:x', name: '', verified: false, devices: t.map(dev) });
+        expect(chatTrustOf([me, bob('verified', 'verified')], '@ann:another.im', true)).toBe('verified');
+        expect(chatTrustOf([me, bob('verified', 'unverified')], '@ann:another.im', true)).toBe('mixed');
+        expect(chatTrustOf([me, bob('blocked')], '@ann:another.im', true)).toBe('unverified');
+        expect(chatTrustOf([me, bob('verified')], '@ann:another.im', false)).toBe('none');
+        expect(matrixLine(null, true)).toBe('Via Matrix, end-to-end encrypted');
+        expect(matrixRoomLine(true)).toBe('This room is encrypted on Matrix');
+        expect([matrixShieldTrust('verified'), matrixShieldFill('verified')]).toEqual(['verified', 'solid']);
+        expect([matrixShieldTrust('unverified'), matrixShieldFill('mixed')]).toEqual(['unchecked', 'outline']);
+        expect(matrixShieldTrust('blocked')).toBe('refused');
+    });
+
+    it('takes the SAS emoji as objects or as two lists, and words a cancel by its code', () => {
+        expect(sasEmojiFrom([{ emoji: '🐶', name: 'Dog' }])).toEqual([{ emoji: '🐶', name: 'Dog' }]);
+        expect(sasEmojiFrom(['🐶', '🎂'], ['Dog', 'Cake'])).toEqual([
+            { emoji: '🐶', name: 'Dog' },
+            { emoji: '🎂', name: 'Cake' },
+        ]);
+        expect(sasCancelText('m.mismatched_sas')).toBe('The emoji did not match. The verification was cancelled.');
+        expect(sasCancelText('m.timeout')).toBe('The verification took too long and was cancelled.');
+        expect(sasCancelText('m.weird')).toBe('The verification was cancelled (m.weird).');
+    });
+
+    it('shows a key as hex groups and as Matrix shows it', () => {
+        expect(matrixKeyHex('AAEC')).toBe('000102');
+        expect(matrixKeyGroups('abcdefghij')).toBe('abcd efgh ij');
+    });
+});
+
+describe('the header', () => {
+    it('wears the shield for an encrypted Matrix DM, its trust in the title, and offers to verify with emoji', async () => {
+        const { root, store, transport, redraw } = await page(MATRIX_BOB);
+        const lock = root.querySelector<HTMLButtonElement>('.tool.lock')!;
+        expect(lock.getAttribute('aria-pressed')).toBe('true');
+        expect(lock.getAttribute('title')).toContain('Via Matrix, end-to-end encrypted');
+        expect(lock.getAttribute('title')).toContain('Matrix · devices not verified');
+        const mark = lock.querySelector('.matrix-shield')!;
+        expect(mark.getAttribute('data-matrix-trust')).toBe('unverified');
+        expect(mark.querySelector('svg')!.dataset.trust).toBe('unchecked');
+        expect(mark.querySelector('svg')!.dataset.fill).toBe('outline');
+        // No "not encrypted" card, no OMEMO switch.
+        expect(root.querySelector('.plain-card')).toBeNull();
+        lock.click();
+        const menu = store.ui.state.menu!;
+        expect(menu.title).toBe('Via Matrix, end-to-end encrypted');
+        expect(menu.items.map((i) => i.label)).toEqual(['Verify with emoji', 'Encryption information…']);
+        menu.items[0]!.run();
+        await until(() => transport.calls('matrix', 'verify_user').length === 1);
+        expect(transport.calls('matrix', 'verify_user')[0]).toMatchObject({ mxid: '@bob:matrix.org' });
+        await redraw();
+    });
+
+    it('offers to encrypt a plain Matrix DM, and turns to the shield once it is', async () => {
+        const { root, store, transport, redraw } = await page(MATRIX_DAVE);
+        const lock = () => root.querySelector<HTMLButtonElement>('.tool.lock')!;
+        expect(lock().getAttribute('aria-pressed')).toBe('false');
+        expect(lock().getAttribute('title')).toBe('Via Matrix, not end-to-end encrypted');
+        expect(lock().querySelector('svg')!.dataset.icon).toBe('lockOpen');
+        expect(root.querySelector('.plain-card .text')!.textContent).toBe('This Matrix chat is not end-to-end encrypted');
+        lock().click();
+        const menu = store.ui.state.menu!;
+        expect(menu.items.map((i) => i.label)).toEqual(['Encrypt this chat (Matrix)', 'Encryption information…']);
+        menu.items[0]!.run();
+        await until(() => transport.calls('matrix', 'set_encrypted').length === 1);
+        await until(() => lock().getAttribute('aria-pressed') === 'true');
+        await redraw();
+        expect(lock().querySelector('.matrix-shield')).not.toBeNull();
+        expect(root.querySelector('.plain-card')).toBeNull();
+    });
+
+    it('says "This room is encrypted on Matrix" for an encrypted room, here and in Room details', async () => {
+        const { root, store } = await page(MATRIX_ROOM);
+        const lock = root.querySelector<HTMLButtonElement>('.tool.lock')!;
+        expect(lock.getAttribute('title')).toContain('This room is encrypted on Matrix');
+        // Carol is verified, Bob is not: mixed, once the members are read.
+        await until(() => matrixChats(store).view(store.state.activeAccount, MATRIX_ROOM).known);
+        expect(matrixChats(store).entry(store.state.activeAccount, MATRIX_ROOM)!.trust).toBe('mixed');
+        const details = document.createElement('aim-muc-details') as AimMucDetails;
+        details.store = store;
+        details.acc = store.state.activeAccount;
+        details.jid = MATRIX_ROOM;
+        document.body.append(details);
+        await details.updateComplete;
+        const row = details.shadowRoot!.querySelector('.encryption-info.matrix')!;
+        expect(row.querySelector('.encryption-state')!.textContent).toBe('This room is encrypted on Matrix');
+    });
+
+    it("draws a Matrix row's shield by its device's trust", async () => {
+        const { root, store } = await page(MATRIX_BOB);
+        await until(() => matrixChats(store).view(store.state.activeAccount, MATRIX_BOB).known);
+        await settle();
+        const rows = [...root.querySelectorAll<AimMessageRow>('aim-message-row')];
+        const theirs = rows.find((r) => r.message?.content?.body === 'Hi Ann, writing from Element.')!;
+        await theirs.updateComplete;
+        const mark = theirs.shadowRoot!.querySelector('.omemo.matrix')!;
+        expect(mark.getAttribute('data-matrix-trust')).toBe('unverified');
+        expect(mark.getAttribute('aria-label')).toBe('Element X (Pixel) · Not verified (Matrix)');
+        // A Matrix row in an encrypted Matrix chat is not "exposed".
+        expect(theirs.hasAttribute('exposed')).toBe(false);
+    });
+});
+
+describe('the SAS sheet', () => {
+    async function sheet() {
+        const w = await world();
+        const el = document.createElement('aim-matrix-sas') as AimMatrixSas;
+        el.store = w.store;
+        document.body.append(el);
+        await el.updateComplete;
+        const q = (sel: string) => el.shadowRoot!.querySelector<HTMLElement>(sel);
+        const redraw = async () => {
+            await settle();
+            await el.updateComplete;
+        };
+        return { ...w, el, q, redraw };
+    }
+
+    const sas = (stage: string, extra: Record<string, JsonValue> = {}) => ({
+        acc: 'ann@another.im',
+        txn: 'T1',
+        mxid: '@bob:matrix.org',
+        device: 'BOBPHONE01',
+        stage,
+        emoji: [],
+        decimal: [],
+        reason: '',
+        ...extra,
+    });
+
+    it('walks a request asked of us through accept, the emoji, they match and done', async () => {
+        const { transport, q, redraw } = await sheet();
+        expect(q('aim-sheet')).toBeNull();
+        transport.event('matrix', 'Sas', sas('requested'));
+        await redraw();
+        expect(q('aim-sheet')!.getAttribute('heading')).toBe('Verification request');
+        expect(q('.lead')!.textContent).toContain('@bob:matrix.org wants to verify with you');
+        q('.accept')!.click();
+        await until(() => transport.calls('matrix', 'sas_accept').length === 1);
+        expect(transport.calls('matrix', 'sas_accept')[0]).toEqual({ acc: 'ann@another.im', txn: 'T1' });
+        transport.event('matrix', 'Sas', sas('started'));
+        await redraw();
+        expect(q('.waiting')!.textContent).toBe('Starting the verification…');
+        transport.event('matrix', 'Sas', sas('keys', { emoji: MOCK_SAS_EMOJI as unknown as JsonValue, decimal: [1903, 4471, 2186] }));
+        await redraw();
+        expect(q('aim-sheet')!.getAttribute('heading')).toBe('Verify @bob:matrix.org');
+        const items = [...q('.emoji')!.querySelectorAll('li')];
+        expect(items.map((li) => li.querySelector('.glyph')!.textContent)).toEqual(['🐶', '🎂', '🤖', '🔑', '🌍', '🎸', '🐧']);
+        expect(items.map((li) => li.querySelector('.name')!.textContent)).toEqual(['Dog', 'Cake', 'Robot', 'Key', 'Globe', 'Guitar', 'Penguin']);
+        expect(q('.decimal')!.textContent).toBe('Or compare these numbers: 1903 4471 2186');
+        q('.match')!.click();
+        await redraw();
+        expect(transport.calls('matrix', 'sas_match')).toHaveLength(1);
+        expect(q('.waiting')!.textContent).toBe('Waiting for @bob:matrix.org to confirm…');
+        transport.event('matrix', 'Sas', sas('mac'));
+        transport.event('matrix', 'Sas', sas('done'));
+        await redraw();
+        expect(q('aim-sheet')!.getAttribute('heading')).toBe('Verified');
+        q('.finish')!.click();
+        await redraw();
+        expect(q('aim-sheet')).toBeNull();
+    });
+
+    it("cancels on They don't match and says why", async () => {
+        const { transport, q, redraw } = await sheet();
+        transport.event('matrix', 'Sas', sas('keys', { emoji: MOCK_SAS_EMOJI as unknown as JsonValue }));
+        await redraw();
+        q('.mismatch')!.click();
+        await until(() => transport.calls('matrix', 'sas_mismatch').length === 1);
+        await redraw();
+        expect(q('aim-sheet')!.getAttribute('heading')).toBe('Verification cancelled');
+        expect(q('.why')!.textContent).toBe('The emoji did not match. The verification was cancelled.');
+    });
+
+    it('ignores a request without answering it, and does not show it again', async () => {
+        const { transport, q, redraw } = await sheet();
+        transport.event('matrix', 'Sas', sas('requested'));
+        await redraw();
+        q('.ignore')!.click();
+        await redraw();
+        expect(q('aim-sheet')).toBeNull();
+        transport.event('matrix', 'Sas', sas('requested'));
+        await redraw();
+        expect(q('aim-sheet')).toBeNull();
+        expect(transport.calls('matrix', 'sas_cancel')).toEqual([]);
+    });
+
+    it('runs our own verification against the mock from request to done, verifying both his devices', async () => {
+        const { store, transport, q, redraw } = await sheet();
+        const acc = store.state.activeAccount;
+        matrixChats(store).view(acc, MATRIX_BOB);
+        await until(() => matrixChats(store).view(acc, MATRIX_BOB).known);
+        await matrixChats(store).verify(acc, '@bob:matrix.org');
+        await redraw();
+        expect(q('.waiting')!.textContent).toContain('Waiting for Bob to accept');
+        await until(() => matrixChats(store).sas?.stage === 'keys');
+        await redraw();
+        expect(q('.emoji')!.querySelectorAll('li')).toHaveLength(7);
+        q('.match')!.click();
+        await until(() => matrixChats(store).sas?.stage === 'done');
+        await until(() => matrixChats(store).entry(acc, MATRIX_BOB)!.trust === 'verified');
+        expect(transport.calls('matrix', 'sas_match')).toHaveLength(1);
+        await redraw();
+        expect(q('aim-sheet')!.getAttribute('heading')).toBe('Verified');
+    });
+});
+
+describe('a message waiting for its key', () => {
+    it('is a pill that asks again, says why when the key was withheld, and becomes the message when the key comes', async () => {
+        const { root, transport, backend, redraw } = await page(MATRIX_BOB);
+        const pill = () => root.querySelector('aim-matrix-utd-row');
+        await until(() => !!pill());
+        await (pill() as unknown as { updateComplete: Promise<unknown> }).updateComplete;
+        const button = () => pill()!.shadowRoot!.querySelector<HTMLButtonElement>('.pill')!;
+        expect(button().querySelector('.what')!.textContent).toBe('Waiting for the key…');
+        expect(button().querySelector('.withheld')).toBeNull();
+        const ts = Number(pill()!.getAttribute('data-ts'));
+        backend.notify('mock', 'matrixWithheld', {});
+        await redraw();
+        await (pill() as unknown as { updateComplete: Promise<unknown> }).updateComplete;
+        expect(button().querySelector('.withheld')!.textContent).toContain('did not share the key');
+        button().click();
+        await until(() => transport.calls('matrix', 'request_keys').length === 1);
+        // The mock's own device answers: the row is decrypted in place.
+        await until(() => !pill());
+        await redraw();
+        const row = root.querySelector<AimMessageRow>(`aim-message-row[data-ts="${ts}"]`)!;
+        expect(row.message!.content!.body).toBe('The key came after all: this one was waiting for it.');
+        expect(row.message!.encryption).toBe('matrix');
+    });
+});
+
+describe('a retracted row', () => {
+    const retracted: Message = {
+        timestamp: 1_950_000_000_000_000,
+        is_outgoing: false,
+        edited: false,
+        edited_ts: 0,
+        retracted: true,
+        has_history: true,
+        reply_to_ts: 0,
+        reactions: {},
+        encryption: 'matrix',
+    };
+
+    async function row(m: Message) {
+        const el = document.createElement('aim-message-row') as AimMessageRow;
+        el.message = m;
+        document.body.append(el);
+        await el.updateComplete;
+        return el;
+    }
+
+    it('stays in the chat with "Show history" (the Edit history window), which opens it', async () => {
+        registerSheet('message-history', () => html`<p>history</p>`);
+        const el = await row(retracted);
+        expect(el.shadowRoot!.querySelector('.body.retracted')).not.toBeNull();
+        let asked = 0;
+        el.addEventListener('show-history', ((e: CustomEvent<{ ts: number }>) => (asked = e.detail.ts)) as unknown as EventListener);
+        el.shadowRoot!.querySelector<HTMLButtonElement>('.show-history')!.click();
+        expect(asked).toBe(retracted.timestamp);
+        // A row with nothing kept offers nothing.
+        const bare = await row({ ...retracted, has_history: false });
+        expect(bare.shadowRoot!.querySelector('.show-history')).toBeNull();
+    });
+
+    it("opens the message's history from the chat", async () => {
+        registerSheet('message-history', () => html`<p>history</p>`);
+        const { root, store } = await page(MATRIX_BOB);
+        const rows = [...root.querySelectorAll<AimMessageRow>('aim-message-row')];
+        const gone = rows.find((r) => r.message?.retracted)!;
+        await gone.updateComplete;
+        gone.shadowRoot!.querySelector<HTMLButtonElement>('.show-history')!.click();
+        expect(store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'message-history', props: { chat: MATRIX_BOB, timestamp: gone.message!.timestamp } });
+    });
+});
+
+describe('Encryption information for a Matrix chat', () => {
+    async function info(jid: string, room = false) {
+        const w = await world();
+        const el = document.createElement('aim-encryption-info') as AimEncryptionInfo;
+        el.store = w.store;
+        el.acc = w.store.state.activeAccount;
+        el.jid = jid;
+        el.room = room;
+        document.body.append(el);
+        await el.updateComplete;
+        const root = el.shadowRoot!;
+        await until(() => !!root.querySelector('.matrix-member'));
+        await el.updateComplete;
+        return { ...w, el, root };
+    }
+
+    it("lists each member's devices with a picker in Matrix's words, and Verify with emoji", async () => {
+        const { root, transport, el, store } = await info(MATRIX_BOB);
+        expect(root.querySelector('.status.matrix .title')!.textContent).toBe('Via Matrix, end-to-end encrypted');
+        const members = [...root.querySelectorAll<HTMLElement>('.matrix-member')];
+        // Bob alone: our own devices are under Your devices.
+        expect(members.map((m) => m.dataset.mxid)).toEqual(['@bob:matrix.org']);
+        const devices = [...members[0]!.querySelectorAll<HTMLElement>('.mx-device')];
+        expect(devices.map((d) => d.dataset.device)).toEqual(['BOBPHONE01', 'BOBDESKTOP']);
+        expect(devices[0]!.querySelector('.sub')!.textContent).toContain('Not verified');
+        const picker = devices[0]!.querySelector('aim-trust-picker')!;
+        await picker.updateComplete;
+        const segments = [...picker.shadowRoot!.querySelectorAll<HTMLButtonElement>('button')];
+        expect(segments.map((b) => b.dataset.value)).toEqual(['verified', 'unverified', 'blocked']);
+        expect(segments.map((b) => b.getAttribute('title'))).toEqual(['Verified', 'Not verified', 'Blocked']);
+        expect(segments.find((b) => b.getAttribute('aria-checked') === 'true')!.dataset.value).toBe('unverified');
+        expect(devices[0]!.querySelector('aim-fingerprint')).not.toBeNull();
+        segments[0]!.click();
+        expect(transport.calls('matrix', 'trust')).toEqual([{ acc: store.state.activeAccount, mxid: '@bob:matrix.org', device: 'BOBPHONE01', trust: 'verified' }]);
+        await el.updateComplete;
+        expect(root.querySelector<HTMLElement>('.mx-device[data-device=BOBPHONE01]')!.dataset.trust).toBe('verified');
+        root.querySelector<HTMLButtonElement>('.verify-emoji')!.click();
+        await until(() => transport.calls('matrix', 'verify_user').length === 1);
+        const own = [...root.querySelectorAll<HTMLElement>('.matrix-own .mx-device')].map((d) => d.dataset.device);
+        expect(own).toEqual(['ANNDESKTOP', 'ANNPHONE00']);
+        expect(root.querySelector('.matrix-own .mx-device .text strong')!.textContent).toBe('This device');
+    });
+
+    it('lists every member of a room, a verified one without the emoji button', async () => {
+        const { root } = await info(MATRIX_ROOM, true);
+        expect(root.querySelector('.status.matrix .title')!.textContent).toBe('This room is encrypted on Matrix');
+        const members = [...root.querySelectorAll<HTMLElement>('.matrix-member')];
+        expect(members.map((m) => m.dataset.mxid)).toEqual(['@bob:matrix.org', '@carol:matrix.org']);
+        expect(members[1]!.querySelector('.verify-emoji')).toBeNull();
+        expect(members[1]!.querySelector('.verified-user')!.textContent).toBe('Verified');
+    });
+
+    it('offers Encrypt this chat for a plain one', async () => {
+        const { root, transport } = await info(MATRIX_DAVE);
+        expect(root.querySelector('.status.matrix .title')!.textContent).toBe('Via Matrix, not end-to-end encrypted');
+        root.querySelector<HTMLButtonElement>('.status.matrix .encrypt')!.click();
+        await until(() => transport.calls('matrix', 'set_encrypted').length === 1);
+    });
+});
+
+describe('the key-review card', () => {
+    it("says a member's device changed its key, and goes once a trust is picked", async () => {
+        const { root, store, backend, redraw } = await page(MATRIX_BOB);
+        const card = () => root.querySelector('aim-key-review-bar')!;
+        await (card() as unknown as { updateComplete: Promise<unknown> }).updateComplete;
+        expect(card().hidden).toBe(true);
+        backend.notify('mock', 'matrixKeyChanged', {});
+        await redraw();
+        await until(() => !card().hidden);
+        await (card() as unknown as { updateComplete: Promise<unknown> }).updateComplete;
+        expect(card().shadowRoot!.querySelector('.text')!.textContent).toBe("Bob (Matrix)'s device changed its key");
+        matrixChats(store).setTrust(store.state.activeAccount, '@bob:matrix.org', 'BOBPHONE01', 'unverified');
+        await redraw();
+        await until(() => card().hidden);
+    });
+});
