@@ -2067,5 +2067,8 @@
     "Trust this key": "Usalda seda võtit",
     "Trusted without checking": "Usaldatud kontrollimata",
     "legacy OMEMO": "vana OMEMO",
-    "{trust} ({version})": "{trust} ({version})"
+    "{trust} ({version})": "{trust} ({version})",
+    "Add to group…": "Lisa gruppi…",
+    "Select {name}": "Vali {name}",
+    "The selected contacts are added to it.": "Valitud kontaktid lisatakse sinna."
 }

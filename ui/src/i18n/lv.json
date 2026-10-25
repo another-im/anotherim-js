@@ -2121,5 +2121,8 @@
     "Trust this key": "Uzticēties šai atslēgai",
     "Trusted without checking": "Uzticama bez pārbaudes",
     "legacy OMEMO": "vecais OMEMO",
-    "{trust} ({version})": "{trust} ({version})"
+    "{trust} ({version})": "{trust} ({version})",
+    "Add to group…": "Pievienot grupai…",
+    "Select {name}": "Atlasīt {name}",
+    "The selected contacts are added to it.": "Atlasītie kontakti tiks pievienoti tai."
 }

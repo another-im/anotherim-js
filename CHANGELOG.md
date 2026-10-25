@@ -7,6 +7,14 @@ talks to the server.
 ## Unreleased
 
 **Added**
+- Batch actions are back in Contacts › Show roster: tap a contact's
+  round check (or Select) to tick several, Select all ticks the ones the
+  filter shows, and Actions moves them to a group (an existing one or a
+  new one), adds them to one beside their own, takes them out of their
+  groups, asks for or stops sharing presence, or deletes them (with or
+  without unsubscribing) after one question naming how many. What the
+  server does not take is said in one line with the count. Esc or Back
+  leaves the selection first.
 - A search field at the top of Preferences: type a word, such as "enter",
   "dark" or "proxy", and every setting that matches shows in place, under
   its page's name, ready to change. It reads each setting's name, its

@@ -51,6 +51,7 @@
   "Accept the new key?": "",
   "Account": "",
   "Accounts": "",
+  "Actions": "",
   "Actions for this person": "",
   "Add": "",
   "Add an account": "",
@@ -64,6 +65,7 @@
   "Add stickers": "",
   "Add stickers…": "",
   "Add to contacts": "",
+  "Add to group…": "",
   "Add to my contacts": "",
   "Add to my stickers": "",
   "Add your name to the address: name@{server}.": "",
@@ -341,6 +343,7 @@
   "Delete and start over": "",
   "Delete from cache": "",
   "Delete from cache ({what})": "",
+  "Delete from roster": "",
   "Delete group": "",
   "Delete group…": "",
   "Delete message": "",
@@ -710,6 +713,7 @@
   "Moderator": "",
   "Moderators": "",
   "More": "",
+  "Move to group…": "",
   "Mute": "",
   "Mute {label}": "",
   "Mute {name}": "",
@@ -1011,6 +1015,7 @@
   "Remove device": "",
   "Remove encryption": "",
   "Remove encryption…": "",
+  "Remove from group": "",
   "Remove pack {name}?": "",
   "Remove pack…": "",
   "Remove sticker": "",
@@ -1020,6 +1025,10 @@
   "Remove {acc}? This deletes its local cache.": "",
   "Remove {jid} from your contacts?": "",
   "Remove {name}": "",
+  "Remove {n} contact from your contacts?": {
+    "one": "Remove {n} contact from your contacts?",
+    "other": "Remove {n} contacts from your contacts?"
+  },
   "Removed {size} of sent-file copies": "",
   "Remove…": "",
   "Removing": "",
@@ -1116,8 +1125,10 @@
   "See their status": "",
   "Sees you": "",
   "Select": "",
+  "Select all": "",
   "Select chats": "",
   "Select text": "",
+  "Select {name}": "",
   "Send": "",
   "Send contact request": "",
   "Send files directly": "",
@@ -1240,6 +1251,10 @@
   "Stop seeing their status?": "",
   "Stop sharing": "",
   "Stop sharing presence": "",
+  "Stop sharing status both ways with {n} contact and remove them from your contacts?": {
+    "one": "Stop sharing status both ways with {n} contact and remove them from your contacts?",
+    "other": "Stop sharing status both ways with {n} contacts and remove them from your contacts?"
+  },
   "Stop sharing your status?": "",
   "Stop trusting this certificate?": "",
   "Strangers, contact requests, typing, last active, blocked, app lock, encryption": "",
@@ -1353,6 +1368,8 @@
   "The room is full or not taking anyone now.": "",
   "The room says {name} invites you": "",
   "The room's server did not answer.": "",
+  "The selected contacts are added to it.": "",
+  "The selected contacts move into it.": "",
   "The server could not be reached. Check the server name and your connection.": "",
   "The server did not accept the username or the password.": "",
   "The server did not deliver your message: {name} has not accepted you as a contact yet. Ask first.": "",
@@ -1503,6 +1520,7 @@
   "Unnamed device": "",
   "Unpin": "",
   "Unpin chat": "",
+  "Unsubscribe and delete": "",
   "Until I turn it back on": "",
   "Untrusted certificate": "",
   "Upload failed": "",
@@ -1769,6 +1787,10 @@
   "{n} command it runs when asked. Tap one to run it.": {
     "one": "{n} command it runs when asked. Tap one to run it.",
     "other": "{n} commands it runs when asked. Tap one to run it."
+  },
+  "{n} contact selected": {
+    "one": "{n} contact selected",
+    "other": "{n} contacts selected"
   },
   "{n} device of yours to review": {
     "one": "{n} device of yours to review",

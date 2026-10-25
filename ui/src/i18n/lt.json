@@ -2175,5 +2175,8 @@
     "Trust this key": "Pasitikėti šiuo raktu",
     "Trusted without checking": "Patikimas be patikrinimo",
     "legacy OMEMO": "senasis OMEMO",
-    "{trust} ({version})": "{trust} ({version})"
+    "{trust} ({version})": "{trust} ({version})",
+    "Add to group…": "Pridėti į grupę…",
+    "Select {name}": "Pažymėti {name}",
+    "The selected contacts are added to it.": "Pažymėti kontaktai bus pridėti į ją."
 }

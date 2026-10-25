@@ -39,6 +39,8 @@ export interface ContactsPage {
     actions(): unknown;
     /** The element to focus once the page is up, by selector in the sheet's shadow root; the back arrow when absent. */
     focus?(): string;
+    /** A step back (Esc, the back gesture, the arrow) taken by the page itself, as leaving a selection; true when it took it. */
+    back?(): boolean;
     /** The sheet read the roster again. */
     rosterChanged?(): void;
     dispose(): void;

@@ -2175,5 +2175,8 @@
     "Trust this key": "Довіряти цьому ключу",
     "Trusted without checking": "Довірений без перевірки",
     "legacy OMEMO": "старий OMEMO",
-    "{trust} ({version})": "{trust} ({version})"
+    "{trust} ({version})": "{trust} ({version})",
+    "Add to group…": "Додати до групи…",
+    "Select {name}": "Виділити {name}",
+    "The selected contacts are added to it.": "Вибрані контакти буде додано до неї."
 }

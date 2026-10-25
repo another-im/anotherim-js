@@ -204,6 +204,11 @@ export class AimContactsSheet extends LitElement {
     back(): boolean {
         const top = this.pages.at(-1);
         if (!top) return false;
+        // The page's own step first (the roster's selection).
+        if (top.back?.()) {
+            this.requestUpdate();
+            return true;
+        }
         top.dispose();
         this.pages = this.pages.slice(0, -1);
         // Back on the Contacts page, onto the way in that opened it.

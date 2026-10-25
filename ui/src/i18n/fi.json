@@ -2067,5 +2067,8 @@
     "Trust this key": "Luota tähän avaimeen",
     "Trusted without checking": "Luotettu tarkistamatta",
     "legacy OMEMO": "vanha OMEMO",
-    "{trust} ({version})": "{trust} ({version})"
+    "{trust} ({version})": "{trust} ({version})",
+    "Add to group…": "Lisää ryhmään…",
+    "Select {name}": "Valitse {name}",
+    "The selected contacts are added to it.": "Valitut yhteystiedot lisätään siihen."
 }
