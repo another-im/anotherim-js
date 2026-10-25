@@ -252,6 +252,96 @@ describe('the forward picker', () => {
     });
 });
 
+describe('the forward picker with a file that came encrypted', () => {
+    /** libtacky's word on each chat: Nadia's is encrypted, the rest are not. */
+    const states = (store: Store) =>
+        vi.spyOn(store.api, 'omemoChatState').mockImplementation(async (_acc, jid) => ({ jid, enabled: jid === NADIA }) as never);
+
+    it('asks once before an encrypted file goes into a chat that is not encrypted, naming the chat; Cancel sends nothing and keeps the picker', async () => {
+        const { store, el, row, action, closed } = await mounted('forward', { encryptedFiles: 1 });
+        states(store);
+        const forward = vi.spyOn(store.api, 'messageForward');
+        const confirm = vi.spyOn(store.ui, 'confirm').mockResolvedValue(false);
+        row(MIRA).click();
+        await el.updateComplete;
+        action().click();
+        await flush();
+        expect(confirm).toHaveBeenCalledTimes(1);
+        const ask = confirm.mock.calls[0]![0];
+        expect(ask.title).toBe('Send this file unencrypted?');
+        expect(ask.text).toBe(
+            'It was sent to you encrypted. Mira is not end-to-end encrypted, so the file will be uploaded again without encryption and the server can read it.',
+        );
+        expect(ask.confirm).toBe('Send unencrypted');
+        expect(forward).not.toHaveBeenCalled();
+        expect(closed()).toBe(0);
+        // Asked again on the next try, and Send unencrypted sends.
+        confirm.mockResolvedValue(true);
+        action().click();
+        await flush();
+        expect(confirm).toHaveBeenCalledTimes(2);
+        expect(forward.mock.calls).toEqual([[ACC, PAVEL, 1234, MIRA]]);
+        expect(closed()).toBe(1);
+        el.remove();
+    });
+
+    it('does not ask when every chat picked is encrypted: the file goes as it came', async () => {
+        const { store, el, row, action, closed } = await mounted('forward', { encryptedFiles: 1 });
+        states(store);
+        const forward = vi.spyOn(store.api, 'messageForward');
+        const confirm = vi.spyOn(store.ui, 'confirm');
+        row(NADIA).click();
+        await el.updateComplete;
+        action().click();
+        await flush();
+        expect(confirm).not.toHaveBeenCalled();
+        expect(forward.mock.calls).toEqual([[ACC, PAVEL, 1234, NADIA]]);
+        expect(closed()).toBe(1);
+        el.remove();
+    });
+
+    it('asks once for a selection of several files going to several chats, and then forwards them all', async () => {
+        const { store, el, row, action, closed } = await mounted('forward', { timestamps: [1234, 5678], encryptedFiles: 2 });
+        states(store);
+        const forward = vi.spyOn(store.api, 'messageForward');
+        const confirm = vi.spyOn(store.ui, 'confirm').mockResolvedValue(true);
+        row(MIRA).click();
+        row(ACC).click();
+        row(NADIA).click();
+        await el.updateComplete;
+        action().click();
+        await flush();
+        expect(confirm).toHaveBeenCalledTimes(1);
+        const ask = confirm.mock.calls[0]![0];
+        expect(ask.title).toBe('Send these files unencrypted?');
+        expect(ask.text).toBe(
+            'They were sent to you encrypted. Some of the chats you picked are not end-to-end encrypted, so the files will be uploaded again without encryption and the server can read them.',
+        );
+        expect(forward.mock.calls).toEqual([
+            [ACC, PAVEL, 1234, ACC],
+            [ACC, PAVEL, 5678, ACC],
+            [ACC, PAVEL, 1234, MIRA],
+            [ACC, PAVEL, 5678, MIRA],
+            [ACC, PAVEL, 1234, NADIA],
+            [ACC, PAVEL, 5678, NADIA],
+        ]);
+        expect(closed()).toBe(1);
+        el.remove();
+    });
+
+    it("asks when a chat's state cannot be read, rather than guess it encrypted", async () => {
+        const { store, el, row, action } = await mounted('forward', { encryptedFiles: 1 });
+        vi.spyOn(store.api, 'omemoChatState').mockRejectedValue(new Error('not connected'));
+        const confirm = vi.spyOn(store.ui, 'confirm').mockResolvedValue(false);
+        row(NADIA).click();
+        await el.updateComplete;
+        action().click();
+        await flush();
+        expect(confirm).toHaveBeenCalledTimes(1);
+        el.remove();
+    });
+});
+
 describe('the new chat picker', () => {
     /** A bookmark as tacky's `bookmarks get` answers it. */
     const POND = { jid: 'pond@conference.another.im', name: 'The duck pond', nick: 'ann', password: '', autojoin: false, room_state: 'idle', room_reason: '' };

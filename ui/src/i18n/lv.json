@@ -213,7 +213,23 @@
     "Encrypted. The key is held by this phone's secure hardware (StrongBox) and released with your screen lock or fingerprint.": "Šifrēts. Atslēgu glabā šī tālruņa drošā aparatūra (StrongBox), un to atbrīvo ar ekrāna bloķēšanu vai pirksta nospiedumu.",
     "Encrypted. The key is held by the Android Keystore.": "Šifrēts. Atslēgu glabā Android Keystore.",
     "Encrypted. The key is held by the Android Keystore and released with your screen lock or fingerprint.": "Šifrēts. Atslēgu glabā Android Keystore, un to atbrīvo ar ekrāna bloķēšanu vai pirksta nospiedumu.",
+    "It was sent to you encrypted. Some of the chats you picked are not end-to-end encrypted, so the file will be uploaded again without encryption and the server can read it.": {
+        "zero": "Tie jums tika nosūtīti šifrēti. Dažām no izvēlētajām tērzēšanām nav pilnīgas šifrēšanas, tāpēc faili tiks augšupielādēti vēlreiz bez šifrēšanas un serveris tos varēs izlasīt.",
+        "one": "Tas jums tika nosūtīts šifrēts. Dažām no izvēlētajām tērzēšanām nav pilnīgas šifrēšanas, tāpēc fails tiks augšupielādēts vēlreiz bez šifrēšanas un serveris to varēs izlasīt.",
+        "other": "Tie jums tika nosūtīti šifrēti. Dažām no izvēlētajām tērzēšanām nav pilnīgas šifrēšanas, tāpēc faili tiks augšupielādēti vēlreiz bez šifrēšanas un serveris tos varēs izlasīt."
+    },
+    "It was sent to you encrypted. {chat} is not end-to-end encrypted, so the file will be uploaded again without encryption and the server can read it.": {
+        "zero": "Tie jums tika nosūtīti šifrēti. {chat} nav pilnīgas šifrēšanas, tāpēc faili tiks augšupielādēti vēlreiz bez šifrēšanas un serveris tos varēs izlasīt.",
+        "one": "Tas jums tika nosūtīts šifrēts. {chat} nav pilnīgas šifrēšanas, tāpēc fails tiks augšupielādēts vēlreiz bez šifrēšanas un serveris to varēs izlasīt.",
+        "other": "Tie jums tika nosūtīti šifrēti. {chat} nav pilnīgas šifrēšanas, tāpēc faili tiks augšupielādēti vēlreiz bez šifrēšanas un serveris tos varēs izlasīt."
+    },
     "Link {network}": "Sasaistīt {network}",
+    "Send this file unencrypted?": {
+        "zero": "Sūtīt šos failus bez šifrēšanas?",
+        "one": "Sūtīt šo failu bez šifrēšanas?",
+        "other": "Sūtīt šos failus bez šifrēšanas?"
+    },
+    "Send unencrypted": "Sūtīt bez šifrēšanas",
     "Start over": "Sākt no jauna",
     "The gateway asks nothing to link.": "Vārteja sasaistei neko neprasa.",
     "The gateway forgets your {network} account, and its contacts leave your contact list. Your chats with them stay.": "Vārteja aizmirsīs jūsu {network} kontu, un tā kontakti pazudīs no kontaktu saraksta. Sarunas ar viņiem paliks.",

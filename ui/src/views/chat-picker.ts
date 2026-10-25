@@ -13,6 +13,7 @@ import { isSelfChat, selfEntry } from '../state/self-chat.js';
 import { registerSheet } from './sheets/registry.js';
 import { showStatusDots } from '../state/preferences.js';
 import { shareIn } from '../state/share-in.js';
+import { confirmPlainForward, plainTargets } from '../state/forward.js';
 import { sharedStyles } from './shared-styles.js';
 import { chatRowStyles } from './chat-row-styles.js';
 import { icon } from './icon.js';
@@ -383,6 +384,15 @@ export class AimChatPicker extends LitElement {
      * multi-selection). Empty for the one `timestamp`.
      */
     @property({ attribute: false }) timestamps: number[] = [];
+    /**
+     * Forward: how many of the messages carry a file that came encrypted
+     * (an `aesgcm://` share, state/forward.ts). Going into a chat that is
+     * not encrypted such a file is uploaded again in the clear, so the user
+     * is asked once first.
+     */
+    @property({ type: Number }) encryptedFiles = 0;
+    /** The question about those files is open: the button waits for it. */
+    #asking = false;
 
     /**
      * New chat opened for a gateway: the gateway's JID, named in one dim
@@ -1027,15 +1037,24 @@ export class AimChatPicker extends LitElement {
             return;
         }
         if (this.mode === 'forward') {
-            if (!this.picked.length) return;
+            if (!this.picked.length || this.#asking) return;
             // Only the message's own account's rows can be ticked: its list,
             // in order, whichever account the row of accounts shows now.
-            const all = this.timestamps.length ? this.timestamps : [this.timestamp];
-            for (const r of this.rows(this.acc)) {
-                if (!this.picked.includes(r.jid)) continue;
-                for (const ts of all) this.store.forward(this.acc, this.chat, ts, r.jid);
+            const targets = this.rows(this.acc).filter((r) => this.picked.includes(r.jid));
+            if (!this.encryptedFiles) {
+                this.#forwardTo(targets);
+                return;
             }
-            this.#close();
+            // A file that came encrypted goes into a chat that is not as a
+            // fresh, unencrypted upload: asked once for all of them. Cancel
+            // leaves the picker as it was.
+            this.#asking = true;
+            void plainTargets(this.store, this.acc, targets)
+                .then((plain) => (plain.length ? confirmPlainForward(this.store, plain, this.encryptedFiles) : true))
+                .then((ok) => {
+                    if (ok) this.#forwardTo(targets);
+                })
+                .finally(() => (this.#asking = false));
             return;
         }
         const c = this.chosen;
@@ -1055,6 +1074,15 @@ export class AimChatPicker extends LitElement {
         }
         this.#startAddress();
     };
+
+    /** One `message forward` per message per chat, in list order, then close. */
+    #forwardTo(targets: Row[]) {
+        const all = this.timestamps.length ? this.timestamps : [this.timestamp];
+        for (const r of targets) {
+            for (const ts of all) this.store.forward(this.acc, this.chat, ts, r.jid);
+        }
+        this.#close();
+    }
 
     /**
      * One invitation per person ticked, in the list's order, then close;
@@ -1129,6 +1157,7 @@ registerSheet(
         .chat=${String(props.chat ?? '')}
         .timestamp=${Number(props.timestamp ?? 0)}
         .timestamps=${Array.isArray(props.timestamps) ? (props.timestamps as unknown[]).map(Number) : []}
+        .encryptedFiles=${Number(props.encryptedFiles ?? 0)}
     ></aim-chat-picker>`,
 );
 

@@ -4,6 +4,7 @@ import { live } from 'lit/directives/live.js';
 import { repeat } from 'lit/directives/repeat.js';
 import type { ChatEntry, Message, TextRange, Transfer } from '../protocol/model.js';
 import { isNotice, messageAttachments, messageCall, omemoSession, quoteParts } from '../protocol/model.js';
+import { carriesEncryptedFile } from '../state/forward.js';
 import { authorOf, authors } from '../state/authors.js';
 import type { Call } from '../state/calls.js';
 import { certificates } from '../state/certificates.js';
@@ -2011,6 +2012,7 @@ export class AimChatView extends LitElement {
                           chat: chat.jid,
                           timestamp: rows[0]!.timestamp,
                           timestamps: rows.map((m) => m.timestamp),
+                          encryptedFiles: rows.filter(carriesEncryptedFile).length,
                       });
                   })
                 : nothing}
