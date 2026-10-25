@@ -6,7 +6,7 @@ import { WorkerTransport } from './protocol/worker-transport.js';
 import type { Transport } from './protocol/transport.js';
 import { Store } from './state/store.js';
 import { desktopKey, mockDesktopKeyShell } from './state/desktop-key.js';
-import { installAutoEncrypt } from './state/storage.js';
+import { StorageControl, installAutoEncrypt, mockDeviceUnlockShell } from './state/storage.js';
 import { installCsiWatch, installNetworkWatch, installShellBack, installShellLiveness } from './state/shell.js';
 import './views/app-shell.js';
 import { useAvatars } from './views/avatar.js';
@@ -113,10 +113,17 @@ export async function main(): Promise<void> {
     installAutoEncrypt();
     // The mock with a stand-in for the desktop shell's key store
     // (`?keyring=linux`, `macos`, `windows`, `none`, …): the store is
-    // encrypted at start with its key, as the desktop app's is.
+    // encrypted at start with its key, as the desktop app's is; or for the
+    // Android shell's Keystore (`?keyring=android`, `android-keystore`,
+    // `android-nolock`), as the phone's is.
     if (!(transport instanceof TauriTransport || transport instanceof WorkerTransport) && params.has('keyring')) {
-        const { load, os } = mockDesktopKeyShell(params.get('keyring') ?? 'linux');
-        desktopKey(store, load, os);
+        const kind = params.get('keyring') ?? 'linux';
+        if (kind.startsWith('android')) {
+            store.feature('storage', (s) => new StorageControl(s, mockDeviceUnlockShell(s, kind)));
+        } else {
+            const { load, os } = mockDesktopKeyShell(kind);
+            desktopKey(store, load, os);
+        }
     }
     // In the Tauri shell the page's uploads and downloads are Tacky's
     // (`http upload` / `http download`, over rustls with the account's

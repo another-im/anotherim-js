@@ -37,9 +37,24 @@ talks to the server.
   unencrypted, Settings › Privacy says so and offers a passphrase, and
   each start looks for a keyring again. Settings › Privacy says where the
   key is kept and, on Linux, what that does and does not protect.
+  Android does the same with the Android Keystore (StrongBox where the
+  phone has it): a new install, or one that is not encrypted yet, is
+  encrypted at start with "Encrypting your data…" on screen, and your
+  messages are then kept under a second key the phone hands out only
+  with your fingerprint, face or screen lock, asked for once; if you
+  cancel, that step is offered again at a later start. Settings ›
+  Privacy says "Encrypted. The key is held by this phone's secure
+  hardware (StrongBox)" or "by the Android Keystore", and "released
+  with your screen lock or fingerprint" once the second key is in use;
+  there is no Remove encryption and no "Unlock with this device"
+  switch any more, except for a store encrypted earlier with a
+  passphrase. The app lock stays optional. A restored backup gains the
+  phone's key beside its passphrase.
 - When this device's key cannot open your data and nothing else does, the
   start screen says so, with Try again (a keyring still locked, say) and
-  Start over, which asks first.
+  Start over, which asks first. On a phone this is what a restore onto a
+  new phone or a reset of its security settings leads to; Start over
+  deletes the data and the phone's old keys and encrypts afresh.
 - The picture viewer is laid out as Telegram's: the close button alone
   at the top right; at the bottom left the file's name over who sent it,
   the date and the size ("You · 25 October · 2.4 MB"), followed by where

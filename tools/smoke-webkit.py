@@ -1161,6 +1161,7 @@ SCREENS = [
         ('no switch back to plaintext' if kind != 'no keyring' else 'the passphrase offered instead',
          f"!{PREFS}.querySelector('.storage-action')" if kind != 'no keyring' else f"{PREFS}.querySelector('.storage-action').textContent.includes('Encrypt with a passphrase')"),
         ('no recovery key anywhere', f"!/recovery key/i.test({PREFS}.textContent)"),
+        ('no switch for the device key', f"!{PREFS}.querySelector('.device-unlock')"),
     ], f'&keyring={param}', None, theme)
     for theme in ('night', 'day')
     for kind, param, words in (
@@ -1168,7 +1169,26 @@ SCREENS = [
         ('macos', 'macos', "The key is held by this Mac's Secure Enclave and released with Touch ID or your password."),
         ('windows', 'windows', 'The key is held by Windows Hello.'),
         ('no keyring', 'none', 'No keyring was found on this system, so your data is stored unencrypted.'),
+        # The phone's Keystore stand-in (`?keyring=android`, state/storage.ts's
+        # mockDeviceUnlockShell): encrypted at start and split, no switch for
+        # the device key (the user, 2026-10-25: "android - keychain").
+        ('android', 'android', "The key is held by this phone's secure hardware (StrongBox) and released with your screen lock or fingerprint."),
+        ('android keystore', 'android-keystore', 'The key is held by the Android Keystore and released with your screen lock or fingerprint.'),
     )
+] + [
+    # Android's lost key (a Keystore wiped, a restore onto a new phone): the
+    # same card as the desktop's, in a phone's words, and Start over's confirm.
+    (f'storage gate lost key android{" day" if theme == "day" else ""}', 1100, 720, [
+        "",
+        ('the gate, and nothing behind it', f"{SHELL}.querySelector('aim-storage-gate') !== null && {SHELL}.querySelector('aim-chat-list') === null"),
+        ('your data cannot be opened, in a phone\'s words', f"{GATE}.querySelector('h2').textContent === 'Your data cannot be opened' && {GATE}.querySelector('.lost .blurb').textContent.includes('A phone restored from a backup of another') && !/keyring/i.test({GATE}.textContent)"),
+        ('Try again and Start over, no passphrase field and no recovery key', f"!!{GATE}.querySelector('.retry') && !!{GATE}.querySelector('.start-over') && !{GATE}.querySelector('#pass') && !/recovery key/i.test({GATE}.textContent)"),
+        ('the card fits the window', f"(() => {{ const r = {GATE}.querySelector('.card').getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth && r.bottom <= innerHeight; }})()"),
+        f"{GATE}.querySelector('.start-over').click()",
+        ('Start over asks first', f"!!{GATE}.querySelector('.confirm-start-over') && {GATE}.querySelector('.confirm').classList.contains('btn--danger')"),
+        ('nothing destroyed yet', "anotherim.store.state.storageStatus === 'locked'"),
+    ], '&storage=locked&keyring=android&keyonly', None, theme)
+    for theme in ('night', 'day')
 ]
 
 # The settings for a picture of them (SHOTS=...): the desktop dialog on four

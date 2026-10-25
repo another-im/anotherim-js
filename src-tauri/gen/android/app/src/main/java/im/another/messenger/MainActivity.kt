@@ -710,6 +710,27 @@ class MainActivity : TauriActivity() {
       }
     }
 
+    /**
+     * Encryption on by default (the user, 2026-10-25): encrypt the plaintext
+     * store with a new K1 as its only slot, then split it with K2 through
+     * one prompt (DeviceUnlock.encrypt). Not over the lock screen, where K2
+     * cannot be had: the store is encrypted in one tier then and the gate
+     * splits it at a later start. Answered as `__anotherDeviceUnlock(error)`
+     * like [deviceUnlock]; a cancelled prompt is still "" (encrypted).
+     */
+    @JavascriptInterface
+    fun deviceUnlockEncrypt() {
+      deviceWork.execute {
+        val locked = getSystemService(KeyguardManager::class.java)?.isKeyguardLocked == true
+        val err = DeviceUnlock.encrypt(this@MainActivity, deviceRequest(), if (locked) null else presence(make = true))
+        deviceUnlockAnswer("encrypt", err)
+      }
+    }
+
+    /** Whether the store's device key (K1) is sealed by StrongBox; false where it is not, or where Android cannot tell (11). */
+    @JavascriptInterface
+    fun deviceUnlockStrongBox(): Boolean = DeviceUnlock.strongBox()
+
     private fun deviceRequest() = DeviceUnlock.Request { module, method, args -> NativeCalls.requestOrError(module, method, args) }
 
     /**

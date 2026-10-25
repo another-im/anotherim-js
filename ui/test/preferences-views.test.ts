@@ -1298,6 +1298,76 @@ describe('unlock with this device', () => {
         await backend.stop();
     });
 
+    /*
+     * Encryption forced on with the phone's key (the user, 2026-10-25:
+     * "android - keychain"): the status line says where the key is held,
+     * no Remove encryption, no switch for the device key, no recovery key.
+     */
+    function keystoreShell(o: { strongBox?: boolean; hardware?: boolean } = {}) {
+        const s = fakeAndroidShell({
+            actions: [] as string[],
+            deviceUnlockSaved: () => true,
+            deviceUnlock: (action: string) => void s.actions.push(action),
+            deviceUnlockSplit: () => undefined,
+            deviceUnlockPrompt: () => undefined,
+            deviceUnlockHardware: () => o.hardware ?? true,
+            deviceUnlockStrongBox: () => o.strongBox ?? true,
+            deviceUnlockEncrypt: () => void s.actions.push('encrypt'),
+        });
+        g.AndroidShell = s;
+        return s;
+    }
+
+    const keyOnly = (split: boolean) => (store: Store) =>
+        vi.spyOn(store.api, 'storageInfo').mockResolvedValue({ slots: ['device'], split, mainSlots: ['device'] } as never);
+
+    for (const [what, o, split, words] of [
+        ['StrongBox and the presence key', { strongBox: true }, true, "Encrypted. The key is held by this phone's secure hardware (StrongBox) and released with your screen lock or fingerprint."],
+        ['StrongBox, not split yet', { strongBox: true }, false, "Encrypted. The key is held by this phone's secure hardware (StrongBox)."],
+        ['the Keystore and the presence key', { strongBox: false }, true, 'Encrypted. The key is held by the Android Keystore and released with your screen lock or fingerprint.'],
+        ['the Keystore, not split yet', { strongBox: false }, false, 'Encrypted. The key is held by the Android Keystore.'],
+        ['the Keystore on a phone with no screen lock', { strongBox: false, hardware: false }, true, 'Encrypted. The key is held by the Android Keystore.'],
+    ] as const) {
+        it(`with the phone's key as the only slot says where it is held (${what}), with no way back to plaintext`, async () => {
+            const s = keystoreShell(o);
+            const { backend, root } = await page('unlocked', keyOnly(split));
+            const status = root.querySelector('.storage-status')!.closest('.row')!.textContent!;
+            expect(status).toContain('Encrypted');
+            expect(status).toContain(words);
+            if (!words.includes('released')) expect(status).not.toContain('released');
+            expect(root.querySelector('.storage-action')).toBeNull();
+            expect(root.querySelector('.device-unlock')).toBeNull();
+            expect(root.querySelector('.presence-kind')).toBeNull();
+            expect(!!root.querySelector('.presence-note')).toBe(o.hardware === false);
+            expect(root.textContent).not.toMatch(/recovery key|Remove encryption/i);
+            expect(s.actions).toEqual([]);
+            await backend.stop();
+        });
+    }
+
+    it('on a phone that keeps the key, a plaintext store offers Encrypt now, which asks the shell', async () => {
+        const s = keystoreShell();
+        const { backend, root } = await page('plaintext');
+        const now = root.querySelector<HTMLButtonElement>('.storage-action.encrypt-now')!;
+        expect(now.textContent).toContain('Encrypt now');
+        now.click();
+        await wait(20);
+        expect(s.actions).toEqual(['encrypt']);
+        g.__anotherDeviceUnlock?.('');
+        await backend.stop();
+    });
+
+    it('a store from before, with a passphrase, keeps the switch and says the passphrase encrypts it', async () => {
+        keystoreShell();
+        const { backend, root } = await page('unlocked', (store) =>
+            vi.spyOn(store.api, 'storageInfo').mockResolvedValue({ slots: ['passphrase', 'device'], split: false } as never),
+        );
+        expect(root.querySelector('.storage-status')!.closest('.row')!.textContent).toContain('Encrypted with your passphrase.');
+        expect(root.querySelector('.device-unlock')).not.toBeNull();
+        expect(root.querySelector('.storage-action')).toBeNull();
+        await backend.stop();
+    });
+
     it('is not offered on a plaintext store, nor away from Android', async () => {
         shell();
         const plain = await page('plaintext');

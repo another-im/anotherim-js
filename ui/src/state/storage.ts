@@ -10,18 +10,25 @@ import { t } from '../i18n/index.js';
  * The Android shell's half of "unlock with this device" (DeviceUnlock.kt,
  * PresenceUnlock.kt).
  *
- * `deviceUnlockEncrypt` is the seam for encryption on by default (the
- * user, 2026-10-25): optional, and in no shell yet. Where the shell has it,
- * `StorageControl.encryptWithDevice` calls it -- at start for a plaintext
- * store (`autoEncrypt`), and from Preferences -- and the shell encrypts the
- * store with a new Keystore key as its only slot, splits it with the
- * presence key where it keeps one, and answers `__anotherDeviceUnlock`
- * ('' done, `cancelled`, or why not). Without it the Android app keeps its
- * passphrase path and the "Unlock with this device" switch as before.
+ * `deviceUnlockEncrypt` is encryption on by default (the user, 2026-10-25:
+ * "android - keychain"): `StorageControl.encryptWithDevice` calls it -- at
+ * start for a plaintext store (`autoEncrypt`), from Preferences' "Encrypt
+ * now" and after the gate's Start over -- and the shell encrypts the store
+ * with a new Keystore key as its only slot, splits it with the presence key
+ * after one prompt, and answers `__anotherDeviceUnlock` ('' done, a
+ * cancelled prompt included, or why not). A shell from before it keeps the
+ * passphrase path and the "Unlock with this device" switch.
  */
 export type DeviceUnlockShell = Pick<
     AndroidShell,
-    'deviceUnlockSaved' | 'deviceUnlock' | 'deviceUnlockSplit' | 'deviceUnlockPrompt' | 'deviceUnlockHardware' | 'deviceLocked' | 'deviceUnlockEncrypt'
+    | 'deviceUnlockSaved'
+    | 'deviceUnlock'
+    | 'deviceUnlockSplit'
+    | 'deviceUnlockPrompt'
+    | 'deviceUnlockHardware'
+    | 'deviceLocked'
+    | 'deviceUnlockEncrypt'
+    | 'deviceUnlockStrongBox'
 >;
 
 /**
@@ -83,7 +90,7 @@ export function deviceUnlockShell(shell: AndroidShell | null = androidShell()): 
  * start and encrypted with this device's key as its only slot wherever a
  * platform key store answers (`autoEncrypt`, `encryptWithDevice`: the
  * desktop's credential store through state/desktop-key.ts, the Android
- * shell's `deviceUnlockEncrypt` once it has one). No passphrase and no
+ * shell's `deviceUnlockEncrypt`: the Keystore). No passphrase and no
  * recovery key; where no key store answers the store stays plaintext and
  * Preferences offers a passphrase.
  *
@@ -119,6 +126,8 @@ export class StorageControl extends Observable {
     #mainFailure: MainFailure = '';
     /** `deviceUnlockHardware()` as last asked; undefined before (asked again after `on` and `split`). */
     #hardware: boolean | null | undefined = undefined;
+    /** `deviceUnlockStrongBox()` as last asked; undefined before (asked again after the store is encrypted). */
+    #strongBox: boolean | null | undefined = undefined;
     /** A call was answered over the lock screen and the page has not been hidden since (an older shell without `deviceLocked`). */
     #overLockSeen = false;
     /** The store was started over (`startOver`) and is being made again. */
@@ -154,7 +163,7 @@ export class StorageControl extends Observable {
         return this.#total;
     }
 
-    /** The Android shell encrypts a plaintext store with its own key (`deviceUnlockEncrypt`, the seam the Android work fills in). */
+    /** The Android shell encrypts a plaintext store with its own key (`deviceUnlockEncrypt`): encryption is forced on there. */
     get deviceEncrypt(): boolean {
         return typeof this.#device?.deviceUnlockEncrypt === 'function';
     }
@@ -246,6 +255,24 @@ export class StorageControl extends Observable {
     get deviceHardware(): boolean | null {
         if (this.#hardware === undefined) this.#hardware = this.#askHardware();
         return this.#hardware;
+    }
+
+    /**
+     * Whether the shell's device key is sealed by StrongBox; null where the
+     * shell cannot say (an older one). False also on Android 11, which
+     * cannot tell StrongBox from the TEE. Asked once, and again after the
+     * store is encrypted, which makes the key.
+     */
+    get deviceStrongBox(): boolean | null {
+        if (this.#strongBox === undefined) {
+            const d = this.#device;
+            try {
+                this.#strongBox = d && typeof d.deviceUnlockStrongBox === 'function' ? !!d.deviceUnlockStrongBox() : null;
+            } catch {
+                this.#strongBox = null;
+            }
+        }
+        return this.#strongBox;
     }
 
     #askHardware(): boolean | null {
@@ -408,11 +435,49 @@ export class StorageControl extends Observable {
     async encryptWithDevice(): Promise<boolean> {
         if (this.#busy || !(await this.canEncryptWithDevice())) return false;
         const d = this.#device;
-        await this.#act(() => (d ? this.#answered(() => d.deviceUnlockEncrypt!()) : desktopKey(this.#store).encryptStore()));
+        if (d) return this.#encryptOnPhone(d);
+        await this.#act(() => desktopKey(this.#store).encryptStore());
         if (this.#error) return false;
         this.#hardware = undefined;
         await this.readSlots();
         return true;
+    }
+
+    /**
+     * The Android half of `encryptWithDevice`: the shell encrypts and
+     * splits (DeviceUnlock.encrypt), its prompt worded for protecting the
+     * messages. Where the shell will put a prompt up (a presence key bound
+     * to the screen lock, the phone not locked under the window), the
+     * person's yes there is the app lock's too, as at the gate's unlock:
+     * marked before the shell is asked, taken once the store is split,
+     * dropped when the prompt was cancelled (one tier, split later).
+     */
+    async #encryptOnPhone(d: DeviceUnlockShell): Promise<boolean> {
+        d.deviceUnlockPrompt?.(t('Protect your messages'), t('Your messages open only with your fingerprint, face or screen lock.'));
+        const prompted = this.deviceHardware === true && !this.overLockScreen;
+        const lock = appLock(this.#store);
+        if (prompted) lock.expectGrant();
+        await this.#act(() => this.#answered(() => d.deviceUnlockEncrypt!()));
+        // The shell made both keys: where they are kept is asked again.
+        this.#hardware = undefined;
+        this.#strongBox = undefined;
+        await this.readSlots();
+        if (prompted && !this.#error && this.split) lock.grantFromStore();
+        else if (prompted) lock.dropGrant();
+        return !this.#error;
+    }
+
+    /**
+     * A restored store, under the backup's passphrase, gains this phone's
+     * key beside it (the shell's `on`, no prompt on an unsplit store), so
+     * it opens without the passphrase and the gate splits it at the next
+     * start. Only where the shell encrypts with its own key; the desktop's
+     * is `DesktopKey.addDeviceSlot`.
+     */
+    async addDeviceSlot(): Promise<void> {
+        if (!this.deviceEncrypt) return;
+        await this.#askDevice('on');
+        await this.readSlots();
     }
 
     /**
@@ -454,6 +519,9 @@ export class StorageControl extends Observable {
      * with every keyring (`storage destroy`), the kept keys are forgotten,
      * and the fresh plaintext store is encrypted with new ones, as a first
      * start's is. The accounts are signed in again, or a backup restored.
+     * On Android the shell's `deviceUnlockEncrypt` forgets what the phone
+     * kept (both sealed keys and their Keystore entries) itself, before it
+     * makes new keys for the fresh store.
      */
     async startOver(): Promise<void> {
         if (this.#busy || this.#startingOver) return;
@@ -632,10 +700,12 @@ export class StorageControl extends Observable {
         if (this.deviceTiers && this.splitKnown && !this.split && !this.overLockScreen) this.hold();
         try {
             await this.#askDevice('open');
-        } catch {
+        } catch (err) {
             this.release();
             this.#deviceTrying = false;
-            this.#error = t('This device could not open the store. Enter your passphrase.');
+            // Where the device key was the only way in, the gate's lost card
+            // says it in its own words; the shell's are the detail.
+            this.#error = this.hasPassphrase ? t('This device could not open the store. Enter your passphrase.') : errorText(err);
             this.changed();
             return false;
         }
@@ -728,4 +798,56 @@ export function storageControl(store: Store): StorageControl {
  */
 export function installAutoEncrypt(): () => void {
     return onPlaintextStart((store) => void storageControl(store).autoEncrypt());
+}
+
+/**
+ * A stand-in for the Android shell's key store, for the mock (`?keyring=android`
+ * and its kinds, boot.ts): the bridge's actions run against the backend from
+ * here, with keys made in the page -- what DeviceUnlock.kt does with the
+ * Keystore, minus the Keystore and the prompt. `android` keeps the key in
+ * StrongBox with a screen lock, `android-keystore` in the TEE, and
+ * `android-nolock` on a phone with no secure screen lock. The smoke checks
+ * and the dev server only; nothing of a phone is reached.
+ */
+export function mockDeviceUnlockShell(store: Store, kind: string): DeviceUnlockShell {
+    const kept: { k1: string | null; k2: string | null } = { k1: null, k2: null };
+    const fresh = () => btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(32))));
+    const answer = (run: () => Promise<unknown>) =>
+        void run().then(
+            () => androidCallbacks().__anotherDeviceUnlock?.(''),
+            (err: unknown) => androidCallbacks().__anotherDeviceUnlock?.(errorText(err)),
+        );
+    const split = async (passphrase = '') => {
+        kept.k2 = fresh();
+        await store.api.storageSplit({ ...(passphrase ? { passphrase } : {}), mainKey: kept.k2 });
+    };
+    return {
+        deviceUnlockSaved: () => kept.k1 !== null,
+        deviceUnlockHardware: () => kind !== 'android-nolock',
+        deviceUnlockStrongBox: () => kind === 'android',
+        deviceLocked: () => false,
+        deviceUnlockPrompt: () => undefined,
+        deviceUnlockSplit: (passphrase) => answer(() => split(passphrase)),
+        deviceUnlock: (action) =>
+            answer(async () => {
+                if (action === 'split') return split();
+                if (action === 'on') return store.api.storageSetDeviceKey((kept.k1 = fresh()));
+                if (action === 'off') return (kept.k1 = kept.k2 = null);
+                if (!kept.k1) throw new Error('this device keeps no key that opens the store');
+                return store.api.storageUnlockWithKey(kept.k1, action === 'open-main' ? (kept.k2 ?? undefined) : undefined);
+            }),
+        deviceUnlockEncrypt: () =>
+            answer(async () => {
+                const status = await store.api.storageStatus();
+                if (status !== 'plaintext' && status !== 'pending-encrypt') {
+                    if (kept.k1 && (await store.api.storageInfo()).slots?.includes('device')) return;
+                    throw new Error('storage is not plaintext');
+                }
+                kept.k1 = kept.k2 = null;
+                const k1 = fresh();
+                await store.api.storageEncryptWithKey(k1);
+                kept.k1 = k1;
+                await split().catch(() => undefined);
+            }),
+    };
 }

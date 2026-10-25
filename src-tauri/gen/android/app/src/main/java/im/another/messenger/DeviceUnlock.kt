@@ -1,7 +1,9 @@
 package im.another.messenger
 
 import android.content.Context
+import android.os.Build
 import android.security.keystore.KeyGenParameterSpec
+import android.security.keystore.KeyInfo
 import android.security.keystore.KeyProperties
 import android.security.keystore.StrongBoxUnavailableException
 import android.util.Log
@@ -13,6 +15,7 @@ import java.util.Base64
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
+import javax.crypto.SecretKeyFactory
 import javax.crypto.spec.GCMParameterSpec
 
 /**
@@ -55,6 +58,17 @@ import javax.crypto.spec.GCMParameterSpec
  * status`) take K2 through [MainKey], so DeviceUnlockTest checks every
  * frame without a phone.
  *
+ * Encryption on by default (the user, 2026-10-25: "force on
+ * encryption/app lock everywhere it's available? ... android - keychain",
+ * then "remove recovery key entirely"): [encrypt], the bridge's
+ * `deviceUnlockEncrypt`, encrypts a plaintext store with a new K1 as its
+ * first and only slot (`storage encrypt {key}`), then splits it with K2
+ * where the person can be asked, as `split` does. No passphrase and no
+ * recovery key: losing the Keystore entry (a new phone, a restored
+ * backup, a Keystore wipe) loses the data on this phone, and the page's
+ * gate then offers Start over, which destroys the store and comes back
+ * here for new keys.
+ *
  * Plain JVM apart from [KeystoreSealer], so src/test runs the rest
  * (DeviceUnlockTest) with a sealer of its own.
  */
@@ -75,6 +89,9 @@ object DeviceUnlock {
     fun open(sealed: ByteArray): ByteArray
     /** Drop the sealing key itself. */
     fun forget()
+
+    /** Whether the sealing key lives in StrongBox (false where that cannot be told, as on Android 11). */
+    fun strongBox(): Boolean = false
   }
 
   /** `module method args` to the backend, `{"ok":…}` or `{"error":"…"}`: NativeCalls.request on a phone. */
@@ -132,13 +149,21 @@ object DeviceUnlock {
    * slot (libtacky refuses a split store's `set_device_key` without it).
    * "" when done, else why not.
    */
-  fun turnOn(context: Context, request: Request, mainKey: ByteArray? = null): String {
+  fun turnOn(context: Context, request: Request, mainKey: ByteArray? = null): String =
+    install(context) { key -> refusal(request.send("storage", "set_device_key", setDeviceKeyArgs(key, mainKey).toString())) }
+
+  /**
+   * A new random K1, sealed beside the kept file, handed to [give] (the
+   * request that makes it the store's), and put in place only when [give]
+   * answered "", so the file never holds a key the store did not take.
+   */
+  private fun install(context: Context, give: (ByteArray) -> String): String {
     val key = ByteArray(KEY_BYTES).also { SecureRandom().nextBytes(it) }
     val f = file(context)
     val next = File(f.path + ".new")
     try {
       next.writeBytes(byteArrayOf(VERSION) + sealer.seal(key))
-      val err = refusal(request.send("storage", "set_device_key", setDeviceKeyArgs(key, mainKey).toString()))
+      val err = give(key)
       if (err.isNotEmpty()) {
         next.delete()
         return err
@@ -240,6 +265,59 @@ object DeviceUnlock {
   fun split(request: Request, main: MainKey, passphrase: String?): String =
     main.with { k2 -> refusal(request.send("storage", "split", splitArgs(passphrase, k2).toString())) }
 
+  /**
+   * The bridge's `deviceUnlockEncrypt` (encryption on by default, the user,
+   * 2026-10-25). By `storage info`:
+   *
+   * - a plaintext store (or one marked `pending-encrypt`): whatever this
+   *   phone kept from before -- K1 and K2, their files and Keystore
+   *   entries, from a store since started over or a decrypted one -- is
+   *   forgotten, since a plaintext store needs none of it; a new K1 is
+   *   sealed (StrongBox where there is one) and sent as `storage encrypt
+   *   {key}`, the store's first and only slot, and kept once the store
+   *   took it. Then, with [main], the split as [split] does it: K2 made
+   *   through one prompt and `storage split {mainKey}`. A prompt the person
+   *   backed out of, or a split that failed, leaves the store encrypted in
+   *   one tier and is still "" (logged): the page's gate splits it at a
+   *   later start, as it does an older store's. Without [main] (the phone
+   *   is locked under the window, where K2 cannot be had) the split waits
+   *   for that later start too.
+   * - an encrypted store whose `device` slot this phone keeps the key to:
+   *   "" at once, nothing sent (asked twice, or after a restart mid-way).
+   * - anything else: why not, in libtacky's words ("storage is not
+   *   plaintext").
+   *
+   * "" when the store is encrypted with this phone's key, else why not.
+   */
+  fun encrypt(context: Context, request: Request, main: MainKey?): String {
+    val info = answer(request.send("storage", "info", "{}"))
+    if (info is Failed) return info.error
+    val status = (info as? JSONObject)?.optString("status").orEmpty()
+    if (status != "plaintext" && status != "pending-encrypt") {
+      return if (hasSlot(info, "device") && saved(context)) "" else "storage is not plaintext"
+    }
+    forget(context)
+    PresenceUnlock.forget(context)
+    val err = install(context) { key -> refusal(request.send("storage", "encrypt", encryptArgs(key).toString())) }
+    if (err.isNotEmpty()) return err
+    if (main == null) {
+      Log.i(TAG, "encrypted in one tier; the split waits for an unlocked phone")
+      return ""
+    }
+    val split = split(request, main, null)
+    if (split == PresenceUnlock.CANCELLED) Log.i(TAG, "the presence prompt was cancelled; encrypted in one tier for now")
+    else if (split.isNotEmpty()) Log.w(TAG, "encrypted in one tier for now: $split")
+    return ""
+  }
+
+  /** Whether the kept K1's Keystore key is in StrongBox; false when it cannot be told. */
+  fun strongBox(): Boolean = try {
+    sealer.strongBox()
+  } catch (e: Exception) {
+    Log.w(TAG, "could not tell where the device key is kept: $e")
+    false
+  }
+
   // -- the request shapes (design §5) ------------------------------------------
 
   private fun b64(b: ByteArray) = Base64.getEncoder().encodeToString(b)
@@ -247,6 +325,9 @@ object DeviceUnlock {
   /** `storage set_device_key`: `{key: K1}`, plus `mainKey: K2` on a split store. */
   fun setDeviceKeyArgs(k1: ByteArray, k2: ByteArray?): JSONObject =
     JSONObject().put("key", b64(k1)).apply { if (k2 != null) put("mainKey", b64(k2)) }
+
+  /** `storage encrypt`: `{key: K1}`, the first and only slot. */
+  fun encryptArgs(k1: ByteArray): JSONObject = JSONObject().put("key", b64(k1))
 
   /** `storage unlock`: `key` (K1, the call tier) and `mainKey` (K2, the main tier), each when given. */
   fun unlockArgs(k1: ByteArray?, k2: ByteArray?): JSONObject =
@@ -294,6 +375,12 @@ object DeviceUnlock {
       is String -> v == "1" || v == "true"
       else -> false
     }
+
+  /** Whether `storage info` lists `slot` among the call keyring's slots. */
+  fun hasSlot(info: Any?, slot: String): Boolean {
+    val slots = (info as? JSONObject)?.optJSONArray("slots") ?: return false
+    return (0 until slots.length()).any { slots.optString(it) == slot }
+  }
 
   /** NativeCalls.request's reply: "" for `{"ok":…}`, the error text otherwise. */
   fun refusal(reply: String): String = try {
@@ -358,6 +445,14 @@ object DeviceUnlock {
 
     override fun forget() {
       keyStore().deleteEntry(ALIAS)
+    }
+
+    /** KeyInfo's security level, which Android 12 added; Android 11 cannot tell StrongBox from the TEE. */
+    override fun strongBox(): Boolean {
+      if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return false
+      val key = keyStore().getKey(ALIAS, null) as? SecretKey ?: return false
+      val info = SecretKeyFactory.getInstance(key.algorithm, STORE).getKeySpec(key, KeyInfo::class.java) as KeyInfo
+      return info.securityLevel == KeyProperties.SECURITY_LEVEL_STRONGBOX
     }
   }
 }

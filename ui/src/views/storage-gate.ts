@@ -30,7 +30,9 @@ import { t } from '../i18n/index.js';
  *
  * On Android a store with this device's key (`state/storage.ts`, "unlock
  * with this device") is opened with it first, once, and the passphrase is
- * asked for only when that fails.
+ * asked for only when that fails; a store the phone's key alone opens (the
+ * default since 2026-10-25) gets the same "cannot be opened" card as the
+ * desktop's, in a phone's words.
  *
  * The split vault (the design of 2026-10-20): a split store opened by this
  * device's key is in `call` -- the accounts open, so calls ring and connect,
@@ -565,14 +567,19 @@ export class AimStorageGate extends LitElement {
      * A store whose only key is this device's, which did not open it: the
      * keyring may be locked or still starting (Try again), or the key gone
      * for good (Start over, behind its confirm). Nothing is offered that
-     * could not open it.
+     * could not open it. On a phone the key is the Keystore's, which a
+     * restore onto a new phone or a reset of its security settings loses
+     * for good (the user, 2026-10-25: no recovery key).
      */
     #lostCard(c: StorageControl) {
         const why = c.error || this.#key?.error || '';
+        const blurb = c.deviceAvailable
+            ? t('Try again in a moment. A phone restored from a backup of another, or whose security settings were reset, no longer has the key: start over, then sign in again or restore a backup.')
+            : t('If your keyring is locked or still starting, unlock it and try again. Otherwise start over: sign in again, or restore a backup.');
         return html`<div class="card lost" role="dialog" aria-modal="true" aria-label=${t('Your data cannot be opened')}>
             <div class="title">${icon('lock', 22)}<h2>${t('Your data cannot be opened')}</h2></div>
             <p class="why" role="alert">${t("This device's key could not open your data. Nothing else opens it, so without this key the messages on this device cannot be recovered.")}</p>
-            <p class="blurb">${t('If your keyring is locked or still starting, unlock it and try again. Otherwise start over: sign in again, or restore a backup.')}</p>
+            <p class="blurb">${blurb}</p>
             ${why ? html`<p class="blurb detail">${why}</p>` : nothing}
             <div class="buttons">
                 ${this.#startOverButton(c)}

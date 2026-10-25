@@ -1710,10 +1710,10 @@ export class AimPreferences extends LitElement {
     /*
      * Encryption on by default (the user, 2026-10-25: "default on -
      * encryption and keyring"): where this device keeps a key -- the
-     * desktop's credential store, an Android shell with
-     * `deviceUnlockEncrypt` -- the store is encrypted with it at start, there
+     * desktop's credential store, the Android Keystore (a shell with
+     * `deviceUnlockEncrypt`) -- the store is encrypted with it at start, there
      * is no switch to turn that off, and the status line says where the key
-     * is kept, per platform. Where no key store answers the card says so and
+     * is kept, per platform (on Android `androidKeyStatus`). Where no key store answers the card says so and
      * offers a passphrase, which (as removing it, where that is still
      * offered) only requests a migration for the next start, where the
      * storage gate collects it.
@@ -1727,6 +1727,11 @@ export class AimPreferences extends LitElement {
         const deviceKeyed = c.slots.includes('device');
         // This device keeps the store's key: encryption is forced on.
         const keyStore = desktop ? dk.available === true || deviceKeyed : c.deviceEncrypt;
+        // Android's default (2026-10-25): the phone's key is the store's only
+        // way in, so the status line says where it is kept and there is no
+        // switch for it. A store from before, with a passphrase, keeps
+        // "Unlock with this device" as the switch it was.
+        const phoneKeyed = c.deviceEncrypt && deviceKeyed && !c.hasPassphrase;
         const value =
             status === ''
                 ? t('Checking…')
@@ -1745,9 +1750,11 @@ export class AimPreferences extends LitElement {
         } else if (status === 'unlocked') {
             detail = desktop && deviceKeyed
                 ? deviceKeyStatus(dk.os, dk.presence, c.split)
-                : keyStore
-                  ? t('Encrypted with your passphrase.')
-                  : t('Removing encryption writes everything back out as plaintext. Takes effect the next time another.im starts.');
+                : phoneKeyed
+                  ? androidKeyStatus(c.deviceStrongBox === true, c.split && c.deviceHardware === true)
+                  : keyStore
+                    ? t('Encrypted with your passphrase.')
+                    : t('Removing encryption writes everything back out as plaintext. Takes effect the next time another.im starts.');
         } else if (status === 'pending-encrypt') {
             detail = t('Encryption is set to be enabled the next time another.im starts.');
         } else if (status === 'pending-decrypt') {
@@ -1767,7 +1774,7 @@ export class AimPreferences extends LitElement {
                 subtitle: detail,
             }),
             c.error ? noteRow(c.error, { cls: 'storage-error', error: true }) : nothing,
-            ...(status === 'unlocked' ? this.#presenceRows(c) : []),
+            ...(status === 'unlocked' ? this.#presenceRows(c, phoneKeyed) : []),
             action[status]
                 ? actionRow({
                       title: action[status]!,
@@ -1782,7 +1789,7 @@ export class AimPreferences extends LitElement {
             // key sealed by the Keystore (StrongBox where there is one). The
             // Android app only, and only on an encrypted store with nothing
             // pending; strict passphrase mode is this switch off.
-            status === 'unlocked' && c.deviceAvailable
+            status === 'unlocked' && c.deviceAvailable && !phoneKeyed
                 ? toggleRow({
                       title: t('Unlock with this device'),
                       subtitle: t(
@@ -1798,7 +1805,7 @@ export class AimPreferences extends LitElement {
                       onChange: (on) => void c.setDeviceUnlock(on),
                   })
                 : nothing,
-            status === 'unlocked' && c.deviceAvailable && c.deviceOn && c.mainPassphraseMissing
+            status === 'unlocked' && c.deviceAvailable && !phoneKeyed && c.deviceOn && c.mainPassphraseMissing
                 ? noteRow(t("This device's key is the only way into your messages, so it stays on."), { cls: 'device-unlock-hint' })
                 : nothing,
         ];
@@ -1807,13 +1814,17 @@ export class AimPreferences extends LitElement {
     /**
      * The Android split store's presence key (the split-vault design,
      * 2026-10-20): where it is kept, and the honest note where no hardware
-     * holds it to the person. The desktop's says it in the status line.
+     * holds it to the person. The desktop's says it in the status line,
+     * and so does a phone's whose key is the store's only way in
+     * (`phoneKeyed`): there only the note is left.
      */
-    #presenceRows(c: StorageControl): unknown[] {
+    #presenceRows(c: StorageControl, phoneKeyed = false): unknown[] {
         if (!c.split || !c.deviceTiers) return [];
         const note = c.deviceHardware === false ? t('This phone has no secure screen lock, so the key that opens your messages is not protected by hardware.') : '';
         return [
-            infoRow({ label: t('Key to your messages'), value: html`<span class="presence-kind">${t('Android Keystore, with your screen lock')}</span>` }),
+            phoneKeyed
+                ? nothing
+                : infoRow({ label: t('Key to your messages'), value: html`<span class="presence-kind">${t('Android Keystore, with your screen lock')}</span>` }),
             note ? noteRow(note, { cls: 'presence-note' }) : nothing,
         ];
     }
@@ -2194,6 +2205,25 @@ export function deviceKeyStatus(os: DesktopOs, presence: PresenceProbe | null, s
     return split && presence?.kind === 'windows-hello'
         ? t('Encrypted. The key is held by Windows Hello.')
         : t('Encrypted. The key is kept in the Windows Credential Manager.');
+}
+
+/**
+ * Where this phone keeps the store's key, as the Privacy card's status line
+ * says it (the user, 2026-10-25: "android - keychain"): StrongBox where the
+ * shell says the device key is sealed there, else the Android Keystore
+ * (the TEE, or an Android 11 phone that cannot tell); "released with your
+ * screen lock or fingerprint" where the store is split and its presence key
+ * is bound to the screen lock in hardware.
+ */
+export function androidKeyStatus(strongBox: boolean, presence: boolean): string {
+    if (strongBox) {
+        return presence
+            ? t("Encrypted. The key is held by this phone's secure hardware (StrongBox) and released with your screen lock or fingerprint.")
+            : t("Encrypted. The key is held by this phone's secure hardware (StrongBox).");
+    }
+    return presence
+        ? t('Encrypted. The key is held by the Android Keystore and released with your screen lock or fingerprint.')
+        : t('Encrypted. The key is held by the Android Keystore.');
 }
 
 /** What lifts the app lock on this device, under the switch. */

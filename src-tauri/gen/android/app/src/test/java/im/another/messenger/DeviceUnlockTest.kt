@@ -331,6 +331,125 @@ class DeviceUnlockTest {
     assertEquals(0, ctx.dir.list()!!.size)
   }
 
+  // -- encryption on by default (the user, 2026-10-25) -------------------------
+
+  /** A store in `status` with `slots`, as `storage info` says it; every other request answered by `other`. */
+  private fun infoStore(status: String, slots: List<String> = emptyList(), other: (String) -> String = { """{"ok":""}""" }) = Backend { method ->
+    if (method == "info") JSONObject().put("ok", JSONObject().put("status", status).put("slots", org.json.JSONArray(slots)).put("split", false)).toString()
+    else other(method)
+  }
+
+  @Test fun encryptingAPlaintextStoreMakesK1ItsOnlySlotThenSplitsWithK2AfterOnePrompt() {
+    val backend = infoStore("plaintext")
+    val main = Main()
+    assertEquals("", DeviceUnlock.encrypt(ctx, backend.request, main))
+    assertEquals(listOf("info", "encrypt", "split"), backend.sent.map { it.second })
+    // the first and only slot: the key, no passphrase
+    val encrypt = backend.sent[1].third
+    assertEquals(setOf("key"), keys(encrypt))
+    assertEquals(32, b64(encrypt, "key").size)
+    assertArrayEquals(b64(encrypt, "key"), DeviceUnlock.key(ctx))
+    // the split: K2 alone, after one prompt
+    assertEquals(setOf("mainKey"), keys(backend.sent[2].third))
+    assertArrayEquals(main.k2, b64(backend.sent[2].third, "mainKey"))
+    assertEquals(1, main.asked)
+    assertEquals(listOf("store-key.sealed"), ctx.dir.list()!!.toList())
+
+    // a store marked for encryption is plaintext too
+    val marked = infoStore("pending-encrypt")
+    assertEquals("", DeviceUnlock.encrypt(ctx, marked.request, Main()))
+    assertEquals(listOf("info", "encrypt", "split"), marked.sent.map { it.second })
+  }
+
+  @Test fun aCancelledOrFailedSplitLeavesTheStoreEncryptedInOneTier() {
+    val cancelled = infoStore("plaintext")
+    assertEquals("", DeviceUnlock.encrypt(ctx, cancelled.request, Main(cancel = true)))
+    assertEquals(listOf("info", "encrypt"), cancelled.sent.map { it.second })
+    assertArrayEquals(b64(cancelled.sent[1].third, "key"), DeviceUnlock.key(ctx))
+
+    val failed = infoStore("plaintext") { m -> if (m == "split") """{"error":"storage is still being re-keyed"}""" else """{"ok":""}""" }
+    assertEquals("", DeviceUnlock.encrypt(ctx, failed.request, Main()))
+    assertEquals(listOf("info", "encrypt", "split"), failed.sent.map { it.second })
+    assertArrayEquals(b64(failed.sent[1].third, "key"), DeviceUnlock.key(ctx))
+
+    // the phone locked under the window: no prompt, no split, still encrypted
+    val locked = infoStore("plaintext")
+    assertEquals("", DeviceUnlock.encrypt(ctx, locked.request, null))
+    assertEquals(listOf("info", "encrypt"), locked.sent.map { it.second })
+    assertTrue(DeviceUnlock.saved(ctx))
+  }
+
+  @Test fun aKeyTheStoreDoesNotTakeIsNotKept() {
+    val refused = infoStore("plaintext") { """{"error":"local storage encryption requires persistent storage"}""" }
+    val main = Main()
+    assertEquals("local storage encryption requires persistent storage", DeviceUnlock.encrypt(ctx, refused.request, main))
+    assertFalse(DeviceUnlock.saved(ctx))
+    assertEquals(0, main.asked)
+    assertEquals(0, ctx.dir.list()!!.size)
+
+    val noInfo = Backend { """{"error":"no such module"}""" }
+    assertEquals("no such module", DeviceUnlock.encrypt(ctx, noInfo.request, main))
+    assertEquals(listOf("info"), noInfo.sent.map { it.second })
+  }
+
+  @Test fun encryptingAgainIsDoneWhereThisPhoneKeepsTheDeviceSlotsKey() {
+    val first = infoStore("plaintext")
+    DeviceUnlock.encrypt(ctx, first.request, Main())
+    val k1 = DeviceUnlock.key(ctx)!!
+
+    for (status in listOf("unlocked", "locked", "call")) {
+      val again = infoStore(status, listOf("device"))
+      val main = Main()
+      assertEquals("", DeviceUnlock.encrypt(ctx, again.request, main))
+      assertEquals(listOf("info"), again.sent.map { it.second })
+      assertEquals(0, main.asked)
+    }
+    assertArrayEquals(k1, DeviceUnlock.key(ctx))
+
+    // encrypted, but not with this phone's key: libtacky's words, nothing touched
+    val passphrase = infoStore("unlocked", listOf("passphrase"))
+    assertEquals("storage is not plaintext", DeviceUnlock.encrypt(ctx, passphrase.request, Main()))
+    assertEquals(listOf("info"), passphrase.sent.map { it.second })
+    assertArrayEquals(k1, DeviceUnlock.key(ctx))
+    DeviceUnlock.forget(ctx)
+    val slotButNoKey = infoStore("locked", listOf("device"))
+    assertEquals("storage is not plaintext", DeviceUnlock.encrypt(ctx, slotButNoKey.request, Main()))
+  }
+
+  @Test fun startingOverForgetsTheOldKeysAndTheirKeystoreEntriesBeforeMakingNewOnes() {
+    // what the phone kept for the store that was destroyed (Start over), K1 and K2
+    DeviceUnlock.turnOn(ctx, Backend().request)
+    val oldK1 = DeviceUnlock.key(ctx)!!
+    val oldSealing = sealer.key
+    PresenceUnlock.turnOnWith(ctx, FakePresencePrompt(), "t", "s") { "" }
+    val oldPresence = presence.key
+    assertTrue(PresenceUnlock.saved(ctx))
+
+    val fresh = infoStore("plaintext")
+    assertEquals("", DeviceUnlock.encrypt(ctx, fresh.request, Main(cancel = true)))
+    val newK1 = b64(fresh.sent[1].third, "key")
+    assertFalse(oldK1.contentEquals(newK1))
+    assertArrayEquals(newK1, DeviceUnlock.key(ctx))
+    // new Keystore entries, the presence key's gone until the split makes one
+    assertTrue(sealer.key != null && sealer.key !== oldSealing)
+    assertNull(presence.key)
+    assertTrue(oldPresence != null)
+    assertFalse(PresenceUnlock.saved(ctx))
+  }
+
+  @Test fun theEncryptShapeAndTheSlotReading() {
+    val k1 = ByteArray(32) { 5 }
+    assertEquals(setOf("key"), keys(DeviceUnlock.encryptArgs(k1)))
+    assertArrayEquals(k1, b64(DeviceUnlock.encryptArgs(k1), "key"))
+    val info = JSONObject().put("slots", org.json.JSONArray(listOf("passphrase", "device")))
+    assertTrue(DeviceUnlock.hasSlot(info, "device"))
+    assertFalse(DeviceUnlock.hasSlot(info, "pin"))
+    assertFalse(DeviceUnlock.hasSlot(JSONObject(), "device"))
+    assertFalse(DeviceUnlock.hasSlot("locked", "device"))
+    // the plain sealer cannot say StrongBox, and nothing throws
+    assertFalse(DeviceUnlock.strongBox())
+  }
+
   @Test fun theBackendsRepliesAsNativeCallsGivesThem() {
     assertEquals("locked", DeviceUnlock.answer("""{"ok":"locked"}"""))
     assertEquals("incorrect key", (DeviceUnlock.answer("""{"error":"incorrect key"}""") as DeviceUnlock.Failed).error)

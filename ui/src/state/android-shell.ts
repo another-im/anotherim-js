@@ -127,17 +127,29 @@ export interface AndroidShell {
      */
     deviceUnlockSplit?(passphrase: string): void;
     /**
-     * Encryption on by default (the user, 2026-10-25): encrypt the plaintext
-     * store with this phone's key as its only slot -- a new K1 sealed by the
-     * Keystore, `storage encrypt {key}` -- and, where the shell keeps a
-     * presence key, split it with K2 after the prompt (`storage split
-     * {mainKey}`), all sent by the shell itself so the raw keys never enter
-     * the WebView; answered through `__anotherDeviceUnlock(error)` as the
-     * other actions are. Not in any shell yet: the page calls it when it is
-     * there (`StorageControl.encryptWithDevice`) and leaves the store as it
-     * is when it is not.
+     * Encryption on by default (the user, 2026-10-25: "android -
+     * keychain"): encrypt the plaintext store with this phone's key as its
+     * only slot -- whatever the phone kept from before forgotten, a new K1
+     * sealed by the Keystore (StrongBox where there is one), `storage
+     * encrypt {key}` -- then split it with K2 after the presence prompt
+     * (`storage split {mainKey}`), all sent by the shell itself so the raw
+     * keys never enter the WebView (DeviceUnlock.encrypt); answered through
+     * `__anotherDeviceUnlock(error)` as the other actions are. A cancelled
+     * prompt still answers '': the store is encrypted in one tier and the
+     * gate splits it at a later start; so does a phone locked under the
+     * window, where no prompt is put up. An encrypted store whose device
+     * slot the phone keeps the key to answers '' at once. The page calls it
+     * from its start (`StorageControl.autoEncrypt`), from Preferences'
+     * "Encrypt now" and from the gate's Start over; absent on a shell from
+     * before 2026-10-25, where the store is left as it is.
      */
     deviceUnlockEncrypt?(): void;
+    /**
+     * Whether the store's device key (K1) is sealed by StrongBox: false
+     * where it is in the TEE, and on Android 11, which cannot tell the two
+     * apart. Absent on an older shell.
+     */
+    deviceUnlockStrongBox?(): boolean;
     /** The title and subtitle the next prompt shows: the page's words, in its language. Absent on an older shell. */
     deviceUnlockPrompt?(title: string, subtitle: string): void;
     /** Whether the presence key is bound to the screen lock in hardware; false on a phone with no secure lock screen. Absent on an older shell. */

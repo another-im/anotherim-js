@@ -3,6 +3,7 @@ import type { BackupFormat, BackupInfo, BackupSummary } from '../protocol/model.
 import type { Store } from './store.js';
 import { Observable, errorText } from './observable.js';
 import { desktopKey } from './desktop-key.js';
+import { storageControl } from './storage.js';
 
 /** The sealed file's extension, which is also what the picker filters on. */
 export const BACKUP_EXTENSION = '.aimbak';
@@ -100,7 +101,7 @@ export class BackupControl extends Observable {
      * start encrypts the store with this device's key at once: an encrypted
      * store with no account is started afresh first (`storage destroy`, the
      * keys it was under forgotten), as there is nothing in it. The restored
-     * store is under the backup's passphrase; on the desktop it gains this
+     * store is under the backup's passphrase; on the desktop and on Android it gains this
      * device's key beside it, so it opens without the passphrase, which
      * stays the way in (the gate splits it at the next start).
      */
@@ -122,6 +123,9 @@ export class BackupControl extends Observable {
                 }
                 const summary = await this.#store.api.storageImport(path, passphrase, pin);
                 await desktopKey(this.#store)
+                    .addDeviceSlot()
+                    .catch((err: unknown) => console.warn('anotherim: the restored store keeps its passphrase alone', errorText(err)));
+                await storageControl(this.#store)
                     .addDeviceSlot()
                     .catch((err: unknown) => console.warn('anotherim: the restored store keeps its passphrase alone', errorText(err)));
                 await this.#store.recheckStorage().catch(() => undefined);
