@@ -309,7 +309,7 @@ function rowsOf(answer: JsonValue): PersonHit[] {
 
 /**
  * Whether each account's server has a people directory, for the ways into
- * Find people (Contacts & Bookmarks, the pencil's menu): greyed out where it
+ * Find people (the Contacts window, the pencil's menu): greyed out where it
  * has none (the user, 2026-10-22: '"Find people" should be greyed out/disabled
  * if server not support it'). Fed by `search <Services>`, by Find people's
  * own answer and by `ensure`, which asks once for an account nothing has

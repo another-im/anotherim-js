@@ -5,9 +5,9 @@ import { chatActions, roomOf } from '../state/chat-actions.js';
 
 /*
  * Rename… and Remove… for a contact or a bookmarked room: the chat list's
- * row menu (contacts.ts), Contacts & Bookmarks and its roster page. Apart
- * from contacts.ts, which pulls in every sheet it opens, so a page of
- * Contacts & Bookmarks can use them without importing its own sheet back.
+ * row menu (contacts.ts) and the Contacts window. Apart from contacts.ts,
+ * which pulls in every sheet it opens, so the Contacts window can use them
+ * without importing its own sheet back.
  */
 
 /** An empty answer is the Tk dialogs' "cancelled", and an unchanged name is not worth a write. */

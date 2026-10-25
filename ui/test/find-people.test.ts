@@ -319,6 +319,52 @@ describe('Add contact', () => {
         expect(root.textContent).not.toContain('Link');
         el.remove();
     });
+
+    it('says where to link Telegram when an @username is typed and the Telegram gateway is not linked, and opens External networks', async () => {
+        const { transport, backend } = await fakeBackend();
+        const store = new Store(backend);
+        const open = vi.spyOn(store.ui, 'open');
+        const el = document.createElement('aim-add-contact-sheet');
+        el.store = store;
+        el.acc = ACC;
+        document.body.appendChild(el);
+        await el.updateComplete;
+        transport.answer('search', 'services', [TELEGRAM, SIP] as never);
+        await flush();
+        await presences(transport, { 'tg.x': PRESENCE('', 'offline') });
+        await el.updateComplete;
+        const root = el.shadowRoot!;
+        const type = async (text: string) => {
+            const input = root.querySelector<HTMLInputElement>('#add-text')!;
+            input.value = text;
+            input.dispatchEvent(new Event('input'));
+            await el.updateComplete;
+        };
+        await type('@riho_m');
+        expect(root.querySelector('.telegram-unlinked')!.textContent).toContain('Link Telegram under External networks to add Telegram contacts.');
+        expect(root.querySelector('.unreachable')).toBeNull();
+        root.querySelector<HTMLButtonElement>('.telegram-unlinked .open-networks')!.click();
+        expect(open).toHaveBeenCalledWith('networks', { acc: ACC });
+        // Anything else unreachable is said as before.
+        await type('just words');
+        expect(root.querySelector('.telegram-unlinked')).toBeNull();
+        expect(root.querySelector('.unreachable')).not.toBeNull();
+        el.remove();
+    });
+
+    it('says nothing of linking where Telegram is linked, or where the server has no Telegram gateway', async () => {
+        const linked = await adder([TELEGRAM], { 'tg.x': PRESENCE('linked') });
+        linked.a.set('@riho_m');
+        expect(linked.a.state.telegramUnlinked).toBe(false);
+        const none = await adder([SIP]);
+        none.a.set('@riho_m');
+        expect(none.a.state).toMatchObject({ telegramUnlinked: false, unreachable: true });
+        const unlinked = await adder([TELEGRAM], { 'tg.x': PRESENCE('', 'offline') });
+        unlinked.a.set('riho@another.im');
+        expect(unlinked.a.state.telegramUnlinked).toBe(false);
+        unlinked.a.set('@riho_m');
+        expect(unlinked.a.state.telegramUnlinked).toBe(true);
+    });
 });
 
 describe('<aim-networks-sheet>', () => {

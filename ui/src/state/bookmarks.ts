@@ -43,7 +43,7 @@ export function bookmarkJoined(b: Pick<RoomBookmark, 'state'>): boolean {
 /**
  * Every account's bookmarks, read with `bookmarks get` when first asked for
  * and again on `bookmarks <Changed>`; a `<RoomState>` moves one row's join
- * state in place. Contacts & Bookmarks, Manage bookmarks and New chat read
+ * state in place. The Contacts window and New chat read
  * it; the chat list keeps its own rows (only the rooms it lists).
  *
  * A bookmark carries no notification setting here: a room's notifications

@@ -38,6 +38,11 @@ export interface AddContactState {
     candidates: Candidate[];
     /** The text is nothing this server reaches (no candidate at all). */
     unreachable: boolean;
+    /**
+     * The text is a Telegram @username and the domain's Telegram gateway is
+     * not linked: External networks would make it reachable.
+     */
+    telegramUnlinked: boolean;
 }
 
 /** A Telegram @username, as tackygram's jabber:iq:gateway takes it (without the @). */
@@ -87,6 +92,8 @@ export function reachWords(domain: string, list: Gateway[]): string[] {
  *   Matrix gateway that translates (jabber:iq:gateway);
  *   a Telegram @username, or an id: jabber:iq:gateway on the Telegram
  *   gateway, only while the account is linked to it (`linkedTelegram`);
+ *   while it is not, an @username says so (`telegramUnlinked`), for the
+ *   sheet's way to External networks;
  *   a phone number: the telephone gateway's address for it, its own
  *   translation (jabber:iq:gateway) where it has one, else tacky's
  *   `gateway resolve`.
@@ -98,7 +105,7 @@ export function reachWords(domain: string, list: Gateway[]): string[] {
 export class ContactAdder {
     #store: Store;
     #acc: string;
-    #state: AddContactState = { text: '', candidates: [], unreachable: false };
+    #state: AddContactState = { text: '', candidates: [], unreachable: false, telegramUnlinked: false };
     #listeners = new Set<(s: AddContactState) => void>();
     #timer: ReturnType<typeof setTimeout> | null = null;
     #gen = 0;
@@ -191,7 +198,8 @@ export class ContactAdder {
                 ask('sip', () => (translates(phone) ? this.#translate(phone, text, text) : this.#gatewayResolve(text)));
             }
         }
-        this.#patch({ text, candidates, unreachable: !!text && !candidates.length });
+        const telegramUnlinked = TELEGRAM_NAME.test(text) && list.some((g) => g.kind === 'telegram') && !linkedTelegram(list);
+        this.#patch({ text, candidates, unreachable: !!text && !candidates.length, telegramUnlinked });
         if (!asks.length) return;
         this.#timer = setTimeout(() => {
             this.#timer = null;

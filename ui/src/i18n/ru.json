@@ -2211,5 +2211,14 @@
     "With your screen lock, fingerprint or face.": "Блокировкой экрана, отпечатком или лицом.",
     "Write a message…": "Написать сообщение…",
     "Your data is not encrypted": "Ваши данные не зашифрованы",
-    "No keyring (GNOME Keyring or KWallet) answered on this system, so your messages and accounts stay in plain files on this device. To encrypt them, set a passphrase in Preferences › Privacy and security.": "В этой системе не ответила ни одна связка ключей (GNOME Keyring или KWallet), поэтому ваши сообщения и учётные записи хранятся на этом устройстве в незашифрованных файлах. Чтобы зашифровать их, задайте пароль в разделе Настройки › Конфиденциальность и безопасность."
+    "No keyring (GNOME Keyring or KWallet) answered on this system, so your messages and accounts stay in plain files on this device. To encrypt them, set a passphrase in Preferences › Privacy and security.": "В этой системе не ответила ни одна связка ключей (GNOME Keyring или KWallet), поэтому ваши сообщения и учётные записи хранятся на этом устройстве в незашифрованных файлах. Чтобы зашифровать их, задайте пароль в разделе Настройки › Конфиденциальность и безопасность.",
+    "Link Telegram under External networks to add Telegram contacts.": "Чтобы добавлять контакты Telegram, привяжите Telegram в разделе «Внешние сети».",
+    "Remove bookmarks": "Удалить закладки",
+    "Remove bookmarks…": "Удалить закладки…",
+    "Remove the bookmark for {n} room?": {
+        "one": "Удалить закладку для {n} комнаты?",
+        "few": "Удалить закладки для {n} комнат?",
+        "many": "Удалить закладки для {n} комнат?",
+        "other": "Удалить закладки для {n} комнаты?"
+    }
 }

@@ -10,16 +10,20 @@ import { formStyles } from './form-styles.js';
 import { icon } from './icon.js';
 import './avatar.js';
 import './sheet.js';
+import './networks-sheet.js';
 
 /**
- * "Add contact", from Contacts & Bookmarks (contacts-sheet.ts): one field,
+ * "Add contact", from the Contacts window (contacts-sheet.ts): one field,
  * "Address, @username or phone number", with a line under it saying what
  * the server reaches (its own addresses, and the networks its gateways
  * reach: Telegram once linked, Matrix, the telephone), and what the text
  * resolves to as it is typed, a row each with Add (state/add-contact.ts).
  * The user, 2026-10-21: "about transports add contacts - we should do it in
  * 'Add new contact' procedure". Linking a transport is not done here: it is
- * External networks', under the account menu's More (networks-sheet.ts).
+ * External networks', under the account menu's More (networks-sheet.ts); a
+ * Telegram @username typed while Telegram is not linked says so, with the
+ * way there (the user, 2026-10-25: "possibility to add telegram contact by
+ * @username should present in 'Add contact'").
  */
 @customElement('aim-add-contact-sheet')
 export class AimAddContactSheet extends LitElement {
@@ -98,7 +102,14 @@ export class AimAddContactSheet extends LitElement {
             </form>
             <p class="caption reach">${reach}</p>
             ${a.candidates.length ? html`<ul class="rows hits">${a.candidates.map((c) => this.#row(c))}</ul>` : nothing}
-            ${a.unreachable ? html`<p class="caption unreachable">${t('Not something this server can reach.')}</p>` : nothing}
+            ${a.telegramUnlinked
+                ? html`<p class="caption telegram-unlinked">
+                      ${t('Link Telegram under External networks to add Telegram contacts.')}
+                      <button type="button" class="btn btn--quiet open-networks" @click=${this.#networks}>${t('External networks')}</button>
+                  </p>`
+                : a.unreachable
+                  ? html`<p class="caption unreachable">${t('Not something this server can reach.')}</p>`
+                  : nothing}
         </aim-sheet>`;
     }
 
@@ -124,6 +135,11 @@ export class AimAddContactSheet extends LitElement {
                 : html`<button class="btn add" @click=${() => this.#add(c)}>${t('Add')}</button>`}
         </li>`;
     }
+
+    /** External networks, over this sheet, as the account menu opens it: once Telegram is linked there, the text is asked again here. */
+    #networks = () => {
+        this.store.ui.open('networks', { acc: this.acc });
+    };
 
     /** Enter adds the one address the text resolved to. */
     #submit = (e: Event) => {

@@ -2211,5 +2211,14 @@
     "With your screen lock, fingerprint or face.": "Ekrano užraktu, piršto atspaudu arba veidu.",
     "Write a message…": "Rašykite žinutę…",
     "Your data is not encrypted": "Jūsų duomenys nešifruoti",
-    "No keyring (GNOME Keyring or KWallet) answered on this system, so your messages and accounts stay in plain files on this device. To encrypt them, set a passphrase in Preferences › Privacy and security.": "Šioje sistemoje neatsiliepė jokia raktinė („GNOME Keyring“ arba „KWallet“), todėl jūsų žinutės ir paskyros šiame įrenginyje lieka nešifruotuose failuose. Norėdami jas užšifruoti, nustatykite slaptafrazę skiltyje Nuostatos › Privatumas ir sauga."
+    "No keyring (GNOME Keyring or KWallet) answered on this system, so your messages and accounts stay in plain files on this device. To encrypt them, set a passphrase in Preferences › Privacy and security.": "Šioje sistemoje neatsiliepė jokia raktinė („GNOME Keyring“ arba „KWallet“), todėl jūsų žinutės ir paskyros šiame įrenginyje lieka nešifruotuose failuose. Norėdami jas užšifruoti, nustatykite slaptafrazę skiltyje Nuostatos › Privatumas ir sauga.",
+    "Link Telegram under External networks to add Telegram contacts.": "Susiekite Telegram skiltyje „Išoriniai tinklai“, kad galėtumėte pridėti Telegram kontaktus.",
+    "Remove bookmarks": "Pašalinti žymes",
+    "Remove bookmarks…": "Pašalinti žymes…",
+    "Remove the bookmark for {n} room?": {
+        "one": "Pašalinti {n} kambario žymę?",
+        "few": "Pašalinti {n} kambarių žymes?",
+        "many": "Pašalinti {n} kambario žymes?",
+        "other": "Pašalinti {n} kambarių žymes?"
+    }
 }

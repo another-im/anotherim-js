@@ -1,8 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { Backend } from '../src/protocol/backend.js';
 import type { RosterItem } from '../src/protocol/model.js';
-import { MockTransport } from '../src/protocol/mock/mock-transport.js';
 import { Store } from '../src/state/store.js';
 import type { MenuItem } from '../src/state/ui.js';
 import { directories } from '../src/state/people.js';
@@ -12,7 +10,6 @@ import '../src/views/contacts-sheet.js';
 import type { AimContactsSheet } from '../src/views/contacts-sheet.js';
 import type { ContactsPageSpec } from '../src/views/contacts-nav.js';
 import { sheetRenderer } from '../src/views/sheets/registry.js';
-import '../src/views/gateway-find-sheet.js';
 import { fakeBackend, flush } from './fake-transport.js';
 
 const ACC = 'ann@another.im';
@@ -40,6 +37,8 @@ const TELEGRAM = {
     features: [COMMANDS, 'jabber:iq:gateway'],
     identities: [{ category: 'gateway', type: 'telegram', name: 'Telegram' }],
 };
+/** A gateway's presence as `presence get` answers it: linked, online to us. */
+const PRESENCE = (status: string, show = '') => ({ show, status, priority: 0, idle_since: 0, client: {} });
 const SIP = {
     jid: 'sip.x',
     name: 'Telephone',
@@ -87,7 +86,7 @@ async function contactsSheet(start: ContactsPageSpec[] = []) {
     const root = el.shadowRoot!;
     const ids = () => [...root.querySelectorAll<HTMLButtonElement>('.contact-actions .action')].map((b) => b.dataset.action);
     const action = (id: string) => root.querySelector<HTMLButtonElement>(`.contact-actions .action[data-action="${id}"]`)!;
-    const sections = () => [...root.querySelectorAll('.contact-list .section')].map((s) => s.textContent!.trim());
+    const sections = () => [...root.querySelectorAll('.contact-list .group .group-name')].map((s) => s.textContent!.trim());
     const services = async (list: unknown[]) => {
         transport.event('search', 'Services', { acc: ACC, services: list as never });
         await settle(el);
@@ -102,10 +101,15 @@ async function contactsSheet(start: ContactsPageSpec[] = []) {
         root.querySelector<HTMLElement>(sel)!.click();
         await settle(el);
     };
-    return { transport, store, el, root, open, ids, action, sections, services, answerBookmarks, sheet, heading, click, sheetId, menu: () => menu, closed: () => closed };
+    const pick = (label: string) => {
+        const item = menu!.items.find((i) => i.label === label);
+        if (!item) throw new Error(`no ${label} in ${menu!.items.map((i) => i.label).join(', ')}`);
+        item.run();
+    };
+    return { transport, store, el, root, open, ids, action, sections, services, answerBookmarks, sheet, heading, click, pick, sheetId, menu: () => menu, closed: () => closed };
 }
 
-describe('Contacts & Bookmarks', () => {
+describe('the Contacts window', () => {
     it('is what the account menu opens as Contacts, with no Find people of its own there', async () => {
         const { accountMenuItems } = await import('../src/views/account-menu.js');
         const { store } = await contactsSheet();
@@ -117,16 +121,14 @@ describe('Contacts & Bookmarks', () => {
         expect(open).toHaveBeenCalledWith('contacts', { acc: ACC });
     });
 
-    it('leads with the ways in, Find people greyed while unknown and without a directory, each with its reason, enabled with one', async () => {
-        const { transport, root, ids, action, services } = await contactsSheet();
-        expect(root.querySelector('aim-sheet')!.getAttribute('heading')).toBe('Contacts & Bookmarks');
-        expect(ids()).toEqual(['add-contact', 'find-people', 'roster', 'bookmarks']);
-        expect([...root.querySelectorAll('.contact-actions .action .name')].map((n) => n.textContent)).toEqual([
-            'Add contact…',
-            'Find people…',
-            'Show roster…',
-            'Manage bookmarks…',
-        ]);
+    it('leads with two ways in, Find people greyed while unknown and without a directory, each with its reason, enabled with one', async () => {
+        const { transport, root, ids, action, services, heading, sheet } = await contactsSheet();
+        expect(heading()).toBe('Contacts');
+        expect(sheet().dataset.page).toBe('contacts');
+        expect(sheet().closeFirst).toBe(true);
+        expect(root.querySelector('.back')).toBeNull();
+        expect(ids()).toEqual(['add-contact', 'find-people']);
+        expect([...root.querySelectorAll('.contact-actions .action .name')].map((n) => n.textContent)).toEqual(['Add contact…', 'Find people…']);
         // Not known yet: greyed, saying so, and the domain is asked (#45).
         expect(action('find-people').disabled).toBe(true);
         expect(action('find-people').querySelector('.note')!.textContent).toBe('Checking for a people directory…');
@@ -139,27 +141,17 @@ describe('Contacts & Bookmarks', () => {
         expect(action('find-people').querySelector('.note')).toBeNull();
     });
 
-    it('offers Find on <network> only for a gateway the account is linked to, and opens its search', async () => {
-        const { transport, el, ids, action, services, open, closed } = await contactsSheet();
-        await services([PEOPLE, SIP]);
-        // The telephone has no commands: reached through the server, nothing to search.
-        expect(ids()).toEqual(['add-contact', 'find-people', 'roster', 'bookmarks']);
+    it('has no Find on <network>, even for a linked gateway: a Telegram @username is Add contact\'s', async () => {
+        const { transport, el, ids, services } = await contactsSheet();
         await services([PEOPLE, TELEGRAM, SIP]);
-        expect(ids()).toEqual(['add-contact', 'find-people', 'gateway:tg.x', 'roster', 'bookmarks']);
-        expect(action('gateway:tg.x').textContent!.trim()).toBe('Find on Telegram…');
-        expect(action('gateway:tg.x').querySelector('[data-icon=telegram]')).not.toBeNull();
-        action('gateway:tg.x').click();
-        expect(open).toHaveBeenCalledWith('gateway-find', { acc: ACC, gateway: 'tg.x' });
-        expect(closed()).toBe(1);
-        // Offline to us (not linked): no lookup.
-        const asked = transport.calls('presence', 'get').filter(([a]) => a.jid === 'tg.x');
-        transport.deliver(['result', asked.at(-1)![1]!, { show: 'offline', status: '', priority: 0, idle_since: 0, client: {} }]);
+        for (const [, id] of transport.calls('presence', 'get').filter(([a]) => a.jid === 'tg.x')) transport.deliver(['result', id!, PRESENCE('linked')]);
         await settle(el);
-        expect(ids()).not.toContain('gateway:tg.x');
+        expect(ids()).toEqual(['add-contact', 'find-people']);
+        expect(sheetRenderer('gateway-find')).toBeUndefined();
     });
 
-    it('opens Add contact and Find people as sheets on the account, closing itself; Show roster and Manage bookmarks are its own pages', async () => {
-        const { action, open, closed, el, services } = await contactsSheet();
+    it('opens Add contact and Find people as sheets on the account, closing itself', async () => {
+        const { action, open, closed, services } = await contactsSheet();
         // Find people is there once the server has said it has a directory.
         await services([PEOPLE]);
         for (const id of ['add-contact', 'find-people'] as const) {
@@ -167,26 +159,29 @@ describe('Contacts & Bookmarks', () => {
             expect(open).toHaveBeenLastCalledWith(id, { acc: ACC });
         }
         expect(closed()).toBe(2);
-        open.mockClear();
-        action('roster').click();
-        await settle(el);
-        expect(el.page).toBe('roster');
-        expect(open).not.toHaveBeenCalled();
-        expect(closed()).toBe(2);
     });
 
-    it('lists the roster under its groups and the bookmarks under Rooms; the search filters both and hides the ways in', async () => {
+    it('lists the roster under its groups, then No group, then the bookmarks under Rooms; the search filters them and hides the ways in', async () => {
         const { transport, root, sections, answerBookmarks, el } = await contactsSheet();
         expect(transport.calls('bookmarks', 'get')).toEqual([[{ acc: ACC }, expect.any(Number)]]);
+        // Rooms is there while the bookmarks are read, saying so.
+        expect(sections()).toEqual(['Friends', 'Telegram', 'Work', 'No group', 'Rooms']);
+        expect(root.querySelector('.group[data-section=rooms] .group-empty')!.textContent).toBe('Loading…');
         await answerBookmarks([TACKY, POND]);
         expect(sections()).toEqual(['Friends', 'Telegram', 'Work', 'No group', 'Rooms']);
+        expect([...root.querySelectorAll('.group .group-count')].map((c) => c.textContent)).toEqual(['1', '1', '1', '1', '2']);
         const jids = (sel: string) => [...root.querySelectorAll<HTMLElement>(`.contact-list ${sel}`)].map((r) => r.dataset.jid);
         expect(jids('.entry.contact')).toEqual(['carol@example.org', 'alice@tg.x', 'carol@example.org', 'bob@example.org']);
+        // The subscription is said only where it is not both ways.
+        expect([...root.querySelectorAll<HTMLElement>('.entry.contact')].map((r) => r.querySelector('.state')?.textContent ?? '')).toEqual(['', '', '', 'You see them']);
         // The rooms by name, each with where its join stands.
         expect(jids('.entry.room')).toEqual([TACKY.jid, POND.jid]);
         const sub = (jid: string) => root.querySelector(`.entry.room[data-jid="${jid}"] .sub`)!.textContent!.trim();
         expect(sub(TACKY.jid)).toBe('tacky@conference.another.im · Joined · Joins automatically');
         expect(sub(POND.jid)).toBe('pond@conference.another.im · Not joined');
+        // Every row has its round check and its "…".
+        expect(root.querySelectorAll('.entry .row-check')).toHaveLength(6);
+        expect(root.querySelectorAll('.entry .row-more')).toHaveLength(6);
         const input = root.querySelector<HTMLInputElement>('#contacts-search')!;
         input.value = 'pond';
         input.dispatchEvent(new Event('input'));
@@ -200,6 +195,7 @@ describe('Contacts & Bookmarks', () => {
         input.value = 'zzz';
         input.dispatchEvent(new Event('input'));
         await el.updateComplete;
+        expect(sections()).toEqual([]);
         expect(root.querySelector('.empty')!.textContent).toBe('Nothing matches.');
         // A bookmark changed elsewhere is read again.
         transport.event('bookmarks', 'Changed', { acc: ACC, action: 'remove', jid: POND.jid });
@@ -207,7 +203,16 @@ describe('Contacts & Bookmarks', () => {
         expect(transport.calls('bookmarks', 'get')).toHaveLength(2);
     });
 
-    it("opens a contact's chat on a tap; its \"…\" has Open chat, Details…, Rename… and Remove…", async () => {
+    it('calls the contacts Contacts while there are no groups', async () => {
+        const { store, el, sections } = await contactsSheet();
+        vi.mocked(store.api.rosterGet).mockResolvedValue(ROSTER.map((r) => ({ ...r, groups: [] })));
+        el.remove();
+        document.body.appendChild(el);
+        await settle(el);
+        expect(sections()).toEqual(['Contacts', 'Rooms']);
+    });
+
+    it("opens a contact's chat on a tap; its \"…\" has Open chat, Details…, Groups…, Rename…, the subscription's verbs and Remove…", async () => {
         const { store, root, menu, closed } = await contactsSheet();
         const openChat = vi.spyOn(store, 'openChat').mockResolvedValue();
         root.querySelector<HTMLButtonElement>('.entry.contact[data-jid="bob@example.org"] .open')!.click();
@@ -215,115 +220,175 @@ describe('Contacts & Bookmarks', () => {
         expect(closed()).toBe(1);
         root.querySelector<HTMLButtonElement>('.entry.contact[data-jid="bob@example.org"] .row-more')!.click();
         expect(menu()!.title).toBe('Bob');
-        expect(menu()!.items.map((i) => i.label)).toEqual(['Open chat', 'Details…', 'Rename…', 'Remove…']);
+        expect(menu()!.items.map((i) => i.label)).toEqual(['Open chat', 'Details…', 'Groups…', 'Rename…', 'Approve', 'Stop receiving presence', 'Remove…']);
+        // A right-click is the same menu.
+        root.querySelector<HTMLButtonElement>('.entry.contact[data-jid="alice@tg.x"] .open')!.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
+        expect(menu()!.title).toBe('Alice');
     });
 
-    it('opens a room we are in at once and joins one we are not in first; its "…" edits or removes the bookmark', async () => {
-        const { transport, store, root, answerBookmarks, menu } = await contactsSheet();
+    it('opens a room we are in at once and joins one we are not in first; its "…" ticks Join automatically, edits or removes the bookmark', async () => {
+        const { transport, store, root, answerBookmarks, menu, pick } = await contactsSheet();
         await answerBookmarks([TACKY, POND]);
         const openChat = vi.spyOn(store, 'openChat').mockResolvedValue();
         root.querySelector<HTMLButtonElement>(`.entry.room[data-jid="${POND.jid}"] .open`)!.click();
         await flush();
         expect(transport.calls('bookmarks', 'item').map(([a]) => a)).toEqual([{ acc: ACC, jid: POND.jid, autojoin: 1 }]);
         expect(openChat).toHaveBeenLastCalledWith(`${POND.jid}?join`, ACC);
+        transport.sent = [];
         root.querySelector<HTMLButtonElement>(`.entry.room[data-jid="${POND.jid}"] .row-more`)!.click();
-        expect(menu()!.items.map((i) => i.label)).toEqual(['Open chat', 'Edit bookmark…', 'Remove bookmark…']);
+        expect(menu()!.items.map((i) => i.label)).toEqual(['Open chat', 'Join automatically', 'Edit bookmark…', 'Remove bookmark…']);
+        expect(menu()!.items[1]).toMatchObject({ toggle: true, checked: false });
+        pick('Join automatically');
+        expect(transport.calls('bookmarks', 'item').map(([a]) => a)).toEqual([{ acc: ACC, jid: POND.jid, name: 'The duck pond', nick: 'ann', autojoin: 1 }]);
+        root.querySelector<HTMLButtonElement>(`.entry.room[data-jid="${TACKY.jid}"] .row-more`)!.click();
+        expect(menu()!.items[1]!.checked).toBe(true);
         vi.spyOn(store.ui, 'confirm').mockResolvedValue(true);
-        menu()!.items[2]!.run();
+        root.querySelector<HTMLButtonElement>(`.entry.room[data-jid="${POND.jid}"] .row-more`)!.click();
+        pick('Remove bookmark…');
         await flush();
         expect(transport.calls('bookmarks', 'remove').map(([a]) => a)).toEqual([{ acc: ACC, jid: POND.jid }]);
     });
+
+    it('the old sheet kinds are gone: the roster, Manage bookmarks, the editor and Find on <network> are not sheets', () => {
+        expect(sheetRenderer('contacts')).toBeDefined();
+        for (const kind of ['roster', 'bookmarks', 'bookmark', 'gateway-find']) expect(sheetRenderer(kind), kind).toBeUndefined();
+    });
 });
 
-describe('pages inside Contacts & Bookmarks', () => {
-    it('Show roster… is a page of the sheet: its heading, a back arrow before it, no ✕ first; the arrow comes back to Contacts', async () => {
-        const { el, root, heading, sheet, click, open } = await contactsSheet();
-        expect(sheet().dataset.page).toBe('contacts');
-        expect(sheet().closeFirst).toBe(true);
-        expect(root.querySelector('.back')).toBeNull();
-        await click('.action[data-action="roster"]');
-        expect(heading()).toBe('Roster');
-        expect(sheet().dataset.page).toBe('roster');
-        expect(sheet().closeFirst).toBe(false);
-        expect(root.querySelector('.back')!.getAttribute('slot')).toBe('lead');
-        expect(root.querySelector('.contact-actions')).toBeNull();
-        expect(root.querySelector('#roster-search')).not.toBeNull();
-        expect(open).not.toHaveBeenCalled();
-        await click('.back');
-        expect(heading()).toBe('Contacts & Bookmarks');
-        expect(el.page).toBe('contacts');
-        // The focus is back on the way in that opened the page.
-        expect(root.activeElement).toBe(root.querySelector('.action[data-action="roster"]'));
-    });
-
-    it('Manage bookmarks… → Add bookmark… → the editor, each a page; Cancel and the arrow step back one page at a time', async () => {
-        const { el, transport, heading, click } = await contactsSheet();
-        await click('.action[data-action="bookmarks"]');
-        expect(heading()).toBe('Bookmarks');
-        transport.answer('bookmarks', 'get', [TACKY, POND] as never);
+describe('the bookmark editor, the one page inside Contacts', () => {
+    it("the Rooms heading's \"…\" is Add bookmark…: the editor as a page, its heading, a back arrow before it, no ✕ first; Cancel comes back", async () => {
+        const { el, root, heading, sheet, click, menu, pick, open, answerBookmarks } = await contactsSheet();
+        await answerBookmarks([TACKY, POND]);
+        // Rooms has its "…"; No group has none.
+        expect(root.querySelector('.group[data-group=""] .group-more')).toBeNull();
+        await click('.group[data-section=rooms] .group-more');
+        expect(menu()!.title).toBe('Rooms');
+        expect(menu()!.items.map((i) => i.label)).toEqual(['Add bookmark…']);
+        pick('Add bookmark…');
         await settle(el);
-        await click('.add-bookmark');
         expect(heading()).toBe('Add bookmark');
         expect(el.page).toBe('bookmark');
+        expect(sheet().dataset.page).toBe('bookmark');
+        expect(sheet().closeFirst).toBe(false);
+        expect(root.querySelector('.back')!.getAttribute('slot')).toBe('lead');
+        expect(root.querySelector('#contacts-search')).toBeNull();
+        expect(root.querySelector<HTMLInputElement>('#bookmark-jid')!.value).toBe('');
+        expect(open).not.toHaveBeenCalled();
         await click('.bookmark-cancel');
-        expect(heading()).toBe('Bookmarks');
-        await click(`.bookmark[data-jid="${TACKY.jid}"] .edit`);
-        expect(heading()).toBe('Edit bookmark');
-        await click('.back');
-        expect(heading()).toBe('Bookmarks');
-        await click('.back');
-        expect(heading()).toBe('Contacts & Bookmarks');
-    });
-
-    it('a step back (Esc, the Android back gesture) goes back one page first, and closes the sheet from the Contacts page', async () => {
-        const { el, store, sheetId, heading, click } = await contactsSheet();
-        await click('.action[data-action="bookmarks"]');
-        await click('.add-bookmark');
-        expect(heading()).toBe('Add bookmark');
-        expect(store.ui.back(sheetId)).toBe(true);
-        await settle(el);
-        expect(heading()).toBe('Bookmarks');
-        expect(store.ui.back(sheetId)).toBe(true);
-        await settle(el);
-        expect(heading()).toBe('Contacts & Bookmarks');
-        expect(store.ui.state.sheets.map((s) => s.id)).toEqual([sheetId]);
-        store.ui.back(sheetId);
-        expect(store.ui.state.sheets).toEqual([]);
-    });
-
-    it('Esc in a page asks for a step back (detail.back), which the overlays take to ui.back', async () => {
-        const { el, root, click } = await contactsSheet();
-        await click('.action[data-action="roster"]');
-        const seen: unknown[] = [];
-        el.addEventListener('close', (e) => seen.push((e as CustomEvent).detail));
-        root.querySelector('#roster-search')!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, composed: true }));
-        expect(seen).toEqual([{ back: true }]);
+        expect(heading()).toBe('Contacts');
+        expect(el.page).toBe('contacts');
+        // The focus is back on the search.
+        expect(root.activeElement).toBe(root.querySelector('#contacts-search'));
     });
 
     it("a room's Edit bookmark… opens the editor as a page; Save goes back to Contacts", async () => {
-        const { el, transport, root, answerBookmarks, menu, heading, closed } = await contactsSheet();
+        const { el, transport, root, answerBookmarks, pick, heading, closed } = await contactsSheet();
         await answerBookmarks([TACKY, POND]);
         root.querySelector<HTMLButtonElement>(`.entry.room[data-jid="${POND.jid}"] .row-more`)!.click();
-        menu()!.items[1]!.run();
+        pick('Edit bookmark…');
         await settle(el);
         expect(heading()).toBe('Edit bookmark');
         expect(root.querySelector<HTMLInputElement>('#bookmark-name')!.value).toBe('The duck pond');
         root.querySelector<HTMLFormElement>('#bookmark-form')!.dispatchEvent(new Event('submit', { cancelable: true }));
         await settle(el);
         expect(transport.calls('bookmarks', 'item').map(([a]) => a)).toEqual([{ acc: ACC, jid: POND.jid, name: 'The duck pond', nick: 'ann', autojoin: 0 }]);
-        expect(heading()).toBe('Contacts & Bookmarks');
+        expect(heading()).toBe('Contacts');
         expect(closed()).toBe(0);
     });
 
-    it('the old sheet kinds are gone: the roster manager, Manage bookmarks and the editor are only pages here', () => {
-        expect(sheetRenderer('contacts')).toBeDefined();
-        for (const kind of ['roster', 'bookmarks', 'bookmark']) expect(sheetRenderer(kind), kind).toBeUndefined();
+    it('a step back (Esc, the Android back gesture) leaves the editor first, and closes the sheet from the list', async () => {
+        const { el, store, sheetId, heading } = await contactsSheet([{ kind: 'bookmark', jid: '' }]);
+        expect(heading()).toBe('Add bookmark');
+        expect(store.ui.back(sheetId)).toBe(true);
+        await settle(el);
+        expect(heading()).toBe('Contacts');
+        expect(store.ui.state.sheets.map((s) => s.id)).toEqual([sheetId]);
+        store.ui.back(sheetId);
+        expect(store.ui.state.sheets).toEqual([]);
+    });
+
+    it('Esc in the editor asks for a step back (detail.back), which the overlays take to ui.back', async () => {
+        const { el, root } = await contactsSheet([{ kind: 'bookmark', jid: '' }]);
+        const seen: unknown[] = [];
+        el.addEventListener('close', (e) => seen.push((e as CustomEvent).detail));
+        root.querySelector('#bookmark-jid')!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, composed: true }));
+        expect(seen).toEqual([{ back: true }]);
+    });
+});
+
+describe('the selection, rooms included', () => {
+    const count = (root: ShadowRoot) => root.querySelector('.selection-count')?.textContent;
+
+    it('a room is ticked as a contact is: Actions offers Remove bookmarks…, asked once with the count, each bookmark removed', async () => {
+        const m = await contactsSheet();
+        const { transport, store, root, click, answerBookmarks, menu, pick } = m;
+        await answerBookmarks([TACKY, POND]);
+        await click(`.entry.room[data-jid="${TACKY.jid}"] .row-check`);
+        expect(count(root)).toBe('1 selected');
+        expect(root.querySelector(`.entry.room[data-jid="${TACKY.jid}"]`)!.hasAttribute('data-selected')).toBe(true);
+        // In the selection a tap on a room ticks it, and the rows' "…" give way.
+        await click(`.entry.room[data-jid="${POND.jid}"] .open`);
+        expect(count(root)).toBe('2 selected');
+        expect(root.querySelector('.entry .row-more')).toBeNull();
+        await click('.batch');
+        expect(menu()!.title).toBe('2 selected');
+        expect(menu()!.items.map((i) => i.label)).toEqual(['Remove bookmarks…']);
+        const confirm = vi.spyOn(store.ui, 'confirm').mockResolvedValue(true);
+        pick('Remove bookmarks…');
+        await settle(m.el);
+        expect(confirm).toHaveBeenCalledTimes(1);
+        expect(confirm.mock.calls[0]![0]).toMatchObject({ title: 'Remove bookmarks', text: 'Remove the bookmarks for 2 rooms?', danger: true });
+        expect(transport.calls('bookmarks', 'remove').map(([a]) => a)).toEqual([
+            { acc: ACC, jid: TACKY.jid },
+            { acc: ACC, jid: POND.jid },
+        ]);
+        expect(root.querySelector('.selection-count')).toBeNull();
+    });
+
+    it('a mixed selection offers both kinds, each acting on its own; Select all ticks every row the search shows', async () => {
+        const m = await contactsSheet();
+        const { transport, store, root, click, answerBookmarks, menu, pick } = m;
+        await answerBookmarks([TACKY, POND]);
+        await click('.entry.contact[data-jid="bob@example.org"] .row-check');
+        await click(`.entry.room[data-jid="${POND.jid}"] .row-check`);
+        expect(count(root)).toBe('2 selected');
+        await click('.batch');
+        expect(menu()!.items.map((i) => i.label)).toEqual([
+            'Approve',
+            'Stop receiving presence',
+            'Move to group…',
+            'Add to group…',
+            'Delete from roster',
+            'Unsubscribe and delete',
+            'Remove bookmarks…',
+        ]);
+        vi.spyOn(store.ui, 'confirm').mockResolvedValue(true);
+        const notify = vi.spyOn(store.backend, 'notify');
+        pick('Delete from roster');
+        await settle(m.el);
+        expect(notify.mock.calls.filter(([mod]) => mod === 'roster').map(([, f, a]) => [f, a])).toEqual([['remove', { acc: ACC, jid: 'bob@example.org' }]]);
+        expect(transport.calls('bookmarks', 'remove')).toEqual([]);
+        // Select all: the three contacts (Carol once) and the two rooms.
+        await click('.select');
+        expect(count(root)).toBe('0 selected');
+        await click('.all');
+        expect(count(root)).toBe('5 selected');
+        expect(root.querySelectorAll('.entry .row-check[aria-pressed="true"]')).toHaveLength(6);
+    });
+
+    it('Esc leaves the selection before the sheet', async () => {
+        const { el, store, sheetId, root, click } = await contactsSheet();
+        await click('.entry.contact[data-jid="bob@example.org"] .row-check');
+        expect(store.ui.back(sheetId)).toBe(true);
+        await settle(el);
+        expect(root.querySelector('.selection-count')).toBeNull();
+        expect(store.ui.state.sheets.map((s) => s.id)).toEqual([sheetId]);
     });
 });
 
 describe('the bookmark editor', () => {
     async function editor(jid = '', seed: unknown[] = []) {
-        const sheet = await contactsSheet(jid ? [{ kind: 'bookmarks' }, { kind: 'bookmark', jid }] : [{ kind: 'bookmark', jid: '' }]);
+        const sheet = await contactsSheet([{ kind: 'bookmark', jid }]);
         const { transport, el, root } = sheet;
         if (seed.length) {
             transport.answer('bookmarks', 'get', seed as never);
@@ -374,7 +439,7 @@ describe('the bookmark editor', () => {
         expect(transport.calls('bookmarks', 'set_notification')).toEqual([]);
     });
 
-    it('edits one: a new nick in a room we are in, automatic joining turned off (leave), back to Bookmarks', async () => {
+    it('edits one: a new nick in a room we are in, automatic joining turned off (leave), back to Contacts', async () => {
         const { transport, el, field, fill, save, heading } = await editor(TACKY.jid, [TACKY, POND]);
         expect(heading()).toBe('Edit bookmark');
         expect(field('bookmark-jid').disabled).toBe(true);
@@ -389,7 +454,7 @@ describe('the bookmark editor', () => {
         expect(transport.calls('bookmarks', 'nick').map(([a]) => a)).toEqual([{ acc: ACC, jid: TACKY.jid, nick: 'anna' }]);
         expect(transport.calls('bookmarks', 'item').map(([a]) => a)).toEqual([{ acc: ACC, jid: TACKY.jid, name: 'Tacky', nick: 'anna' }]);
         expect(transport.calls('bookmarks', 'leave').map(([a]) => a)).toEqual([{ acc: ACC, jid: TACKY.jid }]);
-        expect(el.page).toBe('bookmarks');
+        expect(el.page).toBe('contacts');
     });
 
     it('turns automatic joining on with the item alone', async () => {
@@ -415,98 +480,8 @@ describe('the bookmark editor', () => {
         await settle(el);
         expect(confirm).toHaveBeenCalledTimes(2);
         expect(transport.calls('bookmarks', 'remove').map(([a]) => a)).toEqual([{ acc: ACC, jid: POND.jid }]);
-        expect(el.page).toBe('bookmarks');
+        expect(el.page).toBe('contacts');
         expect(closed()).toBe(0);
-    });
-});
-
-describe('Manage bookmarks', () => {
-    it('lists every bookmark with its join switch, Edit and Remove, and Add bookmark… along the bottom', async () => {
-        const { transport, el, root, open, closed } = await contactsSheet([{ kind: 'bookmarks' }]);
-        // The Contacts page read them first; this page reads them again.
-        expect(root.querySelector('.bookmark-list .empty')!.textContent).toBe('Loading…');
-        transport.answer('bookmarks', 'get', [TACKY, POND] as never);
-        await settle(el);
-        const rows = () => [...root.querySelectorAll<HTMLElement>('.bookmark')];
-        expect(rows().map((r) => r.dataset.jid)).toEqual([TACKY.jid, POND.jid]);
-        expect(rows().map((r) => r.querySelector<HTMLInputElement>('.autojoin')!.checked)).toEqual([true, false]);
-        const pond = rows()[1]!.querySelector<HTMLInputElement>('.autojoin')!;
-        pond.checked = true;
-        pond.dispatchEvent(new Event('change'));
-        expect(transport.calls('bookmarks', 'item').map(([a]) => a)).toEqual([{ acc: ACC, jid: POND.jid, name: 'The duck pond', nick: 'ann', autojoin: 1 }]);
-        // A join state moves in place.
-        transport.event('bookmarks', 'RoomState', { acc: ACC, jid: POND.jid, state: 'joined', reason: '' });
-        await settle(el);
-        expect(rows()[1]!.querySelector('.sub')!.textContent).toContain('Joined');
-        rows()[0]!.querySelector<HTMLButtonElement>('.edit')!.click();
-        await settle(el);
-        expect(el.page).toBe('bookmark');
-        expect(open).not.toHaveBeenCalled();
-        el.back();
-        await settle(el);
-        // A tap on a room opens it and closes the whole sheet.
-        rows()[0]!.querySelector<HTMLButtonElement>('.open')!.click();
-        expect(closed()).toBe(1);
-    });
-});
-
-describe('Find on a network (XEP-0100), from Contacts & Bookmarks', () => {
-    const TG = 'telegram.another.im';
-
-    async function finder(setup: 'locked' | 'unlocked') {
-        const backend = new Backend(new MockTransport({ autoScript: false, accounts: [ACC] }), { timeoutMs: 2000 });
-        await backend.start();
-        const store = new Store(backend);
-        await store.begin();
-        if (setup === 'unlocked') await store.backend.request('adhoc', 'execute', { acc: ACC, jid: TG, node: 'unlock', values: { passphrase: 'correct horse' } });
-        const el = document.createElement('aim-gateway-find-sheet');
-        Object.assign(el, { store, acc: ACC, gateway: TG, lookupMs: 0 });
-        let closed = 0;
-        el.addEventListener('close', () => closed++);
-        document.body.appendChild(el);
-        for (let i = 0; i < 5; i++) await settle(el);
-        const root = el.shadowRoot!;
-        const type = async (text: string) => {
-            const input = root.querySelector<HTMLInputElement>('#gateway-find-text')!;
-            input.value = text;
-            input.dispatchEvent(new Event('input'));
-            for (let i = 0; i < 5; i++) await settle(el);
-        };
-        return { store, el, root, type, closed: () => closed };
-    }
-
-    it("is titled by the network, says the gateway's rules and takes its prompt as the placeholder", async () => {
-        const { root } = await finder('unlocked');
-        expect(root.querySelector('aim-sheet')!.getAttribute('heading')).toBe('Find on Telegram');
-        expect(root.querySelector('.gateway-desc')!.textContent).toBe('Telegram users: type a @username or a phone number in international format.');
-        expect(root.querySelector<HTMLInputElement>('#gateway-find-text')!.placeholder).toBe('@username or phone');
-    });
-
-    it('resolves the text through jabber:iq:gateway: Open chat opens the JID it answered, Add adds it first', async () => {
-        const { store, root, type, closed } = await finder('unlocked');
-        const request = vi.spyOn(store.backend, 'request');
-        const notify = vi.spyOn(store.backend, 'notify');
-        const open = vi.spyOn(store, 'openChat').mockResolvedValue();
-        await type('@durov');
-        expect(request.mock.calls.filter(([m, f]) => m === 'gateway' && f === 'translate').map((c) => c[2])).toEqual([{ acc: ACC, jid: TG, address: '@durov' }]);
-        const row = root.querySelector<HTMLElement>('.gateway-resolved')!;
-        expect(row.dataset.jid).toBe(`durov@${TG}`);
-        expect(row.querySelector('.l1')!.textContent).toBe('@durov');
-        row.querySelector<HTMLButtonElement>('.open-chat')!.click();
-        await flush();
-        expect(open).toHaveBeenCalledWith(`durov@${TG}`, ACC);
-        expect(notify.mock.calls.filter(([m]) => m === 'roster')).toEqual([]);
-        expect(closed()).toBe(1);
-        row.querySelector<HTMLButtonElement>('.add')!.click();
-        await flush();
-        expect(notify.mock.calls.filter(([m, f]) => m === 'roster' && f === 'add').map((c) => c[2])).toEqual([{ acc: ACC, jid: `durov@${TG}`, name: '@durov' }]);
-    });
-
-    it("shows the gateway's refusal as one line, and no row", async () => {
-        const { root, type } = await finder('locked');
-        await type('@durov');
-        expect(root.querySelector('.gateway-resolved')).toBeNull();
-        expect(root.querySelector('.gateway-error')!.textContent).toBe('Locked: unlock with your passphrase first.');
     });
 });
 

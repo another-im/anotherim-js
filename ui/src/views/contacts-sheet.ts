@@ -1,38 +1,83 @@
 import { LitElement, css, html, nothing } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
-import { t } from '../i18n/index.js';
+import { t, tn } from '../i18n/index.js';
 import { chatAcc, type ChatEntry, type RosterItem } from '../protocol/model.js';
 import type { Store } from '../state/store.js';
 import type { MenuItem } from '../state/ui.js';
-import { presenceTone } from '../state/chat-actions.js';
+import { chatActions, presenceTone } from '../state/chat-actions.js';
 import { seenShow } from '../state/idle.js';
 import { typing } from '../state/typing.js';
 import { showStatusDots } from '../state/preferences.js';
 import { bookmarks, openRoom, type RoomBookmark } from '../state/bookmarks.js';
 import { directories, directoryNote } from '../state/people.js';
-import { gateways, gatewayIcon } from '../state/gateways.js';
-import { gatewayTabs, gatewayTitle } from '../state/gateway-tab.js';
 import { details } from '../state/details.js';
-import { modules } from '../edition.js';
 import { registerSheet } from './sheets/registry.js';
 import { AimChatPicker } from './chat-picker.js';
 import { formStyles } from './form-styles.js';
 import { icon } from './icon.js';
 import type { IconName } from './icon.js';
 import { shortJid } from './format.js';
-import { BookmarkEditor, BookmarksPage, bookmarkLine, bookmarkPageStyles, removeBookmark } from './bookmark-pages.js';
-import { RosterPage, rosterPageStyles } from './roster-page.js';
+import { BookmarkEditor, bookmarkLine, bookmarkPageStyles, removeBookmark } from './bookmark-pages.js';
 import type { ContactsNav, ContactsPage, ContactsPageSpec } from './contacts-nav.js';
 import { rename, remove } from './contact-edits.js';
 import './sheet.js';
 import './avatar.js';
 import './add-contact-sheet.js';
 import './find-people-sheet.js';
-import './gateway-find-sheet.js';
 
-/** The rows a search leaves: a caseless substring of the address or the name. */
+/** The rows a search leaves: a caseless substring of the address or the name ("tg.another.im" leaves the Telegram contacts). */
 function matches(q: string, jid: string, name: string): boolean {
     return !q || jid.toLowerCase().includes(q) || name.toLowerCase().includes(q);
+}
+
+/**
+ * How long a group change waits for the server's roster push before it is
+ * taken as refused. `roster item` is a notify: libtacky sends the roster set
+ * and reports nothing back, a refusal (not-allowed, forbidden: a group the
+ * server keeps, a shared roster) included, so a change the roster never
+ * shows is the only sign of one.
+ */
+export const ROSTER_CONFIRM_MS = 8000;
+
+/** The Rooms section's key among the folded ones: no group name starts with a NUL. */
+const ROOMS = '\u0000rooms';
+
+const byName = (a: string, b: string) => a.localeCompare(b);
+
+function sameGroups(a: readonly string[], b: readonly string[]): boolean {
+    if (a.length !== b.length) return false;
+    const x = [...a].sort();
+    const y = [...b].sort();
+    return x.every((g, i) => g === y[i]);
+}
+
+/** Where a contact's subscription stands, for the verbs that apply to it. */
+function standing(r: RosterItem) {
+    const sub = r.subscription ?? 'none';
+    return { seesUs: sub === 'from' || sub === 'both', weSee: sub === 'to' || sub === 'both', asked: r.ask === 'subscribe' };
+}
+
+type Verb = 'subscribe' | 'approve' | 'deny' | 'unsubscribe';
+
+/**
+ * The subscription's verbs, each where it applies: a contact's menu offers
+ * the ones that apply to them, the selection's the ones that apply to any
+ * of it, run for those it applies to.
+ */
+function presenceVerbs(): Array<{ verb: Verb; label: string; icon: 'eye' | 'check' | 'eyeOff'; applies: (r: RosterItem) => boolean }> {
+    return [
+        { verb: 'subscribe', label: t('Ask for presence'), icon: 'eye', applies: (r) => !standing(r).weSee && !standing(r).asked },
+        { verb: 'approve', label: t('Approve'), icon: 'check', applies: (r) => !standing(r).seesUs },
+        { verb: 'deny', label: t('Stop sharing presence'), icon: 'eyeOff', applies: (r) => standing(r).seesUs },
+        { verb: 'unsubscribe', label: t('Stop receiving presence'), icon: 'eyeOff', applies: (r) => standing(r).weSee || standing(r).asked },
+    ];
+}
+
+/** Their subscription in words, where it is not both ways: '' when it is. */
+function subscriptionHint(r: RosterItem): string {
+    if (r.subscription === 'both') return '';
+    const word = r.subscription === 'to' ? t('You see them') : r.subscription === 'from' ? t('Sees you') : t('Not subscribed');
+    return r.ask === 'subscribe' ? t('{subscription}, asked', { subscription: word }) : word;
 }
 
 /** One of the ways in along the top: what it opens, and why not when it cannot. */
@@ -47,35 +92,45 @@ interface Action {
 }
 
 /**
- * Contacts & Bookmarks, the account menu's Contacts (the user, 2026-10-22:
- * "contacts should be separate thing and should be called from main menu --
- * that way it will have "Add contact", move "Find people" here (if server
- * supports), add "Manage roster" - and XMPP bookmarks go here", and "the
- * Contacts entry - opens Contacts & Bookmarks with roster management, find
- * people or add contact, or find contact in external network -- it is all
- * goes under Contacts"). For the account in front:
+ * Contacts, the account menu's Contacts: one window for the roster and the
+ * bookmarks (the user, 2026-10-25: "make single window for contacts and
+ * bookmarks management. interface should be light and minimalistic but
+ * useful - in single Contacts window there should be contacts and
+ * bookmarks, and be technically roster - we should have groups here and can
+ * multi select and move/delete for example"). For the account in front:
  *
- *   a search field, filtering the lists below as it is typed;
- *   the ways in: Add contact… (add-contact-sheet.ts), Find people… (greyed,
- *   with the reason under it, where the server has no people directory --
- *   state/people.ts `directories`; greyed while that is not known yet, as
- *   "Checking for a people directory…", #45),
- *   one Find on <network>… per gateway the account is linked to
- *   (gateway-find-sheet.ts), each a sheet of its own over this one; Show
- *   roster… (roster-page.ts) and Manage bookmarks… (bookmark-pages.ts),
- *   pages inside this sheet (contacts-nav.ts);
- *   the contacts, the roster under its groups, each with its presence dot:
- *   a tap opens the chat, "…" (or a right-click) the contact's verbs;
- *   the rooms, the account's bookmarks (XEP-0402) with where each join
- *   stands: a tap opens the room, joining it first when we are not in it,
- *   "…" Edit bookmark… (the editor, a page here) and Remove bookmark….
+ *   a search field, filtering the contacts and the rooms as it is typed (a
+ *   group it found no one in is hidden, and so are the ways in);
+ *   the ways in: Add contact… (add-contact-sheet.ts, where a Telegram
+ *   @username is added too) and Find people… (greyed, with the reason under
+ *   it, where the server has no people directory -- state/people.ts
+ *   `directories`; greyed while that is not known yet, #45);
+ *   the roster by group, then No group (Contacts while there are no groups),
+ *   each heading folding its rows away on a tap and counting them, a
+ *   group's "…" renaming or deleting it; a row's tap opens the chat and its
+ *   "…" (or a right-click) holds the contact's verbs, Groups… among them;
+ *   Rooms, the account's bookmarks (XEP-0402) with where each join stands:
+ *   a tap opens the room (joining it first when we are not in it), the
+ *   row's "…" opens it, ticks Join automatically, edits it (the editor, a
+ *   page here) or removes it, and the heading's "…" adds one.
  *
- * The search hides the ways in, so what it found is at the top.
+ * A group exists while an item carries it (RFC 6121 2.1.2.5), so every
+ * change is `roster item` with the contact's whole list of groups. A change
+ * the server's roster push does not show within ROSTER_CONFIRM_MS is said to
+ * be refused, in one line over the list.
  *
- * A page opened here takes the sheet's heading, with a back arrow before
- * it; Esc and the Android back gesture go back a page first (`Ui.onBack`
- * under `sheetId`), and the ✕ closes the sheet from any page. `start` opens
- * the element on a page, the Contacts page under it.
+ * Every row has the chat picker's round check: a tap on one (or Select)
+ * starts a selection, where a tap on a row ticks it; the bar says how many,
+ * and holds Clear selection, Select all (the rows the search shows) and
+ * Actions: for contacts the subscription's verbs where they apply, Move to
+ * group…, Add to group…, Remove from group, Delete from roster and
+ * Unsubscribe and delete; for rooms Remove bookmarks…. Esc or the back
+ * gesture leave the selection before the sheet.
+ *
+ * The bookmark editor is a page inside the sheet (contacts-nav.ts): its
+ * heading, a back arrow before it; Esc and the Android back gesture go back
+ * to the list first (`Ui.onBack` under `sheetId`), and the ✕ closes the
+ * sheet from either. `start` opens the element on the editor.
  */
 @customElement('aim-contacts-sheet')
 export class AimContactsSheet extends LitElement {
@@ -83,7 +138,6 @@ export class AimContactsSheet extends LitElement {
         // The form's rules first, so the picker's search field keeps its own look.
         formStyles,
         AimChatPicker.styles,
-        rosterPageStyles,
         bookmarkPageStyles,
         css`
             .entry {
@@ -94,6 +148,17 @@ export class AimContactsSheet extends LitElement {
             .entry .picker-row {
                 flex: 1;
                 min-width: 0;
+            }
+
+            .entry[data-selected] {
+                background: color-mix(in srgb, var(--accent) 10%, transparent);
+            }
+
+            .entry .state {
+                flex: none;
+                color: var(--text-dim);
+                font-size: var(--font-size-small);
+                white-space: nowrap;
             }
 
             .action-icon {
@@ -129,6 +194,100 @@ export class AimContactsSheet extends LitElement {
                 color: var(--text-primary);
             }
 
+            /* The round check of a row, the chat picker's (chat-picker.ts .picker-check). */
+            .row-check {
+                display: grid;
+                flex: none;
+                place-items: center;
+                width: 34px;
+                height: 34px;
+                margin-right: 4px;
+                border-radius: 50%;
+            }
+
+            .row-check:hover,
+            .row-check:focus-visible {
+                background: var(--menu-hover);
+            }
+
+            .row-check[aria-pressed='true'] .picker-check {
+                opacity: 1;
+                background: var(--accent);
+                border-color: var(--accent);
+            }
+
+            .row-check[aria-pressed='true'] .picker-check svg {
+                display: block;
+            }
+
+            .group-head {
+                display: flex;
+                align-items: center;
+            }
+
+            .group-toggle {
+                display: flex;
+                flex: 1;
+                align-items: center;
+                gap: 6px;
+                min-width: 0;
+                padding: 10px 14px 6px;
+                color: var(--text-dim);
+                font-size: var(--font-size-small);
+                font-weight: 600;
+                text-align: left;
+            }
+
+            .group-toggle:hover,
+            .group-toggle:focus-visible {
+                color: var(--text-primary);
+            }
+
+            .group-toggle .chev {
+                display: grid;
+                flex: none;
+                transition: transform 0.15s;
+            }
+
+            .group-toggle[aria-expanded='false'] .chev {
+                transform: rotate(-90deg);
+            }
+
+            .group-toggle .group-name {
+                min-width: 0;
+                overflow: hidden;
+                text-overflow: ellipsis;
+                white-space: nowrap;
+            }
+
+            .group-count {
+                flex: none;
+                min-width: 20px;
+                padding: 0 6px;
+                border-radius: 10px;
+                background: var(--field);
+                font-weight: 500;
+                text-align: center;
+            }
+
+            .group-empty {
+                margin: 0;
+                padding: 2px 14px 8px 36px;
+                color: var(--text-dim);
+                font-size: var(--font-size-small);
+            }
+
+            .roster-error {
+                margin: 10px 4px 0;
+            }
+
+            .selection-count {
+                margin-right: auto;
+                align-self: center;
+                color: var(--text-dim);
+                white-space: nowrap;
+            }
+
             .back {
                 margin-right: 4px;
             }
@@ -139,13 +298,28 @@ export class AimContactsSheet extends LitElement {
     @property({ type: String }) acc = '';
     /** The sheet's id in the stack, under which a step back comes here first (`Ui.onBack`). */
     @property({ type: Number }) sheetId = 0;
-    /** The pages to open on, over the Contacts page, the last in front. */
+    /** The pages to open on, over the list, the last in front. */
     @property({ attribute: false }) start: ContactsPageSpec[] = [];
     @state() private query = '';
     @state() private roster: RosterItem[] = [];
     @state() private rev = 0;
-    /** The pages over the Contacts page, the last in front; none on the Contacts page. */
+    /** The pages over the list, the last in front; none on the list. */
     @state() private pages: ContactsPage[] = [];
+    /** Ticking rows rather than opening them. */
+    @state() selecting = false;
+    /** The last refusal, in words; '' when none. */
+    @state() error = '';
+    /** The contacts and the rooms ticked, by JID. */
+    #picked = new Set<string>();
+    #pickedRooms = new Set<string>();
+    /** Sections folded away: group names, '' for No group, ROOMS. */
+    #folded = new Set<string>();
+    /** Groups made here that no item carries yet. */
+    #fresh: string[] = [];
+    /** Changes sent and not seen in the roster yet: JID to the groups asked for (none: removed), and the batch it went in. */
+    #pending = new Map<string, { groups?: string[]; batch: number }>();
+    #batch = 0;
+    #timers = new Set<ReturnType<typeof setTimeout>>();
     #off: Array<() => void> = [];
     #reading = false;
     #again = false;
@@ -154,11 +328,6 @@ export class AimContactsSheet extends LitElement {
 
     /** What the pages ask of the sheet. */
     readonly #nav: ContactsNav = navOf(this);
-
-    /** The account's roster as last read, for the pages. */
-    get rosterItems(): RosterItem[] {
-        return this.roster;
-    }
 
     override connectedCallback() {
         super.connectedCallback();
@@ -170,13 +339,11 @@ export class AimContactsSheet extends LitElement {
             this.store.subscribe(bump),
             marks.subscribe(bump),
             dirs.subscribe(bump),
-            gateways(this.store).subscribe(bump),
             this.store.backend.on('roster', 'Changed', (a) => String(a.acc ?? '') === this.acc && void this.#read()),
         ];
         if (this.sheetId) this.#off.push(this.store.ui.onBack(this.sheetId, () => this.back()));
         void marks.refresh(this.acc);
         dirs.ensure(this.acc);
-        gateways(this.store).ensure(this.acc);
         void this.#read();
         if (!this.pages.length && this.start.length) this.pages = this.start.map((p) => this.#page(p));
     }
@@ -187,9 +354,12 @@ export class AimContactsSheet extends LitElement {
         this.#off = [];
         for (const p of this.pages) p.dispose();
         this.pages = [];
+        for (const timer of this.#timers) clearTimeout(timer);
+        this.#timers.clear();
+        this.#pending.clear();
     }
 
-    /** The page in front: its kind, or 'contacts' on the first page. */
+    /** The page in front: its kind, or 'contacts' on the list. */
     get page(): ContactsPageSpec['kind'] | 'contacts' {
         return this.pages.at(-1)?.kind ?? 'contacts';
     }
@@ -200,31 +370,24 @@ export class AimContactsSheet extends LitElement {
         this.#focus = this.pages.at(-1)!.focus?.() ?? '.back';
     }
 
-    /** Back one page; false on the Contacts page, where a step back closes the sheet. */
+    /** A step back: a page first, then the selection; false on the list itself, where a step back closes the sheet. */
     back(): boolean {
         const top = this.pages.at(-1);
-        if (!top) return false;
-        // The page's own step first (the roster's selection).
-        if (top.back?.()) {
-            this.requestUpdate();
+        if (top) {
+            top.dispose();
+            this.pages = this.pages.slice(0, -1);
+            this.#focus = this.pages.length ? '.back' : '#contacts-search';
             return true;
         }
-        top.dispose();
-        this.pages = this.pages.slice(0, -1);
-        // Back on the Contacts page, onto the way in that opened it.
-        this.#focus = this.pages.length ? '.back' : top.kind === 'bookmark' ? '#contacts-search' : `.action[data-action="${top.kind}"]`;
-        return true;
+        if (this.selecting) {
+            this.#leave();
+            return true;
+        }
+        return false;
     }
 
     #page(spec: ContactsPageSpec): ContactsPage {
-        switch (spec.kind) {
-            case 'roster':
-                return new RosterPage(this.#nav);
-            case 'bookmarks':
-                return new BookmarksPage(this.#nav);
-            case 'bookmark':
-                return new BookmarkEditor(this.#nav, spec.jid);
-        }
+        return new BookmarkEditor(this.#nav, spec.jid);
     }
 
     override updated() {
@@ -240,7 +403,7 @@ export class AimContactsSheet extends LitElement {
         else el?.focus();
     }
 
-    /** Read the roster again, once more if it changed meanwhile; the page in front is told. */
+    /** Read the roster again, once more if it changed meanwhile; what it shows of the changes sent is done. */
     async #read(): Promise<void> {
         if (this.#reading) {
             this.#again = true;
@@ -252,18 +415,101 @@ export class AimContactsSheet extends LitElement {
             this.roster = await this.store.api.rosterGet(this.acc).catch(() => this.roster);
         } while (this.#again);
         this.#reading = false;
-        for (const p of this.pages) p.rosterChanged?.();
+        for (const [jid, p] of this.#pending) {
+            const r = this.roster.find((x) => x.jid === jid);
+            if (!r || (p.groups && sameGroups(r.groups ?? [], p.groups))) this.#pending.delete(jid);
+        }
+        // A tick on someone no longer in the roster goes with them.
+        for (const jid of this.#picked) if (!this.roster.some((x) => x.jid === jid)) this.#picked.delete(jid);
     }
+
+    // -- what is listed -------------------------------------------------------
+
+    #q(): string {
+        return this.query.trim().toLowerCase();
+    }
+
+    #items(): RosterItem[] {
+        return this.roster.filter((r) => r.jid !== this.acc);
+    }
+
+    /** Every group: the roster's and the empty ones made here, by name. */
+    groups(): string[] {
+        return [...new Set([...this.#items().flatMap((r) => r.groups ?? []), ...this.#fresh])].sort(byName);
+    }
+
+    /** The contacts the search shows, by name. */
+    #shown(): RosterItem[] {
+        const q = this.#q();
+        return this.#items()
+            .filter((r) => matches(q, r.jid, r.name ?? ''))
+            .sort((a, b) => byName(a.name || a.jid, b.name || b.jid));
+    }
+
+    /** The rooms the search shows. */
+    #shownRooms(): RoomBookmark[] {
+        const q = this.#q();
+        return (bookmarks(this.store).list(this.acc) ?? []).filter((b) => matches(q, b.jid, b.name));
+    }
+
+    /** The ticked contacts the search shows: a tick the search hides is kept but not acted on. */
+    selected(): RosterItem[] {
+        return this.#shown().filter((r) => this.#picked.has(r.jid));
+    }
+
+    /** The ticked rooms the search shows. */
+    selectedRooms(): RoomBookmark[] {
+        return this.#shownRooms().filter((b) => this.#pickedRooms.has(b.jid));
+    }
+
+    /** A contact's groups as last asked for, else as the roster has them. */
+    #groupsOf(r: RosterItem): string[] {
+        return this.#pending.get(r.jid)?.groups ?? r.groups ?? [];
+    }
+
+    /** The account's chat-list rows, by JID, for the presence dots and the calls. */
+    #chats(): Map<string, ChatEntry> {
+        const s = this.store.state;
+        const out = new Map<string, ChatEntry>();
+        for (const c of s.chats) if (chatAcc(c, s.activeAccount) === this.acc) out.set(c.jid, c);
+        return out;
+    }
+
+    // -- selection ------------------------------------------------------------
+
+    #toggle(set: Set<string>, jid: string) {
+        if (set.has(jid)) set.delete(jid);
+        else set.add(jid);
+        this.selecting = true;
+        this.requestUpdate();
+    }
+
+    #selectAll() {
+        for (const r of this.#shown()) this.#picked.add(r.jid);
+        for (const b of this.#shownRooms()) this.#pickedRooms.add(b.jid);
+        this.selecting = true;
+        this.requestUpdate();
+    }
+
+    /** Out of selection mode, the ticks let go. */
+    #leave() {
+        this.selecting = false;
+        this.#picked.clear();
+        this.#pickedRooms.clear();
+        this.requestUpdate();
+    }
+
+    // -- drawing --------------------------------------------------------------
 
     /** The ways in along the top. */
     actions(): Action[] {
         const acc = this.acc;
-        const open = (kind: string, props: Record<string, unknown> = {}) => () => {
+        const open = (kind: string) => () => {
             this.#close();
-            this.store.ui.open(kind, { acc, ...props });
+            this.store.ui.open(kind, { acc });
         };
         const directory = directories(this.store).has(acc);
-        const out: Action[] = [
+        return [
             { id: 'add-contact', label: t('Add contact…'), icon: 'personAdd', run: open('add-contact') },
             {
                 id: 'find-people',
@@ -275,41 +521,18 @@ export class AimContactsSheet extends LitElement {
                 note: directoryNote(directory),
             },
         ];
-        if (modules.transports) {
-            for (const g of gatewayTabs(this.store, acc)) {
-                out.push({
-                    id: `gateway:${g.jid}`,
-                    label: t('Find on {network}…', { network: gatewayTitle(g) }),
-                    icon: gatewayIcon(g.kind),
-                    run: open('gateway-find', { gateway: g.jid }),
-                });
-            }
-        }
-        out.push(
-            { id: 'roster', label: t('Show roster…'), icon: 'group', run: () => this.push({ kind: 'roster' }) },
-            { id: 'bookmarks', label: t('Manage bookmarks…'), icon: 'bookmark', run: () => this.push({ kind: 'bookmarks' }) },
-        );
-        return out;
-    }
-
-    /** The account's chat-list rows, by JID, for the presence dots. */
-    #chats(): Map<string, ChatEntry> {
-        const s = this.store.state;
-        const out = new Map<string, ChatEntry>();
-        for (const c of s.chats) if (chatAcc(c, s.activeAccount) === this.acc) out.set(c.jid, c);
-        return out;
     }
 
     /*
-     * One <aim-sheet> for every page, so a page change is a new heading and
-     * body in the same card: the focus it was opened with, its scrim and its
-     * typed-text guard stay the sheet's.
+     * One <aim-sheet> for the list and the editor, so a page change is a new
+     * heading and body in the same card: the focus it was opened with, its
+     * scrim and its typed-text guard stay the sheet's.
      */
     override render() {
         void this.rev;
         const top = this.pages.at(-1);
         return html`<aim-sheet
-            heading=${top ? top.heading() : t('Contacts & Bookmarks')}
+            heading=${top ? top.heading() : t('Contacts')}
             data-page=${top ? top.kind : 'contacts'}
             ?close-first=${!top}
             style="--sheet-width: 560px; --sheet-height: 80%; --pad: 12px; --sheet-body: var(--background)"
@@ -319,22 +542,20 @@ export class AimContactsSheet extends LitElement {
                       ${icon('arrowBack', 18)}<span class="sr-only">${t('Back')}</span>
                   </button>`
                 : nothing}
-            ${top ? top.body() : this.#contactsPage()} ${top ? top.actions() : nothing}
+            ${top ? top.body() : this.#list()} ${top ? top.actions() : this.#bar()}
         </aim-sheet>`;
     }
 
-    /** The first page: the search, the ways in, the contacts and the rooms. */
-    #contactsPage() {
-        const q = this.query.trim().toLowerCase();
+    /** The list: the search, the ways in, the groups, No group and Rooms. */
+    #list() {
+        const q = this.#q();
         const chats = this.#chats();
-        const people = this.roster
-            .filter((r) => r.jid !== this.acc && matches(q, r.jid, r.name ?? ''))
-            .sort((a, b) => (a.name || a.jid).localeCompare(b.name || b.jid));
-        const groups = [...new Set(people.flatMap((r) => r.groups ?? []))].sort((a, b) => a.localeCompare(b));
-        const sections = [...groups.map((g) => [g, people.filter((r) => r.groups?.includes(g))] as const), [groups.length ? t('No group') : t('Contacts'), people.filter((r) => !r.groups?.length)] as const];
-        const all = bookmarks(this.store).list(this.acc);
-        const rooms = (all ?? []).filter((b) => matches(q, b.jid, b.name));
-        const nothingFound = q && !people.length && !rooms.length;
+        const all = this.#items();
+        const rows = this.#shown();
+        const groups = this.groups();
+        const ungrouped = rows.filter((r) => !r.groups?.length);
+        const marks = bookmarks(this.store).list(this.acc);
+        const rooms = this.#shownRooms();
         return html`<div class="picker-search">
                 ${icon('search', 20)}
                 <input
@@ -350,16 +571,28 @@ export class AimContactsSheet extends LitElement {
                 />
             </div>
             ${q ? nothing : html`<ul class="picker-list contact-actions">${this.actions().map((a) => this.#action(a))}</ul>`}
+            ${this.error ? html`<p class="error roster-error" role="alert">${this.error}</p>` : nothing}
             <ul class="picker-list contact-list">
-                ${sections.map(([title, rows], i) =>
-                    rows.length
-                        ? html`<li class="section" data-section=${i < groups.length ? 'group' : 'contacts'}>${title}</li>
-                              ${rows.map((r) => this.#contact(r, chats.get(r.jid)))}`
-                        : nothing,
-                )}
-                ${rooms.length ? html`<li class="section" data-section="rooms">${t('Rooms')}</li>${rooms.map((b) => this.#room(b))}` : nothing}
-                ${nothingFound ? html`<li><p class="empty">${t('Nothing matches.')}</p></li>` : nothing}
-                ${!q && !people.length && !rooms.length ? html`<li><p class="empty">${t('No contacts yet.')}</p></li>` : nothing}
+                ${groups.map((g) => {
+                    const members = rows.filter((r) => r.groups?.includes(g));
+                    // A search shows only the groups it found someone in.
+                    if (q && !members.length) return nothing;
+                    return this.#section(g, g, 'group', members.length, members.length ? '' : t('No one in this group yet: add contacts from their menu.'), () =>
+                        members.map((r) => this.#contact(r, g, chats.get(r.jid))),
+                    );
+                })}
+                ${ungrouped.length
+                    ? this.#section('', groups.length ? t('No group') : t('Contacts'), 'contacts', ungrouped.length, '', () =>
+                          ungrouped.map((r) => this.#contact(r, '', chats.get(r.jid))),
+                      )
+                    : nothing}
+                ${!q && !all.length && !groups.length ? html`<li><p class="empty">${t('No contacts yet.')}</p></li>` : nothing}
+                ${rooms.length || !q
+                    ? this.#section(ROOMS, t('Rooms'), 'rooms', rooms.length, rooms.length ? '' : marks === undefined ? t('Loading…') : t('No bookmarks yet.'), () =>
+                          rooms.map((b) => this.#room(b)),
+                      )
+                    : nothing}
+                ${q && !rows.length && !rooms.length ? html`<li><p class="empty">${t('Nothing matches.')}</p></li>` : nothing}
             </ul>`;
     }
 
@@ -375,14 +608,66 @@ export class AimContactsSheet extends LitElement {
         </li>`;
     }
 
-    #contact(r: RosterItem, chat: ChatEntry | undefined) {
+    /**
+     * A section's heading -- folding it on a tap, its count, its "…" (a
+     * group's Rename group… and Delete group…, Rooms' Add bookmark…; No group
+     * has none) -- and, unfolded, its rows or the line saying there are none.
+     */
+    #section(key: string, title: string, kind: 'group' | 'contacts' | 'rooms', count: number, empty: string, rows: () => unknown) {
+        const searching = !!this.#q();
+        const open = searching || !this.#folded.has(key);
+        const toggle = () => {
+            if (this.#folded.has(key)) this.#folded.delete(key);
+            else this.#folded.add(key);
+            this.requestUpdate();
+        };
+        const more =
+            kind === 'group'
+                ? (e: MouseEvent) => this.#groupMenu(e, key)
+                : kind === 'rooms'
+                  ? (e: MouseEvent) => this.#roomsMenu(e)
+                  : null;
+        return html`<li class="group" data-group=${kind === 'rooms' ? nothing : key} data-section=${kind}>
+                <div class="group-head">
+                    <button type="button" class="group-toggle" aria-expanded=${open ? 'true' : 'false'} ?disabled=${searching} @click=${toggle}>
+                        <span class="chev">${icon('keyboardArrowDown', 16)}</span>
+                        <span class="group-name">${title}</span>
+                        <span class="group-count">${count}</span>
+                    </button>
+                    ${more
+                        ? html`<button type="button" class="row-more group-more" aria-label=${t('More')} title=${t('More')} @click=${more}>${icon('moreHoriz', 18)}</button>`
+                        : nothing}
+                </div>
+                ${open && empty ? html`<p class="group-empty">${empty}</p>` : nothing}
+            </li>
+            ${open ? rows() : nothing}`;
+    }
+
+    /** The round check every row carries: a tap starts the selection, or ticks in it. */
+    #check(on: boolean, name: string, tick: () => void) {
+        return html`<button type="button" class="row-check" aria-pressed=${on ? 'true' : 'false'} aria-label=${t('Select {name}', { name })} title=${t('Select')} @click=${tick}>
+            <span class="picker-check">${icon('check', 14)}</span>
+        </button>`;
+    }
+
+    #contact(r: RosterItem, group: string, chat: ChatEntry | undefined) {
         const name = r.name || shortJid(r.jid);
         const engaged = typing(this.store).engaged(this.acc, r.jid);
         const show = chat ? seenShow(chat.presence, chat.idle_since, Date.now(), engaged) : '';
         const tone = presenceTone(show);
         const menu = (e: MouseEvent) => this.#contactMenu(e, r, chat);
-        return html`<li class="entry contact" data-jid=${r.jid}>
-            <button type="button" class="picker-row open" data-jid=${r.jid} @click=${() => this.#openContact(r.jid)} @contextmenu=${menu}>
+        const on = this.#picked.has(r.jid);
+        const tick = () => this.#toggle(this.#picked, r.jid);
+        const hint = subscriptionHint(r);
+        return html`<li class="entry contact" data-jid=${r.jid} data-in=${group} ?data-selected=${on}>
+            <button
+                type="button"
+                class="picker-row open"
+                data-jid=${r.jid}
+                aria-pressed=${this.selecting ? (on ? 'true' : 'false') : nothing}
+                @click=${this.selecting ? tick : () => this.#openContact(r.jid)}
+                @contextmenu=${menu}
+            >
                 <span class="face">
                     <aim-avatar style="--size:40px" .acc=${this.acc} .jid=${r.jid} .name=${name}></aim-avatar>
                     ${tone && showStatusDots(this.store) ? html`<span class="dot dot--${tone}" data-presence=${show}></span>` : nothing}
@@ -391,45 +676,109 @@ export class AimContactsSheet extends LitElement {
                     <span class="name">${name}</span>
                     <span class="sub">${r.jid}</span>
                 </span>
+                ${hint ? html`<span class="state">${hint}</span>` : nothing}
             </button>
-            <button type="button" class="row-more" aria-label=${t('More')} title=${t('More')} @click=${menu}>${icon('moreHoriz', 18)}</button>
+            ${this.#check(on, name, tick)}
+            ${this.selecting ? nothing : html`<button type="button" class="row-more" aria-label=${t('More')} title=${t('More')} @click=${menu}>${icon('moreHoriz', 18)}</button>`}
         </li>`;
     }
 
     #room(b: RoomBookmark) {
         const name = b.name || b.jid.split('@')[0] || b.jid;
         const menu = (e: MouseEvent) => this.#roomMenu(e, b);
-        return html`<li class="entry room" data-jid=${b.jid}>
-            <button type="button" class="picker-row open" data-jid=${b.jid} @click=${() => this.#openRoom(b)} @contextmenu=${menu}>
+        const on = this.#pickedRooms.has(b.jid);
+        const tick = () => this.#toggle(this.#pickedRooms, b.jid);
+        return html`<li class="entry room" data-jid=${b.jid} ?data-selected=${on}>
+            <button
+                type="button"
+                class="picker-row open"
+                data-jid=${b.jid}
+                aria-pressed=${this.selecting ? (on ? 'true' : 'false') : nothing}
+                @click=${this.selecting ? tick : () => this.#openRoom(b)}
+                @contextmenu=${menu}
+            >
                 <aim-avatar style="--size:40px" .acc=${this.acc} .jid=${b.jid} .name=${name} room></aim-avatar>
                 <span class="who">
                     <span class="name">${name}</span>
                     <span class="sub">${b.jid} · ${bookmarkLine(b)}</span>
                 </span>
             </button>
-            <button type="button" class="row-more" aria-label=${t('More')} title=${t('More')} @click=${menu}>${icon('moreHoriz', 18)}</button>
+            ${this.#check(on, name, tick)}
+            ${this.selecting ? nothing : html`<button type="button" class="row-more" aria-label=${t('More')} title=${t('More')} @click=${menu}>${icon('moreHoriz', 18)}</button>`}
         </li>`;
     }
 
-    /** A contact's verbs: the chat, a call where they can take one, their page, Rename… and Remove…. */
-    contactItems(r: RosterItem, chat: ChatEntry | undefined): MenuItem[] {
+    /** The actions bar: Select; in a selection the count, Clear selection, Select all and Actions. */
+    #bar() {
+        if (!this.selecting) {
+            return html`<button slot="actions" type="button" class="btn btn--quiet select" @click=${() => (this.selecting = true)}>${t('Select')}</button>`;
+        }
+        const n = this.selected().length + this.selectedRooms().length;
+        const any = this.#shown().length + this.#shownRooms().length > 0;
+        return html`<span slot="actions" class="selection-count" role="status">${tn('{n} selected', '{n} selected', n)}</span>
+            <button slot="actions" type="button" class="btn btn--quiet clear" @click=${() => this.#leave()}>${t('Clear selection')}</button>
+            <button slot="actions" type="button" class="btn btn--quiet all" ?disabled=${!any} @click=${() => this.#selectAll()}>${t('Select all')}</button>
+            <button slot="actions" type="button" class="btn batch" ?disabled=${!n} @click=${(e: MouseEvent) => this.#batchMenu(e)}>${t('Actions')}</button>`;
+    }
+
+    // -- menus ----------------------------------------------------------------
+
+    #groupMenu(e: MouseEvent, g: string) {
+        e.preventDefault();
+        this.store.ui.menu({
+            x: e.clientX,
+            y: e.clientY,
+            title: g,
+            items: [
+                { label: t('Rename group…'), icon: 'edit', run: () => void this.renameGroup(g) },
+                { label: t('Delete group…'), icon: 'trash', danger: true, run: () => void this.deleteGroup(g) },
+            ],
+        });
+    }
+
+    #roomsMenu(e: MouseEvent) {
+        e.preventDefault();
+        this.store.ui.menu({
+            x: e.clientX,
+            y: e.clientY,
+            title: t('Rooms'),
+            items: [{ label: t('Add bookmark…'), icon: 'add', run: () => this.push({ kind: 'bookmark', jid: '' }) }],
+        });
+    }
+
+    /** A contact's verbs: the chat, a call where they can take one, their page, their groups, Rename…, the subscription's verbs where they apply, Remove…. */
+    contactItems(r: RosterItem, chat: ChatEntry | undefined, at: { x: number; y: number }): MenuItem[] {
         const store = this.store;
         const acc = this.acc;
+        const wire = store.api.wire.roster;
         const row = chat ?? ({ jid: r.jid, name: r.name ?? '', groupchat: false, source: 'roster', unread: 0, unread_mentions: 0, autojoin: false } as ChatEntry);
+        const presence: MenuItem[] = presenceVerbs()
+            .filter((v) => v.applies(r))
+            .map((v) => ({ label: v.label, icon: v.icon, run: () => wire[v.verb]({ acc, jid: r.jid }) }));
+        if (presence[0]) presence[0].separator = true;
         const items: Array<MenuItem | false> = [
             { label: t('Open chat'), icon: 'openInNew', run: () => this.#openContact(r.jid) },
             row.callable === true && { label: t('Start call'), icon: 'call', run: () => (this.#close(), store.startCall(r.jid)) },
             { label: t('Details…'), icon: 'info', run: () => (this.#close(), details(store).open(acc, r.jid, false)) },
-            { label: t('Rename…'), icon: 'edit', separator: true, run: () => void rename(store, acc, row, r.name || '') },
-            { label: t('Remove…'), icon: 'trash', danger: true, run: () => void remove(store, acc, row) },
+            { label: t('Groups…'), icon: 'group', more: true, separator: true, run: () => this.groupsMenu(r, at) },
+            { label: t('Rename…'), icon: 'edit', run: () => void rename(store, acc, row, r.name || '') },
+            ...presence,
+            { label: t('Remove…'), icon: 'trash', danger: true, separator: true, run: () => void remove(store, acc, row) },
         ];
         return items.filter((i): i is MenuItem => !!i);
     }
 
-    /** A bookmark's verbs: open it, edit it, remove it. */
+    /** A bookmark's verbs: open it, its Join automatically tick, edit it, remove it. */
     roomItems(b: RoomBookmark): MenuItem[] {
         return [
             { label: t('Open chat'), icon: 'openInNew', run: () => this.#openRoom(b) },
+            {
+                label: t('Join automatically'),
+                icon: 'login',
+                toggle: true,
+                checked: b.autojoin,
+                run: () => bookmarks(this.store).save(this.acc, { ...b, autojoin: !b.autojoin }, b),
+            },
             { label: t('Edit bookmark…'), icon: 'edit', separator: true, run: () => this.push({ kind: 'bookmark', jid: b.jid }) },
             { label: t('Remove bookmark…'), icon: 'trash', danger: true, run: () => void removeBookmark(this.store, this.acc, b) },
         ];
@@ -437,12 +786,231 @@ export class AimContactsSheet extends LitElement {
 
     #contactMenu(e: MouseEvent, r: RosterItem, chat: ChatEntry | undefined) {
         e.preventDefault();
-        this.store.ui.menu({ x: e.clientX, y: e.clientY, title: r.name || r.jid, items: this.contactItems(r, chat) });
+        const at = { x: e.clientX, y: e.clientY };
+        this.store.ui.menu({ ...at, title: r.name || r.jid, subtitle: r.name ? r.jid : undefined, items: this.contactItems(r, chat, at) });
     }
 
     #roomMenu(e: MouseEvent, b: RoomBookmark) {
         e.preventDefault();
         this.store.ui.menu({ x: e.clientX, y: e.clientY, title: b.name || b.jid, items: this.roomItems(b) });
+    }
+
+    /** The groups, ticked where the contact is in one: a tick puts them in or takes them out, the menu staying up; New group… last. */
+    groupsMenu(r: RosterItem, at: { x: number; y: number }): void {
+        const mine = this.#groupsOf(r);
+        const items: MenuItem[] = this.groups().map((g) => {
+            const has = mine.includes(g);
+            return {
+                label: g,
+                icon: 'group',
+                toggle: true,
+                checked: has,
+                stay: true,
+                run: () => {
+                    this.setGroups([r], (now) => (has ? now.filter((x) => x !== g) : [...now, g]));
+                    this.groupsMenu(r, at);
+                },
+            };
+        });
+        items.push({ label: t('New group…'), icon: 'add', separator: items.length > 0, run: () => void this.#newGroup(r) });
+        this.store.ui.menu({ ...at, title: t('Groups'), subtitle: r.name || r.jid, items });
+    }
+
+    /** The selection's actions: the contacts' and the rooms', each acting on its own kind. */
+    batchItems(at: { x: number; y: number }): MenuItem[] {
+        const sel = this.selected();
+        const rooms = this.selectedRooms();
+        const acc = this.acc;
+        const wire = this.store.api.wire.roster;
+        const items: MenuItem[] = [];
+        if (sel.length) {
+            for (const v of presenceVerbs()) {
+                const to = sel.filter(v.applies);
+                if (to.length) items.push({ label: v.label, icon: v.icon, run: () => (to.forEach((r) => wire[v.verb]({ acc, jid: r.jid })), this.#leave()) });
+            }
+            items.push(
+                { label: t('Move to group…'), icon: 'group', more: true, separator: items.length > 0, run: () => this.#targetsMenu(sel, 'move', at) },
+                { label: t('Add to group…'), icon: 'add', more: true, run: () => this.#targetsMenu(sel, 'add', at) },
+            );
+            if (sel.some((r) => this.#groupsOf(r).length)) {
+                items.push({ label: t('Remove from group'), icon: 'close', run: () => (this.setGroups(sel, () => []), this.#leave()) });
+            }
+            items.push(
+                { label: t('Delete from roster'), icon: 'personRemove', separator: true, run: () => void this.deleteSelected(sel, false) },
+                { label: t('Unsubscribe and delete'), icon: 'trash', danger: true, run: () => void this.deleteSelected(sel, true) },
+            );
+        }
+        if (rooms.length) {
+            items.push({ label: t('Remove bookmarks…'), icon: 'trash', danger: true, separator: items.length > 0, run: () => void this.removeRooms(rooms) });
+        }
+        return items;
+    }
+
+    #batchMenu(e: MouseEvent) {
+        const b = (e.currentTarget as Element).getBoundingClientRect();
+        const at = { x: b.right, y: b.top };
+        const n = this.selected().length + this.selectedRooms().length;
+        if (!n) return;
+        this.store.ui.menu({ ...at, title: tn('{n} selected', '{n} selected', n), items: this.batchItems(at) });
+    }
+
+    /**
+     * Move to group… or Add to group…: the groups, then New group…. A move
+     * leaves each contact in that group alone; an add puts it beside theirs.
+     */
+    #targetsMenu(sel: RosterItem[], how: 'move' | 'add', at: { x: number; y: number }) {
+        const into = (g: string) => (how === 'move' ? () => [g] : (now: string[]) => [...now, g]);
+        const items: MenuItem[] = this.groups().map((g) => ({ label: g, icon: 'group', run: () => (this.setGroups(sel, into(g)), this.#leave()) }));
+        items.push({ label: t('New group…'), icon: 'add', separator: items.length > 0, run: () => void this.#newGroupFor(sel, how) });
+        this.store.ui.menu({ ...at, title: how === 'move' ? t('Move to group…') : t('Add to group…'), subtitle: tn('{n} contact selected', '{n} contacts selected', sel.length), items });
+    }
+
+    /** New group… for the selection: a name, the group in the list, and the selected moved into it (or added to it). */
+    async #newGroupFor(sel: RosterItem[], how: 'move' | 'add') {
+        const name = (
+            await this.store.ui.prompt({
+                title: t('New group'),
+                text: how === 'move' ? t('The selected contacts move into it.') : t('The selected contacts are added to it.'),
+                label: t('Name'),
+                value: '',
+                confirm: t('Create'),
+            })
+        )?.trim();
+        if (!name) return;
+        if (!this.groups().includes(name)) this.#fresh = [...this.#fresh, name];
+        this.#folded.delete(name);
+        this.setGroups(sel, how === 'move' ? () => [name] : (now) => [...now, name]);
+        this.#leave();
+    }
+
+    /** Delete from roster, or Unsubscribe and delete: asked once with the count, then each of them removed. */
+    async deleteSelected(sel: RosterItem[], unsubscribe: boolean): Promise<void> {
+        const n = sel.length;
+        if (!n) return;
+        const { store, acc } = this;
+        const ok = await store.ui.confirm({
+            title: unsubscribe ? t('Unsubscribe and delete') : t('Delete from roster'),
+            text: unsubscribe
+                ? tn('Stop sharing status both ways with {n} contact and remove them from your contacts?', 'Stop sharing status both ways with {n} contacts and remove them from your contacts?', n)
+                : tn('Remove {n} contact from your contacts?', 'Remove {n} contacts from your contacts?', n),
+            confirm: t('Remove'),
+            danger: true,
+            safeFocus: true,
+        });
+        if (!ok) return;
+        const wire = store.api.wire.roster;
+        const batch = ++this.#batch;
+        for (const r of sel) {
+            const who = { acc, jid: r.jid };
+            if (unsubscribe) {
+                wire.unsubscribe(who);
+                wire.deny(who);
+            }
+            chatActions(store).removeContact(acc, r.jid);
+            this.#pending.set(r.jid, { batch });
+        }
+        this.#watch(batch);
+        this.#leave();
+    }
+
+    /** Remove bookmarks…: asked once with the count, then each bookmark removed (and its room left). */
+    async removeRooms(rooms: RoomBookmark[]): Promise<void> {
+        const n = rooms.length;
+        if (!n) return;
+        const ok = await this.store.ui.confirm({
+            title: t('Remove bookmarks'),
+            text: tn('Remove the bookmark for {n} room?', 'Remove the bookmarks for {n} rooms?', n),
+            confirm: t('Remove'),
+            danger: true,
+            safeFocus: true,
+        });
+        if (!ok) return;
+        const list = bookmarks(this.store);
+        for (const b of rooms) list.remove(this.acc, b.jid);
+        this.#leave();
+    }
+
+    // -- the changes ----------------------------------------------------------
+
+    /**
+     * `roster item` for each contact whose groups `next` changes, with the
+     * whole list (the name left out, so libtacky keeps the stored one), and
+     * a watch for the roster push that shows it.
+     */
+    setGroups(items: RosterItem[], next: (now: string[]) => string[]): void {
+        const batch = ++this.#batch;
+        let sent = 0;
+        for (const r of items) {
+            const now = this.#groupsOf(r);
+            const groups = [...new Set(next(now).map((g) => g.trim()).filter(Boolean))].sort(byName);
+            if (sameGroups(groups, now)) continue;
+            this.store.api.wire.roster.item({ acc: this.acc, jid: r.jid, groups });
+            this.#pending.set(r.jid, { groups, batch });
+            sent++;
+        }
+        if (sent) this.#watch(batch);
+    }
+
+    /** A batch sent: the refusal line cleared, and the batch's changes looked for in the roster for ROSTER_CONFIRM_MS. */
+    #watch(batch: number) {
+        this.error = '';
+        const timer = setTimeout(() => {
+            this.#timers.delete(timer);
+            this.#refused(batch);
+        }, ROSTER_CONFIRM_MS);
+        this.#timers.add(timer);
+    }
+
+    /** A batch's changes still not in the roster: said in one line, and the list back to the roster as it stands. */
+    #refused(batch: number) {
+        const left = [...this.#pending].filter(([, p]) => p.batch === batch).map(([jid]) => jid);
+        if (!left.length) return;
+        for (const jid of left) this.#pending.delete(jid);
+        const r = this.roster.find((x) => x.jid === left[0]);
+        this.error =
+            left.length === 1
+                ? t('Your server did not accept the change for {name}.', { name: r?.name || left[0]! })
+                : tn('Your server did not accept the change for {n} contact.', 'Your server did not accept the change for {n} contacts.', left.length);
+    }
+
+    /** Groups…'s New group…: a name, and the contact put in it. */
+    async #newGroup(r: RosterItem) {
+        const name = (await this.store.ui.prompt({ title: t('New group'), label: t('Name'), value: '', confirm: t('Create') }))?.trim();
+        if (!name) return;
+        if (!this.groups().includes(name)) this.#fresh = [...this.#fresh, name];
+        this.#folded.delete(name);
+        this.setGroups([r], (now) => [...now, name]);
+        this.requestUpdate();
+    }
+
+    /** Rename group…: each of its contacts moved from the old name to the new one. */
+    async renameGroup(g: string): Promise<void> {
+        const name = (await this.store.ui.prompt({ title: t('Rename group'), label: t('Name'), value: g, confirm: t('Save') }))?.trim();
+        if (!name || name === g) return;
+        if (this.#fresh.includes(g)) this.#fresh = this.#fresh.map((x) => (x === g ? name : x));
+        if (this.#folded.delete(g)) this.#folded.add(name);
+        this.setGroups(this.#members(g), (now) => now.map((x) => (x === g ? name : x)));
+        this.requestUpdate();
+    }
+
+    /** Delete group…: asked, then each of its contacts without it; they stay in the roster. */
+    async deleteGroup(g: string): Promise<void> {
+        const ok = await this.store.ui.confirm({
+            title: t('Delete group'),
+            text: t('Delete the group {group}? Its contacts stay in your roster.', { group: g }),
+            confirm: t('Delete'),
+            danger: true,
+        });
+        if (!ok) return;
+        this.#fresh = this.#fresh.filter((x) => x !== g);
+        this.#folded.delete(g);
+        this.setGroups(this.#members(g), (now) => now.filter((x) => x !== g));
+        this.requestUpdate();
+    }
+
+    /** Who is in a group as last asked for. */
+    #members(g: string): RosterItem[] {
+        return this.#items().filter((r) => this.#groupsOf(r).includes(g));
     }
 
     #openContact(jid: string) {
@@ -460,7 +1028,7 @@ export class AimContactsSheet extends LitElement {
     }
 }
 
-/** The nav a page is given: the sheet's store and account as they are now, and its moves. */
+/** The nav the editor page is given: the sheet's store and account as they are now, and its moves. */
 function navOf(sheet: AimContactsSheet): ContactsNav {
     return {
         get store() {
@@ -469,7 +1037,6 @@ function navOf(sheet: AimContactsSheet): ContactsNav {
         get acc() {
             return sheet.acc;
         },
-        roster: () => sheet.rosterItems,
         push: (page) => sheet.push(page),
         back: () => void sheet.back(),
         closeSheet: () => sheet.dispatchEvent(new CustomEvent('close', { bubbles: true, composed: true })),
@@ -478,8 +1045,8 @@ function navOf(sheet: AimContactsSheet): ContactsNav {
 }
 
 // The roster manager, Manage bookmarks and the bookmark editor were sheet
-// kinds of their own (roster, bookmarks, bookmark); nothing opened them but
-// this sheet and no link names them, so they are its pages now and gone.
+// kinds of their own (roster, bookmarks, bookmark), then pages of this sheet;
+// the roster and the bookmarks are its list now, and the editor its one page.
 registerSheet('contacts', (props, { store, id }) => {
     const acc = String(props.acc ?? store.state.activeAccount);
     return html`<aim-contacts-sheet .store=${store} .acc=${acc} .sheetId=${id}></aim-contacts-sheet>`;

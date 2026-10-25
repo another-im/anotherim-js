@@ -2103,5 +2103,12 @@
     "With your screen lock, fingerprint or face.": "Ekraaniluku, sõrmejälje või näoga.",
     "Write a message…": "Kirjuta sõnum…",
     "Your data is not encrypted": "Sinu andmed pole krüpteeritud",
-    "No keyring (GNOME Keyring or KWallet) answered on this system, so your messages and accounts stay in plain files on this device. To encrypt them, set a passphrase in Preferences › Privacy and security.": "Selles süsteemis ei vastanud ükski võtmerõngas (GNOME Keyring või KWallet), seega jäävad sinu sõnumid ja kontod selles seadmes krüpteerimata failidesse. Krüpteerimiseks määra parool jaotises Eelistused › Privaatsus ja turvalisus."
+    "No keyring (GNOME Keyring or KWallet) answered on this system, so your messages and accounts stay in plain files on this device. To encrypt them, set a passphrase in Preferences › Privacy and security.": "Selles süsteemis ei vastanud ükski võtmerõngas (GNOME Keyring või KWallet), seega jäävad sinu sõnumid ja kontod selles seadmes krüpteerimata failidesse. Krüpteerimiseks määra parool jaotises Eelistused › Privaatsus ja turvalisus.",
+    "Link Telegram under External networks to add Telegram contacts.": "Telegrami kontaktide lisamiseks seo Telegram jaotises Välisvõrgud.",
+    "Remove bookmarks": "Eemalda järjehoidjad",
+    "Remove bookmarks…": "Eemalda järjehoidjad…",
+    "Remove the bookmark for {n} room?": {
+        "one": "Kas eemaldada {n} ruumi järjehoidja?",
+        "other": "Kas eemaldada {n} ruumi järjehoidjad?"
+    }
 }
