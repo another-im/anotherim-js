@@ -40,7 +40,7 @@ describe('messagePreview', () => {
 
     it('a retracted message reads as deleted', () => {
         expect(messagePreview(msg({ retracted: true, is_outgoing: true, content: undefined }), false)).toBe(
-            'You: Message deleted',
+            'You: Message retracted',
         );
     });
 

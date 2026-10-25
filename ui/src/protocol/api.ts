@@ -14,6 +14,7 @@ import type {
     LogTail,
     Mention,
     MessageOwnReadReply,
+    MessageRevision,
     Mood,
     MoodValue,
     OAuthBegin,
@@ -746,6 +747,15 @@ export class TackyApi {
 
     messageRetract(acc: string, jid: string, timestamp: number): void {
         this.wire.tell.message.retract({ acc, chat: jid, timestamp });
+    }
+
+    /**
+     * The earlier forms of a message, oldest first: what it said before each
+     * edit and before its retraction. tacky keeps them always (a message is
+     * never deleted); a row edited by an older build may have none.
+     */
+    messageRevisions(acc: string, jid: string, timestamp: number): Promise<MessageRevision[]> {
+        return this.wire.message.revisions<MessageRevision[]>({ acc, chat: jid, timestamp });
     }
 
     /**

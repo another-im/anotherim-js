@@ -346,7 +346,7 @@ describe('<aim-message-row>', () => {
         // A tombstone as the backend sends one: retracted, and no content.
         el.message = { ...base, retracted: true, content: undefined };
         await el.updateComplete;
-        expect(text(el)).toContain('This message was deleted');
+        expect(text(el)).toContain('Message retracted');
     });
 
     it('ranks the peer receipt above the server status', async () => {

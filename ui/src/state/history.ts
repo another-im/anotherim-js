@@ -534,7 +534,9 @@ export class ChatHistory {
                 return;
             case 'Retracted':
                 // A tombstone: kept for paging and anchoring, its payload gone.
-                this.#patchRow(ts, (m) => ({ ...m, retracted: true, content: undefined }));
+                // What it said is kept as its history (tacky never deletes a
+                // message), which the event does not say.
+                this.#patchRow(ts, (m) => ({ ...m, retracted: true, content: undefined, has_history: true }));
                 return;
             case 'Tail':
                 // The event names the scope of the chat's newest message: a
