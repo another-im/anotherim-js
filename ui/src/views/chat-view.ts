@@ -3227,7 +3227,11 @@ export class AimChatView extends LitElement {
         const store = this.store;
         const chat = this.chat;
         if (!store || !chat || isPm(chat)) return null;
-        return matrixChats(store).entry(this.acc, chat.jid);
+        const mx = matrixChats(store);
+        const entry = mx.entry(this.acc, chat.jid);
+        // Its members and their devices, asked once, for the rows' shields.
+        if (entry) mx.view(this.acc, chat.jid);
+        return entry;
     }
 
     /** The gateway a 1:1 chat goes through (state/gateway-chat.ts), null for any other. */

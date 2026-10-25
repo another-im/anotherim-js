@@ -272,7 +272,7 @@ describe('the SAS sheet', () => {
         transport.event('matrix', 'Sas', sas('requested'));
         await redraw();
         expect(q('aim-sheet')!.getAttribute('heading')).toBe('Verification request');
-        expect(q('.lead')!.textContent).toContain('@bob:matrix.org wants to verify with you');
+        expect(q('.lead')!.textContent).toContain('Bob (Matrix) wants to verify with you');
         q('.accept')!.click();
         await until(() => transport.calls('matrix', 'sas_accept').length === 1);
         expect(transport.calls('matrix', 'sas_accept')[0]).toEqual({ acc: 'ann@another.im', txn: 'T1' });
@@ -281,7 +281,7 @@ describe('the SAS sheet', () => {
         expect(q('.waiting')!.textContent).toBe('Starting the verification…');
         transport.event('matrix', 'Sas', sas('keys', { emoji: MOCK_SAS_EMOJI as unknown as JsonValue, decimal: [1903, 4471, 2186] }));
         await redraw();
-        expect(q('aim-sheet')!.getAttribute('heading')).toBe('Verify @bob:matrix.org');
+        expect(q('aim-sheet')!.getAttribute('heading')).toBe('Verify Bob (Matrix)');
         const items = [...q('.emoji')!.querySelectorAll('li')];
         expect(items.map((li) => li.querySelector('.glyph')!.textContent)).toEqual(['🐶', '🎂', '🤖', '🔑', '🌍', '🎸', '🐧']);
         expect(items.map((li) => li.querySelector('.name')!.textContent)).toEqual(['Dog', 'Cake', 'Robot', 'Key', 'Globe', 'Guitar', 'Penguin']);
@@ -289,7 +289,7 @@ describe('the SAS sheet', () => {
         q('.match')!.click();
         await redraw();
         expect(transport.calls('matrix', 'sas_match')).toHaveLength(1);
-        expect(q('.waiting')!.textContent).toBe('Waiting for @bob:matrix.org to confirm…');
+        expect(q('.waiting')!.textContent).toBe('Waiting for Bob (Matrix) to confirm…');
         transport.event('matrix', 'Sas', sas('mac'));
         transport.event('matrix', 'Sas', sas('done'));
         await redraw();

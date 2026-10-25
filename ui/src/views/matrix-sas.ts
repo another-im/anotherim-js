@@ -59,10 +59,10 @@ export class AimMatrixSas extends LitElement {
                 font-size: var(--font-size-small);
             }
 
-            /* Seven emoji in one row where it fits, four and three where not. */
+            /* Seven emoji in one row where it fits, four and three on a phone. */
             .emoji {
                 display: grid;
-                grid-template-columns: repeat(auto-fit, minmax(64px, 1fr));
+                grid-template-columns: repeat(7, minmax(0, 1fr));
                 gap: 10px 6px;
                 margin: 4px 0 14px;
                 padding: 0;
@@ -74,6 +74,12 @@ export class AimMatrixSas extends LitElement {
                 justify-items: center;
                 gap: 4px;
                 text-align: center;
+            }
+
+            @media (max-width: 480px) {
+                .emoji {
+                    grid-template-columns: repeat(4, minmax(0, 1fr));
+                }
             }
 
             .emoji .glyph {

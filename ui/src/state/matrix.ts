@@ -317,7 +317,6 @@ export class MatrixChats {
             this.#own.delete(acc);
             this.ownKeys(acc);
         });
-        store.subscribe(() => this.#changed());
         store.onConnected((acc) => {
             for (const k of [...this.#failed]) if (k.startsWith(`${acc}\n`)) this.#failed.delete(k);
         });
@@ -341,7 +340,7 @@ export class MatrixChats {
         const view = this.#views.get(k);
         if (!row && !view) return null;
         const encrypted = this.#encrypted.get(k) ?? view?.encrypted ?? bool(row?.encrypted);
-        const trust = view?.known ? chatTrustOf(view.members, this.#own.get(acc)?.mxid ?? '', encrypted) : encrypted ? (row?.trust ?? 'unverified') : 'none';
+        const trust = view?.known ? chatTrustOf(view.members, this.#ownMxid(acc, view), encrypted) : encrypted ? (row?.trust ?? 'unverified') : 'none';
         return { encrypted, trust: encrypted && trust === 'none' ? 'unverified' : trust };
     }
 
@@ -386,15 +385,16 @@ export class MatrixChats {
                 const r = (raw ?? {}) as Record<string, unknown>;
                 const members = membersFrom(r.members);
                 const encrypted = bool(r.encrypted);
+                const ownDevice = str(r.own_device);
                 this.#encrypted.set(k, encrypted);
                 this.#views.set(k, {
                     known: true,
                     encrypted,
-                    trust: chatTrustOf(members, this.#own.get(acc)?.mxid ?? '', encrypted),
+                    trust: chatTrustOf(members, this.#ownMxid(acc, { members, ownDevice }), encrypted),
                     roomId: str(r.room_id),
                     direct: bool(r.direct),
                     members,
-                    ownDevice: str(r.own_device),
+                    ownDevice,
                     ownVerified: bool(r.own_verified),
                     attention: num(r.attention),
                 });
@@ -404,6 +404,14 @@ export class MatrixChats {
                 this.#failed.add(k);
             },
         ).finally(() => this.#asking.delete(k));
+    }
+
+    /** Our own Matrix id: `own_keys`'s, else the member holding this device in a chat read. */
+    #ownMxid(acc: string, v?: { members: MatrixMember[]; ownDevice: string }): string {
+        const known = this.#own.get(acc)?.mxid;
+        if (known) return known;
+        if (!v?.ownDevice) return '';
+        return v.members.find((m) => m.devices.some((d) => d.device_id === v.ownDevice))?.mxid ?? '';
     }
 
     /** Every device of every member of every chat read, by owner and id. */
@@ -427,7 +435,9 @@ export class MatrixChats {
             const m = v.members.find((x) => x.mxid === mxid);
             if (m?.name) return m.name;
         }
-        return mxid;
+        // Their DM's row, by the Matrix id its JID stands for.
+        const dm = this.#store.state.chats.find((c) => !c.groupchat && (!c.acc || c.acc === acc) && c.name && mxidOf(roomOf(c.jid)) === mxid);
+        return dm?.name ?? mxid;
     }
 
     /** Encryption on (`matrix set_encrypted`); the row and <State> follow. */
@@ -446,7 +456,7 @@ export class MatrixChats {
             const members = v.members.map((m) =>
                 m.mxid !== mxid ? m : { ...m, devices: m.devices.map((d) => (d.device_id === device ? { ...d, trust } : d)) },
             );
-            this.#views.set(k, { ...v, members, trust: chatTrustOf(members, this.#own.get(acc)?.mxid ?? '', v.encrypted) });
+            this.#views.set(k, { ...v, members, trust: chatTrustOf(members, this.#ownMxid(acc, { members, ownDevice: v.ownDevice }), v.encrypted) });
         }
         this.#attention = this.#attention.filter((a) => !(a.acc === acc && a.mxid === mxid && a.device === device));
         this.#store.api.matrixTrust(acc, mxid, device, trust);

@@ -1951,6 +1951,96 @@ def gateway_screens(theme):
 
 SCREENS += gateway_screens('night') + gateway_screens('day')
 
+# Matrix's own end-to-end encryption (matrix-e2ee-design.md §5; the user,
+# 2026-10-25: "let's start the Matrix plan ...", "just go"), on the mock's
+# Matrix world (mock/matrix.ts, added by `mock.matrix`): Bob of matrix.org in
+# an encrypted DM (two devices, neither verified), Dave in a plain one, and
+# the encrypted Matrix lounge. The DM's header wears the shield and its rows
+# theirs; a message waiting for its key is the pill, and turns into the
+# message when asked again; a retracted row says Show history; Encryption
+# information lists Bob's devices with Matrix's picker; the emoji
+# verification shows the seven emoji, and a request from Bob asks Accept or
+# Ignore; a room says it is encrypted on Matrix. In Night and Day.
+MX_ADD = "anotherim.backend.notify('mock', 'matrix', {})"
+MX_BOB = 'bob%matrix.org@matrix.another.im'
+MX_DAVE = 'dave%matrix.org@matrix.another.im'
+MX_ROOM = '!lounge%matrix.org@matrix.another.im'
+MX = "anotherim.store.feature('matrix', () => null)"
+MX_SAS = f"{SHELL}.querySelector('aim-matrix-sas').shadowRoot"
+MX_EI = f"{OVERLAYS}.querySelector('aim-encryption-info').shadowRoot"
+MX_UTD = f"{CHAT}.querySelector('aim-matrix-utd-row')"
+
+
+def matrix_screens(theme):
+    return [
+        (f'matrix dm {theme}', 1100, 720, [
+            MX_ADD,
+            f"anotherim.store.openChat('{MX_BOB}')",
+            "while (anotherim.store.ui.state.sheets.length) anotherim.store.ui.close()",
+            ('the padlock is the shield, not verified yet', f"{LOCK}.querySelector('.matrix-shield')?.dataset.matrixTrust === 'unverified'"),
+            ('its title says Via Matrix, end-to-end encrypted', f"{LOCK}.querySelector('.sr-only').textContent.includes('Via Matrix, end-to-end encrypted')"),
+            ("Bob's rows wear the Matrix shield", f"{ROWS}.some((r) => !r.message?.is_outgoing && r.shadowRoot.querySelector('.meta .omemo.matrix svg.shield'))"),
+            ('the message waiting for its key is the pill', f"!!{MX_UTD} && {MX_UTD}.shadowRoot.querySelector('.pill .what').textContent === 'Waiting for the key…'"),
+            ('the retracted row says Show history', f"{ROWS}.some((r) => r.message?.retracted && r.shadowRoot.querySelector('.show-history')?.textContent.trim() === 'Show history')"),
+            ('no "not encrypted" card over the chat', f"!{CHAT}.querySelector('.plain-card')"),
+        ], '', None, theme),
+        (f'matrix key arrives {theme}', 1100, 720, [
+            MX_ADD,
+            f"anotherim.store.openChat('{MX_BOB}')",
+            "",
+            f"{MX_UTD}.shadowRoot.querySelector('.pill').click()",
+            "",
+            ('asked again, the key came and the pill is the message', f"!{MX_UTD} && {ROWS}.some((r) => r.message?.content?.body?.startsWith('The key came after all'))"),
+        ], '', None, theme),
+        (f'matrix encryption info {theme}', 1100, 720, [
+            MX_ADD,
+            f"anotherim.store.ui.open('encryption-info', {{ acc: 'ann@another.im', jid: '{MX_BOB}' }})",
+            "",
+            ('the window says Via Matrix, end-to-end encrypted', f"{MX_EI}.querySelector('.status.matrix .title').textContent.trim() === 'Via Matrix, end-to-end encrypted'"),
+            ("Bob's two devices, each with Matrix's picker", f"{MX_EI}.querySelectorAll('.matrix-member[data-mxid=\"@bob:matrix.org\"] .mx-device').length === 2 && [...{MX_EI}.querySelectorAll('.matrix-member .mx-device aim-trust-picker')].every((p) => [...p.shadowRoot.querySelectorAll('button')].map((b) => b.title).join() === 'Verified,Not verified,Blocked')"),
+            ('and Verify with emoji', f"!!{MX_EI}.querySelector('.matrix-member .verify-emoji')"),
+            ('our own devices, cross-signed', f"{MX_EI}.querySelectorAll('.matrix-own .mx-device').length === 2"),
+        ], '', None, theme),
+        (f'matrix verify {theme}', 1100, 720, [
+            MX_ADD,
+            f"anotherim.store.openChat('{MX_BOB}')",
+            f"{MX}.verify('ann@another.im', '@bob:matrix.org')",
+            "", "", "",
+            ('the sheet shows the seven emoji with their names, in one row', f"(() => {{ const l = [...{MX_SAS}.querySelectorAll('.emoji li')]; return l.length === 7 && l[0].querySelector('.name').textContent === 'Dog' && l.every((x) => Math.abs(x.getBoundingClientRect().top - l[0].getBoundingClientRect().top) < 1); }})()"),
+            ("named as their chat names Bob", f"{MX_SAS}.querySelector('aim-sheet').getAttribute('heading').startsWith('Verify Bob')"),
+            ('with the numbers and They match', f"!!{MX_SAS}.querySelector('.decimal') && !!{MX_SAS}.querySelector('button.match')"),
+        ], '', None, theme),
+        (f'matrix verify phone {theme}', 380, 720, [
+            MX_ADD,
+            f"anotherim.store.openChat('{MX_BOB}')",
+            f"{MX}.verify('ann@another.im', '@bob:matrix.org')",
+            "", "", "",
+            ('the seven emoji fit the phone, four and three', f"(() => {{ const l = [...{MX_SAS}.querySelectorAll('.emoji li')]; return l.length === 7 && l.every((x) => x.getBoundingClientRect().right <= innerWidth) && new Set(l.map((x) => Math.round(x.getBoundingClientRect().top))).size === 2; }})()"),
+        ], '', None, theme),
+        (f'matrix request {theme}', 1100, 720, [
+            MX_ADD,
+            "anotherim.backend.notify('mock', 'matrixRequest', {})",
+            "",
+            ('Bob asks to verify: Accept or Ignore', f"{MX_SAS}.querySelector('aim-sheet').getAttribute('heading') === 'Verification request' && !!{MX_SAS}.querySelector('button.accept') && !!{MX_SAS}.querySelector('button.ignore')"),
+        ], '', None, theme),
+        (f'matrix room {theme}', 1100, 720, [
+            MX_ADD,
+            f"anotherim.store.openChat('{MX_ROOM}')",
+            "",
+            ('the room says it is encrypted on Matrix', f"{LOCK}.querySelector('.sr-only').textContent.includes('This room is encrypted on Matrix')"),
+            ('with the mixed shield (Carol verified, Bob not)', f"{LOCK}.querySelector('.matrix-shield')?.dataset.matrixTrust === 'mixed'"),
+        ], '', None, theme),
+        (f'matrix plain {theme}', 1100, 720, [
+            MX_ADD,
+            f"anotherim.store.openChat('{MX_DAVE}')",
+            "",
+            ('the padlock is open, offering to encrypt', f"!!{LOCK}.querySelector('svg[data-icon=lockOpen]') && {LOCK}.querySelector('.sr-only').textContent.includes('not end-to-end encrypted')"),
+        ], '', None, theme),
+    ]
+
+
+SCREENS += matrix_screens('night') + matrix_screens('day')
+
 # The desktop app's windows (state/windows.ts; the user, 2026-10-12: 'in
 # "More..." account menu add "New window"'), over the mock's stand-in
 # (`?windows`, boot.ts), which lists the windows asked for and makes none:
