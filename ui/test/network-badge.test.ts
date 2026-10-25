@@ -1,0 +1,228 @@
+// @vitest-environment happy-dom
+import { afterEach, describe, expect, it } from 'vitest';
+import type { Store } from '../src/state/store.js';
+import { gateways } from '../src/state/gateways.js';
+import { networkBadge, networkBadges, networkOfKind } from '../src/state/network-badge.js';
+import { NETWORK_BADGES, STATUS_DOTS, showNetworkBadges } from '../src/state/preferences.js';
+import { AimAvatar, useNetworkBadges } from '../src/views/avatar.js';
+import '../src/views/chat-list.js';
+import { flush } from './fake-transport.js';
+import { chatRow, seededStore } from './seeded-store.js';
+
+/*
+ * The network's mark on the picture of a contact on another network (the
+ * user, 2026-10-25: "we need small telegram logo in top left corner (in
+ * oppose to status circle) - but not only telegram - if this contact is
+ * from foreign network - show its network logo. option, enabled by
+ * default. nearby status circle in settings").
+ */
+
+const ACC = 'ann@another.im';
+const TG = '911323@telegram.another.im';
+const MX = 'alice%matrix.org@matrix.another.im';
+
+const service = (jid: string, type: string, name: string) => ({
+    jid,
+    name,
+    category: 'gateway',
+    type,
+    features: [],
+    identities: [{ category: 'gateway', type, name }],
+});
+
+const LISTED = [
+    service('telegram.another.im', 'telegram', 'Telegram'),
+    service('matrix.another.im', 'matrix', ''),
+    service('bridge.another.im', 'xyz', 'Fancy bridge'),
+];
+
+afterEach(() => useNetworkBadges(null));
+
+async function withGateways(rows = [chatRow({ jid: TG, name: 'Tom', presence: 'available' })]) {
+    const s = await seededStore({ [ACC]: rows });
+    gateways(s.store).apply(ACC, LISTED);
+    useNetworkBadges(networkBadges(s.store));
+    return s;
+}
+
+async function avatar(over: Partial<AimAvatar>) {
+    const el = document.createElement('aim-avatar') as AimAvatar;
+    Object.assign(el, { acc: ACC, ...over });
+    document.body.appendChild(el);
+    await el.updateComplete;
+    return el;
+}
+
+const badgeOf = (el: AimAvatar) => el.shadowRoot!.querySelector<HTMLElement>('.net');
+
+describe('networkOfKind', () => {
+    it('maps the gateway identity types to the marks we draw, any other to the bridge', () => {
+        const kinds: Record<string, string> = {
+            telegram: 'telegram',
+            Matrix: 'matrix',
+            whatsapp: 'whatsapp',
+            signal: 'signal',
+            discord: 'discord',
+            irc: 'irc',
+            sms: 'phone',
+            sip: 'phone',
+            pstn: 'phone',
+            facebook: 'facebook',
+            messenger: 'facebook',
+            slack: 'slack',
+            skype: 'skype',
+            smtp: 'email',
+            email: 'email',
+            xmpp: 'bridge',
+            steam: 'bridge',
+            '': 'bridge',
+        };
+        for (const [kind, n] of Object.entries(kinds)) expect(networkOfKind(kind), kind).toBe(n);
+    });
+
+    it('words the badge as a contact or a room of the network, a bridge by its gateway', () => {
+        expect(networkBadge({ jid: 'telegram.another.im', kind: 'telegram', name: 'Telegram' })).toEqual({
+            network: 'telegram',
+            label: 'Telegram contact',
+        });
+        expect(networkBadge({ jid: 'matrix.another.im', kind: 'matrix', name: '' }, true).label).toBe('Matrix room');
+        expect(networkBadge({ jid: 'sms.example', kind: 'sms', name: '' }).label).toBe('Telephone contact');
+        expect(networkBadge({ jid: 'b.example', kind: 'xyz', name: 'Fancy bridge' }).label).toBe('Fancy bridge contact');
+        expect(networkBadge({ jid: 'b.example', kind: 'xyz', name: '' }).label).toBe('b.example contact');
+    });
+});
+
+describe('the badge on <aim-avatar>', () => {
+    it("draws the network's mark for a contact behind a listed gateway, and none for an XMPP one", async () => {
+        await withGateways();
+        const tg = await avatar({ jid: TG, name: 'Tom' });
+        const b = badgeOf(tg)!;
+        expect(b.classList.contains('net--telegram')).toBe(true);
+        expect(b.getAttribute('aria-label')).toBe('Telegram contact');
+        expect(b.getAttribute('title')).toBe('Telegram contact');
+        expect(b.getAttribute('role')).toBe('img');
+        expect(b.querySelector('svg')).not.toBeNull();
+        const mx = await avatar({ jid: MX, name: 'Alice' });
+        expect(badgeOf(mx)!.classList.contains('net--matrix')).toBe(true);
+        const other = await avatar({ jid: 'x@bridge.another.im' });
+        expect(badgeOf(other)!.getAttribute('aria-label')).toBe('Fancy bridge contact');
+        // Our own server's people and we ourselves are on XMPP.
+        expect(badgeOf(await avatar({ jid: 'bob@another.im' }))).toBeNull();
+        expect(badgeOf(await avatar({ jid: ACC }))).toBeNull();
+        for (const el of document.querySelectorAll('aim-avatar')) el.remove();
+    });
+
+    it("sits at the picture's top left, opposite the presence dot", () => {
+        const css = AimAvatar.elementStyles.map((s) => ('cssText' in s ? s.cssText : '')).join('\n');
+        const rule = /\.net \{([^}]*)\}/.exec(css)![1]!;
+        expect(rule).toMatch(/position: absolute/);
+        expect(rule).toMatch(/left: -1px/);
+        expect(rule).toMatch(/top: -1px/);
+        expect(rule).not.toMatch(/right|bottom/);
+        expect(rule).toMatch(/border: 2px solid/);
+    });
+
+    it('marks a bridged room as a room, and an occupant by the real JID the room gives', async () => {
+        await withGateways();
+        const room = await avatar({ jid: '#rust%matrix.org@matrix.another.im', room: true });
+        expect(badgeOf(room)!.getAttribute('aria-label')).toBe('Matrix room');
+        const plain = await avatar({ jid: 'team@conference.another.im', room: true });
+        expect(badgeOf(plain)).toBeNull();
+        const occ = await avatar({ jid: 'team@conference.another.im/Tom', nick: 'Tom', via: TG });
+        expect(badgeOf(occ)!.getAttribute('aria-label')).toBe('Telegram contact');
+        const anon = await avatar({ jid: 'team@conference.another.im/Tom', nick: 'Tom' });
+        expect(badgeOf(anon)).toBeNull();
+        for (const el of document.querySelectorAll('aim-avatar')) el.remove();
+    });
+
+    it('draws none on a picture that asks for none, nor without the app pointing it at the gateways', async () => {
+        await withGateways();
+        expect(badgeOf(await avatar({ jid: TG, nobadge: true }))).toBeNull();
+        useNetworkBadges(null);
+        expect(badgeOf(await avatar({ jid: TG }))).toBeNull();
+        for (const el of document.querySelectorAll('aim-avatar')) el.remove();
+    });
+
+    it('finds a gateway on another server by its disco info, and draws the badge once it is known', async () => {
+        const { transport } = await withGateways();
+        const el = await avatar({ jid: 'x@wa.example.net' });
+        expect(badgeOf(el)).toBeNull();
+        expect(transport.calls('disco', 'info').map(([a]) => a)).toEqual([{ acc: ACC, jid: 'wa.example.net' }]);
+        transport.answer('disco', 'info', { identities: [{ category: 'gateway', type: 'whatsapp', name: 'WhatsApp' }], features: [] });
+        await flush();
+        await el.updateComplete;
+        expect(badgeOf(el)!.classList.contains('net--whatsapp')).toBe(true);
+        expect(badgeOf(el)!.getAttribute('aria-label')).toBe('WhatsApp contact');
+        el.remove();
+    });
+});
+
+describe('Show network badges', () => {
+    it('is on by default and takes the badges away at once when turned off', async () => {
+        const { store } = await withGateways();
+        expect(showNetworkBadges(store)).toBe(true);
+        const el = await avatar({ jid: TG });
+        expect(badgeOf(el)).not.toBeNull();
+        store.settings.set(NETWORK_BADGES, '0');
+        await el.updateComplete;
+        expect(showNetworkBadges(store)).toBe(false);
+        expect(badgeOf(el)).toBeNull();
+        store.settings.set(NETWORK_BADGES, '1');
+        await el.updateComplete;
+        expect(badgeOf(el)).not.toBeNull();
+        el.remove();
+    });
+
+    it("badges a Telegram contact's row in the chat list beside its presence dot", async () => {
+        const { store } = await withGateways([
+            chatRow({ jid: TG, name: 'Tom', presence: 'available', last_activity: 2 }),
+            chatRow({ jid: 'bob@another.im', name: 'Bob', presence: 'available', last_activity: 1 }),
+        ]);
+        const list = document.createElement('aim-chat-list') as HTMLElement & {
+            store: Store;
+            acc: string;
+            chats: unknown;
+            updateComplete: Promise<unknown>;
+        };
+        list.store = store;
+        list.acc = ACC;
+        list.chats = store.state.chats;
+        document.body.appendChild(list);
+        await list.updateComplete;
+        const faceOf = (jid: string) =>
+            [...list.shadowRoot!.querySelectorAll('.face')].find((f) => (f.querySelector('aim-avatar') as AimAvatar).jid === jid)!;
+        const faces = [faceOf(TG), faceOf('bob@another.im')];
+        const [tom, bob] = faces.map((f) => f.querySelector('aim-avatar') as AimAvatar);
+        await tom!.updateComplete;
+        await bob!.updateComplete;
+        expect(badgeOf(tom!)!.getAttribute('aria-label')).toBe('Telegram contact');
+        expect(faces[0]!.querySelector('.dot')).not.toBeNull();
+        expect(badgeOf(bob!)).toBeNull();
+        // The two switches are apart: no dots, the badge stays.
+        store.settings.set(STATUS_DOTS, '0');
+        await list.updateComplete;
+        await tom!.updateComplete;
+        expect(faces[0]!.querySelector('.dot')).toBeNull();
+        expect(badgeOf(tom!)).not.toBeNull();
+        list.remove();
+    });
+
+    it('is a switch right below Show status dots, on by default', async () => {
+        const { store } = await seededStore({ [ACC]: [] });
+        await import('../src/views/preferences.js');
+        const el = document.createElement('aim-preferences') as HTMLElement & { store: Store; section: string; updateComplete: Promise<unknown> };
+        el.store = store;
+        el.section = 'chats';
+        document.body.appendChild(el);
+        await el.updateComplete;
+        const dots = el.shadowRoot!.querySelector<HTMLElement>('.status-dots')!;
+        const sw = el.shadowRoot!.querySelector<HTMLButtonElement>('.network-badges')!;
+        expect(sw).not.toBeNull();
+        const rows = [...el.shadowRoot!.querySelectorAll<HTMLElement>('.card .status-dots, .card .network-badges')];
+        expect(rows).toEqual([dots, sw]);
+        expect(sw.getAttribute('aria-checked')).toBe('true');
+        sw.click();
+        expect(store.settings.get(NETWORK_BADGES, '1')).toBe('0');
+        el.remove();
+    });
+});

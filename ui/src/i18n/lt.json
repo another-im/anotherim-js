@@ -2262,5 +2262,10 @@
     "{jid} offers no commands.": "{jid} nesiūlo komandų.",
     "{network}: look inside": "{network}: pažiūrėti viduje",
     "Trust {device}": "Pasitikėti: {device}",
-    "keys you trusted": "raktais pasitikite jūs"
+    "keys you trusted": "raktais pasitikite jūs",
+    "Show network badges": "Rodyti tinklų ženklelius",
+    "The mark of Telegram, Matrix or another network on the picture of a contact who is there, through a gateway.": "Telegram, Matrix ar kito tinklo ženklelis kontakto, esančio tame tinkle per šliuzą, nuotraukoje.",
+    "{network} contact": "{network} kontaktas",
+    "{network} room": "{network} kambarys",
+    "Email": "El. paštas"
 }

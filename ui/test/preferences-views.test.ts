@@ -859,6 +859,7 @@ describe('the settings categories', () => {
             'message-styling': 'chats',
             'chat-avatars': 'chats',
             'status-dots': 'chats',
+            'network-badges': 'chats',
             'use-threads': 'chats',
             'details-pane': 'chats',
             '[data-group="enter-mode"]': 'chats',

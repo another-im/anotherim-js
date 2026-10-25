@@ -1196,6 +1196,7 @@ export class AimMessageRow extends LitElement {
         const own = m.is_outgoing;
         const author = this.author || m.nick || '';
         const face = html`<aim-avatar
+            nobadge
             .acc=${this.avatarAcc}
             .jid=${this.avatarJid}
             .nick=${this.showNick ? this.avatarNick || nickOf(this.avatarJid) : ''}
@@ -1547,6 +1548,7 @@ export class AimMessageRow extends LitElement {
                 ? html`<span class="faces">
                       ${f.repliers.map(
                           (r) => html`<aim-avatar
+                              nobadge
                               .acc=${this.avatarAcc}
                               .jid=${r.jid}
                               .nick=${this.showNick ? nickOf(r.jid) : ''}
@@ -2029,6 +2031,7 @@ export class AimMessageRow extends LitElement {
             ? html`<span class="gutter"
                   >${this.showAvatar
                       ? html`<aim-avatar
+                            nobadge
                             .acc=${this.avatarAcc}
                             .jid=${this.avatarJid}
                             .nick=${this.avatarNick}

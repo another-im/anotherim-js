@@ -87,6 +87,14 @@ export const USE_THREADS = 'use_threads';
  */
 export const STATUS_DOTS = 'status_dots';
 /**
+ * The network's mark on the picture of a contact who lives on another
+ * network through a gateway -- Telegram's plane, Matrix's bracketed m --
+ * at its top left, opposite the presence dot (state/network-badge.ts; the
+ * user, 2026-10-25: "option, enabled by default. nearby status circle in
+ * settings"): `1` (the default) draws it, `0` leaves the pictures bare.
+ */
+export const NETWORK_BADGES = 'network_badges';
+/**
  * The chat list's order and what it shows, from the sort button beside the
  * search field (chat-list.ts; the user, 2026-10-12: "Sort by activity; Sort
  * by name; delimeter; Show dialogs; Show MUCs; delimeter; Show offline"):
@@ -146,6 +154,7 @@ export const DEFAULTS: Readonly<Record<string, string>> = {
     [ROOM_MEMBERS]: '1',
     [USE_THREADS]: '0',
     [STATUS_DOTS]: '1',
+    [NETWORK_BADGES]: '1',
     [CHATLIST_SORT]: 'activity',
     [CHATLIST_DIALOGS]: '1',
     [CHATLIST_ROOMS]: '1',
@@ -277,6 +286,11 @@ export function newlineEnter(store: Store | undefined | null): boolean {
 /** Whether contacts' pictures wear their presence dot (STATUS_DOTS). */
 export function showStatusDots(store: Store | undefined | null): boolean {
     return !store || store.settings.get(STATUS_DOTS, DEFAULTS[STATUS_DOTS]!) !== '0';
+}
+
+/** Whether the pictures of contacts on another network wear its mark (NETWORK_BADGES). */
+export function showNetworkBadges(store: Store | undefined | null): boolean {
+    return !store || store.settings.get(NETWORK_BADGES, DEFAULTS[NETWORK_BADGES]!) !== '0';
 }
 
 export function preferences(store: Store): Preferences {
