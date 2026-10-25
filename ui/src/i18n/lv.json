@@ -2124,5 +2124,13 @@
     "{trust} ({version})": "{trust} ({version})",
     "Add to group…": "Pievienot grupai…",
     "Select {name}": "Atlasīt {name}",
-    "The selected contacts are added to it.": "Atlasītie kontakti tiks pievienoti tai."
+    "The selected contacts are added to it.": "Atlasītie kontakti tiks pievienoti tai.",
+    "Link Telegram under External networks to add Telegram contacts.": "Lai pievienotu Telegram kontaktus, sasaistiet Telegram sadaļā “Ārējie tīkli”.",
+    "Remove bookmarks": "Noņemt grāmatzīmes",
+    "Remove bookmarks…": "Noņemt grāmatzīmes…",
+    "Remove the bookmark for {n} room?": {
+        "zero": "Noņemt grāmatzīmes {n} istabām?",
+        "one": "Noņemt grāmatzīmi {n} istabai?",
+        "other": "Noņemt grāmatzīmes {n} istabām?"
+    }
 }

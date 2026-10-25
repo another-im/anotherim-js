@@ -28,49 +28,68 @@ thing and should be called from main menu -- that way it will have "Add
 contact", move "Find people" here (if server supports), add "Manage
 roster" - and XMPP bookmarks go here ... and in new chat we just fast
 search in contacts bookmarks etc." So the account menu's Contacts opens
-Contacts & Bookmarks, which holds every way to someone new; New chat is one
+one Contacts window, which holds every way to someone new; New chat is one
 search over the contacts and the rooms.
 
-## Contacts & Bookmarks
+The user, 2026-10-25, a fifth pass: "too many buttons; not obvious how to
+do; I guess we can merge the 'Contacts & Bookmarks' with 'Roster', and
+'Find on telegram' is sick - remove it, possibility to add telegram contact
+by @username should present in 'Add contact'", and "in single Contacts
+window there should be contacts and bookmarks, and be technically roster -
+we should have groups here and can multi select and move/delete for
+example." So the roster and the bookmarks are one list, managed in place.
+
+## Contacts
 
 Account menu › Contacts. `ui/src/views/contacts-sheet.ts`. For the account
-in front: a search field; the ways in -- Add contact…, Find people… (greyed,
-with "This server has no people directory." under it, where the domain
-lists none: `directories` in `ui/src/state/people.ts`, enabled while that is
-not known), one Find on <network>… per gateway the account is linked to,
-Show roster… and Manage bookmarks…; then the roster under its groups, a
-tap opening the chat and "…" Open chat, Details…, Rename…, Remove…; then
-Rooms, the account's bookmarks (`bookmarks get`, `ui/src/state/bookmarks.ts`)
-with where each join stands, a tap opening the room (joined first, autojoin
-on, when we are not in it) and "…" Edit bookmark… and Remove bookmark…. A
-search hides the ways in.
+in front: a search field, filtering the contacts and the rooms by name or
+address (a group it found no one in is hidden, and so are the ways in);
+two ways in -- Add contact… and Find people… (greyed, with "This server has
+no people directory." under it, where the domain lists none: `directories`
+in `ui/src/state/people.ts`; greyed while that is not known); then the list.
 
-Show roster…, Manage bookmarks… and the bookmark editor are pages inside
-the same sheet, not sheets over it (the user, 2026-10-22: "they should be
-like a internal menu"): the heading is the page's, a back arrow stands
-before it, and Esc or the Android back gesture go back one page before
-they close the sheet (`ui/src/views/contacts-nav.ts`).
+The list is the roster by group, then No group (Contacts while there are
+no groups), then Rooms, the account's bookmarks (`bookmarks get`,
+`ui/src/state/bookmarks.ts`). Each heading folds its rows away on a tap and
+counts them. A contact in two groups is under each. A contact's row has
+its picture with the presence dot, the name and the address, and its
+subscription in a word where it is not both ways ("Sees you", "You see
+them", "Not subscribed", with ", asked" while a request is out); a tap opens
+the chat, and "…" (or a right-click) holds Open chat, Start call (when
+they can take one), Details…, Groups… (the groups ticked where they are in
+one, then New group…), Rename…, the subscription's verbs that apply (Ask
+for presence, Approve, Stop sharing presence, Stop receiving presence) and
+Remove…. A group's "…" renames or deletes it (its contacts stay, without
+it). A room's row says where its join stands; a tap opens it (joined
+first, autojoin on, when we are not in it), and "…" holds Open chat, Join
+automatically (a tick), Edit bookmark… and Remove bookmark…; the Rooms
+heading's "…" holds Add bookmark….
 
-Show roster (`ui/src/views/roster-page.ts`) is the roster by group, then No
-group, each group folded on a tap of its heading and counted. Groups are
-changed with `roster item` and the contact's whole list of groups: a
-contact's "…" Groups… ticks them into groups and out (several at once), a
-group's "…" renames or deletes it (its contacts stay, without it), New
-group… makes an empty one for the page's life. `roster item` reports
-nothing back, so a change the roster push does not show within eight
-seconds is said to be refused, in one line over the list. The contact's
-other verbs are there too: Rename…, Ask for presence, Approve, Stop
-sharing presence, Stop receiving presence, Remove….
+Groups are changed with `roster item` and the contact's whole list of
+groups. `roster item` reports nothing back, so a change the roster push
+does not show within eight seconds is said to be refused, in one line over
+the list.
 
-Manage bookmarks (`ui/src/views/bookmark-pages.ts`) lists every bookmark
-with a Join automatically switch, Edit and Remove, and Add bookmark…. The
-editor takes the room's address (fixed once it is a bookmark), the name,
-the nick, a password and Join automatically: Save is `bookmarks item`
-(`nick` first for a new nick in a room we are in, `leave` when automatic
-joining is turned off); Remove asks, then `bookmarks remove`. A bookmark
-carries no notification setting: a room's notifications are the app's own
-(Mute…, Mentions only), and a XEP-0492 value another client stored is left
-as it is.
+Every row carries a round check: a tap on one (or Select) starts a
+selection, where a tap on a row ticks it, a contact in two groups ticked
+once. The bar says how many are selected, with Clear selection, Select all
+(the rows the search shows) and Actions: for the contacts the
+subscription's verbs that apply to any of them, Move to group… and Add to
+group… (the groups, then New group…), Remove from group, Delete from roster
+and Unsubscribe and delete (one question naming the count); for the rooms
+Remove bookmarks… (one question naming the count). Esc or the Android back
+gesture leave the selection before the sheet.
+
+The bookmark editor is a page inside the same sheet (the user, 2026-10-22:
+"they should be like a internal menu"): its heading, a back arrow before
+it, and Esc or the back gesture go back to the list before they close the
+sheet (`ui/src/views/contacts-nav.ts`). It takes the room's address (fixed
+once it is a bookmark), the name, the nick, a password and Join
+automatically: Save is `bookmarks item` (`nick` first for a new nick in a
+room we are in, `leave` when automatic joining is turned off); Remove asks,
+then `bookmarks remove`. A bookmark carries no notification setting: a
+room's notifications are the app's own (Mute…, Mentions only), and a
+XEP-0492 value another client stored is left as it is.
 
 ## New chat
 
@@ -83,7 +102,7 @@ account row.
 
 ## Find people
 
-Contacts & Bookmarks › Find people…, and the pencil's menu, both greyed out
+Contacts › Find people…, and the pencil's menu, both greyed out
 without a directory. `ui/src/views/find-people-sheet.ts` over
 `PeopleFinder` in `ui/src/state/people.ts`. One line saying what it
 searches ("People on <domain> who chose to be listed: search by name, phone
@@ -103,7 +122,7 @@ text in its name field (`nameField`) with a `*` after it, as before.
 
 ## Add contact
 
-Contacts & Bookmarks › Add contact…. `ui/src/views/add-contact-sheet.ts`
+Contacts › Add contact…. `ui/src/views/add-contact-sheet.ts`
 over `ContactAdder` in `ui/src/state/add-contact.ts`. One field, "Address,
 @username or phone number", a line under it naming what the server
 reaches (its own addresses; Telegram @username only while the Telegram
@@ -113,20 +132,10 @@ address at once; a Matrix ID as mod_matrix_gw writes it; a Telegram
 @username or id through `gateway translate` (XEP-0100) on the linked
 gateway, after a short pause; a phone number through the telephone
 gateway's translation. While Telegram is not linked it is not named and an
-@username resolves to nothing.
-
-## Find on a network
-
-Contacts & Bookmarks › Find on <network>… (`ui/src/views/gateway-find-sheet.ts`,
-`ui/src/state/gateway-tab.ts`), New chat's network tab until 2026-10-22: one
-entry for each gateway the account is linked to (it has commands, is not
-waiting to be linked and is not offline to us), named by its disco
-identity's name, else its domain's first label capitalised. The sheet: the
-gateway's `<desc/>` in one line and its `<prompt/>` as the field's
-placeholder, both from one `gateway prompt` (jabber:iq:gateway get) per
-gateway per session; the text sent as `gateway translate` (jabber:iq:gateway
-set) after a short pause, the answer's JID a row named as typed with Open
-chat and Add, or the gateway's refusal in one line.
+@username resolves to nothing; where the domain lists a Telegram gateway,
+an @username then says "Link Telegram under External networks to add
+Telegram contacts.", with a button that opens External networks over the
+sheet, and once linked there the text is asked again.
 
 ## External networks
 

@@ -2178,5 +2178,14 @@
     "{trust} ({version})": "{trust} ({version})",
     "Add to group…": "Pridėti į grupę…",
     "Select {name}": "Pažymėti {name}",
-    "The selected contacts are added to it.": "Pažymėti kontaktai bus pridėti į ją."
+    "The selected contacts are added to it.": "Pažymėti kontaktai bus pridėti į ją.",
+    "Link Telegram under External networks to add Telegram contacts.": "Susiekite Telegram skiltyje „Išoriniai tinklai“, kad galėtumėte pridėti Telegram kontaktus.",
+    "Remove bookmarks": "Pašalinti žymes",
+    "Remove bookmarks…": "Pašalinti žymes…",
+    "Remove the bookmark for {n} room?": {
+        "one": "Pašalinti {n} kambario žymę?",
+        "few": "Pašalinti {n} kambarių žymes?",
+        "many": "Pašalinti {n} kambario žymes?",
+        "other": "Pašalinti {n} kambarių žymes?"
+    }
 }

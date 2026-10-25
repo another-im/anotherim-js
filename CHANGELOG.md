@@ -7,14 +7,14 @@ talks to the server.
 ## Unreleased
 
 **Added**
-- Batch actions are back in Contacts › Show roster: tap a contact's
-  round check (or Select) to tick several, Select all ticks the ones the
-  filter shows, and Actions moves them to a group (an existing one or a
-  new one), adds them to one beside their own, takes them out of their
-  groups, asks for or stops sharing presence, or deletes them (with or
-  without unsubscribing) after one question naming how many. What the
-  server does not take is said in one line with the count. Esc or Back
-  leaves the selection first.
+- Batch actions are back in Contacts: tap a contact's round check (or
+  Select) to tick several, Select all ticks the ones the filter shows,
+  and Actions moves them to a group (an existing one or a new one), adds
+  them to one beside their own, takes them out of their groups, asks for
+  or stops sharing presence, or deletes them (with or without
+  unsubscribing) after one question naming how many. What the server
+  does not take is said in one line with the count. Esc or Back leaves
+  the selection first.
 - A search field at the top of Preferences: type a word, such as "enter",
   "dark" or "proxy", and every setting that matches shows in place, under
   its page's name, ready to change. It reads each setting's name, its
@@ -34,6 +34,18 @@ talks to the server.
   gateway and are not end-to-end encrypted".
 
 **Changed**
+- Contacts is one window: the search, Add contact… and Find people… at
+  the top, then your contacts under their groups (each folds away and
+  counts its people; its "…" renames or deletes it), those in no group,
+  and your rooms (the bookmarks) under Rooms, whose "…" adds one. A
+  contact's "…" opens the chat, calls, shows details, puts them in groups
+  or takes them out (or in a new one), renames them, asks for or stops
+  sharing presence, or removes them; a room's opens it, ticks Join
+  automatically, edits or removes the bookmark. The round check on any
+  row starts a selection, rooms included: Actions moves the contacts to a
+  group, adds them to one, takes them out of their groups or deletes them,
+  and removes the rooms' bookmarks, each after one question naming how
+  many. A contact's subscription is shown only when it is not both ways.
 - Your data on this computer is encrypted by default, with a key kept by
   the system: the login keyring (GNOME Keyring or KWallet) on Linux, the
   Secure Enclave or the keychain on a Mac, Windows Hello or the
@@ -109,6 +121,11 @@ talks to the server.
   sticker Sticker, a voice message Voice message.
 
 **Removed**
+- Find on Telegram (Find on a network) in Contacts: type the @username in
+  Add contact instead. While Telegram is not linked, Add contact says to
+  link it under External networks, with a button that opens them.
+- The separate Show roster and Manage bookmarks pages of Contacts: both
+  are the Contacts window itself now.
 - The "Encrypt your data?" step at first start and the recovery key it
   showed, the one-time request for the recovery key, and the switch to
   turn encryption off where the system keeps the key.

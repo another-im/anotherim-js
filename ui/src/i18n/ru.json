@@ -2178,5 +2178,14 @@
     "{trust} ({version})": "{trust} ({version})",
     "Add to group…": "Добавить в группу…",
     "Select {name}": "Выделить {name}",
-    "The selected contacts are added to it.": "Выбранные контакты будут добавлены в неё."
+    "The selected contacts are added to it.": "Выбранные контакты будут добавлены в неё.",
+    "Link Telegram under External networks to add Telegram contacts.": "Чтобы добавлять контакты Telegram, привяжите Telegram в разделе «Внешние сети».",
+    "Remove bookmarks": "Удалить закладки",
+    "Remove bookmarks…": "Удалить закладки…",
+    "Remove the bookmark for {n} room?": {
+        "one": "Удалить закладку для {n} комнаты?",
+        "few": "Удалить закладки для {n} комнат?",
+        "many": "Удалить закладки для {n} комнат?",
+        "other": "Удалить закладки для {n} комнаты?"
+    }
 }

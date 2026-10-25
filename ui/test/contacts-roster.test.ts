@@ -3,16 +3,16 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { RosterItem } from '../src/protocol/model.js';
 import { Store } from '../src/state/store.js';
 import type { MenuItem, MenuSpec } from '../src/state/ui.js';
-import { ROSTER_CONFIRM_MS, filterRoster } from '../src/views/roster-page.js';
+import { ROSTER_CONFIRM_MS } from '../src/views/contacts-sheet.js';
 import '../src/views/contacts.js';
 import '../src/views/contacts-sheet.js';
 import type { AimContactsSheet } from '../src/views/contacts-sheet.js';
 import { fakeBackend, flush } from './fake-transport.js';
 
 /*
- * Show roster…, the roster page of Contacts & Bookmarks (roster-page.ts):
- * the roster by group, groups folded and counted, and the groups changed
- * with `roster item` and each contact's whole list of groups.
+ * The roster in the Contacts window (contacts-sheet.ts): the contacts by
+ * group, groups folded and counted, the groups changed with `roster item`
+ * and each contact's whole list of groups, and the contacts' selection.
  */
 
 const ACC = 'ann@another.im';
@@ -33,7 +33,6 @@ async function mounted(roster: RosterItem[] = ROSTER) {
     const el = document.createElement('aim-contacts-sheet') as AimContactsSheet;
     el.store = store;
     el.acc = ACC;
-    el.start = [{ kind: 'roster' }];
     document.body.appendChild(el);
     await flush();
     await flush();
@@ -44,22 +43,22 @@ async function mounted(roster: RosterItem[] = ROSTER) {
         await flush();
         await el.updateComplete;
     };
-    const jids = () => [...root.querySelectorAll<HTMLElement>('.roster-item')].map((r) => r.dataset.jid);
+    const jids = () => [...root.querySelectorAll<HTMLElement>('.entry.contact')].map((r) => r.dataset.jid);
     const heads = () =>
-        [...root.querySelectorAll<HTMLElement>('.group')].map((g) => `${g.querySelector('.group-name')!.textContent}:${g.querySelector('.group-count')!.textContent}`);
+        [...root.querySelectorAll<HTMLElement>('.group[data-group]')].map((g) => `${g.querySelector('.group-name')!.textContent}:${g.querySelector('.group-count')!.textContent}`);
     const click = async (sel: string) => {
         root.querySelector<HTMLElement>(sel)!.click();
         await el.updateComplete;
     };
     const filter = async (q: string) => {
-        const input = root.querySelector<HTMLInputElement>('#roster-search')!;
+        const input = root.querySelector<HTMLInputElement>('#contacts-search')!;
         input.value = q;
         input.dispatchEvent(new Event('input'));
         await el.updateComplete;
     };
     /** The contact's "…" menu. */
     const contactMenu = async (jid: string) => {
-        await click(`.roster-item[data-jid="${jid}"] .row-more`);
+        await click(`.entry.contact[data-jid="${jid}"] .row-more`);
         return menu!;
     };
     const pick = (label: string) => {
@@ -83,21 +82,26 @@ afterEach(() => {
     vi.restoreAllMocks();
 });
 
-describe('Show roster', () => {
-    it('filters by address or name, caseless', () => {
-        expect(filterRoster(ROSTER, 'TG.another.im').map((r) => r.jid)).toEqual(['alice@tg.another.im', 'bob@tg.another.im']);
-        expect(filterRoster(ROSTER, 'carol').map((r) => r.jid)).toEqual(['carol@example.org']);
-        expect(filterRoster(ROSTER, '  ')).toBe(ROSTER);
+describe('the roster in the Contacts window', () => {
+    it('the search filters by address or name, caseless', async () => {
+        const { filter, jids } = await mounted();
+        await filter('TG.another.im');
+        expect(jids()).toEqual(['alice@tg.another.im', 'bob@tg.another.im']);
+        await filter('carol');
+        expect(jids()).toEqual(['carol@example.org', 'carol@example.org']);
+        await filter('  ');
+        expect(jids()).toHaveLength(5);
     });
 
     it('lists the roster by group, No group last, each group with its count; a contact in two groups is in both', async () => {
         const { root, jids, heads } = await mounted();
-        expect(root.querySelector('aim-sheet')!.getAttribute('heading')).toBe('Roster');
+        expect(root.querySelector('aim-sheet')!.getAttribute('heading')).toBe('Contacts');
         expect(heads()).toEqual(['Friends:1', 'Telegram:1', 'Work:2', 'No group:1']);
         expect(jids()).toEqual(['carol@example.org', 'alice@tg.another.im', 'carol@example.org', 'dave@example.org', 'bob@tg.another.im']);
-        expect([...root.querySelectorAll('.roster-item .state')].map((s) => s.textContent)).toEqual([
+        // The subscription only where it is not both ways: Alice has none.
+        expect([...root.querySelectorAll<HTMLElement>('.entry.contact')].map((r) => r.querySelector('.state')?.textContent ?? '')).toEqual([
             'Not subscribed, asked',
-            'Both ways',
+            '',
             'Not subscribed, asked',
             'Sees you',
             'You see them',
@@ -127,32 +131,36 @@ describe('Show roster', () => {
         expect(root.querySelector('.empty')!.textContent).toBe('Nothing matches.');
     });
 
-    it('New group… makes an empty group here, which a contact is then put in from Groups… with the whole list', async () => {
-        const { el, store, root, heads, click, contactMenu, pick, calls, menu, pushed } = await mounted();
-        vi.spyOn(store.ui, 'prompt').mockResolvedValue(' Family ');
-        await click('.new-group');
-        await flush();
-        await el.updateComplete;
-        expect(heads()).toEqual(['Family:0', 'Friends:1', 'Telegram:1', 'Work:2', 'No group:1']);
-        expect(root.querySelector('.group[data-group="Family"] .group-empty')).not.toBeNull();
-        expect(calls()).toEqual([]);
+    it("Groups… ticks a contact into a group with the whole list, the menu staying up; New group… there is the one way to a new group", async () => {
+        const { el, store, root, heads, contactMenu, pick, calls, menu, pushed } = await mounted();
+        // No New group… of its own in the bar: Select alone.
+        expect([...root.querySelectorAll('[slot=actions]')].map((b) => b.textContent!.trim())).toEqual(['Select']);
         await contactMenu('bob@tg.another.im');
         pick('Groups…');
         expect(menu().title).toBe('Groups');
         expect(menu().items.map((i) => [i.label, i.checked])).toEqual([
-            ['Family', false],
             ['Friends', false],
             ['Telegram', false],
             ['Work', false],
             ['New group…', undefined],
         ]);
-        pick('Family');
-        expect(calls()).toEqual([['item', { acc: ACC, jid: 'bob@tg.another.im', groups: ['Family'] }]]);
-        // The menu stays up, drawn again with Family ticked.
-        expect(menu().items.find((i) => i.label === 'Family')!.checked).toBe(true);
-        expect(menu().items.find((i) => i.label === 'Family')!.stay).toBe(true);
-        await pushed(ROSTER.map((r) => (r.jid === 'bob@tg.another.im' ? { ...r, groups: ['Family'] } : r)));
-        expect(heads()).toEqual(['Family:1', 'Friends:1', 'Telegram:1', 'Work:2']);
+        pick('Friends');
+        expect(calls()).toEqual([['item', { acc: ACC, jid: 'bob@tg.another.im', groups: ['Friends'] }]]);
+        // The menu stays up, drawn again with Friends ticked.
+        expect(menu().items.find((i) => i.label === 'Friends')!.checked).toBe(true);
+        expect(menu().items.find((i) => i.label === 'Friends')!.stay).toBe(true);
+        vi.spyOn(store.ui, 'prompt').mockResolvedValue(' Family ');
+        await contactMenu('dave@example.org');
+        pick('Groups…');
+        pick('New group…');
+        await flush();
+        await el.updateComplete;
+        expect(calls().at(-1)).toEqual(['item', { acc: ACC, jid: 'dave@example.org', groups: ['Family', 'Work'] }]);
+        // The group is in the list before the roster push shows anyone in it.
+        expect(heads()).toEqual(['Family:0', 'Friends:1', 'Telegram:1', 'Work:2', 'No group:1']);
+        expect(root.querySelector('.group[data-group="Family"] .group-empty')).not.toBeNull();
+        await pushed(ROSTER.map((r) => (r.jid === 'bob@tg.another.im' ? { ...r, groups: ['Friends'] } : r.jid === 'dave@example.org' ? { ...r, groups: ['Family', 'Work'] } : r)));
+        expect(heads()).toEqual(['Family:1', 'Friends:2', 'Telegram:1', 'Work:2']);
     });
 
     it('puts a contact in a second group and takes them out of one, each time with the whole list', async () => {
@@ -257,13 +265,13 @@ describe('Show roster', () => {
         const { store, contactMenu, pick, calls, menu } = await mounted();
         const labels = async (jid: string) => (await contactMenu(jid)).items.map((i) => i.label);
         // Both ways: stop either side.
-        expect(await labels('alice@tg.another.im')).toEqual(['Groups…', 'Rename…', 'Stop sharing presence', 'Stop receiving presence', 'Remove…']);
+        expect(await labels('alice@tg.another.im')).toEqual(['Open chat', 'Details…', 'Groups…', 'Rename…', 'Stop sharing presence', 'Stop receiving presence', 'Remove…']);
         // We see them, they do not see us: approve them.
-        expect(await labels('bob@tg.another.im')).toEqual(['Groups…', 'Rename…', 'Approve', 'Stop receiving presence', 'Remove…']);
+        expect(await labels('bob@tg.another.im')).toEqual(['Open chat', 'Details…', 'Groups…', 'Rename…', 'Approve', 'Stop receiving presence', 'Remove…']);
         // Asked, unanswered: approve, or withdraw the request.
-        expect(await labels('carol@example.org')).toEqual(['Groups…', 'Rename…', 'Approve', 'Stop receiving presence', 'Remove…']);
+        expect(await labels('carol@example.org')).toEqual(['Open chat', 'Details…', 'Groups…', 'Rename…', 'Approve', 'Stop receiving presence', 'Remove…']);
         // They see us, we do not see them: ask.
-        expect(await labels('dave@example.org')).toEqual(['Groups…', 'Rename…', 'Ask for presence', 'Stop sharing presence', 'Remove…']);
+        expect(await labels('dave@example.org')).toEqual(['Open chat', 'Details…', 'Groups…', 'Rename…', 'Ask for presence', 'Stop sharing presence', 'Remove…']);
         expect(menu().items.at(-1)!.danger).toBe(true);
         pick('Ask for presence');
         await contactMenu('bob@tg.another.im');
@@ -298,11 +306,11 @@ describe('Show roster', () => {
 
     describe('selection and batch actions', () => {
         const ticked = (root: ShadowRoot) =>
-            [...new Set([...root.querySelectorAll<HTMLElement>('.roster-item .row-check[aria-pressed="true"]')].map((b) => b.closest<HTMLElement>('.roster-item')!.dataset.jid))];
+            [...new Set([...root.querySelectorAll<HTMLElement>('.entry.contact .row-check[aria-pressed="true"]')].map((b) => b.closest<HTMLElement>('.entry.contact')!.dataset.jid))];
         const count = (root: ShadowRoot) => root.querySelector('.selection-count')?.textContent;
         /** Select mode with the given JIDs ticked by their round checks. */
         const select = async (m: Awaited<ReturnType<typeof mounted>>, ...jids: string[]) => {
-            for (const j of jids) await m.click(`.roster-item[data-jid="${j}"] .row-check`);
+            for (const j of jids) await m.click(`.entry.contact[data-jid="${j}"] .row-check`);
         };
         const actionsMenu = async (m: Awaited<ReturnType<typeof mounted>>) => {
             await m.click('.batch');
@@ -317,31 +325,31 @@ describe('Show roster', () => {
             expect(root.querySelectorAll('.row-check').length).toBe(5);
             await select(m, 'dave@example.org');
             expect(ticked(root)).toEqual(['dave@example.org']);
-            expect(count(root)).toBe('1 contact selected');
+            expect(count(root)).toBe('1 selected');
             // A row's "…" gives way to its tick, and a tap on the row ticks it.
             expect(root.querySelector('.row-more:not(.group-more)')).toBeNull();
-            await click('.roster-item[data-jid="bob@tg.another.im"] .picker-row');
+            await click('.entry.contact[data-jid="bob@tg.another.im"] .picker-row');
             expect(ticked(root)).toEqual(['dave@example.org', 'bob@tg.another.im']);
-            expect(count(root)).toBe('2 contacts selected');
+            expect(count(root)).toBe('2 selected');
             // Carol is in two groups: one tick ticks both of her rows, and she counts once.
-            await click('.roster-item[data-jid="carol@example.org"] .row-check');
-            expect(root.querySelectorAll('.roster-item[data-jid="carol@example.org"] .row-check[aria-pressed="true"]').length).toBe(2);
-            expect(count(root)).toBe('3 contacts selected');
-            await click('.roster-item[data-jid="bob@tg.another.im"] .picker-row');
-            expect(count(root)).toBe('2 contacts selected');
+            await click('.entry.contact[data-jid="carol@example.org"] .row-check');
+            expect(root.querySelectorAll('.entry.contact[data-jid="carol@example.org"] .row-check[aria-pressed="true"]').length).toBe(2);
+            expect(count(root)).toBe('3 selected');
+            await click('.entry.contact[data-jid="bob@tg.another.im"] .picker-row');
+            expect(count(root)).toBe('2 selected');
             await click('.clear');
             expect(root.querySelector('.selection-count')).toBeNull();
             expect(ticked(root)).toEqual([]);
             // Out of it a tap on a row opens its menu again.
-            expect(root.querySelector('.roster-item[data-jid="bob@tg.another.im"] .row-more')).not.toBeNull();
+            expect(root.querySelector('.entry.contact[data-jid="bob@tg.another.im"] .row-more')).not.toBeNull();
         });
 
         it('Select starts it with nothing ticked, Actions greyed until something is', async () => {
             const { root, click } = await mounted();
             await click('.select');
-            expect(count(root)).toBe('0 contacts selected');
+            expect(count(root)).toBe('0 selected');
             expect(root.querySelector<HTMLButtonElement>('.batch')!.disabled).toBe(true);
-            await click('.roster-item[data-jid="bob@tg.another.im"] .picker-row');
+            await click('.entry.contact[data-jid="bob@tg.another.im"] .picker-row');
             expect(root.querySelector<HTMLButtonElement>('.batch')!.disabled).toBe(false);
         });
 
@@ -351,24 +359,24 @@ describe('Show roster', () => {
             await click('.select');
             await filter('tg.another.im');
             await click('.all');
-            expect(count(root)).toBe('2 contacts selected');
+            expect(count(root)).toBe('2 selected');
             await filter('');
             expect(ticked(root)).toEqual(['alice@tg.another.im', 'bob@tg.another.im']);
             await select(m, 'dave@example.org');
-            expect(count(root)).toBe('3 contacts selected');
+            expect(count(root)).toBe('3 selected');
             await filter('example.org');
-            expect(count(root)).toBe('1 contact selected');
+            expect(count(root)).toBe('1 selected');
             await click('.all');
-            expect(count(root)).toBe('2 contacts selected');
+            expect(count(root)).toBe('2 selected');
             await filter('');
-            expect(count(root)).toBe('4 contacts selected');
+            expect(count(root)).toBe('4 selected');
         });
 
         it("the actions: the subscription's verbs that apply to any, the groups, then the deletes", async () => {
             const m = await mounted();
             await select(m, 'alice@tg.another.im', 'dave@example.org');
             const menu = await actionsMenu(m);
-            expect(menu.title).toBe('2 contacts selected');
+            expect(menu.title).toBe('2 selected');
             expect(menu.items.map((i) => i.label)).toEqual([
                 'Ask for presence',
                 'Stop sharing presence',
@@ -493,7 +501,7 @@ describe('Show roster', () => {
             m.pick('Delete from roster');
             await flush();
             expect(m.calls()).toEqual([]);
-            expect(m.root.querySelector('.selection-count')!.textContent).toBe('2 contacts selected');
+            expect(m.root.querySelector('.selection-count')!.textContent).toBe('2 selected');
             m.pick('Delete from roster');
             await flush();
             expect(confirm).toHaveBeenCalledTimes(2);
@@ -555,28 +563,15 @@ describe('Show roster', () => {
             expect(m.root.querySelector('.roster-error')!.textContent).toBe('Your server did not accept the change for 2 contacts.');
         });
 
-        it('Esc (a step back) leaves the selection first, then the page', async () => {
+        it("Esc (a step back) leaves the selection first; on the list itself it is the sheet's", async () => {
             const m = await mounted();
             const { el, root } = m;
             await select(m, 'bob@tg.another.im');
             expect(el.back()).toBe(true);
             await el.updateComplete;
             expect(root.querySelector('.selection-count')).toBeNull();
-            expect(el.page).toBe('roster');
             expect(ticked(root)).toEqual([]);
-            expect(el.back()).toBe(true);
-            await el.updateComplete;
-            expect(el.page).toBe('contacts');
-        });
-
-        it('the back arrow leaves the selection first too', async () => {
-            const m = await mounted();
-            await m.click('.select');
-            await m.click('.back');
-            expect(m.el.page).toBe('roster');
-            expect(m.root.querySelector('.selection-count')).toBeNull();
-            await m.click('.back');
-            expect(m.el.page).toBe('contacts');
+            expect(el.back()).toBe(false);
         });
     });
 

@@ -79,8 +79,8 @@ export function addressShaped(text: string): boolean {
  * roster, by name, with their presence dots), Rooms (the bookmarks, state/
  * bookmarks.ts, and any room the list holds besides) and Other chats (the
  * conversations with someone in neither) -- and the address row. Managing
- * the roster, adding someone, finding people and a network's lookup are
- * Contacts & Bookmarks' (contacts-sheet.ts, gateway-find-sheet.ts).
+ * the roster and the bookmarks, adding someone and finding people are the
+ * Contacts window's (contacts-sheet.ts).
  *
  * Forward is multi-select: one `message forward` per chat ticked, in list
  * order, then close. A forward is a copy of one account's row, so the other

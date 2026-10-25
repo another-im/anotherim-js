@@ -33,7 +33,7 @@ import './sheets/xml-console.js';
  *   ticked, each other with what waits in it; picking one brings it to the
  *   front. Then Add account.
  *   Set status, My profile (contact info about oneself), Saved messages,
- *   Contacts (Contacts & Bookmarks, contacts-sheet.ts), Settings.
+ *   Contacts (the Contacts window, contacts-sheet.ts), Settings.
  *   More ›: Connection info, XML console, Service discovery and External
  *   networks together -- a second menu in the first one's place -- Night
  *   mode, a switch for the theme there and then, as Preferences'
@@ -76,7 +76,7 @@ import './sheets/xml-console.js';
  * left it for Add contact (adding someone through one) and External
  * networks under More (linking and unlinking one, its commands).
  *
- * Find people left the menu again on 2026-10-22, for Contacts & Bookmarks,
+ * Find people left the menu again on 2026-10-22, for the Contacts window,
  * which Contacts opens now in place of the new-chat picker's Contacts tab:
  * the roster, the bookmarks and every way to someone new in one sheet (the
  * user: "contacts should be separate thing and should be called from main

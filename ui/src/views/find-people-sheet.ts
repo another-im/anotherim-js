@@ -12,7 +12,7 @@ import './avatar.js';
 import './sheet.js';
 
 /**
- * "Find people", from Contacts & Bookmarks and the pencil's menu: the server's
+ * "Find people", from the Contacts window and the pencil's menu: the server's
  * people directory, searched. The user, 2026-10-21, on the sheet that also
  * held every transport: "i have no idea what is it, what people we looking
  * for", and "imagine this is Estonian state messenger. I am Toomas Akkerman
