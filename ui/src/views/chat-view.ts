@@ -619,23 +619,6 @@ export class AimChatView extends LitElement {
 
             /* The "New messages" divider is drawn as the other system lines
                are: the day heading's pill, dim words, no rule or accent. */
-            /* "Read until here": a small dim eye under the bubble's right
-               edge, as Conversations has it; its own short line, so no
-               row's height changes when it moves. */
-            .read-until {
-                display: flex;
-                justify-content: flex-end;
-                height: 14px;
-                margin: -1px 0 1px;
-                padding: 0 calc(var(--gutter) + 4px) 0 0;
-                color: var(--text-dim);
-                line-height: 0;
-            }
-
-            .read-until--gutter {
-                padding-right: calc(var(--gutter) + 28px + 8px + 4px);
-            }
-
             .daybreak,
             .newmark {
                 display: flex;
@@ -2110,16 +2093,6 @@ export class AimChatView extends LitElement {
             if (!r.is_outgoing && r.content?.type !== 'call' && r.content?.type !== 'unreadable' && !isNotice(r)) lastTheirs = r;
         }
         const theirFrom = lastTheirs ? (lastTheirs.from_jid ?? '') : chat.jid;
-        // How far the peer has read, Conversations' "read until here" (the
-        // user, 2026-10-25: "separate eye icon for 'read until...'"): one
-        // eye under our newest message their display marker reached, none
-        // when nothing is read. Drawn in that row's own keyed piece, so
-        // only the row it leaves and the row it reaches are drawn again.
-        let readTs = 0;
-        for (let i = list.length - 1; i >= 0 && !readTs; i--) {
-            const r = list[i]!;
-            if (r.is_outgoing && r.remote_status === 'read' && r.content?.type !== 'call' && !isNotice(r)) readTs = r.timestamp;
-        }
         for (let i = 0; i < list.length; i++) {
             const m = list[i]!;
             const day = asDate(m.timestamp).toDateString();
@@ -2233,7 +2206,7 @@ export class AimChatView extends LitElement {
                     ?exposed=${secret && m.encryption !== 'omemo'}
                     ?pinned=${store ? pins(store).isPinned(this.acc, chat.jid, m.timestamp) : false}
                     .marks=${marks.ts === m.timestamp ? marks.ranges : NO_MARKS}
-                ></aim-message-row>${m.timestamp === readTs ? this.#readUntil(chat, avatars && !!(ownInRoom ? this.acc : from)) : nothing}`,
+                ></aim-message-row>`,
             );
         }
         // Last, and always: an upload has no timestamp to sort by yet, and it
@@ -2252,17 +2225,6 @@ export class AimChatView extends LitElement {
             );
         });
         return this.#keyed(out);
-    }
-
-    /**
-     * The eye under the newest message the peer has read: who read it in a
-     * 1:1 chat, plain "Read" in a room, where one name would not be the
-     * whole story. Under the bubble at its right edge, past our picture's
-     * column when the row has one.
-     */
-    #readUntil(chat: ChatEntry, gutter: boolean) {
-        const title = chat.groupchat ? t('Read') : t('Read by {name}', { name: isPm(chat) ? pmNick(chat) : chat.name || shortJid(chat.jid) });
-        return html`<div class="read-until ${gutter ? 'read-until--gutter' : ''}" title=${title} aria-label=${title} role="img">${icon('eye', 14)}</div>`;
     }
 
     /**

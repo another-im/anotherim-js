@@ -382,16 +382,15 @@ export class AimMessageRow extends LitElement {
                 color: var(--receipt);
             }
 
-            /* The ticks (the user, 2026-10-25: "one tick sent, two ticks
-               delivered, and separate eye icon for 'read until...'" and
-               "in chat it should be always colored"): sent one check,
-               delivered the pair, both in the palette's \`--receipt\`, the
+            /* The ticks (the user, 2026-10-25: "sent = one dim mark,
+               delivered = two dim marks, read = three colored marks plus
+               eye icon"): sent one check and delivered the pair, both in
+               the meta line's dim colour, as the time; read three checks
+               and the eye after them, in the palette's \`--receipt\`, the
                accent or white edged in it on a bubble the accent fills
-               (theme.css), never the meta line's dim colour. Read changes
-               nothing here: the feed's eye under the newest read message
-               says it (chat-view.ts). One glyph, so the pair is narrow
-               rather than two ✓ side by side, and the row's height is the
-               same in every state. */
+               (theme.css). One glyph per state, so the pair and the triple
+               are narrow rather than checks side by side, and the row's
+               height is the same in every state. */
             .tick {
                 display: inline-block;
                 width: 16px;
@@ -401,21 +400,28 @@ export class AimMessageRow extends LitElement {
                 overflow: visible;
             }
 
-            .tick--sent,
-            .tick--delivered,
+            .tick--3 {
+                width: 21px;
+            }
+
             .tick--read {
+                display: inline-flex;
+                align-items: center;
+                gap: 2px;
                 color: var(--receipt);
             }
 
-            /* The edge is the pair drawn once more underneath, stroked, so
-               it rings the two checks as one shape and does not cut across
-               where they overlap. */
+            .tick--read .eye {
+                flex: none;
+            }
+
+            /* The edge is the checks drawn once more underneath, stroked, so
+               it rings them as one shape and does not cut across where they
+               overlap. */
             .tick .edge {
                 display: none;
             }
 
-            .tick--sent .edge,
-            .tick--delivered .edge,
             .tick--read .edge {
                 display: inline;
                 fill: var(--receipt-edge);
@@ -2292,26 +2298,27 @@ export class AimMessageRow extends LitElement {
         if (server !== '') {
             return html`<span title=${server === 'uploading' ? t('Uploading') : t('Sending')}>···</span>`;
         }
-        // A read message keeps the delivered pair; the eye says how far
-        // the peer has read (chat-view.ts `.read-until`).
-        if (remote === 'read') return html`<span class="tick--read" title=${t('Read')}>${tick(2)}</span>`;
+        // Read: three checks and the eye after them, in the receipt colour.
+        if (remote === 'read') return html`<span class="tick--read" title=${t('Read')}>${tick(3)}<span class="eye">${icon('eye', 12)}</span></span>`;
         if (remote === 'delivered') return html`<span class="tick--delivered" title=${t('Delivered')}>${tick(2)}</span>`;
         return html`<span class="tick--sent" title=${t('Sent')}>${tick(1)}</span>`;
     }
 }
 
 /**
- * The tick glyph: one check for sent, two overlapping ones for delivered
- * (and read). One 16×12 drawing, so the double is narrow -- the second check
- * sits four units right of the first and shares its stroke -- and both
- * states take the same room in the corner.
+ * The tick glyph: one check for sent, two overlapping ones for delivered,
+ * three for read. One 16×12 drawing (21×12 for the triple), so the double
+ * and the triple are narrow -- each further check sits five units right of
+ * the one before and shares its stroke -- and every state is one height.
  */
-function tick(count: 1 | 2) {
+function tick(count: 1 | 2 | 3) {
     const one = 'M1.5 6.5l3.2 3.2L11 3.4l-1.3-1.3-5 5-1.9-1.9z';
     const two = 'M5.5 6.5l3.2 3.2L15 3.4l-1.3-1.3-5 5-1.9-1.9z';
-    const paths = svg`<path d=${count === 2 ? one.replace('M1.5', 'M0.5') : one} />
-        ${count === 2 ? svg`<path d=${two} />` : nothing}`;
-    return svg`<svg class="tick" viewBox="0 0 16 12" aria-hidden="true">
+    const three = 'M10.5 6.5l3.2 3.2L20 3.4l-1.3-1.3-5 5-1.9-1.9z';
+    const paths = svg`<path d=${count > 1 ? one.replace('M1.5', 'M0.5') : one} />
+        ${count > 1 ? svg`<path d=${two} />` : nothing}
+        ${count === 3 ? svg`<path d=${three} />` : nothing}`;
+    return svg`<svg class="tick ${count === 3 ? 'tick--3' : ''}" viewBox="0 0 ${count === 3 ? 21 : 16} 12" aria-hidden="true">
         <g class="edge">${paths}</g>
         ${paths}
     </svg>`;

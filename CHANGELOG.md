@@ -70,12 +70,11 @@ talks to the server.
   and save. A picture fills the window with the bottom row fading in
   over its lower edge; a video ends above it, so its own controls stay
   free.
-- The ticks on your own messages are back to one tick for sent and two
-  for delivered, both always in the read colour; a read message keeps
-  its two ticks. How far the other side has read is a small eye under
-  the newest message they read, "read until here" as in Conversations,
-  titled with their name. The chat list's corner draws sent, delivered
-  and read as a tick, two ticks and the eye, all in the accent.
+- The ticks on your own messages: one dim tick for sent, two dim ticks
+  for delivered, and three coloured ticks with an eye after them once the
+  other side has read it, the eye in the same colour, inside the bubble
+  after the ticks. The chat list's corner draws sent and delivered dim,
+  one tick and two, and read as two ticks in the accent, as 0.7 did.
 - The message bar is laid out as in Telegram Desktop: one flat strip
   with no rounded field and no border, an upright paperclip at its left,
   the text in the middle, and the stickers button and the voice-message

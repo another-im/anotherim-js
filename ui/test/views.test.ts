@@ -355,7 +355,8 @@ describe('<aim-message-row>', () => {
         el.message = { ...base, is_outgoing: true, server_status: '', remote_status: 'read' };
         await el.updateComplete;
         expect(el.shadowRoot!.querySelector('.tick--read')).toBeTruthy();
-        expect(el.shadowRoot!.querySelectorAll('.tick--read svg.tick > path')).toHaveLength(2);
+        expect(el.shadowRoot!.querySelectorAll('.tick--read svg.tick > path')).toHaveLength(3);
+        expect(el.shadowRoot!.querySelector('.tick--read .eye svg')!.getAttribute('data-icon')).toBe('eye');
     });
 
     // The four values in message.tcl's header, and nothing else. '' is the
