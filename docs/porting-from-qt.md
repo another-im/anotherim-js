@@ -838,7 +838,7 @@ Call-log rows in chat: JS has `call-log-row.ts`, equivalent to Qt `CallRow.qml`,
 | Ctrl+V (composer) | Paste files or image | `ChatPage.qml` |
 | Digits, Backspace | PIN pad | `PinPad.qml` |
 
-**JS:** Ctrl+F (C11, `views/shortcuts.ts`), Ctrl+T (K1), Enter / Shift+Enter in the search bar and the composer, Ctrl+V (C15), and Esc where Qt has it -- the call sheet (minimizes; it never hangs up or declines), chat search, the list filter, the occupant filter -- are done. Missing: Ctrl+N (no windows) and Ctrl+Tab / Ctrl+Shift+Tab.
+**JS:** Ctrl+F (C11, `views/shortcuts.ts`), Ctrl+T (K1), Enter / Shift+Enter in the search bar and the composer, Ctrl+V (C15), and Esc where Qt has it -- the call sheet (minimizes; it never hangs up or declines), chat search, the list filter, the occupant filter -- are done. Missing: Ctrl+N (no windows) and Ctrl+Tab / Ctrl+Shift+Tab. Beyond Qt, in the composer (as Telegram Desktop): Ctrl+Up (Cmd+Up too, since a Mac's Mission Control takes Ctrl+Up) replies to the newest message, again to each older one; Ctrl+Down steps back and past the newest drops the reply (`replyStep` in `views/chat-actions.ts`, the composer's `reply-step` event, in the chat and the thread pane).
 
 ---
 

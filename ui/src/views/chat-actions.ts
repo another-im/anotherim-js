@@ -5,7 +5,7 @@ import { drafts, label } from '../state/drafts.js';
 import { carriesEncryptedFile } from '../state/forward.js';
 import { preservesHistory } from '../state/preferences.js';
 import { reason } from '../state/reason.js';
-import { selection } from '../state/selection.js';
+import { selectable, selection } from '../state/selection.js';
 import { threads } from '../state/threads.js';
 import { modules } from '../edition.js';
 import type { Store } from '../state/store.js';
@@ -78,6 +78,30 @@ export function newestOwnEditable(messages: readonly Message[], atTail: boolean)
         if (canEdit(m) && m.content?.type !== 'call') return m;
     }
     return null;
+}
+
+/**
+ * Ctrl+Up and Ctrl+Down in the composer (Cmd too, for a Mac, where Mission
+ * Control has Ctrl+Up), as Telegram Desktop has them: Up starts a reply to
+ * the newest message held, any sender's, and each press again moves it one
+ * message older; Down moves it back toward the newest, and past the newest
+ * drops the reply. Only a row Reply is on the menu for counts: not a
+ * retracted one, a call, an unreadable run or a notice.
+ *
+ * The answer: the message to reply to now; null to drop the reply; undefined
+ * when the key is not this one's (Down with no reply up, or nothing to
+ * answer), so the caret moves as ever.
+ */
+export function replyStep(messages: readonly Message[], current: number, older: boolean): Message | null | undefined {
+    const rows = messages.filter((m) => !m.retracted && selectable(m));
+    const at = current ? rows.findIndex((m) => m.timestamp === current) : -1;
+    if (older) {
+        if (!rows.length) return undefined;
+        // At the oldest row held it stays there; the caller asks for more.
+        return at < 0 ? rows[rows.length - 1] : rows[Math.max(0, at - 1)];
+    }
+    if (!current) return undefined;
+    return at < 0 || at === rows.length - 1 ? null : rows[at + 1];
 }
 
 /** Our own failed upload whose file is no longer where the backend was handed it. */

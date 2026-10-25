@@ -11,7 +11,7 @@ import { drafts } from '../src/state/drafts.js';
 import { nthChat, stepChat } from '../src/state/keys.js';
 import { selection } from '../src/state/selection.js';
 import { Store } from '../src/state/store.js';
-import { newestOwnEditable } from '../src/views/chat-actions.js';
+import { newestOwnEditable, replyStep } from '../src/views/chat-actions.js';
 import { menuItems } from '../src/views/menus.js';
 import { REPLY_COMMIT_PX } from '../src/views/message-row.js';
 import { dispatchShortcut } from '../src/views/shortcuts.js';
@@ -539,6 +539,61 @@ describe('the composer keys', () => {
     });
 });
 
+describe('the composer reply keys', () => {
+    it('asks for a reply step on Ctrl+Up / Ctrl+Down (and Cmd), taking the key only when answered', async () => {
+        const el = await mount(document.createElement('aim-composer'));
+        const area = el.shadowRoot!.querySelector('textarea')!;
+        const asked: boolean[] = [];
+        el.addEventListener('reply-step', (e) => asked.push((e as CustomEvent<{ older: boolean }>).detail.older));
+        expect(key(area, 'ArrowUp', { ctrlKey: true }).defaultPrevented).toBe(false);
+        el.addEventListener('reply-step', (e) => e.preventDefault());
+        expect(key(area, 'ArrowUp', { metaKey: true }).defaultPrevented).toBe(true);
+        expect(key(area, 'ArrowDown', { ctrlKey: true }).defaultPrevented).toBe(true);
+        expect(asked).toEqual([true, true, false]);
+        // Not with Shift or Alt held, and plain Up is still the edit's.
+        key(area, 'ArrowUp', { ctrlKey: true, shiftKey: true });
+        key(area, 'ArrowUp', { ctrlKey: true, altKey: true });
+        key(area, 'ArrowUp');
+        expect(asked).toHaveLength(3);
+        // Nor during an edit.
+        el.editing = true;
+        await el.updateComplete;
+        expect(key(area, 'ArrowUp', { ctrlKey: true }).defaultPrevented).toBe(false);
+        expect(asked).toHaveLength(3);
+    });
+});
+
+describe('replyStep', () => {
+    const rows = [
+        row({ timestamp: 1, content: { type: 'text', body: 'oldest' } }),
+        row({ timestamp: 2, is_outgoing: true }),
+        row({ timestamp: 3, retracted: true, content: undefined }),
+        row({ timestamp: 4, content: { type: 'call', state: 'ended', direction: 'out' } }),
+        row({ timestamp: 5, content: { type: 'omemo_session', jid: PAVEL, device: 7, direction: 'in' } }),
+        row({ timestamp: 6, content: { type: 'unreadable' } }),
+        row({ timestamp: 7 }),
+    ] as Message[];
+
+    it('starts at the newest message, any sender, and walks older past what takes no reply', () => {
+        expect(replyStep(rows, 0, true)?.timestamp).toBe(7);
+        expect(replyStep(rows, 7, true)?.timestamp).toBe(2);
+        expect(replyStep(rows, 2, true)?.timestamp).toBe(1);
+        // The oldest held stays put (the caller pages older).
+        expect(replyStep(rows, 1, true)?.timestamp).toBe(1);
+        // A reply to a row no longer held starts again from the newest.
+        expect(replyStep(rows, 99, true)?.timestamp).toBe(7);
+        expect(replyStep([], 0, true)).toBeUndefined();
+    });
+
+    it('walks back toward the newest and drops the reply past it; Down with none is not its key', () => {
+        expect(replyStep(rows, 1, false)?.timestamp).toBe(2);
+        expect(replyStep(rows, 2, false)?.timestamp).toBe(7);
+        expect(replyStep(rows, 7, false)).toBeNull();
+        expect(replyStep(rows, 99, false)).toBeNull();
+        expect(replyStep(rows, 0, false)).toBeUndefined();
+    });
+});
+
 describe('newestOwnEditable', () => {
     it('skips tombstones and call rows, and gives nothing off the tail', () => {
         const rows = [
@@ -598,6 +653,43 @@ describe('the chat page keys', () => {
         // Up with words in the field is the caret's, not an edit.
         key(area, 'ArrowUp');
         expect(drafts(store).get(ACC, PAVEL).editing).toBe(0);
+        await done();
+    });
+
+    it('Ctrl+Up replies to the newest, again to older ones; Ctrl+Down walks back and out; Escape drops it', async () => {
+        const { store, composer, done } = await page();
+        const answerable = store.state.messages.filter((m) => !m.retracted && m.content?.type !== 'call' && m.content?.type !== 'omemo_session' && m.content?.type !== 'unreadable');
+        const newest = answerable[answerable.length - 1]!;
+        const older = answerable[answerable.length - 2]!;
+        let c = await composer();
+        const area = () => c.shadowRoot!.querySelector('textarea')!;
+        expect(key(area(), 'ArrowUp', { ctrlKey: true }).defaultPrevented).toBe(true);
+        c = await composer();
+        expect(drafts(store).get(ACC, PAVEL).reply?.ts).toBe(newest.timestamp);
+        expect(store.history.state.highlight).toBe(newest.timestamp);
+        expect(c.shadowRoot!.querySelector('.banner strong')?.textContent).toMatch(/^Reply to /);
+        key(area(), 'ArrowUp', { ctrlKey: true });
+        c = await composer();
+        expect(drafts(store).get(ACC, PAVEL).reply?.ts).toBe(older.timestamp);
+        expect(store.history.state.highlight).toBe(older.timestamp);
+        key(area(), 'ArrowDown', { ctrlKey: true });
+        expect(drafts(store).get(ACC, PAVEL).reply?.ts).toBe(newest.timestamp);
+        expect(key(area(), 'ArrowDown', { ctrlKey: true }).defaultPrevented).toBe(true);
+        c = await composer();
+        expect(drafts(store).get(ACC, PAVEL).reply).toBeNull();
+        expect(c.shadowRoot!.querySelector('.banner')).toBeNull();
+        // With no reply up, Ctrl+Down is left to the field.
+        expect(key(area(), 'ArrowDown', { ctrlKey: true }).defaultPrevented).toBe(false);
+        // Escape drops one begun with the key.
+        key(area(), 'ArrowUp', { metaKey: true });
+        c = await composer();
+        expect(drafts(store).get(ACC, PAVEL).reply?.ts).toBe(newest.timestamp);
+        expect(key(area(), 'Escape').defaultPrevented).toBe(true);
+        expect(drafts(store).get(ACC, PAVEL).reply).toBeNull();
+        // Plain Up is still the edit of our own newest.
+        await composer();
+        key(area(), 'ArrowUp');
+        expect(drafts(store).get(ACC, PAVEL).editing).toBe(newestOwn.timestamp);
         await done();
     });
 

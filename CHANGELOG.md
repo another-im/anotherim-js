@@ -80,6 +80,14 @@ talks to the server.
   simply dropped, with no question.
 
 **Added**
+- Ctrl+Up in the message field replies to the newest message in the chat,
+  anyone's, as Telegram has it; pressed again it moves the reply one
+  message older each time, and Ctrl+Down moves it back toward the newest,
+  past which the reply is dropped. Each message picked is scrolled into view
+  and lit up a moment. Retracted messages, calls and notices are passed
+  over; Escape drops the reply as ever, and plain Up still edits your last
+  message. On a Mac, where Ctrl+Up opens Mission Control, Cmd+Up does the
+  same. It works in a thread's pane too.
 - A room's notifications and its pin now reach your other apps on the
   same account that understand the standards for them: Mute… is saved in
   the room's bookmark as "never", Mentions only as "on mention", Every

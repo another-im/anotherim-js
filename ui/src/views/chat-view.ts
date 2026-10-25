@@ -45,6 +45,7 @@ import {
     confirmDelete,
     newestOwnEditable,
     openOrSave,
+    replyStep,
     react,
     retry,
     viewXml,
@@ -845,6 +846,8 @@ export class AimChatView extends LitElement {
 
     /** A jump that landed, waiting for its row to be laid out. */
     #jumpTo = 0;
+    /** The jump is Ctrl+Up's reply target: into view only as far as it takes. */
+    #jumpNear = false;
 
     /** Back to the newest row once the fresh page lands. */
     #toBottom = false;
@@ -1638,10 +1641,21 @@ export class AimChatView extends LitElement {
         // the chat's opening: a jump made straight after a switch lands with
         // the first rows, and is not taken to the bottom on the way.
         const target = this.#jumpTo ? el.querySelector<HTMLElement>(`[data-ts="${this.#jumpTo}"]`) : null;
+        const near = this.#jumpNear;
         this.#jumpTo = 0;
+        this.#jumpNear = false;
         const mark = this.#toNewMark && this.#newMark?.ts ? el.querySelector<HTMLElement>('.newmark') : null;
         if (mark) this.#toNewMark = false;
-        if (target) {
+        if (target && near) {
+            // A row already in view leaves the feed where it is, held to
+            // the bottom or not; one off screen is brought just inside.
+            const before = el.scrollTop;
+            target.scrollIntoView({ block: 'nearest' });
+            if (el.scrollTop !== before) {
+                this.#pinned = false;
+                this.#glideUntil = 0;
+            }
+        } else if (target) {
             this.#pinned = false;
             this.#glideUntil = 0;
             target.scrollIntoView({ block: 'center' });
@@ -2719,6 +2733,7 @@ export class AimChatView extends LitElement {
                 drafts(store).send(this.acc, chat.jid, e.detail?.mentions);
             }}
             @edit-newest=${this.#onEditNewest}
+            @reply-step=${this.#onReplyStep}
             @attach=${(e: CustomEvent<{ files: File[] }>) => drafts(store).attach(this.acc, chat.jid, e.detail.files)}
             .clipboardImage=${store.clipboardImage()}
             @unattach=${(e: CustomEvent<{ id: string }>) => drafts(store).unattach(this.acc, chat.jid, e.detail.id)}
@@ -2784,6 +2799,36 @@ export class AimChatView extends LitElement {
         if (!own) return;
         e.preventDefault();
         drafts(store).edit(this.acc, chat.jid, own);
+    }
+
+    /**
+     * Ctrl+Up / Ctrl+Down in the field (`replyStep`): the reply moves to
+     * the message picked, which is scrolled to and lit up a moment, or is
+     * dropped past the newest. At the oldest row held, the next page of
+     * history is asked for, so the press after it goes on.
+     */
+    #onReplyStep(e: CustomEvent<{ older: boolean }>) {
+        const store = this.store;
+        const chat = this.chat;
+        if (!store || !chat) return;
+        const d = drafts(store).get(this.acc, chat.jid);
+        const current = d.reply?.ts ?? 0;
+        const next = replyStep(this.messages, current, e.detail.older);
+        if (next === undefined) return;
+        e.preventDefault();
+        if (next === null) {
+            drafts(store).cancelReply(this.acc, chat.jid);
+            return;
+        }
+        if (next.timestamp === current) {
+            if (!(this.hist?.olderExhausted ?? true)) store.history.loadOlder();
+            return;
+        }
+        drafts(store).replyTo(this.acc, chat.jid, next);
+        store.history.flash(next.timestamp);
+        this.#jumpTo = next.timestamp;
+        this.#jumpNear = true;
+        this.requestUpdate();
     }
 
     /**

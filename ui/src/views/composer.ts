@@ -1442,6 +1442,11 @@ export class AimComposer extends LitElement {
      * the page had no use for: `edit-newest` is cancelable, and only a
      * listener that took it stops the caret moving.
      *
+     * Ctrl+Up (or Cmd+Up: a Mac's Mission Control keeps Ctrl+Up) asks to
+     * reply to the newest message, then each older one, Ctrl+Down to step
+     * back toward the newest and past it out of the reply (`reply-step`,
+     * cancelable as `edit-newest` is; not during an edit).
+     *
      * Tab types a tab into the message instead of moving the focus on to
      * the mic or Send (the user, 2026-10-16: "TAB is not working in chat");
      * Shift+Tab still leaves the field, so the keyboard is never trapped in
@@ -1460,6 +1465,18 @@ export class AimComposer extends LitElement {
         if (e.key === 'Enter' && !e.shiftKey) {
             e.preventDefault();
             this.#send();
+            return;
+        }
+        if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) {
+            if (this.editing) return;
+            const asked = new CustomEvent('reply-step', {
+                detail: { older: e.key === 'ArrowUp' },
+                bubbles: true,
+                composed: true,
+                cancelable: true,
+            });
+            this.dispatchEvent(asked);
+            if (asked.defaultPrevented) e.preventDefault();
             return;
         }
         if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;

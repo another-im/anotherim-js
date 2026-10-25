@@ -9,7 +9,7 @@ import type { HistoryState } from '../state/history.js';
 import type { Store } from '../state/store.js';
 import type { DirectTransfer } from '../state/direct-transfers.js';
 import { threads, type ThreadPane } from '../state/threads.js';
-import { QUICK_REACTIONS, react, viewXml } from './chat-actions.js';
+import { QUICK_REACTIONS, react, replyStep, viewXml } from './chat-actions.js';
 import type { ComposerBanner } from './composer.js';
 import { label } from '../state/drafts.js';
 import { carriesEncryptedFile } from '../state/forward.js';
@@ -173,6 +173,8 @@ export class AimThreadPane extends LitElement {
 
     #unsubscribe: Array<() => void> = [];
     #wasAtBottom = true;
+    /** Ctrl+Up's reply target, to bring into view once drawn. */
+    #reveal = 0;
 
     override connectedCallback() {
         super.connectedCallback();
@@ -214,6 +216,10 @@ export class AimThreadPane extends LitElement {
     override updated() {
         const el = this.scroller;
         if (el && this.#wasAtBottom) el.scrollTop = el.scrollHeight;
+        if (el && this.#reveal) {
+            el.querySelector<HTMLElement>(`[data-ts="${this.#reveal}"]`)?.scrollIntoView({ block: 'nearest' });
+            this.#reveal = 0;
+        }
         if (this.store && this.hist?.messages.length) threads(this.store).markRead();
     }
 
@@ -275,8 +281,28 @@ export class AimThreadPane extends LitElement {
                 @draft-input=${(e: CustomEvent<{ text: string }>) => th.setText(e.detail.text)}
                 @compose=${(e: CustomEvent<MentionsDetail>) => th.send(e.detail?.mentions)}
                 @cancel-banner=${() => th.cancelReply()}
+                @reply-step=${this.#onReplyStep}
             ></aim-composer>
         `;
+    }
+
+    /** Ctrl+Up / Ctrl+Down in the pane's field, as the chat's own (`replyStep`). */
+    #onReplyStep(e: CustomEvent<{ older: boolean }>) {
+        if (!this.store) return;
+        const th = threads(this.store);
+        const current = th.reply?.ts ?? 0;
+        const next = replyStep(this.hist?.messages ?? [], current, e.detail.older);
+        if (next === undefined) return;
+        e.preventDefault();
+        if (next === null) return th.cancelReply();
+        if (next.timestamp === current) {
+            if (!(this.hist?.olderExhausted ?? true)) th.history.loadOlder();
+            return;
+        }
+        th.replyTo(next);
+        th.history.flash(next.timestamp);
+        this.#reveal = next.timestamp;
+        this.requestUpdate();
     }
 
     #rows(pane: ThreadPane, names: Record<string, string>) {

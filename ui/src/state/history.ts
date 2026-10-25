@@ -260,6 +260,17 @@ export class ChatHistory {
         );
     }
 
+    /**
+     * Light up a row held now for a moment, as a jump does, without moving
+     * the window: the reply target Ctrl+Up picked. The page scrolls to it.
+     */
+    flash(ts: number): void {
+        if (!this.#state.messages.some((m) => m.timestamp === ts)) return;
+        clearTimeout(this.#fade);
+        this.#patch({ highlight: ts });
+        this.#fade = setTimeout(() => this.#patch({ highlight: 0 }), HIGHLIGHT_MS);
+    }
+
     /** Mark one message's matched characters (a search hit); empty clears. */
     highlightMatches(ts: number, ranges: TextRange[]): void {
         this.#patch({ marks: ranges.length ? { ts, ranges } : { ts: 0, ranges: [] } });
