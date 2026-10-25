@@ -33,10 +33,13 @@ async function row(m: Message, transfers: Record<string, Transfer> = {}): Promis
 const text = (el: HTMLElement) => el.shadowRoot?.textContent?.replace(/\s+/g, ' ').trim() ?? '';
 
 /*
- * The ticks, as the user asked on 2026-10-25: "sent = one dim mark,
- * delivered = two dim marks, read = three colored marks plus eye icon", then
- * "let's move eye icon to the left side of my bubble". One glyph per state,
- * so the pair and the triple take little more room than the single.
+ * The ticks, as the user asked on 2026-10-25: "in the chat itself, we have
+ * only color and instead of colouring read - we adding an eye": one dim
+ * check for sent, the dim pair for delivered and for read, no third check
+ * and no read colour; the one eye of the chat (`readHere`) sits at the meta
+ * line's left, drawn as the shield is ("the eye, read indicator - it should
+ * be at the left side INSIDE bubble. color and shape is the same as omemo
+ * shield").
  */
 describe('the delivery ticks', () => {
     it('is one dim check once the server has it', async () => {
@@ -47,33 +50,69 @@ describe('the delivery ticks', () => {
         expect(el.shadowRoot!.querySelector('.tick--delivered, .tick--read, svg[data-icon="eye"]')).toBeNull();
     });
 
-    it("is the dim pair on the peer's receipt, and three coloured checks with the eye once read", async () => {
+    it('is the dim pair delivered and read alike, with no third check and no eye of its own', async () => {
         const delivered = await row(msg({ remote_status: 'delivered' }));
-        expect(delivered.shadowRoot!.querySelectorAll('svg.tick > path')).toHaveLength(2);
         expect(delivered.shadowRoot!.querySelectorAll('.tick--delivered svg.tick > path')).toHaveLength(2);
-        expect(delivered.shadowRoot!.querySelector('.tick--read, svg[data-icon="eye"]')).toBeNull();
         expect(delivered.shadowRoot!.querySelector('[title="Delivered"]')).not.toBeNull();
 
         const read = await row(msg({ remote_status: 'read' }));
-        expect(read.shadowRoot!.querySelectorAll('.tick--read svg.tick > path')).toHaveLength(3);
-        expect(read.shadowRoot!.querySelector('svg.tick')!.classList.contains('tick--3')).toBe(true);
+        expect(read.shadowRoot!.querySelectorAll('.tick--read svg.tick > path')).toHaveLength(2);
         expect(read.shadowRoot!.querySelector('.meta [title="Read"]')).not.toBeNull();
-        // The eye is the row's, before the bubble (so at its left), never in the meta line.
-        const eye = read.shadowRoot!.querySelector('.row > .read-eye svg');
-        expect(eye!.getAttribute('data-icon')).toBe('eye');
-        expect(eye!.closest('.bubble')).toBeNull();
-        expect(eye!.closest('.read-eye')!.nextElementSibling!.classList.contains('bubble')).toBe(true);
-        expect(read.shadowRoot!.querySelector('.meta svg[data-icon="eye"], .read-until')).toBeNull();
-        expect(delivered.shadowRoot!.querySelector('.read-eye')).toBeNull();
+        expect(read.shadowRoot!.querySelector('svg.tick')!.getAttribute('viewBox')).toBe('0 0 16 12');
+        expect(read.shadowRoot!.querySelector('.edge, .tick--3')).toBeNull();
+        // The eye is the chat's to hand out, to one row: none unasked.
+        expect(read.shadowRoot!.querySelector('.read-eye, svg[data-icon="eye"]')).toBeNull();
     });
 
-    it('colours read alone, edge and all; sent and delivered keep the meta line\'s dim colour', () => {
+    it('draws the eye first in the meta line, inside the bubble, on the row handed readHere', async () => {
+        const el = document.createElement('aim-message-row') as AimMessageRow;
+        el.message = msg({ remote_status: 'read' });
+        el.readHere = true;
+        document.body.appendChild(el);
+        await el.updateComplete;
+        const eye = el.shadowRoot!.querySelector('.read-eye')!;
+        expect(eye.parentElement!.classList.contains('meta')).toBe(true);
+        expect(eye.parentElement!.firstElementChild).toBe(eye);
+        expect(eye.closest('.bubble')).not.toBeNull();
+        expect(eye.getAttribute('title')).toBe('Read up to here');
+        expect(el.shadowRoot!.querySelector('.row > .read-eye')).toBeNull();
+        // The shield's drawing: 16px, filled, edged in --shield-edge, the pupil cut in --shield-cut.
+        const svg = eye.querySelector('svg[data-icon="eye"]')!;
+        expect(svg.getAttribute('width')).toBe('16');
+        expect(svg.getAttribute('stroke-width')).toBe('2');
+        const path = svg.querySelector('path')!;
+        expect(path.getAttribute('fill')).toBe('currentColor');
+        expect(path.getAttribute('style')).toContain('var(--shield-edge, currentColor)');
+        expect(svg.querySelector('circle')!.getAttribute('style')).toContain('var(--shield-cut');
+        expect(eye.classList.contains('read-eye--verified')).toBe(false);
+        // Delivered, or not sent yet: no eye even when asked.
+        el.message = msg({ remote_status: 'delivered' });
+        await el.updateComplete;
+        expect(el.shadowRoot!.querySelector('.read-eye')).toBeNull();
+    });
+
+    it("takes the colour of the row's shield: --receipt beside a verified one", async () => {
+        const el = document.createElement('aim-message-row') as AimMessageRow;
+        el.message = msg({ remote_status: 'read', encryption: 'omemo' });
+        el.senderTrust = 'verified';
+        el.readHere = true;
+        document.body.appendChild(el);
+        await el.updateComplete;
+        expect(el.shadowRoot!.querySelector('.read-eye')!.classList.contains('read-eye--verified')).toBe(true);
+        expect(el.shadowRoot!.querySelector('.meta .shield--verified')).not.toBeNull();
+        el.senderTrust = 'trusted';
+        await el.updateComplete;
+        expect(el.shadowRoot!.querySelector('.read-eye')!.classList.contains('read-eye--verified')).toBe(false);
+    });
+
+    it('colours no tick; the eye pushed left, in the verified shield\'s colour beside one', () => {
         const css = String((customElements.get('aim-message-row') as unknown as { styles: unknown }).styles);
         const flat = css.replace(/\s+/g, ' ');
-        expect(flat).toContain('.tick--read { color: var(--receipt); }');
-        expect(flat).toMatch(/\.read-eye \{ flex: none; align-self: flex-end; [^}]*color: var\(--accent\); \}/);
-        expect(flat).toMatch(/\.tick--read \.edge \{ display: inline; fill: var\(--receipt-edge\);/);
-        expect(flat).not.toMatch(/\.tick--(sent|delivered)[^{]*\{[^}]*color:/);
+        expect(flat).not.toMatch(/\.tick--(sent|delivered|read)[^{]*\{[^}]*color:/);
+        expect(flat).not.toContain('receipt-edge');
+        expect(flat).toContain('.meta .read-eye { display: inline-flex; margin-right: auto; }');
+        expect(flat).toContain('.row--own .meta .read-eye--verified { color: var(--receipt); }');
+        expect(flat).toContain('.row--own .meta .shield--verified { color: var(--receipt); }');
     });
 
     it('is an ellipsis while on its way, and no tick at all', async () => {

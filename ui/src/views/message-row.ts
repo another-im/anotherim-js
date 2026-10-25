@@ -1,7 +1,7 @@
 import { LitElement, css, html, nothing, svg } from 'lit';
 import { customElement, property } from 'lit/decorators.js';
 import type { Attachment, Message, TextRange, Transfer } from '../protocol/model.js';
-import { isAudio, isReply, isVideo, messageAttachments, messageBody, quoteParts, withoutQuoteBlocks } from '../protocol/model.js';
+import { isAudio, isNotice, isReply, isVideo, messageAttachments, messageBody, quoteParts, withoutQuoteBlocks } from '../protocol/model.js';
 import { fitWithin, inlineThumb, THUMB_MAX, WIRE_MAX } from '../protocol/thumbs.js';
 import './voice-note.js';
 import './video-note.js';
@@ -17,7 +17,7 @@ import { linkStyles } from './linkify.js';
 import { sharedStyles } from './shared-styles.js';
 import { bubbleStyles } from './bubble-styles.js';
 import { icon, KIND_ICON } from './icon.js';
-import { shield, shieldFill, shieldStyles, shieldTitle, shieldTrustWord, type ShieldTrust } from './shield.js';
+import { readEye, shield, shieldFill, shieldStyles, shieldTitle, shieldTrustWord, type ShieldTrust } from './shield.js';
 import { fingerprintGroups } from './fingerprint.js';
 import { omemoVersionLabel } from './omemo-version.js';
 import './avatar.js';
@@ -382,15 +382,14 @@ export class AimMessageRow extends LitElement {
                 color: var(--receipt);
             }
 
-            /* The ticks (the user, 2026-10-25: "sent = one dim mark,
-               delivered = two dim marks, read = three colored marks plus
-               eye icon"): sent one check and delivered the pair, both in
-               the meta line's dim colour, as the time; read three checks in
-               the palette's \`--receipt\`, the accent or white edged in it
-               on a bubble the accent fills (theme.css), with the eye beside
-               the bubble (\`.read-eye\`). One glyph per state, so the pair
-               and the triple are narrow rather than checks side by side,
-               and the row's height is the same in every state. */
+            /* The ticks (the user, 2026-10-25: "in the chat list, let's
+               have 0.7.0 behaviour of ticks ... in the chat itself, we have
+               only color and instead of colouring read - we adding an
+               eye"): sent one check, delivered and read the pair, all in
+               the meta line's dim colour, as the time. One glyph per state,
+               so the pair is narrow rather than two checks side by side,
+               and the row's height is the same in every state. How far
+               the other side has read is the eye's to say (\`.read-eye\`). */
             .tick {
                 display: inline-block;
                 width: 16px;
@@ -400,39 +399,24 @@ export class AimMessageRow extends LitElement {
                 overflow: visible;
             }
 
-            .tick--3 {
-                width: 21px;
+            /* "Read up to here" (the user, 2026-10-25: "the eye, read
+               indicator - it should be at the left side INSIDE bubble.
+               color and shape is the same as omemo shield. should be
+               aligned left side of bubble. and should be only ONE eye -
+               in the last read message"): first in the meta line, pushed
+               to the bubble's left edge while the time, the shield and the
+               ticks keep the right. The shield's size, fill, edge and cut
+               (shield.ts \`readEye\`), in the colour the row's shield has:
+               the meta line's, or \`--receipt\` beside a verified one. In
+               the line's flow, so the bubble widens for it only where the
+               meta line is already its widest part. */
+            .meta .read-eye {
+                display: inline-flex;
+                margin-right: auto;
             }
 
-            .tick--read {
+            .row--own .meta .read-eye--verified {
                 color: var(--receipt);
-            }
-
-            /* The eye of a read message of ours, beside the bubble at its
-               left (the user, 2026-10-25: "let's move eye icon to the left
-               side of my bubble"), down on the meta line's level, in the
-               accent; its own flex item, so no bubble changes shape for it. */
-            .read-eye {
-                flex: none;
-                align-self: flex-end;
-                padding-bottom: 6px;
-                line-height: 0;
-                color: var(--accent);
-            }
-
-            /* The edge is the checks drawn once more underneath, stroked, so
-               it rings them as one shape and does not cut across where they
-               overlap. */
-            .tick .edge {
-                display: none;
-            }
-
-            .tick--read .edge {
-                display: inline;
-                fill: var(--receipt-edge);
-                stroke: var(--receipt-edge);
-                stroke-width: 1.4px;
-                stroke-linejoin: round;
             }
 
             .failed {
@@ -999,6 +983,12 @@ export class AimMessageRow extends LitElement {
     @property({ type: Boolean }) pinned = false;
 
     /**
+     * The newest of our messages the other side has read (`newestRead`):
+     * the chat's one eye, "read up to here", at the meta line's left.
+     */
+    @property({ type: Boolean }) readHere = false;
+
+    /**
      * The row went in the clear in a chat whose encryption is on (the chat
      * view knows the chat's state): its bubble is red, with "Not encrypted".
      */
@@ -1190,10 +1180,9 @@ export class AimMessageRow extends LitElement {
         const danger = this.#danger(m);
         // A sticker's caption is its name: the picture's words, not a body.
         const sticker = !!m.sticker && !this.noStickers && !m.retracted ? messageBody(m) || t('Sticker') : '';
-        const read = own && (m.server_status ?? '') === '' && m.remote_status === 'read';
+        const readHere = own && this.readHere && (m.server_status ?? '') === '' && m.remote_status === 'read';
         return html`<div class="row ${own ? 'row--own' : ''}" style="--pull:${this.#swipe?.pull ?? 0}">
             ${own ? nothing : gutter}
-            ${read ? html`<span class="read-eye" role="img" title=${t('Read')} aria-label=${t('Read')}>${icon('eye', 14)}</span>` : nothing}
             <div
                 class="bubble ${danger ? 'bubble--danger' : ''} ${m.mentions_me && !m.is_outgoing ? 'bubble--mention' : ''} ${sticker ? 'bubble--sticker' : ''}"
                 @contextmenu=${this.#onContextMenu}
@@ -1220,6 +1209,7 @@ export class AimMessageRow extends LitElement {
                 ${modules.threads && this.threadFooter && this.threadFooter.count > 0 && !m.retracted ? this.#threadFooter(this.threadFooter) : nothing}
                 ${danger ? html`<div class="danger-line" role="note">${icon(danger === 'refused' ? 'shieldCross' : 'lockOpen', 14)}<span>${danger === 'refused' ? t('Sent from a key you refused') : t('Not encrypted')}</span></div>` : nothing}
                 <div class="meta">
+                    ${readHere ? this.#readEye(m) : nothing}
                     ${m.encryption === 'omemo' ? this.#omemoMark(m) : nothing}
                     ${this.pinned ? html`<span class="pinned" title=${t('Pinned')}>${icon('pushPin', 12)}</span>` : nothing}
                     ${m.edited ? html`<span title=${t('Edited')}>${t('edited')}</span>` : nothing}
@@ -2302,29 +2292,57 @@ export class AimMessageRow extends LitElement {
         if (server !== '') {
             return html`<span title=${server === 'uploading' ? t('Uploading') : t('Sending')}>···</span>`;
         }
-        // Read: three checks in the receipt colour; the eye is the row's, beside the bubble.
-        if (remote === 'read') return html`<span class="tick--read" title=${t('Read')}>${tick(3)}</span>`;
+        // Read: the pair, as delivered; the chat's one eye says how far (`readHere`).
+        if (remote === 'read') return html`<span class="tick--read" title=${t('Read')}>${tick(2)}</span>`;
         if (remote === 'delivered') return html`<span class="tick--delivered" title=${t('Delivered')}>${tick(2)}</span>`;
         return html`<span class="tick--sent" title=${t('Sent')}>${tick(1)}</span>`;
+    }
+
+    /** The chat's one eye, on the newest of our messages the other side has read; in its shield's colour. */
+    #readEye(m: Message) {
+        const verified = m.encryption === 'omemo' && this.#shieldTrust(m) === 'verified';
+        return html`<span class="read-eye ${verified ? 'read-eye--verified' : ''}" role="img" title=${t('Read up to here')} aria-label=${t('Read up to here')}
+            >${readEye(16)}</span
+        >`;
     }
 }
 
 /**
- * The tick glyph: one check for sent, two overlapping ones for delivered,
- * three for read. One 16×12 drawing (21×12 for the triple), so the double
- * and the triple are narrow -- each further check sits five units right of
- * the one before and shares its stroke -- and every state is one height.
+ * The newest of our own messages the other side has read -- Conversations'
+ * "read up to this point" -- by its stamp, 0 for none: the one row that
+ * draws the eye (`readHere`). A room's row is read as libtacky marks it,
+ * by the first occupant's displayed marker, and the rule is the same.
+ * A logged call, a notice and an unreadable pill are no message of ours;
+ * a withdrawn one still stands where it was read. The answer is kept per
+ * list: the history's rows are a new array on every change (a tick, an
+ * edit, a page), so a redraw for anything else does not walk the feed.
  */
-function tick(count: 1 | 2 | 3) {
+export function newestRead(list: readonly Message[]): number {
+    const kept = readMemo.get(list);
+    if (kept !== undefined) return kept;
+    let ts = 0;
+    for (let i = list.length - 1; i >= 0 && !ts; i--) {
+        const r = list[i]!;
+        if (r.is_outgoing && (r.server_status ?? '') === '' && r.remote_status === 'read' && r.content?.type !== 'call' && r.content?.type !== 'unreadable' && !r.unreadable && !isNotice(r)) ts = r.timestamp;
+    }
+    readMemo.set(list, ts);
+    return ts;
+}
+
+const readMemo = new WeakMap<readonly Message[], number>();
+
+/**
+ * The tick glyph: one check for sent, two overlapping ones for delivered
+ * and read, as 0.7 drew them. One 16×12 drawing, so the double is narrow
+ * -- the second check sits four units right of the first and shares its
+ * stroke -- and both states take the same room in the corner.
+ */
+function tick(count: 1 | 2) {
     const one = 'M1.5 6.5l3.2 3.2L11 3.4l-1.3-1.3-5 5-1.9-1.9z';
     const two = 'M5.5 6.5l3.2 3.2L15 3.4l-1.3-1.3-5 5-1.9-1.9z';
-    const three = 'M10.5 6.5l3.2 3.2L20 3.4l-1.3-1.3-5 5-1.9-1.9z';
-    const paths = svg`<path d=${count > 1 ? one.replace('M1.5', 'M0.5') : one} />
-        ${count > 1 ? svg`<path d=${two} />` : nothing}
-        ${count === 3 ? svg`<path d=${three} />` : nothing}`;
-    return svg`<svg class="tick ${count === 3 ? 'tick--3' : ''}" viewBox="0 0 ${count === 3 ? 21 : 16} 12" aria-hidden="true">
-        <g class="edge">${paths}</g>
-        ${paths}
+    return svg`<svg class="tick" viewBox="0 0 16 12" aria-hidden="true">
+        <path d=${count === 2 ? one.replace('M1.5', 'M0.5') : one} />
+        ${count === 2 ? svg`<path d=${two} />` : nothing}
     </svg>`;
 }
 

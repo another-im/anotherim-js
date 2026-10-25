@@ -73,7 +73,7 @@ import './composer.js';
 import { composerGate } from './composer-gates.js';
 import './room-gate.js';
 import './message-row.js';
-import type { ThreadFooter } from './message-row.js';
+import { newestRead, type ThreadFooter } from './message-row.js';
 import { DragSelect } from './drag-select.js';
 import './thread-pane.js';
 import { modules } from '../edition.js';
@@ -2092,6 +2092,12 @@ export class AimChatView extends LitElement {
             if (!r.is_outgoing && r.content?.type !== 'call' && r.content?.type !== 'unreadable' && !isNotice(r)) lastTheirs = r;
         }
         const theirFrom = lastTheirs ? (lastTheirs.from_jid ?? '') : chat.jid;
+        // How far the other side has read, Conversations' "read up to this
+        // point" (the user, 2026-10-25: "should be only ONE eye - in the
+        // last read message"): the newest read row of ours, kept per rows
+        // array (message-row.ts `newestRead`). A window away from the chat's
+        // end has none: the newest read row may lie past it.
+        const readTs = this.hist?.atTail === false ? 0 : newestRead(this.messages);
         for (let i = 0; i < list.length; i++) {
             const m = list[i]!;
             const day = asDate(m.timestamp).toDateString();
@@ -2204,6 +2210,7 @@ export class AimChatView extends LitElement {
                     .senderDevice=${this.#senderDevice(chat, m)}
                     ?exposed=${secret && m.encryption !== 'omemo'}
                     ?pinned=${store ? pins(store).isPinned(this.acc, chat.jid, m.timestamp) : false}
+                    ?readHere=${readTs !== 0 && m.timestamp === readTs}
                     .marks=${marks.ts === m.timestamp ? marks.ranges : NO_MARKS}
                 ></aim-message-row>`,
             );

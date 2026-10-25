@@ -131,6 +131,32 @@ export function shield(trust: ShieldTrust, fill: ShieldFill, size = 16): SVGTemp
     >${body}</svg>`;
 }
 
+const EYE = (icons.eye[0] as ['path', { d: string }])[1].d;
+
+/**
+ * The read eye, drawn as the shield is (the user, 2026-10-25: "color and
+ * shape is the same as omemo shield"): Lucide's eye filled in
+ * currentColor, its own edge in `--shield-edge`, the pupil cut out of the
+ * fill in `--shield-cut`, at the shield's size and stroke. What colour it
+ * is, its place says (message-row.ts `.read-eye`).
+ */
+export function readEye(size = 16): SVGTemplateResult {
+    return svg`<svg
+        class="eye"
+        data-icon="eye"
+        width=${size}
+        height=${size}
+        viewBox="0 0 24 24"
+        aria-hidden="true"
+        focusable="false"
+        fill="none"
+        stroke="currentColor"
+        stroke-width=${strokeFor(size)}
+        stroke-linecap="round"
+        stroke-linejoin="round"
+    ><path d=${EYE} fill="currentColor" style="stroke: var(--shield-edge, currentColor)"></path><circle cx="12" cy="12" r="3" style="stroke: var(--shield-cut, var(--surface))"></circle></svg>`;
+}
+
 /** The trust colours, for any view that draws a shield; an unchecked one has none of its own. */
 export const shieldStyles = css`
     .shield--verified {

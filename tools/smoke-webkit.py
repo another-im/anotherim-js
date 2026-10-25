@@ -1629,17 +1629,19 @@ def red_screens(theme):
 
 SCREENS += red_screens('night') + red_screens('day')
 
-# The delivery ticks (the user, 2026-10-25: "sent = one dim mark, delivered
-# = two dim marks, read = three colored marks plus eye icon", the eye "in the
-# bubble, after delivery report marks, with the same color"; "in the chat
-# list - no eye icon, just the color - sent = one dim mark, delivered = two
-# dim marks, read = two colored marks"): four rows of ours put into Pavel's
-# feed through the chat view's own messages, two read, one delivered, one
-# sent, in OMEMO so none is red. The single and the pair in the meta line's
-# dim colour with no edge; a read row three checks and the eye after them,
-# both in --receipt, the checks ringed in --receipt-edge; the single and the
-# pair one 16x12 box, the triple 21x12, the rows one height; no eye line in
-# the feed. The list's corner: a dim check, a dim pair, a pair in the accent.
+# The delivery ticks and the read eye (the user, 2026-10-25: "in the chat
+# list, let's have 0.7.0 behaviour of ticks - one dim = sent, two dim =
+# delivered, two colored = read. in the chat itself, we have only color and
+# instead of colouring read - we adding an eye"; "the eye, read indicator -
+# it should be at the left side INSIDE bubble. color and shape is the same as
+# omemo shield. should be aligned left side of bubble. and should be only ONE
+# eye - in the last read message"): four rows of ours put into Pavel's feed
+# through the chat view's own messages, two read, one delivered, one sent, in
+# OMEMO so none is red. In the bubbles the single and the pair, all in the
+# meta line's dim colour with no edge, every one 16x12, the rows one height;
+# one eye, on the newer read row, first in its meta line at the bubble's left
+# edge, 16px as the shield, in the shield's colour and with its edge. The
+# list's corner: a dim check, a dim pair, a pair in the accent.
 TICK_ROWS = (
     "(() => { const v = " + SHELL + ".querySelector('aim-chat-view'); const base = Date.now() * 1000; "
     "const mine = [[1, 'read'], [2, 'read'], [3, 'delivered'], [4, '']].map(([n, rs]) => ({ timestamp: base + n, is_outgoing: true, from_jid: 'ann@another.im', server_status: '', remote_status: rs, "
@@ -1649,7 +1651,7 @@ TICK_ROWS = (
 )
 TICK_HOSTS = f"window.__smokeTicks.map((ts) => {CHAT}.querySelector(`aim-message-row[data-ts=\"${{ts}}\"]`))"
 TICKS = f"{TICK_HOSTS}.map((r) => r.shadowRoot.querySelector('.meta svg.tick'))"
-EYES = f"{TICK_HOSTS}.map((r) => r.shadowRoot.querySelector('.row > .read-eye svg'))"
+EYES = f"{TICK_HOSTS}.map((r) => r.shadowRoot.querySelector('.read-eye svg'))"
 META_COLOUR = "((x) => getComputedStyle(x.closest('.meta')).color)"
 
 
@@ -1658,12 +1660,11 @@ def tick_screens(theme):
         OPEN_PAVEL,
         "while (anotherim.store.ui.state.sheets.length) anotherim.store.ui.close()",
         TICK_ROWS,
-        ('read three checks, delivered the pair, sent one check', f"{TICKS}.map((x) => x ? x.querySelectorAll(':scope > path').length : 0).join() === '3,3,2,1'"),
+        ('read and delivered the pair, sent one check', f"{TICKS}.map((x) => x ? x.querySelectorAll(':scope > path').length : 0).join() === '2,2,2,1'"),
         ('titled Read, Read, Delivered, Sent', f"{TICKS}.map((x) => x.parentElement.title).join() === 'Read,Read,Delivered,Sent'"),
-        ("the eye beside the bubble at its left on the read rows alone, on the meta line's level, in the accent (the user: 'move eye icon to the left side of my bubble')", f"(() => {{ const e = {EYES}; const hosts = {TICK_HOSTS}; return e.map((x) => x ? x.getAttribute('data-icon') : '-').join() === 'eye,eye,-,-' && e.slice(0, 2).every((x, i) => {{ const r = x.getBoundingClientRect(); const b = hosts[i].shadowRoot.querySelector('.bubble').getBoundingClientRect(); const m = hosts[i].shadowRoot.querySelector('.meta').getBoundingClientRect(); const d = document.createElement('span'); d.style.color = 'var(--accent)'; hosts[i].shadowRoot.querySelector('.row').append(d); const ac = getComputedStyle(d).color; d.remove(); return r.right <= b.left && b.left - r.right <= 12 && Math.abs((r.top + r.bottom) / 2 - (m.top + m.bottom) / 2) <= 4 && getComputedStyle(x.parentElement).color === ac; }}); }})()"),
-        ('read in --receipt, ringed in --receipt-edge, no eye in the meta line', f"(() => {{ const t = {TICKS}.slice(0, 2); return t.every((x) => {{ const edge = x.querySelector('.edge'); const d = document.createElement('span'); d.style.color = 'var(--receipt-edge)'; x.parentElement.append(d); const ec = getComputedStyle(d).color; d.remove(); return {TINT_OF}(x, '--receipt') && getComputedStyle(x).color !== {META_COLOUR}(x) && getComputedStyle(edge).display !== 'none' && getComputedStyle(edge).fill === ec && !x.closest('.meta').querySelector('svg[data-icon=eye]'); }}); }})()"),
-        ('sent and delivered in the meta line\'s dim colour, no edge', f"{TICKS}.slice(2).every((x) => getComputedStyle(x).color === {META_COLOUR}(x) && getComputedStyle(x.querySelector('.edge')).display === 'none')"),
-        ('the single and the pair 16x12, the triple 21x12, the rows one height', f"(() => {{ const t = {TICKS}; const hosts = {TICK_HOSTS}; const bubbles = hosts.map((r) => Math.round(r.shadowRoot.querySelector('.bubble').getBoundingClientRect().height)); const rows = hosts.map((r) => Math.round(r.getBoundingClientRect().height)); return t.every((x, i) => {{ const b = x.getBoundingClientRect(); return Math.round(b.width) === (i < 2 ? 21 : 16) && Math.round(b.height) === 12; }}) && new Set(bubbles).size === 1 && new Set(rows).size === 1; }})()"),
+        ("every tick in the meta line's dim colour, no edge, 16x12, the rows one height", f"(() => {{ const t = {TICKS}; const hosts = {TICK_HOSTS}; const rows = hosts.map((r) => Math.round(r.getBoundingClientRect().height)); return t.every((x) => {{ const b = x.getBoundingClientRect(); return getComputedStyle(x).color === {META_COLOUR}(x) && !x.querySelector('.edge') && Math.round(b.width) === 16 && Math.round(b.height) === 12; }}) && new Set(rows).size === 1; }})()"),
+        ("one eye, on the newest read row, inside its bubble at the left edge of the meta line, clear of the shield", f"(() => {{ const e = {EYES}; const hosts = {TICK_HOSTS}; if (e.map((x) => x ? x.getAttribute('data-icon') : '-').join() !== '-,eye,-,-') return false; const x = e[1]; const r = x.getBoundingClientRect(); const b = hosts[1].shadowRoot.querySelector('.bubble').getBoundingClientRect(); const s = hosts[1].shadowRoot.querySelector('.meta .omemo svg').getBoundingClientRect(); return !!x.closest('.bubble .meta') && Math.abs(r.left - b.left - 10) <= 1.5 && r.right < s.left && Math.abs((r.top + r.bottom) / 2 - (s.top + s.bottom) / 2) <= 1.5; }})()"),
+        ("the eye drawn as the shield: 16px, its colour, its edge, its cut", f"(() => {{ const x = {EYES}[1]; const s = {TICK_HOSTS}[1].shadowRoot.querySelector('.meta .omemo svg'); const b = x.getBoundingClientRect(); const xp = getComputedStyle(x.querySelector('path')); const sp = getComputedStyle(s.querySelector('path')); return Math.round(b.width) === 16 && Math.round(b.height) === 16 && getComputedStyle(x).color === getComputedStyle(s).color && xp.stroke === sp.stroke && xp.fill === sp.fill && xp.strokeWidth === sp.strokeWidth && getComputedStyle(x.querySelector('circle')).stroke === getComputedStyle(s.querySelector('g')).stroke; }})()"),
         ('no eye line of the feed\'s own', f"{CHAT}.querySelectorAll('.read-until').length === 0"),
         ("the list's corner: a dim check, a dim pair, the pair in the accent, no eye", f"(() => {{ const ts = [...{LIST}.querySelectorAll('.marks .tick')].filter((x) => /tick--(sent|delivered|read)/.test(x.className)); const tint = (x, v) => {{ const d = document.createElement('span'); d.style.color = `var(${{v}})`; x.parentElement.append(d); const c = getComputedStyle(d).color; d.remove(); return c === getComputedStyle(x).color; }}; const icon = (x) => x.querySelector('svg').getAttribute('data-icon'); return ts.length > 0 && ts.every((x) => x.classList.contains('tick--read') ? tint(x, '--accent') && icon(x) === 'doneAll' : tint(x, '--text-dim') && icon(x) === (x.classList.contains('tick--delivered') ? 'doneAll' : 'check')); }})()"),
     ], '', None, theme)]
