@@ -218,3 +218,16 @@ describe('a room we cannot write to', () => {
         await p.done();
     });
 });
+
+describe("a room's header", () => {
+    // The user, 2026-10-25: "header within MUC shows address
+    // 'muc@server.com?join' - for what it is? what is ?join?": the chat
+    // list's own key for a room, never shown.
+    it('names the room by its bare address, without the chat list\'s ?join', async () => {
+        const p = await page();
+        p.view.chat = room({ jid: `${ROOM}?join` });
+        await p.view.updateComplete;
+        expect(p.view.shadowRoot!.querySelector('header .subject')?.textContent?.trim()).toBe(ROOM);
+        await p.done();
+    });
+});

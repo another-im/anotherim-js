@@ -1848,7 +1848,7 @@ export class AimChatView extends LitElement {
                         ? nothing
                         : (this.#typingLine(chat) ??
                           (chat.groupchat
-                              ? html`<span class="subject">${chat.jid}</span>`
+                              ? html`<span class="subject">${roomOf(chat.jid)}</span>`
                               : pm
                                 ? this.#pmLine(chat)
                                 : this.#presenceLine(chat)))}
