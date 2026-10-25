@@ -2525,6 +2525,7 @@ def sticker_screens(theme):
             f"{STK_COMPOSER}.querySelector('.stickers').click()",
             "",
             ('the picker floats over the field, 400 by 420 at most', f"(() => {{ const r = {STK_PICKER_EL}.getBoundingClientRect(); return {STK_PICKER_EL}.hasAttribute('floating') && r.width <= 400.5 && r.width > 300 && r.height <= 420.5 && r.height > 300; }})()"),
+            ('it opens at the bar\'s right end, over the stickers button', f"(() => {{ const p = {STK_PICKER_EL}.getBoundingClientRect(); const b = {STK_COMPOSER}.querySelector('.stickers').getBoundingClientRect(); return p.left <= b.left && p.right >= b.right - 0.5 && p.bottom <= b.top + 4.5; }})()"),
             ('a search field over the tabs', f"!!{STK_PICKER}.querySelector('.search input[type=search]')"),
             ('the held pack\'s tab is its first sticker, 28px, named by the pack', f"(() => {{ const t = {STK_PICKER}.querySelector('[role=tab].pack'); const i = t && t.querySelector('img'); return !!i && t.title === 'Signs' && Math.round(i.getBoundingClientRect().width) === 28 && i.naturalWidth > 0; }})()"),
             ('the pack\'s name over its grid of square 72px cells, every picture drawn', f"(() => {{ const h = {STK_PICKER}.querySelector('h3'); const c = [...{STK_PICKER}.querySelectorAll('.grid button')]; return h && h.textContent === 'Signs' && c.length === 5 && c.every((b) => {{ const r = b.getBoundingClientRect(); const i = b.querySelector('img'); return Math.abs(r.height - 72) < 0.5 && r.width >= 71.5 && i && i.naturalWidth > 0; }}); }})()"),
@@ -2583,35 +2584,50 @@ def sticker_screens(theme):
 
 SCREENS += sticker_screens('night') + sticker_screens('day')
 
-# The input bar in Telegram's arrangement (the user, 2026-10-25: "symbolic
-# attach icon at the left; emojis/stickers button at the right; next to it -
-# voicemessage/send button; design similar but not same"): the paperclip,
-# the pill with the sticker button inside its right end, then the round
-# mic or Send in the accent, all 40px and on one bottom line, 8px apart.
-# Empty, and with three lines typed (Send, the buttons still at the bottom),
-# at desktop and phone width, in Night and Day.
+# The input bar as Telegram Desktop's (the user, 2026-10-25: "first of all
+# remove rounding; second - put attachments button inside inputbar, as the
+# stickers button; same for send message/voice button"): one flat strip in
+# the bar's --surface, the paperclip at its far left, the words filling the
+# middle, the stickers and the mic or Send at its right, no gaps between
+# them, all 40px on the strip's bottom line. No border and no rounding on
+# the words' box, focused or not (the old accent border blinked with the
+# caret); the glyphs dim, Send the accent's plane on no fill. Empty, and
+# with three lines typed, at desktop and phone width, in Night and Day.
 BAR_ROOT = f"{CHAT}.querySelector('aim-composer').shadowRoot"
 BAR_PARTS = (f"(() => {{ const r = {BAR_ROOT}; const g = (s) => r.querySelector(s).getBoundingClientRect(); "
              "const go = r.querySelector('.send') || r.querySelector('.mic'); "
-             "return { a: g('.attach'), f: g('.field'), t: g('textarea'), s: g('.stickers'), b: go.getBoundingClientRect(), go }; })()")
+             "return { a: g('.attach'), t: g('textarea'), s: g('.stickers'), b: go.getBoundingClientRect(), f: g('form'), h: r.host.getBoundingClientRect(), go }; })()")
 BAR_ORDER = (f"(() => {{ const p = {BAR_PARTS}; const near = (x, y) => Math.abs(x - y) <= 1; "
-             "return p.a.right <= p.f.left && p.f.left - p.a.right >= 6 && p.f.left - p.a.right <= 10 "
-             "&& p.t.left >= p.f.left && p.t.right <= p.s.left + 0.5 && p.s.left >= p.f.left && p.s.right <= p.f.right + 0.5 "
-             "&& p.b.left >= p.f.right && p.b.left - p.f.right >= 6 && p.b.left - p.f.right <= 10 "
-             "&& [p.a, p.s, p.b].every((x) => near(x.bottom, p.f.bottom) || near(x.bottom, p.f.bottom - 1)) "
-             "&& near(p.b.height, 40) && near(p.a.height, 40); })()")
-BAR_ACCENT = (f"(() => {{ const r = {BAR_ROOT}; const go = r.querySelector('.send') || r.querySelector('.mic'); "
-              "const probe = document.createElement('i'); probe.style.cssText = 'background: var(--accent); color: var(--text-on-accent)'; r.append(probe); "
-              "const want = getComputedStyle(probe); const bg = want.backgroundColor, fg = want.color; probe.remove(); "
-              "const cs = getComputedStyle(go); const b = go.getBoundingClientRect(); "
-              "return cs.backgroundColor === bg && cs.color === fg && cs.borderRadius === '50%' && Math.abs(b.width - b.height) < 0.5; })()")
-BAR_PILL = (f"(() => {{ const r = {BAR_ROOT}; const f = r.querySelector('.field'); const cs = getComputedStyle(f); "
-            "const probe = document.createElement('i'); probe.style.cssText = 'background: var(--field); color: var(--text-dim)'; r.append(probe); "
-            "const want = getComputedStyle(probe); const bg = want.backgroundColor, dim = want.color; probe.remove(); "
-            "return cs.backgroundColor === bg && cs.borderTopLeftRadius === '20px' "
-            "&& getComputedStyle(r.querySelector('.attach')).color === dim && getComputedStyle(r.querySelector('.stickers')).color === dim "
-            "&& r.querySelector('.attach svg').dataset.icon === 'paperclip'; })()")
+             "return [...p.go.parentElement.children].filter((e) => e.matches('button, textarea')).map((e) => e.localName === 'textarea' ? 't' : e.classList[0]).join() === ['attach', 't', 'stickers', p.go.classList[0]].join() "
+             "&& near(p.a.left, p.h.left + 8) && near(p.b.right, p.h.right - 8) "
+             "&& near(p.t.left, p.a.right) && near(p.s.left, p.t.right) && near(p.b.left, p.s.right) "
+             "&& [p.a, p.s, p.b].every((x) => near(x.bottom, p.t.bottom)) "
+             "&& [p.a, p.s, p.b].every((x) => near(x.height, 40) && near(x.width, 40)); })()")
+BAR_FLAT = (f"(() => {{ const r = {BAR_ROOT}; const t = r.querySelector('textarea'); const f = r.querySelector('form'); "
+            "const probe = document.createElement('i'); probe.style.cssText = 'background: var(--surface)'; r.append(probe); "
+            "const surface = getComputedStyle(probe).backgroundColor; probe.remove(); "
+            "const flat = (e) => { const cs = getComputedStyle(e); return ['Top', 'Right', 'Bottom', 'Left'].every((k) => parseFloat(cs[`border${k}Width`]) === 0) "
+            "&& ['TopLeft', 'TopRight', 'BottomLeft', 'BottomRight'].every((k) => parseFloat(cs[`border${k}Radius`]) === 0) && (cs.outlineStyle === 'none' || cs.outlineWidth === '0px'); }; "
+            "const clear = (e) => ['rgba(0, 0, 0, 0)', 'transparent'].includes(getComputedStyle(e).backgroundColor); "
+            "return !r.querySelector('.field') && flat(t) && flat(f) && clear(t) && clear(f) && getComputedStyle(r.host).backgroundColor === surface; })()")
+BAR_DIM = (f"(() => {{ const r = {BAR_ROOT}; const go = r.querySelector('.send') || r.querySelector('.mic'); "
+           "const probe = document.createElement('i'); probe.style.cssText = 'color: var(--text-dim); background: var(--accent)'; r.append(probe); "
+           "const dim = getComputedStyle(probe).color; const accent = getComputedStyle(probe).backgroundColor; probe.remove(); "
+           "const clear = (e) => ['rgba(0, 0, 0, 0)', 'transparent'].includes(getComputedStyle(e).backgroundColor); "
+           "const want = go.matches('.send') ? accent : dim; "
+           "return getComputedStyle(r.querySelector('.attach')).color === dim && getComputedStyle(r.querySelector('.stickers')).color === dim "
+           "&& getComputedStyle(go).color === want && clear(go) && clear(r.querySelector('.attach')) && clear(r.querySelector('.stickers')) "
+           "&& r.querySelector('.attach svg').dataset.icon === 'paperclip'; })()")
 BAR_TYPE = f"(() => {{ const a = {BAR_ROOT}.querySelector('textarea'); a.focus(); a.value = 'one line\\ntwo lines\\nand a third that runs on a little'; a.dispatchEvent(new Event('input')); }})()"
+BAR_FOCUS = f"{BAR_ROOT}.querySelector('textarea').focus()"
+# Nothing paints for the focus (the user's photo, 2026-10-25: the old pill's
+# accent border came and went along its top edge with the caret): the
+# border, outline, box-shadow and fill of the words' box, the strip and the
+# bar are taken blurred, then again focused, and must be the same.
+BAR_LOOK = (f"(() => {{ const r = {BAR_ROOT}; return JSON.stringify([r.querySelector('textarea'), r.querySelector('form'), r.host].map((e) => {{ "
+            "const cs = getComputedStyle(e); return ['borderTop', 'borderRight', 'borderBottom', 'borderLeft', 'borderRadius', 'outlineStyle', 'outlineWidth', 'outlineColor', 'boxShadow', 'backgroundColor'].map((k) => cs[k]).join('|'); })); })()")
+BAR_BLUR = f"(() => {{ {BAR_ROOT}.querySelector('textarea').blur(); window.__barBlurred = {BAR_LOOK}; }})()"
+BAR_SAME = f"(() => {{ const a = {BAR_ROOT}.querySelector('textarea'); return {BAR_ROOT}.activeElement === a && !!window.__barBlurred && {BAR_LOOK} === window.__barBlurred; }})()"
 
 
 def composer_screens(theme):
@@ -2621,18 +2637,23 @@ def composer_screens(theme):
         out.append((f'composer{label}{suffix}', width, 720, [
             OPEN_PAVEL,
             "anotherim.store.ui.closeAll()",
-            ('attach, the pill with the stickers at its right end, then the round button', BAR_ORDER),
-            ('the pill in --field, its icons dim, the paperclip upright', BAR_PILL),
-            ('the mic or Send a filled accent circle of the field\'s height', BAR_ACCENT),
+            BAR_BLUR,
+            BAR_FOCUS,
+            "",
+            ('focused, the box, the strip and the bar paint exactly as blurred', BAR_SAME),
+            ('paperclip, words, stickers, mic: one strip, 8px from the edges, no gaps, 40px on one line', BAR_ORDER),
+            ('the focused field has no border, no rounding and no fill, the strip is the bar\'s --surface', BAR_FLAT),
+            ('the glyphs dim on no fill, the mic too', BAR_DIM),
         ], '', None, theme))
         out.append((f'composer typed{label}{suffix}', width, 720, [
             OPEN_PAVEL,
             "anotherim.store.ui.closeAll()",
             BAR_TYPE,
             "",
-            ('three lines grow the pill', f"{BAR_PARTS}.f.height >= 78"),
-            ('and Send stands at the right, the buttons on the pill\'s bottom line', f"{BAR_ROOT}.querySelector('.send') && !{BAR_ROOT}.querySelector('.send').disabled && {BAR_ORDER}"),
-            ('Send is the accent circle', BAR_ACCENT),
+            ('three lines grow the field', f"{BAR_PARTS}.t.height >= 78"),
+            ('and Send stands at the right, the buttons on the words\' bottom line', f"{BAR_ROOT}.querySelector('.send') && !{BAR_ROOT}.querySelector('.send').disabled && {BAR_ORDER}"),
+            ('still flat while focused and typed in', BAR_FLAT),
+            ('Send is the accent plane on no fill, the rest dim', BAR_DIM),
         ], '', None, theme))
     return out
 

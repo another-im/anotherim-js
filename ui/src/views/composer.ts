@@ -140,57 +140,48 @@ export class AimComposer extends LitElement {
             :host {
                 display: block;
                 position: relative;
-                padding: 8px var(--gutter) 12px;
+                padding: 8px var(--gutter);
                 background: var(--surface);
                 border-top: var(--hairline-width) solid var(--hairline);
             }
 
-            /* Telegram's arrangement, in our own look (the user,
-               2026-10-25): the paperclip at the left, the field a pill
-               with the sticker button inside it at its right end, and the
-               round mic or Send beside it. Every part is the field's 40px
-               and sits on the bar's bottom line, so a field grown to
-               several lines keeps its buttons by its last one. */
+            /* Telegram Desktop's bar (the user, 2026-10-25: "first of all
+               remove rounding; second - put attachments button inside
+               inputbar, as the stickers button; same for send
+               message/voice button"): one flat strip in the bar's own
+               --surface, no field box, no border and no rounding. The
+               paperclip at the far left, the words filling the middle,
+               then the stickers and the mic or Send at the right, all dim
+               glyphs but Send's accent plane. The strip reaches 8px from
+               the bar's edges (the gutter is for the banners above), and
+               every button is 40px on the strip's bottom line, so words
+               grown to several lines keep them by the last one. No border
+               lights up on focus: the accent border of the old field
+               blinked with the caret in WebKitGTK (the user, 2026-10-25,
+               "when cursor blinks, also blinks the accent border (but not
+               always)"); with no border there is nothing to blink. */
             form {
                 display: flex;
-                gap: 8px;
                 align-items: flex-end;
-            }
-
-            .field {
-                flex: 1;
-                min-width: 0;
-                display: flex;
-                align-items: flex-end;
-                border: var(--hairline-width) solid var(--hairline);
-                border-radius: 20px;
-                background: var(--field);
-            }
-
-            .field[hidden] {
-                display: none;
-            }
-
-            .field:has(textarea:focus-visible) {
-                border-color: var(--accent);
+                margin: 0 calc(8px - var(--gutter));
             }
 
             /* border-box, and #fit() measures the same way whether the box
                is empty or not: the box once grew 2px on the first keystroke,
                because the empty box was its min-height while a typed line
                was scrollHeight (padding, no border) plus the border. */
-            /* The words' box inside the pill: no border or fill of its
-               own, the pill draws both. min-height is the pill's 40px less
-               its two hairlines, so the empty pill is 40px as the buttons. */
+            /* The words in the strip: no border, no rounding and no fill of
+               their own. 10px above and below a 20px line make the empty
+               field the buttons' 40px. */
             textarea {
                 flex: 1;
                 min-width: 0;
                 box-sizing: border-box;
-                min-height: calc(40px - 2 * var(--hairline-width));
+                min-height: 40px;
                 max-height: 40vh;
-                padding: 9px 4px 9px 16px;
+                padding: 10px 8px;
                 border: 0;
-                border-radius: 20px;
+                border-radius: 0;
                 background: transparent;
                 color: var(--text-primary);
                 /* The line-height after the font: the shorthand resets it,
@@ -228,52 +219,80 @@ export class AimComposer extends LitElement {
                 display: none;
             }
 
+            textarea::placeholder {
+                color: var(--text-dim);
+                opacity: 1;
+            }
+
+            textarea:focus,
             textarea:focus-visible {
+                border: 0;
                 outline: none;
+                box-shadow: none;
             }
 
-            /* No sticker button (a thread pane): the words keep a margin at the right too. */
-            textarea:last-child {
-                padding-right: 16px;
-            }
-
-            .send {
+            /* The strip's buttons, round on hover as the app's other icon
+               buttons (.icon-btn): dim glyphs, the primary text colour and
+               --menu-hover under them on hover. */
+            .attach,
+            .stickers,
+            .send,
+            .mic {
                 width: 40px;
                 height: 40px;
                 border-radius: 50%;
-                background: var(--accent);
-                color: var(--text-on-accent);
+                background: none;
+                color: var(--text-dim);
                 display: grid;
                 place-items: center;
                 flex: 0 0 auto;
             }
 
+            .attach:hover,
+            .stickers:hover,
+            .mic:hover {
+                background: var(--menu-hover);
+                color: var(--text-primary);
+            }
+
+            /* Send is the accent's paper plane, not a filled circle. */
+            .send {
+                color: var(--accent);
+            }
+
             .send:hover {
-                background: var(--accent-deep);
+                background: var(--menu-hover);
+            }
+
+            .attach:disabled,
+            .stickers:disabled,
+            .send:disabled {
+                opacity: 0.4;
+                cursor: default;
+                background: none;
             }
 
             .send:disabled {
-                opacity: 0.45;
-                cursor: default;
+                color: var(--text-dim);
+            }
+
+            .attach:disabled:hover,
+            .stickers:disabled:hover {
+                color: var(--text-dim);
             }
 
             /* The voice note: the mic in place of Send, and the bar that
                replaces the text box while it records. */
             .mic {
                 position: relative;
-                width: 40px;
-                height: 40px;
-                border-radius: 50%;
-                background: var(--accent);
-                color: var(--text-on-accent);
-                display: grid;
-                place-items: center;
-                flex: 0 0 auto;
                 touch-action: none;
             }
 
-            .mic--on {
+            /* Recording, the mic is a red disc, Telegram's held button. */
+            .mic--on,
+            .mic--on:hover {
                 background: var(--negative);
+                color: var(--text-on-accent);
             }
 
             /* Over the held button: slide up to here to lock. */
@@ -355,9 +374,9 @@ export class AimComposer extends LitElement {
                 display: flex;
                 align-items: center;
                 gap: 10px;
-                padding: 9px 16px;
-                border-radius: 20px;
-                background: var(--field);
+                min-height: 40px;
+                box-sizing: border-box;
+                padding: 9px 8px;
                 color: var(--text-dim);
                 font-size: var(--font-size-small);
             }
@@ -389,47 +408,12 @@ export class AimComposer extends LitElement {
                 font-size: var(--font-size-small);
             }
 
-            .attach {
-                width: 40px;
-                height: 40px;
-                border-radius: 50%;
-                color: var(--text-dim);
-                display: grid;
-                place-items: center;
-                flex: 0 0 auto;
-                font-size: 1.2em;
-            }
-
-            .attach:hover {
-                background: var(--menu-hover);
-                color: var(--text-primary);
-            }
-
-            /* Inside the pill at its right end, a little narrower than tall. */
-            .stickers {
-                width: 40px;
-                height: calc(40px - 2 * var(--hairline-width));
-                border-radius: 20px;
-                color: var(--text-dim);
-                display: grid;
-                place-items: center;
-                flex: 0 0 auto;
-            }
-
-            .stickers:hover {
-                color: var(--text-primary);
-            }
-
-            .attach:disabled,
-            .stickers:disabled {
-                opacity: 0.45;
-                cursor: default;
-            }
-
-            .attach:disabled:hover,
-            .stickers:disabled:hover {
-                background: none;
-                color: var(--text-dim);
+            /* The floating sticker picker opens over the stickers button
+               at the strip's right end, as Telegram's panel does, not at
+               the far side of the bar from it. */
+            ::slotted(aim-sticker-picker[floating]) {
+                left: auto;
+                right: 8px;
             }
 
             input[type='file'] {
@@ -864,40 +848,38 @@ export class AimComposer extends LitElement {
                 ${icon('paperclip', 22)}<span class="sr-only">${t('Attach a file')}</span>
             </button>
             ${this.rec ? this.#recordingBar(this.rec) : nothing}
-            <div class="field" ?hidden=${!!this.rec}>
-                <textarea
-                    ?hidden=${!!this.rec}
-                    id="draft"
-                    rows="1"
-                    placeholder=${this.placeholder || nothing}
-                    aria-label=${this.label || this.placeholder || nothing}
-                    aria-autocomplete=${this.mentionSource ? 'list' : nothing}
-                    aria-controls=${this.mentionPicker ? 'mention-picker' : nothing}
-                    aria-expanded=${this.mentionSource ? (this.mentionPicker ? 'true' : 'false') : nothing}
-                    aria-activedescendant=${this.mentionPicker ? `mention-${this.mentionPicker.active}` : nothing}
-                    ?disabled=${this.disabled}
-                    .value=${this.draft}
-                    @input=${this.#onInput}
-                    @click=${this.#syncPicker}
-                    @keyup=${this.#onKeyup}
-                    @blur=${this.#onBlur}
-                    @keydown=${this.#onKeydown}
-                    @paste=${this.#onPaste}
-                ></textarea>
-                ${this.stickers
-                    ? html`<button
-                          class="stickers"
-                          type="button"
-                          ?disabled=${this.disabled}
-                          title=${t('Stickers')}
-                          @pointerdown=${this.#keepCaret}
-                          @mousedown=${this.#keepCaret}
-                          @click=${() => this.#fire('stickers', {})}
-                      >
-                          ${icon('sticker', 22)}<span class="sr-only">${t('Stickers')}</span>
-                      </button>`
-                    : nothing}
-            </div>
+            <textarea
+                ?hidden=${!!this.rec}
+                id="draft"
+                rows="1"
+                placeholder=${this.placeholder || nothing}
+                aria-label=${this.label || this.placeholder || nothing}
+                aria-autocomplete=${this.mentionSource ? 'list' : nothing}
+                aria-controls=${this.mentionPicker ? 'mention-picker' : nothing}
+                aria-expanded=${this.mentionSource ? (this.mentionPicker ? 'true' : 'false') : nothing}
+                aria-activedescendant=${this.mentionPicker ? `mention-${this.mentionPicker.active}` : nothing}
+                ?disabled=${this.disabled}
+                .value=${this.draft}
+                @input=${this.#onInput}
+                @click=${this.#syncPicker}
+                @keyup=${this.#onKeyup}
+                @blur=${this.#onBlur}
+                @keydown=${this.#onKeydown}
+                @paste=${this.#onPaste}
+            ></textarea>
+            ${this.stickers && !this.rec
+                ? html`<button
+                      class="stickers"
+                      type="button"
+                      ?disabled=${this.disabled}
+                      title=${t('Stickers')}
+                      @pointerdown=${this.#keepCaret}
+                      @mousedown=${this.#keepCaret}
+                      @click=${() => this.#fire('stickers', {})}
+                  >
+                      ${icon('sticker', 22)}<span class="sr-only">${t('Stickers')}</span>
+                  </button>`
+                : nothing}
             ${mic || this.rec
                 ? this.#micButton()
                 : html`<button
@@ -908,7 +890,7 @@ export class AimComposer extends LitElement {
                       @pointerdown=${this.#keepCaret}
                       @mousedown=${this.#keepCaret}
                   >
-                      ${icon('send')}<span class="sr-only">${t('Send')}</span>
+                      ${icon('send', 22)}<span class="sr-only">${t('Send')}</span>
                   </button>`}
         </form>`;
     }
@@ -1045,7 +1027,7 @@ export class AimComposer extends LitElement {
                 }}
             >
                 ${on ? html`<span class="ring" style="--level:${level}"></span>` : nothing}
-                ${icon(on && r!.locked ? 'send' : video ? 'videoCam' : 'mic')}
+                ${icon(on && r!.locked ? 'send' : video ? 'videoCam' : 'mic', 22)}
             </button>`;
     }
 

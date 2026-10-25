@@ -29,10 +29,13 @@ talks to the server.
 - The ticks on your own messages: sent is one dim tick, delivered is
   one tick in the read colour, and read is two ticks in that colour.
   The chat list's corner follows the same rule.
-- The message bar is laid out as in Telegram: an upright paperclip at
-  the left, the text field a rounded pill with the stickers button inside
-  it at its right end, and the round voice-message or Send button beside
-  it. The buttons stay on the field's bottom line as it grows.
+- The message bar is laid out as in Telegram Desktop: one flat strip
+  with no rounded field and no border, an upright paperclip at its left,
+  the text in the middle, and the stickers button and the voice-message
+  button, or Send as an accent paper plane, at its right. The buttons
+  stay on the text's bottom line as it grows, the sticker picker opens
+  above them at the right, and no accent border blinks with the caret
+  any more.
 - A chat without OMEMO says what it lacks: "Not end-to-end encrypted" on
   the padlock and in Encryption information, and "Messages in this chat
   are not end-to-end encrypted" on the card under the header, which

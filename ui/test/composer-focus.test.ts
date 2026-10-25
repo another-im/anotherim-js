@@ -10,7 +10,8 @@ import '../src/views/composer.js';
 import '../src/views/message-row.js';
 import '../src/views/sheet.js';
 import type { AimChatView } from '../src/views/chat-view.js';
-import type { AimComposer } from '../src/views/composer.js';
+import { AimComposer } from '../src/views/composer.js';
+import type { CSSResult } from 'lit';
 import { deepActiveElement } from '../src/views/sheet.js';
 
 /*
@@ -234,17 +235,19 @@ async function page(jid = PAVEL) {
     return { store, view, composer, settle, done };
 }
 
-describe('the bar, in Telegram\'s arrangement', () => {
-    // The user, 2026-10-25: "symbolic attach icon at the left; emojis/stickers
-    // button at the right; next to it - voicemessage/send button".
+describe('the bar, in Telegram Desktop\'s arrangement', () => {
+    // The user, 2026-10-25: "first of all remove rounding; second - put
+    // attachments button inside inputbar, as the stickers button; same for
+    // send message/voice button". One flat strip: everything a child of it.
     const order = (c: AimComposer) =>
-        [...c.shadowRoot!.querySelectorAll('form > button, form > .field, form > .field > *')].map((e) =>
-            e.matches('.field') ? 'field' : e.localName === 'textarea' ? 'textarea' : e.classList[0],
+        [...c.shadowRoot!.querySelectorAll('form > button, form > textarea')].map((e) =>
+            e.localName === 'textarea' ? 'textarea' : e.classList[0],
         );
 
-    it('puts the paperclip left of the pill, the stickers inside it at its right end, and the mic beside it', async () => {
+    it('puts the paperclip, the words, the stickers and the mic in one strip, in that order', async () => {
         const c = await composer({ voice: true, stickers: true });
-        expect(order(c)).toEqual(['attach', 'field', 'textarea', 'stickers', 'mic']);
+        expect(order(c)).toEqual(['attach', 'textarea', 'stickers', 'mic']);
+        expect(c.shadowRoot!.querySelector('.field')).toBeNull();
         expect(c.shadowRoot!.querySelector('.attach svg')!.getAttribute('data-icon')).toBe('paperclip');
         expect(c.shadowRoot!.querySelector('.stickers svg')!.getAttribute('data-icon')).toBe('sticker');
         expect(c.shadowRoot!.querySelector('.stickers')!.getAttribute('title')).toBe('Stickers');
@@ -254,12 +257,13 @@ describe('the bar, in Telegram\'s arrangement', () => {
         const c = await composer({ voice: true, stickers: true });
         type(c, 'hi');
         await c.updateComplete;
-        expect(order(c)).toEqual(['attach', 'field', 'textarea', 'stickers', 'send']);
+        expect(order(c)).toEqual(['attach', 'textarea', 'stickers', 'send']);
+        expect(c.shadowRoot!.querySelector('.send svg')!.getAttribute('data-icon')).toBe('send');
     });
 
     it('has no sticker button where the owner offers none (a thread pane)', async () => {
         const c = await composer({ voice: false });
-        expect(order(c)).toEqual(['attach', 'field', 'textarea', 'send']);
+        expect(order(c)).toEqual(['attach', 'textarea', 'send']);
     });
 
     it('greys every button out with the field', async () => {
@@ -270,7 +274,20 @@ describe('the bar, in Telegram\'s arrangement', () => {
         expect(area(c).disabled).toBe(true);
     });
 
-    it('opens the sticker picker from the button in the pill', async () => {
+    it('paints nothing for the focus: no rule of its own draws a border, outline, shadow or fill on it', () => {
+        // The user's photo, 2026-10-25: the old pill's accent border came and
+        // went along its top edge with the caret in WebKitGTK.
+        const own = (AimComposer.styles as CSSResult[]).at(-1)!.cssText;
+        expect(own).not.toMatch(/:focus-within|:has\(/);
+        const rules = [...own.matchAll(/([^{}]*:focus[^{}]*)\{([^}]*)\}/g)];
+        expect(rules.length).toBeGreaterThan(0);
+        for (const [, sel, body] of rules) {
+            const decls = body.split(';').map((d) => d.replace(/\/\*[\s\S]*?\*\//g, '').trim()).filter(Boolean);
+            for (const d of decls) expect(['border: 0', 'outline: none', 'box-shadow: none'], `${sel.trim()} { ${d} }`).toContain(d);
+        }
+    });
+
+    it('opens the sticker picker from the button in the strip', async () => {
         const c = await composer({ stickers: true });
         let asked = 0;
         c.addEventListener('stickers', () => asked++);
