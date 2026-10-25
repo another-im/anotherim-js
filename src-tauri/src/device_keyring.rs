@@ -9,6 +9,9 @@
 //! entries beside it -- `message-store-presence-key`, and on Windows
 //! `message-store-presence-challenge` -- are the presence key's
 //! (src/presence_keyring.rs), which opens the messages only with the person.
+//! Under `--profile NAME` (profile.rs) the entry is the profile's own,
+//! `message-store-device-key.profile.NAME`; the default profile's is the
+//! name above, so an existing install keeps its key.
 
 use crate::device_key::{self, Vault, VaultError};
 use base64::Engine;
@@ -18,7 +21,7 @@ struct Keyring(keyring::Entry);
 
 #[cfg(not(target_os = "android"))]
 fn keyring() -> Result<Keyring, VaultError> {
-    keyring::Entry::new("im.another.desktop", "message-store-device-key").map(Keyring).map_err(map_error)
+    keyring::Entry::new("im.another.desktop", &crate::profile::scoped("message-store-device-key")).map(Keyring).map_err(map_error)
 }
 
 #[cfg(not(target_os = "android"))]

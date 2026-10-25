@@ -31,6 +31,11 @@
 //! - Android keeps K2 in the Keystore behind BiometricPrompt
 //!   (PresenceUnlock.kt): here the commands answer none.
 //!
+//! Under `--profile NAME` (profile.rs) every name above -- the entries, the
+//! enclave key's label, the Hello credential -- is the profile's own,
+//! `<name>.profile.NAME`, so two profiles never share or replace a K2; the
+//! default profile's are the names above, unchanged.
+//!
 //! Every command runs off the runtime's threads, as device_keyring.rs's do:
 //! a prompt may wait for as long as the person takes.
 //!
@@ -59,7 +64,8 @@ struct Entry(keyring::Entry);
 
 #[cfg(not(target_os = "android"))]
 fn entry(name: &str) -> Result<Entry, PresenceError> {
-    keyring::Entry::new(SERVICE, name).map(Entry).map_err(map_error)
+    // The profile's own under `--profile NAME` (profile.rs), `name` itself otherwise.
+    keyring::Entry::new(SERVICE, &crate::profile::scoped(name)).map(Entry).map_err(map_error)
 }
 
 #[cfg(not(target_os = "android"))]
@@ -145,6 +151,11 @@ mod hello {
     /// other app's under the same Hello.
     const NAME: &str = "im.another.desktop.presence";
 
+    /// [`NAME`], the profile's own under `--profile NAME` (profile.rs).
+    fn name() -> HSTRING {
+        HSTRING::from(crate::profile::scoped(NAME).as_str())
+    }
+
     fn failed(e: windows::core::Error) -> PresenceError {
         PresenceError::Failed(e.message().to_string())
     }
@@ -179,7 +190,7 @@ mod hello {
         /// when the truth is that the key is gone and the recovery key is
         /// the way in).
         fn sign(&self, challenge: &[u8], _reason: &str, create: bool) -> Result<Option<Vec<u8>>, PresenceError> {
-            let name = HSTRING::from(NAME);
+            let name = name();
             let mut found = KeyCredentialManager::OpenAsync(&name).and_then(|op| op.get()).map_err(failed)?;
             if found.Status().map_err(failed)? == KeyCredentialStatus::NotFound {
                 if !create {
@@ -208,7 +219,7 @@ mod hello {
 
         fn forget(&self) -> Result<(), PresenceError> {
             // None there is not an error.
-            let _ = KeyCredentialManager::DeleteAsync(&HSTRING::from(NAME)).and_then(|op| op.get());
+            let _ = KeyCredentialManager::DeleteAsync(&name()).and_then(|op| op.get());
             Ok(())
         }
     }
@@ -234,6 +245,11 @@ mod mac {
 
     /// The enclave key's label, and the ACL'd item's service.
     const LABEL: &str = "im.another.desktop.presence";
+
+    /// [`LABEL`], the profile's own under `--profile NAME` (profile.rs).
+    fn label() -> String {
+        crate::profile::scoped(LABEL)
+    }
     /// What the credential store entry says when the ACL'd item holds K2.
     const ACL_MARKER: &[u8] = b"keychain-acl";
     const ALGORITHM: Algorithm = Algorithm::ECIESEncryptionCofactorVariableIVX963SHA256AESGCM;
@@ -271,7 +287,7 @@ mod mac {
 
     fn enclave_keys() -> ItemSearchOptions {
         let mut o = ItemSearchOptions::new();
-        o.class(ItemClass::key()).key_class(KeyClass::private()).label(LABEL).ignore_legacy_keychains();
+        o.class(ItemClass::key()).key_class(KeyClass::private()).label(&label()).ignore_legacy_keychains();
         o
     }
 
@@ -312,7 +328,7 @@ mod mac {
             o.set_key_type(KeyType::ec())
                 .set_size_in_bits(256)
                 .set_token(Token::SecureEnclave)
-                .set_label(LABEL)
+                .set_label(label())
                 .set_location(Location::DataProtectionKeychain)
                 .set_access_control(access(AccessControlOptions::PRIVATE_KEY_USAGE | AccessControlOptions::USER_PRESENCE)?);
             SecKey::new(&o).map(drop).map_err(|e| PresenceError::Unavailable(format!("{} ({})", e.description(), e.code())))
@@ -341,7 +357,7 @@ mod mac {
     pub struct AclItem;
 
     fn acl_options() -> PasswordOptions {
-        let mut o = PasswordOptions::new_generic_password(LABEL, super::PRESENCE_ENTRY);
+        let mut o = PasswordOptions::new_generic_password(&label(), super::PRESENCE_ENTRY);
         o.use_protected_keychain();
         o
     }

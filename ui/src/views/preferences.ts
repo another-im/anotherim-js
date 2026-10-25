@@ -53,6 +53,7 @@ import { TauriTransport } from '../protocol/tauri-transport.js';
 import { contribute } from './menus.js';
 import { shortcut } from './shortcuts.js';
 import { trayOf } from '../state/tray.js';
+import { closeThisWindow } from '../state/windows.js';
 import { windowFrameRows } from './window-controls.js';
 import { installPrompt } from '../state/install.js';
 import { registerSheet } from './sheets/registry.js';
@@ -93,12 +94,16 @@ onStoreOpen((store) => void preferences(store).refresh());
 // at start and after each upload that succeeds; a no-op in a browser tab.
 onStoreOpen((store) => outbox(store).start());
 
-// Quit, in the desktop shell (the tray's Quit does the same): with "Stay
-// connected when closed" on, closing the window no longer ends the app, so
-// the key is how to. Not ours in a browser or on Android, where there is no tray.
+// Ctrl+Q in the desktop shell. In the main window it quits the app (the
+// tray's Quit does the same): with "Stay connected when closed" on, closing
+// the window no longer ends the app, so the key is how to. In a window
+// beside the main one it closes that window alone, as its close button
+// does, and the others stay (state/windows.ts). Not ours in a browser or on
+// Android, where there is no tray.
 shortcut('Ctrl+Q', (_e, store) => {
     const tray = trayOf(store);
     if (!tray) return false;
+    if (closeThisWindow()) return;
     void tray.quit();
 });
 

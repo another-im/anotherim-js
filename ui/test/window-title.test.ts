@@ -12,6 +12,7 @@ import { APP_NAME } from '../src/edition.js';
 import {
     defaultTitleSink,
     installWindowTitle,
+    shellProfile,
     titleFor,
     TITLE_DEBOUNCE_MS,
     UnreadTotal,
@@ -92,6 +93,22 @@ describe('the title', () => {
         expect(APP_NAME).toBe('another.im');
         expect(titleFor(0)).toBe('another.im');
         expect(titleFor(3)).toBe('(3) another.im');
+    });
+
+    it('carries the desktop app\u2019s profile after the name, so two instances are told apart', async () => {
+        expect(titleFor(0, 'work')).toBe('another.im \u2014 work');
+        expect(titleFor(2, 'work')).toBe('(2) another.im \u2014 work');
+        expect(shellProfile()).toBe('');
+        (globalThis as { __ANOTHERIM_PROFILE__?: unknown }).__ANOTHERIM_PROFILE__ = 'work';
+        try {
+            expect(shellProfile()).toBe('work');
+            const { total } = await counted({ [ANN]: [chat('a@x', 1)] });
+            const sink = recorder();
+            installWindowTitle(total, sink);
+            expect(sink.windows).toEqual(['(1) another.im \u2014 work']);
+        } finally {
+            delete (globalThis as { __ANOTHERIM_PROFILE__?: unknown }).__ANOTHERIM_PROFILE__;
+        }
     });
 });
 
