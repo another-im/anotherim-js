@@ -17,7 +17,7 @@ import { linkStyles } from './linkify.js';
 import { sharedStyles } from './shared-styles.js';
 import { bubbleStyles } from './bubble-styles.js';
 import { icon, KIND_ICON } from './icon.js';
-import { readEye, shield, shieldFill, shieldStyles, shieldTitle, shieldTrustWord, type ShieldTrust } from './shield.js';
+import { incomingTrust, readEye, shield, shieldFill, shieldStyles, shieldTitle, shieldTrustWord, type ShieldTrust } from './shield.js';
 import { fingerprintGroups } from './fingerprint.js';
 import { omemoVersionLabel } from './omemo-version.js';
 import './avatar.js';
@@ -973,7 +973,8 @@ export class AimMessageRow extends LitElement {
      * `verified` (the user trusted this key), `trusted` (blindly),
      * `undecided`, `untrusted` or `compromised`; for our own, `verified`
      * when every device it went to is, else `trusted`; "" when not known,
-     * which draws the shield trusted without checking.
+     * which draws the shield trusted without checking, or undecided when
+     * libtacky flags the row `untrusted_sender` (the list not in yet).
      */
     @property({ type: String }) senderTrust = '';
     /** The device the row came from, by name (shield.ts `senderDevice`): the start of the shield's title. */
@@ -2093,8 +2094,9 @@ export class AimMessageRow extends LitElement {
      * checking, "x" for one refused -- and its fill the OMEMO version of
      * this very row (`omemo_profiles`): solid for OMEMO 2, an outline for
      * 0.3 alone. An incoming row is judged by its sender's key
-     * (`senderTrust`, which the chat view looks up by `sender_fp`) and
-     * libtacky's `untrusted_sender`; our own by whether every device it
+     * (`senderTrust`, which the chat view looks up by `sender_fp`), and
+     * by libtacky's `untrusted_sender` only while the list does not hold
+     * the key (shield.ts `incomingTrust`); our own by whether every device it
      * went to is verified (the chat view hands `verified` or `trusted`).
      *
      * The title is one line, device first (the user, 2026-10-25: "maybe
@@ -2144,18 +2146,14 @@ export class AimMessageRow extends LitElement {
         return this.exposed ? 'plain' : '';
     }
 
-    /** The shield's trust: libtacky's flag first, then what the chat view looked up (`senderTrust`). */
+    /** The shield's trust (shield.ts `incomingTrust`): the chat's trust list first, libtacky's flag only for a key it does not hold yet. */
     #shieldTrust(m: Message): ShieldTrust {
-        if (m.untrusted_sender === true) return 'refused';
-        switch (this.senderTrust) {
-            case 'verified':
-                return 'verified';
-            case 'untrusted':
-            case 'compromised':
-                return 'refused';
-            default:
-                return 'unchecked';
-        }
+        return incomingTrust(this.#senderDetail(m));
+    }
+
+    /** How the key stands in words for the title: `senderTrust`, else `undecided` for a row libtacky flags. */
+    #senderDetail(m: Message): string {
+        return this.senderTrust || (m.untrusted_sender === true ? 'undecided' : '');
     }
 
     /** A click or a tap on the shield: the shield's menu, at the pointer (or under the button, from the keyboard). */
@@ -2179,7 +2177,7 @@ export class AimMessageRow extends LitElement {
     /** The shield's one line: "another.im (Js) · Verified (OMEMO 2)"; for our own row, "Their devices · …". */
     #shieldLine(m: Message, trust: ShieldTrust): string {
         const who = m.is_outgoing ? t('Their devices') : this.senderDevice;
-        return shieldTitle(who, shieldTrustWord(trust, this.senderTrust), m.omemo_profiles);
+        return shieldTitle(who, shieldTrustWord(trust, this.#senderDetail(m)), m.omemo_profiles);
     }
 
     /** Whether the trust menu can change this row's key: an incoming one trusted without checking or undecided. */

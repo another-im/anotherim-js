@@ -1540,7 +1540,10 @@ SCREENS += call_bubble_screens('night') + call_bubble_screens('day')
 # trusted without checking, ours in the double envelope to verified keys
 # (solid since 2026-10-25, the half fill gone), and his from a key the user
 # refused -- each with its 16px shield, the mark the trust and the fill the
-# version; and the header's shield for the chat.
+# version; and the header's shield for the chat. A sixth from a key never
+# decided on, which libtacky flags `untrusted_sender` once another of his
+# devices is verified, keeps the undecided "!" (the user, 2026-10-25: "in
+# encryption list - it is undecided").
 # In Night and Day, at a desktop's width and a phone's.
 SHIELD_ROWS = (
     "(() => { const feed = " + CHAT + ".querySelector('.scroll'); const box = document.createElement('div'); box.id = 'smoke-shields'; "
@@ -1552,6 +1555,7 @@ SHIELD_ROWS = (
     "add(3, { omemo_profiles: ['legacy'], sender_fp: '05ff' }, 'trusted'); "
     "add(4, { is_outgoing: true, from_jid: '', remote_status: 'read', omemo_profiles: ['v2', 'legacy'] }, 'verified'); "
     "add(5, { omemo_profiles: ['v2'], sender_fp: '0500', untrusted_sender: true }, 'compromised'); "
+    "add(6, { omemo_profiles: ['v2'], sender_fp: '05dd', untrusted_sender: true }, 'undecided'); "
     "feed.append(box); feed.scrollTop = feed.scrollHeight; })()"
 )
 SHIELDS = f"[...{CHAT}.querySelectorAll('#smoke-shields aim-message-row')].map((r) => r.shadowRoot.querySelector('.meta .omemo svg.shield'))"
@@ -1566,8 +1570,9 @@ def shield_screens(theme):
             OPEN_PAVEL,
             "while (anotherim.store.ui.state.sheets.length) anotherim.store.ui.close()",
             SHIELD_ROWS,
-            ('five shields, 16px each, and no padlock left in a meta line', f"(() => {{ const s = {SHIELDS}; return s.length === 5 && s.every((x) => x && Math.round(x.getBoundingClientRect().width) === 16) && ![...{CHAT}.querySelectorAll('#smoke-shields aim-message-row')].some((r) => r.shadowRoot.querySelector('.meta svg[data-icon=lock]')); }})()"),
-            ('the mark is the trust and the fill the version', f"{SHIELDS}.map((x) => x.dataset.trust + '/' + x.dataset.fill).join() === 'verified/solid,unchecked/solid,unchecked/outline,verified/solid,refused/solid'"),
+            ('six shields, 16px each, and no padlock left in a meta line', f"(() => {{ const s = {SHIELDS}; return s.length === 6 && s.every((x) => x && Math.round(x.getBoundingClientRect().width) === 16) && ![...{CHAT}.querySelectorAll('#smoke-shields aim-message-row')].some((r) => r.shadowRoot.querySelector('.meta svg[data-icon=lock]')); }})()"),
+            ('the mark is the trust and the fill the version', f"{SHIELDS}.map((x) => x.dataset.trust + '/' + x.dataset.fill).join() === 'verified/solid,unchecked/solid,unchecked/outline,verified/solid,refused/solid,unchecked/solid'"),
+            ('an undecided key the flag holds is no refusal: Undecided, the meta colour, not red', f"{SHIELDS}[5].closest('button').getAttribute('aria-label') === 'Undecided (OMEMO 2)' && getComputedStyle({SHIELDS}[5]).color === getComputedStyle({SHIELDS}[5].closest('.meta')).color && !{SHIELDS}[5].closest('.bubble--danger')"),
             # A refused key's row is red (red bubbles below): its shield is
             # drawn in the red bubble's words, the negative being its ground.
             ('verified in the accent, unchecked plain in the meta line\'s colour, refused in the red bubble\'s words', f"(() => {{ const s = {SHIELDS}; const meta = (x) => getComputedStyle(x).color === getComputedStyle(x.closest('.meta')).color; return {TINT_OF}(s[0], '--accent') && meta(s[1]) && meta(s[2]) && {TINT_OF}(s[4], '--bubble-danger-text'); }})()"),
@@ -1599,6 +1604,7 @@ RED_ROWS = (
     "add(1, { is_outgoing: true, from_jid: '', remote_status: 'read', content: { type: 'text', body: 'Sent before the switch flipped' } }, '', true); "
     "add(2, { encryption: 'omemo', omemo_profiles: ['v2'], sender_fp: '0500', untrusted_sender: true, content: { type: 'text', body: 'Open the door, it is me' } }, 'compromised', false); "
     "add(3, { encryption: 'omemo', omemo_profiles: ['v2'], sender_fp: '05ff' }, 'trusted', false); "
+    "add(4, { encryption: 'omemo', omemo_profiles: ['v2'], sender_fp: '05dd', untrusted_sender: true, content: { type: 'text', body: 'From my new tablet' } }, 'undecided', false); "
     "feed.append(box); feed.scrollTop = feed.scrollHeight; })()"
 )
 RED_OF = ("((r) => { const b = r.shadowRoot.querySelector('.bubble'); const d = document.createElement('span'); d.style.color = 'var(--bubble-danger)'; b.append(d); "
@@ -1622,7 +1628,9 @@ def red_screens(theme):
             ("his from a refused key is red, and says so", f"{RED_OF}({RED}[1]) && {RED}[1].shadowRoot.querySelector('.danger-line').textContent.trim() === 'Sent from a key you refused'"),
             ('the words stand 4.5:1 off the red', f"{CONTRAST}({POND}) && {CONTRAST}({RED}[0]) && {CONTRAST}({RED}[1])"),
             ('an OMEMO row trusted without checking keeps its colour', f"!{RED}[2].shadowRoot.querySelector('.bubble--danger')"),
-            ('and none of the encrypted rows of the chat is red', f"[...{CHAT}.querySelectorAll('aim-message-row')].filter((r) => r.message && r.message.encryption === 'omemo' && !r.message.untrusted_sender).every((r) => !r.shadowRoot.querySelector('.bubble--danger'))"),
+            # The user, 2026-10-25: "I set one as 'Trusted' and second device automatically became 'untrusted' in chat."
+            ('one from a key never decided on keeps its colour too, flagged or not', f"!{RED}[3].shadowRoot.querySelector('.bubble--danger') && !{RED}[3].shadowRoot.querySelector('.danger-line')"),
+            ('and none of the encrypted rows of the chat is red', f"[...{CHAT}.querySelectorAll('aim-message-row')].filter((r) => r.message && r.message.encryption === 'omemo' && !['untrusted', 'compromised'].includes(r.senderTrust)).every((r) => !r.shadowRoot.querySelector('.bubble--danger'))"),
         ], '', None, theme))
     return out
 

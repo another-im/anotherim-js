@@ -170,6 +170,12 @@ talks to the server.
 - A message arriving in a chat while a picture or the chat's Media is
   open over it now gives its notification and sound, and stays unread
   until the viewer is closed.
+- A message from a contact's device you never decided on no longer shows
+  as red "Sent from a key you refused" once you trust another of their
+  devices: it keeps the undecided shield, with Trust and Refuse in its
+  menu, as the Encryption page lists it. Only a key you refused, or one
+  whose identity changed, turns a message red, and the bubble follows a
+  trust change either way at once.
 
 ## 0.7.1-dev — 2026-10-24
 
