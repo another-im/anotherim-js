@@ -104,11 +104,12 @@ describe('the chat list header', () => {
         store.ui.state.menu!.items.find((i) => i.label === 'Add an account…')!.run();
         expect(asked).toBe(1);
         store.ui.closeAll();
-        // More opens in its place; Connection info is there.
+        // More opens in its place; Service discovery is there, Connection info is not (My profile's More has it).
         el.shadowRoot!.querySelector<HTMLButtonElement>('.me')!.click();
         store.ui.state.menu!.items.find((i) => i.label === 'More')!.run();
-        store.ui.state.menu!.items.find((i) => i.label === 'Connection info')!.run();
-        expect(store.ui.state.sheets.map((s) => [s.kind, s.props])).toEqual([['server-info', { acc: 'ann@another.im' }]]);
+        expect(store.ui.state.menu!.items.map((i) => i.label)).not.toContain('Connection info');
+        store.ui.state.menu!.items.find((i) => i.label === 'Service discovery')!.run();
+        expect(store.ui.state.sheets.map((s) => [s.kind, s.props])).toEqual([['disco', { acc: 'ann@another.im', jid: 'another.im' }]]);
         el.remove();
     });
 

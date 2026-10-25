@@ -3,13 +3,16 @@ import type { AccountXmlConsoleEvent } from '../protocol/generated/api.js';
 import type { XmlConsoleBacklogEntry, XmlConsoleReply } from '../protocol/api.js';
 import type { ConsoleSource } from './xml-console.js';
 import { androidShell } from './android-shell.js';
+import { xmlConsoleDock } from './xml-console-dock.js';
 import { t } from '../i18n/index.js';
 import { bodyHeaders } from '../protocol/tauri-transport.js';
 
 /**
  * The XML console in a window of its own (the user, 2026-10-02: "I guess XML
- * console should be separate window, no?"), beside the chat rather than a
- * sheet over it.
+ * console should be separate window, no?"). Since 2026-10-25 the console
+ * lives in the main window, docked beside the chat or over it on a phone
+ * (`state/xml-console-dock.ts`); its own window is what the docked
+ * console's Pop out makes, on a desktop, for a second screen.
  *
  * - **Desktop (Tauri):** the shell makes a second native window,
  *   `xml-console-<hash>` (src-tauri/src/console_window.rs), loading this
@@ -23,9 +26,13 @@ import { bodyHeaders } from '../protocol/tauri-transport.js';
  *   `BroadcastChannel` named for that one popup ([`PopupHost`] here, the
  *   popup's [`BridgeSource`]): the popup asks for the console on and off,
  *   this window -- which has the backend -- does it and passes the events
- *   on. This window going says goodbye and the popup closes. A popup the
- *   browser blocked is the sheet instead.
- * - **Android:** the full-screen sheet, as before.
+ *   on. This window going says goodbye and the popup closes.
+ * - **Android:** no other window; the console stays where it is.
+ *
+ * The backend has one console switch per account, so the docked capture is
+ * stopped -- and its "off" answered -- before the window turns it on. A
+ * window that would not open (a blocked popup, the shell refusing) leaves
+ * the console docked, recording again from then.
  */
 
 /** The console window's size, as it was last, in this browser's storage. */
@@ -127,23 +134,31 @@ export function consoleTitle(acc: string): string {
     return t('XML console — {account}', { account: acc });
 }
 
-export type Opened = 'window' | 'popup' | 'sheet';
+export type Opened = 'window' | 'popup' | 'dock';
 
 /** The browser popups open now, by account. */
 const popups = new Map<string, PopupHost>();
 /** The pages whose going is listened for already. */
 const hooked = new WeakSet<object>();
 
+/** Whether the console can go to a window of its own here: anywhere but the Android app. */
+export function canPopOut(env: Pick<OpenEnv, 'android'> = { android: androidShell() !== null }): boolean {
+    return !env.android;
+}
+
 /**
- * Open the account's XML console: its own window where there can be one,
- * the sheet where there cannot or the window would not open. Says which.
+ * Pop the account's XML console out to its own window, the docked capture
+ * stopped first (see the header); docked again where the window would not
+ * open. Says which.
  */
-export async function openXmlConsole(store: Store, acc: string, env: OpenEnv = defaultOpenEnv()): Promise<Opened> {
-    const sheet = (): Opened => {
-        store.ui.open('xml-console', { acc });
-        return 'sheet';
+export async function popOutXmlConsole(store: Store, acc: string, env: OpenEnv = defaultOpenEnv()): Promise<Opened> {
+    const dock = xmlConsoleDock(store);
+    const docked = (): Opened => {
+        dock.open(acc);
+        return 'dock';
     };
-    if (env.android) return sheet();
+    if (!canPopOut(env)) return docked();
+    if (dock.acc === acc) await dock.stop();
     const size = storedSize();
     if (env.tauri) {
         try {
@@ -151,8 +166,8 @@ export async function openXmlConsole(store: Store, acc: string, env: OpenEnv = d
             await env.invoke('xml_console_window', { acc, title: consoleTitle(acc), width: size?.width ?? null, height: size?.height ?? null });
             return 'window';
         } catch (err) {
-            console.warn('anotherim: the XML console window did not open; the sheet instead', err);
-            return sheet();
+            console.warn('anotherim: the XML console window did not open; docked instead', err);
+            return docked();
         }
     }
     const open = popups.get(acc);
@@ -165,7 +180,7 @@ export async function openXmlConsole(store: Store, acc: string, env: OpenEnv = d
     const w = size?.width ?? 900;
     const h = size?.height ?? 640;
     const win = env.open(consoleUrl(env.href, acc, id), `anotherim-xml-console-${id}`, `popup,width=${w},height=${h}`);
-    if (!win) return sheet();
+    if (!win) return docked();
     const host = new PopupHost(store.api, acc, win, env.channel(channelName(id)), () => {
         if (popups.get(acc) === host) popups.delete(acc);
     });

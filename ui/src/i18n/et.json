@@ -2216,5 +2216,9 @@
         "one": "{n} nädal",
         "other": "{n} nädalat"
     },
-    "invites you to a secret chat": "kutsub sind salavestlusesse"
+    "invites you to a secret chat": "kutsub sind salavestlusesse",
+    "Resize the XML console": "Muuda XML-konsooli laiust",
+    "Stop recording": "Lõpeta salvestamine",
+    "Stop recording and close the console": "Lõpeta salvestamine ja sulge konsool",
+    "Show the XML console (recording {account})": "Näita XML-konsooli (salvestab: {account})"
 }

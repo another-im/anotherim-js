@@ -8,14 +8,13 @@ import { unreadTotal } from '../state/unread.js';
 import { openSavedMessages } from '../state/self-chat.js';
 import { canOpenWindows, openWindow } from '../state/windows.js';
 import { chooseTheme, currentTheme } from '../state/theme.js';
-import { openXmlConsole } from '../state/xml-console-window.js';
+import { xmlConsoleDock } from '../state/xml-console-dock.js';
 import { shortJid } from './format.js';
 import { contribute, menuItems } from './menus.js';
 import { modules } from '../edition.js';
 import './contacts-sheet.js';
 import './sheets/server-info.js';
 import './sheets/disco-browser.js';
-import './sheets/xml-console.js';
 
 /*
  * The account menu, opened from the account row at the top of the chat
@@ -33,7 +32,7 @@ import './sheets/xml-console.js';
  *   front. Then Add account.
  *   Set status, My profile (contact info about oneself), Saved messages,
  *   Contacts (the Contacts window, contacts-sheet.ts), Settings.
- *   More ›: Connection info, XML console and Service discovery (the
+ *   More ›: XML console and Service discovery (the
  *   gateways to other networks inside it since 2026-10-25) together -- a
  *   second menu in the first one's place -- Night
  *   mode, a switch for the theme there and then, as Preferences'
@@ -46,10 +45,13 @@ import './sheets/xml-console.js';
  *   upstream tacky's account menu has.
  *   XML console is its own entry again, as the old account menu had it
  *   before this one (the user, 2026-10-16: "I also guess we need to move
- *   back XML console to separate button under 'More...'"): its own window
- *   where there can be one, the sheet on Android or when the window would
- *   not open (state/xml-console-window.ts), as Connection info's Open in a
- *   window does; the console's tab there stays.
+ *   back XML console to separate button under 'More...'"). Since
+ *   2026-10-25 it shows and hides the console docked in the main window
+ *   (state/xml-console-dock.ts) -- over the whole window on a phone --
+ *   and says "Recording" under it while the console captures hidden.
+ *   Connection info left More the same day, for My profile's More alone
+ *   (the user: "Remove connection info from menu (More...) - keep only in
+ *   My profile - more").
  *
  * Server commands left More for Service discovery, where the server's
  * commands are a card of their own (the user, 2026-10-19: "Server commands
@@ -185,10 +187,16 @@ export function accountWindowItems(store: Store, acc: string): MenuItem[] {
 /** The server as it is: its connection, its stream, what it hosts, the networks it reaches. */
 export function moreMenuItems(store: Store, acc: string, addAccount: () => void, at: { x: number; y: number }): MenuItem[] {
     const domain = domainOf(acc);
+    const dock = xmlConsoleDock(store);
     const items: Array<MenuItem | false> = [
         { label: t('Back'), icon: 'arrowBack', run: () => store.ui.menu({ ...at, items: accountMenuItems(store, acc, addAccount, at) }) },
-        { label: t('Connection info'), icon: 'globe', separator: true, run: () => store.ui.open('server-info', { acc }) },
-        { label: t('XML console'), icon: 'code', run: () => void openXmlConsole(store, acc) },
+        {
+            label: t('XML console'),
+            icon: 'code',
+            separator: true,
+            ...(dock.recording && dock.acc === acc ? { subtitle: t('Recording') } : {}),
+            run: () => dock.toggle(acc),
+        },
         { label: t('Service discovery'), icon: 'search', run: () => store.ui.open('disco', { acc, jid: domain }) },
         { label: t('Night mode'), icon: 'moon', toggle: true, checked: currentTheme() === 'night', separator: true, run: () => chooseTheme(currentTheme() === 'night' ? 'day' : 'night') },
         canOpenWindows() && { label: t('New window'), icon: 'openInNew', separator: true, run: () => openWindow(acc) },

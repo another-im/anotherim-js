@@ -2340,5 +2340,9 @@
         "many": "{n} тижнів",
         "other": "{n} тижня"
     },
-    "invites you to a secret chat": "запрошує до секретного чату"
+    "invites you to a secret chat": "запрошує до секретного чату",
+    "Resize the XML console": "Змінити ширину XML-консолі",
+    "Stop recording": "Зупинити запис",
+    "Stop recording and close the console": "Зупинити запис і закрити консоль",
+    "Show the XML console (recording {account})": "Показати XML-консоль (триває запис {account})"
 }

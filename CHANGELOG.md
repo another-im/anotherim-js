@@ -7,6 +7,18 @@ talks to the server.
 ## Unreleased
 
 **Changed**
+- The XML console opens inside the main window: on a computer as a column
+  at the right edge, beside the chat and its Members or details column,
+  that you can widen or narrow by dragging its edge; on a phone over the
+  whole screen. Putting it away (its arrow button, Esc or the back
+  gesture) keeps it recording: a small "XML console" chip in the corner
+  says so with the count of stanzas, brings it back with everything
+  recorded meanwhile, and its square button stops it. Stop in the
+  console's header stops it too. On a computer it can still go to a
+  window of its own (Open in a window). It keeps the latest 2000 stanzas,
+  and at most about 8 MB of their text.
+- Connection info is in My profile's More only; it left the account menu's
+  More.
 - A message is never deleted any more, in any chat: deleting one (Delete,
   or the other person or a room's moderator retracting theirs) turns it
   into "Message retracted", and what it said stays on this device. Its

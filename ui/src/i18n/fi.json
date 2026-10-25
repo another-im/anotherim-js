@@ -2216,5 +2216,9 @@
         "one": "{n} viikko",
         "other": "{n} viikkoa"
     },
-    "invites you to a secret chat": "kutsuu sinut salaiseen keskusteluun"
+    "invites you to a secret chat": "kutsuu sinut salaiseen keskusteluun",
+    "Resize the XML console": "Muuta XML-konsolin leveyttä",
+    "Stop recording": "Lopeta tallennus",
+    "Stop recording and close the console": "Lopeta tallennus ja sulje konsoli",
+    "Show the XML console (recording {account})": "Näytä XML-konsoli (tallentaa: {account})"
 }

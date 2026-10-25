@@ -2340,5 +2340,9 @@
         "many": "{n} savaitės",
         "other": "{n} savaičių"
     },
-    "invites you to a secret chat": "kviečia į slaptąjį pokalbį"
+    "invites you to a secret chat": "kviečia į slaptąjį pokalbį",
+    "Resize the XML console": "Keisti XML konsolės plotį",
+    "Stop recording": "Stabdyti įrašymą",
+    "Stop recording and close the console": "Stabdyti įrašymą ir uždaryti konsolę",
+    "Show the XML console (recording {account})": "Rodyti XML konsolę (įrašoma: {account})"
 }

@@ -2278,5 +2278,9 @@
         "one": "{n} nedēļa",
         "other": "{n} nedēļas"
     },
-    "invites you to a secret chat": "aicina uz slepeno tērzēšanu"
+    "invites you to a secret chat": "aicina uz slepeno tērzēšanu",
+    "Resize the XML console": "Mainīt XML konsoles platumu",
+    "Stop recording": "Apturēt ierakstīšanu",
+    "Stop recording and close the console": "Apturēt ierakstīšanu un aizvērt konsoli",
+    "Show the XML console (recording {account})": "Rādīt XML konsoli (ieraksta: {account})"
 }

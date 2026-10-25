@@ -10,7 +10,7 @@ import {
     TauriConsoleSource,
     closeConsolePopups,
     consoleUrl,
-    openXmlConsole,
+    popOutXmlConsole,
     storedSize,
     type OpenEnv,
     type Port,
@@ -19,12 +19,13 @@ import {
 import { consoleWindowParams, mountConsoleWindow } from '../src/console-window.js';
 import { THEME_KEY } from '../src/state/theme.js';
 import { useWindowShell, windowFrame, type FrameStatus, type WindowShell } from '../src/state/window-frame.js';
+import { xmlConsoleDock } from '../src/state/xml-console-dock.js';
 import { fakeBackend, flush } from './fake-transport.js';
 
 /*
  * The XML console in a window of its own (state/xml-console-window.ts,
  * console-window.ts): the console-only page, the browser popup's
- * BroadcastChannel bridge, the fall-back to the sheet, the desktop shell's
+ * BroadcastChannel bridge, the fall-back to the docked console, the desktop shell's
  * window opened or focused, and the shell channel the desktop window's
  * events come down.
  */
@@ -329,73 +330,90 @@ describe('the popup bridge', () => {
     });
 });
 
-describe('opening the console', () => {
+describe('popping the console out', () => {
     async function aStore() {
-        const { backend } = await fakeBackend();
-        return new Store(backend);
+        const { backend, transport } = await fakeBackend();
+        return { store: new Store(backend), transport };
     }
 
-    it('is the full-screen sheet on Android', async () => {
-        const store = await aStore();
+    it('stays docked on Android, where there is no other window', async () => {
+        const { store } = await aStore();
         const e = env({ android: true });
-        await expect(openXmlConsole(store, ACC, e)).resolves.toBe('sheet');
+        await expect(popOutXmlConsole(store, ACC, e)).resolves.toBe('dock');
         expect(e.open).not.toHaveBeenCalled();
         expect(e.invoke).not.toHaveBeenCalled();
-        expect(store.ui.state.sheets.map((s) => [s.kind, s.props])).toEqual([['xml-console', { acc: ACC }]]);
+        expect(xmlConsoleDock(store)).toMatchObject({ shown: true, acc: ACC });
+        expect(store.ui.state.sheets).toHaveLength(0);
     });
 
     it("asks the desktop shell for the account's window, with the size it had, every time (the shell focuses one that is open)", async () => {
-        const store = await aStore();
+        const { store } = await aStore();
         localStorage.setItem(SIZE_KEY, JSON.stringify({ width: 1000, height: 700 }));
         const e = env({ tauri: true });
-        await expect(openXmlConsole(store, ACC, e)).resolves.toBe('window');
-        await expect(openXmlConsole(store, ACC, e)).resolves.toBe('window');
+        await expect(popOutXmlConsole(store, ACC, e)).resolves.toBe('window');
+        await expect(popOutXmlConsole(store, ACC, e)).resolves.toBe('window');
         const call = ['xml_console_window', { acc: ACC, title: `XML console — ${ACC}`, width: 1000, height: 700 }];
         expect(vi.mocked(e.invoke).mock.calls).toEqual([call, call]);
         expect(e.open).not.toHaveBeenCalled();
         expect(store.ui.state.sheets).toHaveLength(0);
     });
 
-    it('is the sheet when the shell cannot make the window', async () => {
-        const store = await aStore();
+    it("stops the docked capture, and waits for the backend's off, before the window turns the console on", async () => {
+        const { store, transport } = await aStore();
+        const dock = xmlConsoleDock(store);
+        dock.open(ACC);
+        expect(transport.calls('account', 'xml_console').map(([a]) => a.enabled)).toEqual([1]);
+        const e = env({ tauri: true });
+        const out = popOutXmlConsole(store, ACC, e);
+        await flush();
+        expect(dock).toMatchObject({ recording: false, shown: false });
+        expect(transport.calls('account', 'xml_console').map(([a]) => a.enabled)).toEqual([1, 0]);
+        expect(e.invoke).not.toHaveBeenCalled();
+        transport.answer('account', 'xml_console', { enabled: 0, backlog: [] });
+        await expect(out).resolves.toBe('window');
+        expect(vi.mocked(e.invoke).mock.calls.map((c) => c[0])).toEqual(['xml_console_window']);
+    });
+
+    it('docks when the shell cannot make the window', async () => {
+        const { store } = await aStore();
         vi.spyOn(console, 'warn').mockImplementation(() => {});
         const e = env({ tauri: true, invoke: vi.fn(async () => Promise.reject(new Error('no'))) });
-        await expect(openXmlConsole(store, ACC, e)).resolves.toBe('sheet');
-        expect(store.ui.state.sheets.map((s) => s.kind)).toEqual(['xml-console']);
+        await expect(popOutXmlConsole(store, ACC, e)).resolves.toBe('dock');
+        expect(xmlConsoleDock(store)).toMatchObject({ shown: true, recording: true, acc: ACC });
     });
 
     it('opens a popup in a browser, and focuses it when asked again', async () => {
-        const store = await aStore();
+        const { store } = await aStore();
         const e = env();
-        await expect(openXmlConsole(store, ACC, e)).resolves.toBe('popup');
+        await expect(popOutXmlConsole(store, ACC, e)).resolves.toBe('popup');
         expect(e.open).toHaveBeenCalledWith(
             'https://web.another.im/app/index.html?view=xml-console&acc=ann%40another.im&ch=id1',
             'anotherim-xml-console-id1',
             'popup,width=900,height=640',
         );
         const win = vi.mocked(e.open).mock.results[0]!.value as ReturnType<typeof fakeWindow>;
-        await expect(openXmlConsole(store, ACC, e)).resolves.toBe('popup');
+        await expect(popOutXmlConsole(store, ACC, e)).resolves.toBe('popup');
         expect(e.open).toHaveBeenCalledOnce();
         expect(win.focus).toHaveBeenCalledOnce();
         // Another account has a popup of its own.
-        await openXmlConsole(store, 'bob@another.im', e);
+        await popOutXmlConsole(store, 'bob@another.im', e);
         expect(e.open).toHaveBeenCalledTimes(2);
         // Closed, it is opened anew.
         win.closed = true;
-        await openXmlConsole(store, ACC, e);
+        await popOutXmlConsole(store, ACC, e);
         expect(e.open).toHaveBeenCalledTimes(3);
         expect(store.ui.state.sheets).toHaveLength(0);
     });
 
-    it('is the sheet when the browser blocks the popup', async () => {
-        const store = await aStore();
+    it('docks when the browser blocks the popup', async () => {
+        const { store } = await aStore();
         const e = env({ open: vi.fn(() => null) });
-        await expect(openXmlConsole(store, ACC, e)).resolves.toBe('sheet');
-        expect(store.ui.state.sheets.map((s) => [s.kind, s.props])).toEqual([['xml-console', { acc: ACC }]]);
+        await expect(popOutXmlConsole(store, ACC, e)).resolves.toBe('dock');
+        expect(xmlConsoleDock(store)).toMatchObject({ shown: true, acc: ACC });
     });
 
     it('says goodbye to its popups when the page goes', async () => {
-        const store = await aStore();
+        const { store } = await aStore();
         const e = env();
         const told: unknown[] = [];
         e.channel = () => {
@@ -403,7 +421,7 @@ describe('opening the console', () => {
             theirs.onmessage = (ev) => told.push(ev.data);
             return mine;
         };
-        await openXmlConsole(store, ACC, e);
+        await popOutXmlConsole(store, ACC, e);
         e.listeners.get('pagehide')!(new Event('pagehide'));
         await flush();
         expect(told).toEqual([{ t: 'bye' }]);

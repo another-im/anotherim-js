@@ -8,6 +8,7 @@ import { accountsState } from '../src/state/accounts.js';
 import { deviceLoginFromUri } from '../src/protocol/xmpp-uri.js';
 import type { AimQrCode } from '../src/views/qr-code.js';
 import { accountMenuItems, moreMenuItems } from '../src/views/account-menu.js';
+import { xmlConsoleDock } from '../src/state/xml-console-dock.js';
 import { currentTheme, forgetTheme } from '../src/state/theme.js';
 import { unreadTotal } from '../src/state/unread.js';
 import '../src/views/features.js';
@@ -183,23 +184,23 @@ describe('the account menu', () => {
         });
     });
 
-    it('opens More in its place: Back, then Connection info, XML console and Service discovery together (the gateways inside it)', async () => {
+    it('opens More in its place: Back, then XML console and Service discovery together (the gateways inside it); Connection info is My profile\'s', async () => {
         const { backend, store } = await opened();
         const at = { x: 0, y: 0 };
         accountMenuItems(store, ACCOUNT, () => {}, at).at(-1)!.run();
         const more = store.ui.state.menu!;
         expect(more.title).toBe('More');
-        expect(more.items.map((i) => i.label)).toEqual(['Back', 'Connection info', 'XML console', 'Service discovery', 'Night mode']);
+        expect(more.items.map((i) => i.label)).toEqual(['Back', 'XML console', 'Service discovery', 'Night mode']);
+        // Connection info left for My profile's More (the user, 2026-10-25).
+        expect(more.items.map((i) => i.label)).not.toContain('Connection info');
         // Find people is Contacts & Bookmarks'; the server's tools are one group, a line above it, no label.
         expect(more.items.map((i) => i.label)).not.toContain('Find people');
         expect(more.items.map((i) => i.label)).not.toContain('Transports');
         expect(more.items.map((i) => i.label)).not.toContain('External networks');
-        expect(more.items.map((i) => !!i.separator)).toEqual([false, true, false, false, true]);
-        expect(more.items[2]).toMatchObject({ icon: 'code' });
-        more.items[1]!.run();
-        expect(store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'server-info', props: { acc: ACCOUNT } });
+        expect(more.items.map((i) => !!i.separator)).toEqual([false, true, false, true]);
+        expect(more.items[1]).toMatchObject({ icon: 'code' });
         expect(more.items.map((i) => i.label)).not.toContain('Server commands');
-        more.items[3]!.run();
+        more.items[2]!.run();
         expect(store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'disco', props: { acc: ACCOUNT, jid: 'another.im' } });
         more.items[0]!.run();
         expect(store.ui.state.menu!.items.map((i) => i.label)).toContain('My profile');
@@ -213,33 +214,29 @@ describe('the account menu', () => {
         night().run();
         expect(document.documentElement.dataset.theme).toBe(before);
         forgetTheme();
-        expect(moreMenuItems(store, ACCOUNT, () => {}, at)).toHaveLength(5);
+        expect(moreMenuItems(store, ACCOUNT, () => {}, at)).toHaveLength(4);
         await backend.stop();
     });
 
-    it("More's XML console asks the desktop shell for the console's own window, and is the sheet where a browser blocks the popup", async () => {
+    it("More's XML console shows the docked console and hides it again, saying Recording while it records out of sight; no window, no sheet", async () => {
         const { backend, store } = await opened();
         const at = { x: 0, y: 0 };
         const xml = () => moreMenuItems(store, ACCOUNT, () => {}, at).find((i) => i.label === 'XML console')!;
-        // The desktop shell: its window, made or focused (xml_console_window).
-        const g = globalThis as { __TAURI_INTERNALS__?: unknown };
-        const invoke = vi.fn(async () => null);
-        g.__TAURI_INTERNALS__ = { invoke };
-        try {
-            xml().run();
-            await vi.waitFor(() => expect(invoke.mock.calls.map((c) => (c as unknown[])[0])).toContain('xml_console_window'));
-            const args = (invoke.mock.calls.find((c) => (c as unknown[])[0] === 'xml_console_window') as unknown[])[1];
-            expect(args).toMatchObject({ acc: ACCOUNT, title: `XML console — ${ACCOUNT}` });
-            expect(store.ui.state.sheets).toEqual([]);
-        } finally {
-            delete g.__TAURI_INTERNALS__;
-        }
-        // A browser that blocks the popup: the console's sheet.
-        const popup = vi.spyOn(window, 'open').mockReturnValue(null);
+        const dock = xmlConsoleDock(store);
+        const popup = vi.spyOn(window, 'open');
+        expect(xml().subtitle).toBeUndefined();
         xml().run();
-        await vi.waitFor(() => expect(store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'xml-console', props: { acc: ACCOUNT } }));
-        expect(popup).toHaveBeenCalledOnce();
-        popup.mockRestore();
+        expect(dock).toMatchObject({ shown: true, recording: true, acc: ACCOUNT });
+        xml().run();
+        expect(dock).toMatchObject({ shown: false, recording: true });
+        expect(xml().subtitle).toBe('Recording');
+        xml().run();
+        expect(dock.shown).toBe(true);
+        await Promise.race([dock.stop(), new Promise((r) => setTimeout(r, 50))]);
+        expect(dock.recording).toBe(false);
+        expect(xml().subtitle).toBeUndefined();
+        expect(popup).not.toHaveBeenCalled();
+        expect(store.ui.state.sheets).toEqual([]);
         await backend.stop();
     });
 });

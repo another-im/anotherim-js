@@ -233,7 +233,8 @@ not register.
 
 ## Connection info
 
-More › Connection info. `ui/src/views/sheets/server-info.ts`. What the
+My profile › More › Connection info (it left the account menu's More on
+2026-10-25). `ui/src/views/sheets/server-info.ts`. What the
 server offers this connection, read once: the transport, TLS, SASL and
 stream management, the server's software and identities, a checklist of the
 XEPs a client cares about, HTTP upload, push, the server's contact

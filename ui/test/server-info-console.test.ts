@@ -8,6 +8,7 @@ import { Store } from '../src/state/store.js';
 import { XmlConsole, consoleFileName, consoleText, toMs } from '../src/state/xml-console.js';
 import { contactAddresses, maxSizeText, serverInfoText, xepLabel } from '../src/views/sheets/server-info.js';
 import type { AimXmlConsole } from '../src/views/sheets/xml-console.js';
+import '../src/views/sheets/xml-console.js';
 import '../src/views/overlays.js';
 import type { AimOverlays } from '../src/views/overlays.js';
 import { fakeBackend, flush } from './fake-transport.js';
