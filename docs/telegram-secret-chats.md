@@ -27,8 +27,9 @@ in memory, and a secret chat's key and counters must outlive a reload.
   row; the chat's own composer offers the same.
 - **The bar.** Under the chat's header: "Telegram secret chat" and where
   it stands; while ready, the self-destruct timer (Telegram's choices: off,
-  5, 10 and 30 seconds, a minute, an hour, a day, a week; a message goes on
-  both sides that long after it is read, its bubble counting down) and the
+  5, 10 and 30 seconds, a minute, an hour, a day, a week; that long after a
+  message is read the other side deletes it and here it reads "Message
+  retracted", its bubble counting down until then) and the
   encryption key.
 - **The key.** Telegram Android's Encryption key screen: the 12 x 12
   identicon in its four blues, drawn here from the key hash libtacky gives
@@ -40,10 +41,13 @@ in memory, and a secret chat's key and counters must outlive a reload.
   on, Telegram letting it lapse; theirs shown for six seconds after each
   word of it). Edit, reactions and forwarding in or out are not offered,
   and the keys that would do them (Up to edit, a reaction chip) say why in
-  one line. Delete deletes on both sides.
-- **The menus.** Encryption key, the timer, Clear history (both sides),
-  End secret chat (the history stays here) and Delete secret chat (gone on
-  both sides).
+  one line. Delete deletes it on the other side; here it reads "Message
+  retracted", what it said kept in its edit history, as in every chat.
+- **The menus.** Encryption key, the timer, Clear history (deleted on the
+  other side; here the messages leave the chat and are kept on this
+  device), End secret chat (the history stays) and Delete secret chat
+  (ended, its history deleted on the other side and cleared here as Clear
+  history does).
 - **Another device's chats.** The contact's page lists the secret chats
   another device of the user's owns ("Telegram secret chat on phone").
 - **The nudge.** While the owning device is closed the gateway sends one
@@ -67,19 +71,17 @@ in memory, and a secret chat's key and counters must outlive a reload.
 The `mtproto` module of the design's §3.3 (`start`, `accept`, `decline`,
 `end`, `forget`, `clear_history`, `set_ttl`, `state`, `fingerprint`,
 `chats`; `<Request>`, `<State>`, `<Typing>`, `<Nudge>`, `<Screenshot>`,
-`<Error>`), and beside it, until libtacky's schema says otherwise:
+`<Error>`), and beside it in libtacky's schema (since 1.1.3):
 
 - typing out is `message chat_state` on the chat's JID, `composing` for
   typing and anything else for stopped;
 - `Message.ttl` (seconds) on a secret chat's row, and `Message.expires_at`
-  once its timer runs, the row leaving as `message <Removed>`;
+  once its timer runs, the row then retracted (`message <Retracted>`, its
+  history kept): libtacky deletes no message;
 - `Attachment.kind` `animation` for a GIF;
 - a sticker is `stickers send` with the chat's JID, and arrives as any
   sticker row (`Message.sticker`), a video one (`video/webm`) played, an
   animated one (`application/x-tgsticker`) shown as its emoji.
 
-`ui/src/protocol/generated/api.ts` carries the module as libtacky's
-generator writes it; until libtacky's schema has it, it was generated from
-develop's schema with these additions by the generator itself
-(`tools/api/api.py gen --ts`), so the next regeneration from the real schema
-replaces it whole.
+`ui/src/protocol/generated/api.ts` is generated from the libtacky
+submodule's schema (`tools/api/api.py gen --ts`).
