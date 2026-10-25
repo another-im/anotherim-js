@@ -75,6 +75,31 @@ export function shieldLabel(trust: ShieldTrust, profiles: readonly string[] | un
 }
 
 /**
+ * An OMEMO row's shield from how its key stands in the chat's trust list
+ * (`trusted`, `verified`, `undecided`, `untrusted`, `compromised`; "" when
+ * the list does not hold it): refused only for a key the user refused, or
+ * one whose identity changed. An undecided key is unchecked, the shield
+ * that offers Trust and Refuse, even where libtacky's `untrusted_sender`
+ * holds it (blind trust off, or another device of that contact verified,
+ * so nothing is sent to it): no decision is not a refusal (the user,
+ * 2026-10-25: "I set one as 'Trusted' and second device automatically
+ * became 'untrusted' in chat. but in encryption list - it is undecided").
+ * The list is the one source the Encryption page reads too, and it is
+ * followed, so the bubble turns as the trust does, either way.
+ */
+export function incomingTrust(detail: string): ShieldTrust {
+    switch (detail) {
+        case 'verified':
+            return 'verified';
+        case 'untrusted':
+        case 'compromised':
+            return 'refused';
+        default:
+            return 'unchecked';
+    }
+}
+
+/**
  * Our own message's trust: verified when every device it was encrypted to
  * -- the subject's active devices we trust, and with blind trust on the
  * undecided ones too -- has a key the user verified, else trusted without

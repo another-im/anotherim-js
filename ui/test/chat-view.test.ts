@@ -164,6 +164,7 @@ describe('<aim-message-row> for the chat page', () => {
         const el = await mount(document.createElement('aim-message-row'));
         el.message = row({ timestamp: 5, encryption: 'omemo', sender_fp: '05ab', untrusted_sender: true, omemo_profiles: ['v2'] });
         el.senderDevice = 'Reed phone';
+        el.senderTrust = 'untrusted';
         await el.updateComplete;
         const m = el.shadowRoot!.querySelector<HTMLButtonElement>('.meta button.omemo.untrusted-sender')!;
         expect(m.querySelector('svg.shield')!.getAttribute('data-trust')).toBe('refused');
@@ -271,7 +272,7 @@ describe('<aim-message-row> for the chat page', () => {
             const b = el.shadowRoot!.querySelector('.bubble')!;
             return b.classList.contains('bubble--danger') ? (el.shadowRoot!.querySelector('.danger-line')?.textContent?.trim() ?? '?') : '';
         };
-        expect(await red({ untrusted_sender: true })).toBe('Sent from a key you refused');
+        expect(await red({ untrusted_sender: true }, 'untrusted')).toBe('Sent from a key you refused');
         expect(await red({}, 'untrusted')).toBe('Sent from a key you refused');
         expect(await red({}, 'compromised')).toBe('Sent from a key you refused');
         expect(await red({}, 'trusted')).toBe('');
@@ -280,6 +281,49 @@ describe('<aim-message-row> for the chat page', () => {
         // An OMEMO row is never "exposed", whatever the flag.
         expect(await red({}, 'trusted', true)).toBe('');
         expect(await red({ untrusted_sender: true, retracted: true })).toBe('');
+        el.remove();
+    });
+
+    // The user, 2026-10-25: "my contact sends me 2 messages from undecided omemo devices. I set one as 'Trusted' and
+    // second device automatically became 'untrusted' in chat. but in encryption list - it is undecided". Once a device
+    // of the contact is verified, libtacky flags the others' rows `untrusted_sender` (blind trust no longer takes
+    // them); the list still says undecided, and the bubble says so too: no red, no "x", Trust and Refuse offered.
+    it('draws a flagged row from an undecided key as undecided, never refused, and follows the list both ways', async () => {
+        const el = await mount(document.createElement('aim-message-row'));
+        el.message = row({ timestamp: 11, encryption: 'omemo', omemo_profiles: ['v2'], sender_fp: '05ab', untrusted_sender: true });
+        el.senderDevice = 'Reed phone';
+        const asked: Array<{ title: string; trustable: boolean }> = [];
+        el.addEventListener('shield-menu', (e) => asked.push((e as CustomEvent).detail));
+        const look = async (trust: string) => {
+            el.senderTrust = trust;
+            await el.updateComplete;
+            const b = el.shadowRoot!.querySelector<HTMLButtonElement>('.meta button.omemo')!;
+            b.click();
+            return {
+                red: el.shadowRoot!.querySelector('.bubble')!.classList.contains('bubble--danger'),
+                line: el.shadowRoot!.querySelector('.danger-line')?.textContent?.trim() ?? '',
+                shield: b.querySelector('svg.shield')!.getAttribute('data-trust'),
+                marked: b.classList.contains('untrusted-sender'),
+                label: b.getAttribute('aria-label'),
+                trustable: asked.at(-1)!.trustable,
+            };
+        };
+        const undecided = { red: false, line: '', shield: 'unchecked', marked: false, label: 'Reed phone · Undecided (OMEMO 2)', trustable: true };
+        expect(await look('undecided')).toEqual(undecided);
+        // The list not in yet: the flag alone is no refusal either.
+        expect(await look('')).toEqual(undecided);
+        // Refused from the list, then trusted again: the same row, the flag as it was served, turns each time.
+        expect(await look('untrusted')).toEqual({
+            red: true,
+            line: 'Sent from a key you refused',
+            shield: 'refused',
+            marked: true,
+            label: 'Reed phone · Refused (OMEMO 2)',
+            trustable: false,
+        });
+        expect(await look('verified')).toMatchObject({ red: false, shield: 'verified', label: 'Reed phone · Verified (OMEMO 2)', trustable: false });
+        expect(await look('undecided')).toEqual(undecided);
+        expect(await look('compromised')).toMatchObject({ red: true, shield: 'refused', label: 'Reed phone · Compromised (OMEMO 2)' });
         el.remove();
     });
 

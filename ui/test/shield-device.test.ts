@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Message } from '../src/protocol/model.js';
 import type { OmemoDevice } from '../src/state/omemo.js';
-import { senderDevice, shieldTitle, shieldTrustWord, type DeviceList } from '../src/views/shield.js';
+import { incomingTrust, senderDevice, shieldTitle, shieldTrustWord, type DeviceList } from '../src/views/shield.js';
 import '../src/views/message-row.js';
 import type { AimMessageRow } from '../src/views/message-row.js';
 
@@ -58,6 +58,17 @@ describe('senderDevice', () => {
         expect(senderDevice(row({ is_outgoing: true }), theirs, mine)).toBe('This device');
         expect(senderDevice(row({ is_outgoing: true, sender_fp: FP_OTHER }), theirs, mine)).toBe('Laptop');
         expect(senderDevice(row({ encryption: '' }), theirs, mine)).toBe('');
+    });
+});
+
+describe('incomingTrust', () => {
+    it('refuses only a key the user refused or one whose identity changed; undecided is unchecked', () => {
+        expect(incomingTrust('verified')).toBe('verified');
+        expect(incomingTrust('untrusted')).toBe('refused');
+        expect(incomingTrust('compromised')).toBe('refused');
+        expect(incomingTrust('undecided')).toBe('unchecked');
+        expect(incomingTrust('trusted')).toBe('unchecked');
+        expect(incomingTrust('')).toBe('unchecked');
     });
 });
 
