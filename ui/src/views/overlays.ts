@@ -268,6 +268,9 @@ export class AimOverlays extends LitElement {
             .dialog {
                 width: 100%;
                 max-width: 380px;
+                /* A long warning on a phone scrolls inside the panel. */
+                max-height: 100%;
+                overflow-y: auto;
                 padding: 18px var(--gutter) 12px;
                 background: var(--surface);
                 border: var(--hairline-width) solid var(--hairline);
@@ -297,6 +300,19 @@ export class AimOverlays extends LitElement {
             .dialog p {
                 margin: 0;
                 color: var(--text-dim);
+                overflow-wrap: anywhere;
+            }
+
+            .dialog ul {
+                margin: 0;
+                padding-left: 20px;
+                color: var(--text-dim);
+                display: grid;
+                gap: 4px;
+            }
+
+            .dialog .phrase-label {
+                color: var(--text-primary);
                 overflow-wrap: anywhere;
             }
 
@@ -573,10 +589,17 @@ export class AimOverlays extends LitElement {
      * Every dialog has a way out that does nothing: Cancel beside the
      * confirm button, the ✕ in its head, Esc, the Android back gesture
      * (state/shell.ts), and a tap on the scrim -- except on a prompt whose
-     * text was changed, which only Cancel, ✕ and Esc drop.
+     * text was changed, which only Cancel, ✕ and Esc drop. A confirm with a
+     * `typePhrase` keeps its button disabled, and Enter does nothing, until
+     * the phrase is typed as shown.
      */
+    /** What was typed into a confirm's phrase field, per dialog. */
+    #typed = new WeakMap<DialogSpec, string>();
+
     #dialog(d: DialogSpec) {
         const cancel = () => (d.type === 'confirm' ? d.resolve(false) : d.resolve(null));
+        const phrase = d.type === 'confirm' ? d.typePhrase : undefined;
+        const locked = phrase !== undefined && (this.#typed.get(d) ?? '').trim() !== phrase;
         const scrim = () => {
             const typed = this.renderRoot.querySelector<HTMLInputElement>('.dialog input');
             if (d.type === 'prompt' && typed && typed.value !== d.value) return;
@@ -584,6 +607,7 @@ export class AimOverlays extends LitElement {
         };
         const submit = (e: Event) => {
             e.preventDefault();
+            if (locked) return;
             if (d.type === 'confirm') d.resolve(true);
             else d.resolve(this.renderRoot.querySelector<HTMLInputElement>('.dialog input')?.value ?? '');
         };
@@ -605,6 +629,23 @@ export class AimOverlays extends LitElement {
                     </button>
                 </div>
                 ${d.text ? html`<p>${d.text}</p>` : nothing}
+                ${d.type === 'confirm' && d.list?.length ? html`<ul>${d.list.map((i) => html`<li>${i}</li>`)}</ul>` : nothing}
+                ${d.type === 'confirm' && d.note ? html`<p>${d.note}</p>` : nothing}
+                ${phrase !== undefined
+                    ? html`<label class="phrase-label" for="dlg-phrase">${t('To confirm, type “{phrase}”:', { phrase })}</label>
+                          <input
+                              id="dlg-phrase"
+                              class="type-phrase"
+                              autocomplete="off"
+                              autocapitalize="off"
+                              spellcheck="false"
+                              .value=${this.#typed.get(d) ?? ''}
+                              @input=${(e: Event) => {
+                                  this.#typed.set(d, (e.target as HTMLInputElement).value);
+                                  this.requestUpdate();
+                              }}
+                          />`
+                    : nothing}
                 ${d.type === 'prompt'
                     ? html`<label class="sr-only" for="dlg-in">${d.label}</label>
                           <input id="dlg-in" .value=${d.value} placeholder=${d.placeholder ?? d.label} />`
@@ -616,7 +657,7 @@ export class AimOverlays extends LitElement {
                               ${d.alternate}
                           </button>`
                         : nothing}
-                    <button type="submit" class="btn ${d.danger ? 'btn--danger' : ''}">
+                    <button type="submit" class="btn ${d.danger ? 'btn--danger' : ''}" ?disabled=${locked}>
                         ${d.confirm}
                     </button>
                 </div>

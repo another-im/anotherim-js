@@ -179,6 +179,25 @@ TILE_WORDS_WHOLE = f"[...{CI}.querySelectorAll('.tiles .tile .word')].every((w) 
 # Our own keys: the Encryption information window on our own account.
 TRUST = f"{OVERLAYS}.querySelector('aim-encryption-info').shadowRoot.querySelector('aim-trust-list.ours').shadowRoot"
 PREFS = f"{OVERLAYS}.querySelector('aim-preferences').shadowRoot"
+
+# Preferences' Privacy page, "Preserve complete history" switched off: the
+# typed-phrase dialog up (the history switch screens).
+HISTORY_DLG = f"{OVERLAYS}.querySelector('.dialog')"
+HISTORY_ASK = [
+    "anotherim.store.ui.open('preferences', { section: 'privacy' })",
+    f"{PREFS}.querySelector('.privacy .preserve-history').scrollIntoView()",
+    ('Privacy has Preserve complete history, on', f"{PREFS}.querySelector('.privacy .preserve-history').getAttribute('aria-checked') === 'true'"),
+    f"{PREFS}.querySelector('.privacy .preserve-history').click()",
+    ('turning it off asks first', f"{HISTORY_DLG}?.querySelector('h2')?.textContent.trim() === 'Stop preserving history?'"),
+    ('saying all it erases, on every account', f"(() => {{ const t = {HISTORY_DLG}.textContent; return t.includes('for every account') && {HISTORY_DLG}.querySelectorAll('li').length === 3 && t.includes('cannot be undone'); }})()"),
+    ('the phrase field has the focus', f"{OVERLAYS}.activeElement === {HISTORY_DLG}.querySelector('input.type-phrase')"),
+]
+
+
+def HISTORY_TYPE(text):
+    """Type into the history dialog's phrase field."""
+    return f"(() => {{ const i = {HISTORY_DLG}.querySelector('input.type-phrase'); i.value = {text!r}; i.dispatchEvent(new Event('input')); }})()"
+
 PICKER = f"{PREFS}.querySelector('aim-theme-picker').shadowRoot"
 GATE = f"{SHELL}.querySelector('aim-storage-gate').shadowRoot"
 ADD = f"{SHELL}.querySelector('aim-add-account').shadowRoot"
@@ -2553,22 +2572,35 @@ SCREENS += [
     ]),
     # "Preserve complete history" (the user, 2026-10-25: preserve_history is
     # the master switch, on by default): on in Privacy and security, and
-    # turning it off asks first, as it erases what was kept.
-    ('history switch', 1100, 720, [
-        "anotherim.store.ui.open('preferences', { section: 'privacy' })",
-        f"{PREFS}.querySelector('.privacy .preserve-history').scrollIntoView()",
-        ('Privacy has Preserve complete history, on', f"{PREFS}.querySelector('.privacy .preserve-history').getAttribute('aria-checked') === 'true'"),
-        f"{PREFS}.querySelector('.privacy .preserve-history').click()",
-        ('turning it off asks first', f"{OVERLAYS}.querySelector('.dialog h2')?.textContent.trim() === 'Stop preserving history?'"),
-        ('saying what is erased', f"{OVERLAYS}.querySelector('.dialog p')?.textContent.includes('deleted from this device')"),
+    # turning it off says all it erases and waits for a typed phrase (the
+    # user, 2026-10-26: "like to type "Yes, I understand"").
+    ('history switch', 1100, 720, HISTORY_ASK + [
+        ('Delete waits for the phrase', f"{HISTORY_DLG}.querySelector('button[type=submit]').disabled"),
+        HISTORY_TYPE('yes, i understand'),
+        ('the phrase in another case leaves it disabled', f"{HISTORY_DLG}.querySelector('button[type=submit]').disabled"),
         ('and the setting is still on while it asks', "anotherim.store.settings.get('preserve_history', '1') !== '0'"),
     ]),
-    ('history switch off', 1100, 720, [
-        "anotherim.store.ui.open('preferences', { section: 'privacy' })",
-        f"{PREFS}.querySelector('.privacy .preserve-history').scrollIntoView()",
-        f"{PREFS}.querySelector('.privacy .preserve-history').click()",
-        ('the question is up', f"!!{OVERLAYS}.querySelector('.dialog .cancel')"),
-        f"[...{OVERLAYS}.querySelectorAll('.dialog button')].find((b) => b.textContent.trim() === 'Delete').click()",
+    ('history switch day', 1100, 720, HISTORY_ASK + [
+        HISTORY_TYPE('Yes, I understand'),
+        ('the phrase as shown enables Delete', f"!{HISTORY_DLG}.querySelector('button[type=submit]').disabled"),
+    ], '', None, 'day'),
+    ('history switch phone', 380, 720, HISTORY_ASK + [
+        ('the dialog fits the width', f"(() => {{ const r = {HISTORY_DLG}.getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth; }})()"),
+        ('and its buttons are on screen, or scroll into it', f"(() => {{ const d = {HISTORY_DLG}; const b = d.querySelector('.buttons').getBoundingClientRect(); return d.getBoundingClientRect().bottom <= innerHeight && (b.bottom <= innerHeight || d.scrollHeight > d.clientHeight); }})()"),
+    ]),
+    ('history switch phone day', 380, 720, HISTORY_ASK + [
+        HISTORY_TYPE('Yes, I understand'),
+        ('the phrase enables Delete', f"!{HISTORY_DLG}.querySelector('button[type=submit]').disabled"),
+    ], '', None, 'day'),
+    ('history switch cancel', 1100, 720, HISTORY_ASK + [
+        HISTORY_TYPE('Yes, I understand'),
+        f"{HISTORY_DLG}.querySelector('.cancel').click()",
+        ('Cancel closes it', f"!{OVERLAYS}.querySelector('.dialog')"),
+        ('and leaves the switch on', f"anotherim.store.settings.get('preserve_history', '1') !== '0' && {PREFS}.querySelector('.privacy .preserve-history').getAttribute('aria-checked') === 'true'"),
+    ]),
+    ('history switch off', 1100, 720, HISTORY_ASK + [
+        HISTORY_TYPE('Yes, I understand'),
+        f"[...{HISTORY_DLG}.querySelectorAll('button')].find((b) => b.textContent.trim() === 'Delete').click()",
         ('a yes turns it off', "anotherim.store.settings.get('preserve_history') === '0'"),
         ('and the switch reads off', f"{PREFS}.querySelector('.privacy .preserve-history').getAttribute('aria-checked') === 'false'"),
     ]),

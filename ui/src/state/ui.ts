@@ -89,6 +89,16 @@ export type DialogSpec =
           danger?: boolean;
           /** Cancel has the focus, so Enter does not do what cannot be undone. */
           safeFocus?: boolean;
+          /** Items under the text, drawn as a list: what a destructive confirm takes away. */
+          list?: string[];
+          /** A paragraph after the list. */
+          note?: string;
+          /**
+           * The confirm button stays disabled until this exact phrase (trimmed,
+           * case as given) is typed in a field above the buttons: for what
+           * cannot be undone and must not be a reflex.
+           */
+          typePhrase?: string;
           /** A second way forward beside the confirm button (`Ui.choose`), and what it does. */
           alternate?: string;
           onAlternate?: () => void;
@@ -206,8 +216,20 @@ export class Ui {
         if (this.#state.menu) this.#patch({ menu: null });
     }
 
-    /** Ask a yes/no question; resolves false on cancel or Esc. */
-    confirm(opts: { title: string; text?: string; confirm?: string; danger?: boolean; safeFocus?: boolean }): Promise<boolean> {
+    /**
+     * Ask a yes/no question; resolves false on cancel or Esc. With
+     * `typePhrase` the yes waits for that phrase to be typed.
+     */
+    confirm(opts: {
+        title: string;
+        text?: string;
+        list?: string[];
+        note?: string;
+        typePhrase?: string;
+        confirm?: string;
+        danger?: boolean;
+        safeFocus?: boolean;
+    }): Promise<boolean> {
         return new Promise((resolve) => {
             this.#cancelDialog();
             this.#patch({
@@ -216,6 +238,9 @@ export class Ui {
                     type: 'confirm',
                     title: opts.title,
                     text: opts.text,
+                    list: opts.list,
+                    note: opts.note,
+                    typePhrase: opts.typePhrase,
                     confirm: opts.confirm ?? 'OK',
                     danger: opts.danger,
                     safeFocus: opts.safeFocus,

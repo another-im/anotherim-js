@@ -212,7 +212,6 @@
     "Encrypted. The key is held by this phone's secure hardware (StrongBox) and released with your screen lock or fingerprint.": "Salattu. Avainta pitää tämän puhelimen suojattu laitteisto (StrongBox), ja se avataan näytön lukituksella tai sormenjäljellä.",
     "Encrypted. The key is held by the Android Keystore.": "Salattu. Avainta pitää Android Keystore.",
     "Encrypted. The key is held by the Android Keystore and released with your screen lock or fingerprint.": "Salattu. Avainta pitää Android Keystore, ja se avataan näytön lukituksella tai sormenjäljellä.",
-    "Every earlier version of a message kept so far is deleted from this device.": "Kaikki tähän asti säilytetyt viestien aiemmat versiot poistetaan tältä laitteelta.",
     "It was sent to you encrypted. Some of the chats you picked are not end-to-end encrypted, so the file will be uploaded again without encryption and the server can read it.": {
         "one": "Se lähetettiin sinulle salattuna. Osa valitsemistasi keskusteluista ei ole päästä päähän salattuja, joten tiedosto ladataan uudelleen ilman salausta ja palvelin voi lukea sen.",
         "other": "Ne lähetettiin sinulle salattuina. Osa valitsemistasi keskusteluista ei ole päästä päähän salattuja, joten tiedostot ladataan uudelleen ilman salausta ja palvelin voi lukea ne."
@@ -231,6 +230,13 @@
     "Send unencrypted": "Lähetä salaamatta",
     "Start over": "Aloita alusta",
     "Stop preserving history?": "Lopetetaanko historian säilyttäminen?",
+    "This deletes from this device, for every account:": "Tämä poistaa tältä laitteelta kaikilta tileiltä:",
+    "earlier versions of edited messages;": "muokattujen viestien aiemmat versiot;",
+    "what retracted messages said, and their downloaded files;": "perutuiden viestien sisällön ja niiden ladatut tiedostot;",
+    "the cleared (archived) history of chats.": "keskustelujen tyhjennetyn (arkistoidun) historian.",
+    "From then on an edit overwrites the message, a retraction wipes it, and clearing a chat deletes its history. This cannot be undone.": "Tästä eteenpäin muokkaus korvaa viestin, peruminen pyyhkii sen ja keskustelun tyhjentäminen poistaa sen historian. Tätä ei voi perua.",
+    "Yes, I understand": "Kyllä, ymmärrän",
+    "To confirm, type “{phrase}”:": "Vahvista kirjoittamalla ”{phrase}”:",
     "The gateway asks nothing to link.": "Yhdyskäytävä ei kysy mitään yhdistämiseen.",
     "The gateway forgets your {network} account, and its contacts leave your contact list. Your chats with them stay.": "Yhdyskäytävä unohtaa {network}-tilisi, ja sen yhteystiedot poistuvat yhteystietoluettelostasi. Keskustelusi heidän kanssaan säilyvät.",
     "This gateway links on the web: {url}": "Tämä yhdyskäytävä yhdistetään verkossa: {url}",

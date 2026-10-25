@@ -212,7 +212,6 @@
     "Encrypted. The key is held by this phone's secure hardware (StrongBox) and released with your screen lock or fingerprint.": "Krüpteeritud. Võtit hoiab selle telefoni turvariistvara (StrongBox) ja see avatakse ekraaniluku või sõrmejäljega.",
     "Encrypted. The key is held by the Android Keystore.": "Krüpteeritud. Võtit hoiab Android Keystore.",
     "Encrypted. The key is held by the Android Keystore and released with your screen lock or fingerprint.": "Krüpteeritud. Võtit hoiab Android Keystore ja see avatakse ekraaniluku või sõrmejäljega.",
-    "Every earlier version of a message kept so far is deleted from this device.": "Kõik seni hoitud sõnumite varasemad versioonid kustutatakse sellest seadmest.",
     "It was sent to you encrypted. Some of the chats you picked are not end-to-end encrypted, so the file will be uploaded again without encryption and the server can read it.": {
         "one": "See saadeti sulle krüpteeritult. Mõni valitud vestlus pole otspunktkrüpteeritud, seega laaditakse fail uuesti üles krüpteerimata ja server saab seda lugeda.",
         "other": "Need saadeti sulle krüpteeritult. Mõni valitud vestlus pole otspunktkrüpteeritud, seega laaditakse failid uuesti üles krüpteerimata ja server saab neid lugeda."
@@ -231,6 +230,13 @@
     "Send unencrypted": "Saada krüpteerimata",
     "Start over": "Alusta uuesti",
     "Stop preserving history?": "Kas lõpetada ajaloo säilitamine?",
+    "This deletes from this device, for every account:": "See kustutab sellest seadmest, kõigi kontode jaoks:",
+    "earlier versions of edited messages;": "muudetud sõnumite varasemad versioonid;",
+    "what retracted messages said, and their downloaded files;": "tagasi võetud sõnumite sisu ja nende allalaaditud failid;",
+    "the cleared (archived) history of chats.": "vestluste tühjendatud (arhiveeritud) ajaloo.",
+    "From then on an edit overwrites the message, a retraction wipes it, and clearing a chat deletes its history. This cannot be undone.": "Edaspidi kirjutab muudatus sõnumi üle, tagasivõtmine kustutab selle ja vestluse tühjendamine kustutab selle ajaloo. Seda ei saa tagasi võtta.",
+    "Yes, I understand": "Jah, ma saan aru",
+    "To confirm, type “{phrase}”:": "Kinnitamiseks sisesta „{phrase}“:",
     "The gateway asks nothing to link.": "Lüüs ei küsi sidumiseks midagi.",
     "The gateway forgets your {network} account, and its contacts leave your contact list. Your chats with them stay.": "Lüüs unustab sinu {network} konto ja selle kontaktid kaovad kontaktide loendist. Vestlused nendega jäävad alles.",
     "This gateway links on the web: {url}": "Selle lüüsiga seotakse veebis: {url}",

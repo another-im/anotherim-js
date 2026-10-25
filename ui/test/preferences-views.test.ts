@@ -361,29 +361,84 @@ describe('the preferences sheet', () => {
         await backend.stop();
     });
 
-    it('offers "Preserve complete history" on the Privacy page, on by default, and asks before turning it off', async () => {
+    it('offers "Preserve complete history" on the Privacy page, on by default, and asks for a typed phrase before turning it off', async () => {
         const { backend, store, overlays } = await opened();
         store.ui.open('preferences', { section: 'privacy' });
         const el = await sheet<Prefs>(overlays, 'aim-preferences');
         await wait(30);
         await el.updateComplete;
         const sw = () => el.shadowRoot!.querySelector<HTMLButtonElement>('.privacy .preserve-history')!;
+        const dlg = () => overlays.shadowRoot!.querySelector<HTMLFormElement>('.dialog');
+        const yes = () => dlg()!.querySelector<HTMLButtonElement>('button[type=submit]')!;
+        const field = () => dlg()!.querySelector<HTMLInputElement>('input.type-phrase')!;
+        const type = async (text: string) => {
+            field().value = text;
+            field().dispatchEvent(new Event('input', { bubbles: true }));
+            await overlays.updateComplete;
+        };
         expect(sw().getAttribute('aria-checked')).toBe('true');
-        // Off erases what was kept: a refusal leaves it on, a yes turns it off.
+        // Off erases what was kept, which the dialog says in full.
         sw().click();
         await wait(20);
-        let dialog = store.ui.state.dialog!;
+        await overlays.updateComplete;
+        const dialog = store.ui.state.dialog!;
         expect(dialog.type === 'confirm' && dialog.title).toBe('Stop preserving history?');
-        expect(dialog.type === 'confirm' && dialog.text).toBe('Every earlier version of a message kept so far is deleted from this device.');
-        if (dialog.type === 'confirm') dialog.resolve(false);
+        expect(dialog.type === 'confirm' && dialog.typePhrase).toBe('Yes, I understand');
+        const said = dlg()!.textContent!;
+        for (const part of [
+            'for every account',
+            'earlier versions of edited messages',
+            'what retracted messages said, and their downloaded files',
+            'the cleared (archived) history of chats',
+            'an edit overwrites the message',
+            'a retraction wipes it',
+            'clearing a chat deletes its history',
+            'This cannot be undone.',
+            'To confirm, type “Yes, I understand”:',
+        ])
+            expect(said).toContain(part);
+        expect(dlg()!.querySelectorAll('li')).toHaveLength(3);
+        // The field has the focus, and Delete waits for the phrase.
+        expect(overlays.shadowRoot!.activeElement).toBe(field());
+        expect(yes().disabled).toBe(true);
+        // A wrong phrase, or the right one in another case, leaves it disabled,
+        // and Enter in the field does nothing.
+        await type('Yes I understand');
+        expect(yes().disabled).toBe(true);
+        await type('yes, i understand');
+        expect(yes().disabled).toBe(true);
+        dlg()!.requestSubmit();
+        await wait(20);
+        expect(store.ui.state.dialog).toBeTruthy();
+        expect(store.settings.get('preserve_history', '1')).toBe('1');
+        // Cancel leaves the switch on.
+        dlg()!.querySelector<HTMLButtonElement>('.cancel')!.click();
         await wait(20);
         await el.updateComplete;
+        expect(store.ui.state.dialog).toBeFalsy();
         expect(store.settings.get('preserve_history', '1')).toBe('1');
         expect(sw().getAttribute('aria-checked')).toBe('true');
+        // So does Esc, even with the phrase typed; a new dialog starts empty.
         sw().click();
         await wait(20);
-        dialog = store.ui.state.dialog!;
-        if (dialog.type === 'confirm') dialog.resolve(true);
+        await overlays.updateComplete;
+        expect(field().value).toBe('');
+        await type('Yes, I understand');
+        expect(yes().disabled).toBe(false);
+        field().dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, composed: true }));
+        await wait(20);
+        await el.updateComplete;
+        expect(store.ui.state.dialog).toBeFalsy();
+        expect(store.settings.get('preserve_history', '1')).toBe('1');
+        expect(sw().getAttribute('aria-checked')).toBe('true');
+        // The phrase as shown (spaces around it trimmed) lets Delete turn it off.
+        sw().click();
+        await wait(20);
+        await overlays.updateComplete;
+        expect(yes().disabled).toBe(true);
+        await type('  Yes, I understand ');
+        expect(yes().disabled).toBe(false);
+        yes().click();
         await wait(20);
         await el.updateComplete;
         expect(store.settings.get('preserve_history')).toBe('0');
@@ -394,6 +449,20 @@ describe('the preferences sheet', () => {
         await el.updateComplete;
         expect(store.ui.state.dialog).toBeFalsy();
         expect(store.settings.get('preserve_history')).toBe('1');
+        await backend.stop();
+    });
+
+    it('a confirm without a typed phrase has no field and its button is enabled at once', async () => {
+        const { backend, store, overlays } = await opened();
+        const answer = store.ui.confirm({ title: 'Remove it?', text: 'Gone for good.', confirm: 'Remove', danger: true });
+        await overlays.updateComplete;
+        const dlg = overlays.shadowRoot!.querySelector<HTMLFormElement>('.dialog')!;
+        expect(dlg.querySelector('input')).toBeNull();
+        expect(dlg.querySelector('ul')).toBeNull();
+        const yes = dlg.querySelector<HTMLButtonElement>('button[type=submit]')!;
+        expect(yes.disabled).toBe(false);
+        yes.click();
+        expect(await answer).toBe(true);
         await backend.stop();
     });
 

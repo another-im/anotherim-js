@@ -31,6 +31,11 @@ talks to the server.
   turning it off asks first, then erases the history kept so far on this
   device, in every account. Edit history shows only on a message that has
   some.
+- Turning "Preserve complete history" off says in full what it deletes
+  from this device, for every account (earlier versions of edited
+  messages, what retracted messages said and their downloaded files, the
+  cleared history of chats) and what happens from then on, and Delete
+  works only once "Yes, I understand" is typed in the box.
 - A room's header says, under its name, the room's subject, or its
   description where it has no subject, or how many are in it where it has
   neither; its address only when the room has said nothing yet. The People

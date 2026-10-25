@@ -1596,9 +1596,22 @@ export class AimPreferences extends LitElement {
 
     async #setPreserveHistory(on: boolean) {
         if (!on) {
+            // What libtacky erases, said in full, and a typed phrase before
+            // it can be done (the user, 2026-10-26: "disabling
+            // preserve_history should warn you and ask for confirm (like to
+            // type "Yes, I understand")"). Cancel, Esc and back leave it on.
             const ok = await this.store.ui.confirm({
                 title: t('Stop preserving history?'),
-                text: t('Every earlier version of a message kept so far is deleted from this device.'),
+                text: t('This deletes from this device, for every account:'),
+                list: [
+                    t('earlier versions of edited messages;'),
+                    t('what retracted messages said, and their downloaded files;'),
+                    t('the cleared (archived) history of chats.'),
+                ],
+                note: t(
+                    'From then on an edit overwrites the message, a retraction wipes it, and clearing a chat deletes its history. This cannot be undone.',
+                ),
+                typePhrase: t('Yes, I understand'),
                 confirm: t('Delete'),
                 danger: true,
             });
