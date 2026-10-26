@@ -2,35 +2,16 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { ChatEntry } from '../src/protocol/model.js';
 import { Store } from '../src/state/store.js';
 import { accountsState } from '../src/state/accounts.js';
-import { Tray, mockTrayShell, tauriTrayShell, trayOf, useTrayShell, type TrayShell } from '../src/state/tray.js';
+import { Tray, mockTrayShell, trayOf, useTrayShell, type TrayShell } from '../src/state/tray.js';
 import { fakeBackend, flush, type FakeTransport } from './fake-transport.js';
 import { chatRow } from './seeded-store.js';
 import { autoAnswer, until } from './state-cov-helpers.js';
 
 /*
  * The tray where things go wrong (a storage that refuses, a chat list that
- * fails, an account removed), the mock build's tray, and the desktop
- * shell's commands and events as the page sends and hears them.
+ * fails, an account removed) and the mock build's tray; the desktop
+ * shell's is tray-shell-cov.test.ts.
  */
-
-const tauri = vi.hoisted(() => ({
-    invoked: [] as Array<[string, unknown]>,
-    answers: {} as Record<string, unknown>,
-    listeners: new Map<string, (e: { payload: unknown }) => void>(),
-}));
-
-vi.mock('@tauri-apps/api/core', () => ({
-    invoke: async (cmd: string, args?: unknown) => {
-        tauri.invoked.push([cmd, args]);
-        return tauri.answers[cmd] ?? null;
-    },
-}));
-vi.mock('@tauri-apps/api/event', () => ({
-    listen: async (name: string, fn: (e: { payload: unknown }) => void) => {
-        tauri.listeners.set(name, fn);
-        return () => tauri.listeners.delete(name);
-    },
-}));
 
 const A = 'ann@another.im';
 const B = 'ann@example.net';
@@ -87,9 +68,6 @@ function answerList(transport: FakeTransport, acc: string, rows: ChatEntry[] | E
 
 afterEach(() => {
     useTrayShell(null);
-    tauri.invoked.length = 0;
-    tauri.listeners.clear();
-    for (const k of Object.keys(tauri.answers)) delete tauri.answers[k];
     vi.restoreAllMocks();
 });
 
@@ -211,41 +189,5 @@ describe('the mock build’s tray', () => {
         expect(tray.staysConnected).toBe(true);
         await tray.setShowIcon(false);
         expect([tray.available, tray.stayConnected, tray.staysConnected]).toEqual([false, true, false]);
-    });
-});
-
-describe('the desktop shell’s tray', () => {
-    it('sends the commands by their names and reads the wire’s snake case', async () => {
-        const shell = tauriTrayShell();
-        tauri.answers.tray_status = { supported: true, available: true, show_icon: true, stay_connected: false };
-        expect(await shell.status()).toEqual({ supported: true, available: true, showIcon: true, stayConnected: false });
-        tauri.answers.tray_set = { supported: true, available: false, show_icon: false, stay_connected: true };
-        expect(await shell.set({ showIcon: false })).toEqual({ supported: true, available: false, showIcon: false, stayConnected: true });
-        expect(tauri.invoked.at(-1)).toEqual(['tray_set', { showIcon: false, stayConnected: null }]);
-        await shell.set({ stayConnected: true });
-        expect(tauri.invoked.at(-1)).toEqual(['tray_set', { showIcon: null, stayConnected: true }]);
-        await shell.unread(4);
-        expect(tauri.invoked.at(-1)).toEqual(['tray_unread', { count: 4 }]);
-        await shell.labels({ quit: 'Quit' } as never);
-        expect(tauri.invoked.at(-1)).toEqual(['tray_labels', { labels: { quit: 'Quit' } }]);
-        await shell.quit();
-        expect(tauri.invoked.at(-1)).toEqual(['app_quit', undefined]);
-    });
-
-    it('hears the tray host come and go and the Status submenu', async () => {
-        // The shell's event module, as the page loads it (the mock above).
-        await import('@tauri-apps/api/event');
-        const shell = tauriTrayShell();
-        const hosts: boolean[] = [];
-        const shows: string[] = [];
-        shell.onHost((on) => hosts.push(on));
-        shell.onStatus((s) => shows.push(s));
-        await until(() => tauri.listeners.has('tray://host') && tauri.listeners.has('tray://status'), 'both listened');
-        tauri.listeners.get('tray://host')!({ payload: { supported: false } });
-        tauri.listeners.get('tray://host')!({ payload: { supported: 1 } });
-        tauri.listeners.get('tray://status')!({ payload: { show: 'dnd' } });
-        tauri.listeners.get('tray://status')!({ payload: {} });
-        expect(hosts).toEqual([false, true]);
-        expect(shows).toEqual(['dnd', '']);
     });
 });

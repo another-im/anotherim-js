@@ -41,7 +41,7 @@ const LINUX = { available: true, platform: 'linux', csd: true, system_title_bar:
 
 beforeEach(() => {
     mockWindows('main');
-    mockIPC(ipc, { shouldMockEvents: true });
+    mockIPC((cmd, args) => ipc(cmd, args as Record<string, unknown> | undefined), { shouldMockEvents: true });
 });
 
 afterEach(() => {
