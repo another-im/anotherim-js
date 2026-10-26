@@ -4270,6 +4270,8 @@ export type MessageSendAlbumArgs = {
     chat: Jid;
     /** Two files or more, in the order shown; each url file should carry its `hash`. */
     files: AlbumFile[];
+    /** Since 1.1.5. Mentions in caption, offsets into caption as given, as `message send` takes them in body: they ride on the caption message. Ignored without a caption. */
+    mentions?: Mention[];
     /** Since 1.1.5. The stamp of the message this one answers (XEP-0461): carried by the caption message when there is a caption, else by the file's own message (an album's announcement; its first file when the files go one by one). */
     reply_to_ts?: TimestampUs;
     /** Since 1.1.4. Send it quietly (urn:tacky:silent:0, docs/protocol/silent-0.md): the message carries <silent xmlns='urn:tacky:silent:0'/> outside any encryption, and the recipient's client and push announce it with no sound, vibration or banner; the row keeps `silent` and a retry sends it again. A Telegram secret chat sends it as that protocol's silent flag, an OTR secret chat beside its body. */
@@ -4325,6 +4327,8 @@ export type MessageSendFileArgs = {
     height?: number;
     /** `voice` or `video_note` for a recorded note. */
     kind?: string;
+    /** Since 1.1.5. Mentions in caption, offsets into caption as given, as `message send` takes them in body: they ride on the caption message. Ignored without a caption. */
+    mentions?: Mention[];
     /** The MIME type. */
     mime?: string;
     /** The file name shown. */
@@ -4381,6 +4385,8 @@ export type MessageSetCaptionArgs = {
     caption: string;
     /** The chat's JID: a contact's bare JID, a room's, or a room occupant's for a private message. */
     chat: Jid;
+    /** Since 1.1.5. Mentions in caption, offsets into caption as given, as `message send` takes them in body: a new caption message carries them and a caption still waiting to go keeps them; a correction of a caption already sent carries none, as `message edit` sends none. */
+    mentions?: Mention[];
     /** The media row's stamp. */
     timestamp: TimestampUs;
 };

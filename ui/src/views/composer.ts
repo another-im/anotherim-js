@@ -1748,7 +1748,8 @@ export class AimComposer extends LitElement {
         if (this.area) this.area.style.height = 'auto';
         // Each pick whose `@Nick` is still in the words is a mention; an
         // edit (a correction) carries none.
-        const mentions = this.editing ? [] : mentionsIn(body, this.#pending);
+        // A caption being edited (emptySends) is words a new caption message may carry mentions in.
+        const mentions = this.editing && !this.emptySends ? [] : mentionsIn(body, this.#pending);
         this.#pending = [];
         this.#closePicker();
         this.cmdPicker = null;

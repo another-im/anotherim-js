@@ -846,12 +846,15 @@ export class TackyApi {
             caption?: string;
             /** The message this one answers: carried by the caption when there is one. */
             replyTo?: number;
+            /** Mentions in the caption (code points into it): they ride on the caption message. */
+            mentions?: Mention[];
         },
     ): void {
         this.wire.tell.message.send_file({
             ...(share.hash ? { hash: share.hash } : {}),
             ...(share.caption?.trim() ? { caption: share.caption } : {}),
             ...(share.replyTo ? { reply_to_ts: share.replyTo } : {}),
+            ...(share.caption?.trim() && share.mentions?.length ? { mentions: share.mentions } : {}),
             acc,
             chat: jid,
             url: share.url,
@@ -874,12 +877,13 @@ export class TackyApi {
      * by one and the caption after; either way every row comes back as
      * `message <New>`.
      */
-    messageSendAlbum(acc: string, jid: string, files: AlbumShare[], caption = '', replyTo = 0): void {
+    messageSendAlbum(acc: string, jid: string, files: AlbumShare[], caption = '', replyTo = 0, mentions: Mention[] = []): void {
         this.wire.tell.message.send_album({
             acc,
             chat: jid,
             caption,
             ...(replyTo ? { reply_to_ts: replyTo } : {}),
+            ...(caption.trim() && mentions.length ? { mentions } : {}),
             files: files.map((f) => ({
                 ...(f.path ? { path: f.path } : { url: f.url ?? '' }),
                 ...(f.hash && !f.path ? { hash: f.hash } : {}),

@@ -1,4 +1,5 @@
 import type { TackyApi } from '../protocol/api.js';
+import type { Mention } from '../protocol/generated/api.js';
 import { httpPut, type Progress } from '../protocol/http.js';
 import { aesgcmUrl, encryptMedia, type MediaSecret } from '../protocol/media.js';
 import { slotHeaders } from '../protocol/model.js';
@@ -88,6 +89,7 @@ export interface UploadHooks {
     /** Words under the file (`send_file -caption`, libtacky 1.1.5), and the message it answers. */
     caption?: string;
     replyTo?: number;
+    mentions?: Mention[];
 }
 
 /** How a recorded note is marked on its way out, and again on a retry. */
@@ -129,6 +131,7 @@ export async function uploadAndSend(
         hash,
         caption: hooks.caption,
         replyTo: hooks.replyTo,
+        mentions: hooks.mentions,
         name: file.name,
         size: file.size,
         mime,

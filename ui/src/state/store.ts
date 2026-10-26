@@ -621,14 +621,18 @@ export class Store {
      * the cost of the page owning the HTTP, and drawing our own row is the
      * whole of paying it. The row disappears as the real message arrives.
      */
-    sendFile(files: Iterable<File>, extra: { caption?: string; replyTo?: number } = {}): void {
+    sendFile(files: Iterable<File>, extra: { caption?: string; replyTo?: number; mentions?: Mention[] } = {}): void {
         const { activeAccount, openChat } = this.#state;
         if (!activeAccount || !openChat) return;
         let any = false;
         for (const file of files) {
             // The words go under the one file as its caption (libtacky
             // 1.1.5, `send_file -caption`), a reply with them.
-            if (!any && (extra.caption?.trim() || extra.replyTo)) this.#sends.set(file, { caption: extra.caption?.trim() || undefined, replyTo: extra.replyTo || undefined });
+            if (!any && (extra.caption?.trim() || extra.replyTo)) {
+                const caption = extra.caption?.trim() || undefined;
+                const mentions = caption ? fitMentions(caption, extra.mentions) : [];
+                this.#sends.set(file, { caption, replyTo: extra.replyTo || undefined, ...(mentions.length ? { mentions } : {}) });
+            }
             this.#send(activeAccount, openChat, file);
             any = true;
         }
@@ -646,17 +650,19 @@ export class Store {
      * the others go without it: as an album while two are left, else as a
      * file of its own.
      */
-    sendAlbum(files: readonly File[], caption = '', replyTo = 0): void {
+    sendAlbum(files: readonly File[], caption = '', replyTo = 0, mentions: Mention[] = []): void {
         const { activeAccount: acc, openChat: chat } = this.#state;
         if (!acc || !chat || !files.length) return;
-        const ids = files.map((f) => this.#pendingRow(chat, f));
+        // The caption under the album, shown under the page's last row while the files go up.
+        const ids = files.map((f, i) => this.#pendingRow(chat, f, i === files.length - 1 ? caption.trim() : ''));
+        const fit = fitMentions(caption, mentions);
         detach(
             (async () => {
                 const got = await Promise.all(files.map((f, i) => this.#albumShare(ids[i]!, acc, chat, f)));
                 const shares = got.filter((s): s is AlbumShare => !!s);
-                if (shares.length >= 2) this.api.messageSendAlbum(acc, chat, shares, caption, replyTo);
-                else if (shares.length === 1) this.api.messageSendFile(acc, chat, { url: '', ...shares[0]!, caption, replyTo });
-                else if (caption) this.send(caption, replyTo);
+                if (shares.length >= 2) this.api.messageSendAlbum(acc, chat, shares, caption, replyTo, fit);
+                else if (shares.length === 1) this.api.messageSendFile(acc, chat, { url: '', ...shares[0]!, caption, replyTo, mentions: fit });
+                else if (caption) this.send(caption, replyTo, fit);
                 // Held until the backend's rows quote these paths or urls;
                 // the timer only guards against a lost event.
                 got.forEach((s, i) => s && setTimeout(() => this.#dropUpload(ids[i]!), 10_000));
@@ -1283,7 +1289,7 @@ export class Store {
     #notes = new WeakMap<File, NoteMark>();
 
     /** A file's caption and the message it answers, by the file object, so a retry sends them too. */
-    #sends = new WeakMap<File, { caption?: string; replyTo?: number }>();
+    #sends = new WeakMap<File, { caption?: string; replyTo?: number; mentions?: Mention[] }>();
 
     #startUpload(acc: string, chat: string, file: File): void {
         const id = this.#pendingRow(chat, file);
@@ -1292,7 +1298,7 @@ export class Store {
     }
 
     /** The page's own row for a file just chosen, before the backend has one. */
-    #pendingRow(chat: string, file: File): string {
+    #pendingRow(chat: string, file: File, caption = ''): string {
         const id = `up-${++this.#uploadSeq}`;
         this.#uploadFiles.set(id, file);
         const pending: PendingUpload = {
@@ -1308,7 +1314,7 @@ export class Store {
             loaded: 0,
             total: file.size,
             error: '',
-            ...(this.#sends.get(file)?.caption ? { caption: this.#sends.get(file)!.caption } : {}),
+            ...(caption || this.#sends.get(file)?.caption ? { caption: caption || this.#sends.get(file)!.caption } : {}),
         };
         this.#patch({ uploads: [...this.#state.uploads, pending] });
         if (file.type.startsWith('image/')) this.#preview(id, file);

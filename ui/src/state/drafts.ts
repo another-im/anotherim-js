@@ -3,6 +3,7 @@ import type { Mention } from '../protocol/generated/api.js';
 import { messageAttachments, messageBody, stickerWord } from '../protocol/model.js';
 import type { Store } from './store.js';
 import { attachDraftSync } from './draft-sync.js';
+import { fitMentions } from './mentions.js';
 
 /**
  * What the composer holds for each chat: the half-written text, the message
@@ -199,7 +200,8 @@ export class Drafts {
         const body = d.text.trim();
         if (d.editing && d.caption) {
             const ts = d.editing;
-            this.#store.api.wire.message.set_caption({ acc, chat: jid, timestamp: ts, caption: body }).catch((err: unknown) => {
+            const fit = fitMentions(body, mentions);
+            this.#store.api.wire.message.set_caption({ acc, chat: jid, timestamp: ts, caption: body, ...(fit.length ? { mentions: fit } : {}) }).catch((err: unknown) => {
                 this.#store.ui.toast(err instanceof Error ? err.message : String(err), 4000);
             });
             this.cancelEdit(acc, jid);
@@ -219,11 +221,12 @@ export class Drafts {
                 d.tray.map((f) => f.file),
                 body,
                 replyTo,
+                mentions,
             );
         } else if (d.tray.length) {
             this.#store.sendFile(
                 d.tray.map((f) => f.file),
-                { caption: body, replyTo },
+                { caption: body, replyTo, mentions },
             );
         }
         for (const f of d.tray) if (f.preview) URL.revokeObjectURL(f.preview);

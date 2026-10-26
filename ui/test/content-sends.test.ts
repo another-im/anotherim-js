@@ -302,3 +302,54 @@ describe("the composer's / for a bot", () => {
         expect(el.shadowRoot!.querySelector('#command-picker')).toBeNull();
     });
 });
+
+describe('the gaps closed', () => {
+    const MENTION = { begin: 4, end: 9, uri: 'xmpp:pavel@another.im' };
+
+    it("a caption's mentions ride with the file, an album and set_caption", async () => {
+        const r = await rig({ hostUploads: true });
+        await r.store.openChat(PAVEL);
+        const d = drafts(r.store);
+        d.attach(r.acc, PAVEL, [new File(['a'], 'a.png', { type: 'image/png' })]);
+        d.setText(r.acc, PAVEL, 'for @Pavel');
+        d.send(r.acc, PAVEL, [MENTION]);
+        await until(() => r.sent.some((s) => s.n === 'send_file'));
+        expect(r.sent.find((s) => s.n === 'send_file')!.a.mentions).toEqual([MENTION]);
+        d.attach(r.acc, PAVEL, [new File(['a'], 'a.png', { type: 'image/png' }), new File(['b'], 'b.png', { type: 'image/png' })]);
+        d.setText(r.acc, PAVEL, 'for @Pavel');
+        d.send(r.acc, PAVEL, [MENTION, { begin: 0, end: 99, uri: 'xmpp:x@y' }]);
+        await until(() => r.sent.some((s) => s.n === 'send_album'));
+        // One that does not fit the caption is left out.
+        expect(r.sent.find((s) => s.n === 'send_album')!.a.mentions).toEqual([MENTION]);
+        const row = r.store.state.messages.find((m) => m.is_outgoing && m.content?.type === 'media')!;
+        d.editCaption(r.acc, PAVEL, row);
+        d.setText(r.acc, PAVEL, 'see @Pavel');
+        d.send(r.acc, PAVEL, [MENTION]);
+        await until(() => r.sent.some((s) => s.n === 'set_caption'));
+        expect(r.sent.find((s) => s.n === 'set_caption')!.a.mentions).toEqual([MENTION]);
+        await r.stop();
+    });
+
+    it("an album's caption is drawn under its pending rows while the page uploads", async () => {
+        const r = await rig();
+        await r.store.openChat(PAVEL);
+        r.store.sendAlbum([new File(['a'], 'a.txt', { type: 'text/plain' }), new File(['b'], 'b.txt', { type: 'text/plain' })], 'our trip');
+        const ups = r.store.state.uploads;
+        expect(ups.map((u) => u.caption ?? '')).toEqual(['', 'our trip']);
+        await r.stop();
+    });
+
+    it("Share contact… on a contact's page sends their card to a chat picked", async () => {
+        const { shareTargets } = await import('../src/views/sheets/share-contact.js');
+        await import('../src/views/contact-info.js');
+        const r = await rig();
+        const chat = r.store.state.chats.find((c) => c.jid === PAVEL)!;
+        const item = menuItems('contact-info', { acc: r.acc, jid: PAVEL, chat, kind: 'contact', address: PAVEL }, r.store).find((i) => i.label === 'Share contact…');
+        expect(item).toBeDefined();
+        const targets = shareTargets(r.store.state.chats, r.acc, '', PAVEL);
+        expect(targets.some((c) => c.jid === PAVEL)).toBe(false);
+        expect(targets.length).toBeGreaterThan(0);
+        expect(targets.every((c) => c.kind !== 'mtproto')).toBe(true);
+        await r.stop();
+    });
+});
