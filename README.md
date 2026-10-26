@@ -36,7 +36,7 @@ Version 0.7.1: breaking changes may still be made. Licence MPL-2.0
 | `ui/` | TypeScript | the client: `views/` (lit components, 23,158), `state/` (one controller per feature, 13,257), `protocol/` (frames, the transports, the in-page mock backend, 5,794), `push/` (the service worker, 367), boot and i18n (946) | 43,762 | 29,894 | 90.3% of lines |
 | `src-tauri/` | Rust | the Tauri shell: the binding over libtacky's `tacky.h`, the file bridge, D-Bus notices, UnifiedPush, the system tray, the XML console windows, the Android call surface's Rust half | 3,640 | 1,174 | 95.6% of the lines of its 15 plain-std modules; the binding and the Tauri glue not measured |
 | `src-tauri/gen/android/` | Kotlin | the Android half: push, notifications, the call surface, Save/Share/Open of files, the Share menu's target, the network watch | 2,406 | 1,582 | not measured |
-| `worker/` | C, JS, Tcl, make | the browser backend: Tacky booted under Emscripten behind a `postMessage` pipe | 1,756 | 1,244 | 86.9% of the lines of `web/` |
+| `worker/` | C, JS, Tcl, make | the browser backend: Tacky booted under Emscripten behind a `postMessage` pipe | 1,756 | 1,244 | 99.9% of the lines of its own JS, `web/` and `js/` |
 | **total** | TypeScript 43,762, Rust 3,651, Kotlin 2,406, JS 907, C 603, make/TOML/Tcl 235 | | **51,564** | **33,894** | |
 | everything else | Python, JS, sh, make | `tools/` (the smoke tests, the i18n extractor, the icon scripts), `docker/`, `flatpak/`, the Makefiles; not in the total | 4,473 | -- | -- |
 
@@ -54,11 +54,14 @@ tests under V8's coverage (`@vitest/coverage-v8`) over every `ui/src` file
 but the generated wire API: 29,652 of 32,827 lines, 85.2% of branches, 90.8%
 of functions. `make coverage-shell` builds the shell's plain-std modules (the
 ones `make test-shell` runs) with LLVM's instrumentation: 1,717 of 1,797
-lines, from 87.2% (`console_windows.rs`) to 100%. The worker's own JS was
-measured once under its seven node suites with node's `NODE_V8_COVERAGE`:
-252 of 290 lines of `web/` (`tacky-worker.js` 93.1%, `store.js` 84.2%, whose
-IndexedDB path node cannot run). The Kotlin and the parts of the shell that
-link `libtacky.a` have no coverage run.
+lines, from 87.2% (`console_windows.rs`) to 100%. `make coverage-worker`
+runs the worker's five node suites under node's `NODE_V8_COVERAGE` and
+counts the lines of its own JS (measured 2026-10-26): 873 of 874, all of
+`web/tacky-worker.js`, `web/store.js` (its IndexedDB path through
+Emscripten's IDBFS over `worker/test/fake-indexeddb.mjs`), `js/opfsfs.js`
+and `js/fsync.js`; the one line left is `js/pthread_stub.js`'s
+`pthread_kill`, linked for Emscripten 3.1 and never called. The Kotlin and
+the parts of the shell that link `libtacky.a` have no coverage run.
 
 The language packs: [docs/i18n.md](docs/i18n.md). Push and notifications:
 [docs/push.md](docs/push.md). Whether a message reaches a closed app:
@@ -139,7 +142,7 @@ why no row above is DONE.
 
 51,564 lines of code and 33,894 lines of tests (the table under
 Architecture). Coverage: 90.3% of the UI's lines, 95.6% of the shell's
-plain-std modules' (`make coverage`) and 86.9% of the worker's `web/`; the
+plain-std modules' (`make coverage`) and 99.9% of the worker's own JS; the
 Kotlin and the binding not measured. The test cases the tree defines:
 
 | suite | how it runs | files | cases | last run |

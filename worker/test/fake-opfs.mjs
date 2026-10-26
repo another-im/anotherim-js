@@ -13,7 +13,8 @@
  *
  * Plus the knobs the tests turn: `quotaBytes` (a write past it throws
  * QuotaExceededError), `asyncHandles` (Safari before 16.4, whose handle
- * methods returned promises) and the counters.
+ * methods returned promises), `failFlush` (every flush throws) and the
+ * counters.
  */
 class DOMExceptionLike extends Error {
     constructor(message, name) {
@@ -77,6 +78,7 @@ class FakeSyncHandle {
     }
     flush() {
         this.#check();
+        if (this.file.fs.failFlush) throw new DOMExceptionLike('the flush failed', 'UnknownError');
         this.file.durable = this.file.data.slice();
         this.file.fs.flushes++;
     }
@@ -151,6 +153,7 @@ export class FakeOPFS {
         this.root = new FakeDirHandle(this, '');
         this.quotaBytes = null;
         this.asyncHandles = false;
+        this.failFlush = false;
         this.reads = 0;
         this.writes = 0;
         this.bytesWritten = 0;

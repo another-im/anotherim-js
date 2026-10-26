@@ -12,11 +12,14 @@
  *
  * The old store (IDBFS) is a stand-in too: `legacy` is store.js's seam for
  * it, and here it mounts a MEMFS tree holding what an IDBFS mount would
- * have read back. The real IDBFS path is the one tools/bench-store.mjs drives
- * in Chromium, from a store seeded in IndexedDB.
+ * have read back. Further down the real one runs as well: Emscripten's IDBFS
+ * over test/fake-indexeddb.mjs, a store seeded through it as an old build
+ * would have, moved, and left behind by deletes that are blocked or fail
+ * (tools/bench-store.mjs drives the same path in Chromium).
  */
-import { openStore, StoreBusyError, LOCK } from '../web/store.js';
+import { openStore, idbfsLegacy, StoreBusyError, LOCK } from '../web/store.js';
 import { FakeLocks, FakeOPFS } from './fake-opfs.mjs';
+import { FakeIndexedDB } from './fake-indexeddb.mjs';
 // The build under test: build/, or TACKY_BUILD's (`make coverage` links its own).
 const BUILD = new URL(process.env.TACKY_BUILD ? `file://${process.env.TACKY_BUILD.replace(/\/?$/, '/')}` : '../build/', import.meta.url);
 const { default: createBoot } = await import(new URL('tclboot.mjs', BUILD).href);
@@ -441,6 +444,400 @@ console.log('\n  without OPFS:');
     S = await session();
     const err = await openStore(S, env(broken, {})).catch((e) => e);
     check('an OPFS store that fails to open fails the start, it is not replaced', err instanceof Error && err.name === 'UnknownError', String(err));
+}
+
+// ---------------------------------------------------------------------------
+console.log('\n  the IndexedDB store, through IDBFS itself:');
+/* An old build's store: IDBFS mounted at /store, a tree written and synced out to `idb`. */
+async function seedIdb(idb, files = { 'config/accounts.db': bytes(50_000, 3), 'data/note': 'kept in IndexedDB' }) {
+    globalThis.indexedDB = idb;
+    const S = await session();
+    S.FS.mkdir('/store');
+    S.FS.mount(S.IDBFS, {}, '/store');
+    for (const d of ['config', 'data', 'cache']) S.FS.mkdir(`/store/${d}`);
+    for (const [p, data] of Object.entries(files)) S.FS.writeFile(`/store/${p}`, data);
+    await new Promise((res, rej) => S.FS.syncfs(false, (e) => (e ? rej(e) : res())));
+    S.IDBFS.quit();
+}
+const syncOut = (S) => new Promise((res, rej) => S.FS.syncfs(false, (e) => (e ? rej(e) : res())));
+const noted = () => {
+    const lines = [];
+    const note = (...a) => lines.push(a.map((x) => (x instanceof Error ? x.message : String(x))).join(' '));
+    return { lines, log: { warn: note, error: note, log: note } };
+};
+{
+    const idb = new FakeIndexedDB();
+    await seedIdb(idb);
+    check('(an old build\'s store is rows in IndexedDB)', idb.rows('/store')?.size === 5 && idb.connections.size === 0, String(idb.rows('/store')?.size));
+
+    let S = await session();
+    check('IDBFS is the old store where there is IndexedDB', idbfsLegacy(S, idb).available() === true);
+    const none = idbfsLegacy(S, null);
+    check('and there is none without it', none.available() === false && (await none.exists()) === false);
+    check('the old store is found by databases()', (await idbfsLegacy(S, idb).exists()) === true);
+    check('and not where there is none', (await idbfsLegacy(S, new FakeIndexedDB()).exists()) === false);
+    {
+        // No databases() (Safari before 14): an open without a version, its
+        // upgrade aborted when there was nothing to open.
+        const old = new FakeIndexedDB();
+        old.dbs = idb.dbs;
+        old.noDatabases = true;
+        check('without databases() an open finds it', (await idbfsLegacy(S, old).exists()) === true && old.opens === 1);
+        check('and closes what it opened', old.connections.size === 0);
+        const empty = new FakeIndexedDB();
+        empty.noDatabases = true;
+        check('and an open that would have made the database says none', (await idbfsLegacy(S, empty).exists()) === false);
+        check('without leaving one made behind', empty.dbs.size === 0);
+    }
+
+    // The move, with store.js's own IDBFS legacy (no `legacy` in env).
+    const opfs = new FakeOPFS();
+    S = await session();
+    let got = await openStore(S, { navigator: { storage: opfs.storage }, FileSystemSyncAccessHandle: SyncHandle, log: quiet });
+    check('a store in IndexedDB is moved into OPFS, read through IDBFS', got.kind === 'opfs' && got.marker?.from === 'idbfs' && got.migrated?.files === 2, JSON.stringify(got));
+    check('every byte of it', same(S.FS.readFile('/store/config/accounts.db'), bytes(50_000, 3)) && S.FS.readFile('/store/data/note', { encoding: 'utf8' }) === 'kept in IndexedDB');
+    check('and the IndexedDB database is deleted after', !idb.dbs.has('/store') && idb.connections.size === 0, [...idb.dbs.keys()].join(' '));
+    opfs.closeAll();
+
+    // Without OPFS: the session runs on IDBFS, and what it writes is there next time.
+    const idb2 = new FakeIndexedDB();
+    await seedIdb(idb2);
+    S = await session();
+    got = await openStore(S, { navigator: {}, FileSystemSyncAccessHandle: undefined, log: quiet });
+    check('without OPFS the IndexedDB store is mounted as it is', got.kind === 'idbfs' && S.FS.readFile('/store/data/note', { encoding: 'utf8' }) === 'kept in IndexedDB', JSON.stringify(got));
+    S.FS.writeFile('/store/data/later', 'written on IDBFS');
+    await syncOut(S);
+    S.IDBFS.quit();
+    S = await session();
+    got = await openStore(S, { navigator: {}, FileSystemSyncAccessHandle: undefined, log: quiet });
+    check('and what that session wrote is there at the next start', got.kind === 'idbfs' && S.FS.readFile('/store/data/later', { encoding: 'utf8' }) === 'written on IDBFS');
+    S.IDBFS.quit();
+
+    // The delete after the move fails: blocked by a connection someone else
+    // holds, then refused. The store is in OPFS all the same, and the old
+    // database goes at the start after those.
+    const idb3 = new FakeIndexedDB();
+    await seedIdb(idb3);
+    const holder = await new Promise((res) => {
+        const req = idb3.open('/store');
+        req.onsuccess = () => res(req.result);
+    });
+    const opfs3 = new FakeOPFS();
+    S = await session();
+    let n = noted();
+    got = await openStore(S, { navigator: { storage: opfs3.storage }, FileSystemSyncAccessHandle: SyncHandle, log: n.log });
+    check('a delete blocked by another connection does not undo the move', got.kind === 'opfs' && got.marker?.from === 'idbfs' && S.FS.readFile('/store/data/note', { encoding: 'utf8' }) === 'kept in IndexedDB', JSON.stringify(got));
+    check('the old database is left, and said so', idb3.dbs.has('/store') && n.lines.some((l) => /left for the next start/.test(l) && /still open/.test(l)), n.lines.join(' | '));
+    holder.close();
+    opfs3.closeAll();
+    idb3.failDelete = true;
+    S = await session();
+    n = noted();
+    got = await openStore(S, { navigator: { storage: opfs3.storage }, FileSystemSyncAccessHandle: SyncHandle, log: n.log });
+    check('a delete that fails is tried again at the next start, the store opening anyway', got.kind === 'opfs' && !got.migrated && idb3.dbs.has('/store') && n.lines.some((l) => /the delete failed/.test(l)), n.lines.join(' | '));
+    opfs3.closeAll();
+    idb3.failDelete = false;
+    S = await session();
+    got = await openStore(S, { navigator: { storage: opfs3.storage }, FileSystemSyncAccessHandle: SyncHandle, log: quiet });
+    check('and once it can, it is gone, the store untouched', got.kind === 'opfs' && !idb3.dbs.has('/store') && S.FS.readFile('/store/data/note', { encoding: 'utf8' }) === 'kept in IndexedDB');
+    opfs3.closeAll();
+    delete globalThis.indexedDB;
+}
+
+// ---------------------------------------------------------------------------
+console.log('\n  when opening goes wrong:');
+{
+    let S = await session();
+    let n = noted();
+    let got = await openStore(S, {
+        navigator: { storage: { getDirectory: async () => { throw Object.assign(new Error('site data is blocked'), { name: 'SecurityError' }); } } },
+        FileSystemSyncAccessHandle: SyncHandle, legacy: noLegacy, log: n.log,
+    });
+    check('storage refused outright falls back past OPFS', got.kind === 'memory' && n.lines.some((l) => /no OPFS here/.test(l) && /blocked/.test(l)), n.lines.join(' | '));
+
+    // An old store that will not mount: memory, and nothing left mounted at /store.
+    for (const [what, halfway] of [['after mounting', true], ['before mounting', false]]) {
+        S = await session();
+        n = noted();
+        const broken = {
+            available: () => true,
+            exists: async () => true,
+            mount: async (at) => {
+                if (halfway) S.FS.mount(S.FS.filesystems.MEMFS, {}, at);
+                throw new Error('IndexedDB would not read');
+            },
+            drop: async () => {},
+        };
+        got = await openStore(S, { navigator: {}, FileSystemSyncAccessHandle: undefined, legacy: broken, log: n.log });
+        check(`an old store failing ${what} leaves a memory session`, got.kind === 'memory' && n.lines.some((l) => /memory only/.test(l)), n.lines.join(' | '));
+        check('with nothing mounted at /store', !S.FS.isMountpoint(S.FS.lookupPath('/store').node) && S.FS.isDir(S.FS.stat('/store').mode));
+    }
+
+    // A failed copy whose clean-up fails too: still the old store, no marker.
+    const fresh = new FakeOPFS();
+    fresh.quotaBytes = 100_000;
+    const state = { tree: oldTree, exists: true, mounts: 0, drops: 0, fake: fresh };
+    S = await session();
+    S.OPFSFS.resetPool = () => {
+        throw new Error('the clean-up failed too');
+    };
+    got = await openStore(S, env(fresh, { legacy: memLegacy(S, state) }));
+    check('a copy that fails and cannot be cleared still keeps the old store', got.kind === 'idbfs' && Boolean(got.migrationError) && !fresh.file('anotherim-store/store.json') && state.drops === 0, JSON.stringify(got));
+
+    // A copy that reads back other than it was written is not a copy.
+    const fresh2 = new FakeOPFS();
+    const state2 = { tree: oldTree, exists: true, mounts: 0, drops: 0, fake: fresh2 };
+    S = await session();
+    const readFile = S.FS.readFile.bind(S.FS);
+    S.FS.readFile = (path, opts) => {
+        const data = readFile(path, opts);
+        if (String(path).startsWith('/store-opfs/') && data.length) data[0] ^= 1;
+        return data;
+    };
+    got = await openStore(S, env(fresh2, { legacy: memLegacy(S, state2) }));
+    S.FS.readFile = readFile;
+    check('a file that reads back changed fails the move', got.kind === 'idbfs' && /did not read back as written/.test(got.migrationError ?? ''), JSON.stringify(got));
+    check('which leaves the old store where it was', state2.drops === 0 && !fresh2.file('anotherim-store/store.json') && S.FS.readFile('/store/cache/frames/f1', { encoding: 'utf8' }) === 'frame');
+
+    // What a failure that is not an Error says.
+    for (const [thrown, said] of [[{ errno: 28 }, 'errno 28'], ['no room', 'no room']]) {
+        const fresh3 = new FakeOPFS();
+        const state3 = { tree: oldTree, exists: true, mounts: 0, drops: 0, fake: fresh3 };
+        S = await session();
+        const legacy = memLegacy(S, state3);
+        const mount = legacy.mount;
+        let first = true;
+        legacy.mount = async (at) => {
+            if (first) {
+                first = false;
+                throw thrown;
+            }
+            return mount(at);
+        };
+        got = await openStore(S, env(fresh3, { legacy }));
+        check(`a move failing with ${JSON.stringify(thrown)} says "${said}"`, got.kind === 'idbfs' && got.migrationError === said, JSON.stringify(got));
+    }
+
+    // A marker that is not one: the store's files are kept, the marker made again.
+    for (const [what, text] of [['cut short', '{"version":1,"fr'], ['not an object', 'null']]) {
+        const f = new FakeOPFS();
+        S = await session();
+        await openStore(S, env(f, {}));
+        S.FS.writeFile('/store/data/mine', 'still mine');
+        S.OPFSFS.flushAll(S.FS.lookupPath('/store').node.mount.opts.pool);
+        f.closeAll();
+        const marker = f.file('anotherim-store/store.json');
+        marker.data = new TextEncoder().encode(text);
+        marker.durable = marker.data.slice();
+        S = await session();
+        got = await openStore(S, env(f, {}));
+        const again = JSON.parse(new TextDecoder().decode(f.file('anotherim-store/store.json').data));
+        check(`a marker ${what} is no marker: the files are kept`, got.kind === 'opfs' && got.marker?.from === 'recovered' && S.FS.readFile('/store/data/mine', { encoding: 'utf8' }) === 'still mine', JSON.stringify(got));
+        check('and the marker is whole again', again.from === 'recovered' && again.version === 1);
+        f.closeAll();
+    }
+}
+
+// ---------------------------------------------------------------------------
+console.log('\n  the filesystem\'s edges:');
+{
+    const EPERM = 63, EINVAL = 28, ENOSPC = 51, EIO = 29;
+    const f = new FakeOPFS();
+    let S = await session();
+    await openStore(S, env(f, {}));
+    let F = S.FS;
+    const O = S.OPFSFS;
+    let pool = F.lookupPath('/store').node.mount.opts.pool;
+    const consoleError = console.error;
+    const errors = [];
+    console.error = (...a) => errors.push(a.map(String).join(' '));
+
+    F.writeFile('/store/data/x', 'x');
+    const data = F.lookupPath('/store/data').node;
+    check('a lookup the name cache misses finds the node in its directory', O.node_ops.lookup(data, 'x') === F.lookupPath('/store/data/x').node);
+    check('a symlink is refused', errno(() => F.symlink('/store/data/x', '/store/data/link')) === EPERM && errno(() => F.lstat('/store/data/link')) === ENOENT);
+    check('and there is no link to read', errno(() => F.readlink('/store/data/x')) === EINVAL);
+    check('a node that is neither file nor directory is refused', errno(() => O.createNode(data, 'dev', 0o20666, 0)) === EPERM && !('dev' in data.contents));
+
+    // Out of free slots: ENOSPC now, a refill behind it.
+    const spare = pool.free.splice(0);
+    errors.length = 0;
+    check('a create with no free slot is ENOSPC', errno(() => F.writeFile('/store/data/full', 'x')) === ENOSPC && errno(() => F.stat('/store/data/full')) === ENOENT);
+    check('and says so', errors.some((e) => /no free slot/.test(e)));
+    await pool.refilling;
+    check('the pool is refilled behind it', pool.free.length >= O.MIN_FREE);
+    pool.free.push(...spare);
+    pool.free.sort((a, b) => a.id - b.id);
+
+    // A create whose slot cannot be written: undone, the slot back first in line.
+    const next = pool.free[0];
+    const truncate = next.handle.truncate;
+    next.handle.truncate = () => { throw Object.assign(new Error('quota'), { name: 'QuotaExceededError' }); };
+    check('a create the disk has no room for is ENOSPC', errno(() => F.writeFile('/store/data/nospace', 'x')) === ENOSPC);
+    check('and leaves no name, its slot free and first again', errno(() => F.stat('/store/data/nospace')) === ENOENT && !('nospace' in data.contents) && pool.free[0] === next && next.kind === O.KIND_FREE);
+    next.handle.truncate = truncate;
+
+    // Any other OPFS failure is EIO, said on the console.
+    F.writeFile('/store/data/r1', 'r1');
+    const r1 = F.lookupPath('/store/data/r1').node.slot;
+    const write = r1.handle.write;
+    r1.handle.write = () => { throw new Error('the disk is gone'); };
+    errors.length = 0;
+    check('a write OPFS refuses is EIO', errno(() => F.writeFile('/store/data/r1', 'more')) === EIO && errors.some((e) => /I\/O failed/.test(e)));
+    check('a rename whose header cannot be written fails', errno(() => F.rename('/store/data/r1', '/store/data/r2')) === EIO);
+    r1.handle.write = write;
+    check('and leaves the file under its old name', F.lookupPath('/store/data/r1').node.slot === r1 && errno(() => F.stat('/store/data/r2')) === ENOENT && Object.keys(data.contents).includes('r1'));
+
+    // Directories over directories.
+    F.mkdir('/store/data/d1');
+    F.writeFile('/store/data/d1/f', 'in d1');
+    F.mkdir('/store/data/d2');
+    const d2slot = F.lookupPath('/store/data/d2').node.slot;
+    F.rename('/store/data/d1', '/store/data/d2');
+    check('a directory renamed over an empty one replaces it', F.readFile('/store/data/d2/f', { encoding: 'utf8' }) === 'in d1' && errno(() => F.stat('/store/data/d1')) === ENOENT);
+    check('and the replaced one\'s slot is freed', d2slot.kind === O.KIND_FREE && pool.free.includes(d2slot));
+    F.mkdir('/store/data/d3');
+    check('over one with something in it, ENOTEMPTY', errno(() => F.rename('/store/data/d3', '/store/data/d2')) === ENOTEMPTY && F.isDir(F.stat('/store/data/d3').mode));
+
+    // A duplicated stream keeps an unlinked file as the original does.
+    F.writeFile('/store/data/dup', 'two readers');
+    const s1 = F.open('/store/data/dup', 'r');
+    const s2 = F.dupStream(s1);
+    const dupSlot = s1.node.slot;
+    F.unlink('/store/data/dup');
+    F.close(s1);
+    const buf = new Uint8Array(11);
+    F.read(s2, buf, 0, 11, 0);
+    check('a duplicated stream still reads an unlinked file after the first closes', new TextDecoder().decode(buf) === 'two readers' && !pool.free.includes(dupSlot));
+    F.close(s2);
+    check('and the slot is freed at the last close', pool.free.includes(dupSlot));
+
+    // fallocate and msync.
+    F.writeFile('/store/data/sized', 'abc');
+    let st = F.open('/store/data/sized', 'r+');
+    F.allocate(st, 0, 10_000);
+    check('allocate makes a file that long', F.stat('/store/data/sized').size === 10_000 && F.readFile('/store/data/sized')[9_999] === 0);
+    F.allocate(st, 0, 10);
+    check('and never shorter', F.stat('/store/data/sized').size === 10_000);
+    F.msync(st, new Uint8Array([7, 8, 9]), 4, 3, 0);
+    F.close(st);
+    const back = F.readFile('/store/data/sized');
+    check('msync writes a mapping back at its offset', back[4] === 7 && back[6] === 9 && back[0] === 97);
+
+    // The persistence pass when OPFS will not flush: an error, not silence.
+    F.writeFile('/store/data/dirty', 'unflushed');
+    f.failFlush = true;
+    let synced = 'pending';
+    F.syncfs(false, (err) => (synced = err));
+    await new Promise((r) => setTimeout(r, 10));
+    check('a persistence pass that cannot flush reports EIO', synced?.errno === EIO, String(synced));
+
+    // SQLite's xSync when the flush fails: an I/O error to SQLite, not a crash.
+    f.failFlush = false;
+    let out = await S.tcl(`
+        package require sqlite3
+        sqlite3 db /store/data/sync.db
+        db eval {CREATE TABLE t (v)}
+        list ok
+    `);
+    f.failFlush = true;
+    out = await S.tcl('list [catch {db eval {INSERT INTO t VALUES (1)}} msg] $msg');
+    check('a commit whose fsync fails is an I/O error to SQLite', /^ok 1 .*(disk I\/O error|I\/O)/.test(out ?? ''), out);
+    f.failFlush = false;
+    out = await S.tcl('db eval {INSERT INTO t VALUES (2)}; db onecolumn {SELECT count(*) FROM t WHERE v = 2}');
+    check('and the database goes on once it can', out === 'ok 1', out);
+    await S.tcl('db close');
+    console.error = consoleError;
+    f.closeAll();
+
+    // Slots that are not what a header says: zeros are free, anything else is kept aside.
+    const dir = f.dir('anotherim-store');
+    const put = async (name, bytesOf) => {
+        const h = await (await dir.getFileHandle(name, { create: true })).createSyncAccessHandle();
+        h.write(bytesOf, { at: 0 });
+        h.flush();
+        h.close();
+    };
+    await put('s9000', new Uint8Array(4096));
+    await put('s9001', bytes(5000, 9));
+    S = await session();
+    await openStore(S, env(f, {}));
+    pool = S.FS.lookupPath('/store').node.mount.opts.pool;
+    check('a slot of zeros is a free slot', pool.slots.get(9000)?.kind === S.OPFSFS.KIND_FREE && pool.free.includes(pool.slots.get(9000)));
+    check('a slot that is not ours is kept aside, its bytes untouched', pool.bad.includes(pool.slots.get(9001)) && same(f.file('anotherim-store/s9001').data, bytes(5000, 9)));
+    f.closeAll();
+
+    // A Safari whose handles are promises, with a pool already there: refused, every handle let go.
+    f.asyncHandles = true;
+    S = await session();
+    const refused = await S.OPFSFS.openPool(dir).catch((e) => e);
+    f.asyncHandles = false;
+    check('a pool whose handles answer with promises is refused', refused?.code === 'unsupported', String(refused));
+    check('and every handle it opened is closed again', [...dir.children.values()].every((c) => !c.handle));
+
+    // A refill that a close overtakes: what it made is closed, not added.
+    const other = await f.root.getDirectoryHandle('other', { create: true });
+    const p = await S.OPFSFS.openPool(other);
+    const made = p.free.length;
+    p.free.splice(0);
+    const refill = S.OPFSFS.refill(p);
+    S.OPFSFS.closePool(p);
+    await refill;
+    check('a refill finishing after the close adds nothing', made === S.OPFSFS.MIN_FREE && p.free.length === 0);
+    check('and leaves no handle open', [...other.children.values()].every((c) => !c.handle) && other.children.size === 2 * made);
+}
+
+// ---------------------------------------------------------------------------
+console.log('\n  a damaged tree, mounted:');
+{
+    const f = new FakeOPFS();
+    let S = await session();
+    await openStore(S, env(f, {}));
+    const F = S.FS;
+    const O = S.OPFSFS;
+    const pool = F.lookupPath('/store').node.mount.opts.pool;
+    const slotOf = (p) => F.lookupPath(p).node.slot;
+    // A file whose directory's header is gone.
+    F.mkdir('/store/data/gone');
+    F.writeFile('/store/data/gone/f', 'orphaned');
+    const orphan = slotOf('/store/data/gone/f');
+    O.freeSlot(pool, slotOf('/store/data/gone'));
+    // Two directories, each the other's parent.
+    F.mkdir('/store/data/a');
+    F.mkdir('/store/data/b');
+    const [a, b] = [slotOf('/store/data/a'), slotOf('/store/data/b')];
+    a.parent = b.id;
+    O.writeHeader(pool, a);
+    b.parent = a.id;
+    O.writeHeader(pool, b);
+    // Two directories by one name.
+    F.mkdir('/store/data/d1');
+    F.mkdir('/store/data/d2');
+    const d2 = slotOf('/store/data/d2');
+    d2.name_ = 'd1';
+    O.writeHeader(pool, d2);
+    // Two files by one name, the newer header in the lower slot (it is placed first).
+    F.writeFile('/store/data/p', 'the newer');
+    F.writeFile('/store/data/q', 'the older');
+    const [p, q] = [slotOf('/store/data/p'), slotOf('/store/data/q')];
+    p.name_ = 'q';
+    O.writeHeader(pool, p);
+    O.flushAll(pool);
+    f.closeAll();
+
+    S = await session();
+    await openStore(S, env(f, {}));
+    const G = S.FS;
+    const top = G.readdir('/store');
+    check('a file whose directory is gone comes back at the top', G.readFile(`/store/.orphan-${orphan.id}-f`, { encoding: 'utf8' }) === 'orphaned', top.join(' '));
+    const loop = top.filter((n) => /^\.orphan-\d+-[ab]$/.test(n));
+    check('two directories that are each other\'s parent: one at the top, the other in it', loop.length === 1 && G.readdir(`/store/${loop[0]}`).some((n) => n === 'a' || n === 'b'), top.join(' '));
+    const inData = G.readdir('/store/data');
+    check('two directories by one name are both kept', inData.includes('d1') && inData.includes(`.orphan-${d2.id}-d1`), inData.join(' '));
+    check('two files by one name: the newer header wins wherever it is', G.readFile('/store/data/q', { encoding: 'utf8' }) === 'the newer' && !inData.includes('p'), inData.join(' '));
+    const pool2 = G.lookupPath('/store').node.mount.opts.pool;
+    check('and the older one\'s slot is freed', pool2.slots.get(q.id)?.kind === S.OPFSFS.KIND_FREE);
+    f.closeAll();
 }
 
 console.log(failures ? `\n${failures} check(s) failed` : '\nall checks passed');
