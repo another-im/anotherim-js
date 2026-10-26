@@ -358,6 +358,21 @@ describe('WebNotifier', () => {
         expect(opened).toEqual([[ANN, MIRA]]);
     });
 
+    it('shows a message sent quietly, or a quiet notice, with the browser\'s silent and no renotify', async () => {
+        const { reg, shown } = fakeRegistration();
+        withWorker(async () => reg);
+        const web = new WebNotifier(() => undefined);
+        web.show(keyFor(ANN, MIRA), alert({ silent: true }));
+        web.show(keyFor(ANN, ROOM), alert({ jid: ROOM }), true);
+        web.show(keyFor(WORK, MIRA), alert({ acc: WORK }));
+        await flush();
+        expect(shown.map((n) => [n.options.tag, n.options.silent, (n.options as { renotify?: boolean }).renotify])).toEqual([
+            [keyFor(ANN, MIRA), true, false],
+            [keyFor(ANN, ROOM), true, false],
+            [keyFor(WORK, MIRA), false, true],
+        ]);
+    });
+
     it("with a worker, shows through the registration, whose click the worker handles", async () => {
         const { reg, shown } = fakeRegistration();
         withWorker(async () => reg);
@@ -425,6 +440,18 @@ describe('TauriNotifier', () => {
             expect(asked()).toEqual([
                 ['notify_show', { key: keyFor(ANN, MIRA), title: 'Mira', body: 'hi', icon: null }],
                 ['notify_withdraw', { key: keyFor(ANN, MIRA) }],
+            ]),
+        );
+    });
+
+    it('asks the shell for a silent notice for a message sent quietly, or a quiet one', async () => {
+        const tauri = new TauriNotifier(() => undefined);
+        tauri.show(keyFor(ANN, MIRA), alert({ silent: true }));
+        tauri.show(keyFor(ANN, ROOM), alert({ jid: ROOM }), true);
+        await vi.waitFor(() =>
+            expect(asked('notify_show')).toEqual([
+                ['notify_show', { key: keyFor(ANN, MIRA), title: 'Mira', body: 'hi', icon: null, silent: true }],
+                ['notify_show', { key: keyFor(ANN, ROOM), title: 'Mira', body: 'hi', icon: null, silent: true }],
             ]),
         );
     });

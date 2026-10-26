@@ -15,14 +15,18 @@ export interface AndroidShell {
     notificationsAllowed(): boolean;
     /** Answered through `__anotherNotificationPermission(granted)`. */
     requestNotifications(): void;
-    /** A chat's message: `text` alone, `sender` the room member ("" in a 1:1), the chat's `unread`, `quiet` without sound. */
-    notify(key: string, title: string, text: string, acc: string, jid: string, unread: number, sender: string, quiet: boolean): void;
+    /**
+     * A chat's message: `text` alone, `sender` the room member ("" in a 1:1),
+     * the chat's `unread`, `quiet` without sound, `silent` sent quietly (the
+     * "Quiet messages" channel, ShellNotifications.kt).
+     */
+    notify(key: string, title: string, text: string, acc: string, jid: string, unread: number, sender: string, quiet: boolean, silent: boolean): void;
     /**
      * A message kept sealed while the messages are locked with the phone
      * (`notify <Sealed>`): `body` the words ("2 new messages"), `count` how
      * many came for the chat since the lock. Absent on an older shell.
      */
-    notifyLocked?(key: string, title: string, body: string, acc: string, jid: string, count: number, quiet: boolean): void;
+    notifyLocked?(key: string, title: string, body: string, acc: string, jid: string, count: number, quiet: boolean, silent: boolean): void;
     withdraw(key: string): void;
     /** The notice tapped to open the app, once: `{"acc","jid"}` as JSON, or "". */
     takeActivation(): string;

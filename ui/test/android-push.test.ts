@@ -151,7 +151,7 @@ describe('the Android notifier', () => {
         expect(n.ready()).toBe(true);
         n.show('a\u001fb', { acc: 'a', jid: 'b', title: 'B', body: 'hi', unread: 1, mention: false });
         n.withdraw('a\u001fb');
-        expect(calls).toEqual([['notify', 'a\u001fb', 'B', 'hi', 'a', 'b', 1, '', false], ['withdraw', 'a\u001fb']]);
+        expect(calls).toEqual([['notify', 'a\u001fb', 'B', 'hi', 'a', 'b', 1, '', false, false], ['withdraw', 'a\u001fb']]);
     });
 
     it("hands a room's message to the shell as the words and the sender apart, its unread count, and quiet when asked", () => {
@@ -162,9 +162,16 @@ describe('the Android notifier', () => {
         n.show('a\u001fr@m?join', room);
         n.show('a\u001fr@m?join', { ...room, unread: Number.NaN }, true);
         expect(calls).toEqual([
-            ['notify', 'a\u001fr@m?join', 'Team', 'lunch?', 'a', 'r@m?join', 3, 'mira', false],
-            ['notify', 'a\u001fr@m?join', 'Team', 'lunch?', 'a', 'r@m?join', 0, 'mira', true],
+            ['notify', 'a\u001fr@m?join', 'Team', 'lunch?', 'a', 'r@m?join', 3, 'mira', false, false],
+            ['notify', 'a\u001fr@m?join', 'Team', 'lunch?', 'a', 'r@m?join', 0, 'mira', true, false],
         ]);
+    });
+
+    it('hands a message sent quietly to the shell for its "Quiet messages" channel', () => {
+        const { shell, calls } = fakeShell();
+        const n = new AndroidNotifier(shell, () => {});
+        n.show('a\u001fb', { acc: 'a', jid: 'b', title: 'B', body: 'night', unread: 1, mention: false, silent: true });
+        expect(calls).toEqual([['notify', 'a\u001fb', 'B', 'night', 'a', 'b', 1, '', false, true]]);
     });
 
     it('opens the chat a notice was tapped for: at start, and while running', () => {

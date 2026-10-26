@@ -67,6 +67,13 @@ describe('summaryOf', () => {
         expect(summaryOf(`${room}}`)).toEqual({ sender: 'team@conf.example.org', count: 2, kind: 'message', nick: 'carol' });
         for (const other of ['false', '1', '"true"', 'null']) expect(summaryOf(`${room},"mention":${other}}`).mention).toBeUndefined();
     });
+
+    it('reads a message sent quietly only where mod_apush says `silent: true`', () => {
+        const chat = '{"v":2,"kind":"message","chat":"bob@example.org","count":1';
+        expect(summaryOf(`${chat},"silent":true}`)).toEqual({ sender: 'bob@example.org', count: 1, kind: 'message', silent: true });
+        expect(summaryOf(`${chat}}`).silent).toBeUndefined();
+        for (const other of ['false', '1', '"true"', 'null']) expect(summaryOf(`${chat},"silent":${other}}`).silent).toBeUndefined();
+    });
 });
 
 describe('base64', () => {

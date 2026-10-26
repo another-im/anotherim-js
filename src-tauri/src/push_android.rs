@@ -94,10 +94,11 @@ pub extern "system" fn Java_im_another_messenger_PushCrypto_map(mut env: JNIEnv,
 
 /// A push the connector decrypted (apushd's JSON body), or an FCM data
 /// message put in that shape (PushRoute.fcmBody): the notice it becomes,
-/// as JSON `{"acc","jid","kind","title","body","count","mention"}`, or
+/// as JSON `{"acc","jid","kind","title","body","count","mention","silent"}`, or
 /// `{"error"}`: `body` is push_notice.rs's "3 new messages" (or "Mentioned
 /// you"), never a message's text; `mention` the summary's flag, which
-/// PushMutes.kt lets ring in a room muted but for mentions.
+/// PushMutes.kt lets ring in a room muted but for mentions; `silent` the
+/// summary's own, a message sent quietly, posted on the quiet channel.
 #[unsafe(no_mangle)]
 pub extern "system" fn Java_im_another_messenger_PushCrypto_open(mut env: JNIEnv, _this: JObject, path: JString, content: JByteArray) -> jstring {
     let path = PathBuf::from(string(&mut env, &path));
@@ -139,9 +140,12 @@ pub extern "system" fn Java_im_another_messenger_PushCrypto_open(mut env: JNIEnv
             let call = body.kind == "call" || summary.as_ref().is_some_and(|s| s.call);
             let count = summary.as_ref().map(|s| s.count).unwrap_or(1);
             let mention = summary.as_ref().is_some_and(|s| s.mention);
+            // Sent quietly (mod_apush's `silent`): the "Quiet messages"
+            // channel (ShellNotifications.kt). Never a call's.
+            let silent = !call && summary.as_ref().is_some_and(|s| s.silent);
             let jid = summary.map(|s| s.sender).unwrap_or_default();
             let kind = if call { "voip" } else { "alert" };
-            serde_json::json!({ "acc": acc, "jid": jid, "kind": kind, "title": title, "body": text, "count": count, "mention": mention })
+            serde_json::json!({ "acc": acc, "jid": jid, "kind": kind, "title": title, "body": text, "count": count, "mention": mention, "silent": silent })
         }
     };
     ret(&env, out.to_string())

@@ -66,7 +66,8 @@ export function mentioned(count: number): string {
  * notices are English too. A muted chat's push is shown silent (but a
  * mention where mentions get through, `mentionGetsThrough`): the browser
  * promised a notice for every push (`userVisibleOnly`), so none at all would
- * become its own generic one.
+ * become its own generic one. A message sent quietly (the summary's
+ * `silent`) is shown silent too, a call never.
  */
 export function notice(
     body: PushBody,
@@ -81,6 +82,7 @@ export function notice(
     const who = sender ? (summary?.nick && !call ? `${summary.nick} · ${named}` : named) : '';
     const title = call ? (who ? `Call from ${who}` : 'Incoming call') : who || 'another.im';
     const count = summary?.count ?? 1;
+    const quiet = !!ctx.muted || (!call && summary?.silent === true);
     const text = call ? 'Open another.im to answer.' : sender ? (summary?.mention ? mentioned(count) : newMessages(count)) : 'New message';
     return {
         title,
@@ -93,8 +95,8 @@ export function notice(
             // message (state/notifications.ts keyFor, the same acc\u001fjid tag);
             // without a sender, one per account.
             tag: noticeKey(acc, sender || '*'),
-            renotify: !ctx.muted,
-            silent: !!ctx.muted,
+            renotify: !quiet,
+            silent: quiet,
             requireInteraction: call && !ctx.muted,
             data: { acc, jid: sender },
         },

@@ -38,6 +38,10 @@ pub struct Summary {
     /// mod_apush's `mention: true`: a groupchat push that mentions this
     /// user. Absent (false) on every other push.
     pub mention: bool,
+    /// mod_apush's `silent: true`: the message was sent quietly
+    /// (urn:tacky:silent:0, libtacky's docs/protocol/silent-0.md), so its
+    /// notice goes up without sound, vibration or banner, but goes up.
+    pub silent: bool,
 }
 
 /// A JID as notice keys compare it: the local part and the domain

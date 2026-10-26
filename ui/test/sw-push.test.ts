@@ -134,6 +134,39 @@ describe('a push that is a mention', () => {
     });
 });
 
+describe('a push for a message sent quietly', () => {
+    const push = async (fields: Record<string, string | number | boolean>, m: Mirror = mirror()) => {
+        const { rec, pub } = await account();
+        const enc = await seal(pub, summary({ chat: 'bob@example.org', count: 1, ...fields }));
+        return pushNotice({ v: 2, kind: 'message', t: 'T', enc }, rec, m);
+    };
+
+    it('is shown, worded as any, but silent and without renotify', async () => {
+        const n = await push({ silent: true, count: 2 });
+        expect([n.title, n.options.body]).toEqual(['bob', '2 new messages']);
+        expect(n.options.silent).toBe(true);
+        expect(n.options.renotify).toBe(false);
+        expect(n.options.tag).toBe('ann@another.im\u001fbob@example.org');
+    });
+
+    it('takes only a JSON true, as mod_apush writes it', async () => {
+        for (const other of [false, 1, 'true']) expect((await push({ silent: other })).options.silent).toBe(false);
+    });
+
+    it("keeps a room's mention sent quietly quiet, and still says it is a mention", async () => {
+        const n = await push({ chat: 'team@conf.another.im', nick: 'carol', name: 'Team', mention: true, silent: true }, mirror({}, [], ['team@conf.another.im']));
+        expect(n.options.body).toBe('Mentioned you');
+        expect(n.options.silent).toBe(true);
+    });
+
+    it('never quiets a call', async () => {
+        const n = await push({ kind: 'call', chat: 'mira@example.org', silent: true });
+        expect(n.title).toBe('Call from mira');
+        expect(n.options.silent).toBe(false);
+        expect(n.options.requireInteraction).toBe(true);
+    });
+});
+
 describe('a burst of pushes for one chat', () => {
     it('rings once while the notice is up, and again after the window or once it was read', () => {
         const t0 = 1_000_000;

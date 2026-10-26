@@ -47,6 +47,27 @@ class PushConnectTest {
     assertEquals(setOf("push_connect"), ctx.prefs.keys)
   }
 
+  @Test fun aSummarySentQuietlyKeepsItsFlagForTheRunsFallback() {
+    PushConnect.remember(ctx, push("ann@example.org", "bob@example.org").copy(silent = true), false, t0)
+    PushConnect.remember(ctx, push("ann@example.org", "carol@example.org"), false, t0)
+    val all = PushConnect.take(ctx, t0 + 1)
+    assertTrue(all.first { it.jid == "bob@example.org" }.silent)
+    assertFalse(all.first { it.jid == "carol@example.org" }.silent)
+    // not the mute's quiet: that is apart
+    assertFalse(all.first { it.jid == "bob@example.org" }.quiet)
+  }
+
+  @Test fun aNotifySentQuietlySaysSoHoweverTheWireSpellsIt() {
+    val chats = mapOf("bob@example.org" to PushConnect.Chat("Bob", false))
+    for (v in listOf("true", "1", "\"1\"")) {
+      val n = PushConnect.notice(notify("""{"acc":"a","jid":"bob@example.org","nick":"bob","body":"night","silent":$v}"""), chats, emptyMap(), t0)!!
+      assertTrue(v, n.silent)
+      assertEquals("night", n.text)
+    }
+    assertFalse(PushConnect.notice(notify("""{"acc":"a","jid":"bob@example.org","body":"x"}"""), chats, emptyMap(), t0)!!.silent)
+    assertFalse(PushConnect.notice(notify("""{"acc":"a","jid":"bob@example.org","body":"x","silent":false}"""), chats, emptyMap(), t0)!!.silent)
+  }
+
   @Test fun theBackendsFramesAreReadAsTheWireWritesThem() {
     assertEquals(PushConnect.Frame.Result("headless-status", "plaintext"), PushConnect.parse("""["result","headless-status","plaintext"]"""))
     assertEquals(PushConnect.Frame.Error("headless-accounts", "no"), PushConnect.parse("""["error","headless-accounts","no"]"""))

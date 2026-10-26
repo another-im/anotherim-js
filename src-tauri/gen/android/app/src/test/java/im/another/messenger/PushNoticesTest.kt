@@ -32,6 +32,29 @@ class PushNoticesTest {
     assertFalse(open(*room, "mention" to "true").mention)
   }
 
+  @Test fun sentQuietlyIsReadOnlyWhenTrueAndNeverForACall() {
+    val chat = arrayOf<Pair<String, Any>>("acc" to "ann@another.im", "jid" to "bob@example.org", "kind" to "alert", "title" to "bob", "count" to 2)
+    val q = open(*chat, "silent" to true)
+    assertTrue(q.silent)
+    // worded as any: who and how many
+    assertEquals("2 new messages", q.body)
+    assertFalse(open(*chat).silent)
+    assertFalse(open(*chat, "silent" to false).silent)
+    assertFalse(open(*chat, "silent" to "true").silent)
+    assertFalse(open(*chat, "silent" to 1).silent)
+    // a mention sent quietly is both
+    val m = open("acc" to "a", "jid" to "team@conf.another.im", "title" to "carol · Team", "count" to 1, "mention" to true, "silent" to true)
+    assertTrue(m.mention && m.silent)
+    // a call rings, whatever the flag
+    assertFalse(open("acc" to "a", "jid" to "mira@example.org", "kind" to "voip", "title" to "Call from mira", "silent" to true).silent)
+  }
+
+  @Test fun aMessageSentQuietlyGoesOnTheQuietChannel() {
+    assertEquals("messages", PushNotices.channelFor(false))
+    assertEquals("quiet_messages", PushNotices.channelFor(true))
+    assertEquals(PushNotices.QUIET_CHANNEL, PushNotices.channelFor(true))
+  }
+
   @Test fun anUpperCaseAccountKeysAsTheServerAndThePageWriteIt() {
     // PushCrypto.open gives the account as the page typed it, the sender as the server keeps it
     val p = open("acc" to "Ann@Another.IM", "jid" to "Alice@Example.org", "title" to "alice", "count" to 1)

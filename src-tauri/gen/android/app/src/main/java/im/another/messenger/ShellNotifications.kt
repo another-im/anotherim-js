@@ -31,6 +31,13 @@ import androidx.core.content.ContextCompat
  * The state rides in the notice's extras, so a process the distributor
  * started only for one push reads back what the last one left.
  *
+ * A message sent quietly (urn:tacky:silent:0: the page's and the headless
+ * backend's `notify <Notify>` `silent`, a push's sealed `silent`) is posted
+ * on a second channel, "Quiet messages" (PushNotices.QUIET_CHANNEL, low
+ * importance): in the shade, counted and grouped as any other, but with no
+ * sound, no vibration and no peek. A chat's next loud message moves its
+ * notice back to "Messages" and rings.
+ *
  * They are one group: when two or more chats have a notice, an InboxStyle
  * summary counts their messages and lists them, a line a chat ("Bob: hi",
  * "3 new messages from alice"; ChatNotices.summary).
@@ -40,7 +47,8 @@ import androidx.core.content.ContextCompat
  * one left.
  */
 object ShellNotifications {
-  const val CHANNEL = "messages"
+  const val CHANNEL = PushNotices.CHANNEL
+  const val QUIET_CHANNEL = PushNotices.QUIET_CHANNEL
   const val ACTION_OPEN = "im.another.messenger.OPEN_CHAT"
   const val EXTRA_ACC = "acc"
   const val EXTRA_JID = "jid"
@@ -72,6 +80,15 @@ object ShellNotifications {
         }
       )
     }
+    if (nm.getNotificationChannel(QUIET_CHANNEL) == null) {
+      nm.createNotificationChannel(
+        NotificationChannel(QUIET_CHANNEL, "Quiet messages", NotificationManager.IMPORTANCE_LOW).apply {
+          description = "Messages sent without sound"
+          enableVibration(false)
+          setSound(null, null)
+        }
+      )
+    }
   }
 
   private fun id(key: String): Int = key.hashCode()
@@ -91,67 +108,80 @@ object ShellNotifications {
    * A message read out of the store: the page's own notice, or the push
    * worker's headless backend's. `text` is the message, `sender` a room
    * member's nick ("" in a 1:1), `unread` the chat's unread count as tacky
-   * says it (0: not known). `silent`: shown without sound or vibration.
+   * says it (0: not known). `silent`: shown without sound or vibration;
+   * `quietChannel`: the message was sent quietly, posted on [QUIET_CHANNEL].
    */
   @Synchronized
   fun showMessage(
     context: Context, rawKey: String, title: String, text: String, acc: String, jid: String,
-    sender: String = "", unread: Int = 0, silent: Boolean = false,
+    sender: String = "", unread: Int = 0, silent: Boolean = false, quietChannel: Boolean = false,
   ) {
     if (!allowed(context)) return
     val key = ChatNotices.key(rawKey)
     val now = System.currentTimeMillis()
     val shade = shade(context, now)
     val post = ChatNotices.readable(shade[key], key, acc, jid, title, sender, text, unread, now)
-    post(context, post.notice, silent || !post.alert, shade)
+    post(context, post.notice, silent || !post.alert, shade, quietChannel)
   }
 
   /**
    * A push's own summary ("3 new messages", PushNotices): `count` the
    * push's message count, 0 for a call or a senderless push. Not shown
    * over the chat's messages already read (ChatNotices.sealed). `silent`:
-   * a repeat, or a chat muted with mentions on (PushMutes).
+   * a repeat, or a chat muted with mentions on (PushMutes); `quietChannel`:
+   * the summary says the message was sent quietly.
    */
   @Synchronized
-  fun showSealed(context: Context, rawKey: String, title: String, body: String, acc: String, jid: String, count: Int, silent: Boolean = false) {
+  fun showSealed(
+    context: Context, rawKey: String, title: String, body: String, acc: String, jid: String, count: Int,
+    silent: Boolean = false, quietChannel: Boolean = false,
+  ) {
     if (!allowed(context)) return
     val key = ChatNotices.key(rawKey)
     val now = System.currentTimeMillis()
     val shade = shade(context, now)
     val post = ChatNotices.sealed(shade[key], key, acc, jid, title, body, count, now) ?: return
-    post(context, post.notice, silent || !post.alert, shade)
+    post(context, post.notice, silent || !post.alert, shade, quietChannel)
   }
 
   /**
    * A message kept sealed while the messages are locked with the phone
    * (ChatNotices.locked): `count` how many came for the chat since the
-   * lock, `body` the page's words for them ("2 new messages").
+   * lock, `body` the page's words for them ("2 new messages");
+   * `quietChannel`: `notify <Sealed>` says it was sent quietly.
    */
   @Synchronized
-  fun showLocked(context: Context, rawKey: String, title: String, body: String, acc: String, jid: String, count: Int, silent: Boolean = false) {
+  fun showLocked(
+    context: Context, rawKey: String, title: String, body: String, acc: String, jid: String, count: Int,
+    silent: Boolean = false, quietChannel: Boolean = false,
+  ) {
     if (!allowed(context)) return
     val key = ChatNotices.key(rawKey)
     val now = System.currentTimeMillis()
     val shade = shade(context, now)
     val post = ChatNotices.locked(shade[key], key, acc, jid, title, body, count, now)
-    post(context, post.notice, silent || !post.alert, shade)
+    post(context, post.notice, silent || !post.alert, shade, quietChannel)
   }
 
-  private fun post(context: Context, n: ChatNotices.Notice, silent: Boolean, shade: LinkedHashMap<String, ChatNotices.Notice>) {
+  private fun post(
+    context: Context, n: ChatNotices.Notice, silent: Boolean, shade: LinkedHashMap<String, ChatNotices.Notice>,
+    quietChannel: Boolean = false,
+  ) {
     channel(context)
     val tap = PendingIntent.getActivity(
       context, id(n.key), openIntent(context, n.acc, n.jid), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
     )
-    val b = NotificationCompat.Builder(context, CHANNEL)
+    val b = NotificationCompat.Builder(context, PushNotices.channelFor(quietChannel))
       .setSmallIcon(R.drawable.ic_stat_notify)
       .setContentTitle(n.title)
       .setContentText(n.text)
       .setNumber(n.count)
       .setCategory(Notification.CATEGORY_MESSAGE)
-      .setPriority(NotificationCompat.PRIORITY_HIGH)
+      // Below API 26 there are no channels: the priority and setSilent say it.
+      .setPriority(if (quietChannel) NotificationCompat.PRIORITY_LOW else NotificationCompat.PRIORITY_HIGH)
       .setAutoCancel(true)
       .setOnlyAlertOnce(false)
-      .setSilent(silent)
+      .setSilent(silent || quietChannel)
       .setContentIntent(tap)
       .setGroup(GROUP)
       .addExtras(Bundle().apply {
