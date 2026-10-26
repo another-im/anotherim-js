@@ -55,6 +55,7 @@ const NAMES = {
     code: 'code',
     terminal: 'terminal',
     tag: 'hash',
+    tags: 'tags',
     // Navigation and the window.
     close: 'x',
     add: 'plus',

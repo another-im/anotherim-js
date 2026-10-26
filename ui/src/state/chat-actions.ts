@@ -6,6 +6,7 @@ import { isPm } from './muc-pm.js';
 import type { MenuItem } from './ui.js';
 import { t } from '../i18n/index.js';
 import { isSelfChat } from './self-chat.js';
+import { tagMatches, tags } from './tags.js';
 import { roomMirror } from './room-mirror.js';
 
 /** Where the views have long imported it from. */
@@ -267,12 +268,23 @@ export class ChatActions {
         return this.#filter.trim() ? [...chats, ...this.contacts(rows, acc)] : chats;
     }
 
-    /** `visible`'s conversations alone: the list's "Chats" section while the search box holds words. */
+    /**
+     * `visible`'s conversations alone: the list's "Chats" section while the
+     * search box holds words. Otherwise narrowed by the tag in front while
+     * the tag bar is out (state/tags.ts); a search looks past the tag.
+     */
     chats(rows: readonly ChatEntry[], acc = this.#store.state.activeAccount): ChatEntry[] {
         const q = this.#filter.trim().toLowerCase();
+        const mine = this.untagged(rows, acc);
+        if (q) return mine.filter((c) => matchesFilter(c, q, acc));
+        const filter = tags(this.#store).filter;
+        return Object.keys(filter).length ? mine.filter((c) => tagMatches(filter, c, chatAcc(c, acc))) : mine;
+    }
+
+    /** The account in front's conversations as the sort button's switches leave them, before any tag or search: what the tag bar counts. */
+    untagged(rows: readonly ChatEntry[], acc = this.#store.state.activeAccount): ChatEntry[] {
         const shown = this.shown;
-        const mine = this.active(rows, acc).filter((c) => chatAcc(c, acc) === acc && shownBy(c, shown, chatAcc(c, acc)));
-        return q ? mine.filter((c) => matchesFilter(c, q, acc)) : mine;
+        return this.active(rows, acc).filter((c) => chatAcc(c, acc) === acc && shownBy(c, shown, chatAcc(c, acc)));
     }
 
     /**
