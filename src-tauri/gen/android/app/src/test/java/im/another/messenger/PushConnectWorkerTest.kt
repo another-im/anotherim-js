@@ -1,0 +1,382 @@
+package im.another.messenger
+
+import android.app.Notification
+import android.content.Context
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
+import androidx.core.app.NotificationCompat
+import androidx.work.ListenableWorker
+import androidx.work.WorkInfo
+import androidx.work.WorkManager
+import androidx.work.testing.TestListenableWorkerBuilder
+import androidx.work.testing.WorkManagerTestInitHelper
+import org.json.JSONArray
+import org.json.JSONObject
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.shadows.ShadowNetworkCapabilities
+
+/*
+ * Connect-on-push, the run (PushConnectWorker over PushConnect's rules): the
+ * headless backend started, asked how the store is, unlocked with this
+ * device's key where it can be, the accounts and their chat lists read,
+ * the `notify <Notify>` events posted as real notices, and the summaries
+ * of whatever the run could not settle shown at the end. The backend is
+ * NativeFake's, answering each frame as libtacky would.
+ */
+@RunWith(RobolectricTestRunner::class)
+class PushConnectWorkerTest {
+  private val app get() = Robo.app
+  private val unlockBefore = PushConnect.unlock
+
+  @Before fun setUp() {
+    Robo.reset()
+    Robo.grantNotifications()
+    app.getSharedPreferences("push_connect", Context.MODE_PRIVATE).edit().clear().commit()
+    online(true)
+  }
+
+  @After fun tearDown() {
+    PushConnect.unlock = unlockBefore
+  }
+
+  private fun online(yes: Boolean) {
+    val cm = app.getSystemService(ConnectivityManager::class.java)
+    val caps = ShadowNetworkCapabilities.newInstance()
+    if (yes) shadowOf(caps).addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+    shadowOf(cm).setNetworkCapabilities(cm.activeNetwork, caps)
+  }
+
+  /** A push for `jid` kept for the run, as PushServiceImpl keeps it. */
+  private fun pushFor(jid: String, count: Int = 1, acc: String = "ann@x") {
+    val push = PushNotices.fromOpen(JSONObject().put("acc", acc).put("jid", jid).put("count", count))
+    PushConnect.remember(app, push, false, System.currentTimeMillis() - 1)
+  }
+
+  private fun run(): ListenableWorker.Result {
+    val worker = TestListenableWorkerBuilder.from(app, PushConnectWorker::class.java).build() as PushConnectWorker
+    return worker.doWork()
+  }
+
+  private fun event(module: String, name: String, args: JSONObject) = JSONArray().put("event").put(module).put("<$name>").put(args).toString()
+
+  private fun result(token: String, data: Any?) = JSONArray().put("result").put(token).put(data ?: JSONObject.NULL).toString()
+
+  private fun error(token: String, message: String) = JSONArray().put("error").put(token).put(message).toString()
+
+  /** libtacky behind the frames: what each request answers, and the events that follow the chat lists. */
+  private inner class Backend {
+    var info: Any? = JSONObject().put("status", "unlocked").put("split", false)
+    var infoError: String? = null
+    var status = "unlocked"
+    var statusError: String? = null
+    var afterUnlock = "unlocked"
+    var accounts: Any = JSONArray().put("ann@x")
+    var accountsError: String? = null
+    var chats: Any = JSONArray().put(JSONObject().put("jid", "bob@x").put("name", "Bob")).put(JSONObject().put("jid", "room@muc.x").put("name", "Room").put("groupchat", true))
+    var chatsError: String? = null
+    /** Sent before the chat lists are answered. */
+    val early = ArrayList<String>()
+    /** Sent after them. */
+    val events = ArrayList<String>()
+    val asked = ArrayList<String>()
+    private var statuses = 0
+
+    fun install() {
+      NativeFake.onSend = { text ->
+        val f = JSONArray(text)
+        val call = f.getString(0) + " " + f.getString(1)
+        asked.add(call)
+        val token = f.optString(3)
+        when (call) {
+          "storage info" -> NativeFake.frames.add(infoError?.let { error(token, it) } ?: result(token, info))
+          "storage status" -> NativeFake.frames.add(
+            statusError?.let { error(token, it) } ?: result(token, if (statuses++ == 0) status else afterUnlock),
+          )
+          "storage unlock" -> NativeFake.frames.add(result(token, null))
+          "account list" -> {
+            NativeFake.frames.add(accountsError?.let { error(token, it) } ?: result(token, accounts))
+            NativeFake.frames.addAll(early)
+          }
+          "chatlist get" -> {
+            NativeFake.frames.add(chatsError?.let { error(token, it) } ?: result(token, chats))
+            NativeFake.frames.addAll(events)
+            events.clear()
+          }
+        }
+      }
+    }
+  }
+
+  private fun connected(acc: String = "ann@x") = event("conn", "State", JSONObject().put("acc", acc).put("state", "connected"))
+  private fun catchup(done: Boolean, acc: String = "ann@x") = event("message", if (done) "CatchupDone" else "CatchupStarted", JSONObject().put("acc", acc).put("jid", ""))
+  private fun notify(jid: String, body: String, nick: String = "", acc: String = "ann@x") =
+    event("notify", "Notify", JSONObject().put("acc", acc).put("jid", jid).put("body", body).put("nick", nick).put("unread", 1))
+
+  private fun chat(acc: String, jid: String): Notification? = Robo.notices()[ChatNotices.key("$acc\u001f$jid").hashCode()]
+
+  private fun lines(n: Notification) = NotificationCompat.MessagingStyle.extractMessagingStyleFromNotification(n)?.messages?.map { it.text.toString() }
+
+  // -- runs that settle ----------------------------------------------------------------
+
+  @Test fun aRunPostsTheRealNoticesAndDropsTheSummariesItSettled() {
+    pushFor("bob@x")
+    pushFor("cid@x")
+    val b = Backend()
+    b.events.addAll(listOf(connected(), catchup(false), notify("bob@x", "hi"), notify("room@muc.x?join", "yo", nick = "mira"), catchup(true)))
+    b.install()
+    assertEquals(ListenableWorker.Result.success(), run())
+    // The frames in order: storage info, set_active 0, status, the accounts, a chat list each.
+    assertEquals(listOf("storage info", "conn set_active", "storage status", "account list", "chatlist get"), b.asked)
+    assertEquals("""{"active":0}""", JSONArray(NativeFake.sent[1]).getJSONObject(2).toString())
+    assertEquals(1, NativeFake.attached)
+    assertEquals(1, NativeFake.mediaLoads)
+    assertEquals(1, NativeFake.stopped)
+    assertEquals(listOf("hi"), lines(chat("ann@x", "bob@x")!!))
+    assertEquals("Bob", chat("ann@x", "bob@x")!!.extras.getCharSequence(Notification.EXTRA_TITLE).toString())
+    assertEquals(listOf("yo"), lines(chat("ann@x", "room@muc.x")!!))
+    // cid@x's summary goes too: its account settled, tacky said what alerts.
+    assertNull(chat("ann@x", "cid@x"))
+    assertTrue(PushConnect.pending(app).isEmpty())
+  }
+
+  @Test fun aNoticeBeforeItsChatListWaitsForTheNamesAndOwnReadsWithdraw() {
+    pushFor("bob@x")
+    val b = Backend()
+    b.early.add(notify("bob@x", "early"))
+    // An account not among the enabled ones: its notice goes out with what is known.
+    b.early.add(notify("zed@x", "hello", acc = "other@x"))
+    b.events.addAll(listOf(connected(), notify("room@muc.x?join", "x", nick = "m"), catchup(true)))
+    b.events.add(event("message", "OwnRead", JSONObject().put("acc", "ann@x").put("jid", "room@muc.x?join")))
+    b.events.add(event("message", "OwnRead", JSONObject().put("acc", "ann@x").put("jid", "")))
+    b.events.add(event("notify", "Sealed", JSONObject().put("acc", "ann@x")))
+    b.events.add(event("message", "CatchupStarted", JSONObject().put("acc", "ann@x").put("jid", "bob@x")))
+    b.install()
+    run()
+    assertEquals("Bob", chat("ann@x", "bob@x")!!.extras.getCharSequence(Notification.EXTRA_TITLE).toString())
+    assertEquals("zed@x", chat("other@x", "zed@x")!!.extras.getCharSequence(Notification.EXTRA_TITLE).toString())
+    assertNull(chat("ann@x", "room@muc.x"))
+  }
+
+  @Test fun aChatListRefusedLeavesTheAddressAsTheTitle() {
+    pushFor("bob@x")
+    val b = Backend()
+    b.chatsError = "no such account"
+    b.events.addAll(listOf(connected(), notify("bob@x", "hi"), catchup(true)))
+    b.install()
+    run()
+    assertEquals("bob@x", chat("ann@x", "bob@x")!!.extras.getCharSequence(Notification.EXTRA_TITLE).toString())
+  }
+
+  @Test fun anAccountThatFailsKeepsItsSummary() {
+    pushFor("bob@x", count = 3)
+    val b = Backend()
+    b.events.add(event("conn", "AuthError", JSONObject().put("acc", "ann@x")))
+    b.events.add(event("conn", "Disconnected", JSONObject().put("acc", "")))
+    b.install()
+    run()
+    val n = chat("ann@x", "bob@x")!!
+    assertEquals(PushNotices.newMessages(3), n.extras.getCharSequence(Notification.EXTRA_TEXT).toString())
+  }
+
+  // -- runs that break -------------------------------------------------------------------
+
+  @Test fun aSplitStoreBreaksTheRunAtOnceAndTheSummariesShow() {
+    pushFor("bob@x", count = 2)
+    val b = Backend()
+    b.info = JSONObject().put("split", true)
+    b.install()
+    run()
+    assertEquals(listOf("storage info", "conn set_active"), b.asked)
+    assertEquals(PushNotices.newMessages(2), chat("ann@x", "bob@x")!!.extras.getCharSequence(Notification.EXTRA_TEXT).toString())
+    assertEquals(1, NativeFake.stopped)
+  }
+
+  @Test fun anOlderBackendWithoutStorageInfoIsAskedItsStatus() {
+    pushFor("bob@x")
+    val b = Backend()
+    b.infoError = "no such method"
+    b.events.addAll(listOf(connected(), catchup(true)))
+    b.install()
+    run()
+    assertTrue(b.asked.contains("storage status"))
+    assertTrue(b.asked.contains("account list"))
+  }
+
+  @Test fun aLockedStoreOpensWithThisDevicesKeyOrBreaksTheRun() {
+    pushFor("bob@x")
+    // No key kept: broken.
+    var b = Backend()
+    b.status = "locked"
+    b.install()
+    run()
+    assertFalse(b.asked.contains("storage unlock"))
+    assertNotNull(chat("ann@x", "bob@x"))
+    // A key: unlocked, asked again, opened for calls only: broken.
+    Robo.nm.cancelAll()
+    pushFor("bob@x")
+    PushConnect.unlock = { JSONObject().put("key", "K1") }
+    b = Backend()
+    b.status = "locked"
+    b.afterUnlock = "call"
+    b.install()
+    run()
+    assertEquals(listOf("storage info", "conn set_active", "storage status", "storage unlock", "storage status"), b.asked)
+    assertEquals("K1", JSONArray(NativeFake.sent.first { it.contains("unlock") }).getJSONObject(2).getString("key"))
+    assertNotNull(chat("ann@x", "bob@x"))
+    // Opened for everything: the accounts.
+    pushFor("bob@x")
+    b = Backend()
+    b.status = "locked"
+    b.events.addAll(listOf(connected(), catchup(true)))
+    b.install()
+    run()
+    assertTrue(b.asked.contains("account list"))
+  }
+
+  @Test fun aStoreInTheCallTierAlreadyOrRefusingItsStatusBreaksTheRun() {
+    pushFor("bob@x")
+    var b = Backend()
+    b.status = "call"
+    b.install()
+    run()
+    assertFalse(b.asked.contains("account list"))
+    pushFor("bob@x")
+    b = Backend()
+    b.statusError = "busy"
+    b.install()
+    run()
+    assertFalse(b.asked.contains("account list"))
+    pushFor("bob@x")
+    b = Backend()
+    b.accountsError = "nope"
+    b.install()
+    run()
+    assertFalse(b.asked.contains("chatlist get"))
+    // No enabled account at all.
+    pushFor("bob@x")
+    b = Backend()
+    b.accounts = JSONArray()
+    b.install()
+    run()
+    assertNotNull(chat("ann@x", "bob@x"))
+  }
+
+  @Test fun aBackendThatCannotBeWrittenToBreaksTheRun() {
+    pushFor("bob@x")
+    NativeFake.sendOk = false
+    run()
+    assertEquals(1, NativeFake.stopped)
+    assertNotNull(chat("ann@x", "bob@x"))
+  }
+
+  @Test fun theAppTakingTheBackendOverEndsTheRunWithoutSummaries() {
+    pushFor("bob@x")
+    val b = Backend()
+    b.install()
+    NativeFake.onPoll = { if (b.asked.contains("account list")) NativeFake.adopted = true }
+    run()
+    assertEquals(0, NativeFake.stopped)
+    assertNull(chat("ann@x", "bob@x"))
+    assertTrue(PushConnect.pending(app).isEmpty())
+  }
+
+  @Test fun aRunStoppedByTheSystemShowsTheSummaries() {
+    pushFor("bob@x")
+    val worker = TestListenableWorkerBuilder.from(app, PushConnectWorker::class.java).build() as PushConnectWorker
+    Backend().install()
+    NativeFake.onPoll = { worker.stop(WorkInfo.STOP_REASON_TIMEOUT) }
+    worker.doWork()
+    assertNotNull(chat("ann@x", "bob@x"))
+  }
+
+  // -- runs that never start ------------------------------------------------------------------
+
+  @Test fun nothingWaitingIsNothingToDo() {
+    assertEquals(ListenableWorker.Result.success(), run())
+    assertTrue(NativeFake.sent.isEmpty())
+    assertEquals(0, NativeFake.attached)
+  }
+
+  @Test fun withTheAppUpTheSummariesGoAsBeforeUnlessThePageIsInFront() {
+    pushFor("bob@x")
+    NativeFake.appUp = true
+    run()
+    assertNotNull(chat("ann@x", "bob@x"))
+    assertTrue(PushConnect.pending(app).isEmpty())
+    Robo.nm.cancelAll()
+    pushFor("bob@x")
+    MainActivity.inFront = true
+    run()
+    assertNull(chat("ann@x", "bob@x"))
+  }
+
+  @Test fun withoutANetworkTheSummariesShow() {
+    pushFor("bob@x")
+    online(false)
+    run()
+    assertNotNull(chat("ann@x", "bob@x"))
+    assertEquals(0, NativeFake.attached)
+  }
+
+  @Test fun aBackendThatWillNotStartShowsTheSummariesOrLeavesThemToTheApp() {
+    pushFor("bob@x")
+    NativeFake.startError = "the store is open elsewhere"
+    run()
+    assertNotNull(chat("ann@x", "bob@x"))
+    // Refused because the app's backend came up meanwhile: handed off, and
+    // with the page in front it says what it has itself.
+    Robo.nm.cancelAll()
+    pushFor("bob@x")
+    NativeFake.startError = "the app runs"
+    NativeFake.appUpAfterStart = true
+    MainActivity.inFront = true
+    run()
+    assertNull(chat("ann@x", "bob@x"))
+    assertTrue(PushConnect.pending(app).isEmpty())
+  }
+
+  @Test fun aRunThatThrowsStopsTheBackendEndsItsCallsAndShowsTheSummaries() {
+    pushFor("bob@x")
+    NativeFake.startThrows = IllegalStateException("boom")
+    val shell = CallsShell.get(app)
+    shell.coordinator.backendEvent("Incoming", "ann@x", "s1", "bob@x", false)
+    assertTrue(shell.coordinator.hasCalls())
+    run()
+    assertEquals(1, NativeFake.stopped)
+    assertFalse(shell.coordinator.hasCalls())
+    assertNotNull(chat("ann@x", "bob@x"))
+    // Adopted meanwhile: nothing stopped, nothing shown.
+    Robo.nm.cancelAll()
+    pushFor("bob@x")
+    NativeFake.adopted = true
+    run()
+    assertEquals(1, NativeFake.stopped)
+    assertNull(chat("ann@x", "bob@x"))
+  }
+
+  @Test fun onAndroid11TheJobIsAQuietForegroundService() {
+    val worker = TestListenableWorkerBuilder.from(app, PushConnectWorker::class.java).build() as PushConnectWorker
+    val info = worker.getForegroundInfo()
+    assertEquals(PushConnect.NOTICE_ID, info.notificationId)
+    assertEquals(Background.CHANNEL, info.notification.channelId)
+    assertNotNull(Robo.nm.getNotificationChannel(Background.CHANNEL))
+  }
+
+  @Test fun aPushQueuesTheNextRunBehindTheOneInProgress() {
+    WorkManagerTestInitHelper.initializeTestWorkManager(app)
+    PushConnectWorker.enqueue(app)
+    PushConnectWorker.enqueue(app)
+    val infos = WorkManager.getInstance(app).getWorkInfosForUniqueWork(PushConnectWorker.WORK).get()
+    assertTrue(infos.isNotEmpty())
+  }
+}

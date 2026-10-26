@@ -96,6 +96,9 @@ object FakeAndroidKeyStore {
 
   class Store : KeyStoreSpi() {
     override fun engineGetKey(alias: String, password: CharArray?): Key? = entries[alias]
+    // As the Keystore: an entry needs no password.
+    override fun engineGetEntry(alias: String, protParam: java.security.KeyStore.ProtectionParameter?): java.security.KeyStore.Entry? =
+      entries[alias]?.let { java.security.KeyStore.SecretKeyEntry(it) }
     override fun engineGetCertificateChain(alias: String?): Array<Certificate>? = null
     override fun engineGetCertificate(alias: String?): Certificate? = null
     override fun engineGetCreationDate(alias: String?): Date? = null
@@ -139,7 +142,8 @@ object FakeAndroidKeyStore {
       val s = spec ?: throw IllegalStateException("not initialised")
       if (s.isStrongBoxBacked && !hasStrongBox) throw StrongBoxUnavailableException("no StrongBox here")
       if (s.isUserAuthenticationRequired && !canBind) throw IllegalStateException("no secure lock screen")
-      val bytes = ByteArray(s.keySize / 8).also { SecureRandom().nextBytes(it) }
+      // No size asked for: the Keystore's AES default, 256 bits.
+      val bytes = ByteArray((if (s.keySize > 0) s.keySize else 256) / 8).also { SecureRandom().nextBytes(it) }
       val e = Entry(s.keystoreAlias, bytes, s.isStrongBoxBacked, s.isUserAuthenticationRequired)
       entries[s.keystoreAlias] = e
       return e

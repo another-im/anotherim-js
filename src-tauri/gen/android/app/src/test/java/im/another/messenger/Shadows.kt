@@ -23,9 +23,13 @@ object NativeFake {
 
   /** HeadlessBackend. */
   @Volatile var startError = ""
+  /** Thrown by start, when set: a backend that dies on the way up. */
+  @Volatile var startThrows: Throwable? = null
   @Volatile var sendOk = true
   @Volatile var adopted = false
   @Volatile var appUp = false
+  /** The app's backend comes up while this one is being started (appUp true from then on). */
+  @Volatile var appUpAfterStart = false
   @Volatile var stopped = 0
   val sent = CopyOnWriteArrayList<String>()
   val frames = ConcurrentLinkedQueue<String>()
@@ -47,9 +51,11 @@ object NativeFake {
     reply = { _, _, _ -> "{\"ok\":null}" }
     attached = 0
     startError = ""
+    startThrows = null
     sendOk = true
     adopted = false
     appUp = false
+    appUpAfterStart = false
     stopped = 0
     sent.clear()
     frames.clear()
@@ -79,7 +85,11 @@ class ShadowNativeCalls {
 @Implements(HeadlessBackend::class)
 class ShadowHeadlessBackend {
   @Implementation
-  fun start(dataDir: String, cacheDir: String): String = NativeFake.startError
+  fun start(dataDir: String, cacheDir: String): String {
+    NativeFake.startThrows?.let { throw it }
+    if (NativeFake.appUpAfterStart) NativeFake.appUp = true
+    return NativeFake.startError
+  }
 
   @Implementation
   fun send(frame: String): Boolean {
