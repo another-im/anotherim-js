@@ -17,6 +17,8 @@ export interface Rig {
     acc: string;
     /** Every request and notify the page sent, in order. */
     sent: Array<{ m: string; n: string; a: Args }>;
+    /** Answer `m.n` here instead of the mock (a refusal is a rejected promise); null gives it back to the mock. */
+    answer: (m: string, n: string, fn: ((a: Args) => unknown) | null) => void;
     stop: () => Promise<void>;
 }
 
@@ -32,12 +34,19 @@ export async function rig(options: ConstructorParameters<typeof MockTransport>[0
         sent.push({ m, n, a: (a ?? {}) as Args });
         notify(m, n, a);
     };
+    const answers = new Map<string, (a: Args) => unknown>();
     const request = backend.request.bind(backend);
     backend.request = ((m: string, n: string, a?: Args) => {
         sent.push({ m, n, a: (a ?? {}) as Args });
+        const own = answers.get(`${m}.${n}`);
+        if (own) return (async () => own((a ?? {}) as Args))();
         return request(m, n, a);
     }) as Backend['request'];
-    return { store, backend, transport, acc: store.state.activeAccount, sent, stop: () => backend.stop() };
+    const answer: Rig['answer'] = (m, n, fn) => {
+        if (fn) answers.set(`${m}.${n}`, fn);
+        else answers.delete(`${m}.${n}`);
+    };
+    return { store, backend, transport, acc: store.state.activeAccount, sent, answer, stop: () => backend.stop() };
 }
 
 /** Wait until `test` holds (or `ms` pass), polling. */
@@ -77,6 +86,13 @@ export function type(input: Element | null | undefined, value: string): void {
     const el = input as HTMLInputElement;
     el.value = value;
     el.dispatchEvent(new Event('input', { bubbles: true, composed: true }));
+}
+
+/** Answer the dialog open now (a confirm: true or false). */
+export function reply(store: Store, ok: boolean): void {
+    const d = store.ui.state.dialog;
+    if (!d || d.type !== 'confirm') throw new Error('no confirm open');
+    d.resolve(ok);
 }
 
 /** The sent calls named `m.n`. */

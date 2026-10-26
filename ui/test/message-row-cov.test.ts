@@ -1,0 +1,243 @@
+// @vitest-environment happy-dom
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { Message, Transfer } from '../src/protocol/model.js';
+import { share } from '../src/protocol/mock/fixtures.js';
+import type { DirectTransfer } from '../src/state/direct-transfers.js';
+import '../src/views/message-row.js';
+import type { AimMessageRow } from '../src/views/message-row.js';
+
+/*
+ * A bubble's less travelled ways: a reply's mentions, spoilers and search
+ * marks moved past the quote it no longer shows, mentions in a styled body
+ * and opened from the keyboard, our forward going back to its original,
+ * a download or a direct send under way, our own file not up yet, the
+ * failed send's and the direct file's words, and the touches that are
+ * taken back (a cancelled press, a finger that slides off the shield).
+ */
+
+const ROOM = 'tacky@conference.another.im';
+const PNG = 'data:image/png;base64,iVBORw0KGgo=';
+
+afterEach(() => {
+    document.body.innerHTML = '';
+    vi.useRealTimers();
+});
+
+function msg(over: Partial<Message> = {}): Message {
+    return {
+        timestamp: 1000,
+        from_jid: `${ROOM}/mira`,
+        is_outgoing: false,
+        edited: false,
+        edited_ts: 0,
+        retracted: false,
+        reply_to_ts: 0,
+        reactions: {},
+        content: { type: 'text', body: 'hi' },
+        ...over,
+    };
+}
+
+async function draw(m: Message, set: (el: AimMessageRow) => void = () => {}): Promise<AimMessageRow> {
+    const el = document.createElement('aim-message-row') as AimMessageRow;
+    el.message = m;
+    set(el);
+    document.body.appendChild(el);
+    await el.updateComplete;
+    return el;
+}
+
+function heard(el: HTMLElement, ...names: string[]): Array<[string, unknown]> {
+    const got: Array<[string, unknown]> = [];
+    for (const n of names) el.addEventListener(n, (e) => got.push([n, (e as CustomEvent).detail]));
+    return got;
+}
+
+const q = (el: AimMessageRow, sel: string) => el.shadowRoot!.querySelector<HTMLElement>(sel);
+
+/** A reply whose body still opens with the quote: "> q" and a blank line, four code points. */
+const REPLY = { reply_to_ts: 5, reply_body: 'q', reply_author_jid: `${ROOM}/reed` };
+
+describe("a reply's marks, past the quote it no longer shows", () => {
+    it('moves a mention past the quote and drops one inside it; the chip opens its occupant', async () => {
+        const el = await draw(
+            msg({
+                ...REPLY,
+                content: { type: 'text', body: '> q\nhi @Ann' },
+                mentions: [
+                    { begin: 2, end: 3, uri: `xmpp:${ROOM}/q` },
+                    { begin: 7, end: 11, uri: `xmpp:${ROOM}/Ann`, occupant_id: 'occ-ann' },
+                ],
+            }),
+        );
+        expect(q(el, '.body')!.textContent!.trim()).toBe('hi @Ann');
+        const chips = [...el.shadowRoot!.querySelectorAll<HTMLElement>('.body .mention')];
+        expect(chips.map((c) => [c.textContent, c.dataset.nick])).toEqual([['@Ann', 'Ann']]);
+        const got = heard(el, 'open-occupant');
+        // Enter or Space on the chip opens it as a tap does; another key does nothing.
+        chips[0]!.dispatchEvent(new KeyboardEvent('keydown', { key: 'a', bubbles: true, composed: true }));
+        chips[0]!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, composed: true, cancelable: true }));
+        chips[0]!.dispatchEvent(new KeyboardEvent('keydown', { key: ' ', bubbles: true, composed: true, cancelable: true }));
+        expect(got).toEqual([
+            ['open-occupant', { nick: 'Ann', occupantId: 'occ-ann' }],
+            ['open-occupant', { nick: 'Ann', occupantId: 'occ-ann' }],
+        ]);
+    });
+
+    it("moves a spoiler past the quote, and a caption's in a media reply", async () => {
+        const el = await draw(msg({ ...REPLY, content: { type: 'text', body: '> q\nsecret words' }, spans: [{ kind: 'spoiler', begin: 4, end: 10 }] }));
+        expect(q(el, '.body .spoiler')!.textContent).toBe('secret');
+        const media = share({ url: 'https://upload.example/a.pdf', mime: 'application/pdf', name: 'a.pdf', size: 10 });
+        const cap = await draw(
+            msg({ ...REPLY, content: { ...media, caption: '> q\nsee page two' }, spans: [{ kind: 'spoiler', begin: 8, end: 12 }] }),
+        );
+        expect(q(cap, '.spoiler')!.textContent).toBe('page');
+    });
+
+    it('moves the search marks past the quote, drops one inside it, and leaves them be where nothing was cut', async () => {
+        const el = await draw(msg({ ...REPLY, content: { type: 'text', body: '> q\nhi you' } }), (r) => {
+            r.marks = [
+                { offset: 0, length: 1 },
+                { offset: 7, length: 3 },
+            ];
+        });
+        expect([...el.shadowRoot!.querySelectorAll('.m-match')].map((m) => m.textContent)).toEqual(['you']);
+        // A reply whose quote tacky cut already: the marks are the body's as it is.
+        const clean = await draw(msg({ ...REPLY, content: { type: 'text', body: 'hi you' } }), (r) => {
+            r.marks = [{ offset: 3, length: 3 }];
+        });
+        expect([...clean.shadowRoot!.querySelectorAll('.m-match')].map((m) => m.textContent)).toEqual(['you']);
+    });
+});
+
+describe('a styled body', () => {
+    it('draws its mentions as chips, found by their words', async () => {
+        const el = await draw(
+            msg({
+                content: { type: 'text', body: 'hi @Ann' },
+                styled: [{ kind: 'plain', runs: [{ text: 'hi @Ann', styles: [], marker: false }] }],
+                mentions: [{ begin: 3, end: 7, uri: `xmpp:${ROOM}/Ann` }],
+            }),
+        );
+        expect(q(el, '.body--styled')).not.toBeNull();
+        expect(q(el, '.body--styled .mention')!.dataset.nick).toBe('Ann');
+    });
+});
+
+describe('our forward', () => {
+    it('goes back to its original with a tap, unless rows are being picked', async () => {
+        const el = await draw(msg({ is_outgoing: true, forward_author: 'Mira', forward_chat: 'mira@example.org', forward_timestamp: 77, forward_date: 1_700_000_000 }));
+        const link = q(el, 'button.forwarded.linked')!;
+        expect(link.textContent!.trim()).toBe('Forwarded from Mira');
+        expect(link.getAttribute('title')).toContain('Go to the original message');
+        const got = heard(el, 'goto-forwarded');
+        link.click();
+        expect(got).toEqual([['goto-forwarded', { chat: 'mira@example.org', ts: 77 }]]);
+        el.selecting = true;
+        await el.updateComplete;
+        q(el, 'button.forwarded.linked')!.click();
+        expect(got).toHaveLength(1);
+    });
+});
+
+function transfer(state: Transfer['state']): Transfer {
+    return { state, loaded: 3, total: 9, src: '', width: 0, height: 0, error: '' };
+}
+
+function direct(over: Partial<DirectTransfer>): DirectTransfer {
+    return { id: 1, message: 1000, acc: 'ann@another.im', direction: 'upload', state: 'active', loaded: 3, total: 9, transport: 'http', peer: '', url: '', error: '', ...over } as DirectTransfer;
+}
+
+describe('files on their way', () => {
+    it('a download under way shows its share and Cancel', async () => {
+        const url = 'https://upload.example/a.pdf';
+        const el = await draw(msg({ content: share({ url, mime: 'application/pdf', name: 'a.pdf', size: 9 }) }), (r) => {
+            r.transfers = { [url]: transfer('active') };
+        });
+        expect(q(el, '.attachment')!.textContent).toContain('33');
+        const got = heard(el, 'cancel-download');
+        [...el.shadowRoot!.querySelectorAll<HTMLButtonElement>('.attachment button.link')].find((b) => b.textContent!.trim() === 'Cancel')!.click();
+        expect(got).toEqual([['cancel-download', { url }]]);
+    });
+
+    it('our picture going up through the backend is drawn with its progress, and its ring cancels', async () => {
+        const el = await draw(
+            msg({ is_outgoing: true, content: share({ url: '', mime: 'image/png', name: 'shot.png', size: 9, thumb: PNG, thumb_width: 40, thumb_height: 30 }) }),
+            (r) => {
+                r.direct = direct({});
+            },
+        );
+        expect(q(el, 'img.shot--sending')!.getAttribute('src')).toBe(PNG);
+        const got = heard(el, 'cancel-transfer');
+        q(el, '.ring-cancel')!.click();
+        expect(got).toEqual([['cancel-transfer', { ts: 1000 }]]);
+    });
+
+    it("an offer of ours waits for the contact, with Cancel", async () => {
+        const el = await draw(msg({ is_outgoing: true, content: share({ url: '', mime: 'application/pdf', name: 'a.pdf', size: 9, p2p: true }) }), (r) => {
+            r.direct = direct({ transport: 'p2p', state: 'offered' });
+        });
+        expect(q(el, '.attachment--offer')!.textContent).toContain('Waiting for the contact to accept');
+        const got = heard(el, 'cancel-transfer');
+        q(el, '.attachment--offer button.cancel')!.click();
+        expect(got).toEqual([['cancel-transfer', { ts: 1000 }]]);
+    });
+
+    it('our round video not up yet is drawn as the local clip', async () => {
+        const el = await draw(msg({ is_outgoing: true, content: share({ url: '', mime: 'video/mp4', name: 'note.mp4', size: 9, kind: 'video_note', duration: 4 }) }));
+        const note = q(el, '.player--round aim-video-note') as HTMLElement & { state: string; duration: number };
+        expect(note.getAttribute('state')).toBe('local');
+        expect(note.duration).toBe(4);
+    });
+
+    it('a direct file that failed says so', async () => {
+        const el = await draw(msg({ content: share({ url: '', mime: 'application/pdf', name: 'a.pdf', size: 9, p2p: true, p2p_state: 'failed' }) }));
+        expect(q(el, '.attachment--elsewhere')!.textContent).toContain('Transfer failed');
+    });
+
+    it("a Telegram secret chat's message the gateway did not take says so, with Retry", async () => {
+        const el = await draw(msg({ is_outgoing: true, server_status: 'failed', fail_reason: 'mtproto', content: { type: 'text', body: 'hi' } }));
+        expect(q(el, '.failed-line .why')!.textContent).toBe('Not sent: the Telegram gateway did not take it');
+        expect(q(el, '.failed-line .retry-send')).not.toBeNull();
+    });
+});
+
+describe('touches taken back', () => {
+    const finger = (target: Element, type: string, x = 30, y = 40) =>
+        target.dispatchEvent(new PointerEvent(type, { bubbles: true, composed: true, pointerType: 'touch', pointerId: 3, clientX: x, clientY: y }));
+
+    it('a press the system cancels opens no menu and answers nothing', async () => {
+        vi.useFakeTimers();
+        const el = await draw(msg());
+        const got = heard(el, 'message-press', 'message-menu', 'swipe-reply');
+        const bubble = q(el, '.bubble')!;
+        finger(bubble, 'pointerdown');
+        finger(bubble, 'pointercancel');
+        vi.advanceTimersByTime(1000);
+        expect(got).toEqual([]);
+        // Held to the end, the same press is the menu.
+        finger(bubble, 'pointerdown');
+        vi.advanceTimersByTime(600);
+        expect(got.map((g) => g[0])).toEqual(['message-press', 'message-menu']);
+    });
+
+    it('a finger that slides off the shield before the long press opens no trust menu; a small wobble still does', async () => {
+        vi.useFakeTimers();
+        const el = await draw(msg({ encryption: 'omemo', sender_fp: '05ab', omemo_profiles: ['v2'] }), (r) => {
+            r.senderTrust = 'undecided';
+        });
+        const got = heard(el, 'shield-menu');
+        const shieldBtn = q(el, '.meta button.omemo')!;
+        finger(shieldBtn, 'pointerdown', 30, 40);
+        finger(shieldBtn, 'pointermove', 60, 40);
+        vi.advanceTimersByTime(1000);
+        expect(got).toEqual([]);
+        // A move with no press held is nothing to it.
+        finger(shieldBtn, 'pointermove', 90, 40);
+        finger(shieldBtn, 'pointerdown', 30, 40);
+        finger(shieldBtn, 'pointermove', 33, 41);
+        vi.advanceTimersByTime(600);
+        expect(got).toHaveLength(1);
+        expect(got[0]![1]).toMatchObject({ fingerprint: '05ab', x: 30, y: 40 });
+    });
+});
