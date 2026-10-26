@@ -1715,7 +1715,7 @@ declare global {
  * the share sheet (sheets/share-contact.ts), for a contact or a stranger
  * with an address.
  */
-contribute('contact-info', 92, ({ acc, jid, kind, chat, address }, store) =>
+contribute('contact-info', 105, ({ acc, jid, kind, chat, address }, store) =>
     (kind === 'contact' || kind === 'stranger') && address.includes('@')
         ? [
               {
