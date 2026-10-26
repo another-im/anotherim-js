@@ -1139,7 +1139,7 @@ SCREENS = [
         ('Escape puts the name back and the page stays', f"!{CI}.querySelector('.head .name-input') && !!{CI}.querySelector('.head .rename')"),
         # Pin chat on More (the user, 2026-10-23: "no pin in contact menu.. there is a 'more' menu, why its not that").
         f"{CI}.querySelector('.tile.more').click()",
-        ('More offers Mute… and then Pin chat, the chat menus\' own entries; four tiles, no Mute among them (the user, 2026-10-25)', f"(() => {{ const l = [...{OVERLAYS}.querySelectorAll('.menu button.item')].map((b) => b.textContent.trim()); return l[0] === 'Mute…' && (l[1] === 'Pin chat' || l[1] === 'Unpin chat') && {CI}.querySelectorAll('.tiles .tile').length === 4 && !{CI}.querySelector('.tile.mute'); }})()"),
+        ('More offers Mute… and then Pin chat, the chat menus\' own entries, after the secret chats\' starts; four tiles, no Mute among them (the user, 2026-10-25)', f"(() => {{ const l = [...{OVERLAYS}.querySelectorAll('.menu button.item')].map((b) => b.textContent.trim()).filter((x) => !x.startsWith('Start secret chat') && !x.startsWith('Start Telegram-style secret chat')); return l[0] === 'Mute…' && (l[1] === 'Pin chat' || l[1] === 'Unpin chat') && {CI}.querySelectorAll('.tiles .tile').length === 4 && !{CI}.querySelector('.tile.mute'); }})()"),
         f"[...{OVERLAYS}.querySelectorAll('.menu button.item')].find((b) => b.textContent.trim() === 'Mute…').click()",
         ('Mute… opens the durations', f"!!{OVERLAYS}.querySelector('aim-mute-sheet')"),
     ]),
