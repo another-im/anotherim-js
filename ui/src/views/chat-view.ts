@@ -3,7 +3,7 @@ import { customElement, property, query, state } from 'lit/decorators.js';
 import { live } from 'lit/directives/live.js';
 import { repeat } from 'lit/directives/repeat.js';
 import type { ChatEntry, Message, TextRange, Transfer } from '../protocol/model.js';
-import { isNotice, messageAttachments, messageCall, omemoSession, quoteParts } from '../protocol/model.js';
+import { isNotice, isService, messageAttachments, messageCall, omemoSession, quoteParts } from '../protocol/model.js';
 import { carriesEncryptedFile } from '../state/forward.js';
 import { authorOf, authors } from '../state/authors.js';
 import type { Call } from '../state/calls.js';
@@ -14,7 +14,7 @@ import { drafts, type Draft } from '../state/drafts.js';
 import { onShellDrop, readDropped, shellDrops, type ShellDrop } from '../state/file-drop.js';
 import type { HistoryState } from '../state/history.js';
 import { omemoChats } from '../state/omemo-chat.js';
-import { gatewayCardText, gatewayChats, gatewayExplanation, gatewayFor, gatewayLine } from '../state/gateway-chat.js';
+import { gatewayCardText, gatewayChats, gatewayExplanation, gatewayFor, gatewayLine, gatewayName } from '../state/gateway-chat.js';
 import { keyOwners, omemoDevices, type OmemoDevices } from '../state/omemo.js';
 import { chatTrust, outgoingTrust, senderDevice, shieldFill, shieldLabel, shieldStyles } from './shield.js';
 import type { OmemoDevice } from '../state/omemo.js';
@@ -68,6 +68,8 @@ import './window-controls.js';
 import './call-log-row.js';
 import './unreadable-row.js';
 import './omemo-session-row.js';
+import './rows/service-row.js';
+import { cardAction, type CardAction } from '../state/content.js';
 import './call-notice.js';
 import './request-bar.js';
 import './key-review-bar.js';
@@ -1677,7 +1679,7 @@ export class AimChatView extends LitElement {
             if (this.isUpdatePending) await this.updateComplete;
             seen = this.#updates;
             const rows = [
-                ...el.querySelectorAll<LitElement>('aim-message-row, aim-call-log-row, aim-unreadable-row, aim-omemo-session-row'),
+                ...el.querySelectorAll<LitElement>('aim-message-row, aim-call-log-row, aim-unreadable-row, aim-omemo-session-row, aim-service-row'),
             ];
             await Promise.all(rows.map((r) => r.updateComplete));
         } while (seen !== this.#updates || this.isUpdatePending);
@@ -1811,6 +1813,7 @@ export class AimChatView extends LitElement {
                     @message-menu=${this.#onMessageMenu}
                     @toggle-select=${this.#onToggleSelect}
                     @goto-reply=${(e: CustomEvent<{ ts: number }>) => this.store?.history.gotoReply(e.detail.ts)}
+                    @card-action=${this.#onCardAction}
                     @goto-forwarded=${(e: CustomEvent<{ chat: string; ts: number }>) => void this.#gotoForwarded(e.detail.chat, e.detail.ts)}
                     @open-thread=${(e: CustomEvent<{ ts: number }>) => {
                         const m = this.#find(e.detail.ts);
@@ -2240,6 +2243,24 @@ export class AimChatView extends LitElement {
                 );
                 continue;
             }
+            // A network's word about the chat (a gateway's pin, timer,
+            // screenshot ...; a Telegram secret chat's own): a centred line.
+            if (isService(m)) {
+                const actor = m.content?.actor || (chat.groupchat ? '' : m.from_jid ?? '');
+                const bare = actor.split('/')[0] ?? '';
+                const via = this.#gateway();
+                put(
+                    `m:${m.timestamp}`,
+                    html`<aim-service-row
+                        data-ts=${m.timestamp}
+                        .message=${m}
+                        .actor=${!bare ? '' : bare === chat.jid && chat.name ? chat.name : this.#memberName(bare)}
+                        ?own=${!!bare && bare === this.acc}
+                        .network=${via ? gatewayName(via) : ''}
+                    ></aim-service-row>`,
+                );
+                continue;
+            }
             // libtacky's notice that an OMEMO 0.3 session began with a
             // device: a line about the chat, drawn as the unreadable pill is.
             if (isNotice(m)) {
@@ -2281,6 +2302,7 @@ export class AimChatView extends LitElement {
                     .transfers=${this.transfers}
                     .direct=${this.direct[String(m.timestamp)] ?? null}
                     ?fileGone=${uploadGone(this.goneFiles, m)}
+                    ?contactKnown=${m.content?.type === 'contact' && !!store?.state.roster.some((r) => r.jid === m.content?.jid)}
                     .local=${localShotsOf(this.localShots, m)}
                     ?showNick=${chat.groupchat}
                     .author=${authorOf(names, from, m.nick)}
@@ -2757,6 +2779,13 @@ export class AimChatView extends LitElement {
         const m = this.#find(e.detail.ts);
         if (this.store && m) selection(this.store).toggle(m);
     }
+
+    /** A card in a row asked for something (views/rows/*): state/content.ts carries it out. */
+    #onCardAction = (e: CustomEvent<CardAction & { ts: number }>) => {
+        const m = this.#find(e.detail.ts);
+        if (!this.store || !this.chat || !m) return;
+        void cardAction(this.store, this.acc, this.chat.jid, m, e.detail);
+    };
 
     #onReact(e: CustomEvent<{ ts: number; emoji: string }>) {
         if (!this.store || !this.chat) return;

@@ -2,6 +2,7 @@ import type { Store } from './store.js';
 import { t, tn } from '../i18n/index.js';
 import { Observable } from './observable.js';
 import { ACTIVE_MS } from './idle.js';
+import { isNotice } from '../protocol/model.js';
 
 /**
  * Typing notifications, XEP-0085 chat states (the user: "let's add typing
@@ -96,7 +97,7 @@ export class Typing extends Observable {
             const jid = String(args.jid ?? args.chat ?? '');
             // A day's run of unreadable messages is nobody's message, nor is
             // a notice libtacky wrote (an OMEMO 0.3 session begun).
-            if (!acc || !jid || !m || m.is_outgoing || m.unreadable === 'run' || m.content?.type === 'omemo_session') return;
+            if (!acc || !jid || !m || m.is_outgoing || m.unreadable === 'run' || isNotice(m)) return;
             if (!this.#in.has(key(acc, jid))) return;
             // A 1:1 or a PM keys its typer as '', a room by nick: a room's
             // chat JID need not carry the chat list's `?join`, so both go --

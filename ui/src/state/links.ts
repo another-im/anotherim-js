@@ -50,6 +50,11 @@ export interface LinkHost {
     ask?: (url: string) => Promise<boolean>;
 }
 
+/** A geo: URI of coordinates alone (RFC 5870, as `mapsUrl` writes it): the one other scheme the Android shell opens. */
+export function isGeo(url: string): boolean {
+    return /^geo:-?\d{1,3}(?:\.\d+)?,-?\d{1,3}(?:\.\d+)?(?:\?q=-?\d{1,3}(?:\.\d+)?,-?\d{1,3}(?:\.\d+)?)?$/i.test(url);
+}
+
 /** The schemes that leave the app. */
 const OUT = new Set(['http:', 'https:', 'mailto:']);
 
@@ -91,6 +96,9 @@ export function decide(a: HTMLAnchorElement, shell: boolean): { what: 'native' |
     if (!url) return { what: 'native', url: '' };
     if (isOwnDownload(a, url) || isSamePage(url)) return { what: 'native', url: url.href };
     if (url.protocol === 'xmpp:') return { what: 'xmpp', url: a.getAttribute('href') ?? url.href };
+    // A place's "Open in maps" on Android (state/content.ts mapsUrl): the
+    // shell's opener takes a geo: URI of numbers alone (Links.kt).
+    if (url.protocol === 'geo:') return { what: shell && isGeo(url.href) ? 'open' : 'block', url: url.href };
     if (!OUT.has(url.protocol)) return { what: 'block', url: url.href };
     if (shell) return { what: 'open', url: url.href };
     // A link that asks first is never the browser's to follow at once.
@@ -225,8 +233,8 @@ export function platformOpener(
         } catch {
             return false;
         }
-        if (!OUT.has(parsed.protocol)) return false;
         const shell = env.android;
+        if (!OUT.has(parsed.protocol) && !(shell && parsed.protocol === 'geo:' && isGeo(parsed.href))) return false;
         if (shell) {
             const answer = shell.openLink(parsed.href);
             if (answer.startsWith('error:')) {

@@ -1,6 +1,6 @@
 import { css, html, type TemplateResult } from 'lit';
 import type { TextRange } from '../protocol/model.js';
-import { bodyLinks, cut, link, linkify, type LinkRange } from './linkify.js';
+import { bodyLinks, cut, link, linkify, overlay, spanRanges, type LinkRange } from './linkify.js';
 
 /**
  * The search's marks washed over a message body: the Qt client's
@@ -87,11 +87,22 @@ export function withMentions(links: LinkRange[], mentions: LinkRange[]): LinkRan
     return [...kept, ...mentions].sort((a, b) => a.start - b.start);
 }
 
-/** The body with its marks, mentions and links, or the plain string when it has none of them. */
-export function markup(body: string, matches: TextRange[] = [], mentions: readonly MentionSpan[] = []): TemplateResult | string {
+/**
+ * The body with its marks, mentions and links, or the plain string when it
+ * has none of them. `spans` are the row's hidden links and spoilers
+ * (urn:tacky:spans:0), code points into `body` as the mentions are; a
+ * mention wins over one it overlaps, as it does over an address.
+ */
+export function markup(
+    body: string,
+    matches: TextRange[] = [],
+    mentions: readonly MentionSpan[] = [],
+    spans: ReadonlyArray<{ kind: string; begin: number; end: number; href?: string }> = [],
+): TemplateResult | string {
     const chips = mentionRanges(body, mentions);
-    if (!matches.length && !chips.length) return linkify(body);
-    const links = withMentions(bodyLinks(body), chips);
+    const over = spanRanges(body, spans);
+    if (!matches.length && !chips.length && !over.length) return linkify(body);
+    const links = withMentions(overlay(bodyLinks(body), over), chips);
     if (!matches.length) return linkify(body, links);
     const pieces = runs(body, matches);
     if (!pieces.some((r) => r.marked)) return linkify(body, links);

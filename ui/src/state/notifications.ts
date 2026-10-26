@@ -1,6 +1,6 @@
 import type { Store } from './store.js';
 import { mutes } from './mute.js';
-import { roomOf, sameChat } from '../protocol/model.js';
+import { isNotice, roomOf, sameChat } from '../protocol/model.js';
 import { mediaOver } from './chat-screen.js';
 import { noticeJid, noticeKey } from '../push/notice.js';
 import type { AndroidShell } from './android-shell.js';
@@ -362,7 +362,7 @@ export class Notifications {
             const jid = str(args.jid ?? args.chat);
             // A day's run of unreadable messages is nobody's message, nor is
             // a notice libtacky wrote (an OMEMO 0.3 session begun).
-            if (!acc || !jid || !m || m.is_outgoing || m.unreadable === 'run' || m.content?.type === 'omemo_session') return;
+            if (!acc || !jid || !m || m.is_outgoing || m.unreadable === 'run' || isNotice(m)) return;
             // Sent quietly: no pop either.
             if (flag(m.silent)) return;
             const st = this.#store.state;

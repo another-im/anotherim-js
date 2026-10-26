@@ -85,6 +85,12 @@ const NAMES = {
     crown: 'crown',
     atSign: 'at-sign',
     sticker: 'sticker',
+    // Cards a message can be (libtacky 1.1.5): a place, a contact, a die, a poll; a bot's commands.
+    mapPin: 'map-pin',
+    contactCard: 'contact',
+    dice: 'dice-5',
+    poll: 'chart-bar',
+    slashCommand: 'square-slash',
     eye: 'eye',
     eyeOff: 'eye-off',
     login: 'log-in',
