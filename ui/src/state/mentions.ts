@@ -146,6 +146,10 @@ export function fitMentions(body: string, mentions: readonly Mention[] | undefin
 export interface MentionsDetail {
     body: string;
     mentions: Mention[];
+    /** Sent without sound (the Send button's menu). */
+    silent?: boolean;
+    /** Scheduled for then, microseconds (the Send button's menu). */
+    at?: number;
 }
 
 /** The JID an `xmpp:` URI names, its query cut and its escapes undone; '' for anything else. */

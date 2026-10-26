@@ -3,6 +3,8 @@ import type { Mention } from '../protocol/generated/api.js';
 import { messageAttachments, messageBody, stickerWord } from '../protocol/model.js';
 import type { Store } from './store.js';
 import { attachDraftSync } from './draft-sync.js';
+import type { SendOptions } from '../protocol/api.js';
+import { schedule } from './schedule.js';
 
 /**
  * What the composer holds for each chat: the half-written text, the message
@@ -41,6 +43,11 @@ export interface Draft {
     reply: ReplyTarget | null;
     /** The stamp of the own message being edited, or 0. */
     editing: number;
+    /**
+     * The message being edited is a scheduled one (`schedule list`), not one
+     * of the history: Send saves its words with `schedule edit`.
+     */
+    scheduled?: boolean;
     tray: QueuedFile[];
     /**
      * When the words last changed, ms since the epoch: typed here, now;
@@ -125,7 +132,15 @@ export class Drafts {
         const k = key(acc, jid);
         const d = this.get(acc, jid);
         if (!this.#stash.has(k)) this.#stash.set(k, d.text);
-        this.#put(acc, jid, { reply: null, editing: m.timestamp, text: messageBody(m) });
+        this.#put(acc, jid, { reply: null, editing: m.timestamp, scheduled: false, text: messageBody(m) });
+    }
+
+    /** Put a scheduled message's words in the field; Send saves them to it (`schedule edit`). */
+    editScheduled(acc: string, jid: string, m: Message): void {
+        const k = key(acc, jid);
+        const d = this.get(acc, jid);
+        if (!this.#stash.has(k)) this.#stash.set(k, d.text);
+        this.#put(acc, jid, { reply: null, editing: m.timestamp, scheduled: true, text: messageBody(m) });
     }
 
     cancelEdit(acc: string, jid: string): void {
@@ -133,7 +148,7 @@ export class Drafts {
         if (!this.get(acc, jid).editing) return;
         const back = this.#stash.get(k) ?? '';
         this.#stash.delete(k);
-        this.#put(acc, jid, { editing: 0, text: back });
+        this.#put(acc, jid, { editing: 0, scheduled: false, text: back });
     }
 
     /** Queue files for the next send, in the order they were picked. */
@@ -173,12 +188,13 @@ export class Drafts {
      * words, carrying the reply. The banner goes either way: left up, it would thread the next
      * message instead.
      */
-    send(acc: string, jid: string, mentions: Mention[] = []): void {
+    send(acc: string, jid: string, mentions: Mention[] = [], opts: SendOptions = {}): void {
         const d = this.get(acc, jid);
         const body = d.text.trim();
         if (d.editing) {
             if (!body) return;
-            this.#store.api.messageEdit(acc, jid, d.editing, body);
+            if (d.scheduled) void schedule(this.#store).edit(acc, jid, d.editing, body);
+            else this.#store.api.messageEdit(acc, jid, d.editing, body);
             // The field gets back what the edit displaced.
             this.cancelEdit(acc, jid);
             return;
@@ -188,16 +204,26 @@ export class Drafts {
         // (anotherim-desktop's albums); a reply stays a message of its own,
         // since an album carries no reply.
         const album = d.tray.length >= 2 && !d.reply;
+        const plain = !opts.silent && !opts.at;
         if (album) {
-            this.#store.sendAlbum(
-                d.tray.map((f) => f.file),
-                body,
-            );
+            // The options only when there are any: a plain send is called as it always was.
+            const files = d.tray.map((f) => f.file);
+            if (plain) this.#store.sendAlbum(files, body);
+            else this.#store.sendAlbum(files, body, opts);
         } else if (d.tray.length) {
-            this.#store.sendFile(d.tray.map((f) => f.file));
+            const files = d.tray.map((f) => f.file);
+            if (plain) this.#store.sendFile(files);
+            else this.#store.sendFile(files, opts);
         }
         for (const f of d.tray) if (f.preview) URL.revokeObjectURL(f.preview);
-        if (body && !album) this.#store.send(body, d.reply?.ts ?? 0, mentions);
+        // Scheduled with a file before them, the words go a second after
+        // it, so they arrive under it as they would now (libtacky does the
+        // same for an encrypted album's caption).
+        const words = opts.at && d.tray.length ? { ...opts, at: opts.at + 1_000_000 } : opts;
+        if (body && !album) {
+            if (plain) this.#store.send(body, d.reply?.ts ?? 0, mentions);
+            else this.#store.send(body, d.reply?.ts ?? 0, mentions, words);
+        }
         this.#put(acc, jid, { text: '', tray: [], reply: null });
         this.onSent?.(acc, jid);
     }

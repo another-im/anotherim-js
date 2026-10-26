@@ -340,10 +340,12 @@ export const HISTORY: Record<string, Message[]> = {
                 body: "358 encrypted messages can't be read on this device",
             },
         }),
+        // Sent quietly (urn:tacky:silent:0): the bell-off by its time.
         msg({
             timestamp: NOW - 26 * HOUR,
             is_outgoing: false,
             nick: 'Mira',
+            silent: true,
             content: media('Photo from the pond', [
                 attachment({
                     url: 'https://example.org/upload/pond.jpg',

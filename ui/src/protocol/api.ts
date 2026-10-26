@@ -24,6 +24,7 @@ import type {
     OmemoWipe,
     PendingUpload,
     PinnedMessage,
+    ScheduleSupport,
     ServerInfo,
     StorageExportArgs,
     StorageInfoReply,
@@ -710,17 +711,54 @@ export class TackyApi {
         acc: string,
         jid: string,
         body: string,
-        opts: { reply_to_ts?: number; thread?: string; thread_parent?: string; mentions?: Mention[] } = {},
+        opts: { reply_to_ts?: number; thread?: string; thread_parent?: string; mentions?: Mention[] } & SendOptions = {},
     ): Promise<number> {
         return this.wire.message.send<number>({
             acc,
             chat: jid,
             body,
+            ...sendOptions(opts),
             ...(opts.reply_to_ts ? { reply_to_ts: opts.reply_to_ts } : {}),
             ...(opts.mentions?.length ? { mentions: opts.mentions } : {}),
             ...(opts.thread ? { thread: opts.thread } : {}),
             ...(opts.thread && opts.thread_parent ? { thread_parent: opts.thread_parent } : {}),
         });
+    }
+
+    // -- scheduled messages (urn:tacky:schedule:0, libtacky 1.1.4) --------
+
+    /**
+     * Whether messages to the chat can be scheduled, and the latest time its
+     * scheduler takes (`max_at`, microseconds); `reason` when not (`secret`,
+     * `pm`, `not_subscribed`, `unsupported`, `offline`).
+     */
+    scheduleSupported(acc: string, jid: string): Promise<ScheduleSupport> {
+        return this.wire.schedule.supported<ScheduleSupport>({ acc, chat: jid });
+    }
+
+    /** The chat's scheduled messages by their time (every chat's without `jid`). */
+    async scheduleList(acc: string, jid = ''): Promise<Message[]> {
+        const r = await this.wire.schedule.list<Message[]>(jid ? { acc, chat: jid } : { acc });
+        return Array.isArray(r) ? r : [];
+    }
+
+    /** A scheduled message's new words, new time, or both. */
+    scheduleEdit(acc: string, jid: string, timestamp: number, change: { body?: string; at?: number }): Promise<string> {
+        return this.wire.schedule.edit<string>({
+            acc,
+            chat: jid,
+            timestamp,
+            ...(change.body !== undefined ? { body: change.body } : {}),
+            ...(change.at ? { at: Math.round(change.at) } : {}),
+        });
+    }
+
+    scheduleCancel(acc: string, jid: string, timestamp: number): Promise<string> {
+        return this.wire.schedule.cancel<string>({ acc, chat: jid, timestamp });
+    }
+
+    scheduleSendNow(acc: string, jid: string, timestamp: number): Promise<string> {
+        return this.wire.schedule.send_now<string>({ acc, chat: jid, timestamp });
     }
 
     /** The chat's XEP-0201 threads, newest activity first, roots included where stored. */
@@ -840,11 +878,12 @@ export class TackyApi {
             /** A picture's or a video's size in pixels (XEP-0446), a video note's square. */
             width?: number;
             height?: number;
-        },
+        } & SendOptions,
     ): void {
         this.wire.tell.message.send_file({
             acc,
             chat: jid,
+            ...sendOptions(share),
             url: share.url,
             ...(share.path ? { path: share.path } : {}),
             name: share.name ?? '',
@@ -865,10 +904,11 @@ export class TackyApi {
      * by one and the caption after; either way every row comes back as
      * `message <New>`.
      */
-    messageSendAlbum(acc: string, jid: string, files: AlbumShare[], caption = ''): void {
+    messageSendAlbum(acc: string, jid: string, files: AlbumShare[], caption = '', opts: SendOptions = {}): void {
         this.wire.tell.message.send_album({
             acc,
             chat: jid,
+            ...sendOptions(opts),
             caption,
             files: files.map((f) => ({
                 ...(f.path ? { path: f.path } : { url: f.url ?? '' }),
@@ -1560,4 +1600,23 @@ export function keptImage(b: Uint8Array<ArrayBuffer>): Uint8Array<ArrayBuffer> {
     } catch {
         return b;
     }
+}
+
+/**
+ * How a send goes out besides its content (libtacky 1.1.4): `silent` asks
+ * the recipient's client and push to announce it quietly
+ * (urn:tacky:silent:0); `at` (microseconds) hands it to the chat's
+ * scheduler to be sent then (urn:tacky:schedule:0) instead of now.
+ */
+export interface SendOptions {
+    silent?: boolean;
+    at?: number;
+}
+
+/** The send's `silent` and `at`, each only when set: a send without them is as before. */
+export function sendOptions(o: SendOptions): { silent?: 1; at?: number } {
+    return {
+        ...(o.silent ? { silent: 1 as const } : {}),
+        ...(o.at ? { at: Math.round(o.at) } : {}),
+    };
 }

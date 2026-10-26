@@ -83,6 +83,10 @@ export interface UploadHooks {
     /** A video note's size in pixels (XEP-0446 <width/>, <height/>). */
     width?: number;
     height?: number;
+    /** Sent quietly (urn:tacky:silent:0). */
+    silent?: boolean;
+    /** Scheduled for then, microseconds (urn:tacky:schedule:0). */
+    at?: number;
 }
 
 /** How a recorded note is marked on its way out, and again on a retry. */
@@ -133,6 +137,8 @@ export async function uploadAndSend(
         duration: hooks.duration || durationMs || undefined,
         width: hooks.width,
         height: hooks.height,
+        silent: hooks.silent,
+        at: hooks.at,
     });
     return url;
 }

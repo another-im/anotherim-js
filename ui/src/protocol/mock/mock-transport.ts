@@ -10,6 +10,7 @@ import { mockRoomMembers } from './rooms.js';
 import { keepRevision, mockLooking } from './chat.js';
 import { mockSecurity } from './call-security.js';
 import { mockBookmarkExtras } from './contacts.js';
+import { mockScheduleSubmit } from './schedule.js';
 
 /**
  * A backend that answers in the page, so the UI can be built and tested before
@@ -745,6 +746,8 @@ export class MockTransport implements Transport {
                 return null;
 
             case 'message.send': {
+                // Scheduled (`at`): kept by the scheduler, not the history (mock/schedule.ts).
+                if (args.at) return mockScheduleSubmit(this.#context(module, args), args, { type: 'text', body: String(args.body ?? '') });
                 // The root of the thread the send goes into, as libtacky names it on the row.
                 const thread = String(args.thread ?? '');
                 const root = thread
@@ -755,6 +758,7 @@ export class MockTransport implements Transport {
                     ...(root ? { thread_root_ts: root.timestamp } : {}),
                     ...(args.thread && args.thread_parent ? { thread_parent: String(args.thread_parent) } : {}),
                     ...(args.reply_to_ts ? { reply_to_ts: Number(args.reply_to_ts) } : {}),
+                    ...silentOf(args),
                 });
                 // The stored row's timestamp, as libtacky answers a send.
                 return (this.#history[jid] ?? []).at(-1)?.timestamp ?? null;
@@ -783,6 +787,13 @@ export class MockTransport implements Transport {
                 } as unknown as JsonValue;
             }
             case 'message.send_file':
+                if (args.at) {
+                    return mockScheduleSubmit(
+                        this.#context(module, args),
+                        args,
+                        share({ url: String(args.url ?? ''), path: String(args.path ?? ''), name: String(args.name ?? 'file'), size: Number(args.size ?? 0), mime: String(args.mime ?? '') }),
+                    );
+                }
                 if (args.path && !args.url) {
                     // The backend's row for a file handed over as a path
                     // (JINGLE-FT.md §3.2): inserted at once, `uploading`,
@@ -802,7 +813,7 @@ export class MockTransport implements Transport {
                             thumb_height: Number(args['thumb-height'] ?? 0),
                             ...noteOf(args),
                         }),
-                        { server_status: 'uploading' },
+                        { server_status: 'uploading', ...silentOf(args) },
                         !this.hostUploads,
                     );
                     const row = (this.#history[jid] ?? []).at(-1)!;
@@ -835,7 +846,7 @@ export class MockTransport implements Transport {
                             thumb_height: Number(args['thumb-height'] ?? 0),
                             ...noteOf(args),
                         }),
-                        { server_status: 'uploading' },
+                        { server_status: 'uploading', ...silentOf(args) },
                         false,
                     );
                     const row = (this.#history[jid] ?? []).at(-1)!;
@@ -872,12 +883,16 @@ export class MockTransport implements Transport {
                         thumb_height: Number(f['thumb-height'] ?? 0),
                     });
                 });
+                if (args.at) {
+                    mockScheduleSubmit(this.#context(module, args), args, { type: 'media', caption: String(args.caption ?? ''), attachments });
+                    return null;
+                }
                 if (byPath) {
-                    this.#outgoing(jid, { type: 'media', caption: String(args.caption ?? ''), attachments }, { server_status: 'uploading' }, false);
+                    this.#outgoing(jid, { type: 'media', caption: String(args.caption ?? ''), attachments }, { server_status: 'uploading', ...silentOf(args) }, false);
                     this.#hostUpload(jid, (this.#history[jid] ?? []).at(-1)!);
                     return null;
                 }
-                this.#outgoing(jid, { type: 'media', caption: String(args.caption ?? ''), attachments });
+                this.#outgoing(jid, { type: 'media', caption: String(args.caption ?? ''), attachments }, silentOf(args));
                 return null;
             }
             /*
@@ -1577,4 +1592,10 @@ function noteOf(args: Args): Partial<Attachment> {
 /** A room's bare JID: the chat list's `?join` is its mark, not part of it. */
 function bare(jid: string): string {
     return jid.replace(/\?join$/, '');
+}
+
+/** A send's `silent` (urn:tacky:silent:0) as the stored row keeps it: `silent: true`, else nothing. */
+function silentOf(args: Args): Partial<Message> {
+    const v = args.silent;
+    return v === true || v === 1 || v === '1' || v === 'true' ? { silent: true } : {};
 }

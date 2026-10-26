@@ -30,6 +30,8 @@ const longDay = () => dateFormat('long-day', { weekday: 'long', day: 'numeric', 
 const monthYear = () => dateFormat('month-year', { month: 'long', year: 'numeric' });
 const fullDate = () => dateFormat('full-date', { day: 'numeric', month: 'long', year: 'numeric' });
 const dayTime = () => dateFormat('day-time', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+const weekdayDate = () => dateFormat('weekday-date', { weekday: 'short', day: 'numeric', month: 'short' });
+const weekdayDateYear = () => dateFormat('weekday-date-year', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' });
 
 /**
  * Tacky counts time in microseconds; `Date` counts in milliseconds.
@@ -196,4 +198,30 @@ export function lastReply(ts: number, now = Date.now()): string {
     const days = Math.floor(age / 86_400);
     if (days < 31) return tn('Last reply {n} day ago', 'Last reply {n} days ago', days);
     return t('Last reply on {date}', { date: fullDate().format(asDate(ts)) });
+}
+
+/**
+ * When something is to happen, said for a scheduled message: `Today at
+ * 21:00`, `Tomorrow at 09:00`, else `Mon 27 Oct at 09:00` (with the year
+ * when it is not this one). `now` (ms) is for the tests.
+ */
+export function laterLabel(ts: number, now = Date.now()): string {
+    const d = asDate(ts);
+    const at = time().format(d);
+    const ref = new Date(now);
+    if (d.toDateString() === ref.toDateString()) return t('Today at {time}', { time: at });
+    ref.setDate(ref.getDate() + 1);
+    if (d.toDateString() === ref.toDateString()) return t('Tomorrow at {time}', { time: at });
+    const day = d.getFullYear() === new Date(now).getFullYear() ? weekdayDate().format(d) : weekdayDateYear().format(d);
+    return t('{day} at {time}', { day, time: at });
+}
+
+/** A scheduled message's day heading: `Today`, `Tomorrow`, else `Monday, 27 October`. */
+export function laterDay(ts: number, now = Date.now()): string {
+    const d = asDate(ts);
+    const ref = new Date(now);
+    if (d.toDateString() === ref.toDateString()) return t('Today');
+    ref.setDate(ref.getDate() + 1);
+    if (d.toDateString() === ref.toDateString()) return t('Tomorrow');
+    return longDay().format(d);
 }
