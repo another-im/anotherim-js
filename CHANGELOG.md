@@ -4,9 +4,9 @@ What changed in another.im, newest first, in plain words. Each version
 names the libtacky it is built on: that is the library underneath that
 talks to the server.
 
-## Unreleased
+## 0.7.5-beta1 — 2026-10-26
 
-Built on libtacky 1.1.5 in the making (develop 371e1f78).
+Built on libtacky develop e3cb5363 (no tag; 1.1.5 in the making).
 
 **From libtacky 1.1.3** (after a review of everything since 1.1.1):
 - Telegram secret chats: a picture or file in one stays encrypted on this
