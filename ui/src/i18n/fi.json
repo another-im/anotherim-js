@@ -1221,6 +1221,7 @@
     "The standard title bar over the window, instead of the window buttons over the app’s header bars. From the next start.": "Tavallinen otsikkopalkki ikkunan yllä ikkunapainikkeiden sijaan sovelluksen otsakepalkkien päällä. Seuraavasta käynnistyksestä alkaen.",
     "The store is encrypted, but the PIN could not be set. Set it in Preferences.": "Tallennustila on salattu, mutta PIN-koodia ei voitu asettaa. Aseta se asetuksissa.",
     "The window manager’s frame and buttons over the window, instead of the app’s own in its header bars.": "Ikkunanhallinnan kehys ja painikkeet ikkunan yllä sovelluksen omien otsakepalkkien painikkeiden sijaan.",
+    "The window manager’s frame and buttons over the window, instead of the app’s own in its header bars. From the next start.": "Ikkunanhallinnan kehys ja painikkeet ikkunan yllä sovelluksen omien otsakepalkkien painikkeiden sijaan. Seuraavasta käynnistyksestä alkaen.",
     "The window that opened this console is not answering.": "Ikkuna, josta tämä konsoli avattiin, ei vastaa.",
     "The {network} gateway you linked asks to see your status.": "Linkittämäsi {network}-yhdyskäytävä pyytää lupaa nähdä tilasi.",
     "Their address:": "Hänen osoitteensa:",

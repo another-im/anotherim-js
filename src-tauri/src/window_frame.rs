@@ -19,7 +19,9 @@
 //! system title bar" on (Preferences, Appearance): applied live on Linux,
 //! from the next start on macOS, where the overlay and the traffic lights'
 //! place are given when the window is made and Tauri cannot take the
-//! latter back.
+//! latter back, and from the next start on Linux too where nothing could
+//! draw it now -- GNOME on Wayland, whose compositor draws no title bars,
+//! with the window made without GTK's own (`frame_logic::system_frame_live`).
 //!
 //! The page's close button is the window's `close()`, which comes back here
 //! as the same `CloseRequested` the window manager's close sends, so close
@@ -41,11 +43,42 @@
 //! (`FRAME_STATE_EVENT`, `Status::tiled`), and while the frame is drawn the
 //! window takes the pointer only over itself and its resize edges
 //! (`frame_logic::input_rect`), so a click on the rest of the shadow
-//! reaches what is behind. No window geometry is declared to the
-//! compositor (`gdk_window_set_shadow_width`): GDK adds it to every size
-//! the compositor asks for, which a maximised or tiled window, drawn
-//! without the margin, must not get. Without a compositor (X11 alone) the
-//! page draws no frame and the window is square, as GTK's are there.
+//! reaches what is behind. The margin is declared to the compositor as the
+//! window's frame extents (`gdk_window_set_shadow_width`, as GtkWindow does
+//! for its own client-side decorations: `_GTK_FRAME_EXTENTS` on X11,
+//! `xdg_surface.set_window_geometry` on Wayland, `frame_logic::
+//! frame_extents`), so mutter takes the body inside it for the window --
+//! Blur my Shell's blur and tint, snapping, tiling, the window's screenshot
+//! and its Alt+Tab preview -- and not the whole transparent surface (the
+//! user, 2026-10-26: a big frame round the window under Blur my Shell).
+//! They are declared again on every change of the frame, from the window
+//! state event, the size allocation, the compositor and the setting, and
+//! are none while the window is maximised, full screen or tiled. GDK adds
+//! the extents in force to each size the compositor configures, but keeps
+//! the window's geometry when they change, so a maximised window that
+//! declares none the moment its state says so is the compositor's size
+//! again, as GtkWindow's is. On Wayland tao gives every window a header
+//! bar of its own as GTK's title bar, which makes GTK draw the frame
+//! itself and set the extents too, to none, on every allocation; so the
+//! window is made hidden and that header bar taken off before it is shown
+//! (`build_main`, `linux::bare`). A window started with the system's title
+//! bar keeps tao's (GNOME's Wayland draws no title bars, and GTK's is the
+//! one there), and with the setting turned off keeps its margin undeclared
+//! until the next start (`frame_logic::declares_extents`); a window made
+//! without it gets the system's title bar from the next start there
+//! (`frame_logic::system_frame_live`). Where the compositor draws title
+//! bars (KDE's Wayland) tao's header bar stays, as before, with the margin
+//! undeclared: without it GDK would ask for the compositor's title bar. Without a compositor (X11 alone) the page
+//! draws no frame, declares none, and the window is square, as GTK's are
+//! there.
+//!
+//! On Windows the shell paints the native title bar and border in the
+//! page's colours (`window_caption`; Windows 11's DWM caption, caption text
+//! and border colours, and its dark title bar's buttons), so the system's
+//! frame -- light, or the accent colour where "Show accent colour on title
+//! bars and window borders" is on -- does not stand round a window drawn
+//! in Night, and the webview's background is the page's, so a resize shows
+//! no white edge before the page catches up.
 //!
 //! The setting is kept in `window.json` in the app's config directory.
 
@@ -81,6 +114,21 @@ pub struct WindowFrame {
     composited: AtomicBool,
     /// GDK says the window is tiled (GNOME's half tiling and the like).
     tiled: AtomicBool,
+    /// The margin may be declared as the window's frame extents (Linux):
+    /// GTK did not make the window client-decorated itself, as it does for
+    /// one with tao's header bar on Wayland -- made with the system's title
+    /// bar, or where the compositor draws title bars (`linux::bare`) -- and
+    /// whose extents it then sets on every allocation
+    /// (`frame_logic::declares_extents`).
+    #[cfg_attr(not(all(unix, not(target_os = "macos"), not(target_os = "android"))), allow(dead_code))]
+    extents: bool,
+    /// "Use the system title bar" can be turned on while the app runs
+    /// (`frame_logic::system_frame_live`); otherwise it is kept for the
+    /// next start and the page's title bar stays until then (`held`).
+    live: bool,
+    /// The setting is on but the page keeps drawing the title bar until
+    /// the next start (`frame_logic::holds_title_bar`).
+    held: AtomicBool,
 }
 
 impl WindowFrame {
@@ -95,11 +143,16 @@ impl WindowFrame {
             alpha: false,
             composited: AtomicBool::new(false),
             tiled: AtomicBool::new(false),
+            extents: false,
+            live: true,
+            held: AtomicBool::new(false),
         }
     }
 
+    /// The page draws the title bar now: the setting is off, or it was
+    /// turned on where that waits for the next start.
     fn csd(&self) -> bool {
-        frame_logic::use_csd(LINUX, self.system_title_bar.load(Ordering::SeqCst))
+        frame_logic::use_csd(LINUX, self.system_title_bar.load(Ordering::SeqCst)) || self.held.load(Ordering::SeqCst)
     }
 
     /// The window can show what is behind it where the page leaves it clear.
@@ -115,6 +168,7 @@ impl WindowFrame {
 
 const LINUX: bool = cfg!(all(unix, not(target_os = "macos"), not(target_os = "android")));
 const MACOS: bool = cfg!(target_os = "macos");
+const WINDOWS: bool = cfg!(target_os = "windows");
 
 /// Before the app is built (`app.rs`'s `run`): on macOS and Linux the main
 /// window is not made from the config but by `setup`, which knows the
@@ -146,6 +200,9 @@ pub fn setup(app: &AppHandle) {
     }
     #[cfg(all(unix, not(target_os = "macos"), not(target_os = "android")))]
     if let Some(w) = app.get_webview_window(MAIN_WINDOW) {
+        let made = linux::made(&w);
+        frame.extents = frame_logic::declares_extents(made.gtk_csd);
+        frame.live = frame_logic::system_frame_live(made.wayland, made.gtk_csd, made.prefers_ssd);
         linux::watch(app, &w, &frame);
         linux::touch_resize(app, &w);
     }
@@ -177,6 +234,17 @@ fn build_main(app: &AppHandle, overlay: bool, alpha: bool, csd: bool) -> tauri::
     if csd {
         config.decorations = false;
     }
+    // Shown once made, on Linux with the page's title bar: on Wayland tao
+    // gives every window a header bar of its own as GTK's title bar, which
+    // makes GTK draw the window's frame itself (client-side decorations,
+    // for good once the window is realised) and set its frame extents on
+    // every allocation -- to none, the window being undecorated -- over
+    // the margin declared here (`linux::shape`). Made hidden, the header
+    // bar is taken off before GTK realises the window (`linux::bare`).
+    let show = LINUX && csd && config.visible;
+    if show {
+        config.visible = false;
+    }
     // Files dropped on the window are the shell's to take on Linux, where
     // WebKitGTK no longer gives the page their contents (files.rs,
     // `NATIVE_DROPS`); the config leaves drops to the page elsewhere.
@@ -184,6 +252,11 @@ fn build_main(app: &AppHandle, overlay: bool, alpha: bool, csd: bool) -> tauri::
         config.drag_drop_enabled = true;
     }
     let window = tauri::WebviewWindowBuilder::from_config(app, &config)?.build()?;
+    if show {
+        #[cfg(all(unix, not(target_os = "macos"), not(target_os = "android")))]
+        linux::bare(&window);
+        window.show()?;
+    }
     #[cfg(target_os = "macos")]
     if overlay {
         return Ok(unified_title_bar(&window));
@@ -296,6 +369,13 @@ pub struct Status {
     transparent: bool,
     /// GDK says the window is tiled: square, no shadow, as when maximised.
     tiled: bool,
+    /// Turning the system's title bar on takes effect from the next start
+    /// (Linux, where the compositor draws none and GTK's own cannot be put
+    /// on a window made without it: GNOME on Wayland).
+    next_start: bool,
+    /// The shell paints the system's title bar and border in the page's
+    /// colours when told them (`window_caption`; Windows).
+    caption: bool,
 }
 
 fn status(frame: &WindowFrame) -> Status {
@@ -314,6 +394,8 @@ fn status(frame: &WindowFrame) -> Status {
         system_title_bar: frame.system_title_bar.load(Ordering::SeqCst),
         transparent: frame.transparent(),
         tiled: frame.tiled.load(Ordering::SeqCst),
+        next_start: LINUX && !frame.live,
+        caption: frame_logic::paints_caption(WINDOWS),
     }
 }
 
@@ -344,15 +426,18 @@ pub fn window_frame(window: tauri::WebviewWindow, frame: State<'_, WindowFrame>)
 }
 
 /// "Use the system title bar": kept, and the frame put on or taken off now
-/// (Linux), or from the next start (macOS).
+/// (Linux), or from the next start (macOS, and Linux where the system's
+/// title bar cannot come on a window made without it: `held`).
 #[tauri::command]
 pub fn window_frame_set(app: AppHandle, system_title_bar: bool, frame: State<'_, WindowFrame>) -> Result<Status, String> {
     if !LINUX && !MACOS {
         return Err("the title bar is the system's on this platform".into());
     }
+    let held = frame_logic::holds_title_bar(system_title_bar, frame.live, frame.csd());
+    frame.held.store(held, Ordering::SeqCst);
     frame.system_title_bar.store(system_title_bar, Ordering::SeqCst);
     frame.save();
-    if MACOS {
+    if MACOS || held {
         return Ok(status(&frame));
     }
     #[cfg(mobile)]
@@ -372,6 +457,61 @@ pub fn window_frame_set(app: AppHandle, system_title_bar: bool, frame: State<'_,
         }
     }
     Ok(status(&frame))
+}
+
+/// The page's colours for the system's title bar round the asking window
+/// (`Status::caption`, Windows): the caption's background and its words,
+/// the border, each `#rrggbb`, and whether the page is dark (the caption
+/// buttons' glyphs, which follow Windows' dark title bar rather than the
+/// text colour); and the page's background, which the window and the
+/// webview show where the page has not painted yet. Windows 10 takes only
+/// the dark title bar, and ignores the colours. Elsewhere nothing.
+#[tauri::command]
+pub fn window_caption(window: tauri::WebviewWindow, caption: String, text: String, border: String, background: String, dark: bool) -> Result<(), String> {
+    #[cfg(target_os = "windows")]
+    {
+        win::paint(&window, &caption, &text, &border, &background, dark)
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        let _ = (window, caption, text, border, background, dark);
+        Ok(())
+    }
+}
+
+/// Windows' native frame in the page's colours (`window_caption`).
+#[cfg(target_os = "windows")]
+mod win {
+    use std::ffi::c_void;
+
+    use windows::Win32::Foundation::{COLORREF, HWND};
+    use windows::Win32::Graphics::Dwm::{DWMWA_BORDER_COLOR, DWMWA_CAPTION_COLOR, DWMWA_TEXT_COLOR, DWMWA_USE_IMMERSIVE_DARK_MODE, DwmSetWindowAttribute};
+
+    use crate::frame_logic;
+
+    pub fn paint(window: &tauri::WebviewWindow, caption: &str, text: &str, border: &str, background: &str, dark: bool) -> Result<(), String> {
+        let hwnd = window.hwnd().map_err(|e| e.to_string())?;
+        let hwnd = HWND(hwnd.0);
+        let dark: i32 = dark.into();
+        // SAFETY: the window's own HWND, alive while `window` is; each value
+        // is the size DWM reads for its attribute (a BOOL, a COLORREF). A
+        // failure (an attribute older Windows does not know) leaves that
+        // part of the frame as it was.
+        unsafe {
+            let _ = DwmSetWindowAttribute(hwnd, DWMWA_USE_IMMERSIVE_DARK_MODE, (&dark as *const i32).cast::<c_void>(), std::mem::size_of::<i32>() as u32);
+            for (attribute, colour) in [(DWMWA_CAPTION_COLOR, caption), (DWMWA_TEXT_COLOR, text), (DWMWA_BORDER_COLOR, border)] {
+                if let Some(c) = frame_logic::colorref(colour) {
+                    let c = COLORREF(c);
+                    let _ = DwmSetWindowAttribute(hwnd, attribute, (&c as *const COLORREF).cast::<c_void>(), std::mem::size_of::<COLORREF>() as u32);
+                }
+            }
+        }
+        if let Some(c) = frame_logic::colorref(background) {
+            let (r, g, b) = frame_logic::rgb_of(c);
+            window.set_background_color(Some(tauri::window::Color(r, g, b, 255))).map_err(|e| e.to_string())?;
+        }
+        Ok(())
+    }
 }
 
 /// Move the window by the finger dragging the page's title bar (Linux;
@@ -472,6 +612,79 @@ mod linux {
 
     use super::{FRAME_STATE_EVENT, MAIN_WINDOW, WindowFrame};
     use crate::frame_logic;
+
+    /// Takes tao's header bar (Wayland's) off a window GTK has not realised
+    /// yet, which then is not client-decorated: no frame of GTK's, and
+    /// the frame extents are the shell's to declare. Where the compositor
+    /// draws title bars (KDE's), the header bar stays: a window without
+    /// GTK's frame would get the compositor's over the page's (GDK
+    /// announces server-side decorations for it). A window already
+    /// realised is left as it is (unrealising it would take the webview's
+    /// surface with it), and `made` says so.
+    pub fn bare(window: &tauri::WebviewWindow) {
+        let Ok(gtk_window) = window.gtk_window() else {
+            return;
+        };
+        let display = gtk::prelude::WidgetExt::display(&gtk_window);
+        if !is_wayland(&display) || prefers_ssd(&display) {
+            return;
+        }
+        if !gtk_window.is_realized() && gtk_window.titlebar().is_some() {
+            gtk_window.set_titlebar(None::<&gtk::Widget>);
+        }
+    }
+
+    fn is_wayland(display: &gtk::gdk::Display) -> bool {
+        display.type_().name() == "GdkWaylandDisplay"
+    }
+
+    /// How GTK made the main window (`setup`, once it is shown).
+    pub struct Made {
+        /// GTK draws the window's frame itself (its `csd` or `solid-csd`
+        /// style class): it kept tao's header bar (`bare`).
+        pub gtk_csd: bool,
+        pub wayland: bool,
+        /// The Wayland compositor draws title bars (KDE's server
+        /// decoration protocol), as GDK reads it.
+        pub prefers_ssd: bool,
+    }
+
+    pub fn made(window: &tauri::WebviewWindow) -> Made {
+        let Ok(gtk_window) = window.gtk_window() else {
+            return Made { gtk_csd: false, wayland: false, prefers_ssd: false };
+        };
+        let style = gtk_window.style_context();
+        let gtk_csd = style.has_class("csd") || style.has_class("solid-csd");
+        let display = gtk::prelude::WidgetExt::display(&gtk_window);
+        let wayland = is_wayland(&display);
+        let prefers_ssd = prefers_ssd(&display);
+        Made { gtk_csd, wayland, prefers_ssd }
+    }
+
+    /// `gdk_wayland_display_prefers_ssd` (GTK 3.22), looked up rather than
+    /// linked, for a GDK built without its Wayland backend; false off
+    /// Wayland.
+    fn prefers_ssd(display: &gtk::gdk::Display) -> bool {
+        if !is_wayland(display) {
+            return false;
+        }
+        use std::ffi::{c_char, c_int, c_void};
+        use gtk::glib::translate::ToGlibPtr;
+        unsafe extern "C" {
+            fn dlsym(handle: *mut c_void, symbol: *const c_char) -> *mut c_void;
+        }
+        // SAFETY: RTLD_DEFAULT (a null handle on glibc and musl) searches
+        // the libraries already loaded; the symbol, when there, has this
+        // signature, and `display` is a GdkWaylandDisplay (checked above).
+        unsafe {
+            let f = dlsym(std::ptr::null_mut(), c"gdk_wayland_display_prefers_ssd".as_ptr());
+            if f.is_null() {
+                return false;
+            }
+            let f: unsafe extern "C" fn(*mut gtk::gdk::ffi::GdkDisplay) -> c_int = std::mem::transmute(f);
+            f(display.to_glib_none().0) != 0
+        }
+    }
 
     /// On the main thread, at start (`setup`): reads whether the screen
     /// composites, and follows the window's state, its size and the
@@ -724,9 +937,9 @@ mod linux {
         }
     }
 
-    /// The window's pointer region (`frame_logic::input_rect`), for its
-    /// state as GDK has it or as a window-state event just said. On the
-    /// main thread.
+    /// The window's frame extents (`frame_logic::frame_extents`) and its
+    /// pointer region (`frame_logic::input_rect`), for its state as GDK
+    /// has it or as a window-state event just said. On the main thread.
     pub fn shape(window: &tauri::WebviewWindow, frame: &WindowFrame, state: Option<gtk::gdk::WindowState>) {
         let Some(gdk_window) = window.gtk_window().ok().and_then(|w| w.window()) else {
             return;
@@ -740,6 +953,14 @@ mod linux {
             state.contains(WindowState::FULLSCREEN),
             frame_logic::tiled(state.bits()),
         );
+        // The margin declared as the window's frame extents first: on
+        // Wayland GDK resizes the window to keep its geometry, and the
+        // pointer region is for the size it then has. Not where GTK sets
+        // them itself (`WindowFrame::extents`).
+        if frame.extents {
+            let (left, right, top, bottom) = frame_logic::frame_extents(framed);
+            gdk_window.set_shadow_width(left, right, top, bottom);
+        }
         let (x, y, width, height) = frame_logic::input_rect(gdk_window.width(), gdk_window.height(), framed);
         let region = gtk::cairo::Region::create_rectangle(&gtk::cairo::RectangleInt::new(x, y, width, height));
         gdk_window.input_shape_combine_region(&region, 0, 0);

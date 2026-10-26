@@ -1668,6 +1668,42 @@ SCREENS += [
     ]),
 ]
 
+# The same window maximised, full screen or tiled, and its floating frame
+# in Day too: the shell declares the margin to the compositor as the
+# window's frame extents while the frame is drawn and none otherwise
+# (src-tauri/src/frame_logic.rs frame_extents; the user, 2026-10-26: a big
+# frame round the window under Blur my Shell), so the page leaves exactly
+# that margin -- 28px floating, none at all when square -- and the window
+# the compositor blurs, snaps and shows is the body.
+CSD_SQUARE = ("(() => { const r = document.documentElement; r.setAttribute('data-csd', ''); r.removeAttribute('data-csd-frame'); "
+              "for (const p of ['--csd-inset', '--csd-grip', '--csd-k']) r.style.removeProperty(p); r.style.setProperty('--csd-bar', 'flex'); })()")
+
+
+def csd_window_screens(theme):
+    return [
+        (f'csd frame {theme}', 1100, 720, [
+            CSD_FRAME,
+            ('the body is the window, 28px in from every edge, the margin the shell declares',
+             f"(() => {{ const b = {BODY_RECT}; return b.left === 28 && b.top === 28 && b.right === innerWidth - 28 && b.bottom === innerHeight - 28; }})()"),
+            ('rounded, with a shadow and a hairline, on a clear page',
+             "getComputedStyle(document.body).borderTopLeftRadius === '12px' && getComputedStyle(document.body).boxShadow.includes('rgba')"
+             " && getComputedStyle(document.body, '::before').boxShadow.includes('inset') && getComputedStyle(document.documentElement).backgroundColor === 'rgba(0, 0, 0, 0)'"),
+        ], '', None, theme),
+        (f'csd maximised {theme}', 1100, 720, [
+            CSD_SQUARE,
+            ('the body fills the window: no margin, as the shell declares none',
+             f"(() => {{ const b = {BODY_RECT}; return b.left === 0 && b.top === 0 && b.right === innerWidth && b.bottom === innerHeight; }})()"),
+            ('square, with no shadow and no hairline',
+             "getComputedStyle(document.body).borderTopLeftRadius === '0px' && getComputedStyle(document.body).boxShadow === 'none'"
+             " && getComputedStyle(document.body, '::before').content === 'none'"),
+            ('the page paints its own ground, nothing clear round it',
+             "getComputedStyle(document.documentElement).backgroundColor !== 'rgba(0, 0, 0, 0)' && getComputedStyle(document.documentElement).paddingTop === '0px'"),
+        ], '', None, theme),
+    ]
+
+
+SCREENS += csd_window_screens('night') + csd_window_screens('day')
+
 # The chat header with the app's own title bar (window-frame.ts marks the
 # root so; the mock has no shell to say it): the contact's button takes the
 # bar up to the tools (the user, 2026-10-12: "let to open contact info not

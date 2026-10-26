@@ -6,15 +6,19 @@ import {
     CSD_SHADOW_INSET,
     TRAFFIC_LIGHTS_INSET,
     WindowFrame,
+    captionColours,
     doubleClickAction,
+    hexLuminance,
     drawsFrame,
     parseButtonLayout,
     useWindowShell,
     windowFrame,
+    type CaptionColours,
     type FrameStatus,
     type ResizeDirection,
     type WindowShell,
 } from '../src/state/window-frame.js';
+import { chooseTheme, forgetTheme } from '../src/state/theme.js';
 import { installWindowDrag, onDragRegion } from '../src/views/window-drag.js';
 import { installWindowFrame, windowFrameRows } from '../src/views/window-controls.js';
 import '../src/views/window-controls.js';
@@ -36,6 +40,9 @@ function fakeShell(
         trafficLightsInset?: number;
         transparent?: boolean;
         tiled?: boolean;
+        caption?: boolean;
+        captionRefused?: boolean;
+        nextStart?: boolean;
     } = {},
 ) {
     const platform = opts.platform ?? 'linux';
@@ -50,18 +57,22 @@ function fakeShell(
         resizes: [] as ResizeDirection[],
         resized: () => {},
         frameState: () => {},
+        captions: [] as CaptionColours[],
+        held: false,
     };
     // macOS: the overlay is as the window was made, the setting the next start's.
     const overlay = platform === 'macos' && st.available && !st.systemTitleBar;
     const status = (): FrameStatus => ({
         available: st.available,
         platform,
-        csd: platform === 'linux' && st.available && !st.systemTitleBar,
+        csd: platform === 'linux' && st.available && (!st.systemTitleBar || st.held),
         overlay,
         ...(opts.trafficLightsInset !== undefined ? { trafficLightsInset: opts.trafficLightsInset } : {}),
         systemTitleBar: st.systemTitleBar,
         transparent: st.transparent,
         tiled: st.tiled,
+        ...(opts.caption ? { caption: true } : {}),
+        ...(opts.nextStart ? { nextStart: true } : {}),
     });
     const shell: WindowShell = {
         status: async () => {
@@ -71,6 +82,8 @@ function fakeShell(
         desktop: async () => ({ buttonLayout: opts.layout ?? ':minimize,maximize,close', doubleClick: opts.doubleClick ?? 'toggle-maximize' }),
         setSystemTitleBar: async (on) => {
             st.calls.push(`system-title-bar:${on}`);
+            // window_frame.rs: the page's title bar stays until the next start where the system's cannot come now.
+            st.held = on && !!opts.nextStart && (!st.systemTitleBar || st.held);
             st.systemTitleBar = on;
             return status();
         },
@@ -87,6 +100,10 @@ function fakeShell(
         startResizeDragging: async (d) => void st.resizes.push(d),
         onResized: (fn) => (st.resized = fn),
         onFrameState: (fn) => (st.frameState = fn),
+        setCaption: async (c) => {
+            if (opts.captionRefused) throw new Error('no such command');
+            st.captions.push(c);
+        },
     };
     return { st, shell };
 }
@@ -492,6 +509,37 @@ describe('"Use the system title bar"', () => {
         await flush();
         expect(st.calls).toEqual(['system-title-bar:true', 'system-title-bar:false']);
         expect(frame.csd).toBe(true);
+    });
+
+    it('says "from the next start" where the system title bar cannot come now, and the page keeps its own till then', async () => {
+        const { st, frame } = await frameOver({ nextStart: true });
+        const host = document.createElement('div');
+        document.body.append(host);
+        const draw = () => render(html`${windowFrameRows(draw)}`, host);
+        draw();
+        const sw = () => host.querySelector<HTMLButtonElement>('button.switch.system-title-bar')!;
+        expect(frame.nextStart).toBe(true);
+        expect(host.textContent).toContain('From the next start.');
+        sw().click();
+        await flush();
+        expect(st.calls).toEqual(['system-title-bar:true']);
+        expect(frame.systemTitleBar).toBe(true);
+        expect(frame.csd).toBe(true);
+        expect(sw().getAttribute('aria-checked')).toBe('true');
+        expect(document.documentElement.hasAttribute('data-csd')).toBe(true);
+        sw().click();
+        await flush();
+        expect(frame.systemTitleBar).toBe(false);
+        expect(frame.csd).toBe(true);
+    });
+
+    it('says nothing of a next start where the frame comes at once', async () => {
+        const { frame } = await frameOver();
+        const host = document.createElement('div');
+        document.body.append(host);
+        render(html`${windowFrameRows(() => {})}`, host);
+        expect(frame.nextStart).toBe(false);
+        expect(host.textContent).not.toContain('next start');
     });
 
     it('is not offered where the shell keeps its own frame', async () => {
@@ -904,5 +952,105 @@ describe('the window as libadwaita draws it', () => {
         expect(root().style.getPropertyValue('--csd-inset')).toBe(`${CSD_SHADOW_INSET / 1.25}px`);
         expect(root().style.getPropertyValue('--csd-grip')).toBe(`${CSD_RESIZE_GRIP / 1.25}px`);
         expect(root().style.getPropertyValue('--csd-k')).toBe('0.8');
+    });
+});
+
+/*
+ * The margin the page leaves is the one the shell declares to the
+ * compositor as the window's frame extents (frame_logic::frame_extents:
+ * SHADOW_INSET on every side while the frame is drawn, none otherwise), so
+ * the compositor's window -- what Blur my Shell blurs, what snaps -- is the
+ * body inside it.
+ */
+describe('the margin the shell declares', () => {
+    const root = () => document.documentElement;
+    const inset = () => root().style.getPropertyValue('--csd-inset');
+
+    it('is the margin while floating and none while maximised, full screen or tiled', async () => {
+        const { st, frame } = await frameOver({ transparent: true });
+        expect(inset()).toBe(`${CSD_SHADOW_INSET}px`);
+        await frame.toggleMaximize();
+        st.resized();
+        await flush();
+        expect(inset()).toBe('');
+        await frame.toggleMaximize();
+        st.resized();
+        await flush();
+        expect(inset()).toBe(`${CSD_SHADOW_INSET}px`);
+        st.tiled = true;
+        st.frameState();
+        await flush();
+        expect(inset()).toBe('');
+        useWindowShell(null);
+        await frameOver({ transparent: true, fullscreen: true });
+        expect(inset()).toBe('');
+        useWindowShell(null);
+        await frameOver({ transparent: false });
+        expect(inset()).toBe('');
+    });
+});
+
+/*
+ * Windows keeps the system's title bar and border; the shell paints them in
+ * the page's colours (window_frame.rs window_caption), so no light caption
+ * or accent-coloured border stands round a window in Night (the user,
+ * 2026-10-26: "the same frame" on Windows 11).
+ */
+describe("Windows: the system's title bar in the page's colours", () => {
+    const root = () => document.documentElement;
+    const night = { '--surface': '#1b1b1b', '--text-primary': '#e9e9e9', '--hairline': '#2a2a2a', '--background': '#121212' };
+    const day = { '--surface': '#ffffff', '--text-primary': '#1b1b1b', '--hairline': '#e2e2e2', '--background': '#ffffff' };
+    const paint = (tokens: Record<string, string>) => {
+        for (const [k, v] of Object.entries(tokens)) root().style.setProperty(k, v);
+    };
+
+    afterEach(() => forgetTheme());
+
+    it('reads the theme in force', () => {
+        paint(night);
+        expect(captionColours(root())).toEqual({ caption: '#1b1b1b', text: '#e9e9e9', border: '#2a2a2a', background: '#121212', dark: true });
+        paint(day);
+        expect(captionColours(root())).toEqual({ caption: '#ffffff', text: '#1b1b1b', border: '#e2e2e2', background: '#ffffff', dark: false });
+        root().removeAttribute('style');
+        expect(captionColours(root())).toBeNull();
+    });
+
+    it('tells dark from light by the caption, else by the theme', () => {
+        expect(hexLuminance('#000')).toBe(0);
+        expect(hexLuminance('#ffffff')).toBeCloseTo(1);
+        expect(hexLuminance('#1b1b1b')!).toBeLessThan(0.5);
+        expect(hexLuminance('rgb(0, 0, 0)')).toBeNull();
+        paint({ ...night, '--surface': 'color-mix(in srgb, red 10%, black)' });
+        root().dataset.theme = 'night';
+        expect(captionColours(root())!.dark).toBe(true);
+        root().dataset.theme = 'day';
+        expect(captionColours(root())!.dark).toBe(false);
+        root().dataset.theme = 'night';
+    });
+
+    it('hands the shell the colours at start and again when the theme changes, once each', async () => {
+        paint(night);
+        const { st, frame } = await frameOver({ available: false, caption: true });
+        expect(frame.available).toBe(false);
+        expect(frame.framed).toBe(false);
+        expect(root().hasAttribute('data-csd')).toBe(false);
+        expect(st.captions).toEqual([{ caption: '#1b1b1b', text: '#e9e9e9', border: '#2a2a2a', background: '#121212', dark: true }]);
+        paint(day);
+        chooseTheme('day');
+        expect(st.captions.at(-1)).toEqual({ caption: '#ffffff', text: '#1b1b1b', border: '#e2e2e2', background: '#ffffff', dark: false });
+        const n = st.captions.length;
+        chooseTheme('day');
+        await frame.refresh();
+        expect(st.captions).toHaveLength(n);
+    });
+
+    it('is not asked of a shell that does not paint it, and an older shell is let be', async () => {
+        paint(night);
+        const linux = await frameOver({ transparent: true });
+        expect(linux.st.captions).toEqual([]);
+        useWindowShell(null);
+        const old = await frameOver({ available: false, caption: true, captionRefused: true });
+        await flush();
+        expect(old.frame.available).toBe(false);
     });
 });

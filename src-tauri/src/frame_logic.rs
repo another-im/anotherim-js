@@ -4,7 +4,10 @@
 //! bar, and what the desktop's title-bar settings read as when the XDG
 //! Settings portal (Linux) or the global defaults (macOS) have no answer;
 //! and, on Linux, when the page draws the window's rounded corners and
-//! shadow and which part of the window then takes the pointer.
+//! shadow, which part of the window then takes the pointer, the frame
+//! extents declared to the compositor, and whether the system's title bar
+//! can come while the app runs; on Windows, the page's colours for the
+//! system's title bar.
 //!
 //! Plain `std`, so `make test-shell` runs its tests without a webview. The
 //! button layout itself is parsed by the page (`ui/src/state/window-frame.ts`),
@@ -130,6 +133,88 @@ pub fn input_rect(width: i32, height: i32, frame: bool) -> (i32, i32, i32, i32) 
     }
     let edge = (SHADOW_INSET - RESIZE_GRIP).max(0).min(width / 2).min(height / 2);
     (edge, edge, width - 2 * edge, height - 2 * edge)
+}
+
+/// The frame extents the window declares to the compositor, as
+/// `(left, right, top, bottom)` window pixels (GDK's shadow width: the
+/// `_GTK_FRAME_EXTENTS` property on X11, `xdg_surface.set_window_geometry`
+/// on Wayland): while the page draws the frame, the margin it leaves round
+/// the window for its shadow, `SHADOW_INSET` on every side, the same number
+/// as the page's `--csd-inset`; otherwise none. With them the compositor
+/// knows the window is the body inside the margin, not the whole
+/// transparent surface: GNOME's blur and tint (Blur my Shell), snapping and
+/// tiling, the window's screenshot, the Alt+Tab preview and the focus
+/// outline take the window's own rectangle, as they do for a GTK window.
+/// They follow every change of the frame (maximised, full screen, tiled,
+/// the compositor, the setting), as GtkWindow's do: GDK keeps the window's
+/// geometry when they change, so the margin it adds to a configured size
+/// is taken off again as soon as a maximised or tiled window declares none.
+pub fn frame_extents(frame: bool) -> (i32, i32, i32, i32) {
+    if frame {
+        (SHADOW_INSET, SHADOW_INSET, SHADOW_INSET, SHADOW_INSET)
+    } else {
+        (0, 0, 0, 0)
+    }
+}
+
+/// Whether the shell declares the frame extents itself: unless GTK made the
+/// window client-decorated (realised with the system's title bar where the
+/// compositor draws none), when GtkWindow sets them on every allocation --
+/// to none for an undecorated window -- and two setters would resize the
+/// window back and forth for ever. Such a window keeps the old way, the
+/// margin undeclared, until the next start.
+pub fn declares_extents(gtk_client_decorated: bool) -> bool {
+    !gtk_client_decorated
+}
+
+/// Whether "Use the system title bar" can come on while the app runs: on
+/// X11, where the window manager draws it; where GTK draws its own (the
+/// window was made with it); or where the Wayland compositor draws title
+/// bars. Not on GNOME's Wayland with the window made without GTK's.
+pub fn system_frame_live(wayland: bool, gtk_client_decorated: bool, prefers_ssd: bool) -> bool {
+    !wayland || gtk_client_decorated || prefers_ssd
+}
+
+/// Whether the page keeps its title bar until the next start: the system's
+/// is asked for, cannot come now, and the page draws one now.
+pub fn holds_title_bar(system_title_bar: bool, live: bool, page_draws_now: bool) -> bool {
+    system_title_bar && !live && page_draws_now
+}
+
+/// Whether the shell paints the native title bar and border in the page's
+/// colours (`window_frame.rs`'s `window_caption`): on Windows only, where
+/// every window keeps the system's frame and Windows 11 takes a caption,
+/// caption text and border colour per window (DWM). Elsewhere the page
+/// draws the title bar, or the system's (Linux, macOS) keeps its theme.
+pub fn paints_caption(windows: bool) -> bool {
+    windows
+}
+
+/// A colour the page names as `#rrggbb` (or `#rgb`) as Windows' COLORREF,
+/// `0x00bbggrr`; none for anything else.
+pub fn colorref(css: &str) -> Option<u32> {
+    let hex = css.trim().strip_prefix('#')?;
+    if !hex.chars().all(|c| c.is_ascii_hexdigit()) {
+        return None;
+    }
+    let (r, g, b) = match hex.len() {
+        6 => (
+            u32::from_str_radix(&hex[0..2], 16).ok()?,
+            u32::from_str_radix(&hex[2..4], 16).ok()?,
+            u32::from_str_radix(&hex[4..6], 16).ok()?,
+        ),
+        3 => {
+            let one = |i: usize| u32::from_str_radix(&hex[i..i + 1], 16).map(|v| v * 17);
+            (one(0).ok()?, one(1).ok()?, one(2).ok()?)
+        }
+        _ => return None,
+    };
+    Some((b << 16) | (g << 8) | r)
+}
+
+/// The red, green and blue of a COLORREF (`colorref`).
+pub fn rgb_of(colorref: u32) -> (u8, u8, u8) {
+    ((colorref & 0xff) as u8, ((colorref >> 8) & 0xff) as u8, ((colorref >> 16) & 0xff) as u8)
 }
 
 /// A window edge or corner to resize from.
@@ -300,6 +385,69 @@ mod tests {
         // Never inside out, however small.
         assert_eq!(input_rect(10, 30, true), (5, 5, 0, 20));
         assert_eq!(input_rect(-1, 5, false), (0, 0, 0, 5));
+    }
+
+    #[test]
+    fn extents_are_the_margin_while_the_frame_is_drawn() {
+        assert_eq!(frame_extents(true), (SHADOW_INSET, SHADOW_INSET, SHADOW_INSET, SHADOW_INSET));
+        assert_eq!(frame_extents(false), (0, 0, 0, 0));
+        // Each window state as the shell reads it: only a floating window
+        // with the page's title bar on a compositor declares a margin.
+        let declared = |csd, transparent, maximized, fullscreen, tiled| frame_extents(draws_frame(csd, transparent, maximized, fullscreen, tiled)).0;
+        assert_eq!(declared(true, true, false, false, false), 28);
+        assert_eq!(declared(true, true, true, false, false), 0, "maximised");
+        assert_eq!(declared(true, true, false, true, false), 0, "full screen");
+        assert_eq!(declared(true, true, false, false, true), 0, "tiled");
+        assert_eq!(declared(true, false, false, false, false), 0, "no compositor");
+        assert_eq!(declared(false, true, false, false, false), 0, "system title bar");
+        // The pointer region and the resize edges sit inside the declared
+        // margin: the window takes nothing outside it but its grips.
+        let (x, y, w, h) = input_rect(1156, 776, true);
+        let (l, r, t, b) = frame_extents(true);
+        assert_eq!((x, y), (l - RESIZE_GRIP, t - RESIZE_GRIP));
+        assert_eq!((w, h), (1156 - l - r + 2 * RESIZE_GRIP, 776 - t - b + 2 * RESIZE_GRIP));
+    }
+
+    #[test]
+    fn extents_are_declared_unless_gtk_draws_the_frame() {
+        assert!(declares_extents(false));
+        assert!(!declares_extents(true));
+    }
+
+    #[test]
+    fn the_system_title_bar_comes_live_unless_nothing_can_draw_it() {
+        assert!(system_frame_live(false, false, false), "X11: the window manager");
+        assert!(system_frame_live(true, true, false), "GTK's own, made with it");
+        assert!(system_frame_live(true, false, true), "a compositor that draws title bars");
+        assert!(!system_frame_live(true, false, false), "GNOME on Wayland, made without GTK's");
+    }
+
+    #[test]
+    fn the_page_holds_its_title_bar_until_the_next_start() {
+        assert!(holds_title_bar(true, false, true));
+        assert!(!holds_title_bar(false, false, true), "turned off: nothing to wait for");
+        assert!(!holds_title_bar(true, true, true), "comes now");
+        assert!(!holds_title_bar(true, false, false), "the system's is already there");
+    }
+
+    #[test]
+    fn caption_painted_on_windows_only() {
+        assert!(paints_caption(true));
+        assert!(!paints_caption(false));
+    }
+
+    #[test]
+    fn colorref_is_bgr() {
+        assert_eq!(colorref("#1b1b1b"), Some(0x001b1b1b));
+        assert_eq!(colorref("#2c6bed"), Some(0x00ed6b2c));
+        assert_eq!(colorref(" #FFFFFF "), Some(0x00ffffff));
+        assert_eq!(colorref("#fa0"), Some(0x0000aaff));
+        assert_eq!(colorref("1b1b1b"), None);
+        assert_eq!(colorref("#12345"), None);
+        assert_eq!(colorref("#gggggg"), None);
+        assert_eq!(colorref("rgb(1, 2, 3)"), None);
+        assert_eq!(colorref("#+1+2+3"), None);
+        assert_eq!(rgb_of(0x00ed6b2c), (0x2c, 0x6b, 0xed));
     }
 
     #[test]

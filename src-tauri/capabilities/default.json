@@ -63,6 +63,7 @@
         "allow-window-frame",
         "allow-window-frame-set",
         "allow-window-frame-desktop",
+        "allow-window-caption",
         "allow-window-open",
         "allow-window-touch-move",
         "core:window:allow-minimize",
