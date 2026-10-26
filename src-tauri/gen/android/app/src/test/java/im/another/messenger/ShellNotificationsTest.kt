@@ -1,0 +1,222 @@
+package im.another.messenger
+
+import android.app.Notification
+import android.app.NotificationManager
+import android.os.Bundle
+import androidx.core.app.NotificationCompat
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+
+/*
+ * The notices as the system gets them (ShellNotifications over ChatNotices'
+ * rules): one per chat, readable or sealed, the quiet channel for a message
+ * sent quietly, the group summary from two chats on, withdrawn when read or
+ * muted, and nothing at all while notices are not allowed.
+ */
+@RunWith(RobolectricTestRunner::class)
+class ShellNotificationsTest {
+  private val app get() = Robo.app
+  private val bob = "ann@x\u001fbob@x"
+  private val room = "ann@x\u001froom@muc.x"
+
+  @Before fun setUp() {
+    Robo.reset()
+    Robo.grantNotifications()
+  }
+
+  private fun idOf(key: String) = ChatNotices.key(key).hashCode()
+
+  private fun chat(key: String): Notification? = Robo.notices()[idOf(key)]
+
+  private fun summary(): Notification? = Robo.notices().values.firstOrNull { it.flags and Notification.FLAG_GROUP_SUMMARY != 0 }
+
+  @Test fun aMessageIsAReadableNoticeOnTheMessagesChannelThatOpensTheChat() {
+    ShellNotifications.showMessage(app, bob, "Bob", "hi", "ann@x", "bob@x", unread = 1)
+    val n = chat(bob)!!
+    assertEquals(ShellNotifications.CHANNEL, n.channelId)
+    assertEquals("Bob", n.extras.getCharSequence(Notification.EXTRA_TITLE).toString())
+    assertEquals("hi", n.extras.getCharSequence(Notification.EXTRA_TEXT).toString())
+    assertEquals(ShellNotifications.GROUP, n.group)
+    assertEquals(Notification.CATEGORY_MESSAGE, n.category)
+    // MessagingStyle, the chat's lines.
+    val style = NotificationCompat.MessagingStyle.extractMessagingStyleFromNotification(n)!!
+    assertEquals(listOf("hi"), style.messages.map { it.text.toString() })
+    assertFalse(style.isGroupConversation)
+    // The tap opens MainActivity on the chat with the shell's token.
+    val tap = shadowOf(n.contentIntent).savedIntent
+    assertEquals(ShellNotifications.ACTION_OPEN, tap.action)
+    assertEquals("ann@x", tap.getStringExtra(ShellNotifications.EXTRA_ACC))
+    assertEquals("bob@x", tap.getStringExtra(ShellNotifications.EXTRA_JID))
+    assertTrue(ShellIntents.trusted(app, tap))
+    // Both channels exist, the quiet one without sound or vibration.
+    val quiet = Robo.nm.getNotificationChannel(ShellNotifications.QUIET_CHANNEL)
+    assertEquals(NotificationManager.IMPORTANCE_LOW, quiet.importance)
+    assertNull(quiet.sound)
+    assertFalse(quiet.shouldVibrate())
+    assertEquals(NotificationManager.IMPORTANCE_HIGH, Robo.nm.getNotificationChannel(ShellNotifications.CHANNEL).importance)
+    // One chat: no summary.
+    assertNull(summary())
+  }
+
+  @Test fun aRoomsMessagesAreAGroupConversationUnderItsNameEachByItsSender() {
+    ShellNotifications.showMessage(app, "$room?join", "Room", "one", "ann@x", "room@muc.x?join", sender = "mira", unread = 1)
+    ShellNotifications.showMessage(app, room, "Room", "two", "ann@x", "room@muc.x", sender = "olga", unread = 2)
+    val n = chat(room)!!
+    val style = NotificationCompat.MessagingStyle.extractMessagingStyleFromNotification(n)!!
+    assertTrue(style.isGroupConversation)
+    assertEquals("Room", style.conversationTitle.toString())
+    assertEquals(listOf("mira" to "one", "olga" to "two"), style.messages.map { it.person!!.name.toString() to it.text.toString() })
+    assertEquals(2, n.number)
+  }
+
+  @Test fun aMessageSentQuietlyGoesOnTheQuietChannelSilently() {
+    ShellNotifications.showMessage(app, bob, "Bob", "psst", "ann@x", "bob@x", unread = 1, quietChannel = true)
+    val n = chat(bob)!!
+    assertEquals(ShellNotifications.QUIET_CHANNEL, n.channelId)
+    assertEquals(NotificationCompat.GROUP_ALERT_SUMMARY, NotificationCompat.getGroupAlertBehavior(n))
+    // A loud one moves it back to Messages.
+    ShellNotifications.showMessage(app, bob, "Bob", "HEY", "ann@x", "bob@x", unread = 2)
+    assertEquals(ShellNotifications.CHANNEL, chat(bob)!!.channelId)
+  }
+
+  @Test fun aPushIsASealedNoticeAndNeverReplacesMessagesAlreadyRead() {
+    ShellNotifications.showSealed(app, bob, "bob@x", "3 new messages", "ann@x", "bob@x", 3)
+    var n = chat(bob)!!
+    assertEquals("3 new messages", n.extras.getCharSequence(Notification.EXTRA_TEXT).toString())
+    assertEquals("3 new messages", n.extras.getCharSequence(NotificationCompat.EXTRA_BIG_TEXT).toString())
+    assertNull(NotificationCompat.MessagingStyle.extractMessagingStyleFromNotification(n))
+    // The messages read replace it…
+    ShellNotifications.showMessage(app, bob, "Bob", "hi", "ann@x", "bob@x", unread = 3)
+    n = chat(bob)!!
+    assertNotNull(NotificationCompat.MessagingStyle.extractMessagingStyleFromNotification(n))
+    // …and a push for the same messages leaves them.
+    ShellNotifications.showSealed(app, bob, "bob@x", "3 new messages", "ann@x", "bob@x", 3)
+    assertEquals("hi", chat(bob)!!.extras.getCharSequence(Notification.EXTRA_TEXT).toString())
+  }
+
+  @Test fun aMessageWhileLockedSaysWhoAndHowManyNeverWhat() {
+    ShellNotifications.showLocked(app, bob, "Bob", "2 new messages", "ann@x", "bob@x", 2, quietChannel = true)
+    val n = chat(bob)!!
+    assertEquals("2 new messages", n.extras.getCharSequence(Notification.EXTRA_TEXT).toString())
+    assertEquals(2, n.number)
+    assertEquals(ShellNotifications.QUIET_CHANNEL, n.channelId)
+    // Over a readable notice from before: its lines stay, "N more" under them.
+    ShellNotifications.showMessage(app, room, "Room", "before", "ann@x", "room@muc.x", sender = "mira", unread = 1)
+    ShellNotifications.showLocked(app, room, "Room", "1 new message", "ann@x", "room@muc.x", 1)
+    val style = NotificationCompat.MessagingStyle.extractMessagingStyleFromNotification(chat(room)!!)!!
+    assertEquals(listOf("before", ChatNotices.moreText(1)), style.messages.map { it.text.toString() })
+  }
+
+  @Test fun twoChatsAreGatheredUnderASummaryThatGoesWithTheSecondToLast() {
+    ShellNotifications.showMessage(app, bob, "Bob", "hi", "ann@x", "bob@x", unread = 1)
+    ShellNotifications.showSealed(app, room, "Room", "2 new messages", "ann@x", "room@muc.x", 2)
+    val s = summary()!!
+    assertEquals(PushNotices.newMessages(3), s.extras.getCharSequence(Notification.EXTRA_TITLE).toString())
+    assertEquals("from 2 chats", s.extras.getCharSequence(Notification.EXTRA_TEXT).toString())
+    val lines = s.extras.getCharSequenceArray(Notification.EXTRA_TEXT_LINES)!!.map { it.toString() }
+    assertEquals(listOf("Bob: hi", "2 new messages from Room"), lines)
+    assertEquals(NotificationCompat.GROUP_ALERT_CHILDREN, NotificationCompat.getGroupAlertBehavior(s))
+    assertNull(shadowOf(s.contentIntent).savedIntent.action)
+    // Read one: the summary goes, the other stays.
+    ShellNotifications.withdraw(app, bob)
+    assertNull(chat(bob))
+    assertNotNull(chat(room))
+    assertNull(summary())
+  }
+
+  @Test fun withdrawingAChatLetsItsNextPushAlertAgain() {
+    val key = ChatNotices.key(bob)
+    assertTrue(PushNotices.alerts(key, 1000))
+    assertFalse(PushNotices.alerts(key, 2000))
+    ShellNotifications.withdraw(app, bob)
+    assertTrue(PushNotices.alerts(key, 3000))
+  }
+
+  @Test fun theChatsMutedOutrightAreWithdrawnAndTheRestRegathered() {
+    ShellNotifications.showMessage(app, bob, "Bob", "hi", "ann@x", "bob@x", unread = 1)
+    ShellNotifications.showMessage(app, room, "Room", "yo", "ann@x", "room@muc.x", sender = "mira", unread = 1)
+    ShellNotifications.showMessage(app, "ann@x\u001fcid@x", "Cid", "hey", "ann@x", "cid@x", unread = 1)
+    assertNotNull(summary())
+    ShellNotifications.withdrawWhere(app) { it.endsWith("room@muc.x") }
+    assertNull(chat(room))
+    assertNotNull(chat(bob))
+    assertEquals("from 2 chats", summary()!!.extras.getCharSequence(Notification.EXTRA_TEXT).toString())
+    // Nothing picked: nothing changes.
+    val before = Robo.notices().keys
+    ShellNotifications.withdrawWhere(app) { false }
+    assertEquals(before, Robo.notices().keys)
+  }
+
+  @Test fun aNoticeAnOlderBuildLeftIsReadBackByItsTitleCountAndWords() {
+    // An older build's notices carried the key, a push count and the words, no state.
+    val old = { key: String, count: Int, text: String ->
+      NotificationCompat.Builder(app, ShellNotifications.CHANNEL)
+        .setSmallIcon(R.drawable.ic_stat_notify)
+        .setContentTitle("Old")
+        .setContentText(text)
+        .setGroup(ShellNotifications.GROUP)
+        .addExtras(Bundle().apply {
+          putString("im.another.messenger.key", key)
+          if (count > 0) putInt("im.another.messenger.pushCount", count)
+        })
+        .build()
+    }
+    Robo.nm.notify(idOf(bob), old(bob, 4, "4 new messages"))
+    Robo.nm.notify(idOf(room), old(room, 0, "a line"))
+    // A notice of the group without a key at all is not a chat's.
+    Robo.nm.notify(77, NotificationCompat.Builder(app, ShellNotifications.CHANNEL).setSmallIcon(R.drawable.ic_stat_notify).setGroup(ShellNotifications.GROUP).build())
+    // A third chat: the summary counts what the old ones said.
+    ShellNotifications.showMessage(app, "ann@x\u001fcid@x", "Cid", "hey", "ann@x", "cid@x", unread = 1)
+    val lines = summary()!!.extras.getCharSequenceArray(Notification.EXTRA_TEXT_LINES)!!.map { it.toString() }.toSet()
+    assertEquals(setOf("4 new messages from Old", "Old: a line", "Cid: hey"), lines)
+    assertEquals(PushNotices.newMessages(6), summary()!!.extras.getCharSequence(Notification.EXTRA_TITLE).toString())
+  }
+
+  @Test fun aKeyWithoutAnAccountIsReadBackWithEmptyAccountAndJid() {
+    Robo.nm.notify(
+      "nokey".hashCode(),
+      NotificationCompat.Builder(app, ShellNotifications.CHANNEL).setSmallIcon(R.drawable.ic_stat_notify)
+        .setContentTitle("T").setGroup(ShellNotifications.GROUP)
+        .addExtras(Bundle().apply { putString("im.another.messenger.key", "nokey") }).build(),
+    )
+    ShellNotifications.showMessage(app, bob, "Bob", "hi", "ann@x", "bob@x", unread = 1)
+    val lines = summary()!!.extras.getCharSequenceArray(Notification.EXTRA_TEXT_LINES)!!.map { it.toString() }.toSet()
+    assertEquals(setOf("T: ", "Bob: hi"), lines)
+  }
+
+  @Test fun nothingIsShownWhileNoticesAreNotAllowed() {
+    Robo.denyNotifications()
+    assertFalse(ShellNotifications.allowed(app))
+    ShellNotifications.showMessage(app, bob, "Bob", "hi", "ann@x", "bob@x")
+    ShellNotifications.showSealed(app, bob, "Bob", "1 new message", "ann@x", "bob@x", 1)
+    ShellNotifications.showLocked(app, bob, "Bob", "1 new message", "ann@x", "bob@x", 1)
+    assertTrue(Robo.notices().isEmpty())
+  }
+
+  @Test fun theSummaryIsNotPostedOnceNoticesAreTurnedOffBetween() {
+    ShellNotifications.showMessage(app, bob, "Bob", "hi", "ann@x", "bob@x", unread = 1)
+    ShellNotifications.showMessage(app, room, "Room", "yo", "ann@x", "room@muc.x", sender = "m", unread = 1)
+    Robo.nm.cancelAll()
+    Robo.denyNotifications()
+    // A withdraw regathers, but posts no summary where notices are off.
+    ShellNotifications.withdraw(app, "ann@x\u001fnobody@x")
+    assertNull(summary())
+  }
+
+  @Config(sdk = [30])
+  @Test fun beforeAndroid13NoPermissionIsAskedOnlyWhetherNoticesAreOn() {
+    Robo.denyNotifications()
+    assertTrue(ShellNotifications.allowed(app))
+    shadowOf(Robo.nm).setNotificationsEnabled(false)
+    assertFalse(ShellNotifications.allowed(app))
+  }
+}
