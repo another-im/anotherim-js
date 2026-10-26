@@ -146,6 +146,9 @@ export class AimPollCard extends LitElement {
             }
 
             .solution {
+                display: flex;
+                gap: 6px;
+                align-items: flex-start;
                 margin-top: 6px;
                 color: var(--text-dim);
                 font-size: var(--font-size-small);
@@ -185,7 +188,7 @@ export class AimPollCard extends LitElement {
             <div class="question">${p.question}</div>
             <div class="kind">${pollKind(p)}</div>
             ${results ? this.#results(p, mine) : this.#ballot(m, p, ready)}
-            ${p.solution && results ? html`<div class="solution">${icon('info', 14)} ${p.solution}</div>` : nothing}
+            ${p.solution && results ? html`<div class="solution">${icon('info', 14)}<span>${p.solution}</span></div>` : nothing}
             <div class="foot">
                 <span class="count">${tn('{n} vote', '{n} votes', Number(p.total) || 0)}</span>
                 ${!results && p.multiple
