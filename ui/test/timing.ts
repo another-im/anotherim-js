@@ -10,7 +10,7 @@ import { vi } from 'vitest';
  * seen to). It returns as soon as the condition holds, so a quiet machine
  * pays nothing for it.
  */
-export const WAIT = { timeout: 10_000, interval: 5 } as const;
+export const WAIT: { readonly timeout: number; readonly interval: number } = { timeout: 10_000, interval: 5 };
 
 /**
  * Until `done()` holds: vi.waitFor over a plain predicate, for the loops

@@ -18,8 +18,6 @@ vi.mock('../src/state/uploads.js', async (orig) => ({
     shareExtras: vi.fn(async () => ({ thumb: { dataUrl: 'data:image/jpeg;base64,AAAA', width: 48, height: 32 }, durationMs: 0 })),
 }));
 
-const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
-
 /** The mock asks for the upload a transfer could not make; it goes nowhere here. */
 class QuietXhr extends EventTarget {
     upload = new EventTarget();
