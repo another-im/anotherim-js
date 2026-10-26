@@ -53,7 +53,7 @@ const PEOPLE: Record<string, { subject: string; occupants: Row[] }> = {
     '-1001234567@telegram.another.im': {
         subject: 'Sunday ride: Raadi at ten',
         occupants: [
-            { nick: 'Ann Tamm', jid: 'ann@another.im', role: 'participant', affiliation: 'member', show: '', status: '' },
+            { nick: 'ann', jid: 'ann@another.im', role: 'participant', affiliation: 'member', show: '', status: '' },
             { nick: 'Mari Kask', jid: '100200300@telegram.another.im', role: 'participant', affiliation: 'member', show: '', status: '' },
             { nick: 'Jaan', jid: '100200301@telegram.another.im', role: 'moderator', affiliation: 'owner', show: '', status: '' },
         ],
