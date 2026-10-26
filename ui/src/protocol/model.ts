@@ -1034,6 +1034,8 @@ export interface ChatEntry {
     otr_state?: 'pending' | 'plaintext' | 'awaiting' | 'encrypted' | 'finished';
     /** A `secret` row's trust in the peer's fingerprint: `untrusted`, `smp` or `manual`. */
     otr_trust?: 'untrusted' | 'smp' | 'manual';
+    /** A `secret` row's peer key changed and the chat holds its sends until the user has seen it (libtacky 1.1.5). */
+    otr_fingerprint_changed?: boolean;
     /** A Telegram secret chat's state (MtprotoChatState); absent on other rows. */
     mtproto_state?: 'requested' | 'offered' | 'ready' | 'ended' | 'elsewhere' | (string & {});
     /** The device of ours that owns a Telegram secret chat, a resource; absent on other rows. */

@@ -383,6 +383,8 @@ export type ChatEntry = {
     /** A room's: our own nick there, from its bookmark. A MUC PM's (`pm`): the occupant's nick in `room`. */
     nick?: string;
     notify?: string;
+    /** Since 1.1.5. A `kind secret` row's otr <State> `fingerprint_changed`: the peer's key changed and the chat holds its sends until the user has seen it; absent on other rows. */
+    otr_fingerprint_changed?: boolean;
     /** A `kind secret` row's OTR session state (`otr state`); absent on other rows. Since 1.1.0-beta1. */
     otr_state?: OtrState;
     /** A `kind secret` row's trust in the peer's fingerprint, the lock a host draws: `untrusted`, `smp` or `manual`; absent on other rows. Since 1.1.0-beta1. */
@@ -1603,6 +1605,10 @@ export type OmemoWipeRow = {
 export type OtrSmpPhase = 'asked' | 'progress' | 'succeeded' | 'failed' | 'aborted';
 export const OtrSmpPhaseValues = ['asked', 'progress', 'succeeded', 'failed', 'aborted'] as const;
 
+/** Since 1.1.5. Where SMP stands in a secret chat, as `otr state` and otr <State> give it: `none` (nothing under way), `asked` (the peer started one and waits for `otr smp_respond`) or `running` (one we started, or answered, waits for the peer's next step). */
+export type OtrSmpState = 'none' | 'asked' | 'running';
+export const OtrSmpStateValues = ['none', 'asked', 'running'] as const;
+
 /** Where a secret chat's OTR v3 session stands: `pending` (the peer asked, `otr accept` or `decline` is wanted), `plaintext` (the chat is known, no session: nothing can be sent until `otr start`; also after a restart, as sessions live in memory only), `awaiting` (the key exchange is under way), `encrypted`, or `finished` (ended by either side: the keys are gone, `otr start` begins again). */
 export type OtrState = 'pending' | 'plaintext' | 'awaiting' | 'encrypted' | 'finished';
 export const OtrStateValues = ['pending', 'plaintext', 'awaiting', 'encrypted', 'finished'] as const;
@@ -1617,6 +1623,10 @@ export type OtrStateReply = {
     fingerprint: string;
     /** Since 1.1.0-rc1. True when a key exchange in this chat brought another fingerprint than the one it had: the chat holds every send (Message.fail_reason `otr_fingerprint_changed`), correction and retraction until the user has seen the new one, by `otr verify` with it (either value) or an SMP success. Show it, e.g. "Romeo's key changed". */
     fingerprint_changed: boolean;
+    /** Since 1.1.5. Where an SMP verification stands while encrypted: `none`, `asked` (the peer asked: `otr smp_respond` is wanted, its question in `smp_question`) or `running` (ours, or our answer, under way); `none` otherwise. What <Smp> told, for a host that missed it. */
+    smp: OtrSmpState;
+    /** Since 1.1.5. On smp `asked`: the peer's question, empty for none; empty otherwise. */
+    smp_question: string;
     /** The session id, 16 hex, while encrypted; empty otherwise. */
     ssid: string;
     /** Which half of the ssid an OTR client shows bold, `first` or `second`; empty with no ssid. */
@@ -7969,7 +7979,7 @@ export type OtrSmpEvent = {
     question: string;
 };
 
-/** A secret chat's session state or its fingerprint's trust changed (also on `otr start`, `accept`, `end`, `verify` and an SMP success), or a key exchange brought another fingerprint (`fingerprint_changed`); pullable with `otr pull`. */
+/** A secret chat's session state or its fingerprint's trust changed (also on `otr start`, `accept`, `end` and `verify`), a key exchange brought another fingerprint (`fingerprint_changed`), or an SMP verification moved (since 1.1.5, beside <Smp>: `smp`, `smp_question`); pullable with `otr pull`. */
 export type OtrStateEvent = {
     /** The account the event is about. */
     acc: Jid;
@@ -7983,6 +7993,10 @@ export type OtrStateEvent = {
     fingerprint_changed: boolean;
     /** The secret chat's jid. */
     jid: Jid;
+    /** Since 1.1.5. Where an SMP verification stands while encrypted: `none`, `asked` (the peer asked: `otr smp_respond` is wanted, its question in `smp_question`) or `running` (ours, or our answer, under way); `none` otherwise. What <Smp> told, for a host that missed it. */
+    smp: OtrSmpState;
+    /** Since 1.1.5. On smp `asked`: the peer's question, empty for none; empty otherwise. */
+    smp_question: string;
     /** The session id, 16 hex, while encrypted or finished; empty otherwise. */
     ssid: string;
     /** Which half of the ssid an OTR client shows bold, `first` or `second`; empty with no ssid. */
@@ -10542,7 +10556,7 @@ export class OmemoWire {
     }
 }
 
-/** OTR v3 secret chats (the Off-the-Record Messaging Protocol version 3 with the Socialist Millionaires' Protocol, carried as XEP-0364 says). A secret chat is a chat of its own in the chat list (ChatEntry.kind `secret`) beside the contact's ordinary chat, which it never touches: its `jid` is the peer's FULL JID, so it is bound to one device of theirs and to this device of ours. Off the record on the wire: every stanza of it goes `type='chat'` to that full JID with the XEP-0334 <no-copy/>, <no-store/> and <no-permanent-store/> hints and the XEP-0280 <private/>, so neither the server's archive nor a carbon to our other devices keeps it; no receipt, marker or chat state is sent to it. Off the record here: its rows (Message.encryption `otr`) live in this device's encrypted store only, never in a backup, the chat sync, the archive catch-up, the search index or a notification's text (`notify <Notify>` says `Secret message`), and `otr forget` ends the session and deletes the chat with its history. Text goes through `message send`, `edit` and `retract` with the secret chat's jid (a correction's or retraction's target rides inside OTR, a TLV of libtacky's own, never beside the body); what OTR cannot carry (files, albums, locations, reactions, stickers, forwards in or out) is refused with errorcode {OTR REFUSED secret}, never sent in clear. The protocol is Tcl (tacky/otr), every key and secret is tacky-crypto's behind handles. Only version 3 is spoken. Trust is per fingerprint (OtrTrust): `untrusted`, `smp` (an SMP run succeeded) or `manual` (the user compared fingerprints), smp ranking over manual. With the installation setting `otr_enabled` at 0 the module offers nothing and an OTR message is the foreign-encryption notice as before: turning it to 0 ends every live secret chat session (TLV 1 to an encrypted peer, otr <State> `finished` by us), and while it is 0 a send (its row failed, fail_reason `otr`), correction, retraction, SMP and `otr accept` are refused with errorcode {OTR REFUSED disabled}; at 1 (unset is 1) a contact's OTR query or key exchange opens a pending secret chat the user accepts (`otr accept`) or declines (`otr decline`), never started on its own; a stranger's (no roster subscription and no chat history) and a room occupant's are dropped. */
+/** OTR v3 secret chats (the Off-the-Record Messaging Protocol version 3 with the Socialist Millionaires' Protocol, carried as XEP-0364 says). A secret chat is a chat of its own in the chat list (ChatEntry.kind `secret`) beside the contact's ordinary chat, which it never touches: its `jid` is the peer's FULL JID, so it is bound to one device of theirs and to this device of ours. Off the record on the wire: every stanza of it goes `type='chat'` to that full JID with the XEP-0334 <no-copy/>, <no-store/> and <no-permanent-store/> hints, the XEP-0280 <private/> and (since 1.1.5) urn:tacky:push-hint:0's <no-push kind='otr'/>, never OMEMO-wrapped, so neither the server's archive nor a carbon to our other devices keeps it and no push tells of it; no receipt, marker, chat state or XEP-0490 read point is sent for it. Off the record here: its rows (Message.encryption `otr`) live in this device's encrypted store only, never in a backup, the chat sync, the archive catch-up, the search index or a notification's text (`notify <Notify>` says `Secret message`), and `otr forget` ends the session and deletes the chat with its history. Text goes through `message send`, `edit` and `retract` with the secret chat's jid (a correction's or retraction's target rides inside OTR, a TLV of libtacky's own, never beside the body); what OTR cannot carry (files, albums, locations, reactions, stickers, forwards in or out) is refused with errorcode {OTR REFUSED secret}, never sent in clear. The protocol is Tcl (tacky/otr), every key and secret is tacky-crypto's behind handles. Only version 3 is spoken. Trust is per fingerprint (OtrTrust): `untrusted`, `smp` (an SMP run succeeded) or `manual` (the user compared fingerprints), smp ranking over manual. With the installation setting `otr_enabled` at 0 the module offers nothing and an OTR message is the foreign-encryption notice as before: turning it to 0 ends every live secret chat session (TLV 1 to an encrypted peer, otr <State> `finished` by us), and while it is 0 a send (its row failed, fail_reason `otr`), correction, retraction, SMP and `otr accept` are refused with errorcode {OTR REFUSED disabled}; at 1 (unset is 1) a contact's OTR query or key exchange opens a pending secret chat the user accepts (`otr accept`) or declines (`otr decline`), never started on its own; a stranger's (no roster subscription and no chat history) and a room occupant's are dropped. */
 export class OtrWire {
     readonly #backend: WireBackend;
 

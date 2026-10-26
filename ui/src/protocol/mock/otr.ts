@@ -39,7 +39,7 @@ interface Session {
     trust: 'untrusted' | 'smp' | 'manual';
     by: string;
     changed: boolean;
-    smp: { question: string; ours: boolean } | null;
+    smp: { question: string; ours: boolean; answered?: boolean } | null;
     /** Bumped by every key exchange, so a new key is another fingerprint. */
     epoch: number;
 }
@@ -145,6 +145,9 @@ function stateOf(s: Session): OtrStateReply {
         fingerprint_changed: s.changed,
         ssid: s.state === 'encrypted' ? 'c0ffee42deadbeef' : '',
         ssid_bold: s.state === 'encrypted' ? 'first' : '',
+        // libtacky 1.1.5: where SMP stands, for a page that missed <Smp>.
+        smp: s.state === 'encrypted' && s.smp ? (s.smp.ours || s.smp.answered ? 'running' : 'asked') : 'none',
+        smp_question: s.state === 'encrypted' && s.smp && !s.smp.ours && !s.smp.answered ? s.smp.question : '',
     };
 }
 
@@ -158,6 +161,7 @@ function publish(ctx: MockContext, jid: string, s: Session): void {
     }
     entry.otr_state = s.state;
     entry.otr_trust = s.trust;
+    entry.otr_fingerprint_changed = s.changed;
     ctx.emit('chatlist', 'Item', { acc: ctx.acc, item: entry as unknown as JsonValue });
     ctx.emit('otr', 'State', { acc: ctx.acc, jid, ...(stateOf(s) as unknown as Record<string, JsonValue>) });
 }
@@ -281,6 +285,7 @@ mockHandler('otr.verify', (args, ctx) => {
 /** The SMP run's end, a moment later: the peer's secret is "duck". */
 function settle(ctx: MockContext, jid: string, s: Session, secret: string): void {
     ctx.emit('otr', 'Smp', { acc: ctx.acc, jid, phase: 'progress', question: '' });
+    publish(ctx, jid, s);
     ctx.later(() => {
         if (sessions(ctx).get(jid) !== s || !s.smp) return;
         s.smp = null;
@@ -290,7 +295,7 @@ function settle(ctx: MockContext, jid: string, s: Session, secret: string): void
             s.changed = false;
         }
         ctx.emit('otr', 'Smp', { acc: ctx.acc, jid, phase: ok ? 'succeeded' : 'failed', question: '' });
-        if (ok) publish(ctx, jid, s);
+        publish(ctx, jid, s);
     }, 1200);
 }
 
@@ -307,6 +312,7 @@ mockHandler('otr.smp_respond', (args: Args, ctx) => {
     const jid = chatJid(ctx);
     const s = session(ctx, jid);
     if (!s.smp || s.smp.ours) throw new Error('OTR NO_SMP');
+    s.smp.answered = true;
     settle(ctx, jid, s, String(args.secret ?? ''));
     return '';
 });
@@ -316,6 +322,7 @@ mockHandler('otr.smp_abort', (_args, ctx) => {
     const s = session(ctx, jid);
     s.smp = null;
     ctx.emit('otr', 'Smp', { acc: ctx.acc, jid, phase: 'aborted', question: '' });
+    publish(ctx, jid, s);
     return '';
 });
 
@@ -335,6 +342,7 @@ mockHandler('mock.otrSmpAsk', (args, ctx) => {
     const question = String(args.question ?? '');
     s.smp = { question, ours: false };
     ctx.emit('otr', 'Smp', { acc: ctx.acc, jid, phase: 'asked', question });
+    publish(ctx, jid, s);
 });
 
 /** A key exchange brings another key: the chat holds its sends until it is seen. */

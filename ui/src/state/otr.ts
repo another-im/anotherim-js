@@ -79,7 +79,10 @@ export class SecretChats {
             // A session that ended or began again has no run of SMP left.
             const state = str(args.state);
             if (state !== 'encrypted') this.#smp.delete(key(acc, jid));
-            if (state === 'encrypted') this.#errors.delete(key(acc, jid));
+            if (state === 'encrypted') {
+                this.#errors.delete(key(acc, jid));
+                this.#syncSmp(key(acc, jid), args);
+            }
             this.#changed();
         });
         on('Smp', (args) => {
@@ -142,7 +145,9 @@ export class SecretChats {
             this.#store.api.wire.otr.state<OtrStateReply>({ acc, jid }).then(
                 (r) => {
                     if (!r || this.#sessions.has(k)) return;
-                    this.#sessions.set(k, sessionOf(r as unknown as Record<string, JsonValue>));
+                    const args = r as unknown as Record<string, JsonValue>;
+                    this.#sessions.set(k, sessionOf(args));
+                    if (args.state === 'encrypted') this.#syncSmp(k, args);
                     this.#changed();
                 },
                 () => this.#asked.delete(k),
@@ -156,7 +161,7 @@ export class SecretChats {
             ssidBold: '',
             by: '',
             emoji: '',
-            fingerprintChanged: false,
+            fingerprintChanged: row?.otr_fingerprint_changed === true,
         };
     }
 
@@ -268,6 +273,26 @@ export class SecretChats {
     /** Forget a finished run, so the dialog starts over. */
     smpReset(acc: string, jid: string): void {
         if (this.#smp.delete(key(acc, jid))) this.#changed();
+    }
+
+    /**
+     * Where SMP stands as `otr state` and <State> say it (libtacky 1.1.5:
+     * `smp` none, asked or running, and the peer's `smp_question`), for a
+     * page that missed the <Smp> itself -- opened after the peer asked, say.
+     * A result already shown (succeeded, failed, aborted) stays until the
+     * user closes it; nothing under way any more is forgotten.
+     */
+    #syncSmp(k: string, args: Record<string, JsonValue>): void {
+        if (args.smp === undefined) return;
+        const smp = str(args.smp);
+        const was = this.#smp.get(k);
+        if (smp === 'asked') {
+            if (was?.phase !== 'asked') this.#smp.set(k, { phase: 'asked', question: str(args.smp_question), mine: false });
+        } else if (smp === 'running') {
+            if (!was || was.phase === 'idle' || was.phase === 'asked') this.#smp.set(k, { phase: 'progress', question: was?.question ?? '', mine: was?.mine ?? false });
+        } else if (was && (was.phase === 'asked' || was.phase === 'progress')) {
+            this.#smp.delete(k);
+        }
     }
 
     #leaveIfOpen(acc: string, jid: string): void {

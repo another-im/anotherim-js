@@ -55,7 +55,7 @@ async function world(rows: ChatEntry[] = [contact(), secret(CHAT, 'encrypted'), 
 
 /** `otr <State>` for a chat, as libtacky sends it. */
 function stateEvent(jid: string, over: Record<string, JsonValue> = {}): Record<string, JsonValue> {
-    return { acc: ACC, jid, state: 'encrypted', trust: 'untrusted', fingerprint: FP, emoji: '🐶 🐱', ssid: '', ssid_bold: '', by: '', fingerprint_changed: false, ...over };
+    return { acc: ACC, jid, state: 'encrypted', trust: 'untrusted', fingerprint: FP, emoji: '🐶 🐱', ssid: '', ssid_bold: '', by: '', fingerprint_changed: false, smp: 'none', smp_question: '', ...over };
 }
 
 afterEach(() => {
@@ -284,6 +284,32 @@ describe('the composer gate', () => {
         await el.updateComplete;
         el.shadowRoot!.querySelector<HTMLButtonElement>('.review')!.click();
         expect(open).toHaveBeenCalledWith('secret-verify', { acc: ACC, jid: ASKING, way: 'manual' });
+    });
+});
+
+describe("libtacky 1.1.5's SMP and key-change state, for a page that missed the events", () => {
+    it("takes the peer's waiting question from <State>, and a run's end leaves the result shown", async () => {
+        const { transport, store } = await world();
+        const ctl = secretChats(store);
+        transport.event('otr', 'State', stateEvent(CHAT, { smp: 'asked', smp_question: 'Where did we meet?' }));
+        expect(ctl.smp(ACC, CHAT)).toEqual({ phase: 'asked', question: 'Where did we meet?', mine: false });
+        ctl.smpRespond(ACC, CHAT, 'Tartu');
+        transport.event('otr', 'State', stateEvent(CHAT, { smp: 'running' }));
+        expect(ctl.smp(ACC, CHAT).phase).toBe('progress');
+        transport.event('otr', 'Smp', { acc: ACC, jid: CHAT, phase: 'succeeded', question: '' });
+        transport.event('otr', 'State', stateEvent(CHAT, { smp: 'none', trust: 'smp' }));
+        expect(ctl.smp(ACC, CHAT).phase).toBe('succeeded');
+        // A run that went away under way is forgotten.
+        transport.event('otr', 'State', stateEvent(ASKING, { smp: 'running' }));
+        expect(ctl.smp(ACC, ASKING).phase).toBe('progress');
+        transport.event('otr', 'State', stateEvent(ASKING, { smp: 'none' }));
+        expect(ctl.smp(ACC, ASKING).phase).toBe('idle');
+    });
+
+    it("holds the composer on the row's otr_fingerprint_changed before any <State>", async () => {
+        const { store } = await world([contact(), secret(CHAT, 'encrypted', 'untrusted', { otr_fingerprint_changed: true })]);
+        expect(secretChats(store).session(ACC, CHAT).fingerprintChanged).toBe(true);
+        expect(composerGate({ store, acc: ACC, chat: store.state.chats.find((c) => c.jid === CHAT)!, messages: [] })).not.toBeNull();
     });
 });
 
