@@ -70,7 +70,9 @@ class MainActivity : TauriActivity() {
   private val askCallPermissions = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { granted ->
     val then = afterCallPermissions
     afterCallPermissions = null
-    then?.invoke(granted.values.all { it })
+    // Empty is a cancellation (a dialog dismissed, or a second request the
+    // platform refused while one was up), never a grant: all{} of nothing is true.
+    then?.invoke(granted.isNotEmpty() && granted.values.all { it })
   }
   /** What to do once the location permission dialog has been answered. */
   private var afterLocationPermission: ((Boolean) -> Unit)? = null
