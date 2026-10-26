@@ -26,7 +26,7 @@ type Stage = {
     sessionid: string;
     actions: string[];
     notes: Array<{ type: string; body: string }>;
-    form: { title?: string; type?: string; fields: Array<{ var: string; value?: string[] }>; items?: unknown[] } | '';
+    form: { title?: string; type?: string; fields: Array<{ var: string; value?: string[] }> } | '';
     media: Record<string, { type: string; data: string }>;
 };
 type Reg = { registered: boolean; form?: { instructions: string; fields: Array<{ var: string; value: string[] }> }; error?: string; instructions?: string; media?: Record<string, { type: string; data: string }> };
@@ -234,7 +234,7 @@ describe('commands', () => {
             action: 'complete',
         });
         expect(done).toMatchObject({ status: 'completed', form: { type: 'result', title: 'Online users' } });
-        expect((done.form as { items: unknown[] }).items).toHaveLength(2);
+        expect((done.form as unknown as { items: unknown[] }).items).toHaveLength(2);
     });
 
     it('announces what the form\'s body said, and knows no other server command', async () => {
