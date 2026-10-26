@@ -326,6 +326,32 @@ export class AimOverlays extends LitElement {
                 font: inherit;
             }
 
+            /* A contact's name being given (state/contact-name.ts): the
+               field under its label, their address read-only under it. */
+            .dialog .named {
+                display: grid;
+                gap: 4px;
+                min-width: 0;
+            }
+
+            .dialog .field-label {
+                color: var(--text-dim);
+                font-size: var(--font-size-small);
+            }
+
+            .dialog .named input + .field-label {
+                margin-top: 6px;
+            }
+
+            .dialog .dlg-address {
+                display: block;
+                color: var(--text-primary);
+                overflow-wrap: anywhere;
+                unicode-bidi: isolate;
+                user-select: text;
+                -webkit-user-select: text;
+            }
+
             .dialog .buttons {
                 display: flex;
                 justify-content: flex-end;
@@ -601,7 +627,7 @@ export class AimOverlays extends LitElement {
         const phrase = d.type === 'confirm' ? d.typePhrase : undefined;
         const locked = phrase !== undefined && (this.#typed.get(d) ?? '').trim() !== phrase;
         const scrim = () => {
-            const typed = this.renderRoot.querySelector<HTMLInputElement>('.dialog input');
+            const typed = this.renderRoot.querySelector<HTMLInputElement>('.dialog #dlg-in');
             if (d.type === 'prompt' && typed && typed.value !== d.value) return;
             cancel();
         };
@@ -609,7 +635,7 @@ export class AimOverlays extends LitElement {
             e.preventDefault();
             if (locked) return;
             if (d.type === 'confirm') d.resolve(true);
-            else d.resolve(this.renderRoot.querySelector<HTMLInputElement>('.dialog input')?.value ?? '');
+            else d.resolve(this.renderRoot.querySelector<HTMLInputElement>('.dialog #dlg-in')?.value ?? '');
         };
         return html`<div
             class="dialog-scrim"
@@ -646,10 +672,17 @@ export class AimOverlays extends LitElement {
                               }}
                           />`
                     : nothing}
-                ${d.type === 'prompt'
-                    ? html`<label class="sr-only" for="dlg-in">${d.label}</label>
-                          <input id="dlg-in" .value=${d.value} placeholder=${d.placeholder ?? d.label} />`
-                    : nothing}
+                ${d.type === 'prompt' && d.address
+                    ? html`<div class="named">
+                          <label class="field-label" for="dlg-in">${d.label}</label>
+                          <input id="dlg-in" .value=${d.value} placeholder=${d.placeholder ?? d.label} />
+                          <span class="field-label">${t('Address')}</span>
+                          <bdi class="dlg-address" dir=${d.address.includes('@') ? 'ltr' : 'auto'}>${d.address}</bdi>
+                      </div>`
+                    : d.type === 'prompt'
+                      ? html`<label class="sr-only" for="dlg-in">${d.label}</label>
+                            <input id="dlg-in" .value=${d.value} placeholder=${d.placeholder ?? d.label} />`
+                      : nothing}
                 <div class="buttons">
                     <button type="button" class="btn btn--quiet cancel" @click=${cancel}>${t('Cancel')}</button>
                     ${d.type === 'confirm' && d.alternate

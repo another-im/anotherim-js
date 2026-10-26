@@ -68,6 +68,8 @@ class BootTransport extends FakeTransport {
             'chatlist.get': [
                 { jid: 'pavel@example.test', name: 'Pavel', source: 'roster', last_activity: 1, callable: true },
                 { jid: 'p@x', name: 'P', source: 'roster', last_activity: 0, callable: true },
+                // A stranger calling themselves after a contact (state/stranger-name.ts).
+                { jid: 'mallory@evil.test', name: 'Pavel', name_source: 'carried', source: 'free', last_activity: 0, callable: true },
             ],
         };
         const key = `${module}.${method}`;
@@ -659,6 +661,25 @@ describe('<aim-call-notice>', () => {
         expect(store.state.callNotices).toEqual({ [`${ACC}\np@x`]: 'not connected' });
         store.dismissCallNotice(ACC, 'p@x');
         expect(store.state.callNotices).toEqual({});
+    });
+});
+
+describe('a call from a stranger', () => {
+    it('puts the address under the name they chose; a contact has none', async () => {
+        const w = await window_();
+        w.transport.event('calls', 'Incoming', { acc: ACC, sid: 'm', from: 'mallory@evil.test', video: '0' });
+        await w.settle();
+        const r = w.view()!.shadowRoot!;
+        expect(r.querySelector('.band .peer')!.textContent).toBe('Pavel');
+        expect(r.querySelector('.band .peer-address')!.textContent).toBe('mallory@evil.test');
+        expect(r.querySelector('.band .peer-address')!.getAttribute('dir')).toBe('ltr');
+    });
+
+    it('has no address line for a contact', async () => {
+        const w = await window_();
+        w.transport.event('calls', 'Incoming', { acc: ACC, sid: 'a', from: 'pavel@example.test', video: '0' });
+        await w.settle();
+        expect(w.view()!.shadowRoot!.querySelector('.band .peer-address')).toBeNull();
     });
 });
 

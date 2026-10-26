@@ -543,7 +543,8 @@ describe('Notifications', () => {
         transport.event('notify', 'Notify', { acc: 'a@x', jid: 'b@x', nick: 'Bea', body: 'hi', unread: 1, mention: false });
         transport.event('notify', '<Notify>', { acc: 'a@x', jid: 'b@x', nick: '', body: 'again', unread: 2, mention: true });
         expect(n.shown.map(([k, a]) => [k, a.title, a.body, a.mention])).toEqual([
-            [keyFor('a@x', 'b@x'), 'Bea', 'hi', false],
+            // With no chat row the nick is the one her message carried: her address beside it (state/stranger-name.ts).
+            [keyFor('a@x', 'b@x'), 'Bea (b@x)', 'hi', false],
             // With no chat row and a blank nick, the JID names the chat; the
             // count no longer rides in the title (Gajim's and Dino's way).
             [keyFor('a@x', 'b@x'), 'b@x', 'again', true],

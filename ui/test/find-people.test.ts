@@ -172,7 +172,13 @@ describe('<aim-find-people-sheet>', () => {
         const open = vi.spyOn(store, 'openChat').mockResolvedValue();
         transport.sent = [];
         hit.querySelector<HTMLButtonElement>('.add')!.click();
-        expect(transport.sent).toEqual([['roster', 'add', { acc: ACC, jid: 'riho@another.im', name: 'Riho Moisaar' }]]);
+        // The name they listed is offered in the name dialog, never copied unasked (state/contact-name.ts).
+        expect(transport.sent).toEqual([]);
+        const d = store.ui.state.dialog!;
+        expect(d.type === 'prompt' && [d.value, d.address]).toEqual(['Riho Moisaar', 'riho@another.im']);
+        if (d.type === 'prompt') d.resolve('Riho');
+        await flush();
+        expect(transport.sent).toEqual([['roster', 'add', { acc: ACC, jid: 'riho@another.im', name: 'Riho' }]]);
         expect(open).toHaveBeenCalledWith('riho@another.im', ACC);
         expect(closed.n).toBe(1);
         // A code, then a name: each in its own field; the form asked once.

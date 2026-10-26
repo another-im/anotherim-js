@@ -1,6 +1,7 @@
 import type { Store } from './store.js';
 import { pushMute } from './mute.js';
 import { chatAcc, roomOf } from '../protocol/model.js';
+import { plainName } from './stranger-name.js';
 
 /**
  * What the page mirrors into IndexedDB for the service worker (push.md
@@ -67,7 +68,8 @@ export class PushMirror {
             if (!acc || gone(acc)) continue;
             accounts.add(acc);
             const k = `${acc}\n${roomOf(c.jid)}`;
-            if (c.name && !seen.has(k)) seen.set(k, c.name);
+            // A stranger's chosen name goes with their address beside it (state/stranger-name.ts).
+            if (c.name && !seen.has(k)) seen.set(k, plainName(this.#store, acc, c));
             // A room on mentions only is mirrored as muted with mentions
             // getting through: the worker shows a push silent unless its
             // summary flags it a mention, as the shells do (`pushMute`).

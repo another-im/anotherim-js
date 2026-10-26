@@ -18,6 +18,7 @@ import { stripStatus } from './call-dock.js';
 import { debugRows, debugText } from './call-debug.js';
 import './audio-level-row.js';
 import './avatar.js';
+import { strangerAddress } from '../state/stranger-name.js';
 
 /**
  * The call itself: one screen in the sheet frame every dialog has
@@ -312,6 +313,18 @@ export class AimCallView extends LitElement {
                 white-space: nowrap;
                 overflow: hidden;
                 text-overflow: ellipsis;
+            }
+
+            /* A stranger's address under the name they chose (state/stranger-name.ts). */
+            .peer-address {
+                display: block;
+                max-width: 100%;
+                font-size: var(--font-size-small);
+                color: var(--call-ink-dim);
+                white-space: nowrap;
+                overflow: hidden;
+                text-overflow: ellipsis;
+                unicode-bidi: isolate;
             }
 
             .to {
@@ -738,6 +751,8 @@ export class AimCallView extends LitElement {
     @state() private several = false;
     /** The peer's name as the chat list has it; '' to fall back on the JID. */
     @state() private peerName = '';
+    /** The caller's address, when their name is their own choice and nobody vouched for it (state/stranger-name.ts). */
+    @state() private peerAddress = '';
     @state() private engine: MediaEngine | '' = '';
     @state() private devices!: DevicesState;
     @state() private tick = 0;
@@ -1017,6 +1032,9 @@ export class AimCallView extends LitElement {
             <div class="band">
                 ${ringingIn ? html`<span class="lead">${c.video ? t('Incoming video call from') : t('Incoming call from')}</span>` : nothing}
                 <span class="peer" title=${c.peer}>${name}</span>
+                ${this.peerAddress
+                    ? html`<bdi class="peer-address" dir=${this.peerAddress.includes('@') ? 'ltr' : 'auto'}>${this.peerAddress}</bdi>`
+                    : nothing}
                 ${this.several ? html`<span class="to">${t('to {account}', { account: c.acc })}</span>` : nothing}
                 ${ringingIn ? nothing : html`<div class="statusline">${this.#status(c)}</div>`}
                 ${c.state === 'active' && c.sas.length ? this.#keys(c) : nothing}
@@ -1082,6 +1100,7 @@ export class AimCallView extends LitElement {
         this.engine = s.mediaEngine;
         const entry = c ? s.chats.find((x) => sameChat(x, c.acc, c.peer)) : undefined;
         this.peerName = entry?.name || (c ? c.peer : '');
+        this.peerAddress = c && entry?.name ? strangerAddress(this.store, c.acc, entry) : '';
         if (c && (c.state === 'ended' || c.state === 'failed')) this.panel = '';
     }
 

@@ -2303,6 +2303,99 @@ SCREENS += [
     ]),
 ]
 
+# A stranger's self-chosen name with the address beside it (state/
+# stranger-name.ts; the user, 2026-10-26: "yes, show the address beside a
+# stranger's name"): Kadri Kask's name is the one her message carried; a
+# stranger through the Telegram gateway calls themselves after the roster's
+# Mari Kask and shows "via Telegram"; one with a long name and a long
+# address keeps both readable on one line, the address cut in the middle.
+# The list row (one height), the chat header (the address leads the line
+# under the name) and the contact page (the address whole), in Night and
+# Day, at a desktop's width and a phone's.
+LONG_JID = 'mallory.with.a.rather.long.localpart@evil-but-official-looking.example'
+MEET_STRANGERS = ("anotherim.backend.notify('mock', 'stranger', {}); "
+                  "anotherim.backend.notify('mock', 'stranger', { jid: '100200399@telegram.another.im', name: 'Mari Kask' }); "
+                  f"anotherim.backend.notify('mock', 'stranger', {{ jid: '{LONG_JID}', name: 'Pavel Ivanov from the office, the real one' }})")
+SROW = "{LIST}.querySelector('li[data-jid=\"{jid}\"]')"
+def srow(jid):
+    return SROW.format(LIST=LIST, jid=jid)
+# The row's address: there, on the name's line, both ends shown, the name not pushed out.
+ROW_ADDRESS = ("(() => {{ const r = {row}; const a = r && r.querySelector('.title .addr'); if (!a || a.dataset.address !== {addr!r}) return false; "
+               "const n = r.querySelector('.title .name').getBoundingClientRect(); const b = a.getBoundingClientRect(); const t = a.querySelector('.addr-tail'); "
+               "return Math.abs((n.top + n.bottom) / 2 - (b.top + b.bottom) / 2) < 6 && n.width >= 30 && b.width >= 40 && (!t || t.scrollWidth <= t.clientWidth + 1) "
+               "&& r.querySelector('.title').scrollWidth <= r.querySelector('.title').clientWidth + 1; }})()")
+SAME_HEIGHT = ("(() => {{ const h = (j) => {LIST}.querySelector(`li[data-jid=\"${{j}}\"] button.row`).getBoundingClientRect().height; "
+               "return Math.abs(h('kadri.kask@another.im') - h('pavel@another.im')) < 1 && Math.abs(h({long!r}) - h('pavel@another.im')) < 1; }})()").format(LIST=LIST, long=LONG_JID)
+LIST_CHECKS = [
+    ("Kadri's row has her address beside the name, on its line", ROW_ADDRESS.format(row=srow('kadri.kask@another.im'), addr='kadri.kask@another.im')),
+    ('the Telegram stranger named after Mari Kask says via Telegram', ROW_ADDRESS.format(row=srow('100200399@telegram.another.im'), addr='via Telegram')),
+    ('a long name and a long address both stay readable, the address cut in the middle', ROW_ADDRESS.format(row=srow(LONG_JID), addr=LONG_JID)
+        + f" && {srow(LONG_JID)}.querySelector('.addr-head').scrollWidth > {srow(LONG_JID)}.querySelector('.addr-head').clientWidth"),
+    ("the roster's Mari Kask and Pavel have none", f"!{srow('100200300@telegram.another.im')}.querySelector('.addr') && !{srow('pavel@another.im')}.querySelector('.addr')"),
+    ('every row keeps one height', SAME_HEIGHT),
+]
+HEADER_ADDRESS = (f"(() => {{ const l = {CHAT}.querySelector('header .who .stranger-line'); return !!l && l.firstElementChild.dataset.address === 'kadri.kask@another.im' "
+                  f"&& !!l.querySelector('.presence') && {CHAT}.querySelector('header .who .name').textContent === 'Kadri Kask'; }})()")
+def stranger_name_screens(theme):
+    return [
+        (f'stranger name list {theme}', 1100, 720, [
+            MEET_STRANGERS,
+            "",
+            f"anotherim.store.openChat('kadri.kask@another.im')",
+            "while (anotherim.store.ui.state.sheets.length) anotherim.store.ui.close()",
+            *LIST_CHECKS,
+            ('the header leads the line under her name with the address', HEADER_ADDRESS),
+        ], '', None, theme),
+        (f'stranger name contact {theme}', 1100, 720, [
+            MEET_STRANGERS,
+            "",
+            "anotherim.store.ui.open('contact-info', { acc: 'ann@another.im', jid: 'kadri.kask@another.im' })",
+            ('the contact page has the address whole under the name', f"{CI}.querySelector('.head .stranger-address').textContent.trim() === 'kadri.kask@another.im'"),
+        ], '', None, theme),
+        (f'stranger name phone list {theme}', 380, 760, [
+            MEET_STRANGERS,
+            "",
+            "while (anotherim.store.ui.state.sheets.length) anotherim.store.ui.close()",
+            *LIST_CHECKS,
+        ], '', None, theme),
+        (f'stranger name phone chat {theme}', 380, 760, [
+            MEET_STRANGERS,
+            "",
+            f"anotherim.store.openChat('{LONG_JID}')",
+            "while (anotherim.store.ui.state.sheets.length) anotherim.store.ui.close()",
+            ('the long address leads the header line, cut in the middle, the presence after it',
+             f"(() => {{ const l = {CHAT}.querySelector('header .who .stranger-line'); const a = l && l.querySelector('.addr'); return !!a && a.dataset.address === {LONG_JID!r} "
+             f"&& a.querySelector('.addr-head').scrollWidth > a.querySelector('.addr-head').clientWidth && a.querySelector('.addr-tail').getBoundingClientRect().right <= l.getBoundingClientRect().right + 1; }})()"),
+        ], '', None, theme),
+        (f'stranger name phone contact {theme}', 380, 760, [
+            MEET_STRANGERS,
+            "",
+            f"anotherim.store.ui.open('contact-info', {{ acc: 'ann@another.im', jid: '{LONG_JID}' }})",
+            ('the whole long address wraps under the name, nothing sideways',
+             f"{CI}.querySelector('.head .stranger-address').textContent.trim() === {LONG_JID!r} && {CI}.querySelector('.head .stranger-address').scrollWidth <= {CI}.querySelector('.head .stranger-address').clientWidth + 1"),
+        ], '', None, theme),
+    ]
+SCREENS += stranger_name_screens('night') + stranger_name_screens('day')
+
+# Adding a stranger never copies their own name into the roster unasked
+# (state/contact-name.ts; the user, 2026-10-26): Send contact request on
+# Kadri's page opens the name dialog, her name in the field, her address
+# read-only under it, nothing sent yet. In Night and Day, desktop and phone.
+DLG = f"{OVERLAYS}.querySelector('.dialog')"
+def contact_name_screens(theme, width=1100, height=720, suffix=''):
+    return (f'contact name dialog{suffix} {theme}', width, height, [
+        MEET_STRANGERS,
+        "",
+        "while (anotherim.store.ui.state.sheets.length) anotherim.store.ui.close()",
+        "anotherim.store.ui.open('contact-info', { acc: 'ann@another.im', jid: 'kadri.kask@another.im' })",
+        f"{CI}.querySelector('.ask').click()",
+        ('the name dialog: her name in the field, her address read-only under it',
+         f"(() => {{ const d = {DLG}; return !!d && d.querySelector('#dlg-in').value === 'Kadri Kask' && d.querySelector('.dlg-address').textContent === 'kadri.kask@another.im' && d.querySelectorAll('input').length === 1; }})()"),
+        ('nothing went into the roster yet', "anotherim.store.state.chats.find((c) => c.jid === 'kadri.kask@another.im').source !== 'roster'"),
+        ('the dialog fits, nothing sideways', f"{DLG}.scrollWidth <= {DLG}.clientWidth + 1 && {DLG}.getBoundingClientRect().right <= innerWidth"),
+    ], '', None, theme)
+SCREENS += [contact_name_screens('night'), contact_name_screens('day'), contact_name_screens('night', 380, 760, ' phone'), contact_name_screens('day', 380, 760, ' phone')]
+
 # The sort button's menu (the user, 2026-10-12: "Sort by activity; Sort by
 # name; delimeter; Show dialogs; Show MUCs; delimeter; Show offline").
 SCREENS += [

@@ -92,6 +92,18 @@ describe('Calls in the account menu', () => {
 });
 
 describe('<aim-calls-sheet>', () => {
+    it("draws a stranger's address after the name they chose, a contact's name alone", async () => {
+        const { backend, store, overlays } = await opened();
+        backend.notify('mock', 'stranger', {});
+        await wait(20);
+        vi.spyOn(store.api.wire.calls, 'history').mockResolvedValue([row('kadri.kask@another.im', 5, 'missed', 'in'), row('pavel@another.im', 10, 'missed', 'in')] as never);
+        const { root } = await callsSheet(store, overlays);
+        const rows = [...root.querySelectorAll<HTMLElement>('li.call')];
+        expect(rows.map((r) => r.querySelector('.addr')?.getAttribute('data-address') ?? '')).toEqual(['kadri.kask@another.im', '']);
+        expect(texts(root, 'li.call .name')).toEqual(['Kadri Kask', 'Pavel']);
+        await backend.stop();
+    });
+
     it("draws the mock's logged calls newest first, under a day heading, in the call bubbles' words", async () => {
         const { backend, store, overlays } = await opened();
         const { root } = await callsSheet(store, overlays);

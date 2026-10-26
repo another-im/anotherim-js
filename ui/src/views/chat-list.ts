@@ -36,6 +36,9 @@ import { typing, typingText } from '../state/typing.js';
 import { typingDots, typingStyles } from './typing-dots.js';
 import { subscriptionRequests } from '../state/requests.js';
 import { isMtproto, mtproto, mtprotoPeer, stateText as secretStateText } from '../state/mtproto.js';
+import { strangerAddress } from '../state/stranger-name.js';
+import { gatewayChats } from '../state/gateway-chat.js';
+import { addressStyles, addressTag } from './address-tag.js';
 
 /** How long a finger has to stay down for the row menu (Qt's press-and-hold). */
 const LONG_PRESS_MS = 500;
@@ -191,6 +194,7 @@ export class AimChatList extends LitElement {
         sharedStyles,
         chatRowStyles,
         typingStyles,
+        addressStyles,
         css`
             :host {
                 position: relative;
@@ -691,7 +695,12 @@ export class AimChatList extends LitElement {
             this.#offRequests?.();
             this.#offRequests = this.store ? subscriptionRequests(this.store).subscribe(() => this.requestUpdate()) : undefined;
             this.#offSecret?.();
-            this.#offSecret = this.store ? mtproto(this.store).subscribe(() => this.requestUpdate()) : undefined;
+            if (this.store) {
+                const offSecret = mtproto(this.store).subscribe(() => this.requestUpdate());
+                // A stranger behind a gateway known late (`disco info`) says "via Telegram" then.
+                const offGateways = gatewayChats(this.store).subscribe(() => this.requestUpdate());
+                this.#offSecret = () => (offSecret(), offGateways());
+            } else this.#offSecret = undefined;
         }
     }
 
@@ -950,6 +959,9 @@ export class AimChatList extends LitElement {
         // place of an empty preview; an offer carries Accept and Decline.
         const secret = isMtproto(c) && !!this.store;
         const sstate = secret ? mtproto(this.store!).info(acc, c.jid).state : '';
+        // A name its person chose and nobody vouched for has their address
+        // beside it, dim, on the same line (state/stranger-name.ts).
+        const address = self || pm ? '' : strangerAddress(this.store, acc, c);
         return html`<li aria-current=${open ? 'true' : 'false'} data-jid=${c.jid} data-secret=${secret ? sstate || 'unknown' : nothing}>
             <button
                 class="row"
@@ -984,7 +996,8 @@ export class AimChatList extends LitElement {
                 <span class="who">
                     <span class="line">
                         <span class="title">
-                            <span class="name ${tone} ${sstate === 'ended' ? 'name--ended' : ''}">${name}</span>
+                            <span class="name ${tone} ${sstate === 'ended' ? 'name--ended' : ''} ${address ? 'name--stranger' : ''}">${name}</span>
+                            ${addressTag(address)}
                             ${secret
                                 ? html`<span class="secret-glyph secret--${sstate || 'unknown'}" title=${t('Telegram secret chat')}
                                       >${icon('secretChat', 15)}<span class="sr-only">${t('Telegram secret chat')}</span></span
@@ -1137,7 +1150,7 @@ export class AimChatList extends LitElement {
             );
             return;
         }
-        const subtitle = roomStatusLine(c);
+        const subtitle = roomStatusLine(c) || strangerAddress(this.store, acc, c);
         openMenu(
             this.store,
             'chat-row',

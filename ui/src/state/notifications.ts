@@ -8,6 +8,8 @@ import { androidCallbacks } from './android-shell.js';
 import { noticeContext } from './notice-context.js';
 import { DEFAULTS, NOTIFY_SOUND, NOTIFY_SOUND_NAME, NOTIFY_THROTTLE } from './preferences.js';
 import { t, tn } from '../i18n/index.js';
+import { addressText, plainName, withAddress } from './stranger-name.js';
+import { gatewayFor } from './gateway-chat.js';
 
 /**
  * Notifications from the live session: `NotificationController.cpp`'s job.
@@ -312,7 +314,15 @@ export class Notifications {
             // the words -- and the chat's picture beside them.
             const row = this.#store.state.chats.find((c) => sameChat(c, acc, jid));
             const room = !!row?.groupchat;
-            const chatName = row?.name || (room ? '' : nick) || jid;
+            // A name its person chose and nobody vouched for comes with the
+            // address: "Alice (alice@evil.example)" (state/stranger-name.ts)
+            // -- the row's, else, with no row yet, the nick a 1:1 message
+            // carried, which nobody vouched for either.
+            const chatName = row?.name
+                ? plainName(this.#store, acc, row)
+                : !room && nick
+                  ? withAddress(nick, addressText(jid, gatewayFor(this.#store, acc, jid)))
+                  : jid;
             const body = str(args.body);
             this.#deliver(keyFor(acc, jid), {
                 acc,
@@ -420,7 +430,8 @@ export class Notifications {
             const jid = here ? chat : peer;
             if (mutes(this.#store).silences(acc, jid, false)) return;
             const contact = st.chats.find((c) => sameChat(c, acc, peer));
-            const name = here?.name || contact?.name || peer;
+            const named = here?.name ? here : contact?.name ? contact : null;
+            const name = named ? plainName(this.#store, acc, named) : peer;
             this.#deliver(keyFor(acc, jid), {
                 acc,
                 jid,
