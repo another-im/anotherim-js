@@ -1543,3 +1543,51 @@ describe('the header\'s encryption button', () => {
         await done();
     });
 });
+
+describe('<aim-chat-view> on an OTR secret chat', () => {
+    const SECRET = 'mira@example.org/desk';
+
+    it("heads it as the contact's, the lock after the name in the trust's colour, its state and device under it; no search, calls or OMEMO lock", async () => {
+        const { view, event, done } = await page(SECRET);
+        await settle();
+        await view.updateComplete;
+        const root = view.shadowRoot!;
+        const title = root.querySelector('.who-button.secret .title')!;
+        expect(title.querySelector('.name')!.textContent).toBe('Mira');
+        const lock = title.querySelector('.secret-lock')!;
+        expect(lock.previousElementSibling!.classList.contains('name')).toBe(true);
+        expect(lock.classList.contains('secret-lock--unverified')).toBe(true);
+        expect(root.querySelector('.secret-line')!.textContent!.replace(/\s+/g, ' ').trim()).toBe('Encrypted, not verified · desk');
+        expect((root.querySelector('.who-button.secret aim-avatar') as HTMLElement & { jid: string }).jid).toBe('mira@example.org');
+        expect(root.querySelector('.tools [title="Search this chat"]')).toBeNull();
+        expect(root.querySelector('.tool.call')).toBeNull();
+        expect(root.querySelector('.tool.secret-verify')).not.toBeNull();
+        expect(root.querySelector('aim-secret-bar')).not.toBeNull();
+        expect(root.querySelector('aim-request-bar')).toBeNull();
+        expect(root.querySelector('aim-key-review-bar')).toBeNull();
+        // Text only: no paperclip, no stickers, no voice note.
+        const composer = root.querySelector('aim-composer')!;
+        await composer.updateComplete;
+        expect(composer.shadowRoot!.querySelector('.attach')).toBeNull();
+        expect(composer.shadowRoot!.querySelector('.stickers')).toBeNull();
+        // SMP verified: the lock turns blue.
+        event('otr', 'State', { acc: ACC, jid: SECRET, state: 'encrypted', trust: 'smp', fingerprint: 'AAAAAAAA BBBBBBBB CCCCCCCC DDDDDDDD EEEEEEEE', emoji: '', ssid: '', ssid_bold: '', by: '', fingerprint_changed: false });
+        await view.updateComplete;
+        expect(root.querySelector('.who-button.secret .secret-lock')!.classList.contains('secret-lock--smp')).toBe(true);
+        expect(root.querySelector('.secret-line')!.textContent).toContain('Encrypted, verified with a secret');
+        await done();
+    });
+
+    it('gives the composer way to the gate once the peer ends it', async () => {
+        const { view, event, done } = await page(SECRET);
+        await settle();
+        event('otr', 'State', { acc: ACC, jid: SECRET, state: 'finished', trust: 'untrusted', fingerprint: '', emoji: '', ssid: '', ssid_bold: '', by: 'peer', fingerprint_changed: false });
+        await view.updateComplete;
+        const root = view.shadowRoot!;
+        expect(root.querySelector('aim-composer')).toBeNull();
+        const gate = root.querySelector('aim-secret-gate')!;
+        await gate.updateComplete;
+        expect(gate.shadowRoot!.querySelector('.restart')).not.toBeNull();
+        await done();
+    });
+});

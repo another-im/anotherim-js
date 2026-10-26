@@ -1,7 +1,7 @@
 import type { JsonValue } from '../protocol/frames.js';
 import type { OtrSmpPhase, OtrState, OtrStateReply, OtrTrust } from '../protocol/generated/api.js';
 import { t } from '../i18n/index.js';
-import type { Store } from './store.js';
+import { onStoreOpen, type Store } from './store.js';
 import { reason } from './reason.js';
 import { bareJid, isSecret, secretRow } from './secret-chat.js';
 
@@ -335,3 +335,7 @@ function key(acc: string, jid: string): string {
 function str(v: unknown): string {
     return typeof v === 'string' ? v : v === undefined || v === null ? '' : String(v);
 }
+
+// Listening from the start, so a request or an SMP question that comes
+// before any secret chat is drawn is not missed.
+onStoreOpen((store) => void secretChats(store));
