@@ -156,6 +156,82 @@ describe('the bound on the copies of sent files', () => {
         await again.stop();
     });
 
+    it('never removes a copy just kept for a send whose row is not there yet (the audit of 2026-10-26, finding 6)', async () => {
+        const transport = new MockTransport({ autoScript: false, hostUploads: true });
+        const page = await boot(transport);
+        await page.store.settings.read(SENT_FILES_CAP);
+        const ob = outbox(page.store);
+        // Another upload finishes, or the cap is changed, in the moment
+        // between the copy being kept and send_file naming it: a trim to
+        // nothing runs right there, before the page has even made the thumbnail.
+        const hold = ob.hold.bind(ob);
+        const trims: Array<Promise<unknown>> = [];
+        ob.hold = (path: string) => {
+            hold(path);
+            expect(ob.held).toContain(path);
+            expect(transport.outboxPaths).toContain(path);
+            trims.push(ob.clear());
+        };
+        // And one asked while a copy is still being written, its path unknown: it waits.
+        const files = transport.files;
+        const keep = files.keep!.bind(files);
+        files.keep = (name, bytes) => {
+            const kept = keep(name, bytes);
+            // Asked the moment after the keep went out, its answer not in.
+            trims.push(Promise.resolve().then(() => ob.clear()));
+            return kept;
+        };
+        const sent = await send(page, file('video.mp4', 600, 'video/mp4'), '');
+        expect(await Promise.all(trims)).toEqual([
+            expect.objectContaining({ removed: 0, pending: 600 }),
+            expect.objectContaining({ removed: 0, pending: 600 }),
+        ]);
+        expect(transport.outboxPaths).toEqual([pathOf(sent)]);
+        expect(sent.content!.attachments![0]!.url).toContain('/mock-upload/video.mp4');
+        // Handed over: held no more, and an ordinary copy for the bound again.
+        expect(ob.held).toEqual([]);
+        files.keep = keep;
+        await ob.trim(0);
+        expect(transport.outboxPaths).toEqual([]);
+        files.keep = (name, bytes) => {
+            const kept = keep(name, bytes);
+            // Asked the moment after the keep went out, its answer not in.
+            trims.push(Promise.resolve().then(() => ob.clear()));
+            return kept;
+        };
+
+        // An album: every file held until the album is handed over, each
+        // copy still there when it is.
+        const release = ob.release.bind(ob);
+        const atHandover: Array<[string, boolean]> = [];
+        ob.release = (path: string) => {
+            atHandover.push([path, transport.outboxPaths.includes(path)]);
+            release(path);
+        };
+        const before = fileRows(page.store.state.messages).length;
+        page.store.sendFile([file('a.png', 10, 'image/png'), file('b.png', 10, 'image/png')]);
+        await until(() => fileRows(page.store.state.messages).length > before && page.store.state.uploads.length === 0);
+        await Promise.all(trims);
+        expect(trims).toHaveLength(6);
+        expect(atHandover.map(([p, there]) => [p.replace(/^.*-/, ''), there])).toEqual([
+            ['a.png', true],
+            ['b.png', true],
+        ]);
+        expect(ob.held).toEqual([]);
+        await page.stop();
+    });
+
+    it('counts a path held twice until both let go', () => {
+        const ob = outbox(new Store(new Backend(new MockTransport({ autoScript: false }))));
+        ob.hold('/outbox/x');
+        ob.hold('/outbox/x');
+        ob.release('/outbox/x');
+        expect(ob.held).toEqual(['/outbox/x']);
+        ob.release('/outbox/x');
+        ob.release('/outbox/never');
+        expect(ob.held).toEqual([]);
+    });
+
     it('does nothing in a browser tab, which keeps no copies', async () => {
         const transport = new MockTransport({ autoScript: false });
         const page = await boot(transport);

@@ -13,10 +13,22 @@
 //! pending_uploads`: the rows still `uploading` or `failed`, with their
 //! paths); the page hands that list in as `keep`. A sent file whose copy is
 //! gone is still whole on the server, and its row shows it from its url.
+//!
+//! A copy is on no such list for a moment after it is written: the page
+//! keeps the file, makes its thumbnail, then hands the path to `send_file`,
+//! and only then is there a row (an album waits for all its files). A trim
+//! in that moment -- another upload finishing, the cap changed, another
+//! window's run -- removed the copy just kept, and the send named a missing
+//! file (the audit of 2026-10-26, finding 6). So a copy younger than
+//! [`GRACE`] is never removed, whatever the cap; the page also names the
+//! paths it holds in flight (ui/src/state/outbox.ts).
 
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
-use std::time::SystemTime;
+use std::time::{Duration, SystemTime};
+
+/// How long a copy is left alone after it was written, list or none.
+pub const GRACE: Duration = Duration::from_secs(10 * 60);
 
 /// What one run of `trim` did and left.
 #[derive(Debug, Default, PartialEq, Eq)]
@@ -75,12 +87,14 @@ pub fn usage(dir: &Path) -> Result<u64, String> {
 }
 
 /// Bring the folder under `cap` bytes by removing its oldest files, never
-/// one named in `keep` (a path as the backend has it on a row). Files `keep`
-/// names count toward the total but are never removed, so a folder of
-/// nothing but pending uploads stays over the cap. A cap of 0 clears every
-/// copy that is not pending.
-pub fn trim(dir: &Path, cap: u64, keep: &HashSet<PathBuf>) -> Result<Trim, String> {
+/// one named in `keep` (a path as the backend has it on a row) and never one
+/// written less than `grace` ago ([`GRACE`]: it may be on its way to a row).
+/// Files `keep` names count toward the total but are never removed, so a
+/// folder of nothing but pending uploads stays over the cap. A cap of 0
+/// clears every copy that is not pending and not that young.
+pub fn trim(dir: &Path, cap: u64, keep: &HashSet<PathBuf>, grace: Duration) -> Result<Trim, String> {
     let all = copies(dir)?;
+    let young_since = SystemTime::now().checked_sub(grace).unwrap_or(SystemTime::UNIX_EPOCH);
     let mut report = Trim { left: all.iter().map(|c| c.size).sum(), ..Trim::default() };
     for c in &all {
         if keep.contains(&c.path) {
@@ -91,7 +105,8 @@ pub fn trim(dir: &Path, cap: u64, keep: &HashSet<PathBuf>) -> Result<Trim, Strin
         if report.left <= cap {
             break;
         }
-        if keep.contains(&c.path) {
+        // A clock set back makes a copy look younger, never older: kept.
+        if keep.contains(&c.path) || (!grace.is_zero() && c.modified > young_since) {
             continue;
         }
         match std::fs::remove_file(&c.path) {
@@ -119,7 +134,7 @@ mod tests {
         let b = copy(&dir, "b.jpg", 10, 100);
         let t = std::fs::metadata(&a).unwrap().modified().unwrap();
         std::fs::File::options().write(true).open(&b).unwrap().set_modified(t).unwrap();
-        let r = trim(&dir, 10, &HashSet::new()).unwrap();
+        let r = trim(&dir, 10, &HashSet::new(), Duration::ZERO).unwrap();
         assert_eq!(r.removed, 1);
         assert!(!a.exists() && b.exists(), "the first by name went first");
     }
@@ -135,7 +150,7 @@ mod tests {
         std::fs::set_permissions(&dir, std::os::unix::fs::PermissionsExt::from_mode(0o555)).unwrap();
         // As root a read-only folder is not, and the copy goes.
         let as_root = std::fs::File::create(dir.join(".probe")).is_ok();
-        let trimmed = trim(&dir, 0, &HashSet::new());
+        let trimmed = trim(&dir, 0, &HashSet::new(), Duration::ZERO);
         assert!(if as_root { trimmed.is_ok() } else { trimmed.is_err_and(|e| e.contains("old.jpg")) });
         std::fs::set_permissions(&dir, std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
         let _ = std::fs::remove_file(&file);
@@ -171,10 +186,10 @@ mod tests {
         copy(&dir, "newest.jpg", 100, 10);
         copy(&dir, "oldest.jpg", 100, 300);
         copy(&dir, "middle.jpg", 100, 200);
-        let r = trim(&dir, 250, &HashSet::new()).unwrap();
+        let r = trim(&dir, 250, &HashSet::new(), Duration::ZERO).unwrap();
         assert_eq!(r, Trim { removed: 1, freed: 100, left: 200, pending: 0 });
         assert_eq!(names(&dir), ["middle.jpg", "newest.jpg"]);
-        let r = trim(&dir, 100, &HashSet::new()).unwrap();
+        let r = trim(&dir, 100, &HashSet::new(), Duration::ZERO).unwrap();
         assert_eq!(r, Trim { removed: 1, freed: 100, left: 100, pending: 0 });
         assert_eq!(names(&dir), ["newest.jpg"]);
     }
@@ -185,7 +200,7 @@ mod tests {
         copy(&dir, "a.jpg", 100, 30);
         copy(&dir, "b.jpg", 100, 20);
         assert_eq!(usage(&dir).unwrap(), 200);
-        let r = trim(&dir, 200, &HashSet::new()).unwrap();
+        let r = trim(&dir, 200, &HashSet::new(), Duration::ZERO).unwrap();
         assert_eq!(r, Trim { removed: 0, freed: 0, left: 200, pending: 0 });
         assert_eq!(names(&dir), ["a.jpg", "b.jpg"]);
     }
@@ -200,11 +215,11 @@ mod tests {
         let keep: HashSet<PathBuf> = [failed.clone(), uploading.clone()].into_iter().collect();
         // Over the cap by two files: the two sent ones go, oldest first,
         // past the older pending ones.
-        let r = trim(&dir, 200, &keep).unwrap();
+        let r = trim(&dir, 200, &keep, Duration::ZERO).unwrap();
         assert_eq!(r, Trim { removed: 2, freed: 200, left: 200, pending: 200 });
         assert_eq!(names(&dir), ["failed.pdf", "uploading.mp4"]);
         // Nothing but pending files, still over a smaller cap: all stay.
-        let r = trim(&dir, 50, &keep).unwrap();
+        let r = trim(&dir, 50, &keep, Duration::ZERO).unwrap();
         assert_eq!(r, Trim { removed: 0, freed: 0, left: 200, pending: 200 });
         assert_eq!(names(&dir), ["failed.pdf", "uploading.mp4"]);
     }
@@ -216,7 +231,7 @@ mod tests {
         copy(&dir, "a.jpg", 10, 40);
         copy(&dir, "b.jpg", 10, 30);
         let keep: HashSet<PathBuf> = [failed].into_iter().collect();
-        let r = trim(&dir, 0, &keep).unwrap();
+        let r = trim(&dir, 0, &keep, Duration::ZERO).unwrap();
         assert_eq!(r, Trim { removed: 2, freed: 20, left: 10, pending: 10 });
         assert_eq!(names(&dir), ["failed.pdf"]);
     }
@@ -228,9 +243,32 @@ mod tests {
         std::fs::create_dir_all(dir.join("sub")).unwrap();
         copy(&dir.join("sub"), "deeper.jpg", 100, 500);
         assert_eq!(usage(&dir).unwrap(), 100);
-        let r = trim(&dir, 0, &HashSet::new()).unwrap();
+        let r = trim(&dir, 0, &HashSet::new(), Duration::ZERO).unwrap();
         assert_eq!(r, Trim { removed: 1, freed: 100, left: 0, pending: 0 });
         assert!(dir.join("sub").join("deeper.jpg").is_file());
+    }
+
+    #[test]
+    fn a_copy_just_kept_for_sending_is_never_removed() {
+        // The audit of 2026-10-26, finding 6: a 600 MB video kept while a
+        // photo finishes; the photo's trim must not take the video's copy,
+        // on no list yet, even though it alone puts the folder over the cap.
+        let dir = outbox("young");
+        let sent = copy(&dir, "photo.jpg", 100, 3600);
+        let video = copy(&dir, "video.mp4", 600, 5);
+        let r = trim(&dir, 128, &HashSet::new(), GRACE).unwrap();
+        assert_eq!(r, Trim { removed: 1, freed: 100, left: 600, pending: 0 });
+        assert!(!sent.exists() && video.exists());
+        // "Clear sent-file copies now" leaves it too.
+        assert_eq!(trim(&dir, 0, &HashSet::new(), GRACE).unwrap().removed, 0);
+        // Once older than the grace, it is an ordinary copy again.
+        let old = SystemTime::now() - GRACE - Duration::from_secs(1);
+        std::fs::File::options().write(true).open(&video).unwrap().set_modified(old).unwrap();
+        assert_eq!(trim(&dir, 0, &HashSet::new(), GRACE).unwrap().removed, 1);
+        // A copy dated in the future (a clock set back) is young, not old.
+        let future = copy(&dir, "later.jpg", 10, 0);
+        std::fs::File::options().write(true).open(&future).unwrap().set_modified(SystemTime::now() + Duration::from_secs(3600)).unwrap();
+        assert_eq!(trim(&dir, 0, &HashSet::new(), GRACE).unwrap().removed, 0);
     }
 
     #[test]
@@ -238,6 +276,6 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("anotherim-outbox-test-{}-missing", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         assert_eq!(usage(&dir).unwrap(), 0);
-        assert_eq!(trim(&dir, 0, &HashSet::new()).unwrap(), Trim::default());
+        assert_eq!(trim(&dir, 0, &HashSet::new(), Duration::ZERO).unwrap(), Trim::default());
     }
 }

@@ -653,6 +653,12 @@ fn files(cx: &Ctx) {
     let k2 = keep(b"older.jpg", b"1234567890");
     assert_eq!(std::path::Path::new(k1.as_str().unwrap()).parent(), Some(outbox.as_path()));
     assert_eq!(ok(&main, "outbox_usage", json!({})), json!(15));
+    // Just kept, on no list yet: left alone, whatever the cap (the audit of 2026-10-26, finding 6).
+    assert_eq!(ok(&main, "outbox_trim", json!({ "cap": 0, "keep": [] })), json!([0, 0, 15, 0]));
+    for k in [&k1, &k2] {
+        let old = std::time::SystemTime::now() - crate::outbox::GRACE - std::time::Duration::from_secs(1);
+        std::fs::File::options().write(true).open(k.as_str().unwrap()).unwrap().set_modified(old).unwrap();
+    }
     let trimmed = ok(&main, "outbox_trim", json!({ "cap": 0, "keep": [k1.clone(), "/elsewhere/x.jpg"] }));
     assert_eq!(trimmed, json!([1, 10, 5, 5]), "the copy not pending is removed, the pending one kept");
     assert!(std::path::Path::new(k1.as_str().unwrap()).exists() && !std::path::Path::new(k2.as_str().unwrap()).exists());

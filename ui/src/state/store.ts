@@ -35,6 +35,7 @@ import { noteExtension } from './voice-recorder.js';
 import { DirectTransfers, type DirectTransfer } from './direct-transfers.js';
 import { Batcher, steadySchedule } from './batch.js';
 import { errorText } from './observable.js';
+import { outbox } from './outbox.js';
 
 /** Everything a view may read. Treated as immutable: replaced, never mutated. */
 export interface AppState {
@@ -698,6 +699,7 @@ export class Store {
                 if (shares.length >= 2) this.api.messageSendAlbum(acc, chat, shares, caption, replyTo, fit, opts);
                 else if (shares.length === 1) this.api.messageSendFile(acc, chat, { url: '', ...shares[0]!, caption, replyTo, mentions: fit, ...opts });
                 else if (caption) this.send(caption, replyTo, fit, opts);
+                for (const s of shares) if (s.path && this.backend.files?.keep) this.#releaseKept(s.path);
                 // Held until the backend's rows quote these paths or urls;
                 // the timer only guards against a lost event. A scheduled
                 // album has no rows in the history to wait for.
@@ -715,16 +717,20 @@ export class Store {
      */
     async #albumShare(id: string, acc: string, chat: string, file: File): Promise<AlbumShare | null> {
         const still = () => this.#state.uploads.some((u) => u.id === id);
+        let held = '';
         try {
             if (this.backend.hostUploads && this.backend.files) {
                 const files = this.backend.files;
                 const bytes = new Uint8Array(await file.arrayBuffer());
                 if (!still()) return null;
                 const name = file.name || 'file';
-                const path = files.keep ? await files.keep(name, bytes) : await files.put(name, bytes);
+                // On no backend list until send_album writes its row: held
+                // from every trim till then (the audit of 2026-10-26, finding 6).
+                const path = files.keep ? (held = await outbox(this).keeping(files.keep(name, bytes))) : await files.put(name, bytes);
                 const { thumb, durationMs } = await shareExtras(file).catch(() => ({ thumb: null, durationMs: 0 }));
                 const shot = (await this.#previews.get(id)) ?? null;
                 if (!still()) {
+                    if (held) this.#releaseKept(held);
                     await files.drop?.(path).catch(() => undefined);
                     return null;
                 }
@@ -765,6 +771,7 @@ export class Store {
                 this.#uploadAborts.delete(id);
             }
         } catch (err) {
+            if (held) this.#releaseKept(held);
             if (err instanceof Error && err.name === 'AbortError') this.#dropUpload(id);
             else this.#patchUpload(id, (u) => ({ ...u, error: errorText(err) }));
             return null;
@@ -892,13 +899,16 @@ export class Store {
     #sendByPath(id: string, acc: string, chat: string, file: File): void {
         const files = this.backend.files!;
         const still = () => this.#state.uploads.some((u) => u.id === id);
+        let held = '';
         detach(
             (async () => {
                 try {
                     const bytes = new Uint8Array(await file.arrayBuffer());
                     if (!still()) return;
                     const name = file.name || 'file';
-                    const path = files.keep ? await files.keep(name, bytes) : await files.put(name, bytes);
+                    // On no backend list until send_file writes its row: held
+                    // from every trim till then (the audit of 2026-10-26, finding 6).
+                    const path = files.keep ? (held = await outbox(this).keeping(files.keep(name, bytes))) : await files.put(name, bytes);
                     const { thumb, durationMs } = await shareExtras(file).catch(() => ({ thumb: null, durationMs: 0 }));
                     // Made by now: it was started with the row.
                     const shot = (await this.#previews.get(id)) ?? null;
@@ -936,10 +946,22 @@ export class Store {
                     // Nothing reached the backend: the page's row says so,
                     // and its Retry hands the file over again.
                     this.#patchUpload(id, (u) => ({ ...u, error: message(err) }));
+                } finally {
+                    if (held) this.#releaseKept(held);
                 }
             })(),
             'message.send_file',
         );
+    }
+
+    /**
+     * Its send is with the backend (or it was dropped). The backend writes
+     * the row as it takes `send_file`/`send_album`, and takes what the page
+     * sends in order, so a `message pending_uploads` asked after this names
+     * the path while it is not up.
+     */
+    #releaseKept(path: string): void {
+        outbox(this).release(path);
     }
 
     /**

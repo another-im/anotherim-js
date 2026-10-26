@@ -137,7 +137,8 @@ pub fn file_keep(app: AppHandle, request: Request<'_>) -> Result<String, String>
 
 /// Bring the outbox under `cap` bytes, oldest copies first, never one of
 /// `keep` -- the paths `message pending_uploads` names, whose upload has not
-/// succeeded and which a Retry is sent from (`outbox.rs`). The page runs it
+/// succeeded and which a Retry is sent from, and the ones the page holds on
+/// their way to a row -- and never one kept in the last minutes (`outbox.rs`). The page runs it
 /// at start, after each upload that succeeds, when the cap is changed and
 /// for "Clear sent-file copies now" (a cap of 0). What it did and left, as
 /// `[removed, freed, left, pending]`.
@@ -149,7 +150,8 @@ pub fn outbox_trim(app: AppHandle, cap: u64, keep: Vec<String>) -> Result<[u64; 
     // nothing here.
     let keep: std::collections::HashSet<PathBuf> =
         keep.into_iter().map(PathBuf::from).filter(|p| p.parent() == Some(dir.as_path())).collect();
-    let r = crate::outbox::trim(&dir, cap, &keep)?;
+    // A copy younger than the grace is on its way to a row (outbox.rs, GRACE).
+    let r = crate::outbox::trim(&dir, cap, &keep, crate::outbox::GRACE)?;
     Ok([r.removed, r.freed, r.left, r.pending])
 }
 
