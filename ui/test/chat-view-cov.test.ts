@@ -6,6 +6,7 @@ import { mentionAsks } from '../src/state/mentions.js';
 import { drafts } from '../src/state/drafts.js';
 import type { AimComposer } from '../src/views/composer.js';
 import { ACC, MIRA, PAVEL, ROOM, chatPage, message, quietNetwork, settle } from './views1-cov-chat-helpers.js';
+import { WAIT } from './timing.js';
 
 /*
  * The open chat page (views/chat-view.ts), the parts the other chat-view
@@ -123,9 +124,15 @@ describe("a member's Mention", () => {
         await settle();
         expect(mention).not.toHaveBeenCalled();
         mentionAsks(p.store).ask({ acc: ACC, room: ROOM, nick: 'mira' });
-        await settle();
-        expect(mention).toHaveBeenCalledWith(expect.objectContaining({ room: ROOM, nick: 'mira' }));
+        await vi.waitFor(() => expect(mention).toHaveBeenCalledWith(expect.objectContaining({ room: ROOM, nick: 'mira' })), WAIT);
         const area = composer.shadowRoot!.querySelector('textarea')!;
+        expect(area.value).toContain('@mira');
+        // The chat's draft has it too, so the page drawn again (anything
+        // arriving draws it) leaves it in the field rather than putting the
+        // draft from before back.
+        expect(drafts(p.store).get(ACC, ROOM).text).toContain('@mira');
+        p.view.requestUpdate();
+        await p.view.updateComplete;
         expect(area.value).toContain('@mira');
         await p.done();
     });
