@@ -278,7 +278,10 @@ export class MockTransport implements Transport {
 
     send(frame: OutboundFrame): void {
         const [module, method, args, token] = frame as [string, string, Args, number | undefined];
-        this.#later(() => this.#dispatch(module, method, args ?? {}, token));
+        // A copy, as the wire would make one: a row the app sent stays the
+        // app's, whatever the handler keeps of it or the app does to it later.
+        const sent = structuredClone(args ?? {});
+        this.#later(() => this.#dispatch(module, method, sent, token));
     }
 
     async stop(): Promise<void> {
@@ -308,7 +311,9 @@ export class MockTransport implements Transport {
                 }
                 return;
             }
-            if (token !== undefined) this.#send(['result', token, result]);
+            // A copy too: a result is often a row the mock keeps (a message,
+            // a chat) and goes on editing, where the real wire's never could.
+            if (token !== undefined) this.#send(['result', token, structuredClone(result)]);
         } catch (err) {
             const message = err instanceof Error ? err.message : String(err);
             if (token !== undefined) this.#send(['error', token, message]);
