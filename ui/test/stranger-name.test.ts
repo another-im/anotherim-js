@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { ChatEntry } from '../src/protocol/model.js';
 import { Store } from '../src/state/store.js';
 import { gateways } from '../src/state/gateways.js';
@@ -18,6 +18,7 @@ import '../src/views/message-hits.js';
 import type { AimMessageHits } from '../src/views/message-hits.js';
 import { chatRow, seededStore } from './seeded-store.js';
 import { fakeBackend, flush } from './fake-transport.js';
+import { WAIT } from './timing.js';
 
 /*
  * A stranger's self-chosen name never stands alone (state/stranger-name.ts;
@@ -256,7 +257,8 @@ describe('message search hits', () => {
         el.query = 'money';
         document.body.appendChild(el);
         await el.updateComplete;
-        await new Promise((r) => setTimeout(r, 400));
+        // The search goes out after the query's debounce: answered once asked.
+        await vi.waitFor(() => expect(transport.calls('message', 'search').length).toBeGreaterThan(0), WAIT);
         const hit = (ts: number, jid: string) => ({ timestamp: ts, jid, chat_jid: jid, from_jid: jid, is_outgoing: false, body: 'money', content: { type: 'text', body: 'money', matches: [] } });
         transport.answer('message', 'search', { messages: [hit(2, EVIL), hit(1, MOM)], complete: true, last: 0 } as never);
         await flush();
