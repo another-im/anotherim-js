@@ -1,3 +1,4 @@
+import { cardAction, type CardAction } from '../state/content.js';
 import { LitElement, css, html, nothing, type PropertyValues } from 'lit';
 import { customElement, property, query, state } from 'lit/decorators.js';
 import { live } from 'lit/directives/live.js';
@@ -253,6 +254,10 @@ export class AimThreadPane extends LitElement {
                 class="scroll"
                 @message-menu=${this.#onMessageMenu}
                 @goto-reply=${(e: CustomEvent<{ ts: number }>) => th.history.gotoReply(e.detail.ts)}
+                @card-action=${(e: CustomEvent<CardAction & { ts: number }>) => {
+                    const m = this.#find(e.detail.ts);
+                    if (m) void cardAction(store, pane.acc, pane.jid, m, e.detail);
+                }}
                 @open-occupant=${this.#onOpenOccupant}
                 @swipe-reply=${(e: CustomEvent<{ ts: number }>) => {
                     const m = this.#find(e.detail.ts);
