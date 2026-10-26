@@ -28,6 +28,7 @@ import '../src/views/overlays.js';
 import { AimChatView } from '../src/views/chat-view.js';
 import type { AimOverlays } from '../src/views/overlays.js';
 import type { AimCallLogRow } from '../src/views/call-log-row.js';
+import { WAIT } from './timing.js';
 
 const ACC = 'ann@another.im';
 const PAVEL = 'pavel@another.im';
@@ -635,7 +636,7 @@ describe('<aim-chat-view> with the store', () => {
         const before = store.state.messages.find((m) => m.timestamp === theirs.timestamp)!.reactions;
         store.ui.state.menu!.quick!.pick('+1');
         expect(frames('message', 'react')).toEqual([{ acc: ACC, chat: PAVEL, timestamp: theirs.timestamp, emoji: '+1' }]);
-        await vi.waitFor(() => expect(store.ui.state.toast).toBe('Reaction not sent: react: "+1" is not one emoji'));
+        await vi.waitFor(() => expect(store.ui.state.toast).toBe('Reaction not sent: react: "+1" is not one emoji'), WAIT);
         expect(store.state.messages.find((m) => m.timestamp === theirs.timestamp)!.reactions).toEqual(before);
         await done();
     });
@@ -690,7 +691,7 @@ describe('<aim-chat-view> with the store', () => {
         sheet.chat = PAVEL;
         sheet.timestamp = own.timestamp;
         document.body.append(sheet);
-        await vi.waitFor(() => expect(sheet.shadowRoot!.querySelectorAll('li')).toHaveLength(3));
+        await vi.waitFor(() => expect(sheet.shadowRoot!.querySelectorAll('li')).toHaveLength(3), WAIT);
         const texts = [...sheet.shadowRoot!.querySelectorAll('li .text')].map((t) => t.textContent!.trim());
         expect(texts).toEqual([before, 'changed', 'Message retracted']);
         expect(sheet.shadowRoot!.querySelector('li .head span')!.textContent).toBe('Original');
@@ -713,7 +714,7 @@ describe('<aim-chat-view> with the store', () => {
         sheet.chat = PAVEL;
         sheet.timestamp = retracted.timestamp;
         document.body.append(sheet);
-        await vi.waitFor(() => expect(sheet.shadowRoot!.textContent).toContain('No earlier versions of this message were kept.'));
+        await vi.waitFor(() => expect(sheet.shadowRoot!.textContent).toContain('No earlier versions of this message were kept.'), WAIT);
         sheet.remove();
         await done();
     });
@@ -762,9 +763,15 @@ describe('<aim-chat-view> with the store', () => {
     it('names a room reply by the name the room knows, slash and all', async () => {
         const { store, view, rowOf, event, done } = await page(ROOM);
         const m = HISTORY[ROOM]!.find((x) => !x.is_outgoing && x.from_jid)!;
+        // The room's map landed first: a <Changed> ahead of it has no map to
+        // go into, and the late answer would name the sender as before.
         authors(store).names(ACC, ROOM);
-        await settle();
+        await vi.waitFor(() => expect(authors(store).names(ACC, ROOM)[m.from_jid!]).toBeTruthy(), WAIT);
         event('author', 'Changed', { acc: ACC, chat: ROOM, from: m.from_jid!, name: 'AC/DC' });
+        await vi.waitFor(async () => {
+            await view.updateComplete;
+            expect(rowOf(m.timestamp)).toBeTruthy();
+        }, WAIT);
         rightClick(rowOf(m.timestamp));
         store.ui.state.menu!.items.find((i) => i.label === 'Reply')!.run();
         await view.updateComplete;
@@ -1296,7 +1303,7 @@ describe('<aim-chat-view> opening a chat', () => {
         await settle();
         // No count beside the icon (the user, 2026-10-25: "please remove
         // count of members in header"), even once the room has said.
-        await vi.waitFor(() => expect(roomHeadcount(store).count(ACC, ROOM)).toBe(6));
+        await vi.waitFor(() => expect(roomHeadcount(store).count(ACC, ROOM)).toBe(6), WAIT);
         await view.updateComplete;
         const button = view.shadowRoot!.querySelector<HTMLButtonElement>('.tool.people')!;
         expect(button.querySelector('.people-count')).toBeNull();

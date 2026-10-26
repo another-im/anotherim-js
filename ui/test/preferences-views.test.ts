@@ -21,6 +21,7 @@ import '../src/views/overlays.js';
 import type { AimOverlays } from '../src/views/overlays.js';
 import type { AimThemePicker } from '../src/views/theme-picker.js';
 import { fakeAndroidShell } from './android-shell-fake.js';
+import { WAIT } from './timing.js';
 
 /** A store over the mock, opened, with the overlays drawn -- the sheets live there. */
 async function opened() {
@@ -649,7 +650,7 @@ describe('the preferences sheet', () => {
         const pr = picker.shadowRoot!;
         try {
             pr.querySelector<HTMLButtonElement>('.accent[data-accent="auto"]')!.click();
-            await vi.waitFor(() => expect(document.documentElement.style.getPropertyValue('--accent')).not.toBe(''));
+            await vi.waitFor(() => expect(document.documentElement.style.getPropertyValue('--accent')).not.toBe(''), WAIT);
             await picker.updateComplete;
             const auto = pr.querySelector<HTMLElement>('.accent[data-accent="auto"]')!;
             expect(auto.classList.contains('has-colour')).toBe(true);
@@ -992,16 +993,19 @@ describe('the settings categories', () => {
             'runs-in': 'about',
             'media-fixed': 'about',
         };
+        // Each page drawn once, every row looked for on it: one page turn per
+        // page, where one per row and page (some 300 renders) outran the
+        // test's time on a loaded machine.
         const root = el.shadowRoot!;
-        for (const [what, page] of Object.entries(where)) {
-            const sel = what.startsWith('[') ? what : `.${what}`;
-            const found: string[] = [];
-            for (const p of all) {
-                await go(el, p.id);
-                if (root.querySelector(`.card ${sel}`)) found.push(p.id);
+        const found: Record<string, string[]> = Object.fromEntries(Object.keys(where).map((w) => [w, []]));
+        for (const p of all) {
+            await go(el, p.id);
+            for (const what of Object.keys(where)) {
+                const sel = what.startsWith('[') ? what : `.${what}`;
+                if (root.querySelector(`.card ${sel}`)) found[what]!.push(p.id);
             }
-            expect(found, what).toEqual([page]);
         }
+        for (const [what, page] of Object.entries(where)) expect(found[what], what).toEqual([page]);
         await backend.stop();
     });
 

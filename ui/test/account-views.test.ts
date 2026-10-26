@@ -15,6 +15,7 @@ import '../src/views/features.js';
 import '../src/views/contact-info.js';
 import '../src/views/overlays.js';
 import type { AimOverlays } from '../src/views/overlays.js';
+import { WAIT } from './timing.js';
 
 // The connection by hand (host, port, TLS mode) is the shells'; these tests run as one.
 vi.mock('../src/state/route.js', async (importOriginal) => ({
@@ -475,21 +476,21 @@ describe('My profile and the account page', () => {
         const toggle = () => root.querySelector<HTMLButtonElement>('.toggle-enabled')!;
         expect(toggle().textContent).toContain('Disable account');
         toggle().click();
-        await wait(30);
-        await el.updateComplete;
-        expect(toggle().textContent).toContain('Enable account');
+        await vi.waitFor(async () => {
+            await el.updateComplete;
+            expect(toggle().textContent).toContain('Enable account');
+        }, WAIT);
         expect(accountsState(store).enabled(ACCOUNT)).toBe(false);
 
         // Remove asks first, then drops the account and goes back to the list.
         const removed: string[] = [];
         backend.on('account', 'Removed', (a) => removed.push(String(a.acc)));
         root.querySelector<HTMLButtonElement>('.remove-account')!.click();
-        await wait(10);
+        await vi.waitFor(() => expect(store.ui.state.dialog).toBeTruthy(), WAIT);
         const d = store.ui.state.dialog!;
         expect(d.type === 'confirm' && d.text).toContain('This deletes its local cache.');
         if (d.type === 'confirm') d.resolve(true);
-        await wait(30);
-        expect(removed).toEqual([ACCOUNT]);
+        await vi.waitFor(() => expect(removed).toEqual([ACCOUNT]), WAIT);
         await backend.stop();
     });
 });

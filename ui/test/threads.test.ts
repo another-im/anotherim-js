@@ -18,6 +18,7 @@ import '../src/views/overlays.js';
 import type { AimChatView } from '../src/views/chat-view.js';
 import type { AimOverlays } from '../src/views/overlays.js';
 import type { AimThreadPane } from '../src/views/thread-pane.js';
+import { WAIT } from './timing.js';
 
 /*
  * XEP-0201 threads (THREADS.md §4), on the mock: with "Use threads" on, the
@@ -361,6 +362,8 @@ describe('a root’s thread footer', () => {
         const { store, requests, footerOf, done } = await view(ROOM);
         // The count and the last stamp are `message threads`'; who replied is one page of the thread.
         const th = threads(store);
+        // The list and the root's page of repliers are two answers apart from the mount.
+        await vi.waitFor(() => expect(th.summaryFor(TCL9)?.repliers).toHaveLength(3), WAIT);
         expect(th.list.find((r) => r.thread === 'sid-tcl9')).toMatchObject({ count: 3, root_ts: TCL9.timestamp });
         expect(requests('message', 'history').filter((r) => r.thread === 'sid-tcl9')).toEqual([
             { acc: ACC, chat: ROOM, thread: 'sid-tcl9', limit: REPLIERS_PAGE },
@@ -385,11 +388,11 @@ describe('a root’s thread footer', () => {
     it('moves with a live reply: the count, the newest replier in front, the last reply', async () => {
         const { backend, store, requests, footerOf, done } = await view(ROOM);
         const reads = () => requests('message', 'history').filter((r) => r.thread === 'sid-tcl9').length;
+        await vi.waitFor(() => expect(threads(store).summaryFor(TCL9)?.repliers).toHaveLength(3), WAIT);
         const before = reads();
         backend.notify('mock', 'threadReply', { jid: ROOM, thread: 'sid-tcl9', nick: 'reed', body: 'Trying it now.' });
-        await settle(40);
+        await vi.waitFor(() => expect(threads(store).summaryFor(TCL9)?.count).toBe(4), WAIT);
         const s = threads(store).summaryFor(TCL9)!;
-        expect(s.count).toBe(4);
         expect(s.repliers).toEqual([`${ROOM}/reed`, `${ROOM}/mira`, `${ROOM}/ann`]);
         // Neither the timeline nor a second read of the thread: the event said it all.
         expect(store.state.messages.some((m) => m.thread === 'sid-tcl9')).toBe(false);
