@@ -267,6 +267,15 @@ mod store {
     pub fn kept(service: &str, user: &str) -> Option<Vec<u8>> {
         KEPT.lock().unwrap().get(&(service.to_owned(), user.to_owned())).cloned()
     }
+
+    /// Keep `secret` as if an install had: another store's, or one from before the scoping.
+    pub fn put(service: &str, user: &str, secret: Option<&[u8]>) {
+        let mut k = KEPT.lock().unwrap();
+        match secret {
+            Some(s) => k.insert((service.to_owned(), user.to_owned()), s.to_vec()),
+            None => k.remove(&(service.to_owned(), user.to_owned())),
+        };
+    }
 }
 
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
@@ -751,13 +760,30 @@ fn keys(cx: &Ctx) {
     let main = cx.main();
     let b64 = |v: &Value| base64::engine::general_purpose::STANDARD.decode(v.as_str().unwrap()).unwrap();
 
+    // The store's own names (the audit of 2026-10-26, finding 1), and the ones from before.
+    const SVC: &str = "im.another.desktop";
+    let k1_own = crate::profile::store_scoped("message-store-device-key");
+    let k2_own = crate::profile::store_scoped("message-store-presence-key");
+    assert!(k1_own.starts_with("message-store-device-key.store."), "{k1_own}");
+    let (k1_old, k2_old) = ("message-store-device-key", "message-store-presence-key");
+
     assert_eq!(ok(&main, "device_key_probe", json!({})), json!(true));
     assert_eq!(ok(&main, "device_key_read", json!({})), Value::Null);
+    // Another install's store, keyed before the scoping: left as it is by everything below.
+    store::put(SVC, k1_old, Some(&[0x1e; 32]));
     let made = ok(&main, "device_key_create", json!({}));
     assert_eq!(b64(&made).len(), crate::device_key::KEY_LEN);
-    assert_eq!(store::kept("im.another.desktop", "message-store-device-key"), Some(b64(&made)));
+    assert_eq!(store::kept(SVC, &k1_own), Some(b64(&made)));
+    assert_eq!(store::kept(SVC, k1_old), Some(vec![0x1e; 32]));
     assert_eq!(ok(&main, "device_key_read", json!({})), made);
+    // Asked again: the kept key, never a new one over it.
+    assert_eq!(ok(&main, "device_key_create", json!({})), made);
     ok(&main, "device_key_delete", json!({}));
+    assert_eq!(store::kept(SVC, k1_old), Some(vec![0x1e; 32]), "the old entry is never removed");
+    // A store keyed under the old name still opens with it.
+    let old = ok(&main, "device_key_read", json!({}));
+    assert_eq!(b64(&old), vec![0x1e; 32]);
+    store::put(SVC, k1_old, None);
     assert_eq!(ok(&main, "device_key_read", json!({})), Value::Null);
     ok(&main, "device_key_delete", json!({}));
     // A locked store: no key to be had, and said so.
@@ -773,12 +799,24 @@ fn keys(cx: &Ctx) {
 
     assert_eq!(ok(&main, "presence_key_probe", json!({})), json!({ "available": true, "hardware": false, "kind": "secret-service" }));
     assert_eq!(ok(&main, "presence_key_read", json!({ "reason": "unlock" })), Value::Null);
+    store::put(SVC, k2_old, Some(&[0x2e; 32]));
+    // A store split before the scoping opens with the old K2.
+    let old = ok(&main, "presence_key_read", json!({ "reason": "unlock" }));
+    assert_eq!(b64(&old["key"]), vec![0x2e; 32]);
     let k2 = ok(&main, "presence_key_create", json!({ "reason": "unlock" }));
     assert_eq!(k2["prompted"], json!(false), "nobody was asked: the page must not take it as the person's");
     assert_eq!(b64(&k2["key"]).len(), 32);
-    assert_eq!(store::kept("im.another.desktop", "message-store-presence-key"), Some(b64(&k2["key"])));
+    assert_ne!(b64(&k2["key"]), vec![0x2e; 32]);
+    assert_eq!(store::kept(SVC, &k2_own), Some(b64(&k2["key"])));
+    assert_eq!(store::kept(SVC, k2_old), Some(vec![0x2e; 32]));
     assert_eq!(ok(&main, "presence_key_read", json!({ "reason": "unlock" })), k2);
+    // Kept: handed back, unless the page says it replaces it.
+    assert_eq!(ok(&main, "presence_key_create", json!({ "reason": "unlock" })), k2);
+    let k2 = ok(&main, "presence_key_create", json!({ "reason": "unlock", "replace": true }));
+    assert_eq!(store::kept(SVC, &k2_own), Some(b64(&k2["key"])));
     ok(&main, "presence_key_delete", json!({}));
+    assert_eq!(store::kept(SVC, k2_old), Some(vec![0x2e; 32]), "the old entry is never removed");
+    store::put(SVC, k2_old, None);
     assert_eq!(ok(&main, "presence_key_read", json!({ "reason": "unlock" })), Value::Null);
     store::FAIL.store(1, Ordering::SeqCst);
     assert_eq!(ok(&main, "presence_key_probe", json!({})), json!({ "available": false, "hardware": false, "kind": "none" }));

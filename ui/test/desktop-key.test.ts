@@ -285,6 +285,9 @@ describe('the desktop’s presence key, after the review', () => {
         await until(() => transport.calls('storage', 'set_device_key').length > 0, 'set_device_key');
         expect(transport.calls('storage', 'set_device_key')[0]![0]).toEqual({ key: K1, mainKey: K2 });
         expect(asked.map(([c]) => c)).toEqual(['presence_key_probe', 'device_key_read', 'presence_key_create', 'presence_key_probe']);
+        // The old one was gone or refused: a new one in its place, which the
+        // shell makes only when told it replaces (the audit of 2026-10-26, finding 1).
+        expect(asked[2]![1]).toEqual({ reason: 'Protect your messages', replace: true });
         transport.answer('storage', 'set_device_key', null);
         expect(await healed).toBe(true);
     });

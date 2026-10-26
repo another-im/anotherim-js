@@ -188,6 +188,10 @@ describe('the mock build’s key shell', () => {
         const invoke = (await mock.load()) as unknown as (cmd: string) => Promise<unknown>;
         expect(await invoke('device_key_read')).toBe(k1);
         expect(await invoke('presence_key_read')).toEqual(k2);
+        // As the shell: a kept key is handed back; a presence key replaced only when asked.
+        expect(await dk.create()).toBe(k1);
+        expect(await dk.createPresence('r')).toEqual(k2);
+        expect((await dk.createPresence('r', true)).key).not.toBe(k2.key);
         await dk.forget();
         expect(await invoke('device_key_read')).toBeNull();
         expect(await invoke('presence_key_read')).toBeNull();

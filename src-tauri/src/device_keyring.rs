@@ -9,9 +9,15 @@
 //! entries beside it -- `message-store-presence-key`, and on Windows
 //! `message-store-presence-challenge` -- are the presence key's
 //! (src/presence_keyring.rs), which opens the messages only with the person.
-//! Under `--profile NAME` (profile.rs) the entry is the profile's own,
-//! `message-store-device-key.profile.NAME`; the default profile's is the
-//! name above, so an existing install keeps its key.
+//! The entry is the store's own since the audit of 2026-10-26 (finding 1):
+//! `message-store-device-key.store.TAG`, TAG naming the data directory
+//! (profile.rs, `store_scoped`), so the Flatpak beside the AppImage, a
+//! profile, a directory given by hand each keep their own. The name from
+//! before (`message-store-device-key`, or `.profile.NAME` under `--profile`)
+//! is read when the store's own entry keeps nothing, so a store encrypted
+//! before still opens; it is never written or removed here again. And
+//! `device_key_create` hands back a key the entry keeps already rather than
+//! writing a new one over it (device_key.rs, `create_kept`).
 
 use crate::device_key::{self, Vault, VaultError};
 use base64::Engine;
@@ -20,8 +26,20 @@ use base64::Engine;
 struct Keyring(keyring::Entry);
 
 #[cfg(not(target_os = "android"))]
+const SERVICE: &str = "im.another.desktop";
+#[cfg(not(target_os = "android"))]
+const ENTRY: &str = "message-store-device-key";
+
+/// This store's own entry.
+#[cfg(not(target_os = "android"))]
 fn keyring() -> Result<Keyring, VaultError> {
-    keyring::Entry::new("im.another.desktop", &crate::profile::scoped("message-store-device-key")).map(Keyring).map_err(map_error)
+    keyring::Entry::new(SERVICE, &crate::profile::store_scoped(ENTRY)).map(Keyring).map_err(map_error)
+}
+
+/// The entry under the name from before the scoping by store: read only.
+#[cfg(not(target_os = "android"))]
+fn legacy() -> Result<Keyring, VaultError> {
+    keyring::Entry::new(SERVICE, &crate::profile::legacy_scoped(ENTRY)).map(Keyring).map_err(map_error)
 }
 
 #[cfg(not(target_os = "android"))]
@@ -74,6 +92,11 @@ fn keyring() -> Result<NoVault, VaultError> {
     Err(VaultError::Unavailable("none on Android".into()))
 }
 
+#[cfg(target_os = "android")]
+fn legacy() -> Result<NoVault, VaultError> {
+    keyring()
+}
+
 /// Off the runtime's threads: Secret Service is D-Bus round trips, and an unlock prompt may wait.
 async fn blocking<T: Send + 'static>(f: impl FnOnce() -> Result<T, String> + Send + 'static) -> Result<T, String> {
     tauri::async_runtime::spawn_blocking(f).await.map_err(|e| e.to_string())?
@@ -88,25 +111,36 @@ pub async fn device_key_probe() -> bool {
     blocking(|| Ok(keyring().map(|k| device_key::probe(&k)).unwrap_or(false))).await.unwrap_or(false)
 }
 
-/// A new key, kept (replacing any) and answered in base64 for `storage set_device_key`.
+/// This store's key in base64 for `storage set_device_key`: the one its
+/// entry keeps, else a new one, kept. Never written over a kept one
+/// (`device_key::create_kept`); the page forgets the old key first where it
+/// means to replace it.
 #[tauri::command]
 pub async fn device_key_create() -> Result<String, String> {
     blocking(|| {
         let k = keyring().map_err(|e| e.to_string())?;
         let mut fresh = [0u8; device_key::KEY_LEN];
         rand::RngCore::fill_bytes(&mut rand::rngs::OsRng, &mut fresh);
-        device_key::create(&k, &fresh)?;
-        Ok(b64(&fresh))
+        let key = device_key::create_kept(&k, &fresh)?;
+        Ok(b64(&key))
     })
     .await
 }
 
-/// The key kept, in base64, or null.
+/// The key kept, in base64, or null: this store's own entry, else the one
+/// under the name from before the scoping by store.
 #[tauri::command]
 pub async fn device_key_read() -> Result<Option<String>, String> {
-    blocking(|| Ok(device_key::read(&keyring().map_err(|e| e.to_string())?)?.map(|k| b64(&k)))).await
+    blocking(|| {
+        let own = keyring().map_err(|e| e.to_string())?;
+        let old = legacy().ok();
+        Ok(device_key::read_scoped(&own, old.as_ref().map(|o| o as &dyn Vault))?.map(|k| b64(&k)))
+    })
+    .await
 }
 
+/// Forget this store's own key; the entry under the name from before is
+/// left, as it may be another install's.
 #[tauri::command]
 pub async fn device_key_delete() -> Result<(), String> {
     blocking(|| keyring().map_err(|e| e.to_string())?.delete().map_err(|e| e.to_string())).await

@@ -177,10 +177,15 @@ export class DesktopKey extends Observable {
      * (the review of 2026-10-20, finding 10): on a Mac the throwaway key of
      * the first probe may have said the enclave while `create` fell back to
      * the keychain, and the gate and Preferences must name the kind kept.
+     *
+     * The shell hands back the presence key this store keeps already rather
+     * than making a new one over it (the audit of 2026-10-26, finding 1);
+     * `replace` makes a new one in its place, for the repair after the old
+     * one was gone or refused (`healPresence`).
      */
-    async createPresence(reason: string): Promise<PresenceKey> {
+    async createPresence(reason: string, replace = false): Promise<PresenceKey> {
         try {
-            const made = presenceKey(await this.#call<unknown>('presence_key_create', { reason }));
+            const made = presenceKey(await this.#call<unknown>('presence_key_create', replace ? { reason, replace } : { reason }));
             if (!made) throw new Error('the presence key failed: no key answered');
             return made;
         } finally {
@@ -232,7 +237,11 @@ export class DesktopKey extends Observable {
         return on;
     }
 
-    /** A new key, kept in the credential store and answered (base64). */
+    /**
+     * This store's key from the credential store (base64): the one kept, else
+     * a new one, kept. The shell never writes a new key over a kept one (the
+     * audit of 2026-10-26, finding 1); replacing it is `forget` first.
+     */
     create(): Promise<string> {
         return this.#call<string>('device_key_create');
     }
@@ -360,7 +369,7 @@ export class DesktopKey extends Observable {
             if (!(await this.probePresence()).available) return false;
             const key = await this.#call<string | null>('device_key_read').catch(() => null);
             if (!key) return false;
-            const main = await this.createPresence(t('Protect your messages'));
+            const main = await this.createPresence(t('Protect your messages'), true);
             await this.#store.api.storageSetDeviceKey(key, main.key);
             return true;
         } catch (err) {
@@ -503,13 +512,14 @@ export function mockDesktopKeyShell(kind: string): { load: () => Promise<Invoke>
     const prompted = presence.hardware || presence.kind === 'keychain-acl';
     const kept: Record<string, string | null> = { k1: null, k2: null };
     const fresh = () => btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(32))));
-    const invoke = async (cmd: string): Promise<unknown> => {
+    const invoke = async (cmd: string, args?: Record<string, unknown>): Promise<unknown> => {
         switch (cmd) {
             case 'device_key_probe':
                 return keyring;
             case 'device_key_create':
                 if (!keyring) throw new Error('no credential store: no Secret Service');
-                return (kept.k1 = fresh());
+                // As the shell: a kept key is handed back, never written over.
+                return (kept.k1 ??= fresh());
             case 'device_key_read':
                 if (!keyring) throw new Error('no credential store: no Secret Service');
                 return kept.k1;
@@ -520,7 +530,7 @@ export function mockDesktopKeyShell(kind: string): { load: () => Promise<Invoke>
                 return presence;
             case 'presence_key_create':
                 if (!presence.available) throw new Error('no presence key here');
-                return { key: (kept.k2 = fresh()), prompted };
+                return { key: (kept.k2 = args?.replace === true ? fresh() : (kept.k2 ?? fresh())), prompted };
             case 'presence_key_read':
                 return kept.k2 ? { key: kept.k2, prompted } : null;
             case 'presence_key_delete':

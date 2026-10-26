@@ -49,7 +49,8 @@ pub fn probe(v: &dyn Vault) -> bool {
     !matches!(v.get(), Err(VaultError::Unavailable(_)))
 }
 
-/// Keep `fresh` as the key, replacing any, and read it back: a store that
+/// Keep `fresh` as the key, replacing any (only [`create_kept`] calls it,
+/// after finding none), and read it back: a store that
 /// gives back something else would leave a store nothing opens.
 pub fn create(v: &dyn Vault, fresh: &[u8; KEY_LEN]) -> Result<(), String> {
     v.set(fresh).map_err(|e| e.to_string())?;
@@ -65,6 +66,32 @@ pub fn read(v: &dyn Vault) -> Result<Option<Vec<u8>>, String> {
     match v.get().map_err(|e| e.to_string())? {
         Some(bytes) if bytes.len() != KEY_LEN => Err(format!("the kept key is {} bytes, not {KEY_LEN}", bytes.len())),
         kept => Ok(kept),
+    }
+}
+
+/// The page's `device_key_create` (the audit of 2026-10-26, finding 1): the
+/// key this store's entry `own` keeps already, when it keeps one, else
+/// `fresh`, kept and read back ([`create`]). An entry is never written over
+/// here; replacing a key is forgetting it first (`device_key_delete`, Start
+/// over and a restored backup do), so a store that was keyed under it, and
+/// the encryption a crash cut short, keep their key. A kept entry that is
+/// not a key is refused rather than replaced.
+pub fn create_kept(own: &dyn Vault, fresh: &[u8; KEY_LEN]) -> Result<Vec<u8>, String> {
+    if let Some(kept) = read(own).map_err(|e| format!("{e}; it is not written over"))? {
+        return Ok(kept);
+    }
+    create(own, fresh)?;
+    Ok(fresh.to_vec())
+}
+
+/// The page's `device_key_read`: the key of this store's own entry, else
+/// the one kept under the name from before the scoping by store
+/// (`legacy`), which a store encrypted before it was keyed under.
+pub fn read_scoped(own: &dyn Vault, legacy: Option<&dyn Vault>) -> Result<Option<Vec<u8>>, String> {
+    match (read(own)?, legacy) {
+        (Some(k), _) => Ok(Some(k)),
+        (None, Some(old)) => read(old),
+        (None, None) => Ok(None),
     }
 }
 
@@ -173,6 +200,51 @@ mod tests {
         let m = Memory::default();
         *m.kept.borrow_mut() = Some(vec![1, 2, 3]);
         assert!(read(&m).unwrap_err().contains("3 bytes"));
+    }
+
+    #[test]
+    fn a_kept_key_is_handed_back_never_written_over() {
+        let m = Memory::default();
+        assert_eq!(create_kept(&m, &[5; KEY_LEN]), Ok(vec![5; KEY_LEN]));
+        // Asked again (a second start, an encryption cut short): the same key, not a new one.
+        assert_eq!(create_kept(&m, &[6; KEY_LEN]), Ok(vec![5; KEY_LEN]));
+        assert_eq!(read(&m), Ok(Some(vec![5; KEY_LEN])));
+        // Replacing is forgetting first.
+        m.delete().unwrap();
+        assert_eq!(create_kept(&m, &[6; KEY_LEN]), Ok(vec![6; KEY_LEN]));
+        // Something kept that is no key: refused, and left as it is.
+        *m.kept.borrow_mut() = Some(vec![9; 3]);
+        assert!(create_kept(&m, &[7; KEY_LEN]).unwrap_err().contains("not written over"));
+        assert_eq!(*m.kept.borrow(), Some(vec![9; 3]));
+        assert!(create_kept(&Memory { down: true, ..Default::default() }, &[1; KEY_LEN]).is_err());
+    }
+
+    #[test]
+    fn two_stores_side_by_side_keep_their_keys() {
+        // The AppImage's store and the Flatpak's, one Secret Service: each its own entry.
+        let (appimage, flatpak) = (Memory::default(), Memory::default());
+        let a = create_kept(&appimage, &[0xa; KEY_LEN]).unwrap();
+        let f = create_kept(&flatpak, &[0xf; KEY_LEN]).unwrap();
+        assert_ne!(a, f);
+        assert_eq!(read_scoped(&appimage, None), Ok(Some(a)));
+        assert_eq!(read_scoped(&flatpak, None), Ok(Some(f)));
+    }
+
+    #[test]
+    fn a_store_keyed_under_the_old_name_still_opens() {
+        let (own, legacy) = (Memory::default(), Memory::default());
+        *legacy.kept.borrow_mut() = Some(vec![0x1e; KEY_LEN]);
+        assert_eq!(read_scoped(&own, Some(&legacy)), Ok(Some(vec![0x1e; KEY_LEN])));
+        // A second install beside it makes its own key under its own name; the old entry is left alone.
+        let other = Memory::default();
+        assert_eq!(create_kept(&other, &[2; KEY_LEN]), Ok(vec![2; KEY_LEN]));
+        assert_eq!(read_scoped(&own, Some(&legacy)), Ok(Some(vec![0x1e; KEY_LEN])));
+        assert_eq!(*legacy.kept.borrow(), Some(vec![0x1e; KEY_LEN]));
+        // The store's own entry, once there (a new key after Start over), wins.
+        create_kept(&own, &[3; KEY_LEN]).unwrap();
+        assert_eq!(read_scoped(&own, Some(&legacy)), Ok(Some(vec![3; KEY_LEN])));
+        // Neither: none.
+        assert_eq!(read_scoped(&Memory::default(), Some(&Memory::default())), Ok(None));
     }
 
     #[test]

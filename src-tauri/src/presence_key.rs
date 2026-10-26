@@ -37,9 +37,15 @@
 //! 5869 vectors below hold it to the standard, and presence_keyring.rs's
 //! cargo test checks it against the `hkdf` crate.
 //!
-//! A lost K2 (a Hello reset, a removed Keychain item, a new Mac) is not a lost
-//! store: the recovery phrase is the main keyring's passphrase slot too, and
-//! the gate asks for it when the presence key is gone.
+//! A lost K2 (a Hello reset, a removed Keychain item, a new Mac, a reset
+//! login keyring) is a lost store since 2026-10-25: a store encrypted by
+//! default has no passphrase and no recovery key, so nothing else opens its
+//! messages, and the gate can only offer to start over. The page says so
+//! where encryption is explained (Preferences, the gate); the sealed backup
+//! is the way to keep the data elsewhere. What the code can do is never lose
+//! the key itself: [`create_kept`] does not write over a K2 that is kept, and
+//! [`read_scoped`] still finds one kept under the names from before the
+//! scoping by store (the audit of 2026-10-26, finding 1).
 //!
 //! K2 in memory (the review of 2026-10-20): every copy this side makes -- the
 //! fresh bytes, what a credential store or the enclave hands back, a Hello
@@ -153,6 +159,9 @@ pub trait Presence {
     fn create(&self, reason: &str) -> Result<[u8; KEY_LEN], PresenceError>;
     /// The kept K2 after the person's proof, or `None` when none is kept.
     fn read(&self, reason: &str) -> Result<Option<[u8; KEY_LEN]>, PresenceError>;
+    /// Whether anything is kept for K2 (the entry, the sealed blob, the
+    /// challenge, the marker), asked without a prompt.
+    fn holds(&self) -> Result<bool, PresenceError>;
     /// Forget K2; nothing kept is not an error.
     fn delete(&self) -> Result<(), PresenceError>;
 }
@@ -274,6 +283,10 @@ impl<K: Kept, G: Fn(&str) -> Result<(), PresenceError>> Presence for Plain<K, G>
         key.map(Some)
     }
 
+    fn holds(&self) -> Result<bool, PresenceError> {
+        Ok(self.kept.get()?.map(|mut b| wipe(&mut b)).is_some())
+    }
+
     fn delete(&self) -> Result<(), PresenceError> {
         self.kept.delete()
     }
@@ -350,6 +363,10 @@ impl<K: Kept, S: Sealer> Presence for Sealed<K, S> {
         key.map(Some)
     }
 
+    fn holds(&self) -> Result<bool, PresenceError> {
+        Ok(self.kept.get()?.is_some())
+    }
+
     fn delete(&self) -> Result<(), PresenceError> {
         self.kept.delete()?;
         self.sealer.forget()
@@ -402,8 +419,9 @@ impl<K: Kept, S: Signer> Presence for Signed<K, S> {
     }
 
     /// A challenge with no Hello key to sign it (Hello reset, the key
-    /// removed) is no K2: `None`, so the gate says the key is gone and asks
-    /// for the recovery key, which re-creates it.
+    /// removed) is no K2: `None`, so the gate says the key is gone (and asks
+    /// for the passphrase where the messages still have one, which makes it
+    /// again; a store with none can only start over).
     fn read(&self, reason: &str) -> Result<Option<[u8; KEY_LEN]>, PresenceError> {
         let Some(challenge) = self.kept.get()? else { return Ok(None) };
         let challenge = exactly(&challenge)?;
@@ -413,9 +431,54 @@ impl<K: Kept, S: Signer> Presence for Signed<K, S> {
         Ok(Some(k2))
     }
 
+    fn holds(&self) -> Result<bool, PresenceError> {
+        Ok(self.kept.get()?.is_some())
+    }
+
     fn delete(&self) -> Result<(), PresenceError> {
         self.kept.delete()?;
         self.signer.forget()
+    }
+}
+
+// -- one store's K2 (the audit of 2026-10-26, finding 1) ------------------------------
+
+/// The page's `presence_key_create`: with `replace` false, the K2 this
+/// store keeps already when it keeps one (read after the person's proof, as
+/// a new one would be made after it), else a new one. Never written over a
+/// kept K2 unless the page says it replaces it (the gate's repair after the
+/// old one was gone or refused, `healPresence`): a store split before, and
+/// a split a crash cut short, keep their key. A kept K2 that reads as gone
+/// (a Hello key removed under its challenge) is made anew; one that fails
+/// to read is refused, not replaced.
+pub fn create_kept(own: &dyn Presence, reason: &str, replace: bool) -> Result<[u8; KEY_LEN], PresenceError> {
+    if !replace && own.holds()? {
+        if let Some(k) = own.read(reason)? {
+            return Ok(k);
+        }
+    }
+    own.create(reason)
+}
+
+/// The page's `presence_key_read`: this store's own K2 when anything is
+/// kept for it, else the one kept under the names from before the scoping
+/// by store (`legacy`), which a store split before was keyed under.
+pub fn read_scoped(own: &dyn Presence, legacy: Option<&dyn Presence>, reason: &str) -> Result<Option<[u8; KEY_LEN]>, PresenceError> {
+    if own.holds()? {
+        return own.read(reason);
+    }
+    match legacy {
+        Some(old) if old.holds().unwrap_or(false) => old.read(reason),
+        _ => Ok(None),
+    }
+}
+
+/// The page's `presence_key_probe`: what this store keeps decides, else
+/// what is kept under the old names, else what a new one would be.
+pub fn probe_scoped(own: &dyn Presence, legacy: Option<&dyn Presence>) -> Probe {
+    match legacy {
+        Some(old) if !own.holds().unwrap_or(true) && old.holds().unwrap_or(false) => old.probe(),
+        _ => own.probe(),
     }
 }
 
@@ -908,11 +971,81 @@ mod tests {
         assert_eq!(h.read("Unlock"), Ok(None));
         assert!(h.signer.gone.get());
         assert_eq!(h.signer.signed.borrow().len(), 1);
-        // The re-creation after the recovery key does make one.
+        // The re-creation after a passphrase unlock does make one.
         let k = h.create_with("Protect", &[4; KEY_LEN]).unwrap();
         assert!(!h.signer.gone.get());
         assert_eq!(h.read("Unlock"), Ok(Some(k)));
         assert!(h.prompts());
+    }
+
+    // -- one store's K2 (the audit of 2026-10-26, finding 1) ---------------------------
+
+    fn linux() -> Plain<Memory, fn(&str) -> Result<(), PresenceError>> {
+        Plain { kept: Memory::default(), kind: Kind::SecretService, gate: no_gate, prompts: false }
+    }
+
+    #[test]
+    fn a_kept_k2_is_handed_back_and_written_over_only_when_replaced() {
+        set_fresh(|| [5; KEY_LEN]);
+        let p = linux();
+        assert_eq!(create_kept(&p, "r", false), Ok([5; KEY_LEN]));
+        // A K2 kept (a split before, a split a crash cut short): handed back, not replaced.
+        p.kept.set(&[7; KEY_LEN]).unwrap();
+        assert_eq!(create_kept(&p, "r", false), Ok([7; KEY_LEN]));
+        assert_eq!(p.kept.get().unwrap(), Some(vec![7; KEY_LEN]));
+        // The gate's repair says it replaces it.
+        assert_eq!(create_kept(&p, "r", true), Ok([5; KEY_LEN]));
+        // Something kept that is no K2: refused, left as it was.
+        p.kept.set(&[1; 3]).unwrap();
+        assert!(create_kept(&p, "r", false).is_err());
+        assert_eq!(p.kept.get().unwrap(), Some(vec![1; 3]));
+    }
+
+    #[test]
+    fn a_kept_k2_that_cannot_be_read_now_is_not_replaced() {
+        let h = hello(true);
+        let k = h.create_with("Protect", &[8; KEY_LEN]).unwrap();
+        h.signer.cancel.set(true);
+        assert_eq!(create_kept(&h, "r", false), Err(PresenceError::Cancelled));
+        h.signer.cancel.set(false);
+        assert_eq!(h.read("r"), Ok(Some(k)));
+        assert_eq!(create_kept(&h, "r", false), Ok(k));
+        // A Hello key gone under its challenge is no K2: made anew.
+        h.signer.gone.set(true);
+        set_fresh(|| [5; KEY_LEN]);
+        let again = create_kept(&h, "r", false).unwrap();
+        assert_ne!(again, k);
+        assert_eq!(h.read("r"), Ok(Some(again)));
+    }
+
+    #[test]
+    fn two_stores_side_by_side_keep_their_k2() {
+        set_fresh(|| [5; KEY_LEN]);
+        let (appimage, flatpak) = (linux(), linux());
+        appimage.kept.set(&[0xa; KEY_LEN]).unwrap();
+        // The second install's first start: its own entry, the first one's untouched.
+        assert_eq!(create_kept(&flatpak, "r", false), Ok([5; KEY_LEN]));
+        assert_eq!(read_scoped(&appimage, None, "r"), Ok(Some([0xa; KEY_LEN])));
+        assert_eq!(read_scoped(&flatpak, None, "r"), Ok(Some([5; KEY_LEN])));
+    }
+
+    #[test]
+    fn a_store_split_under_the_old_names_still_opens() {
+        set_fresh(|| [5; KEY_LEN]);
+        let (own, legacy) = (linux(), linux());
+        legacy.kept.set(&[0x1e; KEY_LEN]).unwrap();
+        assert_eq!(read_scoped(&own, Some(&legacy), "r"), Ok(Some([0x1e; KEY_LEN])));
+        assert_eq!(probe_scoped(&own, Some(&legacy)), legacy.probe());
+        // Its own K2, once made, is the one read; the old entry stays as it was.
+        create_kept(&own, "r", false).unwrap();
+        assert_eq!(read_scoped(&own, Some(&legacy), "r"), Ok(Some([5; KEY_LEN])));
+        assert_eq!(legacy.kept.get().unwrap(), Some(vec![0x1e; KEY_LEN]));
+        // Neither keeps one: none, and no old K2 for a store that has its own challenge.
+        assert_eq!(read_scoped(&linux(), Some(&linux()), "r"), Ok(None));
+        let h = hello(true);
+        h.create_with("Protect", &[3; KEY_LEN]).unwrap();
+        h.signer.gone.set(true);
+        assert_eq!(read_scoped(&h, Some(&legacy), "r"), Ok(None));
     }
 
     #[test]
