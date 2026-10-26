@@ -33,7 +33,7 @@ pub fn install(app: &AppHandle) {
 
 /// A change heard: the page windows told of a lock, then libtacky asked.
 #[cfg_attr(not(any(target_os = "macos", target_os = "windows")), allow(dead_code))]
-fn changed(app: &AppHandle, change: Change) {
+pub(crate) fn changed(app: &AppHandle, change: Change) {
     if change == Change::Locked {
         let _ = app.emit(device_lock::PAGE_EVENT, ());
     }

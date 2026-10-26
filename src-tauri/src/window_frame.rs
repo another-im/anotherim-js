@@ -892,8 +892,7 @@ mod linux {
 
     /// Starts a resize for a touch that begins on an edge; whether it did.
     fn begin_resize(app: &AppHandle, event: &gtk::gdk::Event) -> bool {
-        use gtk::gdk::{WindowEdge, WindowState};
-        use frame_logic::Edge;
+        use gtk::gdk::WindowState;
         let (Some(frame), Some(w)) = (app.try_state::<WindowFrame>(), app.get_webview_window(MAIN_WINDOW)) else {
             return false;
         };
@@ -917,7 +916,15 @@ mod linux {
         let Some(edge) = frame_logic::resize_edge(gdk_window.width(), gdk_window.height(), x, y, framed) else {
             return false;
         };
-        let edge = match edge {
+        gdk_window.begin_resize_drag_for_device(window_edge(edge), &device, 0, root_x as i32, root_y as i32, event.time());
+        true
+    }
+
+    /// GDK's name for a resize edge.
+    pub(super) fn window_edge(edge: frame_logic::Edge) -> gtk::gdk::WindowEdge {
+        use frame_logic::Edge;
+        use gtk::gdk::WindowEdge;
+        match edge {
             Edge::North => WindowEdge::North,
             Edge::South => WindowEdge::South,
             Edge::East => WindowEdge::East,
@@ -926,9 +933,7 @@ mod linux {
             Edge::NorthWest => WindowEdge::NorthWest,
             Edge::SouthEast => WindowEdge::SouthEast,
             Edge::SouthWest => WindowEdge::SouthWest,
-        };
-        gdk_window.begin_resize_drag_for_device(edge, &device, 0, root_x as i32, root_y as i32, event.time());
-        true
+        }
     }
 
     fn reshape(app: &AppHandle, frame: &WindowFrame) {
@@ -971,5 +976,28 @@ mod linux {
 mod portal {
     pub fn read(_key: &str) -> Option<String> {
         None
+    }
+}
+
+#[cfg(all(test, unix, not(target_os = "macos"), not(target_os = "android")))]
+mod tests {
+    use super::frame_logic::Edge;
+    use gtk::gdk::WindowEdge;
+
+    #[test]
+    fn each_resize_edge_is_gdks_of_the_same_name() {
+        let pairs = [
+            (Edge::North, WindowEdge::North),
+            (Edge::South, WindowEdge::South),
+            (Edge::East, WindowEdge::East),
+            (Edge::West, WindowEdge::West),
+            (Edge::NorthEast, WindowEdge::NorthEast),
+            (Edge::NorthWest, WindowEdge::NorthWest),
+            (Edge::SouthEast, WindowEdge::SouthEast),
+            (Edge::SouthWest, WindowEdge::SouthWest),
+        ];
+        for (edge, gdk) in pairs {
+            assert_eq!(super::linux::window_edge(edge), gdk);
+        }
     }
 }

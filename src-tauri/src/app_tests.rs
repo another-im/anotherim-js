@@ -480,15 +480,33 @@ fn item(items: &[(i32, String)], label: &str) -> i32 {
 /// background setting the tray's "Stay connected when closed" grew out of.
 fn seed_config() -> crate::push_crypto::Keys {
     use base64::Engine as _;
-    let dir = std::path::PathBuf::from(std::env::var("XDG_CONFIG_HOME").unwrap()).join(crate::launcher::APP_ID);
+    let dir = config_home().join(crate::launcher::APP_ID);
     std::fs::create_dir_all(&dir).unwrap();
+    if crate::background::started_in_background() && !crate::app::started_for_a_push() {
+        // The background start's: the tray icon off, and push keys that do
+        // not read, which are left alone.
+        std::fs::write(dir.join("tray.json"), br#"{"show_icon":false}"#).unwrap();
+        std::fs::write(dir.join("unifiedpush.json"), b"{").unwrap();
+        return crate::push_crypto::Keys::default();
+    }
     let mut keys = crate::push_crypto::Keys::fresh();
     let x: Vec<u8> = (1..=32).collect();
     keys.x25519_secret = base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(x);
     keys.token = "anotherim-test".into();
     std::fs::write(dir.join("unifiedpush.json"), serde_json::to_vec(&keys).unwrap()).unwrap();
     std::fs::write(dir.join("background.json"), br#"{"hide_on_close":true}"#).unwrap();
+    // The Flatpak's drops (app.rs's in_flatpak, a file of the tests' own).
+    std::fs::write(std::path::PathBuf::from(std::env::var("HOME").unwrap()).join(".flatpak-info"), b"[Application]
+").unwrap();
     keys
+}
+
+/// `$XDG_CONFIG_HOME`, or `~/.config` when it is empty, as the app reads it.
+fn config_home() -> std::path::PathBuf {
+    match std::env::var("XDG_CONFIG_HOME") {
+        Ok(d) if !d.is_empty() => d.into(),
+        _ => std::path::PathBuf::from(std::env::var("HOME").unwrap()).join(".config"),
+    }
 }
 
 /// A push as apushd sends one, RFC 8291-sealed to `keys`: mod_apush's
@@ -1433,11 +1451,25 @@ fn second_launch(cx: &Ctx) {
 /// scheme, ask for the microphone, and be refused another site.
 fn the_page(cx: &Ctx) {
     let main = cx.main();
+    // WebKit's stand-in microphone and camera, so a request reaches the
+    // app's answer rather than failing for want of a device.
+    let (tx, rx) = channel();
+    main.with_webview(move |wv| {
+        use webkit2gtk::{SettingsExt, WebViewExt};
+        if let Some(settings) = WebViewExt::settings(&wv.inner()) {
+            settings.set_enable_media_stream(true);
+            settings.set_enable_mock_capture_devices(true);
+        }
+        let _ = tx.send(());
+    })
+    .unwrap();
+    rx.recv_timeout(WAIT).unwrap();
     main.eval(
         r#"(async () => {
             const out = [];
             try { const r = await fetch('tackyvideo://localhost/nostream'); out.push(r.status, r.headers.get('X-Frame-Seq')); } catch (e) { out.push('fetch: ' + e); }
             try { await navigator.mediaDevices.getUserMedia({ audio: true }); out.push('media'); } catch (e) { out.push(e.name); }
+            try { out.push(await Notification.requestPermission()); } catch (e) { out.push(e.name); }
             window.__TAURI_INTERNALS__.invoke('tacky_send', { frame: JSON.stringify(['probe', 'page', out]) });
         })()"#,
     )
@@ -1445,7 +1477,8 @@ fn the_page(cx: &Ctx) {
     until("the page's probe", || sent().iter().any(|f| f.starts_with(r#"["probe","page""#)));
     let probe: Value = serde_json::from_str(sent().iter().find(|f| f.starts_with(r#"["probe","page""#)).unwrap()).unwrap();
     assert_eq!(probe[2][0], json!(404), "{probe}");
-    assert_ne!(probe[2][2], json!("NotAllowedError"), "the app's own page may ask for the microphone: {probe}");
+    assert_eq!(probe[2][2], json!("media"), "the app's own page may record: {probe}");
+    assert_eq!(probe[2][3], json!("denied"), "any other permission is left to WebKit, which refuses it: {probe}");
 
     let before = main.url().unwrap();
     main.navigate("https://example.org/".parse().unwrap()).unwrap();
@@ -1474,12 +1507,354 @@ fn push_start(cx: &Ctx) {
     assert_eq!(main.title().unwrap(), "another.im \u{2014} work");
     let Some(Event::Created(args)) = fake_tacky::log("").into_iter().next() else { unreachable!() };
     let at = |flag: &str| args.iter().position(|a| a == flag).map(|i| args[i + 1].clone());
-    assert_eq!(at("--debug-level").as_deref(), Some("verbose"));
-    assert!(at("-config-dir").is_some_and(|d| d.ends_with("profiles/work")), "{args:?}");
+    assert!(at("-data-dir").is_some_and(|d| d.ends_with("profiles/work")), "{args:?}");
     assert!(!args.iter().any(|a| a == "--unifiedpush" || a == "--background"), "the shell's flags are not the backend's: {args:?}");
     let exe_dir = std::env::current_exe().unwrap().parent().unwrap().to_path_buf();
     assert_eq!(at("-webrtc-lib"), Some(exe_dir.join("libtackymedia_webrtc.so").to_string_lossy().into_owned()));
+    // The command line's debug level wins over the environment's; the
+    // environment's file is taken, the command line naming none.
+    assert_eq!(args.iter().filter(|a| *a == "--debug-level").count(), 1, "{args:?}");
+    let level = args.iter().position(|a| a == "--debug-level").map(|i| args[i + 1].clone());
+    assert_eq!(level.as_deref(), Some("info"));
+    assert_eq!(at("--debug-file"), std::env::var("ANOTHERIM_DEBUG_FILE").ok());
+    assert!(at("--config-dir").is_some_and(|d| d.ends_with("by-hand")), "{args:?}");
+    assert_eq!(at("-config-dir"), None, "the command line's directory, not the profile's too: {args:?}");
+
+    // Started for an xmpp: link too: the page takes it.
+    let main = cx.main();
+    assert_eq!(ok(&main, "deep_link_take", json!({})), json!("xmpp:carol@example.org"));
+    // In the Flatpak (FLATPAK_ID): said so, and no autostart.
+    assert_eq!(ok(&main, "build_kind", json!({})), json!("flatpak"));
+    assert_eq!(ok(&main, "background_status", json!({}))["autostart_available"], json!(false));
+    assert_eq!(err(&main, "background_set", json!({ "autostart": true })), "autostart is not available on this platform");
+    // The distributor named by $UNIFIEDPUSH_DISTRIBUTOR, short or whole.
+    cx.keep(serve("org.unifiedpush.Distributor.aaa", "/org/unifiedpush/Distributor", Distributor::default()));
+    cx.keep(serve("org.unifiedpush.Distributor.fake", "/org/unifiedpush/Distributor", Distributor::default()));
+    assert_eq!(ok(&main, "unifiedpush_status", json!({}))["distributor"], json!("org.unifiedpush.Distributor.fake"));
+    // A quiet save goes to the downloads folder the user's directories name.
+    let saved = invoke_raw(&main, "file_save", InvokeBody::Raw(b"x".to_vec()), &[("x-name", hv(b"q.txt")), ("x-quiet", hv(b"1"))]).unwrap().json();
+    let downloads = std::path::PathBuf::from(std::env::var("HOME").unwrap()).join("Dl");
+    assert_eq!(std::path::Path::new(saved.as_str().unwrap()).parent(), Some(downloads.as_path()));
+    // No notice is clicked: the app leaves again by itself.
     let _ = app;
+}
+
+/// Started with the session (`--background`) as an AppImage, the tray icon
+/// off: the window, hidden at start, is shown, since nothing else could
+/// bring it back; push keys that do not read are left alone and pushes stay
+/// off; and the window's close, with no tray to hide in, quits.
+fn background_start(cx: &Ctx) {
+    let app = &cx.app;
+    until("the backend", || fake_tacky::log("").iter().any(|e| matches!(e, Event::Created(_))));
+    let main = cx.main();
+    until("the window shown with no tray to bring it back", || main.is_visible().unwrap());
+    assert_eq!(ok(&main, "build_kind", json!({})), json!("appimage"));
+    assert_eq!(ok(&main, "tray_status", json!({})), json!({ "supported": false, "available": false, "show_icon": false, "stay_connected": false }));
+    let e = err(&main, "unifiedpush_status", json!({}));
+    assert!(e.contains("does not read as push keys") && e.contains("pushes stay off"), "{e}");
+    assert_eq!(err(&main, "unifiedpush_register", json!({ "vapid": "" })), e);
+    ok(&main, "unifiedpush_map", json!({ "tag": "T", "acc": "ann@example.org" }));
+    assert_eq!(std::fs::read(app.path().app_config_dir().unwrap().join("unifiedpush.json")).unwrap(), b"{", "never written over");
+    // The presence key from the system's CSPRNG.
+    let k2 = ok(&main, "presence_key_create", json!({ "reason": "r" }));
+    assert_eq!(ok(&main, "presence_key_read", json!({ "reason": "r" })), k2);
+    // The autostart entry under ~/.config when $XDG_CONFIG_HOME is empty.
+    ok(&main, "background_set", json!({ "autostart": true }));
+    let entry = std::path::PathBuf::from(std::env::var("HOME").unwrap()).join(".config/autostart/im.another.messenger.desktop");
+    assert!(entry.exists());
+    ok(&main, "background_set", json!({ "autostart": false }));
+    assert!(!entry.exists());
+    // A finger down in the middle, and the page's title bar asks to move
+    // the window by it: once per touch.
+    let w = main.clone();
+    on_main(app, move || {
+        use gtk::prelude::*;
+        let gtk_window = w.gtk_window().unwrap();
+        let gdk_window = gtk_window.window().unwrap();
+        let device = gdk_window.display().default_seat().and_then(|s| s.pointer()).unwrap();
+        let ev = gdk_event(gtk::gdk::EventType::TouchBegin, &gdk_window, |raw| unsafe {
+            use gtk::glib::translate::ToGlibPtr;
+            let t = raw as *mut gtk::gdk::ffi::GdkEventTouch;
+            (*t).x_root = 300.0;
+            (*t).y_root = 200.0;
+            (*t).sequence = 5 as *mut gtk::gdk::ffi::GdkEventSequence;
+            gtk::gdk::ffi::gdk_event_set_device(raw, device.to_glib_none().0);
+        });
+        assert!(!gtk_window.emit_by_name::<bool>("touch-event", &[&ev]), "the page's");
+    });
+    ok(&main, "window_touch_move", json!({}));
+    ok(&main, "window_touch_move", json!({}));
+    // Closed with no tray: the app quits.
+    main.close().unwrap();
+}
+
+/// A GtkSelectionData holding `uris` as text/uri-list, as GTK hands a drop's
+/// data to `drag-data-received`.
+fn uri_list(uris: &[&std::path::Path]) -> gtk::SelectionData {
+    use gtk::glib::translate::{FromGlibPtrFull, ToGlibPtr};
+    /// GTK 3's struct (gtkselectionprivate.h), allocated as GTK frees it.
+    #[repr(C)]
+    struct Raw {
+        selection: gtk::gdk::ffi::GdkAtom,
+        target: gtk::gdk::ffi::GdkAtom,
+        type_: gtk::gdk::ffi::GdkAtom,
+        format: i32,
+        data: *mut u8,
+        length: i32,
+        display: *mut gtk::gdk::ffi::GdkDisplay,
+    }
+    let text: String = uris.iter().map(|p| format!("file://{}\r\n", p.display())).collect();
+    let atom = gtk::gdk::Atom::intern("text/uri-list");
+    // SAFETY: zeroed as g_slice_new0 would (gtk_selection_data_free takes it
+    // back with g_slice_free); gtk_selection_data_set copies the bytes.
+    unsafe {
+        let raw = gtk::glib::ffi::g_slice_alloc0(std::mem::size_of::<Raw>()) as *mut Raw;
+        (*raw).target = atom.to_glib_none().0;
+        // The display the list is read for: GTK's own, there for the
+        // process's life (GTK takes no reference to it here either).
+        (*raw).display = gtk::gdk::Display::default().unwrap().to_glib_none().0;
+        gtk::ffi::gtk_selection_data_set(raw.cast(), atom.to_glib_none().0, 8, text.as_ptr(), text.len() as i32);
+        gtk::SelectionData::from_glib_full(raw.cast())
+    }
+}
+
+/// Files dragged into the Flatpak (a `.flatpak-info` of the test's own):
+/// the host's paths WebKit gets are set aside for the document portal's,
+/// asked for with the portal's key and read off the view's own handler,
+/// and the drop the page is told of names those -- through wry's drop and
+/// the app's window event, as a real drop goes.
+fn portal_drop(cx: &Ctx) {
+    use gtk::prelude::*;
+    let app = &cx.app;
+    let main = cx.main();
+    let home = std::path::PathBuf::from(std::env::var("HOME").unwrap());
+    let host = home.join("host-view.txt");
+    std::fs::write(&host, b"the host's path").unwrap();
+    let doc = home.join("doc");
+    std::fs::create_dir_all(&doc).unwrap();
+    let portal = doc.join("portal-copy.txt");
+    std::fs::write(&portal, b"through the portal").unwrap();
+    let drops = hear(app, crate::files::DROP_EVENT);
+    let (h, p) = (host.clone(), portal.clone());
+    let (tx, rx) = channel();
+    main.with_webview(move |wv| {
+        let view = wv.inner();
+        // WebKit's own handlers (RUN_LAST) are kept out: this is no drag of
+        // the pointer, which they would go looking for.
+        let mut ours = Vec::new();
+        for signal in ["drag-motion", "drag-data-received", "drag-leave", "drag-drop"] {
+            ours.push(view.connect_local(signal, false, move |args| {
+                let w = args[0].get::<gtk::Widget>().unwrap();
+                w.stop_signal_emission_by_name(signal);
+                if signal == "drag-motion" || signal == "drag-drop" { Some(false.to_value()) } else { None }
+            }));
+        }
+        let gdk_window = view.window().unwrap();
+        let atoms = [gtk::gdk::Atom::intern("application/vnd.portal.files"), gtk::gdk::Atom::intern("text/uri-list")];
+        let ctx = gtk::gdk::DragContext::drag_begin(&gdk_window, &atoms).expect("a drag");
+        view.emit_by_name::<bool>("drag-motion", &[&ctx, &10i32, &10i32, &0u32]);
+        view.emit_by_name::<bool>("drag-motion", &[&ctx, &12i32, &12i32, &0u32]);
+        // WebKit's URI list (info 2): the host's path, which wry takes.
+        view.emit_by_name::<()>("drag-data-received", &[&ctx, &10i32, &10i32, &uri_list(&[&h]), &2u32, &0u32]);
+        // The portal's key, answered with nothing, then with its file.
+        view.emit_by_name::<()>("drag-data-received", &[&ctx, &10i32, &10i32, &uri_list(&[]), &0x5050u32, &0u32]);
+        view.emit_by_name::<()>("drag-data-received", &[&ctx, &10i32, &10i32, &uri_list(&[&p]), &0x5050u32, &0u32]);
+        view.emit_by_name::<()>("drag-leave", &[&ctx, &0u32]);
+        let taken = view.emit_by_name::<bool>("drag-drop", &[&ctx, &10i32, &10i32, &0u32]);
+        for id in ours {
+            view.disconnect(id);
+        }
+        let _ = tx.send(taken);
+    })
+    .unwrap();
+    assert!(rx.recv_timeout(WAIT).unwrap(), "wry took the drop");
+    assert_eq!(next(&drops), json!({ "stage": "enter" }));
+    assert_eq!(next(&drops), json!({ "stage": "drop", "paths": [portal] }), "the portal's file in place of the host's path");
+    assert_eq!(invoke(&main, "file_dropped", json!({ "path": portal })).unwrap().raw(), b"through the portal");
+    assert!(invoke(&main, "file_dropped", json!({ "path": host })).is_err(), "the host's path is not the page's to read");
+}
+
+/// The session's lock and unlock as macOS and Windows tell them: the page
+/// windows told of a lock, and libtacky asked for each.
+fn device_lock(cx: &Ctx) {
+    use crate::device_lock::{Change, PAGE_EVENT, request};
+    let locked = hear(&cx.app, PAGE_EVENT);
+    crate::device_lock_watch::changed(&cx.app, Change::Locked);
+    assert_eq!(next(&locked), Value::Null);
+    let (module, method, args) = request(Change::Locked);
+    until("the lock asked of libtacky", || sent().iter().any(|f| f.starts_with(&format!("[\"{module}\",\"{method}\",{args},"))));
+    crate::device_lock_watch::changed(&cx.app, Change::Unlocked);
+    let (module, method, args) = request(Change::Unlocked);
+    until("the unlock asked of libtacky", || sent().iter().any(|f| f.starts_with(&format!("[\"{module}\",\"{method}\",{args},"))));
+    quiet(&locked);
+}
+
+/// What GDK tells the frame that Tauri does not: the compositor come or
+/// gone, and the window tiled; and a touch on the edge of a window that
+/// draws no frame of its own, or cannot be resized, or is maximised.
+fn frame_signals(cx: &Ctx) {
+    use gtk::prelude::*;
+    let app = &cx.app;
+    let main = cx.main();
+    let states = hear(app, "window-frame-state");
+    let w = main.clone();
+    on_main(app, move || {
+        let gtk_window = w.gtk_window().unwrap();
+        gtk::prelude::GtkWindowExt::screen(&gtk_window).unwrap().emit_by_name::<()>("composited-changed", &[]);
+    });
+    assert_eq!(next(&states), Value::Null, "the page reads the frame again");
+    let tile = |bits: u32| {
+        let w = main.clone();
+        on_main(app, move || {
+            let gtk_window = w.gtk_window().unwrap();
+            let gdk_window = gtk_window.window().unwrap();
+            let ev = gdk_event(gtk::gdk::EventType::WindowState, &gdk_window, |raw| unsafe {
+                let s = raw as *mut gtk::gdk::ffi::GdkEventWindowState;
+                (*s).changed_mask = gtk::gdk::ffi::GDK_WINDOW_STATE_TILED;
+                (*s).new_window_state = bits;
+            });
+            gtk_window.emit_by_name::<bool>("window-state-event", &[&ev]);
+        })
+    };
+    tile(gtk::gdk::ffi::GDK_WINDOW_STATE_TILED);
+    assert_eq!(next(&states), Value::Null);
+    assert_eq!(ok(&main, "window_frame", json!({}))["tiled"], json!(true));
+    tile(gtk::gdk::ffi::GDK_WINDOW_STATE_TILED);
+    tile(0);
+    assert_eq!(next(&states), Value::Null, "told once per change");
+    assert_eq!(ok(&main, "window_frame", json!({}))["tiled"], json!(false));
+
+    // An edge touch that is the page's: the system's frame on, the window
+    // fixed in size, maximised, or a touch with no device.
+    let edge_touch = |device: bool| {
+        let w = main.clone();
+        on_main(app, move || {
+            let gtk_window = w.gtk_window().unwrap();
+            let gdk_window = gtk_window.window().unwrap();
+            let pointer = gdk_window.display().default_seat().and_then(|s| s.pointer()).unwrap();
+            let (left, top) = gdk_window.position();
+            let ev = gdk_event(gtk::gdk::EventType::TouchBegin, &gdk_window, |raw| unsafe {
+                use gtk::glib::translate::ToGlibPtr;
+                let t = raw as *mut gtk::gdk::ffi::GdkEventTouch;
+                (*t).x_root = left as f64 + 1.0;
+                (*t).y_root = top as f64 + 1.0;
+                (*t).sequence = 9 as *mut gtk::gdk::ffi::GdkEventSequence;
+                if device {
+                    gtk::gdk::ffi::gdk_event_set_device(raw, pointer.to_glib_none().0);
+                }
+            });
+            let taken = gtk_window.emit_by_name::<bool>("touch-event", &[&ev]);
+            let end = gdk_event(gtk::gdk::EventType::TouchEnd, &gdk_window, |raw| unsafe {
+                (*(raw as *mut gtk::gdk::ffi::GdkEventTouch)).sequence = 9 as *mut gtk::gdk::ffi::GdkEventSequence;
+            });
+            gtk_window.emit_by_name::<bool>("touch-event", &[&end]);
+            taken
+        })
+    };
+    assert!(!edge_touch(false), "no device to resize with");
+    ok(&main, "window_frame_set", json!({ "systemTitleBar": true }));
+    until("decorated", || main.is_decorated().unwrap());
+    assert!(!edge_touch(true), "the system's frame resizes the window");
+    ok(&main, "window_frame_set", json!({ "systemTitleBar": false }));
+    until("undecorated", || !main.is_decorated().unwrap());
+    main.set_resizable(false).unwrap();
+    until("fixed", || !main.is_resizable().unwrap());
+    assert!(!edge_touch(true), "a window of a fixed size");
+    main.set_resizable(true).unwrap();
+    until("resizable", || main.is_resizable().unwrap());
+    let w = main.clone();
+    let maximised = on_main(app, move || {
+        let gdk_window = w.gtk_window().unwrap().window().unwrap();
+        gdk_window.maximize();
+        gdk_window.state().contains(gtk::gdk::WindowState::MAXIMIZED)
+    });
+    if maximised {
+        assert!(!edge_touch(true), "a maximised window");
+    }
+    main.unmaximize().unwrap();
+    // A touch with no sequence is passed on and not kept.
+    let w = main.clone();
+    on_main(app, move || {
+        let gtk_window = w.gtk_window().unwrap();
+        let gdk_window = gtk_window.window().unwrap();
+        let ev = gdk_event(gtk::gdk::EventType::TouchBegin, &gdk_window, |_| {});
+        gtk_window.emit_by_name::<bool>("touch-event", &[&ev]);
+    });
+    quiet(&states);
+}
+
+/// The console windows the shell knows of whose window is gone already (a
+/// close not yet heard): made anew when asked for, forgotten on a close-all.
+fn consoles_gone(cx: &Ctx) {
+    let app = &cx.app;
+    let main = cx.main();
+    let (bob, new) = crate::console_window::CONSOLES.open("bob@example.org");
+    assert!(new);
+    ok(&main, "xml_console_window", json!({ "acc": "bob@example.org", "title": "Bob", "width": null, "height": null }));
+    until("bob's console", || app.get_webview_window(&bob).is_some());
+    let (carol, _) = crate::console_window::CONSOLES.open("carol@example.org");
+    ok(&main, "xml_console_close_all", json!({}));
+    until("bob's console closed", || app.get_webview_window(&bob).is_none());
+    assert!(!crate::console_window::CONSOLES.labels().contains(&carol), "the one with no window forgotten");
+}
+
+/// The page's commands called without what they need: refused, saying what.
+fn missing_arguments(cx: &Ctx) {
+    let main = cx.main();
+    for cmd in ["notify_show", "window_open", "file_dropped", "xml_console_window", "presence_key_create", "presence_key_read", "outbox_trim"] {
+        let e = err(&main, cmd, json!({}));
+        assert!(e.contains("missing required key"), "{cmd}: {e}");
+    }
+}
+
+/// A picture offered only in another type than PNG: decoded; one offered
+/// as PNG that is not one: tried again, then nothing.
+fn clipboard_more(cx: &Ctx) {
+    use gtk::prelude::*;
+    let app = &cx.app;
+    let main = cx.main();
+    // A 2×1 24-bit BMP.
+    let mut bmp = Vec::new();
+    bmp.extend_from_slice(b"BM");
+    bmp.extend_from_slice(&(54u32 + 8).to_le_bytes());
+    bmp.extend_from_slice(&[0, 0, 0, 0]);
+    bmp.extend_from_slice(&54u32.to_le_bytes());
+    bmp.extend_from_slice(&40u32.to_le_bytes());
+    bmp.extend_from_slice(&2i32.to_le_bytes());
+    bmp.extend_from_slice(&1i32.to_le_bytes());
+    bmp.extend_from_slice(&1u16.to_le_bytes());
+    bmp.extend_from_slice(&24u16.to_le_bytes());
+    bmp.extend_from_slice(&[0; 24]);
+    bmp.extend_from_slice(&[0, 0, 255, 0, 255, 0, 0, 0]);
+    let offer = move |target: &'static str, bytes: Vec<u8>| {
+        on_main(app, move || {
+            let clipboard = gtk::Clipboard::get(&gtk::gdk::SELECTION_CLIPBOARD);
+            let entry = gtk::TargetEntry::new(target, gtk::TargetFlags::empty(), 0);
+            clipboard.set_with_data(&[entry], move |_, data, _| {
+                data.set(&gtk::gdk::Atom::intern(target), 8, &bytes);
+            })
+        })
+    };
+    assert!(offer("image/bmp", bmp));
+    let png = invoke(&main, "clipboard_image", json!({})).unwrap().raw();
+    assert!(png.starts_with(b"\x89PNG"), "a BMP comes back as PNG");
+    assert_eq!((&png[16..20], &png[20..24]), (&[0, 0, 0, 2][..], &[0, 0, 0, 1][..]));
+    assert!(offer("image/png", b"not a png".to_vec()));
+    assert_eq!(invoke(&main, "clipboard_image", json!({})).unwrap().raw(), b"", "after the retries, nothing");
+}
+
+/// The autostart entry that cannot be removed, said; a notice closed that
+/// this process never put up, ignored.
+fn odd_ends(cx: &Ctx) {
+    let main = cx.main();
+    let entry = std::path::PathBuf::from(std::env::var("XDG_CONFIG_HOME").unwrap()).join("autostart").join("im.another.messenger.desktop");
+    std::fs::create_dir_all(&entry).unwrap();
+    assert!(err(&main, "background_set", json!({ "autostart": false })).starts_with("cannot remove"));
+    std::fs::remove_dir(&entry).unwrap();
+    let shown = cx.notices.shown.lock().unwrap().len();
+    cx.bus.emit_signal(None::<&str>, "/org/freedesktop/Notifications", "org.freedesktop.Notifications", "NotificationClosed", &(4242u32, 1u32)).unwrap();
+    std::thread::sleep(Duration::from_millis(200));
+    assert_eq!(cx.notices.shown.lock().unwrap().len(), shown);
 }
 
 // -- the test --------------------------------------------------------------------
@@ -1497,6 +1872,10 @@ fn the_app_on_a_real_display() {
     store::install();
     let seeded = seed_config();
     let push = crate::app::started_for_a_push();
+    let hidden = crate::background::started_in_background() && !push;
+    // The background start finds the connector's bus name taken (another
+    // instance's): it serves no pushes, and says so.
+    let _taken = hidden.then(|| zbus::blocking::connection::Builder::session().unwrap().name("im.another.messenger").unwrap().build().unwrap());
     let server = Notices::default();
     let notifying = serve("org.freedesktop.Notifications", "/org/freedesktop/Notifications", server.clone());
     let app = crate::app::builder().any_thread().build(crate::app::context()).expect("the app built");
@@ -1506,11 +1885,14 @@ fn the_app_on_a_real_display() {
     let scenarios = std::thread::spawn(move || {
         let steps: &[(&str, fn(&Ctx))] = if push {
             &[("push_start", push_start)]
+        } else if hidden {
+            &[("background_start", background_start)]
         } else {
             &[
                 ("backend_and_frames", backend_and_frames),
                 ("small_commands", small_commands),
                 ("files", files),
+                ("portal_drop", portal_drop),
                 ("sso_and_links", sso_and_links),
                 ("keys", keys),
                 ("background", background),
@@ -1518,9 +1900,15 @@ fn the_app_on_a_real_display() {
                 ("pushes", pushes),
                 ("badge", badge),
                 ("tray", tray),
+                ("frame_signals", frame_signals),
                 ("frame", frame),
                 ("clipboard", clipboard),
+                ("clipboard_more", clipboard_more),
                 ("consoles", consoles),
+                ("consoles_gone", consoles_gone),
+                ("device_lock", device_lock),
+                ("missing_arguments", missing_arguments),
+                ("odd_ends", odd_ends),
                 ("page_windows", page_windows),
                 ("second_launch", second_launch),
                 ("the_page", the_page),

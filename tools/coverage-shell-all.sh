@@ -78,24 +78,87 @@ rm -f "$out"/*.profraw
 LLVM_PROFILE_FILE="$out/test-%p.profraw" dbus-run-session -- "$bin" "$@" 2>"$out/stderr.txt" || { tail -50 "$out/stderr.txt" >&2; exit 1; }
 tail -3 "$out/stderr.txt" >&2 || true
 
-# The app again, as the UnifiedPush distributor starts it (--unifiedpush,
-# and --background with it) under a profile of its own, the debug level from
-# the environment, the media library beside the executable: the start that
-# shows no window and leaves again when no notice is clicked. libtest takes
-# the two flags after `--` as test filters that match nothing.
-if [ $# -eq 0 ]; then
-    # A fresh home but for the runtime directory, where broadwayd's socket is.
-    rm -rf "$home/.config" "$home/.local" "$home/.cache" "$home/opened.txt" && mkdir -p "$home/.config" "$home/.local/share" "$home/.cache"
+# Two more starts of the app, each a process with a home and a display of
+# its own (libtest takes the flags after `--` as test filters that match
+# nothing, while the app reads them off its command line):
+#
+# - as the UnifiedPush distributor starts it (--unifiedpush, and
+#   --background with it), for an xmpp: link, under a profile, with a debug
+#   level and a configuration directory on the command line and a debug file
+#   in the environment, in the Flatpak (FLATPAK_ID) with a distributor named
+#   ($UNIFIEDPUSH_DISTRIBUTOR) and a downloads folder of the user's, the
+#   media library beside the executable: no window, gone again unclicked;
+# - with the session (--background alone) as an AppImage, $XDG_CONFIG_HOME
+#   empty: the window shown with no tray, and closed with none.
+fresh_home() {
+    rm -rf "$home/.config" "$home/.local" "$home/.cache" "$home/opened.txt" "$home/Dl" "$home/.flatpak-info"
+    mkdir -p "$home/.config" "$home/.local/share" "$home/.cache"
     start_broadway
-    touch "$(dirname "$bin")/libtackymedia_webrtc.so"
-    ANOTHER_IM_PROFILE=work ANOTHERIM_DEBUG_LEVEL=verbose LLVM_PROFILE_FILE="$out/push-%p.profraw" \
-        dbus-run-session -- "$bin" app_tests::the_app_on_a_real_display -- --unifiedpush --background 2>"$out/stderr-push.txt" \
-        || { tail -50 "$out/stderr-push.txt" >&2; rm -f "$(dirname "$bin")/libtackymedia_webrtc.so"; exit 1; }
-    rm -f "$(dirname "$bin")/libtackymedia_webrtc.so"
+}
+app_run() {
+    local name=$1
+    shift
+    LLVM_PROFILE_FILE="$out/$name-%p.profraw" dbus-run-session -- "$bin" app_tests::the_app_on_a_real_display -- "$@" 2>"$out/stderr-$name.txt" \
+        || { tail -50 "$out/stderr-$name.txt" >&2; exit 1; }
+}
+if [ $# -eq 0 ]; then
+    fresh_home
+    mkdir -p "$home/Dl"
+    printf 'XDG_DOWNLOAD_DIR="$HOME/Dl"\n' > "$home/.config/user-dirs.dirs"
+    lib=$(dirname "$bin")/libtackymedia_webrtc.so
+    touch "$lib"
+    ANOTHER_IM_PROFILE=work ANOTHERIM_DEBUG_LEVEL=verbose ANOTHERIM_DEBUG_FILE="$home/debug.log" \
+        FLATPAK_ID=im.another.messenger UNIFIEDPUSH_DISTRIBUTOR=fake \
+        app_run push --unifiedpush --background xmpp:carol@example.org --debug-level info --config-dir "$home/by-hand" \
+        || { rm -f "$lib"; exit 1; }
+    rm -f "$lib"
+    fresh_home
+    XDG_CONFIG_HOME= APPIMAGE="$home/another.im.AppImage" app_run background --background
 fi
+
+# The app's own binary, for `run` itself and main.rs: a profile name that
+# cannot be one is refused before anything opens (exit 2); and a second
+# launch hands its command line to the instance already running and leaves,
+# after moving the old app ID's directories (id_migrate.rs).
+if [ $# -eq 0 ]; then
+    cargo build --manifest-path "$manifest" --bin anotherim --features desktop,fake-tacky
+    app=$target/debug/anotherim
+    fresh_home
+    set +e
+    LLVM_PROFILE_FILE="$out/bin-%p.profraw" "$app" --profile ../up 2>"$out/stderr-bin.txt"
+    code=$?
+    set -e
+    [ $code -eq 2 ] || { echo "coverage-shell-all: a bad profile exited $code, not 2" >&2; exit 1; }
+    cat > "$out/second-launch.sh" <<'TWO'
+#!/usr/bin/env bash
+set -eu
+app=$1 out=$2
+LLVM_PROFILE_FILE="$out/bin-first-%p.profraw" "$app" --transient 1 2>>"$out/stderr-bin.txt" &
+first=$!
+for _ in $(seq 100); do
+    dbus-send --session --print-reply --dest=org.freedesktop.DBus /org/freedesktop/DBus org.freedesktop.DBus.NameHasOwner \
+        string:im.another.messenger.SingleInstance 2>/dev/null | grep -q 'boolean true' && break
+    sleep 0.1
+done
+# The old ID's autostart entry, for the second launch to move.
+mkdir -p "$HOME/.config/autostart"
+printf '[Desktop Entry]\nIcon=im.another.desktop\n' > "$HOME/.config/autostart/im.another.desktop.desktop"
+LLVM_PROFILE_FILE="$out/bin-%p.profraw" timeout 30 "$app" xmpp:dave@example.org 2>>"$out/stderr-bin.txt"
+code=$?
+kill -9 $first 2>/dev/null || true
+rm -f "$out"/bin-first-*.profraw
+exit $code
+TWO
+    chmod +x "$out/second-launch.sh"
+    dbus-run-session -- "$out/second-launch.sh" "$app" "$out" || { echo "coverage-shell-all: the second launch did not hand over" >&2; tail -20 "$out/stderr-bin.txt" >&2; exit 1; }
+    grep -q '^Icon=im.another.messenger$' "$home/.config/autostart/im.another.messenger.desktop" 2>/dev/null \
+        || { echo "coverage-shell-all: the old ID's autostart entry was not moved" >&2; exit 1; }
+    objects="-object $app"
+fi
+
 "$profdata" merge -sparse "$out"/*.profraw -o "$out/shell.profdata"
 # The fake backend and the glue's test suite are the tests' own, not the
 # shell's code.
 ignore='/rustc/|/\.cargo/|/rustlib/|/registry/|src/fake_tacky\.rs|src/app_tests\.rs'
-"$cov" report --instr-profile="$out/shell.profdata" "$bin" --ignore-filename-regex="$ignore" | tee "$out/report.txt"
-"$cov" show --instr-profile="$out/shell.profdata" "$bin" --ignore-filename-regex="$ignore" --show-line-counts-or-regions --format=text > "$out/lines.txt"
+"$cov" report --instr-profile="$out/shell.profdata" "$bin" ${objects-} --ignore-filename-regex="$ignore" | tee "$out/report.txt"
+"$cov" show --instr-profile="$out/shell.profdata" "$bin" ${objects-} --ignore-filename-regex="$ignore" --show-line-counts-or-regions --format=text > "$out/lines.txt"

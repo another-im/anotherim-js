@@ -290,12 +290,24 @@ pub(crate) fn page_window_made(window: &tauri::WebviewWindow) {
         allow_own_capture(window);
         no_pinch_zoom(window);
         no_empty_paste(window);
-        if crate::files::NATIVE_DROPS && std::path::Path::new("/.flatpak-info").exists() {
+        if crate::files::NATIVE_DROPS && in_flatpak() {
             portal_drops(window);
         }
     }
     #[cfg(not(all(unix, not(target_os = "macos"), not(target_os = "android"))))]
     let _ = window;
+}
+
+/// Whether this process runs in the Flatpak, whose sandbox has
+/// `/.flatpak-info`. The glue's tests name a file in their own home instead
+/// (app_tests.rs), to run the Flatpak's drops.
+#[cfg(all(unix, not(target_os = "macos"), not(target_os = "android")))]
+fn in_flatpak() -> bool {
+    #[cfg(not(test))]
+    let info = std::path::PathBuf::from("/.flatpak-info");
+    #[cfg(test)]
+    let info = std::path::Path::new(&std::env::var_os("HOME").unwrap_or_default()).join(".flatpak-info");
+    info.exists()
 }
 
 /// Answer WebKitGTK's microphone and camera requests: granted for the app's
@@ -751,7 +763,7 @@ const UNIFIEDPUSH_FLAG: &str = "--unifiedpush";
 /// How long an app the distributor started for a push stays without a
 /// window before it leaves again (`run`'s setup). Short in the tests, which
 /// watch it leave (app_tests.rs).
-const PUSH_START_LINGER: std::time::Duration = std::time::Duration::from_secs(if cfg!(test) { 4 } else { 90 });
+const PUSH_START_LINGER: std::time::Duration = std::time::Duration::from_secs(if cfg!(test) { 8 } else { 90 });
 
 pub(crate) fn started_for_a_push() -> bool {
     std::env::args().skip(1).any(|a| a == UNIFIEDPUSH_FLAG)
