@@ -58,6 +58,9 @@ object Robo {
     setStatic(NetworkWatch::class.java, "watching", false)
     setStatic(NetworkWatch::class.java, "retrying", false)
     setStatic(MediaLibrary::class.java, "loaded", false)
+    // FileProvider keeps each authority's roots for the process: a test's
+    // cache directory is not the last one's.
+    (getStatic(androidx.core.content.FileProvider::class.java, "sCache") as MutableMap<*, *>).clear()
     // The renderer deaths MainActivity has recovered from, across its recreations.
     val renderers = getStatic(MainActivity::class.java, "renderers")!!
     val deaths = renderers.javaClass.getDeclaredField("deaths").apply { isAccessible = true }
