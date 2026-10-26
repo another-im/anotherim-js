@@ -3137,7 +3137,7 @@ def viewer_screens(width, theme):
         # buttons show through, faded to a fifth until hovered.
         corner = ('in the very corner, 8px in, faded to a fifth at rest', f"(() => {{ const r = {VIEWER_SHUT}.getBoundingClientRect(); const f = {VIEWER_FRAME}.getBoundingClientRect(); return r.top - f.top === 8 && f.right - r.right === 8 && getComputedStyle({VIEWER_SHUT}).opacity === '0.2'; }})()")
         del csd
-        return [
+        checks = [
             frame,
             ('no title and no cross in the header: nothing is slotted into it', f"!{VIEWER_CARD}.querySelector('header .x') && !{VIEWER}.querySelector('[slot]') && getComputedStyle({VIEWER_CARD}.querySelector('h2')).display === 'none'"),
             ('the close is a 40px round at the top right', f"!!{VIEWER_SHUT} && {VIEWER_SHUT}.title === 'Close (Esc)' && (() => {{ const r = {VIEWER_SHUT}.getBoundingClientRect(); const f = {VIEWER_FRAME}.getBoundingClientRect(); "
@@ -3155,6 +3155,29 @@ def viewer_screens(width, theme):
             ('every tool inside the frame', inside(VIEWER_FRAME, '.tools button')),
             ('the steps sit on the stage, clear of the band', inside(VIEWER_STAGE, '.step') + f" && [...{VIEWER}.querySelectorAll('.step')].every((s) => s.getBoundingClientRect().bottom <= {VIEWER_BAND}.getBoundingClientRect().top)"),
         ]
+        if not phone:
+            return checks
+        # At phone width the band splits (the user, 2026-10-26: "the part with
+        # file name and metadata should go top. and control buttons should stay
+        # bottom. close button should stay as is - matches with metadata"):
+        # the file's lines in the close's row at the top, the tools alone at
+        # the bottom.
+        keep = [c for c in checks if c[0] not in (
+            'and the only thing up there: every other button and line sits lower',
+            'the band lies along the bottom, white text with a soft shadow',
+            'the tools at the bottom right, 16px in, clear of the file',
+            'the steps sit on the stage, clear of the band',
+        ) and not c[0].startswith('at the bottom left, 16px in')]
+        return keep + [
+            ('the file\'s lines at the top, in the close\'s row: white with a soft shadow, fading down', f"(() => {{ const i = {VIEWER_INFO}.getBoundingClientRect(); const f = {VIEWER_FRAME}.getBoundingClientRect(); const s = {VIEWER_SHUT}.getBoundingClientRect(); const cs = getComputedStyle({VIEWER_INFO}); "
+             "return i.top === f.top && i.left === f.left && i.right === f.right && cs.color === 'rgb(255, 255, 255)' && cs.textShadow !== 'none' && cs.backgroundImage.startsWith('linear-gradient') && i.bottom < f.top + f.height / 3 && s.top >= i.top && s.bottom <= i.bottom; })()"),
+            ('16px in: the name, then author · date · size, clear of the close', f"(() => {{ const i = {VIEWER_INFO}; const f = {VIEWER_FRAME}.getBoundingClientRect(); const t = i.querySelector('.file').getBoundingClientRect(); const n = i.querySelector('.name'); const m = i.querySelector('.meta'); const s = {VIEWER_SHUT}.getBoundingClientRect(); "
+             f"return t.left - f.left === 16 && i.querySelector('.pos').getBoundingClientRect().right <= s.left && n.textContent === '{name}' && /^Mira · .+, \\d{{1,2}}:\\d{{2}}.* · {size}$/.test(m.textContent) && n.getBoundingClientRect().bottom <= m.getBoundingClientRect().top + 1 && Math.abs((t.top + t.bottom) / 2 - (s.top + s.bottom) / 2) <= 12; }})()"),
+            ('the close stays where it was: no other button up there', f"(() => {{ const s = {VIEWER_SHUT}.getBoundingClientRect(); return [...{VIEWER}.querySelectorAll('button')].filter((x) => x !== {VIEWER_SHUT}).every((x) => {{ const r = x.getBoundingClientRect(); return r.height === 0 || r.top >= s.bottom; }}); }})()"),
+            ('the tools alone along the bottom, centred', f"(() => {{ const t = {VIEWER_TOOLS}; const r = t.getBoundingClientRect(); const f = {VIEWER_FRAME}.getBoundingClientRect(); const b = [...t.querySelectorAll('button')].map((x) => x.getBoundingClientRect()).filter((x) => x.width); "
+             "const mid = (b[0].left + b[b.length - 1].right) / 2; return Math.abs(r.bottom - f.bottom) <= 1 && r.left === f.left && r.right === f.right && Math.abs(mid - (f.left + f.right) / 2) <= 2; })()"),
+            ('the steps sit on the stage, between the file\'s lines and the tools', inside(VIEWER_STAGE, '.step') + f" && [...{VIEWER}.querySelectorAll('.step')].every((s) => {{ const r = s.getBoundingClientRect(); return r.bottom <= {VIEWER_TOOLS}.getBoundingClientRect().top && r.top >= {VIEWER_INFO}.getBoundingClientRect().bottom; }})"),
+        ]
 
     return [
         (f'media viewer image{phone}{day}', width, 720, [
@@ -3164,7 +3187,7 @@ def viewer_screens(width, theme):
             ('the picture decoded, at its own size', f"(() => {{ const i = {VIEWER}.querySelector('img.photo'); return !!i && i.naturalWidth === 1600 && i.src.startsWith('blob:'); }})()"),
             ('and fitted inside the stage', inside(VIEWER_STAGE, 'img.photo')),
             ('the stage takes the whole frame, under the band', f"(() => {{ const s = {VIEWER_STAGE}.getBoundingClientRect(); const f = {VIEWER_FRAME}.getBoundingClientRect(); return s.top === f.top && s.bottom === f.bottom; }})()"),
-            ('the band fades in over the picture', f"getComputedStyle({VIEWER_BAND}).backgroundImage.startsWith('linear-gradient')"),
+            ('the band fades in over the picture', f"getComputedStyle({VIEWER_TOOLS if phone else VIEWER_BAND}).backgroundImage.startsWith('linear-gradient')"),
             *common('pond.jpg', '180 KB', True),
             ('the tools: zoom out, the percentage, zoom in, full screen, copy, save, in that order', f"[...{VIEWER_TOOLS}.querySelectorAll('button')].map((b) => b.classList[1]).filter((c) => c !== 'share').join() === 'zoom-out,pct,zoom-in,fs,copy,save'"),
             ('Previous is disabled on the first', f"{VIEWER}.querySelector('.prev').disabled && !{VIEWER}.querySelector('.next').disabled"),
@@ -3190,7 +3213,7 @@ def viewer_screens(width, theme):
             ('the video is a player with controls', f"(() => {{ const v = {VIEWER}.querySelector('video.movie'); return !!v && v.controls && v.src.startsWith('blob:'); }})()"),
             ('VP8 in WebM decodes here: its size is read', f"(() => {{ const v = {VIEWER}.querySelector('video.movie'); return !!v && v.readyState >= 1 && v.videoWidth === 96; }})()"),
             ('the player fills the stage and no more', inside(VIEWER_STAGE, 'video.movie')),
-            ("and ends above the band: its own controls are not under it", f"{VIEWER}.querySelector('video.movie').getBoundingClientRect().bottom <= {VIEWER_BAND}.getBoundingClientRect().top + 1"),
+            ("and ends above the band: its own controls are not under it", f"{VIEWER}.querySelector('video.movie').getBoundingClientRect().bottom <= {VIEWER_TOOLS if phone else VIEWER_BAND}.getBoundingClientRect().top + 1"),
             *common('ducks.webm', '3 KB', False),
             ('the tools: full screen and save, no zoom or copy for a video', f"[...{VIEWER_TOOLS}.querySelectorAll('button')].map((b) => b.classList[1]).filter((c) => c !== 'share').join() === 'fs,save'"),
             ('Next is disabled on the last', f"{VIEWER}.querySelector('.next').disabled && !{VIEWER}.querySelector('.prev').disabled"),

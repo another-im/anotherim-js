@@ -455,10 +455,47 @@ export class AimMediaViewer extends LitElement {
                 right: 10px;
             }
 
-            /* The whole window at phone width (sheet.ts): the stage black under the picture. */
+            /*
+             * The whole window at phone width (sheet.ts): the stage black
+             * under the picture, and the band split (the user, 2026-10-26:
+             * "on mobiles the part with file name and metadata should go
+             * top, control buttons should stay bottom, close button should
+             * stay as is - matches with metadata"): the file's lines at the
+             * top in the close button's row, fading down over the picture,
+             * and the tools alone at the bottom.
+             */
             @media (max-width: 720px) {
                 .frame {
                     background: #000;
+                }
+
+                .band {
+                    display: contents;
+                }
+
+                .info {
+                    grid-area: 1 / 1 / 2 / 2;
+                    align-self: start;
+                    z-index: 2;
+                    padding: 8px 56px 28px 16px;
+                    background: linear-gradient(to top, rgb(0 0 0 / 0%), rgb(0 0 0 / 35%) 45%, rgb(0 0 0 / 65%));
+                    color: #fff;
+                    text-shadow: 0 1px 3px rgb(0 0 0 / 60%);
+                }
+
+                .tools {
+                    grid-area: 2 / 1 / 3 / 2;
+                    z-index: 2;
+                    justify-content: center;
+                    margin-left: 0;
+                    padding: 28px 16px calc(12px + env(safe-area-inset-bottom, 0px));
+                    background: linear-gradient(to bottom, rgb(0 0 0 / 0%), rgb(0 0 0 / 35%) 45%, rgb(0 0 0 / 65%));
+                }
+
+                .frame.video .tools,
+                .frame.audio .tools {
+                    padding-top: 12px;
+                    background: none;
                 }
             }
 
