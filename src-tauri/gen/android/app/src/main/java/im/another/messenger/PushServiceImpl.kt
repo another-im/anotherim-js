@@ -185,7 +185,16 @@ class PushServiceImpl : PushService() {
       val endpoint = prefs(context).getString("endpoint", "") ?: ""
       if (!PushRegistration.needed(registeredHere, vapid, endpoint, d)) return null
       if (d.saved == null || d.saved !in d.installed) UnifiedPush.saveDistributor(context, d.installed[0])
-      UnifiedPush.register(context, vapid = vapid)
+      // The connector refuses a VAPID key that is not a P-256 point, and
+      // fails when the Keystore will not keep its Web Push keys: said to the
+      // page as any other refusal, which otherwise never heard an answer.
+      try {
+        UnifiedPush.register(context, vapid = vapid)
+      } catch (e: UnifiedPush.VapidNotValidException) {
+        return "the server's VAPID key is not valid"
+      } catch (e: Exception) {
+        return "the distributor could not be asked: " + (e.message ?: e.javaClass.simpleName)
+      }
       registeredHere = vapid
       forgetDistributors()
       return null
