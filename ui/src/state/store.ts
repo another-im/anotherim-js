@@ -1082,6 +1082,17 @@ export class Store {
     }
 
     /**
+     * Fetch a picture the client decided to show by itself, from `from`'s
+     * files (a sticker pack's previews, the catalogue's): under the
+     * autofetch policy and its size cap as a bubble's picture is (the audit
+     * of 2026-10-26, finding 7). One the policy declines stays `idle`, for a
+     * tap (`loadAttachment`).
+     */
+    autoloadAttachment(url: string, from: string, mime = '', size?: number): void {
+        this.#attachments.want(url, { auto: true, draw: true, from, mime, size });
+    }
+
+    /**
      * Fetch a preview the way a bubble does (`#fetchInline`): under the
      * autofetch policy for anything not our own. The media browser's grid
      * asks this for each image cell it draws, so a picture it shows is one

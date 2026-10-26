@@ -15,15 +15,84 @@ import './sheet.js';
 /** How long a finger rests on a sticker before its menu opens. */
 const LONG_PRESS_MS = 500;
 
-/** A sticker's picture, the attachment way, else a dim square the size of the cell. */
-export function stickerPicture(store: Store, s: Pick<Sticker, 'url' | 'name'>) {
+/**
+ * A sticker's picture, the attachment way, else a dim square the size of
+ * the cell; one the autofetch policy declined (`idle`) is a square to tap,
+ * which loads it as the reader's own ask.
+ */
+export function stickerPicture(store: Store, s: Pick<Sticker, 'url' | 'name'> & { mime?: string }) {
     const tr = s.url ? store.state.transfers[s.url] : undefined;
-    return tr?.state === 'done' ? html`<img src=${tr.src} alt=${s.name ?? ''} draggable="false" />` : html`<span class="blank"></span>`;
+    if (tr?.state === 'done') return html`<img src=${tr.src} alt=${s.name ?? ''} draggable="false" />`;
+    if (s.url && (tr?.state === 'idle' || tr?.state === 'failed')) {
+        const url = s.url;
+        return html`<button
+            class="blank load"
+            title=${tr.state === 'failed' ? t('Try again') : t('Tap to load')}
+            aria-label=${tr.state === 'failed' ? t('Try again') : t('Tap to load')}
+            @click=${(e: Event) => {
+                e.stopPropagation();
+                store.loadAttachment(url, s.mime ?? '');
+            }}
+        >
+            ${icon('download', 18)}
+        </button>`;
+    }
+    return html`<span class="blank"></span>`;
 }
 
-/** Ask for the pictures not asked for yet: the reader's own ask, as the picker's are. */
-export function loadStickers(store: Store, list: ReadonlyArray<Pick<Sticker, 'url' | 'mime'>>): void {
-    for (const s of list) if (s.url && !store.state.transfers[s.url]) store.loadAttachment(s.url, s.mime);
+/** How many pictures of others' packs are fetched at once. */
+export const STICKER_FETCHES = 4;
+
+/** Per store: the previews waiting for a slot, and the ones fetching. */
+const queues = new WeakMap<Store, { waiting: Map<string, { from: string; mime: string; size?: number }>; running: Set<string> }>();
+
+function pump(store: Store): void {
+    const q = queues.get(store);
+    if (!q) return;
+    // Read afresh each time: a want changes the state under us.
+    const stateOf = (url: string): string | undefined => store.state.transfers[url]?.state;
+    for (const url of q.running) if (stateOf(url) !== 'active') q.running.delete(url);
+    for (const [url, s] of q.waiting) {
+        if (q.running.size >= STICKER_FETCHES) break;
+        q.waiting.delete(url);
+        if (stateOf(url)) continue;
+        store.autoloadAttachment(url, s.from, s.mime, s.size);
+        if (stateOf(url) === 'active') q.running.add(url);
+    }
+}
+
+/**
+ * Ask for the pictures not asked for yet. `from` empty: the reader's own
+ * stickers (the picker, a held pack), loaded as the reader's ask. Else the
+ * JID whose files they are (a pack's publisher, the catalogue's service):
+ * fetched as the client's own decision, under the autofetch policy and its
+ * size cap, a few at a time (the audit of 2026-10-26, finding 7: a pack
+ * opened once fetched every URL it named, uncapped, from anybody's host).
+ */
+export function loadStickers(store: Store, list: ReadonlyArray<Pick<Sticker, 'url' | 'mime' | 'size'>>, from = ''): void {
+    if (!from) {
+        for (const s of list) if (s.url && !store.state.transfers[s.url]) store.loadAttachment(s.url, s.mime);
+        return;
+    }
+    let q = queues.get(store);
+    if (!q) {
+        q = { waiting: new Map(), running: new Set() };
+        queues.set(store, q);
+        store.subscribe(() => pump(store));
+    }
+    for (const s of list) if (s.url && !store.state.transfers[s.url] && !q.waiting.has(s.url)) q.waiting.set(s.url, { from, mime: s.mime, size: s.size || undefined });
+    pump(store);
+}
+
+/** The JID a pack's import URI names (`xmpp:JID?pubsub;...`): whose files its stickers are; '' when it names none. */
+export function packOwner(uri: string | undefined): string {
+    const m = /^xmpp:([^?#]+)/i.exec(uri ?? '');
+    if (!m) return '';
+    try {
+        return decodeURIComponent(m[1]!);
+    } catch {
+        return m[1]!;
+    }
 }
 
 /**
@@ -77,6 +146,19 @@ export class AimStickerPackSheet extends LitElement {
                 display: block;
                 border-radius: var(--radius-control);
                 background: var(--field);
+            }
+
+            /* A picture the autofetch policy declined: a tap loads it. */
+            button.blank.load {
+                display: grid;
+                place-items: center;
+                width: 100%;
+                height: 100%;
+                min-height: 32px;
+                padding: 0;
+                border: 0;
+                color: var(--text-dim);
+                cursor: pointer;
             }
 
             .status {
@@ -167,6 +249,8 @@ export class AimStickerPackSheet extends LitElement {
     @property({ type: String }) url = '';
     @property({ type: String }) mime = '';
     @property({ type: String }) name = '';
+    /** Who sent the tapped sticker: whose files a pack naming no publisher's JID is judged as. */
+    @property({ type: String }) from = '';
     /** A pack already in hand (the Stickers page's row): drawn as it is, nothing fetched. */
     @property({ attribute: false }) pack: StickerPack | null = null;
 
@@ -219,8 +303,11 @@ export class AimStickerPackSheet extends LitElement {
     }
 
     override updated() {
-        if (this.url && this.phase !== 'ready') loadStickers(this.store, [{ url: this.url, mime: this.mime }]);
-        if (this.shown) loadStickers(this.store, this.shown.stickers);
+        // A pack the account holds is the reader's own; any other is its
+        // publisher's files, under the autofetch policy (finding 7).
+        const from = this.shown && this.#held() ? '' : packOwner(this.shown?.uri || this.uri) || this.from || '?';
+        if (this.url && this.phase !== 'ready') loadStickers(this.store, [{ url: this.url, mime: this.mime }], from);
+        if (this.shown) loadStickers(this.store, this.shown.stickers, from);
     }
 
     #held(): boolean {
@@ -466,6 +553,7 @@ registerSheet('sticker-pack', (props, { store }) => {
         .url=${String(props.url ?? '')}
         .mime=${String(props.mime ?? '')}
         .name=${String(props.name ?? '')}
+        .from=${String(props.from ?? '')}
         .pack=${(props.pack as StickerPack | undefined) ?? null}
     ></aim-sticker-pack-sheet>`;
 });

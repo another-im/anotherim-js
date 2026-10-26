@@ -2047,7 +2047,14 @@ export class AimMessageRow extends LitElement {
             title=${name}
             style=${k ? `width: ${Math.round(w * k)}px; aspect-ratio: ${w} / ${h}` : nothing}
             decoding="async"
-            @click=${() => this.#fire('open-sticker', { uri: this.message?.sticker_pack_uri ?? '', url: a.url, mime: a.mime ?? '', name })}
+            @click=${() =>
+                this.#fire('open-sticker', {
+                    uri: this.message?.sticker_pack_uri ?? '',
+                    url: a.url,
+                    mime: a.mime ?? '',
+                    name,
+                    from: this.message?.from_jid || this.message?.jid || '',
+                })}
         />`;
     }
 

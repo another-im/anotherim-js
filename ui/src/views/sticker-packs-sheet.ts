@@ -11,7 +11,7 @@ import { sharedStyles } from './shared-styles.js';
 import { formStyles } from './form-styles.js';
 import { icon } from './icon.js';
 import { below } from './menus.js';
-import { loadStickers, stickerPicture } from './sticker-pack-sheet.js';
+import { loadStickers, packOwner, stickerPicture } from './sticker-pack-sheet.js';
 import './sheet.js';
 
 export type PacksTab = 'all' | 'mine';
@@ -161,6 +161,19 @@ export class AimStickerPacksSheet extends LitElement {
                 background: var(--field);
             }
 
+            /* A picture the autofetch policy declined: a tap loads it. */
+            button.blank.load {
+                display: grid;
+                place-items: center;
+                width: 100%;
+                height: 100%;
+                min-height: 32px;
+                padding: 0;
+                border: 0;
+                color: var(--text-dim);
+                cursor: pointer;
+            }
+
             /* WhatsApp's round button: an outlined ring with the arrow, the tick bare. */
             .get {
                 display: grid;
@@ -264,7 +277,13 @@ export class AimStickerPacksSheet extends LitElement {
     }
 
     override updated() {
-        for (const p of this.#list() ?? []) loadStickers(this.store, p.stickers.slice(0, 5));
+        // The account's own packs are the reader's; the catalogue's others
+        // are their publishers' files, under the autofetch policy (the
+        // audit of 2026-10-26, finding 7).
+        for (const p of this.#list() ?? []) {
+            const own = this.tab !== 'all' || p.held === true || stickers(this.store).holds(this.acc, p);
+            loadStickers(this.store, p.stickers.slice(0, 5), own ? '' : packOwner(p.uri) || '?');
+        }
     }
 
     override render() {
