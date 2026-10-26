@@ -1,9 +1,11 @@
 import java.util.Properties
+import org.gradle.testing.jacoco.plugins.JacocoTaskExtension
 
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
     id("rust")
+    jacoco
 }
 
 val tauriProperties = Properties().apply {
@@ -43,6 +45,9 @@ android {
             manifestPlaceholders["usesCleartextTraffic"] = "true"
             isDebuggable = true
             isJniDebuggable = true
+            // JaCoCo over the JVM unit tests: `make coverage-android` runs
+            // createUniversalFreeDebugUnitTestCoverageReport.
+            enableUnitTestCoverage = true
             isMinifyEnabled = false
             packaging {                jniLibs.keepDebugSymbols.add("*/arm64-v8a/*.so")
                 jniLibs.keepDebugSymbols.add("*/armeabi-v7a/*.so")
@@ -100,8 +105,11 @@ android {
     // The JVM tests (src/test) run the pure parts -- the call coordinator,
     // the log export -- and touch android.* only for a class name; the stubs
     // answer defaults rather than throw.
+    // The Robolectric tests (the activity, the notifications, the services,
+    // the push worker) need the app's resources and manifest.
     testOptions {
         unitTests.isReturnDefaultValues = true
+        unitTests.isIncludeAndroidResources = true
     }
 }
 
@@ -150,6 +158,31 @@ dependencies {
     testImplementation("junit:junit:4.13.2")
     // android.jar's org.json is stubs; CallEvent's parsing wants the real one under test (NativeCallsTest).
     testImplementation("org.json:json:20240303")
+    // The Android framework on the JVM for the classes that cannot run
+    // without it (MainActivity, the notifications, the services, the push
+    // worker); src/test/resources/robolectric.properties says how.
+    testImplementation("org.robolectric:robolectric:4.17")
+    testImplementation("androidx.test:core:1.7.0")
+    testImplementation("androidx.work:work-testing:2.10.1")
+}
+
+// JaCoCo over the Robolectric tests: the classes Robolectric's loader
+// defines have no code source, which JaCoCo skips unless told otherwise.
+tasks.withType<Test>().configureEach {
+    // Robolectric's SDK 36 reaches into the JDK's FileDescriptor internals.
+    jvmArgs(
+        "--add-exports=java.base/jdk.internal.access=ALL-UNNAMED",
+        "--add-opens=java.base/jdk.internal.access=ALL-UNNAMED",
+        "--add-opens=java.base/java.io=ALL-UNNAMED",
+    )
+    // Robolectric fetches its android-all jars into ~/.m2: under gradle's
+    // home instead, which the build image keeps (build/.gradle), not the
+    // container's throwaway HOME.
+    systemProperty("user.home", gradle.gradleUserHomeDir.resolve("robolectric").absolutePath)
+    extensions.configure(JacocoTaskExtension::class.java) {
+        isIncludeNoLocationClasses = true
+        excludes = listOf("jdk.internal.*")
+    }
 }
 
 apply(from = "tauri.build.gradle.kts")

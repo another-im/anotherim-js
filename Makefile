@@ -31,7 +31,7 @@ HOST_GOALS    := help docker-build docker-shell docker-image \
                  bundle-appimage bundle-flatpak docker-android bundle-android bundle-android-gms \
                  docker-windows bundle-windows bundle-macos icon-macos \
                  web-image web-up web-down
-ANDROID_GOALS := libtacky-android webrtc-android apk apk-gms
+ANDROID_GOALS := libtacky-android webrtc-android apk apk-gms coverage-android
 WINDOWS_GOALS := libtacky-win webrtc-win windows-setup windows-smoke
 GOALS         := $(or $(MAKECMDGOALS),all)
 # macOS has no build image (a container engine there runs Linux), so a Mac
@@ -249,7 +249,7 @@ UI_MODULES := $(UI)/node_modules/.installed
         worker-host web web-serve serve web-image web-up web-down systemd-unit web-smoke bench-store webkit-smoke media-smoke scale-smoke web-clean web-tar \
         app app-release bundle bundle-appimage bundle-flatpak bundle-android bundle-android-gms bundle-windows bundle-macos icon-macos clean distclean \
         libtacky-win webrtc-win windows-setup windows-smoke docker-windows \
-        coverage coverage-ui coverage-shell
+        coverage coverage-ui coverage-shell coverage-android
 
 
 # `make` alone is the browser client (README.md, "From this clone"); `make
@@ -425,6 +425,23 @@ coverage-shell:
 	$(LLVM_COV) report --instr-profile=$(COV_DIR)/shell/shell.profdata \
 	    $(foreach m,$(SHELL_TEST_MODULES),$(if $(filter $(firstword $(SHELL_TEST_MODULES)),$(m)),,-object) $(COV_DIR)/shell/$(m)-test) \
 	    --ignore-filename-regex='/rustc/|/\.cargo/|/rustlib/' | tee $(COV_DIR)/shell/report.txt
+
+## coverage-android: the Kotlin's JVM tests (plain JUnit and Robolectric) under JaCoCo, both push
+##   flavors, in the android image: $(COV_DIR)/android/report.txt. Needs what `make apk` left in
+##   gen/android (Tauri's generated activity, tauri.build.gradle.kts, libs/webrtc.jar)
+ANDROID_PROJECT := $(TAURI)/gen/android
+ANDROID_APP     := $(ANDROID_PROJECT)/app
+coverage-android:
+	@for f in $(ANDROID_APP)/tauri.build.gradle.kts $(ANDROID_PROJECT)/tauri.settings.gradle $(ANDROID_APP)/libs/webrtc.jar \
+	    $(ANDROID_APP)/src/main/java/im/another/messenger/generated/WryActivity.kt; do \
+	    test -e $$f || { echo "coverage-android: $$f is missing; it is what \`make apk\` generates and stages" >&2; exit 1; }; done
+	cd $(ANDROID_PROJECT) && ./gradlew --no-daemon -q \
+	    :app:createUniversalFreeDebugUnitTestCoverageReport :app:createUniversalGmsDebugUnitTestCoverageReport
+	rm -rf $(COV_DIR)/android && mkdir -p $(COV_DIR)/android
+	cp -r $(ANDROID_APP)/build/reports/coverage/test/universalFree/debug $(COV_DIR)/android/free
+	cp -r $(ANDROID_APP)/build/reports/coverage/test/universalGms/debug $(COV_DIR)/android/gms
+	$(PYTHON) tools/jacoco-summary.py $(COV_DIR)/android/free/report.xml:$(ANDROID_APP)/src/main:$(ANDROID_APP)/src/free \
+	    $(COV_DIR)/android/gms/report.xml:$(ANDROID_APP)/src/gms | tee $(COV_DIR)/android/report.txt
 
 # The embed test wants the archive, which is libtacky's whole build (its
 # `make`; the a/v stack included). A clone that only builds the browser client
@@ -755,7 +772,7 @@ TACKY_MEDIA_MAKE = $(MAKE) -C $(TACKY_ABS)/tacky-media BUILD_DIR=$(BACKEND_ABS)/
     $(if $(JOBS),JOBS=$(JOBS))
 TACKY_MEDIA_WEBRTC_RELEASE = $(shell sed -n 's/^WEBRTC_RELEASE *?= *//p' $(TACKY_ABS)/tacky-media/webrtc.mk)
 
-libtacky-android webrtc-android apk apk-gms: MAKEOVERRIDES :=
+libtacky-android webrtc-android apk apk-gms coverage-android: MAKEOVERRIDES :=
 
 ## libtacky-android: build/backend/root/dist/libtacky-android.a through the
 ##   backend's platforms/android.mk (in the android image)
