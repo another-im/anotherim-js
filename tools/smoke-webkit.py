@@ -2655,6 +2655,65 @@ def typing_screens(theme):
 
 
 SCREENS += typing_screens('night') + typing_screens('day')
+
+
+# The chat list's tags (tag-bar.ts, tag-editor-sheet.ts; the user,
+# 2026-10-26: Telegram's folder tabs): the tags button puts the tab bar out
+# under the header, All chats and the mock's two tags, the one in front
+# underlined; a tag narrows the rows; a tab's menu; and the editor sheet,
+# at desk and phone width.
+TAGS = "anotherim.store.feature('tags', () => null)"
+TAGBAR = f"{LIST}.querySelector('aim-tag-bar')"
+TAGTABS = f"[...{TAGBAR}.shadowRoot.querySelectorAll('.tab')]"
+TAGED = sheet('aim-tag-editor-sheet')
+
+
+def tag_screens(theme):
+    sfx = '' if theme == 'night' else ' day'
+    bar_checks = [
+        ('the tags button is pressed', f"{LIST}.querySelector('.tags-toggle').getAttribute('aria-pressed') === 'true'"),
+        ('the bar is under the title, inside the header', f"(() => {{ const b = {TAGBAR}.getBoundingClientRect(), t = {LIST}.querySelector('header .title').getBoundingClientRect(), h = {LIST}.querySelector('header').getBoundingClientRect(); return b.top >= t.bottom - 1 && b.bottom <= h.bottom + 1; }})()"),
+        ('All chats first, then the two tags', f"{TAGTABS}.map((t) => t.querySelector('.name').textContent.trim()).join('|') === 'All chats|Duck pond|Work'"),
+        ('the bar does not push the list sideways', f"{LIST}.querySelector('ul').scrollWidth <= {LIST}.querySelector('ul').clientWidth + 1"),
+    ]
+    return [
+        (f'tags{sfx}', 1100, 720, [
+            "while (anotherim.store.ui.state.sheets.length) anotherim.store.ui.close()",
+            f"{LIST}.querySelector('.tags-toggle').click()",
+            *bar_checks,
+            f"{TAGTABS}[2].click()",
+            ('Work is in front, underlined in the accent', f"(() => {{ const t = {TAGTABS}[2]; const u = getComputedStyle(t, '::after'); return t.getAttribute('aria-selected') === 'true' && u.content !== 'none' && u.backgroundColor === getComputedStyle(t).color; }})()"),
+            ('the list holds Work’s two chats', f"[...{LIST}.querySelectorAll('.scroll > ul:not(.contacts) > li')].map((l) => l.dataset.jid).sort().join('|') === 'nadia@example.org|tacky@conference.another.im'"),
+        ], '', None, theme),
+        (f'tags menu{sfx}', 1100, 720, [
+            "while (anotherim.store.ui.state.sheets.length) anotherim.store.ui.close()",
+            f"{TAGS}.setBarShown(true)",
+            f"{TAGTABS}[1].dispatchEvent(new MouseEvent('contextmenu', {{bubbles: true, composed: true, clientX: 160, clientY: 120}}))",
+            ('the tab menu edits, moves, deletes and makes', f"[...{OVERLAYS}.querySelectorAll('.menu button.item')].map((b) => b.textContent.trim()).join('|') === 'Edit tag…|Move right|Delete tag…|New tag…'"),
+        ], '', None, theme),
+        (f'tags phone{sfx}', 380, 760, [
+            "while (anotherim.store.ui.state.sheets.length) anotherim.store.ui.close()",
+            f"{TAGS}.setBarShown(true)",
+            *bar_checks,
+            ('the tabs fit a phone or scroll in the bar alone', f"(() => {{ const l = {TAGBAR}.shadowRoot.querySelector('[role=tablist]'); return getComputedStyle(l).overflowX === 'auto' && document.documentElement.scrollWidth <= window.innerWidth + 1; }})()"),
+        ], '', None, theme),
+        (f'tag editor{sfx}', 1100, 720, [
+            "anotherim.store.ui.open('tag-editor', { id: 't0c0ffee0' })",
+            ('the form opens on the tag', f"{TAGED}.querySelector('#tag-name').value === 'Work'"),
+            ('Chosen is the choice, with its two chats', f"{TAGED}.querySelector('[data-group=tag-show] [aria-checked=true]').dataset.value === 'chosen' && {TAGED}.querySelectorAll('.tag-include .chat').length === 2"),
+            f"{TAGED}.querySelector('.add-exclude').click()",
+            ('the chooser lists the chats to leave out', f"{TAGED}.querySelectorAll('.picker label.chat').length >= 3"),
+        ], '', None, theme),
+        (f'tag editor phone{sfx}', 360, 720, [
+            "anotherim.store.ui.open('tag-editor', {})",
+            ('Save waits for a name', f"{TAGED}.querySelector('button.save').disabled"),
+            ('the sheet does not scroll sideways', f"(() => {{ const b = {TAGED}.querySelector('aim-sheet').shadowRoot.querySelector('.body'); return !b || b.scrollWidth <= b.clientWidth + 1; }})()"),
+            ('the four choices fit the line', f"(() => {{ const g = {TAGED}.querySelector('[data-group=tag-show]'); return g.scrollWidth <= g.clientWidth + 1; }})()"),
+        ], '', None, theme),
+    ]
+
+
+SCREENS += tag_screens('night') + tag_screens('day')
 SCREENS.append(('typing ends', 1100, 720, [
     OPEN_PAVEL,
     CHAT_STATE.format(jid="{ jid: 'pavel@another.im', state: 'composing' }"),

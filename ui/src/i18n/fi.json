@@ -2411,5 +2411,6 @@
     "{n} unread chat": {
         "one": "{n} lukematon keskustelu",
         "other": "{n} lukematonta keskustelua"
-    }
+    },
+    "Tag": "Tunniste"
 }

@@ -176,7 +176,7 @@ export class AimTagEditorSheet extends LitElement {
         const selectors = !!(this.groups.length || this.pattern);
         this.show = f.kind === 'chat' || f.kind === 'muc' ? f.kind : this.include.length && !selectors ? 'chosen' : 'all';
         // The rarer filters open when the tag has any, so nothing it holds is hidden.
-        this.more = selectors || this.accounts.length > 0 || f.muted === true || f.unread === false;
+        this.more = selectors || this.accounts.length > 0;
     }
 
     /** The filter the form describes, with only the keys that narrow anything. */
@@ -215,7 +215,7 @@ export class AimTagEditorSheet extends LitElement {
         const missing = this.#missing();
         return html`<aim-sheet heading=${this.tagId ? t('Edit tag') : t('New tag')}>
             <form id="tag-editor" class="settings" @submit=${this.#save}>
-                ${card({ title: t('Name'), cls: 'tag-name' }, [
+                ${card({ title: t('Tag'), cls: 'tag-name' }, [
                     fieldRow({
                         label: t('Name'),
                         htmlFor: 'tag-name',

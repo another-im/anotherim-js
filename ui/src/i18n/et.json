@@ -2411,5 +2411,6 @@
     "{n} unread chat": {
         "one": "{n} lugemata vestlus",
         "other": "{n} lugemata vestlust"
-    }
+    },
+    "Tag": "Silt"
 }
