@@ -31,7 +31,7 @@ interface Opened {
 }
 
 /** The sheet's element, its shadow root's own selection replaced before it first renders. */
-async function opened(ownSelection: 'none' | 'throws'): Promise<Opened> {
+async function opened(ownSelection: 'none' | 'throws' | 'chromium'): Promise<Opened> {
     const { backend } = await fakeBackend();
     const store = new Store(backend);
     const copied: string[] = [];
@@ -47,9 +47,11 @@ async function opened(ownSelection: 'none' | 'throws'): Promise<Opened> {
         value:
             ownSelection === 'none'
                 ? undefined
-                : () => {
-                      throw new Error('no view of the shadow root');
-                  },
+                : ownSelection === 'chromium'
+                  ? () => document.getSelection()
+                  : () => {
+                        throw new Error('no view of the shadow root');
+                    },
     });
     await el.updateComplete;
     const block = el.shadowRoot!.querySelector<HTMLElement>('.text')!;
@@ -61,6 +63,28 @@ async function opened(ownSelection: 'none' | 'throws'): Promise<Opened> {
 function staticRange(node: Node, from: number, to: number) {
     return { startContainer: node, startOffset: from, endContainer: node, endOffset: to, collapsed: from === to };
 }
+
+describe("Select text through the shadow root's own selection (Chromium)", () => {
+    it('reads the pick inside the block, a collapsed one as none, and one outside through the document', async () => {
+        const o = await opened('chromium');
+        expect(o.el.picked()).toBe(TEXT);
+        const doc = document.getSelection()!;
+        const pick = (node: Node, from: number, to: number) => {
+            const r = document.createRange();
+            r.setStart(node, from);
+            r.setEnd(node, to);
+            doc.removeAllRanges();
+            doc.addRange(r);
+            document.dispatchEvent(new Event('selectionchange'));
+        };
+        pick(o.words, 6, 11);
+        expect(o.el.picked()).toBe('there');
+        pick(o.words, 2, 2);
+        expect(o.el.picked()).toBe('');
+        o.copy();
+        expect(o.copied).toEqual([TEXT]);
+    });
+});
 
 describe('Select text through the document (WebKit)', () => {
     it('reads the pick through the composed ranges, in either of their call forms', async () => {
