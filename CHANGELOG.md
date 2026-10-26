@@ -144,6 +144,20 @@ Built on libtacky 1.1.3.
   simply dropped, with no question.
 
 **Added**
+- Hold the Send button, or right-click it, for two more ways to send.
+  "Send without sound": the message arrives as usual, but quietly -- no
+  sound and no vibration on the other side, only a notification waiting
+  in the tray -- for a message late at night; a bell-off mark sits by its
+  time, on their side and yours. "Schedule message…": in an hour, in 8
+  hours, tomorrow at 9:00, or any date and time you pick, with or without
+  sound; the message waits on your server (on Telegram itself for a
+  Telegram contact) and goes at that time even with every device of
+  yours switched off. A chat with messages waiting shows "2 scheduled"
+  over the message field; there each can be sent now, edited, moved to
+  another time or deleted, from any of your devices. In a group chat
+  scheduling works only once you are subscribed to it (the menu says so
+  otherwise); secret chats cannot be scheduled. Needs libtacky 1.1.4 and,
+  for scheduling, a server that offers it.
 - Ctrl+Up in the message field replies to the newest message in the chat,
   anyone's, as Telegram has it; pressed again it moves the reply one
   message older each time, and Ctrl+Down moves it back toward the newest,
