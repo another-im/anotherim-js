@@ -44,7 +44,19 @@ async function sheet<T extends HTMLElement>(overlays: AimOverlays, tag: string):
     return el;
 }
 
-const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+/**
+ * Until the mock has answered everything asked of it, seen so on a few looks
+ * in a row: what the page reads as it opens (the preferences, the storage
+ * status, the account's own settings) is in. In place of a 20-30 ms sleep,
+ * which a loaded machine outran.
+ */
+async function quiet(store: Store) {
+    let calm = 0;
+    await vi.waitFor(() => {
+        calm = store.backend.pendingCount === 0 ? calm + 1 : 0;
+        if (calm < 3) throw new Error('the backend is still answering');
+    }, WAIT);
+}
 
 /**
  * A phone-width window, where the sheet is the list of categories with Back
@@ -77,7 +89,7 @@ describe('the preferences sheet', () => {
 
     it('opens from the app menu, and each option writes its setting at once', async () => {
         const { backend, store, overlays } = await opened();
-        await wait(30);
+        await quiet(store);
         accountMenuItems(store, store.state.activeAccount, () => {}, { x: 0, y: 0 }).find((i) => i.label === 'Settings')!.run();
         const el = await sheet<HTMLElement & { updateComplete: Promise<unknown> }>(overlays, 'aim-preferences');
         const root = el.shadowRoot!;
@@ -90,21 +102,23 @@ describe('the preferences sheet', () => {
 
         root.querySelector<HTMLButtonElement>('[data-group="autofetch"] [data-value="never"]')!.click();
         root.querySelector<HTMLButtonElement>('[data-group="autofetch-max"] [data-value="0"]')!.click();
-        await wait(20);
-        await el.updateComplete;
-        expect(checked('autofetch')).toBe('never');
-        expect(await store.api.settingGet('attachment_autofetch')).toBe('never');
-        expect(await store.api.settingGet('attachment_autofetch_max')).toBe('0');
+        await vi.waitFor(async () => {
+            await el.updateComplete;
+            expect(checked('autofetch')).toBe('never');
+            expect(await store.api.settingGet('attachment_autofetch')).toBe('never');
+            expect(await store.api.settingGet('attachment_autofetch_max')).toBe('0');
+        }, WAIT);
 
         await go(el, 'chats');
         const avatars = () => root.querySelector<HTMLButtonElement>('.chat-avatars')!;
         expect(avatars().getAttribute('role')).toBe('switch');
         expect(avatars().getAttribute('aria-checked')).toBe('true');
         avatars().click();
-        await wait(20);
-        await el.updateComplete;
-        expect(await store.api.settingGet('chat_avatars')).toBe('0');
-        expect(avatars().getAttribute('aria-checked')).toBe('false');
+        await vi.waitFor(async () => {
+            await el.updateComplete;
+            expect(await store.api.settingGet('chat_avatars')).toBe('0');
+            expect(avatars().getAttribute('aria-checked')).toBe('false');
+        }, WAIT);
 
         // MEDIA.md §0.2, §5.3 and §5.4: the three switches, each at its
         // default -- the foreign-server one and keeping attachments
@@ -115,43 +129,48 @@ describe('the preferences sheet', () => {
         expect(root.querySelector('.decrypt-on-the-fly')).toBeNull();
         expect(sw('autofetch-foreign').getAttribute('aria-checked')).toBe('false');
         sw('autofetch-foreign').click();
-        await wait(20);
-        await el.updateComplete;
-        expect(await store.api.settingGet('attachment_autofetch_foreign')).toBe('1');
-        expect(sw('autofetch-foreign').getAttribute('aria-checked')).toBe('true');
+        await vi.waitFor(async () => {
+            await el.updateComplete;
+            expect(await store.api.settingGet('attachment_autofetch_foreign')).toBe('1');
+            expect(sw('autofetch-foreign').getAttribute('aria-checked')).toBe('true');
+        }, WAIT);
 
         // Files go through the server unless direct transfer is chosen (the user, 2026-10-23).
         const p2p = () => root.querySelector<HTMLButtonElement>('.media .file-transfer-p2p')!;
         expect(p2p().getAttribute('role')).toBe('switch');
         expect(p2p().getAttribute('aria-checked')).toBe('false');
         p2p().click();
-        await wait(20);
-        await el.updateComplete;
-        expect(await store.api.settingGet('file_transfer_p2p')).toBe('1');
-        expect(p2p().getAttribute('aria-checked')).toBe('true');
+        await vi.waitFor(async () => {
+            await el.updateComplete;
+            expect(await store.api.settingGet('file_transfer_p2p')).toBe('1');
+            expect(p2p().getAttribute('aria-checked')).toBe('true');
+        }, WAIT);
 
         const keep = () => root.querySelector<HTMLButtonElement>('.media .keep-attachments-decrypted')!;
         expect(keep().getAttribute('role')).toBe('switch');
         expect(keep().getAttribute('aria-checked')).toBe('false');
         expect(root.querySelector('.media')!.textContent).toContain('Keep attachments decrypted on disk');
         keep().click();
-        await wait(20);
-        await el.updateComplete;
-        expect(await store.api.settingGet('keep_attachments_decrypted')).toBe('1');
-        expect(keep().getAttribute('aria-checked')).toBe('true');
+        await vi.waitFor(async () => {
+            await el.updateComplete;
+            expect(await store.api.settingGet('keep_attachments_decrypted')).toBe('1');
+            expect(keep().getAttribute('aria-checked')).toBe('true');
+        }, WAIT);
         keep().click();
-        await wait(20);
-        await el.updateComplete;
-        expect(await store.api.settingGet('keep_attachments_decrypted')).toBe('0');
-        expect(keep().getAttribute('aria-checked')).toBe('false');
+        await vi.waitFor(async () => {
+            await el.updateComplete;
+            expect(await store.api.settingGet('keep_attachments_decrypted')).toBe('0');
+            expect(keep().getAttribute('aria-checked')).toBe('false');
+        }, WAIT);
 
         await go(el, 'privacy');
         expect(sw('messages-from-strangers').getAttribute('aria-checked')).toBe('false');
         sw('messages-from-strangers').click();
-        await wait(20);
-        await el.updateComplete;
-        expect(await store.api.settingGet('messages_from_strangers')).toBe('1');
-        expect(sw('messages-from-strangers').getAttribute('aria-checked')).toBe('true');
+        await vi.waitFor(async () => {
+            await el.updateComplete;
+            expect(await store.api.settingGet('messages_from_strangers')).toBe('1');
+            expect(sw('messages-from-strangers').getAttribute('aria-checked')).toBe('true');
+        }, WAIT);
 
         await go(el, 'advanced');
         // happy-dom's select.value does not follow the options' selectedness; the attribute does.
@@ -159,14 +178,15 @@ describe('the preferences sheet', () => {
         const level = root.querySelector<HTMLSelectElement>('select[data-group="log-level"]')!;
         level.value = 'debug';
         level.dispatchEvent(new Event('change'));
-        await wait(20);
-        expect(await store.api.settingGet('log_level')).toBe('debug');
+        await vi.waitFor(async () => {
+            expect(await store.api.settingGet('log_level')).toBe('debug');
+        }, WAIT);
         await backend.stop();
     });
 
     it('offers the conversation details beside the chat as a switch, off (over the chat) by default, before the room members', async () => {
         const { store, overlays } = await opened();
-        await wait(30);
+        await quiet(store);
         accountMenuItems(store, store.state.activeAccount, () => {}, { x: 0, y: 0 }).find((i) => i.label === 'Settings')!.run();
         const el = await sheet<HTMLElement & { updateComplete: Promise<unknown> }>(overlays, 'aim-preferences');
         const root = el.shadowRoot!;
@@ -178,20 +198,22 @@ describe('the preferences sheet', () => {
         // Right before "Room members beside the chat".
         expect(sw().closest('.row')!.nextElementSibling!.querySelector('.switch.room-members')).not.toBeNull();
         sw().click();
-        await wait(20);
-        await el.updateComplete;
-        expect(sw().getAttribute('aria-checked')).toBe('true');
-        expect(await store.api.settingGet('details_pane')).toBe('sidebar');
+        await vi.waitFor(async () => {
+            await el.updateComplete;
+            expect(sw().getAttribute('aria-checked')).toBe('true');
+            expect(await store.api.settingGet('details_pane')).toBe('sidebar');
+        }, WAIT);
         sw().click();
-        await wait(20);
-        await el.updateComplete;
-        expect(sw().getAttribute('aria-checked')).toBe('false');
-        expect(await store.api.settingGet('details_pane')).toBe('modal');
+        await vi.waitFor(async () => {
+            await el.updateComplete;
+            expect(sw().getAttribute('aria-checked')).toBe('false');
+            expect(await store.api.settingGet('details_pane')).toBe('modal');
+        }, WAIT);
     });
 
     it('offers three Enter keys, New line by default, as the last row of its group', async () => {
         const { store, overlays } = await opened();
-        await wait(30);
+        await quiet(store);
         accountMenuItems(store, store.state.activeAccount, () => {}, { x: 0, y: 0 }).find((i) => i.label === 'Settings')!.run();
         const el = await sheet<HTMLElement & { updateComplete: Promise<unknown> }>(overlays, 'aim-preferences');
         const root = el.shadowRoot!;
@@ -208,19 +230,20 @@ describe('the preferences sheet', () => {
         expect(row.nextElementSibling).toBeNull();
         expect(row.textContent).toContain('Ctrl+Enter');
         seg().querySelector<HTMLButtonElement>('[data-value="1"]')!.click();
-        await wait(20);
-        await el.updateComplete;
-        expect(seg().querySelector('[aria-checked="true"]')?.getAttribute('data-value')).toBe('1');
-        expect(await store.api.settingGet('enter_mode')).toBe('1');
+        await vi.waitFor(async () => {
+            await el.updateComplete;
+            expect(seg().querySelector('[aria-checked="true"]')?.getAttribute('data-value')).toBe('1');
+            expect(await store.api.settingGet('enter_mode')).toBe('1');
+        }, WAIT);
     });
 
     it('hides what a browser has no use for: the log file, native loggers; and offers no media backend choice', async () => {
         narrowWindow();
         const { backend, store, overlays } = await opened();
-        await wait(30);
+        await quiet(store);
         store.ui.open('preferences');
         const el = await sheet<HTMLElement & { updateComplete: Promise<unknown> }>(overlays, 'aim-preferences');
-        await wait(30);
+        await quiet(store);
         await el.updateComplete;
         const root = el.shadowRoot!;
         await go(el, 'advanced');
@@ -335,23 +358,25 @@ describe('the preferences sheet', () => {
         expect(root.querySelector('.page-title')?.textContent?.trim()).toBe('Accounts');
         expect(root.querySelector('.settings.paned .card.accounts aim-avatar')).toBeTruthy();
         nav.find((b) => b.dataset.section === 'chats')!.click();
-        await wait(0);
-        await el.updateComplete;
-        expect(root.querySelector('.page-title')?.textContent?.trim()).toBe('Appearance');
-        expect(root.querySelector('.settings.paned .card.appearance')).toBeTruthy();
-        expect(root.querySelector('.settings.paned .card.chats')).toBeTruthy();
-        expect(root.querySelector('.back')).toBeNull();
-        expect(root.querySelector('.categories')).toBeNull();
+        await vi.waitFor(async () => {
+            await el.updateComplete;
+            expect(root.querySelector('.page-title')?.textContent?.trim()).toBe('Appearance');
+            expect(root.querySelector('.settings.paned .card.appearance')).toBeTruthy();
+            expect(root.querySelector('.settings.paned .card.chats')).toBeTruthy();
+            expect(root.querySelector('.back')).toBeNull();
+            expect(root.querySelector('.categories')).toBeNull();
+        }, WAIT);
         // Another category: marked, titled; the pane starts at its top.
         const pane = root.querySelector<HTMLElement>('.pane')!;
         pane.scrollTop = 200;
         nav.find((b) => b.dataset.section === 'privacy')!.click();
-        await wait(0);
-        await el.updateComplete;
-        expect(current()).toEqual(['privacy']);
-        expect(root.querySelector('.page-title')?.textContent?.trim()).toBe('Privacy and security');
-        expect(root.querySelector('.card.privacy .contacts-first')).toBeTruthy();
-        expect(root.querySelector<HTMLElement>('.pane')!.scrollTop).toBe(0);
+        await vi.waitFor(async () => {
+            await el.updateComplete;
+            expect(current()).toEqual(['privacy']);
+            expect(root.querySelector('.page-title')?.textContent?.trim()).toBe('Privacy and security');
+            expect(root.querySelector('.card.privacy .contacts-first')).toBeTruthy();
+            expect(root.querySelector<HTMLElement>('.pane')!.scrollTop).toBe(0);
+        }, WAIT);
         // The step back (Esc, the back gesture) closes the dialog: there is no list behind it.
         expect(store.ui.back()).toBe(true);
         expect(store.ui.state.sheets).toEqual([]);
@@ -366,7 +391,7 @@ describe('the preferences sheet', () => {
         const { backend, store, overlays } = await opened();
         store.ui.open('preferences', { section: 'privacy' });
         const el = await sheet<Prefs>(overlays, 'aim-preferences');
-        await wait(30);
+        await quiet(store);
         await el.updateComplete;
         const sw = () => el.shadowRoot!.querySelector<HTMLButtonElement>('.privacy .preserve-history')!;
         const dlg = () => overlays.shadowRoot!.querySelector<HTMLFormElement>('.dialog');
@@ -380,7 +405,7 @@ describe('the preferences sheet', () => {
         expect(sw().getAttribute('aria-checked')).toBe('true');
         // Off erases what was kept, which the dialog says in full.
         sw().click();
-        await wait(20);
+        await vi.waitFor(() => expect(store.ui.state.dialog).toBeTruthy(), WAIT);
         await overlays.updateComplete;
         const dialog = store.ui.state.dialog!;
         expect(dialog.type === 'confirm' && dialog.title).toBe('Stop preserving history?');
@@ -409,47 +434,54 @@ describe('the preferences sheet', () => {
         await type('yes, i understand');
         expect(yes().disabled).toBe(true);
         dlg()!.requestSubmit();
-        await wait(20);
-        expect(store.ui.state.dialog).toBeTruthy();
-        expect(store.settings.get('preserve_history', '1')).toBe('1');
+        await vi.waitFor(async () => {
+            expect(store.ui.state.dialog).toBeTruthy();
+            expect(store.settings.get('preserve_history', '1')).toBe('1');
+        }, WAIT);
         // Cancel leaves the switch on.
         dlg()!.querySelector<HTMLButtonElement>('.cancel')!.click();
-        await wait(20);
-        await el.updateComplete;
-        expect(store.ui.state.dialog).toBeFalsy();
-        expect(store.settings.get('preserve_history', '1')).toBe('1');
-        expect(sw().getAttribute('aria-checked')).toBe('true');
+        await vi.waitFor(async () => {
+            await el.updateComplete;
+            expect(store.ui.state.dialog).toBeFalsy();
+            expect(store.settings.get('preserve_history', '1')).toBe('1');
+            expect(sw().getAttribute('aria-checked')).toBe('true');
+        }, WAIT);
         // So does Esc, even with the phrase typed; a new dialog starts empty.
         sw().click();
-        await wait(20);
-        await overlays.updateComplete;
-        expect(field().value).toBe('');
+        await vi.waitFor(async () => {
+            await overlays.updateComplete;
+            expect(field().value).toBe('');
+        }, WAIT);
         await type('Yes, I understand');
         expect(yes().disabled).toBe(false);
         field().dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, composed: true }));
-        await wait(20);
-        await el.updateComplete;
-        expect(store.ui.state.dialog).toBeFalsy();
-        expect(store.settings.get('preserve_history', '1')).toBe('1');
-        expect(sw().getAttribute('aria-checked')).toBe('true');
+        await vi.waitFor(async () => {
+            await el.updateComplete;
+            expect(store.ui.state.dialog).toBeFalsy();
+            expect(store.settings.get('preserve_history', '1')).toBe('1');
+            expect(sw().getAttribute('aria-checked')).toBe('true');
+        }, WAIT);
         // The phrase as shown (spaces around it trimmed) lets Delete turn it off.
         sw().click();
-        await wait(20);
-        await overlays.updateComplete;
-        expect(yes().disabled).toBe(true);
+        await vi.waitFor(async () => {
+            await overlays.updateComplete;
+            expect(yes().disabled).toBe(true);
+        }, WAIT);
         await type('  Yes, I understand ');
         expect(yes().disabled).toBe(false);
         yes().click();
-        await wait(20);
-        await el.updateComplete;
-        expect(store.settings.get('preserve_history')).toBe('0');
-        expect(sw().getAttribute('aria-checked')).toBe('false');
+        await vi.waitFor(async () => {
+            await el.updateComplete;
+            expect(store.settings.get('preserve_history')).toBe('0');
+            expect(sw().getAttribute('aria-checked')).toBe('false');
+        }, WAIT);
         // On again asks nothing.
         sw().click();
-        await wait(20);
-        await el.updateComplete;
-        expect(store.ui.state.dialog).toBeFalsy();
-        expect(store.settings.get('preserve_history')).toBe('1');
+        await vi.waitFor(async () => {
+            await el.updateComplete;
+            expect(store.ui.state.dialog).toBeFalsy();
+            expect(store.settings.get('preserve_history')).toBe('1');
+        }, WAIT);
         await backend.stop();
     });
 
@@ -471,27 +503,28 @@ describe('the preferences sheet', () => {
         const { backend, store, overlays } = await opened();
         store.ui.open('preferences', { section: 'privacy' });
         const el = await sheet<Prefs>(overlays, 'aim-preferences');
-        await wait(30);
+        await quiet(store);
         await el.updateComplete;
         const sw = () => el.shadowRoot!.querySelector<HTMLButtonElement>('.privacy .server-mute-lists')!;
         expect(sw().getAttribute('aria-checked')).toBe('false');
         expect(el.shadowRoot!.querySelector('.privacy')!.textContent).toContain('sent to your own server');
         const flip = vi.spyOn(pushOf(store), 'setServerMuteLists');
         sw().click();
-        await wait(20);
-        await el.updateComplete;
-        expect(flip).toHaveBeenCalledWith(true);
-        expect(store.settings.get('push_server_mute_lists')).toBe('1');
-        expect(sw().getAttribute('aria-checked')).toBe('true');
+        await vi.waitFor(async () => {
+            await el.updateComplete;
+            expect(flip).toHaveBeenCalledWith(true);
+            expect(store.settings.get('push_server_mute_lists')).toBe('1');
+            expect(sw().getAttribute('aria-checked')).toBe('true');
+        }, WAIT);
         await backend.stop();
     });
 
     it('offers the call devices with a check of each on the Calls page, a pick going to every call', async () => {
         const { backend, store, overlays } = await opened();
-        await wait(30);
+        await quiet(store);
         store.ui.open('preferences', { section: 'calls' });
         const el = await sheet<Prefs>(overlays, 'aim-preferences');
-        await wait(30);
+        await quiet(store);
         await el.updateComplete;
         const root = el.shadowRoot!;
         const card = root.querySelector('.card.call-devices')!;
@@ -761,7 +794,7 @@ describe('the preferences sheet', () => {
         const { backend, store, overlays } = await opened();
         store.ui.open('preferences');
         const el = await sheet<HTMLElement & { updateComplete: Promise<unknown> }>(overlays, 'aim-preferences');
-        await wait(30);
+        await quiet(store);
         await el.updateComplete;
         const root = el.shadowRoot!;
         await go(el, 'privacy');
@@ -795,14 +828,16 @@ describe('the preferences sheet', () => {
         const d = store.ui.state.dialog!;
         expect(d.type === 'confirm' && d.text).toContain('no way to recover');
         if (d.type === 'confirm') d.resolve(true);
-        await wait(50);
-        await el.updateComplete;
-        expect(store.state.storageStatus).toBe('pending-encrypt');
-        expect(store.state.storageBlocked).toBe(false);
-        expect(action().textContent).toContain('Cancel pending encryption');
+        await vi.waitFor(async () => {
+            await el.updateComplete;
+            expect(store.state.storageStatus).toBe('pending-encrypt');
+            expect(store.state.storageBlocked).toBe(false);
+            expect(action().textContent).toContain('Cancel pending encryption');
+        }, WAIT);
         action().click();
-        await wait(50);
-        expect(store.state.storageStatus).toBe('plaintext');
+        await vi.waitFor(async () => {
+            expect(store.state.storageStatus).toBe('plaintext');
+        }, WAIT);
         await backend.stop();
     });
 });
@@ -835,7 +870,7 @@ describe('Encryption, encrypted by default', () => {
         const store = new Store(backend);
         before?.(store);
         await store.begin();
-        await wait(30);
+        await quiet(store);
         afterBegin?.(store);
         const overlays = document.createElement('aim-overlays') as AimOverlays;
         overlays.store = store;
@@ -844,7 +879,7 @@ describe('Encryption, encrypted by default', () => {
         store.ui.open('preferences');
         const el = await sheet<Prefs>(overlays, 'aim-preferences');
         await go(el, 'privacy');
-        await wait(30);
+        await quiet(store);
         await el.updateComplete;
         return { backend, store, el, root: el.shadowRoot! };
     }
@@ -886,13 +921,14 @@ describe('Encryption, encrypted by default', () => {
         expect(now.textContent).toContain('Encrypt now');
         expect(status(root)).toContain('This device can keep the key.');
         now.click();
-        await wait(60);
-        await el.updateComplete;
-        expect(store.ui.state.dialog).toBeFalsy();
-        expect(asked).toContain('device_key_create');
-        expect(store.state.storageStatus).toBe('unlocked');
-        expect(root.querySelector('.storage-status')!.textContent).toBe('Encrypted');
-        expect(root.querySelector('.storage-action')).toBeNull();
+        await vi.waitFor(async () => {
+            await el.updateComplete;
+            expect(store.ui.state.dialog).toBeFalsy();
+            expect(asked).toContain('device_key_create');
+            expect(store.state.storageStatus).toBe('unlocked');
+            expect(root.querySelector('.storage-status')!.textContent).toBe('Encrypted');
+            expect(root.querySelector('.storage-action')).toBeNull();
+        }, WAIT);
         await backend.stop();
     });
 
@@ -963,7 +999,7 @@ describe('the settings categories', () => {
         const { backend, store, overlays } = await opened();
         store.ui.open('preferences');
         const el = await sheet<Prefs>(overlays, 'aim-preferences');
-        await wait(30);
+        await quiet(store);
         await el.updateComplete;
         const all = await pages(el);
         expect(all.map((p) => p.id)).toEqual(['accounts', 'chats', 'calls', 'notifications', 'privacy', 'storage', 'advanced', 'about']);
@@ -1029,7 +1065,7 @@ describe('the settings categories', () => {
         const { backend, store, overlays } = await opened();
         store.ui.open('preferences');
         const el = await sheet<Prefs>(overlays, 'aim-preferences');
-        await wait(30);
+        await quiet(store);
         await el.updateComplete;
         const sub = (id: string) => el.shadowRoot!.querySelector(`.category[data-section="${id}"] .sub`)?.textContent?.trim();
         // A browser tab: no tray, no sent-file copies.
@@ -1097,7 +1133,7 @@ describe('the settings categories', () => {
         const { backend, store, overlays } = await opened();
         store.ui.open('preferences', { section: 'about' });
         const el = await sheet<Prefs>(overlays, 'aim-preferences');
-        await wait(30);
+        await quiet(store);
         await el.updateComplete;
         const root = el.shadowRoot!;
         const value = (cls: string) => root.querySelector(`.about .${cls} .value`)?.textContent?.trim();
@@ -1145,9 +1181,10 @@ describe('the settings categories', () => {
                 await expect(buildKindOf()).resolves.toBe(kind);
                 store.ui.open('preferences', { section: 'about' });
                 const el = await sheet<Prefs>(overlays, 'aim-preferences');
-                await wait(30);
-                await el.updateComplete;
-                expect(el.shadowRoot!.querySelector('.about .runs-in .value')?.textContent?.trim()).toBe(shown);
+                await vi.waitFor(async () => {
+                    await el.updateComplete;
+                    expect(el.shadowRoot!.querySelector('.about .runs-in .value')?.textContent?.trim()).toBe(shown);
+                }, WAIT);
                 const copy = vi.spyOn(store.ui, 'copy').mockResolvedValue(undefined);
                 el.shadowRoot!.querySelector<HTMLButtonElement>('.copy-about')!.click();
                 expect(copy.mock.lastCall![0].split('\n').at(-1)).toBe(`Runs in: ${plain}`);
@@ -1169,7 +1206,7 @@ describe('the settings categories', () => {
         } as never);
         store.ui.open('preferences', { section: 'about' });
         const el = await sheet<Prefs>(overlays, 'aim-preferences');
-        await wait(30);
+        await quiet(store);
         await el.updateComplete;
         expect(el.shadowRoot!.querySelector('.about .media-fixed .value')?.textContent?.trim()).toBe(
             'unavailable: media backend webrtc would not open: its native binding is not in this build',
@@ -1289,7 +1326,7 @@ describe('the auto-download hosts', () => {
         const { backend, store, overlays } = await opened();
         store.ui.open('preferences', { section: 'storage' });
         const el = await sheet<Prefs>(overlays, 'aim-preferences');
-        await wait(30);
+        await quiet(store);
         await el.updateComplete;
         const root = el.shadowRoot!;
         const card = () => root.querySelector('.card.autofetch-hosts')!;
@@ -1305,10 +1342,11 @@ describe('the auto-download hosts', () => {
         expect(card().querySelector('.autofetch-hosts-none')).toBeNull();
 
         rows()[0]!.click();
-        await wait(20);
-        await el.updateComplete;
-        expect(await store.api.autofetchHosts()).toEqual(['cdn.example.net']);
-        expect(rows().map((r) => r.querySelector('.title')!.textContent!.trim())).toEqual(['cdn.example.net']);
+        await vi.waitFor(async () => {
+            await el.updateComplete;
+            expect(await store.api.autofetchHosts()).toEqual(['cdn.example.net']);
+            expect(rows().map((r) => r.querySelector('.title')!.textContent!.trim())).toEqual(['cdn.example.net']);
+        }, WAIT);
         await backend.stop();
     });
 });
@@ -1338,7 +1376,7 @@ describe('unlock with this device', () => {
         store.ui.open('preferences');
         const el = await sheet<Prefs>(overlays, 'aim-preferences');
         await go(el, 'privacy');
-        await wait(20);
+        await quiet(store);
         await el.updateComplete;
         return { backend, el, root: el.shadowRoot! };
     }
@@ -1366,9 +1404,10 @@ describe('unlock with this device', () => {
         await el.updateComplete;
         expect(root.querySelector<HTMLButtonElement>('.device-unlock')!.disabled).toBe(true);
         g.__anotherDeviceUnlock!('');
-        await wait(30);
-        await el.updateComplete;
-        expect(root.querySelector<HTMLButtonElement>('.device-unlock')!.disabled).toBe(false);
+        await vi.waitFor(async () => {
+            await el.updateComplete;
+            expect(root.querySelector<HTMLButtonElement>('.device-unlock')!.disabled).toBe(false);
+        }, WAIT);
         await backend.stop();
     });
 
@@ -1446,8 +1485,9 @@ describe('unlock with this device', () => {
         const now = root.querySelector<HTMLButtonElement>('.storage-action.encrypt-now')!;
         expect(now.textContent).toContain('Encrypt now');
         now.click();
-        await wait(20);
-        expect(s.actions).toEqual(['encrypt']);
+        await vi.waitFor(async () => {
+            expect(s.actions).toEqual(['encrypt']);
+        }, WAIT);
         g.__anotherDeviceUnlock?.('');
         await backend.stop();
     });
