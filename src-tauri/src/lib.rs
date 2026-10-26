@@ -196,12 +196,24 @@ struct CTacky {
 
 type EmitFn = unsafe extern "C" fn(ud: *mut c_void, json: *const c_char, len: usize);
 
+#[cfg(not(feature = "fake-tacky"))]
 unsafe extern "C" {
     fn tacky_create(backend_args: *const *const c_char, emit: EmitFn, ud: *mut c_void) -> *mut CTacky;
     fn tacky_send(t: *mut CTacky, json: *const c_char, len: usize);
     fn tacky_destroy(t: *mut CTacky);
     fn tacky_destroy_wait(t: *mut CTacky, max_ms: std::ffi::c_uint);
 }
+
+// The four functions in Rust, for the tests of the binding and the glue
+// over it without libtacky.a (`make coverage-shell-all`): build.rs links no
+// archive under this feature. Never in a build anyone runs.
+#[cfg(feature = "fake-tacky")]
+pub mod fake_tacky;
+// The Tauri glue's tests, on the real app under a display of their own.
+#[cfg(all(test, feature = "fake-tacky", feature = "desktop", unix, not(target_os = "macos"), not(target_os = "android")))]
+mod app_tests;
+#[cfg(feature = "fake-tacky")]
+use fake_tacky::{tacky_create, tacky_destroy, tacky_destroy_wait, tacky_send};
 
 /// What went wrong before the backend was ever running.
 #[derive(Debug)]
@@ -371,4 +383,127 @@ unsafe extern "C" fn on_emit(ud: *mut c_void, json: *const c_char, len: usize) {
     // Unwinding through a C frame is undefined behaviour, so a panicking sink
     // is swallowed here rather than taking the process down from inside Tcl.
     let _ = catch_unwind(AssertUnwindSafe(|| sink(&owned)));
+}
+
+/// The binding against the fake backend (`fake_tacky.rs`), as the header
+/// says it behaves: the callback on the backend thread, copied bytes, no
+/// callback after destroy.
+#[cfg(all(test, feature = "fake-tacky"))]
+mod binding_tests {
+    use super::fake_tacky::{Event, log};
+    use super::{StartError, Tacky};
+    use std::sync::mpsc::{Receiver, channel};
+    use std::sync::{Arc, Mutex};
+    use std::time::Duration;
+
+    fn start(id: &str, extra: &[&str]) -> (Tacky, Receiver<(String, std::thread::ThreadId)>) {
+        let (tx, rx) = channel();
+        let tx = Mutex::new(tx);
+        let mut args = vec!["--fake-id", id];
+        args.extend_from_slice(extra);
+        let t = Tacky::new(&args, move |f| {
+            let _ = tx.lock().unwrap().send((f.to_owned(), std::thread::current().id()));
+        })
+        .expect("started");
+        (t, rx)
+    }
+
+    fn next(rx: &Receiver<(String, std::thread::ThreadId)>) -> (String, std::thread::ThreadId) {
+        rx.recv_timeout(Duration::from_secs(5)).expect("a frame")
+    }
+
+    #[test]
+    fn the_arguments_reach_the_backend_in_order_and_frames_come_back_on_its_thread() {
+        let (t, rx) = start("b-args", &["--transient", "1"]);
+        assert_eq!(log("b-args"), vec![Event::Created(vec!["--fake-id".into(), "b-args".into(), "--transient".into(), "1".into()])]);
+        assert!(t.send(r#"["roster","list",{},1]"#));
+        let (frame, thread) = next(&rx);
+        assert_eq!(frame, r#"["roster","list",{},1]"#);
+        assert_ne!(thread, std::thread::current().id(), "the sink runs on the backend thread");
+        assert_eq!(format!("{t:?}"), "Tacky { .. }");
+        drop(t);
+        assert_eq!(log("b-args").last(), Some(&Event::Destroyed));
+    }
+
+    #[test]
+    fn a_frame_holding_a_nul_is_refused_and_never_sent() {
+        let (t, rx) = start("b-nul", &[]);
+        assert!(!t.send("[\"a\0\"]"));
+        assert!(t.send("[]"));
+        assert_eq!(next(&rx).0, "[]");
+        assert_eq!(log("b-nul"), vec![Event::Created(vec!["--fake-id".into(), "b-nul".into()]), Event::Sent("[]".into())]);
+    }
+
+    #[test]
+    fn an_argument_holding_a_nul_is_refused_before_c_sees_anything() {
+        let err = Tacky::new(&["--fake-id", "b-badarg", "a\0b"], |_| {}).unwrap_err();
+        assert!(matches!(&err, StartError::BadArgument(a) if a == "a\0b"));
+        assert_eq!(err.to_string(), "backend argument holds a NUL byte: \"a\\0b\"");
+        assert!(log("b-badarg").is_empty(), "nothing was created");
+    }
+
+    #[test]
+    fn a_backend_that_cannot_be_made_is_an_error() {
+        let err = Tacky::new(&["--fake-fail", "1"], |_| {}).unwrap_err();
+        assert!(matches!(err, StartError::Create));
+        assert_eq!(err.to_string(), "tacky_create failed (allocation or thread spawn)");
+        let _: &dyn std::error::Error = &err;
+    }
+
+    #[test]
+    fn a_frame_emitted_while_the_backend_is_made_is_not_lost() {
+        let (_t, rx) = start("b-hello", &["--fake-hello", r#"["event","ready"]"#]);
+        assert_eq!(next(&rx).0, r#"["event","ready"]"#);
+    }
+
+    #[test]
+    fn a_frame_that_is_not_utf8_reaches_the_sink_as_an_error_event() {
+        let (t, rx) = start("b-bytes", &[]);
+        assert!(t.send("!bytes"));
+        let frame = next(&rx).0;
+        assert!(frame.starts_with(r#"["event","error","Background",{"message":"the backend sent a frame that was not UTF-8 (3 bytes)"#), "{frame}");
+    }
+
+    #[test]
+    fn a_panicking_sink_is_caught_and_the_next_frame_still_arrives() {
+        let (tx, rx) = channel();
+        let tx = Mutex::new(tx);
+        let t = Tacky::new(&["--fake-id", "b-panic"], move |f| {
+            if f == "boom" {
+                panic!("the sink panicked");
+            }
+            let _ = tx.lock().unwrap().send(f.to_owned());
+        })
+        .unwrap();
+        assert!(t.send("boom"));
+        assert!(t.send("after"));
+        assert_eq!(rx.recv_timeout(Duration::from_secs(5)).unwrap(), "after");
+    }
+
+    #[test]
+    fn destroy_waiting_names_its_bound_and_no_frame_comes_after_it() {
+        let seen = Arc::new(Mutex::new(Vec::<String>::new()));
+        let s = seen.clone();
+        let t = Tacky::new(&["--fake-id", "b-wait"], move |f| s.lock().unwrap().push(f.to_owned())).unwrap();
+        for n in 0..50 {
+            assert!(t.send(&format!("[{n}]")));
+        }
+        t.destroy_waiting(1234);
+        let after = seen.lock().unwrap().len();
+        assert_eq!(log("b-wait").last(), Some(&Event::DestroyedWaiting(1234)));
+        std::thread::sleep(Duration::from_millis(50));
+        assert_eq!(seen.lock().unwrap().len(), after);
+    }
+
+    #[test]
+    fn the_callback_ignores_a_null_user_data_or_frame() {
+        // SAFETY: both nulls are what the callback must refuse to read.
+        unsafe {
+            super::on_emit(std::ptr::null_mut(), c"x".as_ptr(), 1);
+            let sink: Box<Box<dyn Fn(&str) + Send>> = Box::new(Box::new(|_| panic!("called")));
+            let ud = Box::into_raw(sink);
+            super::on_emit(ud.cast(), std::ptr::null(), 0);
+            drop(Box::from_raw(ud));
+        }
+    }
 }

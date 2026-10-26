@@ -781,11 +781,31 @@ pub fn run() {
     // another.im rather than Windows PowerShell (aumid.rs, issue #28).
     #[cfg(target_os = "windows")]
     crate::aumid_windows::at_start();
-    // On macOS and Linux the main window is made in setup rather than from
-    // the config: with the overlay title bar or not, with an alpha channel
-    // (window_frame.rs).
+    builder()
+        .build(context())
+        .expect("anotherim: the Tauri app failed to start")
+        .run(on_run_event);
+}
+
+/// The app's config and assets. On macOS and Linux the main window is made
+/// in setup rather than from the config: with the overlay title bar or
+/// not, with an alpha channel (window_frame.rs).
+pub(crate) fn context() -> tauri::Context {
     let mut context = tauri::generate_context!();
     window_frame::prepare(&mut context);
+    context
+}
+
+/// The way out: the backend stopped once the event loop has ended.
+pub(crate) fn on_run_event(app: &AppHandle, event: tauri::RunEvent) {
+    if let tauri::RunEvent::Exit = event {
+        stop_backend(app);
+    }
+}
+
+/// The app as `run` builds it: its plugins, state, commands, setup and
+/// window events (the glue's tests build the same one, app_tests.rs).
+pub(crate) fn builder() -> tauri::Builder<tauri::Wry> {
     let builder = tauri::Builder::default();
     // One instance, however many times the app is launched -- for the
     // default store. Not on Android, where the system runs one activity
@@ -1017,11 +1037,4 @@ pub fn run() {
             }
             _ => {}
         })
-        .build(context)
-        .expect("anotherim: the Tauri app failed to start")
-        .run(|app, event| {
-            if let tauri::RunEvent::Exit = event {
-                stop_backend(app);
-            }
-        });
 }

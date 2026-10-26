@@ -86,6 +86,11 @@ fn main() {
 
     println!("cargo:rerun-if-env-changed=TACKY_ROOT");
 
+    // The tests' stand-in (src/fake_tacky.rs): no archive to find or link.
+    if std::env::var_os("CARGO_FEATURE_FAKE_TACKY").is_some() {
+        return;
+    }
+
     let root = tacky_root().unwrap_or_else(|| {
         panic!(
             "the backend was not found (need embed/tacky.h and dist/libtacky.a).\n\

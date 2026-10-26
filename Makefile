@@ -249,7 +249,7 @@ UI_MODULES := $(UI)/node_modules/.installed
         worker-host web web-serve serve web-image web-up web-down systemd-unit web-smoke bench-store webkit-smoke media-smoke scale-smoke web-clean web-tar \
         app app-release bundle bundle-appimage bundle-flatpak bundle-android bundle-android-gms bundle-windows bundle-macos icon-macos clean distclean \
         libtacky-win webrtc-win windows-setup windows-smoke docker-windows \
-        coverage coverage-ui coverage-shell coverage-android
+        coverage coverage-ui coverage-shell coverage-shell-all coverage-android
 
 
 # `make` alone is the browser client (README.md, "From this clone"); `make
@@ -442,6 +442,16 @@ coverage-android:
 	cp -r $(ANDROID_APP)/build/reports/coverage/test/universalGms/debug $(COV_DIR)/android/gms
 	$(PYTHON) tools/jacoco-summary.py $(COV_DIR)/android/free/report.xml:$(ANDROID_APP)/src/main:$(ANDROID_APP)/src/free \
 	    $(COV_DIR)/android/gms/report.xml:$(ANDROID_APP)/src/gms | tee $(COV_DIR)/android/report.txt
+
+## coverage-shell-all: every module of src-tauri/src, the libtacky binding
+##   and the Tauri glue too, its library tests against a fake backend
+##   (feature fake-tacky) and the glue's on the real app under GTK's broadway
+##   display and a session bus of their own: $(COV_DIR)/shell-all/report.txt
+##   (tools/coverage-shell-all.sh). Linux's build: the macOS, Windows and
+##   Android modules are not compiled here and so not counted.
+coverage-shell-all:
+	@test -n "$(LLVM_PROFDATA)" -a -n "$(LLVM_COV)" || { echo "coverage-shell-all: no llvm-profdata/llvm-cov on PATH" >&2; exit 1; }
+	tools/coverage-shell-all.sh $(COV_DIR)/shell-all $(LLVM_PROFDATA) $(LLVM_COV)
 
 # The embed test wants the archive, which is libtacky's whole build (its
 # `make`; the a/v stack included). A clone that only builds the browser client
