@@ -1512,6 +1512,7 @@
   "The message could not be pinned.": "",
   "The message could not be unpinned.": "",
   "The message does not carry a usable key for this file.": "",
+  "The message is back in the field.": "",
   "The message search failed.": "",
   "The messages are deleted on the other side. Here they are cleared from the chat but kept on this device.": "",
   "The microphone is in use by another application.": "",

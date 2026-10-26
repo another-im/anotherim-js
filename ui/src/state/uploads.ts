@@ -130,7 +130,8 @@ export async function uploadAndSend(
 ): Promise<string> {
     const { url, thumb, mime, durationMs, sent, hash } = await uploadOnly(api, acc, chat, file, hooks);
     hooks.onUploaded?.(url, sent);
-    api.messageSendFile(acc, chat, {
+    // A scheduled one answers: its refusal rejects this (the audit of 2026-10-26, finding 8).
+    const answer = api.messageSendFile(acc, chat, {
         url,
         hash,
         caption: hooks.caption,
@@ -151,6 +152,7 @@ export async function uploadAndSend(
         silent: hooks.silent,
         at: hooks.at,
     });
+    if (answer) await answer;
     return url;
 }
 

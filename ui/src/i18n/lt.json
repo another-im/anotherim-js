@@ -1267,6 +1267,7 @@
     "The message could not be pinned.": "Nepavyko prisegti žinutės.",
     "The message could not be unpinned.": "Nepavyko atsegti žinutės.",
     "The message does not carry a usable key for this file.": "Žinutėje nėra tinkamo šio failo rakto.",
+    "The message is back in the field.": "Žinutė grąžinta į įvesties lauką.",
     "The message search failed.": "Žinučių paieška nepavyko.",
     "The microphone is in use by another application.": "Mikrofoną naudoja kita programa.",
     "The new device is used from the next call.": "Naujas įrenginys naudojamas nuo kito skambučio.",

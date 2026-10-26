@@ -1267,6 +1267,7 @@
     "The message could not be pinned.": "Не удалось закрепить сообщение.",
     "The message could not be unpinned.": "Не удалось открепить сообщение.",
     "The message does not carry a usable key for this file.": "В сообщении нет пригодного ключа для этого файла.",
+    "The message is back in the field.": "Сообщение возвращено в поле ввода.",
     "The message search failed.": "Поиск сообщений не удался.",
     "The microphone is in use by another application.": "Микрофон занят другим приложением.",
     "The new device is used from the next call.": "Новое устройство будет использовано со следующего звонка.",

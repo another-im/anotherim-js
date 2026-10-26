@@ -1247,6 +1247,7 @@
     "The message could not be pinned.": "Ziņu neizdevās piespraust.",
     "The message could not be unpinned.": "Ziņu neizdevās atspraust.",
     "The message does not carry a usable key for this file.": "Ziņojumā nav šim failam izmantojamas atslēgas.",
+    "The message is back in the field.": "Ziņa ir atgriezta ievades laukā.",
     "The message search failed.": "Ziņu meklēšana neizdevās.",
     "The microphone is in use by another application.": "Mikrofonu izmanto cita lietotne.",
     "The new device is used from the next call.": "Jaunā ierīce tiks izmantota no nākamā zvana.",

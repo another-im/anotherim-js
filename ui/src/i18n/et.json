@@ -1232,6 +1232,7 @@
     "The message could not be pinned.": "Sõnumit ei õnnestunud kinnitada.",
     "The message could not be unpinned.": "Sõnumi kinnitust ei õnnestunud eemaldada.",
     "The message does not carry a usable key for this file.": "Sõnumis pole selle faili jaoks kasutatavat võtit.",
+    "The message is back in the field.": "Sõnum on tagasi sisestusväljal.",
     "The message search failed.": "Sõnumite otsing nurjus.",
     "The microphone is in use by another application.": "Mikrofon on teise rakenduse kasutuses.",
     "The new device is used from the next call.": "Uut seadet kasutatakse alates järgmisest kõnest.",

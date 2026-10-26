@@ -61,7 +61,9 @@ export class Schedule extends Observable {
             }
             this.changed();
         });
-        store.onScheduleRefused = (err) => store.ui.toast(refusalText(err), 6000);
+        // The reason, and that nothing was lost: the message is back in the
+        // composer (drafts.ts, `restore`; the audit of 2026-10-26, finding 8).
+        store.onScheduleRefused = (err) => store.ui.toast(`${refusalText(err)} ${t('The message is back in the field.')}`, 8000);
     }
 
     /** The chat's scheduled messages by their time; [] until read (and the read is started). */

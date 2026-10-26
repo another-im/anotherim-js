@@ -1232,6 +1232,7 @@
     "The message could not be pinned.": "Viestiä ei voitu kiinnittää.",
     "The message could not be unpinned.": "Viestin kiinnitystä ei voitu poistaa.",
     "The message does not carry a usable key for this file.": "Viestissä ei ole tälle tiedostolle käyttökelpoista avainta.",
+    "The message is back in the field.": "Viesti on palautettu kirjoituskenttään.",
     "The message search failed.": "Viestihaku epäonnistui.",
     "The microphone is in use by another application.": "Mikrofoni on toisen sovelluksen käytössä.",
     "The new device is used from the next call.": "Uutta laitetta käytetään seuraavasta puhelusta alkaen.",

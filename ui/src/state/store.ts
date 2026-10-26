@@ -195,6 +195,21 @@ function runOpenHook(fn: (store: Store) => void, store: Store): void {
 export const CANNOT_CALL = t('This contact cannot take a call right now.');
 
 /** The TCP endpoint and the route the sign-in sheet may name beside the JID (see `Store.signIn`). */
+/**
+ * A scheduled send the backend refused at once (`message send`, `send_file`
+ * or `send_album` with `at`): what to put back into the chat's composer.
+ */
+export interface ScheduledSend {
+    acc: string;
+    chat: string;
+    /** The words: the message, or the files' caption. */
+    body: string;
+    replyTo: number;
+    mentions: Mention[];
+    files: File[];
+    at: number;
+}
+
 export interface SignInServer {
     host?: string;
     /** 0 or absent: the default (5222, or 5223 under direct TLS). */
@@ -561,7 +576,11 @@ export class Store {
             ...opts,
         });
         if (opts.at) {
-            detach(sent.catch((err: unknown) => this.onScheduleRefused?.(err)), 'message.send');
+            const what: ScheduledSend = { acc: activeAccount, chat: openChat, body, replyTo, mentions, files: [], at: opts.at };
+            detach(
+                sent.catch((err: unknown) => this.#scheduleRefused(err, what)),
+                'message.send',
+            );
             return;
         }
         detach(sent, 'message.send');
@@ -570,10 +589,35 @@ export class Store {
 
     /**
      * Told when a scheduled send is refused at once ({SCHEDULE TOO_FAR} and
-     * the like): `state/schedule.ts` puts it in a toast, since no row exists
-     * to carry the error.
+     * the like), with what was sent: `state/schedule.ts` puts the reason in a
+     * toast, since no row exists to carry the error, and the composer gets
+     * the message back (`onScheduleRestore`, the drafts': the audit of
+     * 2026-10-26, finding 8 -- the draft, the tray and the page's rows were
+     * gone by the time the refusal came, and nothing was left to retry).
      */
-    onScheduleRefused: ((err: unknown) => void) | null = null;
+    onScheduleRefused: ((err: unknown, sent: ScheduledSend) => void) | null = null;
+    /** Puts a refused scheduled message back into its chat's composer (state/drafts.ts). */
+    onScheduleRestore: ((sent: ScheduledSend) => void) | null = null;
+
+    #scheduleRefused(err: unknown, sent: ScheduledSend): void {
+        this.onScheduleRestore?.(sent);
+        this.onScheduleRefused?.(err, sent);
+    }
+
+    /**
+     * A scheduled file's answer: `send_file`/`send_album` with `at` is a
+     * request, and a refusal puts the files back (`#scheduleRefused`) with
+     * their caption and reply.
+     */
+    #scheduledAnswer(answer: Promise<unknown> | undefined, sent: ScheduledSend): void {
+        if (answer) detach(answer.catch((err: unknown) => this.#scheduleRefused(err, sent)), 'message.send_file');
+    }
+
+    /** What a scheduled file send was, from `#sends`/`#sendOpts`. */
+    #scheduledFile(acc: string, chat: string, file: File): ScheduledSend {
+        const s = this.#sends.get(file);
+        return { acc, chat, body: s?.caption ?? '', replyTo: s?.replyTo ?? 0, mentions: s?.mentions ?? [], files: [file], at: this.#sendOpts.get(file)?.at ?? 0 };
+    }
 
     /**
      * Forward a row to another chat: a notify, and the copy arrives there as
@@ -696,8 +740,12 @@ export class Store {
             (async () => {
                 const got = await Promise.all(files.map((f, i) => this.#albumShare(ids[i]!, acc, chat, f)));
                 const shares = got.filter((s): s is AlbumShare => !!s);
-                if (shares.length >= 2) this.api.messageSendAlbum(acc, chat, shares, caption, replyTo, fit, opts);
-                else if (shares.length === 1) this.api.messageSendFile(acc, chat, { url: '', ...shares[0]!, caption, replyTo, mentions: fit, ...opts });
+                // A scheduled album the backend refuses comes back whole into
+                // the composer: every file, the caption and the reply.
+                const what: ScheduledSend = { acc, chat, body: caption, replyTo, mentions, files: [...files], at: opts.at ?? 0 };
+                if (shares.length >= 2) this.#scheduledAnswer(this.api.messageSendAlbum(acc, chat, shares, caption, replyTo, fit, opts), what);
+                else if (shares.length === 1)
+                    this.#scheduledAnswer(this.api.messageSendFile(acc, chat, { url: '', ...shares[0]!, caption, replyTo, mentions: fit, ...opts }), what);
                 else if (caption) this.send(caption, replyTo, fit, opts);
                 for (const s of shares) if (s.path && this.backend.files?.keep) this.#releaseKept(s.path);
                 // Held until the backend's rows quote these paths or urls;
@@ -922,7 +970,7 @@ export class Store {
                     // backend's, which names this path, and from there to
                     // the attachment once the url lands (`#fetchOwnLanded`).
                     if (shot) this.#lendPreview(id, path, shot, file);
-                    this.api.messageSendFile(acc, chat, {
+                    const answer = this.api.messageSendFile(acc, chat, {
                         url: '',
                         path,
                         name: file.name,
@@ -938,6 +986,7 @@ export class Store {
                         ...this.#sends.get(file),
                         ...this.#sendOpts.get(file),
                     });
+                    this.#scheduledAnswer(answer, this.#scheduledFile(acc, chat, file));
                     // Held until the backend's row, which names this path,
                     // arrives as `message <New>`; the timer only guards
                     // against a lost event.
@@ -1474,6 +1523,13 @@ export class Store {
             .catch((err: unknown) => {
                 if (err instanceof Error && err.name === 'AbortError') {
                     this.#dropUpload(id);
+                    return;
+                }
+                // A scheduled file uploaded but refused by the scheduler: the
+                // file goes back into the composer, not to a row with Retry.
+                if (this.#sendOpts.get(file)?.at && this.#state.uploads.find((u) => u.id === id)?.url) {
+                    this.#dropUpload(id);
+                    this.#scheduleRefused(err, this.#scheduledFile(acc, chat, file));
                     return;
                 }
                 // Kept on screen rather than dropped: the file is still in the

@@ -28,6 +28,13 @@ import type { AimScheduleSheet } from '../src/views/schedule-sheet.js';
 import type { AimScheduledView } from '../src/views/scheduled-view.js';
 import { laterDay, laterLabel } from '../src/views/format.js';
 import { waitUntil } from './timing.js';
+import { httpPut } from '../src/protocol/http.js';
+
+// The page's own upload (a browser's) to the mock's slot: taken, nothing on the network.
+vi.mock('../src/protocol/http.js', async (orig) => ({
+    ...(await orig<typeof import('../src/protocol/http.js')>()),
+    httpPut: vi.fn(async () => undefined),
+}));
 
 /*
  * Silent and scheduled send (the user, 2026-10-26; libtacky 1.1.4's
@@ -240,13 +247,73 @@ describe('scheduled messages against the mock', () => {
         schedule(store);
         drafts(store).send(ACC, PAVEL, [], { at: Date.now() * 1000 + 2 * 365 * 24 * HOUR_US });
         await until(() => store.ui.state.toast !== '');
-        expect(store.ui.state.toast).toBe('That time is too far ahead to schedule.');
+        expect(store.ui.state.toast).toBe('That time is too far ahead to schedule. The message is back in the field.');
+        expect(drafts(store).get(ACC, PAVEL).text).toBe('in two years');
         expect(refusalText(new Error('the chat has as many scheduled messages as the scheduler takes (100)'))).toBe(
             'Too many scheduled messages already.',
         );
         expect(refusalText(new Error('a message to a room is scheduled only while we are its MUC/Sub subscriber'))).toMatch(/subscribed/);
         expect(refusalText(new Error('boom'))).toBe('Could not schedule the message: boom');
         await backend.stop();
+    });
+
+    it('puts a refused message back into the composer: words and reply, a file and its caption, an album (the audit of 2026-10-26, finding 8)', async () => {
+        const tooFar = () => Date.now() * 1000 + 2 * 365 * 24 * HOUR_US;
+        for (const hostUploads of [false, true]) {
+            const backend = new Backend(new MockTransport({ autoScript: false, hostUploads }), { timeoutMs: 2000 });
+            await backend.start();
+            const store = new Store(backend);
+            await store.begin();
+            await store.openChat(PAVEL);
+            schedule(store);
+            const d = drafts(store);
+            const back = async () => {
+                await until(() => store.ui.state.toast !== '');
+                expect(store.ui.state.toast).toBe('That time is too far ahead to schedule. The message is back in the field.');
+                store.ui.state.toast = '';
+            };
+
+            // Words, with the reply banner they had.
+            const answered = store.state.messages.at(-1)!;
+            d.replyTo(ACC, PAVEL, answered);
+            const banner = d.get(ACC, PAVEL).reply;
+            d.setText(ACC, PAVEL, 'a long message');
+            d.send(ACC, PAVEL, [], { at: tooFar() });
+            expect(d.get(ACC, PAVEL).text).toBe('');
+            await back();
+            expect(d.get(ACC, PAVEL)).toMatchObject({ text: 'a long message', reply: banner });
+            d.setText(ACC, PAVEL, '');
+            d.cancelReply(ACC, PAVEL);
+
+            // A file and its caption; the words typed meanwhile are kept after them.
+            const pond = new File(['pond'], 'pond.jpg', { type: 'image/jpeg' });
+            d.attach(ACC, PAVEL, [pond]);
+            d.setText(ACC, PAVEL, 'the pond');
+            d.send(ACC, PAVEL, [], { at: tooFar() });
+            expect(d.get(ACC, PAVEL).tray).toEqual([]);
+            d.setText(ACC, PAVEL, 'and more');
+            await back();
+            expect(d.get(ACC, PAVEL).text).toBe('the pond\nand more');
+            expect(d.get(ACC, PAVEL).tray.map((f) => f.file)).toEqual([pond]);
+            expect(store.state.uploads).toEqual([]);
+            d.unattach(ACC, PAVEL, d.get(ACC, PAVEL).tray[0]!.id);
+            d.setText(ACC, PAVEL, '');
+
+            // An album: every file and the caption.
+            const a = new File(['a'], 'a.jpg', { type: 'image/jpeg' });
+            const b = new File(['b'], 'b.jpg', { type: 'image/jpeg' });
+            d.attach(ACC, PAVEL, [a, b]);
+            d.setText(ACC, PAVEL, 'two');
+            d.send(ACC, PAVEL, [], { at: tooFar() });
+            await back();
+            expect(d.get(ACC, PAVEL).text).toBe('two');
+            expect(d.get(ACC, PAVEL).tray.map((f) => f.file)).toEqual([a, b]);
+            expect(store.state.uploads).toEqual([]);
+            // Nothing went into the scheduled list.
+            expect(schedule(store).count(ACC, PAVEL)).toBe(0);
+            await backend.stop();
+        }
+        expect(httpPut).toHaveBeenCalled();
     });
 
     it('reads a chat again on schedule <Changed>, and empties it at a count of 0', async () => {

@@ -233,6 +233,9 @@ export class Drafts {
         }
         if (!body && !d.tray.length) return;
         const replyTo = d.reply?.ts ?? 0;
+        // A scheduled one may be refused at once; its reply banner is
+        // remembered so `restore` can put it back as it was.
+        if (opts.at && d.reply) this.#replies.set(`${key(acc, jid)}\n${d.reply.ts}`, d.reply);
         // Sent without sound or scheduled (the Send button's menu): the
         // options go with the files and their caption too (libtacky sends a
         // scheduled caption a second after its file); a plain send is
@@ -255,6 +258,42 @@ export class Drafts {
         }
         this.#put(acc, jid, { text: '', tray: [], reply: null });
         this.onSent?.(acc, jid);
+    }
+
+    /** Reply banners of scheduled sends not answered yet, by chat and stamp. */
+    #replies = new Map<string, ReplyTarget>();
+
+    /**
+     * A scheduled message the backend refused at once (store.ts,
+     * `onScheduleRestore`; the audit of 2026-10-26, finding 8): its words,
+     * files and reply go back into the chat's composer. Words typed since
+     * stay, after the refused ones; files picked since stay, after them; a
+     * reply begun since wins over the old one. An edit up in the chat is
+     * left alone: what it displaced (the stash) gets the words instead.
+     */
+    restore(sent: { acc: string; chat: string; body: string; replyTo: number; files: readonly File[] }): void {
+        const { acc, chat } = sent;
+        const k = key(acc, chat);
+        const reply = sent.replyTo ? this.#replies.get(`${k}\n${sent.replyTo}`) : undefined;
+        if (sent.replyTo) this.#replies.delete(`${k}\n${sent.replyTo}`);
+        const join = (old: string) => (sent.body && old.trim() ? `${sent.body}\n${old}` : sent.body || old);
+        const d = this.get(acc, chat);
+        if (d.editing) {
+            this.#stash.set(k, join(this.#stash.get(k) ?? ''));
+        } else {
+            this.#put(acc, chat, {
+                text: join(d.text),
+                at: Date.now(),
+                reply: d.reply ?? reply ?? (sent.replyTo ? { ts: sent.replyTo, body: '', outgoing: false, author: '' } : null),
+            });
+        }
+        if (sent.files.length) {
+            const before = this.get(acc, chat).tray;
+            this.#put(acc, chat, { tray: [] });
+            this.attach(acc, chat, sent.files);
+            this.#put(acc, chat, { tray: [...this.get(acc, chat).tray, ...before] });
+        }
+        this.onText?.(acc, chat, this.get(acc, chat).text);
     }
 
     #put(acc: string, jid: string, part: Partial<Draft>): void {
@@ -307,6 +346,8 @@ export function drafts(store: Store): Drafts {
         const d = new Drafts(s);
         // The PEP half (NOTIFY.md §3) rides on the same object.
         attachDraftSync(s, d);
+        // A scheduled send refused at once comes back into its composer.
+        s.onScheduleRestore = (sent) => d.restore(sent);
         return d;
     });
 }

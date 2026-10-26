@@ -887,8 +887,12 @@ export class TackyApi {
             /** Mentions in the caption (code points into it): they ride on the caption message. */
             mentions?: Mention[];
         } & SendOptions,
-    ): void {
-        this.wire.tell.message.send_file({
+    ): Promise<unknown> | undefined {
+        // A scheduled one is a request: libtacky refuses it now and keeps
+        // nothing ({SCHEDULE TOO_FAR|NOT_READY|...}), and the page puts the
+        // draft back on that answer (the audit of 2026-10-26, finding 8).
+        // A plain send stays the notify it always was.
+        const args = {
             ...(share.hash ? { hash: share.hash } : {}),
             ...(share.caption?.trim() ? { caption: share.caption } : {}),
             ...(share.replyTo ? { reply_to_ts: share.replyTo } : {}),
@@ -906,7 +910,10 @@ export class TackyApi {
             'thumb-height': share.thumbHeight ?? 0,
             ...(share.kind ? { kind: share.kind, duration: Math.round(share.duration ?? 0) } : {}),
             ...(share.width && share.height ? { width: Math.round(share.width), height: Math.round(share.height) } : {}),
-        });
+        };
+        if (share.at) return this.wire.message.send_file(args);
+        this.wire.tell.message.send_file(args);
+        return undefined;
     }
 
     /**
@@ -916,8 +923,17 @@ export class TackyApi {
      * by one and the caption after; either way every row comes back as
      * `message <New>`.
      */
-    messageSendAlbum(acc: string, jid: string, files: AlbumShare[], caption = '', replyTo = 0, mentions: Mention[] = [], opts: SendOptions = {}): void {
-        this.wire.tell.message.send_album({
+    messageSendAlbum(
+        acc: string,
+        jid: string,
+        files: AlbumShare[],
+        caption = '',
+        replyTo = 0,
+        mentions: Mention[] = [],
+        opts: SendOptions = {},
+    ): Promise<unknown> | undefined {
+        // Scheduled: a request, as `messageSendFile`'s.
+        const args = {
             acc,
             chat: jid,
             ...sendOptions(opts),
@@ -934,7 +950,10 @@ export class TackyApi {
                 ...(f.duration ? { duration: Math.round(f.duration) } : {}),
                 ...(f.width && f.height ? { width: Math.round(f.width), height: Math.round(f.height) } : {}),
             })),
-        });
+        };
+        if (opts.at) return this.wire.message.send_album(args);
+        this.wire.tell.message.send_album(args);
+        return undefined;
     }
 
     /**
