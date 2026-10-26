@@ -141,18 +141,51 @@ object ChatNotices {
    * (DeviceLock.kt; libtacky's `notify <Sealed>`, which says who and never
    * what), for the chat whose notice is `prev`: `count` how many came since
    * the lock. Unlike a push's, the count starts at the lock, so a readable
-   * notice from before keeps its lines and gains "N more new messages" for
-   * them rather than being taken to show them already; anything else is a
-   * sealed notice of that many, the larger of a push's count and this one
-   * where a push's is showing. It rings: these are new messages.
+   * notice from before is counted on top of ("3 new messages" for the one
+   * read and two since) rather than being taken to show them already;
+   * anything else is a sealed notice of that many, the larger of a push's
+   * count and this one where a push's is showing. It rings: these are new
+   * messages.
+   *
+   * Never with the lines of a readable notice from before the lock (the
+   * audit of 2026-10-26, finding 3): they were the message text, and a
+   * ring that woke the screen showed them over the keyguard again. The
+   * lock seals them ([seal]); this drops any still there.
    */
   fun locked(prev: Notice?, key: String, acc: String, jid: String, title: String, body: String, count: Int, now: Long): Post {
-    if (prev != null && prev.readable) {
-      val sealed = prev.read + count
-      return Post(prev.copy(sealed = sealed, at = now, rung = sealed, rungAt = now), true)
+    // What was read before the lock (a readable notice, or one [seal]ed at
+    // the lock, which keeps its `read`) is counted under the new ones.
+    if (prev != null && prev.read > 0) {
+      val n = maxOf(prev.read + count, if (prev.readable) 0 else prev.sealed)
+      return Post(Notice(key, acc, jid, title, emptyList(), prev.read, n, PushNotices.newMessages(n), now, rung = n, rungAt = now), true)
     }
     val n = maxOf(count, prev?.sealed ?: 0, 1)
-    return Post(Notice(key, acc, jid, title, emptyList(), 0, n, body, now, rung = n, rungAt = now), true)
+    return Post(Notice(key, acc, jid, title, emptyList(), 0, n, if (n == count) body else PushNotices.newMessages(n), now, rung = n, rungAt = now), true)
+  }
+
+  /**
+   * A readable notice made sealed as the messages lock with the phone
+   * (DeviceLock's close; the audit of 2026-10-26, finding 3): the chat and
+   * how many, never what. Null for a notice that is sealed already. It does
+   * not ring: nothing new came; its ring is kept, so the reader's next
+   * line for the same messages does not ring either.
+   */
+  fun seal(prev: Notice, now: Long): Notice? {
+    if (!prev.readable) return null
+    val n = prev.count
+    return Notice(prev.key, prev.acc, prev.jid, prev.title, emptyList(), prev.read, n, PushNotices.newMessages(n), now, rung = prev.rung, rungAt = prev.rungAt)
+  }
+
+  /**
+   * A message read while the messages lock with the phone (between
+   * DeviceLock's close and the person's return: one the page had in hand
+   * as the tier closed): the chat and how many, never what. `unread` is
+   * tacky's count for the chat (0: not known, one more than shown). It
+   * rings: it is new.
+   */
+  fun readWhileSealed(prev: Notice?, key: String, acc: String, jid: String, title: String, unread: Int, now: Long): Post {
+    val n = if (unread > 0) unread else (prev?.count ?: 0) + 1
+    return Post(Notice(key, acc, jid, title, emptyList(), prev?.read ?: 0, n, PushNotices.newMessages(n), now, rung = n, rungAt = now), true)
   }
 
   /** "2 more new messages": the line under a readable notice for what a push counted beyond it. */

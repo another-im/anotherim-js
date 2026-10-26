@@ -64,6 +64,14 @@ object ShellNotifications {
   /** What this process posted last, by key, until the active list shows it (ChatNotices.shade). */
   private val posted = HashMap<String, ChatNotices.Notice>()
 
+  /**
+   * Whether the messages are locked with the phone ([sealAll], until
+   * [present]): a message read meanwhile (one the page had in hand as the
+   * tier closed) is shown sealed, never its words.
+   */
+  @Volatile
+  private var sealing = false
+
   fun allowed(context: Context): Boolean {
     if (Build.VERSION.SDK_INT >= 33 &&
       ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
@@ -120,9 +128,60 @@ object ShellNotifications {
     val key = ChatNotices.key(rawKey)
     val now = System.currentTimeMillis()
     val shade = shade(context, now)
-    val post = ChatNotices.readable(shade[key], key, acc, jid, title, sender, text, unread, now)
+    val post = if (sealing) ChatNotices.readWhileSealed(shade[key], key, acc, jid, title, unread, now)
+    else ChatNotices.readable(shade[key], key, acc, jid, title, sender, text, unread, now)
     post(context, post.notice, silent || !post.alert, shade, quietChannel)
   }
+
+  /**
+   * The messages lock with the phone (DeviceLock's close; the audit of
+   * 2026-10-26, finding 3): every chat's notice that shows messages is
+   * posted again sealed -- the chat and how many, never what -- without a
+   * sound, so the words read before the lock are not left on the lock
+   * screen; until [present], a message read is shown sealed too.
+   */
+  @Synchronized
+  fun sealAll(context: Context) {
+    sealing = true
+    val now = System.currentTimeMillis()
+    val shade = shade(context, now)
+    for (n in shade.values.toList()) {
+      val sealed = ChatNotices.seal(n, now) ?: continue
+      // On the channel the notice is on now, so the update moves nothing.
+      val quiet = channelOf(context, n.key) == QUIET_CHANNEL
+      post(context, sealed, true, shade, quiet)
+    }
+  }
+
+  /** The person is back (the phone unlocked): messages read from here on show their words again. */
+  fun present() {
+    sealing = false
+  }
+
+  /** The channel a chat's notice showing is on, or null. */
+  private fun channelOf(context: Context, key: String): String? {
+    val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+    return try {
+      nm.activeNotifications.firstOrNull { it.id == id(key) }?.notification?.channelId
+    } catch (_: RuntimeException) {
+      null
+    }
+  }
+
+  /**
+   * What the lock screen shows of a notice when the person chose to hide
+   * sensitive content, or a notice is PRIVATE there: the chat, or the app,
+   * and how many, never a message's words.
+   */
+  private fun publicVersion(context: Context, channel: String, title: String, count: Int): Notification =
+    NotificationCompat.Builder(context, channel)
+      .setSmallIcon(R.drawable.ic_stat_notify)
+      .setContentTitle(title)
+      .setContentText(PushNotices.newMessages(count))
+      .setNumber(count)
+      .setCategory(Notification.CATEGORY_MESSAGE)
+      .setGroup(GROUP)
+      .build()
 
   /**
    * A push's own summary ("3 new messages", PushNotices): `count` the
@@ -184,6 +243,10 @@ object ShellNotifications {
       .setSilent(silent || quietChannel)
       .setContentIntent(tap)
       .setGroup(GROUP)
+      // The words only where the phone shows private content; elsewhere
+      // the chat and how many (the audit of 2026-10-26, finding 3).
+      .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+      .setPublicVersion(publicVersion(context, PushNotices.channelFor(quietChannel), n.title, n.count))
       .addExtras(Bundle().apply {
         putString(EXTRA_KEY, n.key)
         putString(EXTRA_STATE, ChatNotices.toJson(n))
@@ -291,6 +354,17 @@ object ShellNotifications {
       .setOnlyAlertOnce(true)
       .setAutoCancel(true)
       .setContentIntent(tap)
+      // Its lines are the chats' newest words: private, as theirs are.
+      .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+      .setPublicVersion(
+        NotificationCompat.Builder(context, CHANNEL)
+          .setSmallIcon(R.drawable.ic_stat_notify)
+          .setContentTitle(summary.title)
+          .setContentText(summary.text)
+          .setGroup(GROUP)
+          .setGroupSummary(true)
+          .build()
+      )
       .build()
     NotificationManagerCompat.from(context).notify(SUMMARY_ID, n)
   }

@@ -109,11 +109,64 @@ class ShellNotificationsTest {
     assertEquals("2 new messages", n.extras.getCharSequence(Notification.EXTRA_TEXT).toString())
     assertEquals(2, n.number)
     assertEquals(ShellNotifications.QUIET_CHANNEL, n.channelId)
-    // Over a readable notice from before: its lines stay, "N more" under them.
+    // Over a readable notice from before: its lines go (the audit of
+    // 2026-10-26, finding 3), the count takes them in.
     ShellNotifications.showMessage(app, room, "Room", "before", "ann@x", "room@muc.x", sender = "mira", unread = 1)
     ShellNotifications.showLocked(app, room, "Room", "1 new message", "ann@x", "room@muc.x", 1)
-    val style = NotificationCompat.MessagingStyle.extractMessagingStyleFromNotification(chat(room)!!)!!
-    assertEquals(listOf("before", ChatNotices.moreText(1)), style.messages.map { it.text.toString() })
+    val r = chat(room)!!
+    assertNull(NotificationCompat.MessagingStyle.extractMessagingStyleFromNotification(r))
+    assertEquals("2 new messages", r.extras.getCharSequence(Notification.EXTRA_TEXT).toString())
+  }
+
+  /** Every word a notice carries: its title and text, the lines of its style, its extras' state. */
+  private fun words(n: Notification): String {
+    val x = n.extras
+    val lines = x.getParcelableArray(Notification.EXTRA_MESSAGES)?.joinToString(" ") { (it as Bundle).getCharSequence("text").toString() } ?: ""
+    return listOf(
+      x.getCharSequence(Notification.EXTRA_TITLE), x.getCharSequence(Notification.EXTRA_TEXT),
+      x.getCharSequence(Notification.EXTRA_BIG_TEXT), lines, x.getString("im.another.messenger.notice"),
+      x.getCharSequenceArray(Notification.EXTRA_TEXT_LINES)?.joinToString(" "),
+    ).joinToString(" ")
+  }
+
+  @Test fun everyNoticeIsPrivateWithAPublicVersionThatSaysWhoAndHowManyNeverWhat() {
+    ShellNotifications.showMessage(app, bob, "Bob", "the door code is 4711", "ann@x", "bob@x", unread = 1)
+    ShellNotifications.showSealed(app, room, "Room", "3 new messages", "ann@x", "room@muc.x", 3)
+    for (n in listOf(chat(bob)!!, chat(room)!!, summary()!!)) {
+      assertEquals(Notification.VISIBILITY_PRIVATE, n.visibility)
+      val pub = n.publicVersion!!
+      assertFalse(words(pub).contains("4711"))
+    }
+    assertTrue(words(chat(bob)!!).contains("4711"))
+    val pub = chat(bob)!!.publicVersion!!
+    assertEquals("Bob", pub.extras.getCharSequence(Notification.EXTRA_TITLE).toString())
+    assertEquals("1 new message", pub.extras.getCharSequence(Notification.EXTRA_TEXT).toString())
+  }
+
+  @Test fun theLockSealsTheShownMessagesQuietlyAndUntilThePersonIsBackNoWordsAreShown() {
+    ShellNotifications.showMessage(app, bob, "Bob", "the door code is 4711", "ann@x", "bob@x", unread = 1)
+    ShellNotifications.showMessage(app, room, "Room", "and the alarm 1234", "ann@x", "room@muc.x", sender = "mira", unread = 1, quietChannel = true)
+    ShellNotifications.sealAll(app)
+    val b = chat(bob)!!
+    val r = chat(room)!!
+    for (n in listOf(b, r, summary()!!)) {
+      assertFalse(words(n).contains("4711"))
+      assertFalse(words(n).contains("1234"))
+    }
+    assertEquals("1 new message", b.extras.getCharSequence(Notification.EXTRA_TEXT).toString())
+    assertNull(NotificationCompat.MessagingStyle.extractMessagingStyleFromNotification(b))
+    // posted again without a sound, each on the channel it was on
+    assertEquals(NotificationCompat.GROUP_ALERT_SUMMARY, NotificationCompat.getGroupAlertBehavior(b))
+    assertEquals(ShellNotifications.CHANNEL, b.channelId)
+    assertEquals(ShellNotifications.QUIET_CHANNEL, r.channelId)
+    // a message read meanwhile is sealed too
+    ShellNotifications.showMessage(app, bob, "Bob", "it is 4711", "ann@x", "bob@x", unread = 2)
+    assertFalse(words(chat(bob)!!).contains("4711"))
+    assertEquals("2 new messages", chat(bob)!!.extras.getCharSequence(Notification.EXTRA_TEXT).toString())
+    // the person is back: words again
+    ShellNotifications.present()
+    ShellNotifications.showMessage(app, bob, "Bob", "hello", "ann@x", "bob@x", unread = 3)
+    assertTrue(words(chat(bob)!!).contains("hello"))
   }
 
   @Test fun twoChatsAreGatheredUnderASummaryThatGoesWithTheSecondToLast() {

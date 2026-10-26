@@ -36,4 +36,27 @@ class DeviceLockTest {
     assertNull(DeviceLock.requestFor("android.intent.action.SCREEN_ON", secure = true, inCall = false))
     assertNull(DeviceLock.requestFor(null, secure = true, inCall = false))
   }
+
+  // -- calls (the audit of 2026-10-26, finding 4) -------------------------------------
+
+  private val screenOn = "android.intent.action.SCREEN_ON"
+
+  @Test fun duringACallTheKeyguardIsTheWordAProximityScreenOffNeverLocksIt() {
+    // the ear: the screen off and on, the keyguard never locked
+    assertNull(DeviceLock.requestFor(screenOff, secure = true, inCall = true, keyguardLocked = false))
+    assertNull(DeviceLock.requestFor(screenOn, secure = true, inCall = true, keyguardLocked = false))
+    // a power button that locks at once, or the screen back on over a locked keyguard
+    assertEquals("{}", DeviceLock.requestFor(screenOff, secure = true, inCall = true, keyguardLocked = true))
+    assertEquals("{}", DeviceLock.requestFor(screenOn, secure = true, inCall = true, keyguardLocked = true))
+    // no secure lock: nothing to close with; no call: the screen going off did it already
+    assertNull(DeviceLock.requestFor(screenOn, secure = false, inCall = true, keyguardLocked = true))
+    assertNull(DeviceLock.requestFor(screenOn, secure = true, inCall = false, keyguardLocked = true))
+  }
+
+  @Test fun theWindowShowsOverTheKeyguardOnlyForACallWithTheMessagesClosed() {
+    assertTrue(DeviceLock.showsOverLock(inCall = true, mainOpen = false))
+    assertFalse(DeviceLock.showsOverLock(inCall = true, mainOpen = true))
+    assertFalse(DeviceLock.showsOverLock(inCall = false, mainOpen = false))
+    assertFalse(DeviceLock.showsOverLock(inCall = false, mainOpen = true))
+  }
 }

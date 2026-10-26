@@ -156,6 +156,56 @@ class WatchesTest {
     DeviceLock.watch(app)
   }
 
+  private fun keyguardLocked(yes: Boolean) =
+    shadowOf(app.getSystemService(KeyguardManager::class.java)).setKeyguardLocked(yes)
+
+  @Test fun aPhoneLockedDuringACallClosesTheMessagesWhichLibtackyHoldsUntilTheCallEnds() {
+    val s = Shell()
+    keyguardSecure(true)
+    CallsShell.get(app).coordinator.backendEvent("Outgoing", "ann@x", "s1", "bob@x", false)
+    shadowOf(Looper.getMainLooper()).idle()
+    // the ear: nothing
+    app.sendBroadcast(Intent(Intent.ACTION_SCREEN_OFF))
+    app.sendBroadcast(Intent(Intent.ACTION_SCREEN_ON))
+    shadowOf(Looper.getMainLooper()).idle()
+    Thread.sleep(50)
+    assertTrue(NativeFake.requests.none { it.startsWith("storage close_main") })
+    // locked while the screen was off: the screen back on asks for the close
+    keyguardLocked(true)
+    app.sendBroadcast(Intent(Intent.ACTION_SCREEN_ON))
+    shadowOf(Looper.getMainLooper()).idle()
+    Shell.waitFor("the close") { NativeFake.requests.contains("storage close_main {}") }
+    assertEquals(1, s.page.calls("__anotherDeviceLocked").size)
+  }
+
+  @Test fun theLastCallOverOnALockedPhoneClosesTheMessages() {
+    Shell()
+    keyguardSecure(true)
+    val c = CallsShell.get(app).coordinator
+    c.backendEvent("Outgoing", "ann@x", "s1", "bob@x", false)
+    shadowOf(Looper.getMainLooper()).idle()
+    keyguardLocked(true)
+    c.backendEvent("Ended", "ann@x", "s1", "", false)
+    shadowOf(Looper.getMainLooper()).idle()
+    Shell.waitFor("the close") { NativeFake.requests.contains("storage close_main {}") }
+  }
+
+  @Test fun theLockSealsTheChatsNoticesAndThePersonsReturnLetsWordsBackIn() {
+    Shell()
+    keyguardSecure(true)
+    ShellNotifications.showMessage(app, "ann@x\u001fbob@x", "Bob", "the door code is 4711", "ann@x", "bob@x", unread = 1)
+    app.sendBroadcast(Intent(Intent.ACTION_SCREEN_OFF))
+    shadowOf(Looper.getMainLooper()).idle()
+    val n = Robo.notices()[ChatNotices.key("ann@x\u001fbob@x").hashCode()]!!
+    assertEquals("1 new message", n.extras.getCharSequence(Notification.EXTRA_TEXT).toString())
+    ShellNotifications.showMessage(app, "ann@x\u001fbob@x", "Bob", "again 4711", "ann@x", "bob@x", unread = 2)
+    assertEquals("2 new messages", Robo.notices()[ChatNotices.key("ann@x\u001fbob@x").hashCode()]!!.extras.getCharSequence(Notification.EXTRA_TEXT).toString())
+    app.sendBroadcast(Intent(Intent.ACTION_USER_PRESENT))
+    shadowOf(Looper.getMainLooper()).idle()
+    ShellNotifications.showMessage(app, "ann@x\u001fbob@x", "Bob", "hello", "ann@x", "bob@x", unread = 3)
+    assertEquals("hello", Robo.notices()[ChatNotices.key("ann@x\u001fbob@x").hashCode()]!!.extras.getCharSequence(Notification.EXTRA_TEXT).toString())
+  }
+
   // -- the connected service -----------------------------------------------------------
 
   @Test fun theServiceHoldsItsQuietNoticeInTheForeground() {

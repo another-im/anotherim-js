@@ -84,9 +84,45 @@ class MainActivity : TauriActivity() {
   }
   /** Shown over the lock screen only while a call is answered here; back to normal when none is left. */
   private val callsChanged: () -> Unit = {
+    val now = calls.coordinator.hasCalls()
+    if (!now) overLock(false)
+    // The last call over on a phone locked during it: the messages close now (DeviceLock).
+    if (hadCalls && !now) DeviceLock.callsOver(this)
+    hadCalls = now
+  }
+
+  /** Whether a call was up at the last change ([callsChanged]). */
+  private var hadCalls = false
+
+  private fun overLock(show: Boolean) {
+    setShowWhenLocked(show)
+    setTurnScreenOn(show)
+  }
+
+  /**
+   * Over the keyguard for a call, and only while the messages' tier is
+   * closed (the audit of 2026-10-26, finding 4): the window over a locked
+   * phone is the page, the whole app, and with the tier open every chat
+   * could be opened from it. With the tier closed (status `call`: the
+   * phone locked before the call, or the tier closed since) the page is
+   * the gate with the call drawn over it, which is all a locked phone
+   * shows. With it open the call goes on behind the keyguard, its ongoing
+   * notice there, and the window comes back once the phone is unlocked.
+   * Shown at once (`first`, an Answer: the window must come up over a
+   * locked phone), then set by the store's own status, asked off the main
+   * thread; asked again whenever the screen goes off during a call
+   * (DeviceLock), the only moment the keyguard can lock.
+   */
+  fun overLockForCall(first: Boolean = false) {
     if (!calls.coordinator.hasCalls()) {
-      setShowWhenLocked(false)
-      setTurnScreenOn(false)
+      overLock(false)
+      return
+    }
+    if (first) overLock(true)
+    DeviceLock.mainOpen { open ->
+      runOnUiThread {
+        if (!isDestroyed) overLock(DeviceLock.showsOverLock(calls.coordinator.hasCalls(), open))
+      }
     }
   }
 
@@ -358,8 +394,9 @@ class MainActivity : TauriActivity() {
     if (getSystemService(KeyguardManager::class.java)?.isKeyguardLocked == true) {
       page("window.__anotherOverLockScreen && window.__anotherOverLockScreen()")
     }
-    setShowWhenLocked(true)
-    setTurnScreenOn(true)
+    // Up over a locked phone at once (the permission dialog too), then as
+    // the store's tier says.
+    overLockForCall(first = true)
     ensureCallPermissions(video) { calls.coordinator.answer(key) }
   }
 

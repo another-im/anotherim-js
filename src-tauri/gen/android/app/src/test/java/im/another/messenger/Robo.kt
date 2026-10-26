@@ -49,6 +49,7 @@ object Robo {
     setStatic(MainActivity::class.java, "current", null)
     MainActivity.inFront = false
     (getStatic(ShellNotifications::class.java, "posted") as HashMap<*, *>).clear()
+    setStatic(ShellNotifications::class.java, "sealing", false)
     (getStatic(PushNotices::class.java, "alertedAt") as HashMap<*, *>).clear()
     setStatic(PushServiceImpl::class.java, "cache", null)
     setStatic(PushServiceImpl::class.java, "registeredHere", null)

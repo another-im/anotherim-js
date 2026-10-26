@@ -13,6 +13,7 @@ import android.graphics.PixelFormat
 import android.location.Location
 import android.location.LocationManager
 import android.net.Uri
+import android.os.Looper
 import android.provider.OpenableColumns
 import android.view.View
 import android.webkit.MimeTypeMap
@@ -342,6 +343,33 @@ class MainActivityTest {
     assertEquals(listOf("""window.__anotherCallOpen && window.__anotherCallOpen("s1")"""), s.page.calls("__anotherCallOpen"))
     assertEquals("s1", s.bridge.takeCallOpen())
     assertEquals("", s.bridge.takeCallOpen())
+  }
+
+  @Test fun answeredWithTheMessagesOpenTheWindowStaysBehindTheKeyguard() {
+    // The audit of 2026-10-26, finding 4: the page is the whole app; over a
+    // locked phone only while the messages' tier is closed.
+    shadowOf(app).grantPermissions(Manifest.permission.RECORD_AUDIO)
+    var status = "unlocked"
+    NativeFake.reply = { m, method, _ -> if (m == "storage" && method == "status") "{\"ok\":\"$status\"}" else "{\"ok\":null}" }
+    val s = Shell()
+    ring()
+    s.intent(answerIntent())
+    Shell.waitFor("the accept") { NativeFake.requests.any { it.startsWith("calls accept") } }
+    Shell.waitFor("the status asked") { NativeFake.requests.contains("storage status {}") }
+    Shell.waitFor("off the lock screen") {
+      shadowOf(Looper.getMainLooper()).idle()
+      !shadowOf(s.activity).showWhenLocked
+    }
+    assertFalse(shadowOf(s.activity).turnScreenOn)
+    // the tier closed since (the call answered, then the phone locked and
+    // the tier closed): the screen going off asks again, and it may show
+    status = "call"
+    NativeFake.requests.clear()
+    app.sendBroadcast(Intent(Intent.ACTION_SCREEN_OFF))
+    Shell.waitFor("over the lock screen") {
+      shadowOf(Looper.getMainLooper()).idle()
+      shadowOf(s.activity).showWhenLocked
+    }
   }
 
   @Test fun answerForACallNoLongerRingingOrWithoutAKeyDoesNothing() {

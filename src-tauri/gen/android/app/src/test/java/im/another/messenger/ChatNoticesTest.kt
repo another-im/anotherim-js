@@ -158,9 +158,11 @@ class ChatNoticesTest {
     s.locked("$acc\u001falice@example.org", "Alice", 2, t0 + 61_000)
     s.locked("$acc\u001fbob@example.org", "bob", 1, t0 + 62_000)
     val alice = s.notices[k("alice@example.org")]!!
-    assertTrue(alice.readable)
-    assertEquals(listOf("a"), alice.lines.map { it.text })
-    assertEquals(2, alice.more)
+    // Never the words from before the lock (the audit of 2026-10-26,
+    // finding 3): the chat and how many.
+    assertFalse(alice.readable)
+    assertTrue(alice.lines.isEmpty())
+    assertEquals("4 new messages", alice.text)
     assertEquals(4, alice.count)
     assertFalse(s.notices[k("bob@example.org")]!!.readable)
     assertEquals("5 new messages", s.summary()!!.title)
@@ -239,5 +241,35 @@ class ChatNoticesTest {
     assertEquals("4 new messages", s.title)
     assertEquals(listOf("3 new messages from alice", "another.im"), s.lines)
     assertEquals("1 new message", PushNotices.newMessages(1))
+  }
+
+  @Test fun theLockSealsWhatWasReadAndCountsWhatComesOnTopOfIt() {
+    val s = Shade()
+    val t0 = 1_000_000L
+    s.message("$acc\u001falice@example.org", "Alice", "the door code is 4711", unread = 1, now = t0)
+    s.message("$acc\u001falice@example.org", "Alice", "and the alarm 1234", unread = 2, now = t0 + 1_000)
+    s.push("$acc\u001fbob@example.org", "bob", 3, t0 + 2_000)
+    // The phone locks: each readable notice sealed, a sealed one left as it is.
+    for ((key, n) in s.notices.toMap()) ChatNotices.seal(n, t0 + 3_000)?.let { s.notices[key] = it }
+    assertNull(ChatNotices.seal(s.notices[k("bob@example.org")]!!, t0 + 3_000))
+    val alice = s.notices[k("alice@example.org")]!!
+    assertFalse(alice.readable)
+    assertEquals("2 new messages", alice.text)
+    assertEquals(2, alice.count)
+    assertFalse(ChatNotices.toJson(alice).contains("4711"))
+    assertEquals("2 new messages from Alice", ChatNotices.line(alice))
+    assertEquals("5 new messages", s.summary()!!.title)
+    // One more from alice while locked: three, never the old lines.
+    s.locked("$acc\u001falice@example.org", "Alice", 1, t0 + 60_000)
+    assertEquals(3, s.notices[k("alice@example.org")]!!.count)
+    assertTrue(s.notices[k("alice@example.org")]!!.lines.isEmpty())
+    // A message the page had in hand as the tier closed: sealed too, by tacky's count.
+    val p = ChatNotices.readWhileSealed(s.notices[k("alice@example.org")], k("alice@example.org"), acc, "alice@example.org", "Alice", 4, t0 + 61_000)
+    assertTrue(p.alert)
+    assertFalse(p.notice.readable)
+    assertEquals(4, p.notice.count)
+    // tacky's count unknown: one more than shown
+    assertEquals(5, ChatNotices.readWhileSealed(p.notice, p.notice.key, acc, "alice@example.org", "Alice", 0, t0 + 62_000).notice.count)
+    assertEquals(1, ChatNotices.readWhileSealed(null, k("carol@example.org"), acc, "carol@example.org", "carol", 0, t0).notice.count)
   }
 }
