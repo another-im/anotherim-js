@@ -2243,7 +2243,7 @@
     "No scheduled messages in this chat.": "Selles vestluses pole ajastatud sõnumeid.",
     "Not scheduled": "Ei ajastatud",
     "Not scheduled: {error}": "Ei ajastatud: {error}",
-    "Only in rooms you are subscribed to": "Ainult tellitud jututubades",
+    "Subscribed rooms only": "Ainult tellitud jututoad",
     "Pick a date and a time.": "Vali kuupäev ja kellaaeg.",
     "Pick a time in the future.": "Vali tulevikus olev aeg.",
     "Pick date and time": "Vali kuupäev ja kellaaeg",

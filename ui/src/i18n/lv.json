@@ -2305,7 +2305,7 @@
     "No scheduled messages in this chat.": "Šajā sarunā nav ieplānotu ziņu.",
     "Not scheduled": "Nav ieplānota",
     "Not scheduled: {error}": "Nav ieplānota: {error}",
-    "Only in rooms you are subscribed to": "Tikai abonētās istabās",
+    "Subscribed rooms only": "Tikai abonētās istabas",
     "Pick a date and a time.": "Izvēlieties datumu un laiku.",
     "Pick a time in the future.": "Izvēlieties laiku nākotnē.",
     "Pick date and time": "Izvēlēties datumu un laiku",

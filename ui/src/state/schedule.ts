@@ -261,7 +261,7 @@ export function unsupportedText(s: ScheduleSupport | null): string {
         case 'pm':
             return t('Private messages in a room cannot be scheduled');
         case 'not_subscribed':
-            return t('Only in rooms you are subscribed to');
+            return t('Subscribed rooms only');
         case 'offline':
             return t('Available once you are online');
         default:

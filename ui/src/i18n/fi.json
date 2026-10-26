@@ -2243,7 +2243,7 @@
     "No scheduled messages in this chat.": "Tässä keskustelussa ei ole ajastettuja viestejä.",
     "Not scheduled": "Ei ajastettu",
     "Not scheduled: {error}": "Ei ajastettu: {error}",
-    "Only in rooms you are subscribed to": "Vain tilaamissasi huoneissa",
+    "Subscribed rooms only": "Vain tilatut huoneet",
     "Pick a date and a time.": "Valitse päivä ja kellonaika.",
     "Pick a time in the future.": "Valitse tuleva ajankohta.",
     "Pick date and time": "Valitse päivä ja aika",

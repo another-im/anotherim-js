@@ -70,6 +70,11 @@ export class AimScheduledView extends LitElement {
 
             .item .bubble {
                 max-width: 86%;
+            }
+
+            /* The words as typed, their line breaks kept (only theirs: the
+               template's own white space between the elements stays out). */
+            .item .body {
                 white-space: pre-wrap;
             }
 

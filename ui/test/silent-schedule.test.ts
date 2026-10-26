@@ -113,7 +113,7 @@ describe('scheduled messages against the mock', () => {
         expect(pavel.max_at).toBeGreaterThan(Date.now() * 1000 + 364 * 24 * HOUR_US);
         const room = await s.supported(ACC, ROOM);
         expect(room).toMatchObject({ supported: false, reason: 'not_subscribed' });
-        expect(unsupportedText(room)).toBe('Only in rooms you are subscribed to');
+        expect(unsupportedText(room)).toBe('Subscribed rooms only');
         expect((await s.supported(ACC, `${ROOM}/Kalev`)).reason).toBe('pm');
         expect(s.support(ACC, PAVEL)).toEqual(pavel);
         expect(unsupportedText(null)).toMatch(/Checking/);
@@ -448,7 +448,7 @@ describe('the chat page', () => {
         const items = store.ui.state.menu!.items;
         expect(items[0]).toMatchObject({ label: 'Send without sound' });
         expect(items[0]!.disabled).toBeFalsy();
-        expect(items[1]).toMatchObject({ label: 'Schedule message…', disabled: true, subtitle: 'Only in rooms you are subscribed to' });
+        expect(items[1]).toMatchObject({ label: 'Schedule message…', disabled: true, subtitle: 'Subscribed rooms only' });
         await backend.stop();
     });
 

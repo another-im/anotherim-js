@@ -713,7 +713,7 @@ SCREENS = [
         f"(() => {{ const a = {COMPOSER}.querySelector('textarea'); a.focus(); a.value = 'hello all'; a.dispatchEvent(new Event('input')); }})()",
         f"(() => {{ const b = {COMPOSER}.querySelector('.send'); const r = b.getBoundingClientRect(); b.dispatchEvent(new PointerEvent('pointerdown', {{ bubbles: true, composed: true, cancelable: true, button: 0, clientX: r.left + 10, clientY: r.top + 10 }})); }})()",
         "",
-        ('in a room not subscribed to: without sound offered, Schedule greyed with the reason', f"(() => {{ const it = [...{OVERLAYS}.querySelectorAll('.menu button.item')]; return it.length === 2 && !it[0].disabled && it[1].disabled && it[1].textContent.includes('Only in rooms you are subscribed to'); }})()"),
+        ('in a room not subscribed to: without sound offered, Schedule greyed with the reason', f"(() => {{ const it = [...{OVERLAYS}.querySelectorAll('.menu button.item')]; return it.length === 2 && !it[0].disabled && it[1].disabled && it[1].textContent.includes('Subscribed rooms only'); }})()"),
         ('the menu fits a phone', f"(() => {{ const r = {OVERLAYS}.querySelector('.menu').getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth; }})()"),
     ]),
     ('message xml', 1100, 720, [

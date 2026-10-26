@@ -2367,7 +2367,7 @@
     "No scheduled messages in this chat.": "Šiame pokalbyje nėra suplanuotų žinučių.",
     "Not scheduled": "Nesuplanuota",
     "Not scheduled: {error}": "Nesuplanuota: {error}",
-    "Only in rooms you are subscribed to": "Tik užsiprenumeruotuose kambariuose",
+    "Subscribed rooms only": "Tik užsiprenumeruoti kambariai",
     "Pick a date and a time.": "Pasirinkite datą ir laiką.",
     "Pick a time in the future.": "Pasirinkite laiką ateityje.",
     "Pick date and time": "Pasirinkti datą ir laiką",

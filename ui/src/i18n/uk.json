@@ -2367,7 +2367,7 @@
     "No scheduled messages in this chat.": "У цьому чаті немає запланованих повідомлень.",
     "Not scheduled": "Не заплановано",
     "Not scheduled: {error}": "Не заплановано: {error}",
-    "Only in rooms you are subscribed to": "Лише в кімнатах, на які ви підписані",
+    "Subscribed rooms only": "Лише кімнати з підпискою",
     "Pick a date and a time.": "Виберіть дату й час.",
     "Pick a time in the future.": "Виберіть час у майбутньому.",
     "Pick date and time": "Вибрати дату й час",
