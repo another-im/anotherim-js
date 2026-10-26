@@ -784,6 +784,31 @@ export class StorageControl extends Observable {
     }
 }
 
+/**
+ * The plain warning where the store's only key is this device's (the user,
+ * 2026-10-26, on the audit's finding 5: "Warn and explain"): no passphrase
+ * and no recovery key since 2026-10-25, so a key the platform loses is every
+ * message lost. `desktop` the computer's keyring (Secret Service, the
+ * Keychain, the Credential Manager or Windows Hello); `phone-lock` a phone
+ * whose messages' key is bound to the screen lock, which Android erases
+ * when the lock is turned off; `phone` the Keystore's key otherwise.
+ */
+export function keyLossText(where: 'desktop' | 'phone-lock' | 'phone'): string {
+    if (where === 'desktop') {
+        return t(
+            'Only the key this computer keeps opens your messages: there is no passphrase and no recovery key. If the system keyring is reset or lost (a reset login password, Windows Hello set up again, a new Mac), your messages on this computer cannot be opened again. Keep a backup.',
+        );
+    }
+    if (where === 'phone-lock') {
+        return t(
+            "Only the key this phone keeps opens your messages: there is no passphrase and no recovery key. Turning off the screen lock, or resetting the phone's security settings, erases that key, and your messages on this phone cannot be opened again. Keep a backup.",
+        );
+    }
+    return t(
+        'Only the key this phone keeps opens your messages: there is no passphrase and no recovery key. If that key is lost (the phone reset, or its data moved to another phone), your messages cannot be opened again. Keep a backup.',
+    );
+}
+
 export function storageControl(store: Store): StorageControl {
     return store.feature('storage', (s) => new StorageControl(s));
 }

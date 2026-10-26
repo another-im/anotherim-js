@@ -26,7 +26,7 @@ import {
     preferences,
     type Preferences,
 } from '../state/preferences.js';
-import { storageControl, type StorageControl } from '../state/storage.js';
+import { keyLossText, storageControl, type StorageControl } from '../state/storage.js';
 import { desktopKey, type DesktopKey, type DesktopOs, type PresenceProbe } from '../state/desktop-key.js';
 import { shortJid, sizeText } from './format.js';
 import { outbox, type Outbox } from '../state/outbox.js';
@@ -1785,6 +1785,11 @@ export class AimPreferences extends LitElement {
             }),
             c.error ? noteRow(c.error, { cls: 'storage-error', error: true }) : nothing,
             status === 'unlocked' && lockLine(c, desktop ? dk : null) ? noteRow(lockLine(c, desktop ? dk : null), { cls: 'device-lock' }) : nothing,
+            // The only key to the messages is this device's: say what loses
+            // it, plainly (the audit of 2026-10-26, finding 5: "Warn and explain").
+            status === 'unlocked' && deviceKeyed && (desktop || c.deviceEncrypt) && !(c.split ? c.mainHasPassphrase : c.hasPassphrase)
+                ? noteRow(keyLossText(desktop ? 'desktop' : c.split && c.deviceTiers && c.deviceHardware === true ? 'phone-lock' : 'phone'), { cls: 'key-loss' })
+                : nothing,
             ...(status === 'unlocked' ? this.#presenceRows(c, phoneKeyed) : []),
             action[status]
                 ? actionRow({

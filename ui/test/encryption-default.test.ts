@@ -248,6 +248,8 @@ describe('an existing plaintext install', () => {
         expect(g.shadowRoot!.querySelector('h2')!.textContent).toBe('Encrypting your data…');
         expect(g.shadowRoot!.querySelector('[role=progressbar]')).not.toBeNull();
         expect(g.shadowRoot!.querySelector('#pass')).toBeNull();
+        // What loses the key, said where the encryption is made (the audit of 2026-10-26, finding 5).
+        expect(g.shadowRoot!.querySelector('.key-loss')!.textContent).toContain('If the system keyring is reset or lost');
         go();
         await until(() => !store.state.storageBlocked, 'the gate let go');
         expect(sent.find(([m]) => m === 'encrypt')![1]).toEqual({ key: shell.kept.k1 });
@@ -511,6 +513,7 @@ describe('on a phone', () => {
         expect(g.shadowRoot!.querySelector('h2')!.textContent).toBe('Encrypting your data…');
         expect(g.shadowRoot!.querySelector('[role=progressbar]')).not.toBeNull();
         expect(g.shadowRoot!.querySelector('#pass')).toBeNull();
+        expect(g.shadowRoot!.querySelector('.key-loss')!.textContent).toMatch(/Turning off the screen lock|If that key is lost/);
         go();
         await until(() => !store.state.storageBlocked, 'the gate let go');
         await until(() => store.state.accounts.length === 1, 'the accounts');

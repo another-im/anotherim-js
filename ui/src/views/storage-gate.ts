@@ -1,7 +1,7 @@
 import { LitElement, css, html, nothing } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
 import type { Store } from '../state/store.js';
-import { storageControl, type StorageControl } from '../state/storage.js';
+import { keyLossText, storageControl, type StorageControl } from '../state/storage.js';
 import { desktopKey, healAfterRecovery, type DesktopKey } from '../state/desktop-key.js';
 import { deviceLock } from '../state/device-lock.js';
 import { androidCallbacks } from '../state/android-shell.js';
@@ -345,6 +345,12 @@ export class AimStorageGate extends LitElement {
         return (this.#desktop() ? this.#key?.mainError : this.#control?.mainError) ?? '';
     }
 
+    /** Which key-loss warning this device's encryption gets (`keyLossText`). */
+    #keyLossWhere(c: StorageControl): 'desktop' | 'phone-lock' | 'phone' {
+        if (this.#desktop()) return 'desktop';
+        return c.deviceTiers && c.deviceHardware === true ? 'phone-lock' : 'phone';
+    }
+
     /** Where no hardware holds the key to the person: the gate and Preferences say so. */
     #notHardware(): string {
         if (this.#desktop()) {
@@ -577,6 +583,7 @@ export class AimStorageGate extends LitElement {
         return html`<div class="card encrypting" role="dialog" aria-modal="true" aria-label=${title}>
             <div class="title">${icon('lock', 22)}<h2>${title}</h2></div>
             <p class="blurb">${t('Everything stored on this device is being rewritten, encrypted. It can take a while.')}</p>
+            ${c.startingOver ? nothing : html`<p class="blurb key-loss">${keyLossText(this.#keyLossWhere(c))}</p>`}
             ${this.#bar(c)}
         </div>`;
     }

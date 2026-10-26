@@ -908,7 +908,12 @@ describe('Encryption, encrypted by default', () => {
         expect(root.querySelector('.storage-action')).toBeNull();
         expect(root.querySelector('.device-unlock')).toBeNull();
         expect(root.textContent).not.toContain('Remove encryption');
-        expect(root.textContent).not.toMatch(/recovery key/i);
+        // Nothing offers one; the warning says plainly there is none, and
+        // what loses the key (the audit of 2026-10-26, finding 5).
+        const warning = root.querySelector('.key-loss')!;
+        expect(warning.textContent).toContain('there is no passphrase and no recovery key');
+        expect(warning.textContent).toContain('If the system keyring is reset or lost');
+        expect(root.textContent!.replace(warning.textContent!, '')).not.toMatch(/recovery key/i);
         await backend.stop();
     });
 
@@ -1473,7 +1478,10 @@ describe('unlock with this device', () => {
             expect(root.querySelector('.device-unlock')).toBeNull();
             expect(root.querySelector('.presence-kind')).toBeNull();
             expect(!!root.querySelector('.presence-note')).toBe(o.hardware === false);
-            expect(root.textContent).not.toMatch(/recovery key|Remove encryption/i);
+            // The warning: the screen lock where it guards the key, else the key lost (finding 5).
+            const warning = root.querySelector('.key-loss')!;
+            expect(warning.textContent).toContain(split && o.hardware !== false ? 'Turning off the screen lock' : 'If that key is lost');
+            expect(root.textContent!.replace(warning.textContent!, '')).not.toMatch(/recovery key|Remove encryption/i);
             expect(s.actions).toEqual([]);
             await backend.stop();
         });
@@ -1498,6 +1506,8 @@ describe('unlock with this device', () => {
             vi.spyOn(store.api, 'storageInfo').mockResolvedValue({ slots: ['passphrase', 'device'], split: false } as never),
         );
         expect(root.querySelector('.storage-status')!.closest('.row')!.textContent).toContain('With your passphrase.');
+        // A passphrase still opens it: no warning that nothing else does.
+        expect(root.querySelector('.key-loss')).toBeNull();
         expect(root.querySelector('.device-unlock')).not.toBeNull();
         expect(root.querySelector('.storage-action')).toBeNull();
         await backend.stop();
