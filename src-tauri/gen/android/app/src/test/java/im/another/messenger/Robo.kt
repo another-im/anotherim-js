@@ -58,5 +58,9 @@ object Robo {
     setStatic(NetworkWatch::class.java, "watching", false)
     setStatic(NetworkWatch::class.java, "retrying", false)
     setStatic(MediaLibrary::class.java, "loaded", false)
+    // The renderer deaths MainActivity has recovered from, across its recreations.
+    val renderers = getStatic(MainActivity::class.java, "renderers")!!
+    val deaths = renderers.javaClass.getDeclaredField("deaths").apply { isAccessible = true }
+    (deaths.get(renderers) as MutableCollection<*>).clear()
   }
 }
