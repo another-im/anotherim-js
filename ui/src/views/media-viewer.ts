@@ -497,6 +497,10 @@ export class AimMediaViewer extends LitElement {
                     padding-top: 12px;
                     background: none;
                 }
+
+                .file .meta .time {
+                    display: none;
+                }
             }
 
             @media (max-width: 480px) {
@@ -1078,7 +1082,9 @@ export class AimMediaViewer extends LitElement {
         const n = this.items.length;
         const title = item ? item.name || kindLabel(item.kind) : '';
         const zoomable = !!item && item.kind === 'image' && !!this.srcs[item.key] && !this.failed[item.key];
-        const meta = item ? [item.author, item.ts ? `${longDate(item.ts)}, ${clock(item.ts)}` : '', item.size ? sizeText(item.size) : ''].filter(Boolean) : [];
+        // The time is its own span: a phone drops it to keep the size in sight (the user, 2026-10-26: "drop the time, keep the size visible").
+        const when = item?.ts ? html`${longDate(item.ts)}<span class="time">, ${clock(item.ts)}</span>` : null;
+        const meta = item ? [item.author || null, when, item.size ? sizeText(item.size) : null].filter((x) => x !== null) : [];
         // Clear of the window buttons the page draws on Linux (#31), which show faintly through the backdrop.
         // The user, 2026-10-25: "top right - only close button": no title
         // and no tools up there (the sheet bare, its header empty), the file
@@ -1115,7 +1121,7 @@ export class AimMediaViewer extends LitElement {
                         ? html`<div class="info">
                               <div class="file">
                                   <span class="name">${title}</span>
-                                  ${meta.length ? html`<span class="meta">${meta.join(' · ')}</span>` : nothing}
+                                  ${meta.length ? html`<span class="meta">${meta.map((x, i) => (i ? html` · ${x}` : x))}</span>` : nothing}
                               </div>
                               ${n > 1 ? html`<span class="pos" aria-live="polite">${t('{n} of {total}', { n: this.at + 1, total: n })}</span>` : nothing}
                           </div>`
