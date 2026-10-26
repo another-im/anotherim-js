@@ -6,7 +6,7 @@ talks to the server.
 
 ## Unreleased
 
-Built on libtacky 1.1.3.
+Built on libtacky 1.1.5 in the making (develop 371e1f78).
 
 **From libtacky 1.1.3** (after a review of everything since 1.1.1):
 - Telegram secret chats: a picture or file in one stays encrypted on this
@@ -144,6 +144,43 @@ Built on libtacky 1.1.3.
   simply dropped, with no question.
 
 **Added**
+- Captions go under the media, as Telegram and anotherim-desktop show
+  them: a file with words is one message with the words under the file,
+  and several files are one album with the caption under it, a reply
+  riding with them. Albums go out in anotherim-desktop's form (each file
+  with its fingerprint, so the desktop shows the album). Edit on a file of
+  yours is Edit caption, or Add caption when it has none; sending it empty
+  removes the caption. A desktop's or a Telegram album whose files have
+  not arrived yet shows waiting tiles with their names and previews, which
+  fill in as the files come. An album of pictures and a document shows the
+  pictures as a grid and the document under it.
+- The paperclip opens a menu: File, Location, Poll, Contact and Dice.
+  Location sends where you are, with a name and address if you like (in a
+  browser tab; the desktop and Android apps are not given a location).
+  Poll asks a question with 2 to 12 answers, one or several to pick, and
+  anonymous in a Telegram chat. Contact shares someone from your contacts
+  as a card. Dice rolls one of Telegram's six.
+- New kinds of messages are drawn as cards: a place with its name and
+  address and Open in maps (Android's maps app, else OpenStreetMap's page;
+  no map is loaded, so no map server learns what was shared), a live
+  location's "Live until" and when it last moved; a shared contact with
+  Message and Add contact; a die and its roll; a poll you vote in with a
+  tap (or ticks and Vote), its results with bars, your vote ticked, a
+  quiz's right answer, Retract vote, and Close poll for its author.
+- What happens in a Telegram chat besides messages -- a pinned message, a
+  timer set, a screenshot, someone joining, a theme or a gift -- is a
+  centred line in your language; a pin's line takes you to the message.
+  A Telegram secret chat's timer and screenshot notices look the same.
+- Telegram's hidden links show as links over their words, the address on
+  hover and asked about before it opens; spoilers stay blurred until
+  tapped.
+- A Telegram contact's page shows their About, phone, birthday, @username
+  and website, and a Bot badge for a bot; its More lists what the gateway
+  offers for them (Block, Refresh profile, a bot's Restart). In a chat
+  with a bot, a "/" button and "/" typed at the start of the message
+  list its commands; picking one types it for you to finish.
+- A Telegram contact who shows no status says when they were last online,
+  in your time zone and words.
 - Ctrl+Up in the message field replies to the newest message in the chat,
   anyone's, as Telegram has it; pressed again it moves the reply one
   message older each time, and Ctrl+Down moves it back toward the newest,
