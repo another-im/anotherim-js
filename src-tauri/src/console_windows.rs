@@ -291,6 +291,24 @@ mod tests {
     use super::*;
 
     #[test]
+    fn escapes_are_read_as_json_reads_them_and_anything_else_names_no_account() {
+        let ev = |args: &str| xml_console_acc(&format!(r#"["event","account","XmlConsole",{args}]"#));
+        // Every escape in a key before the account is passed over, and the
+        // account's own are undone, a surrogate pair included.
+        assert_eq!(ev(r#"{"k\"\\\/\b\f\n\r\tA":1,"acc":"anné😀@x"}"#).as_deref(), Some("anné😀@x"));
+        assert_eq!(ev(r#"{"xml":"<a/>"}"#), None, "no account");
+        assert_eq!(ev(r#"{"acc":5}"#), None, "not a string");
+        assert_eq!(ev(r#"{"acc":"\q"}"#), None, "no such escape");
+        assert_eq!(ev(r#"{"acc":"\ud83d"}"#), None, "half a pair");
+        assert_eq!(ev(r#"{"acc":"\ud83dA"}"#), None, "not a low half");
+        assert_eq!(ev(r#"{"acc":"\udc00"}"#), None, "a lone low half is no character");
+        assert_eq!(ev(r#"{"acc":"\uzzzz"}"#), None, "not hex");
+        assert_eq!(ev(r#"{"acc":"\u00"#), None, "cut short");
+        let c: Consoles<u32> = Consoles::default();
+        assert!(c.labels().is_empty());
+    }
+
+    #[test]
     fn a_label_is_stable_valid_and_per_account() {
         let a = label_for("ann@another.im");
         assert_eq!(a, label_for("ann@another.im"));

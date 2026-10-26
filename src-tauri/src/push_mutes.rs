@@ -282,6 +282,28 @@ fn days_from_civil(y: i64, m: i64, d: i64) -> i64 {
 mod tests {
     use super::*;
 
+    #[test]
+    fn a_row_with_a_control_character_is_not_written_and_an_empty_account_is_ignored() {
+        let mut lists = Lists::new();
+        let mut rules = HashMap::new();
+        rules.insert("bad\njid@x".to_owned(), Rule { until: String::new(), mentions: false });
+        rules.insert("good@x".to_owned(), Rule { until: String::new(), mentions: true });
+        lists.insert("ann@x".to_owned(), rules);
+        let text = to_text(&lists);
+        assert!(text.ends_with("\nann@x\tgood@x\t\t1\n") && !text.contains("bad"), "{text}");
+        let dir = std::env::temp_dir().join(format!("anotherim-mutes-empty-{}", std::process::id()));
+        let m = PushMutes::load(dir.join("push-mutes.tsv"));
+        m.set("", [("x@y".to_owned(), Rule { until: String::new(), mentions: false })]).unwrap();
+        assert!(!dir.join("push-mutes.tsv").exists(), "nothing written for no account");
+    }
+
+    #[test]
+    fn a_date_with_letters_bad_separators_or_a_bad_offset_is_none() {
+        for junk in ["2026-0x-21T14:13:20Z", "2026/09/21T14:13:20Z", "2026-09-21T14:13:20+25:00", "2026-09-21T14:13:20+02-00", "2026-09-21T14:13:20#"] {
+            assert_eq!(rfc3339_ms(junk), None, "{junk}");
+        }
+    }
+
     const NOW: i64 = 1_790_000_000_000; // 2026-09-21
     const ACC: &str = "ann@another.im";
 

@@ -568,6 +568,80 @@ mod tests {
     use super::*;
     use std::cell::{Cell, RefCell};
 
+    /// A credential store that takes a key and keeps nothing.
+    struct Forgetful;
+
+    impl Kept for Forgetful {
+        fn get(&self) -> Result<Option<Vec<u8>>, PresenceError> {
+            Ok(None)
+        }
+        fn set(&self, _: &[u8]) -> Result<(), PresenceError> {
+            Ok(())
+        }
+        fn delete(&self) -> Result<(), PresenceError> {
+            Ok(())
+        }
+    }
+
+    #[test]
+    fn a_credential_store_that_keeps_nothing_is_refused_and_one_that_is_down_takes_nothing() {
+        let e = create_plain(&Forgetful, &[3; KEY_LEN]).unwrap_err();
+        assert!(e.to_string().contains("did not keep"), "{e}");
+        assert_eq!(Forgetful.delete(), Ok(()));
+        let down = Memory { down: true, ..Default::default() };
+        assert!(matches!(down.set(&[1; KEY_LEN]), Err(PresenceError::Unavailable(_))));
+    }
+
+    #[test]
+    fn the_enclave_makes_a_fresh_key_and_refuses_one_that_does_not_open_to_itself() {
+        set_fresh(|| [5; KEY_LEN]);
+        let s = Sealed { kept: Memory::default(), sealer: Enclave::default() };
+        let k = s.create("Protect").unwrap();
+        assert_eq!(s.read("Unlock"), Ok(Some(k)));
+        /// Opens to something else than it sealed.
+        struct Liar(Enclave);
+        impl Sealer for Liar {
+            fn available(&self) -> bool {
+                self.0.available()
+            }
+            fn renew(&self) -> Result<(), PresenceError> {
+                self.0.renew()
+            }
+            fn seal(&self, plain: &[u8]) -> Result<Vec<u8>, PresenceError> {
+                self.0.seal(plain)
+            }
+            fn open(&self, sealed: &[u8], reason: &str) -> Result<Vec<u8>, PresenceError> {
+                self.0.open(sealed, reason).map(|mut v| {
+                    v[0] ^= 1;
+                    v
+                })
+            }
+            fn forget(&self) -> Result<(), PresenceError> {
+                self.0.forget()
+            }
+        }
+        let liar = Sealed { kept: Memory::default(), sealer: Liar(Enclave::default()) };
+        assert!(liar.create("Protect").unwrap_err().to_string().contains("did not open to itself"));
+        liar.delete().unwrap();
+    }
+
+    #[test]
+    fn hello_makes_a_fresh_challenge_forgets_it_and_is_none_when_the_store_is_down() {
+        set_fresh(|| [5; KEY_LEN]);
+        let h = hello(true);
+        let k = h.create("Protect").unwrap();
+        let challenge = h.kept.get().unwrap().unwrap();
+        assert_eq!(k, derive_k2(&sha256(&challenge).repeat(8), &challenge));
+        h.delete().unwrap();
+        assert_eq!(h.kept.get(), Ok(None));
+        assert_eq!(h.read("Unlock"), Ok(None));
+        let down = Signed { kept: Memory { down: true, ..Default::default() }, signer: hello(true).signer };
+        assert_eq!(down.probe(), Probe::NONE);
+        // The test stores' other halves.
+        let m = Memory::default();
+        assert!(Counted(Memory::default(), Cell::new(0)).delete().is_ok() && m.delete().is_ok());
+    }
+
     fn hex(s: &str) -> Vec<u8> {
         (0..s.len()).step_by(2).map(|i| u8::from_str_radix(&s[i..i + 2], 16).unwrap()).collect()
     }
@@ -702,8 +776,11 @@ mod tests {
                 self.0.delete()
             }
         }
-        let e = create_plain(&Mangle(Memory::default()), &[3; KEY_LEN]).unwrap_err();
+        let mangle = Mangle(Memory::default());
+        let e = create_plain(&mangle, &[3; KEY_LEN]).unwrap_err();
         assert!(e.to_string().contains("another presence key"));
+        mangle.delete().unwrap();
+        assert_eq!(mangle.0.get(), Ok(None));
     }
 
     #[test]
@@ -856,19 +933,6 @@ mod tests {
 
     #[test]
     fn plain_reads_its_entry_once_per_read_and_says_whether_it_prompts() {
-        struct Counted(Memory, Cell<u32>);
-        impl Kept for Counted {
-            fn get(&self) -> Result<Option<Vec<u8>>, PresenceError> {
-                self.1.set(self.1.get() + 1);
-                self.0.get()
-            }
-            fn set(&self, b: &[u8]) -> Result<(), PresenceError> {
-                self.0.set(b)
-            }
-            fn delete(&self) -> Result<(), PresenceError> {
-                self.0.delete()
-            }
-        }
         let acl = Plain { kept: Counted(Memory::default(), Cell::new(0)), kind: Kind::KeychainAcl, gate: no_gate, prompts: true };
         acl.kept.0.set(&[9; KEY_LEN]).unwrap();
         assert_eq!(acl.read("Unlock"), Ok(Some([9; KEY_LEN])));
@@ -879,6 +943,22 @@ mod tests {
         assert!(!linux.prompts());
         let s = Sealed { kept: Memory::default(), sealer: Enclave::default() };
         assert!(s.prompts());
+    }
+
+    /// A store that counts its reads.
+    struct Counted(Memory, Cell<u32>);
+
+    impl Kept for Counted {
+        fn get(&self) -> Result<Option<Vec<u8>>, PresenceError> {
+            self.1.set(self.1.get() + 1);
+            self.0.get()
+        }
+        fn set(&self, b: &[u8]) -> Result<(), PresenceError> {
+            self.0.set(b)
+        }
+        fn delete(&self) -> Result<(), PresenceError> {
+            self.0.delete()
+        }
     }
 
     #[test]

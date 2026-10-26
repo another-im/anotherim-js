@@ -147,6 +147,11 @@ pub fn rings_again(last: Option<i64>, showing: bool, now: i64) -> bool {
 mod tests {
 
     #[test]
+    fn a_key_without_an_account_is_the_chat_alone() {
+        assert_eq!(super::norm_key("Bob@Example.org/Phone"), "bob@example.org/Phone");
+    }
+
+    #[test]
     fn keys_compare_an_upper_case_account_as_the_server_writes_it() {
         assert_eq!(notice_jid("Ann@Another.IM"), "ann@another.im");
         assert_eq!(notice_jid("Lobby@Rooms.Example.org/Mira K"), "lobby@rooms.example.org/Mira K");

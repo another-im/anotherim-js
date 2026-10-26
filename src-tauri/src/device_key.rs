@@ -73,6 +73,24 @@ mod tests {
     use super::*;
     use std::cell::RefCell;
 
+    #[test]
+    fn a_credential_store_that_keeps_nothing_is_refused() {
+        struct Forgetful;
+        impl Vault for Forgetful {
+            fn get(&self) -> Result<Option<Vec<u8>>, VaultError> {
+                Ok(None)
+            }
+            fn set(&self, _: &[u8]) -> Result<(), VaultError> {
+                Ok(())
+            }
+            fn delete(&self) -> Result<(), VaultError> {
+                Ok(())
+            }
+        }
+        assert_eq!(create(&Forgetful, &[1; KEY_LEN]), Err("the credential store did not keep the key".into()));
+        assert_eq!(Forgetful.delete(), Ok(()));
+    }
+
     /// A credential store in memory; `down`: none; `mangle`: gives back another key.
     #[derive(Default)]
     struct Memory {

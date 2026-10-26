@@ -112,6 +112,26 @@ mod tests {
     use super::*;
     use std::time::Duration;
 
+    #[test]
+    fn a_folder_that_cannot_be_read_or_emptied_says_so() {
+        let file = outbox("a-file");
+        let _ = std::fs::remove_dir_all(&file);
+        std::fs::write(&file, b"not a folder").unwrap();
+        assert!(usage(&file).is_err(), "a file where the folder should be");
+        let dir = outbox("read-only");
+        copy(&dir, "old.jpg", 10, 100);
+        std::fs::set_permissions(&dir, std::os::unix::fs::PermissionsExt::from_mode(0o555)).unwrap();
+        let removable = std::fs::File::create(dir.join(".probe")).is_ok();
+        if removable {
+            eprintln!("running as root: a read-only folder is not");
+        } else {
+            let e = trim(&dir, 0, &HashSet::new()).unwrap_err();
+            assert!(e.contains("old.jpg"), "{e}");
+        }
+        std::fs::set_permissions(&dir, std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
+        let _ = std::fs::remove_file(&file);
+    }
+
     /// An outbox of the test's own, empty.
     fn outbox(name: &str) -> PathBuf {
         let dir = std::env::temp_dir().join(format!("anotherim-outbox-test-{}-{name}", std::process::id()));

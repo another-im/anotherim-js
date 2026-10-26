@@ -306,6 +306,14 @@ fn opener(target: &OsStr) -> Command {
 mod tests {
     use super::*;
 
+    #[test]
+    fn a_folder_named_like_a_document_is_not_opened() {
+        let (dir, _) = downloads();
+        let folder = dir.join("album.pdf");
+        std::fs::create_dir_all(&folder).unwrap();
+        assert_eq!(saved_file(folder.to_str().unwrap(), &dir, &HashSet::new()), Err("not a regular file".into()));
+    }
+
     /// A downloads folder of the test's own, with one saved file in it.
     fn downloads() -> (PathBuf, PathBuf) {
         let dir = std::env::temp_dir().join(format!("anotherim-open-test-{}", std::process::id()));

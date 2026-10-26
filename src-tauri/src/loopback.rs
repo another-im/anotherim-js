@@ -184,6 +184,23 @@ fn answer(mut stream: TcpStream, state: &str) -> Option<String> {
 mod tests {
     use super::*;
 
+    #[test]
+    fn a_connection_closed_or_silent_before_its_request_is_not_ours() {
+        let lb = Loopback::bind().unwrap();
+        let port = lb.port;
+        let cancel = Arc::new(AtomicBool::new(false));
+        let state = Mutex::new(STATE.to_owned());
+        let flag = cancel.clone();
+        let waiter = std::thread::spawn(move || lb.serve_expecting(&state, &flag, Instant::now() + Duration::from_secs(10)));
+        // Closed at once: nothing read.
+        drop(std::net::TcpStream::connect(("127.0.0.1", port)).unwrap());
+        // Then ours.
+        std::thread::sleep(Duration::from_millis(200));
+        let answer = get(port, &format!("/callback?state={STATE}&code=c"));
+        assert!(answer.contains("Signed in."), "{answer}");
+        assert_eq!(waiter.join().unwrap(), Some(format!("http://127.0.0.1:{port}/callback?state={STATE}&code=c")));
+    }
+
     const STATE: &str = "Zm9vYmFyYmF6cXV4MTIzNA";
 
     #[test]

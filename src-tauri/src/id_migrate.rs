@@ -186,6 +186,61 @@ mod tests {
     use super::*;
     use std::collections::HashMap;
 
+    #[test]
+    fn nothing_to_move_without_a_home() {
+        assert!(moves(Os::Linux, &env(&[]), &none).is_empty());
+    }
+
+    /// A scratch directory on another file system than the temporary
+    /// directory's, where there is one (/dev/shm, a tmpfs), so a rename
+    /// between the two fails and the move copies.
+    fn elsewhere(tag: &str) -> Option<PathBuf> {
+        use std::os::unix::fs::MetadataExt;
+        let shm = Path::new("/dev/shm");
+        let dev = |p: &Path| std::fs::metadata(p).ok().map(|m| m.dev());
+        if dev(shm).is_none() || dev(shm) == dev(&std::env::temp_dir()) {
+            return None;
+        }
+        let dir = shm.join(format!("anotherim-idmove-{tag}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).ok()?;
+        Some(dir)
+    }
+
+    #[test]
+    fn a_move_across_file_systems_copies_the_tree_and_removes_the_old_one_once_whole() {
+        let Some(far) = elsewhere("copy") else {
+            eprintln!("no second file system here: the copy is not tried");
+            return;
+        };
+        let near = scratch("copy-to");
+        let from = far.join(OLD_ID);
+        std::fs::create_dir_all(from.join("sub")).unwrap();
+        std::fs::write(from.join("sub").join("store.db"), b"rows").unwrap();
+        std::os::unix::fs::symlink("sub/store.db", from.join("link")).unwrap();
+        let to = near.join(NEW_ID);
+        assert_eq!(apply(&Move { from: from.clone(), to: to.clone(), rewrite: false }), Ok(true));
+        assert_eq!(std::fs::read(to.join("sub").join("store.db")).unwrap(), b"rows");
+        assert_eq!(std::fs::read_link(to.join("link")).unwrap(), Path::new("sub/store.db"));
+        assert!(!from.exists());
+        // A file that cannot be read: the copy is undone and the old one stays.
+        let from = far.join("locked");
+        std::fs::create_dir_all(&from).unwrap();
+        std::fs::write(from.join("secret"), b"x").unwrap();
+        std::fs::set_permissions(from.join("secret"), std::os::unix::fs::PermissionsExt::from_mode(0o000)).unwrap();
+        let to = near.join("locked-to");
+        if std::fs::read(from.join("secret")).is_ok() {
+            eprintln!("running as root: an unreadable file is not");
+        } else {
+            let e = apply(&Move { from: from.clone(), to: to.clone(), rewrite: false }).unwrap_err();
+            assert!(e.contains("locked"), "{e}");
+            assert!(from.join("secret").exists() && !to.exists());
+        }
+        std::fs::set_permissions(from.join("secret"), std::os::unix::fs::PermissionsExt::from_mode(0o600)).unwrap();
+        let _ = std::fs::remove_dir_all(&far);
+        let _ = std::fs::remove_dir_all(&near);
+    }
+
     fn env(pairs: &[(&str, &str)]) -> impl Fn(&str) -> Option<String> {
         let map: HashMap<String, String> = pairs.iter().map(|(k, v)| (k.to_string(), v.to_string())).collect();
         move |k| map.get(k).cloned()

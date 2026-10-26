@@ -192,6 +192,12 @@ mod tests {
     use super::*;
 
     #[test]
+    fn the_defaults_start_where_new_does() {
+        assert_eq!(Numbers::default().next(), 2);
+        assert_eq!(Recent::default().latest(|_| true), MAIN);
+    }
+
+    #[test]
     fn labels_and_numbers_go_both_ways() {
         assert_eq!(label_for(0), "main");
         assert_eq!(label_for(2), "main-2");

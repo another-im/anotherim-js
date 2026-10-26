@@ -134,6 +134,13 @@ mod tests {
     use super::*;
     use std::sync::Arc;
 
+    #[test]
+    fn a_default_queue_is_an_empty_one() {
+        let q: FrameQueue<u8> = FrameQueue::default();
+        q.push(1);
+        assert_eq!(q.take(std::time::Duration::ZERO), vec![1]);
+    }
+
     /// Good enough for the tests: what the backend writes starts `[`.
     fn looks_json(f: &str) -> bool {
         f.starts_with('[') && f.ends_with(']')

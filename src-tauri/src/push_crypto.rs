@@ -175,6 +175,15 @@ fn hex(b: &[u8]) -> String {
 mod tests {
     use super::*;
 
+    #[test]
+    fn an_envelope_too_short_or_of_another_version_is_refused() {
+        assert_eq!(open_envelope("AQID", &recipient()).unwrap_err(), "not a v1 envelope");
+        let mut v2 = STANDARD.decode(MESSAGE).unwrap();
+        v2[0] = 2;
+        assert_eq!(open_envelope(&STANDARD.encode(v2), &recipient()).unwrap_err(), "not a v1 envelope");
+        assert_eq!(open_envelope("not base64!", &recipient()).unwrap_err(), "envelope is not base64");
+    }
+
     /// The vectors ui/test/envelope.test.ts opens: sealed outside this code,
     /// with node:crypto following mod_apush.erl `seal/2` line by line, to the
     /// X25519 key with bytes 1..=32.
