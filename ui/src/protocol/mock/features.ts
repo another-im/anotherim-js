@@ -21,5 +21,6 @@ import './content.js';
 import './profile.js';
 import './rooms.js';
 import './server-info.js';
+import './schedule.js';
 
 import 'virtual:optional-mocks';

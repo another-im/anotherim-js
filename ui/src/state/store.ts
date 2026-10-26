@@ -11,7 +11,7 @@ import type {
     Transfer,
 } from '../protocol/model.js';
 import { messageAttachments, sameChat, storageGating } from '../protocol/model.js';
-import { TackyApi, type AlbumShare } from '../protocol/api.js';
+import { TackyApi, type AlbumShare, type SendOptions } from '../protocol/api.js';
 import type { Mention } from '../protocol/generated/api.js';
 import { fitMentions } from './mentions.js';
 import { t } from '../i18n/index.js';
@@ -542,22 +542,36 @@ export class Store {
      * reply to that row. The composer sends through its draft (`drafts.ts`),
      * which calls this.
      */
-    send(body: string, replyTo = 0, mentions: Mention[] = []): void {
+    send(body: string, replyTo = 0, mentions: Mention[] = [], opts: SendOptions = {}): void {
         const { activeAccount, openChat } = this.#state;
         if (!activeAccount || !openChat || !body.trim()) return;
         // The row arrives as `message <New>` before the reply; a refusal is
         // only logged, as a `<MethodError>` was while this was a notify.
         // Mentions (state/mentions.ts) count code points into `body`.
+        // A scheduled one (`opts.at`) has no row in the history until its
+        // scheduler sends it: its refusal is the reader's to see
+        // (`onScheduleRefused`), and the list says it is held (`schedule
+        // <Changed>`).
         const fit = fitMentions(body, mentions);
-        detach(
-            this.api.messageSend(activeAccount, openChat, body, {
-                ...(replyTo ? { reply_to_ts: replyTo } : {}),
-                ...(fit.length ? { mentions: fit } : {}),
-            }),
-            'message.send',
-        );
+        const sent = this.api.messageSend(activeAccount, openChat, body, {
+            ...(replyTo ? { reply_to_ts: replyTo } : {}),
+            ...(fit.length ? { mentions: fit } : {}),
+            ...opts,
+        });
+        if (opts.at) {
+            detach(sent.catch((err: unknown) => this.onScheduleRefused?.(err)), 'message.send');
+            return;
+        }
+        detach(sent, 'message.send');
         this.#sentHere(activeAccount, openChat);
     }
+
+    /**
+     * Told when a scheduled send is refused at once ({SCHEDULE TOO_FAR} and
+     * the like): `state/schedule.ts` puts it in a toast, since no row exists
+     * to carry the error.
+     */
+    onScheduleRefused: ((err: unknown) => void) | null = null;
 
     /**
      * Forward a row to another chat: a notify, and the copy arrives there as
@@ -621,11 +635,13 @@ export class Store {
      * the cost of the page owning the HTTP, and drawing our own row is the
      * whole of paying it. The row disappears as the real message arrives.
      */
-    sendFile(files: Iterable<File>, extra: { caption?: string; replyTo?: number; mentions?: Mention[] } = {}): void {
+    sendFile(files: Iterable<File>, extra: { caption?: string; replyTo?: number; mentions?: Mention[] } & SendOptions = {}): void {
+        const opts: SendOptions = { ...(extra.silent ? { silent: true } : {}), ...(extra.at ? { at: extra.at } : {}) };
         const { activeAccount, openChat } = this.#state;
         if (!activeAccount || !openChat) return;
         let any = false;
         for (const file of files) {
+            if (opts.silent || opts.at) this.#sendOpts.set(file, opts);
             // The words go under the one file as its caption (libtacky
             // 1.1.5, `send_file -caption`), a reply with them.
             if (!any && (extra.caption?.trim() || extra.replyTo)) {
@@ -637,7 +653,25 @@ export class Store {
             any = true;
         }
         // Our own file goes out: the feed follows it down (chat-view's rule 3).
-        if (any) this.#sentHere(activeAccount, openChat);
+        if (any && !opts.at) this.#sentHere(activeAccount, openChat);
+    }
+
+    /**
+     * A file's `silent` and `at` (`SendOptions`), by the file object as
+     * `#notes` keeps a recorded note's marking, so whichever way its bytes
+     * go -- and a retry of its upload -- it is sent so.
+     */
+    #sendOpts = new WeakMap<File, SendOptions>();
+
+    /**
+     * A scheduled file handed to the backend: there is no history row to
+     * take the page's place (the scheduled list has it now), so the page's
+     * row goes at once.
+     */
+    #handedScheduled(id: string, file: File): boolean {
+        if (!this.#sendOpts.get(file)?.at) return false;
+        this.#dropUpload(id);
+        return true;
     }
 
     /**
@@ -650,7 +684,7 @@ export class Store {
      * the others go without it: as an album while two are left, else as a
      * file of its own.
      */
-    sendAlbum(files: readonly File[], caption = '', replyTo = 0, mentions: Mention[] = []): void {
+    sendAlbum(files: readonly File[], caption = '', replyTo = 0, mentions: Mention[] = [], opts: SendOptions = {}): void {
         const { activeAccount: acc, openChat: chat } = this.#state;
         if (!acc || !chat || !files.length) return;
         // The caption under the album, shown under the page's last row while the files go up.
@@ -660,16 +694,17 @@ export class Store {
             (async () => {
                 const got = await Promise.all(files.map((f, i) => this.#albumShare(ids[i]!, acc, chat, f)));
                 const shares = got.filter((s): s is AlbumShare => !!s);
-                if (shares.length >= 2) this.api.messageSendAlbum(acc, chat, shares, caption, replyTo, fit);
-                else if (shares.length === 1) this.api.messageSendFile(acc, chat, { url: '', ...shares[0]!, caption, replyTo, mentions: fit });
-                else if (caption) this.send(caption, replyTo, fit);
+                if (shares.length >= 2) this.api.messageSendAlbum(acc, chat, shares, caption, replyTo, fit, opts);
+                else if (shares.length === 1) this.api.messageSendFile(acc, chat, { url: '', ...shares[0]!, caption, replyTo, mentions: fit, ...opts });
+                else if (caption) this.send(caption, replyTo, fit, opts);
                 // Held until the backend's rows quote these paths or urls;
-                // the timer only guards against a lost event.
-                got.forEach((s, i) => s && setTimeout(() => this.#dropUpload(ids[i]!), 10_000));
+                // the timer only guards against a lost event. A scheduled
+                // album has no rows in the history to wait for.
+                got.forEach((s, i) => s && (opts.at ? this.#dropUpload(ids[i]!) : setTimeout(() => this.#dropUpload(ids[i]!), 10_000)));
             })(),
             'message.send_album',
         );
-        this.#sentHere(acc, chat);
+        if (!opts.at) this.#sentHere(acc, chat);
     }
 
     /**
@@ -796,7 +831,9 @@ export class Store {
             this.#sendByPath(id, acc, chat, file);
             return;
         }
-        if (!this.#mayGoDirect(chat)) {
+        // A scheduled file is uploaded, never sent straight to a device:
+        // nobody is there to take it when it is due.
+        if (!this.#mayGoDirect(chat) || this.#sendOpts.get(file)?.at) {
             this.#upload(id, acc, chat, file);
             return;
         }
@@ -829,6 +866,7 @@ export class Store {
                     ...this.#sends.get(file),
                     ...(note ?? {}),
                     duration: note?.duration || durationMs || undefined,
+                    ...this.#sendOpts.get(file),
                 });
                 // Held until the backend's row, which quotes this path,
                 // arrives as `message <New>`; the timer only guards against a
@@ -887,11 +925,12 @@ export class Store {
                         width: note?.width,
                         height: note?.height,
                         ...this.#sends.get(file),
+                        ...this.#sendOpts.get(file),
                     });
                     // Held until the backend's row, which names this path,
                     // arrives as `message <New>`; the timer only guards
                     // against a lost event.
-                    setTimeout(() => this.#dropUpload(id), 10_000);
+                    if (!this.#handedScheduled(id, file)) setTimeout(() => this.#dropUpload(id), 10_000);
                 } catch (err) {
                     // Nothing reached the backend: the page's row says so,
                     // and its Retry hands the file over again.
@@ -1374,6 +1413,7 @@ export class Store {
         uploadAndSend(this.api, acc, chat, file, {
             ...this.#notes.get(file),
             ...this.#sends.get(file),
+            ...this.#sendOpts.get(file),
             signal: abort.signal,
             // Our own row is drawn from the file we already hold. The url
             // goes on the page's row before `send_file` is called, so the
@@ -1395,7 +1435,7 @@ export class Store {
                  * for ever.
                  */
                 this.#patchUpload(id, (u) => ({ ...u, url, loaded: u.total }));
-                setTimeout(() => this.#dropUpload(id), 10_000);
+                if (!this.#handedScheduled(id, file)) setTimeout(() => this.#dropUpload(id), 10_000);
             })
             .catch((err: unknown) => {
                 if (err instanceof Error && err.name === 'AbortError') {

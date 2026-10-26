@@ -4,9 +4,9 @@ What changed in another.im, newest first, in plain words. Each version
 names the libtacky it is built on: that is the library underneath that
 talks to the server.
 
-## Unreleased
+## 0.7.5-beta1 — 2026-10-26
 
-Built on libtacky 1.1.5 in the making (develop 371e1f78).
+Built on libtacky develop e3cb5363 (no tag; 1.1.5 in the making).
 
 **From libtacky 1.1.3** (after a review of everything since 1.1.1):
 - Telegram secret chats: a picture or file in one stays encrypted on this
@@ -144,6 +144,20 @@ Built on libtacky 1.1.5 in the making (develop 371e1f78).
   simply dropped, with no question.
 
 **Added**
+- Hold the Send button, or right-click it, for two more ways to send.
+  "Send without sound": the message arrives as usual, but quietly -- no
+  sound and no vibration on the other side, only a notification waiting
+  in the tray -- for a message late at night; a bell-off mark sits by its
+  time, on their side and yours. "Schedule message…": in an hour, in 8
+  hours, tomorrow at 9:00, or any date and time you pick, with or without
+  sound; the message waits on your server (on Telegram itself for a
+  Telegram contact) and goes at that time even with every device of
+  yours switched off. A chat with messages waiting shows "2 scheduled"
+  over the message field; there each can be sent now, edited, moved to
+  another time or deleted, from any of your devices. In a group chat
+  scheduling works only once you are subscribed to it (the menu says so
+  otherwise); secret chats cannot be scheduled. Needs libtacky 1.1.4 and,
+  for scheduling, a server that offers it.
 - Captions go under the media, as Telegram and anotherim-desktop show
   them: a file with words is one message with the words under the file,
   and several files are one album with the caption under it, a reply

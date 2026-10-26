@@ -86,6 +86,10 @@ export interface UploadHooks {
     /** A video note's size in pixels (XEP-0446 <width/>, <height/>). */
     width?: number;
     height?: number;
+    /** Sent quietly (urn:tacky:silent:0). */
+    silent?: boolean;
+    /** Scheduled for then, microseconds (urn:tacky:schedule:0). */
+    at?: number;
     /** Words under the file (`send_file -caption`, libtacky 1.1.5), and the message it answers. */
     caption?: string;
     replyTo?: number;
@@ -144,6 +148,8 @@ export async function uploadAndSend(
         duration: hooks.duration || durationMs || undefined,
         width: hooks.width,
         height: hooks.height,
+        silent: hooks.silent,
+        at: hooks.at,
     });
     return url;
 }

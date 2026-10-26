@@ -42,6 +42,18 @@
   </developer>
 
   <releases>
+    <release version="0.7.5~beta1" date="2026-10-26" type="development">
+      <description>
+        <p>
+          A beta on the way to 0.7.5: anything may happen. Silent and
+          scheduled messages, quiet notifications, albums with captions,
+          polls, dice, contact and location cards, service lines, spoilers
+          and hidden links, a Telegram contact's profile and bot commands,
+          a stranger's address beside the name they chose, voice notes in
+          Ogg Opus, and the review fixes of libtacky 1.1.3.
+        </p>
+      </description>
+    </release>
     <release version="0.7.2~dev" date="2026-10-24" type="development">
       <description>
         <p>

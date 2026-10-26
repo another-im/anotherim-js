@@ -62,6 +62,20 @@ export interface Message {
     ttl?: number;
     expires_at?: number;
     /**
+     * Since libtacky 1.1.4: true on a message sent or received quietly
+     * (urn:tacky:silent:0, or XEP-0334's proposed `<no-notify/>`); the row
+     * draws a bell-off mark by its time. Absent when it was not.
+     */
+    silent?: boolean;
+    /**
+     * Since libtacky 1.1.4, on a row of `schedule list` only: when its
+     * scheduler is to send it (microseconds), and the scheduler's id for it
+     * ("" while not taken yet). Its `server_status` there is `uploading`,
+     * `pending`, `scheduled` or `failed` (with `error`).
+     */
+    scheduled_at?: number;
+    schedule_id?: string;
+    /**
      * OMEMO messages this device cannot read. `not_for_us`, `crypto` or
      * `unknown_sender` (a room that hides its members' real JIDs did not say
      * who sent it) on a placeholder row (one such message that came live,
@@ -190,8 +204,6 @@ export interface Message {
      * shown text, code points into the body as stored.
      */
     spans?: Span[];
-    /** libtacky 1.1.4: sent or received quietly (urn:tacky:silent:0). */
-    silent?: boolean;
 }
 
 /** A hidden link (`link`, with `href`) or a spoiler over a body, code points from `begin` to `end` (exclusive). */
