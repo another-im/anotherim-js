@@ -105,7 +105,8 @@ export class MockTransport implements Transport {
     #roomStatus(acc: string, jid: string): Record<string, JsonValue> {
         const room = bare(jid);
         const members = mockRoomMembers(room);
-        const eligible = members !== null;
+        // A gateway's room has members too, and is still not eligible (`gateway`).
+        const eligible = members !== null && !mockGatewayRoom(room);
         // Attention first, then by JID, as libtacky orders them.
         const keyed = (members ?? [])
             .filter((m) => m !== acc)
