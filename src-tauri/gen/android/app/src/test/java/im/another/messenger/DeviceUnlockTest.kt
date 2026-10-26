@@ -71,6 +71,7 @@ class DeviceUnlockTest {
   }
 
   @After fun putTheKeystoreBack() {
+    DeviceUnlock.restartedForTest()
     DeviceUnlock.sealer = before
     PresenceUnlock.sealer = presenceBefore
     ctx.dir.listFiles()?.forEach { it.delete() }
@@ -460,5 +461,111 @@ class DeviceUnlockTest {
     assertEquals("", DeviceUnlock.refusal("""{"ok":""}"""))
     assertEquals("incorrect key", DeviceUnlock.refusal("""{"error":"incorrect key"}"""))
     assertEquals("the backend's reply was not understood", DeviceUnlock.refusal("nope"))
+  }
+
+  // -- the key being put in place (the audit of 2026-10-26, finding 2) -----------
+
+  private val late = "storage migration could not finish (rename refused); restart to complete it"
+
+  /** A store that unlocks only with `k1` as its `key`, as libtacky's once its swap finished; `status` for openMain. */
+  private fun keyedTo(k1: ByteArray, status: String = "locked"): Backend {
+    lateinit var b: Backend
+    b = Backend { method ->
+      when {
+        method == "status" -> JSONObject().put("ok", status).toString()
+        method == "unlock" && !b64(b.sent.last().third, "key").contentEquals(k1) -> """{"error":"incorrect key"}"""
+        else -> """{"ok":null}"""
+      }
+    }
+    return b
+  }
+
+  @Test fun anEncryptThatFailsAfterTheSwapKeepsTheNewKeyAndTheNextStartOpensWithIt() {
+    val backend = infoStore("plaintext") { m -> if (m == "encrypt") """{"error":"$late"}""" else """{"ok":""}""" }
+    assertEquals(late, DeviceUnlock.encrypt(ctx, backend.request, Main()))
+    val k1 = b64(backend.sent[1].third, "key")
+    // kept, under its new name, and read as the device's key
+    assertTrue(DeviceUnlock.saved(ctx))
+    assertEquals(listOf("store-key.sealed.new"), ctx.dir.list()!!.toList())
+    assertArrayEquals(k1, DeviceUnlock.key(ctx))
+
+    // asked again in the same process (the store still says plaintext):
+    // nothing forgotten, nothing new made over it
+    val again = infoStore("plaintext")
+    assertEquals(DeviceUnlock.UNSETTLED, DeviceUnlock.encrypt(ctx, again.request, Main()))
+    assertEquals(listOf("info"), again.sent.map { it.second })
+    assertArrayEquals(k1, DeviceUnlock.key(ctx))
+
+    // the next start: libtacky finished the swap, the store is locked under k1
+    DeviceUnlock.restartedForTest()
+    val locked = infoStore("locked", listOf("device"))
+    assertEquals("", DeviceUnlock.encrypt(ctx, locked.request, Main()))
+    assertEquals("", DeviceUnlock.open(ctx, keyedTo(k1).request))
+    assertEquals(listOf("store-key.sealed"), ctx.dir.list()!!.toList())
+    assertArrayEquals(k1, DeviceUnlock.key(ctx))
+  }
+
+  @Test fun aRefusalBeforeAnythingWasWrittenStillDropsTheNewKey() {
+    for (err in listOf("storage is not plaintext", "a storage migration is unfinished; restart to complete it", "storage is locked")) {
+      val backend = infoStore("plaintext") { m -> if (m == "encrypt") """{"error":"$err"}""" else """{"ok":""}""" }
+      assertEquals(err, DeviceUnlock.encrypt(ctx, backend.request, Main()))
+      assertEquals(0, ctx.dir.list()!!.size)
+    }
+    assertTrue(DeviceUnlock.refusedBeforeWriting("storage is not unlocked"))
+    assertFalse(DeviceUnlock.refusedBeforeWriting(late))
+    assertFalse(DeviceUnlock.refusedBeforeWriting("storage migration left accounts.db unreadable"))
+    assertFalse(DeviceUnlock.refusedBeforeWriting("the backend's reply was not understood"))
+  }
+
+  @Test fun aRequestThatThrowsAfterTheKeyWentOutKeepsIt() {
+    val throwing = DeviceUnlock.Request { _, method, _ -> if (method == "set_device_key") throw IllegalStateException("the backend went away") else """{"ok":""}""" }
+    assertEquals("the backend went away", DeviceUnlock.turnOn(ctx, throwing))
+    assertEquals(listOf("store-key.sealed.new"), ctx.dir.list()!!.toList())
+  }
+
+  @Test fun aProcessThatDiedBeforeTheRenameLeavesAKeyTheNextStartFindsAndSettles() {
+    val on = Backend()
+    DeviceUnlock.turnOn(ctx, on.request)
+    val k1 = on.key(0)
+    // as if the process died between the store's answer and the rename
+    assertTrue(File(ctx.dir, "store-key.sealed").renameTo(File(ctx.dir, "store-key.sealed.new")))
+    assertTrue(DeviceUnlock.saved(ctx))
+    assertArrayEquals(k1, Base64.getDecoder().decode(DeviceUnlock.args(ctx)!!.getString("key")))
+    assertEquals("", DeviceUnlock.open(ctx, keyedTo(k1).request))
+    assertEquals(listOf("store-key.sealed"), ctx.dir.list()!!.toList())
+  }
+
+  @Test fun anUnclearKeyChangeIsSettledByWhicheverKeyOpensTheStore() {
+    val on = Backend()
+    DeviceUnlock.turnOn(ctx, on.request)
+    // set_device_key wrote the call keyring, then failed on the main one
+    val half = Backend { """{"error":"cannot write data.keys"}""" }
+    assertEquals("cannot write data.keys", DeviceUnlock.turnOn(ctx, half.request))
+    val new = half.key(0)
+    assertEquals(setOf("store-key.sealed", "store-key.sealed.new"), ctx.dir.list()!!.toSet())
+    // nothing new over it before a restart
+    assertEquals(DeviceUnlock.UNSETTLED, DeviceUnlock.turnOn(ctx, Backend().request))
+
+    // the store took the new key: open tries the kept one, then the new one, and keeps it
+    val takesNew = keyedTo(new)
+    assertEquals("", DeviceUnlock.open(ctx, takesNew.request))
+    assertEquals(2, takesNew.sent.size)
+    assertEquals(listOf("store-key.sealed"), ctx.dir.list()!!.toList())
+    assertArrayEquals(new, DeviceUnlock.key(ctx))
+
+    // the other way, through open-main: the store kept the old key, and the new one goes
+    DeviceUnlock.turnOn(ctx, Backend { """{"error":"cannot write data.keys"}""" }.request)
+    assertEquals(setOf("store-key.sealed", "store-key.sealed.new"), ctx.dir.list()!!.toSet())
+    val main = Main()
+    val takesOld = keyedTo(new)
+    assertEquals("", DeviceUnlock.openMain(ctx, takesOld.request, main))
+    assertEquals(1, main.asked)
+    assertEquals(listOf("status", "unlock"), takesOld.sent.map { it.second })
+    assertEquals(listOf("store-key.sealed"), ctx.dir.list()!!.toList())
+    assertArrayEquals(new, DeviceUnlock.key(ctx))
+
+    // and a key that opens nothing is the kept key's refusal
+    val neither = keyedTo(ByteArray(32))
+    assertEquals("incorrect key", DeviceUnlock.open(ctx, neither.request))
   }
 }

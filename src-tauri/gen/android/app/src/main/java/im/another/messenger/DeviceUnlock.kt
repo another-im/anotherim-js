@@ -28,8 +28,9 @@ import javax.crypto.spec.GCMParameterSpec
  * asks for no user authentication: the app at start and the push job
  * (PushConnect.unlock) open the store without asking, whenever the app can
  * run at all, which is after the first unlock since boot. The user's ruling:
- * the OS-encrypted device is protection enough. The passphrase slot stays,
- * and is the way in when the Keystore key is gone.
+ * the OS-encrypted device is protection enough. A store from before
+ * 2026-10-25 may still have a passphrase slot, which is then the way in
+ * when the Keystore key is gone; a store encrypted since has none (below).
  *
  * The sealed key lives in noBackupFilesDir, so auto-backup never carries it
  * (a restored copy could not be opened anyway). The requests go to the
@@ -65,9 +66,25 @@ import javax.crypto.spec.GCMParameterSpec
  * first and only slot (`storage encrypt {key}`), then splits it with K2
  * where the person can be asked, as `split` does. No passphrase and no
  * recovery key: losing the Keystore entry (a new phone, a restored
- * backup, a Keystore wipe) loses the data on this phone, and the page's
+ * backup, a Keystore wipe) loses the data on this phone -- and on a split
+ * store so does losing K2, which Android destroys when the screen lock is
+ * removed (PresenceUnlock.kt; the page warns of it) -- and the page's
  * gate then offers Start over, which destroys the store and comes back
  * here for new keys.
+ *
+ * The key being put in place (the audit of 2026-10-26, finding 2): a new
+ * K1 is sealed into `store-key.sealed.new` before the store is given it,
+ * and `storage encrypt` (and `set_device_key` on a split store) can answer
+ * an error after the store already took it -- libtacky's staged migration
+ * swaps the live files and only then reopens them, and a swap that fails
+ * part-way is finished at the next start. So the new file is deleted only
+ * on a refusal libtacky makes before it writes anything
+ * ([refusedBeforeWriting]); on any other error, or if the process dies
+ * before the rename, it stays, and [key], [open] and [openMain] try it
+ * after the kept file: the one that opens the store is put in place, the
+ * other dropped ([settle]). While a key kept that way is unsettled in this
+ * process, nothing new is made over it ([UNSETTLED]): a restart lets
+ * libtacky finish its swap and [open] settle which key the store has.
  *
  * Plain JVM apart from [KeystoreSealer], so src/test runs the rest
  * (DeviceUnlockTest) with a sealer of its own.
@@ -114,12 +131,56 @@ object DeviceUnlock {
 
   private fun file(context: Context) = File(context.noBackupFilesDir, FILE)
 
-  /** Whether this device keeps a sealed key; the store's `device` slot is the other half. */
-  fun saved(context: Context): Boolean = file(context).isFile
+  /** The key being put in place: kept while the store may already have it (the header). */
+  private fun pending(context: Context) = File(context.noBackupFilesDir, "$FILE.new")
 
-  /** The key, unsealed, or null: none kept, or the Keystore will not open it. */
-  fun key(context: Context): ByteArray? {
-    val f = file(context)
+  /**
+   * Whether this process kept a [pending] key after an answer that may
+   * have come after the store took it; nothing new is made over it until
+   * a restart (or an [open] that settles it).
+   */
+  @Volatile
+  private var unsettled = false
+
+  /** A new process, as far as [unsettled] goes (src/test's restart). */
+  internal fun restartedForTest() {
+    unsettled = false
+  }
+
+  /** What [install] answers while a key kept in this process is [unsettled]. */
+  const val UNSETTLED = "an earlier change of the store's key has not finished; restart the app to complete it"
+
+  /**
+   * libtacky's refusals made before it writes anything (storage.tcl:
+   * RequireUnlocked, encrypt, set_device_key, RequestMigration,
+   * RefuseUnfinishedSwap, split): a key refused with one of these was
+   * never the store's, and its file goes. Any other error may come after
+   * the store took the key (a swap finished at the next start, a reopen
+   * that failed), and the key is kept.
+   */
+  private val BEFORE_ANY_WRITE = listOf(
+    "storage is not ", // plaintext, unlocked, split
+    "storage is plaintext",
+    "storage is locked",
+    "storage is already ",
+    "storage is still being re-keyed",
+    "a storage migration is already pending",
+    "a storage migration is unfinished",
+    "local storage encryption requires persistent storage",
+    "a split store needs -mainKey",
+    "must not be the key that opens the call tier",
+    "must not be empty",
+    "must be exactly 32 bytes",
+    "is not accepted",
+  )
+
+  /** Whether `err` is a refusal libtacky made before writing anything ([BEFORE_ANY_WRITE]). */
+  fun refusedBeforeWriting(err: String): Boolean = BEFORE_ANY_WRITE.any { err.contains(it) }
+
+  /** Whether this device keeps a sealed key (or one being put in place); the store's `device` slot is the other half. */
+  fun saved(context: Context): Boolean = file(context).isFile || pending(context).isFile
+
+  private fun unsealFile(f: File): ByteArray? {
     if (!f.isFile) return null
     return try {
       val blob = f.readBytes()
@@ -128,6 +189,57 @@ object DeviceUnlock {
     } catch (e: Exception) {
       Log.w(TAG, "the device key would not open: $e")
       null
+    }
+  }
+
+  /** The kept key and the one being put in place, those that unseal, in that order, with their files. */
+  private fun candidates(context: Context): List<Pair<File, ByteArray>> =
+    listOf(file(context), pending(context)).mapNotNull { f -> unsealFile(f)?.let { f to it } }
+
+  /**
+   * The key, unsealed, or null: none kept, or the Keystore will not open
+   * it. The kept file first, else the one being put in place.
+   */
+  fun key(context: Context): ByteArray? = unsealFile(file(context)) ?: unsealFile(pending(context))
+
+  /**
+   * The store opened with the key from `opened`: that one is the store's.
+   * The one being put in place becomes the kept file, or, when the kept
+   * file opened it, goes as one the store never took.
+   */
+  private fun settle(context: Context, opened: File) {
+    val f = file(context)
+    val next = pending(context)
+    if (opened == next) {
+      if (!next.renameTo(f)) Log.w(TAG, "the device key that opened the store stays under its new name")
+    } else if (next.exists()) {
+      next.delete()
+    }
+    unsettled = false
+  }
+
+  /**
+   * [send] with each key this phone keeps, the kept one first, until one
+   * is taken: "" and the files [settle]d, else the kept key's refusal (or
+   * the other's, when there is no kept one). [NO_KEY] when none unseals.
+   */
+  private fun withEachKey(context: Context, send: (ByteArray) -> String): String {
+    val keys = candidates(context)
+    if (keys.isEmpty()) return NO_KEY
+    try {
+      var first: String? = null
+      for ((f, k) in keys) {
+        val err = send(k)
+        if (err.isEmpty()) {
+          settle(context, f)
+          return ""
+        }
+        if (err == PresenceUnlock.CANCELLED) return err
+        if (first == null) first = err
+      }
+      return first ?: NO_KEY
+    } finally {
+      keys.forEach { it.second.fill(0) }
     }
   }
 
@@ -158,26 +270,47 @@ object DeviceUnlock {
    * answered "", so the file never holds a key the store did not take.
    */
   private fun install(context: Context, give: (ByteArray) -> String): String {
-    val key = ByteArray(KEY_BYTES).also { SecureRandom().nextBytes(it) }
     val f = file(context)
-    val next = File(f.path + ".new")
+    val next = pending(context)
+    if (next.exists()) {
+      // A key kept in this process after an unclear answer may be the
+      // store's: never written over before a restart settles it. One left
+      // by an earlier process was tried by every unlock since ([open]
+      // settles it there), so one still here beside a kept file is a key
+      // no unlock used; with no kept file it is the only one, and kept.
+      if (unsettled) return UNSETTLED
+      if (!f.exists() && !next.renameTo(f)) return UNSETTLED
+    }
+    val key = ByteArray(KEY_BYTES).also { SecureRandom().nextBytes(it) }
+    var given = false
     try {
       next.writeBytes(byteArrayOf(VERSION) + sealer.seal(key))
+      given = true
       val err = give(key)
       if (err.isNotEmpty()) {
-        next.delete()
+        keepOrDrop(next, err)
         return err
       }
-      if (!next.renameTo(f)) {
-        next.delete()
-        return "could not keep the device key"
-      }
+      // The store has it: a failed rename leaves it under the new name,
+      // which key() and open() read too.
+      if (!next.renameTo(f)) Log.w(TAG, "the device key stays under its new name")
       return ""
     } catch (e: Exception) {
-      next.delete()
-      return e.message ?: e.toString()
+      val err = e.message ?: e.toString()
+      if (given) keepOrDrop(next, err) else next.delete()
+      return err
     } finally {
       key.fill(0)
+    }
+  }
+
+  /** After an error: the new key's file goes on a refusal made before anything was written, else stays ([unsettled]). */
+  private fun keepOrDrop(next: File, err: String) {
+    if (refusedBeforeWriting(err) || err == PresenceUnlock.CANCELLED) {
+      next.delete()
+    } else {
+      unsettled = true
+      Log.w(TAG, "the store may already have the new device key ($err); it is kept until a restart settles it")
     }
   }
 
@@ -215,14 +348,8 @@ object DeviceUnlock {
    * it opened -- on a split store that is status `call`, the call tier
    * only; on an unsplit one `unlocked`, as always -- else why not.
    */
-  fun open(context: Context, request: Request): String {
-    val key = key(context) ?: return NO_KEY
-    try {
-      return refusal(request.send("storage", "unlock", unlockArgs(key, null).toString()))
-    } finally {
-      key.fill(0)
-    }
-  }
+  fun open(context: Context, request: Request): String =
+    withEachKey(context) { k1 -> refusal(request.send("storage", "unlock", unlockArgs(k1, null).toString())) }
 
   /**
    * The bridge's `open-main`: the messages, with the person. By `storage
@@ -241,12 +368,9 @@ object DeviceUnlock {
     if (status is Failed) return status.error
     return when (status) {
       "locked" -> {
-        val k1 = key(context) ?: return NO_KEY
-        try {
-          main.with { k2 -> refusal(request.send("storage", "unlock", unlockArgs(k1, k2).toString())) }
-        } finally {
-          k1.fill(0)
-        }
+        // No prompt when no K1 unseals.
+        (key(context) ?: return NO_KEY).fill(0)
+        main.with { k2 -> withEachKey(context) { k1 -> refusal(request.send("storage", "unlock", unlockArgs(k1, k2).toString())) } }
       }
       "call" -> main.with { k2 -> refusal(request.send("storage", "unlock", unlockArgs(null, k2).toString())) }
       "unlocked" -> "storage is not locked"
@@ -296,6 +420,10 @@ object DeviceUnlock {
     if (status != "plaintext" && status != "pending-encrypt") {
       return if (hasSlot(info, "device") && saved(context)) "" else "storage is not plaintext"
     }
+    // An encrypt in this process answered an error after which the store
+    // may be keyed to the kept new key (a swap finished at the next start):
+    // forgetting it now would lose the store.
+    if (unsettled) return UNSETTLED
     forget(context)
     PresenceUnlock.forget(context)
     val err = install(context) { key -> refusal(request.send("storage", "encrypt", encryptArgs(key).toString())) }
@@ -349,6 +477,8 @@ object DeviceUnlock {
   /** The sealed key and its Keystore entry gone. */
   fun forget(context: Context) {
     file(context).delete()
+    pending(context).delete()
+    unsettled = false
     try {
       sealer.forget()
     } catch (e: Exception) {
