@@ -658,6 +658,64 @@ SCREENS = [
         f"{COMPOSER}.querySelector('.send').click()",
         ('Send sends it', f"window.__smokeArea.value === '' && {ROWS}.some((r) => r.message && r.message.is_outgoing && r.message.content.body === 'on the phone')"),
     ]),
+    # Silent and scheduled send (the user, 2026-10-26: "tell my friend at
+    # night ... so I'll send silently", "set to send after 8 hours"): Send
+    # held opens its menu; Schedule message… opens the sheet; the chip over
+    # the composer opens the chat's scheduled messages; a silent row has a
+    # bell-off by its time. Rooms: Schedule greyed with the reason.
+    ('send menu', 1100, 720, [
+        OPEN_PAVEL,
+        f"(() => {{ const a = {COMPOSER}.querySelector('textarea'); a.focus(); a.value = 'goodnight, see you tomorrow'; a.dispatchEvent(new Event('input')); }})()",
+        f"(() => {{ const b = {COMPOSER}.querySelector('.send'); const r = b.getBoundingClientRect(); b.dispatchEvent(new PointerEvent('pointerdown', {{ bubbles: true, composed: true, cancelable: true, button: 0, clientX: r.left + 10, clientY: r.top + 10 }})); }})()",
+        "",
+        ('held, Send opens its menu: without sound, and schedule', f"[...{OVERLAYS}.querySelectorAll('.menu button.item')].map((b) => (b.querySelector('.line1') || b.querySelector('.label')).textContent.trim()).join('|') === 'Send without sound|Schedule message…'"),
+        ('both are offered for a contact', f"[...{OVERLAYS}.querySelectorAll('.menu button.item')].every((b) => !b.disabled)"),
+        ('the menu is inside the window', f"(() => {{ const r = {OVERLAYS}.querySelector('.menu').getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth && r.top >= 0 && r.bottom <= innerHeight; }})()"),
+        f"{COMPOSER}.querySelector('.send').dispatchEvent(new PointerEvent('pointerup', {{ bubbles: true, composed: true }}))",
+        ('the release sent nothing', f"!{ROWS}.some((r) => r.message && r.message.content && r.message.content.body === 'goodnight, see you tomorrow') && {COMPOSER}.querySelector('textarea').value !== ''"),
+    ]),
+    ('schedule sheet', 1100, 720, [
+        OPEN_PAVEL,
+        f"(() => {{ const a = {COMPOSER}.querySelector('textarea'); a.focus(); a.value = 'happy birthday!'; a.dispatchEvent(new Event('input')); }})()",
+        f"{COMPOSER}.querySelector('.send').dispatchEvent(new MouseEvent('contextmenu', {{ bubbles: true, composed: true, cancelable: true, clientX: 1000, clientY: 680 }}))",
+        f"[...{OVERLAYS}.querySelectorAll('.menu button.item')].find((b) => b.textContent.trim().startsWith('Schedule message')).click()",
+        ('the sheet: three presets with their times, a picker, the switch off', f"(() => {{ const s = {sheet('aim-schedule-sheet')}; return [...s.querySelectorAll('.preset')].length === 3 && [...s.querySelectorAll('.preset .when')].every((w) => / at /.test(w.textContent)) && !!s.querySelector('#schedule-at') && s.querySelector('.schedule-silent').getAttribute('aria-checked') === 'false'; }})()"),
+        f"{sheet('aim-schedule-sheet')}.querySelector('.schedule-silent').click()",
+        ('Without sound switched on', f"{sheet('aim-schedule-sheet')}.querySelector('.schedule-silent').getAttribute('aria-checked') === 'true'"),
+    ]),
+    ('scheduled chip', 1100, 720, [
+        OPEN_PAVEL,
+        f"(() => {{ const a = {COMPOSER}.querySelector('textarea'); a.focus(); a.value = 'remember the bread'; a.dispatchEvent(new Event('input')); }})()",
+        f"{COMPOSER}.querySelector('.send').dispatchEvent(new MouseEvent('contextmenu', {{ bubbles: true, composed: true, cancelable: true, clientX: 1000, clientY: 680 }}))",
+        f"[...{OVERLAYS}.querySelectorAll('.menu button.item')].find((b) => b.textContent.trim().startsWith('Schedule message')).click()",
+        f"{sheet('aim-schedule-sheet')}.querySelector('.preset.in-eight').click()",
+        ('scheduled, not sent: the field empty, nothing new in the history', f"{COMPOSER}.querySelector('textarea').value === '' && !{ROWS}.some((r) => r.message && r.message.content && r.message.content.body === 'remember the bread')"),
+        ('the chip says 1 scheduled, over the composer', f"(() => {{ const c = {CHAT}.querySelector('.scheduled-chip'); if (!c || c.textContent.trim() !== '1 scheduled') return false; const r = c.getBoundingClientRect(); const k = {CHAT}.querySelector('aim-composer').getBoundingClientRect(); return r.bottom <= k.top + 1 && r.width > 0; }})()"),
+    ]),
+    ('scheduled list day', 1100, 720, [
+        "anotherim.store.openChat('mira@example.org')",
+        "document.documentElement.dataset.theme = 'day'",
+        ('Mira has two scheduled', f"{CHAT}.querySelector('.scheduled-chip')?.textContent.trim() === '2 scheduled'"),
+        ("her quiet photo has the bell-off by its time", f"{ROWS}.some((r) => !!r.shadowRoot.querySelector('.meta .silent svg[data-icon=notificationsOff]'))"),
+        f"{CHAT}.querySelector('.scheduled-chip').click()",
+        ('the list: two bubbles, when each goes, the second silent', f"(() => {{ const s = {sheet('aim-scheduled-view')}; const it = [...s.querySelectorAll('.item')]; return it.length === 2 && it.every((i) => i.textContent.includes('Sends ')) && !it[0].querySelector('.silent') && !!it[1].querySelector('.silent'); }})()"),
+        f"{sheet('aim-scheduled-view')}.querySelector('.item').dispatchEvent(new MouseEvent('click', {{ bubbles: true, composed: true, clientX: 600, clientY: 300 }}))",
+        ('a tap: Send now, Edit, Change time, Delete', f"[...{OVERLAYS}.querySelectorAll('.menu button.item')].map((b) => b.textContent.trim()).join('|') === 'Send now|Edit|Change time|Delete'"),
+    ]),
+    ('scheduled list phone', 380, 720, [
+        "anotherim.store.openChat('mira@example.org')",
+        f"{CHAT}.querySelector('.scheduled-chip').click()",
+        ('the list fits a phone', f"(() => {{ const s = {sheet('aim-scheduled-view')}; const b = s.querySelector('aim-sheet').shadowRoot.querySelector('.body'); return s.querySelectorAll('.item').length === 2 && b.scrollWidth <= b.clientWidth + 1 && [...s.querySelectorAll('.bubble')].every((x) => x.getBoundingClientRect().right <= innerWidth); }})()"),
+    ]),
+    ('send menu room phone', 380, 720, [
+        OPEN_ROOM,
+        "",
+        f"(() => {{ const a = {COMPOSER}.querySelector('textarea'); a.focus(); a.value = 'hello all'; a.dispatchEvent(new Event('input')); }})()",
+        f"(() => {{ const b = {COMPOSER}.querySelector('.send'); const r = b.getBoundingClientRect(); b.dispatchEvent(new PointerEvent('pointerdown', {{ bubbles: true, composed: true, cancelable: true, button: 0, clientX: r.left + 10, clientY: r.top + 10 }})); }})()",
+        "",
+        ('in a room not subscribed to: without sound offered, Schedule greyed with the reason', f"(() => {{ const it = [...{OVERLAYS}.querySelectorAll('.menu button.item')]; return it.length === 2 && !it[0].disabled && it[1].disabled && it[1].textContent.includes('Only in rooms you are subscribed to'); }})()"),
+        ('the menu fits a phone', f"(() => {{ const r = {OVERLAYS}.querySelector('.menu').getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth; }})()"),
+    ]),
     ('message xml', 1100, 720, [
         OPEN_PAVEL,
         "anotherim.store.ui.open('message-xml', { acc: 'ann@another.im', chat: 'pavel@another.im', timestamp: anotherim.store.state.messages[0].timestamp })",
