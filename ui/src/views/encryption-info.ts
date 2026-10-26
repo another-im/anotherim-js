@@ -28,7 +28,7 @@ import { ownDevicesToReview } from '../state/own-review.js';
 export function encryptionTitle(s: OmemoChatState): string {
     if (!s.known) return t('Checking encryption…');
     if (s.enabled) return t('Encrypted with OMEMO');
-    return t('Not end-to-end encrypted');
+    return t('No end-to-end encryption');
 }
 
 /** Why the chat is the way it is, in words; `name` is the contact's. */
@@ -68,7 +68,7 @@ export function memberAttention(m: OmemoMemberKeys): string {
 /** The room's state line heading: what the next message to it will be. */
 export function roomEncryptionTitle(s: OmemoRoomState): string {
     if (!s.known) return t('Checking encryption…');
-    return s.enabled ? t('Encrypted with OMEMO') : t('Not end-to-end encrypted');
+    return s.enabled ? t('Encrypted with OMEMO') : t('No end-to-end encryption');
 }
 
 /**
@@ -411,7 +411,7 @@ export class AimEncryptionInfo extends LitElement {
     }
 
     /**
-     * A chat through a gateway (state/gateway-chat.ts): no devices to list
+     * A chat through a gateway (state/gateway-chat.ts), or a gateway's room: no devices to list
      * and nothing to switch, only why -- the gateway reads what it passes
      * on, so end-to-end encryption is not possible here.
      */
@@ -420,7 +420,7 @@ export class AimEncryptionInfo extends LitElement {
             <section class="card status gateway off" data-reason="gateway" data-gateway=${via.jid}>
                 <span class="glyph">${icon('lockOpen', 22)}</span>
                 <div>
-                    <h3 class="title">${gatewayLine(via)}</h3>
+                    <h3 class="title">${gatewayLine()}</h3>
                     <p class="why">${gatewayExplanation(via)}</p>
                 </div>
             </section>
@@ -499,6 +499,9 @@ export class AimEncryptionInfo extends LitElement {
     }
 
     #renderRoom() {
+        // A gateway's room (a Telegram group): no members' keys, nothing to switch, only why.
+        const via = omemoRooms(this.store).gatewayOf(this.acc, this.jid);
+        if (via) return this.#renderGateway(via);
         const st = omemoRooms(this.store).get(this.acc, this.jid);
         const partial = st.memberList === 'partial' || st.memberList === 'presence';
         return html`<aim-sheet heading=${t('Encryption information')}>

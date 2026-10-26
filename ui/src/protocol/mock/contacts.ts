@@ -1,3 +1,4 @@
+import { BOT_CARD, mockBot } from './content.js';
 import type { JsonValue } from '../frames.js';
 import type { VcardCard } from '../generated/api.js';
 import type { ChatEntry, RosterItem } from '../model.js';
@@ -301,9 +302,10 @@ mockStartup((ctx) => {
     }, 800);
 });
 
-mockHandler('vcard.fetch', (args) => {
+mockHandler('vcard.fetch', (args, ctx) => {
     // Nobody published anything is an empty answer, not an error (vcard.tcl).
-    return { ...EMPTY_CARD, ...VCARDS[String(args.jid ?? '')] } as unknown as JsonValue;
+    const jid = String(args.jid ?? '');
+    return { ...EMPTY_CARD, ...VCARDS[jid], ...(mockBot(ctx, jid) ? BOT_CARD : {}) } as unknown as JsonValue;
 });
 
 /*

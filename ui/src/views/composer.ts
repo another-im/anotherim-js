@@ -1,6 +1,7 @@
 import { LitElement, css, html, nothing, type PropertyValues } from 'lit';
 import { customElement, property, query, state } from 'lit/decorators.js';
 import type { QueuedFile } from '../state/drafts.js';
+import { matchCommands, type SlashCommand } from '../state/bot-commands.js';
 import type { PreviewKind } from '../protocol/model.js';
 import { sharedStyles } from './shared-styles.js';
 import { icon, KIND_ICON } from './icon.js';
@@ -646,6 +647,26 @@ export class AimComposer extends LitElement {
     /** An edit is up: the tray does not go with it, so only words can send. */
     @property({ type: Boolean }) editing = false;
 
+    /** The field may be sent empty: a caption being edited, which empty is removed. */
+    @property({ type: Boolean }) emptySends = false;
+
+    /**
+     * The paperclip opens the attach menu (File, Location, Poll, Contact,
+     * Dice; views/attach-menu.ts) through `attach-menu` rather than the file
+     * picker at once; the owner opens the picker with `pickFiles`.
+     */
+    @property({ type: Boolean }) attachMenu = false;
+
+    /**
+     * A bot's commands (state/bot-commands.ts): a "/" button beside the
+     * field, and "/" typed at the start of the field, offer them; a pick
+     * types "/command " for the words to follow.
+     */
+    @property({ attribute: false }) commands: SlashCommand[] = [];
+
+    /** The command list while it is up: the lines shown and the one under the keys. */
+    @state() private cmdPicker: { entries: SlashCommand[]; active: number } | null = null;
+
     /** The sticker button, which fires `stickers` for the owner to open its picker (the chat view's; a thread pane has none). */
     @property({ type: Boolean }) stickers = false;
 
@@ -899,8 +920,8 @@ export class AimComposer extends LitElement {
     }
 
     override render() {
-        const canSend = !!this.draft.trim() || (this.tray.length > 0 && !this.editing);
-        const mic = composerAction({
+        const canSend = !!this.draft.trim() || (this.tray.length > 0 && !this.editing) || this.emptySends;
+        const mic = !this.emptySends && composerAction({
             draft: this.draft,
             tray: this.tray.length,
             editing: this.editing,
@@ -911,7 +932,7 @@ export class AimComposer extends LitElement {
             ${this.voiceError ? html`<p class="voice-error" role="alert">${this.voiceError}</p>` : nothing}
             ${this.hint && !this.voiceError ? html`<p class="record-hint" role="status">${this.hint}</p>` : nothing}
             ${this.armed ? html`<p class="record-hint enter-hint" role="status">${t('Enter again to send')}</p>` : nothing}
-            ${this.#pickerList()}
+            ${this.#pickerList()} ${this.#commandList()}
             <slot name="popover"></slot>
             <form
             @submit=${this.#onSubmit}
@@ -929,12 +950,13 @@ export class AimComposer extends LitElement {
                 class="attach"
                 type="button"
                 ?disabled=${this.disabled}
-                title=${t('Attach a file')}
+                title=${this.attachMenu ? t('Attach') : t('Attach a file')}
+                aria-haspopup=${this.attachMenu ? 'menu' : nothing}
                 @pointerdown=${this.#keepCaret}
                 @mousedown=${this.#keepCaret}
-                @click=${this.#pick}
+                @click=${this.#onAttach}
             >
-                ${icon('paperclip', 22)}<span class="sr-only">${t('Attach a file')}</span>
+                ${icon('paperclip', 22)}<span class="sr-only">${this.attachMenu ? t('Attach') : t('Attach a file')}</span>
             </button>
             ${this.rec ? this.#recordingBar(this.rec) : nothing}
             <textarea
@@ -956,6 +978,20 @@ export class AimComposer extends LitElement {
                 @keydown=${this.#onKeydown}
                 @paste=${this.#onPaste}
             ></textarea>
+            ${this.commands.length && !this.rec
+                ? html`<button
+                      class="stickers commands"
+                      type="button"
+                      ?disabled=${this.disabled}
+                      title=${t('Bot commands')}
+                      aria-haspopup="listbox"
+                      @pointerdown=${this.#keepCaret}
+                      @mousedown=${this.#keepCaret}
+                      @click=${this.#toggleCommands}
+                  >
+                      ${icon('slashCommand', 22)}<span class="sr-only">${t('Bot commands')}</span>
+                  </button>`
+                : nothing}
             ${this.stickers && !this.rec
                 ? html`<button
                       class="stickers"
@@ -1337,6 +1373,93 @@ export class AimComposer extends LitElement {
         this.#fit();
         this.#fire('draft-input', { text: el.value });
         this.#syncPicker();
+        this.#syncCommands();
+    }
+
+    // -- a bot's commands ----------------------------------------------------
+
+    /** "/" and a word, alone in the field: the commands it begins. */
+    #syncCommands() {
+        const text = this.area?.value ?? this.draft;
+        const m = /^\/(\S*)$/u.exec(text);
+        if (!this.commands.length || !m) {
+            this.cmdPicker = null;
+            return;
+        }
+        const entries = matchCommands(this.commands, m[1]!);
+        this.cmdPicker = entries.length ? { entries, active: Math.min(this.cmdPicker?.active ?? 0, entries.length - 1) } : null;
+    }
+
+    /** The "/" button: every command, or the list put away. */
+    #toggleCommands = () => {
+        this.cmdPicker = this.cmdPicker ? null : { entries: [...this.commands], active: 0 };
+        this.area?.focus();
+    };
+
+    /** A command picked: "/command " in the field, in place of a "/word" begun there. */
+    #pickCommand(c: SlashCommand) {
+        const el = this.area;
+        const now = el?.value ?? this.draft;
+        const rest = now.replace(/^\/\S*\s?/u, '');
+        const next = `${c.command} ${rest}`;
+        this.cmdPicker = null;
+        if (el) {
+            el.value = next;
+            el.setSelectionRange(next.length, next.length);
+            el.focus();
+        }
+        this.draft = next;
+        this.value = next;
+        this.#fit();
+        this.#fire('draft-input', { text: next });
+    }
+
+    /** The command list's own keys while it is up: true when the key was its. */
+    #commandKey(e: KeyboardEvent): boolean {
+        const p = this.cmdPicker;
+        if (!p) return false;
+        const n = p.entries.length;
+        switch (e.key) {
+            case 'ArrowDown':
+                this.cmdPicker = { ...p, active: (p.active + 1) % n };
+                break;
+            case 'ArrowUp':
+                this.cmdPicker = { ...p, active: (p.active - 1 + n) % n };
+                break;
+            case 'Enter':
+            case 'Tab':
+                if (e.shiftKey) return false;
+                this.#pickCommand(p.entries[p.active]!);
+                break;
+            case 'Escape':
+                e.stopPropagation();
+                this.cmdPicker = null;
+                break;
+            default:
+                return false;
+        }
+        e.preventDefault();
+        return true;
+    }
+
+    #commandList() {
+        const p = this.cmdPicker;
+        if (!p || !p.entries.length) return nothing;
+        return html`<ul id="command-picker" class="picker commands" role="listbox" aria-label=${t('Bot commands')}>
+            ${p.entries.map(
+                (c, i) => html`<li
+                    id=${`command-${i}`}
+                    role="option"
+                    aria-selected=${i === p.active ? 'true' : 'false'}
+                    @pointerdown=${this.#keepCaret}
+                    @mousedown=${this.#keepCaret}
+                    @click=${() => this.#pickCommand(c)}
+                >
+                    <span class="all">${icon('slashCommand', 18)}</span
+                    ><span class="nick"><strong>${c.command}</strong>${c.description ? html` <span class="hint">${c.description}</span>` : nothing}</span>
+                </li>`,
+            )}
+        </ul>`;
     }
 
     // -- the @-picker ------------------------------------------------------
@@ -1548,6 +1671,7 @@ export class AimComposer extends LitElement {
         // Any other key disarms a first Enter; a bare modifier, or the
         // unnamed key a soft keyboard sends before its input, does not.
         if (!/^(Enter|Shift|Control|Alt|Meta|Unidentified|Process)$/.test(e.key)) this.armed = false;
+        if (this.#commandKey(e)) return;
         if (this.#pickerKey(e)) return;
         if (this.newlineEnter) {
             if (this.#newlineEnterKey(e)) return;
@@ -1708,15 +1832,17 @@ export class AimComposer extends LitElement {
         // A disabled field (a room we are not in) keeps what was typed.
         if (this.disabled) return;
         const body = this.draft.trim();
-        if (!body && (!this.tray.length || this.editing)) return;
+        if (!body && !this.emptySends && (!this.tray.length || this.editing)) return;
         this.draft = '';
         this.value = '';
         if (this.area) this.area.style.height = 'auto';
         // Each pick whose `@Nick` is still in the words is a mention; an
         // edit (a correction) carries none.
-        const mentions = this.editing ? [] : mentionsIn(body, this.#pending);
+        // A caption being edited (emptySends) is words a new caption message may carry mentions in.
+        const mentions = this.editing && !this.emptySends ? [] : mentionsIn(body, this.#pending);
         this.#pending = [];
         this.#closePicker();
+        this.cmdPicker = null;
         this.#fire('compose', { body, mentions, ...(opts.silent ? { silent: true } : {}), ...(opts.at ? { at: opts.at } : {}) });
     }
 
@@ -1724,6 +1850,18 @@ export class AimComposer extends LitElement {
 
     #pick() {
         this.picker?.click();
+    }
+
+    /** The paperclip: the attach menu where the owner offers one, else the file picker. */
+    #onAttach = (e: MouseEvent) => {
+        if (!this.attachMenu) return this.#pick();
+        const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
+        this.#fire('attach-menu', { x: r.left, y: r.top, bottom: r.bottom });
+    };
+
+    /** Open the file picker: the attach menu's File. */
+    pickFiles(): void {
+        this.#pick();
     }
 
     #onPicked(e: Event) {

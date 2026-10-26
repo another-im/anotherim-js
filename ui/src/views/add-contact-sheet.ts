@@ -67,6 +67,9 @@ export class AimAddContactSheet extends LitElement {
 
     @property({ type: String }) acc = '';
 
+    /** Words typed in already: a shared contact's JID or phone (views/rows/contact-card.ts). */
+    @property({ type: String }) text = '';
+
     @state() private adding!: AddContactState;
 
     #adder: ContactAdder | undefined;
@@ -77,6 +80,7 @@ export class AimAddContactSheet extends LitElement {
         this.adding = this.#adder.state;
         this.#adder.subscribe((s) => (this.adding = s));
         this.#adder.refreshServices();
+        if (this.text) this.#adder.set(this.text);
     }
 
     override disconnectedCallback() {
@@ -97,6 +101,7 @@ export class AimAddContactSheet extends LitElement {
                     spellcheck="false"
                     placeholder=${t('Address, @username or phone number')}
                     aria-label=${t('Address, @username or phone number')}
+                    .value=${this.text}
                     @input=${(e: Event) => this.#adder?.set((e.target as HTMLInputElement).value)}
                 />
             </form>
@@ -168,7 +173,7 @@ function domainOf(acc: string): string {
 
 registerSheet('add-contact', (props, { store }) => {
     const acc = String(props.acc ?? store.state.activeAccount);
-    return html`<aim-add-contact-sheet .store=${store} .acc=${acc}></aim-add-contact-sheet>`;
+    return html`<aim-add-contact-sheet .store=${store} .acc=${acc} .text=${String(props.text ?? '')}></aim-add-contact-sheet>`;
 });
 
 declare global {

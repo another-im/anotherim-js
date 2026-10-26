@@ -27,6 +27,12 @@ export interface MenuContexts {
     /** A message bubble. */
     message: { acc: string; chat: ChatEntry; message: Message };
     /**
+     * The composer's paperclip (attach-menu.ts): File, and what a chat can
+     * carry besides (a place, a poll, a contact, a die); `pickFiles` opens
+     * the file picker.
+     */
+    attach: { acc: string; chat: ChatEntry; pickFiles: () => void };
+    /**
      * Contact info's More tile: `kind` says whom it is about (contact-info.ts
      * ContactKind), `chat` their chat row if there is one, `address` the
      * bare JID to copy or share ('' for a room member the room hides).

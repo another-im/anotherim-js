@@ -95,6 +95,44 @@ describe('the send options on the wire', () => {
         await backend.stop();
     });
 
+    it('sends a file and its caption, and an album, without sound or scheduled (libtacky 1.1.5 captions)', async () => {
+        const { backend, store, frames } = await onMock();
+        const one = vi.spyOn(store, 'sendFile').mockImplementation(() => {});
+        const many = vi.spyOn(store, 'sendAlbum').mockImplementation(() => {});
+        const d = drafts(store);
+        const a = new File(['a'], 'a.txt', { type: 'text/plain' });
+        const b = new File(['b'], 'b.txt', { type: 'text/plain' });
+        d.attach(ACC, PAVEL, [a]);
+        d.setText(ACC, PAVEL, 'under it');
+        const at = Date.now() * 1000 + HOUR_US;
+        d.send(ACC, PAVEL, [], { at, silent: true });
+        expect(one).toHaveBeenCalledWith([a], { caption: 'under it', replyTo: 0, mentions: [], at, silent: true });
+        d.attach(ACC, PAVEL, [a, b]);
+        d.setText(ACC, PAVEL, 'two');
+        d.send(ACC, PAVEL, [], { silent: true });
+        expect(many).toHaveBeenCalledWith([a, b], 'two', 0, [], { silent: true });
+        // The words go with the files, never as a message of their own.
+        expect(frames('message', 'send')).toEqual([]);
+        // And on the wire: send_file and send_album carry them.
+        store.api.messageSendFile(ACC, PAVEL, { url: 'https://x/a.txt', name: 'a.txt', caption: 'under it', at, silent: true });
+        store.api.messageSendAlbum(ACC, PAVEL, [{ url: 'https://x/a' }, { url: 'https://x/b' }], 'two', 0, [], { silent: true });
+        expect(frames('message', 'send_file').at(-1)).toMatchObject({ caption: 'under it', at, silent: 1 });
+        expect(frames('message', 'send_album').at(-1)).toMatchObject({ caption: 'two', silent: 1 });
+        await backend.stop();
+    });
+
+    it('schedules a file with its caption on the mock: one row in the list, the caption with it', async () => {
+        const { backend, store } = await onMock();
+        const s = schedule(store);
+        s.list(ACC, PAVEL);
+        await settle();
+        const at = Date.now() * 1000 + 2 * HOUR_US;
+        store.api.messageSendFile(ACC, PAVEL, { url: 'https://x/pond.jpg', name: 'pond.jpg', mime: 'image/jpeg', caption: 'the pond', at });
+        await until(() => s.count(ACC, PAVEL) === 1);
+        expect(s.list(ACC, PAVEL)[0]).toMatchObject({ scheduled_at: at, content: { type: 'media', caption: 'the pond' } });
+        await backend.stop();
+    });
+
     it('leaves a plain send exactly as it was', async () => {
         const { backend, store, frames } = await onMock();
         drafts(store).setText(ACC, PAVEL, 'hi');

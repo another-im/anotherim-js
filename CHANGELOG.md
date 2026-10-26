@@ -6,7 +6,7 @@ talks to the server.
 
 ## Unreleased
 
-Built on libtacky 1.1.3.
+Built on libtacky 1.1.5 in the making (develop 371e1f78).
 
 **From libtacky 1.1.3** (after a review of everything since 1.1.1):
 - Telegram secret chats: a picture or file in one stays encrypted on this
@@ -158,6 +158,46 @@ Built on libtacky 1.1.3.
   scheduling works only once you are subscribed to it (the menu says so
   otherwise); secret chats cannot be scheduled. Needs libtacky 1.1.4 and,
   for scheduling, a server that offers it.
+- Captions go under the media, as Telegram and anotherim-desktop show
+  them: a file with words is one message with the words under the file,
+  and several files are one album with the caption under it, a reply
+  riding with them. Albums go out in anotherim-desktop's form (each file
+  with its fingerprint, so the desktop shows the album). Edit on a file of
+  yours is Edit caption, or Add caption when it has none; sending it empty
+  removes the caption. A desktop's or a Telegram album whose files have
+  not arrived yet shows waiting tiles with their names and previews, which
+  fill in as the files come. An album of pictures and a document shows the
+  pictures as a grid and the document under it.
+- The paperclip opens a menu: File, Location, Poll, Contact and Dice.
+  Location sends where you are, with a name and address if you like (on
+  Android, which asks for the location permission the first time, and in a
+  browser tab; the desktop app is not given a location).
+  Poll asks a question with 2 to 12 answers, one or several to pick, and
+  anonymous in a Telegram chat. Contact shares someone from your contacts
+  as a card. Dice rolls one of Telegram's six.
+- New kinds of messages are drawn as cards: a place with its name and
+  address and Open in maps (Android's maps app, else OpenStreetMap's page;
+  no map is loaded, so no map server learns what was shared), a live
+  location's "Live until" and when it last moved; a shared contact with
+  Message and Add contact; a die and its roll; a poll you vote in with a
+  tap (or ticks and Vote), its results with bars, your vote ticked, a
+  quiz's right answer, Retract vote, and Close poll for its author.
+- What happens in a Telegram chat besides messages -- a pinned message, a
+  timer set, a screenshot, someone joining, a theme or a gift -- is a
+  centred line in your language; a pin's line takes you to the message.
+  A Telegram secret chat's timer and screenshot notices look the same.
+- Words under a file or an album keep their @-mentions, and a contact's
+  page has Share contact… to send their card into another chat.
+- Telegram's hidden links show as links over their words, the address on
+  hover and asked about before it opens; spoilers stay blurred until
+  tapped.
+- A Telegram contact's page shows their About, phone, birthday, @username
+  and website, and a Bot badge for a bot; its More lists what the gateway
+  offers for them (Block, Refresh profile, a bot's Restart). In a chat
+  with a bot, a "/" button and "/" typed at the start of the message
+  list its commands; picking one types it for you to finish.
+- A Telegram contact who shows no status says when they were last online,
+  in your time zone and words.
 - Ctrl+Up in the message field replies to the newest message in the chat,
   anyone's, as Telegram has it; pressed again it moves the reply one
   message older each time, and Ctrl+Down moves it back toward the newest,
@@ -219,13 +259,18 @@ Built on libtacky 1.1.3.
   It is off until you switch it on, except where the app lock was on,
   which it stays on for.
 - A chat with someone on Telegram or Matrix, through a gateway, says so:
-  the contact's Encryption tile reads "Via Telegram" (or "Via Matrix")
-  and explains that the gateway reads the messages to pass them on, so
-  end-to-end encryption is not possible there; the chat's padlock is the
-  open one with the same words and offers no encryption switch. Such a
-  chat is never turned to OMEMO, and no red "not encrypted" messages
-  show in it; its closable card reads "Messages go through the Telegram
-  gateway and are not end-to-end encrypted".
+  the chat's padlock is the open one, reads "No end-to-end encryption"
+  and offers no encryption switch, only why: the gateway reads the
+  messages to pass them on, so end-to-end encryption is not possible
+  there. The contact's Encryption tile reads "No end-to-end encryption"
+  too, naming the network when you point at it. Such a chat is never
+  turned to OMEMO, and no red "not encrypted" messages show in it; its
+  closable card reads "Messages go through the Telegram gateway and are
+  not end-to-end encrypted". A group chat through a gateway (a Telegram
+  group) has the same padlock and no switch, in its header, its
+  Encryption information and its details, and is never turned to OMEMO
+  either. Everywhere else a chat in the clear says "No end-to-end
+  encryption" in the same words.
 
 **Changed**
 - Contacts is one window: the search, then your contacts under their groups (each folds away and
@@ -330,6 +375,16 @@ Built on libtacky 1.1.3.
   turn encryption off where the system keeps the key.
 
 **Fixed**
+- No big frame round the window on Linux under GNOME's "Blur my Shell" (or
+  any blur or tint of every window): the desktop is now told where the
+  window really is, inside the room its shadow takes, so only the window
+  is blurred, and snapping, tiling, window screenshots and the Alt+Tab
+  preview fit it too. Maximised, full screen or tiled, the window has no
+  such room at all. On GNOME with Wayland, "Use the system title bar"
+  now comes on from the next start.
+- On Windows the title bar and the window's border take the app's own
+  colours, dark in Night, instead of a light bar or the accent colour
+  round a dark window, and resizing shows no white edge.
 - A picture or file in a Telegram secret chat opens: a tap has it fetched
   through the gateway and shows it, and Open, Save and the gallery work as
   in any chat. It is never downloaded by itself; one already on this

@@ -225,3 +225,24 @@ export function laterDay(ts: number, now = Date.now()): string {
     if (d.toDateString() === ref.toDateString()) return t('Tomorrow');
     return longDay().format(d);
 }
+
+const dayMonthLong = () => dateFormat('day-month-long', { day: 'numeric', month: 'long', timeZone: 'UTC' });
+const dayMonthYearLong = () => dateFormat('day-month-year-long', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
+
+/**
+ * A vCard's BDAY in words: "12 March" for `--03-12` (no year, as a gateway
+ * gives Telegram's birthday without one), "12 March 1990" for a full date;
+ * the card's own text for anything else.
+ */
+export function birthday(bday: string): string {
+    const s = bday.trim();
+    const m = /^(?:(\d{4})|--)-?(\d{2})-(\d{2})(?:[T ].*)?$/.exec(s);
+    if (!m) return s;
+    const year = m[1] ? Number(m[1]) : 2000;
+    const month = Number(m[2]);
+    const dayOf = Number(m[3]);
+    if (month < 1 || month > 12 || dayOf < 1 || dayOf > 31) return s;
+    const d = new Date(Date.UTC(year, month - 1, dayOf));
+    if (d.getUTCMonth() !== month - 1) return s;
+    return (m[1] ? dayMonthYearLong() : dayMonthLong()).format(d);
+}

@@ -878,9 +878,21 @@ export class TackyApi {
             /** A picture's or a video's size in pixels (XEP-0446), a video note's square. */
             width?: number;
             height?: number;
+            /** The file's SHA-256, base64 (libtacky 1.1.5): what a url share needs for anotherim-desktop to take it. */
+            hash?: string;
+            /** Words under the file (libtacky 1.1.5): sent after it as its caption (XEP-0367). */
+            caption?: string;
+            /** The message this one answers: carried by the caption when there is one. */
+            replyTo?: number;
+            /** Mentions in the caption (code points into it): they ride on the caption message. */
+            mentions?: Mention[];
         } & SendOptions,
     ): void {
         this.wire.tell.message.send_file({
+            ...(share.hash ? { hash: share.hash } : {}),
+            ...(share.caption?.trim() ? { caption: share.caption } : {}),
+            ...(share.replyTo ? { reply_to_ts: share.replyTo } : {}),
+            ...(share.caption?.trim() && share.mentions?.length ? { mentions: share.mentions } : {}),
             acc,
             chat: jid,
             ...sendOptions(share),
@@ -904,14 +916,17 @@ export class TackyApi {
      * by one and the caption after; either way every row comes back as
      * `message <New>`.
      */
-    messageSendAlbum(acc: string, jid: string, files: AlbumShare[], caption = '', opts: SendOptions = {}): void {
+    messageSendAlbum(acc: string, jid: string, files: AlbumShare[], caption = '', replyTo = 0, mentions: Mention[] = [], opts: SendOptions = {}): void {
         this.wire.tell.message.send_album({
             acc,
             chat: jid,
             ...sendOptions(opts),
             caption,
+            ...(replyTo ? { reply_to_ts: replyTo } : {}),
+            ...(caption.trim() && mentions.length ? { mentions } : {}),
             files: files.map((f) => ({
                 ...(f.path ? { path: f.path } : { url: f.url ?? '' }),
+                ...(f.hash && !f.path ? { hash: f.hash } : {}),
                 name: f.name ?? '',
                 size: f.size ?? '',
                 mime: f.mime ?? '',
@@ -1104,14 +1119,25 @@ export class TackyApi {
 
     /**
      * Another JID's vCard name fields out of `vcard fetch`'s VcardCard:
-     * {fn, given, family, nickname}, each empty when they published none. A
-     * field the backend leaves out reads as empty. The card's other fields
-     * (email and tel lists, org, title, url, ...) are not shown yet.
+     * {fn, given, family, nickname} and what a gateway's contact card adds
+     * (desc, tel, bday, url), each empty when they published none. A field
+     * the backend leaves out reads as empty; email, org, title and role are
+     * not shown yet.
      */
     async vcardFetch(acc: string, jid: string): Promise<VCardName> {
         const v = await this.wire.vcard.fetch<VcardCard>({ acc, jid });
-        const pick = (k: keyof VCardName) => (typeof v?.[k] === 'string' ? (v[k] as string) : '');
-        return { fn: pick('fn'), given: pick('given'), family: pick('family'), nickname: pick('nickname') };
+        const pick = (k: 'fn' | 'given' | 'family' | 'nickname' | 'desc' | 'bday' | 'url') => (typeof v?.[k] === 'string' ? (v[k] as string) : '');
+        const tel = Array.isArray(v?.tel) ? v.tel.map(String).filter((x) => x.trim() !== '') : [];
+        return {
+            fn: pick('fn'),
+            given: pick('given'),
+            family: pick('family'),
+            nickname: pick('nickname'),
+            desc: pick('desc'),
+            tel,
+            bday: pick('bday'),
+            url: pick('url'),
+        };
     }
 
     // -- registration --------------------------------------------------
@@ -1569,6 +1595,8 @@ export interface AlbumShare {
     duration?: number;
     width?: number;
     height?: number;
+    /** A url file's SHA-256, base64 (libtacky 1.1.5): without it the album goes as separate files. */
+    hash?: string;
 }
 
 /** Whether `b` opens like an image a thumbnail is kept as: PNG, JPEG, GIF, WebP, AVIF or BMP. */

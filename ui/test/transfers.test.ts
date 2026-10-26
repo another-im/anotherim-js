@@ -226,6 +226,8 @@ describe('uploading a file', () => {
             {
                 acc: 'me@h',
                 chat: 'bob@h',
+                // The file's SHA-256 (libtacky 1.1.5): what anotherim-desktop needs to take the share.
+                hash: 'EpmMAXBm6w0qcLlObtMZKYWFXOOQ8yG724MgIoiL0lE=',
                 url: SLOT.get_url,
                 name: 'pic.png',
                 size: 11,

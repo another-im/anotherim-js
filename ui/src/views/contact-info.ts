@@ -1,5 +1,8 @@
 import { LitElement, css, html, nothing } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
+import { gatewaySeenText, lastActivity } from '../state/last-activity.js';
+import { botCommands } from '../state/bot-commands.js';
+import './sheets/share-contact.js';
 import { t, tc } from '../i18n/index.js';
 import type { JsonValue } from '../protocol/frames.js';
 import { sameChat, type ChatEntry, type Occupant, type VCardName } from '../protocol/model.js';
@@ -7,7 +10,7 @@ import type { AppState, Store } from '../state/store.js';
 import { chatActions } from '../state/chat-actions.js';
 import { presenceTone } from '../state/chat-actions.js';
 import { omemoChats } from '../state/omemo-chat.js';
-import { gatewayChats, gatewayFor, gatewayLine, gatewayTitle } from '../state/gateway-chat.js';
+import { gatewayCardText, gatewayChats, gatewayFor, gatewayLine } from '../state/gateway-chat.js';
 import { strangerAddress } from '../state/stranger-name.js';
 import { addContactNamed } from '../state/contact-name.js';
 import { gateways, networkName } from '../state/gateways.js';
@@ -24,14 +27,15 @@ import { MucRoom, type RoomState } from '../state/muc-room.js';
 import { isMutedByUser } from '../state/mute.js';
 import { isPmJid, openPm, pmJid, pmNick, pmRoom } from '../state/muc-pm.js';
 import { modules } from '../edition.js';
-import { below, menuItems } from './menus.js';
+import { below, contribute, menuItems } from './menus.js';
 import { registerSheet } from './sheets/registry.js';
 import { sharedStyles } from './shared-styles.js';
 import { settingsStyles, actionRow, card, noteRow, toggleRow } from './settings-rows.js';
 import { NARROW, dialogLayout } from './sheet.js';
 import { icon, type IconName } from './icon.js';
 import { presenceTones } from './chat-row-styles.js';
-import { shortJid } from './format.js';
+import { birthday, shortJid } from './format.js';
+import { linkify, linkStyles } from './linkify.js';
 import { affiliationLabel, roleLabel, showLabel, showTone } from './muc-details.js';
 import { confirmBlock, muteEntry } from './quiet-actions.js';
 import './avatar.js';
@@ -194,6 +198,7 @@ export class AimContactInfo extends LitElement {
         sharedStyles,
         settingsStyles,
         presenceTones,
+        linkStyles,
         css`
             /* The box is the fixed <aim-sheet> inside, not this element. */
             :host {
@@ -405,6 +410,16 @@ export class AimContactInfo extends LitElement {
                 color: var(--presence-recent, var(--positive));
             }
 
+            .about {
+                white-space: pre-wrap;
+                overflow-wrap: anywhere;
+            }
+
+            .chip.bot {
+                color: var(--text-on-accent);
+                background: var(--accent);
+            }
+
             .chips {
                 display: flex;
                 flex-wrap: wrap;
@@ -502,6 +517,12 @@ export class AimContactInfo extends LitElement {
                 hyphens: auto;
                 text-align: center;
                 line-height: 1.15;
+            }
+
+            /* A phrase on its lines at its spaces and hyphens, a word broken only where it cannot fit. */
+            .tile .word.long {
+                overflow-wrap: break-word;
+                hyphens: manual;
             }
 
             /* A fact: its dim caption over the value, a tool at the right. */
@@ -733,6 +754,8 @@ export class AimContactInfo extends LitElement {
             gateways(this.store).subscribe(bump),
             omemoChats(this.store).subscribe(bump),
             gatewayChats(this.store).subscribe(bump),
+            lastActivity(this.store).subscribe(bump),
+            botCommands(this.store).subscribe(bump),
             subscriptionRequests(this.store).subscribe(bump),
             blocking(this.store).subscribe(bump),
             ownPresence(this.store).subscribe(bump),
@@ -829,7 +852,8 @@ export class AimContactInfo extends LitElement {
      * than losing its end.
      */
     #fitWords() {
-        const words = [...this.renderRoot.querySelectorAll<HTMLElement>('.tiles .tile .word')];
+        // A phrase rather than a word ("No end-to-end encryption") is on two lines from the start, and shrinks no other.
+        const words = [...this.renderRoot.querySelectorAll<HTMLElement>('.tiles .tile .word:not(.long)')];
         if (!words.length) return;
         for (const w of words) {
             w.style.fontSize = '';
@@ -949,16 +973,17 @@ export class AimContactInfo extends LitElement {
         const via = gateways(this.store).ofPeer(this.acc, this.jid);
         const st = omemoChats(this.store).get(this.acc, this.jid);
         const off = st.known && !st.enabled;
-        // Through a gateway: "Via Telegram", and the window says why there are no keys.
+        // Through a gateway: "No end-to-end encryption", the hover naming the network, and the window says why there are no keys.
         const through = gatewayFor(this.store, this.acc, this.jid);
         const tiles = [
             this.#tile('message', 'chatBubble', t('Message'), () => this.#message()),
             modules.calls &&
                 this.#tile('call', 'call', t('Call'), () => this.#call(), { disabled: entry?.callable !== true }),
             through
-                ? this.#tile('encryption gateway', 'lockOpen', gatewayTitle(through), () => this.#encryption(this.jid), {
+                ? this.#tile('encryption gateway', 'lockOpen', gatewayLine(), () => this.#encryption(this.jid), {
                       off: true,
-                      title: gatewayLine(through),
+                      title: gatewayCardText(through),
+                      long: true,
                   })
                 : this.#tile('encryption', off ? 'lockOpen' : 'lock', t('Encryption'), () => this.#encryption(this.jid), { off }),
             // Mute is on More (the user, 2026-10-25: "move 'mute' to 'more'. so the 4 buttons remains").
@@ -967,7 +992,9 @@ export class AimContactInfo extends LitElement {
         const rename = kind === 'contact' ? { current: rosterName, fallback: v?.fn || v?.nickname || shortJid(this.jid) } : undefined;
         // A name its person chose and nobody vouched for: the address, whole, under it (state/stranger-name.ts).
         const address = entry?.name && entry.name === name ? strangerAddress(this.store, this.acc, entry) : '';
-        return html`${this.#head(name, this.#peerLine(entry), { rename, address })}
+        // A gateway's bot (a disco identity client/bot, state/bot-commands.ts): said under its name.
+        const chips = botCommands(this.store).isBot(this.acc, this.jid) ? html`<div class="chips"><span class="chip bot">${t('Bot')}</span></div>` : undefined;
+        return html`${this.#head(name, this.#peerLine(entry), { rename, address, chips })}
             ${this.#tiles(tiles)}
             <section class="card info" aria-label=${t('Info')}>
                 <div class="rows">
@@ -1152,7 +1179,8 @@ export class AimContactInfo extends LitElement {
         const idle = tracked ? (p.resources.length ? p.idleSince : 0) || (entry?.idle_since ?? 0) : best ? (best.idleSince ?? 0) : (entry?.idle_since ?? 0);
         const status = tracked ? p.status : (best?.status ?? '');
         const now = Date.now();
-        return { text: seenText(show, status, idle, now), tone: presenceTone(seenShow(show, idle, now)) };
+        const gone = gatewaySeenText(this.store, this.acc, this.jid, show, status, idle, now);
+        return { text: gone || seenText(show, status, idle, now), tone: presenceTone(seenShow(show, idle, now)) };
     }
 
     #ownPicture(name: string) {
@@ -1211,7 +1239,7 @@ export class AimContactInfo extends LitElement {
         return shown.length ? html`<div class="tiles">${shown}</div>` : nothing;
     }
 
-    #tile(cls: string, glyph: IconName, word: string, run: (e: Event) => void, o: { disabled?: boolean; off?: boolean; title?: string } = {}) {
+    #tile(cls: string, glyph: IconName, word: string, run: (e: Event) => void, o: { disabled?: boolean; off?: boolean; title?: string; long?: boolean } = {}) {
         return html`<button
             type="button"
             class="tile ${cls} ${o.off ? 'off' : ''}"
@@ -1219,7 +1247,7 @@ export class AimContactInfo extends LitElement {
             ?disabled=${o.disabled}
             @click=${run}
         >
-            ${icon(glyph, 22)}<span class="word">${word}</span>
+            ${icon(glyph, 22)}<span class="word ${o.long ? 'long wrap' : ''}">${word}</span>
         </button>`;
     }
 
@@ -1415,13 +1443,26 @@ export class AimContactInfo extends LitElement {
     #vcardFacts(rosterName: string) {
         const v = this.vcard;
         if (!v) return nothing;
+        // A nickname that is an @username (a gateway's contact) is said to be one.
+        const username = v.nickname.startsWith('@');
         const facts: Array<[string, string, string]> = [
             [t('Full name'), v.fn, 'fn'],
             [t('Given name'), v.given, 'given'],
             [t('Family name'), v.family, 'family'],
-            [t('Nickname'), v.nickname, 'nickname'],
+            [username ? t('Username') : t('Nickname'), v.nickname, username ? 'username' : 'nickname'],
         ].filter((f): f is [string, string, string] => f[1] !== '' && f[1] !== rosterName);
-        return facts.map(([label, value, cls]) => this.#fact(value, label, `vcard vcard-${cls}`));
+        const site = (v.url ?? '').trim();
+        return html`${facts.map(([label, value, cls]) => this.#fact(value, label, `vcard vcard-${cls}`))}
+        ${v.desc?.trim() ? this.#fact(html`<span class="about">${linkify(v.desc.trim())}</span>`, t('About'), 'vcard vcard-desc') : nothing}
+        ${(v.tel ?? []).map((n) =>
+            this.#fact(
+                html`<button type="button" class="copyable tel" title=${t('Copy')} @click=${() => void this.store.ui.copy(n)}>${n}</button>`,
+                t('Phone'),
+                'vcard vcard-tel',
+            ),
+        )}
+        ${v.bday?.trim() ? this.#fact(birthday(v.bday), t('Birthday'), 'vcard vcard-bday') : nothing}
+        ${site ? this.#fact(linkify(/^https?:\/\//i.test(site) ? site : `https://${site}`), t('Website'), 'vcard vcard-url') : nothing}`;
     }
 
     #devicesFact() {
@@ -1668,3 +1709,39 @@ declare global {
         'aim-contact-info': AimContactInfo;
     }
 }
+
+/*
+ * Share contact… (urn:tacky:contact:0): their card into a chat picked in
+ * the share sheet (sheets/share-contact.ts), for a contact or a stranger
+ * with an address.
+ */
+contribute('contact-info', 105, ({ acc, jid, kind, chat, address }, store) =>
+    (kind === 'contact' || kind === 'stranger') && address.includes('@')
+        ? [
+              {
+                  label: t('Share contact…'),
+                  icon: 'share' as const,
+                  run: () => store.ui.open('share-contact', { acc, contact: jid, name: chat?.name || store.state.roster.find((r) => r.jid === jid)?.name || '' }),
+              },
+          ]
+        : [],
+);
+
+/*
+ * A gateway's contact's own commands (tackygram 0.3.5: Block, Unblock,
+ * Refresh profile; a bot's Restart, Stop and block), on its page's More,
+ * each run in the ad-hoc runner (command-sheet.ts) straight into its node.
+ * A bot's /commands are the composer's, not these.
+ */
+contribute('contact-info', 95, ({ acc, jid, kind, chat }, store) =>
+    kind === 'contact' || kind === 'stranger'
+        ? botCommands(store)
+              .others(acc, jid)
+              .map((c, i) => ({
+                  label: c.name,
+                  icon: 'terminal' as const,
+                  separator: i === 0,
+                  run: () => store.ui.open('adhoc', { acc, jid, name: chat?.name || jid, node: c.node, target: c.jid, commandName: c.name }),
+              }))
+        : [],
+);

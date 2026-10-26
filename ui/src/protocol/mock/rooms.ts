@@ -1,6 +1,7 @@
 import type { JsonValue } from '../frames.js';
-import type { Occupant } from '../model.js';
+import type { ChatEntry, Occupant } from '../model.js';
 import { mockHandler, mockStartup, type MockContext } from './handlers.js';
+import { nowUs } from './fixtures.js';
 
 /*
  * The MUC service's side of the world: what `conference.another.im` lists
@@ -49,7 +50,53 @@ const PEOPLE: Record<string, { subject: string; occupants: Row[] }> = {
             { nick: 'bot', role: 'participant', affiliation: 'none', show: 'chat', status: '' },
         ],
     },
+    '-1001234567@telegram.another.im': {
+        subject: 'Sunday ride: Raadi at ten',
+        occupants: [
+            { nick: 'ann', jid: 'ann@another.im', role: 'participant', affiliation: 'member', show: '', status: '' },
+            { nick: 'Mari Kask', jid: '100200300@telegram.another.im', role: 'participant', affiliation: 'member', show: '', status: '' },
+            { nick: 'Jaan', jid: '100200301@telegram.another.im', role: 'moderator', affiliation: 'owner', show: '', status: '' },
+        ],
+    },
 };
+
+/**
+ * A Telegram group through the server's gateway, as tackygram hosts it: a
+ * room at the gateway's own domain. libtacky's groups branch says of such a
+ * room `room_status` eligible 0 with the reason `gateway`, and refuses
+ * `set_enabled -value 1` (`OMEMO ROOM_NOT_ELIGIBLE gateway`); the mock does
+ * the same. It is not in the chat list until `anotherim.backend.notify('mock',
+ * 'gateway_room', {})` brings it (the smoke test's), so the other screens keep
+ * their rows.
+ */
+export const MOCK_GATEWAY_ROOM = '-1001234567@telegram.another.im';
+const GATEWAY_DOMAINS = ['telegram.another.im'];
+
+/** Whether a room is at a gateway's domain (a Telegram group at tackygram): no OMEMO there. */
+export function mockGatewayRoom(room: string): boolean {
+    return GATEWAY_DOMAINS.includes(room.split('/')[0]!.split('@')[1] ?? '');
+}
+
+mockHandler('mock.gateway_room', (_args, ctx) => {
+    const had = ctx.chats.find((c) => c.jid === MOCK_GATEWAY_ROOM);
+    if (had) return null;
+    const chat: ChatEntry = {
+        jid: MOCK_GATEWAY_ROOM,
+        name: 'Tartu cyclists',
+        source: 'bookmarks',
+        room_state: 'joined',
+        groupchat: true,
+        autojoin: true,
+        last_activity: nowUs() - 3 * 3600 * 1_000_000,
+        unread: 0,
+        unread_mentions: 0,
+        approved: true,
+        groups: [],
+    };
+    ctx.chats.push(chat);
+    ctx.emit('chatlist', 'Item', { acc: ctx.acc, item: chat as unknown as JsonValue });
+    return null;
+});
 
 /**
  * The members of a mock room OMEMO would encrypt to (its owners, admins and

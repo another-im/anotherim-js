@@ -6,7 +6,7 @@ import { ACCOUNT, AVATARS, CHATS, HISTORY, ROSTER, attachment, nowUs, share } fr
 import { findMockHandler, mockHandler, mockStartups, type MockContext } from './handlers.js';
 import './features.js';
 import { mockMemberKeys, mockPeerHasOmemo } from './omemo.js';
-import { mockRoomMembers } from './rooms.js';
+import { mockGatewayRoom, mockRoomMembers } from './rooms.js';
 import { keepRevision, mockLooking } from './chat.js';
 import { mockSecurity } from './call-security.js';
 import { mockBookmarkExtras } from './contacts.js';
@@ -71,7 +71,8 @@ export class MockTransport implements Transport {
     }
 
     #roomEligible(jid: string): boolean {
-        return mockRoomMembers(bare(jid)) !== null;
+        // A gateway's room (a Telegram group at tackygram) never is: libtacky's reason `gateway`.
+        return !mockGatewayRoom(bare(jid)) && mockRoomMembers(bare(jid)) !== null;
     }
 
     /** `omemo chat_state`, as tacky answers it. */
@@ -114,7 +115,7 @@ export class MockTransport implements Transport {
             jid: room,
             eligible,
             enabled: this.#omemoOn(room),
-            reasons: eligible ? [] : ['not_members_only'],
+            reasons: eligible ? [] : mockGatewayRoom(room) ? ['gateway'] : ['not_members_only'],
             members: keyed,
             attention: keyed.filter((m) => m.attention).length,
             offered: eligible || this.#omemoOn(room),
@@ -791,7 +792,11 @@ export class MockTransport implements Transport {
                     return mockScheduleSubmit(
                         this.#context(module, args),
                         args,
-                        share({ url: String(args.url ?? ''), path: String(args.path ?? ''), name: String(args.name ?? 'file'), size: Number(args.size ?? 0), mime: String(args.mime ?? '') }),
+                        {
+                            ...share({ url: String(args.url ?? ''), path: String(args.path ?? ''), name: String(args.name ?? 'file'), size: Number(args.size ?? 0), mime: String(args.mime ?? '') }),
+                            // Its caption with it, as libtacky holds the two (the caption a second after).
+                            ...(String(args.caption ?? '').trim() ? { caption: String(args.caption).trim() } : {}),
+                        },
                     );
                 }
                 if (args.path && !args.url) {
@@ -817,6 +822,7 @@ export class MockTransport implements Transport {
                         !this.hostUploads,
                     );
                     const row = (this.#history[jid] ?? []).at(-1)!;
+                    captioned(row, args);
                     // A backend that uploads by itself does, from the path
                     // (`StartUpload`); the browser's asks the page to.
                     if (this.hostUploads) this.#hostUpload(jid, row);
@@ -852,6 +858,7 @@ export class MockTransport implements Transport {
                     const row = (this.#history[jid] ?? []).at(-1)!;
                     const att = row.content?.attachments?.[0];
                     if (att) att.url = url;
+                    captioned(row, args);
                     row.server_status = 'pending';
                     this.#emit('message', 'Edited', { acc, jid, timestamp: row.timestamp, message: row as unknown as JsonValue });
                     this.#emit('message', 'Status', { acc, jid, timestamp: row.timestamp, server_status: 'pending' });
@@ -868,6 +875,8 @@ export class MockTransport implements Transport {
                 const files = (Array.isArray(args.files) ? args.files : []) as Array<Record<string, JsonValue>>;
                 if (files.length < 2) throw new Error('send_album: an album is two files or more');
                 const byPath = this.hostUploads && files.some((f) => !!f.path && !f.url);
+                const reply = args.reply_to_ts ? { reply_to_ts: Number(args.reply_to_ts) } : {};
+                const captionTs = String(args.caption ?? '').trim() ? { caption_ts: nowUs() + 1 } : {};
                 const attachments = files.map((f) => {
                     const name = String(f.name ?? f.path ?? 'file');
                     const mime = String(f.mime ?? '');
@@ -888,12 +897,12 @@ export class MockTransport implements Transport {
                     return null;
                 }
                 if (byPath) {
-                    this.#outgoing(jid, { type: 'media', caption: String(args.caption ?? ''), attachments }, { server_status: 'uploading', ...silentOf(args) }, false);
+                    this.#outgoing(jid, { type: 'media', caption: String(args.caption ?? ''), attachments }, { server_status: 'uploading', ...reply, ...captionTs, ...silentOf(args) }, false);
                     this.#hostUpload(jid, (this.#history[jid] ?? []).at(-1)!);
-                    return null;
+                    return (this.#history[jid] ?? []).at(-1)!.timestamp;
                 }
-                this.#outgoing(jid, { type: 'media', caption: String(args.caption ?? ''), attachments }, silentOf(args));
-                return null;
+                this.#outgoing(jid, { type: 'media', caption: String(args.caption ?? ''), attachments }, { ...reply, ...captionTs, ...silentOf(args) });
+                return (this.#history[jid] ?? []).at(-1)!.timestamp;
             }
             /*
              * Direct transfers (JINGLE-FT.md). The mock has no peer to send
@@ -1078,6 +1087,7 @@ export class MockTransport implements Transport {
                 const on = args.value === true || args.value === 1 || args.value === '1';
                 if (this.#isRoom(jid)) {
                     // tacky's own refusal: a room that cannot use OMEMO is not switched on.
+                    if (on && mockGatewayRoom(bare(jid))) throw new Error('OMEMO ROOM_NOT_ELIGIBLE gateway');
                     if (on && !this.#roomEligible(jid)) throw new Error('room not eligible: not_members_only');
                     this.#omemo.set(bare(jid), on);
                     this.#emit('omemo', 'Enabled', { acc, jid: bare(jid), value: this.#omemoOn(jid) });
@@ -1598,4 +1608,18 @@ function bare(jid: string): string {
 function silentOf(args: Args): Partial<Message> {
     const v = args.silent;
     return v === true || v === 1 || v === '1' || v === 'true' ? { silent: true } : {};
+}
+
+/**
+ * `send_file -caption` and `-reply_to_ts` (libtacky 1.1.5) on the row the
+ * mock stored: the caption is folded into it as libtacky folds its caption
+ * message (`content.caption`, `caption_ts`), the reply its own.
+ */
+function captioned(row: Message, args: Record<string, unknown>): void {
+    const caption = String(args.caption ?? '').trim();
+    if (caption && row.content?.type === 'media') {
+        row.content.caption = caption;
+        row.caption_ts = row.timestamp + 1;
+    }
+    if (args.reply_to_ts) row.reply_to_ts = Number(args.reply_to_ts);
 }

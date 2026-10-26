@@ -1,6 +1,6 @@
 import { css, html, nothing, type TemplateResult } from 'lit';
 import type { StyledBlock, StyledRun } from '../protocol/model.js';
-import { cut, link, linkRanges, type LinkRange } from './linkify.js';
+import { cut, link, linkRanges, spanRanges, type LinkRange } from './linkify.js';
 
 /**
  * XEP-0393 message styling, drawn from the tree tacky sends as a row's
@@ -45,7 +45,16 @@ export function styledRun(r: StyledRun): TemplateResult | string {
  * body (its fences and markers are not where the body has them), so a
  * mention is found again by its words, in a line's text outside code.
  */
-export type StyledMention = Omit<LinkRange, 'start' | 'end' | 'kind'> & { text: string };
+export type StyledMention = Omit<LinkRange, 'start' | 'end' | 'kind'> & { text: string; kind?: LinkRange['kind'] };
+
+/**
+ * The row's hidden links and spoilers (urn:tacky:spans:0) to find in a
+ * styled body as the mentions are, by their words: `spans` count code
+ * points into `text`, the body as sent.
+ */
+export function styledSpans(text: string, spans: ReadonlyArray<{ kind: string; begin: number; end: number; href?: string }>): StyledMention[] {
+    return spanRanges(text, spans).map(({ start, end, ...rest }) => ({ ...rest, text: text.slice(start, end) }));
+}
 
 /** Whether a code unit carries a word on, so a mention's words that run into it are not the mention. */
 function wordChar(ch: string | undefined): boolean {
@@ -65,8 +74,8 @@ export function mentionRangesIn(plain: string, mentions: readonly StyledMention[
             from = i + 1;
             if (wordChar(plain[i - 1]) || wordChar(plain[end])) continue;
             if (out.some((r) => i < r.end && r.start < end)) continue;
-            const { text: _text, ...rest } = m;
-            out.push({ ...rest, start: i, end, kind: 'mention' });
+            const { text: _text, kind, ...rest } = m;
+            out.push({ ...rest, start: i, end, kind: kind ?? 'mention' });
         }
     }
     return out.sort((a, b) => a.start - b.start);

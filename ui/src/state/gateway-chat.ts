@@ -165,14 +165,15 @@ export function gatewayName(g: GatewayChat): string {
     return knownNetwork(g) || g.name.trim() || g.jid;
 }
 
-/** The contact card's tile: "Via Telegram". */
-export function gatewayTitle(g: GatewayChat): string {
-    return t('Via {network}', { network: gatewayName(g) });
-}
-
-/** The padlock's one line: "Via Telegram, not end-to-end encrypted". */
-export function gatewayLine(g: GatewayChat): string {
-    return t('Via {network}, not end-to-end encrypted', { network: gatewayName(g) });
+/**
+ * The padlock's words wherever its state is named: the chat header, its
+ * menu, the Encryption information window, the contact card's tile, a
+ * room's details (the user, 2026-10-26: "the padlock should say 'No
+ * end-to-end encryption' and not 'Via Telegram'"). The network is named in
+ * the why (`gatewayCardText`, `gatewayExplanation`), not here.
+ */
+export function gatewayLine(): string {
+    return t('No end-to-end encryption');
 }
 
 /** The chat's closable card: "Messages go through the Telegram gateway and are not end-to-end encrypted". */

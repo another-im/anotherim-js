@@ -1,7 +1,7 @@
 import { LitElement, css, html, nothing, svg } from 'lit';
 import { customElement, property } from 'lit/decorators.js';
-import type { Attachment, Message, TextRange, Transfer } from '../protocol/model.js';
-import { isAudio, isNotice, isReply, isVideo, messageAttachments, messageBody, quoteParts, withoutQuoteBlocks } from '../protocol/model.js';
+import type { Attachment, Message, Span, TextRange, Transfer } from '../protocol/model.js';
+import { diceValid, isAudio, isCard, isNotice, isReply, isVideo, messageAttachments, messageBody, quoteParts, withoutQuoteBlocks } from '../protocol/model.js';
 import { fitWithin, inlineThumb, THUMB_MAX, WIRE_MAX } from '../protocol/thumbs.js';
 import './voice-note.js';
 import './video-note.js';
@@ -11,7 +11,11 @@ import { clock, duration, lastReply, stamp } from './format.js';
 import { nickOf, tintOfNick, unwatchTints, watchTints } from './tint.js';
 import { t, tn } from '../i18n/index.js';
 import { markup, markupStyles, type MentionSpan } from './markup.js';
-import { styled, styledStyles, type StyledMention } from './styled.js';
+import { styled, styledSpans, styledStyles, type StyledMention } from './styled.js';
+import './rows/location-card.js';
+import './rows/contact-card.js';
+import './rows/dice-card.js';
+import './rows/poll-card.js';
 import { mentionTarget } from '../state/mentions.js';
 import { linkStyles } from './linkify.js';
 import { sharedStyles } from './shared-styles.js';
@@ -819,6 +823,44 @@ export class AimMessageRow extends LitElement {
                 padding: 8px;
             }
 
+            /* A picture announced before its source (#waiting): its
+               thumbnail veiled under the words, which sit on a dark pill. */
+            .shot--pending {
+                position: relative;
+                align-content: center;
+            }
+            .shot--pending .under {
+                position: absolute;
+                inset: 0;
+                width: 100%;
+                height: 100%;
+                object-fit: cover;
+                filter: blur(3px);
+                opacity: 0.8;
+            }
+            .shot--pending .pending-words,
+            .shot--pending .dim {
+                position: relative;
+            }
+            .shot--pending:has(.under) .pending-words,
+            .shot--pending:has(.under) .dim {
+                padding: 1px 6px;
+                border-radius: var(--radius-control);
+                background: rgb(0 0 0 / 55%);
+                color: #fff;
+            }
+
+            /* The caption under the media (XEP-0367 captions, libtacky
+               1.1.5), as the desktop and Telegram draw it; a mixed album's
+               files under its grid. */
+            .media-list {
+                display: flex;
+                flex-direction: column;
+            }
+            .body--caption {
+                margin-top: 4px;
+            }
+
             /*
              * Our own picture on its way up: the same box the sent picture
              * is drawn in (the frame adds nothing to it), and the progress
@@ -1107,6 +1149,9 @@ export class AimMessageRow extends LitElement {
      */
     @property({ type: Boolean }) fileGone = false;
 
+    /** A shared contact's card names someone already in the roster: it offers no Add contact. */
+    @property({ type: Boolean }) contactKnown = false;
+
     #press: ReturnType<typeof setTimeout> | undefined;
 
     /** A finger is down on the bubble: the engine's contextmenu is not the menu. */
@@ -1264,17 +1309,7 @@ export class AimMessageRow extends LitElement {
                 ${this.showNick && !own && author ? this.#nickLine(m, author) : nothing}
                 ${(m.forward_author || m.forward_from) && !m.retracted ? this.#forwarded(m) : nothing}
                 ${(m.reply_body || m.reply_kind) && !m.retracted ? this.#quote(m) : nothing}
-                ${m.retracted
-                    ? html`<div class="body retracted">${t('Message retracted')}</div>`
-                    : isAlbum(m) || sticker
-                      ? nothing
-                      : this.#body(m)}
-                ${isAlbum(m)
-                    ? html`<div class="album" data-n=${Math.min(messageAttachments(m).length, 4)}>
-                          ${messageAttachments(m).map((a, i) => this.#attachment(a, i))}
-                      </div>`
-                    : messageAttachments(m).map((a, i) => this.#attachment(a, i, sticker))}
-                ${isAlbum(m) && !m.retracted ? this.#body(m) : nothing}
+                ${m.retracted ? html`<div class="body retracted">${t('Message retracted')}</div>` : this.#content(m, sticker)}
                 ${this.#reactions()}
                 ${modules.threads && this.threadFooter && this.threadFooter.count > 0 && !m.retracted ? this.#threadFooter(this.threadFooter) : nothing}
                 ${danger ? html`<div class="danger-line" role="note">${icon(danger === 'refused' ? 'shieldCross' : 'lockOpen', 14)}<span>${danger === 'refused' ? t('Sent from a key you refused') : t('Not encrypted')}</span></div>` : nothing}
@@ -1303,26 +1338,82 @@ export class AimMessageRow extends LitElement {
     }
 
     /**
+     * What the bubble holds under its headers: a card (a place, a contact,
+     * a die, a poll); the media, a grid for an album and a list for the
+     * rest, with the caption under them, as the desktop and Telegram draw a
+     * caption (XEP-0367, libtacky 1.1.5); a sticker's picture alone; else
+     * the words.
+     */
+    #content(m: Message, sticker: string) {
+        const card = this.#card(m);
+        if (card) return card;
+        if (m.content?.type !== 'media') return this.#body(m);
+        if (sticker) return messageAttachments(m).map((a, i) => this.#attachment(a, i, sticker));
+        const { grid, list } = mediaLayout(m);
+        return html`${grid.length
+                ? html`<div class="album" data-n=${Math.min(grid.length, 4)}>${grid.map(([a, i]) => this.#attachment(a, i))}</div>`
+                : nothing}${list.map(([a, i]) => this.#attachment(a, i))}${this.#body(m, true)}`;
+    }
+
+    /** A card row's card, or null for a row drawn otherwise (a die out of its range is its words). */
+    #card(m: Message) {
+        if (!isCard(m)) return null;
+        switch (m.content?.type) {
+            case 'location':
+                return html`<aim-location-card .message=${m}></aim-location-card>`;
+            case 'contact':
+                return html`<aim-contact-card .message=${m} .acc=${this.avatarAcc} ?known=${this.contactKnown}></aim-contact-card>`;
+            case 'dice':
+                return diceValid(m.content.emoji ?? '', Number(m.content.value)) ? html`<aim-dice-card .message=${m}></aim-dice-card>` : null;
+            case 'poll':
+                return m.content.poll ? html`<aim-poll-card .message=${m}></aim-poll-card>` : null;
+            default:
+                return null;
+        }
+    }
+
+    /**
      * The words. A row with `styled` (XEP-0393, parsed by tacky) draws the
      * tree, directives dimmed; without it, or with the reader's preference
      * off, the plain body as sent. A search hit's marks index that body, so
      * the marked row draws it with the wash, tree or no tree: the hit is what
      * the reader jumped for.
      */
-    #body(m: Message) {
+    #body(m: Message, caption = false) {
         const text = messageBody(m);
         if (!text) return nothing;
         const mentions = this.#mentionSpans(m, text);
+        const spans = this.#spans(m, text);
+        const cls = caption ? 'body body--caption' : 'body';
         if (!this.plain && !this.marks.length && m.styled?.length) {
             // A reply's quote is its banner's, not its body's (messageBody).
             const blocks = isReply(m) ? withoutQuoteBlocks(m.styled) : m.styled;
             // On one line: the body keeps its white space, so none may lie
             // around what is drawn in it.
-            const drawn = styled(blocks, this.#styledMentions(text, mentions));
-            return html`<div class="body body--styled" @click=${this.#onMention} @keydown=${this.#onMentionKey}>${drawn}</div>`;
+            const drawn = styled(blocks, [...this.#styledMentions(text, mentions), ...styledSpans(text, spans)]);
+            return html`<div class="${cls} body--styled" @click=${this.#onMention} @keydown=${this.#onMentionKey}>${drawn}</div>`;
         }
-        const drawn = markup(text, this.#shifted(m, text), mentions);
-        return html`<div class="body" @click=${this.#onMention} @keydown=${this.#onMentionKey}>${drawn}</div>`;
+        const drawn = markup(text, this.#shifted(m, text), mentions, spans);
+        return html`<div class=${cls} @click=${this.#onMention} @keydown=${this.#onMentionKey}>${drawn}</div>`;
+    }
+
+    /**
+     * The row's hidden links and spoilers (urn:tacky:spans:0) over the body
+     * shown: moved past a reply quote the row no longer shows, as the
+     * mentions are; one inside the quote goes.
+     */
+    #spans(m: Message, shown: string): Span[] {
+        const list = m.spans;
+        if (!list?.length || m.retracted) return [];
+        let cut = 0;
+        if (isReply(m)) {
+            const c = m.content;
+            const stored = (c?.type === 'media' ? c.caption : c?.body) ?? '';
+            cut = [...stored].length - [...shown].length;
+        }
+        return list
+            .map((x) => ({ ...x, begin: Number(x.begin) - cut, end: Number(x.end) - cut }))
+            .filter((x) => x.begin >= 0 && (x.kind === 'spoiler' || x.kind === 'link'));
     }
 
     /**
@@ -1361,8 +1452,17 @@ export class AimMessageRow extends LitElement {
         return spans.map(({ begin, end, uri, ...rest }) => ({ ...rest, href: uri, text: cps.slice(begin, end).join('') }));
     }
 
-    /** A mention chip tapped: the occupant it names, opened as tapping their picture does. */
+    /** A mention chip tapped: the occupant it names, opened as tapping their picture does; a spoiler tapped shows its words. */
     #onMention = (e: Event) => {
+        const veil = e.composedPath().find((n): n is HTMLElement => n instanceof HTMLElement && n.classList.contains('spoiler'));
+        if (veil && !veil.classList.contains('revealed') && !this.selecting) {
+            e.stopPropagation();
+            e.preventDefault();
+            // Every piece of the one spoiler (a run a style cuts is several).
+            for (const el of veil.parentElement?.querySelectorAll('.spoiler') ?? [veil]) el.classList.add('revealed');
+            veil.classList.add('revealed');
+            return;
+        }
         const chip = e.composedPath().find((n): n is HTMLElement => n instanceof HTMLElement && n.classList.contains('mention'));
         const nick = chip?.dataset.nick;
         if (!chip || !nick) return;
@@ -1694,6 +1794,11 @@ export class AimMessageRow extends LitElement {
         // url still empty with no path is a share the page uploaded itself,
         // between the backend storing its row and the url landing on it.
         if (!a.url && this.message?.is_outgoing) return this.#localFile(a);
+        // Announced before its source (XEP-0447 with no <sources/>:
+        // anotherim-desktop's album, a Telegram album through the gateway):
+        // a tile from what the announcement said, until the source arrives
+        // as `message <Edited>` and autofetch takes it as any other.
+        if (!a.url) return this.#waiting(a);
         const tr = this.transfers[a.url];
         if (a.type === 'image') return sticker ? this.#sticker(a, tr, sticker) : this.#picture(a, tr);
         if (isAudio(a)) {
@@ -1780,6 +1885,33 @@ export class AimMessageRow extends LitElement {
             ${icon('attachFile', 18)}
             <span class="grow">${a.name || t('File')}</span>
             <span class="dim">${size(a.size)}</span>
+        </div>`;
+    }
+
+    /**
+     * A file announced whose source has not come yet (libtacky 1.1.5: an
+     * attachment with url ''): a picture or a clip as its thumbnail, veiled,
+     * or its frame of the announced size; anything else as the file card;
+     * each saying it is on its way. Nothing to tap: there is nothing to
+     * fetch until the source arrives.
+     */
+    #waiting(a: Attachment) {
+        const thumb = inlineThumb(a.thumb);
+        const visual = a.type === 'image' || isVideo(a);
+        const words = t('Waiting for the file…');
+        if (visual) {
+            const box = shotBox(...(a.thumb_width && a.thumb_height ? [a.thumb_width, a.thumb_height] as [number, number] : pictureSize(a, undefined)));
+            return html`<div class="shot--waiting shot--pending" style=${box} title=${a.name || words} data-pending="">
+                ${thumb ? html`<img class="under" src=${thumb} alt="" decoding="async" />` : icon(a.type === 'image' ? 'image' : 'videoCam', 18)}
+                <span class="pending-words">${words}</span>
+                ${a.size ? html`<span class="dim">${size(a.size)}</span>` : nothing}
+            </div>`;
+        }
+        return html`<div class="attachment attachment--pending" data-pending="">
+            ${icon('attachFile', 18)}
+            <span class="grow">${a.name || t('File')}</span>
+            ${a.size ? html`<span class="dim">${size(a.size)}</span>` : nothing}
+            <span class="dim">${words}</span>
         </div>`;
     }
 
@@ -2146,6 +2278,7 @@ export class AimMessageRow extends LitElement {
                     : shot || picture
                       ? nothing
                       : html`<progress .value=${u.loaded} .max=${u.total || 1}></progress>`}
+                ${u.caption ? html`<div class="body body--caption">${u.caption}</div>` : nothing}
                 <div class="meta">
                     <span>${u.error ? t('Upload failed') : t('Uploading {percent}', { percent: percent(u) })}</span>
                     ${u.error
@@ -2484,7 +2617,25 @@ function tick(count: 1 | 2) {
  */
 export function isAlbum(m: Message): boolean {
     const atts = messageAttachments(m);
-    return atts.length >= 2 && atts.every((a) => a.kind !== 'video_note' && (a.type === 'image' || isVideo(a)));
+    return atts.length >= 2 && atts.every(inGrid);
+}
+
+/** A picture or a clip (not a note): what an album's grid takes. */
+function inGrid(a: Attachment): boolean {
+    return a.kind !== 'video_note' && (a.type === 'image' || isVideo(a));
+}
+
+/**
+ * How a media row lays its attachments out, each with its index in the
+ * row: two pictures or clips or more go in a grid, and the rest of a mixed
+ * album (a PDF beside the photos) in a list under it; fewer, all in the
+ * list as they come.
+ */
+export function mediaLayout(m: Message): { grid: Array<[Attachment, number]>; list: Array<[Attachment, number]> } {
+    const all = messageAttachments(m).map((a, i): [Attachment, number] => [a, i]);
+    const grid = all.filter(([a]) => inGrid(a));
+    if (grid.length < 2) return { grid: [], list: all };
+    return { grid, list: all.filter(([a]) => !inGrid(a)) };
 }
 
 /**

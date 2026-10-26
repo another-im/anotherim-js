@@ -10,7 +10,7 @@
 import { t, tn } from '../i18n/index.js';
 // The enums the schema defines (schema/tacky.schema.json), re-exported under
 // the names the views have always imported from here.
-import type { BackupFormat, ConnState, MediaEngine, Mention, StorageStatus } from './generated/api.js';
+import type { BackupFormat, ConnState, MediaEngine, Mention, Poll, Span, StorageStatus } from './generated/api.js';
 
 /** `message` -- one row of the chat history. */
 export interface Message {
@@ -192,7 +192,22 @@ export interface Message {
     sticker_pack?: string;
     /** Where that pack is fetched from (`stickers fetch_pack`), '' when nowhere. */
     sticker_pack_uri?: string;
+    /**
+     * libtacky 1.1.5: on a media row with a caption attached (XEP-0367, the
+     * caption anotherim-desktop sends as a message of its own), that
+     * caption's own row, hidden from the history; its text is this row's
+     * `content.caption`. `message set_caption` changes or removes it.
+     */
+    caption_ts?: number;
+    /**
+     * libtacky 1.1.5 (urn:tacky:spans:0): hidden links and spoilers over the
+     * shown text, code points into the body as stored.
+     */
+    spans?: Span[];
 }
+
+/** A hidden link (`link`, with `href`) or a spoiler over a body, code points from `begin` to `end` (exclusive). */
+export type { Span, Poll };
 
 /**
  * One XEP-0201 thread of a chat, as `message threads` lists them: newest
@@ -290,9 +305,60 @@ export interface MessageContent {
      * notice that an OMEMO 0.3 session began with a device (see
      * {@link omemoSession}).
      */
-    type: 'text' | 'media' | 'call' | 'unreadable' | 'omemo_session';
-    /** `text` only. */
+    type:
+        | 'text'
+        | 'media'
+        | 'call'
+        | 'unreadable'
+        | 'omemo_session'
+        | 'location'
+        | 'contact'
+        | 'dice'
+        | 'poll'
+        | 'service'
+        | 'mtproto_ttl'
+        | 'mtproto_screenshot';
+    /**
+     * `text`; on `location` its geo: URI, on `contact`, `dice`, `poll` the
+     * fallback words a client without them shows, on `service` an English
+     * line (libtacky 1.1.5).
+     */
     body?: string;
+    /** `location` (XEP-0080): where, WGS84 degrees, and how near in metres. */
+    lat?: number;
+    lon?: number;
+    accuracy?: number;
+    /** `location`: a description of the place. */
+    text?: string;
+    /** `location`: the place's name (a venue's title); `contact`: the name the sender gave. */
+    name?: string;
+    /** `location`: the place's address on one line. */
+    address?: string;
+    /** `location`: a page about the place (http or https). */
+    uri?: string;
+    /** `location`: a live one's end, microseconds; its moves arrive as `<Edited>`. */
+    live_until?: number;
+    /** `location`: a live one its sender stopped. */
+    live_stopped?: boolean;
+    /** `location`: a live one's heading in degrees from north. */
+    heading?: number;
+    /** `contact`: the card's phone numbers. */
+    tel?: string[];
+    /** `dice`: the die (🎲 🎯 🏀 ⚽ 🎳 🎰) and the roll. */
+    emoji?: string;
+    value?: number;
+    /** `poll`: the poll as it stands, votes folded in. */
+    poll?: Poll;
+    /** `service`: what happened (`pin`, `ttl`, `screenshot`, `joined`, `theme`, `gift`, `photo-suggested`, `custom`, ...). */
+    kind?: string;
+    /** `service`: who did it. */
+    actor?: string;
+    /** `service`: the kind's own attributes (`period`, `emoji`, `text`). */
+    attrs?: Record<string, unknown>;
+    /** `mtproto_ttl` and `mtproto_screenshot`: `me` or `peer`. */
+    by?: string;
+    /** `mtproto_ttl`: the timer's seconds, 0 for off (a string on the wire). */
+    seconds?: number | string;
     /** `media` only. */
     caption?: string;
     /** Only on a search hit. */
@@ -308,7 +374,7 @@ export interface MessageContent {
      * started it from the device's 0.3 bundle), which older rows may carry.
      */
     direction?: CallLogDirection;
-    /** `omemo_session` only: the bare JID the device belongs to. */
+    /** `omemo_session`: the bare JID the device belongs to; `contact`: the shared contact's ('' for phones only). */
     jid?: string;
     /** `omemo_session` only: the device id. */
     device?: number;
@@ -371,8 +437,32 @@ export interface OmemoSession {
  * of its own, and nowhere a message is -- no bubble run, no selection, no
  * menu, no arrival count, no typing ended.
  */
-export function isNotice(m: Message): boolean {
-    return m.content?.type === 'omemo_session';
+export function isNotice(m: { content?: { type?: string } }): boolean {
+    const type = m.content?.type;
+    return type === 'omemo_session' || isServiceType(type);
+}
+
+/**
+ * The notices a network wrote about the chat (libtacky 1.1.5's `service`, a
+ * gateway's pin, timer, screenshot ...; and a Telegram secret chat's own
+ * `mtproto_ttl` and `mtproto_screenshot`): one centred line each, in the
+ * reader's language (`views/rows/service-row.ts`).
+ */
+export function isService(m: { content?: { type?: string } }): boolean {
+    return isServiceType(m.content?.type);
+}
+
+function isServiceType(type: string | undefined): boolean {
+    return type === 'service' || type === 'mtproto_ttl' || type === 'mtproto_screenshot';
+}
+
+/**
+ * The rows drawn as a card of their own inside the bubble rather than as
+ * words (libtacky 1.1.5): a place, a shared contact, a die, a poll.
+ */
+export function isCard(m: Message): boolean {
+    const type = m.content?.type;
+    return !m.retracted && (type === 'location' || type === 'contact' || type === 'dice' || type === 'poll');
 }
 
 /** The session an `omemo_session` notice tells of, or null for every other row. */
@@ -438,7 +528,7 @@ export function messageCall(m: Message): CallLog | null {
 export function messageBody(m: Message): string {
     if (m.retracted) return '';
     const c = m.content;
-    if (!c || c.type === 'call' || c.type === 'unreadable' || c.type === 'omemo_session') return '';
+    if (!c || c.type === 'call' || c.type === 'unreadable' || c.type === 'omemo_session' || isServiceType(c.type)) return '';
     const text = (c.type === 'media' ? c.caption : c.body) ?? '';
     // A caption that is one `aesgcm://` url is the share's stand-in, its key
     // in the fragment, never words to show: such a forward into a plain chat
@@ -500,9 +590,11 @@ export function messageAttachments(m: Message): Attachment[] {
 export function messagePreview(m: Message, groupchat: boolean, limit = 60): string {
     const call = messageCall(m);
     let text: string;
+    const card = m.retracted ? '' : cardPreview(m);
     if (m.retracted) text = t('Message retracted');
     else if (call) text = callPreview(call);
     else if (m.sticker) text = stickerWord(m);
+    else if (card) text = card;
     else {
         text = messageBody(m);
         if (!text && m.content?.type === 'media') text = attachmentPreview(messageAttachments(m));
@@ -519,6 +611,51 @@ export function messagePreview(m: Message, groupchat: boolean, limit = 60): stri
         else if (groupchat) who = m.nick || (m.from_jid ?? '').split('/')[1] || '';
     }
     return who && text ? t('{who}: {text}', { who, text }) : text;
+}
+
+/**
+ * What a card row reads as in a line of words (libtacky 1.1.5): "Location:
+ * the name", "Contact: the name", the die and its roll, "Poll: the
+ * question"; '' for every other row.
+ */
+export function cardPreview(m: Message): string {
+    const c = m.content;
+    switch (c?.type) {
+        case 'location': {
+            const live = c.live_until && !c.live_stopped;
+            const name = (c.name || c.address || c.text || '').trim();
+            if (live) return name ? t('Live location: {name}', { name }) : t('Live location');
+            return name ? t('Location: {name}', { name }) : t('Location');
+        }
+        case 'contact': {
+            const name = (c.name || c.jid || c.tel?.[0] || '').trim();
+            return name ? t('Contact: {name}', { name }) : t('Contact');
+        }
+        case 'dice':
+            return diceValid(c.emoji ?? '', Number(c.value)) ? `${c.emoji} ${Number(c.value)}` : (c.body ?? '');
+        case 'poll': {
+            const question = (c.poll?.question ?? '').trim();
+            return question ? t('Poll: {question}', { question }) : t('Poll');
+        }
+        default:
+            return '';
+    }
+}
+
+/** The dice Telegram rolls and their ranges (urn:tacky:dice:0): a value out of range is shown as words. */
+export const DICE: Readonly<Record<string, number>> = {
+    '\u{1F3B2}': 6, // 🎲
+    '\u{1F3AF}': 6, // 🎯
+    '\u{1F3B3}': 6, // 🎳
+    '\u{1F3C0}': 5, // 🏀
+    '⚽': 5, // ⚽
+    '\u{1F3B0}': 64, // 🎰
+};
+
+/** Whether `value` is a roll `emoji` can show. */
+export function diceValid(emoji: string, value: number): boolean {
+    const max = DICE[emoji.replace(/️/g, '')];
+    return !!max && Number.isInteger(value) && value >= 1 && value <= max;
 }
 
 /** One emoji, a skin tone or a ZWJ sequence included: a sticker named by it is said by it. */
@@ -587,12 +724,16 @@ export function quoteParts(body: string, target?: Message | null, replyKind = ''
                 return { kind: 'image', words: words || t('Photo') };
             case 'video':
                 return { kind: 'video', words: words || t('Video') };
+            case 'album':
+                return { kind: 'image', words: words || t('Album') };
             default:
                 return { kind: 'file', words: words || t('File') };
         }
     }
     if (target && !target.retracted) {
         const kind = previewKind(target);
+        const card = cardPreview(target);
+        if (card) return { kind: '', words: card };
         if (target.content?.type === 'media') {
             const caption = messageBody(target).replace(/\s+/g, ' ').trim();
             return { kind, words: caption || attachmentPreview(messageAttachments(target)) };
@@ -1078,6 +1219,11 @@ export interface VCardName {
     given: string;
     family: string;
     nickname: string;
+    /** What else a contact's card says, where it says it (a gateway's contact: tackygram 0.3.5): DESC, every TEL, BDAY, URL. */
+    desc?: string;
+    tel?: string[];
+    bday?: string;
+    url?: string;
 }
 
 /** `bookmark` */

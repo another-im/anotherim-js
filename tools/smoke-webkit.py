@@ -384,7 +384,8 @@ SCREENS = [
         ('Ctrl+Enter sent it: the field is empty and our row is in the feed', f"window.__smokeArea.value === '' && {ROWS}.some((r) => r.message && r.message.is_outgoing && r.message.content.body === 'smoke')"),
         ('and the caret is still in the same field', f"{DEEP_ACTIVE} === window.__smokeArea && {COMPOSER}.querySelector('textarea') === window.__smokeArea"),
         "(() => { const a = window.__smokeArea; a.value = 'by the button'; a.dispatchEvent(new Event('input')); })()",
-        ('a press on Send is cancelled, so the focus never moves to the button', f"!{COMPOSER}.querySelector('.send').dispatchEvent(new PointerEvent('pointerdown', {{ bubbles: true, composed: true, cancelable: true, pointerType: 'touch', isPrimary: true }}))"),
+        # Released at once: a press held 500 ms is the Send menu's (send menu).
+        ('a press on Send is cancelled, so the focus never moves to the button', f"(() => {{ const b = {COMPOSER}.querySelector('.send'); const kept = b.dispatchEvent(new PointerEvent('pointerdown', {{ bubbles: true, composed: true, cancelable: true, pointerType: 'touch', isPrimary: true }})); b.dispatchEvent(new PointerEvent('pointerup', {{ bubbles: true, composed: true, pointerType: 'touch', isPrimary: true }})); return !kept; }})()"),
         f"{COMPOSER}.querySelector('.send').click()",
         ('Send sent it and the caret stayed in the same field', f"window.__smokeArea.value === '' && {ROWS}.some((r) => r.message && r.message.is_outgoing && r.message.content.body === 'by the button') && {DEEP_ACTIVE} === window.__smokeArea && {COMPOSER}.querySelector('textarea') === window.__smokeArea"),
     ]),
@@ -1726,6 +1727,42 @@ SCREENS += [
     ]),
 ]
 
+# The same window maximised, full screen or tiled, and its floating frame
+# in Day too: the shell declares the margin to the compositor as the
+# window's frame extents while the frame is drawn and none otherwise
+# (src-tauri/src/frame_logic.rs frame_extents; the user, 2026-10-26: a big
+# frame round the window under Blur my Shell), so the page leaves exactly
+# that margin -- 28px floating, none at all when square -- and the window
+# the compositor blurs, snaps and shows is the body.
+CSD_SQUARE = ("(() => { const r = document.documentElement; r.setAttribute('data-csd', ''); r.removeAttribute('data-csd-frame'); "
+              "for (const p of ['--csd-inset', '--csd-grip', '--csd-k']) r.style.removeProperty(p); r.style.setProperty('--csd-bar', 'flex'); })()")
+
+
+def csd_window_screens(theme):
+    return [
+        (f'csd frame {theme}', 1100, 720, [
+            CSD_FRAME,
+            ('the body is the window, 28px in from every edge, the margin the shell declares',
+             f"(() => {{ const b = {BODY_RECT}; return b.left === 28 && b.top === 28 && b.right === innerWidth - 28 && b.bottom === innerHeight - 28; }})()"),
+            ('rounded, with a shadow and a hairline, on a clear page',
+             "getComputedStyle(document.body).borderTopLeftRadius === '12px' && getComputedStyle(document.body).boxShadow.includes('rgba')"
+             " && getComputedStyle(document.body, '::before').boxShadow.includes('inset') && getComputedStyle(document.documentElement).backgroundColor === 'rgba(0, 0, 0, 0)'"),
+        ], '', None, theme),
+        (f'csd maximised {theme}', 1100, 720, [
+            CSD_SQUARE,
+            ('the body fills the window: no margin, as the shell declares none',
+             f"(() => {{ const b = {BODY_RECT}; return b.left === 0 && b.top === 0 && b.right === innerWidth && b.bottom === innerHeight; }})()"),
+            ('square, with no shadow and no hairline',
+             "getComputedStyle(document.body).borderTopLeftRadius === '0px' && getComputedStyle(document.body).boxShadow === 'none'"
+             " && getComputedStyle(document.body, '::before').content === 'none'"),
+            ('the page paints its own ground, nothing clear round it',
+             "getComputedStyle(document.documentElement).backgroundColor !== 'rgba(0, 0, 0, 0)' && getComputedStyle(document.documentElement).paddingTop === '0px'"),
+        ], '', None, theme),
+    ]
+
+
+SCREENS += csd_window_screens('night') + csd_window_screens('day')
+
 # The chat header with the app's own title bar (window-frame.ts marks the
 # root so; the mock has no shell to say it): the contact's button takes the
 # bar up to the tools (the user, 2026-10-12: "let to open contact info not
@@ -2183,42 +2220,85 @@ SCREENS += review_screens('night') + review_screens('day')
 # A chat through a gateway (state/gateway-chat.ts; the user, 2026-10-25,
 # deciding against faking OMEMO through gateways: "yes, let's say about
 # it. but how do we tell about it? i mean, how do you differ telegram
-# gateway from matrix gateway?"): the mock's Mari Kask is a Telegram user
-# at telegram.another.im. Her contact card's Encryption tile says "Via
-# Telegram" and opens the why in place of a device list; the chat's
-# padlock is the open one, "Via Telegram, not end-to-end encrypted", its
-# menu with no OMEMO switch; no red rows, no keys to review; the closable
-# card says it in the gateway's words (the user, 2026-10-25: "be closable,
-# but have no idea only with transports or in any chat"). In Night and
-# Day, at a desktop's width.
+# gateway from matrix gateway?"; 2026-10-26: "the padlock should say 'No
+# end-to-end encryption' and not 'Via Telegram'"): the mock's Mari Kask is
+# a Telegram user at telegram.another.im. Her contact card's Encryption
+# tile says "No end-to-end encryption", its hover naming Telegram, and
+# opens the why in place of a device list; the chat's padlock is the open
+# one in the same words, its menu with no OMEMO switch under the why
+# naming the gateway; no red rows, no keys to review; the closable card
+# says it in the gateway's words (the user, 2026-10-25: "be closable, but
+# have no idea only with transports or in any chat"). A Telegram group at
+# the gateway's domain (the mock's `gateway_room`, room_status reason
+# `gateway` as libtacky's groups branch says) has the same padlock and
+# menu, the gateway's Encryption information and the words on its
+# details' row. In Night and Day, at a desktop's width and a phone's.
 TG_PEER = '100200300@telegram.another.im'
+TG_ROOM = '-1001234567@telegram.another.im'
+NO_E2E = 'No end-to-end encryption'
 TG_WHY = ('This chat goes through the Telegram gateway at telegram.another.im. Messages are protected between your device and your server, '
           'and between the gateway and Telegram, but not end to end: the gateway reads them to pass them on. End-to-end encryption is not possible here.')
+TG_CARD = 'Messages go through the Telegram gateway and are not end-to-end encrypted'
+GATEWAY_MENU = f"(() => {{ const items = [...{OVERLAYS}.querySelectorAll('.menu button.item')]; const head = {OVERLAYS}.querySelector('.menu .menu-title'); return items.length === 1 && items[0].textContent.includes('Encryption information') && !{OVERLAYS}.querySelector('.menu [role=menuitemcheckbox]') && head.querySelector('strong').textContent === {NO_E2E!r} && head.querySelector('span').textContent === {TG_WHY!r}; }})()"
+GATEWAY_LOCK = f"!!{LOCK} && {LOCK}.classList.contains('lock--off') && !!{LOCK}.querySelector('svg[data-icon=lockOpen]') && {LOCK}.title === {NO_E2E!r}"
+GATEWAY_WINDOW = f"(() => {{ const w = {sheet('aim-encryption-info')}; return w.querySelector('.status.gateway .title').textContent.trim() === {NO_E2E!r} && w.querySelector('.status.gateway .why').textContent.trim() === {TG_WHY!r} && !w.querySelector('aim-trust-list') && !w.querySelector('.members') && !w.querySelector('[data-group=omemo-mode]'); }})()"
+LOCK_INSIDE_HEADER = f"(() => {{ const l = {LOCK}.getBoundingClientRect(); const h = {CHAT}.querySelector('header').getBoundingClientRect(); return l.width > 0 && l.left >= h.left && l.right <= h.right + 0.5 && l.top >= h.top && l.bottom <= h.bottom + 0.5; }})()"
 
 
-def gateway_screens(theme):
+def gateway_screens(theme, width=1100):
+    phone = ' phone' if width < 600 else ''
     return [
-        (f'gateway contact {theme}', 1100, 720, [
+        (f'gateway contact {theme}{phone}', width, 720, [
             f"anotherim.store.ui.open('contact-info', {{ acc: 'ann@another.im', jid: '{TG_PEER}' }})",
             "",
-            ('the Encryption tile says Via Telegram, under an open padlock', f"(() => {{ const t = {CI}.querySelector('.tiles .tile.encryption.gateway'); return !!t && t.querySelector('.word').textContent.trim() === 'Via Telegram' && !!t.querySelector('svg[data-icon=lockOpen]') && t.title === 'Via Telegram, not end-to-end encrypted'; }})()"),
-            ('its words are whole', TILE_WORDS_WHOLE),
+            ('the Encryption tile says No end-to-end encryption under an open padlock, its hover naming Telegram', f"(() => {{ const t = {CI}.querySelector('.tiles .tile.encryption.gateway'); return !!t && t.querySelector('.word').textContent.trim() === {NO_E2E!r} && !!t.querySelector('svg[data-icon=lockOpen]') && t.title === {TG_CARD!r}; }})()"),
+            ('its words are whole, inside the tile, on no more than three lines', f"(() => {{ const t = {CI}.querySelector('.tile.encryption'); const w = t.querySelector('.word'); const r = w.getBoundingClientRect(); const b = t.getBoundingClientRect(); return w.scrollWidth <= w.clientWidth + 0.5 && r.left >= b.left - 0.5 && r.right <= b.right + 0.5 && r.bottom <= b.bottom + 0.5 && r.height <= 3 * 1.3 * parseFloat(getComputedStyle(w).fontSize); }})()"),
+            ('the other tiles keep their size: Message is not shrunk for it', f"getComputedStyle({CI}.querySelector('.tile.message .word')).fontSize === getComputedStyle({CI}.querySelector('.tile.message')).fontSize"),
+            ('the tiles are one height', f"new Set([...{CI}.querySelectorAll('.tiles .tile')].map((t) => Math.round(t.getBoundingClientRect().height))).size === 1"),
+            ('every word is whole', TILE_WORDS_WHOLE),
             f"{CI}.querySelector('.tile.encryption').click()",
-            ('it opens the why, naming the gateway, and no device list', f"(() => {{ const w = {sheet('aim-encryption-info')}; return w.querySelector('.status.gateway .title').textContent.trim() === 'Via Telegram, not end-to-end encrypted' && w.querySelector('.status.gateway .why').textContent.trim() === {TG_WHY!r} && !w.querySelector('aim-trust-list'); }})()"),
+            ('it opens the why, naming the gateway, and no device list', GATEWAY_WINDOW),
+            # Back to the card, so the picture is the tile.
+            "anotherim.store.ui.close()",
+            "void 0",
+            ('back on the card', f"!!{CI}.querySelector('.tile.encryption.gateway')"),
         ], '', None, theme),
-        (f'gateway chat {theme}', 1100, 720, [
+        (f'gateway chat {theme}{phone}', width, 720, [
             f"localStorage.removeItem('anotherim.plainNotice.closed'); anotherim.store.openChat('{TG_PEER}')",
             "while (anotherim.store.ui.state.sheets.length) anotherim.store.ui.close()",
-            ('the padlock is the open one, saying Via Telegram', f"!!{LOCK} && {LOCK}.classList.contains('lock--off') && !!{LOCK}.querySelector('svg[data-icon=lockOpen]') && {LOCK}.title === 'Via Telegram, not end-to-end encrypted'"),
+            ('the padlock is the open one, saying No end-to-end encryption', GATEWAY_LOCK),
+            ('in the header', LOCK_INSIDE_HEADER),
             ('no red row, no keys to review', f"{ROWS}.length > 0 && {ROWS}.every((r) => !r.shadowRoot.querySelector('.bubble--danger, .danger-line')) && !{CHAT}.querySelector('aim-key-review-bar')?.shadowRoot?.querySelector('.bar')"),
-            ('the closable card says the gateway, under the open padlock', f"(() => {{ const c = {CHAT}.querySelector('.feed > .plain-card'); return !!c && c.querySelector('.text').textContent.trim() === 'Messages go through the Telegram gateway and are not end-to-end encrypted' && !!c.querySelector('svg[data-icon=lockOpen]') && !!c.querySelector('.close'); }})()"),
+            ('the closable card says the gateway, under the open padlock', f"(() => {{ const c = {CHAT}.querySelector('.feed > .plain-card'); return !!c && c.querySelector('.text').textContent.trim() === {TG_CARD!r} && !!c.querySelector('svg[data-icon=lockOpen]') && !!c.querySelector('.close'); }})()"),
             f"{LOCK}.click()",
-            ('its menu has no encryption switch, only the window, under the why', f"(() => {{ const items = [...{OVERLAYS}.querySelectorAll('.menu button.item')]; const head = {OVERLAYS}.querySelector('.menu .menu-title'); return items.length === 1 && items[0].textContent.includes('Encryption information') && !{OVERLAYS}.querySelector('.menu [role=menuitemcheckbox]') && head.querySelector('strong').textContent === 'Via Telegram, not end-to-end encrypted' && head.querySelector('span').textContent === {TG_WHY!r}; }})()"),
+            ('its menu has no encryption switch, only the window, under the why', GATEWAY_MENU),
+            ('the menu is inside the window', f"(() => {{ const m = {OVERLAYS}.querySelector('.menu').getBoundingClientRect(); return m.left >= 0 && m.right <= innerWidth + 0.5 && m.bottom <= innerHeight + 0.5; }})()"),
+        ], '', None, theme),
+        (f'gateway room {theme}{phone}', width, 720, [
+            "anotherim.backend.notify('mock', 'gateway_room', {})",
+            f"anotherim.store.openChat('{TG_ROOM}')",
+            "while (anotherim.store.ui.state.sheets.length) anotherim.store.ui.close()",
+            "void 0",
+            ("the Telegram group's padlock is the open one, saying No end-to-end encryption", GATEWAY_LOCK),
+            ('in the header', LOCK_INSIDE_HEADER),
+            f"{LOCK}.click()",
+            ('its menu has no OMEMO switch, only the window, under the why', GATEWAY_MENU),
+            f"[...{OVERLAYS}.querySelectorAll('.menu button.item')][0].click()",
+            "void 0",
+            ('its Encryption information is the why, with no members and no versions', GATEWAY_WINDOW),
+        ], '', None, theme),
+        (f'gateway room details {theme}{phone}', width, 720, [
+            "anotherim.backend.notify('mock', 'gateway_room', {})",
+            "void 0",
+            f"anotherim.store.ui.open('muc-details', {{ acc: 'ann@another.im', jid: '{TG_ROOM}' }})",
+            "void 0",
+            ("its details' encryption row says No end-to-end encryption by the open padlock", f"(() => {{ const r = {sheet('aim-muc-details')}.querySelector('.row-button.encryption-info'); return !!r && r.classList.contains('off') && r.querySelector('.encryption-state').textContent.trim() === {NO_E2E!r} && !!r.querySelector('svg[data-icon=lockOpen]'); }})()"),
+            ('the card fits the sheet', f"(() => {{ const r = {sheet('aim-muc-details')}; const b = r.querySelector('aim-sheet'); return b.shadowRoot.querySelector('.body').scrollWidth <= b.shadowRoot.querySelector('.body').clientWidth + 1; }})()"),
         ], '', None, theme),
     ]
 
 
-SCREENS += gateway_screens('night') + gateway_screens('day')
+SCREENS += gateway_screens('night') + gateway_screens('day') + gateway_screens('night', 380) + gateway_screens('day', 380)
 
 # The network's mark on a gateway contact's picture, at its top left
 # opposite the status dot (state/network-badge.ts; the user, 2026-10-25:
@@ -3478,6 +3558,116 @@ BAR_LOOK = (f"(() => {{ const r = {BAR_ROOT}; return JSON.stringify([r.querySele
             "const cs = getComputedStyle(e); return ['borderTop', 'borderRight', 'borderBottom', 'borderLeft', 'borderRadius', 'outlineStyle', 'outlineWidth', 'outlineColor', 'boxShadow', 'backgroundColor'].map((k) => cs[k]).join('|'); })); })()")
 BAR_BLUR = f"(() => {{ {BAR_ROOT}.querySelector('textarea').blur(); window.__barBlurred = {BAR_LOOK}; }})()"
 BAR_SAME = f"(() => {{ const a = {BAR_ROOT}.querySelector('textarea'); return {BAR_ROOT}.activeElement === a && !!window.__barBlurred && {BAR_LOOK} === window.__barBlurred; }})()"
+
+
+# libtacky 1.1.5's richer content (views/rows/*, the attach menu, captions;
+# albums-captions-spec.md §5.4, content-spec.md §1-5, §7.5, §8-9): `mock
+# content` puts one of each new row into the Telegram contact's chat -- a
+# pin's service line, a venue, a live location, a contact card, a die, a
+# poll and a closed quiz, a timer and a joined line, a hidden link and a
+# spoiler, an album announced before its sources -- and each screen looks
+# at a part of it, in Night and Day, at a desktop's width and a phone's.
+CMP = f"{CHAT}.querySelector('aim-composer').shadowRoot"
+CONTENT_OPEN = [
+    "anotherim.backend.notify('mock', 'content', { bot: 1 })",
+    f"anotherim.store.openChat('{TG_PEER}')",
+    "while (anotherim.store.ui.state.sheets.length) anotherim.store.ui.close()",
+    "void 0",
+]
+def ROW_WITH(sel):
+    return f"{ROWS}.find((r) => r.shadowRoot.querySelector('{sel}'))"
+def CARD_OF(tag):
+    return f"{ROW_WITH(tag)}.shadowRoot.querySelector('{tag}')"
+def INNER(tag):
+    return f"{CARD_OF(tag)}.shadowRoot"
+def INSIDE_BUBBLE(tag):
+    return (f"(() => {{ const c = {CARD_OF(tag)}; const b = c.closest('.bubble').getBoundingClientRect(); const r = c.getBoundingClientRect(); "
+            f"return r.width > 100 && r.left >= b.left - 0.5 && r.right <= b.right + 0.5 && c.shadowRoot.firstElementChild && [...c.shadowRoot.querySelectorAll('*')].every((e) => e.getBoundingClientRect().right <= b.right + 0.5); }})()")
+SERVICE = f"[...{CHAT}.querySelectorAll('aim-service-row')]"
+CENTRED = (f"(() => {{ const s = {SERVICE}; const f = {CHAT}.querySelector('.feed').getBoundingClientRect(); "
+           "return s.length >= 3 && s.every((x) => { const p = x.shadowRoot.querySelector('.pill').getBoundingClientRect(); return Math.abs((p.left + p.right) / 2 - (f.left + f.right) / 2) < 24 && p.right <= f.right; }); })()")
+SHOW = lambda tag: f"{CARD_OF(tag)}.scrollIntoView({{ block: 'center' }})"
+
+
+def content_screens(theme, width=1100):
+    phone = ' phone' if width < 600 else ''
+    return [
+        (f'content place and contact {theme}{phone}', width, 720, CONTENT_OPEN + [
+            SHOW('aim-location-card'),
+            "",
+            ('the venue: its name, address, coordinates and Open in maps', f"(() => {{ const c = {INNER('aim-location-card')}; return c.querySelector('.title').textContent === 'Town Hall Square' && !!c.querySelector('.address') && !!c.querySelector('.coords') && c.querySelector('a.open-maps').getAttribute('href').startsWith('https://www.openstreetmap.org/'); }})()"),
+            ('no map drawn, no words beside the card', f"!{CARD_OF('aim-location-card')}.shadowRoot.querySelector('img, iframe') && !{ROW_WITH('aim-location-card')}.shadowRoot.querySelector('.body')"),
+            ('the card is inside its bubble', INSIDE_BUBBLE('aim-location-card')),
+            ('the live location says until when and when it moved', f"{ROWS}.some((r) => {{ const c = r.shadowRoot.querySelector('aim-location-card'); return c && /^Live until .+ · updated .+/.test(c.shadowRoot.querySelector('.live')?.textContent ?? ''); }})"),
+            ('the contact card: its picture, name, address, phone, Message and Add contact', f"(() => {{ const c = {INNER('aim-contact-card')}; return !!c.querySelector('aim-avatar') && c.querySelector('.title').textContent === 'Jaan Tamm' && !!c.querySelector('.tel') && !!c.querySelector('button.message') && !!c.querySelector('button.add'); }})()"),
+            ('the contact card is inside its bubble', INSIDE_BUBBLE('aim-contact-card')),
+        ], '', None, theme),
+        (f'content dice and poll {theme}{phone}', width, 720, CONTENT_OPEN + [
+            SHOW('aim-poll-card'),
+            "",
+            ('the die large, its roll beside it', f"(() => {{ const c = {INNER('aim-dice-card')}; return c.querySelector('.value').textContent === '4' && parseFloat(getComputedStyle(c.querySelector('.emoji')).fontSize) >= 40; }})()"),
+            ('the poll asks: its question, three options to tick, Vote off until one is', f"(() => {{ const c = {INNER('aim-poll-card')}; return c.querySelector('.question').textContent === 'Lunch?' && c.querySelectorAll('button.option').length === 3 && c.querySelector('button.vote').disabled; }})()"),
+            ('the poll is inside its bubble', INSIDE_BUBBLE('aim-poll-card')),
+            f"{INNER('aim-poll-card')}.querySelectorAll('button.option')[1].click()",
+            f"{INNER('aim-poll-card')}.querySelector('button.vote').click()",
+            "",
+            ('voted: the results with bars, ours ticked, Retract vote', f"(() => {{ const c = {INNER('aim-poll-card')}; return c.querySelectorAll('.result .bar span').length === 3 && c.querySelector('.result.chosen .label').textContent.includes('Ramen') && !!c.querySelector('button.retract') && c.querySelector('.count').textContent === '4 votes'; }})()"),
+            ('the closed quiz: final results, the right answer marked, why', f"{ROWS}.some((r) => {{ const c = r.shadowRoot.querySelectorAll('aim-poll-card')[0]; return c && c.shadowRoot.querySelector('.kind')?.textContent === 'Final results' && !!c.shadowRoot.querySelector('.correct') && !!c.shadowRoot.querySelector('.solution'); }})"),
+        ], '', None, theme),
+        (f'content album and lines {theme}{phone}', width, 720, CONTENT_OPEN + [
+            f"{CHAT}.querySelector('.scroll').scrollTop = 1e9",
+            "",
+            ('the service lines are centred notices, in our words', CENTRED),
+            ('the pin line names what was pinned and is a button to it', f"{SERVICE}.some((x) => x.shadowRoot.querySelector('button.pill')?.textContent.includes('pinned “See you at 8'))"),
+            ('the timer line words the period', f"{SERVICE}.some((x) => x.shadowRoot.textContent.includes('auto-delete after 1 day'))"),
+            ('the album waits: two veiled tiles in a grid, the PDF under it, the caption last', f"(() => {{ const r = {ROW_WITH('.shot--pending')}.shadowRoot; const kids = [...r.querySelector('.bubble').children].map((k) => k.classList[0]); return r.querySelectorAll('.album .shot--pending').length === 2 && !!r.querySelector('.attachment--pending') && kids.indexOf('album') < kids.indexOf('attachment') && kids.indexOf('attachment') < kids.indexOf('body'); }})()"),
+            ('the hidden link is a link over its words, the spoiler veiled', f"(() => {{ const r = {ROW_WITH('.spoiler')}.shadowRoot; return r.querySelector('a.link--hidden').textContent === 'the manual' && !r.querySelector('.spoiler').classList.contains('revealed') && getComputedStyle(r.querySelector('.spoiler')).filter.includes('blur'); }})()"),
+            f"{ROW_WITH('.spoiler')}.shadowRoot.querySelector('.spoiler').click()",
+            ('a tap shows the spoiler', f"{ROW_WITH('.spoiler')}.shadowRoot.querySelector('.spoiler').classList.contains('revealed')"),
+        ], '', None, theme),
+        (f'attach menu {theme}{phone}', width, 720, CONTENT_OPEN + [
+            f"{CMP}.querySelector('button.attach').click()",
+            "",
+            ('the paperclip opens File, Poll, Contact, Dice', f"(() => {{ const t = [...{OVERLAYS}.querySelectorAll('.menu button.item')].map((b) => b.textContent.trim()); return ['File', 'Poll', 'Contact', 'Dice'].every((w) => t.some((x) => x.startsWith(w))); }})()"),
+            ('the menu is inside the window', f"(() => {{ const m = {OVERLAYS}.querySelector('.menu').getBoundingClientRect(); return m.left >= 0 && m.top >= 0 && m.right <= innerWidth + 0.5 && m.bottom <= innerHeight + 0.5; }})()"),
+        ], '', None, theme),
+        (f'poll create {theme}{phone}', width, 720, CONTENT_OPEN + [
+            f"anotherim.store.ui.open('poll-create', {{ acc: 'ann@another.im', jid: '{TG_PEER}', gateway: 1 }})",
+            "",
+            f"(() => {{ const r = {sheet('aim-poll-create')}; const q = r.querySelector('input.question'); q.value = 'Where shall we meet?'; q.dispatchEvent(new Event('input')); const o = r.querySelectorAll('input.option-text'); o[0].value = 'The fountain'; o[0].dispatchEvent(new Event('input')); o[1].value = 'The café by the station'; o[1].dispatchEvent(new Event('input')); r.querySelector('button.add-option').click(); }})()",
+            "",
+            ('a question, three options, Several answers and Anonymous, Send on', f"(() => {{ const r = {sheet('aim-poll-create')}; return r.querySelectorAll('input.option-text').length === 3 && !!r.querySelector('input.multiple') && !!r.querySelector('input.anonymous') && !r.querySelector('button.send').disabled; }})()"),
+            ('the sheet fits its width', f"(() => {{ const b = {sheet('aim-poll-create')}.querySelector('aim-sheet').shadowRoot.querySelector('.body'); return b.scrollWidth <= b.clientWidth + 1; }})()"),
+        ], '', None, theme),
+        (f'bot profile {theme}{phone}', width, 720, CONTENT_OPEN + [
+            f"anotherim.store.ui.open('contact-info', {{ acc: 'ann@another.im', jid: '{TG_PEER}' }})",
+            "",
+            "void 0",
+            ('the Bot badge under the name', f"{CI}.querySelector('.chips .chip.bot')?.textContent === 'Bot'"),
+            ('About, Phone, Birthday, Username and Website', f"['vcard-desc', 'vcard-tel', 'vcard-bday', 'vcard-username', 'vcard-url'].every((c) => !!{CI}.querySelector(`.fact.${{c}}`))"),
+            ('every fact inside the card', f"[...{CI}.querySelectorAll('.fact.vcard')].every((f) => f.getBoundingClientRect().right <= f.closest('.card').getBoundingClientRect().right + 0.5)"),
+            f"{CI}.querySelector('.tile.more').click()",
+            "",
+            ("More lists the gateway's commands for them", f"(() => {{ const t = [...{OVERLAYS}.querySelectorAll('.menu button.item')].map((b) => b.textContent.trim()); return ['Block', 'Refresh profile', 'Restart'].every((w) => t.includes(w)); }})()"),
+        ], '', None, theme),
+        (f'bot commands {theme}{phone}', width, 720, CONTENT_OPEN + [
+            "void 0",
+            "",
+            ('the composer has the / button', f"!!{CMP}.querySelector('button.commands')"),
+            f"(() => {{ const a = {CMP}.querySelector('textarea'); a.focus(); a.value = '/'; a.dispatchEvent(new Event('input')); }})()",
+            "",
+            ("\"/\" lists the bot's commands with what they do", f"(() => {{ const l = [...{CMP}.querySelectorAll('#command-picker li strong')].map((s) => s.textContent); return l.join() === '/start,/today,/week'; }})()"),
+            ('the list is inside the window', f"(() => {{ const r = {CMP}.querySelector('#command-picker').getBoundingClientRect(); return r.left >= 0 && r.top >= 0 && r.right <= innerWidth + 0.5; }})()"),
+        ], '', None, theme),
+        (f'send location {theme}{phone}', width, 720, CONTENT_OPEN + [
+            f"anotherim.store.ui.open('send-location', {{ acc: 'ann@another.im', jid: '{TG_PEER}', fix: {{ lat: 59.43696, lon: 24.75353, accuracy: 18 }} }})",
+            "",
+            ('the fix as a card with its accuracy, a name and an address to add, Send on', f"(() => {{ const r = {sheet('aim-send-location')}; return r.querySelector('.coords').textContent === '59.43696, 24.75353' && r.querySelector('.fix').textContent.includes('18 m') && !!r.querySelector('input.name') && !!r.querySelector('input.address') && !r.querySelector('button.send').disabled; }})()"),
+        ], '', None, theme),
+    ]
+
+
+SCREENS += content_screens('night') + content_screens('day') + content_screens('night', 380) + content_screens('day', 380)
 
 
 def composer_screens(theme):

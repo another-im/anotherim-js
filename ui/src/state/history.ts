@@ -753,6 +753,10 @@ export class ChatHistory {
             if (!m || !m.timestamp) continue;
             const at = messages.findIndex((x) => x.timestamp === m.timestamp);
             if (at >= 0) {
+                // A file announced before its source (libtacky 1.1.5, an
+                // attachment with url '') whose source came: fetched under
+                // the policy as a new row's is (`onInserted`).
+                if (sourceCame(messages[at]!, m)) fresh.push(m);
                 // A whole row: one served without `untrusted_sender` no longer has it.
                 messages = messages.with(at, withSenderFlag({ ...messages[at]!, ...m }, m.untrusted_sender === true));
             } else {
@@ -844,6 +848,13 @@ export function insert(messages: Message[], m: Message): Message[] {
 }
 
 /** A row with `untrusted_sender` set, or without the key at all, as libtacky serves it. */
+/** Whether `next` brings a url to an attachment `was` held without one (its XEP-0447 source arrived). */
+export function sourceCame(was: Message, next: Message): boolean {
+    const before = was.content?.attachments ?? [];
+    const after = next.content?.attachments ?? [];
+    return after.some((a, i) => !!a.url && before[i] !== undefined && !before[i]!.url);
+}
+
 function withSenderFlag(m: Message, flag: boolean): Message {
     if (flag) return m.untrusted_sender === true ? m : { ...m, untrusted_sender: true };
     if (!('untrusted_sender' in m)) return m;
