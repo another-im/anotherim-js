@@ -9,6 +9,7 @@ import { formStyles } from '../form-styles.js';
 import { icon } from '../icon.js';
 import { registerSheet } from './registry.js';
 import '../sheet.js';
+import { errorText } from '../../state/observable.js';
 
 /** One fix: where, and how near (metres, 0 when not told). */
 export interface Fix {
@@ -186,7 +187,7 @@ export class AimSendLocation extends LitElement {
             });
             this.#close();
         } catch (err) {
-            this.error = err instanceof Error ? err.message : String(err);
+            this.error = errorText(err);
         } finally {
             this.busy = false;
         }

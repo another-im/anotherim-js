@@ -6,6 +6,7 @@ import { androidShell } from './android-shell.js';
 import { xmlConsoleDock } from './xml-console-dock.js';
 import { t } from '../i18n/index.js';
 import { bodyHeaders } from '../protocol/tauri-transport.js';
+import { errorText } from './observable.js';
 
 /**
  * The XML console in a window of its own (the user, 2026-10-02: "I guess XML
@@ -252,7 +253,7 @@ export class PopupHost {
                 const r = await this.#source.accountXmlConsole(this.acc, true);
                 this.#post({ t: 'state', enabled: r?.enabled === undefined ? true : !!Number(r.enabled), backlog: backlogOf(r) });
             } catch (err) {
-                this.#post({ t: 'state', enabled: false, error: err instanceof Error ? err.message : String(err) });
+                this.#post({ t: 'state', enabled: false, error: errorText(err) });
             }
         } else if (m.t === 'close') {
             this.#stop();

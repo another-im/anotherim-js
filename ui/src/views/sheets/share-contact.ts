@@ -10,6 +10,7 @@ import { formStyles } from '../form-styles.js';
 import { registerSheet } from './registry.js';
 import '../sheet.js';
 import '../avatar.js';
+import { errorText } from '../../state/observable.js';
 
 /** The roster's people a search names, by name: the chat's own peer left out (sharing them with themselves says nothing). */
 export function shareable(roster: readonly RosterItem[], query: string, chat: string): RosterItem[] {
@@ -140,7 +141,7 @@ export class AimShareContact extends LitElement {
             this.store.ui.closeKind('contact-info');
             await this.store.openChat(c.jid, this.acc);
         } catch (err) {
-            this.error = err instanceof Error ? err.message : String(err);
+            this.error = errorText(err);
         }
     }
 
@@ -150,7 +151,7 @@ export class AimShareContact extends LitElement {
             await this.store.api.wire.message.send_contact({ acc: this.acc, jid: this.jid, contact_jid: r.jid, ...(r.name ? { name: r.name } : {}) });
             this.dispatchEvent(new CustomEvent('close', { bubbles: true, composed: true }));
         } catch (err) {
-            this.error = err instanceof Error ? err.message : String(err);
+            this.error = errorText(err);
         }
     }
 }

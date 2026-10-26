@@ -12,6 +12,7 @@ import { canLocate } from './sheets/send-location.js';
 import './sheets/poll-create.js';
 import './sheets/share-contact.js';
 import './sheets/send-location.js';
+import { errorText } from '../state/observable.js';
 
 /**
  * The composer's paperclip (libtacky 1.1.5, the content spec's attach
@@ -73,7 +74,7 @@ function openDice(store: Store, acc: string, chat: ChatEntry): void {
                 label: emoji,
                 run: () => {
                     store.api.wire.message.send_dice({ acc, jid: chat.jid, emoji }).catch((err: unknown) => {
-                        store.ui.toast(err instanceof Error ? err.message : String(err), 4000);
+                        store.ui.toast(errorText(err), 4000);
                     });
                 },
             }),

@@ -78,6 +78,7 @@ import './device-test.js';
 import { NARROW, dialogLayout } from './sheet.js';
 import { androidShell } from '../state/android-shell.js';
 import './sheets/log-view.js';
+import { errorText } from '../state/observable.js';
 
 /** One page of the settings: what the list calls it, and its cards. */
 interface Section {
@@ -1403,7 +1404,7 @@ export class AimPreferences extends LitElement {
                           trailing: { button: t('Remove') },
                           onClick: () => {
                               this.store.setAutofetchHost(host, false).catch((err: unknown) => {
-                                  this.store.ui.toast(err instanceof Error ? err.message : String(err));
+                                  this.store.ui.toast(errorText(err));
                               });
                           },
                       }),
@@ -1705,7 +1706,7 @@ export class AimPreferences extends LitElement {
         try {
             await certificates(this.store).removeApp(host);
         } catch (err) {
-            this.store.ui.toast(err instanceof Error ? err.message : String(err));
+            this.store.ui.toast(errorText(err));
         }
         await this.#loadCerts();
     }
@@ -1888,7 +1889,7 @@ export class AimPreferences extends LitElement {
             const r = await this.#outbox!.clear();
             if (r) this.store.ui.toast(t('Removed {size} of sent-file copies', { size: sizeText(r.freed) }), 4000);
         } catch (err) {
-            this.store.ui.toast(err instanceof Error ? err.message : String(err));
+            this.store.ui.toast(errorText(err));
         }
     }
 

@@ -10,6 +10,7 @@ import { label } from './drafts.js';
 import type { Store } from './store.js';
 import { preservesHistory, USE_THREADS } from './preferences.js';
 import { t } from '../i18n/index.js';
+import { errorText } from './observable.js';
 
 /**
  * XEP-0201 threads (THREADS.md §4): the open chat's list of threads, and the
@@ -245,7 +246,7 @@ export class Threads {
         try {
             id = await this.#store.api.messageThreadId(acc, jid, m.timestamp);
         } catch (err) {
-            this.#store.ui.toast(err instanceof Error ? err.message : t('Could not open the thread'));
+            this.#store.ui.toast(errorText(err) || t('Could not open the thread'));
             return;
         }
         if (!id?.thread) {

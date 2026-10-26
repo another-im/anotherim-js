@@ -34,6 +34,7 @@ import { thumbnail } from '../protocol/thumbs.js';
 import { noteExtension } from './voice-recorder.js';
 import { DirectTransfers, type DirectTransfer } from './direct-transfers.js';
 import { Batcher, steadySchedule } from './batch.js';
+import { errorText } from './observable.js';
 
 /** Everything a view may read. Treated as immutable: replaced, never mutated. */
 export interface AppState {
@@ -765,7 +766,7 @@ export class Store {
             }
         } catch (err) {
             if (err instanceof Error && err.name === 'AbortError') this.#dropUpload(id);
-            else this.#patchUpload(id, (u) => ({ ...u, error: message(err) }));
+            else this.#patchUpload(id, (u) => ({ ...u, error: errorText(err) }));
             return null;
         }
     }
@@ -1445,7 +1446,7 @@ export class Store {
                 // Kept on screen rather than dropped: the file is still in the
                 // page and the reader is the only one who can decide to retry
                 // it, so the row stays until they dismiss it.
-                this.#patchUpload(id, (u) => ({ ...u, error: message(err) }));
+                this.#patchUpload(id, (u) => ({ ...u, error: errorText(err) }));
             })
             .finally(() => this.#uploadAborts.delete(id));
     }

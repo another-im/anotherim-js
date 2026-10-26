@@ -5,6 +5,7 @@ import { PushMirror, type MirrorStore } from './push-mirror.js';
 import { fromBase64, toBase64 } from '../push/envelope.js';
 import { t } from '../i18n/index.js';
 import { androidCallbacks, androidNotificationPermission, androidShell, type AndroidShell } from './android-shell.js';
+import { errorText } from './observable.js';
 
 /**
  * Push for the web client: an account's messages reach a browser whose tab is
@@ -357,7 +358,7 @@ export class Push {
                 await this.forget(acc);
                 return;
             }
-            const why = err instanceof Error ? err.message : String(err);
+            const why = errorText(err);
             if (prior) {
                 // A refresh that failed while the registration made before
                 // still stands -- typically the distributor or the network

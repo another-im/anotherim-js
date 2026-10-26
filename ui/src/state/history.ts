@@ -3,6 +3,7 @@ import type { JsonValue } from '../protocol/frames.js';
 import type { TackyApi } from '../protocol/api.js';
 import type { GotoResult, Message, TextRange } from '../protocol/model.js';
 import { t } from '../i18n/index.js';
+import { errorText } from './observable.js';
 
 /**
  * The open chat's window of history: the web twin of the Qt client's
@@ -397,7 +398,7 @@ export class ChatHistory {
     #fail(dir: HistoryDir, err: unknown): void {
         this.#inflight.delete(dir);
         this.#failed.add(dir);
-        const why = err instanceof Error ? err.message : String(err);
+        const why = errorText(err);
         console.warn(`anotherim: chat history (${dir}) failed:`, why);
         // A failed `fresh` leaves the window as it was, rows and all; the
         // next connect asks again (`retry`).

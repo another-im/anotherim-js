@@ -6,6 +6,7 @@ import { attachDraftSync } from './draft-sync.js';
 import type { SendOptions } from '../protocol/api.js';
 import { schedule } from './schedule.js';
 import { fitMentions } from './mentions.js';
+import { errorText } from './observable.js';
 
 /**
  * What the composer holds for each chat: the half-written text, the message
@@ -217,7 +218,7 @@ export class Drafts {
             const ts = d.editing;
             const fit = fitMentions(body, mentions);
             this.#store.api.wire.message.set_caption({ acc, chat: jid, timestamp: ts, caption: body, ...(fit.length ? { mentions: fit } : {}) }).catch((err: unknown) => {
-                this.#store.ui.toast(err instanceof Error ? err.message : String(err), 4000);
+                this.#store.ui.toast(errorText(err), 4000);
             });
             this.cancelEdit(acc, jid);
             return;

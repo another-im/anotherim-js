@@ -10,6 +10,7 @@ import { sharedStyles } from './shared-styles.js';
 import { formStyles } from './form-styles.js';
 import { presenceTones } from './chat-row-styles.js';
 import './sheet.js';
+import { errorText } from '../state/observable.js';
 
 /** The five a person can choose, in PresencePopover.qml's order. */
 const SHOWS: readonly Show[] = ['available', 'chat', 'away', 'xa', 'dnd'];
@@ -181,7 +182,7 @@ export class AimPresenceSheet extends LitElement {
             await ownPresence(this.store).set(this.acc, this.show, this.status);
             this.#close();
         } catch (err) {
-            this.error = err instanceof Error ? err.message : String(err);
+            this.error = errorText(err);
         } finally {
             this.busy = false;
         }

@@ -13,6 +13,7 @@ import type { Transfer } from '../protocol/model.js';
 import { AUTOFETCH, AUTOFETCH_FOREIGN, AUTOFETCH_MAX, KEEP_DECRYPTED } from './preferences.js';
 import { type Thumb, thumbnail, videoPoster } from '../protocol/thumbs.js';
 import { report, trace } from '../trace.js';
+import { errorText } from './observable.js';
 
 /**
  * An encrypted share that did not decrypt, from Open, Save or Share: its
@@ -1251,6 +1252,7 @@ function hostOf(url: string): string {
     }
 }
 
+/** A failure's words for the attachment's row: the backend's, without the request's name (`errorText`). */
 function message(err: unknown): string {
-    return err instanceof Error ? err.message : String(err);
+    return errorText(err);
 }

@@ -7,6 +7,7 @@ import { formStyles } from '../form-styles.js';
 import { icon } from '../icon.js';
 import { registerSheet } from './registry.js';
 import '../sheet.js';
+import { errorText } from '../../state/observable.js';
 
 /** Telegram's limits, which urn:tacky:poll:0 takes as its own (content spec §3.2). */
 export const POLL_LIMITS = { question: 300, option: 100, min: 2, max: 12 } as const;
@@ -163,7 +164,7 @@ export class AimPollCreate extends LitElement {
             });
             this.#close();
         } catch (err) {
-            this.error = err instanceof Error ? err.message : String(err);
+            this.error = errorText(err);
         } finally {
             this.busy = false;
         }
