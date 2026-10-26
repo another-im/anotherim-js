@@ -1544,6 +1544,30 @@ describe('the header\'s encryption button', () => {
     });
 });
 
+describe('<aim-chat-view> on a Telegram-style secret chat (experimental)', () => {
+    it("heads it as the contact's with the kind and the badge, gives the bar, and keeps the composer to text", async () => {
+        const { store, view, done } = await page('mira@example.org');
+        await settle();
+        const { mtproto } = await import('../src/state/mtproto.js');
+        const chat = await mtproto(store).start(ACC, 'mira@example.org/desk', true);
+        expect(chat).toMatch(/^mira@example\.org\/mtproto-\d+$/);
+        store.backend.notify('mock', 'mtprotoPeerAccepts', { chat });
+        await vi.waitFor(() => expect(store.state.chats.find((c) => c.jid === chat)?.mtproto_state).toBe('ready'));
+        await settle();
+        await view.updateComplete;
+        const root = view.shadowRoot!;
+        expect(store.state.openChat).toBe(chat);
+        expect(root.querySelector('.secret-line--direct')!.textContent!.replace(/\s+/g, ' ').trim()).toBe('Telegram-style secret chat Experimental');
+        expect(root.querySelector('aim-e2e-bar')).not.toBeNull();
+        expect(root.querySelector('aim-request-bar')).toBeNull();
+        const composer = root.querySelector('aim-composer')!;
+        await composer.updateComplete;
+        expect(composer.shadowRoot!.querySelector('.attach')).toBeNull();
+        expect(composer.shadowRoot!.querySelector('.stickers')).toBeNull();
+        await done();
+    });
+});
+
 describe('<aim-chat-view> on an OTR secret chat', () => {
     const SECRET = 'mira@example.org/desk';
 

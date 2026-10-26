@@ -1045,6 +1045,14 @@ export interface ChatEntry {
      * one can be started with them (`mtproto start`).
      */
     mtproto_capable?: boolean;
+    /** A kind `mtproto` row: a direct (Telegram-style) chat with an XMPP contact's device, not a gateway's (libtacky 1.1.5, experimental). */
+    mtproto_direct?: boolean;
+    /** A direct chat's peer device: its resource. */
+    mtproto_device?: string;
+    /** A kind `mtproto` row: the user compared the key with the peer (`mtproto verify`). */
+    mtproto_verified?: boolean;
+    /** An ordinary contact with a device online that speaks the direct mode: "Start Telegram-style secret chat (experimental)" is offered. */
+    mtproto_direct_capable?: boolean;
     /**
      * A XEP-0045 private message with one of a room's occupants: the row's
      * `jid` is `room@muc/nick`, the only chat JID with a resource, and

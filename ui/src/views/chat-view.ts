@@ -79,7 +79,8 @@ import './request-bar.js';
 import './key-review-bar.js';
 import './e2e-bar.js';
 import { openSecretDetails } from './e2e-bar.js';
-import { isMtproto, mtproto, mtprotoPeer } from '../state/mtproto.js';
+import { isMtproto, isMtprotoDirect, mtproto, mtprotoPeer } from '../state/mtproto.js';
+import { experimentalBadge, experimentalBadgeStyles } from './mtproto-direct.js';
 import './chat-search-bar.js';
 import './composer.js';
 import './schedule-sheet.js';
@@ -194,6 +195,7 @@ export class AimChatView extends LitElement {
         chatSide(),
         typingStyles,
         secretLockStyles,
+        experimentalBadgeStyles,
         presenceTones,
         shieldStyles,
         addressStyles,
@@ -1987,7 +1989,11 @@ export class AimChatView extends LitElement {
                                       : pm
                                         ? this.#pmLine(chat)
                                         : secret
-                                          ? html`<span class="subject secret-line">${icon('secretChat', 13)} ${t('Telegram secret chat')}</span>`
+                                          ? isMtprotoDirect(chat)
+                                              ? html`<span class="subject secret-line secret-line--direct"
+                                                    >${icon('secretChat', 13)} ${t('Telegram-style secret chat')} ${experimentalBadge()}</span
+                                                >`
+                                              : html`<span class="subject secret-line">${icon('secretChat', 13)} ${t('Telegram secret chat')}</span>`
                                           : this.#presenceLine(chat)),
                           )}
                 </span>
@@ -2933,7 +2939,9 @@ export class AimChatView extends LitElement {
         // A secret chat carries text alone (libtacky refuses files,
         // stickers and notes there rather than send them in the clear), and
         // tells nobody that someone is typing.
-        const secret = isSecret(chat);
+        // A Telegram-style secret chat with an XMPP contact likewise: libtacky
+        // refuses files and stickers there for now ({MTPROTO REFUSED file}).
+        const secret = isSecret(chat) || isMtprotoDirect(chat);
         // Against what the field holds now, not what was last drawn: typing
         // no longer redraws this pane, so the two part ways as one types.
         return html`${this.#scheduledChip(store, chat.jid)}${out
@@ -3734,7 +3742,7 @@ export class AimChatView extends LitElement {
         if (!files?.length) return;
         e.preventDefault();
         // A secret chat takes words alone.
-        if (isSecret(this.chat)) return this.#noFilesHere();
+        if (isSecret(this.chat) || isMtprotoDirect(this.chat)) return this.#noFilesHere();
         drafts(this.store).attach(this.acc, this.chat.jid, [...files]);
     };
 
@@ -3755,7 +3763,7 @@ export class AimChatView extends LitElement {
         this.toggleAttribute('dragging', false);
         const shell = shellDrops();
         if (!store || !chat || !shell || !d.paths.length) return;
-        if (isSecret(chat)) return this.#noFilesHere();
+        if (isSecret(chat) || isMtprotoDirect(chat)) return this.#noFilesHere();
         const acc = this.acc;
         const jid = chat.jid;
         void readDropped(shell, d.paths).then(({ files, failed }) => {

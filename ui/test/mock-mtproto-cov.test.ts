@@ -38,7 +38,7 @@ describe('starting one', () => {
         const jid = await rig.call<string>('mtproto', 'start', { acc, jid: TELEGRAM_PEER });
         await rig.after(5000);
         await expect(rig.call('mtproto', 'state', { acc, chat: jid })).resolves.toMatchObject({ state: 'requested' });
-        await expect(rig.refused('mtproto', 'start', { acc, jid: 'pavel@another.im' })).resolves.toBe(
+        await expect(rig.refused('mtproto', 'start', { acc, jid: 'reed@example.net' })).resolves.toBe(
             'MTPROTO REFUSED unsupported: the gateway does not relay Telegram secret chats',
         );
         await expect(rig.refused('mtproto', 'state', { acc, chat: 'x/e2e-1' })).resolves.toBe('no such secret chat: x/e2e-1');
@@ -92,8 +92,8 @@ describe('the ready chat', () => {
         expect(key.hex.split('\n')[0]).toMatch(/^([0-9A-F]{2} ){3}[0-9A-F]{2} {2}([0-9A-F]{2} ){3}[0-9A-F]{2}$/);
         expect(atob(key.key_hash)).toHaveLength(36);
         await expect(rig.call('mtproto', 'chats', { acc })).resolves.toEqual([
-            { chat: SECRET_CHAT, peer: TELEGRAM_PEER, owner: 'desktop', mine: true, state: 'ready' },
-            { chat: `${TELEGRAM_PEER}/e2e-77`, peer: TELEGRAM_PEER, owner: 'phone', mine: false, state: 'elsewhere' },
+            { chat: SECRET_CHAT, peer: TELEGRAM_PEER, owner: 'desktop', mine: true, state: 'ready', direct: false },
+            { chat: `${TELEGRAM_PEER}/e2e-77`, peer: TELEGRAM_PEER, owner: 'phone', mine: false, state: 'elsewhere', direct: false },
         ]);
     });
 
