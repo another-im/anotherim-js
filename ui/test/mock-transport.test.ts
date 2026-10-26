@@ -65,6 +65,28 @@ describe('MockTransport', () => {
         await backend.stop();
     });
 
+    it('never shares an object with the app, a result or what the app sent, as the wire would not', async () => {
+        const backend = await boot();
+        const jid = 'pavel@another.im';
+        type Row = { timestamp: number; retracted?: boolean };
+        const held = (await backend.request('message', 'history', { acc: ACCOUNT, chat: jid })) as Row[];
+        const row = held[held.length - 1]!;
+        expect(row.retracted).toBeFalsy();
+        await backend.request('message', 'retract', { acc: ACCOUNT, chat: jid, timestamp: row.timestamp });
+        // The row the app holds is its own; a re-read is what says the mock changed it.
+        expect(row.retracted).toBeFalsy();
+        const again = (await backend.request('message', 'history', { acc: ACCOUNT, chat: jid })) as Row[];
+        expect(again.find((m) => m.timestamp === row.timestamp)?.retracted).toBe(true);
+        // The other way: what the app sent, changed after the send, is not what the mock reads.
+        const sent = { acc: ACCOUNT, chat: jid, body: 'as sent' };
+        const ts = backend.request('message', 'send', sent);
+        sent.body = 'changed after';
+        const stamp = (await ts) as number;
+        const after = (await backend.request('message', 'history', { acc: ACCOUNT, chat: jid })) as Array<Row & { content?: { body?: string } }>;
+        expect(after.find((m) => m.timestamp === stamp)?.content?.body).toBe('as sent');
+        await backend.stop();
+    });
+
     it('never replies synchronously inside send', async () => {
         const backend = await boot();
         let settled = false;
