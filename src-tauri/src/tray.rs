@@ -311,7 +311,7 @@ pub fn tray_labels(app: AppHandle, labels: LabelsIn, tray: State<'_, Tray>) {
 /// English whatever the page's language: there the submenu is made anew
 /// under the word, its items in it, and put back in its place (the new
 /// one, for `Built`). Elsewhere its text is set.
-#[cfg(desktop)]
+#[cfg(all(desktop, unix, not(target_os = "macos")))]
 fn retitle_status(
     app: &AppHandle,
     menu: &tauri::menu::Menu<tauri::Wry>,
@@ -320,10 +320,6 @@ fn retitle_status(
     word: &str,
 ) -> Option<tauri::menu::Submenu<tauri::Wry>> {
     let text = tray_logic::menu_text(word);
-    if !cfg!(all(unix, not(target_os = "macos"))) {
-        let _ = status.set_text(text);
-        return None;
-    }
     if status.text().is_ok_and(|t| t == text) {
         return None;
     }
@@ -333,6 +329,18 @@ fn retitle_status(
     menu.remove(status).ok()?;
     menu.insert(&renamed, at).ok()?;
     Some(renamed)
+}
+
+#[cfg(all(desktop, not(all(unix, not(target_os = "macos")))))]
+fn retitle_status(
+    _app: &AppHandle,
+    _menu: &tauri::menu::Menu<tauri::Wry>,
+    status: &tauri::menu::Submenu<tauri::Wry>,
+    _statuses: &[tauri::menu::MenuItem<tauri::Wry>],
+    word: &str,
+) -> Option<tauri::menu::Submenu<tauri::Wry>> {
+    let _ = status.set_text(tray_logic::menu_text(word));
+    None
 }
 
 /// Quit: the page's Ctrl+Q, the tray's Quit. The console windows close and
