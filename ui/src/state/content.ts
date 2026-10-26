@@ -1,6 +1,7 @@
 import { t } from '../i18n/index.js';
 import type { Message } from '../protocol/model.js';
 import { androidShell } from './android-shell.js';
+import { errorText } from './observable.js';
 import type { Store } from './store.js';
 
 /**
@@ -26,7 +27,7 @@ export async function cardAction(store: Store, acc: string, chat: string, m: Mes
             try {
                 await store.api.wire.polls.vote({ acc, jid: chat, id, choices: a.choices });
             } catch (err) {
-                store.ui.toast(t('Could not vote: {why}', { why: reason(err) }), 4000);
+                store.ui.toast(t('Could not vote: {why}', { why: errorText(err) }), 4000);
             }
             return;
         }
@@ -42,7 +43,7 @@ export async function cardAction(store: Store, acc: string, chat: string, m: Mes
             try {
                 await store.api.wire.polls.close({ acc, jid: chat, id });
             } catch (err) {
-                store.ui.toast(t('Could not close the poll: {why}', { why: reason(err) }), 4000);
+                store.ui.toast(t('Could not close the poll: {why}', { why: errorText(err) }), 4000);
             }
             return;
         }
@@ -79,8 +80,4 @@ function round(v: number): string {
 /** Coordinates for the clipboard: "52.5163, 13.3777". */
 export function coordinates(lat: number, lon: number): string {
     return `${round(lat)}, ${round(lon)}`;
-}
-
-function reason(err: unknown): string {
-    return err instanceof Error ? err.message : String(err);
 }
