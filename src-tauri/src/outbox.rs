@@ -113,6 +113,18 @@ mod tests {
     use std::time::Duration;
 
     #[test]
+    fn copies_of_the_same_age_go_in_the_order_of_their_names() {
+        let dir = outbox("same-age");
+        let a = copy(&dir, "a.jpg", 10, 100);
+        let b = copy(&dir, "b.jpg", 10, 100);
+        let t = std::fs::metadata(&a).unwrap().modified().unwrap();
+        std::fs::File::options().write(true).open(&b).unwrap().set_modified(t).unwrap();
+        let r = trim(&dir, 10, &HashSet::new()).unwrap();
+        assert_eq!(r.removed, 1);
+        assert!(!a.exists() && b.exists(), "the first by name went first");
+    }
+
+    #[test]
     fn a_folder_that_cannot_be_read_or_emptied_says_so() {
         let file = outbox("a-file");
         let _ = std::fs::remove_dir_all(&file);
@@ -121,13 +133,10 @@ mod tests {
         let dir = outbox("read-only");
         copy(&dir, "old.jpg", 10, 100);
         std::fs::set_permissions(&dir, std::os::unix::fs::PermissionsExt::from_mode(0o555)).unwrap();
-        let removable = std::fs::File::create(dir.join(".probe")).is_ok();
-        if removable {
-            eprintln!("running as root: a read-only folder is not");
-        } else {
-            let e = trim(&dir, 0, &HashSet::new()).unwrap_err();
-            assert!(e.contains("old.jpg"), "{e}");
-        }
+        // As root a read-only folder is not, and the copy goes.
+        let as_root = std::fs::File::create(dir.join(".probe")).is_ok();
+        let trimmed = trim(&dir, 0, &HashSet::new());
+        assert!(if as_root { trimmed.is_ok() } else { trimmed.is_err_and(|e| e.contains("old.jpg")) });
         std::fs::set_permissions(&dir, std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
         let _ = std::fs::remove_file(&file);
     }

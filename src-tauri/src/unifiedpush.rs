@@ -449,3 +449,30 @@ mod platform {
     pub fn unregister(_: &str, _: &str) {}
     pub fn serve(_app: tauri::AppHandle) {}
 }
+
+#[cfg(test)]
+mod tests {
+    use super::load_keys;
+
+    #[test]
+    fn a_key_file_that_cannot_be_used_is_said_and_left_alone() {
+        let dir = std::env::temp_dir().join(format!("anotherim-up-keys-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("unifiedpush.json");
+        // One instantiation of load_keys for every check here.
+        let any: &dyn Fn(&crate::push_crypto::Keys) -> bool = &|_| true;
+        let with_secret: &dyn Fn(&crate::push_crypto::Keys) -> bool = &|k| !k.p256_secret.is_empty();
+        assert!(load_keys(&path, any).unwrap().is_none(), "no file: new keys may be made");
+        // A directory where the file should be: it cannot be read.
+        std::fs::create_dir_all(&path).unwrap();
+        let e = load_keys(&path, any).err().unwrap();
+        assert!(e.contains("cannot be read") && e.contains("pushes stay off until it is moved away"), "{e}");
+        std::fs::remove_dir(&path).unwrap();
+        // Keys without the secret.
+        std::fs::write(&path, br#"{"p256_secret":"","auth":"","x25519_secret":"","token":"t","endpoint":"","distributor":"","tags":{}}"#).unwrap();
+        assert!(load_keys(&path, with_secret).err().unwrap().contains("has no secret key"));
+        assert_eq!(load_keys(&path, any).unwrap().map(|k| k.token), Some("t".to_owned()));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+}

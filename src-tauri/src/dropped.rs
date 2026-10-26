@@ -127,6 +127,34 @@ impl Dropped {
 mod tests {
     use super::*;
 
+    /// `m` poisoned, as a panic while it is held leaves it.
+    fn poison<T>(m: &std::sync::Mutex<T>) {
+        let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            let _held = m.lock();
+            panic!("poisoned on purpose");
+        }));
+        assert!(m.is_poisoned());
+    }
+
+    #[test]
+    fn a_lock_poisoned_by_a_panic_elsewhere_does_not_stop_the_drops() {
+        let d = Dropped::default();
+        poison(&d.noted);
+        poison(&d.portal);
+        let file = std::env::temp_dir().join(format!("anotherim-dropped-poison-{}.txt", std::process::id()));
+        std::fs::write(&file, b"x").unwrap();
+        let now = Instant::now();
+        d.portal_offered("main", vec![file.clone()], now);
+        assert_eq!(d.through_portal("main", &["/host/x".into()], now), vec![file.clone()]);
+        d.portal_forget("main");
+        let noted = d.note("main", std::slice::from_ref(&file), now);
+        assert_eq!(noted.len(), 1);
+        // A second drop keeps the first's files while they are fresh.
+        assert_eq!(d.note("main", std::slice::from_ref(&file), now).len(), 1);
+        assert_eq!(d.take("main", &noted[0], now).unwrap(), file);
+        let _ = std::fs::remove_file(&file);
+    }
+
     /// A folder of the test's own, with a dropped file and one beside it.
     fn desktop(name: &str) -> (PathBuf, PathBuf, PathBuf) {
         let dir = std::env::temp_dir().join(format!("anotherim-dropped-{name}-{}", std::process::id()));

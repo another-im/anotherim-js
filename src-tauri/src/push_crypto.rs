@@ -176,6 +176,22 @@ mod tests {
     use super::*;
 
     #[test]
+    fn keys_that_do_not_decode_say_which() {
+        let bad = |p256: &str, auth: &str, x: &str| Keys { p256_secret: p256.into(), auth: auth.into(), x25519_secret: x.into(), ..Default::default() };
+        let good = Keys::fresh();
+        let short = URL_SAFE_NO_PAD.encode([1u8, 2, 3]);
+        assert!(bad("!!", &good.auth, &good.x25519_secret).p256().is_err());
+        assert!(bad(&short, &good.auth, &good.x25519_secret).p256().is_err());
+        assert!(bad(&good.p256_secret, "!!", &good.x25519_secret).auth().is_err());
+        assert_eq!(bad(&good.p256_secret, &short, &good.x25519_secret).auth().unwrap_err(), "auth is not 16 bytes");
+        assert!(bad(&good.p256_secret, &good.auth, "!!").x25519().is_err());
+        assert_eq!(bad(&good.p256_secret, &good.auth, &short).x25519().err().unwrap(), "x25519 secret is not 32 bytes");
+        // A push whose body is not apushd's JSON.
+        let sealed = web_push_native::encrypt(b"<xml/>".to_vec(), &good.p256().unwrap().public_key(), web_push_native::Auth::from_slice(&good.auth().unwrap())).unwrap();
+        assert!(decrypt_push(&sealed, &good).unwrap_err().starts_with("not an apushd body"));
+    }
+
+    #[test]
     fn an_envelope_too_short_or_of_another_version_is_refused() {
         assert_eq!(open_envelope("AQID", &recipient()).unwrap_err(), "not a v1 envelope");
         let mut v2 = STANDARD.decode(MESSAGE).unwrap();

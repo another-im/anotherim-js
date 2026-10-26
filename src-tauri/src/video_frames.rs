@@ -275,7 +275,7 @@ mod tests {
 
     #[test]
     fn a_reader_nobody_asks_for_stops_after_the_frame_it_has() {
-        let mut two = frame(4, 2, 1, 40);
+        let mut two = frame(4, 2, 1, 48);
         two.extend(frame(4, 2, 2, 40));
         let shared: Shared = Arc::new((Mutex::new(Slot::default()), Condvar::new()));
         shared.0.lock().unwrap().asked = Instant::now().checked_sub(IDLE + Duration::from_secs(1));

@@ -598,29 +598,7 @@ mod tests {
         let s = Sealed { kept: Memory::default(), sealer: Enclave::default() };
         let k = s.create("Protect").unwrap();
         assert_eq!(s.read("Unlock"), Ok(Some(k)));
-        /// Opens to something else than it sealed.
-        struct Liar(Enclave);
-        impl Sealer for Liar {
-            fn available(&self) -> bool {
-                self.0.available()
-            }
-            fn renew(&self) -> Result<(), PresenceError> {
-                self.0.renew()
-            }
-            fn seal(&self, plain: &[u8]) -> Result<Vec<u8>, PresenceError> {
-                self.0.seal(plain)
-            }
-            fn open(&self, sealed: &[u8], reason: &str) -> Result<Vec<u8>, PresenceError> {
-                self.0.open(sealed, reason).map(|mut v| {
-                    v[0] ^= 1;
-                    v
-                })
-            }
-            fn forget(&self) -> Result<(), PresenceError> {
-                self.0.forget()
-            }
-        }
-        let liar = Sealed { kept: Memory::default(), sealer: Liar(Enclave::default()) };
+        let liar = Sealed { kept: Memory::default(), sealer: Enclave { lie: true, ..Default::default() } };
         assert!(liar.create("Protect").unwrap_err().to_string().contains("did not open to itself"));
         liar.delete().unwrap();
     }
@@ -638,8 +616,11 @@ mod tests {
         let down = Signed { kept: Memory { down: true, ..Default::default() }, signer: hello(true).signer };
         assert_eq!(down.probe(), Probe::NONE);
         // The test stores' other halves.
-        let m = Memory::default();
-        assert!(Counted(Memory::default(), Cell::new(0)).delete().is_ok() && m.delete().is_ok());
+        let counted = Counted(Memory::default(), Cell::new(0));
+        counted.set(&[1; KEY_LEN]).unwrap();
+        assert_eq!(counted.get(), Ok(Some(vec![1; KEY_LEN])));
+        counted.delete().unwrap();
+        assert_eq!((counted.get(), counted.1.get()), (Ok(None), 2));
     }
 
     fn hex(s: &str) -> Vec<u8> {
@@ -800,6 +781,8 @@ mod tests {
         absent: bool,
         prompts: Cell<u32>,
         cancel: Cell<bool>,
+        /// Opens to something else than it sealed.
+        lie: bool,
     }
 
     impl Sealer for Enclave {
@@ -818,7 +801,8 @@ mod tests {
             if self.cancel.get() {
                 return Err(PresenceError::Cancelled);
             }
-            Ok(sealed.iter().map(|b| b ^ self.key.get()).collect())
+            let lie = u8::from(self.lie);
+            Ok(sealed.iter().map(|b| b ^ self.key.get() ^ lie).collect())
         }
         fn forget(&self) -> Result<(), PresenceError> {
             self.key.set(0);

@@ -293,7 +293,7 @@ mod tests {
         assert!(text.ends_with("\nann@x\tgood@x\t\t1\n") && !text.contains("bad"), "{text}");
         let dir = std::env::temp_dir().join(format!("anotherim-mutes-empty-{}", std::process::id()));
         let m = PushMutes::load(dir.join("push-mutes.tsv"));
-        m.set("", [("x@y".to_owned(), Rule { until: String::new(), mentions: false })]).unwrap();
+        m.set("", vec![("x@y".to_owned(), Rule { until: String::new(), mentions: false })]).unwrap();
         assert!(!dir.join("push-mutes.tsv").exists(), "nothing written for no account");
     }
 
@@ -441,8 +441,8 @@ mod tests {
         // nothing kept yet: every push as before
         let first = PushMutes::load(path.clone());
         assert_eq!(first.decide(ACC, "lobby@rooms.example.org", false, false, NOW), Decision::Show);
-        first.set(ACC, [("Lobby@rooms.example.org".to_owned(), r("never", false)), ("team@rooms.example.org".to_owned(), r("never", true))]).unwrap();
-        first.set("pavel@another.im", [("lobby@rooms.example.org".to_owned(), r("never", true))]).unwrap();
+        first.set(ACC, vec![("Lobby@rooms.example.org".to_owned(), r("never", false)), ("team@rooms.example.org".to_owned(), r("never", true))]).unwrap();
+        first.set("pavel@another.im", vec![("lobby@rooms.example.org".to_owned(), r("never", true))]).unwrap();
         #[cfg(unix)]
         {
             use std::os::unix::fs::PermissionsExt;
@@ -464,10 +464,10 @@ mod tests {
         .into();
         assert_eq!(next.silenced_keys(ACC, &keys, NOW), vec![format!("{ACC}\u{1f}lobby@rooms.example.org")]);
         // the room unmuted: the list sent again without it replaces the old
-        next.set(ACC, [("team@rooms.example.org".to_owned(), r("never", true))]).unwrap();
+        next.set(ACC, vec![("team@rooms.example.org".to_owned(), r("never", true))]).unwrap();
         assert_eq!(next.decide(ACC, "lobby@rooms.example.org", false, false, NOW), Decision::Show);
         // nothing muted any more on that account
-        next.set(ACC, []).unwrap();
+        next.set(ACC, Vec::new()).unwrap();
         let last = PushMutes::load(path.clone());
         assert_eq!(last.decide(ACC, "team@rooms.example.org", false, false, NOW), Decision::Show);
         assert_eq!(last.decide("pavel@another.im", "lobby@rooms.example.org", false, false, NOW), Decision::Silent);
@@ -482,7 +482,7 @@ mod tests {
         let path = dir.join("push-mutes.tsv");
         // the page sends the account as typed; mod_apush names it nodeprepped
         let page = PushMutes::load(path.clone());
-        page.set("Ann@Another.IM", [("lobby@rooms.example.org".to_owned(), r("never", false))]).unwrap();
+        page.set("Ann@Another.IM", vec![("lobby@rooms.example.org".to_owned(), r("never", false))]).unwrap();
         let push = PushMutes::load(path.clone());
         assert_eq!(push.decide("ann@another.im", "Lobby@Rooms.example.org", false, false, NOW), Decision::Drop);
         assert_eq!(push.decide("Ann@Another.IM", "lobby@rooms.example.org", false, false, NOW), Decision::Drop);

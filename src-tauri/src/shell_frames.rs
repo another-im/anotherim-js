@@ -113,6 +113,27 @@ impl Pending {
 mod tests {
     use super::*;
 
+    /// `m` poisoned, as a panic while it is held leaves it.
+    fn poison<T>(m: &std::sync::Mutex<T>) {
+        let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            let _held = m.lock();
+            panic!("poisoned on purpose");
+        }));
+        assert!(m.is_poisoned());
+    }
+
+    #[test]
+    fn requests_survive_a_poisoned_lock() {
+        let p = Pending::new();
+        poison(&p.waiting);
+        let (token, rx) = p.begin();
+        assert!(p.deliver(&format!(r#"["result","{token}",1]"#)));
+        assert_eq!(rx.recv().unwrap(), format!(r#"["result","{token}",1]"#));
+        let (other, _) = p.begin();
+        p.cancel(&other);
+        assert!(p.waiting.lock().unwrap_or_else(|e| e.into_inner()).is_empty());
+    }
+
     #[test]
     fn the_network_words_are_not_waited_for_and_a_call_control_is() {
         assert!(not_answered("conn", "set_online"));

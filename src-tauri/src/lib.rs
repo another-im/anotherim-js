@@ -396,14 +396,25 @@ mod binding_tests {
     use std::sync::{Arc, Mutex};
     use std::time::Duration;
 
+    /// Every test's sink is of this one type, so `Tacky::new` is
+    /// instantiated once for them all.
+    type Sink = Box<dyn Fn(&str) + Send + 'static>;
+
+    fn sink(f: impl Fn(&str) + Send + 'static) -> Sink {
+        Box::new(f)
+    }
+
     fn start(id: &str, extra: &[&str]) -> (Tacky, Receiver<(String, std::thread::ThreadId)>) {
         let (tx, rx) = channel();
         let tx = Mutex::new(tx);
         let mut args = vec!["--fake-id", id];
         args.extend_from_slice(extra);
-        let t = Tacky::new(&args, move |f| {
-            let _ = tx.lock().unwrap().send((f.to_owned(), std::thread::current().id()));
-        })
+        let t = Tacky::new(
+            &args,
+            sink(move |f| {
+                let _ = tx.lock().unwrap().send((f.to_owned(), std::thread::current().id()));
+            }),
+        )
         .expect("started");
         (t, rx)
     }
@@ -436,7 +447,7 @@ mod binding_tests {
 
     #[test]
     fn an_argument_holding_a_nul_is_refused_before_c_sees_anything() {
-        let err = Tacky::new(&["--fake-id", "b-badarg", "a\0b"], |_| {}).unwrap_err();
+        let err = Tacky::new(&["--fake-id", "b-badarg", "a\0b"], sink(|_| {})).unwrap_err();
         assert!(matches!(&err, StartError::BadArgument(a) if a == "a\0b"));
         assert_eq!(err.to_string(), "backend argument holds a NUL byte: \"a\\0b\"");
         assert!(log("b-badarg").is_empty(), "nothing was created");
@@ -444,7 +455,7 @@ mod binding_tests {
 
     #[test]
     fn a_backend_that_cannot_be_made_is_an_error() {
-        let err = Tacky::new(&["--fake-fail", "1"], |_| {}).unwrap_err();
+        let err = Tacky::new(&["--fake-fail", "1"], sink(|_| {})).unwrap_err();
         assert!(matches!(err, StartError::Create));
         assert_eq!(err.to_string(), "tacky_create failed (allocation or thread spawn)");
         let _: &dyn std::error::Error = &err;
@@ -468,12 +479,15 @@ mod binding_tests {
     fn a_panicking_sink_is_caught_and_the_next_frame_still_arrives() {
         let (tx, rx) = channel();
         let tx = Mutex::new(tx);
-        let t = Tacky::new(&["--fake-id", "b-panic"], move |f| {
-            if f == "boom" {
-                panic!("the sink panicked");
-            }
-            let _ = tx.lock().unwrap().send(f.to_owned());
-        })
+        let t = Tacky::new(
+            &["--fake-id", "b-panic"],
+            sink(move |f| {
+                if f == "boom" {
+                    panic!("the sink panicked");
+                }
+                let _ = tx.lock().unwrap().send(f.to_owned());
+            }),
+        )
         .unwrap();
         assert!(t.send("boom"));
         assert!(t.send("after"));
@@ -484,7 +498,7 @@ mod binding_tests {
     fn destroy_waiting_names_its_bound_and_no_frame_comes_after_it() {
         let seen = Arc::new(Mutex::new(Vec::<String>::new()));
         let s = seen.clone();
-        let t = Tacky::new(&["--fake-id", "b-wait"], move |f| s.lock().unwrap().push(f.to_owned())).unwrap();
+        let t = Tacky::new(&["--fake-id", "b-wait"], sink(move |f| s.lock().unwrap().push(f.to_owned()))).unwrap();
         for n in 0..50 {
             assert!(t.send(&format!("[{n}]")));
         }

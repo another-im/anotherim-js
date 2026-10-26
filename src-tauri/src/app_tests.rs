@@ -404,14 +404,19 @@ impl Watcher {
     }
 }
 
-/// The XDG Settings portal: `ReadOne` answers the button layout; the
-/// double-click is only answered by the older `Read`, a variant in a variant.
-struct Portal;
+/// The XDG Settings portal: `ReadOne` answers the button layout (a number,
+/// which is no layout, once `odd` is set); the double-click is only
+/// answered by the older `Read`, a variant in a variant.
+#[derive(Default, Clone)]
+struct Portal {
+    odd: Arc<AtomicBool>,
+}
 
 #[zbus::interface(name = "org.freedesktop.portal.Settings")]
 impl Portal {
     fn read_one(&self, _namespace: String, key: String) -> zbus::fdo::Result<OwnedValue> {
         match key.as_str() {
+            "button-layout" if self.odd.load(Ordering::SeqCst) => Ok(owned(ZValue::from(7u32))),
             "button-layout" => Ok(owned(ZValue::from("close,minimize:appmenu"))),
             _ => Err(zbus::fdo::Error::UnknownMethod("no ReadOne for this key".into())),
         }
@@ -559,6 +564,13 @@ fn backend_and_frames(cx: &Ctx) {
     // An event goes to every page window.
     ok(&main, "tacky_send", json!({ "frame": r#"["fake","emit",{"frames":["[\"event\",\"presence\",\"a@b\"]"]}]"# }));
     assert_eq!(next(&frames), json!([["event", "presence", "a@b"]]));
+    // A run larger than one event's bytes goes as several events, in order.
+    let big = |n: usize| json!(["event", "big", n, "x".repeat(200 * 1024)]).to_string();
+    let emit = json!(["fake", "emit", { "frames": [big(1), big(2), big(3)] }]).to_string();
+    ok(&main, "tacky_send", json!({ "frame": emit }));
+    let (first, second) = (next(&frames), next(&frames));
+    let order = |run: &Value| run.as_array().unwrap().iter().map(|f| f[2].as_u64().unwrap()).collect::<Vec<_>>();
+    assert_eq!((order(&first), order(&second)), (vec![1, 2], vec![3]));
     // A frame that is not JSON reaches the page as a JSON string in its run.
     ok(&main, "tacky_send", json!({ "frame": r#"["fake","emit",{"frames":["not json"]}]"# }));
     assert_eq!(next(&frames), json!(["not json"]));
@@ -961,6 +973,8 @@ fn pushes(cx: &Ctx) {
     until("the silent notice", || cx.notices.shown.lock().unwrap().len() == before + 3);
     assert!(cx.notices.shown.lock().unwrap()[before + 2].quiet);
     ok(&main, "push_mutes", json!({ "acc": "ann@another.im", "json": "[]" }));
+    // A list for no account changes nothing.
+    ok(&main, "push_mutes", json!({ "acc": "", "json": r#"[{"jid":"x@y"}]"# }));
     let mutes = std::fs::read_to_string(app.path().app_data_dir().unwrap().join("push-mutes.tsv")).unwrap_or_default();
     assert!(!mutes.contains("pavel"), "{mutes}");
 
@@ -1135,12 +1149,15 @@ fn frame(cx: &Ctx) {
     // the portal's (ReadOne, else the older Read).
     let d = ok(&main, "window_frame_desktop", json!({}));
     assert_eq!(d, json!({ "button_layout": crate::frame_logic::button_layout(None), "double_click": crate::frame_logic::double_click(None) }));
-    cx.keep(serve("org.freedesktop.portal.Desktop", "/org/freedesktop/portal/desktop", Portal));
+    let portal = Portal::default();
+    cx.keep(serve("org.freedesktop.portal.Desktop", "/org/freedesktop/portal/desktop", portal.clone()));
     let d = ok(&main, "window_frame_desktop", json!({}));
     assert_eq!(
         d,
         json!({ "button_layout": crate::frame_logic::button_layout(Some("close,minimize:appmenu")), "double_click": crate::frame_logic::double_click(Some("minimize")) })
     );
+    portal.odd.store(true, Ordering::SeqCst);
+    assert_eq!(ok(&main, "window_frame_desktop", json!({}))["button_layout"], json!(crate::frame_logic::button_layout(None)), "a number is no layout");
 
     // Maximised and back, resized: the frame follows (the window's state
     // and size signals).
@@ -1529,6 +1546,7 @@ fn push_start(cx: &Ctx) {
     assert_eq!(err(&main, "background_set", json!({ "autostart": true })), "autostart is not available on this platform");
     // The distributor named by $UNIFIEDPUSH_DISTRIBUTOR, short or whole.
     cx.keep(serve("org.unifiedpush.Distributor.aaa", "/org/unifiedpush/Distributor", Distributor::default()));
+    assert_eq!(ok(&main, "unifiedpush_status", json!({}))["distributor"], json!("org.unifiedpush.Distributor.aaa"), "the named one not running: the first");
     cx.keep(serve("org.unifiedpush.Distributor.fake", "/org/unifiedpush/Distributor", Distributor::default()));
     assert_eq!(ok(&main, "unifiedpush_status", json!({}))["distributor"], json!("org.unifiedpush.Distributor.fake"));
     // A quiet save goes to the downloads folder the user's directories name.
@@ -1796,6 +1814,15 @@ fn consoles_gone(cx: &Ctx) {
     ok(&main, "xml_console_close_all", json!({}));
     until("bob's console closed", || app.get_webview_window(&bob).is_none());
     assert!(!crate::console_window::CONSOLES.labels().contains(&carol), "the one with no window forgotten");
+    // A window by the console's name that the shell did not make: no
+    // console made, and none remembered.
+    let eve = crate::console_windows::label_for("eve@example.org");
+    let a = app.clone();
+    let e2 = eve.clone();
+    on_main(app, move || tauri::WebviewWindowBuilder::new(&a, e2, tauri::WebviewUrl::App("index.html".into())).build().map(|_| ()).unwrap());
+    assert!(!err(&main, "xml_console_window", json!({ "acc": "eve@example.org", "title": "Eve", "width": null, "height": null })).is_empty());
+    assert!(!crate::console_window::CONSOLES.labels().contains(&eve));
+    app.get_webview_window(&eve).unwrap().destroy().unwrap();
 }
 
 /// The page's commands called without what they need: refused, saying what.
@@ -1810,7 +1837,6 @@ fn missing_arguments(cx: &Ctx) {
 /// A picture offered only in another type than PNG: decoded; one offered
 /// as PNG that is not one: tried again, then nothing.
 fn clipboard_more(cx: &Ctx) {
-    use gtk::prelude::*;
     let app = &cx.app;
     let main = cx.main();
     // A 2×1 24-bit BMP.
@@ -1841,6 +1867,8 @@ fn clipboard_more(cx: &Ctx) {
     assert_eq!((&png[16..20], &png[20..24]), (&[0, 0, 0, 2][..], &[0, 0, 0, 1][..]));
     assert!(offer("image/png", b"not a png".to_vec()));
     assert_eq!(invoke(&main, "clipboard_image", json!({})).unwrap().raw(), b"", "after the retries, nothing");
+    assert!(offer("image/bmp", b"BM not a bitmap".to_vec()));
+    assert_eq!(invoke(&main, "clipboard_image", json!({})).unwrap().raw(), b"", "a picture that does not decode is none");
 }
 
 /// The autostart entry that cannot be removed, said; a notice closed that

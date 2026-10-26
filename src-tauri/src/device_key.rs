@@ -74,6 +74,24 @@ mod tests {
     use std::cell::RefCell;
 
     #[test]
+    fn a_store_that_keeps_but_cannot_read_back_is_refused() {
+        struct WriteOnly;
+        impl Vault for WriteOnly {
+            fn get(&self) -> Result<Option<Vec<u8>>, VaultError> {
+                Err(VaultError::Failed("locked again".into()))
+            }
+            fn set(&self, _: &[u8]) -> Result<(), VaultError> {
+                Ok(())
+            }
+            fn delete(&self) -> Result<(), VaultError> {
+                Ok(())
+            }
+        }
+        assert!(create(&WriteOnly, &[1; KEY_LEN]).unwrap_err().contains("locked again"));
+        assert_eq!(WriteOnly.delete(), Ok(()));
+    }
+
+    #[test]
     fn a_credential_store_that_keeps_nothing_is_refused() {
         struct Forgetful;
         impl Vault for Forgetful {

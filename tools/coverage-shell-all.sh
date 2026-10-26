@@ -140,10 +140,20 @@ for _ in $(seq 100); do
         string:im.another.messenger.SingleInstance 2>/dev/null | grep -q 'boolean true' && break
     sleep 0.1
 done
-# The old ID's autostart entry, for the second launch to move.
+# The old ID's autostart entry for the second launch to move, and, as the
+# Flatpak, the old sandbox's: a file it moves, and one whose new place
+# cannot be made (the data directory a file).
 mkdir -p "$HOME/.config/autostart"
 printf '[Desktop Entry]\nIcon=im.another.desktop\n' > "$HOME/.config/autostart/im.another.desktop.desktop"
-LLVM_PROFILE_FILE="$out/bin-%p.profraw" timeout 30 "$app" xmpp:dave@example.org 2>>"$out/stderr-bin.txt"
+old=$HOME/.var/app/im.another.desktop
+mkdir -p "$old/config" "$old/data"
+echo kept > "$old/config/notes-im.another.desktop.txt"
+echo lost > "$old/data/stuck"
+touch "$HOME/not-a-dir"
+LLVM_PROFILE_FILE="$out/bin-%p.profraw" XDG_DATA_HOME="$HOME/not-a-dir" timeout 30 "$app" xmpp:dave@example.org 2>>"$out/stderr-bin.txt"
+code=$?
+[ $code -eq 0 ] || exit $code
+LLVM_PROFILE_FILE="$out/bin-%p.profraw" FLATPAK_ID=im.another.messenger XDG_DATA_HOME="$HOME/not-a-dir" timeout 30 "$app" 2>>"$out/stderr-bin.txt"
 code=$?
 kill -9 $first 2>/dev/null || true
 rm -f "$out"/bin-first-*.profraw
@@ -153,6 +163,9 @@ TWO
     dbus-run-session -- "$out/second-launch.sh" "$app" "$out" || { echo "coverage-shell-all: the second launch did not hand over" >&2; tail -20 "$out/stderr-bin.txt" >&2; exit 1; }
     grep -q '^Icon=im.another.messenger$' "$home/.config/autostart/im.another.messenger.desktop" 2>/dev/null \
         || { echo "coverage-shell-all: the old ID's autostart entry was not moved" >&2; exit 1; }
+    [ "$(cat "$home/.config/notes-im.another.messenger.txt" 2>/dev/null)" = kept ] \
+        || { echo "coverage-shell-all: the old sandbox's file was not moved" >&2; exit 1; }
+    grep -q 'could not move' "$out/stderr-bin.txt" || { echo "coverage-shell-all: a failed move was not said" >&2; exit 1; }
     objects="-object $app"
 fi
 
@@ -161,4 +174,8 @@ fi
 # shell's code.
 ignore='/rustc/|/\.cargo/|/rustlib/|/registry/|src/fake_tacky\.rs|src/app_tests\.rs'
 "$cov" report --instr-profile="$out/shell.profdata" "$bin" ${objects-} --ignore-filename-regex="$ignore" | tee "$out/report.txt"
-"$cov" show --instr-profile="$out/shell.profdata" "$bin" ${objects-} --ignore-filename-regex="$ignore" --show-line-counts-or-regions --format=text > "$out/lines.txt"
+"$cov" export --instr-profile="$out/shell.profdata" "$bin" ${objects-} --ignore-filename-regex="$ignore" --format=lcov > "$out/lcov.info"
+# llvm-cov's Lines above count a line once per function on it (a closure's
+# line again, every copy of a generic function's); each source line once:
+awk '/^DA:/ { split(substr($0, 4), a, ","); n++; if (a[2] == 0) z++ }
+     END { printf "Source lines: %d, missed %d, %.2f%% covered (each line once; llvm-cov'"'"'s Lines count it per function)\n", n, z, 100 * (n - z) / n }' "$out/lcov.info" | tee -a "$out/report.txt"

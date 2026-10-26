@@ -187,8 +187,36 @@ mod tests {
     use std::collections::HashMap;
 
     #[test]
-    fn nothing_to_move_without_a_home() {
+    fn a_rewrite_of_a_folder_or_a_target_that_cannot_give_way_fails_and_leaves_the_old_one() {
+        let dir = scratch("fail");
+        // An autostart "entry" that is a folder: it cannot be read as text.
+        let from = dir.join("entry.desktop");
+        std::fs::create_dir_all(&from).unwrap();
+        let e = apply(&Move { from: from.clone(), to: dir.join("new.desktop"), rewrite: true }).unwrap_err();
+        assert!(e.contains("entry.desktop"), "{e}");
+        assert!(from.exists());
+        // An empty folder in the way, in a folder that cannot be written: it
+        // cannot be removed, and the move is refused (as root it can).
+        let from = dir.join("old");
+        std::fs::create_dir_all(&from).unwrap();
+        let locked = dir.join("locked");
+        std::fs::create_dir_all(locked.join("new")).unwrap();
+        std::fs::set_permissions(&locked, std::os::unix::fs::PermissionsExt::from_mode(0o555)).unwrap();
+        let moved = apply(&Move { from: from.clone(), to: locked.join("new"), rewrite: false });
+        let as_root = std::fs::File::create(locked.join(".probe")).is_ok();
+        assert!(if as_root { moved.is_ok() } else { moved.is_err_and(|e| e.contains("new")) && from.exists() });
+        std::fs::set_permissions(&locked, std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn nothing_to_move_without_a_home_and_nothing_from_an_empty_old_sandbox() {
         assert!(moves(Os::Linux, &env(&[]), &none).is_empty());
+        // In the Flatpak with nothing in the old sandbox: the three
+        // directories alone, and no autostart entry (the Flatpak has none).
+        let ms = moves(Os::Linux, &env(&[("HOME", "/home/ann"), ("FLATPAK_ID", "im.another.messenger")]), &none);
+        assert_eq!(ms.len(), 3);
+        assert!(ms.iter().all(|m| !m.rewrite));
     }
 
     /// A scratch directory on another file system than the temporary
@@ -198,9 +226,7 @@ mod tests {
         use std::os::unix::fs::MetadataExt;
         let shm = Path::new("/dev/shm");
         let dev = |p: &Path| std::fs::metadata(p).ok().map(|m| m.dev());
-        if dev(shm).is_none() || dev(shm) == dev(&std::env::temp_dir()) {
-            return None;
-        }
+        (dev(shm).is_some() && dev(shm) != dev(&std::env::temp_dir())).then_some(())?;
         let dir = shm.join(format!("anotherim-idmove-{tag}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).ok()?;
@@ -209,10 +235,8 @@ mod tests {
 
     #[test]
     fn a_move_across_file_systems_copies_the_tree_and_removes_the_old_one_once_whole() {
-        let Some(far) = elsewhere("copy") else {
-            eprintln!("no second file system here: the copy is not tried");
-            return;
-        };
+        // No second file system here: the copy is not tried.
+        let Some(far) = elsewhere("copy") else { return };
         let near = scratch("copy-to");
         let from = far.join(OLD_ID);
         std::fs::create_dir_all(from.join("sub")).unwrap();
@@ -229,13 +253,11 @@ mod tests {
         std::fs::write(from.join("secret"), b"x").unwrap();
         std::fs::set_permissions(from.join("secret"), std::os::unix::fs::PermissionsExt::from_mode(0o000)).unwrap();
         let to = near.join("locked-to");
-        if std::fs::read(from.join("secret")).is_ok() {
-            eprintln!("running as root: an unreadable file is not");
-        } else {
-            let e = apply(&Move { from: from.clone(), to: to.clone(), rewrite: false }).unwrap_err();
-            assert!(e.contains("locked"), "{e}");
-            assert!(from.join("secret").exists() && !to.exists());
-        }
+        // As root an unreadable file is not, and the copy goes through.
+        let as_root = std::fs::read(from.join("secret")).is_ok();
+        let moved = apply(&Move { from: from.clone(), to: to.clone(), rewrite: false });
+        assert_eq!(moved.is_ok(), as_root, "{moved:?}");
+        assert!(moved.as_ref().is_ok_and(|m| *m) || moved.is_err_and(|e| e.contains("locked") && from.join("secret").exists() && !to.exists()));
         std::fs::set_permissions(from.join("secret"), std::os::unix::fs::PermissionsExt::from_mode(0o600)).unwrap();
         let _ = std::fs::remove_dir_all(&far);
         let _ = std::fs::remove_dir_all(&near);

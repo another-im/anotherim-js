@@ -306,6 +306,24 @@ fn opener(target: &OsStr) -> Command {
 mod tests {
     use super::*;
 
+    /// `m` poisoned, as a panic while it is held leaves it.
+    fn poison<T>(m: &std::sync::Mutex<T>) {
+        let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            let _held = m.lock();
+            panic!("poisoned on purpose");
+        }));
+        assert!(m.is_poisoned());
+    }
+
+    #[test]
+    fn what_was_saved_survives_a_poisoned_lock() {
+        let (dir, file) = downloads();
+        let s = Saved::default();
+        poison(&s.0);
+        s.remember(&file);
+        assert!(s.check(file.to_str().unwrap(), &dir).is_ok());
+    }
+
     #[test]
     fn a_folder_named_like_a_document_is_not_opened() {
         let (dir, _) = downloads();

@@ -191,6 +191,25 @@ pub fn page_path(n: u64, acc: &str) -> String {
 mod tests {
     use super::*;
 
+    /// `m` poisoned, as a panic while it is held leaves it.
+    fn poison<T>(m: &std::sync::Mutex<T>) {
+        let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            let _held = m.lock();
+            panic!("poisoned on purpose");
+        }));
+        assert!(m.is_poisoned());
+    }
+
+    #[test]
+    fn the_recent_windows_survive_a_poisoned_lock() {
+        let r = Recent::new();
+        poison(&r.0);
+        r.touch("main-2");
+        r.touch("main-3");
+        r.forget("main-3");
+        assert_eq!(r.latest(|_| true), "main-2");
+    }
+
     #[test]
     fn the_defaults_start_where_new_does() {
         assert_eq!(Numbers::default().next(), 2);
