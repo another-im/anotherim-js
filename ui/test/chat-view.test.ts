@@ -762,7 +762,9 @@ describe('<aim-chat-view> with the store', () => {
 
     it('names a room reply by the name the room knows, slash and all', async () => {
         const { store, view, rowOf, event, done } = await page(ROOM);
-        const m = HISTORY[ROOM]!.find((x) => !x.is_outgoing && x.from_jid)!;
+        // The newest of theirs: drawn whichever page is up, the one the open
+        // drew or the newest the mock's connected (half a second on) reads again.
+        const m = HISTORY[ROOM]!.findLast((x) => !x.is_outgoing && x.from_jid)!;
         // The room's map landed first: a <Changed> ahead of it has no map to
         // go into, and the late answer would name the sender as before.
         authors(store).names(ACC, ROOM);
