@@ -321,6 +321,16 @@ Built on libtacky 1.1.3.
   turn encryption off where the system keeps the key.
 
 **Fixed**
+- No big frame round the window on Linux under GNOME's "Blur my Shell" (or
+  any blur or tint of every window): the desktop is now told where the
+  window really is, inside the room its shadow takes, so only the window
+  is blurred, and snapping, tiling, window screenshots and the Alt+Tab
+  preview fit it too. Maximised, full screen or tiled, the window has no
+  such room at all. On GNOME with Wayland, "Use the system title bar"
+  now comes on from the next start.
+- On Windows the title bar and the window's border take the app's own
+  colours, dark in Night, instead of a light bar or the accent colour
+  round a dark window, and resizing shows no white edge.
 - A picture or file in a Telegram secret chat opens: a tap has it fetched
   through the gateway and shows it, and Open, Save and the gallery work as
   in any chat. It is never downloaded by itself; one already on this

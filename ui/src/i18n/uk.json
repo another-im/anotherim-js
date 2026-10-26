@@ -1255,6 +1255,7 @@
     "The standard title bar over the window, instead of the window buttons over the app’s header bars. From the next start.": "Стандартний заголовок над вікном замість кнопок вікна поверх заголовків застосунку. З наступного запуску.",
     "The store is encrypted, but the PIN could not be set. Set it in Preferences.": "Сховище зашифровано, але PIN-код задати не вдалося. Задайте його в налаштуваннях.",
     "The window manager’s frame and buttons over the window, instead of the app’s own in its header bars.": "Рамка й кнопки віконного менеджера над вікном замість власних кнопок застосунку в його заголовках.",
+    "The window manager’s frame and buttons over the window, instead of the app’s own in its header bars. From the next start.": "Рамка й кнопки віконного менеджера над вікном замість власних кнопок застосунку в його заголовках. З наступного запуску.",
     "The window that opened this console is not answering.": "Вікно, з якого відкрито цю консоль, не відповідає.",
     "The {network} gateway you linked asks to see your status.": "Прив’язаний вами шлюз {network} просить доступ до вашого статусу.",
     "Their address:": "Їхня адреса:",

@@ -120,7 +120,9 @@ security-framework = { version = "3", optional = true, features = ["OSX_10_15"] 
 # copy's registration under HKCU, through System.Registry. The session's
 # lock and unlock (src/device_lock_watch.rs): System.RemoteDesktop's session
 # notifications to the main window, its procedure subclassed through UI.Shell.
-windows = { version = "0.61", optional = true, features = ["Foundation", "Security_Credentials", "Storage_Streams", "Win32_Foundation", "Win32_System_Registry", "Win32_System_RemoteDesktop", "Win32_UI_Shell"] }
+# The title bar and border in the page's colours (src/window_frame.rs,
+# window_caption): Graphics.Dwm's window attributes.
+windows = { version = "0.61", optional = true, features = ["Foundation", "Security_Credentials", "Storage_Streams", "Win32_Foundation", "Win32_Graphics_Dwm", "Win32_System_Registry", "Win32_System_RemoteDesktop", "Win32_UI_Shell"] }
 # IAsyncOperation and its blocking `get`, out of `windows` since 0.61.
 windows-future = { version = "0.2", optional = true }
 

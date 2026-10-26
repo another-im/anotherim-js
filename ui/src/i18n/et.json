@@ -1221,6 +1221,7 @@
     "The standard title bar over the window, instead of the window buttons over the app’s header bars. From the next start.": "Tavaline tiitliriba akna kohal, mitte aknanupud rakenduse päiseribade kohal. Alates järgmisest käivitusest.",
     "The store is encrypted, but the PIN could not be set. Set it in Preferences.": "Hoidla on krüpteeritud, kuid PIN-koodi ei õnnestunud määrata. Määra see seadetes.",
     "The window manager’s frame and buttons over the window, instead of the app’s own in its header bars.": "Aknahalduri raam ja nupud akna kohal, mitte rakenduse enda nupud selle päistes.",
+    "The window manager’s frame and buttons over the window, instead of the app’s own in its header bars. From the next start.": "Aknahalduri raam ja nupud akna kohal, mitte rakenduse enda nupud selle päistes. Alates järgmisest käivitusest.",
     "The window that opened this console is not answering.": "Konsooli avanud aken ei vasta.",
     "The {network} gateway you linked asks to see your status.": "Teie seotud {network}-lüüs küsib luba teie olekut näha.",
     "Their address:": "Tema aadress:",

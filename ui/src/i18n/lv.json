@@ -1235,6 +1235,7 @@
     "The standard title bar over the window, instead of the window buttons over the app’s header bars. From the next start.": "Standarta virsraksta josla virs loga, nevis loga pogas virs lietotnes galvenes joslām. No nākamās palaišanas.",
     "The store is encrypted, but the PIN could not be set. Set it in Preferences.": "Krātuve ir šifrēta, bet PIN kodu neizdevās iestatīt. Iestatiet to iestatījumos.",
     "The window manager’s frame and buttons over the window, instead of the app’s own in its header bars.": "Logu pārvaldnieka rāmis un pogas virs loga, nevis lietotnes pašas pogas tās galvenēs.",
+    "The window manager’s frame and buttons over the window, instead of the app’s own in its header bars. From the next start.": "Logu pārvaldnieka rāmis un pogas virs loga, nevis lietotnes pašas pogas tās galvenēs. No nākamās palaišanas.",
     "The window that opened this console is not answering.": "Logs, no kura atvērta šī konsole, neatbild.",
     "The {network} gateway you linked asks to see your status.": "Jūsu saistītā {network} vārteja lūdz redzēt jūsu statusu.",
     "Their address:": "Personas adrese:",

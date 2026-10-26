@@ -1255,6 +1255,7 @@
     "The standard title bar over the window, instead of the window buttons over the app’s header bars. From the next start.": "Įprasta pavadinimo juosta virš lango, o ne lango mygtukai virš programos antraščių juostų. Nuo kito paleidimo.",
     "The store is encrypted, but the PIN could not be set. Set it in Preferences.": "Saugykla užšifruota, bet PIN kodo nustatyti nepavyko. Nustatykite jį nustatymuose.",
     "The window manager’s frame and buttons over the window, instead of the app’s own in its header bars.": "Langų tvarkyklės rėmelis ir mygtukai virš lango vietoj programos mygtukų jos antraštėse.",
+    "The window manager’s frame and buttons over the window, instead of the app’s own in its header bars. From the next start.": "Langų tvarkyklės rėmelis ir mygtukai virš lango vietoj programos mygtukų jos antraštėse. Nuo kito paleidimo.",
     "The window that opened this console is not answering.": "Langas, iš kurio atidaryta ši konsolė, neatsako.",
     "The {network} gateway you linked asks to see your status.": "Jūsų susietas {network} šliuzas prašo matyti jūsų būseną.",
     "Their address:": "Jų adresas:",
