@@ -18,6 +18,7 @@ import '../src/views/composer.js';
 import { menuItems } from '../src/views/menus.js';
 import '../src/views/attach-menu.js';
 import '../src/views/chat-actions.js';
+import { WAIT } from './timing.js';
 
 /*
  * Sending libtacky 1.1.5's content from the app: captions under files and
@@ -59,7 +60,7 @@ async function rig(options: ConstructorParameters<typeof MockTransport>[0] = {})
     return { store, backend, acc: store.state.activeAccount, sent, stop: () => backend.stop() };
 }
 
-async function until(test: () => boolean, ms = 3000): Promise<void> {
+async function until(test: () => boolean, ms = WAIT.timeout): Promise<void> {
     const end = Date.now() + ms;
     while (!test() && Date.now() < end) await new Promise((r) => setTimeout(r, 5));
 }
