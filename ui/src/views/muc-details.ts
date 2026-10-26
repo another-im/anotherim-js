@@ -6,6 +6,7 @@ import type { Store } from '../state/store.js';
 import type { MenuItem } from '../state/ui.js';
 import { chatActions, roomGate } from '../state/chat-actions.js';
 import { omemoRooms } from '../state/omemo-room.js';
+import { gatewayLine } from '../state/gateway-chat.js';
 import {
     MucRoom,
     canModerate,
@@ -858,13 +859,16 @@ export class AimMucDetails extends LitElement {
      */
     #encryptionRow() {
         const st = omemoRooms(this.store).get(this.acc, this.jid);
-        const word = !st.known
-            ? t('Checking…')
-            : st.enabled
-              ? t('Encrypted with OMEMO')
-              : st.eligible
-                ? t('Not end-to-end encrypted')
-                : t('Not end-to-end encrypted: this room cannot use OMEMO');
+        // A gateway's room (omemo-room.ts reads it as off) says so in the padlock's words.
+        const word = st.reasons.includes('gateway')
+            ? gatewayLine()
+            : !st.known
+              ? t('Checking…')
+              : st.enabled
+                ? t('Encrypted with OMEMO')
+                : st.eligible
+                  ? t('No end-to-end encryption')
+                  : t('Not end-to-end encrypted: this room cannot use OMEMO');
         const off = st.known && !st.enabled;
         return html`<button
             type="button"

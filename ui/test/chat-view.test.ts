@@ -968,7 +968,7 @@ describe('<aim-chat-view> with the store', () => {
         await view.updateComplete;
         view.shadowRoot!.querySelector<HTMLButtonElement>('header .tools .lock')!.click();
         const menu = store.ui.state.menu!;
-        expect(menu.title).toBe('Not end-to-end encrypted');
+        expect(menu.title).toBe('No end-to-end encryption');
         expect(menu.subtitle).toContain("doesn't support OMEMO");
         expect(menu.items.map((i) => [i.label, i.checked, !!i.disabled])).toEqual([
             ['OMEMO', false, true],
@@ -978,7 +978,7 @@ describe('<aim-chat-view> with the store', () => {
     });
 
     // The user, 2026-10-25, deciding against faking OMEMO through gateways: "yes, let's say about it".
-    it('draws a Telegram chat\'s padlock open, "Via Telegram", with no encryption switch and no red rows', async () => {
+    it('draws a Telegram chat\'s padlock open, "No end-to-end encryption", with no encryption switch and no red rows', async () => {
         const { store, view, frames, done } = await page(TELEGRAM_PEER);
         await settle();
         await settle();
@@ -988,10 +988,10 @@ describe('<aim-chat-view> with the store', () => {
         const lock = view.shadowRoot!.querySelector<HTMLButtonElement>('header .tools .lock')!;
         expect(lock.classList.contains('lock--off')).toBe(true);
         expect(lock.querySelector('svg')!.dataset.icon).toBe('lockOpen');
-        expect(lock.getAttribute('title')).toBe('Via Telegram, not end-to-end encrypted');
+        expect(lock.getAttribute('title')).toBe('No end-to-end encryption');
         lock.click();
         const menu = store.ui.state.menu!;
-        expect(menu.title).toBe('Via Telegram, not end-to-end encrypted');
+        expect(menu.title).toBe('No end-to-end encryption');
         expect(menu.subtitle).toBe(
             'This chat goes through the Telegram gateway at telegram.another.im. Messages are protected between your device and your server, and between the gateway and Telegram, but not end to end: the gateway reads them to pass them on. End-to-end encryption is not possible here.',
         );

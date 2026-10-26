@@ -3243,7 +3243,7 @@ export class AimChatView extends LitElement {
         const mark = on ? this.#chatShield() : null;
         const via = this.#gateway();
         const title = via
-            ? gatewayLine(via)
+            ? gatewayLine()
             : mark
               ? t('{what}; tap to choose the encryption, hold for encryption information', { what: mark.label })
               : t('Not end-to-end encrypted; tap to choose the encryption, hold for encryption information');
@@ -3306,12 +3306,17 @@ export class AimChatView extends LitElement {
         return { trust, fill: shieldFill(profiles), label: shieldLabel(trust, profiles) };
     }
 
-    /** The gateway a 1:1 chat goes through (state/gateway-chat.ts), null for any other. */
+    /**
+     * The gateway a 1:1 chat goes through (state/gateway-chat.ts), or a
+     * room's (omemo-room.ts `gatewayOf`: libtacky's reason `gateway`, or a
+     * Telegram group at the Telegram gateway's domain), where OMEMO is no
+     * more possible than in a 1:1 through it. Null for any other.
+     */
     #gateway() {
         const store = this.store;
         const chat = this.chat;
-        if (!store || !chat || chat.groupchat || isPm(chat)) return null;
-        return gatewayFor(store, this.acc, chat.jid);
+        if (!store || !chat || isPm(chat)) return null;
+        return chat.groupchat ? omemoRooms(store).gatewayOf(this.acc, chat.jid) : gatewayFor(store, this.acc, chat.jid);
     }
 
     #lockPress: ReturnType<typeof setTimeout> | undefined;
@@ -3330,6 +3335,8 @@ export class AimChatView extends LitElement {
         // A Telegram secret chat is Telegram's encryption, its bar says so: no padlock.
         if (!store || !chat || isPm(chat) || isMtproto(chat)) return null;
         if (chat.groupchat) {
+            // A gateway's room: open (omemo-room.ts keeps it off).
+            if (this.#gateway()) return false;
             const r = omemoRooms(store).get(this.acc, chat.jid);
             // Asked ahead, so the menu opens on the mode in force.
             omemoChats(store).mode(this.acc, roomOf(chat.jid));
@@ -3362,6 +3369,18 @@ export class AimChatView extends LitElement {
         let why = '';
         let jid = chat.jid;
         let set: (on: boolean) => void;
+        const via = this.#gateway();
+        if (via) {
+            // Through a gateway, a 1:1 or a room: nothing to switch, only what it means.
+            store.ui.menu({
+                x: at.x,
+                y: at.y,
+                title: gatewayLine(),
+                subtitle: gatewayExplanation(via),
+                items: [{ label: t('Encryption information…'), icon: 'info', run: () => this.#openEncryption() }],
+            });
+            return;
+        }
         if (chat.groupchat) {
             const r = omemoRooms(store).get(this.acc, chat.jid);
             if (!r.known) return;
@@ -3372,18 +3391,6 @@ export class AimChatView extends LitElement {
             why = canOn ? '' : roomEncryptionReason(r);
             set = (v) => omemoRooms(store).setEnabled(this.acc, jid, v);
         } else {
-            const via = this.#gateway();
-            if (via) {
-                // Through a gateway: nothing to switch, only what it means.
-                store.ui.menu({
-                    x: at.x,
-                    y: at.y,
-                    title: gatewayLine(via),
-                    subtitle: gatewayExplanation(via),
-                    items: [{ label: t('Encryption information…'), icon: 'info', run: () => this.#openEncryption() }],
-                });
-                return;
-            }
             const s = omemoChats(store).get(this.acc, chat.jid);
             if (!s.known) return;
             on = s.enabled;

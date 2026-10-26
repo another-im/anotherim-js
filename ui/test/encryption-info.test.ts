@@ -99,7 +99,7 @@ describe('the state line', () => {
 
     it('says why, in words, for each reason', () => {
         expect(encryptionTitle(s({ enabled: true }))).toBe('Encrypted with OMEMO');
-        expect(encryptionTitle(s({ reason: 'off_by_user' }))).toBe('Not end-to-end encrypted');
+        expect(encryptionTitle(s({ reason: 'off_by_user' }))).toBe('No end-to-end encryption');
         expect(encryptionReason(s({ reason: 'off_by_user', explicit: true }), 'Reed')).toBe(
             'Turned off by you. Messages to Reed are sent without end-to-end encryption.',
         );
@@ -196,7 +196,7 @@ describe('<aim-encryption-info>', () => {
 
     it('says why a contact without OMEMO devices is not encrypted', async () => {
         const { transport, q, done } = await opened(state({ enabled: false, peer_supports: 'no', reason: 'peer_unsupported' }));
-        expect(q('.title')!.textContent).toBe('Not end-to-end encrypted');
+        expect(q('.title')!.textContent).toBe('No end-to-end encryption');
         expect(q('.why')!.textContent).toBe("reed doesn't support OMEMO, so messages are sent without end-to-end encryption.");
         expect(transport.calls('omemo', 'set_enabled')).toEqual([]);
         done();

@@ -3,6 +3,7 @@ import type { OmemoMemberKeys, OmemoUnreachableMember } from '../protocol/genera
 import { roomOf } from '../protocol/model.js';
 import type { Store } from './store.js';
 import { t } from '../i18n/index.js';
+import { gatewayChats, type GatewayChat } from './gateway-chat.js';
 
 /**
  * What OMEMO can do in one room, as the header's padlock, the room's "not
@@ -133,9 +134,19 @@ export class OmemoRooms {
     #reading = new Map<string, number>();
     #gen = 0;
     #listeners = new Set<() => void>();
+    /** Gateway rooms libtacky had on, switched off here once per session (`#settleGateway`). */
+    #gatewayOff = new Set<string>();
 
     constructor(store: Store) {
         this.#store = store;
+        // A room found to be a gateway's reads as off from then on.
+        gatewayChats(store).subscribe(() => {
+            for (const k of this.#state.keys()) {
+                const at = k.indexOf('\n');
+                this.#settleGateway(k.slice(0, at), k.slice(at + 1));
+            }
+            this.#changed();
+        });
         const on = (name: string, fn: (acc: string, room: string, args: Record<string, JsonValue>) => void) =>
             store.backend.on('omemo', name, (args) => {
                 const acc = String(args.acc ?? '');
@@ -174,10 +185,38 @@ export class OmemoRooms {
         return () => this.#listeners.delete(fn);
     }
 
-    /** The room's status, asked for on first use; `jid` may carry the chat list's `?join`. */
+    /**
+     * The room's status, asked for on first use; `jid` may carry the chat
+     * list's `?join`. A gateway's room (a Telegram group at the Telegram
+     * gateway) is not eligible: the gateway reads what it passes on, so
+     * there is no end to encrypt to. libtacky's groups branch says so itself
+     * (the reason `gateway`); until every libtacky does, a room whose domain
+     * is a gateway (state/gateway-chat.ts: one the server lists, else one
+     * its `disco info` says is, asked once per domain) reads the same,
+     * off and not eligible with that reason, whatever libtacky says.
+     */
     get(acc: string, jid: string): OmemoRoomState {
         const room = roomOf(jid);
         if (!acc || !room) return UNKNOWN;
+        const s = this.#read(acc, room);
+        if (!gatewayChats(this.#store).want(acc, room)) return s;
+        return { ...s, known: true, eligible: false, enabled: false, offered: false, reasons: ['gateway'], members: [], attention: 0, memberList: 'none', unreachable: [] };
+    }
+
+    /**
+     * The gateway a room goes through, or null: libtacky's reason `gateway`,
+     * or its domain known for one. Named by the domain's identity when the
+     * app has it (asked once, as for a 1:1), else by the domain alone.
+     */
+    gatewayOf(acc: string, jid: string): GatewayChat | null {
+        const room = roomOf(jid);
+        if (!acc || !room || !this.get(acc, room).reasons.includes('gateway')) return null;
+        const domain = room.slice(room.indexOf('@') + 1);
+        return gatewayChats(this.#store).want(acc, room) ?? { jid: domain, kind: '', name: '' };
+    }
+
+    /** libtacky's own word on the room, asked for on first use. */
+    #read(acc: string, room: string): OmemoRoomState {
         const k = key(acc, room);
         const s = this.#state.get(k);
         if (s?.known) return s;
@@ -207,7 +246,7 @@ export class OmemoRooms {
      */
     setEnabled(acc: string, jid: string, on: boolean): void {
         const room = roomOf(jid);
-        const s = this.get(acc, room);
+        const s = on ? this.get(acc, room) : this.#read(acc, room);
         if (on && !s.eligible) return;
         this.#reading.delete(key(acc, room));
         this.#set(acc, room, { ...s, known: true, enabled: on });
@@ -216,7 +255,23 @@ export class OmemoRooms {
 
     #set(acc: string, room: string, s: OmemoRoomState): void {
         this.#state.set(key(acc, room), s);
+        if (s.enabled) this.#settleGateway(acc, room);
         this.#changed();
+    }
+
+    /**
+     * libtacky's state for a gateway's room made to read as off: a room
+     * that is members-only and non-anonymous is on by default, or it was
+     * switched on before it was known to be a gateway's; it is switched
+     * off, once per room per session, so what goes out matches what is shown.
+     */
+    #settleGateway(acc: string, room: string): void {
+        const k = key(acc, room);
+        const s = this.#state.get(k);
+        if (!s?.known || !s.enabled || this.#gatewayOff.has(k)) return;
+        if (!gatewayChats(this.#store).gatewayFor(acc, room)) return;
+        this.#gatewayOff.add(k);
+        this.setEnabled(acc, room, false);
     }
 
     #changed(): void {

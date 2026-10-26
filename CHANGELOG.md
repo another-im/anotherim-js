@@ -205,13 +205,18 @@ Built on libtacky 1.1.3.
   It is off until you switch it on, except where the app lock was on,
   which it stays on for.
 - A chat with someone on Telegram or Matrix, through a gateway, says so:
-  the contact's Encryption tile reads "Via Telegram" (or "Via Matrix")
-  and explains that the gateway reads the messages to pass them on, so
-  end-to-end encryption is not possible there; the chat's padlock is the
-  open one with the same words and offers no encryption switch. Such a
-  chat is never turned to OMEMO, and no red "not encrypted" messages
-  show in it; its closable card reads "Messages go through the Telegram
-  gateway and are not end-to-end encrypted".
+  the chat's padlock is the open one, reads "No end-to-end encryption"
+  and offers no encryption switch, only why: the gateway reads the
+  messages to pass them on, so end-to-end encryption is not possible
+  there. The contact's Encryption tile reads "No end-to-end encryption"
+  too, naming the network when you point at it. Such a chat is never
+  turned to OMEMO, and no red "not encrypted" messages show in it; its
+  closable card reads "Messages go through the Telegram gateway and are
+  not end-to-end encrypted". A group chat through a gateway (a Telegram
+  group) has the same padlock and no switch, in its header, its
+  Encryption information and its details, and is never turned to OMEMO
+  either. Everywhere else a chat in the clear says "No end-to-end
+  encryption" in the same words.
 
 **Changed**
 - Contacts is one window: the search, then your contacts under their groups (each folds away and

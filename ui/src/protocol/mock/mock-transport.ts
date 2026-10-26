@@ -6,7 +6,7 @@ import { ACCOUNT, AVATARS, CHATS, HISTORY, ROSTER, attachment, nowUs, share } fr
 import { findMockHandler, mockHandler, mockStartups, type MockContext } from './handlers.js';
 import './features.js';
 import { mockMemberKeys, mockPeerHasOmemo } from './omemo.js';
-import { mockRoomMembers } from './rooms.js';
+import { mockGatewayRoom, mockRoomMembers } from './rooms.js';
 import { keepRevision, mockLooking } from './chat.js';
 import { mockSecurity } from './call-security.js';
 import { mockBookmarkExtras } from './contacts.js';
@@ -70,7 +70,8 @@ export class MockTransport implements Transport {
     }
 
     #roomEligible(jid: string): boolean {
-        return mockRoomMembers(bare(jid)) !== null;
+        // A gateway's room (a Telegram group at tackygram) never is: libtacky's reason `gateway`.
+        return !mockGatewayRoom(bare(jid)) && mockRoomMembers(bare(jid)) !== null;
     }
 
     /** `omemo chat_state`, as tacky answers it. */
@@ -113,7 +114,7 @@ export class MockTransport implements Transport {
             jid: room,
             eligible,
             enabled: this.#omemoOn(room),
-            reasons: eligible ? [] : ['not_members_only'],
+            reasons: eligible ? [] : mockGatewayRoom(room) ? ['gateway'] : ['not_members_only'],
             members: keyed,
             attention: keyed.filter((m) => m.attention).length,
             offered: eligible || this.#omemoOn(room),
@@ -1063,6 +1064,7 @@ export class MockTransport implements Transport {
                 const on = args.value === true || args.value === 1 || args.value === '1';
                 if (this.#isRoom(jid)) {
                     // tacky's own refusal: a room that cannot use OMEMO is not switched on.
+                    if (on && mockGatewayRoom(bare(jid))) throw new Error('OMEMO ROOM_NOT_ELIGIBLE gateway');
                     if (on && !this.#roomEligible(jid)) throw new Error('room not eligible: not_members_only');
                     this.#omemo.set(bare(jid), on);
                     this.#emit('omemo', 'Enabled', { acc, jid: bare(jid), value: this.#omemoOn(jid) });
