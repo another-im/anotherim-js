@@ -1531,6 +1531,8 @@ export class AimComposer extends LitElement {
         this.draft = next;
         this.value = next;
         this.#fit();
+        // The chat's draft too, or the pane drawn again puts its old text back over the mention.
+        this.#fire('draft-input', { text: next });
     }
 
     /** A line picked: `@prefix` becomes `@Nick `, and whom it names is kept for the send. */
