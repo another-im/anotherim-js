@@ -47,14 +47,21 @@ type Lit = HTMLElement & { updateComplete: Promise<unknown> };
 /** Settings, Accounts, and the account's page opened from its row: its settings cards and its push. */
 async function own(store: Store, overlays: AimOverlays) {
     store.ui.open('preferences', { section: 'accounts' });
-    await wait(30);
-    const prefs = await sheet<Lit>(overlays, 'aim-preferences');
+    const prefs = await vi.waitFor(async () => {
+        const p = await sheet<Lit>(overlays, 'aim-preferences');
+        expect(p.shadowRoot!.querySelector(`.account-row[data-acc="${ACCOUNT}"]`)).not.toBeNull();
+        return p;
+    }, WAIT);
     prefs.shadowRoot!.querySelector<HTMLButtonElement>(`.account-row[data-acc="${ACCOUNT}"]`)!.click();
-    await prefs.updateComplete;
     // The stored credential is read as the page binds.
-    await wait(30);
-    const fieldsEl = prefs.shadowRoot!.querySelector('aim-account-fields') as Lit;
-    await fieldsEl.updateComplete;
+    const fieldsEl = await vi.waitFor(async () => {
+        await prefs.updateComplete;
+        const f = prefs.shadowRoot!.querySelector('aim-account-fields') as Lit | null;
+        expect(f).not.toBeNull();
+        await f!.updateComplete;
+        expect(f!.shadowRoot!.querySelector<HTMLInputElement>('#password')?.value).toBeTruthy();
+        return f!;
+    }, WAIT);
     return { prefs, el: fieldsEl, fields: fieldsEl.shadowRoot! };
 }
 
@@ -66,13 +73,11 @@ async function sheet<T extends HTMLElement>(overlays: AimOverlays, tag: string):
     return el;
 }
 
-const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
-
 describe('the account menu', () => {
     it('lists every account with its status, then Add an account, Set status, My profile, Saved messages, Contacts, Calls, Settings and More', async () => {
         const { backend, store } = await opened();
-        accountsState(store);
-        await wait(50);
+        // The account's state read (enabled, connected): the row's status.
+        await vi.waitFor(() => expect(accountsState(store).known(ACCOUNT)).toBe(true), WAIT);
         let added = 0;
         const at = { x: 0, y: 0 };
         const items = accountMenuItems(store, ACCOUNT, () => added++, at);
@@ -120,9 +125,12 @@ describe('the account menu', () => {
         /** Five accounts, two of the others with messages waiting (c: 3, e: 1, and d: 4 hidden behind the cap of two). */
         async function five(waiting: Record<string, number> = { 'c@example.org': 3, 'd@example.org': 4, 'e@example.org': 1 }) {
             const opened_ = await opened();
-            accountsState(opened_.store);
+            const state = accountsState(opened_.store);
             for (const acc of others) opened_.store.api.accountAdd({ acc, password: 'pw' });
-            await wait(50);
+            await vi.waitFor(() => {
+                expect(opened_.store.state.accounts).toHaveLength(5);
+                for (const acc of opened_.store.state.accounts) expect(state.known(acc)).toBe(true);
+            }, WAIT);
             vi.spyOn(unreadTotal(opened_.store), 'of').mockImplementation((acc) => waiting[acc] ?? 0);
             return opened_;
         }
@@ -174,9 +182,12 @@ describe('the account menu', () => {
 
         it('changes nothing with three accounts', async () => {
             const { backend, store } = await opened();
-            accountsState(store);
+            const state = accountsState(store);
             for (const acc of others.slice(0, 2)) store.api.accountAdd({ acc, password: 'pw' });
-            await wait(50);
+            await vi.waitFor(() => {
+                expect(store.state.accounts).toHaveLength(3);
+                for (const acc of store.state.accounts) expect(state.known(acc)).toBe(true);
+            }, WAIT);
             const items = accountMenuItems(store, ACCOUNT, () => {}, { x: 0, y: 0 });
             expect(accs(items)).toEqual(store.state.accounts);
             expect(items.map((i) => i.label).some((l) => l.startsWith('Other accounts'))).toBe(false);
@@ -245,17 +256,20 @@ describe('the account menu', () => {
 describe('Settings, Accounts', () => {
     it('is the first category: every account with its status, each opening its page, and Add an account', async () => {
         const { backend, store, overlays } = await opened();
-        accountsState(store);
+        const accounts = accountsState(store);
         store.ui.open('preferences');
-        await wait(50);
+        await vi.waitFor(() => expect(accounts.known(ACCOUNT)).toBe(true), WAIT);
         const prefs = await sheet<Lit>(overlays, 'aim-preferences');
         const root = prefs.shadowRoot!;
         expect(root.querySelector<HTMLElement>('.nav-item')!.dataset.section).toBe('accounts');
         root.querySelector<HTMLButtonElement>('.nav-item[data-section=accounts]')!.click();
-        await prefs.updateComplete;
-        const row = root.querySelector<HTMLElement>(`.account-row[data-acc="${ACCOUNT}"]`)!;
+        const row = await vi.waitFor(async () => {
+            await prefs.updateComplete;
+            const r = root.querySelector<HTMLElement>(`.account-row[data-acc="${ACCOUNT}"]`);
+            expect(r?.querySelector('.dot')).toBeTruthy();
+            return r!;
+        }, WAIT);
         expect(row.querySelector('.sub')!.textContent).toContain(ACCOUNT);
-        expect(row.querySelector('.dot')).not.toBeNull();
         let asked = 0;
         prefs.addEventListener('add-account', () => asked++);
         root.querySelector<HTMLButtonElement>('.add-account')!.click();
@@ -269,31 +283,36 @@ describe('Settings, Accounts', () => {
         const accounts = accountsState(store);
         const OTHER = 'second@example.org';
         store.api.accountAdd({ acc: OTHER, password: 'pw' });
-        await wait(50);
-        expect(store.state.accounts).toContain(OTHER);
+        await vi.waitFor(() => expect(store.state.accounts).toContain(OTHER), WAIT);
         store.ui.open('preferences', { section: 'accounts' });
-        await wait(30);
         const prefs = await sheet<Lit>(overlays, 'aim-preferences');
         const root = prefs.shadowRoot!;
         const row = () => root.querySelector(`.account-row[data-acc="${OTHER}"]`);
-        expect(row()).not.toBeNull();
+        await vi.waitFor(async () => {
+            await prefs.updateComplete;
+            expect(row()).not.toBeNull();
+        }, WAIT);
         // Every draw between the remove and the store's re-read: never the row.
         const seen: string[] = [];
         const off = accounts.subscribe(() => {
             seen.push(accounts.listed(store.state.accounts).join(' '));
         });
         accounts.remove(OTHER);
-        await wait(50);
-        await prefs.updateComplete;
+        // Until the store's own list has read it gone: every draw up to then is in `seen`.
+        await vi.waitFor(async () => {
+            await prefs.updateComplete;
+            expect(store.state.accounts).not.toContain(OTHER);
+            expect(row()).toBeNull();
+        }, WAIT);
         off();
-        expect(row()).toBeNull();
         expect(seen.every((line) => !line.includes(OTHER))).toBe(true);
         expect(root.querySelector(`.account-row[data-acc="${ACCOUNT}"]`)).not.toBeNull();
         // Added again, it is listed again.
         store.api.accountAdd({ acc: OTHER, password: 'pw' });
-        await wait(50);
-        await prefs.updateComplete;
-        expect(row()).not.toBeNull();
+        await vi.waitFor(async () => {
+            await prefs.updateComplete;
+            expect(row()).not.toBeNull();
+        }, WAIT);
         await backend.stop();
     });
 
@@ -319,10 +338,12 @@ describe('My profile and the account page', () => {
         expect(fields.querySelector('.save')).toBeNull();
         store.ui.closeAll();
         store.ui.open('contact-info', { acc: ACCOUNT, jid: ACCOUNT });
-        await wait(30);
         const { ci, root } = await profile(overlays);
+        await vi.waitFor(async () => {
+            await ci.updateComplete;
+            expect(root.querySelector('.nick-text')?.textContent).toBe('ann');
+        }, WAIT);
         expect(root.querySelector('.fact.address .jid')?.textContent?.trim()).toBe(ACCOUNT);
-        expect(root.querySelector('.nick-text')?.textContent).toBe('ann');
 
         root.querySelector<HTMLButtonElement>('.pencil')!.click();
         await ci.updateComplete;
@@ -332,10 +353,11 @@ describe('My profile and the account page', () => {
         nick.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
         await ci.updateComplete;
         expect(root.querySelector('.own-name .caption')?.textContent).toBe('Saving');
-        await wait(50);
-        await ci.updateComplete;
+        await vi.waitFor(async () => {
+            await ci.updateComplete;
+            expect(root.querySelector('#nick')).toBeNull();
+        }, WAIT);
         expect(store.ui.state.sheets).toHaveLength(1);
-        expect(root.querySelector('#nick')).toBeNull();
         await expect(store.api.nickGet(ACCOUNT, ACCOUNT)).resolves.toBe('Ann the Duck');
         await backend.stop();
     });
@@ -354,8 +376,7 @@ describe('My profile and the account page', () => {
         await el.updateComplete;
         expect(root.querySelector('.next-connect')?.textContent).toContain('next time this account connects');
         root.querySelector<HTMLButtonElement>('.save')!.click();
-        await wait(30);
-        expect((await store.api.accountGet(ACCOUNT)).websocket_url).toBe('wss://another.im/ws');
+        await vi.waitFor(async () => expect((await store.api.accountGet(ACCOUNT)).websocket_url).toBe('wss://another.im/ws'), WAIT);
         await backend.stop();
     });
 
@@ -387,9 +408,10 @@ describe('My profile and the account page', () => {
         expect(root.querySelector<HTMLInputElement>('#port')!.placeholder).toBe('5223');
         expect(root.querySelector('.next-connect')).toBeTruthy();
         root.querySelector<HTMLButtonElement>('.save')!.click();
-        await wait(30);
-        const info = await store.api.accountGet(ACCOUNT);
-        expect([info.host, info.port, info.tls]).toEqual(['xmpp.another.im', null, 'direct']);
+        await vi.waitFor(async () => {
+            const info = await store.api.accountGet(ACCOUNT);
+            expect([info.host, info.port, info.tls]).toEqual(['xmpp.another.im', null, 'direct']);
+        }, WAIT);
         await backend.stop();
     });
 
@@ -400,10 +422,12 @@ describe('My profile and the account page', () => {
         root.querySelector<HTMLButtonElement>('.make-link')!.click();
         await el.updateComplete;
         expect(root.querySelector<HTMLButtonElement>('.make-link')!.disabled).toBe(true);
-        await wait(30);
-        await el.updateComplete;
-        const qr = root.querySelector<AimQrCode>('aim-qr-code')!;
-        expect(qr).not.toBeNull();
+        const qr = await vi.waitFor(async () => {
+            await el.updateComplete;
+            const q = root.querySelector<AimQrCode>('aim-qr-code');
+            expect(q).not.toBeNull();
+            return q!;
+        }, WAIT);
         const uri = root.querySelector<HTMLInputElement>('#link-device-uri')!.value;
         expect(qr.value).toBe(uri);
         expect(deviceLoginFromUri(uri)).toMatchObject({ jid: ACCOUNT, mech: 'HT-SHA-256-NONE' });
@@ -417,8 +441,10 @@ describe('My profile and the account page', () => {
 
         // The code is dropped from view with the page: reopening starts over.
         store.ui.close();
-        await wait(10);
-        expect(overlays.shadowRoot!.querySelector('aim-preferences')).toBeNull();
+        await vi.waitFor(async () => {
+            await overlays.updateComplete;
+            expect(overlays.shadowRoot!.querySelector('aim-preferences')).toBeNull();
+        }, WAIT);
         const again = await own(store, overlays);
         expect(again.fields.querySelector('aim-qr-code')).toBeNull();
         expect(again.fields.querySelector('.make-link')).not.toBeNull();
@@ -429,8 +455,10 @@ describe('My profile and the account page', () => {
         const { backend, store, overlays } = await opened({ fastTokens: false });
         const { el, fields: root } = await own(store, overlays);
         root.querySelector<HTMLButtonElement>('.make-link')!.click();
-        await wait(30);
-        await el.updateComplete;
+        await vi.waitFor(async () => {
+            await el.updateComplete;
+            expect(root.querySelector('.link-error')).not.toBeNull();
+        }, WAIT);
         expect(root.querySelector('aim-qr-code')).toBeNull();
         expect(root.querySelector('.link-error')?.textContent).toBe(
             'the server offers no FAST token for HT-SHA-256-NONE (XEP-0484); the device cannot be linked this way',
@@ -442,11 +470,13 @@ describe('My profile and the account page', () => {
     it("opens the account's own trust list from the Encryption tile, where My OMEMO keys was", async () => {
         const { backend, store, overlays } = await opened();
         store.ui.open('contact-info', { acc: ACCOUNT, jid: ACCOUNT });
-        await wait(30);
         const { root } = await profile(overlays);
         root.querySelector<HTMLButtonElement>('.tile.encryption')!.click();
-        await wait(30);
-        const info = await sheet<HTMLElement>(overlays, 'aim-encryption-info');
+        const info = await vi.waitFor(async () => {
+            const i = await sheet<HTMLElement>(overlays, 'aim-encryption-info');
+            expect(i?.shadowRoot!.querySelector('aim-trust-list.ours')).toBeTruthy();
+            return i;
+        }, WAIT);
         const list = info.shadowRoot!.querySelector('aim-trust-list.ours') as HTMLElement & { own: boolean; jid: string; removable: boolean };
         expect(list.own).toBe(true);
         expect(list.removable).toBe(true);
@@ -457,9 +487,9 @@ describe('My profile and the account page', () => {
 
     it("carries the picture in My profile's head, and the account cards on its page: account, certificates, link a device, the danger zone", async () => {
         const { backend, store, overlays } = await opened();
-        accountsState(store);
+        const accounts = accountsState(store);
         store.ui.open('contact-info', { acc: ACCOUNT, jid: ACCOUNT });
-        await wait(50);
+        await vi.waitFor(() => expect(accounts.known(ACCOUNT)).toBe(true), WAIT);
         const { root: ci } = await profile(overlays);
         expect(ci.querySelector('.head .picture .tap')).not.toBeNull();
         expect(ci.querySelector('aim-account-fields')).toBeNull();
