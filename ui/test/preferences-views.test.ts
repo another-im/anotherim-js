@@ -4,7 +4,7 @@ import { accountMenuItems } from '../src/views/account-menu.js';
 import { Backend } from '../src/protocol/backend.js';
 import { MockTransport } from '../src/protocol/mock/mock-transport.js';
 import { Store } from '../src/state/store.js';
-import { preferences } from '../src/state/preferences.js';
+import { Preferences, preferences } from '../src/state/preferences.js';
 import { desktopKey } from '../src/state/desktop-key.js';
 import { currentTheme, followsSystem, followSystem, forgetTheme, systemTheme } from '../src/state/theme.js';
 import { ACCENT_AUTO_KEY, ACCENT_KEY, accentPick, chooseAccent, setPixelSampler, startAccent } from '../src/state/accent.js';
@@ -919,6 +919,21 @@ describe('Encryption, encrypted by default', () => {
  * eight old pages had still on one of them, and the old page ids landing on
  * the page that holds their rows.
  */
+describe('the store-open read of the preferences', () => {
+    // A backend stopped while the read was on its way (a window closing, a
+    // test ending): said in the console, never an unhandled rejection.
+    it('says a read the backend cut short, and throws nothing', async () => {
+        const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+        const refresh = vi.spyOn(Preferences.prototype, 'refresh');
+        refresh.mockRejectedValue(new Error('log.set_enabled: backend not started'));
+        const { backend } = await opened();
+        await vi.waitFor(() => expect(warn).toHaveBeenCalledWith('anotherim: the preferences could not be read:', 'log.set_enabled: backend not started'), WAIT);
+        refresh.mockRestore();
+        warn.mockRestore();
+        await backend.stop();
+    });
+});
+
 describe('the settings categories', () => {
     afterEach(() => forgetTheme());
 
