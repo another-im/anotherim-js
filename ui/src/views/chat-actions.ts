@@ -21,6 +21,7 @@ import { omemoVersionLabel } from './omemo-version.js';
 import './sheets/message-text.js';
 import './sheets/message-xml.js';
 import './sheets/message-history.js';
+import { isSecret } from '../state/secret-chat.js';
 
 /*
  * What can be done to a message, and the chat page's keys: the bubble menu of
@@ -203,9 +204,10 @@ contribute('message', 100, ({ acc, chat, message: m }, store) => {
     const image = messageAttachments(m).find((a) => a.type === 'image' && !!a.url);
     return [
         live && { label: t('Reply'), icon: 'reply', run: () => drafts(store).replyTo(acc, chat.jid, m) },
-        // Nothing is forwarded out of a Telegram secret chat (mtproto refuses it).
+        // Nothing is forwarded out of a secret chat, Telegram's or OTR's (both refuse it).
         live &&
-            !isMtproto(chat) && {
+            !isMtproto(chat) &&
+            !isSecret(chat) && {
             label: t('Forward…'),
             icon: 'send',
             run: () => store.ui.open('forward', { acc, chat: chat.jid, timestamp: m.timestamp, encryptedFiles: carriesEncryptedFile(m) ? 1 : 0 }),

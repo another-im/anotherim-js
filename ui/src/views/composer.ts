@@ -706,6 +706,13 @@ export class AimComposer extends LitElement {
     @property({ type: Boolean }) voice = false;
 
     /**
+     * Words only: no Attach button, and a file pasted or dropped is not
+     * taken. A secret chat's (OTR carries text alone, and libtacky refuses
+     * the rest rather than send it in the clear).
+     */
+    @property({ type: Boolean }) textOnly = false;
+
+    /**
      * Where to ask for the clipboard's picture when a paste arrives with
      * neither files nor text: the desktop shell reads its clipboard itself,
      * since WebKitGTK hands a copied screenshot over as nothing at all.
@@ -921,7 +928,7 @@ export class AimComposer extends LitElement {
 
     override render() {
         const canSend = !!this.draft.trim() || (this.tray.length > 0 && !this.editing) || this.emptySends;
-        const mic = !this.emptySends && composerAction({
+        const mic = !this.emptySends && !this.textOnly && composerAction({
             draft: this.draft,
             tray: this.tray.length,
             editing: this.editing,
@@ -946,18 +953,20 @@ export class AimComposer extends LitElement {
         >
             <label class="sr-only" for="draft">${t('Message')}</label>
             <input type="file" multiple @change=${this.#onPicked} />
-            <button
-                class="attach"
-                type="button"
-                ?disabled=${this.disabled}
-                title=${this.attachMenu ? t('Attach') : t('Attach a file')}
-                aria-haspopup=${this.attachMenu ? 'menu' : nothing}
-                @pointerdown=${this.#keepCaret}
-                @mousedown=${this.#keepCaret}
-                @click=${this.#onAttach}
-            >
-                ${icon('paperclip', 22)}<span class="sr-only">${this.attachMenu ? t('Attach') : t('Attach a file')}</span>
-            </button>
+            ${this.textOnly
+                ? nothing
+                : html`<button
+                      class="attach"
+                      type="button"
+                      ?disabled=${this.disabled}
+                      title=${this.attachMenu ? t('Attach') : t('Attach a file')}
+                      aria-haspopup=${this.attachMenu ? 'menu' : nothing}
+                      @pointerdown=${this.#keepCaret}
+                      @mousedown=${this.#keepCaret}
+                      @click=${this.#onAttach}
+                  >
+                      ${icon('paperclip', 22)}<span class="sr-only">${this.attachMenu ? t('Attach') : t('Attach a file')}</span>
+                  </button>`}
             ${this.rec ? this.#recordingBar(this.rec) : nothing}
             <textarea
                 ?hidden=${!!this.rec}
@@ -1886,6 +1895,8 @@ export class AimComposer extends LitElement {
     #onPaste(e: ClipboardEvent) {
         const data = e.clipboardData;
         if (!data) return;
+        // A paste of text goes on as one; a file is not taken here.
+        if (this.textOnly) return;
         const files = pastedFiles(data);
         // A picture copied from the page itself (the media viewer's "Copy
         // Image") puts its address beside it as the text: a `blob:` URL
@@ -1925,7 +1936,7 @@ export class AimComposer extends LitElement {
     }
 
     #onDragOver(e: DragEvent) {
-        if (!e.dataTransfer?.types.includes('Files')) return;
+        if (this.textOnly || !e.dataTransfer?.types.includes('Files')) return;
         e.preventDefault();
         this.toggleAttribute('dragging', true);
     }
@@ -1944,14 +1955,14 @@ export class AimComposer extends LitElement {
         const files = e.dataTransfer?.files;
         // A disabled field takes nothing: the drop goes on to the chat page,
         // which keeps the files in the chat's draft.
-        if (!files?.length || this.disabled) return;
+        if (!files?.length || this.disabled || this.textOnly) return;
         e.preventDefault();
         this.#attach(files);
     }
 
     #attach(files: FileList | File[] | null) {
         const list = [...(files ?? [])];
-        if (!list.length || this.disabled) return;
+        if (!list.length || this.disabled || this.textOnly) return;
         this.dispatchEvent(new CustomEvent('attach', { detail: { files: list }, bubbles: true, composed: true }));
     }
 }

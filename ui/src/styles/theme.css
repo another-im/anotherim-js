@@ -211,6 +211,25 @@ html[data-theme="day"] {
     --shield-edge: color-mix(in srgb, currentColor 58%, #000);
 }
 
+/* An OTR secret chat's lock, where a room shows its group glyph
+   (views/secret-lock.ts): yellow while the peer's key is not verified, blue
+   once verified by an SMP question, green once the user compared the
+   fingerprint (the user, 2026-10-01). Not palette tokens: the hues are the
+   same whatever the accent, each shade 3.2:1 or more against the theme's
+   backgrounds, a row's hover and its selection (WCAG 1.4.11 asks 3:1 of a
+   graphic that carries meaning), which is why Day's yellow is an amber. */
+html[data-theme="night"] {
+    --lock-unverified: #f9b806;
+    --lock-smp: #4290f0;
+    --lock-manual: #22c365;
+}
+
+html[data-theme="day"] {
+    --lock-unverified: #8b6704;
+    --lock-smp: #1167d0;
+    --lock-manual: #15793f;
+}
+
 /* Sizes and shapes, which no palette changes. */
 :root {
     /* A contact whose online state is not known for sure (no XEP-0319

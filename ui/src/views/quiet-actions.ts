@@ -16,6 +16,7 @@ import { sharedStyles } from './shared-styles.js';
 import { choiceRow, settingsStyles } from './settings-rows.js';
 import './sheet.js';
 import { isMtproto } from '../state/mtproto.js';
+import { isSecret } from '../state/secret-chat.js';
 
 /*
  * Muting and blocking, from the menus (NOTIFY.md §2, §4): "Mute…" opens a
@@ -112,8 +113,8 @@ export async function confirmBlock(store: Store, acc: string, jid: string, name:
 }
 
 // A contact's only: not a room, nor one of its occupants in a private message.
-contribute('chat-row', 350, ({ acc, chat }, store) => [!chat.groupchat && !isPm(chat) && !isMtproto(chat) && blockEntry(acc, chat.jid, store, chat.name || chat.jid)]);
-contribute('chat-header', 350, ({ acc, chat }, store) => [!chat.groupchat && !isPm(chat) && !isMtproto(chat) && blockEntry(acc, chat.jid, store, chat.name || chat.jid)]);
+contribute('chat-row', 350, ({ acc, chat }, store) => [!chat.groupchat && !isPm(chat) && !isMtproto(chat) && !isSecret(chat) && blockEntry(acc, chat.jid, store, chat.name || chat.jid)]);
+contribute('chat-header', 350, ({ acc, chat }, store) => [!chat.groupchat && !isPm(chat) && !isMtproto(chat) && !isSecret(chat) && blockEntry(acc, chat.jid, store, chat.name || chat.jid)]);
 // Contact info mutes from its Mute / Unmute tile (contact-info.ts), with this same entry.
 
 /** The composer of a blocked contact: nothing goes out until they are unblocked. */

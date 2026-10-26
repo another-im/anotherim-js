@@ -102,6 +102,12 @@ import { ENTER_MODE, SHOW_STICKERS, doubleEnter, newlineEnter } from '../state/p
 import './sticker-picker.js';
 import { strangerAddress } from '../state/stranger-name.js';
 import { addressStyles, addressTag } from './address-tag.js';
+import { isSecret, isVerified, personOf, secretDevice, secretName } from '../state/secret-chat.js';
+import { secretLock, secretLockStyles } from './secret-lock.js';
+import './secret-chats.js';
+import { secretChats } from '../state/otr.js';
+import { secretStatusLine } from './secret-words.js';
+import './secret-bar.js';
 
 /**
  * One conversation: a header, the messages, the composer -- `ChatPage.qml`.
@@ -187,6 +193,7 @@ export class AimChatView extends LitElement {
         // The chat side's colours (Day: ocean's; views/chat-side.ts).
         chatSide(),
         typingStyles,
+        secretLockStyles,
         presenceTones,
         shieldStyles,
         addressStyles,
@@ -546,6 +553,19 @@ export class AimChatView extends LitElement {
 
             .secret-line .icon {
                 flex: 0 0 auto;
+            }
+
+            /* An OTR secret chat's line under the name, in the session's tone. */
+            .secret-line--encrypted {
+                color: var(--positive);
+            }
+
+            .secret-line--finished {
+                color: var(--negative);
+            }
+
+            .secret-line .device {
+                color: var(--text-dim);
             }
 
             /* A private message's room, in its subtitle: the way to the room. */
@@ -1221,6 +1241,8 @@ export class AimChatView extends LitElement {
             details(store).subscribe(bump),
             // And what a room's header says of it (subject, description, headcount).
             roomHeadcount(store).subscribe(bump),
+            // A secret chat's header line and padlock follow its session.
+            secretChats(store).subscribe(bump),
             // The chat on screen, as libtacky is told it: shown again (back
             // in front, unlocked), it hears how far down the feed is.
             chatScreen(store).attach(),
@@ -1807,17 +1829,27 @@ export class AimChatView extends LitElement {
                 <div class="blank"><p>${t('Pick a conversation to start reading.')}</p></div>`;
         }
         const self = isSelfChat(this.chat, this.acc);
-        const name = self ? t('Saved messages') : isPm(this.chat) ? pmNick(this.chat) : this.chat.name || shortJid(this.chat.jid);
+        const secret = isSecret(this.chat);
+        const name = self
+            ? t('Saved messages')
+            : isPm(this.chat)
+              ? pmNick(this.chat)
+              : secret
+                ? secretName(this.chat, this.store?.state.chats ?? [])
+                : this.chat.name || shortJid(this.chat.jid);
         return html`
             ${this.#wallpaper()}
             <header data-window-drag>
                 <aim-window-controls side="start"></aim-window-controls>${this.#header(name, self)}<aim-window-controls side="end"></aim-window-controls>
             </header>
-            ${this.store && !self && !this.chat.groupchat && !isMtproto(this.chat)
+            ${this.store && !self && !this.chat.groupchat && !isMtproto(this.chat) && !secret
                 ? html`<aim-request-bar .store=${this.store} .acc=${this.acc} .jid=${this.chat.jid} .name=${name}></aim-request-bar>`
                 : nothing}
             ${this.store && isMtproto(this.chat)
                 ? html`<aim-e2e-bar .store=${this.store} .acc=${this.acc} .chat=${this.chat} .name=${name}></aim-e2e-bar>`
+                : nothing}
+            ${this.store && secret
+                ? html`<aim-secret-bar .store=${this.store} .acc=${this.acc} .chat=${this.chat} .name=${name}></aim-secret-bar>`
                 : nothing}
             ${this.#plainNotice()}
             ${this.store && pins(this.store).list(this.acc, this.chat.jid).some((p) => p.timestamp > 0)
@@ -1834,7 +1866,7 @@ export class AimChatView extends LitElement {
                 @selectstart=${this.#sweep.selectstart}
             >
                 ${this.#plainCard()}
-                ${this.store && !self && !isPm(this.chat) && !isMtproto(this.chat)
+                ${this.store && !self && !isPm(this.chat) && !isMtproto(this.chat) && !secret
                     ? html`<aim-key-review-bar
                           .store=${this.store}
                           .acc=${this.acc}
@@ -1913,6 +1945,7 @@ export class AimChatView extends LitElement {
         if (store && sel?.count) return this.#selectionHeader(store);
         if (store && chatSearch(store).state.open) return html`<aim-chat-search-bar .store=${store}></aim-chat-search-bar>`;
         const chat = this.chat!;
+        if (store && isSecret(chat)) return this.#secretHeader(store, chat, name);
         // A room's private message is with an occupant, not a contact: no
         // presence line or devices, the room it is in under the nick instead.
         const pm = isPm(chat);
@@ -1964,6 +1997,47 @@ export class AimChatView extends LitElement {
                           ${icon('search', 18)}<span class="sr-only">${t('Search this chat')}</span>
                       </button>`
                     : nothing}
+                <button class="tool" title=${t('Conversation details')} @click=${this.#details}>
+                    ${icon('moreHoriz', 18)}<span class="sr-only">${t('Details')}</span>
+                </button>
+            </span>`;
+    }
+
+    /**
+     * A secret chat's header (Telegram's): the contact's picture, a padlock
+     * before the name in its green, and under it where the OTR session
+     * stands -- encrypted and how far verified, being set up, ended -- with
+     * the device it is on. The padlock tool opens the verification (SMP and
+     * the fingerprints); search and the menu (End, End and wipe) as any
+     * chat's. No typing line, no presence popover, no calls: none of that
+     * goes to a secret chat.
+     */
+    #secretHeader(store: Store, chat: ChatEntry, name: string) {
+        const s = secretChats(store).session(this.acc, chat.jid);
+        const line = secretStatusLine(s, name);
+        const device = secretDevice(chat);
+        const tone = s.state === 'encrypted' ? 'encrypted' : s.state === 'finished' ? 'finished' : 'pending';
+        return html`<button class="tool back" title=${t('Back')} @click=${() => store.closeChat()}>
+                ${icon('arrowBack', 20)}<span class="sr-only">${t('Back')}</span>
+            </button>
+            <button class="who-button secret" data-window-drag-through title=${t('Contact info')} @click=${this.#openInfo}>
+                <aim-avatar .acc=${this.acc} .jid=${personOf(chat)} .name=${name}></aim-avatar>
+                <span class="who">
+                    <span class="title"> <span class="name">${name}</span>${secretLock(s.trust, 16)} </span>
+                    <span class="subject secret-line secret-line--${tone}" data-state=${s.state} data-trust=${s.trust}
+                        >${line}${device ? html` <span class="device">· ${device}</span>` : nothing}</span
+                    >
+                </span>
+                <span class="sr-only">${t('Contact info')}</span>
+            </button>
+            <span class="tools" data-window-drag>
+                <button
+                    class="tool secret-verify"
+                    title=${isVerified(s.trust) ? t('Verified; tap to see how') : t('Verify this secret chat')}
+                    @click=${() => store.ui.open('secret-verify', { acc: this.acc, jid: chat.jid })}
+                >
+                    ${icon(isVerified(s.trust) ? 'shieldCheck' : 'shieldQuestion', 18)}<span class="sr-only">${t('Verify')}</span>
+                </button>
                 <button class="tool" title=${t('Conversation details')} @click=${this.#details}>
                     ${icon('moreHoriz', 18)}<span class="sr-only">${t('Details')}</span>
                 </button>
@@ -2167,7 +2241,7 @@ export class AimChatView extends LitElement {
     /** The picked messages a forward can carry, oldest first: not the retracted, not a call. */
     #forwardable(rows: readonly Message[]): Message[] {
         // Nothing leaves a Telegram secret chat.
-        if (isMtproto(this.chat)) return [];
+        if (isMtproto(this.chat) || isSecret(this.chat)) return [];
         return rows.filter((m) => !m.retracted && selectable(m)).sort((a, b) => a.timestamp - b.timestamp);
     }
 
@@ -2665,7 +2739,8 @@ export class AimChatView extends LitElement {
         const chat = this.chat;
         if (!store || !chat) return;
         if (isMtproto(chat)) return openSecretDetails(store, this.acc, chat);
-        details(store).open(this.acc, chat.jid, chat.groupchat);
+        // An OTR secret chat's page is its contact's.
+        details(store).open(this.acc, personOf(chat), chat.groupchat);
     };
 
     /** The chat and oldest row whose dry archive was last tried again at the top (`#edges`); '' once the feed leaves the top. */
@@ -2795,7 +2870,7 @@ export class AimChatView extends LitElement {
             y,
             items,
             // A Telegram secret chat has no reactions (mtproto refuses them).
-            quick: m.retracted || call || isMtproto(chat)
+            quick: m.retracted || call || isMtproto(chat) || isSecret(chat)
                 ? undefined
                 : {
                       emoji: QUICK_REACTIONS,
@@ -2831,6 +2906,7 @@ export class AimChatView extends LitElement {
     #onReact(e: CustomEvent<{ ts: number; emoji: string }>) {
         if (!this.store || !this.chat) return;
         if (isMtproto(this.chat)) return mtproto(this.store).refuse('react');
+        if (isSecret(this.chat)) return this.store.ui.toast(t('A secret chat has no reactions'), 3500);
         react(this.store, this.acc, this.chat.jid, e.detail.ts, e.detail.emoji);
     }
 
@@ -2849,6 +2925,10 @@ export class AimChatView extends LitElement {
         // A room we cannot write to: why, and the way in, over a composer
         // that keeps the draft but sends nothing (`roomGate`).
         const out = roomGate(chat, store.state.connState[this.acc] === 'connected');
+        // A secret chat carries text alone (libtacky refuses files,
+        // stickers and notes there rather than send them in the clear), and
+        // tells nobody that someone is typing.
+        const secret = isSecret(chat);
         // Against what the field holds now, not what was last drawn: typing
         // no longer redraws this pane, so the two part ways as one types.
         return html`${this.#scheduledChip(store, chat.jid)}${out
@@ -2863,17 +2943,18 @@ export class AimChatView extends LitElement {
             ?emptySends=${!!d.editing && !!d.caption}
             ?doubleEnter=${doubleEnter(store)}
             ?newlineEnter=${newlineEnter(store)}
-            ?stickers=${true}
+            ?stickers=${!secret}
             ?sendMenu=${true}
+            ?textOnly=${secret}
             @send-menu=${(e: CustomEvent<SendMenuDetail>) => this.#onSendMenu(e.detail)}
             @stickers=${() => this.#openStickers()}
-            ?attachMenu=${true}
-            .commands=${chat.groupchat ? [] : botCommands(store).slash(this.acc, chat.jid)}
+            ?attachMenu=${!secret}
+            .commands=${chat.groupchat || secret ? [] : botCommands(store).slash(this.acc, chat.jid)}
             @attach-menu=${(e: CustomEvent<{ x: number; y: number }>) =>
                 openAttachMenu(store, this.acc, chat, { x: e.detail.x, y: e.detail.y }, () => this.composer?.pickFiles())}
             .tray=${d.tray}
-            ?voice=${canRecord()}
-            ?video=${canRecordVideo()}
+            ?voice=${!secret && canRecord()}
+            ?video=${!secret && canRecordVideo()}
             .devices=${() => callDevices(store).inputs()}
             @voice-note=${(e: CustomEvent<{ blob: Blob; durationMs: number }>) =>
                 store.sendVoice(e.detail.blob, e.detail.durationMs)}
@@ -2881,11 +2962,11 @@ export class AimChatView extends LitElement {
                 store.sendVideoNote(e.detail.blob, e.detail.durationMs, e.detail.width ?? 0)}
             @draft-input=${(e: CustomEvent<{ text: string }>) => {
                 drafts(store).setText(this.acc, chat.jid, e.detail.text);
-                typing(store).typed(this.acc, chat.jid, e.detail.text);
+                if (!secret) typing(store).typed(this.acc, chat.jid, e.detail.text);
             }}
             .mentionSource=${mentionSource(store, this.acc, chat)}
             @compose=${(e: CustomEvent<MentionsDetail>) => {
-                typing(store).sent(this.acc, chat.jid);
+                if (!secret) typing(store).sent(this.acc, chat.jid);
                 const opts = { ...(e.detail?.silent ? { silent: true } : {}), ...(e.detail?.at ? { at: e.detail.at } : {}) };
                 drafts(store).send(this.acc, chat.jid, e.detail?.mentions, opts);
             }}
@@ -3107,7 +3188,7 @@ export class AimChatView extends LitElement {
         const store = this.store;
         const chat = this.chat;
         // A private message goes in the clear, OMEMO being off for them in tacky.
-        if (!store || !chat || isSelfChat(chat, this.acc) || isPm(chat)) return nothing;
+        if (!store || !chat || isSelfChat(chat, this.acc) || isPm(chat) || isSecret(chat)) return nothing;
         const link = html`<button type="button" class="link" @click=${() => this.#openEncryption()}>
             ${t('Encryption information')}
         </button>`;
@@ -3141,7 +3222,7 @@ export class AimChatView extends LitElement {
     #plainCardText(): string {
         const store = this.store;
         const chat = this.chat;
-        if (!store || !chat || chat.groupchat || isSelfChat(chat, this.acc) || isPm(chat) || isMtproto(chat)) return '';
+        if (!store || !chat || chat.groupchat || isSelfChat(chat, this.acc) || isPm(chat) || isMtproto(chat) || isSecret(chat)) return '';
         if (plainCardClosed(this.acc, chat.jid)) return '';
         const via = gatewayFor(store, this.acc, chat.jid);
         if (via) return gatewayCardText(via);
@@ -3480,8 +3561,9 @@ export class AimChatView extends LitElement {
     #lockOn(): boolean | null {
         const store = this.store;
         const chat = this.chat;
-        // A Telegram secret chat is Telegram's encryption, its bar says so: no padlock.
-        if (!store || !chat || isPm(chat) || isMtproto(chat)) return null;
+        // A Telegram secret chat is Telegram's encryption, its bar says so; an
+        // OTR one's padlock is its own (#secretHeader): no OMEMO padlock.
+        if (!store || !chat || isPm(chat) || isMtproto(chat) || isSecret(chat)) return null;
         if (chat.groupchat) {
             // A gateway's room: open (omemo-room.ts keeps it off).
             if (this.#gateway()) return false;
@@ -3634,6 +3716,11 @@ export class AimChatView extends LitElement {
         if (this.hasAttribute('dragging')) this.toggleAttribute('dragging', false);
     };
 
+    /** A file dropped on a secret chat: said, not sent. */
+    #noFilesHere(): void {
+        this.store?.ui.toast(t('A secret chat carries text only.'), 4000);
+    }
+
     #onDrop = (e: DragEvent) => {
         this.toggleAttribute('dragging', false);
         // The composer takes a drop on itself and says so.
@@ -3641,6 +3728,8 @@ export class AimChatView extends LitElement {
         const files = e.dataTransfer?.files;
         if (!files?.length) return;
         e.preventDefault();
+        // A secret chat takes words alone.
+        if (isSecret(this.chat)) return this.#noFilesHere();
         drafts(this.store).attach(this.acc, this.chat.jid, [...files]);
     };
 
@@ -3661,6 +3750,7 @@ export class AimChatView extends LitElement {
         this.toggleAttribute('dragging', false);
         const shell = shellDrops();
         if (!store || !chat || !shell || !d.paths.length) return;
+        if (isSecret(chat)) return this.#noFilesHere();
         const acc = this.acc;
         const jid = chat.jid;
         void readDropped(shell, d.paths).then(({ files, failed }) => {
@@ -3718,7 +3808,7 @@ export class AimChatView extends LitElement {
     #callButtons() {
         // A build without the calls module has no call to start (MODULES=, edition.ts).
         if (!modules.calls) return nothing;
-        if (!this.chat || this.chat.groupchat || isPm(this.chat) || isMtproto(this.chat) || !this.chat.callable) return nothing;
+        if (!this.chat || this.chat.groupchat || isPm(this.chat) || isMtproto(this.chat) || isSecret(this.chat) || !this.chat.callable) return nothing;
         const busy = this.#busy();
         return html`<button
             class="tool call"

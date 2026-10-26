@@ -39,6 +39,10 @@ import { isMtproto, mtproto, mtprotoPeer, stateText as secretStateText } from '.
 import { strangerAddress } from '../state/stranger-name.js';
 import { gatewayChats } from '../state/gateway-chat.js';
 import { addressStyles, addressTag } from './address-tag.js';
+import { isSecret, secretName, secretPeer } from '../state/secret-chat.js';
+import { secretListLine } from './secret-words.js';
+import { secretLock, secretLockStyles } from './secret-lock.js';
+import { secretChats } from '../state/otr.js';
 
 /** How long a finger has to stay down for the row menu (Qt's press-and-hold). */
 const LONG_PRESS_MS = 500;
@@ -195,6 +199,7 @@ export class AimChatList extends LitElement {
         chatRowStyles,
         typingStyles,
         addressStyles,
+        secretLockStyles,
         css`
             :host {
                 position: relative;
@@ -924,8 +929,18 @@ export class AimChatList extends LitElement {
         const acc = chatAcc(c, this.acc);
         const self = isSelfChat(c, acc);
         const pm = isPm(c);
+        // A secret chat (OTR, this device only) is the contact's: their name
+        // and picture, a padlock before the name, Telegram's way.
+        const otr = isSecret(c);
+        const peer = otr ? secretPeer(c) : c.jid;
         // A private message is the occupant's in the room they are in: "nick · Room".
-        const name = self ? t('Saved messages') : pm ? `${pmNick(c)} · ${pmRoomName(c)}` : c.name || shortJid(c.jid);
+        const name = self
+            ? t('Saved messages')
+            : pm
+              ? `${pmNick(c)} · ${pmRoomName(c)}`
+              : otr
+                ? secretName(c, this.chats)
+                : c.name || shortJid(c.jid);
         const open = c.jid === this.selected && acc === (this.selectedAcc || this.acc);
         // A message this device could not read is never the preview (tacky
         // keeps it out of last_message; an older backend did not).
@@ -949,7 +964,11 @@ export class AimChatList extends LitElement {
         // Asking to be a contact: answered from the bar in their chat, never here.
         const asking = !!this.store && !c.groupchat && subscriptionRequests(this.store).pending(acc, c.jid);
         const engaged = !!this.store && !c.groupchat && typing(this.store).engaged(acc, c.jid);
-        const dot = c.groupchat || self || pm || !showStatusDots(this.store) ? '' : presenceTone(seenShow(c.presence, c.idle_since, Date.now(), engaged));
+        // An OTR secret chat's dot is its contact's, as their ordinary row has it.
+        const peerRow = otr ? this.chats.find((x) => x.jid === peer && chatAcc(x, this.acc) === acc) : undefined;
+        const presence = otr ? (c.presence ?? peerRow?.presence) : c.presence;
+        const idleSince = otr ? (c.idle_since ?? peerRow?.idle_since) : c.idle_since;
+        const dot = c.groupchat || self || pm || !showStatusDots(this.store) ? '' : presenceTone(seenShow(presence, idleSince, Date.now(), engaged));
         // The media kind's glyph; never a thumbnail, which made the rows
         // two heights (the user, 2026-10-25, over #34's thumbnails).
         const media = parts.kind ? icon(KIND_ICON[parts.kind], 14) : nothing;
@@ -961,8 +980,8 @@ export class AimChatList extends LitElement {
         const sstate = secret ? mtproto(this.store!).info(acc, c.jid).state : '';
         // A name its person chose and nobody vouched for has their address
         // beside it, dim, on the same line (state/stranger-name.ts).
-        const address = self || pm ? '' : strangerAddress(this.store, acc, c);
-        return html`<li aria-current=${open ? 'true' : 'false'} data-jid=${c.jid} data-secret=${secret ? sstate || 'unknown' : nothing}>
+        const address = self || pm || otr ? '' : strangerAddress(this.store, acc, c);
+        return html`<li aria-current=${open ? 'true' : 'false'} data-jid=${c.jid} data-secret=${secret ? sstate || 'unknown' : otr ? c.otr_state || 'plaintext' : nothing}>
             <button
                 class="row"
                 @click=${() => {
@@ -985,19 +1004,20 @@ export class AimChatList extends LitElement {
                 <span class="face">
                     <aim-avatar
                         .acc=${acc}
-                        .jid=${secret ? mtprotoPeer(c) : c.jid}
+                        .jid=${secret ? mtprotoPeer(c) : peer}
                         .nick=${pm ? pmNick(c) : ''}
                         .name=${pm ? pmNick(c) : name}
                         ?room=${c.groupchat}
                         .mark=${self ? 'bookmark' : ''}
                     ></aim-avatar>
-                    ${dot ? html`<span class="dot dot--${dot}" data-presence=${c.presence ?? ''} title=${c.presence ?? ''}></span>` : nothing}
+                    ${dot ? html`<span class="dot dot--${dot}" data-presence=${presence ?? ''} title=${presence ?? ''}></span>` : nothing}
                 </span>
                 <span class="who">
                     <span class="line">
                         <span class="title">
                             <span class="name ${tone} ${sstate === 'ended' ? 'name--ended' : ''} ${address ? 'name--stranger' : ''}">${name}</span>
                             ${addressTag(address)}
+                            ${otr ? secretLock(c.otr_trust ?? 'untrusted') : nothing}
                             ${secret
                                 ? html`<span class="secret-glyph secret--${sstate || 'unknown'}" title=${t('Telegram secret chat')}
                                       >${icon('secretChat', 15)}<span class="sr-only">${t('Telegram secret chat')}</span></span
@@ -1028,7 +1048,9 @@ export class AimChatList extends LitElement {
                                         ? html`<span class="secret-state ${sstate === 'offered' ? 'asking' : ''}"
                                               >${sstate === 'offered' ? t('invites you to a secret chat') : secretStateText(sstate, name) || t('Telegram secret chat')}</span
                                           >`
-                                        : c.jid}
+                                        : otr
+                                          ? html`<span class="secret-state ${c.otr_state === 'pending' ? 'asking' : ''}">${secretListLine(c)}</span>`
+                                          : c.jid}
                         </span>
                         <span class="marks">
                             ${asking && (hasPreview || draft || typed)
@@ -1054,6 +1076,12 @@ export class AimChatList extends LitElement {
                 ? html`<div class="secret-offer">
                       <button class="btn btn--quiet decline" @click=${() => void mtproto(this.store!).decline(acc, c.jid)}>${t('Decline')}</button>
                       <button class="btn accept" @click=${() => void mtproto(this.store!).accept(acc, c.jid)}>${t('Accept')}</button>
+                  </div>`
+                : nothing}
+            ${otr && c.otr_state === 'pending' && this.store
+                ? html`<div class="secret-offer">
+                      <button class="btn btn--quiet decline" @click=${() => secretChats(this.store!).decline(acc, c.jid)}>${t('Decline')}</button>
+                      <button class="btn accept" @click=${() => secretChats(this.store!).accept(acc, c.jid)}>${t('Accept')}</button>
                   </div>`
                 : nothing}
         </li>`;
@@ -1156,7 +1184,7 @@ export class AimChatList extends LitElement {
             'chat-row',
             { acc, chat: c },
             { x, y },
-            { title: c.name || c.jid, ...(subtitle ? { subtitle } : {}) },
+            { title: isSecret(c) ? secretName(c, this.chats) : c.name || c.jid, ...(subtitle ? { subtitle } : {}) },
         );
     }
 

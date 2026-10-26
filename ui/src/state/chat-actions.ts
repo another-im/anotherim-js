@@ -352,6 +352,9 @@ export function shownBy(c: ChatEntry, shown: ChatShown, acc: string): boolean {
 
 export function isActive(c: ChatEntry): boolean {
     if (c.last_activity > 0 || c.last_message) return true;
+    // A secret chat is listed from its first moment, a request or a start
+    // with nothing said yet: it exists to be answered or written in.
+    if (c.kind === 'secret') return true;
     if (c.groupchat) {
         if (c.room_state === 'joined' || c.room_state === 'joining') return true;
         if (c.autojoin === true || (c.autojoin as unknown) === 1) return true;
@@ -438,6 +441,8 @@ export function selfFirst(acc: string): (a: ChatEntry, b: ChatEntry) => number {
  */
 export function matchesFilter(c: ChatEntry, q: string, acc: string): boolean {
     if ((c.name ?? '').toLowerCase().includes(q) || c.jid.toLowerCase().includes(q)) return true;
+    // A secret chat is found by its contact as the ordinary chat is.
+    if (c.kind === 'secret' && (c.peer ?? '').toLowerCase().includes(q)) return true;
     return isSelfChat(c, chatAcc(c, acc)) && t('Saved messages').toLowerCase().includes(q);
 }
 

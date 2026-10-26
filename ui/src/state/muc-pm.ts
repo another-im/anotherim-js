@@ -17,10 +17,12 @@ export function isPmJid(jid: string): boolean {
 
 /**
  * Whether a row is a PM: tacky's flag, else the JID's shape -- but for a
- * Telegram secret chat, whose JID has a resource too (`kind` `mtproto`).
+ * secret chat, OTR's (`kind` `secret`, a contact's device's full JID) or
+ * Telegram's (`kind` `mtproto`), whose JID has a resource too.
  */
 export function isPm(chat: Pick<ChatEntry, 'jid' | 'pm' | 'groupchat'> & { kind?: ChatEntry['kind'] }): boolean {
-    return chat.pm === true || (!chat.groupchat && chat.kind !== 'mtproto' && isPmJid(chat.jid));
+    if (chat.kind === 'secret' || chat.kind === 'mtproto') return false;
+    return chat.pm === true || (!chat.groupchat && isPmJid(chat.jid));
 }
 
 /** The PM chat JID with `nick` in a room, given its chat JID or bare JID. */

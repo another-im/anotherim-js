@@ -17,6 +17,7 @@ import { drafts } from '../state/drafts.js';
 import { withSelfRow } from '../state/self-chat.js';
 import { subscriptionRequests, withRequestRows } from '../state/requests.js';
 import { withPmRow } from '../state/muc-pm.js';
+import { personOf } from '../state/secret-chat.js';
 import { sameChat, type ChatEntry } from '../protocol/model.js';
 import { MIN_CHAT_BESIDE_COLUMN, details } from '../state/details.js';
 import { classify, takeDeepLink, type DeepLink } from '../state/deep-link.js';
@@ -519,7 +520,7 @@ export class AimAppShell extends LitElement {
                     ? html`<aim-muc-details inline people .store=${this.store} .acc=${acc} .jid=${chat.jid}></aim-muc-details>`
                     : chat.groupchat
                     ? html`<aim-muc-details inline .store=${this.store} .acc=${acc} .jid=${chat.jid}></aim-muc-details>`
-                    : html`<aim-contact-info inline .store=${this.store} .acc=${acc} .jid=${chat.jid}></aim-contact-info>`,
+                    : html`<aim-contact-info inline .store=${this.store} .acc=${acc} .jid=${personOf(chat)}></aim-contact-info>`,
             )}
         </aside>`;
     }
