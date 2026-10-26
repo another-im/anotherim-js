@@ -635,6 +635,13 @@ export class AimComposer extends LitElement {
     /** The field may be sent empty: a caption being edited, which empty is removed. */
     @property({ type: Boolean }) emptySends = false;
 
+    /**
+     * The paperclip opens the attach menu (File, Location, Poll, Contact,
+     * Dice; views/attach-menu.ts) through `attach-menu` rather than the file
+     * picker at once; the owner opens the picker with `pickFiles`.
+     */
+    @property({ type: Boolean }) attachMenu = false;
+
     /** The sticker button, which fires `stickers` for the owner to open its picker (the chat view's; a thread pane has none). */
     @property({ type: Boolean }) stickers = false;
 
@@ -847,12 +854,13 @@ export class AimComposer extends LitElement {
                 class="attach"
                 type="button"
                 ?disabled=${this.disabled}
-                title=${t('Attach a file')}
+                title=${this.attachMenu ? t('Attach') : t('Attach a file')}
+                aria-haspopup=${this.attachMenu ? 'menu' : nothing}
                 @pointerdown=${this.#keepCaret}
                 @mousedown=${this.#keepCaret}
-                @click=${this.#pick}
+                @click=${this.#onAttach}
             >
-                ${icon('paperclip', 22)}<span class="sr-only">${t('Attach a file')}</span>
+                ${icon('paperclip', 22)}<span class="sr-only">${this.attachMenu ? t('Attach') : t('Attach a file')}</span>
             </button>
             ${this.rec ? this.#recordingBar(this.rec) : nothing}
             <textarea
@@ -1637,6 +1645,18 @@ export class AimComposer extends LitElement {
 
     #pick() {
         this.picker?.click();
+    }
+
+    /** The paperclip: the attach menu where the owner offers one, else the file picker. */
+    #onAttach = (e: MouseEvent) => {
+        if (!this.attachMenu) return this.#pick();
+        const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
+        this.#fire('attach-menu', { x: r.left, y: r.top, bottom: r.bottom });
+    };
+
+    /** Open the file picker: the attach menu's File. */
+    pickFiles(): void {
+        this.#pick();
     }
 
     #onPicked(e: Event) {

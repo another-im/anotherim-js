@@ -70,6 +70,7 @@ import './unreadable-row.js';
 import './omemo-session-row.js';
 import './rows/service-row.js';
 import { cardAction, type CardAction } from '../state/content.js';
+import { openAttachMenu } from './attach-menu.js';
 import './call-notice.js';
 import './request-bar.js';
 import './key-review-bar.js';
@@ -2824,6 +2825,9 @@ export class AimChatView extends LitElement {
             ?newlineEnter=${newlineEnter(store)}
             ?stickers=${true}
             @stickers=${() => this.#openStickers()}
+            ?attachMenu=${true}
+            @attach-menu=${(e: CustomEvent<{ x: number; y: number }>) =>
+                openAttachMenu(store, this.acc, chat, { x: e.detail.x, y: e.detail.y }, () => this.composer?.pickFiles())}
             .tray=${d.tray}
             ?voice=${canRecord()}
             ?video=${canRecordVideo()}
