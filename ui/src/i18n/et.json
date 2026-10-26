@@ -1260,6 +1260,7 @@
     "This file is too large to save from here.": "See fail on siit salvestamiseks liiga suur.",
     "This file is too large to share from here.": "See fail on siit jagamiseks liiga suur.",
     "This gateway does not say how to find people on it. If you know someone's address at {jid}, type it in New chat.": "See lüüs ei ütle, kuidas sealt inimesi leida. Kui teate kellegi aadressi {jid} all, sisestage see „Uus vestlus“ aknas.",
+    "This is the name they gave themselves. Keep it, change it to what you call them, or clear it to add them without a name.": "Selle nime andis ta endale ise. Jäta see, muuda selleks, kuidas sina teda kutsud, või tühjenda, et lisada ta nimeta.",
     "This is you": "See oled sina",
     "This message has no id yet, so it cannot open a thread.": "Sellel sõnumil pole veel id-d, seega ei saa see lõime avada.",
     "This opens {url} on {host} in your browser.": "See avab aadressi {url} saidil {host} sinu brauseris.",

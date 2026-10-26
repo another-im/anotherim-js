@@ -35,6 +35,11 @@ Built on libtacky 1.1.3.
   contact publishes. A stranger through the Telegram gateway shows
   "via Telegram" instead of a number nobody reads, a Matrix user their
   Matrix address. Group chats are unchanged for now.
+- Adding someone who named themselves (Send contact request on their
+  page, Ask first in their chat, Add in Find people, an xmpp: link with a
+  name) first shows their name in a field you can keep, change or clear,
+  with their address under it; the contact is saved with what you
+  confirm, never with their own choice copied over unasked.
 - Voice messages are recorded in Opus wherever the system can: in Ogg
   Opus, as Conversations and Telegram send them, on Linux, Windows,
   Android, macOS 15.4 and later, and in Firefox, Chrome and Edge (where

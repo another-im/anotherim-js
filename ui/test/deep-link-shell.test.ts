@@ -209,11 +209,33 @@ describe('a deep link that would act for the user', () => {
         await wait(500);
         const adds = () => [...sent, ...asked].filter((f) => f[0] === 'roster' && f[1] === 'add');
         expect(adds()).toEqual([]);
+        // The link's name is its author's: offered in the name dialog, with the link's warning (state/contact-name.ts).
         const dialog = store.ui.state.dialog!;
-        expect(dialog.title).toBe('Add tybalt@capulet.lit as a contact?');
-        if (dialog.type === 'confirm') dialog.resolve(true);
+        expect(dialog.title).toBe('Add contact');
+        expect(dialog.text).toContain('A link asks this app to add tybalt@capulet.lit to your contacts.');
+        expect(dialog.type === 'prompt' && [dialog.value, dialog.address]).toEqual(['Tybalt', 'tybalt@capulet.lit']);
+        if (dialog.type === 'prompt') dialog.resolve('Tybalt');
         await wait(30);
         expect(adds().map((f) => f[2])).toEqual([{ acc: ACCOUNT, jid: 'tybalt@capulet.lit', name: 'Tybalt' }]);
+        await backend.stop();
+    });
+
+    it('adds nobody when the name dialog of a link is cancelled, and adds unnamed when its name is cleared', async () => {
+        const { backend, store, sent, asked } = await boot('#xmpp:tybalt@capulet.lit?roster;name=Tybalt');
+        await wait(500);
+        const adds = () => [...sent, ...asked].filter((f) => f[0] === 'roster' && f[1] === 'add');
+        const dialog = store.ui.state.dialog!;
+        if (dialog.type === 'prompt') dialog.resolve(null);
+        await wait(30);
+        expect(adds()).toEqual([]);
+        await backend.stop();
+        const again = await boot('#xmpp:tybalt@capulet.lit?roster;name=Tybalt');
+        await wait(500);
+        const d2 = again.store.ui.state.dialog!;
+        if (d2.type === 'prompt') d2.resolve('  ');
+        await wait(30);
+        expect([...again.sent, ...again.asked].filter((f) => f[0] === 'roster' && f[1] === 'add').map((f) => f[2])).toEqual([{ acc: ACCOUNT, jid: 'tybalt@capulet.lit' }]);
+        await again.backend.stop();
         await backend.stop();
     });
 

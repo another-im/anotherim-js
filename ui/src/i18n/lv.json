@@ -1272,6 +1272,7 @@
     "This file is too large to save from here.": "Šis fails ir pārāk liels, lai to saglabātu no šejienes.",
     "This file is too large to share from here.": "Šis fails ir pārāk liels, lai to kopīgotu no šejienes.",
     "This gateway does not say how to find people on it. If you know someone's address at {jid}, type it in New chat.": "Šī vārteja nepasaka, kā tajā atrast cilvēkus. Ja zināt kāda adresi {jid}, ierakstiet to jaunā tērzēšanā.",
+    "This is the name they gave themselves. Keep it, change it to what you call them, or clear it to add them without a name.": "Šo vārdu viņš izvēlējās pats. Paturiet to, nomainiet uz to, kā jūs viņu saucat, vai notīriet, lai pievienotu bez vārda.",
     "This is you": "Tas esat jūs",
     "This message has no id yet, so it cannot open a thread.": "Šai ziņai vēl nav id, tāpēc tā nevar atvērt pavedienu.",
     "This opens {url} on {host} in your browser.": "Tiks atvērta adrese {url} vietnē {host} jūsu pārlūkā.",

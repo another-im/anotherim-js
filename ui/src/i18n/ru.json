@@ -1292,6 +1292,7 @@
     "This file is too large to save from here.": "Этот файл слишком велик, чтобы сохранить его отсюда.",
     "This file is too large to share from here.": "Этот файл слишком велик, чтобы поделиться им отсюда.",
     "This gateway does not say how to find people on it. If you know someone's address at {jid}, type it in New chat.": "Этот шлюз не сообщает, как найти в нём людей. Если вы знаете чей-то адрес на {jid}, введите его в «Новом чате».",
+    "This is the name they gave themselves. Keep it, change it to what you call them, or clear it to add them without a name.": "Это имя человек выбрал себе сам. Оставьте его, измените на то, как вы его называете, или сотрите, чтобы добавить без имени.",
     "This is you": "Это вы",
     "This message has no id yet, so it cannot open a thread.": "У этого сообщения ещё нет идентификатора, поэтому открыть ветку нельзя.",
     "This opens {url} on {host} in your browser.": "Будет открыт адрес {url} на {host} в вашем браузере.",

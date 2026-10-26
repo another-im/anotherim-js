@@ -1260,6 +1260,7 @@
     "This file is too large to save from here.": "Tiedosto on liian suuri tallennettavaksi täältä.",
     "This file is too large to share from here.": "Tiedosto on liian suuri jaettavaksi täältä.",
     "This gateway does not say how to find people on it. If you know someone's address at {jid}, type it in New chat.": "Tämä yhdyskäytävä ei kerro, miten sieltä löytää ihmisiä. Jos tiedät jonkun osoitteen kohteessa {jid}, kirjoita se uuteen keskusteluun.",
+    "This is the name they gave themselves. Keep it, change it to what you call them, or clear it to add them without a name.": "Tämän nimen hän antoi itselleen. Pidä se, muuta se siksi, miksi itse kutsut häntä, tai tyhjennä se lisätäksesi hänet ilman nimeä.",
     "This is you": "Tämä olet sinä",
     "This message has no id yet, so it cannot open a thread.": "Tällä viestillä ei ole vielä tunnistetta, joten se ei voi avata ketjua.",
     "This opens {url} on {host} in your browser.": "Tämä avaa osoitteen {url} sivustolla {host} selaimessasi.",

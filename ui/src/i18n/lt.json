@@ -1292,6 +1292,7 @@
     "This file is too large to save from here.": "Šis failas per didelis, kad jį būtų galima įrašyti iš čia.",
     "This file is too large to share from here.": "Šis failas per didelis, kad juo būtų galima pasidalyti iš čia.",
     "This gateway does not say how to find people on it. If you know someone's address at {jid}, type it in New chat.": "Šis šliuzas nenurodo, kaip jame rasti žmones. Jei žinote kieno nors adresą {jid}, įveskite jį naujame pokalbyje.",
+    "This is the name they gave themselves. Keep it, change it to what you call them, or clear it to add them without a name.": "Šį vardą jis pasirinko pats. Palikite jį, pakeiskite į tokį, kokiu jį vadinate, arba išvalykite, kad pridėtumėte be vardo.",
     "This is you": "Tai jūs",
     "This message has no id yet, so it cannot open a thread.": "Ši žinutė dar neturi id, todėl gijos atverti negali.",
     "This opens {url} on {host} in your browser.": "Bus atvertas adresas {url} svetainėje {host} jūsų naršyklėje.",

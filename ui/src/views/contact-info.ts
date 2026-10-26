@@ -9,6 +9,7 @@ import { presenceTone } from '../state/chat-actions.js';
 import { omemoChats } from '../state/omemo-chat.js';
 import { gatewayChats, gatewayFor, gatewayLine, gatewayTitle } from '../state/gateway-chat.js';
 import { strangerAddress } from '../state/stranger-name.js';
+import { addContactNamed } from '../state/contact-name.js';
 import { gateways, networkName } from '../state/gateways.js';
 import { deviceTag, offersCommands, peerPresence } from '../state/peer-presence.js';
 import { deviceSeen, seenShow, seenText } from '../state/idle.js';
@@ -1487,7 +1488,8 @@ export class AimContactInfo extends LitElement {
                     : actionRow({
                           title: t('Send contact request'),
                           cls: 'ask',
-                          onClick: () => chatActions(this.store).addContact(this.acc, this.jid, rosterName),
+                          // Their own name is offered, never copied unasked (state/contact-name.ts).
+                          onClick: () => void addContactNamed(this.store, { acc: this.acc, jid: this.jid, name: rosterName }),
                       }),
                 theyAsk && !shareMine
                     ? toggleRow({

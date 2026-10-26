@@ -2377,6 +2377,25 @@ def stranger_name_screens(theme):
     ]
 SCREENS += stranger_name_screens('night') + stranger_name_screens('day')
 
+# Adding a stranger never copies their own name into the roster unasked
+# (state/contact-name.ts; the user, 2026-10-26): Send contact request on
+# Kadri's page opens the name dialog, her name in the field, her address
+# read-only under it, nothing sent yet. In Night and Day, desktop and phone.
+DLG = f"{OVERLAYS}.querySelector('.dialog')"
+def contact_name_screens(theme, width=1100, height=720, suffix=''):
+    return (f'contact name dialog{suffix} {theme}', width, height, [
+        MEET_STRANGERS,
+        "",
+        "while (anotherim.store.ui.state.sheets.length) anotherim.store.ui.close()",
+        "anotherim.store.ui.open('contact-info', { acc: 'ann@another.im', jid: 'kadri.kask@another.im' })",
+        f"{CI}.querySelector('.ask').click()",
+        ('the name dialog: her name in the field, her address read-only under it',
+         f"(() => {{ const d = {DLG}; return !!d && d.querySelector('#dlg-in').value === 'Kadri Kask' && d.querySelector('.dlg-address').textContent === 'kadri.kask@another.im' && d.querySelectorAll('input').length === 1; }})()"),
+        ('nothing went into the roster yet', "anotherim.store.state.chats.find((c) => c.jid === 'kadri.kask@another.im').source !== 'roster'"),
+        ('the dialog fits, nothing sideways', f"{DLG}.scrollWidth <= {DLG}.clientWidth + 1 && {DLG}.getBoundingClientRect().right <= innerWidth"),
+    ], '', None, theme)
+SCREENS += [contact_name_screens('night'), contact_name_screens('day'), contact_name_screens('night', 380, 760, ' phone'), contact_name_screens('day', 380, 760, ' phone')]
+
 # The sort button's menu (the user, 2026-10-12: "Sort by activity; Sort by
 # name; delimeter; Show dialogs; Show MUCs; delimeter; Show offline").
 SCREENS += [

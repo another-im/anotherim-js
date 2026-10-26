@@ -1292,6 +1292,7 @@
     "This file is too large to save from here.": "Цей файл завеликий, щоб зберегти його звідси.",
     "This file is too large to share from here.": "Цей файл завеликий, щоб поділитися ним звідси.",
     "This gateway does not say how to find people on it. If you know someone's address at {jid}, type it in New chat.": "Цей шлюз не повідомляє, як знайти в ньому людей. Якщо ви знаєте чиюсь адресу на {jid}, введіть її в «Новому чаті».",
+    "This is the name they gave themselves. Keep it, change it to what you call them, or clear it to add them without a name.": "Це імʼя людина обрала собі сама. Залиште його, змініть на те, як ви її називаєте, або зітріть, щоб додати без імені.",
     "This is you": "Це ви",
     "This message has no id yet, so it cannot open a thread.": "Це повідомлення ще не має id, тому не може відкрити гілку.",
     "This opens {url} on {host} in your browser.": "Буде відкрито адресу {url} на {host} у вашому браузері.",
