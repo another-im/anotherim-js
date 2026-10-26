@@ -562,6 +562,13 @@ export class AimChatView extends LitElement {
                 color: var(--positive);
             }
 
+            /* On a phone the bar under the header wears the badge; the line keeps the kind. */
+            @media (max-width: 520px) {
+                .secret-line--direct .exp-badge {
+                    display: none;
+                }
+            }
+
             .secret-line--unverified {
                 color: var(--lock-unverified);
             }

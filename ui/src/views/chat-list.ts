@@ -559,6 +559,12 @@ export class AimChatList extends LitElement {
             }
 
             /* Ahead of the words: "Me:" or the nick, then the media kind's glyph. */
+            /* A Telegram-style secret chat's "Experimental", leading its second line so the name keeps its room. */
+            .preview .exp-badge {
+                margin-right: 6px;
+                vertical-align: 1px;
+            }
+
             .preview .lead {
                 color: var(--text-dim);
             }
@@ -1032,7 +1038,6 @@ export class AimChatList extends LitElement {
                                   >`
                                 : nothing}
                             ${direct && sstate === 'ready' ? secretLock(sinfo?.verified ? 'manual' : 'untrusted', 14, directLockLabel(!!sinfo?.verified)) : nothing}
-                            ${direct ? experimentalBadge() : nothing}
                             ${c.groupchat ? html`<span class="room-glyph" title=${t('Room')}>${icon('group', 14)}</span>` : nothing}
                             ${pm
                                 ? html`<span class="room-glyph pm-glyph" title=${t('Private message')}>${icon('chatBubble', 14)}</span>`
@@ -1043,7 +1048,7 @@ export class AimChatList extends LitElement {
                         <span class="when">${rowStamp(c.last_activity)}</span>
                     </span>
                     <span class="line">
-                        <span class="preview">
+                        <span class="preview">${direct ? experimentalBadge() : nothing}
                             ${typed
                                 ? html`<span class="typing-line">${typingDots()}${typed}</span>`
                                 : draft

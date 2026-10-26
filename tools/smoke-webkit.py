@@ -296,6 +296,13 @@ OTR_HEADER_LOCK = f"{CHAT}.querySelector('header .who-button.secret .secret-lock
 OTR_LOCK_IS = ("((el, tone) => el.classList.contains('secret-lock--' + tone) && getComputedStyle(el).color === "
                "(() => { const d = document.createElement('span'); d.style.color = 'var(--lock-' + tone + ')'; document.body.append(d); const c = getComputedStyle(d).color; d.remove(); return c; })())")
 OTR_TYPE = ("((root, sel, v) => { const i = root.querySelector(sel); i.value = v; i.dispatchEvent(new Event('input')); })")
+# Telegram-style secret chats with an XMPP contact (experimental; mock/mtproto.ts):
+# Pavel's two devices and Mira's one speak libtacky's direct mode.
+TG_START = 'Start Telegram-style secret chat (experimental)'
+TG_DIRECT_OFFER = 'pavel@another.im/mtproto-4242'
+TG_OPEN_MIRA = ("anotherim.backend.request('mtproto', 'start', { acc: 'ann@another.im', jid: 'mira@example.org/desk' })"
+                ".then((c) => { anotherim.backend.notify('mock', 'mtprotoPeerAccepts', { chat: c }); return anotherim.store.openChat(c); })")
+TG_ROW = f"{LIST}.querySelector(`li[data-jid^='mira@example.org/mtproto-']`)"
 MENU_ON_SECRET = (f"{ROWS}.filter((r) => r.message && !r.message.retracted).at(-1).shadowRoot.querySelector('.bubble')"
                   ".dispatchEvent(new MouseEvent('contextmenu', {bubbles: true, composed: true, clientX: 700, clientY: 420}))")
 SCREENS = [
@@ -1462,6 +1469,66 @@ SCREENS = [
         f"{OTR_VERIFY}.querySelector('aim-sheet').shadowRoot.querySelector('header button.x').click()",
         "",
         ("the list's lock is green too", f"{OTR_LOCK_IS}({LIST}.querySelector(`li[data-jid='{OTR_MIRA}'] .secret-lock`), 'manual')"),
+    ]),
+    # Telegram-style secret chats between two XMPP contacts (the user,
+    # 2026-10-26: "telegram secret chats between two XMPP contacts - why
+    # not?"), experimental: started only from the menu, with one device
+    # picked, the key compared by its picture before it counts as verified.
+    ('tgstyle start', 1100, 720, [
+        OPEN_PAVEL,
+        "",
+        f"{CHAT}.querySelector('header .tool[title=\"Conversation details\"]').click()",
+        "",
+        ("Pavel's chat menu offers the Telegram-style one beside Start secret chat", f"(() => {{ const l = [...{OVERLAYS}.querySelectorAll('.menu button.item')].map((b) => b.textContent.trim()); return l.includes('{TG_START}') && l.includes('Start secret chat'); }})()"),
+        f"[...{OVERLAYS}.querySelectorAll('.menu button.item')].find((b) => b.textContent.trim() === '{TG_START}').click()",
+        "",
+        ("two devices: OTR's picker in its Telegram-style form asks which, with the badge, the app and the presence", f"(() => {{ const r = {OTR_START}; return r.querySelector('aim-sheet').getAttribute('heading') === 'Start Telegram-style secret chat' && !!r.querySelector('.caption .exp-badge') && [...r.querySelectorAll('button.device strong')].map((s) => s.textContent).join() === 'phone,laptop' && [...r.querySelectorAll('button.device small')].map((s) => s.textContent).join() === 'Another IM · Online,Another IM · Away'; }})()"),
+        ('the picker fits', f"(() => {{ const b = {OTR_START}.querySelector('aim-sheet').shadowRoot.querySelector('.body'); return b.scrollWidth <= b.clientWidth + 1; }})()"),
+        f"[...{OTR_START}.querySelectorAll('button.device')][1].click()",
+        "",
+        ('the new chat opens on the laptop, waiting for that device', f"/^pavel@another\\.im\\/mtproto-\\d+$/.test(anotherim.store.state.openChat) && {CHAT}.querySelector('aim-e2e-gate').shadowRoot.querySelector('.why').textContent.includes('Waiting for Pavel to accept on laptop')"),
+        "anotherim.backend.notify('mock', 'mtprotoPeerAccepts', { chat: anotherim.store.state.openChat })",
+        "",
+        ('ready: the header says Telegram-style with the badge, the bar names the laptop and says Not verified in yellow', f"(() => {{ const b = {E2E}; return {CHAT}.querySelector('header .secret-line--direct').textContent.includes('Telegram-style secret chat') && !!{CHAT}.querySelector('header .secret-line--direct .exp-badge') && b.querySelector('.label').textContent === 'Telegram-style secret chat' && b.querySelector('.device').textContent === 'on laptop' && b.querySelector('.verify .short').textContent === 'Not verified' && {OTR_LOCK_IS}(b.querySelector('.verify .secret-lock'), 'unverified'); }})()"),
+        ('text only: no paperclip or stickers', f"(() => {{ const c = {CHAT}.querySelector('aim-composer').shadowRoot; return !c.querySelector('.attach') && !c.querySelector('.stickers'); }})()"),
+        ('a row of its own with the badge and the yellow lock', f"(() => {{ const l = {LIST}.querySelector(`li[data-jid='${{anotherim.store.state.openChat}}']`); return !!l.querySelector('.exp-badge') && {OTR_LOCK_IS}(l.querySelector('.secret-lock'), 'unverified'); }})()"),
+    ]),
+    ('tgstyle verify', 1100, 720, [
+        TG_OPEN_MIRA,
+        "",
+        "",
+        f"{E2E}.querySelector('.verify').click()",
+        "",
+        ('the key sheet: not verified yet, the badge, the picture and the words name the desk', f"(() => {{ const k = {KEY}; return k.querySelector('.trust').dataset.verified === 'false' && !!k.querySelector('.trust .exp-badge') && k.querySelector('svg.identicon').querySelectorAll('rect').length === 144 && k.querySelector('.words').textContent.includes(\"look the same on Mira's desk\") && !!k.querySelector('.mark'); }})()"),
+        ('the sheet fits', f"(() => {{ const b = {KEY}.querySelector('aim-sheet').shadowRoot.querySelector('.body'); return b.scrollWidth <= b.clientWidth + 1; }})()"),
+        f"{KEY}.querySelector('.mark').click()",
+        "",
+        ('marked: the lock green in the sheet, the bar and the row', f"{OTR_LOCK_IS}({KEY}.querySelector('.trust .secret-lock'), 'manual') && {OTR_LOCK_IS}({E2E}.querySelector('.verify .secret-lock'), 'manual') && {E2E}.querySelector('.verify .short').textContent === 'Verified' && {OTR_LOCK_IS}({TG_ROW}.querySelector('.secret-lock'), 'manual') && !!{KEY}.querySelector('.unverify')"),
+    ]),
+    ('tgstyle offer', 1100, 720, [
+        "anotherim.backend.notify('mock', 'mtprotoDirectOffer', {})",
+        "",
+        f"anotherim.store.openChat('{TG_DIRECT_OFFER}')",
+        "",
+        ("Pavel's laptop asks: the gate names it, Decline and Accept in the composer's place", f"(() => {{ const g = {CHAT}.querySelector('aim-e2e-gate').shadowRoot; return g.querySelector('.why').textContent.includes('Telegram-style secret chat from laptop') && !{CHAT}.querySelector('aim-composer') && !!g.querySelector('.accept') && !!g.querySelector('.decline'); }})()"),
+        ('the row says so, with the badge', f"(() => {{ const l = {LIST}.querySelector(`li[data-jid='{TG_DIRECT_OFFER}']`); return l.dataset.secret === 'offered' && !!l.querySelector('.exp-badge'); }})()"),
+        f"{CHAT}.querySelector('aim-e2e-gate').shadowRoot.querySelector('.accept').click()",
+        "",
+        ('accepted: ready, not verified, the composer back', f"{E2E}.querySelector('.bar').dataset.state === 'ready' && {E2E}.querySelector('.verify').dataset.verified === 'false' && !!{CHAT}.querySelector('aim-composer')"),
+    ]),
+    ('tgstyle phone', 380, 720, [
+        TG_OPEN_MIRA,
+        "",
+        "",
+        ('the header and the bar fit a phone, the verification on screen', f"(() => {{ const h = {CHAT}.querySelector('header'); const b = {E2E}.querySelector('.bar'); return h.scrollWidth <= h.clientWidth + 1 && b.querySelector('.verify').getBoundingClientRect().right <= innerWidth && b.querySelector('.key').getBoundingClientRect().right <= innerWidth; }})()"),
+    ]),
+    ('tgstyle key phone', 380, 720, [
+        TG_OPEN_MIRA,
+        "",
+        "",
+        f"{E2E}.querySelector('.verify').click()",
+        "",
+        ('the key sheet and Mark as verified fit a phone', f"(() => {{ const b = {KEY}.querySelector('aim-sheet').shadowRoot.querySelector('.body'); return b.scrollWidth <= b.clientWidth + 1 && {KEY}.querySelector('.mark').getBoundingClientRect().right <= innerWidth && {KEY}.querySelector('svg.identicon').getBoundingClientRect().right <= innerWidth; }})()"),
     ]),
     ('otr start', 1100, 720, [
         OPEN_PAVEL,

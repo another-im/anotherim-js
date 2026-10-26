@@ -99,6 +99,21 @@ export class AimE2eBar extends LitElement {
             .act.on {
                 color: var(--accent);
             }
+
+            .verify .short {
+                white-space: nowrap;
+            }
+
+            /*
+             * A Telegram-style chat on a phone, once ready: the header's line
+             * says the kind, so the bar keeps the badge and the verification
+             * whole rather than an ellipsis of words.
+             */
+            @media (max-width: 520px) {
+                .bar[data-direct][data-state='ready'] .what-text {
+                    display: none;
+                }
+            }
         `,
     ];
 
@@ -136,9 +151,10 @@ export class AimE2eBar extends LitElement {
             <span class="glyph">${icon('secretChat', 16)}</span>
             ${direct ? experimentalBadge() : nothing}
             <span class="what"
-                ><span class="label">${direct ? t('Telegram-style secret chat') : t('Telegram secret chat')}</span>${words
+                ><span class="what-text"><span class="label">${direct ? t('Telegram-style secret chat') : t('Telegram secret chat')}</span>${words
                     ? html` · <span class="state">${words}</span>`
                     : nothing}${device ? html` · <span class="device">${t('on {device}', { device })}</span>` : nothing}</span
+                ></span
             >
             ${ready && direct
                 ? html`<button
