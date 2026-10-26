@@ -516,7 +516,9 @@ export class AimStorageGate extends LitElement {
                 ${migrating ? this.#bar(c) : nothing}
             </div>`;
         }
-        const why = this.#presenceError() || (call ? c.error : '');
+        // A passphrase just refused is said first: the presence key's
+        // reason stands while it is the passphrase that was tried.
+        const why = (call ? c.error : '') || this.#presenceError();
         // The desktop's probe has not answered yet: neither the button nor
         // the field, so the field does not flash up for a computer whose
         // presence key is about to prompt (finding 15).
