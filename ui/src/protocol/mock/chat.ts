@@ -1,14 +1,13 @@
 import type { JsonValue } from '../frames.js';
-import type { Message, TextRange } from '../model.js';
+import type { Message } from '../model.js';
 import { messageBody } from '../model.js';
 import { ACCOUNT, ROSTER, nowUs } from './fixtures.js';
 import { mockHandler, type MockContext } from './handlers.js';
 
 /*
  * The chat page's methods, answered the way tacky answers them far enough to
- * drive the views: paging both ways by cursor, jumps with an anchor, a search
- * with code-point matches and a store cursor, a stored stanza per row, and
- * the writes that come back as events (`Edited`, `Reactions`, `Status`,
+ * drive the views: paging both ways by cursor, jumps with an anchor, a stored
+ * stanza per row (the search is mock/contacts.ts's), and the writes that come back as events (`Edited`, `Reactions`, `Status`,
  * a forward's `<New>` in the other chat).
  */
 
@@ -93,8 +92,6 @@ mockHandler('message.thread_id', (args, ctx) => {
     return { thread: m.server_id || m.origin_id || m.own_id || `mock-${m.timestamp}`, parent: m.thread ?? '' };
 });
 
-mockHandler('message.cancel', () => null);
-
 /*
  * `chats show`, `hide`, `looking` and `view`: the chats on screen, kept as
  * libtacky keeps them (membership), and a view of a shown chat read as
@@ -133,38 +130,6 @@ mockHandler('chats.view', (_args, ctx) => {
 });
 mockHandler('message.mark_displayed', () => null);
 mockHandler('message.clear_reactions', () => null);
-
-/** A LIKE match, newest first, with the hit's place in code points. */
-mockHandler('message.search', (args, ctx) => {
-    const query = String(args.query ?? '').toLowerCase();
-    const limit = Number(args.limit ?? 20);
-    const chats = args.chat ? [String(args.chat)] : Object.keys(ctx.history);
-    const hits: Array<Message & { chat_jid: string }> = [];
-    for (const chat of chats) {
-        for (const m of ctx.history[chat] ?? []) {
-            if (m.retracted) continue;
-            const cps = [...messageBody(m)];
-            const lower = cps.map((c) => c.toLowerCase());
-            const matches: TextRange[] = [];
-            const q = [...query];
-            for (let i = 0; q.length && i + q.length <= lower.length; i++) {
-                if (q.every((c, k) => lower[i + k] === c)) matches.push({ offset: i, length: q.length });
-            }
-            if (matches.length) hits.push({ ...m, chat_jid: chat, content: { ...m.content!, matches } });
-        }
-    }
-    hits.sort((a, b) => b.timestamp - a.timestamp);
-    const before = args.before !== undefined ? Number(args.before) : Infinity;
-    const page = hits.filter((m) => m.timestamp < before).slice(0, limit);
-    const last = page.at(-1);
-    const complete = hits.filter((m) => m.timestamp < before).length <= limit;
-    return {
-        messages: page,
-        last: complete ? 0 : (last?.timestamp ?? 0),
-        last_chat_jid: last?.chat_jid ?? '',
-        complete,
-    } as unknown as JsonValue;
-});
 
 /** Every archive here can search its text, so the "Server" leg shows. */
 mockHandler('mam.fulltext_supported', () => true);
