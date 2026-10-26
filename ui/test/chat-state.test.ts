@@ -107,7 +107,7 @@ describe('Drafts', () => {
         await backend.stop();
     });
 
-    it('queues files in a tray and sends them, one each, before the words', async () => {
+    it('queues files in a tray and sends one with the words as its caption (libtacky 1.1.5)', async () => {
         const { backend, store, frames } = await onMock();
         const drafts = new Drafts(store);
         const upload = vi.spyOn(store, 'sendFile').mockImplementation(() => {});
@@ -119,8 +119,9 @@ describe('Drafts', () => {
         expect(drafts.canSend(ACC, PAVEL)).toBe(true);
         drafts.setText(ACC, PAVEL, 'here');
         drafts.send(ACC, PAVEL);
-        expect(upload).toHaveBeenCalledWith([b]);
-        expect(frames('message', 'send')).toEqual([{ acc: ACC, chat: PAVEL, body: 'here' }]);
+        expect(upload).toHaveBeenCalledWith([b], { caption: 'here', replyTo: 0 });
+        // The words ride under the file, not as a message of their own.
+        expect(frames('message', 'send')).toEqual([]);
         expect(drafts.get(ACC, PAVEL).tray).toEqual([]);
         await backend.stop();
     });

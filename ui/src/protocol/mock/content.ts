@@ -265,6 +265,9 @@ mockHandler('mock.content', (args, ctx) => {
         list.push(r);
         ctx.emit('message', 'New', { acc: ctx.acc, jid, message: r as unknown as JsonValue });
     }
+    // The history is paged by stamp: kept in order, as the store keeps it.
+    list.sort((a, b) => a.timestamp - b.timestamp);
+    if (args.bot) ctx.state.set(BOT_KEY, true);
     // `fill`: the album's sources come, as anotherim-desktop's source
     // attachments fill the row (`message <Edited>`).
     if (args.fill) {
