@@ -389,7 +389,7 @@ pub fn on_close_requested(app: &AppHandle, window: &tauri::WebviewWindow) -> boo
         match tray.state().close_action() {
             tray_logic::CloseAction::HideToTray => {
                 let _ = window.hide();
-                refresh(app);
+                refresh_as(app, false);
             }
             tray_logic::CloseAction::Quit => quit(app),
         }
@@ -443,12 +443,33 @@ pub fn refresh(app: &AppHandle) {
     let _ = app;
 }
 
+/// The Show / Hide item's word for the main window as the shell has just
+/// made it, shown or hidden. Not read off the window: tao carries out a
+/// show or a hide on a later turn of GTK's main loop, so the window read
+/// right after still says the state before, and the item kept the wrong
+/// word whenever no focus change came to read it again (a window hidden
+/// from the tray's menu, which had the focus, says nothing).
+pub fn refresh_as(app: &AppHandle, visible: bool) {
+    #[cfg(desktop)]
+    {
+        let Some(tray) = app.try_state::<Tray>() else { return };
+        let (item, word) = {
+            let Ok(built) = tray.built.lock() else { return };
+            let Some(b) = built.as_ref() else { return };
+            (b.toggle.clone(), tray_logic::menu_text(tray_logic::toggle_label(&b.labels, visible, false)))
+        };
+        let _ = item.set_text(word);
+    }
+    #[cfg(mobile)]
+    let _ = (app, visible);
+}
+
 #[cfg(desktop)]
 fn show_main(app: &AppHandle) {
     if let Some(w) = app.get_webview_window(MAIN_WINDOW) {
         crate::app::bring_up(&w);
+        refresh_as(app, true);
     }
-    refresh(app);
 }
 
 #[cfg(desktop)]
@@ -462,7 +483,7 @@ fn toggle(app: &AppHandle) {
             // As the main window's close does: its console windows go with it.
             crate::console_window::close_all(app);
             let _ = w.hide();
-            refresh(app);
+            refresh_as(app, false);
         }
     }
 }

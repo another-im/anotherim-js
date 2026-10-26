@@ -84,15 +84,14 @@ pub(crate) fn on_close_requested(window: &tauri::Window) -> bool {
         CloseStep::Close => false,
         CloseStep::HideMain => {
             let _ = window.hide();
-            crate::tray::refresh(app);
+            crate::tray::refresh_as(app, false);
             true
         }
         CloseStep::TrayRule { close_it: false } => {
-            // The main window, last shown: as it always closed.
+            // The main window, last shown: as it always closed (the tray's
+            // close says the Show / Hide item's word itself).
             crate::console_window::close_all(app);
-            let taken = app.get_webview_window(label).is_some_and(|w| crate::tray::on_close_requested(app, &w));
-            crate::tray::refresh(app);
-            taken
+            app.get_webview_window(label).is_some_and(|w| crate::tray::on_close_requested(app, &w))
         }
         CloseStep::TrayRule { close_it: true } => {
             // A window beside a hidden main one, last shown: it closes, and
