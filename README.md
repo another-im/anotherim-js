@@ -113,17 +113,17 @@ More: [i18n](docs/i18n.md), [push](docs/push.md),
 
 | component | language | what it is | code | tests | coverage |
 |---|---|---|---:|---:|---|
-| `ui/` | TypeScript | the client: views (37,918), state (20,972), protocol and the mock backend (8,048), the rest (1,704) | 68,606 | 72,967 | 99.8% |
+| `ui/` | TypeScript | the client: views (38,619), state (21,270), protocol and the mock backend (8,256), the rest (1,704) | 69,849 | 74,110 | 99.8% |
 | | JS | two boot scripts that catch an old browser | 73 | -- | not measured |
-| `src-tauri/` | Rust | the shell: libtacky binding, files, notices, push, tray, windows | 7,429 | 2,847 | 97.3% (all of `src-tauri/src` on Linux) |
-| `src-tauri/gen/android/` | Kotlin | push, notifications, calls, files, share target | 4,123 | 2,942 | 98.1% |
-| `worker/` | JS | the worker, its OPFS store and file system | 880 | 1,092 | 99.9% |
+| `src-tauri/` | Rust | the shell: libtacky binding, files, notices, push, tray, windows | 7,507 | 5,151 | 97.3% (all of `src-tauri/src` on Linux) |
+| `src-tauri/gen/android/` | Kotlin | push, notifications, calls, files, share target | 4,240 | 5,681 | 98.1% |
+| `worker/` | JS | the worker, its OPFS store and file system | 880 | 1,997 | 99.9% |
 | | C | the backend host compiled to wasm | 439 | -- | not measured |
 | | Tcl | a package index for stubs | 4 | -- | not measured |
-| **total** | TypeScript 68,606 · Rust 7,429 · Kotlin 4,123 · JS 953 · C 439 · Tcl 4 | | **81,554** | **79,848** | |
-| everything else | make, sh, Python, JS | `tools/`, `docker/`, `flatpak/`, the Makefiles; not in the total | 7,412 | -- | -- |
+| **total** | TypeScript 69,849 · Rust 7,507 · Kotlin 4,240 · JS 953 · C 439 · Tcl 4 | | **82,992** | **86,939** | |
+| everything else | make, sh, Python, JS | `tools/`, `docker/`, `flatpak/`, the Makefiles; not in the total | 7,671 | -- | -- |
 
-Measured on 2026-10-26 at 8c5ee80f (libtacky 371e1f78).
+Measured on 2026-10-26 at a167d32d (libtacky e3cb5363).
 
 - *code*: non-blank, non-comment lines of the files git tracks, by the
   rules of libtacky's `tools/stats.py`. The generated wire API
@@ -132,7 +132,7 @@ Measured on 2026-10-26 at 8c5ee80f (libtacky 371e1f78).
 - *tests*: `ui/test/`, `src-tauri/tests/`, Rust `#[cfg(test)]` modules,
   Kotlin `src/test/`, `worker/test/`.
 - *coverage*: line coverage. `make coverage-ui` runs the UI tests under V8
-  over every `ui/src` file but the generated API: 53,007 of 53,118 lines,
+  over every `ui/src` file but the generated API: 53,026 of 53,138 lines,
   90.9% of branches. `make coverage-shell-all` runs all of `src-tauri/src`
   on Linux under LLVM, with libtacky faked (feature `fake-tacky`): 97.3%.
   `make coverage-android` runs the Kotlin unit tests under JaCoCo with
@@ -143,13 +143,13 @@ Measured on 2026-10-26 at 8c5ee80f (libtacky 371e1f78).
 
 | suite | command | files | cases | last run |
 |---|---|---:|---:|---|
-| UI (vitest, happy-dom) | `make test-ui` | 359 | 3,842 | 2026-10-26: 3,834 passed, 8 skipped |
-| Types and catalogues | `make check` | -- | -- | 2026-10-26: passed, 1,945 strings in all seven languages |
-| Shell, plain-std modules | `make test-shell` | 31 | 202 | 2026-10-26: all passed |
-| Shell, whole crate with `libtacky.a` | `make test-embed` | 38 | 221 | not run for this count |
-| Android JVM unit tests | gradle in the android image | 25 | 243 | not run for this count |
-| wasm worker under node | `make test-worker` | 5 | -- | not run for this count |
-| WebKitGTK layout smoke | `make webkit-smoke` | 1 | 4,335 checks | 2026-10-26: all passed |
+| UI (vitest, happy-dom) | `make test-ui` | 359 | 3,862 | 2026-10-26: 3,854 passed, 8 skipped |
+| Types and catalogues | `make check` | -- | -- | 2026-10-26: passed, 1,990 strings in all seven languages |
+| Shell, plain-std modules | `make test-shell` | 31 | 230 | 2026-10-26: all passed |
+| Shell, whole crate with `libtacky.a` | `make test-embed` | 41 | 263 | not run for this count |
+| Android JVM unit tests | gradle in the android image (`make coverage-android`) | 44 | 398 | 2026-10-26: all passed |
+| wasm worker under node | `make test-worker` | 5 | -- | 2026-10-26: all passed |
+| WebKitGTK layout smoke | `make webkit-smoke` | 1 | 4,386 checks | 2026-10-26: all passed |
 | Chromium smoke of `dist/web` | `make web-smoke` | 1 | 1 | not run for this count |
 
 ## Platforms
