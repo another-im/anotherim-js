@@ -73,23 +73,41 @@ fn xfer_dir(app: &AppHandle) -> Result<PathBuf, String> {
     Ok(dir)
 }
 
+/// Whether anything is at `p`, a link to nothing included (`exists`
+/// follows a link and says no for a dangling one).
+fn occupied(p: &Path) -> bool {
+    p.symlink_metadata().is_ok()
+}
+
 /// A path under `dir` for `name` that nothing occupies yet.
 fn fresh(dir: &Path, name: &str) -> PathBuf {
     let name = clean(name);
     let first = dir.join(&name);
-    if !first.exists() {
+    if !occupied(&first) {
         return first;
     }
     let (stem, ext) = split_ext(&name);
-    (2..).map(|n| dir.join(format!("{stem}-{n}{ext}"))).find(|p| !p.exists()).expect("an unused name")
+    (2..).map(|n| dir.join(format!("{stem}-{n}{ext}"))).find(|p| !occupied(p)).expect("an unused name")
 }
 
 /// Write `bytes` under `dir` as `name`, or a name beside it nothing has;
-/// the path.
-fn write_fresh(dir: &Path, name: &str, bytes: &[u8]) -> Result<String, String> {
-    let path = fresh(dir, name);
-    std::fs::write(&path, bytes).map_err(|e| format!("{}: {e}", path.display()))?;
-    Ok(path.to_string_lossy().into_owned())
+/// the path. Made new (O_EXCL), never written through whatever took the
+/// name meanwhile -- a link planted there included (the audit of
+/// 2026-10-26, finding 10: Open's quiet save wrote through a dangling link
+/// in Downloads).
+fn write_fresh(dir: &Path, name: &str, bytes: &[u8]) -> Result<PathBuf, String> {
+    use std::io::Write;
+    loop {
+        let path = fresh(dir, name);
+        match std::fs::OpenOptions::new().write(true).create_new(true).open(&path) {
+            Ok(mut f) => {
+                f.write_all(bytes).map_err(|e| format!("{}: {e}", path.display()))?;
+                return Ok(path);
+            }
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => continue,
+            Err(e) => return Err(format!("{}: {e}", path.display())),
+        }
+    }
 }
 
 /// `path` when it is a file directly in the transfer folder: the only place
@@ -108,7 +126,7 @@ fn xfer_path(app: &AppHandle, path: String) -> Result<PathBuf, String> {
 pub fn file_put(app: AppHandle, request: Request<'_>) -> Result<String, String> {
     let name = ipc_body::name(header(&request, "x-name")?)?;
     let bytes = body(&request)?;
-    write_fresh(&xfer_dir(&app)?, &name, &bytes)
+    write_fresh(&xfer_dir(&app)?, &name, &bytes).map(|p| p.to_string_lossy().into_owned())
 }
 
 /// Where a file sent from this device is kept for the backend: the app's
@@ -132,7 +150,7 @@ fn outbox_dir(app: &AppHandle) -> Result<PathBuf, String> {
 pub fn file_keep(app: AppHandle, request: Request<'_>) -> Result<String, String> {
     let name = ipc_body::name(header(&request, "x-name")?)?;
     let bytes = body(&request)?;
-    write_fresh(&outbox_dir(&app)?, &name, &bytes)
+    write_fresh(&outbox_dir(&app)?, &name, &bytes).map(|p| p.to_string_lossy().into_owned())
 }
 
 /// Bring the outbox under `cap` bytes, oldest copies first, never one of
@@ -223,12 +241,19 @@ pub const CANCELLED: &str = "cancelled";
 #[tauri::command]
 pub async fn file_save(app: AppHandle, window: tauri::WebviewWindow, saved: State<'_, Saved>, request: Request<'_>) -> Result<String, String> {
     let name = ipc_body::name(header(&request, "x-name")?)?;
-    let quiet = request.headers().contains_key("x-quiet");
+    // Only a page window saves without the dialog: the XML console's
+    // capability promises the reader chooses (the audit of 2026-10-26, finding 11).
+    let quiet = request.headers().contains_key("x-quiet") && crate::page_windows::is_page(window.label());
     let bytes = body(&request)?;
     let dir = downloads_dir(&app)?;
     std::fs::create_dir_all(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
-    let path = if quiet || cfg!(target_os = "android") { fresh(&dir, &name) } else { ask(&app, &window, &dir, &name).await? };
-    std::fs::write(&path, bytes).map_err(|e| format!("{}: {e}", path.display()))?;
+    let path = if quiet || cfg!(target_os = "android") {
+        write_fresh(&dir, &name, &bytes)?
+    } else {
+        let path = ask(&app, &window, &dir, &name).await?;
+        std::fs::write(&path, bytes).map_err(|e| format!("{}: {e}", path.display()))?;
+        path
+    };
     crate::open::mark_downloaded(&path);
     saved.remember(&path);
     Ok(path.to_string_lossy().into_owned())

@@ -689,6 +689,14 @@ fn files(cx: &Ctx) {
     ok(&main, "file_open", json!({ "path": saved }));
     until("the opener", || opened().contains(&saved.to_string_lossy().into_owned()));
     assert!(err(&main, "file_open", json!({ "path": "/etc/passwd" })).len() > 0);
+    // A link to nothing in Downloads under the same name is a name taken,
+    // never written through (the audit of 2026-10-26, finding 10).
+    let target = std::path::PathBuf::from(std::env::var("HOME").unwrap()).join("planted-target.desktop");
+    let _ = std::fs::remove_file(&target);
+    std::os::unix::fs::symlink(&target, saved.with_file_name("notes.txt")).unwrap();
+    let beside = invoke_raw(&main, "file_save", raw(b"[Desktop Entry]"), &[("x-name", hv(b"notes.txt")), ("x-quiet", hv(b"1"))]).unwrap().json();
+    assert_eq!(std::path::Path::new(beside.as_str().unwrap()).file_name().unwrap(), "notes-2.txt");
+    assert!(!target.exists(), "nothing written through the link");
 
     // file_save through the save dialog is not run here: the dialog is
     // parented to the window through its X11 or Wayland handle, which a
