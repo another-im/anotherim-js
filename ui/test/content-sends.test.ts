@@ -1,0 +1,304 @@
+// @vitest-environment happy-dom
+import { afterEach, describe, expect, it } from 'vitest';
+import { Backend } from '../src/protocol/backend.js';
+import type { Args } from '../src/protocol/frames.js';
+import type { Message } from '../src/protocol/model.js';
+import { MockTransport } from '../src/protocol/mock/mock-transport.js';
+import { TELEGRAM_PEER } from '../src/protocol/mock/fixtures.js';
+import { isBotInfo, matchCommands, slashCommands } from '../src/state/bot-commands.js';
+import { botCommands } from '../src/state/bot-commands.js';
+import { cardAction } from '../src/state/content.js';
+import { drafts } from '../src/state/drafts.js';
+import { gatewayChats } from '../src/state/gateway-chat.js';
+import { gatewaySeenText } from '../src/state/last-activity.js';
+import { Store } from '../src/state/store.js';
+import { sha256Base64 } from '../src/state/uploads.js';
+import { AimComposer } from '../src/views/composer.js';
+import '../src/views/composer.js';
+import { menuItems } from '../src/views/menus.js';
+import '../src/views/attach-menu.js';
+import '../src/views/chat-actions.js';
+
+/*
+ * Sending libtacky 1.1.5's content from the app: captions under files and
+ * albums, a caption edited, polls voted in, the attach menu, a bot's
+ * commands in the composer, and when a gateway's contact was last online.
+ */
+
+const PAVEL = 'pavel@another.im';
+
+afterEach(() => {
+    document.body.innerHTML = '';
+});
+
+interface Rig {
+    store: Store;
+    backend: Backend;
+    acc: string;
+    sent: Array<{ m: string; n: string; a: Args }>;
+    stop: () => Promise<void>;
+}
+
+async function rig(options: ConstructorParameters<typeof MockTransport>[0] = {}): Promise<Rig> {
+    const transport = new MockTransport({ autoScript: false, ...options });
+    const backend = new Backend(transport, { timeoutMs: 2000 });
+    await backend.start();
+    const store = new Store(backend);
+    await store.begin();
+    const sent: Rig['sent'] = [];
+    const notify = backend.notify.bind(backend);
+    backend.notify = (m, n, a) => {
+        sent.push({ m, n, a: (a ?? {}) as Args });
+        notify(m, n, a);
+    };
+    const request = backend.request.bind(backend);
+    backend.request = ((m: string, n: string, a?: Args) => {
+        sent.push({ m, n, a: (a ?? {}) as Args });
+        return request(m, n, a);
+    }) as Backend['request'];
+    return { store, backend, acc: store.state.activeAccount, sent, stop: () => backend.stop() };
+}
+
+async function until(test: () => boolean, ms = 3000): Promise<void> {
+    const end = Date.now() + ms;
+    while (!test() && Date.now() < end) await new Promise((r) => setTimeout(r, 5));
+}
+
+describe('a caption goes under its file', () => {
+    it('one file with words is one send_file carrying them as its caption, with the reply', async () => {
+        const r = await rig({ hostUploads: true });
+        await r.store.openChat(PAVEL);
+        const d = drafts(r.store);
+        const target = r.store.state.messages.at(-1)!;
+        d.replyTo(r.acc, PAVEL, target);
+        d.attach(r.acc, PAVEL, [new File(['a'], 'a.png', { type: 'image/png' })]);
+        d.setText(r.acc, PAVEL, 'the view');
+        d.send(r.acc, PAVEL);
+        await until(() => r.sent.some((s) => s.n === 'send_file'));
+        const files = r.sent.filter((s) => s.n === 'send_file');
+        expect(files.length).toBe(1);
+        expect(files[0]!.a.caption).toBe('the view');
+        expect(files[0]!.a.reply_to_ts).toBe(target.timestamp);
+        // No words of their own after the file.
+        expect(r.sent.some((s) => s.n === 'send' && s.m === 'message')).toBe(false);
+        // The row carries the caption, as libtacky folds it.
+        await until(() => r.store.state.messages.some((m) => m.content?.type === 'media' && m.content.caption === 'the view'));
+        const row = r.store.state.messages.find((m) => m.content?.type === 'media' && m.content.caption === 'the view');
+        expect(row?.caption_ts).toBeGreaterThan(0);
+        await r.stop();
+    });
+
+    it('an album with a reply carries it, and the caption', async () => {
+        const r = await rig({ hostUploads: true });
+        await r.store.openChat(PAVEL);
+        const d = drafts(r.store);
+        const target = r.store.state.messages.at(-1)!;
+        d.replyTo(r.acc, PAVEL, target);
+        d.attach(r.acc, PAVEL, [new File(['a'], 'a.png', { type: 'image/png' }), new File(['b'], 'b.png', { type: 'image/png' })]);
+        d.setText(r.acc, PAVEL, 'our trip');
+        d.send(r.acc, PAVEL);
+        await until(() => r.sent.some((s) => s.n === 'send_album'));
+        const album = r.sent.find((s) => s.n === 'send_album')!;
+        expect(album.a.caption).toBe('our trip');
+        expect(album.a.reply_to_ts).toBe(target.timestamp);
+        await r.stop();
+    });
+
+    it('Edit on a file of ours is its caption, sent as set_caption; empty removes it', async () => {
+        const r = await rig({ hostUploads: true });
+        await r.store.openChat(PAVEL);
+        const d = drafts(r.store);
+        d.attach(r.acc, PAVEL, [new File(['a'], 'a.png', { type: 'image/png' })]);
+        d.setText(r.acc, PAVEL, 'first words');
+        d.send(r.acc, PAVEL);
+        const mine = (m: Message) => m.is_outgoing && m.content?.type === 'media' && m.content.caption === 'first words';
+        await until(() => r.store.state.messages.some(mine));
+        const row = r.store.state.messages.find(mine)!;
+        const chat = r.store.state.chats.find((c) => c.jid === PAVEL)!;
+        const edit = menuItems('message', { acc: r.acc, chat, message: row }, r.store).find((i) => i.label === 'Edit caption');
+        expect(edit).toBeDefined();
+        edit!.run();
+        expect(d.get(r.acc, PAVEL)).toMatchObject({ editing: row.timestamp, caption: true, text: 'first words' });
+        expect(d.canSend(r.acc, PAVEL)).toBe(true);
+        d.setText(r.acc, PAVEL, '');
+        expect(d.canSend(r.acc, PAVEL)).toBe(true);
+        d.send(r.acc, PAVEL);
+        await until(() => r.sent.some((s) => s.n === 'set_caption'));
+        expect(r.sent.find((s) => s.n === 'set_caption')!.a).toMatchObject({ chat: PAVEL, timestamp: row.timestamp, caption: '' });
+        expect(r.sent.some((s) => s.n === 'edit')).toBe(false);
+        await until(() => r.store.state.messages.find((m) => m.timestamp === row.timestamp)?.content?.caption === '');
+        // With none, the menu offers to add one.
+        const now = r.store.state.messages.find((m) => m.timestamp === row.timestamp)!;
+        expect(menuItems('message', { acc: r.acc, chat, message: now }, r.store).some((i) => i.label === 'Add caption')).toBe(true);
+        await r.stop();
+    });
+
+    it('hashes the bytes for a share the page uploads', async () => {
+        const bytes = new TextEncoder().encode('abc').buffer;
+        expect(await sha256Base64(bytes)).toBe('ungWv48Bz+pBQUDeXa4iI7ADYaOWF3qctBD/YfIAFa0=');
+    });
+});
+
+describe('cards and the attach menu', () => {
+    it('a vote goes to polls vote, and the row comes back counted', async () => {
+        const r = await rig();
+        await r.store.openChat(PAVEL);
+        const ts = await r.store.api.wire.polls.send({ acc: r.acc, jid: PAVEL, question: 'Lunch?', options: ['Pizza', 'Ramen'], multiple: 0 });
+        await until(() => r.store.state.messages.some((m) => m.timestamp === ts));
+        const row = r.store.state.messages.find((m) => m.timestamp === ts)!;
+        await cardAction(r.store, r.acc, PAVEL, row, { action: 'vote', choices: [1] });
+        await until(() => (r.store.state.messages.find((m) => m.timestamp === ts)?.content?.poll?.total ?? 0) === 1);
+        const p = r.store.state.messages.find((m) => m.timestamp === ts)!.content!.poll!;
+        expect(p.my_choices).toEqual([1]);
+        expect(p.counts).toEqual([0, 1]);
+        expect(r.sent.find((s) => s.m === 'polls' && s.n === 'vote')!.a).toMatchObject({ jid: PAVEL, id: p.id, choices: [1] });
+        await r.stop();
+    });
+
+    it('a contact card, a die and a place go out through their sends', async () => {
+        const r = await rig();
+        await r.store.openChat(PAVEL);
+        const api = r.store.api.wire.message;
+        const c = await api.send_contact({ acc: r.acc, jid: PAVEL, contact_jid: 'lena@example.org', name: 'Lena' });
+        const d = await api.send_dice({ acc: r.acc, jid: PAVEL, emoji: '\u{1F3B2}' });
+        const l = await api.send_location({ acc: r.acc, jid: PAVEL, lat: 59.43, lon: 24.75, name: 'Office' });
+        await until(() => [c, d, l].every((ts) => r.store.state.messages.some((m) => m.timestamp === ts)));
+        const by = (ts: number) => r.store.state.messages.find((m) => m.timestamp === ts)!.content!;
+        expect(by(c)).toMatchObject({ type: 'contact', jid: 'lena@example.org', name: 'Lena' });
+        expect(by(d).type).toBe('dice');
+        expect(Number(by(d).value)).toBeGreaterThanOrEqual(1);
+        expect(by(l)).toMatchObject({ type: 'location', name: 'Office' });
+        await expect(api.send_dice({ acc: r.acc, jid: PAVEL, emoji: 'x' })).rejects.toThrow();
+        await r.stop();
+    });
+
+    it('offers File, Poll, Contact and Dice; a Telegram secret chat files alone', async () => {
+        const r = await rig();
+        const chat = r.store.state.chats.find((c) => c.jid === PAVEL)!;
+        let picked = 0;
+        const labels = menuItems('attach', { acc: r.acc, chat, pickFiles: () => picked++ }, r.store).map((i) => i.label);
+        expect(labels).toEqual(expect.arrayContaining(['File', 'Poll', 'Contact', 'Dice']));
+        menuItems('attach', { acc: r.acc, chat, pickFiles: () => picked++ }, r.store)[0]!.run();
+        expect(picked).toBe(1);
+        const secret = { ...chat, kind: 'mtproto' as const };
+        expect(menuItems('attach', { acc: r.acc, chat: secret, pickFiles: () => {} }, r.store).map((i) => i.label)).toEqual(['File']);
+        await r.stop();
+    });
+
+    it('no Edit on a card, which may still be deleted', async () => {
+        const r = await rig();
+        await r.store.openChat(PAVEL);
+        const ts = await r.store.api.wire.message.send_dice({ acc: r.acc, jid: PAVEL, emoji: '\u{1F3AF}' });
+        await until(() => r.store.state.messages.some((m) => m.timestamp === ts));
+        const row = r.store.state.messages.find((m) => m.timestamp === ts) as Message;
+        const chat = r.store.state.chats.find((c) => c.jid === PAVEL)!;
+        const labels = menuItems('message', { acc: r.acc, chat, message: row }, r.store).map((i) => i.label);
+        expect(labels).not.toContain('Edit');
+        expect(labels).toContain('Delete');
+        await r.stop();
+    });
+});
+
+describe("a gateway's contact", () => {
+    it('reads a bot’s commands for the composer and the rest for its page', () => {
+        const items = [
+            { node: 'bot:start', name: '/start — Start the bot', jid: 'b@g' },
+            { node: 'bot:help', name: '/help', jid: 'b@g' },
+            { node: 'block', name: 'Block', jid: 'b@g' },
+        ];
+        expect(slashCommands(items)).toEqual([
+            { command: '/start', description: 'Start the bot' },
+            { command: '/help', description: '' },
+        ]);
+        expect(matchCommands(slashCommands(items), '/st').map((c) => c.command)).toEqual(['/start']);
+        expect(matchCommands(slashCommands(items), '').length).toBe(2);
+        expect(isBotInfo({ identities: [{ category: 'client', type: 'bot' }] })).toBe(true);
+        expect(isBotInfo({ identities: [{ category: 'client', type: 'pc' }] })).toBe(false);
+    });
+
+    it('is a bot with commands once the gateway says so', async () => {
+        const r = await rig();
+        await r.backend.request('mock', 'bot', {});
+        await gatewayChats(r.store).gatewayOf(r.acc, TELEGRAM_PEER);
+        const b = botCommands(r.store);
+        b.isBot(r.acc, TELEGRAM_PEER);
+        await until(() => b.isBot(r.acc, TELEGRAM_PEER));
+        expect(b.slash(r.acc, TELEGRAM_PEER).map((c) => c.command)).toEqual(['/start', '/today', '/week']);
+        expect(b.others(r.acc, TELEGRAM_PEER).map((c) => c.name)).toEqual(['Block', 'Refresh profile', 'Restart']);
+        // A plain contact is never asked.
+        expect(b.isBot(r.acc, PAVEL)).toBe(false);
+        expect(r.sent.some((s) => s.n === 'list' && s.a.jid === PAVEL)).toBe(false);
+        await r.stop();
+    });
+
+    it('offline with no words says when the gateway saw them last', async () => {
+        const r = await rig();
+        await gatewayChats(r.store).gatewayOf(r.acc, TELEGRAM_PEER);
+        expect(gatewaySeenText(r.store, r.acc, TELEGRAM_PEER, 'offline', '', 0)).toBe('');
+        await until(() => gatewaySeenText(r.store, r.acc, TELEGRAM_PEER, 'offline', '', 0) !== '');
+        expect(gatewaySeenText(r.store, r.acc, TELEGRAM_PEER, 'offline', '', 0)).toBe('Last seen 3 hours ago');
+        // Their own words, an idle time, or being online win.
+        expect(gatewaySeenText(r.store, r.acc, TELEGRAM_PEER, 'offline', 'On holiday', 0)).toBe('');
+        expect(gatewaySeenText(r.store, r.acc, TELEGRAM_PEER, 'available', '', 0)).toBe('');
+        expect(gatewaySeenText(r.store, r.acc, PAVEL, 'offline', '', 0)).toBe('');
+        await r.stop();
+    });
+});
+
+describe("the composer's / for a bot", () => {
+    const commands = [
+        { command: '/start', description: 'Start the bot' },
+        { command: '/today', description: 'The weather today' },
+    ];
+
+    async function composer(): Promise<AimComposer> {
+        const el = document.createElement('aim-composer') as AimComposer;
+        el.commands = commands;
+        document.body.appendChild(el);
+        await el.updateComplete;
+        return el;
+    }
+
+    const area = (c: AimComposer) => c.shadowRoot!.querySelector('textarea')!;
+
+    function type(c: AimComposer, text: string) {
+        const a = area(c);
+        a.value = text;
+        a.dispatchEvent(new Event('input', { bubbles: true }));
+    }
+
+    it('"/" at the start opens the list, filtered as typed; Enter types the command', async () => {
+        const c = await composer();
+        type(c, '/');
+        await c.updateComplete;
+        const lines = () => [...c.shadowRoot!.querySelectorAll('#command-picker li')].map((li) => li.querySelector('strong')!.textContent);
+        expect(lines()).toEqual(['/start', '/today']);
+        type(c, '/to');
+        await c.updateComplete;
+        expect(lines()).toEqual(['/today']);
+        area(c).dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true, composed: true }));
+        await c.updateComplete;
+        expect(area(c).value).toBe('/today ');
+        expect(c.shadowRoot!.querySelector('#command-picker')).toBeNull();
+    });
+
+    it('the / button lists them all, and a pick goes in front of the words', async () => {
+        const c = await composer();
+        type(c, 'Tallinn');
+        c.shadowRoot!.querySelector<HTMLButtonElement>('button.commands')!.click();
+        await c.updateComplete;
+        c.shadowRoot!.querySelectorAll<HTMLElement>('#command-picker li')[0]!.click();
+        await c.updateComplete;
+        expect(area(c).value).toBe('/start Tallinn');
+    });
+
+    it('no button and no list without commands', async () => {
+        const el = document.createElement('aim-composer') as AimComposer;
+        document.body.appendChild(el);
+        await el.updateComplete;
+        expect(el.shadowRoot!.querySelector('button.commands')).toBeNull();
+        type(el, '/');
+        await el.updateComplete;
+        expect(el.shadowRoot!.querySelector('#command-picker')).toBeNull();
+    });
+});
