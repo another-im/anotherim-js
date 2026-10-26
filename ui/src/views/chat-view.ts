@@ -560,6 +560,10 @@ export class AimChatView extends LitElement {
                 color: var(--positive);
             }
 
+            .secret-line--unverified {
+                color: var(--lock-unverified);
+            }
+
             .secret-line--finished {
                 color: var(--negative);
             }
@@ -2016,7 +2020,8 @@ export class AimChatView extends LitElement {
         const s = secretChats(store).session(this.acc, chat.jid);
         const line = secretStatusLine(s, name);
         const device = secretDevice(chat);
-        const tone = s.state === 'encrypted' ? 'encrypted' : s.state === 'finished' ? 'finished' : 'pending';
+        // Green only once verified: an unverified session reads in the lock's yellow.
+        const tone = s.state === 'encrypted' ? (isVerified(s.trust) ? 'encrypted' : 'unverified') : s.state === 'finished' ? 'finished' : 'pending';
         return html`<button class="tool back" title=${t('Back')} @click=${() => store.closeChat()}>
                 ${icon('arrowBack', 20)}<span class="sr-only">${t('Back')}</span>
             </button>

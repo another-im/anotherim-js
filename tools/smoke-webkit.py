@@ -282,6 +282,20 @@ OPEN_OFFER = f"anotherim.store.openChat('{OFFER_JS}')"
 SECRET_PHOTO = 'mtproto:5077001/3f1c9a07b2d45e86/harbour.png'
 E2E = f"{CHAT}.querySelector('aim-e2e-bar').shadowRoot"
 KEY = sheet('aim-e2e-key-sheet')
+# OTR secret chats (mock/otr.ts): an encrypted, unverified chat with Mira's
+# desk; Pavel online on two devices; the peer's SMP secret is "duck".
+OTR_MIRA = 'mira@example.org/desk'
+OTR_PAVEL_PHONE = 'pavel@another.im/phone'
+OPEN_OTR = f"anotherim.store.openChat('{OTR_MIRA}')"
+OTR_BAR = f"{CHAT}.querySelector('aim-secret-bar').shadowRoot"
+OTR_GATE = f"{CHAT}.querySelector('aim-secret-gate').shadowRoot"
+OTR_VERIFY = sheet('aim-secret-verify')
+OTR_START = sheet('aim-secret-start')
+OTR_HEADER_LOCK = f"{CHAT}.querySelector('header .who-button.secret .secret-lock')"
+# The lock's colour is its trust's palette token, not the words'.
+OTR_LOCK_IS = ("((el, tone) => el.classList.contains('secret-lock--' + tone) && getComputedStyle(el).color === "
+               "(() => { const d = document.createElement('span'); d.style.color = 'var(--lock-' + tone + ')'; document.body.append(d); const c = getComputedStyle(d).color; d.remove(); return c; })())")
+OTR_TYPE = ("((root, sel, v) => { const i = root.querySelector(sel); i.value = v; i.dispatchEvent(new Event('input')); })")
 MENU_ON_SECRET = (f"{ROWS}.filter((r) => r.message && !r.message.retracted).at(-1).shadowRoot.querySelector('.bubble')"
                   ".dispatchEvent(new MouseEvent('contextmenu', {bubbles: true, composed: true, clientX: 700, clientY: 420}))")
 SCREENS = [
@@ -593,7 +607,7 @@ SCREENS = [
     ('forward sheet', 1100, 720, [
         "anotherim.store.openChat('pavel@another.im')",
         "anotherim.store.ui.open('forward', { acc: 'ann@another.im', chat: 'pavel@another.im', timestamp: (anotherim.store.state.messages[0] || { timestamp: 1 }).timestamp })",
-        ('Saved messages first, then every other chat but a Telegram secret chat, and the contact without one', f"(() => {{ const r = [...{sheet('aim-chat-picker')}.querySelectorAll('.picker-row')]; const jids = r.map((b) => b.dataset.jid); return r[0].querySelector('.name').textContent === 'Saved messages' && !jids.includes('pavel@another.im') && anotherim.store.state.chats.every((c) => c.jid === 'pavel@another.im' || c.kind === 'mtproto' || jids.includes(c.jid)) && !jids.some((j) => j.includes('/e2e-')) && jids.includes('reed@example.net'); }})()"),
+        ('Saved messages first, then every other chat but a secret chat (Telegram\'s or OTR\'s), and the contact without one', f"(() => {{ const r = [...{sheet('aim-chat-picker')}.querySelectorAll('.picker-row')]; const jids = r.map((b) => b.dataset.jid); return r[0].querySelector('.name').textContent === 'Saved messages' && !jids.includes('pavel@another.im') && anotherim.store.state.chats.every((c) => c.jid === 'pavel@another.im' || c.kind === 'mtproto' || c.kind === 'secret' || jids.includes(c.jid)) && !jids.some((j) => j.includes('/e2e-')) && jids.includes('reed@example.net'); }})()"),
         ('one account in the row, ringed', f"(() => {{ const a = {sheet('aim-chat-picker')}.querySelectorAll('.picker-account'); return a.length === 1 && a[0].getAttribute('aria-pressed') === 'true' && a[0].querySelector('aim-avatar').getBoundingClientRect().width === 52; }})()"),
         ('the card is 560 wide and 80% high', f"(() => {{ const c = {sheet('aim-chat-picker')}.querySelector('aim-sheet').shadowRoot.querySelector('.card').getBoundingClientRect(); return Math.round(c.width) === 560 && Math.abs(c.height - (innerHeight - 48) * 0.8) < 2; }})()"),
         ('Select chats waits, disabled, along the bottom', f"(() => {{ const b = {sheet('aim-chat-picker')}.querySelector('.picker-action'); const c = {sheet('aim-chat-picker')}.querySelector('aim-sheet').shadowRoot.querySelector('.card').getBoundingClientRect(); return b.disabled && b.textContent.trim() === 'Select chats' && b.getBoundingClientRect().width > c.width - 60; }})()"),
@@ -1395,6 +1409,131 @@ SCREENS = [
         f"[...{OVERLAYS}.querySelectorAll('.menu button.item')].find((b) => b.textContent.trim() === 'Start Telegram secret chat').click()",
         "",
         ('the new chat opens, waiting for her', f"anotherim.store.state.openChat.includes('/e2e-') && {CHAT}.querySelector('aim-e2e-gate').shadowRoot.querySelector('.why').textContent.includes('Waiting for Mari Kask')"),
+    ]),
+    # OTR secret chats (the user, 2026-10-26: "There should be option to
+    # start OTR secret chat. As it is explicit thing no blind trust ... SMP
+    # preferred, but manual verification is also possible"): a row of its own
+    # beside the contact's, the lock after the name in the trust's colour, the
+    # start with a device picked, a request, SMP and the fingerprints, a
+    # changed key.
+    ('otr row', 1100, 720, [
+        ("Mira's secret chat is a row of its own, her name and the yellow lock after it", f"(() => {{ const l = {LIST}.querySelector(`li[data-jid='{OTR_MIRA}']`); const k = l.querySelector('.secret-lock'); return l.dataset.secret === 'encrypted' && l.querySelector('.name').textContent.trim() === 'Mira' && k.previousElementSibling.classList.contains('name') && {OTR_LOCK_IS}(k, 'unverified') && !!{LIST}.querySelector(`li[data-jid='mira@example.org']`); }})()"),
+        "anotherim.backend.notify('mock', 'otrRequest', {})",
+        "",
+        ("Pavel's phone asks: a row with Decline and Accept under it, inside the list", f"(() => {{ const l = {LIST}.querySelector(`li[data-jid='{OTR_PAVEL_PHONE}']`); const o = l.querySelector('.secret-offer'); const r = o.getBoundingClientRect(); return l.dataset.secret === 'pending' && l.querySelector('.secret-state').textContent.trim() === 'wants a secret chat' && [...o.querySelectorAll('button')].map((b) => b.textContent.trim()).join() === 'Decline,Accept' && r.right <= l.getBoundingClientRect().right + 1 && r.height > 0; }})()"),
+        ('the list does not scroll sideways', f"{LIST}.querySelector('ul').scrollWidth <= {LIST}.querySelector('ul').clientWidth + 1"),
+    ]),
+    ('otr chat', 1100, 720, [
+        OPEN_OTR,
+        ("the header is Mira's: the lock after her name, the state and the device under it", f"(() => {{ const h = {CHAT}.querySelector('header'); return h.querySelector('.who-button.secret .name').textContent.trim() === 'Mira' && {OTR_LOCK_IS}({OTR_HEADER_LOCK}, 'unverified') && h.querySelector('.secret-line').textContent.replace(/\\s+/g, ' ').trim() === 'Encrypted, not verified · desk'; }})()"),
+        ('no search, call or OMEMO padlock; the verify tool instead', f"(() => {{ const h = {CHAT}.querySelector('header'); return !h.querySelector('.tool[title=\"Search this chat\"]') && !h.querySelector('.tool.call') && !h.querySelector('.tool.lock') && !!h.querySelector('.tool.secret-verify'); }})()"),
+        ('the bar keeps "not verified" in view with Verify…, one line under the header', f"(() => {{ const b = {OTR_BAR}.querySelector('.unverified'); const r = b.getBoundingClientRect(); return b.textContent.includes('not verified') && b.querySelector('.verify').textContent.trim() === 'Verify…' && r.top >= {CHAT}.querySelector('header').getBoundingClientRect().bottom - 1 && r.height <= 44; }})()"),
+        ('no "not encrypted" card, request bar or key review', f"!{CHAT}.querySelector('.plain-card') && !{CHAT}.querySelector('aim-request-bar') && !{CHAT}.querySelector('aim-key-review-bar')"),
+        ('the composer is text only: no paperclip, stickers or microphone', f"!!{CHAT}.querySelector('aim-composer') && !{COMPOSER}.querySelector('.attach') && !{COMPOSER}.querySelector('.stickers') && !{COMPOSER}.querySelector('.mic, [data-action=record]')"),
+        MENU_ON_SECRET,
+        ('a message menu with Edit, without Forward or reactions', f"(() => {{ const t = [...{OVERLAYS}.querySelectorAll('.menu button.item')].map((b) => b.textContent.trim()); return t.includes('Reply') && t.includes('Edit') && !t.includes('Forward…') && !{OVERLAYS}.querySelector('.quick'); }})()"),
+    ]),
+    ('otr verify smp', 1100, 720, [
+        OPEN_OTR,
+        f"{CHAT}.querySelector('header .tool.secret-verify').click()",
+        "",
+        ('the sheet opens on Question, Mira not verified', f"{OTR_VERIFY}.querySelector('.way-smp').getAttribute('aria-checked') === 'true' && {OTR_VERIFY}.querySelector('.status').textContent.includes('Not verified') && !!{OTR_VERIFY}.querySelector('#smp-question')"),
+        ('the sheet fits', f"(() => {{ const b = {OTR_VERIFY}.querySelector('aim-sheet').shadowRoot.querySelector('.body'); return b.scrollWidth <= b.clientWidth + 1; }})()"),
+        f"{OTR_TYPE}({OTR_VERIFY}, '#smp-question', 'Our duck?'); {OTR_TYPE}({OTR_VERIFY}, '#smp-secret', 'duck')",
+        f"{OTR_VERIFY}.querySelector('.go').click()",
+        "",
+        "",
+        ('Mira gave the same answer: verified, the lock blue in the sheet and the header', f"{OTR_VERIFY}.querySelector('.result--succeeded').textContent.includes('Mira gave the same answer') && {OTR_LOCK_IS}({OTR_VERIFY}.querySelector('.status .secret-lock'), 'smp') && {OTR_LOCK_IS}({OTR_HEADER_LOCK}, 'smp')"),
+        ('the header says verified with a secret; the bar says so until the sheet is closed', f"{CHAT}.querySelector('header .secret-line').textContent.includes('Encrypted, verified with a secret') && !{OTR_BAR}.querySelector('.unverified') && !!{OTR_BAR}.querySelector('.smp-succeeded')"),
+        f"{OTR_VERIFY}.querySelector('.done').click()",
+        "",
+        ('closed: no bar left over a verified chat', f"!{OTR_BAR}.querySelector('.bar')"),
+    ]),
+    ('otr verify manual', 1100, 720, [
+        OPEN_OTR,
+        f"{CHAT}.querySelector('header .tool.secret-verify').click()",
+        "",
+        f"{OTR_VERIFY}.querySelector('.way-manual').click()",
+        "",
+        ("both fingerprints in five groups of eight, Mira's emoji beside hers", f"(() => {{ const g = (w) => [...{OTR_VERIFY}.querySelectorAll(`.${{w}} .groups span`)].map((s) => s.textContent); return g('theirs').length === 5 && g('ours').length === 5 && g('theirs').every((x) => /^[0-9A-F]{{8}}$/.test(x)) && {OTR_VERIFY}.querySelector('.theirs .emoji').textContent.trim().split(' ').length === 7; }})()"),
+        f"{OTR_VERIFY}.querySelector('.mark').click()",
+        "",
+        ('marked: the lock green in the sheet and the header', f"{OTR_LOCK_IS}({OTR_VERIFY}.querySelector('.status .secret-lock'), 'manual') && {OTR_LOCK_IS}({OTR_HEADER_LOCK}, 'manual') && !!{OTR_VERIFY}.querySelector('.unverify')"),
+        f"{OTR_VERIFY}.querySelector('aim-sheet').shadowRoot.querySelector('header button.x').click()",
+        "",
+        ("the list's lock is green too", f"{OTR_LOCK_IS}({LIST}.querySelector(`li[data-jid='{OTR_MIRA}'] .secret-lock`), 'manual')"),
+    ]),
+    ('otr start', 1100, 720, [
+        OPEN_PAVEL,
+        "",
+        f"{CHAT}.querySelector('header .tool[title=\"Conversation details\"]').click()",
+        "",
+        ("Pavel's chat menu offers Start secret chat", f"[...{OVERLAYS}.querySelectorAll('.menu button.item')].some((b) => b.textContent.trim() === 'Start secret chat')"),
+        f"[...{OVERLAYS}.querySelectorAll('.menu button.item')].find((b) => b.textContent.trim() === 'Start secret chat').click()",
+        "",
+        ('online on two devices: the picker asks which, phone and laptop', f"[...{OTR_START}.querySelectorAll('button.device strong')].map((s) => s.textContent).join() === 'phone,laptop'"),
+        ('the picker fits', f"(() => {{ const b = {OTR_START}.querySelector('aim-sheet').shadowRoot.querySelector('.body'); return b.scrollWidth <= b.clientWidth + 1; }})()"),
+        f"[...{OTR_START}.querySelectorAll('button.device')][1].click()",
+        "",
+        ('the new chat opens on the laptop, the composer giving way while it is set up', f"anotherim.store.state.openChat === 'pavel@another.im/laptop' && (!{CHAT}.querySelector('aim-composer') || {CHAT}.querySelector('header .secret-line').textContent.includes('Encrypted'))"),
+        "",
+        "",
+        ('encrypted: not verified, the composer back, a row of its own', f"{CHAT}.querySelector('header .secret-line').textContent.includes('Encrypted, not verified') && !!{CHAT}.querySelector('aim-composer') && !!{LIST}.querySelector(`li[data-jid='pavel@another.im/laptop'] .secret-lock`)"),
+    ]),
+    ('otr request', 1100, 720, [
+        "anotherim.backend.notify('mock', 'otrRequest', {})",
+        "",
+        f"anotherim.store.openChat('{OTR_PAVEL_PHONE}')",
+        ('the composer gives way to Decline and Accept, the bar says who asks', f"(() => {{ const g = {OTR_GATE}; return !{CHAT}.querySelector('aim-composer') && !!g.querySelector('.accept') && !!g.querySelector('.decline') && {OTR_BAR}.querySelector('.state-line').textContent.includes('asks for a secret chat'); }})()"),
+        f"{OTR_GATE}.querySelector('.accept').click()",
+        "",
+        "",
+        ('accepted: encrypted, not verified, the composer back', f"{CHAT}.querySelector('header .secret-line').textContent.includes('Encrypted, not verified') && !!{CHAT}.querySelector('aim-composer')"),
+    ]),
+    ('otr key changed', 1100, 720, [
+        OPEN_OTR,
+        "anotherim.backend.notify('mock', 'otrKeyChange', {})",
+        "",
+        ("Mira's key changed: the bar says so, the composer gives way to Review key", f"{OTR_BAR}.querySelector('.key-changed').textContent.includes('Mira’s key changed') && !{CHAT}.querySelector('aim-composer') && !!{OTR_GATE}.querySelector('.review')"),
+        f"{OTR_GATE}.querySelector('.review').click()",
+        "",
+        ('the sheet opens on the fingerprints with the change, Mark as verified and Keep unverified', f"{OTR_VERIFY}.querySelector('.way-manual').getAttribute('aria-checked') === 'true' && {OTR_VERIFY}.querySelector('.changed').textContent.includes('Mira’s key changed') && !!{OTR_VERIFY}.querySelector('.mark') && {OTR_VERIFY}.querySelector('.unverify').textContent.trim() === 'Keep unverified'"),
+        f"{OTR_VERIFY}.querySelector('.unverify').click()",
+        "",
+        ('kept unverified: the chat writes again, the lock still yellow', f"!{OTR_VERIFY}.querySelector('.changed') && {OTR_LOCK_IS}({OTR_HEADER_LOCK}, 'unverified') && !!{CHAT}.querySelector('aim-composer')"),
+    ]),
+    ('otr smp asked', 1100, 720, [
+        OPEN_OTR,
+        "anotherim.backend.notify('mock', 'otrSmpAsk', { question: 'Name of our duck?' })",
+        "",
+        ("the bar shows Mira's question with Answer", f"{OTR_BAR}.querySelector('.smp-asked .question').textContent === 'Name of our duck?' && !!{OTR_BAR}.querySelector('.smp-asked .answer')"),
+        f"{OTR_BAR}.querySelector('.smp-asked .answer').click()",
+        "",
+        ('the sheet shows her question and takes the answer', f"{OTR_VERIFY}.querySelector('.question').textContent === 'Name of our duck?' && !!{OTR_VERIFY}.querySelector('#smp-secret') && !{OTR_VERIFY}.querySelector('#smp-question')"),
+        f"{OTR_TYPE}({OTR_VERIFY}, '#smp-secret', 'duck')",
+        f"{OTR_VERIFY}.querySelector('.go').click()",
+        "",
+        "",
+        ('answered alike: verified by question', f"{OTR_LOCK_IS}({OTR_HEADER_LOCK}, 'smp')"),
+    ]),
+    ('otr chat phone', 380, 720, [
+        OPEN_OTR,
+        ('the header, its lock and its tools fit a phone', f"(() => {{ const h = {CHAT}.querySelector('header'); return {OTR_HEADER_LOCK}.getBoundingClientRect().right <= innerWidth && h.querySelector('.tool.secret-verify').getBoundingClientRect().right <= innerWidth && h.scrollWidth <= h.clientWidth + 1; }})()"),
+        ('the bar fits, Verify… on screen', f"(() => {{ const b = {OTR_BAR}.querySelector('.bar'); return b.querySelector('.verify').getBoundingClientRect().right <= innerWidth && b.scrollWidth <= b.clientWidth + 1; }})()"),
+    ]),
+    ('otr verify phone', 380, 720, [
+        OPEN_OTR,
+        f"{CHAT}.querySelector('header .tool.secret-verify').click()",
+        "",
+        ('the question form fits a phone', f"(() => {{ const b = {OTR_VERIFY}.querySelector('aim-sheet').shadowRoot.querySelector('.body'); return b.scrollWidth <= b.clientWidth + 1 && {OTR_VERIFY}.querySelector('#smp-secret').getBoundingClientRect().right <= innerWidth; }})()"),
+        f"{OTR_VERIFY}.querySelector('.way-manual').click()",
+        "",
+        ('the fingerprints wrap inside a phone', f"(() => {{ const b = {OTR_VERIFY}.querySelector('aim-sheet').shadowRoot.querySelector('.body'); return b.scrollWidth <= b.clientWidth + 1 && [...{OTR_VERIFY}.querySelectorAll('.groups span')].every((s) => s.getBoundingClientRect().right <= innerWidth); }})()"),
+    ]),
+    ('otr start phone', 380, 720, [
+        "anotherim.store.ui.open('secret-start', { acc: 'ann@another.im', jid: 'pavel@another.im', devices: ['pavel@another.im/phone', 'pavel@another.im/laptop'] })",
+        "",
+        ('the device picker fits a phone', f"(() => {{ const b = {OTR_START}.querySelector('aim-sheet').shadowRoot.querySelector('.body'); return b.scrollWidth <= b.clientWidth + 1 && [...{OTR_START}.querySelectorAll('button.device')].every((d) => d.getBoundingClientRect().right <= innerWidth); }})()"),
     ]),
     ('pwa', 1100, 720, [
         ('the page names its manifest', "!!document.querySelector('link[rel=manifest]')"),
