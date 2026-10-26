@@ -1075,14 +1075,25 @@ export class TackyApi {
 
     /**
      * Another JID's vCard name fields out of `vcard fetch`'s VcardCard:
-     * {fn, given, family, nickname}, each empty when they published none. A
-     * field the backend leaves out reads as empty. The card's other fields
-     * (email and tel lists, org, title, url, ...) are not shown yet.
+     * {fn, given, family, nickname} and what a gateway's contact card adds
+     * (desc, tel, bday, url), each empty when they published none. A field
+     * the backend leaves out reads as empty; email, org, title and role are
+     * not shown yet.
      */
     async vcardFetch(acc: string, jid: string): Promise<VCardName> {
         const v = await this.wire.vcard.fetch<VcardCard>({ acc, jid });
-        const pick = (k: keyof VCardName) => (typeof v?.[k] === 'string' ? (v[k] as string) : '');
-        return { fn: pick('fn'), given: pick('given'), family: pick('family'), nickname: pick('nickname') };
+        const pick = (k: 'fn' | 'given' | 'family' | 'nickname' | 'desc' | 'bday' | 'url') => (typeof v?.[k] === 'string' ? (v[k] as string) : '');
+        const tel = Array.isArray(v?.tel) ? v.tel.map(String).filter((x) => x.trim() !== '') : [];
+        return {
+            fn: pick('fn'),
+            given: pick('given'),
+            family: pick('family'),
+            nickname: pick('nickname'),
+            desc: pick('desc'),
+            tel,
+            bday: pick('bday'),
+            url: pick('url'),
+        };
     }
 
     // -- registration --------------------------------------------------

@@ -71,6 +71,8 @@ import './omemo-session-row.js';
 import './rows/service-row.js';
 import { cardAction, type CardAction } from '../state/content.js';
 import { openAttachMenu } from './attach-menu.js';
+import { gatewaySeenText, lastActivity } from '../state/last-activity.js';
+import { botCommands } from '../state/bot-commands.js';
 import './call-notice.js';
 import './request-bar.js';
 import './key-review-bar.js';
@@ -1177,6 +1179,8 @@ export class AimChatView extends LitElement {
             omemoRooms(store).subscribe(bump),
             // A stranger's "via Telegram", once their domain is known for a gateway.
             gatewayChats(store).subscribe(bump),
+            lastActivity(store).subscribe(bump),
+            botCommands(store).subscribe(bump),
             authors(store).subscribe(bump),
             threads(store).subscribe(bump),
             pins(store).subscribe(bump),
@@ -2023,7 +2027,10 @@ export class AimChatView extends LitElement {
         // the chat counts as online (XEP-0085).
         const idle = (p?.resources.length ? p.idleSince : 0) || (chat.idle_since ?? 0);
         const engaged = !!this.store && typing(this.store).engaged(this.acc, chat.jid);
-        const text = seenText(show, p?.status ?? '', idle, Date.now(), engaged);
+        // A gateway's contact offline with no words and no idle time: when
+        // the gateway says they were last online (XEP-0012, last-activity.ts).
+        const gone = this.store ? gatewaySeenText(this.store, this.acc, chat.jid, show, p?.status ?? '', idle) : '';
+        const text = gone || seenText(show, p?.status ?? '', idle, Date.now(), engaged);
         const tone = seenShow(show, idle, Date.now(), engaged);
         this.#seen = { chat, show, status: p?.status ?? '', text: text + tone };
         return html`<span class="subject presence presence--${presenceTone(tone) || 'off'}">${text}</span>`;
@@ -2826,6 +2833,7 @@ export class AimChatView extends LitElement {
             ?stickers=${true}
             @stickers=${() => this.#openStickers()}
             ?attachMenu=${true}
+            .commands=${chat.groupchat ? [] : botCommands(store).slash(this.acc, chat.jid)}
             @attach-menu=${(e: CustomEvent<{ x: number; y: number }>) =>
                 openAttachMenu(store, this.acc, chat, { x: e.detail.x, y: e.detail.y }, () => this.composer?.pickFiles())}
             .tray=${d.tray}

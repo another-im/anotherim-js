@@ -1,3 +1,4 @@
+import { BOT_COMMANDS, mockBot } from './content.js';
 import type { JsonValue } from '../frames.js';
 import { QrCode, Ecc } from '../../vendor/qrcodegen.js';
 import { mockHandler, mockStartup, type MockContext } from './handlers.js';
@@ -74,8 +75,9 @@ const SERVICES: MockService[] = [
 
 mockHandler('search.services', () => SERVICES as unknown as JsonValue);
 
-mockHandler('disco.info', (args) => {
+mockHandler('disco.info', (args, ctx) => {
     const jid = String(args.jid ?? '').toLowerCase();
+    if (mockBot(ctx, jid)) return { identities: [{ category: 'client', type: 'bot', name: 'Tallinn Weather' }], features: [COMMANDS] };
     if (jid === DOMAIN) {
         return {
             identities: [{ category: 'server', type: 'im', name: 'ejabberd' }],
@@ -378,8 +380,9 @@ const SERVER_COMMANDS = [
     { node: 'http://jabber.org/protocol/admin#announce', name: 'Send announcement to all users', jid: DOMAIN },
 ];
 
-mockHandler('adhoc.list', (args) => {
+mockHandler('adhoc.list', (args, ctx) => {
     const jid = String(args.jid ?? '').toLowerCase();
+    if (mockBot(ctx, jid)) return BOT_COMMANDS;
     if (jid === TELEGRAM) return TELEGRAM_COMMANDS;
     if (jid === DOMAIN) return SERVER_COMMANDS;
     if (jid === DIRECTORY) {
@@ -427,6 +430,8 @@ mockHandler('adhoc.execute', (args, ctx) => {
     if (args.sessionid && !String(args.sessionid).startsWith('mock-')) throw new Error('The session is not known (bad-sessionid)');
 
     if (jid === DOMAIN) return serverCommand(node, action, values, stage, completed);
+    // The bot's page commands and its /commands, done at once (mock/content.ts).
+    if (mockBot(ctx, jid)) return completed('info', node.startsWith('bot:') ? `Sent /${node.slice(4)}` : 'Done.');
     if (jid === DIRECTORY) {
         // The directory's own listing commands (urn:tacky:directory:0): list asks
         // for name, phone and code, then publishes them; unlist takes them back at once.

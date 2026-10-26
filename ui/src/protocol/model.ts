@@ -1207,6 +1207,11 @@ export interface VCardName {
     given: string;
     family: string;
     nickname: string;
+    /** What else a contact's card says, where it says it (a gateway's contact: tackygram 0.3.5): DESC, every TEL, BDAY, URL. */
+    desc?: string;
+    tel?: string[];
+    bday?: string;
+    url?: string;
 }
 
 /** `bookmark` */

@@ -276,3 +276,39 @@ mockHandler('mock.content', (args, ctx) => {
     }
     return rows.map((r) => r.timestamp);
 });
+
+/*
+ * The gateway contact of the fixtures (Mari Kask, TELEGRAM_PEER) as a bot
+ * with a full profile once `mock content` ran with `bot: 1`: what tackygram
+ * 0.3.5 says of a Telegram bot -- its vCard's About, phone, birthday,
+ * @username and site, a client/bot identity, its /commands and its page's
+ * commands. Read by contacts.ts (vcard fetch) and people.ts (disco info,
+ * adhoc list and execute).
+ */
+const BOT_KEY = 'mock-content-bot';
+
+export function mockBot(ctx: Pick<MockContext, 'state'>, jid: string): boolean {
+    return jid === TELEGRAM_PEER && ctx.state.get(BOT_KEY) === true;
+}
+
+export const BOT_CARD = {
+    desc: 'Weather in Tallinn, every morning.\nhttps://another.im/weather',
+    tel: ['+372 5555 0000'],
+    bday: '--03-12',
+    nickname: '@tallinn_weather_bot',
+    url: 'https://t.me/tallinn_weather_bot',
+};
+
+export const BOT_COMMANDS = [
+    { node: 'bot:start', name: '/start — Start the bot', jid: TELEGRAM_PEER },
+    { node: 'bot:today', name: '/today — The weather today', jid: TELEGRAM_PEER },
+    { node: 'bot:week', name: '/week — The week ahead', jid: TELEGRAM_PEER },
+    { node: 'block', name: 'Block', jid: TELEGRAM_PEER },
+    { node: 'refresh', name: 'Refresh profile', jid: TELEGRAM_PEER },
+    { node: 'restart', name: 'Restart', jid: TELEGRAM_PEER },
+];
+
+mockHandler('mock.bot', (_args, ctx) => {
+    ctx.state.set(BOT_KEY, true);
+    return null;
+});

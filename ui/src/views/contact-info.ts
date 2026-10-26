@@ -1,5 +1,7 @@
 import { LitElement, css, html, nothing } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
+import { gatewaySeenText, lastActivity } from '../state/last-activity.js';
+import { botCommands } from '../state/bot-commands.js';
 import { t, tc } from '../i18n/index.js';
 import type { JsonValue } from '../protocol/frames.js';
 import { sameChat, type ChatEntry, type Occupant, type VCardName } from '../protocol/model.js';
@@ -24,14 +26,15 @@ import { MucRoom, type RoomState } from '../state/muc-room.js';
 import { isMutedByUser } from '../state/mute.js';
 import { isPmJid, openPm, pmJid, pmNick, pmRoom } from '../state/muc-pm.js';
 import { modules } from '../edition.js';
-import { below, menuItems } from './menus.js';
+import { below, contribute, menuItems } from './menus.js';
 import { registerSheet } from './sheets/registry.js';
 import { sharedStyles } from './shared-styles.js';
 import { settingsStyles, actionRow, card, noteRow, toggleRow } from './settings-rows.js';
 import { NARROW, dialogLayout } from './sheet.js';
 import { icon, type IconName } from './icon.js';
 import { presenceTones } from './chat-row-styles.js';
-import { shortJid } from './format.js';
+import { birthday, shortJid } from './format.js';
+import { linkify, linkStyles } from './linkify.js';
 import { affiliationLabel, roleLabel, showLabel, showTone } from './muc-details.js';
 import { confirmBlock, muteEntry } from './quiet-actions.js';
 import './avatar.js';
@@ -194,6 +197,7 @@ export class AimContactInfo extends LitElement {
         sharedStyles,
         settingsStyles,
         presenceTones,
+        linkStyles,
         css`
             /* The box is the fixed <aim-sheet> inside, not this element. */
             :host {
@@ -403,6 +407,16 @@ export class AimContactInfo extends LitElement {
 
             .line.tone-recent {
                 color: var(--presence-recent, var(--positive));
+            }
+
+            .about {
+                white-space: pre-wrap;
+                overflow-wrap: anywhere;
+            }
+
+            .chip.bot {
+                color: var(--text-on-accent);
+                background: var(--accent);
             }
 
             .chips {
@@ -739,6 +753,8 @@ export class AimContactInfo extends LitElement {
             gateways(this.store).subscribe(bump),
             omemoChats(this.store).subscribe(bump),
             gatewayChats(this.store).subscribe(bump),
+            lastActivity(this.store).subscribe(bump),
+            botCommands(this.store).subscribe(bump),
             subscriptionRequests(this.store).subscribe(bump),
             blocking(this.store).subscribe(bump),
             ownPresence(this.store).subscribe(bump),
@@ -975,7 +991,9 @@ export class AimContactInfo extends LitElement {
         const rename = kind === 'contact' ? { current: rosterName, fallback: v?.fn || v?.nickname || shortJid(this.jid) } : undefined;
         // A name its person chose and nobody vouched for: the address, whole, under it (state/stranger-name.ts).
         const address = entry?.name && entry.name === name ? strangerAddress(this.store, this.acc, entry) : '';
-        return html`${this.#head(name, this.#peerLine(entry), { rename, address })}
+        // A gateway's bot (a disco identity client/bot, state/bot-commands.ts): said under its name.
+        const chips = botCommands(this.store).isBot(this.acc, this.jid) ? html`<div class="chips"><span class="chip bot">${t('Bot')}</span></div>` : undefined;
+        return html`${this.#head(name, this.#peerLine(entry), { rename, address, chips })}
             ${this.#tiles(tiles)}
             <section class="card info" aria-label=${t('Info')}>
                 <div class="rows">
@@ -1160,7 +1178,8 @@ export class AimContactInfo extends LitElement {
         const idle = tracked ? (p.resources.length ? p.idleSince : 0) || (entry?.idle_since ?? 0) : best ? (best.idleSince ?? 0) : (entry?.idle_since ?? 0);
         const status = tracked ? p.status : (best?.status ?? '');
         const now = Date.now();
-        return { text: seenText(show, status, idle, now), tone: presenceTone(seenShow(show, idle, now)) };
+        const gone = gatewaySeenText(this.store, this.acc, this.jid, show, status, idle, now);
+        return { text: gone || seenText(show, status, idle, now), tone: presenceTone(seenShow(show, idle, now)) };
     }
 
     #ownPicture(name: string) {
@@ -1423,13 +1442,26 @@ export class AimContactInfo extends LitElement {
     #vcardFacts(rosterName: string) {
         const v = this.vcard;
         if (!v) return nothing;
+        // A nickname that is an @username (a gateway's contact) is said to be one.
+        const username = v.nickname.startsWith('@');
         const facts: Array<[string, string, string]> = [
             [t('Full name'), v.fn, 'fn'],
             [t('Given name'), v.given, 'given'],
             [t('Family name'), v.family, 'family'],
-            [t('Nickname'), v.nickname, 'nickname'],
+            [username ? t('Username') : t('Nickname'), v.nickname, username ? 'username' : 'nickname'],
         ].filter((f): f is [string, string, string] => f[1] !== '' && f[1] !== rosterName);
-        return facts.map(([label, value, cls]) => this.#fact(value, label, `vcard vcard-${cls}`));
+        const site = (v.url ?? '').trim();
+        return html`${facts.map(([label, value, cls]) => this.#fact(value, label, `vcard vcard-${cls}`))}
+        ${v.desc?.trim() ? this.#fact(html`<span class="about">${linkify(v.desc.trim())}</span>`, t('About'), 'vcard vcard-desc') : nothing}
+        ${(v.tel ?? []).map((n) =>
+            this.#fact(
+                html`<button type="button" class="copyable tel" title=${t('Copy')} @click=${() => void this.store.ui.copy(n)}>${n}</button>`,
+                t('Phone'),
+                'vcard vcard-tel',
+            ),
+        )}
+        ${v.bday?.trim() ? this.#fact(birthday(v.bday), t('Birthday'), 'vcard vcard-bday') : nothing}
+        ${site ? this.#fact(linkify(/^https?:\/\//i.test(site) ? site : `https://${site}`), t('Website'), 'vcard vcard-url') : nothing}`;
     }
 
     #devicesFact() {
@@ -1676,3 +1708,22 @@ declare global {
         'aim-contact-info': AimContactInfo;
     }
 }
+
+/*
+ * A gateway's contact's own commands (tackygram 0.3.5: Block, Unblock,
+ * Refresh profile; a bot's Restart, Stop and block), on its page's More,
+ * each run in the ad-hoc runner (command-sheet.ts) straight into its node.
+ * A bot's /commands are the composer's, not these.
+ */
+contribute('contact-info', 95, ({ acc, jid, kind, chat }, store) =>
+    kind === 'contact' || kind === 'stranger'
+        ? botCommands(store)
+              .others(acc, jid)
+              .map((c, i) => ({
+                  label: c.name,
+                  icon: 'terminal' as const,
+                  separator: i === 0,
+                  run: () => store.ui.open('adhoc', { acc, jid, name: chat?.name || jid, node: c.node, target: c.jid, commandName: c.name }),
+              }))
+        : [],
+);
