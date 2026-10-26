@@ -1,7 +1,8 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { AddressResolver, gateways } from '../src/state/gateways.js';
 import { Store } from '../src/state/store.js';
 import { fakeBackend, flush } from './fake-transport.js';
+import { WAIT } from './timing.js';
 
 /*
  * A Matrix ID typed before the domain's gateways were known: tacky's
@@ -28,8 +29,8 @@ describe('a Matrix ID typed before the gateway was listed', () => {
         gateways(store);
         const r = new AddressResolver(store, ACC);
         r.set('@alice:matrix.org');
-        await new Promise((done) => setTimeout(done, 300));
-        expect(transport.calls('gateway', 'resolve')).toHaveLength(1);
+        // Asked once the typing pauses.
+        await vi.waitFor(() => expect(transport.calls('gateway', 'resolve')).toHaveLength(1), WAIT);
 
         transport.event('search', 'Services', { acc: ACC, services: [MATRIX] as never });
         await flush();

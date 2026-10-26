@@ -13,6 +13,7 @@ import type { AimStickerPackSheet } from '../src/views/sticker-pack-sheet.js';
 import { createFailure, type AimStickerPacksSheet } from '../src/views/sticker-packs-sheet.js';
 import { BackendError } from '../src/protocol/backend.js';
 import { fakeBackend, flush } from './fake-transport.js';
+import { WAIT } from './timing.js';
 
 /*
  * XEP-0449 stickers: the composer's picker over libtacky's `stickers`
@@ -469,8 +470,7 @@ describe('growing and shrinking a held pack (#38)', () => {
         // A finger held on the first one opens the same menu.
         expect(store.ui.state.menu).toBeFalsy();
         cells()[0]!.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, pointerType: 'touch', clientX: 1, clientY: 1 }));
-        await new Promise((r) => setTimeout(r, 560));
-        expect(menuLabels(store)).toEqual(['Remove sticker']);
+        await vi.waitFor(() => expect(menuLabels(store)).toEqual(['Remove sticker']), WAIT);
         // The webview's own contextmenu for that press opens nothing more.
         store.ui.closeMenu();
         cells()[0]!.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }));

@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { JsonValue } from '../src/protocol/frames.js';
 import { AdhocCommand, actionLabel, conditionOf } from '../src/state/adhoc.js';
 import { displayForm, formComplete, formValues, type WireForm } from '../src/state/forms.js';
@@ -9,6 +9,7 @@ import { Store } from '../src/state/store.js';
 import '../src/views/command-sheet.js';
 import type { AimDataForm } from '../src/views/data-form.js';
 import { fakeBackend, flush } from './fake-transport.js';
+import { WAIT } from './timing.js';
 
 const ACC = 'ann@another.im';
 
@@ -273,8 +274,8 @@ describe('gateways', () => {
         expect(r.ready()).toBeNull();
         expect(r.state.busy).toBe(true);
         expect(transport.sent).toEqual([]);
-        await new Promise((done) => setTimeout(done, 300));
-        expect(transport.calls('gateway', 'resolve')).toEqual([[{ acc: ACC, address: '+372 5550 0002' }, expect.any(Number)]]);
+        // Asked once the typing pauses.
+        await vi.waitFor(() => expect(transport.calls('gateway', 'resolve')).toEqual([[{ acc: ACC, address: '+372 5550 0002' }, expect.any(Number)]]), WAIT);
         transport.answer('gateway', 'resolve', {
             kind: 'sip',
             jid: '+37255500002@sip.x',
@@ -578,6 +579,7 @@ describe('gateway lookup (XEP-0100 jabber:iq:gateway)', () => {
         await flush();
         expect(r.state).toMatchObject({ busy: false, resolution: { kind: 'matrix', jid: 'alice%matrix.org@matrix.x', gateway: 'matrix.x', ok: true } });
         expect(resolutionText(r.state.resolution)).toBe('@alice:matrix.org on Matrix via matrix.x');
+        // Past the resolver's pause (250 ms, its timer due before this one): still nothing asked of tacky.
         await new Promise((done) => setTimeout(done, 300));
         expect(transport.calls('gateway', 'resolve')).toEqual([]);
         expect(await r.resolve()).toBe(r.state.resolution);

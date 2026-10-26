@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { RoomDiscovery, probeRoom } from '../src/state/room-discovery.js';
 import { Store } from '../src/state/store.js';
 import { menuItems } from '../src/views/menus.js';
@@ -9,6 +9,7 @@ import '../src/views/rooms.js';
 import '../src/views/notifications-sheet.js';
 import '../src/views/preferences.js';
 import { fakeBackend, flush } from './fake-transport.js';
+import { WAIT } from './timing.js';
 
 const ACC = 'ann@another.im';
 
@@ -90,8 +91,8 @@ describe('<aim-join-room-sheet>', () => {
         const { transport, el, root, type } = await mounted();
         await type('#join-room-jid', 'pond@conference.another.im');
         expect(root.querySelector('.kind-hint')).toBeNull();
-        await new Promise((r) => setTimeout(r, 350));
-        expect(transport.calls('disco', 'info').at(-1)![0]).toEqual({ acc: ACC, jid: 'pond@conference.another.im' });
+        // Asked once the typing pauses.
+        await vi.waitFor(() => expect(transport.calls('disco', 'info').at(-1)?.[0]).toEqual({ acc: ACC, jid: 'pond@conference.another.im' }), WAIT);
         transport.answer('disco', 'info', { identities: [{ category: 'conference', type: 'text' }], features: [] });
         await flush();
         await el.updateComplete;
