@@ -2,6 +2,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { useFrameSource, type FrameSource, type VideoFrame } from '../src/protocol/video-frames.js';
 import { NativeVideo } from '../src/views/native-video.js';
+import { waitUntil } from './timing.js';
 
 /*
  * The native engine's video drawn: through WebGL (the three planes as
@@ -30,7 +31,7 @@ function serve(frames: VideoFrame[]): FrameSource {
 }
 
 async function played(p: NativeVideo): Promise<void> {
-    for (let i = 0; i < 50 && p.name; i++) await new Promise((r) => setTimeout(r, 5));
+    await waitUntil(() => !p.name);
 }
 
 /** A WebGL context that records what is drawn. */

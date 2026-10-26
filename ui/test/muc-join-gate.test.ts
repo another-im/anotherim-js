@@ -13,7 +13,7 @@ import '../src/views/features.js';
 import '../src/views/chat-view.js';
 import '../src/views/composer.js';
 import '../src/views/muc-details.js';
-import { WAIT } from './timing.js';
+import { WAIT, waitUntil } from './timing.js';
 
 /*
  * A room we cannot write to (the user, 2026-10-18: a friend's join failed,
@@ -113,7 +113,7 @@ async function page() {
     store.subscribe(draw);
     document.body.appendChild(view);
     // Connected, as the mock says after its start-up.
-    for (let i = 0; i < 50 && store.state.connState[store.state.activeAccount] !== 'connected'; i++) await settle();
+    await waitUntil(() => store.state.connState[store.state.activeAccount] === 'connected');
     const acc = store.state.activeAccount;
     const redraw = async () => {
         await settle(60);

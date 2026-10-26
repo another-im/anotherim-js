@@ -2,6 +2,7 @@ import { Backend } from '../src/protocol/backend.js';
 import type { Args, InboundFrame, JsonValue, OutboundFrame } from '../src/protocol/frames.js';
 import { MockTransport } from '../src/protocol/mock/mock-transport.js';
 import { Store } from '../src/state/store.js';
+import { WAIT } from './timing.js';
 
 /*
  * The state coverage tests' own rig (fork A): the mock backend with a way
@@ -45,7 +46,7 @@ export async function rig(options: ConstructorParameters<typeof MockTransport>[0
 
 export type Rig = Awaited<ReturnType<typeof rig>>;
 
-export async function until(test: () => boolean, ms = 3000): Promise<void> {
+export async function until(test: () => boolean, ms = WAIT.timeout): Promise<void> {
     const end = Date.now() + ms;
     while (!test()) {
         if (Date.now() > end) throw new Error('it never settled');

@@ -3,6 +3,7 @@ import { BackendError } from '../src/protocol/backend.js';
 import { HttpError, httpGet, httpPut, routeHttpThroughBackend, type HttpRoute } from '../src/protocol/http.js';
 import type { TackyApi } from '../src/protocol/api.js';
 import { Attachments } from '../src/state/attachments.js';
+import { waitUntil } from './timing.js';
 
 /*
  * The Tauri shell's path through protocol/http.ts: the backend makes the
@@ -208,9 +209,7 @@ describe('http through the backend (the Tauri shell)', () => {
             attachments.useContactTest((jid) => jid === 'friend@other.example' || jid === 'room@muc.other.example/friend');
             attachments.applySetting('attachment_autofetch_foreign', '1');
             attachments.want('https://files.other.example/a.png', { ...opts, mime: 'image/png' });
-            for (let i = 0; i < 200 && !calls.some((c) => c.verb === 'download'); i++) {
-                await new Promise((r) => setTimeout(r, 1));
-            }
+            await waitUntil(() => calls.some((c) => c.verb === 'download'));
             const call = calls.find((c) => c.verb === 'download');
             if (!call) throw new Error('no http download was made');
             return call.args;
@@ -254,9 +253,7 @@ describe('http through the backend (the Tauri shell)', () => {
             attachments.useOwnDomain(() => 'example.com');
             attachments.useAccount(() => 'me@example.com');
             attachments.want('https://files.other.example/a.png', { auto: true, from: 'stranger@other.example', mime: 'image/png' });
-            for (let i = 0; i < 200 && states.at(-1) !== 'idle' && states.at(-1) !== 'failed'; i++) {
-                await new Promise((r) => setTimeout(r, 1));
-            }
+            await waitUntil(() => states.at(-1) === 'idle' || states.at(-1) === 'failed');
             expect(calls.find((c) => c.verb === 'download')?.args).toMatchObject({ auto: true });
             expect(states.at(-1)).toBe('idle');
         });

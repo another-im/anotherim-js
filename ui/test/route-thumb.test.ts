@@ -4,6 +4,7 @@ import { Backend } from '../src/protocol/backend.js';
 import { MockTransport } from '../src/protocol/mock/mock-transport.js';
 import { mockHandler } from '../src/protocol/mock/handlers.js';
 import { Store } from '../src/state/store.js';
+import { waitUntil } from './timing.js';
 
 /*
  * A web page sending directly (a backend with files, no host upload) asks
@@ -49,7 +50,7 @@ describe('#route, a direct send from the page', () => {
         await store.openChat('pavel@another.im');
         const sent = vi.spyOn(store.api, 'messageSendFile');
         store.sendFile([new File([new Uint8Array([1, 2, 3])], 'shot.png', { type: 'image/png' })]);
-        for (let i = 0; i < 20 && !sent.mock.calls.length; i++) await wait(10);
+        await waitUntil(() => sent.mock.calls.length > 0);
         expect(sent).toHaveBeenCalledTimes(1);
         expect(sent.mock.calls[0]![2]).toMatchObject({
             path: expect.stringMatching(/^\/xfer\//),

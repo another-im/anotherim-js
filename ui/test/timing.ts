@@ -1,3 +1,5 @@
+import { vi } from 'vitest';
+
 /**
  * The bound of a condition wait (`vi.waitFor`) in these tests.
  *
@@ -9,3 +11,14 @@
  * pays nothing for it.
  */
 export const WAIT = { timeout: 10_000, interval: 5 } as const;
+
+/**
+ * Until `done()` holds: vi.waitFor over a plain predicate, for the loops
+ * that polled a fixed number of times with a sleep between (a real-time
+ * bound of 200 ms to a second, which a loaded machine outran).
+ */
+export async function waitUntil(done: () => boolean): Promise<void> {
+    await vi.waitFor(() => {
+        if (!done()) throw new Error('not yet');
+    }, WAIT);
+}

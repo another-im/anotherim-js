@@ -10,6 +10,7 @@ import { Store } from '../src/state/store.js';
 import { Attachments, isOwnHost, safeBlobType, UndecryptableAttachment } from '../src/state/attachments.js';
 import { traceSink, traceTopics } from '../src/trace.js';
 import { uploadAndSend } from '../src/state/uploads.js';
+import { WAIT, waitUntil } from './timing.js';
 
 /**
  * The page's half of a file transfer, which since the design of 2026-09-18 is
@@ -430,7 +431,7 @@ describe('fetching an attachment', () => {
         attachments.want(url, opts);
         // A contact test may answer later; give it the turn it needs.
         await new Promise((r) => setTimeout(r, 1));
-        for (let i = 0; i < 200 && last.state === 'active'; i++) await new Promise((r) => setTimeout(r, 1));
+        await waitUntil(() => last.state !== 'active');
         return last;
     }
 
@@ -613,7 +614,7 @@ describe('fetching an attachment', () => {
         await attachments.loadPolicy();
         await new Promise((r) => setTimeout(r, 1));
         attachments.want('https://files.example.org/big.png', { auto: true, from: 'stranger@x' });
-        for (let i = 0; i < 200 && last?.state !== 'idle' && last?.state !== 'done'; i++) await new Promise((r) => setTimeout(r, 1));
+        await waitUntil(() => last?.state === 'idle' || last?.state === 'done');
         // Asked for, as the list allows, and abandoned at the cap.
         expect(calls.map((c) => c.url)).toEqual(['https://files.example.org/big.png']);
         expect(last?.state).toBe('idle');
@@ -668,7 +669,7 @@ describe('fetching an attachment', () => {
         });
         await attachments.loadPolicy();
         attachments.want('https://h/big.png', { auto: true, from: 'friend@h' });
-        for (let i = 0; i < 200 && last?.state === 'active'; i++) await new Promise((r) => setTimeout(r, 1));
+        await waitUntil(() => last?.state !== 'active');
         expect(last?.state).toBe('idle');
     });
 
@@ -686,7 +687,7 @@ describe('fetching an attachment', () => {
         });
         await attachments.loadPolicy();
         attachments.want('https://h/big.png', {});
-        for (let i = 0; i < 200 && last?.state === 'active'; i++) await new Promise((r) => setTimeout(r, 1));
+        await waitUntil(() => last?.state !== 'active');
         expect(last?.state).toBe('done');
     });
 
@@ -840,12 +841,12 @@ describe('fetching an attachment', () => {
                 let last: Transfer | undefined;
                 const attachments = new Attachments(await apiOn(new StubTransport()), (_u, tr) => (last = tr));
                 attachments.want(url, { mime: 'image/png', size: 16 });
-                for (let i = 0; i < 200 && last?.state !== 'failed'; i++) await new Promise((r) => setTimeout(r, 1));
+                await waitUntil(() => last?.state === 'failed');
                 expect(last?.error).toBe('The file could not be decrypted: 20 bytes arrived instead of 32. Try again.');
                 // The reader's Retry asks the server, not the cache.
                 answer = (x) => x.finish(200, enc.bytes);
                 attachments.want(url, { mime: 'image/png' });
-                for (let i = 0; i < 200 && last?.state !== 'done'; i++) await new Promise((r) => setTimeout(r, 1));
+                await waitUntil(() => last?.state === 'done');
                 expect(last?.state).toBe('done');
                 expect(calls).toHaveLength(2);
             });
@@ -1160,7 +1161,7 @@ describe('our own pictures, without downloading them again', () => {
 });
 
 /** Spin until a condition holds, or give up rather than hang the run. */
-async function settle(done: () => boolean, ms = 3000): Promise<void> {
+async function settle(done: () => boolean, ms = WAIT.timeout): Promise<void> {
     const deadline = Date.now() + ms;
     while (!done()) {
         if (Date.now() > deadline) throw new Error('it never settled');

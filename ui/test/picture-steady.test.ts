@@ -10,6 +10,7 @@ import '../src/views/features.js';
 import '../src/views/chat-view.js';
 import '../src/views/overlays.js';
 import type { AimChatView } from '../src/views/chat-view.js';
+import { WAIT } from './timing.js';
 
 /*
  * A picture already drawn stays the element it is (the user, 2026-10-25,
@@ -58,7 +59,7 @@ const PIC = 'https://upload.another.im/mock/self.png';
 /** The wire thumbnail our own row carries, as the desktop shell sends one by path. */
 const WIRE = 'data:image/png;base64,iVBORw0KGgo=';
 
-async function until(done: () => boolean, ms = 3000): Promise<void> {
+async function until(done: () => boolean, ms = WAIT.timeout): Promise<void> {
     const deadline = Date.now() + ms;
     while (!done()) {
         if (Date.now() > deadline) throw new Error('it never settled');

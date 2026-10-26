@@ -10,6 +10,7 @@ import { edition } from '../src/edition.js';
 import { OAuthSignIn, POPUP_CALLBACK_PATH, oauthSignIn, popupHost, type PopupWindow } from '../src/state/oauth-signin.js';
 import type { AimSignInCard } from '../src/views/signin-card.js';
 import '../src/views/signin-card.js';
+import { WAIT } from './timing.js';
 
 /*
  * The web version signs in on the provider's page too (0.6.1: "in the web
@@ -70,7 +71,7 @@ function fakeTab(popup: FakePopup | null) {
 
 const stateOf = (url: string) => new URL(url).searchParams.get('state') ?? '';
 
-async function until(cond: () => boolean, ms = 1000) {
+async function until(cond: () => boolean, ms = WAIT.timeout) {
     const end = Date.now() + ms;
     while (!cond() && Date.now() < end) await settle(5);
 }

@@ -11,6 +11,7 @@ import '../src/views/overlays.js';
 import type { AimChatView } from '../src/views/chat-view.js';
 import type { AimComposer } from '../src/views/composer.js';
 import type { AimMessageRow } from '../src/views/message-row.js';
+import { WAIT } from './timing.js';
 
 /*
  * Our own picture on its way out (2026-10-02, the user: "the uploads are
@@ -120,7 +121,7 @@ afterEach(() => {
 
 // -- the page -----------------------------------------------------------
 
-async function until(done: () => boolean, ms = 3000): Promise<void> {
+async function until(done: () => boolean, ms = WAIT.timeout): Promise<void> {
     const deadline = Date.now() + ms;
     while (!done()) {
         if (Date.now() > deadline) throw new Error('it never settled');
