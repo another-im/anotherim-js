@@ -58,6 +58,14 @@ object Robo {
     setStatic(NetworkWatch::class.java, "watching", false)
     setStatic(NetworkWatch::class.java, "retrying", false)
     setStatic(MediaLibrary::class.java, "loaded", false)
+    // NetworkWatch's word on the network, as a new process starts with it.
+    val state = getStatic(NetworkWatch::class.java, "state")!!
+    val fresh = NetworkState()
+    for (f in NetworkState::class.java.declaredFields) {
+      if (java.lang.reflect.Modifier.isStatic(f.modifiers)) continue
+      f.isAccessible = true
+      f.set(state, f.get(fresh))
+    }
     // FileProvider keeps each authority's roots for the process: a test's
     // cache directory is not the last one's.
     (getStatic(androidx.core.content.FileProvider::class.java, "sCache") as MutableMap<*, *>).clear()
