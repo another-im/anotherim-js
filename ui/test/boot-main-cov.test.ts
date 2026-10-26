@@ -1,0 +1,178 @@
+// @vitest-environment happy-dom
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+/*
+ * The second half of the boot (boot.ts `main`) on each of its hosts: the
+ * desktop shell (a Tauri window, here over the mock backend), a browser tab
+ * with the service worker, the mock's stand-ins for the shells' key store,
+ * windows and tray, and the wasm worker that fails to start.
+ */
+
+const { invoke } = vi.hoisted(() => ({
+    invoke: vi.fn(async (cmd: string, _args?: unknown): Promise<unknown> => {
+        if (cmd === 'unifiedpush_status') return { available: false };
+        if (cmd === 'tray_status') return { show_icon: true, stay_connected: false };
+        return undefined;
+    }),
+}));
+vi.mock('@tauri-apps/api/core', () => ({ invoke, Channel: class {} }));
+vi.mock('@tauri-apps/api/event', () => ({ listen: async () => () => undefined, emit: async () => undefined }));
+vi.mock('@tauri-apps/api/window', () => {
+    const win = new Proxy({}, { get: (_t, k) => (k === 'then' ? undefined : async () => () => undefined) });
+    return { getCurrentWindow: () => win };
+});
+
+import type { Backend } from '../src/protocol/backend.js';
+import type { Store } from '../src/state/store.js';
+import { TackyApi } from '../src/protocol/api.js';
+import { tracing, traceSink, traceTopics } from '../src/trace.js';
+import { main } from '../src/boot.js';
+import { useTrayShell } from '../src/state/tray.js';
+import { useWindowShell } from '../src/state/window-frame.js';
+import { usePageWindows } from '../src/state/windows.js';
+import { useShellDrops } from '../src/state/file-drop.js';
+
+/** What the Tauri window's page has: the shell's IPC, here the mock above. */
+const tauriInternals = {
+    invoke: (cmd: string, args?: unknown) => invoke(cmd, args),
+    transformCallback: () => 1,
+    unregisterCallback: () => undefined,
+};
+
+const g = globalThis as unknown as {
+    __TAURI_INTERNALS__?: unknown;
+    anotherim?: { store: Store; backend: Backend; log(l: string, o?: string): void; level(o?: string): Promise<string>; trace(s: string): string };
+    __openedWindows?: unknown;
+};
+const wait = (ms = 0) => new Promise((r) => setTimeout(r, ms));
+let was = '';
+
+beforeEach(() => {
+    was = location.href;
+    invoke.mockClear();
+});
+afterEach(async () => {
+    await g.anotherim?.backend.stop().catch(() => undefined);
+    await wait(10);
+    // What a boot left installed for its host, which the next boot must not inherit.
+    useTrayShell(null);
+    useWindowShell(null);
+    usePageWindows(null);
+    useShellDrops(null);
+    delete g.anotherim;
+    delete g.__TAURI_INTERNALS__;
+    traceSink(null);
+    traceTopics('');
+    history.replaceState(null, '', was);
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+    document.body.replaceChildren();
+    delete (navigator as { serviceWorker?: unknown }).serviceWorker;
+    Object.defineProperty(window, 'isSecureContext', { value: false, configurable: true });
+});
+
+/** A secure context whose navigator has this service worker container. */
+function serviceWorkerIs(sw: object): void {
+    Object.defineProperty(navigator, 'serviceWorker', { value: sw, configurable: true });
+    Object.defineProperty(window, 'isSecureContext', { value: true, configurable: true });
+}
+
+async function boot(query: string) {
+    history.replaceState(null, '', `/?${query}`);
+    await main();
+    return g.anotherim!;
+}
+
+describe('boot in the desktop shell', () => {
+    it('takes the shell’s tray, window frame and push, notices through the shell, and the trace asked for', async () => {
+        g.__TAURI_INTERNALS__ = tauriInternals;
+        const app = await boot('backend=mock&quiet&trace=upload');
+        await vi.waitFor(() => expect(invoke.mock.calls.map((c) => c[0])).toContain('tray_status'));
+        await wait(10);
+        expect(document.body.querySelector('aim-app-shell')).toBeTruthy();
+        expect(app.store.feature('notifications', () => 'none')).not.toBe('none');
+        expect(app.store.feature('push', () => 'none')).not.toBe('none');
+        expect(tracing('upload')).toBe(true);
+        expect(tracing('attach')).toBe(false);
+    });
+});
+
+describe('boot in a browser tab', () => {
+    it('registers the service worker and opens the chat a notice it posts names', async () => {
+        const listeners: ((e: MessageEvent) => void)[] = [];
+        const register = vi.fn(async () => ({}));
+        serviceWorkerIs({ addEventListener: (_t: string, fn: (e: MessageEvent) => void) => listeners.push(fn), register });
+        const app = await boot('backend=mock&quiet&sw&log=debug');
+        expect(register).toHaveBeenCalledWith('./sw.js', { scope: './' });
+        // The backend was asked for debug, so the page traces everything too.
+        expect(tracing('anything')).toBe(true);
+
+        const chat = Object.keys(app.store.state.chats ?? {})[0];
+        const acc = app.store.state.activeAccount;
+        for (const fn of listeners) fn(new MessageEvent('message', { data: { type: 'something-else' } }));
+        for (const fn of listeners) fn(new MessageEvent('message', { data: null }));
+        expect(app.store.state.openChat).toBeFalsy();
+        const jid = chat ?? 'pavel@another.im';
+        for (const fn of listeners) fn(new MessageEvent('message', { data: { type: 'anotherim:open-chat', acc, jid } }));
+        await vi.waitFor(() => expect(app.store.state.openChat).toBe(jid));
+    });
+
+    it('says when the service worker does not register, and starts all the same', async () => {
+        const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+        serviceWorkerIs({ addEventListener: () => undefined, register: async () => Promise.reject(new Error('blocked')) });
+        await boot('backend=mock&quiet&sw');
+        await wait();
+        expect(warn).toHaveBeenCalledWith('anotherim: the service worker did not register', expect.any(Error));
+    });
+
+    it('opens the chat a notice named in the address, when there was no window to raise', async () => {
+        const app = await boot('backend=mock&quiet&acc=ann@another.im&chat=pavel@another.im');
+        await vi.waitFor(() => expect(app.store.state.openChat).toBe('pavel@another.im'));
+    });
+
+    it('starts all the same on a backend that cannot say its log level, tracing nothing', async () => {
+        vi.spyOn(TackyApi.prototype, 'logGetLevel').mockRejectedValue(new Error('unknown command'));
+        const app = await boot('backend=mock&quiet');
+        expect(app.store).toBeTruthy();
+        expect(tracing('upload')).toBe(false);
+    });
+
+    it('fails the boot when the wasm worker does not start', async () => {
+        class DeadWorker extends EventTarget {
+            constructor() {
+                super();
+                setTimeout(() => this.dispatchEvent(Object.assign(new Event('error'), { message: 'no wasm' })), 0);
+            }
+            postMessage() {}
+            terminate() {}
+        }
+        vi.stubGlobal('Worker', DeadWorker);
+        history.replaceState(null, '', '/?backend=worker');
+        await expect(Promise.race([main(), wait(3000).then(() => 'hung')])).rejects.toBeTruthy();
+    });
+});
+
+describe('boot with the mock’s stand-ins for the shells', () => {
+    it('encrypts with a desktop keyring, offers New window and a tray', async () => {
+        const app = await boot('backend=mock&quiet&keyring=linux&windows&tray');
+        expect(g.__openedWindows).toEqual([]);
+        expect(app.store.feature('desktop-key', () => 'none')).not.toBe('none');
+        expect(app.store.feature('notifications', () => 'none')).not.toBe('none');
+    });
+
+    it('opens with the Android Keystore stand-in and a desktop with no tray', async () => {
+        const app = await boot('backend=mock&quiet&keyring=android&tray=none');
+        expect(app.store.feature('storage', () => 'none')).not.toBe('none');
+        expect(document.body.querySelector('aim-app-shell')).toBeTruthy();
+    });
+
+    it('keeps the console switches on window.anotherim', async () => {
+        const app = await boot('backend=mock&quiet');
+        const set = vi.spyOn(TackyApi.prototype, 'logSetLevel');
+        app.log('debug', 'taco.client');
+        expect(set).toHaveBeenCalledWith('debug', 'taco.client');
+        await expect(app.level()).resolves.toEqual(expect.any(String));
+        expect(app.trace('upload')).toEqual(expect.any(String));
+        expect(tracing('upload')).toBe(true);
+    });
+});

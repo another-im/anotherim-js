@@ -1,0 +1,79 @@
+// @vitest-environment happy-dom
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+/*
+ * The page's entry (main.ts): the theme, scale and language settled first,
+ * then the app (boot.ts) or, for `?view=xml-console`, the console window
+ * alone; a boot that fails says so in the page, and a store another tab
+ * holds is named as that.
+ */
+
+const { bootMain, consoleStart } = vi.hoisted(() => ({
+    bootMain: vi.fn(async () => undefined),
+    consoleStart: vi.fn(),
+}));
+vi.mock('../src/boot.js', () => ({ main: bootMain }));
+vi.mock('../src/console-window.js', () => ({ startConsoleWindow: consoleStart }));
+
+let was = '';
+beforeEach(() => {
+    was = location.href;
+});
+
+async function start(query: string): Promise<void> {
+    delete document.documentElement.dataset.theme;
+    history.replaceState(null, '', `/${query}`);
+    vi.resetModules();
+    await import('../src/main.js');
+    // The entry starts itself and returns nothing to wait on.
+    await vi.waitFor(() => expect(bootMain.mock.calls.length + consoleStart.mock.calls.length).toBeGreaterThan(0));
+    await new Promise((r) => setTimeout(r, 0));
+}
+
+afterEach(() => {
+    history.replaceState(null, '', was);
+    bootMain.mockReset();
+    bootMain.mockImplementation(async () => undefined);
+    consoleStart.mockReset();
+    document.body.replaceChildren();
+    vi.restoreAllMocks();
+});
+
+describe('the page’s entry', () => {
+    it('settles the theme first, then boots the app', async () => {
+        let themeAtBoot: string | undefined;
+        bootMain.mockImplementation(async () => void (themeAtBoot = document.documentElement.dataset.theme));
+        await start('');
+        expect(bootMain).toHaveBeenCalledTimes(1);
+        expect(consoleStart).not.toHaveBeenCalled();
+        // The palette was in force before the app was asked for.
+        expect(themeAtBoot).toBeTruthy();
+    });
+
+    it('opens the XML console window alone for ?view=xml-console', async () => {
+        await start('?view=xml-console');
+        expect(consoleStart).toHaveBeenCalledTimes(1);
+        expect(bootMain).not.toHaveBeenCalled();
+    });
+
+    it('says in the page why the boot failed', async () => {
+        const error = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+        bootMain.mockRejectedValue(new Error('the wasm did not load'));
+        await start('');
+        await vi.waitFor(() => expect(document.body.textContent).toBe('another.im failed to start: the wasm did not load'));
+        expect(error).toHaveBeenCalled();
+
+        bootMain.mockRejectedValue('plain words');
+        await start('');
+        await vi.waitFor(() => expect(document.body.textContent).toBe('another.im failed to start: plain words'));
+    });
+
+    it('names a store another tab holds as that, not as a failure', async () => {
+        vi.spyOn(console, 'error').mockImplementation(() => undefined);
+        bootMain.mockRejectedValue(Object.assign(new Error('busy'), { code: 'store-busy' }));
+        await start('');
+        await vi.waitFor(() =>
+            expect(document.body.textContent).toBe('another.im is already open in another tab. Use that tab, or close it and reload this one.'),
+        );
+    });
+});
