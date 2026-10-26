@@ -1535,7 +1535,12 @@ SCREENS = [
         ('the status line says where the key is kept, under Database encryption, and the card has no help text', f"{PREFS}.querySelector('.storage-status').closest('.row').textContent.includes({json.dumps(words)}) && {PREFS}.querySelector('.storage-status').closest('.row').textContent.includes('Database encryption') && !{PREFS}.querySelector('.lock.storage header .desc')"),
         ('no switch back to plaintext' if kind != 'no keyring' else 'the passphrase offered instead',
          f"!{PREFS}.querySelector('.storage-action')" if kind != 'no keyring' else f"{PREFS}.querySelector('.storage-action').textContent.includes('Encrypt with a passphrase')"),
-        ('no recovery key anywhere', f"!/recovery key/i.test({PREFS}.textContent)"),
+        # Nothing offers a recovery key; the warning under the status says
+        # plainly there is none and what loses the key (the audit of
+        # 2026-10-26, finding 5: "Warn and explain").
+        ('no recovery key offered, only the warning says there is none', f"(() => {{ const w = {PREFS}.querySelector('.key-loss'); return !/recovery key/i.test({PREFS}.textContent.replace(w ? w.textContent : '', '')); }})()"),
+        ('the warning says what loses the key' if loss else 'no warning where nothing is encrypted',
+         f"(() => {{ const w = {PREFS}.querySelector('.key-loss'); return {json.dumps(loss)} ? !!w && w.textContent.includes({json.dumps(loss)}) && w.getBoundingClientRect().height > 0 : !w; }})()"),
         ('no switch for the device key', f"!{PREFS}.querySelector('.device-unlock')"),
         # No app lock (the user, 2026-10-25): the messages lock with the
         # device, one line where they do (Android, macOS, Windows), none on
@@ -1545,18 +1550,18 @@ SCREENS = [
          f"(() => {{ const r = {PREFS}.querySelector('.device-lock'); return {json.dumps(lock)} ? !!r && r.textContent.includes({json.dumps(lock)}) : !r; }})()"),
     ], f'&keyring={param}', None, theme)
     for theme in ('night', 'day')
-    for kind, param, words, lock in (
-        ('linux', 'linux', 'Key in your login keyring (GNOME Keyring or KWallet). Readable while you are logged in.', ''),
-        ('macos', 'macos', 'Key in the Secure Enclave, released with Touch ID or your password.', 'Your messages lock when the Mac locks and open again with Touch ID or your password.'),
-        ('windows', 'windows', 'Key held by Windows Hello.', 'Your messages lock when the PC locks and open again with Windows Hello.'),
-        ('no keyring', 'none', 'No keyring was found on this system.', ''),
+    for kind, param, words, lock, loss in (
+        ('linux', 'linux', 'Key in your login keyring (GNOME Keyring or KWallet). Readable while you are logged in.', '', 'If the system keyring is reset or lost'),
+        ('macos', 'macos', 'Key in the Secure Enclave, released with Touch ID or your password.', 'Your messages lock when the Mac locks and open again with Touch ID or your password.', 'If the system keyring is reset or lost'),
+        ('windows', 'windows', 'Key held by Windows Hello.', 'Your messages lock when the PC locks and open again with Windows Hello.', 'If the system keyring is reset or lost'),
+        ('no keyring', 'none', 'No keyring was found on this system.', '', ''),
         # The phone's Keystore stand-in (`?keyring=android`, state/storage.ts's
         # mockDeviceUnlockShell): encrypted at start and split, no switch for
         # the device key (the user, 2026-10-25: "android - keychain").
-        ('android', 'android', 'Key in StrongBox, released with your screen lock or fingerprint.', 'Your messages lock when the phone locks and open again with your fingerprint, face or screen lock.'),
-        ('android keystore', 'android-keystore', 'Key in the Android Keystore, released with your screen lock or fingerprint.', 'Your messages lock when the phone locks and open again with your fingerprint, face or screen lock.'),
+        ('android', 'android', 'Key in StrongBox, released with your screen lock or fingerprint.', 'Your messages lock when the phone locks and open again with your fingerprint, face or screen lock.', 'Turning off the screen lock'),
+        ('android keystore', 'android-keystore', 'Key in the Android Keystore, released with your screen lock or fingerprint.', 'Your messages lock when the phone locks and open again with your fingerprint, face or screen lock.', 'Turning off the screen lock'),
         # A phone with no secure screen lock: no line that would not be true, the honest note instead.
-        ('android no lock', 'android-nolock', 'Key in the Android Keystore.', ''),
+        ('android no lock', 'android-nolock', 'Key in the Android Keystore.', '', 'If that key is lost'),
     )
 ] + [
     # Android's lost key (a Keystore wiped, a restore onto a new phone): the
