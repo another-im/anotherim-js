@@ -3,6 +3,7 @@ import { customElement, property, state } from 'lit/decorators.js';
 import type { Store } from '../../state/store.js';
 import { t } from '../../i18n/index.js';
 import { coordinates } from '../../state/content.js';
+import { androidShell, type AndroidShell } from '../../state/android-shell.js';
 import { sharedStyles } from '../shared-styles.js';
 import { formStyles } from '../form-styles.js';
 import { icon } from '../icon.js';
@@ -16,13 +17,43 @@ export interface Fix {
     accuracy: number;
 }
 
-/** Whether the platform can say where we are: what the attach menu's Location asks before offering it. */
-export function canLocate(nav: Partial<Pick<Navigator, 'geolocation'>> = globalThis.navigator ?? {}): boolean {
+/**
+ * Whether the platform can say where we are: what the attach menu's
+ * Location asks before offering it. The Android app asks its shell (the
+ * WebView's own geolocation is granted nothing there); elsewhere the page's.
+ */
+export function canLocate(
+    nav: Partial<Pick<Navigator, 'geolocation'>> = globalThis.navigator ?? {},
+    shell: Pick<AndroidShell, 'locate'> | null = androidShell(),
+): boolean {
+    if (shell) return typeof shell.locate === 'function';
     return !!nav.geolocation && typeof nav.geolocation.getCurrentPosition === 'function';
+}
+
+/** The Android shell's fix (MainActivity.locate), through `__anotherLocation`. */
+export function shellLocate(shell: Pick<AndroidShell, 'locate'>, win: { __anotherLocation?: (a: Record<string, unknown>) => void } = window as never, ms = 30_000): Promise<Fix> {
+    return new Promise((resolve, reject) => {
+        const timer = setTimeout(() => {
+            win.__anotherLocation = undefined;
+            reject(new Error(t('Finding your location took too long.')));
+        }, ms);
+        win.__anotherLocation = (a) => {
+            clearTimeout(timer);
+            win.__anotherLocation = undefined;
+            const lat = Number(a.lat);
+            const lon = Number(a.lon);
+            if (a.error === 'denied') reject(new Error(t('Location is turned off for this app.')));
+            else if (a.error || !Number.isFinite(lat) || !Number.isFinite(lon)) reject(new Error(t('Your location could not be found.')));
+            else resolve({ lat, lon, accuracy: Math.round(Number(a.accuracy) || 0) });
+        };
+        shell.locate?.();
+    });
 }
 
 /** One fix from the platform, or the reason there is none, in words. */
 export function locate(nav: Pick<Navigator, 'geolocation'> = navigator): Promise<Fix> {
+    const shell = androidShell();
+    if (shell?.locate) return shellLocate(shell);
     return new Promise((resolve, reject) => {
         nav.geolocation.getCurrentPosition(
             (p) => resolve({ lat: p.coords.latitude, lon: p.coords.longitude, accuracy: Math.round(p.coords.accuracy || 0) }),

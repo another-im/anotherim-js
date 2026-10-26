@@ -1,7 +1,6 @@
 import { t } from '../i18n/index.js';
 import { DICE } from '../protocol/model.js';
 import type { ChatEntry } from '../protocol/model.js';
-import { androidShell } from '../state/android-shell.js';
 import { gatewayFor } from '../state/gateway-chat.js';
 import { isMtproto } from '../state/mtproto.js';
 import { isPm } from '../state/muc-pm.js';
@@ -17,8 +16,8 @@ import './sheets/send-location.js';
 /**
  * The composer's paperclip (libtacky 1.1.5, the content spec's attach
  * menu): File, the picker as before; Location, one fix sent as a place,
- * where the platform can locate (a browser tab: WebKitGTK and the Android
- * WebView are given no location here); Poll; Contact, a card of someone in
+ * where the platform can locate (a browser tab, and the Android app through
+ * its shell's own location call; WebKitGTK is given none); Poll; Contact, a card of someone in
  * the roster; Dice, the six Telegram rolls. A Telegram secret chat carries
  * files alone, and a room's private message no polls.
  */
@@ -38,8 +37,7 @@ contribute('attach', 100, ({ pickFiles }) => [{ label: t('File'), icon: 'attachF
 
 contribute('attach', 200, ({ acc, chat }, store) => [
     rich(chat) &&
-        canLocate() &&
-        !androidShell() && {
+        canLocate() && {
             label: t('Location'),
             icon: 'mapPin',
             run: () => store.ui.open('send-location', { acc, jid: chat.jid }),

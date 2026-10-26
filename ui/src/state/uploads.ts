@@ -1,4 +1,5 @@
 import type { TackyApi } from '../protocol/api.js';
+import type { Mention } from '../protocol/generated/api.js';
 import { httpPut, type Progress } from '../protocol/http.js';
 import { aesgcmUrl, encryptMedia, type MediaSecret } from '../protocol/media.js';
 import { slotHeaders } from '../protocol/model.js';
@@ -85,9 +86,14 @@ export interface UploadHooks {
     /** A video note's size in pixels (XEP-0446 <width/>, <height/>). */
     width?: number;
     height?: number;
+    /** Sent quietly (urn:tacky:silent:0). */
+    silent?: boolean;
+    /** Scheduled for then, microseconds (urn:tacky:schedule:0). */
+    at?: number;
     /** Words under the file (`send_file -caption`, libtacky 1.1.5), and the message it answers. */
     caption?: string;
     replyTo?: number;
+    mentions?: Mention[];
 }
 
 /** How a recorded note is marked on its way out, and again on a retry. */
@@ -129,6 +135,7 @@ export async function uploadAndSend(
         hash,
         caption: hooks.caption,
         replyTo: hooks.replyTo,
+        mentions: hooks.mentions,
         name: file.name,
         size: file.size,
         mime,
@@ -141,6 +148,8 @@ export async function uploadAndSend(
         duration: hooks.duration || durationMs || undefined,
         width: hooks.width,
         height: hooks.height,
+        silent: hooks.silent,
+        at: hooks.at,
     });
     return url;
 }

@@ -119,7 +119,7 @@ describe('Drafts', () => {
         expect(drafts.canSend(ACC, PAVEL)).toBe(true);
         drafts.setText(ACC, PAVEL, 'here');
         drafts.send(ACC, PAVEL);
-        expect(upload).toHaveBeenCalledWith([b], { caption: 'here', replyTo: 0 });
+        expect(upload).toHaveBeenCalledWith([b], { caption: 'here', replyTo: 0, mentions: [] });
         // The words ride under the file, not as a message of their own.
         expect(frames('message', 'send')).toEqual([]);
         expect(drafts.get(ACC, PAVEL).tray).toEqual([]);

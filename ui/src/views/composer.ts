@@ -77,6 +77,20 @@ export interface ComposerBanner {
  */
 /** A tap shorter than this switches the record button's mode; held longer, it records. */
 const HOLD_MS = 250;
+/** Send held this long opens its menu (Send without sound, Schedule message…), as a message row's long press does. */
+export const LONG_PRESS_MS = 500;
+
+/**
+ * What the Send button's menu was opened with (`send-menu`): where, and the
+ * send itself with its options, which the host calls with what was picked.
+ * `send` sends what the field and the tray hold then, its mentions
+ * included, exactly as Send would.
+ */
+export interface SendMenuDetail {
+    x: number;
+    y: number;
+    send: (opts: { silent?: boolean; at?: number }) => void;
+}
 /** How far up a held press slides to lock the recording, and how far left to throw it away. */
 const LOCK_PX = 56;
 const CANCEL_PX = 96;
@@ -681,6 +695,13 @@ export class AimComposer extends LitElement {
     #shiftBreak = false;
 
 
+    /**
+     * A press held on Send, or a right click on it (the menu key too),
+     * asks for its menu (`send-menu`, `SendMenuDetail`): the chat's composer
+     * offers sending without sound and scheduling there. Never in an edit.
+     */
+    @property({ type: Boolean }) sendMenu = false;
+
     /** Offer the mic when there is nothing to send and a recorder exists. */
     @property({ type: Boolean }) voice = false;
 
@@ -792,6 +813,70 @@ export class AimComposer extends LitElement {
     #keepCaret = (e: Event) => {
         e.preventDefault();
     };
+
+    // -- the Send button's menu ------------------------------------------
+
+    #sendHold: ReturnType<typeof setTimeout> | undefined;
+    /**
+     * When the menu opened from a held press (ms), so the click its release
+     * makes is not a send; 0 when none. A release the menu's overlay took
+     * never clicks here, so the mark goes stale rather than eating a later
+     * Send.
+     */
+    #sendHeldAt = 0;
+
+    #menuAllowed(): boolean {
+        if (!this.sendMenu || this.editing || this.disabled) return false;
+        return !!this.draft.trim() || this.tray.length > 0;
+    }
+
+    #onSendDown = (e: PointerEvent) => {
+        this.#keepCaret(e);
+        this.#sendHeldAt = 0;
+        clearTimeout(this.#sendHold);
+        // A mouse's right button is the context menu's, not a hold.
+        if (e.button !== 0 || !this.#menuAllowed()) return;
+        const x = e.clientX;
+        const y = e.clientY;
+        this.#sendHold = setTimeout(() => {
+            this.#sendHold = undefined;
+            this.#sendHeldAt = Date.now();
+            this.#openSendMenu(x, y);
+        }, LONG_PRESS_MS);
+    };
+
+    #onSendUp = () => {
+        clearTimeout(this.#sendHold);
+        this.#sendHold = undefined;
+    };
+
+    /** The release after a hold that opened the menu sends nothing. */
+    #onSendClick = (e: Event) => {
+        const held = this.#sendHeldAt && Date.now() - this.#sendHeldAt < 3000;
+        this.#sendHeldAt = 0;
+        if (held) e.preventDefault();
+    };
+
+    #onSendContext = (e: MouseEvent) => {
+        e.preventDefault();
+        clearTimeout(this.#sendHold);
+        this.#sendHold = undefined;
+        // A touch's long press brings the context menu too: once is enough.
+        if ((this.#sendHeldAt && Date.now() - this.#sendHeldAt < 3000) || !this.#menuAllowed()) return;
+        let { clientX: x, clientY: y } = e;
+        if (!x && !y) {
+            // The menu key: under the button.
+            const r = (e.currentTarget as HTMLElement | null)?.getBoundingClientRect();
+            x = r ? r.left + r.width / 2 : 0;
+            y = r ? r.top : 0;
+        }
+        this.#openSendMenu(x, y);
+    };
+
+    #openSendMenu(x: number, y: number) {
+        const detail: SendMenuDetail = { x, y, send: (opts) => this.#send(opts) };
+        this.#fire('send-menu', detail);
+    }
 
     /**
      * What in the composer holds the focus -- the field, a button reached
@@ -927,8 +1012,13 @@ export class AimComposer extends LitElement {
                       type="submit"
                       ?disabled=${this.disabled || !canSend}
                       title=${t('Send')}
-                      @pointerdown=${this.#keepCaret}
+                      @pointerdown=${this.#onSendDown}
+                      @pointerup=${this.#onSendUp}
+                      @pointerleave=${this.#onSendUp}
+                      @pointercancel=${this.#onSendUp}
                       @mousedown=${this.#keepCaret}
+                      @click=${this.#onSendClick}
+                      @contextmenu=${this.#onSendContext}
                   >
                       ${icon('send', 22)}<span class="sr-only">${t('Send')}</span>
                   </button>`}
@@ -1737,7 +1827,7 @@ export class AimComposer extends LitElement {
         if (this.#focused && this.#focused !== this.area) this.area?.focus();
     }
 
-    #send() {
+    #send(opts: { silent?: boolean; at?: number } = {}) {
         this.armed = false;
         // A disabled field (a room we are not in) keeps what was typed.
         if (this.disabled) return;
@@ -1748,11 +1838,12 @@ export class AimComposer extends LitElement {
         if (this.area) this.area.style.height = 'auto';
         // Each pick whose `@Nick` is still in the words is a mention; an
         // edit (a correction) carries none.
-        const mentions = this.editing ? [] : mentionsIn(body, this.#pending);
+        // A caption being edited (emptySends) is words a new caption message may carry mentions in.
+        const mentions = this.editing && !this.emptySends ? [] : mentionsIn(body, this.#pending);
         this.#pending = [];
         this.#closePicker();
         this.cmdPicker = null;
-        this.#fire('compose', { body, mentions });
+        this.#fire('compose', { body, mentions, ...(opts.silent ? { silent: true } : {}), ...(opts.at ? { at: opts.at } : {}) });
     }
 
     // -- files ---------------------------------------------------------

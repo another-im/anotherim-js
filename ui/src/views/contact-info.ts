@@ -2,6 +2,7 @@ import { LitElement, css, html, nothing } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
 import { gatewaySeenText, lastActivity } from '../state/last-activity.js';
 import { botCommands } from '../state/bot-commands.js';
+import './sheets/share-contact.js';
 import { t, tc } from '../i18n/index.js';
 import type { JsonValue } from '../protocol/frames.js';
 import { sameChat, type ChatEntry, type Occupant, type VCardName } from '../protocol/model.js';
@@ -1708,6 +1709,23 @@ declare global {
         'aim-contact-info': AimContactInfo;
     }
 }
+
+/*
+ * Share contact… (urn:tacky:contact:0): their card into a chat picked in
+ * the share sheet (sheets/share-contact.ts), for a contact or a stranger
+ * with an address.
+ */
+contribute('contact-info', 105, ({ acc, jid, kind, chat, address }, store) =>
+    (kind === 'contact' || kind === 'stranger') && address.includes('@')
+        ? [
+              {
+                  label: t('Share contact…'),
+                  icon: 'share' as const,
+                  run: () => store.ui.open('share-contact', { acc, contact: jid, name: chat?.name || store.state.roster.find((r) => r.jid === jid)?.name || '' }),
+              },
+          ]
+        : [],
+);
 
 /*
  * A gateway's contact's own commands (tackygram 0.3.5: Block, Unblock,

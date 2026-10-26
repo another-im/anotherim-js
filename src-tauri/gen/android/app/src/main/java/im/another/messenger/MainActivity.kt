@@ -72,6 +72,14 @@ class MainActivity : TauriActivity() {
     afterCallPermissions = null
     then?.invoke(granted.values.all { it })
   }
+  /** What to do once the location permission dialog has been answered. */
+  private var afterLocationPermission: ((Boolean) -> Unit)? = null
+  private val askLocationPermission = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { granted ->
+    val then = afterLocationPermission
+    afterLocationPermission = null
+    // Approximate is enough for a shared place: either grant goes.
+    then?.invoke(granted.values.any { it })
+  }
   /** Shown over the lock screen only while a call is answered here; back to normal when none is left. */
   private val callsChanged: () -> Unit = {
     if (!calls.coordinator.hasCalls()) {
@@ -370,6 +378,58 @@ class MainActivity : TauriActivity() {
   fun openCall(sid: String) {
     pendingCallOpen = sid
     page("window.__anotherCallOpen && window.__anotherCallOpen(" + JSONObject.quote(sid) + ")")
+  }
+
+  /**
+   * One fix for the attach menu's Location (ui/src/state/content.ts
+   * `locate`): the location permission asked for where it was never
+   * granted, then the platform's current location from the best enabled
+   * provider (fused, GPS, network). The WebView's own geolocation is
+   * wry's WebChromeClient's to answer, which grants nothing, so the shell
+   * does it natively. Answered through `__anotherLocation({lat, lon,
+   * accuracy})` or `{error: denied|off|none}`. On the UI thread.
+   */
+  fun locate() {
+    val wanted = arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION)
+    val have = wanted.any { ContextCompat.checkSelfPermission(this, it) == PackageManager.PERMISSION_GRANTED }
+    if (have) {
+      currentFix()
+      return
+    }
+    afterLocationPermission?.invoke(false)
+    afterLocationPermission = { ok -> if (ok) currentFix() else locationAnswer(JSONObject().put("error", "denied")) }
+    askLocationPermission.launch(wanted)
+  }
+
+  @android.annotation.SuppressLint("MissingPermission")
+  private fun currentFix() {
+    val lm = getSystemService(android.location.LocationManager::class.java)
+    val providers = listOfNotNull(
+      if (Build.VERSION.SDK_INT >= 31) android.location.LocationManager.FUSED_PROVIDER else null,
+      android.location.LocationManager.GPS_PROVIDER,
+      android.location.LocationManager.NETWORK_PROVIDER,
+    )
+    val provider = providers.firstOrNull { runCatching { lm?.isProviderEnabled(it) == true }.getOrDefault(false) }
+    if (lm == null || provider == null) {
+      locationAnswer(JSONObject().put("error", "off"))
+      return
+    }
+    try {
+      lm.getCurrentLocation(provider, android.os.CancellationSignal(), mainExecutor) { loc ->
+        if (loc == null) locationAnswer(JSONObject().put("error", "none"))
+        else locationAnswer(
+          JSONObject().put("lat", loc.latitude).put("lon", loc.longitude)
+            .put("accuracy", if (loc.hasAccuracy()) loc.accuracy.toDouble() else 0.0)
+        )
+      }
+    } catch (e: Exception) {
+      Log.w(TAG, "no location: " + e.message)
+      locationAnswer(JSONObject().put("error", "none"))
+    }
+  }
+
+  private fun locationAnswer(answer: JSONObject) {
+    page("window.__anotherLocation && window.__anotherLocation(" + answer.toString() + ")")
   }
 
   /** Where the call's sound goes (CallAudio), to the page. */
@@ -876,6 +936,14 @@ class MainActivity : TauriActivity() {
      */
     @JavascriptInterface
     fun openFile(id: String, title: String): String = handOver(id, title, view = true)
+
+    // -- location (the attach menu's, state/content.ts) ----------------------------
+
+    /** One location fix for the page (MainActivity.locate), answered through `__anotherLocation`. */
+    @JavascriptInterface
+    fun locate() {
+      runOnUiThread { this@MainActivity.locate() }
+    }
 
     // -- links (state/links.ts) -------------------------------------------------
 

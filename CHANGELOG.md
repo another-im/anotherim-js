@@ -144,6 +144,20 @@ Built on libtacky 1.1.5 in the making (develop 371e1f78).
   simply dropped, with no question.
 
 **Added**
+- Hold the Send button, or right-click it, for two more ways to send.
+  "Send without sound": the message arrives as usual, but quietly -- no
+  sound and no vibration on the other side, only a notification waiting
+  in the tray -- for a message late at night; a bell-off mark sits by its
+  time, on their side and yours. "Schedule message…": in an hour, in 8
+  hours, tomorrow at 9:00, or any date and time you pick, with or without
+  sound; the message waits on your server (on Telegram itself for a
+  Telegram contact) and goes at that time even with every device of
+  yours switched off. A chat with messages waiting shows "2 scheduled"
+  over the message field; there each can be sent now, edited, moved to
+  another time or deleted, from any of your devices. In a group chat
+  scheduling works only once you are subscribed to it (the menu says so
+  otherwise); secret chats cannot be scheduled. Needs libtacky 1.1.4 and,
+  for scheduling, a server that offers it.
 - Captions go under the media, as Telegram and anotherim-desktop show
   them: a file with words is one message with the words under the file,
   and several files are one album with the caption under it, a reply
@@ -155,8 +169,9 @@ Built on libtacky 1.1.5 in the making (develop 371e1f78).
   fill in as the files come. An album of pictures and a document shows the
   pictures as a grid and the document under it.
 - The paperclip opens a menu: File, Location, Poll, Contact and Dice.
-  Location sends where you are, with a name and address if you like (in a
-  browser tab; the desktop and Android apps are not given a location).
+  Location sends where you are, with a name and address if you like (on
+  Android, which asks for the location permission the first time, and in a
+  browser tab; the desktop app is not given a location).
   Poll asks a question with 2 to 12 answers, one or several to pick, and
   anonymous in a Telegram chat. Contact shares someone from your contacts
   as a card. Dice rolls one of Telegram's six.
@@ -171,6 +186,8 @@ Built on libtacky 1.1.5 in the making (develop 371e1f78).
   timer set, a screenshot, someone joining, a theme or a gift -- is a
   centred line in your language; a pin's line takes you to the message.
   A Telegram secret chat's timer and screenshot notices look the same.
+- Words under a file or an album keep their @-mentions, and a contact's
+  page has Share contact… to send their card into another chat.
 - Telegram's hidden links show as links over their words, the address on
   hover and asked about before it opens; spoilers stay blurred until
   tapped.

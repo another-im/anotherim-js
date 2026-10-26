@@ -288,7 +288,8 @@ export class AimMessageRow extends LitElement {
                that spells itself out, and for a refused key opens the
                chat's Encryption information. */
             .meta .omemo,
-            .meta .pinned {
+            .meta .pinned,
+            .meta .silent {
                 display: inline-flex;
             }
 
@@ -1317,6 +1318,7 @@ export class AimMessageRow extends LitElement {
                     ${this.pinned ? html`<span class="pinned" title=${t('Pinned')}>${icon('pushPin', 12)}</span>` : nothing}
                     ${m.edited ? html`<span title=${t('Edited')}>${t('edited')}</span>` : nothing}
                     ${m.ttl ? this.#ttlMark(m) : nothing}
+                    ${m.silent ? silentMark() : nothing}
                     <span>${clock(m.newtimestamp || m.timestamp)}</span>
                     ${readHere ? this.#readEye(m) : nothing}
                     ${own ? this.#status() : nothing}
@@ -2802,4 +2804,13 @@ export function transportText(transport: string): string {
 function resourceOf(jid: string): string {
     const slash = jid.indexOf('/');
     return slash < 0 ? jid : jid.slice(slash + 1);
+}
+
+/**
+ * The bell-off by a quiet message's time (urn:tacky:silent:0): ours sent
+ * without sound, or theirs that came so. Monochrome, in the meta line's
+ * colour, as the pin.
+ */
+export function silentMark() {
+    return html`<span class="silent" title=${t('Sent without sound')} aria-label=${t('Sent without sound')}>${icon('notificationsOff', 12)}</span>`;
 }
