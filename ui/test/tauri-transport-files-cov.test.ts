@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { WAIT } from './timing.js';
 
 const invoke = vi.fn<(cmd: string, args?: unknown, options?: { headers?: Record<string, string> }) => Promise<unknown>>();
 vi.mock('@tauri-apps/api/core', () => ({ invoke }));
@@ -68,7 +69,7 @@ describe('a send the shell refused', () => {
         invoke.mockRejectedValueOnce(new Error('backend gone'));
         t.send(['account', 'list', {}, 1]);
         expect(invoke).toHaveBeenLastCalledWith('tacky_send', { frame: '["account","list",{},1]' });
-        await vi.waitFor(() => expect(errors).toHaveBeenCalledWith('anotherim: tacky_send failed', expect.objectContaining({ message: 'backend gone' })));
+        await vi.waitFor(() => expect(errors).toHaveBeenCalledWith('anotherim: tacky_send failed', expect.objectContaining({ message: 'backend gone' })), WAIT);
         await t.stop();
         // Stopped: nothing more goes to the shell.
         t.send(['account', 'list', {}, 2]);

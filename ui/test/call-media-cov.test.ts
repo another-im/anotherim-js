@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { applyPlayback, callSinks, releaseSinks } from '../src/views/call-media.js';
+import { WAIT } from './timing.js';
 
 /*
  * The speaker's volume and output onto a call's audio: an output the
@@ -25,7 +26,7 @@ describe('the speaker onto a call', () => {
         applyPlayback({ volume: 0.4, sinkId: 'headphones' });
         expect(audio.volume).toBe(0.4);
         expect(setSinkId).toHaveBeenCalledWith('headphones');
-        await vi.waitFor(() => expect(warn).toHaveBeenCalledWith('anotherim: setSinkId refused:', expect.any(Error)));
+        await vi.waitFor(() => expect(warn).toHaveBeenCalledWith('anotherim: setSinkId refused:', expect.any(Error)), WAIT);
 
         // Already there: asked nothing again.
         sink = 'headphones';

@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Backend } from '../src/protocol/backend.js';
 import { MockTransport } from '../src/protocol/mock/mock-transport.js';
 import { ACCOUNT } from '../src/protocol/mock/fixtures.js';
@@ -10,6 +10,7 @@ import { deviceLoginUri } from '../src/protocol/xmpp-uri.js';
 import { AimAppShell } from '../src/views/app-shell.js';
 import type { AimWelcome } from '../src/views/welcome.js';
 import type { AimAddAccount } from '../src/views/add-account.js';
+import { WAIT } from './timing.js';
 
 /** The client booted as `main.ts` boots it, over a mock with these accounts. */
 async function boot(options: { accounts?: string[]; storageStatus?: StorageStatus } = {}) {
@@ -34,11 +35,16 @@ async function boot(options: { accounts?: string[]; storageStatus?: StorageStatu
     return { transport, backend, store, shell, event };
 }
 
-const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
-
-async function settled(shell: AimAppShell, ms = 20) {
-    await wait(ms);
-    await shell.updateComplete;
+/**
+ * Until `check` holds with the shell drawn: the mock answers on timers (and
+ * connects an enabled account half a second later), which a loaded machine
+ * runs late, so each step waits for what it then asserts, not for a time.
+ */
+async function until(shell: AimAppShell, check: () => void) {
+    await vi.waitFor(async () => {
+        await shell.updateComplete;
+        check();
+    }, WAIT);
 }
 
 const welcomeOf = (shell: AimAppShell) => shell.shadowRoot!.querySelector<AimWelcome>('aim-welcome');
@@ -77,9 +83,10 @@ describe('the welcome screen in the shell', () => {
         expect(shell.shadowRoot!.querySelector('aim-storage-gate')).not.toBeNull();
         expect(welcomeOf(shell)).toBeNull();
         await store.api.storageUnlock('hunter2');
-        await settled(shell, 30);
-        expect(shell.shadowRoot!.querySelector('aim-storage-gate')).toBeNull();
-        expect(welcomeOf(shell)).not.toBeNull();
+        await until(shell, () => {
+            expect(shell.shadowRoot!.querySelector('aim-storage-gate')).toBeNull();
+            expect(welcomeOf(shell)).not.toBeNull();
+        });
         await backend.stop();
     });
 
@@ -137,9 +144,10 @@ describe('the welcome screen in the shell', () => {
         // short here; a real server's `connecting` keeps it up longer).
         expect(card.pendingAccount).toBe('me@another.im');
         expect(welcomeOf(shell)).not.toBeNull();
-        await settled(shell, 650);
-        expect(store.state.accounts).toEqual(['me@another.im']);
-        expect(welcomeOf(shell)).toBeNull();
+        await until(shell, () => {
+            expect(store.state.accounts).toEqual(['me@another.im']);
+            expect(welcomeOf(shell)).toBeNull();
+        });
         await backend.stop();
     });
 
@@ -176,9 +184,10 @@ describe('the welcome screen in the shell', () => {
         await signIn('me', 'pw');
         // Still the account the reader was on while the new one connects.
         expect(store.state.activeAccount).toBe(ACCOUNT);
-        await settled(shell, 650);
-        expect(store.state.accounts).toEqual([ACCOUNT, 'me@another.im']);
-        expect(store.state.activeAccount).toBe('me@another.im');
+        await until(shell, () => {
+            expect(store.state.accounts).toEqual([ACCOUNT, 'me@another.im']);
+            expect(store.state.activeAccount).toBe('me@another.im');
+        });
         // The chat of the account left behind is not the new one's to show.
         expect(store.state.openChat).toBe('');
         expect(sheetOf(shell)).toBeNull();
@@ -193,8 +202,11 @@ describe('the welcome screen in the shell', () => {
         expect(card.pendingAccount).toBe('me@another.im');
         // Refused before the mock would connect it.
         event('conn', 'AuthError', { acc: 'me@another.im', reason: 'not-authorized' });
-        await settled(shell, 650);
-        expect(card.pendingAccount).toBe('');
+        // Past the mock's own connected for it, which comes all the same: that must not bring it in front either.
+        await until(shell, () => {
+            expect(card.pendingAccount).toBe('');
+            expect(store.state.connState['me@another.im']).toBe('connected');
+        });
         expect(store.state.activeAccount).toBe(ACCOUNT);
         expect(store.state.openChat).toBe('pavel@another.im');
         // The sheet stays, with the form to correct.
@@ -212,18 +224,18 @@ describe('the welcome screen in the shell', () => {
             );
 
         restore('wrong');
-        await settled(shell, 30);
-        expect(welcome.restoreError).toBe('incorrect passphrase');
+        await until(shell, () => expect(welcome.restoreError).toBe('incorrect passphrase'));
         expect(welcome.busy).toBe(false);
         expect(welcome.shadowRoot!.querySelector('.restore-go')).toBeNull(); // the panel is folded; the error is a property
         expect(store.state.accounts).toEqual([]);
 
         restore('correct horse');
-        await settled(shell, 40);
-        expect(store.state.accounts).toEqual([ACCOUNT]);
+        await until(shell, () => {
+            expect(store.state.accounts).toEqual([ACCOUNT]);
+            expect(welcomeOf(shell)).toBeNull();
+            expect(store.ui.state.toast).toBe('Restored 1 account from the backup.');
+        });
         expect(store.state.storageStatus).toBe('unlocked');
-        expect(welcomeOf(shell)).toBeNull();
-        expect(store.ui.state.toast).toBe('Restored 1 account from the backup.');
         await backend.stop();
     });
 
@@ -231,13 +243,21 @@ describe('the welcome screen in the shell', () => {
         const { shell, store, backend } = await boot({ accounts: [] });
         const login = { jid: 'me@another.im', token: 'T/1=', ua: 'abc', mech: 'HT-SHA-256-NONE', ws: 'wss://another.im/ws' };
         const uri = deviceLoginUri(login);
+        // Each state the account goes through, as it goes: the mock connects it half a second on, which a slow run may be past.
+        const states: string[] = [];
+        store.subscribe(() => {
+            const now = store.state.connState['me@another.im'];
+            if (now && states.at(-1) !== now) states.push(now);
+        });
         welcomeOf(shell)!.dispatchEvent(
             new CustomEvent('qr-login', { detail: { ...login, uri }, bubbles: true, composed: true }),
         );
-        await settled(shell, 40);
-        expect(store.state.accounts).toEqual(['me@another.im']);
-        expect(store.state.connState['me@another.im']).toBe('connecting');
-        expect(welcomeOf(shell)).toBeNull();
+        await until(shell, () => {
+            expect(store.state.accounts).toEqual(['me@another.im']);
+            expect(welcomeOf(shell)).toBeNull();
+        });
+        // Added, then enabled: connecting (then connected, when the mock gets to it).
+        expect(states.slice(0, 2)).toEqual(['disconnected', 'connecting']);
         expect(store.ui.state.toast).toBe('');
         // Without a password, on the endpoint the code named.
         const info = await store.api.accountGet('me@another.im');
@@ -255,9 +275,10 @@ describe('the welcome screen in the shell', () => {
                 composed: true,
             }),
         );
-        await settled(shell, 40);
-        expect(store.state.accounts).toEqual(['me@another.im']);
-        expect(welcomeOf(shell)).toBeNull();
+        await until(shell, () => {
+            expect(store.state.accounts).toEqual(['me@another.im']);
+            expect(welcomeOf(shell)).toBeNull();
+        });
         await backend.stop();
     });
 
@@ -270,9 +291,10 @@ describe('the welcome screen in the shell', () => {
                 composed: true,
             }),
         );
-        await settled(shell, 40);
-        expect(store.ui.state.toast).toBe(
-            'Could not sign in with the code: not a device sign-in link (query type is "roster", not login)',
+        await until(shell, () =>
+            expect(store.ui.state.toast).toBe(
+                'Could not sign in with the code: not a device sign-in link (query type is "roster", not login)',
+            ),
         );
         expect(store.state.accounts).toEqual([]);
         expect(welcomeOf(shell)).not.toBeNull();
@@ -290,10 +312,11 @@ describe('the welcome screen in the shell', () => {
         expect(sheetOf(shell)?.stage).toBe('menu');
         store.signIn('me@example.org', 'pw');
         // The mock connects half a second after `account enable`.
-        await settled(shell, 650);
-        expect(store.state.accounts).toEqual(['me@example.org']);
-        expect(store.ui.state.toast).toBe('Contact request sent to bob@example.org.');
-        expect(welcomeOf(shell)).toBeNull();
+        await until(shell, () => {
+            expect(store.state.accounts).toEqual(['me@example.org']);
+            expect(store.ui.state.toast).toBe('Contact request sent to bob@example.org.');
+            expect(welcomeOf(shell)).toBeNull();
+        });
         await backend.stop();
     });
 });

@@ -90,8 +90,15 @@ interface Section {
 }
 
 // Stored rather than announced, so asked for each time the store opens; the
-// log switches are pushed to the backend from there too.
-onStoreOpen((store) => void preferences(store).refresh());
+// log switches are pushed to the backend from there too. A backend stopped
+// while the read is on its way (a window closing) refuses the rest: said,
+// not left an unhandled rejection.
+onStoreOpen(
+    (store) =>
+        void preferences(store)
+            .refresh()
+            .catch((err: unknown) => console.warn('anotherim: the preferences could not be read:', err instanceof Error ? err.message : String(err))),
+);
 // The bound on the kept copies of sent files (`state/outbox.ts`), applied
 // at start and after each upload that succeeds; a no-op in a browser tab.
 onStoreOpen((store) => outbox(store).start());

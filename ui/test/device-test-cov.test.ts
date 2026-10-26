@@ -2,6 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import '../src/views/device-test.js';
 import type { AimDeviceTest } from '../src/views/device-test.js';
+import { WAIT } from './timing.js';
 
 /** A stream whose tracks remember being stopped. */
 function fakeStream() {
@@ -70,7 +71,7 @@ describe('the device checks on the Calls page', () => {
         mediaDevices(undefined);
         const el = await mount({ kind: 'microphone' });
         btn(el).click();
-        await vi.waitFor(() => expect(sub(el).textContent).toContain('this browser offers no camera or microphone here'));
+        await vi.waitFor(() => expect(sub(el).textContent).toContain('this browser offers no camera or microphone here'), WAIT);
         expect(sub(el).classList.contains('error')).toBe(true);
         expect(sub(el).getAttribute('role')).toBe('alert');
     });
@@ -82,7 +83,7 @@ describe('the device checks on the Calls page', () => {
         const el = await mount({ kind: 'microphone' });
         expect(sub(el).textContent).toContain('Speak: the bar moves with your voice');
         btn(el).click();
-        await vi.waitFor(() => expect(el.shadowRoot!.querySelector('.meter')).toBeTruthy());
+        await vi.waitFor(() => expect(el.shadowRoot!.querySelector('.meter')).toBeTruthy(), WAIT);
         expect(md.getUserMedia).toHaveBeenCalledWith({ audio: true });
         const meter = el.shadowRoot!.querySelector('.meter')!;
         // 0.5 RMS on the log scale: 1 + log10(0.5001)/2.5 ≈ 0.88.
@@ -160,7 +161,7 @@ describe('the device checks on the Calls page', () => {
         await el.updateComplete;
         el.deviceId = 'cam-2';
         await el.updateComplete;
-        await vi.waitFor(() => expect(md.getUserMedia).toHaveBeenLastCalledWith({ video: { deviceId: { exact: 'cam-2' } } }));
+        await vi.waitFor(() => expect(md.getUserMedia).toHaveBeenLastCalledWith({ video: { deviceId: { exact: 'cam-2' } } }), WAIT);
         expect(first.tracks[0]!.stop).toHaveBeenCalled();
         // Left: the device closes.
         el.remove();

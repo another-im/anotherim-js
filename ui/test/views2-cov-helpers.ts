@@ -4,6 +4,7 @@ import { MockTransport } from '../src/protocol/mock/mock-transport.js';
 import { Store } from '../src/state/store.js';
 import type { AimOverlays } from '../src/views/overlays.js';
 import '../src/views/overlays.js';
+import { WAIT } from './timing.js';
 
 /*
  * The views2 coverage tests' rig: a store over the mock backend, the calls
@@ -50,7 +51,7 @@ export async function rig(options: ConstructorParameters<typeof MockTransport>[0
 }
 
 /** Wait until `test` holds (or `ms` pass), polling. */
-export async function until(test: () => boolean, ms = 3000): Promise<void> {
+export async function until(test: () => boolean, ms = WAIT.timeout): Promise<void> {
     const end = Date.now() + ms;
     while (!test() && Date.now() < end) await new Promise((r) => setTimeout(r, 5));
 }

@@ -23,6 +23,7 @@ import { Notifications, TauriNotifier, WebNotifier, chatSound, chosenNoticeSound
 import { Store } from '../src/state/store.js';
 import { answerLists, chatRow, seededStore } from './seeded-store.js';
 import { fakeBackend, flush } from './fake-transport.js';
+import { WAIT } from './timing.js';
 
 /*
  * Notices from the live session (state/notifications.ts): which `<Notify>`
@@ -441,7 +442,7 @@ describe('TauriNotifier', () => {
             expect(asked()).toEqual([
                 ['notify_show', { key: keyFor(ANN, MIRA), title: 'Mira', body: 'hi', icon: null }],
                 ['notify_withdraw', { key: keyFor(ANN, MIRA) }],
-            ]),
+            ]), WAIT,
         );
     });
 
@@ -453,7 +454,7 @@ describe('TauriNotifier', () => {
             expect(asked('notify_show')).toEqual([
                 ['notify_show', { key: keyFor(ANN, MIRA), title: 'Mira', body: 'hi', icon: null, silent: true }],
                 ['notify_show', { key: keyFor(ANN, ROOM), title: 'Mira', body: 'hi', icon: null, silent: true }],
-            ]),
+            ]), WAIT,
         );
     });
 
@@ -476,7 +477,7 @@ describe('TauriNotifier', () => {
         const tauri = new TauriNotifier(() => undefined);
         invoke.mockRejectedValueOnce(new Error('no bus'));
         tauri.show(keyFor(ANN, MIRA), alert());
-        await vi.waitFor(() => expect(warn).toHaveBeenCalledWith('anotherim: notify_show failed', expect.any(Error)));
+        await vi.waitFor(() => expect(warn).toHaveBeenCalledWith('anotherim: notify_show failed', expect.any(Error)), WAIT);
         warn.mockRestore();
     });
 });

@@ -13,6 +13,7 @@ import '../src/views/storage-gate.js';
 import '../src/views/app-shell.js';
 import type { AimStorageGate } from '../src/views/storage-gate.js';
 import type { AimWelcome } from '../src/views/welcome.js';
+import { WAIT } from './timing.js';
 
 /*
  * Encryption on by default (the user, 2026-10-25: "default on - encryption
@@ -29,7 +30,7 @@ import type { AimWelcome } from '../src/views/welcome.js';
 
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
-async function until(ok: () => boolean, what: string, ms = 2000) {
+async function until(ok: () => boolean, what: string, ms = WAIT.timeout) {
     const end = Date.now() + ms;
     while (!ok()) {
         if (Date.now() > end) throw new Error(`never: ${what}`);

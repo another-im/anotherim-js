@@ -3,6 +3,7 @@ import type { TackyApi } from '../src/protocol/api.js';
 import { httpGet } from '../src/protocol/http.js';
 import { thumbnail } from '../src/protocol/thumbs.js';
 import { Attachments } from '../src/state/attachments.js';
+import { WAIT } from './timing.js';
 
 /*
  * The thumbnails a row draws are kept (the user, 2026-10-02: "previews
@@ -68,7 +69,7 @@ function attachments(api: TackyApi): Attachments {
     return a;
 }
 
-async function until(done: () => boolean, ms = 2000): Promise<void> {
+async function until(done: () => boolean, ms = WAIT.timeout): Promise<void> {
     const deadline = Date.now() + ms;
     while (!done()) {
         if (Date.now() > deadline) throw new Error('it never settled');

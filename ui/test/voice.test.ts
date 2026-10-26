@@ -9,6 +9,7 @@ import { asOggOpus, canRecord, offeredTypes, VoiceRecorder } from '../src/state/
 import { AimVoiceNote, clock } from '../src/views/voice-note.js';
 import '../src/views/composer.js';
 import type { AimComposer } from '../src/views/composer.js';
+import { WAIT } from './timing.js';
 
 /** ffmpeg's two seconds of Ogg Opus (tools/media-samples); a path, happy-dom's URL being no file URL. */
 const OPUS_OGG = join(dirname(fileURLToPath(import.meta.url)), '../../tools/media-samples/opus.ogg');
@@ -262,7 +263,7 @@ describe('<aim-voice-note>', () => {
         document.body.appendChild(el);
         await el.updateComplete;
         el.shadowRoot!.querySelector<HTMLButtonElement>('.play')!.click();
-        await vi.waitFor(() => expect(play).toHaveBeenCalledTimes(2));
+        await vi.waitFor(() => expect(play).toHaveBeenCalledTimes(2), WAIT);
         expect(fetched).toHaveBeenCalledWith('blob:ogg');
         expect(made!.type).toBe('audio/webm');
         expect(webmOpusPackets(new Uint8Array(await made!.arrayBuffer()))!.packets).toEqual(oggOpusPackets(ogg)!.packets);
@@ -287,7 +288,7 @@ describe('<aim-voice-note>', () => {
         await vi.waitFor(async () => {
             await el.updateComplete;
             expect(el.shadowRoot!.querySelector('.error')?.textContent).toBe('Failed');
-        });
+        }, WAIT);
         el.remove();
     });
 

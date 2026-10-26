@@ -476,5 +476,12 @@ export default defineConfig({
         // per-file `@vitest-environment` comment picks the second.
         environment: 'node',
         include: ['test/**/*.test.ts'],
+        // A test's whole budget, not a race window: the tests wait for the
+        // state they assert (vi.waitFor, bounded at 10 s) rather than for a
+        // fixed time, and on a machine loaded several times over its cores a
+        // test that takes 300 ms alone can take seconds. Five (vitest's
+        // default) failed tests that were only slow; a hang still ends.
+        testTimeout: 30_000,
+        hookTimeout: 30_000,
     },
 });

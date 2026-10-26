@@ -7,6 +7,7 @@ import type { AimVideoNote } from '../src/views/video-note.js';
 import type { AimVoiceNote } from '../src/views/voice-note.js';
 import '../src/views/video-note.js';
 import '../src/views/voice-note.js';
+import { WAIT } from './timing.js';
 
 /*
  * The voice note's and the round video note's player: playing once the
@@ -57,7 +58,7 @@ describe('<aim-voice-note>', () => {
         expect(play).not.toHaveBeenCalled();
         el.src = 'blob:note';
         await el.updateComplete;
-        await vi.waitFor(() => expect(play).toHaveBeenCalledOnce());
+        await vi.waitFor(() => expect(play).toHaveBeenCalledOnce(), WAIT);
         await el.updateComplete;
         expect(button(el, '.play').title).toBe('Pause');
         button(el, '.play').click();
@@ -108,7 +109,7 @@ describe('<aim-voice-note>', () => {
         await vi.waitFor(async () => {
             await el.updateComplete;
             expect(el.shadowRoot!.querySelector('.error')?.textContent).toBe('Failed');
-        });
+        }, WAIT);
         expect(play).toHaveBeenCalledTimes(2);
         // The WebM it was handed failing too is the end of it.
         el.shadowRoot!.querySelector('audio')!.dispatchEvent(new Event('error'));
@@ -123,7 +124,7 @@ describe('<aim-voice-note>', () => {
         vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {});
         const el = await voice((v) => (v.src = 'blob:ogg'));
         el.shadowRoot!.querySelector('audio')!.dispatchEvent(new Event('error'));
-        await vi.waitFor(() => expect(el.shadowRoot!.querySelector('audio')!.src).toContain('blob:webm'));
+        await vi.waitFor(() => expect(el.shadowRoot!.querySelector('audio')!.src).toContain('blob:webm'), WAIT);
         await el.updateComplete;
         expect(el.shadowRoot!.querySelector('.error')).toBeNull();
     });
@@ -135,7 +136,7 @@ describe('<aim-voice-note>', () => {
         await vi.waitFor(async () => {
             await el.updateComplete;
             expect(el.shadowRoot!.querySelector('.error')?.textContent).toBe('Failed');
-        });
+        }, WAIT);
     });
 });
 
@@ -209,7 +210,7 @@ describe('<aim-video-note>', () => {
         expect(asked).toHaveBeenCalledOnce();
         el.src = 'blob:clip';
         await el.updateComplete;
-        await vi.waitFor(() => expect(play).toHaveBeenCalled());
+        await vi.waitFor(() => expect(play).toHaveBeenCalled(), WAIT);
         await el.updateComplete;
         expect(el.shadowRoot!.querySelector('video')!.muted).toBe(false);
         expect(button(el, 'button.face').getAttribute('aria-label')).toBe('Pause video message');
@@ -237,12 +238,12 @@ describe('<aim-video-note>', () => {
             await vi.waitFor(async () => {
                 await el.updateComplete;
                 expect(el.shadowRoot!.querySelector('.time')!.textContent).toBe('Failed');
-            });
+            }, WAIT);
             expect(button(el, 'button.face').getAttribute('aria-label')).toBe('Video message could not be loaded; tap to try again');
             refuse = false;
             play.mockClear();
             button(el, 'button.face').click();
-            await vi.waitFor(() => expect(play).toHaveBeenCalled());
+            await vi.waitFor(() => expect(play).toHaveBeenCalled(), WAIT);
             await el.updateComplete;
             expect(el.shadowRoot!.querySelector('.time')!.textContent).not.toBe('Failed');
         } finally {

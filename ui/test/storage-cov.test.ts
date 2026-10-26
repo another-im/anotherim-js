@@ -7,6 +7,7 @@ import { desktopKey } from '../src/state/desktop-key.js';
 import { Store } from '../src/state/store.js';
 import { fakeBackend, flush } from './fake-transport.js';
 import { autoAnswer, begunStore, fakeShell, until } from './state-cov-helpers.js';
+import { WAIT } from './timing.js';
 
 /*
  * The mock build's stand-in for the Android shell's key store
@@ -17,7 +18,7 @@ import { autoAnswer, begunStore, fakeShell, until } from './state-cov-helpers.js
 
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
-async function waitFor(ok: () => boolean, what: string, ms = 2000) {
+async function waitFor(ok: () => boolean, what: string, ms = WAIT.timeout) {
     const end = Date.now() + ms;
     while (!ok()) {
         if (Date.now() > end) throw new Error(`never: ${what}`);

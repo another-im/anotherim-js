@@ -4,6 +4,7 @@ import { HISTORY } from '../src/protocol/mock/fixtures.js';
 import { USE_THREADS } from '../src/state/preferences.js';
 import { threads } from '../src/state/threads.js';
 import { rig, tick, type Rig } from './state-cov-helpers-a.js';
+import { WAIT } from './timing.js';
 
 /*
  * Threads when the backend does not cooperate: the list of threads or a
@@ -51,9 +52,12 @@ describe('threads the backend will not list', () => {
         const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
         const store = await withThreads(['message.history#thread']);
         await threads(store).refresh();
-        await tick(20);
+        // The repliers are asked for once the list is in, and refused a turn later.
+        await vi.waitFor(
+            () => expect(warn).toHaveBeenCalledWith('anotherim: message history (thread repliers) failed:', 'message.history#thread refused'),
+            WAIT,
+        );
         expect(threads(store).list.length).toBeGreaterThan(0);
-        expect(warn).toHaveBeenCalledWith('anotherim: message history (thread repliers) failed:', 'message.history#thread refused');
         expect(threads(store).summaryFor(ROOT)).toMatchObject({ thread: 'oid-mallard', repliers: [] });
     });
 });

@@ -13,6 +13,7 @@ import '../src/views/chat-view.js';
 import '../src/views/overlays.js';
 import type { AimChatView } from '../src/views/chat-view.js';
 import type { AimOverlays } from '../src/views/overlays.js';
+import { WAIT } from './timing.js';
 
 /**
  * The copies of sent files the shell keeps are bounded (the user, 2026-10-01:
@@ -29,7 +30,7 @@ const PAVEL = 'pavel@another.im';
 const file = (name: string, size: number, type = 'application/pdf') => new File([new Uint8Array(size)], name, { type });
 
 /** Spin until a condition holds, or give up rather than hang the run. */
-async function until(done: () => boolean, ms = 3000): Promise<void> {
+async function until(done: () => boolean, ms = WAIT.timeout): Promise<void> {
     const deadline = Date.now() + ms;
     while (!done()) {
         if (Date.now() > deadline) throw new Error('it never settled');

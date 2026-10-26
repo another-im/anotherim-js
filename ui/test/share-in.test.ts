@@ -12,6 +12,7 @@ import '../src/views/chat-picker.js';
 import { sheetRenderer } from '../src/views/sheets/registry.js';
 import { render } from 'lit';
 import { flush } from './fake-transport.js';
+import { WAIT } from './timing.js';
 
 const ACC = 'ann@another.im';
 const BOB = 'bob@example.org';
@@ -153,7 +154,7 @@ describe('a share in the running app', () => {
         expect(action().disabled).toBe(false);
         expect(action().textContent!.trim()).toBe('Open chat');
         action().click();
-        await vi.waitFor(() => expect(drafts(store).get(ACC, PAVEL).tray).toHaveLength(2));
+        await vi.waitFor(() => expect(drafts(store).get(ACC, PAVEL).tray).toHaveLength(2), WAIT);
         expect(store.state.openChat).toBe(PAVEL);
         const d = drafts(store).get(ACC, PAVEL);
         expect(d.tray.map((f) => [f.name, f.mime])).toEqual([

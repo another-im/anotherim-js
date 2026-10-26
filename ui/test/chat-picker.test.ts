@@ -8,6 +8,7 @@ import { Store } from '../src/state/store.js';
 import { gateways } from '../src/state/gateways.js';
 import { addressShaped, type AimChatPicker } from '../src/views/chat-picker.js';
 import { flush } from './fake-transport.js';
+import { WAIT } from './timing.js';
 
 const ACC = 'ann@another.im';
 const BOB = 'bob@example.org';
@@ -490,6 +491,7 @@ describe('the new chat picker', () => {
         expect(verdict.dataset.kind).toBe('matrix');
         expect(root.querySelector('#new-chat-add')).not.toBeNull();
         expect(action().disabled).toBe(false);
+        // Past the resolver's pause (250 ms, its timer due before this one): still nothing asked of tacky.
         await new Promise((done) => setTimeout(done, 300));
         expect(request.mock.calls.filter(([m, f]) => m === 'gateway' && f === 'resolve')).toEqual([]);
         // A room: joined, not added -- the roster tick goes.
@@ -515,10 +517,14 @@ describe('the new chat picker', () => {
         const asked = vi.spyOn(plain.store.backend, 'request');
         await plain.type('@alice:matrix.org');
         expect(plain.root.querySelector('.picker-address .resolution')!.textContent).toBe('Looking up…');
-        await new Promise((done) => setTimeout(done, 300));
-        expect(asked.mock.calls.filter(([m, f]) => m === 'gateway' && f === 'resolve').map((c) => (c[2] as { address: string }).address)).toEqual([
-            '@alice:matrix.org',
-        ]);
+        // Asked once the typing pauses.
+        await vi.waitFor(
+            () =>
+                expect(asked.mock.calls.filter(([m, f]) => m === 'gateway' && f === 'resolve').map((c) => (c[2] as { address: string }).address)).toEqual([
+                    '@alice:matrix.org',
+                ]),
+            WAIT,
+        );
         plain.el.remove();
     });
 

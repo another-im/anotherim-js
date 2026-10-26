@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { fakeBackend, flush } from './fake-transport.js';
 import { serveWorkerHttp } from '../src/protocol/worker-http.js';
+import { WAIT } from './timing.js';
 
 /*
  * The page's fetches for the wasm worker (protocol/worker-http.ts): an
@@ -15,7 +16,7 @@ describe('the worker\'s HTTP, made by the page', () => {
         serveWorkerHttp(backend, doFetch as typeof fetch);
         transport.event('file', 'Transfer', { id: 't1', url: 'https://idp.example/.well-known/x', max_bytes: 10 });
         transport.event('file', 'Transfer', { id: 't2', url: 'https://idp.example/.well-known/y', max_bytes: 30 });
-        await vi.waitFor(() => expect(transport.calls('file', 'transfer_done')).toHaveLength(2));
+        await vi.waitFor(() => expect(transport.calls('file', 'transfer_done')).toHaveLength(2), WAIT);
         const done = transport.calls('file', 'transfer_done').map(([a]) => a);
         expect(done).toContainEqual({ id: 't1', status: 0, error: 'too large' });
         expect(done).toContainEqual({ id: 't2', status: 200, error: '', body: 'x'.repeat(20), url: 'https://idp.example/.well-known/y' });

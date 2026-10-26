@@ -6,6 +6,7 @@ import { Store } from '../src/state/store.js';
 import { backupControl, defaultBackupName } from '../src/state/backup.js';
 import '../src/views/backup-sheet.js';
 import type { AimBackupSheet } from '../src/views/backup-sheet.js';
+import { WAIT } from './timing.js';
 
 /*
  * The "Back up…" sheet as the reader uses it: the passphrase twice, the plain
@@ -37,7 +38,7 @@ async function type(el: AimBackupSheet, input: HTMLInputElement, value: string) 
 
 async function submit(el: AimBackupSheet) {
     q<HTMLFormElement>(el.shadowRoot!, 'form')!.dispatchEvent(new Event('submit', { cancelable: true }));
-    await vi.waitFor(() => expect(backupControl(el.store).busy).toBe(false));
+    await vi.waitFor(() => expect(backupControl(el.store).busy).toBe(false), WAIT);
     await el.updateComplete;
 }
 
@@ -121,7 +122,7 @@ describe('the Back up sheet', () => {
         await type(el, q<HTMLInputElement>(root, '#backup-passphrase')!, 'pp');
         await type(el, q<HTMLInputElement>(root, '#backup-confirm')!, 'pp');
         q<HTMLFormElement>(root, 'form')!.dispatchEvent(new Event('submit', { cancelable: true }));
-        await vi.waitFor(() => expect(b.busy).toBe(true));
+        await vi.waitFor(() => expect(b.busy).toBe(true), WAIT);
         await el.updateComplete;
         expect(q(root, '.progress')!.textContent).toContain(`Writing ${defaultBackupName(new Date(), 'sealed')}`);
         expect(q<HTMLInputElement>(root, '#backup-plain')!.disabled).toBe(true);
@@ -132,7 +133,7 @@ describe('the Back up sheet', () => {
         // A second submit while busy writes nothing more.
         q<HTMLFormElement>(root, 'form')!.dispatchEvent(new Event('submit', { cancelable: true }));
         release();
-        await vi.waitFor(() => expect(b.busy).toBe(false));
+        await vi.waitFor(() => expect(b.busy).toBe(false), WAIT);
         await el.updateComplete;
         expect(store.api.storageExport).toHaveBeenCalledTimes(1);
         expect(q(root, '.result')!.textContent).toContain('No account is in it.');

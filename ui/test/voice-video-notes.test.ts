@@ -34,6 +34,7 @@ import '../src/views/video-note.js';
 import type { AimVideoNote } from '../src/views/video-note.js';
 import '../src/views/message-row.js';
 import type { AimMessageRow } from '../src/views/message-row.js';
+import { WAIT } from './timing.js';
 
 /*
  * Voice messages and video messages ("circles", as Telegram draws them): the
@@ -211,11 +212,13 @@ async function tap(el: AimComposer) {
     await el.updateComplete;
 }
 
-/** Hold the record button long enough to record, and let the recorder start. */
+/** Hold the record button long enough to record (HOLD_MS, 250), and let the recorder start or fail. */
 async function hold(el: AimComposer) {
     pointer(mic(el)!, 'pointerdown');
-    await wait(300);
-    await el.updateComplete;
+    await vi.waitFor(async () => {
+        await el.updateComplete;
+        expect(q(el, '.recording') ?? q(el, '.voice-error')).not.toBeNull();
+    }, WAIT);
 }
 
 describe('the composer: the record button in place of Send', () => {
@@ -508,7 +511,7 @@ describe('recording a video message', () => {
         const limit = vi.fn();
         r.onLimit = limit;
         await r.start();
-        await wait(60);
+        await vi.waitFor(() => expect(limit).toHaveBeenCalled(), WAIT);
         expect(limit).toHaveBeenCalledOnce();
         r.cancel();
     });
@@ -586,14 +589,13 @@ describe('sending a video message', () => {
             notify(m, n, a);
         };
         store.sendVideoNote(new Blob([new Uint8Array(64)], { type: 'video/mp4' }), 4100, 384);
-        const deadline = Date.now() + 3000;
-        while (!notifies.some(([m, n]) => m === 'message' && n === 'send_file') && Date.now() < deadline) await wait(5);
+        await vi.waitFor(() => expect(notifies.some(([m, n]) => m === 'message' && n === 'send_file')).toBe(true), WAIT);
         const args = notifies.find(([m, n]) => m === 'message' && n === 'send_file')![2];
         expect(args).toMatchObject({ mime: 'video/mp4', kind: 'video_note', duration: 4100, width: 384, height: 384 });
         expect(String(args.name)).toMatch(/^video-message-.+\.mp4$/);
         expect(String(args.path)).toMatch(/\.mp4$/);
         const ours = () => store.state.messages.find((m) => m.is_outgoing && m.content?.attachments?.[0]?.kind === 'video_note');
-        while (!ours() && Date.now() < deadline) await wait(5);
+        await vi.waitFor(() => expect(ours()).toBeTruthy(), WAIT);
         const row = ours()!;
         expect(row.content!.attachments![0]!.duration).toBe(4100);
         await backend.stop();

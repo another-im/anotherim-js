@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { Backend } from '../src/protocol/backend.js';
 import type { InboundFrame, JsonValue } from '../src/protocol/frames.js';
 import type { Message } from '../src/protocol/model.js';
@@ -8,6 +8,7 @@ import { Store } from '../src/state/store.js';
 import { unreadTotal } from '../src/state/unread.js';
 import { AimAppShell } from '../src/views/app-shell.js';
 import { TapTransport } from './catchup-replay.js';
+import { WAIT } from './timing.js';
 
 /*
  * A reconnect and its catch-up through the whole page, as libtacky 1.0.8
@@ -48,8 +49,15 @@ describe('a reconnect and its catch-up through the whole page', () => {
         await backend.start();
         await store.begin();
         await store.openChat(OPEN, ACCOUNT);
+        // The boot's own session up (the mock says connected 400 ms after
+        // the start) and everything it asked for answered: nothing of it
+        // left to land among what the reconnect below is counted for.
+        await vi.waitFor(() => {
+            expect(store.state.connState[ACCOUNT]).toBe('connected');
+            expect(backend.pendingCount).toBe(0);
+        }, WAIT);
         for (let i = 0; i < 30; i++) await nextTask();
-        await new Promise((r) => setTimeout(r, 100));
+        await vi.waitFor(() => expect(backend.pendingCount).toBe(0), WAIT);
         // happy-dom lays nothing out, so the feed reads as scrolled to the top.
         store.history.loadOlder = () => {};
 
@@ -109,6 +117,9 @@ describe('a reconnect and its catch-up through the whole page', () => {
             await nextTask();
         }
         for (let i = 0; i < 10; i++) await nextTask();
+        // The open chat's page read again and drawn with the three stored rows,
+        // then a while longer for any ask that should not come.
+        await vi.waitFor(() => expect(feed().size).toBe(before.size + 3), WAIT);
         await new Promise((r) => setTimeout(r, 300));
         transport.inner.send = send;
 

@@ -8,6 +8,7 @@ import '../src/views/features.js';
 import '../src/views/chat-view.js';
 import '../src/views/overlays.js';
 import type { AimChatView } from '../src/views/chat-view.js';
+import { WAIT } from './timing.js';
 
 /**
  * A file that did not get through stays in the history (the user, 2026-10-01:
@@ -25,7 +26,7 @@ const POND = 'https://example.org/upload/pond.jpg';
 const pdf = () => new File(['%PDF-1.4 minutes'], 'minutes.pdf', { type: 'application/pdf' });
 
 /** Spin until a condition holds, or give up rather than hang the run. */
-async function until(done: () => boolean, ms = 3000): Promise<void> {
+async function until(done: () => boolean, ms = WAIT.timeout): Promise<void> {
     const deadline = Date.now() + ms;
     while (!done()) {
         if (Date.now() > deadline) throw new Error('it never settled');

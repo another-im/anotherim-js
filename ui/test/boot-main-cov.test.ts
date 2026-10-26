@@ -31,6 +31,7 @@ import { useTrayShell } from '../src/state/tray.js';
 import { useWindowShell } from '../src/state/window-frame.js';
 import { usePageWindows } from '../src/state/windows.js';
 import { useShellDrops } from '../src/state/file-drop.js';
+import { WAIT } from './timing.js';
 
 /** What the Tauri window's page has: the shell's IPC, here the mock above. */
 const tauriInternals = {
@@ -87,7 +88,7 @@ describe('boot in the desktop shell', () => {
     it('takes the shell’s tray, window frame and push, notices through the shell, and the trace asked for', async () => {
         g.__TAURI_INTERNALS__ = tauriInternals;
         const app = await boot('backend=mock&quiet&trace=upload');
-        await vi.waitFor(() => expect(invoke.mock.calls.map((c) => c[0])).toContain('tray_status'));
+        await vi.waitFor(() => expect(invoke.mock.calls.map((c) => c[0])).toContain('tray_status'), WAIT);
         await wait(10);
         expect(document.body.querySelector('aim-app-shell')).toBeTruthy();
         expect(app.store.feature('notifications', () => 'none')).not.toBe('none');
@@ -114,7 +115,7 @@ describe('boot in a browser tab', () => {
         expect(app.store.state.openChat).toBeFalsy();
         const jid = chat ?? 'pavel@another.im';
         for (const fn of listeners) fn(new MessageEvent('message', { data: { type: 'anotherim:open-chat', acc, jid } }));
-        await vi.waitFor(() => expect(app.store.state.openChat).toBe(jid));
+        await vi.waitFor(() => expect(app.store.state.openChat).toBe(jid), WAIT);
     });
 
     it('says when the service worker does not register, and starts all the same', async () => {
@@ -127,7 +128,7 @@ describe('boot in a browser tab', () => {
 
     it('opens the chat a notice named in the address, when there was no window to raise', async () => {
         const app = await boot('backend=mock&quiet&acc=ann@another.im&chat=pavel@another.im');
-        await vi.waitFor(() => expect(app.store.state.openChat).toBe('pavel@another.im'));
+        await vi.waitFor(() => expect(app.store.state.openChat).toBe('pavel@another.im'), WAIT);
     });
 
     it('starts all the same on a backend that cannot say its log level, tracing nothing', async () => {

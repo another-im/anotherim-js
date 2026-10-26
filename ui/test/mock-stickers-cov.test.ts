@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { freshMock, mockRig, type MockRig } from './mock-cov-helpers.js';
 import { ACCOUNT } from '../src/protocol/mock/fixtures.js';
 import type { Message } from '../src/protocol/model.js';
+import { WAIT } from './timing.js';
 
 /*
  * The mock's stickers (protocol/mock/stickers.ts): the account's packs, the
@@ -171,10 +172,10 @@ describe('the faces, drawn where there is a canvas', () => {
 
         rig = await mockRig({}, await freshMock());
         await rig.after(400);
-        await vi.waitFor(() => expect(put).toHaveBeenCalled());
+        await vi.waitFor(() => expect(put).toHaveBeenCalled(), WAIT);
         expect(open).toHaveBeenCalledWith('anotherim-attachments');
         // 5 + 7 + 6 + 4 faces, each put once.
-        await vi.waitFor(() => expect(put).toHaveBeenCalledTimes(22));
+        await vi.waitFor(() => expect(put).toHaveBeenCalledTimes(22), WAIT);
         const [url, res] = put.mock.calls[0]!;
         expect(url).toBe('https://stickers.mock.another.im/EpRv28DHHzFrE4zd%2BxaNpVb4-0.png');
         expect(res.headers.get('Content-Type')).toBe('image/png');
@@ -188,7 +189,7 @@ describe('the faces, drawn where there is a canvas', () => {
         // A pack made later is drawn too, and the change told once its faces are in the cache.
         const drawnBefore = log.filter((l) => l.startsWith('fill=#1b')).length;
         await rig.call('stickers', 'create_pack', { acc, name: 'Mine', files: [{ name: 'One' }] });
-        await vi.waitFor(() => expect(rig.seen('stickers', 'PacksChanged')).toHaveLength(1));
+        await vi.waitFor(() => expect(rig.seen('stickers', 'PacksChanged')).toHaveLength(1), WAIT);
         expect(log.filter((l) => l.startsWith('fill=#1b')).length).toBe(drawnBefore + 1);
     });
 
@@ -214,7 +215,7 @@ describe('the faces, drawn where there is a canvas', () => {
         vi.stubGlobal('caches', { open });
         rig = await mockRig({}, await freshMock());
         await rig.after(400);
-        await vi.waitFor(() => expect(open).toHaveBeenCalled());
+        await vi.waitFor(() => expect(open).toHaveBeenCalled(), WAIT);
         await expect(rig.call('stickers', 'packs', { acc })).resolves.toHaveLength(1);
     });
 

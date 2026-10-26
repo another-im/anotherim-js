@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { WAIT } from './timing.js';
 
 /*
  * The page's entry (main.ts): the theme, scale and language settled first,
@@ -26,7 +27,7 @@ async function start(query: string): Promise<void> {
     vi.resetModules();
     await import('../src/main.js');
     // The entry starts itself and returns nothing to wait on.
-    await vi.waitFor(() => expect(bootMain.mock.calls.length + consoleStart.mock.calls.length).toBeGreaterThan(0));
+    await vi.waitFor(() => expect(bootMain.mock.calls.length + consoleStart.mock.calls.length).toBeGreaterThan(0), WAIT);
     await new Promise((r) => setTimeout(r, 0));
 }
 
@@ -60,12 +61,12 @@ describe('the page’s entry', () => {
         const error = vi.spyOn(console, 'error').mockImplementation(() => undefined);
         bootMain.mockRejectedValue(new Error('the wasm did not load'));
         await start('');
-        await vi.waitFor(() => expect(document.body.textContent).toBe('another.im failed to start: the wasm did not load'));
+        await vi.waitFor(() => expect(document.body.textContent).toBe('another.im failed to start: the wasm did not load'), WAIT);
         expect(error).toHaveBeenCalled();
 
         bootMain.mockRejectedValue('plain words');
         await start('');
-        await vi.waitFor(() => expect(document.body.textContent).toBe('another.im failed to start: plain words'));
+        await vi.waitFor(() => expect(document.body.textContent).toBe('another.im failed to start: plain words'), WAIT);
     });
 
     it('names a store another tab holds as that, not as a failure', async () => {
@@ -73,7 +74,7 @@ describe('the page’s entry', () => {
         bootMain.mockRejectedValue(Object.assign(new Error('busy'), { code: 'store-busy' }));
         await start('');
         await vi.waitFor(() =>
-            expect(document.body.textContent).toBe('another.im is already open in another tab. Use that tab, or close it and reload this one.'),
+            expect(document.body.textContent).toBe('another.im is already open in another tab. Use that tab, or close it and reload this one.'), WAIT,
         );
     });
 });

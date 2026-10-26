@@ -27,6 +27,7 @@ import { AimComposer, LONG_PRESS_MS, type SendMenuDetail } from '../src/views/co
 import type { AimScheduleSheet } from '../src/views/schedule-sheet.js';
 import type { AimScheduledView } from '../src/views/scheduled-view.js';
 import { laterDay, laterLabel } from '../src/views/format.js';
+import { waitUntil } from './timing.js';
 
 /*
  * Silent and scheduled send (the user, 2026-10-26; libtacky 1.1.4's
@@ -67,7 +68,7 @@ async function onMock(chat = PAVEL) {
 
 /** Until `fn` holds, or the test's own timeout. */
 async function until(fn: () => boolean) {
-    for (let i = 0; i < 200 && !fn(); i++) await settle(10);
+    await waitUntil(fn);
     expect(fn()).toBe(true);
 }
 

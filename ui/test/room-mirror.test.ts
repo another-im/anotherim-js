@@ -6,6 +6,7 @@ import { mutes } from '../src/state/mute.js';
 import { RoomMirror, levelOf } from '../src/state/room-mirror.js';
 import { Store } from '../src/state/store.js';
 import { fakeBackend, flush, type FakeTransport } from './fake-transport.js';
+import { WAIT } from './timing.js';
 
 /*
  * A room's level and pin mirrored into its bookmark (the user, 2026-10-25,
@@ -197,10 +198,8 @@ describe('an end kept on this device', () => {
         transport.event('conn', 'State', { acc: ACC, state: 'connected' });
         await flush();
         await rows(transport, [bookmark({ notification: 'never' })]);
-        await new Promise((r) => setTimeout(r, 1100));
-        await flush();
-        // The row says mentions only now: that is what goes.
-        expect(levels(transport)).toEqual([[ROOM, 'on-mention']]);
+        // The row says mentions only now: that is what goes, a second past the end.
+        await vi.waitFor(() => expect(levels(transport)).toEqual([[ROOM, 'on-mention']]), WAIT);
         expect(localStorage.getItem('anotherim.room-level-ends')).toBeNull();
         // The first read was only noted: its never was not taken into the app.
         expect(own(transport)).toEqual([]);

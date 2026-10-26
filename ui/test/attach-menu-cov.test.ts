@@ -6,6 +6,7 @@ import { TELEGRAM_PEER } from '../src/protocol/mock/fixtures.js';
 import { gatewayOf } from '../src/state/gateway-chat.js';
 import { Store } from '../src/state/store.js';
 import { openAttachMenu } from '../src/views/attach-menu.js';
+import { WAIT } from './timing.js';
 
 /*
  * The paperclip's menu as the chat view opens it: where it opens, what each
@@ -94,14 +95,14 @@ describe('the attach menu', () => {
         const sent = vi.spyOn(store.api.wire.message, 'send_dice');
         dice.items[0]!.run();
         expect(sent).toHaveBeenCalledWith({ acc, jid: PAVEL, emoji: dice.items[0]!.label });
-        await vi.waitFor(() => expect(store.state.messages.some((m) => m.content?.type === 'dice')).toBe(true));
+        await vi.waitFor(() => expect(store.state.messages.some((m) => m.content?.type === 'dice')).toBe(true), WAIT);
 
         sent.mockRejectedValueOnce(new Error('the server said no'));
         dice.items[1]!.run();
-        await vi.waitFor(() => expect(store.ui.state.toast).toBe('the server said no'));
+        await vi.waitFor(() => expect(store.ui.state.toast).toBe('the server said no'), WAIT);
         sent.mockRejectedValueOnce('plain refusal');
         dice.items[2]!.run();
-        await vi.waitFor(() => expect(store.ui.state.toast).toBe('plain refusal'));
+        await vi.waitFor(() => expect(store.ui.state.toast).toBe('plain refusal'), WAIT);
         await backend.stop();
     });
 
