@@ -7,6 +7,7 @@ import { MockTransport } from '../src/protocol/mock/mock-transport.js';
 import { CHATS, HISTORY, TELEGRAM_PEER } from '../src/protocol/mock/fixtures.js';
 import { noticeFor } from '../src/state/calls.js';
 import { drafts } from '../src/state/drafts.js';
+import { mentionAsks } from '../src/state/mentions.js';
 import { exportStamp, selection } from '../src/state/selection.js';
 import { Store } from '../src/state/store.js';
 import { details } from '../src/state/details.js';
@@ -780,6 +781,22 @@ describe('<aim-chat-view> with the store', () => {
         const composer = view.shadowRoot!.querySelector('aim-composer')!;
         await composer.updateComplete;
         expect(composer.shadowRoot!.querySelector('.banner strong')?.textContent).toBe('Reply to AC/DC');
+        await done();
+    });
+
+    it("keeps a member's Mention in the field when the page is drawn again", async () => {
+        const { store, view, done } = await page(ROOM);
+        const composer = view.shadowRoot!.querySelector('aim-composer')!;
+        mentionAsks(store).ask({ acc: ACC, room: ROOM, nick: 'mira' });
+        const area = composer.shadowRoot!.querySelector('textarea')!;
+        await vi.waitFor(() => expect(area.value).toContain('@mira'), WAIT);
+        // The chat's draft has it too, so a redraw (anything arriving brings
+        // one) does not put the draft from before back over it.
+        expect(drafts(store).get(ACC, ROOM).text).toContain('@mira');
+        view.requestUpdate();
+        await view.updateComplete;
+        await composer.updateComplete;
+        expect(area.value).toContain('@mira');
         await done();
     });
 

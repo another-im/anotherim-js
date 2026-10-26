@@ -12,7 +12,6 @@ import '../src/views/sheets/xml-console.js';
 import '../src/views/overlays.js';
 import type { AimOverlays } from '../src/views/overlays.js';
 import { fakeBackend, flush } from './fake-transport.js';
-import { WAIT } from './timing.js';
 
 /*
  * The account menu's Connection info (`account server_info`) and XML console
@@ -23,18 +22,6 @@ import { WAIT } from './timing.js';
 
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 type Shadowed = HTMLElement & { updateComplete: Promise<unknown> };
-
-/** The connection info page once `account server_info` has answered and its cards are drawn. */
-async function infoPage(overlays: AimOverlays): Promise<Shadowed> {
-    return vi.waitFor(async () => {
-        await overlays.updateComplete;
-        const el = overlays.shadowRoot!.querySelector('aim-server-info') as Shadowed | null;
-        expect(el).not.toBeNull();
-        await el!.updateComplete;
-        expect(el!.shadowRoot!.querySelector('.card')).not.toBeNull();
-        return el!;
-    }, WAIT);
-}
 
 afterEach(() => {
     document.body.replaceChildren();
@@ -74,7 +61,10 @@ describe('the connection info page', () => {
         onTestFinished(() => now.mockRestore());
         const { backend, store, overlays } = await overMock();
         store.ui.open('server-info', { acc: ACCOUNT });
-        const el = await infoPage(overlays);
+        await wait(30);
+        await overlays.updateComplete;
+        const el = overlays.shadowRoot!.querySelector('aim-server-info') as Shadowed;
+        await el.updateComplete;
         const root = el.shadowRoot!;
         const info = mockServerInfo(ACCOUNT);
         // One page, no tabs, and nothing of notifications: that is Settings'.
@@ -153,7 +143,10 @@ describe('the connection info page, with what the schema leaves out', () => {
         const { backend, store, overlays } = await overMock();
         vi.spyOn(store.api, 'accountServerInfo').mockResolvedValue(info);
         store.ui.open('server-info', { acc: ACCOUNT });
-        const el = await infoPage(overlays);
+        await wait(30);
+        await overlays.updateComplete;
+        const el = overlays.shadowRoot!.querySelector('aim-server-info') as Shadowed;
+        await el.updateComplete;
         const root = el.shadowRoot!;
         expect(root.querySelector('.software .value')!.textContent).toBe('Not told');
         expect(root.querySelector('.upload .max-size .value')!.textContent).toBe('No limit given');
@@ -443,8 +436,7 @@ describe('the XML console', () => {
             backend.on('account', 'XmlConsole', (a) => seen.push(String(a.dir)));
             await store.api.accountXmlConsole(ACCOUNT, true);
             vi.advanceTimersByTime(1200 * 3);
-            // Polled by hand: vi.waitFor would move the faked interval on with each look.
-            for (let i = 0; seen.length < 3 && i < 2000; i++) await wait(5);
+            await wait(10);
             expect(seen.length).toBe(3);
             await store.api.accountXmlConsole(ACCOUNT, false);
             vi.advanceTimersByTime(1200 * 3);
