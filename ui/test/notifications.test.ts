@@ -141,7 +141,8 @@ describe('Notifications: which notice, for which account', () => {
             transport.event('notify', 'Notify', { acc: ANN, jid: MIRA, nick: 'Mira', body: String(mention), mention });
         }
         expect(n.shown.map(([, a]) => a.mention)).toEqual([true, true, true, false, false, false]);
-        expect(n.shown.every(([, a]) => a.unread === 0 && a.title === 'Mira')).toBe(true);
+        // No row for Mira: the nick is the one her message carried, so her address stands beside it (state/stranger-name.ts).
+        expect(n.shown.every(([, a]) => a.unread === 0 && a.title === `Mira (${MIRA})`)).toBe(true);
     });
 
     it("keeps a muted chat quiet on the account not in front, and lets the other account's same chat through", async () => {
@@ -358,6 +359,21 @@ describe('WebNotifier', () => {
         expect(opened).toEqual([[ANN, MIRA]]);
     });
 
+    it('shows a message sent quietly, or a quiet notice, with the browser\'s silent and no renotify', async () => {
+        const { reg, shown } = fakeRegistration();
+        withWorker(async () => reg);
+        const web = new WebNotifier(() => undefined);
+        web.show(keyFor(ANN, MIRA), alert({ silent: true }));
+        web.show(keyFor(ANN, ROOM), alert({ jid: ROOM }), true);
+        web.show(keyFor(WORK, MIRA), alert({ acc: WORK }));
+        await flush();
+        expect(shown.map((n) => [n.options.tag, n.options.silent, (n.options as { renotify?: boolean }).renotify])).toEqual([
+            [keyFor(ANN, MIRA), true, false],
+            [keyFor(ANN, ROOM), true, false],
+            [keyFor(WORK, MIRA), false, true],
+        ]);
+    });
+
     it("with a worker, shows through the registration, whose click the worker handles", async () => {
         const { reg, shown } = fakeRegistration();
         withWorker(async () => reg);
@@ -425,6 +441,18 @@ describe('TauriNotifier', () => {
             expect(asked()).toEqual([
                 ['notify_show', { key: keyFor(ANN, MIRA), title: 'Mira', body: 'hi', icon: null }],
                 ['notify_withdraw', { key: keyFor(ANN, MIRA) }],
+            ]),
+        );
+    });
+
+    it('asks the shell for a silent notice for a message sent quietly, or a quiet one', async () => {
+        const tauri = new TauriNotifier(() => undefined);
+        tauri.show(keyFor(ANN, MIRA), alert({ silent: true }));
+        tauri.show(keyFor(ANN, ROOM), alert({ jid: ROOM }), true);
+        await vi.waitFor(() =>
+            expect(asked('notify_show')).toEqual([
+                ['notify_show', { key: keyFor(ANN, MIRA), title: 'Mira', body: 'hi', icon: null, silent: true }],
+                ['notify_show', { key: keyFor(ANN, ROOM), title: 'Mira', body: 'hi', icon: null, silent: true }],
             ]),
         );
     });

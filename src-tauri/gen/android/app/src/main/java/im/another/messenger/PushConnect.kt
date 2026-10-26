@@ -66,10 +66,14 @@ object PushConnect {
 
   // -- the summaries waiting on a run -----------------------------------------
 
-  /** A push's summary, kept until a run settles its account or shows it. `quiet`: PushMutes said SILENT. */
+  /**
+   * A push's summary, kept until a run settles its account or shows it.
+   * `quiet`: PushMutes said SILENT; `silent`: the message was sent quietly
+   * (the summary's flag), shown on the quiet channel.
+   */
   data class Pending(
     val key: String, val acc: String, val jid: String, val title: String, val body: String,
-    val count: Int, val quiet: Boolean, val at: Long,
+    val count: Int, val quiet: Boolean, val at: Long, val silent: Boolean = false,
   )
 
   private fun prefs(context: Context) = context.getSharedPreferences("push_connect", Context.MODE_PRIVATE)
@@ -84,7 +88,7 @@ object PushConnect {
         out.add(
           Pending(
             o.optString("key"), o.optString("acc"), o.optString("jid"), o.optString("title"), o.optString("body"),
-            o.optInt("count", 1), o.optBoolean("quiet"), o.optLong("at"),
+            o.optInt("count", 1), o.optBoolean("quiet"), o.optLong("at"), o.optBoolean("silent"),
           )
         )
       }
@@ -99,7 +103,7 @@ object PushConnect {
     for (p in all) {
       a.put(
         JSONObject().put("key", p.key).put("acc", p.acc).put("jid", p.jid).put("title", p.title).put("body", p.body)
-          .put("count", p.count).put("quiet", p.quiet).put("at", p.at)
+          .put("count", p.count).put("quiet", p.quiet).put("at", p.at).put("silent", p.silent)
       )
     }
     prefs(context).edit().putString("pending", a.toString()).commit()
@@ -109,7 +113,7 @@ object PushConnect {
   @Synchronized
   fun remember(context: Context, push: PushNotices.Push, quiet: Boolean, now: Long) {
     val all = read(context).filter { it.key != push.key } +
-      Pending(push.key, push.acc, push.jid, push.title, push.body, push.count, quiet, now)
+      Pending(push.key, push.acc, push.jid, push.title, push.body, push.count, quiet, now, push.silent)
     write(context, all)
   }
 
@@ -219,6 +223,8 @@ object PushConnect {
     val key: String, val title: String, val body: String, val acc: String, val jid: String,
     /** A room member's nick, "" in a 1:1; `text` the message alone; `unread` the chat's count, 0 when not said. */
     val sender: String = "", val text: String = body, val unread: Int = 0,
+    /** The message was sent quietly (`notify <Notify>`'s `silent`): the quiet channel. */
+    val silent: Boolean = false,
   )
 
   /**
@@ -234,12 +240,7 @@ object PushConnect {
     val acc = args.optString("acc")
     val jid = args.optString("jid")
     if (acc.isEmpty() || jid.isEmpty()) return null
-    val mention = when (val m = args.opt("mention")) {
-      is Boolean -> m
-      is Number -> m.toInt() == 1
-      is String -> m == "1"
-      else -> false
-    }
+    val mention = flag(args.opt("mention"))
     if (PushMutes.silences(rules, jid, mention, now)) return null
     val nick = args.optString("nick")
     val row = chats[jid]
@@ -248,7 +249,16 @@ object PushConnect {
     val body = args.optString("body")
     val sender = if (room) nick else ""
     val unread = args.optInt("unread", 0).coerceAtLeast(0)
-    return Notice(PushNotices.keyOf(acc, jid), title, if (sender.isNotEmpty()) "$sender: $body" else body, acc, jid, sender, body, unread)
+    val silent = flag(args.opt("silent"))
+    return Notice(PushNotices.keyOf(acc, jid), title, if (sender.isNotEmpty()) "$sender: $body" else body, acc, jid, sender, body, unread, silent)
+  }
+
+  /** A bool of tacky's JSON wire: `true`, or 1 / "1" as an older backend wrote it. */
+  private fun flag(v: Any?): Boolean = when (v) {
+    is Boolean -> v
+    is Number -> v.toInt() == 1
+    is String -> v == "1"
+    else -> false
   }
 
   // -- a run ------------------------------------------------------------------

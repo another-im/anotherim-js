@@ -117,6 +117,8 @@ class PushServiceImpl : PushService() {
       ShellNotifications.showSealed(
         context, push.key, push.title, push.body, acc, jid, if (push.call) 0 else push.count,
         silent = decision == PushMutes.Decision.SILENT || repeat,
+        // Sent quietly: in the shade, on the quiet channel (PushNotices.QUIET_CHANNEL).
+        quietChannel = push.silent,
       )
     }
 

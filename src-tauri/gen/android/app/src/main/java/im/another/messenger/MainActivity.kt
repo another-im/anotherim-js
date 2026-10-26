@@ -439,11 +439,12 @@ class MainActivity : TauriActivity() {
     /**
      * A chat's message, read: `text` the message, `sender` a room member's
      * nick ("" in a 1:1), `unread` the chat's count, `quiet` shown without
-     * sound (the throttle's catch-up, state/notifications.ts).
+     * sound (the throttle's catch-up, state/notifications.ts), `silent` the
+     * message was sent quietly (`notify <Notify>`): the quiet channel.
      */
     @JavascriptInterface
-    fun notify(key: String, title: String, text: String, acc: String, jid: String, unread: Int, sender: String, quiet: Boolean) {
-      ShellNotifications.showMessage(this@MainActivity, key, title, text, acc, jid, sender, unread, quiet)
+    fun notify(key: String, title: String, text: String, acc: String, jid: String, unread: Int, sender: String, quiet: Boolean, silent: Boolean) {
+      ShellNotifications.showMessage(this@MainActivity, key, title, text, acc, jid, sender, unread, quiet, quietChannel = silent)
     }
 
     /**
@@ -452,8 +453,8 @@ class MainActivity : TauriActivity() {
      * many since the lock, never what (ShellNotifications.showLocked).
      */
     @JavascriptInterface
-    fun notifyLocked(key: String, title: String, body: String, acc: String, jid: String, count: Int, quiet: Boolean) {
-      ShellNotifications.showLocked(this@MainActivity, key, title, body, acc, jid, count, quiet)
+    fun notifyLocked(key: String, title: String, body: String, acc: String, jid: String, count: Int, quiet: Boolean, silent: Boolean) {
+      ShellNotifications.showLocked(this@MainActivity, key, title, body, acc, jid, count, quiet, quietChannel = silent)
     }
 
     @JavascriptInterface

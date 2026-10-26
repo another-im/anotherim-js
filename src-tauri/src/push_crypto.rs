@@ -153,7 +153,8 @@ pub fn open_envelope(b64: &str, secret: &x25519_dalek::StaticSecret) -> Result<S
 /// What the summary's JSON says: the chat, how many, a call or not, the
 /// server's names, and whether it is a mention (`mention`, which mod_apush
 /// sets `true` on a groupchat push that mentions this user and leaves out
-/// otherwise; anything but `true` is no mention). A summary that is not JSON says nothing (one message,
+/// otherwise; anything but `true` is no mention), and whether it was sent
+/// quietly (`silent`, `true` or absent the same way). A summary that is not JSON says nothing (one message,
 /// no sender); nothing else in it is read.
 pub fn summary_of(json: &str) -> Summary {
     let v: serde_json::Value = serde_json::from_str(json).unwrap_or_default();
@@ -162,6 +163,7 @@ pub fn summary_of(json: &str) -> Summary {
     Summary {
         sender: text("chat"), count, call: text("kind") == "call", name: text("name"), nick: text("nick"), account: text("account"),
         mention: v.get("mention").and_then(|m| m.as_bool()) == Some(true),
+        silent: v.get("silent").and_then(|m| m.as_bool()) == Some(true),
     }
 }
 
@@ -191,9 +193,11 @@ mod tests {
     #[test]
     fn opens_mod_apush_envelopes() {
         let open = |e| summary_of(&open_envelope(e, &recipient()).unwrap());
-        assert_eq!(open(MESSAGE), Summary { sender: "pavel@another.im".into(), count: 3, name: "Pavel".into(), ..Default::default() });
-        assert_eq!(open(CALL), Summary { sender: "mira@example.org".into(), count: 1, call: true, name: "Mira".into(), ..Default::default() });
-        assert_eq!(open(ROOM), Summary { sender: "team@conf.another.im".into(), count: 1, name: "Team".into(), nick: "carol".into(), ..Default::default() });
+        // the vectors name the account (mod_apush's `account`), as every summary does
+        let acc = || "ann@another.im".to_owned();
+        assert_eq!(open(MESSAGE), Summary { sender: "pavel@another.im".into(), count: 3, name: "Pavel".into(), account: acc(), ..Default::default() });
+        assert_eq!(open(CALL), Summary { sender: "mira@example.org".into(), count: 1, call: true, name: "Mira".into(), account: acc(), ..Default::default() });
+        assert_eq!(open(ROOM), Summary { sender: "team@conf.another.im".into(), count: 1, name: "Team".into(), nick: "carol".into(), account: acc(), ..Default::default() });
     }
 
     #[test]
@@ -206,6 +210,20 @@ mod tests {
             assert!(!summary_of(&format!("{room},\"mention\":{other}}}")).mention, "{other}");
         }
         assert_eq!(summary_of(&format!("{room},\"mention\":true}}")).count, 2);
+    }
+
+    #[test]
+    fn reads_silent_only_when_it_is_true() {
+        let chat = r#"{"v":2,"kind":"message","account":"ann@example.org","chat":"bob@example.org","count":1"#;
+        assert!(summary_of(&format!("{chat},\"silent\":true}}")).silent);
+        assert!(!summary_of(&format!("{chat}}}")).silent);
+        for other in ["false", "1", "\"true\"", "null"] {
+            assert!(!summary_of(&format!("{chat},\"silent\":{other}}}")).silent, "{other}");
+        }
+        // a room's mention sent quietly is both
+        let room = r#"{"v":2,"kind":"message","chat":"team@conf.example.org","nick":"carol","mention":true,"silent":true}"#;
+        let s = summary_of(room);
+        assert!(s.mention && s.silent);
     }
 
     #[test]

@@ -12,6 +12,8 @@ import { chatRowStyles } from './chat-row-styles.js';
 import { sharedStyles } from './shared-styles.js';
 import { icon } from './icon.js';
 import './avatar.js';
+import { strangerAddress } from '../state/stranger-name.js';
+import { addressStyles, addressTag } from './address-tag.js';
 import './sheet.js';
 
 /** One page of the log; "Load more" asks for the next one from the oldest row shown. */
@@ -52,6 +54,7 @@ export class AimCallsSheet extends LitElement {
     static override styles = [
         sharedStyles,
         chatRowStyles,
+        addressStyles,
         css`
             :host {
                 display: contents;
@@ -294,6 +297,8 @@ export class AimCallsSheet extends LitElement {
         const pm = !!chat && isPm(chat);
         const name = pm ? `${pmNick(chat)} · ${pmRoomName(chat)}` : chat?.name || shortJid(jid);
         const tone = callTone(call);
+        // A stranger's chosen name with their address beside it, as the chat list has it.
+        const address = chat && !pm ? strangerAddress(this.store, this.acc, chat) : '';
         const length = call.state === 'ended' ? callSpan(call.duration_ms) : '';
         const own = call.direction === 'out';
         // The call-log bubble's rule: a contact the list says can take a call, never a room.
@@ -304,7 +309,7 @@ export class AimCallsSheet extends LitElement {
                 <aim-avatar .acc=${this.acc} .jid=${jid} .nick=${pm ? pmNick(chat) : ''} .name=${pm ? pmNick(chat) : name} ?room=${room}></aim-avatar>
                 <span class="who">
                     <span class="line">
-                        <span class="title"><span class="name">${name}</span></span>
+                        <span class="title"><span class="name ${address ? 'name--stranger' : ''}">${name}</span>${addressTag(address)}</span>
                         <span class="when">${clock(m.timestamp)}</span>
                     </span>
                     <span class="line">

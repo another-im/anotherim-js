@@ -283,7 +283,7 @@ class PushConnectWorker(context: Context, params: WorkerParameters) : Worker(con
       // A catch-up can alert several times for one chat: the first rings,
       // the rest within the window only update it (PushNotices.alerts).
       val repeat = !PushNotices.alerts(ChatNotices.key(n.key), t)
-      ShellNotifications.showMessage(ctx, n.key, n.title, n.text, n.acc, n.jid, n.sender, n.unread, silent = repeat)
+      ShellNotifications.showMessage(ctx, n.key, n.title, n.text, n.acc, n.jid, n.sender, n.unread, silent = repeat, quietChannel = n.silent)
       run.shown.add(PushConnect.chatKey(n.key))
     }
   }
@@ -318,7 +318,7 @@ class PushConnectWorker(context: Context, params: WorkerParameters) : Worker(con
     fun fallback(context: Context, pending: List<PushConnect.Pending>) {
       for (p in pending) {
         val repeat = !PushNotices.alerts(p.key, System.currentTimeMillis())
-        ShellNotifications.showSealed(context, p.key, p.title, p.body, p.acc, p.jid, p.count, silent = p.quiet || repeat)
+        ShellNotifications.showSealed(context, p.key, p.title, p.body, p.acc, p.jid, p.count, silent = p.quiet || repeat, quietChannel = p.silent)
       }
     }
   }

@@ -69,13 +69,15 @@ mockHandler('nick.fetch', (args, ctx) => {
  * invitation link leaves, and what the gate stands in front of. The roster
  * mock's `add` asks and, two seconds later, is granted.
  */
-function addStranger(ctx: MockContext): ChatEntry {
-    const jid = 'kadri.kask@another.im';
+function addStranger(ctx: MockContext, jid = 'kadri.kask@another.im', name = 'Kadri Kask'): ChatEntry {
     const had = ctx.chats.find((c) => c.jid === jid);
     if (had) return had;
     const chat: ChatEntry = {
         jid,
-        name: 'Kadri Kask',
+        // The name their own message carried (libtacky 1.1.3): nobody
+        // vouched for it, so the app shows the address beside it.
+        name,
+        name_source: 'carried',
         source: 'free',
         subscription: 'none',
         groupchat: false,
@@ -91,9 +93,15 @@ function addStranger(ctx: MockContext): ChatEntry {
     return chat;
 }
 
-/** For the smoke test and the console: `anotherim.backend.notify('mock', 'stranger', {})`. */
-mockHandler('mock.stranger', (_args, ctx) => {
-    addStranger(ctx);
+/**
+ * For the smoke test and the console: `anotherim.backend.notify('mock',
+ * 'stranger', {})`; `{ jid, name }` brings another one, e.g. a Telegram user
+ * calling themselves after a contact.
+ */
+mockHandler('mock.stranger', (args, ctx) => {
+    const jid = typeof args.jid === 'string' && args.jid ? args.jid : undefined;
+    const name = typeof args.name === 'string' && args.name ? args.name : undefined;
+    addStranger(ctx, jid, name);
     return null;
 });
 

@@ -187,7 +187,13 @@ describe('the locked time’s notices on Android', () => {
     it('go to the shell as a count over what was read before the lock (ShellNotifications.showLocked)', () => {
         const { calls, s } = shell(true);
         new AndroidNotifier(s, () => undefined).show('k', sealed);
-        expect(calls).toEqual([['locked', 'k', 'Mira', '2 new messages', ANN, MIRA, 2, false]]);
+        expect(calls).toEqual([['locked', 'k', 'Mira', '2 new messages', ANN, MIRA, 2, false, false]]);
+    });
+
+    it('carry a message sent quietly to the quiet channel', () => {
+        const { calls, s } = shell(true);
+        new AndroidNotifier(s, () => undefined).show('k', { ...sealed, silent: true });
+        expect(calls).toEqual([['locked', 'k', 'Mira', '2 new messages', ANN, MIRA, 2, false, true]]);
     });
 
     it('go as a plain notice to a shell from before', () => {

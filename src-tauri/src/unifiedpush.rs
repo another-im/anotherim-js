@@ -265,6 +265,8 @@ fn on_message(app: &AppHandle, token: &str, bytes: &[u8]) {
     let (title, text) = notice(&body.kind, &acc, summary.as_ref());
     let call = body.kind == "call" || summary.as_ref().is_some_and(|s| s.call);
     let mention = summary.as_ref().is_some_and(|s| s.mention);
+    // Sent quietly (mod_apush's `silent`): shown, without sound or banner.
+    let quiet = !call && summary.as_ref().is_some_and(|s| s.silent);
     let jid = summary.map(|s| s.sender).unwrap_or_default();
     // A chat the page said is muted (push_mutes.rs): nothing for one muted
     // outright, mention or not; where mentions get through, a push the
@@ -280,7 +282,7 @@ fn on_message(app: &AppHandle, token: &str, bytes: &[u8]) {
     // A repeat inside the window (notify.rs, REPEAT_WINDOW_MS) replaces the
     // notice without a second sound: one message pushed three times rings once.
     let repeat = !notices.push_rings(&key, now_ms());
-    let _ = crate::notify::show_for(&notices, key, &title, &text, decision == Decision::Silent || repeat);
+    let _ = crate::notify::show_for(&notices, key, &title, &text, decision == Decision::Silent || quiet || repeat);
 }
 
 #[cfg(all(unix, not(target_os = "macos"), not(target_os = "android")))]

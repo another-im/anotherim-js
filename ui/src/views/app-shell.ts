@@ -51,6 +51,7 @@ import { t, tn } from '../i18n/index.js';
 import { dispatchShortcut } from './shortcuts.js';
 import { onDismissLayer } from '../state/shell.js';
 import { windowFrame } from '../state/window-frame.js';
+import { addContactNamed } from '../state/contact-name.js';
 
 /**
  * The window, laid out as Telegram for macOS (the user, 2026-10-05): the
@@ -770,8 +771,12 @@ export class AimAppShell extends LitElement {
                 chatActions(this.store).joinRoom(acc, link.jid, '', link.password ?? '');
                 void this.store.openChat(link.jid, acc);
             } else if (link.kind === 'contact') {
-                chatActions(this.store).addContact(acc, link.jid, link.name ?? '');
-                void this.store.openChat(link.jid, acc);
+                // A name the link carries is its author's choice: offered in
+                // the name dialog, with the link's warning, never copied
+                // unasked (state/contact-name.ts); asked there, not twice.
+                void addContactNamed(this.store, { acc, jid: link.jid, name: link.name ?? '', text: contactLinkText(link.jid) }).then((added) => {
+                    if (added) void this.store.openChat(link.jid, acc);
+                });
             } else if (link.kind === 'room-invite') {
                 // `muc invite` is a notify (the room page sends it so too):
                 // nothing answers it, so a request would only time out.
@@ -801,12 +806,11 @@ export class AimAppShell extends LitElement {
             });
         }
         if (link.kind === 'contact') {
+            // One with a name is asked in the name dialog instead.
+            if (link.name?.trim()) return Promise.resolve(true);
             return this.store.ui.confirm({
                 title: t('Add {jid} as a contact?', { jid: link.jid }),
-                text: t(
-                    'A link asks this app to add {jid} to your contacts. Adding sends them a contact request with your address and lets them see when you are online, once they accept. Continue only if you know who this is.',
-                    { jid: link.jid },
-                ),
+                text: contactLinkText(link.jid),
                 confirm: t('Add contact'),
             });
         }
@@ -909,4 +913,12 @@ declare global {
     interface HTMLElementTagNameMap {
         'aim-app-shell': AimAppShell;
     }
+}
+
+/** What an xmpp: link that adds a contact is warned with. */
+function contactLinkText(jid: string): string {
+    return t(
+        'A link asks this app to add {jid} to your contacts. Adding sends them a contact request with your address and lets them see when you are online, once they accept. Continue only if you know who this is.',
+        { jid },
+    );
 }

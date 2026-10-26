@@ -8,6 +8,8 @@ import { chatActions } from '../state/chat-actions.js';
 import { presenceTone } from '../state/chat-actions.js';
 import { omemoChats } from '../state/omemo-chat.js';
 import { gatewayChats, gatewayFor, gatewayLine, gatewayTitle } from '../state/gateway-chat.js';
+import { strangerAddress } from '../state/stranger-name.js';
+import { addContactNamed } from '../state/contact-name.js';
 import { gateways, networkName } from '../state/gateways.js';
 import { deviceTag, offersCommands, peerPresence } from '../state/peer-presence.js';
 import { deviceSeen, seenShow, seenText } from '../state/idle.js';
@@ -309,6 +311,16 @@ export class AimContactInfo extends LitElement {
 
             .avatar-status.error {
                 color: var(--negative);
+            }
+
+            /* A stranger's address under the name they chose, whole. */
+            .stranger-address {
+                display: block;
+                max-width: 100%;
+                color: var(--text-dim);
+                font-size: var(--font-size-small);
+                overflow-wrap: anywhere;
+                unicode-bidi: isolate;
             }
 
             .name {
@@ -953,7 +965,9 @@ export class AimContactInfo extends LitElement {
             this.#moreTile(kind, entry, this.jid),
         ];
         const rename = kind === 'contact' ? { current: rosterName, fallback: v?.fn || v?.nickname || shortJid(this.jid) } : undefined;
-        return html`${this.#head(name, this.#peerLine(entry), { rename })}
+        // A name its person chose and nobody vouched for: the address, whole, under it (state/stranger-name.ts).
+        const address = entry?.name && entry.name === name ? strangerAddress(this.store, this.acc, entry) : '';
+        return html`${this.#head(name, this.#peerLine(entry), { rename, address })}
             ${this.#tiles(tiles)}
             <section class="card info" aria-label=${t('Info')}>
                 <div class="rows">
@@ -1100,7 +1114,7 @@ export class AimContactInfo extends LitElement {
     #head(
         name: string,
         line: { text: string; tone?: string; dot?: string },
-        who: { jid?: string; nick?: string; chips?: unknown; rename?: { current: string; fallback: string } } = {},
+        who: { jid?: string; nick?: string; chips?: unknown; rename?: { current: string; fallback: string }; address?: string } = {},
     ) {
         const self = this.kind === 'self';
         return html`<div class="head">
@@ -1110,6 +1124,11 @@ export class AimContactInfo extends LitElement {
                       <aim-avatar .acc=${this.acc} .jid=${who.jid ?? this.jid} .nick=${who.nick ?? ''} .name=${name}></aim-avatar>
                   </div>`}
             ${who.rename ? this.#nameEditor(name, who.rename) : html`<h2 class="name">${name}</h2>`}
+            ${who.address
+                ? html`<bdi class="line stranger-address" dir=${who.address.includes('@') ? 'ltr' : 'auto'} title=${t('The name is their own choice; the address is who they are')}
+                      >${who.address}</bdi
+                  >`
+                : nothing}
             ${line.text
                 ? html`<span class="line status-line ${line.tone ? `tone-${line.tone}` : ''}"
                       >${line.dot ? html`<span class="presence-dot" style="--tone:${line.dot}"></span>` : nothing}${line.text}</span
@@ -1469,7 +1488,8 @@ export class AimContactInfo extends LitElement {
                     : actionRow({
                           title: t('Send contact request'),
                           cls: 'ask',
-                          onClick: () => chatActions(this.store).addContact(this.acc, this.jid, rosterName),
+                          // Their own name is offered, never copied unasked (state/contact-name.ts).
+                          onClick: () => void addContactNamed(this.store, { acc: this.acc, jid: this.jid, name: rosterName }),
                       }),
                 theyAsk && !shareMine
                     ? toggleRow({

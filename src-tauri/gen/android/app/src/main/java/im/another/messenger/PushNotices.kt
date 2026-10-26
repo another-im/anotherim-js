@@ -13,7 +13,12 @@ import org.json.JSONObject
  */
 object PushNotices {
   /** A push as PushServiceImpl shows it. */
-  data class Push(val acc: String, val jid: String, val call: Boolean, val title: String, val body: String, val count: Int, val mention: Boolean = false) {
+  data class Push(
+    val acc: String, val jid: String, val call: Boolean, val title: String, val body: String, val count: Int,
+    val mention: Boolean = false,
+    /** Sent quietly (the summary's `silent`): posted on [QUIET_CHANNEL]. */
+    val silent: Boolean = false,
+  ) {
     /** The page's key for the chat (state/notifications.ts keyFor): its own notice replaces this one. */
     val key: String get() = keyOf(acc, jid)
   }
@@ -45,13 +50,15 @@ object PushNotices {
   /** A mention's body (push_notice.rs `mentioned`): "Mentioned you", "Mentioned you · 3 new messages". */
   fun mentioned(count: Int): String = if (count <= 1) "Mentioned you" else "Mentioned you · ${newMessages(count)}"
 
-  /** PushCrypto.open's JSON: `{"acc","jid","kind","title","body","count","mention"}`. */
+  /** PushCrypto.open's JSON: `{"acc","jid","kind","title","body","count","mention","silent"}`. */
   fun fromOpen(out: JSONObject): Push {
     val count = out.optInt("count", 1).coerceAtLeast(1)
     val jid = out.optString("jid")
     val call = out.optString("kind") == "voip"
     // Only a JSON `true` is a mention, as the summary's own flag.
     val mention = !call && out.opt("mention") == true
+    // Sent quietly: only a JSON `true` again, and never a call, which rings.
+    val silent = !call && out.opt("silent") == true
     // The body is push_notice.rs's count or the generic words; a JSON from
     // anything else is not trusted to be: with a sender it is the count again.
     val body = when {
@@ -59,8 +66,24 @@ object PushNotices {
       jid.isNotEmpty() -> if (mention) mentioned(count) else newMessages(count)
       else -> out.optString("body").ifEmpty { "New message" }
     }
-    return Push(out.optString("acc"), jid, call, out.optString("title"), body, count, mention)
+    return Push(out.optString("acc"), jid, call, out.optString("title"), body, count, mention, silent)
   }
+
+  /** The channel of the chats' notices: new messages, with sound and a heads-up. */
+  const val CHANNEL = "messages"
+
+  /**
+   * The channel of a message sent quietly (urn:tacky:silent:0, libtacky's
+   * `notify <Notify>` / `<Sealed>` `silent`, mod_apush's sealed `silent`):
+   * "Quiet messages", low importance, so it lands in the shade with no
+   * sound, no vibration and no peek, as Telegram shows a silent message
+   * (the design of 2026-10-26, §2). A user who wants them loud after all
+   * can raise the channel in the system's settings.
+   */
+  const val QUIET_CHANNEL = "quiet_messages"
+
+  /** The channel a chat's notice is posted on: [QUIET_CHANNEL] for a message sent quietly. */
+  fun channelFor(silent: Boolean): String = if (silent) QUIET_CHANNEL else CHANNEL
 
   /**
    * How long after a chat's push notice alerted another push for that chat

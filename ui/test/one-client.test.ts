@@ -281,12 +281,18 @@ describe('the contacts-first gate, a preference in every build', () => {
         expect(view.shadowRoot!.querySelector('aim-composer')).toBeNull();
         await gate()!.updateComplete;
         expect(gate()!.shadowRoot!.querySelector('.text')!.textContent).toBe(
-            'Kadri Kask is not a contact yet. Ask first; messages to strangers are not delivered here.',
+            // Her name is the one her message carried: her address beside it (state/stranger-name.ts).
+            'Kadri Kask (kadri.kask@another.im) is not a contact yet. Ask first; messages to strangers are not delivered here.',
         );
         gate()!.shadowRoot!.querySelector<HTMLButtonElement>('.ask')!.click();
-        expect(frames.filter(([m, n]) => m === 'roster' && n === 'add').map(([, , a]) => a)).toEqual([
-            { acc: ACC, jid: STRANGER, name: 'Kadri Kask' },
-        ]);
+        // Her own name is offered, never copied unasked (state/contact-name.ts): nothing goes out before the dialog is answered.
+        const adds = () => frames.filter(([m, n]) => m === 'roster' && n === 'add').map(([, , a]) => a);
+        expect(adds()).toEqual([]);
+        const d = store.ui.state.dialog!;
+        expect(d.type === 'prompt' && [d.value, d.address]).toEqual(['Kadri Kask', STRANGER]);
+        if (d.type === 'prompt') d.resolve('Kadri Kask');
+        await settle();
+        expect(adds()).toEqual([{ acc: ACC, jid: STRANGER, name: 'Kadri Kask' }]);
         // The mock asks at once and is granted two seconds later.
         await settle();
         await view.updateComplete;

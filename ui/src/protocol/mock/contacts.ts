@@ -111,7 +111,11 @@ mockHandler('roster.add', (args, ctx) => {
         ctx.chats.push(chat);
     }
     chat.source = 'roster';
-    if (args.name) chat.name = String(args.name);
+    // The user's own name for them, as libtacky 1.1.3 says it (`name_source`).
+    if (args.name) {
+        chat.name = String(args.name);
+        chat.name_source = 'roster';
+    }
     // The subscription goes out with the item; it stays asked until the
     // other side answers, which in this world is two seconds later.
     chat.subscription = chat.subscription === 'from' ? 'from' : 'none';
@@ -153,6 +157,7 @@ mockHandler('roster.item', (args, ctx) => {
     const chat = ctx.chats.find((c) => c.jid === jid);
     if (!chat || !('name' in args)) return;
     chat.name = String(args.name ?? '');
+    if (chat.name) chat.name_source = 'roster';
     publish(ctx, chat);
 });
 
