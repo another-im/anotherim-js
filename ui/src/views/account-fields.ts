@@ -11,6 +11,7 @@ import './qr-code.js';
 import { certificates, certificatesByBrowser } from '../state/certificates.js';
 import type { CertificateTrust } from '../protocol/generated/api.js';
 import { certificateSummary } from './certificate-prompt.js';
+import { reason } from '../state/reason.js';
 import './route-chooser.js';
 import type { AimRouteChooser, RouteChangeDetail } from './route-chooser.js';
 import { DIRECT, routeAddress, routeKind, routesByBrowser, sameRoute, webSocketOnly, type Route } from '../state/route.js';
@@ -516,7 +517,7 @@ export class AimAccountFields extends LitElement {
         try {
             await certificates(this.store).remove(this.acc, host);
         } catch (err) {
-            this.store.ui.toast(err instanceof Error ? err.message : String(err));
+            this.store.ui.toast(reason(err));
         }
         await this.#loadCerts();
     }
