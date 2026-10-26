@@ -233,14 +233,16 @@ class ShellBridgeTest {
     assertFalse(bridge.deviceUnlockStrongBox())
   }
 
-  @Test fun aDeviceKeyThatCannotBeRenamedIntoPlaceIsNotKept() {
+  @Test fun aDeviceKeyTheStoreTookButThatCannotBeRenamedIntoPlaceStaysUnderItsNewName() {
+    // The audit of 2026-10-26, finding 2: the store has it, so it is kept and read.
     backend()
     val f = File(app.noBackupFilesDir, "store-key.sealed")
     f.mkdirs()
     File(f, "x").writeText("x")
     bridge.deviceUnlock("on")
-    assertEquals("could not keep the device key", unlockAnswers(1)[0])
-    assertFalse(File(app.noBackupFilesDir, "store-key.sealed.new").exists())
+    assertEquals("", unlockAnswers(1)[0])
+    assertTrue(File(app.noBackupFilesDir, "store-key.sealed.new").isFile)
+    assertTrue(bridge.deviceUnlockSaved())
     f.deleteRecursively()
   }
 

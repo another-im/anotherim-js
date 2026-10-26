@@ -200,14 +200,16 @@ class KeystoreSealersTest {
     assertFalse(File(app.noBackupFilesDir, PresenceUnlock.FILE + ".new").exists())
   }
 
-  @Test fun aNewKeyThatCannotBeRenamedIntoPlaceIsNotKept() {
+  @Test fun aNewKeyTheStoreTookButThatCannotBeRenamedIntoPlaceStaysUnderItsNewName() {
+    // The audit of 2026-10-26, finding 2: the store has it, so it is kept.
     keyguard.setIsDeviceSecure(true)
     // A directory where the file goes: the rename fails.
     val f = File(app.noBackupFilesDir, PresenceUnlock.FILE)
     f.mkdirs()
     File(f, "x").writeText("x")
-    assertEquals("could not keep the presence key", PresenceUnlock.turnOnWith(app, yes, "t", "s") { "" })
-    assertFalse(File(app.noBackupFilesDir, PresenceUnlock.FILE + ".new").exists())
+    assertEquals("", PresenceUnlock.turnOnWith(app, yes, "t", "s") { "" })
+    assertTrue(File(app.noBackupFilesDir, PresenceUnlock.FILE + ".new").isFile)
+    assertTrue(PresenceUnlock.saved(app))
     f.deleteRecursively()
   }
 
