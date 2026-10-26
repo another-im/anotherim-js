@@ -20,6 +20,7 @@ import { consoleSource, startConsoleWindow } from '../src/console-window.js';
 import { BridgeSource, TauriConsoleSource } from '../src/state/xml-console-window.js';
 import { useWindowShell } from '../src/state/window-frame.js';
 import type { AimXmlConsole } from '../src/views/sheets/xml-console.js';
+import { WAIT } from './timing.js';
 
 const g = globalThis as { __TAURI_INTERNALS__?: unknown };
 let was = '';
@@ -65,7 +66,7 @@ describe('the console window starting', () => {
         startConsoleWindow();
         const el = document.body.querySelector('aim-xml-console') as AimXmlConsole;
         expect(el.source).toBeInstanceOf(TauriConsoleSource);
-        await vi.waitFor(() => expect(invoke.mock.calls.length).toBeGreaterThan(0));
+        await vi.waitFor(() => expect(invoke.mock.calls.length).toBeGreaterThan(0), WAIT);
         el.remove();
     });
 

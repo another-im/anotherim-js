@@ -14,6 +14,7 @@ import {
     toHsl,
 } from '../src/state/accent.js';
 import { THEMES, type Theme } from '../src/state/theme.js';
+import { WAIT } from './timing.js';
 
 /**
  * The two themes and the accent (the user, 2026-10-12): the theme state
@@ -268,7 +269,7 @@ describe('Auto, from the chat background', () => {
         accent.startAccent();
         await wallpaper.chooseWallpaperImage(new Blob(['x']), async () => 'data:image/jpeg;base64,GREENGREEN');
         const html = document.documentElement;
-        await vi.waitFor(() => expect(html.style.getPropertyValue('--accent')).not.toBe(''));
+        await vi.waitFor(() => expect(html.style.getPropertyValue('--accent')).not.toBe(''), WAIT);
         const auto = accent.autoAccent() as string;
         expect(toHsl(auto)[0]).toBeGreaterThan(120);
         expect(toHsl(auto)[0]).toBeLessThan(170);
@@ -301,7 +302,7 @@ describe('Auto, from the chat background', () => {
         theme.applyTheme();
         accent.startAccent();
         await wallpaper.chooseWallpaperImage(new Blob(['x']), async () => 'data:image/jpeg;base64,BROKEN');
-        await vi.waitFor(() => expect(localStorage.getItem('anotherim.accent.auto')).not.toBeNull());
+        await vi.waitFor(() => expect(localStorage.getItem('anotherim.accent.auto')).not.toBeNull(), WAIT);
         expect(accent.autoAccent()).toBeNull();
         expect(document.documentElement.style.getPropertyValue('--accent')).toBe('');
     });

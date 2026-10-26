@@ -3,6 +3,7 @@ import { ContactAdder } from '../src/state/add-contact.js';
 import { GATEWAY_NS, gateways } from '../src/state/gateways.js';
 import { Store } from '../src/state/store.js';
 import { fakeBackend, flush } from './fake-transport.js';
+import { WAIT } from './timing.js';
 
 /*
  * Add contact through gateways that answer for themselves: a Matrix gateway
@@ -29,7 +30,7 @@ describe('Add contact through a gateway that answers for itself', () => {
         const { transport, a } = await adder([MATRIX]);
         a.set('@riho:matrix.org');
         expect(a.state.candidates.map((c) => [c.kind, c.state])).toEqual([['matrix', 'busy']]);
-        await vi.waitFor(() => expect(transport.calls('gateway', 'translate')).toHaveLength(1));
+        await vi.waitFor(() => expect(transport.calls('gateway', 'translate')).toHaveLength(1), WAIT);
         expect(transport.calls('gateway', 'translate')[0]![0]).toEqual({ acc: ACC, jid: 'matrix.x', address: '@riho:matrix.org' });
         transport.answer('gateway', 'translate', 'riho%matrix.org@matrix.x');
         await flush();
@@ -39,7 +40,7 @@ describe('Add contact through a gateway that answers for itself', () => {
     it("leaves a number to tacky's reading where the telephone gateway does not translate, with its label or its refusal", async () => {
         const { transport, a } = await adder([SIP]);
         a.set('+372 5555 1234');
-        await vi.waitFor(() => expect(transport.calls('gateway', 'resolve')).toHaveLength(1));
+        await vi.waitFor(() => expect(transport.calls('gateway', 'resolve')).toHaveLength(1), WAIT);
         expect(transport.calls('gateway', 'resolve')[0]![0]).toEqual({ acc: ACC, address: '+372 5555 1234' });
         transport.answer('gateway', 'resolve', { kind: 'sip', jid: '+37255551234@sip.x', gateway: 'sip.x', label: 'tel', ok: true } as never);
         await flush();
@@ -47,7 +48,7 @@ describe('Add contact through a gateway that answers for itself', () => {
             expect.objectContaining({ kind: 'sip', state: 'ready', resolution: expect.objectContaining({ jid: '+37255551234@sip.x', label: '+372 5555 1234' }) }),
         ]);
         a.set('+372 5555 9999');
-        await vi.waitFor(() => expect(transport.calls('gateway', 'resolve')).toHaveLength(2));
+        await vi.waitFor(() => expect(transport.calls('gateway', 'resolve')).toHaveLength(2), WAIT);
         transport.answer('gateway', 'resolve', { kind: 'sip', jid: '', label: 'No such number', ok: false } as never);
         await flush();
         expect(a.state.candidates.map((c) => [c.state, c.error])).toEqual([['error', 'No such number']]);

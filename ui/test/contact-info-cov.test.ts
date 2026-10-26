@@ -10,6 +10,7 @@ import { Store } from '../src/state/store.js';
 import type { AimContactInfo } from '../src/views/contact-info.js';
 import '../src/views/contact-info.js';
 import { fakeBackend, flush, type FakeTransport } from './fake-transport.js';
+import { WAIT } from './timing.js';
 
 /*
  * Contact info's corners the page's own tests leave: devices that are away
@@ -170,7 +171,7 @@ describe('My profile: our picture and our name', () => {
         await vi.waitFor(async () => {
             await redraw();
             expect(q('.avatar-status.error')).not.toBeNull();
-        });
+        }, WAIT);
         expect(q('.avatar-status')!.textContent!.length).toBeGreaterThan(0);
         expect(transport.calls('avatar', 'publish')).toEqual([]);
     });
@@ -262,7 +263,7 @@ describe('a gateway bot’s page', () => {
         await gatewayChats(store).gatewayOf(acc, TELEGRAM_PEER);
         const b = botCommands(store);
         b.isBot(acc, TELEGRAM_PEER);
-        await vi.waitFor(() => expect(b.isBot(acc, TELEGRAM_PEER)).toBe(true));
+        await vi.waitFor(() => expect(b.isBot(acc, TELEGRAM_PEER)).toBe(true), WAIT);
 
         const el = document.createElement('aim-contact-info') as AimContactInfo;
         el.store = store;

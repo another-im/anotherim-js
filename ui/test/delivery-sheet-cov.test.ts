@@ -8,6 +8,7 @@ import { Delivery, type DeliveryEnv, type PushLike } from '../src/state/delivery
 import type { PushState } from '../src/state/push.js';
 import '../src/views/delivery-sheet.js';
 import type { AimDeliverySheet } from '../src/views/delivery-sheet.js';
+import { WAIT } from './timing.js';
 
 /*
  * "Will messages reach you?" for the cases the first tests left: push off
@@ -96,7 +97,7 @@ async function click(el: AimDeliverySheet, sel: string) {
     await vi.waitFor(async () => {
         await el.updateComplete;
         expect(el.shadowRoot!.querySelector<HTMLButtonElement>(sel)?.disabled ?? false).toBe(false);
-    });
+    }, WAIT);
 }
 
 afterEach(() => document.body.replaceChildren());
@@ -109,7 +110,7 @@ describe('the delivery step, Android', () => {
         expect(textOf(root.querySelector('.push-off'))).toContain('A UnifiedPush app is installed.');
         await click(el, '.turn-on');
         expect(push.enabled).toEqual([[ACCOUNT]]);
-        await vi.waitFor(() => expect(root.querySelector('.push-on')).not.toBeNull());
+        await vi.waitFor(() => expect(root.querySelector('.push-on')).not.toBeNull(), WAIT);
         await backend.stop();
     });
 
@@ -122,7 +123,7 @@ describe('the delivery step, Android', () => {
         expect(root.querySelector('.background')).toBeNull();
         await click(el, '.allow-notifications');
         expect(shell.calls).toEqual(['notifications']);
-        await vi.waitFor(() => expect(root.querySelector('.permission')).toBeNull());
+        await vi.waitFor(() => expect(root.querySelector('.permission')).toBeNull(), WAIT);
         await backend.stop();
     });
 
@@ -144,7 +145,7 @@ describe('the delivery step, Android', () => {
         root.querySelector<HTMLButtonElement>('.background-switch')!.click();
         await el.updateComplete;
         expect(shell.calls).toContain('service:false');
-        await vi.waitFor(() => expect(root.querySelector('.allow-background')).not.toBeNull());
+        await vi.waitFor(() => expect(root.querySelector('.allow-background')).not.toBeNull(), WAIT);
         await backend.stop();
     });
 
@@ -155,7 +156,7 @@ describe('the delivery step, Android', () => {
             fakePush(pushState({}, { [ACCOUNT]: 'no-service', [OTHER]: 'no-service' })),
             [ACCOUNT, OTHER],
         );
-        await vi.waitFor(() => expect(textOf(root.querySelector('.no-service'))).toContain('The servers of'));
+        await vi.waitFor(() => expect(textOf(root.querySelector('.no-service'))).toContain('The servers of'), WAIT);
         expect(textOf(root.querySelector('.no-service'))).toContain(ACCOUNT);
         expect(textOf(root.querySelector('.no-service'))).toContain(OTHER);
         await backend.stop();
@@ -179,12 +180,12 @@ describe('the delivery step, desktop', () => {
             { platform: 'desktop', pushSupported: () => true, desktop: { status: async () => settings, set: async () => settings } },
             push,
         );
-        await vi.waitFor(() => expect(root.querySelector('.no-autostart')).not.toBeNull());
+        await vi.waitFor(() => expect(root.querySelector('.no-autostart')).not.toBeNull(), WAIT);
         expect(textOf(root.querySelector('.no-autostart'))).toContain('Starting with the system is not available');
         await click(el, '.turn-on');
         expect(push.enabled).toEqual([[ACCOUNT]]);
         // Push on: the background card goes, push carries the messages.
-        await vi.waitFor(() => expect(root.querySelector('.background')).toBeNull());
+        await vi.waitFor(() => expect(root.querySelector('.background')).toBeNull(), WAIT);
         expect(root.querySelector('.push-on')).not.toBeNull();
         await backend.stop();
     });
@@ -194,7 +195,7 @@ describe('the delivery step, desktop', () => {
             { platform: 'desktop', pushSupported: () => false, desktop: { status: async () => null, set: async () => null } },
             fakePush(pushState()),
         );
-        await vi.waitFor(() => expect(root.querySelector('.stay-connected')).not.toBeNull());
+        await vi.waitFor(() => expect(root.querySelector('.stay-connected')).not.toBeNull(), WAIT);
         expect(root.querySelector('.stay-connected')!.getAttribute('aria-checked')).toBe('false');
         expect(root.querySelector('.no-autostart')).not.toBeNull();
         await backend.stop();

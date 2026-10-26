@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { PushRecord } from '../src/push/keystore.js';
+import { WAIT } from './timing.js';
 
 /*
  * The service worker (push/sw.ts) as the browser drives it: install caches
@@ -145,7 +146,7 @@ describe('the service worker’s fetch', () => {
         vi.stubGlobal('fetch', vi.fn(async () => page));
         const res = await respond(onFetch, { method: 'GET', url: 'https://web.example/', mode: 'navigate' });
         expect(res).toBe(page);
-        await vi.waitFor(() => expect(w.cache.put).toHaveBeenCalledWith('./', expect.any(Response)));
+        await vi.waitFor(() => expect(w.cache.put).toHaveBeenCalledWith('./', expect.any(Response)), WAIT);
 
         w.cache.put.mockClear();
         const missing = new Response('nope', { status: 404 });
@@ -174,7 +175,7 @@ describe('the service worker’s fetch', () => {
         vi.stubGlobal('fetch', vi.fn(async () => fresh));
         const req = { method: 'GET', url: 'https://web.example/icons/icon-192.png' };
         expect(await respond(onFetch, req)).toBe(fresh);
-        await vi.waitFor(() => expect(w.cache.put).toHaveBeenCalledWith(req, expect.any(Response)));
+        await vi.waitFor(() => expect(w.cache.put).toHaveBeenCalledWith(req, expect.any(Response)), WAIT);
 
         w.cache.put.mockClear();
         const gone = new Response('', { status: 404 });

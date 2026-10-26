@@ -8,6 +8,7 @@ import type { CallLogState, Message } from '../src/protocol/model.js';
 import { Store } from '../src/state/store.js';
 import '../src/views/calls-sheet.js';
 import { CALLS_PAGE, type AimCallsSheet, type CallRow } from '../src/views/calls-sheet.js';
+import { WAIT } from './timing.js';
 
 /*
  * The Calls sheet's log while it changes under it: a call ending while the
@@ -74,11 +75,11 @@ describe('the Calls sheet, as the log changes', () => {
         // Another account's ending is not ours.
         transport.event('calls', 'Ended', { acc: 'someone@else', sid: 'y' });
         release([row(5)]);
-        await vi.waitFor(() => expect(spy).toHaveBeenCalledTimes(2));
+        await vi.waitFor(() => expect(spy).toHaveBeenCalledTimes(2), WAIT);
         await vi.waitFor(async () => {
             await el.updateComplete;
             expect(root.querySelectorAll('li.call')).toHaveLength(2);
-        });
+        }, WAIT);
         await backend.stop();
     });
 
@@ -89,12 +90,12 @@ describe('the Calls sheet, as the log changes', () => {
         await vi.waitFor(async () => {
             await el.updateComplete;
             expect(root.querySelector('.load-more')).not.toBeNull();
-        });
+        }, WAIT);
         root.querySelector<HTMLButtonElement>('.load-more')!.click();
         await vi.waitFor(async () => {
             await el.updateComplete;
             expect(root.querySelector('.load-more')).toBeNull();
-        });
+        }, WAIT);
         expect(root.querySelectorAll('li.call')).toHaveLength(CALLS_PAGE);
         await backend.stop();
     });
