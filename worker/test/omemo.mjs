@@ -15,7 +15,9 @@
  * wrapped to it and unwrapped back, and an answer the other way. A stub could
  * pass none of it.
  */
-import createBoot from '../build/tclboot.mjs';
+// The build under test: build/, or TACKY_BUILD's (`make coverage` links its own).
+const BUILD = new URL(process.env.TACKY_BUILD ? `file://${process.env.TACKY_BUILD.replace(/\/?$/, '/')}` : '../build/', import.meta.url);
+const { default: createBoot } = await import(new URL('tclboot.mjs', BUILD).href);
 
 let failures = 0;
 const check = (name, ok, detail = '') => {
@@ -26,7 +28,7 @@ const check = (name, ok, detail = '') => {
 const log = [];
 globalThis.bootReport = (line) => log.push(line);
 const Module = await createBoot({
-    locateFile: (file) => new URL(`../build/${file}`, import.meta.url).pathname,
+    locateFile: (file) => new URL(file, BUILD).pathname,
 });
 const evalTcl = async (script) => {
     await Module.ccall('boot_eval', 'number', ['string'], [script], { async: true });

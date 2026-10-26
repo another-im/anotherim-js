@@ -27,7 +27,9 @@ const check = (name, ok, detail = '') => {
     if (!ok) failures++;
 };
 
-const built = new URL('../build/tacky.mjs', import.meta.url).href;
+// The build under test: build/, or TACKY_BUILD's (`make coverage` links its own).
+const BUILD = new URL(process.env.TACKY_BUILD ? `file://${process.env.TACKY_BUILD.replace(/\/?$/, '/')}` : '../build/', import.meta.url);
+const built = new URL('tacky.mjs', BUILD).href;
 register(`data:text/javascript,${encodeURIComponent(`
 export async function resolve(specifier, context, next) {
     if (specifier === './tacky.mjs' && context.parentURL?.includes('/web/tacky-worker.js')) {
@@ -38,7 +40,7 @@ export async function resolve(specifier, context, next) {
 // The worker gives createTacky no locateFile, so the preloaded tree
 // (tacky.data) is fetched by a relative name: beside the script in a browser,
 // from the working directory under node.
-process.chdir(new URL('../build/', import.meta.url).pathname);
+process.chdir(BUILD.pathname);
 
 // The browser around the worker: OPFS with sync access handles, and a lock
 // manager, both the stand-ins test/store.mjs uses.

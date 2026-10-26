@@ -15,9 +15,11 @@
  * have read back. The real IDBFS path is the one tools/bench-store.mjs drives
  * in Chromium, from a store seeded in IndexedDB.
  */
-import createBoot from '../build/tclboot.mjs';
 import { openStore, StoreBusyError, LOCK } from '../web/store.js';
 import { FakeLocks, FakeOPFS } from './fake-opfs.mjs';
+// The build under test: build/, or TACKY_BUILD's (`make coverage` links its own).
+const BUILD = new URL(process.env.TACKY_BUILD ? `file://${process.env.TACKY_BUILD.replace(/\/?$/, '/')}` : '../build/', import.meta.url);
+const { default: createBoot } = await import(new URL('tclboot.mjs', BUILD).href);
 
 let failures = 0;
 const check = (name, ok, detail = '') => {
@@ -32,7 +34,7 @@ async function session() {
     const log = [];
     globalThis.bootReport = (line) => log.push(line);
     const Module = await createBoot({
-        locateFile: (file) => new URL(`../build/${file}`, import.meta.url).pathname,
+        locateFile: (file) => new URL(file, BUILD).pathname,
     });
     if (Module.ccall('boot_init', 'number', [], []) !== 0) throw new Error(log.at(-1));
     Module.tcl = async (script) => {

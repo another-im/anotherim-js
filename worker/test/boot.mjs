@@ -7,7 +7,9 @@
  * on -- which is still the useful answer when one goes missing. A package
  * that fails is named, not hidden.
  */
-import createBoot from '../build/tclboot.mjs';
+// The build under test: build/, or TACKY_BUILD's (`make coverage` links its own).
+const BUILD = new URL(process.env.TACKY_BUILD ? `file://${process.env.TACKY_BUILD.replace(/\/?$/, '/')}` : '../build/', import.meta.url);
+const { default: createBoot } = await import(new URL('tclboot.mjs', BUILD).href);
 
 const log = [];
 globalThis.bootReport = (line) => {
@@ -24,7 +26,7 @@ const check = (name, ok, detail = '') => {
 // The .wasm and the preloaded .data sit beside the .mjs, but Emscripten
 // resolves them against the process's working directory, not the module's.
 const Module = await createBoot({
-    locateFile: (file) => new URL(`../build/${file}`, import.meta.url).pathname,
+    locateFile: (file) => new URL(file, BUILD).pathname,
 });
 const call = (fn, types = [], args = []) => Module.ccall(fn, 'number', types, args);
 const evalTcl = (script) => {

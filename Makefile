@@ -245,7 +245,7 @@ UI_MODULES := $(UI)/node_modules/.installed
 .PHONY: help all deps tacky-checkout backend libtacky webrtc backend-wasm \
         appimage docker-build docker-shell docker-image docker-android \
         libtacky-android webrtc-android apk apk-gms ui-install dev build build-mock check i18n-extract i18n-check \
-        test test-ui test-shell test-embed test-embed-if-built test-worker \
+        test test-ui test-shell test-embed test-embed-if-built test-worker coverage-worker \
         worker-host web web-serve serve web-image web-up web-down systemd-unit web-smoke bench-store webkit-smoke media-smoke scale-smoke web-clean web-tar \
         app app-release bundle bundle-appimage bundle-flatpak bundle-android bundle-android-gms bundle-windows bundle-macos icon-macos clean distclean \
         libtacky-win webrtc-win windows-setup windows-smoke docker-windows \
@@ -472,6 +472,12 @@ worker-host: tacky-checkout
 ## test-worker: the five worker suites (boot, omemo, host, store, page), under node
 test-worker: tacky-checkout
 	$(WORKER_MAKE) test
+
+## coverage-worker: the worker suites under V8 coverage, and the line coverage
+##   of the worker's own JavaScript (web/*.js, js/*.js) per file;
+##   COVERAGE_MIN=<percent> fails below it, COVERAGE_LINES=1 lists the misses
+coverage-worker: tacky-checkout
+	$(WORKER_MAKE) coverage $(if $(COVERAGE_MIN),COVERAGE_MIN=$(COVERAGE_MIN)) $(if $(COVERAGE_LINES),COVERAGE_LINES=$(COVERAGE_LINES))
 
 # ---------------------------------------------------------------------------
 # The web client: the UI and the wasm backend, ready for any static server.
