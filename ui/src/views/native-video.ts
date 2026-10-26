@@ -60,7 +60,12 @@ export class NativeVideo {
             } catch {
                 if (run !== this.#run) return;
                 // The shell busy or the request refused: try again, slower.
-                if (++failures > 20) return;
+                // Given up, the stream is no longer playing, so the call
+                // view's next play() of the same name starts it again.
+                if (++failures > 20) {
+                    this.#name = '';
+                    return;
+                }
                 await sleep(200);
                 continue;
             }

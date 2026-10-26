@@ -1,0 +1,230 @@
+// @vitest-environment happy-dom
+import { afterEach, describe, expect, it } from 'vitest';
+import { HISTORY } from '../src/protocol/mock/fixtures.js';
+import { USE_THREADS } from '../src/state/preferences.js';
+import { threads } from '../src/state/threads.js';
+import type { AimMessageRow } from '../src/views/message-row.js';
+import type { AimThreadPane } from '../src/views/thread-pane.js';
+import '../src/views/thread-pane.js';
+import { calls, rig, tick, until, type Rig } from './views2-cov-helpers.js';
+
+/*
+ * The thread pane's own handling of what its rows ask: the menu of a row in
+ * the thread, a swipe to reply, a card's action, the encryption badge,
+ * scrolling up for older replies, and Ctrl+Up/Down through the replies
+ * from the pane's field.
+ */
+
+const MIRA = 'mira@example.org';
+const ROOM = 'tacky@conference.another.im';
+const ROOT = HISTORY[MIRA]!.find((m) => m.own_id === 'oid-mallard')!;
+const IN_THREAD = HISTORY[MIRA]!.filter((m) => m.thread === 'oid-mallard');
+const TCL9 = HISTORY[ROOM]!.find((m) => m.server_id === 'sid-tcl9')!;
+const IN_TCL9 = HISTORY[ROOM]!.filter((m) => m.thread === 'sid-tcl9');
+
+afterEach(() => {
+    document.body.innerHTML = '';
+});
+
+interface Pane {
+    r: Rig;
+    pane: AimThreadPane;
+    root: ShadowRoot;
+    rows: () => AimMessageRow[];
+    fire: (target: Element, type: string, detail: unknown) => CustomEvent;
+}
+
+async function paneOn(jid = MIRA, rootRow = ROOT, count = IN_THREAD.length): Promise<Pane> {
+    const r = await rig();
+    r.store.settings.set(USE_THREADS, '1');
+    await r.store.openChat(jid);
+    const th = threads(r.store);
+    await th.open(rootRow);
+    await until(() => th.history.state.messages.length === count);
+    const pane = document.createElement('aim-thread-pane') as AimThreadPane;
+    pane.store = r.store;
+    pane.chatName = 'The chat';
+    document.body.append(pane);
+    await pane.updateComplete;
+    await tick(5);
+    await pane.updateComplete;
+    const root = pane.shadowRoot!;
+    const rows = () => [...root.querySelectorAll<AimMessageRow>('aim-message-row')];
+    const fire = (target: Element, type: string, detail: unknown) => {
+        const e = new CustomEvent(type, { detail, bubbles: true, composed: true, cancelable: true });
+        target.dispatchEvent(e);
+        return e;
+    };
+    return { r, pane, root, rows, fire };
+}
+
+describe("a row's menu in the thread pane", () => {
+    it('offers Reply, Forward…, Copy and View XML with the reaction bar, each doing its part', async () => {
+        const { r, pane, root, rows, fire } = await paneOn();
+        expect(rows()).toHaveLength(2);
+        const theirs = IN_THREAD[0]!;
+        fire(rows()[0]!, 'message-menu', { ts: theirs.timestamp, x: 10, y: 20, long: false });
+        const menu = r.store.ui.state.menu!;
+        expect(menu).toMatchObject({ x: 10, y: 20 });
+        expect(menu.items.map((i) => i.label)).toEqual(['Reply', 'Forward…', 'Copy', 'View XML']);
+        expect(menu.quick!.emoji.length).toBeGreaterThan(0);
+        expect(menu.quick!.mine).toEqual([]);
+
+        // Reply: the banner over the field names Mira and her words.
+        menu.items[0]!.run();
+        await pane.updateComplete;
+        expect(threads(r.store).reply).toMatchObject({ ts: theirs.timestamp, outgoing: false });
+        const composer = root.querySelector('aim-composer') as HTMLElement & { banner: { title: string; body: string } | null };
+        expect(composer.banner).toMatchObject({ title: 'Reply to Mira', body: 'It is. He comes by every morning.' });
+
+        menu.items[1]!.run();
+        expect(r.store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'forward', props: { chat: MIRA, timestamp: theirs.timestamp, encryptedFiles: 0 } });
+
+        const copied: string[] = [];
+        r.store.ui.copy = async (text: string) => void copied.push(text);
+        menu.items[2]!.run();
+        expect(copied).toEqual(['It is. He comes by every morning.']);
+
+        menu.items[3]!.run();
+        expect(r.store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'message-xml', props: { chat: MIRA, timestamp: theirs.timestamp } });
+
+        menu.quick!.pick('👍');
+        await until(() => calls(r, 'message', 'react').length > 0);
+        expect(calls(r, 'message', 'react')[0]!.a).toMatchObject({ timestamp: theirs.timestamp });
+        await r.stop();
+    });
+
+    it('a retracted row offers View XML alone, with no reactions; a row not in the thread gets no menu', async () => {
+        const { r, pane, rows, fire } = await paneOn();
+        const ours = IN_THREAD[1]!;
+        r.store.api.messageRetract(r.acc, MIRA, ours.timestamp);
+        await until(() => !!threads(r.store).history.state.messages.find((m) => m.timestamp === ours.timestamp)?.retracted);
+        await pane.updateComplete;
+        fire(rows()[1]!, 'message-menu', { ts: ours.timestamp, x: 1, y: 2, long: true });
+        const menu = r.store.ui.state.menu!;
+        expect(menu.items.map((i) => i.label)).toEqual(['View XML']);
+        expect(menu.quick).toBeUndefined();
+        r.store.ui.closeMenu();
+        fire(rows()[0]!, 'message-menu', { ts: 12345, x: 1, y: 2, long: false });
+        expect(r.store.ui.state.menu).toBeNull();
+        // Nor does a swipe reply to it.
+        fire(rows()[1]!, 'swipe-reply', { ts: ours.timestamp });
+        expect(threads(r.store).reply).toBeNull();
+        await r.stop();
+    });
+});
+
+describe("the pane's rows", () => {
+    it('a swipe on a row replies to it; our own reply says "Reply to You"', async () => {
+        const { r, pane, root, rows, fire } = await paneOn();
+        fire(rows()[1]!, 'swipe-reply', { ts: IN_THREAD[1]!.timestamp });
+        await pane.updateComplete;
+        expect(threads(r.store).reply).toMatchObject({ ts: IN_THREAD[1]!.timestamp, outgoing: true });
+        const composer = root.querySelector('aim-composer') as HTMLElement & { banner: { title: string } | null };
+        expect(composer.banner!.title).toBe('Reply to You');
+        // A swipe on what is not held does nothing.
+        fire(rows()[0]!, 'swipe-reply', { ts: 1 });
+        expect(threads(r.store).reply!.ts).toBe(IN_THREAD[1]!.timestamp);
+        await r.stop();
+    });
+
+    it("a card's action acts on its row (a vote on words says it cannot be), and on nothing for a row not held", async () => {
+        const { r, rows, fire } = await paneOn();
+        fire(rows()[0]!, 'card-action', { ts: 1, action: 'vote', choices: [0] });
+        await tick();
+        expect(r.store.ui.state.toast).toBe('');
+        fire(rows()[0]!, 'card-action', { ts: IN_THREAD[0]!.timestamp, action: 'vote', choices: [0] });
+        await until(() => r.store.ui.state.toast !== '');
+        expect(r.store.ui.state.toast).toBe('This poll cannot be voted in yet');
+        await r.stop();
+    });
+
+    it("the encryption badge opens the chat's encryption page, and a room's for a room", async () => {
+        const one = await paneOn();
+        one.fire(one.rows()[0]!, 'open-encryption', {});
+        expect(one.r.store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'encryption-info', props: { acc: one.r.acc, jid: MIRA } });
+        await one.r.stop();
+        document.body.innerHTML = '';
+        const room = await paneOn(ROOM, TCL9, IN_TCL9.length);
+        room.fire(room.rows()[0]!, 'open-encryption', {});
+        expect(room.r.store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'encryption-info', props: { jid: ROOM, room: true } });
+        // In a room, a quote of someone else names them as the room does; a face tapped without a nick opens nothing.
+        room.fire(room.rows()[0]!, 'open-occupant', { nick: '', occupantId: '' });
+        expect(room.r.store.ui.state.sheets.filter((s) => s.kind === 'contact-info')).toEqual([]);
+        await room.r.stop();
+    });
+
+    it('scrolling near the top asks for older replies', async () => {
+        const { r, root } = await paneOn();
+        const before = calls(r, 'message', 'history').length;
+        const scroll = root.querySelector('.scroll') as HTMLElement;
+        scroll.scrollTop = 0;
+        scroll.dispatchEvent(new Event('scroll'));
+        await until(() => calls(r, 'message', 'history').length > before);
+        expect(calls(r, 'message', 'history').at(-1)!.a).toMatchObject({ chat: MIRA, thread: 'oid-mallard' });
+        await r.stop();
+    });
+
+    it('draws rows plainly once message styling is turned off', async () => {
+        const { r, pane, rows } = await paneOn();
+        expect(rows()[0]!.plain).toBe(false);
+        r.store.settings.set('message_styling', '0');
+        await pane.updateComplete;
+        expect(rows()[0]!.plain).toBe(true);
+        await r.stop();
+    });
+});
+
+describe("Ctrl+Up and Ctrl+Down in the pane's field", () => {
+    it('steps the reply through the replies, newest first, and out past the newest', async () => {
+        const { r, pane, root, fire } = await paneOn();
+        const th = threads(r.store);
+        const composer = root.querySelector('aim-composer')!;
+        const scrolled: string[] = [];
+        const up = () => fire(composer, 'reply-step', { older: true });
+        const down = () => fire(composer, 'reply-step', { older: false });
+
+        // Down with no reply is not the pane's: the field keeps the key.
+        expect(down().defaultPrevented).toBe(false);
+
+        expect(up().defaultPrevented).toBe(true);
+        expect(th.reply!.ts).toBe(IN_THREAD[1]!.timestamp);
+        expect(th.history.state.highlight).toBe(IN_THREAD[1]!.timestamp);
+        for (const row of root.querySelectorAll<HTMLElement>('aim-message-row')) row.scrollIntoView = () => void scrolled.push(row.dataset.ts!);
+        up();
+        await pane.updateComplete;
+        expect(th.reply!.ts).toBe(IN_THREAD[0]!.timestamp);
+        expect(scrolled).toEqual([String(IN_THREAD[0]!.timestamp)]);
+
+        // At the oldest held: it stays there, and older replies are asked for.
+        expect(th.history.state.olderExhausted).toBe(false);
+        const before = calls(r, 'message', 'history').length;
+        expect(up().defaultPrevented).toBe(true);
+        expect(th.reply!.ts).toBe(IN_THREAD[0]!.timestamp);
+        await until(() => calls(r, 'message', 'history').length > before);
+        expect(calls(r, 'message', 'history').at(-1)!.a).toMatchObject({ chat: MIRA, thread: 'oid-mallard' });
+
+        down();
+        expect(th.reply!.ts).toBe(IN_THREAD[1]!.timestamp);
+        expect(down().defaultPrevented).toBe(true);
+        expect(th.reply).toBeNull();
+        await r.stop();
+    });
+
+    it('does nothing without a store, and in an empty thread says there are no replies', async () => {
+        const { r, pane, root } = await paneOn();
+        const th = threads(r.store);
+        th.openPane('a-thread-of-nothing', '', null);
+        await until(() => th.history.state.messages.length === 0 && !th.history.state.loadingOlder);
+        await pane.updateComplete;
+        expect(root.querySelector('.blank')!.textContent).toBe('No replies in this thread yet.');
+        expect(root.querySelector('.root')).toBeNull();
+        const e = new CustomEvent('reply-step', { detail: { older: true }, bubbles: true, composed: true, cancelable: true });
+        root.querySelector('aim-composer')!.dispatchEvent(e);
+        expect(e.defaultPrevented).toBe(false);
+        pane.store = null;
+        await pane.updateComplete;
+        expect(root.querySelector('aim-composer')).toBeNull();
+        await r.stop();
+    });
+});

@@ -1872,15 +1872,6 @@ export class AimMessageRow extends LitElement {
                 <aim-video-note .poster=${thumb || ''} .duration=${a.duration ?? 0} state="local"></aim-video-note>
             </div>`;
         }
-        if (a.type === 'image' && thumb) {
-            return html`<img
-                class="shot"
-                src=${thumb}
-                alt=${a.name || t('Attached image')}
-                style=${shotBox(a.thumb_width, a.thumb_height)}
-                decoding="async"
-            />`;
-        }
         return html`<div class="attachment attachment--local">
             ${icon('attachFile', 18)}
             <span class="grow">${a.name || t('File')}</span>
