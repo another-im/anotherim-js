@@ -1018,7 +1018,7 @@ export class AimChatView extends LitElement {
      * renderer busy for as long as one typed (the user, 2026-10-18: "when
      * i typing in the desktop, it is lagging very hardly and WebKitProcess
      * uses 100% CPU"). Anything else -- a reply or an edit begun or ended,
-     * files queued, a send, another chat's draft becoming this one's,
+     * files queued, a forward held or dropped, a send, another chat's draft becoming this one's,
      * another device's words -- redraws as before.
      */
     #onDrafts() {
@@ -1028,7 +1028,7 @@ export class AimChatView extends LitElement {
         if (store && chat && was && was.acc === this.acc && was.jid === chat.jid) {
             const d = drafts(store).get(this.acc, chat.jid);
             const typed = this.composer?.value;
-            if (d.reply === was.draft.reply && d.editing === was.draft.editing && d.tray === was.draft.tray && d.text === typed) {
+            if (d.reply === was.draft.reply && d.editing === was.draft.editing && d.tray === was.draft.tray && d.forward === was.draft.forward && d.text === typed) {
                 this.#drawnDraft = { acc: was.acc, jid: was.jid, draft: d };
                 return;
             }

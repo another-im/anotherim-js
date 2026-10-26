@@ -1170,6 +1170,16 @@ describe('<aim-chat-view> with the store', () => {
         const composer = view.shadowRoot!.querySelector('aim-composer')!;
         await composer.updateComplete;
         expect(composer.shadowRoot!.querySelector('.banner.forward')).not.toBeNull();
+        // The cross drops it, and one held again in the open chat is drawn at once.
+        const held = drafts(store).get(ACC, first).forward!;
+        composer.shadowRoot!.querySelector<HTMLButtonElement>('.banner .x')!.click();
+        await view.updateComplete;
+        await composer.updateComplete;
+        expect(composer.shadowRoot!.querySelector('.banner')).toBeNull();
+        drafts(store).forward(ACC, first, held.chat, held.timestamps, held);
+        await view.updateComplete;
+        await composer.updateComplete;
+        expect(composer.shadowRoot!.querySelector('.banner.forward')).not.toBeNull();
         // Send with the field empty sends the forward alone.
         composer.shadowRoot!.querySelector<HTMLFormElement>('form')!.requestSubmit();
         expect(frames('message', 'forward')).toEqual([{ acc: ACC, chat: PAVEL, timestamp: theirs.timestamp, to: first }]);

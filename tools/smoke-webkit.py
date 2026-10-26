@@ -648,12 +648,13 @@ SCREENS = [
     ]),
     ('forward comment phone', 380, 720, [
         OPEN_PAVEL,
-        "(() => { const c = document.createElement('canvas'); c.width = 72; c.height = 72; const g = c.getContext('2d'); g.fillStyle = '#3a7bd5'; g.fillRect(0, 0, 72, 72); g.fillStyle = '#ffd166'; g.fillRect(0, 48, 72, 24); "
-        f"{DRAFTS}.forward('ann@another.im', 'pavel@another.im', 'mira@example.org', [1], {{ author: 'Mira', body: 'Photo from the pond, a long caption that has to be cut short on a phone', kind: 'image', thumb: c.toDataURL('image/png') }}); }})()",
+        "(() => { const c = document.createElement('canvas'); c.width = 72; c.height = 72; const g = c.getContext('2d'); g.fillStyle = '#3a7bd5'; g.fillRect(0, 0, 72, 72); g.fillStyle = '#ffd166'; g.fillRect(0, 48, 72, 24); window.__thumb = c.toDataURL('image/png'); })()",
+        f"{DRAFTS}.forward('ann@another.im', 'pavel@another.im', 'mira@example.org', [1], {{ author: 'Mira', body: 'Photo from the pond, a long caption that has to be cut short on a phone', kind: 'image', thumb: window.__thumb }})",
+        ('the forward waits in the chat\'s draft', f"!!{DRAFTS}.get('ann@another.im', 'pavel@another.im').forward"),
         ('the bar fits the phone, its words cut, the cross on screen', f"(() => {{ const b = {COMPOSER}.querySelector('.banner.forward'); const x = b.querySelector('.x').getBoundingClientRect(); const s = b.querySelector('.text > span'); return x.right <= innerWidth && x.width > 0 && s.scrollWidth >= s.clientWidth && b.getBoundingClientRect().right <= innerWidth; }})()"),
         ('the thumbnail is drawn', f"(() => {{ const i = {COMPOSER}.querySelector('.banner.forward .thumb'); return !!i && i.complete && i.naturalWidth === 72 && Math.round(i.getBoundingClientRect().width) === 36; }})()"),
-        f"{COMPOSER}.querySelector('.banner .x').click()",
-        ('the cross drops it', f"!{COMPOSER}.querySelector('.banner') && !{DRAFTS}.get('ann@another.im', 'pavel@another.im').forward"),
+        f"(() => {{ const a = {COMPOSER}.querySelector('textarea'); a.focus(); a.value = 'Look at this one'; a.dispatchEvent(new Event('input')); }})()",
+        ('the comment is typed under the bar, the shot is the bar', f"!!{COMPOSER}.querySelector('.banner.forward') && {COMPOSER}.querySelector('textarea').value === 'Look at this one'"),
     ], '', None, 'day'),
     ('threads sheet', 1100, 720, [
         # Threads drawn apart only with "Use threads" on (off by default).
