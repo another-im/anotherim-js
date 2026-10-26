@@ -155,8 +155,9 @@ Built on libtacky 1.1.5 in the making (develop 371e1f78).
   fill in as the files come. An album of pictures and a document shows the
   pictures as a grid and the document under it.
 - The paperclip opens a menu: File, Location, Poll, Contact and Dice.
-  Location sends where you are, with a name and address if you like (in a
-  browser tab; the desktop and Android apps are not given a location).
+  Location sends where you are, with a name and address if you like (on
+  Android, which asks for the location permission the first time, and in a
+  browser tab; the desktop app is not given a location).
   Poll asks a question with 2 to 12 answers, one or several to pick, and
   anonymous in a Telegram chat. Contact shares someone from your contacts
   as a card. Dice rolls one of Telegram's six.
@@ -171,6 +172,8 @@ Built on libtacky 1.1.5 in the making (develop 371e1f78).
   timer set, a screenshot, someone joining, a theme or a gift -- is a
   centred line in your language; a pin's line takes you to the message.
   A Telegram secret chat's timer and screenshot notices look the same.
+- Words under a file or an album keep their @-mentions, and a contact's
+  page has Share contact… to send their card into another chat.
 - Telegram's hidden links show as links over their words, the address on
   hover and asked about before it opens; spoilers stay blurred until
   tapped.

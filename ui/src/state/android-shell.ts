@@ -11,6 +11,12 @@
 export interface AndroidShell {
     /** The bars' colours (state/theme.ts). */
     setSystemBars(top: string, bottom: string): void;
+    /**
+     * One location fix for the attach menu's Location, the permission asked
+     * for where missing: answered through `__anotherLocation({lat, lon,
+     * accuracy})` or `{error: denied|off|none}`. Absent on an older shell.
+     */
+    locate?(): void;
     // -- notices (AndroidNotifier) --
     notificationsAllowed(): boolean;
     /** Answered through `__anotherNotificationPermission(granted)`. */

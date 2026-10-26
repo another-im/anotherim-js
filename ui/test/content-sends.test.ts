@@ -353,3 +353,18 @@ describe('the gaps closed', () => {
         await r.stop();
     });
 });
+
+describe('Location on Android', () => {
+    it("asks the shell, which answers through __anotherLocation", async () => {
+        const { canLocate, shellLocate } = await import('../src/views/sheets/send-location.js');
+        const win: { __anotherLocation?: (a: Record<string, unknown>) => void } = {};
+        const shell = { locate: () => setTimeout(() => win.__anotherLocation?.({ lat: 59.43, lon: 24.75, accuracy: 12.4 }), 1) };
+        expect(canLocate({}, shell)).toBe(true);
+        expect(canLocate({}, {})).toBe(false);
+        await expect(shellLocate(shell, win)).resolves.toEqual({ lat: 59.43, lon: 24.75, accuracy: 12 });
+        expect(win.__anotherLocation).toBeUndefined();
+        const denied = { locate: () => setTimeout(() => win.__anotherLocation?.({ error: 'denied' }), 1) };
+        await expect(shellLocate(denied, win)).rejects.toThrow('Location is turned off for this app.');
+        await expect(shellLocate({ locate: () => {} }, win, 20)).rejects.toThrow('took too long');
+    });
+});
