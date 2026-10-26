@@ -521,6 +521,10 @@ export class AddressResolver {
         if (!matrix) return;
         this.#clearTimer();
         this.#gen++;
+        // tacky's answer still out for this text is superseded: its
+        // generation is gone, and `resolve` must not wait on it for nothing.
+        this.#inflight = null;
+        this.#inflightFor = '';
         this.#resolved = address;
         this.#patch({ resolution: matrix, busy: false, error: '' });
     }
