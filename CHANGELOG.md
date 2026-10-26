@@ -6,6 +6,16 @@ talks to the server.
 
 ## Unreleased
 
+**New**
+- **Forward with a comment.** As in Telegram, pick one chat in Forward to and
+  it opens with the forward waiting over the message field (the forward
+  arrow, the picture, who wrote it and one line of it, or "3 messages",
+  and a cross or Esc to drop it). Write a comment or none, and Send sends
+  the comment first, then the forwarded messages. The forward waits in
+  that chat until it is sent or dropped, also while you look at other
+  chats. Pick several chats and a comment field over the Send button goes
+  to every one of them. A forward cannot be scheduled.
+
 **Changed**
 - **Offline mode.** One switch, Offline mode in the "…" menu and the
   right-click account menu, stops all networking: every account

@@ -1144,7 +1144,7 @@ describe('<aim-chat-view> with the store', () => {
     });
 
     it('forwards from the picker to the chat ticked', async () => {
-        const { store, overlays, frames, done } = await page();
+        const { store, view, overlays, frames, done } = await page();
         store.ui.open('forward', { acc: ACC, chat: PAVEL, timestamp: theirs.timestamp });
         await overlays.updateComplete;
         const sheet = overlays.shadowRoot!.querySelector('aim-chat-picker')!;
@@ -1161,8 +1161,18 @@ describe('<aim-chat-view> with the store', () => {
         await sheet.updateComplete;
         expect(frames('message', 'forward')).toEqual([]);
         sheet.shadowRoot!.querySelector<HTMLButtonElement>('.picker-action')!.click();
-        expect(frames('message', 'forward')).toEqual([{ acc: ACC, chat: PAVEL, timestamp: theirs.timestamp, to: first }]);
+        // One chat: it opens with the forward over its composer, waiting for a comment.
+        expect(frames('message', 'forward')).toEqual([]);
         expect(store.ui.state.sheets).toHaveLength(0);
+        await settle();
+        expect(store.state.openChat).toBe(first);
+        await view.updateComplete;
+        const composer = view.shadowRoot!.querySelector('aim-composer')!;
+        await composer.updateComplete;
+        expect(composer.shadowRoot!.querySelector('.banner.forward')).not.toBeNull();
+        // Send with the field empty sends the forward alone.
+        composer.shadowRoot!.querySelector<HTMLFormElement>('form')!.requestSubmit();
+        expect(frames('message', 'forward')).toEqual([{ acc: ACC, chat: PAVEL, timestamp: theirs.timestamp, to: first }]);
         await done();
     });
 

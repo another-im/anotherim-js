@@ -7,6 +7,7 @@ import type { SendOptions } from '../protocol/api.js';
 import { schedule } from './schedule.js';
 import { fitMentions } from './mentions.js';
 import { errorText } from './observable.js';
+import { forwardWithComment, type ForwardPreview, type PendingForward } from './forward.js';
 
 /**
  * What the composer holds for each chat: the half-written text, the message
@@ -57,6 +58,13 @@ export interface Draft {
      */
     caption?: boolean;
     tray: QueuedFile[];
+    /**
+     * Messages picked in the forward picker for this chat alone, waiting
+     * over the composer for a comment (state/forward.ts): Send sends the
+     * words, then them. Exclusive with a reply, as in Telegram; an edit
+     * covers it while it is up and leaves it for after.
+     */
+    forward?: PendingForward | null;
     /**
      * When the words last changed, ms since the epoch: typed here, now;
      * taken from another device, its draft's stamp (0 when it had none).
@@ -125,12 +133,56 @@ export class Drafts {
         }
     }
 
-    /** Answer a message: the banner goes up, the draft stays. */
+    /** Answer a message: the banner goes up, the draft stays (a pending forward goes: one or the other). */
     replyTo(acc: string, jid: string, m: Message): void {
         this.cancelEdit(acc, jid);
+        this.#dropThumb(this.get(acc, jid).forward);
         this.#put(acc, jid, {
             reply: { ts: m.timestamp, body: label(m), outgoing: m.is_outgoing, author: m.from_jid ?? '' },
+            forward: null,
         });
+    }
+
+    /**
+     * Hold a forward over this chat's composer (`from`: the chat the
+     * messages are in, on the same account): the bar goes up in place of a
+     * reply, the words stay. A picture the page drew (`preview.src`, an
+     * object URL its chat revokes when left) is copied into one of our own.
+     */
+    forward(acc: string, jid: string, from: string, timestamps: readonly number[], preview: ForwardPreview): void {
+        this.#dropThumb(this.get(acc, jid).forward);
+        const { src, ...shown } = preview;
+        const pending: PendingForward = { ...shown, chat: from, timestamps: [...timestamps] };
+        this.#put(acc, jid, { forward: pending, reply: null });
+        if (!pending.thumb && src) void this.#copyThumb(acc, jid, pending, src);
+    }
+
+    /** Drop the forward waiting over this chat's composer. */
+    cancelForward(acc: string, jid: string): void {
+        const f = this.get(acc, jid).forward;
+        if (!f) return;
+        this.#dropThumb(f);
+        this.#put(acc, jid, { forward: null });
+    }
+
+    async #copyThumb(acc: string, jid: string, pending: PendingForward, src: string): Promise<void> {
+        let url = '';
+        try {
+            const blob = await (await fetch(src)).blob();
+            url = URL.createObjectURL(blob);
+        } catch {
+            return;
+        }
+        // Still the same forward: else the copy has nobody to show it.
+        if (this.get(acc, jid).forward !== pending) {
+            URL.revokeObjectURL(url);
+            return;
+        }
+        this.#put(acc, jid, { forward: { ...pending, thumb: url } });
+    }
+
+    #dropThumb(f: PendingForward | null | undefined): void {
+        if (f?.thumb.startsWith('blob:')) URL.revokeObjectURL(f.thumb);
     }
 
     cancelReply(acc: string, jid: string): void {
@@ -197,12 +249,12 @@ export class Drafts {
         this.#put(acc, jid, { tray: tray.filter((f) => f !== gone) });
     }
 
-    /** Whether Send would do anything: words, or files in the tray. */
+    /** Whether Send would do anything: words, files in the tray, or a forward waiting. */
     canSend(acc: string, jid: string): boolean {
         const d = this.get(acc, jid);
         // A caption may be sent empty: that removes it.
         if (d.editing && d.caption) return true;
-        return d.editing ? !!d.text.trim() : !!d.text.trim() || d.tray.length > 0;
+        return d.editing ? !!d.text.trim() : !!d.text.trim() || d.tray.length > 0 || !!d.forward;
     }
 
     /**
@@ -211,7 +263,10 @@ export class Drafts {
      * as one album and one file as a file, the words as their caption under
      * them and the reply on it (libtacky 1.1.5, anotherim-desktop's captions);
      * words alone as a message, carrying the reply. The banner goes either
-     * way: left up, it would thread the next message instead.
+     * way: left up, it would thread the next message instead. A forward
+     * waiting goes after whatever else is sent, the words being its comment
+     * (state/forward.ts); it is not scheduled (the Send menu offers no
+     * schedule while one waits), and goes with a sound whatever the words do.
      */
     send(acc: string, jid: string, mentions: Mention[] = [], opts: SendOptions = {}): void {
         const d = this.get(acc, jid);
@@ -233,7 +288,8 @@ export class Drafts {
             this.cancelEdit(acc, jid);
             return;
         }
-        if (!body && !d.tray.length) return;
+        const fwd = d.forward ?? null;
+        if (!body && !d.tray.length && !fwd) return;
         const replyTo = d.reply?.ts ?? 0;
         // A scheduled one may be refused at once; its reply banner is
         // remembered so `restore` can put it back as it was.
@@ -262,7 +318,14 @@ export class Drafts {
             if (plain) this.#store.send(body, replyTo, mentions);
             else this.#store.send(body, replyTo, mentions, opts);
         }
-        this.#put(acc, jid, { text: '', tray: [], reply: null });
+        // A scheduled send leaves the forward waiting: it cannot be scheduled.
+        const forwarding = !!fwd && !opts.at;
+        if (fwd && forwarding) {
+            // The words went above (with their mentions): the forwards alone now.
+            forwardWithComment(this.#store, acc, fwd.chat, fwd.timestamps, jid, '');
+            this.#dropThumb(fwd);
+        }
+        this.#put(acc, jid, { text: '', tray: [], reply: null, forward: forwarding ? null : fwd });
         this.onSent?.(acc, jid);
     }
 

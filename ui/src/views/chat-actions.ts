@@ -2,7 +2,7 @@ import type { ChatEntry, Message } from '../protocol/model.js';
 import { isCard, isNotice, messageAttachments, messageBody, messageCall } from '../protocol/model.js';
 import { chatSearch } from '../state/chat-search.js';
 import { drafts, label } from '../state/drafts.js';
-import { carriesEncryptedFile } from '../state/forward.js';
+import { carriesEncryptedFile, forwardPreview } from '../state/forward.js';
 import { mtprotoFileName } from '../state/attachments.js';
 import { preservesHistory } from '../state/preferences.js';
 import { reason } from '../state/reason.js';
@@ -208,7 +208,14 @@ contribute('message', 100, ({ acc, chat, message: m }, store) => {
             !isMtproto(chat) && {
             label: t('Forward…'),
             icon: 'send',
-            run: () => store.ui.open('forward', { acc, chat: chat.jid, timestamp: m.timestamp, encryptedFiles: carriesEncryptedFile(m) ? 1 : 0 }),
+            run: () =>
+                store.ui.open('forward', {
+                    acc,
+                    chat: chat.jid,
+                    timestamp: m.timestamp,
+                    encryptedFiles: carriesEncryptedFile(m) ? 1 : 0,
+                    preview: forwardPreview(store, acc, chat.jid, [m]),
+                }),
         },
         !!picked && { label: t('Copy selection'), icon: 'contentCopy', run: () => void store.ui.copy(picked) },
         live && {

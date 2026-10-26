@@ -13,7 +13,7 @@ import { threads, type ThreadPane } from '../state/threads.js';
 import { QUICK_REACTIONS, react, replyStep, viewXml } from './chat-actions.js';
 import type { ComposerBanner } from './composer.js';
 import { label } from '../state/drafts.js';
-import { carriesEncryptedFile } from '../state/forward.js';
+import { carriesEncryptedFile, forwardPreview } from '../state/forward.js';
 import { shortJid } from './format.js';
 import { t } from '../i18n/index.js';
 import { icon } from './icon.js';
@@ -406,6 +406,7 @@ export class AimThreadPane extends LitElement {
                                       chat: pane.jid,
                                       timestamp: m.timestamp,
                                       encryptedFiles: carriesEncryptedFile(m) ? 1 : 0,
+                                      preview: forwardPreview(store, pane.acc, pane.jid, [m]),
                                   }),
                           },
                           { label: t('Copy'), icon: 'contentCopy' as const, run: () => void store.ui.copy(label(m)) },

@@ -19,6 +19,7 @@
     "5 MB": "5 МБ",
     "512 MB": "512 МБ",
     "8 GB": "8 ГБ",
+    "A forward cannot be scheduled": "Пересылку нельзя запланировать",
     "A PIN guards the screen; a passphrase encrypts the data on disk.": "PIN-код защищает экран, парольная фраза шифрует данные на диске.",
     "A PIN is asked for when another.im starts and after it has been out of sight for a while.": "PIN-код запрашивается при запуске another.im и после того, как страница некоторое время была не на виду.",
     "A PIN needs this page to be opened over https (or in the desktop app): the browser offers no way to hash it here.": "Для PIN-кода эта страница должна быть открыта по https (или в настольном приложении): здесь браузер не даёт возможности его хешировать.",
@@ -44,6 +45,7 @@
     "Account": "Учётная запись",
     "Accounts": "Учётные записи",
     "Actions for this person": "Действия с этим человеком",
+    "Add a comment": "Добавить комментарий",
     "Add a contact on {network}": "Добавить контакт из сети {network}",
     "Add a contact on {network}…": "Добавить контакт из сети {network}…",
     "Add an account": "Добавить учётную запись",
@@ -145,6 +147,7 @@
     "Browse your chats": "Просмотреть ваши чаты",
     "Built": "Сборка",
     "By address": "По адресу",
+    "Cancel forward": "Отменить пересылку",
     "CAPTCHA": "CAPTCHA",
     "Call": "Позвонить",
     "Call again": "Перезвонить",
@@ -218,6 +221,7 @@
     "Encrypted. The key is held by this phone's secure hardware (StrongBox) and released with your screen lock or fingerprint.": "Зашифровано. Ключ хранит защищённое оборудование этого телефона (StrongBox) и выдаёт его по блокировке экрана или отпечатку пальца.",
     "Encrypted. The key is held by the Android Keystore.": "Зашифровано. Ключ хранит Android Keystore.",
     "Encrypted. The key is held by the Android Keystore and released with your screen lock or fingerprint.": "Зашифровано. Ключ хранит Android Keystore и выдаёт его по блокировке экрана или отпечатку пальца.",
+    "Forward to {name}": "Переслать в {name}",
     "It was sent to you encrypted. Some of the chats you picked are not end-to-end encrypted, so the file will be uploaded again without encryption and the server can read it.": {
         "one": "Его прислали вам зашифрованным. Некоторые из выбранных чатов без сквозного шифрования, поэтому файл будет загружен заново без шифрования и сервер сможет его прочитать.",
         "few": "Их прислали вам зашифрованными. Некоторые из выбранных чатов без сквозного шифрования, поэтому файлы будут загружены заново без шифрования и сервер сможет их прочитать.",
@@ -1068,7 +1072,6 @@
     "Send request": "Отправить запрос",
     "Send the video message": "Отправить видеосообщение",
     "Send the voice message": "Отправить голосовое сообщение",
-    "Send to {name}": "Отправить в {name}",
     "Send to {n} chat": {
         "one": "Отправить в {n} чат",
         "few": "Отправить в {n} чата",
@@ -1630,6 +1633,12 @@
         "few": "{n} ключа проверено",
         "many": "{n} ключей проверено",
         "other": "{n} ключей проверено"
+    },
+    "{n} message": {
+        "one": "{n} сообщение",
+        "few": "{n} сообщения",
+        "many": "{n} сообщений",
+        "other": "{n} сообщения"
     },
     "{n} message came from a member the room doesn't name. This room hides its members' addresses, and OMEMO cannot work there: without the sender's address there are no keys to decrypt with, and nobody can encrypt for the others either.": {
         "one": "{n} сообщение пришло от участника, которого комната не называет. Эта комната скрывает адреса участников, и OMEMO в ней работать не может: без адреса отправителя нет ключей для расшифровки, и никто не может зашифровать сообщение для остальных.",

@@ -5,7 +5,7 @@ import { live } from 'lit/directives/live.js';
 import { repeat } from 'lit/directives/repeat.js';
 import type { ChatEntry, Message, TextRange, Transfer } from '../protocol/model.js';
 import { isNotice, isService, messageAttachments, messageCall, omemoSession, quoteParts } from '../protocol/model.js';
-import { carriesEncryptedFile } from '../state/forward.js';
+import { carriesEncryptedFile, forwardPreview } from '../state/forward.js';
 import { authorOf, authors } from '../state/authors.js';
 import type { Call } from '../state/calls.js';
 import { certificates } from '../state/certificates.js';
@@ -2149,6 +2149,7 @@ export class AimChatView extends LitElement {
                           timestamp: rows[0]!.timestamp,
                           timestamps: rows.map((m) => m.timestamp),
                           encryptedFiles: rows.filter(carriesEncryptedFile).length,
+                          preview: forwardPreview(store, this.acc, chat.jid, rows),
                       });
                   })
                 : nothing}
@@ -2863,7 +2864,7 @@ export class AimChatView extends LitElement {
             .value=${live(d.text)}
             .banner=${this.#banner(name)}
             ?editing=${!!d.editing}
-            ?emptySends=${!!d.editing && !!d.caption}
+            ?emptySends=${d.editing ? !!d.caption : !!d.forward}
             ?doubleEnter=${doubleEnter(store)}
             ?newlineEnter=${newlineEnter(store)}
             ?stickers=${true}
@@ -2899,6 +2900,7 @@ export class AimChatView extends LitElement {
             @unattach=${(e: CustomEvent<{ id: string }>) => drafts(store).unattach(this.acc, chat.jid, e.detail.id)}
             @cancel-banner=${() => {
                 if (d.editing) drafts(store).cancelEdit(this.acc, chat.jid);
+                else if (d.forward) drafts(store).cancelForward(this.acc, chat.jid);
                 else drafts(store).cancelReply(this.acc, chat.jid);
             }}
         >${this.stickerPicker === `${this.acc}\n${chat.jid}`
@@ -2951,7 +2953,9 @@ export class AimChatView extends LitElement {
         const jid = chat.jid;
         const s = schedule(store);
         const support = s.support(acc, jid);
-        const why = unsupportedText(support);
+        // A forward waiting over the field goes now or not at all.
+        const forwarding = !!drafts(store).get(acc, jid).forward;
+        const why = forwarding ? t('A forward cannot be scheduled') : unsupportedText(support);
         store.ui.menu({
             x: d.x,
             y: d.y,
@@ -2960,7 +2964,7 @@ export class AimChatView extends LitElement {
                 {
                     label: t('Schedule message…'),
                     icon: 'schedule',
-                    disabled: !support?.supported,
+                    disabled: forwarding || !support?.supported,
                     subtitle: why || undefined,
                     run: () =>
                         store.ui.open('schedule-message', {
@@ -3074,6 +3078,17 @@ export class AimChatView extends LitElement {
             return { title: had ? t('Editing caption') : t('Adding a caption'), body: '', cancel: t('Cancel edit') };
         }
         if (d.editing) return { title: t('Editing message'), body: '', cancel: t('Cancel edit') };
+        if (d.forward) {
+            const f = d.forward;
+            return {
+                title: f.author || t('Forwarded'),
+                kind: f.kind,
+                body: f.body,
+                cancel: t('Cancel forward'),
+                forward: true,
+                ...(f.thumb ? { thumb: f.thumb } : {}),
+            };
+        }
         if (!d.reply) return null;
         let who = name;
         if (d.reply.outgoing) who = t('You');

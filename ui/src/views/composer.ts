@@ -44,6 +44,13 @@ export interface ComposerBanner {
     kind?: PreviewKind;
     /** What the cancel button says to a screen reader. */
     cancel: string;
+    /**
+     * A forward waiting for its comment (state/forward.ts): Telegram's
+     * forward arrow in place of the accent bar, and `thumb`, the picture
+     * of the media forwarded, ahead of the words.
+     */
+    forward?: boolean;
+    thumb?: string;
 }
 
 /**
@@ -477,6 +484,29 @@ export class AimComposer extends LitElement {
             .banner .text > span {
                 color: var(--text-dim);
                 font-size: var(--font-size-small);
+            }
+
+            /* A forward waiting for its comment: Telegram Desktop's bar, the
+               arrow in the accent where a reply has its stripe, the
+               media's picture, the author in the accent over one line. */
+            .banner.forward .arrow {
+                display: grid;
+                place-items: center;
+                width: 28px;
+                color: var(--accent);
+                flex: 0 0 auto;
+            }
+
+            .banner.forward .thumb {
+                width: 36px;
+                height: 36px;
+                border-radius: var(--radius-control);
+                object-fit: cover;
+                flex: 0 0 auto;
+            }
+
+            .banner.forward strong {
+                color: var(--accent);
             }
 
             /* A file's kind ahead of its words, as in the chat list. */
@@ -1313,8 +1343,9 @@ export class AimComposer extends LitElement {
     #banner() {
         const b = this.banner;
         if (!b) return nothing;
-        return html`<div class="banner" role="status">
-            <span class="bar"></span>
+        return html`<div class="banner ${b.forward ? 'forward' : ''}" role="status">
+            ${b.forward ? html`<span class="arrow">${icon('forward', 22)}</span>` : html`<span class="bar"></span>`}
+            ${b.thumb ? html`<img class="thumb" src=${b.thumb} alt="" />` : nothing}
             <span class="text">
                 <strong>${b.title}</strong>
                 ${b.body ? html`<span>${b.kind ? html`<span class="glyph">${icon(KIND_ICON[b.kind], 14)}</span>` : nothing}${b.body}</span>` : nothing}

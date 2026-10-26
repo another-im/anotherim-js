@@ -15,6 +15,7 @@
     "5 MB": "5 Mt",
     "512 MB": "512 Mt",
     "8 GB": "8 Gt",
+    "A forward cannot be scheduled": "Välitystä ei voi ajastaa",
     "A PIN guards the screen; a passphrase encrypts the data on disk.": "PIN-koodi suojaa näytön, salalause salaa levyllä olevat tiedot.",
     "A PIN is asked for when another.im starts and after it has been out of sight for a while.": "PIN-koodia kysytään, kun another.im käynnistyy ja kun se on ollut hetken poissa näkyvistä.",
     "A PIN needs this page to be opened over https (or in the desktop app): the browser offers no way to hash it here.": "PIN-koodi vaatii, että tämä sivu avataan https:n yli (tai työpöytäsovelluksessa): selain ei tarjoa tässä keinoa sen tiivistämiseen.",
@@ -40,6 +41,7 @@
     "Account": "Tili",
     "Accounts": "Tilit",
     "Actions for this person": "Tämän henkilön toiminnot",
+    "Add a comment": "Lisää kommentti",
     "Add a contact on {network}": "Lisää yhteystieto verkosta {network}",
     "Add a contact on {network}…": "Lisää yhteystieto verkosta {network}…",
     "Add an account": "Lisää tili",
@@ -141,6 +143,7 @@
     "Browse your chats": "Selaa keskustelujasi",
     "Built": "Koottu",
     "By address": "Osoitteen perusteella",
+    "Cancel forward": "Peru välitys",
     "CAPTCHA": "CAPTCHA",
     "Call": "Soita",
     "Call again": "Soita uudelleen",
@@ -214,6 +217,7 @@
     "Encrypted. The key is held by this phone's secure hardware (StrongBox) and released with your screen lock or fingerprint.": "Salattu. Avainta pitää tämän puhelimen suojattu laitteisto (StrongBox), ja se avataan näytön lukituksella tai sormenjäljellä.",
     "Encrypted. The key is held by the Android Keystore.": "Salattu. Avainta pitää Android Keystore.",
     "Encrypted. The key is held by the Android Keystore and released with your screen lock or fingerprint.": "Salattu. Avainta pitää Android Keystore, ja se avataan näytön lukituksella tai sormenjäljellä.",
+    "Forward to {name}": "Välitä keskusteluun {name}",
     "It was sent to you encrypted. Some of the chats you picked are not end-to-end encrypted, so the file will be uploaded again without encryption and the server can read it.": {
         "one": "Se lähetettiin sinulle salattuna. Osa valitsemistasi keskusteluista ei ole päästä päähän salattuja, joten tiedosto ladataan uudelleen ilman salausta ja palvelin voi lukea sen.",
         "other": "Ne lähetettiin sinulle salattuina. Osa valitsemistasi keskusteluista ei ole päästä päähän salattuja, joten tiedostot ladataan uudelleen ilman salausta ja palvelin voi lukea ne."
@@ -1038,7 +1042,6 @@
     "Send request": "Lähetä pyyntö",
     "Send the video message": "Lähetä videoviesti",
     "Send the voice message": "Lähetä ääniviesti",
-    "Send to {name}": "Lähetä keskusteluun {name}",
     "Send to {n} chat": {
         "one": "Lähetä {n} keskusteluun",
         "other": "Lähetä {n} keskusteluun"
@@ -1584,6 +1587,10 @@
     "{n} key verified": {
         "one": "{n} avain vahvistettu",
         "other": "{n} avainta vahvistettu"
+    },
+    "{n} message": {
+        "one": "{n} viesti",
+        "other": "{n} viestiä"
     },
     "{n} message came from a member the room doesn't name. This room hides its members' addresses, and OMEMO cannot work there: without the sender's address there are no keys to decrypt with, and nobody can encrypt for the others either.": {
         "one": "{n} viesti tuli jäseneltä, jota huone ei nimeä. Tämä huone piilottaa jäsentensä osoitteet, eikä OMEMO voi toimia siinä: ilman lähettäjän osoitetta ei ole avaimia, joilla purkaa, eikä kukaan voi myöskään salata muille.",

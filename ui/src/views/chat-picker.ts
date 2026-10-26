@@ -13,7 +13,9 @@ import { isSelfChat, selfEntry } from '../state/self-chat.js';
 import { registerSheet } from './sheets/registry.js';
 import { showStatusDots } from '../state/preferences.js';
 import { shareIn } from '../state/share-in.js';
-import { confirmPlainForward, plainTargets } from '../state/forward.js';
+import { confirmPlainForward, forwardWithComment, plainTargets, type ForwardPreview } from '../state/forward.js';
+import { drafts } from '../state/drafts.js';
+import { isMtproto } from '../state/mtproto.js';
 import { sharedStyles } from './shared-styles.js';
 import { chatRowStyles } from './chat-row-styles.js';
 import { icon } from './icon.js';
@@ -22,7 +24,6 @@ import { bareJid, plausibleJid } from './jid.js';
 import { MucRoom } from '../state/muc-room.js';
 import './sheet.js';
 import './avatar.js';
-import { isMtproto } from '../state/mtproto.js';
 
 /**
  * Which strip a row sits under. Forward and Share: an existing chat, or a
@@ -86,10 +87,13 @@ export function addressShaped(text: string): boolean {
  * the roster and the bookmarks, adding someone and finding people are the
  * Contacts window's (contacts-sheet.ts).
  *
- * Forward is multi-select: one `message forward` per chat ticked, in list
- * order, then close. A forward is a copy of one account's row, so the other
- * accounts' chats are listed but disabled. New chat is single-select: a chat
- * opens, a contact with no chat yet gets one, and text shaped like an address
+ * Forward is multi-select. One chat ticked: the picker closes, that chat
+ * opens and the forward waits over its composer for a comment, Send sending
+ * both (state/forward.ts, Telegram's way). Several: a comment field over
+ * the button goes to every one of them, then one `message forward` per
+ * message per chat, in list order, and close. A forward is a copy of one
+ * account's row, so the other accounts' chats are listed but disabled. New
+ * chat is single-select: a chat opens, a contact with no chat yet gets one, and text shaped like an address
  * adds a first row "Start a chat with …" carrying the resolver's verdict --
  * the old address form's whole behaviour (a roster item, for XMPP or behind a
  * gateway, with the "Add to my contacts" tick). There is no per-network mode: finding someone behind a
@@ -392,6 +396,13 @@ export class AimChatPicker extends LitElement {
      * is asked once first.
      */
     @property({ type: Number }) encryptedFiles = 0;
+    /**
+     * Forward: what the bar over the target's composer shows of the
+     * messages (`forwardPreview`, made by the opener, which has them).
+     */
+    @property({ attribute: false }) preview: ForwardPreview | null = null;
+    /** Forward to several chats: the comment that goes to each before the forwards. */
+    @state() private comment = '';
     /** The question about those files is open: the button waits for it. */
     #asking = false;
 
@@ -705,7 +716,7 @@ export class AimChatPicker extends LitElement {
             if (!n) return { label: t('Select chats'), enabled: false };
             if (n === 1) {
                 const one = this.rows(this.acc).find((r) => r.jid === this.picked[0]);
-                return { label: t('Send to {name}', { name: one?.name ?? shortJid(this.picked[0]!) }), enabled: true };
+                return { label: t('Forward to {name}', { name: one?.name ?? shortJid(this.picked[0]!) }), enabled: true };
             }
             return { label: tn('Send to {n} chat', 'Send to {n} chats', n), enabled: true };
         }
@@ -784,6 +795,25 @@ export class AimChatPicker extends LitElement {
                           placeholder=${t('Message (optional)')}
                           .value=${this.why}
                           @input=${(e: Event) => (this.why = (e.target as HTMLInputElement).value)}
+                      />
+                  </label>`
+                : nothing}
+            ${forward && this.picked.length > 1
+                ? html`<label slot="actions" class="invite-why forward-comment">
+                      <span class="sr-only">${t('Add a comment')}</span>
+                      <input
+                          id="forward-comment"
+                          type="text"
+                          autocomplete="off"
+                          placeholder=${t('Add a comment')}
+                          .value=${this.comment}
+                          @input=${(e: Event) => (this.comment = (e.target as HTMLInputElement).value)}
+                          @keydown=${(e: KeyboardEvent) => {
+                              // Enter sends, as the button does.
+                              if (e.key !== 'Enter' || e.isComposing) return;
+                              e.preventDefault();
+                              this.#confirm();
+                          }}
                       />
                   </label>`
                 : nothing}
@@ -1078,12 +1108,26 @@ export class AimChatPicker extends LitElement {
         this.#startAddress();
     };
 
-    /** One `message forward` per message per chat, in list order, then close. */
+    /**
+     * One chat: it opens with the forward waiting over its composer for a
+     * comment. Several: the comment, then one `message forward` per message,
+     * to each chat in list order; then close.
+     */
     #forwardTo(targets: Row[]) {
         const all = this.timestamps.length ? this.timestamps : [this.timestamp];
-        for (const r of targets) {
-            for (const ts of all) this.store.forward(this.acc, this.chat, ts, r.jid);
+        if (targets.length === 1) {
+            this.#pend(targets[0]!, all);
+            return;
         }
+        for (const r of targets) forwardWithComment(this.store, this.acc, this.chat, all, r.jid, this.comment);
+        this.#close();
+    }
+
+    /** The one chat picked: the forward goes over its composer, and the chat opens (a left room is joined). */
+    #pend(r: Row, all: number[]) {
+        const preview = this.preview ?? { author: '', body: tn('{n} message', '{n} messages', all.length), kind: '' as const, thumb: '' };
+        drafts(this.store).forward(this.acc, r.jid, this.chat, all, preview);
+        void (r.groupchat ? openRoom(this.store, this.acc, r.jid) : this.#openOn(this.acc, r.jid));
         this.#close();
     }
 
@@ -1161,6 +1205,7 @@ registerSheet(
         .timestamp=${Number(props.timestamp ?? 0)}
         .timestamps=${Array.isArray(props.timestamps) ? (props.timestamps as unknown[]).map(Number) : []}
         .encryptedFiles=${Number(props.encryptedFiles ?? 0)}
+        .preview=${(props.preview as ForwardPreview | undefined) ?? null}
     ></aim-chat-picker>`,
 );
 

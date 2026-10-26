@@ -600,6 +600,7 @@ SCREENS = [
         f"{sheet('aim-chat-picker')}.querySelectorAll('.picker-row')[1].click()",
         f"{sheet('aim-chat-picker')}.querySelectorAll('.picker-row')[2].click()",
         ('two ticked, and the button counts them', f"(() => {{ const s = {sheet('aim-chat-picker')}; return s.querySelectorAll('.picker-row[aria-pressed=true]').length === 2 && s.querySelector('.picker-action').textContent.trim() === 'Send to 2 chats' && !s.querySelector('.picker-action').disabled; }})()"),
+        ('several chats: a comment field over the button for all of them', f"(() => {{ const s = {sheet('aim-chat-picker')}; const i = s.querySelector('#forward-comment'); const b = s.querySelector('.picker-action').getBoundingClientRect(); return !!i && i.placeholder === 'Add a comment' && i.getBoundingClientRect().bottom <= b.top + 0.5; }})()"),
         ('the checks are round and the ticked ones filled', f"(() => {{ const c = [...{sheet('aim-chat-picker')}.querySelectorAll('.picker-check')]; return c.every((e) => Math.round(e.getBoundingClientRect().width) === 22) && c.slice(1, 3).every((e) => getComputedStyle(e).backgroundColor !== 'rgba(0, 0, 0, 0)'); }})()"),
     ]),
     # A file that came encrypted, forwarded to a chat that is not (the user,
@@ -623,6 +624,37 @@ SCREENS = [
         ('the rows do not scroll sideways', f"(() => {{ const l = {sheet('aim-chat-picker')}.querySelector('.picker-list'); return l.scrollWidth <= l.clientWidth + 1; }})()"),
         ('the action button spans the bottom', f"(() => {{ const b = {sheet('aim-chat-picker')}.querySelector('.picker-action').getBoundingClientRect(); return b.width > innerWidth - 60 && b.bottom <= innerHeight && b.bottom > innerHeight - 80; }})()"),
     ]),
+    # Forward with a comment (the user, 2026-10-26: "after you selected
+    # contact to whom you wish to forward message - you can add some
+    # caption/comment to it"): one chat picked opens it with the forward over
+    # its composer, Telegram Desktop's bar; Send sends the words, then it.
+    ('forward comment', 1100, 720, [
+        "anotherim.store.openChat('mira@example.org')",
+        f"{ROWS}.find((r) => r.message && JSON.stringify(r.message.content || {{}}).includes('pond.jpg')).shadowRoot.querySelector('.bubble').dispatchEvent(new MouseEvent('contextmenu', {{bubbles: true, composed: true, clientX: 700, clientY: 420}}))",
+        f"[...{OVERLAYS}.querySelectorAll('.menu button.item')].find((b) => b.textContent.trim() === 'Forward…').click()",
+        f"{sheet('aim-chat-picker')}.querySelector('.picker-row[data-jid=\"pavel@another.im\"]').click()",
+        ('one chat ticked: the button opens it rather than sending', f"{sheet('aim-chat-picker')}.querySelector('.picker-action').textContent.trim() === 'Forward to Pavel' && !{sheet('aim-chat-picker')}.querySelector('#forward-comment')"),
+        f"{sheet('aim-chat-picker')}.querySelector('.picker-action').click()",
+        "",
+        ('the chat picked opens, nothing sent yet', f"anotherim.store.state.openChat === 'pavel@another.im' && !{ROWS}.some((r) => r.message && r.message.forward_author === 'Mira')"),
+        ('the bar over the composer: the arrow, Mira in the accent, the caption, a cross', f"(() => {{ const b = {COMPOSER}.querySelector('.banner.forward'); return !!b && !!b.querySelector('.arrow svg') && b.querySelector('strong').textContent.trim() === 'Mira' && b.querySelector('.text > span').textContent.includes('Photo from the pond') && !!b.querySelector('.x'); }})()"),
+        ('the bar lies inside the composer', f"(() => {{ const c = {CHAT}.querySelector('aim-composer').getBoundingClientRect(); const b = {COMPOSER}.querySelector('.banner.forward').getBoundingClientRect(); return b.left >= c.left - 0.5 && b.right <= c.right + 0.5 && b.top >= c.top - 0.5; }})()"),
+        ('Send is there with the field empty', f"(() => {{ const b = {COMPOSER}.querySelector('.send'); return !!b && !b.disabled; }})()"),
+        f"(() => {{ const a = {COMPOSER}.querySelector('textarea'); a.focus(); a.value = 'Look at this one'; a.dispatchEvent(new Event('input')); }})()",
+        f"{COMPOSER}.querySelector('.send').click()",
+        "",
+        ('the comment goes first, then the forward', f"(() => {{ const ms = {ROWS}.filter((r) => r.message).map((r) => r.message); const i = ms.findIndex((m) => m.is_outgoing && m.content && m.content.body === 'Look at this one'); return i >= 0 && ms.slice(i + 1).some((m) => m.forward_author === 'Mira'); }})()"),
+        ('the bar is gone with them', f"!{COMPOSER}.querySelector('.banner')"),
+    ]),
+    ('forward comment phone', 380, 720, [
+        OPEN_PAVEL,
+        "(() => { const c = document.createElement('canvas'); c.width = 72; c.height = 72; const g = c.getContext('2d'); g.fillStyle = '#3a7bd5'; g.fillRect(0, 0, 72, 72); g.fillStyle = '#ffd166'; g.fillRect(0, 48, 72, 24); "
+        f"{DRAFTS}.forward('ann@another.im', 'pavel@another.im', 'mira@example.org', [1], {{ author: 'Mira', body: 'Photo from the pond, a long caption that has to be cut short on a phone', kind: 'image', thumb: c.toDataURL('image/png') }}); }})()",
+        ('the bar fits the phone, its words cut, the cross on screen', f"(() => {{ const b = {COMPOSER}.querySelector('.banner.forward'); const x = b.querySelector('.x').getBoundingClientRect(); const s = b.querySelector('.text > span'); return x.right <= innerWidth && x.width > 0 && s.scrollWidth >= s.clientWidth && b.getBoundingClientRect().right <= innerWidth; }})()"),
+        ('the thumbnail is drawn', f"(() => {{ const i = {COMPOSER}.querySelector('.banner.forward .thumb'); return !!i && i.complete && i.naturalWidth === 72 && Math.round(i.getBoundingClientRect().width) === 36; }})()"),
+        f"{COMPOSER}.querySelector('.banner .x').click()",
+        ('the cross drops it', f"!{COMPOSER}.querySelector('.banner') && !{DRAFTS}.get('ann@another.im', 'pavel@another.im').forward"),
+    ], '', None, 'day'),
     ('threads sheet', 1100, 720, [
         # Threads drawn apart only with "Use threads" on (off by default).
         "anotherim.store.settings.set('use_threads', '1')",

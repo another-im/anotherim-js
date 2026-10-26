@@ -17,6 +17,7 @@
     "5 MB": "5 MB",
     "512 MB": "512 MB",
     "8 GB": "8 GB",
+    "A forward cannot be scheduled": "Pārsūtīšanu nevar ieplānot",
     "A PIN guards the screen; a passphrase encrypts the data on disk.": "PIN kods sargā ekrānu, paroles frāze šifrē diskā glabātos datus.",
     "A PIN is asked for when another.im starts and after it has been out of sight for a while.": "PIN kods tiek prasīts, kad another.im startē un kad tas kādu laiku ir bijis ārpus redzesloka.",
     "A PIN needs this page to be opened over https (or in the desktop app): the browser offers no way to hash it here.": "PIN kodam šī lapa jāatver caur https (vai darbvirsmas lietotnē): pārlūkprogramma šeit nepiedāvā veidu, kā to jaucēt.",
@@ -42,6 +43,7 @@
     "Account": "Konts",
     "Accounts": "Konti",
     "Actions for this person": "Darbības ar šo personu",
+    "Add a comment": "Pievienot komentāru",
     "Add a contact on {network}": "Pievienot kontaktu no tīkla {network}",
     "Add a contact on {network}…": "Pievienot kontaktu no tīkla {network}…",
     "Add an account": "Pievienot kontu",
@@ -143,6 +145,7 @@
     "Browse your chats": "Pārlūkot savas tērzēšanas",
     "Built": "Būvēts",
     "By address": "Pēc adreses",
+    "Cancel forward": "Atcelt pārsūtīšanu",
     "CAPTCHA": "CAPTCHA",
     "Call": "Zvanīt",
     "Call again": "Zvanīt vēlreiz",
@@ -216,6 +219,7 @@
     "Encrypted. The key is held by this phone's secure hardware (StrongBox) and released with your screen lock or fingerprint.": "Šifrēts. Atslēgu glabā šī tālruņa drošā aparatūra (StrongBox), un to atbrīvo ar ekrāna bloķēšanu vai pirksta nospiedumu.",
     "Encrypted. The key is held by the Android Keystore.": "Šifrēts. Atslēgu glabā Android Keystore.",
     "Encrypted. The key is held by the Android Keystore and released with your screen lock or fingerprint.": "Šifrēts. Atslēgu glabā Android Keystore, un to atbrīvo ar ekrāna bloķēšanu vai pirksta nospiedumu.",
+    "Forward to {name}": "Pārsūtīt uz {name}",
     "It was sent to you encrypted. Some of the chats you picked are not end-to-end encrypted, so the file will be uploaded again without encryption and the server can read it.": {
         "zero": "Tie jums tika nosūtīti šifrēti. Dažām no izvēlētajām tērzēšanām nav pilnīgas šifrēšanas, tāpēc faili tiks augšupielādēti vēlreiz bez šifrēšanas un serveris tos varēs izlasīt.",
         "one": "Tas jums tika nosūtīts šifrēts. Dažām no izvēlētajām tērzēšanām nav pilnīgas šifrēšanas, tāpēc fails tiks augšupielādēts vēlreiz bez šifrēšanas un serveris to varēs izlasīt.",
@@ -1052,7 +1056,6 @@
     "Send request": "Nosūtīt pieprasījumu",
     "Send the video message": "Sūtīt video ziņu",
     "Send the voice message": "Sūtīt balss ziņu",
-    "Send to {name}": "Sūtīt uz {name}",
     "Send to {n} chat": {
         "zero": "Sūtīt uz {n} tērzēšanām",
         "one": "Sūtīt uz {n} tērzēšanu",
@@ -1603,6 +1606,11 @@
         "zero": "{n} atslēgu pārbaudīts",
         "one": "{n} atslēga pārbaudīta",
         "other": "{n} atslēgas pārbaudītas"
+    },
+    "{n} message": {
+        "zero": "{n} ziņojumu",
+        "one": "{n} ziņojums",
+        "other": "{n} ziņojumi"
     },
     "{n} message came from a member the room doesn't name. This room hides its members' addresses, and OMEMO cannot work there: without the sender's address there are no keys to decrypt with, and nobody can encrypt for the others either.": {
         "zero": "{n} ziņas pienāca no dalībniekiem, kurus istaba nenosauc. Šī istaba slēpj savu dalībnieku adreses, un OMEMO tajā nevar darboties: bez sūtītāja adreses nav atslēgu, ar ko atšifrēt, un neviens nevar arī šifrēt pārējiem.",

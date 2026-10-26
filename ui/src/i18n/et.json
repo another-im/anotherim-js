@@ -15,6 +15,7 @@
     "5 MB": "5 MB",
     "512 MB": "512 MB",
     "8 GB": "8 GB",
+    "A forward cannot be scheduled": "Edasisaatmist ei saa ajastada",
     "A PIN guards the screen; a passphrase encrypts the data on disk.": "PIN-kood kaitseb ekraani, paroolifraas krüpteerib kettal olevad andmed.",
     "A PIN is asked for when another.im starts and after it has been out of sight for a while.": "PIN-koodi küsitakse another.im-i käivitumisel ja pärast seda, kui see on mõnda aega silmist olnud.",
     "A PIN needs this page to be opened over https (or in the desktop app): the browser offers no way to hash it here.": "PIN-kood vajab, et see leht oleks avatud üle https-i (või töölauarakenduses): brauser ei paku siin võimalust seda räsida.",
@@ -40,6 +41,7 @@
     "Account": "Konto",
     "Accounts": "Kontod",
     "Actions for this person": "Toimingud selle inimesega",
+    "Add a comment": "Lisa kommentaar",
     "Add a contact on {network}": "Lisa kontakt võrgust {network}",
     "Add a contact on {network}…": "Lisa kontakt võrgust {network}…",
     "Add an account": "Lisa konto",
@@ -141,6 +143,7 @@
     "Browse your chats": "Sirvi oma vestlusi",
     "Built": "Ehitatud",
     "By address": "Aadressi järgi",
+    "Cancel forward": "Loobu edasisaatmisest",
     "CAPTCHA": "CAPTCHA",
     "Call": "Helista",
     "Call again": "Helista uuesti",
@@ -214,6 +217,7 @@
     "Encrypted. The key is held by this phone's secure hardware (StrongBox) and released with your screen lock or fingerprint.": "Krüpteeritud. Võtit hoiab selle telefoni turvariistvara (StrongBox) ja see avatakse ekraaniluku või sõrmejäljega.",
     "Encrypted. The key is held by the Android Keystore.": "Krüpteeritud. Võtit hoiab Android Keystore.",
     "Encrypted. The key is held by the Android Keystore and released with your screen lock or fingerprint.": "Krüpteeritud. Võtit hoiab Android Keystore ja see avatakse ekraaniluku või sõrmejäljega.",
+    "Forward to {name}": "Saada edasi vestlusesse {name}",
     "It was sent to you encrypted. Some of the chats you picked are not end-to-end encrypted, so the file will be uploaded again without encryption and the server can read it.": {
         "one": "See saadeti sulle krüpteeritult. Mõni valitud vestlus pole otspunktkrüpteeritud, seega laaditakse fail uuesti üles krüpteerimata ja server saab seda lugeda.",
         "other": "Need saadeti sulle krüpteeritult. Mõni valitud vestlus pole otspunktkrüpteeritud, seega laaditakse failid uuesti üles krüpteerimata ja server saab neid lugeda."
@@ -1038,7 +1042,6 @@
     "Send request": "Saada soov",
     "Send the video message": "Saada videosõnum",
     "Send the voice message": "Saada häälsõnum",
-    "Send to {name}": "Saada vestlusesse {name}",
     "Send to {n} chat": {
         "one": "Saada {n} vestlusesse",
         "other": "Saada {n} vestlusesse"
@@ -1584,6 +1587,10 @@
     "{n} key verified": {
         "one": "{n} võti kinnitatud",
         "other": "{n} võtit kinnitatud"
+    },
+    "{n} message": {
+        "one": "{n} sõnum",
+        "other": "{n} sõnumit"
     },
     "{n} message came from a member the room doesn't name. This room hides its members' addresses, and OMEMO cannot work there: without the sender's address there are no keys to decrypt with, and nobody can encrypt for the others either.": {
         "one": "{n} sõnum tuli liikmelt, keda ruum ei nimeta. See ruum peidab oma liikmete aadressid ja OMEMO ei saa seal toimida: ilma saatja aadressita pole võtmeid, millega dekrüptida, ega saa keegi ka teistele krüpteerida.",

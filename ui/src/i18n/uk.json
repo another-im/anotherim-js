@@ -19,6 +19,7 @@
     "5 MB": "5 МБ",
     "512 MB": "512 МБ",
     "8 GB": "8 ГБ",
+    "A forward cannot be scheduled": "Пересилання не можна запланувати",
     "A PIN guards the screen; a passphrase encrypts the data on disk.": "PIN-код захищає екран, парольна фраза шифрує дані на диску.",
     "A PIN is asked for when another.im starts and after it has been out of sight for a while.": "PIN-код запитується під час запуску another.im і після того, як застосунок деякий час був поза увагою.",
     "A PIN needs this page to be opened over https (or in the desktop app): the browser offers no way to hash it here.": "Для PIN-коду ця сторінка має бути відкрита через https (або в застосунку для комп’ютера): браузер не дає змоги хешувати його тут.",
@@ -44,6 +45,7 @@
     "Account": "Обліковий запис",
     "Accounts": "Облікові записи",
     "Actions for this person": "Дії з цією людиною",
+    "Add a comment": "Додати коментар",
     "Add a contact on {network}": "Додати контакт із мережі {network}",
     "Add a contact on {network}…": "Додати контакт із мережі {network}…",
     "Add an account": "Додати обліковий запис",
@@ -145,6 +147,7 @@
     "Browse your chats": "Переглянути ваші чати",
     "Built": "Збірка",
     "By address": "За адресою",
+    "Cancel forward": "Скасувати пересилання",
     "CAPTCHA": "CAPTCHA",
     "Call": "Дзвінок",
     "Call again": "Передзвонити",
@@ -218,6 +221,7 @@
     "Encrypted. The key is held by this phone's secure hardware (StrongBox) and released with your screen lock or fingerprint.": "Зашифровано. Ключ зберігає захищене обладнання цього телефона (StrongBox) і видає його за блокуванням екрана або відбитком пальця.",
     "Encrypted. The key is held by the Android Keystore.": "Зашифровано. Ключ зберігає Android Keystore.",
     "Encrypted. The key is held by the Android Keystore and released with your screen lock or fingerprint.": "Зашифровано. Ключ зберігає Android Keystore і видає його за блокуванням екрана або відбитком пальця.",
+    "Forward to {name}": "Переслати до {name}",
     "It was sent to you encrypted. Some of the chats you picked are not end-to-end encrypted, so the file will be uploaded again without encryption and the server can read it.": {
         "one": "Його надіслали вам зашифрованим. Деякі з вибраних чатів без наскрізного шифрування, тому файл буде завантажено знову без шифрування і сервер зможе його прочитати.",
         "few": "Їх надіслали вам зашифрованими. Деякі з вибраних чатів без наскрізного шифрування, тому файли буде завантажено знову без шифрування і сервер зможе їх прочитати.",
@@ -1068,7 +1072,6 @@
     "Send request": "Надіслати запит",
     "Send the video message": "Надіслати відеоповідомлення",
     "Send the voice message": "Надіслати голосове повідомлення",
-    "Send to {name}": "Надіслати до {name}",
     "Send to {n} chat": {
         "one": "Надіслати до {n} чату",
         "few": "Надіслати до {n} чатів",
@@ -1630,6 +1633,12 @@
         "few": "{n} ключі перевірено",
         "many": "{n} ключів перевірено",
         "other": "{n} ключів перевірено"
+    },
+    "{n} message": {
+        "one": "{n} повідомлення",
+        "few": "{n} повідомлення",
+        "many": "{n} повідомлень",
+        "other": "{n} повідомлення"
     },
     "{n} message came from a member the room doesn't name. This room hides its members' addresses, and OMEMO cannot work there: without the sender's address there are no keys to decrypt with, and nobody can encrypt for the others either.": {
         "one": "{n} повідомлення надійшло від учасника, якого кімната не називає. Ця кімната приховує адреси учасників, і OMEMO в ній працювати не може: без адреси відправника немає ключів для розшифрування, і ніхто не може зашифрувати повідомлення для інших.",

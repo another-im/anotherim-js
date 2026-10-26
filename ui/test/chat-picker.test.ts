@@ -6,6 +6,7 @@ import { MockTransport } from '../src/protocol/mock/mock-transport.js';
 import { CHATS, TELEGRAM_PEER } from '../src/protocol/mock/fixtures.js';
 import { Store } from '../src/state/store.js';
 import { gateways } from '../src/state/gateways.js';
+import { drafts } from '../src/state/drafts.js';
 import { addressShaped, type AimChatPicker } from '../src/views/chat-picker.js';
 import { flush } from './fake-transport.js';
 import { WAIT } from './timing.js';
@@ -76,6 +77,12 @@ async function mounted(mode: 'forward' | 'new-chat' | 'invite', over: Partial<Ai
 afterEach(() => {
     document.body.replaceChildren();
 });
+
+/** The forward one chat picked holds over its composer: where from, and which messages. */
+const pending = (store: Store, jid: string) => {
+    const f = drafts(store).get(ACC, jid).forward;
+    return f ? { chat: f.chat, timestamps: f.timestamps } : null;
+};
 
 describe('the forward picker', () => {
     it('lists every chat but the current one, Saved messages first, under a 560px sheet', async () => {
@@ -161,14 +168,14 @@ describe('the forward picker', () => {
         expect(action().disabled).toBe(true);
         row(MIRA).click();
         await el.updateComplete;
-        expect(action().textContent!.trim()).toBe('Send to Mira');
+        expect(action().textContent!.trim()).toBe('Forward to Mira');
         expect(action().disabled).toBe(false);
         row(ACC).click();
         await el.updateComplete;
         expect(action().textContent!.trim()).toBe('Send to 2 chats');
         row(MIRA).click();
         await el.updateComplete;
-        expect(action().textContent!.trim()).toBe('Send to Saved messages');
+        expect(action().textContent!.trim()).toBe('Forward to Saved messages');
         row(ACC).click();
         await el.updateComplete;
         expect(action().textContent!.trim()).toBe('Select chats');
@@ -220,9 +227,11 @@ describe('the forward picker', () => {
         root.querySelector<HTMLButtonElement>(`.picker-account[data-acc="${BOB}"]`)!.click();
         await flush();
         await el.updateComplete;
-        expect(action().textContent!.trim()).toBe('Send to Mira');
+        expect(action().textContent!.trim()).toBe('Forward to Mira');
         action().click();
-        expect(forward.mock.calls).toEqual([[ACC, PAVEL, 1234, MIRA]]);
+        // One chat: nothing goes yet, the forward waits over Mira's composer.
+        expect(forward).not.toHaveBeenCalled();
+        expect(pending(store, MIRA)).toEqual({ chat: PAVEL, timestamps: [1234] });
         expect(closed()).toBe(1);
         el.remove();
     });
@@ -233,9 +242,17 @@ describe('the forward picker', () => {
         expect(row(REED).disabled).toBe(false);
         row(REED).click();
         await el.updateComplete;
-        expect(action().textContent!.trim()).toBe('Send to Reed');
+        expect(action().textContent!.trim()).toBe('Forward to Reed');
+        const open = vi.spyOn(store, 'openChat');
         action().click();
+        expect(forward).not.toHaveBeenCalled();
+        expect(pending(store, REED)).toEqual({ chat: PAVEL, timestamps: [1234] });
+        // The chat opens (and starts), on the message's account.
+        expect(open).toHaveBeenCalledWith(REED, ACC);
+        // Send there sends the forward.
+        drafts(store).send(ACC, REED);
         expect(forward.mock.calls).toEqual([[ACC, PAVEL, 1234, REED]]);
+        expect(pending(store, REED)).toBeNull();
         expect(closed()).toBe(1);
         el.remove();
     });
@@ -250,7 +267,8 @@ describe('the forward picker', () => {
         row(MIRA).click();
         await el.updateComplete;
         form.requestSubmit();
-        expect(forward.mock.calls).toEqual([[ACC, PAVEL, 1234, MIRA]]);
+        expect(forward).not.toHaveBeenCalled();
+        expect(pending(store, MIRA)).toEqual({ chat: PAVEL, timestamps: [1234] });
         expect(closed()).toBe(1);
         el.remove();
     });
@@ -284,7 +302,8 @@ describe('the forward picker with a file that came encrypted', () => {
         action().click();
         await flush();
         expect(confirm).toHaveBeenCalledTimes(2);
-        expect(forward.mock.calls).toEqual([[ACC, PAVEL, 1234, MIRA]]);
+        expect(forward).not.toHaveBeenCalled();
+        expect(pending(store, MIRA)).toEqual({ chat: PAVEL, timestamps: [1234] });
         expect(closed()).toBe(1);
         el.remove();
     });
@@ -299,7 +318,8 @@ describe('the forward picker with a file that came encrypted', () => {
         action().click();
         await flush();
         expect(confirm).not.toHaveBeenCalled();
-        expect(forward.mock.calls).toEqual([[ACC, PAVEL, 1234, NADIA]]);
+        expect(forward).not.toHaveBeenCalled();
+        expect(pending(store, NADIA)).toEqual({ chat: PAVEL, timestamps: [1234] });
         expect(closed()).toBe(1);
         el.remove();
     });

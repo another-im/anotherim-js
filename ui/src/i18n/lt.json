@@ -19,6 +19,7 @@
     "5 MB": "5 MB",
     "512 MB": "512 MB",
     "8 GB": "8 GB",
+    "A forward cannot be scheduled": "Persiuntimo negalima suplanuoti",
     "A PIN guards the screen; a passphrase encrypts the data on disk.": "PIN kodas saugo ekraną, slaptafrazė šifruoja diske laikomus duomenis.",
     "A PIN is asked for when another.im starts and after it has been out of sight for a while.": "PIN kodo prašoma paleidžiant another.im ir kai programa kurį laiką buvo nematoma.",
     "A PIN needs this page to be opened over https (or in the desktop app): the browser offers no way to hash it here.": "PIN kodui reikia, kad šis puslapis būtų atvertas per https (arba darbalaukio programoje): naršyklė čia neturi kaip jo užmaišyti.",
@@ -44,6 +45,7 @@
     "Account": "Paskyra",
     "Accounts": "Paskyros",
     "Actions for this person": "Veiksmai su šiuo žmogumi",
+    "Add a comment": "Pridėti komentarą",
     "Add a contact on {network}": "Pridėti kontaktą iš tinklo {network}",
     "Add a contact on {network}…": "Pridėti kontaktą iš tinklo {network}…",
     "Add an account": "Pridėti paskyrą",
@@ -145,6 +147,7 @@
     "Browse your chats": "Naršyti savo pokalbius",
     "Built": "Sukurta",
     "By address": "Pagal adresą",
+    "Cancel forward": "Atšaukti persiuntimą",
     "CAPTCHA": "CAPTCHA",
     "Call": "Skambinti",
     "Call again": "Skambinti dar kartą",
@@ -218,6 +221,7 @@
     "Encrypted. The key is held by this phone's secure hardware (StrongBox) and released with your screen lock or fingerprint.": "Užšifruota. Raktą saugo saugi šio telefono aparatinė įranga („StrongBox“), o jį atrakina ekrano užraktas arba piršto atspaudas.",
     "Encrypted. The key is held by the Android Keystore.": "Užšifruota. Raktą saugo „Android Keystore“.",
     "Encrypted. The key is held by the Android Keystore and released with your screen lock or fingerprint.": "Užšifruota. Raktą saugo „Android Keystore“, o jį atrakina ekrano užraktas arba piršto atspaudas.",
+    "Forward to {name}": "Persiųsti į {name}",
     "It was sent to you encrypted. Some of the chats you picked are not end-to-end encrypted, so the file will be uploaded again without encryption and the server can read it.": {
         "one": "Jis jums atsiųstas užšifruotas. Kai kurie pasirinkti pokalbiai neturi ištisinio šifravimo, todėl failas bus įkeltas iš naujo be šifravimo ir serveris galės jį perskaityti.",
         "few": "Jie jums atsiųsti užšifruoti. Kai kurie pasirinkti pokalbiai neturi ištisinio šifravimo, todėl failai bus įkelti iš naujo be šifravimo ir serveris galės juos perskaityti.",
@@ -1068,7 +1072,6 @@
     "Send request": "Siųsti užklausą",
     "Send the video message": "Siųsti vaizdo žinutę",
     "Send the voice message": "Siųsti balso žinutę",
-    "Send to {name}": "Siųsti į {name}",
     "Send to {n} chat": {
         "one": "Siųsti į {n} pokalbį",
         "few": "Siųsti į {n} pokalbius",
@@ -1630,6 +1633,12 @@
         "few": "{n} raktai patikrinti",
         "many": "{n} raktų patikrinta",
         "other": "{n} raktų patikrinta"
+    },
+    "{n} message": {
+        "one": "{n} žinutė",
+        "few": "{n} žinutės",
+        "many": "{n} žinutės",
+        "other": "{n} žinučių"
     },
     "{n} message came from a member the room doesn't name. This room hides its members' addresses, and OMEMO cannot work there: without the sender's address there are no keys to decrypt with, and nobody can encrypt for the others either.": {
         "one": "{n} žinutė atėjo nuo nario, kurio kambarys neįvardija. Šis kambarys slepia savo narių adresus, todėl OMEMO jame veikti negali: be siuntėjo adreso nėra raktų iššifruoti, ir niekas negali užšifruoti kitiems.",
