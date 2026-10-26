@@ -1,5 +1,5 @@
 import type { ChatEntry, Message } from '../protocol/model.js';
-import { messageAttachments, messageBody, messageCall } from '../protocol/model.js';
+import { isCard, isNotice, messageAttachments, messageBody, messageCall } from '../protocol/model.js';
 import { chatSearch } from '../state/chat-search.js';
 import { drafts, label } from '../state/drafts.js';
 import { carriesEncryptedFile } from '../state/forward.js';
@@ -48,7 +48,18 @@ export function canResendPlain(m: Message): boolean {
 
 /** Our own and not withdrawn: a retraction is sticky, and tacky refuses an edit past one. */
 export function canEdit(m: Message): boolean {
-    return m.is_outgoing && !m.retracted;
+    // A card (a place, a contact, a die, a poll) is no words to correct, nor
+    // a sticker; a file's words are its caption (`isCaptioned`).
+    return m.is_outgoing && !m.retracted && !isCard(m) && !isNotice(m) && !m.sticker;
+}
+
+/**
+ * A row of ours whose words are a caption under its media (libtacky 1.1.5):
+ * Edit is "Edit caption" (or "Add caption" with none), sent as `message
+ * set_caption` rather than a correction of the file's own message.
+ */
+export function isCaptioned(m: Message): boolean {
+    return canEdit(m) && m.content?.type === 'media';
 }
 
 /**
@@ -63,7 +74,7 @@ export function hasHistory(m: Message): boolean {
 
 /** Hidden in a room, where deleting is moderation and a retract would be ignored. */
 export function canDelete(m: Message, chat: ChatEntry): boolean {
-    return canEdit(m) && !chat.groupchat;
+    return m.is_outgoing && !m.retracted && !isNotice(m) && !chat.groupchat;
 }
 
 /**
@@ -234,7 +245,13 @@ contribute('message', 100, ({ acc, chat, message: m }, store) => {
 
 contribute('message', 200, ({ acc, chat, message: m }, store) => [
     // A Telegram secret chat has no edits (mtproto refuses them).
-    canEdit(m) && !isMtproto(chat) && { label: t('Edit'), icon: 'edit', separator: true, run: () => drafts(store).edit(acc, chat.jid, m) },
+    canEdit(m) &&
+        !isMtproto(chat) && {
+            label: isCaptioned(m) ? (messageBody(m) ? t('Edit caption') : t('Add caption')) : t('Edit'),
+            icon: 'edit',
+            separator: true,
+            run: () => drafts(store).edit(acc, chat.jid, m),
+        },
     canDelete(m, chat) && {
         label: t('Delete'),
         icon: 'trash',

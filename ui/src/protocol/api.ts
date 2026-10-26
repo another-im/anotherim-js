@@ -840,9 +840,18 @@ export class TackyApi {
             /** A picture's or a video's size in pixels (XEP-0446), a video note's square. */
             width?: number;
             height?: number;
+            /** The file's SHA-256, base64 (libtacky 1.1.5): what a url share needs for anotherim-desktop to take it. */
+            hash?: string;
+            /** Words under the file (libtacky 1.1.5): sent after it as its caption (XEP-0367). */
+            caption?: string;
+            /** The message this one answers: carried by the caption when there is one. */
+            replyTo?: number;
         },
     ): void {
         this.wire.tell.message.send_file({
+            ...(share.hash ? { hash: share.hash } : {}),
+            ...(share.caption?.trim() ? { caption: share.caption } : {}),
+            ...(share.replyTo ? { reply_to_ts: share.replyTo } : {}),
             acc,
             chat: jid,
             url: share.url,
@@ -865,13 +874,15 @@ export class TackyApi {
      * by one and the caption after; either way every row comes back as
      * `message <New>`.
      */
-    messageSendAlbum(acc: string, jid: string, files: AlbumShare[], caption = ''): void {
+    messageSendAlbum(acc: string, jid: string, files: AlbumShare[], caption = '', replyTo = 0): void {
         this.wire.tell.message.send_album({
             acc,
             chat: jid,
             caption,
+            ...(replyTo ? { reply_to_ts: replyTo } : {}),
             files: files.map((f) => ({
                 ...(f.path ? { path: f.path } : { url: f.url ?? '' }),
+                ...(f.hash && !f.path ? { hash: f.hash } : {}),
                 name: f.name ?? '',
                 size: f.size ?? '',
                 mime: f.mime ?? '',
@@ -1529,6 +1540,8 @@ export interface AlbumShare {
     duration?: number;
     width?: number;
     height?: number;
+    /** A url file's SHA-256, base64 (libtacky 1.1.5): without it the album goes as separate files. */
+    hash?: string;
 }
 
 /** Whether `b` opens like an image a thumbnail is kept as: PNG, JPEG, GIF, WebP, AVIF or BMP. */

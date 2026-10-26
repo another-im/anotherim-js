@@ -632,6 +632,9 @@ export class AimComposer extends LitElement {
     /** An edit is up: the tray does not go with it, so only words can send. */
     @property({ type: Boolean }) editing = false;
 
+    /** The field may be sent empty: a caption being edited, which empty is removed. */
+    @property({ type: Boolean }) emptySends = false;
+
     /** The sticker button, which fires `stickers` for the owner to open its picker (the chat view's; a thread pane has none). */
     @property({ type: Boolean }) stickers = false;
 
@@ -814,8 +817,8 @@ export class AimComposer extends LitElement {
     }
 
     override render() {
-        const canSend = !!this.draft.trim() || (this.tray.length > 0 && !this.editing);
-        const mic = composerAction({
+        const canSend = !!this.draft.trim() || (this.tray.length > 0 && !this.editing) || this.emptySends;
+        const mic = !this.emptySends && composerAction({
             draft: this.draft,
             tray: this.tray.length,
             editing: this.editing,
@@ -1618,7 +1621,7 @@ export class AimComposer extends LitElement {
         // A disabled field (a room we are not in) keeps what was typed.
         if (this.disabled) return;
         const body = this.draft.trim();
-        if (!body && (!this.tray.length || this.editing)) return;
+        if (!body && !this.emptySends && (!this.tray.length || this.editing)) return;
         this.draft = '';
         this.value = '';
         if (this.area) this.area.style.height = 'auto';

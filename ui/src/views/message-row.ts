@@ -2276,6 +2276,7 @@ export class AimMessageRow extends LitElement {
                     : shot || picture
                       ? nothing
                       : html`<progress .value=${u.loaded} .max=${u.total || 1}></progress>`}
+                ${u.caption ? html`<div class="body body--caption">${u.caption}</div>` : nothing}
                 <div class="meta">
                     <span>${u.error ? t('Upload failed') : t('Uploading {percent}', { percent: percent(u) })}</span>
                     ${u.error

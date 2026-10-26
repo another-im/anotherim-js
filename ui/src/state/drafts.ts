@@ -41,6 +41,12 @@ export interface Draft {
     reply: ReplyTarget | null;
     /** The stamp of the own message being edited, or 0. */
     editing: number;
+    /**
+     * The edit is of a media row's caption (libtacky 1.1.5's `message
+     * set_caption`): Edit caption or Add caption from its menu. Words or
+     * none: an empty caption removes it.
+     */
+    caption?: boolean;
     tray: QueuedFile[];
     /**
      * When the words last changed, ms since the epoch: typed here, now;
@@ -120,12 +126,24 @@ export class Drafts {
         if (this.get(acc, jid).reply) this.#put(acc, jid, { reply: null });
     }
 
-    /** Put an own message's words in the field; sending sends an edit. */
+    /** Put an own message's words in the field; sending sends an edit (a file's: its caption, `editCaption`). */
     edit(acc: string, jid: string, m: Message): void {
+        if (m.content?.type === 'media' && !m.sticker) return this.editCaption(acc, jid, m);
         const k = key(acc, jid);
         const d = this.get(acc, jid);
         if (!this.#stash.has(k)) this.#stash.set(k, d.text);
-        this.#put(acc, jid, { reply: null, editing: m.timestamp, text: messageBody(m) });
+        this.#put(acc, jid, { reply: null, editing: m.timestamp, caption: false, text: messageBody(m) });
+    }
+
+    /**
+     * Put an own media row's caption in the field (none for Add caption);
+     * sending sets it (`message set_caption`), and sending it empty removes it.
+     */
+    editCaption(acc: string, jid: string, m: Message): void {
+        const k = key(acc, jid);
+        const d = this.get(acc, jid);
+        if (!this.#stash.has(k)) this.#stash.set(k, d.text);
+        this.#put(acc, jid, { reply: null, editing: m.timestamp, caption: true, text: messageBody(m) });
     }
 
     cancelEdit(acc: string, jid: string): void {
@@ -133,7 +151,7 @@ export class Drafts {
         if (!this.get(acc, jid).editing) return;
         const back = this.#stash.get(k) ?? '';
         this.#stash.delete(k);
-        this.#put(acc, jid, { editing: 0, text: back });
+        this.#put(acc, jid, { editing: 0, caption: false, text: back });
     }
 
     /** Queue files for the next send, in the order they were picked. */
@@ -163,19 +181,30 @@ export class Drafts {
     /** Whether Send would do anything: words, or files in the tray. */
     canSend(acc: string, jid: string): boolean {
         const d = this.get(acc, jid);
+        // A caption may be sent empty: that removes it.
+        if (d.editing && d.caption) return true;
         return d.editing ? !!d.text.trim() : !!d.text.trim() || d.tray.length > 0;
     }
 
     /**
      * Send the open chat's draft, as `ChatSession::sendDraft`: an edit goes
-     * out as an edit; two queued files or more as one album with the words
-     * as its caption; otherwise the file as a message of its own, then the
-     * words, carrying the reply. The banner goes either way: left up, it would thread the next
-     * message instead.
+     * out as an edit, a caption's as `set_caption`; two queued files or more
+     * as one album and one file as a file, the words as their caption under
+     * them and the reply on it (libtacky 1.1.5, anotherim-desktop's captions);
+     * words alone as a message, carrying the reply. The banner goes either
+     * way: left up, it would thread the next message instead.
      */
     send(acc: string, jid: string, mentions: Mention[] = []): void {
         const d = this.get(acc, jid);
         const body = d.text.trim();
+        if (d.editing && d.caption) {
+            const ts = d.editing;
+            this.#store.api.wire.message.set_caption({ acc, chat: jid, timestamp: ts, caption: body }).catch((err: unknown) => {
+                this.#store.ui.toast(err instanceof Error ? err.message : String(err), 4000);
+            });
+            this.cancelEdit(acc, jid);
+            return;
+        }
         if (d.editing) {
             if (!body) return;
             this.#store.api.messageEdit(acc, jid, d.editing, body);
@@ -184,20 +213,21 @@ export class Drafts {
             return;
         }
         if (!body && !d.tray.length) return;
-        // Two files or more go as one album with the words as its caption
-        // (anotherim-desktop's albums); a reply stays a message of its own,
-        // since an album carries no reply.
-        const album = d.tray.length >= 2 && !d.reply;
-        if (album) {
+        const replyTo = d.reply?.ts ?? 0;
+        if (d.tray.length >= 2) {
             this.#store.sendAlbum(
                 d.tray.map((f) => f.file),
                 body,
+                replyTo,
             );
         } else if (d.tray.length) {
-            this.#store.sendFile(d.tray.map((f) => f.file));
+            this.#store.sendFile(
+                d.tray.map((f) => f.file),
+                { caption: body, replyTo },
+            );
         }
         for (const f of d.tray) if (f.preview) URL.revokeObjectURL(f.preview);
-        if (body && !album) this.#store.send(body, d.reply?.ts ?? 0, mentions);
+        if (body && !d.tray.length) this.#store.send(body, replyTo, mentions);
         this.#put(acc, jid, { text: '', tray: [], reply: null });
         this.onSent?.(acc, jid);
     }

@@ -621,11 +621,14 @@ export class Store {
      * the cost of the page owning the HTTP, and drawing our own row is the
      * whole of paying it. The row disappears as the real message arrives.
      */
-    sendFile(files: Iterable<File>): void {
+    sendFile(files: Iterable<File>, extra: { caption?: string; replyTo?: number } = {}): void {
         const { activeAccount, openChat } = this.#state;
         if (!activeAccount || !openChat) return;
         let any = false;
         for (const file of files) {
+            // The words go under the one file as its caption (libtacky
+            // 1.1.5, `send_file -caption`), a reply with them.
+            if (!any && (extra.caption?.trim() || extra.replyTo)) this.#sends.set(file, { caption: extra.caption?.trim() || undefined, replyTo: extra.replyTo || undefined });
             this.#send(activeAccount, openChat, file);
             any = true;
         }
@@ -643,7 +646,7 @@ export class Store {
      * the others go without it: as an album while two are left, else as a
      * file of its own.
      */
-    sendAlbum(files: readonly File[], caption = ''): void {
+    sendAlbum(files: readonly File[], caption = '', replyTo = 0): void {
         const { activeAccount: acc, openChat: chat } = this.#state;
         if (!acc || !chat || !files.length) return;
         const ids = files.map((f) => this.#pendingRow(chat, f));
@@ -651,11 +654,9 @@ export class Store {
             (async () => {
                 const got = await Promise.all(files.map((f, i) => this.#albumShare(ids[i]!, acc, chat, f)));
                 const shares = got.filter((s): s is AlbumShare => !!s);
-                if (shares.length >= 2) this.api.messageSendAlbum(acc, chat, shares, caption);
-                else if (shares.length === 1) {
-                    this.api.messageSendFile(acc, chat, { url: '', ...shares[0]! });
-                    if (caption) this.send(caption);
-                } else if (caption) this.send(caption);
+                if (shares.length >= 2) this.api.messageSendAlbum(acc, chat, shares, caption, replyTo);
+                else if (shares.length === 1) this.api.messageSendFile(acc, chat, { url: '', ...shares[0]!, caption, replyTo });
+                else if (caption) this.send(caption, replyTo);
                 // Held until the backend's rows quote these paths or urls;
                 // the timer only guards against a lost event.
                 got.forEach((s, i) => s && setTimeout(() => this.#dropUpload(ids[i]!), 10_000));
@@ -709,6 +710,7 @@ export class Store {
                 detach(this.#attachments.adopt(up.url, file, up.sent), 'attachment.adopt');
                 return {
                     url: up.url,
+                    hash: up.hash || undefined,
                     name: file.name,
                     size: file.size,
                     mime: up.mime,
@@ -818,6 +820,7 @@ export class Store {
                     thumb: thumb?.dataUrl,
                     thumbWidth: thumb?.width,
                     thumbHeight: thumb?.height,
+                    ...this.#sends.get(file),
                     ...(note ?? {}),
                     duration: note?.duration || durationMs || undefined,
                 });
@@ -877,6 +880,7 @@ export class Store {
                         duration: note?.duration || durationMs || undefined,
                         width: note?.width,
                         height: note?.height,
+                        ...this.#sends.get(file),
                     });
                     // Held until the backend's row, which names this path,
                     // arrives as `message <New>`; the timer only guards
@@ -1278,6 +1282,9 @@ export class Store {
     /** A recorded note's marking, by the file object, so a retry sends it the same way. */
     #notes = new WeakMap<File, NoteMark>();
 
+    /** A file's caption and the message it answers, by the file object, so a retry sends them too. */
+    #sends = new WeakMap<File, { caption?: string; replyTo?: number }>();
+
     #startUpload(acc: string, chat: string, file: File): void {
         const id = this.#pendingRow(chat, file);
         if (this.backend.hostUploads && this.backend.files) this.#sendByPath(id, acc, chat, file);
@@ -1301,6 +1308,7 @@ export class Store {
             loaded: 0,
             total: file.size,
             error: '',
+            ...(this.#sends.get(file)?.caption ? { caption: this.#sends.get(file)!.caption } : {}),
         };
         this.#patch({ uploads: [...this.#state.uploads, pending] });
         if (file.type.startsWith('image/')) this.#preview(id, file);
@@ -1359,6 +1367,7 @@ export class Store {
 
         uploadAndSend(this.api, acc, chat, file, {
             ...this.#notes.get(file),
+            ...this.#sends.get(file),
             signal: abort.signal,
             // Our own row is drawn from the file we already hold. The url
             // goes on the page's row before `send_file` is called, so the

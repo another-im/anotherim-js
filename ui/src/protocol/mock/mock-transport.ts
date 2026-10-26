@@ -807,6 +807,7 @@ export class MockTransport implements Transport {
                         !this.hostUploads,
                     );
                     const row = (this.#history[jid] ?? []).at(-1)!;
+                    captioned(row, args);
                     // A backend that uploads by itself does, from the path
                     // (`StartUpload`); the browser's asks the page to.
                     if (this.hostUploads) this.#hostUpload(jid, row);
@@ -842,6 +843,7 @@ export class MockTransport implements Transport {
                     const row = (this.#history[jid] ?? []).at(-1)!;
                     const att = row.content?.attachments?.[0];
                     if (att) att.url = url;
+                    captioned(row, args);
                     row.server_status = 'pending';
                     this.#emit('message', 'Edited', { acc, jid, timestamp: row.timestamp, message: row as unknown as JsonValue });
                     this.#emit('message', 'Status', { acc, jid, timestamp: row.timestamp, server_status: 'pending' });
@@ -858,6 +860,8 @@ export class MockTransport implements Transport {
                 const files = (Array.isArray(args.files) ? args.files : []) as Array<Record<string, JsonValue>>;
                 if (files.length < 2) throw new Error('send_album: an album is two files or more');
                 const byPath = this.hostUploads && files.some((f) => !!f.path && !f.url);
+                const reply = args.reply_to_ts ? { reply_to_ts: Number(args.reply_to_ts) } : {};
+                const captionTs = String(args.caption ?? '').trim() ? { caption_ts: nowUs() + 1 } : {};
                 const attachments = files.map((f) => {
                     const name = String(f.name ?? f.path ?? 'file');
                     const mime = String(f.mime ?? '');
@@ -874,12 +878,12 @@ export class MockTransport implements Transport {
                     });
                 });
                 if (byPath) {
-                    this.#outgoing(jid, { type: 'media', caption: String(args.caption ?? ''), attachments }, { server_status: 'uploading' }, false);
+                    this.#outgoing(jid, { type: 'media', caption: String(args.caption ?? ''), attachments }, { server_status: 'uploading', ...reply, ...captionTs }, false);
                     this.#hostUpload(jid, (this.#history[jid] ?? []).at(-1)!);
-                    return null;
+                    return (this.#history[jid] ?? []).at(-1)!.timestamp;
                 }
-                this.#outgoing(jid, { type: 'media', caption: String(args.caption ?? ''), attachments });
-                return null;
+                this.#outgoing(jid, { type: 'media', caption: String(args.caption ?? ''), attachments }, { ...reply, ...captionTs });
+                return (this.#history[jid] ?? []).at(-1)!.timestamp;
             }
             /*
              * Direct transfers (JINGLE-FT.md). The mock has no peer to send
@@ -1579,4 +1583,18 @@ function noteOf(args: Args): Partial<Attachment> {
 /** A room's bare JID: the chat list's `?join` is its mark, not part of it. */
 function bare(jid: string): string {
     return jid.replace(/\?join$/, '');
+}
+
+/**
+ * `send_file -caption` and `-reply_to_ts` (libtacky 1.1.5) on the row the
+ * mock stored: the caption is folded into it as libtacky folds its caption
+ * message (`content.caption`, `caption_ts`), the reply its own.
+ */
+function captioned(row: Message, args: Record<string, unknown>): void {
+    const caption = String(args.caption ?? '').trim();
+    if (caption && row.content?.type === 'media') {
+        row.content.caption = caption;
+        row.caption_ts = row.timestamp + 1;
+    }
+    if (args.reply_to_ts) row.reply_to_ts = Number(args.reply_to_ts);
 }

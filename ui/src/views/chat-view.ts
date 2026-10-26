@@ -2819,6 +2819,7 @@ export class AimChatView extends LitElement {
             .value=${live(d.text)}
             .banner=${this.#banner(name)}
             ?editing=${!!d.editing}
+            ?emptySends=${!!d.editing && !!d.caption}
             ?doubleEnter=${doubleEnter(store)}
             ?newlineEnter=${newlineEnter(store)}
             ?stickers=${true}
@@ -2951,6 +2952,11 @@ export class AimChatView extends LitElement {
         const chat = this.chat;
         if (!store || !chat) return null;
         const d = drafts(store).get(this.acc, chat.jid);
+        if (d.editing && d.caption) {
+            const row = this.messages.find((m) => m.timestamp === d.editing);
+            const had = !!row && !!row.content?.caption?.trim();
+            return { title: had ? t('Editing caption') : t('Adding a caption'), body: '', cancel: t('Cancel edit') };
+        }
         if (d.editing) return { title: t('Editing message'), body: '', cancel: t('Cancel edit') };
         if (!d.reply) return null;
         let who = name;

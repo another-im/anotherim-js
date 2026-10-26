@@ -54,6 +54,8 @@ export interface PendingUpload {
     total: number;
     /** Set when it failed; the row then offers to dismiss it. */
     error: string;
+    /** The words going under the file as its caption (libtacky 1.1.5), drawn under the pending row too. */
+    caption?: string;
 }
 
 /**
@@ -83,6 +85,9 @@ export interface UploadHooks {
     /** A video note's size in pixels (XEP-0446 <width/>, <height/>). */
     width?: number;
     height?: number;
+    /** Words under the file (`send_file -caption`, libtacky 1.1.5), and the message it answers. */
+    caption?: string;
+    replyTo?: number;
 }
 
 /** How a recorded note is marked on its way out, and again on a retry. */
@@ -117,10 +122,13 @@ export async function uploadAndSend(
     file: File,
     hooks: UploadHooks = {},
 ): Promise<string> {
-    const { url, thumb, mime, durationMs, sent } = await uploadOnly(api, acc, chat, file, hooks);
+    const { url, thumb, mime, durationMs, sent, hash } = await uploadOnly(api, acc, chat, file, hooks);
     hooks.onUploaded?.(url, sent);
     api.messageSendFile(acc, chat, {
         url,
+        hash,
+        caption: hooks.caption,
+        replyTo: hooks.replyTo,
         name: file.name,
         size: file.size,
         mime,
@@ -182,7 +190,7 @@ export async function uploadOnly(
     chat: string,
     file: File,
     hooks: UploadHooks,
-): Promise<{ url: string; mime: string; thumb: WireThumb | null; durationMs: number; sent: Blob | ArrayBuffer }> {
+): Promise<{ url: string; mime: string; thumb: WireThumb | null; durationMs: number; sent: Blob | ArrayBuffer; hash: string }> {
     const mime = file.type || 'application/octet-stream';
     const slot = await api.messageUploadSlot(acc, chat, { name: file.name, size: file.size, mime });
 
@@ -208,8 +216,14 @@ export async function uploadOnly(
 
     let body: Blob | ArrayBuffer = file;
     let secret: MediaSecret | null = null;
+    // The file's SHA-256 (XEP-0300), which libtacky 1.1.5 puts in the
+    // share's metadata: anotherim-desktop takes a share, and shows an album,
+    // only with a hash, and a file given by its url is not one libtacky can
+    // read to hash itself. Of the plaintext, as the hash describes the file.
+    const plain = await file.arrayBuffer();
+    const hash = await sha256Base64(plain);
     if (slot.encrypt) {
-        const encrypted = await encryptMedia(await file.arrayBuffer());
+        const encrypted = await encryptMedia(plain);
         body = encrypted.bytes;
         secret = encrypted;
     }
@@ -245,5 +259,17 @@ export async function uploadOnly(
      * is, and the 16 bytes of GCM tag are not part of the file.
      */
     const url = secret ? aesgcmUrl(slot.get_url, secret) : slot.get_url;
-    return { url, mime, thumb, durationMs, sent: body };
+    return { url, mime, thumb, durationMs, sent: body, hash };
+}
+
+/** SHA-256 of `bytes`, base64, as XEP-0300 writes a hash; '' where WebCrypto is not to be had (a page not served securely). */
+export async function sha256Base64(bytes: ArrayBuffer): Promise<string> {
+    try {
+        const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes));
+        let bin = '';
+        for (const b of digest) bin += String.fromCharCode(b);
+        return btoa(bin);
+    } catch {
+        return '';
+    }
 }
