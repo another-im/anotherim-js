@@ -119,6 +119,8 @@ describe("a member's Mention", () => {
         const p = await chatPage({ jid: ROOM });
         const composer = p.root.querySelector<AimComposer>('aim-composer')!;
         const mention = vi.spyOn(composer, 'mention');
+        // The room's members come from the backend; a loaded machine can be slow to bring them.
+        await vi.waitFor(() => expect(composer.mentionSource?.room).toBe(ROOM), { timeout: 5000, interval: 10 });
         mentionAsks(p.store).ask({ acc: ACC, room: 'other@conference.another.im', nick: 'reed' });
         await settle();
         expect(mention).not.toHaveBeenCalled();
