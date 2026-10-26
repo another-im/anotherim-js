@@ -81,6 +81,37 @@ describe('a failed row sent again', () => {
     });
 });
 
+describe('a forward', () => {
+    it('stores the copy in the target with the author\'s roster name, and tells the target\'s row', async () => {
+        const theirs = (await history()).find((m) => !m.is_outgoing)!;
+        await rig.call('message', 'forward', { acc, chat: PAVEL, timestamp: theirs.timestamp, to: 'mira@example.org' });
+        const [n] = rig.seen('message', 'New');
+        expect(n).toMatchObject({
+            jid: 'mira@example.org',
+            message: { is_outgoing: true, forward_author: 'Pavel', forward_from: PAVEL, forward_date: Math.floor(theirs.timestamp / 1_000_000), content: theirs.content },
+        });
+        expect(rig.seen('chatlist', 'Item')).toEqual([{ acc, item: expect.objectContaining({ jid: 'mira@example.org', closed: false }) }]);
+        const copy = (await history('mira@example.org')).at(-1)!;
+        expect(copy.forward_author).toBe('Pavel');
+    });
+
+    it('names us by our address for our own message, and leaves the list be for a chat not in it', async () => {
+        const ours = (await history()).find((m) => m.is_outgoing)!;
+        await rig.call('message', 'forward', { acc, chat: PAVEL, timestamp: ours.timestamp, to: 'new@example.org' });
+        expect(rig.seen('message', 'New')[0]).toMatchObject({ jid: 'new@example.org', message: { forward_author: acc, forward_from: acc } });
+        expect(rig.seen('chatlist', 'Item')).toEqual([]);
+        await rig.call('message', 'forward', { acc, chat: PAVEL, timestamp: ours.timestamp });
+        await rig.call('message', 'forward', { acc, chat: PAVEL, timestamp: 1, to: 'mira@example.org' });
+        expect(rig.seen('message', 'New')).toHaveLength(1);
+    });
+
+    it('names a room\'s occupant by their nick in the room\'s messages', async () => {
+        await expect(rig.call('author', 'get', { acc, chat: 'tacky@conference.another.im' })).resolves.toMatchObject({
+            'tacky@conference.another.im/reed': 'reed',
+        });
+    });
+});
+
 describe('the console\'s typing notice', () => {
     it('says someone is typing in a chat, or an occupant in a room, as tacky\'s <ChatState> does', async () => {
         await rig.tell('mock', 'chatState', { jid: PAVEL });

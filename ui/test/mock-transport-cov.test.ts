@@ -116,6 +116,14 @@ describe('accounts and the store', () => {
         await expect(rig.call('account', 'get', { acc })).resolves.toMatchObject({ proxy: '', tor: false, i2p: false });
     });
 
+    it('drops a route once its proxy is cleared', async () => {
+        rig = await mockRig();
+        await rig.call('account', 'set', { acc, proxy: 'socks5://127.0.0.1:9050' });
+        await expect(rig.call('account', 'get', { acc })).resolves.toMatchObject({ proxy: 'socks5://127.0.0.1:9050', tor: false });
+        await rig.call('account', 'set', { acc, proxy: '' });
+        await expect(rig.call('account', 'get', { acc })).resolves.toMatchObject({ proxy: '', tor: false, i2p: false });
+    });
+
     it('marks an unlocked store for decryption and takes the mark back, and refuses one with nothing pending', async () => {
         rig = await mockRig({ storageStatus: 'unlocked' });
         await expect(rig.refused('storage', 'request_encrypt')).resolves.toBe('storage is not plaintext');
