@@ -748,6 +748,11 @@ fn android_dirs(_app: &AppHandle, _args: &mut Vec<String>) -> Result<(), Box<dyn
 /// How the D-Bus service file (dbus/) starts the app for a push.
 const UNIFIEDPUSH_FLAG: &str = "--unifiedpush";
 
+/// How long an app the distributor started for a push stays without a
+/// window before it leaves again (`run`'s setup). Short in the tests, which
+/// watch it leave (app_tests.rs).
+const PUSH_START_LINGER: std::time::Duration = std::time::Duration::from_secs(if cfg!(test) { 4 } else { 90 });
+
 pub(crate) fn started_for_a_push() -> bool {
     std::env::args().skip(1).any(|a| a == UNIFIEDPUSH_FLAG)
 }
@@ -960,7 +965,7 @@ pub(crate) fn builder() -> tauri::Builder<tauri::Wry> {
                 }
                 let handle = app.handle().clone();
                 std::thread::spawn(move || {
-                    std::thread::sleep(std::time::Duration::from_secs(90));
+                    std::thread::sleep(PUSH_START_LINGER);
                     let shown = handle.get_webview_window("main").and_then(|w| w.is_visible().ok()).unwrap_or(false);
                     if !shown {
                         stop_backend(&handle);

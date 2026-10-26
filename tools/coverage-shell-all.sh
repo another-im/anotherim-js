@@ -40,28 +40,59 @@ bin=$(cargo test --manifest-path "$manifest" --lib --features desktop,fake-tacky
     | sed -n 's/.*"executable":"\([^"]*\)".*/\1/p' | tail -1)
 [ -x "$bin" ] || { echo "coverage-shell-all: no test binary" >&2; exit 1; }
 
-# A home of its own, and a display: the first broadway display whose port
-# is free.
+# A home of its own.
 home=$out/home
 rm -rf "$home" && mkdir -p "$home/.config" "$home/.local/share" "$home/.cache" "$home/run"
 chmod 700 "$home/run"
-n=40
-while [ $n -lt 99 ] && (exec 3<>/dev/tcp/127.0.0.1/$((8080 + n))) 2>/dev/null; do n=$((n + 1)); done
 export HOME="$home" XDG_CONFIG_HOME="$home/.config" XDG_DATA_HOME="$home/.local/share" XDG_CACHE_HOME="$home/.cache" XDG_RUNTIME_DIR="$home/run"
-broadwayd ":$n" >/dev/null 2>&1 &
-broadway=$!
-trap 'kill $broadway 2>/dev/null || true' EXIT
-i=0
-until (exec 3<>/dev/tcp/127.0.0.1/$((8080 + n))) 2>/dev/null; do
-    i=$((i + 1)); [ $i -lt 100 ] || { echo "coverage-shell-all: broadwayd :$n did not come up" >&2; exit 1; }
-    sleep 0.1
-done
-export GDK_BACKEND=broadway BROADWAY_DISPLAY=":$n" ANOTHERIM_TRACE=1
+
+# A display for each run of the app: the first broadway display whose port
+# is free (a run's app may leave its broadwayd unusable behind it).
+broadway=
+start_broadway() {
+    [ -z "$broadway" ] || kill "$broadway" 2>/dev/null || true
+    local n=40 i=0
+    while [ $n -lt 99 ] && (exec 3<>/dev/tcp/127.0.0.1/$((8080 + n))) 2>/dev/null; do n=$((n + 1)); done
+    broadwayd ":$n" >/dev/null 2>&1 &
+    broadway=$!
+    disown
+    until (exec 3<>/dev/tcp/127.0.0.1/$((8080 + n))) 2>/dev/null; do
+        i=$((i + 1)); [ $i -lt 100 ] || { echo "coverage-shell-all: broadwayd :$n did not come up" >&2; exit 1; }
+        sleep 0.1
+    done
+    export BROADWAY_DISPLAY=":$n"
+}
+trap '[ -z "$broadway" ] || kill $broadway 2>/dev/null || true' EXIT
+start_broadway
+export GDK_BACKEND=broadway ANOTHERIM_TRACE=1
 unset WAYLAND_DISPLAY DISPLAY FLATPAK_ID APPIMAGE UNIFIEDPUSH_DISTRIBUTOR ANOTHERIM_DEBUG_LEVEL ANOTHERIM_DEBUG_FILE ANOTHER_IM_PROFILE || true
+
+# The platform's opener (xdg-open) is a stub that notes what it was asked
+# to open, in $HOME/opened.txt, where the tests read it back.
+mkdir -p "$out/bin"
+printf '#!/bin/sh\nprintf "%%s\\n" "$*" >> "$HOME/opened.txt"\n' > "$out/bin/xdg-open"
+chmod +x "$out/bin/xdg-open"
+export PATH="$out/bin:$PATH"
 
 rm -f "$out"/*.profraw
 LLVM_PROFILE_FILE="$out/test-%p.profraw" dbus-run-session -- "$bin" "$@" 2>"$out/stderr.txt" || { tail -50 "$out/stderr.txt" >&2; exit 1; }
 tail -3 "$out/stderr.txt" >&2 || true
+
+# The app again, as the UnifiedPush distributor starts it (--unifiedpush,
+# and --background with it) under a profile of its own, the debug level from
+# the environment, the media library beside the executable: the start that
+# shows no window and leaves again when no notice is clicked. libtest takes
+# the two flags after `--` as test filters that match nothing.
+if [ $# -eq 0 ]; then
+    # A fresh home but for the runtime directory, where broadwayd's socket is.
+    rm -rf "$home/.config" "$home/.local" "$home/.cache" "$home/opened.txt" && mkdir -p "$home/.config" "$home/.local/share" "$home/.cache"
+    start_broadway
+    touch "$(dirname "$bin")/libtackymedia_webrtc.so"
+    ANOTHER_IM_PROFILE=work ANOTHERIM_DEBUG_LEVEL=verbose LLVM_PROFILE_FILE="$out/push-%p.profraw" \
+        dbus-run-session -- "$bin" app_tests::the_app_on_a_real_display -- --unifiedpush --background 2>"$out/stderr-push.txt" \
+        || { tail -50 "$out/stderr-push.txt" >&2; rm -f "$(dirname "$bin")/libtackymedia_webrtc.so"; exit 1; }
+    rm -f "$(dirname "$bin")/libtackymedia_webrtc.so"
+fi
 "$profdata" merge -sparse "$out"/*.profraw -o "$out/shell.profdata"
 # The fake backend and the glue's test suite are the tests' own, not the
 # shell's code.

@@ -11,6 +11,7 @@
 //! The page's commands go through Tauri's own IPC (`Webview::on_message`,
 //! the invoke key, the capabilities), as the page's `invoke` does.
 
+use std::collections::HashMap;
 use std::sync::mpsc::{Receiver, channel};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -143,12 +144,387 @@ fn on_main<T: Send + 'static>(app: &AppHandle, f: impl FnOnce() -> T + Send + 's
     rx.recv_timeout(WAIT).expect("the main thread ran it")
 }
 
+/// A header value, from bytes that need not be text.
+fn hv(bytes: &[u8]) -> tauri::http::HeaderValue {
+    tauri::http::HeaderValue::from_bytes(bytes).unwrap()
+}
+
+/// `invoke_with` with raw headers, expected to fail: its error text.
+fn err_with(window: &WebviewWindow, cmd: &str, body: InvokeBody, headers: &[(&str, tauri::http::HeaderValue)]) -> String {
+    match invoke_raw(window, cmd, body, headers) {
+        Ok(a) => panic!("{cmd} answered {a:?}"),
+        Err(e) => e.as_str().map(str::to_owned).unwrap_or_else(|| e.to_string()),
+    }
+}
+
+fn invoke_raw(window: &WebviewWindow, cmd: &str, body: InvokeBody, headers: &[(&str, tauri::http::HeaderValue)]) -> Result<Answer, Value> {
+    let mut map = tauri::http::HeaderMap::new();
+    for (k, v) in headers {
+        map.insert(tauri::http::HeaderName::from_bytes(k.as_bytes()).unwrap(), v.clone());
+    }
+    invoke_map(window, cmd, body, map)
+}
+
+fn invoke_map(window: &WebviewWindow, cmd: &str, body: InvokeBody, headers: tauri::http::HeaderMap) -> Result<Answer, Value> {
+    let request = InvokeRequest {
+        cmd: cmd.into(),
+        callback: CallbackFn(0),
+        error: CallbackFn(1),
+        url: "tauri://localhost".parse().unwrap(),
+        body,
+        headers,
+        invoke_key: window.app_handle().invoke_key().to_owned(),
+    };
+    let (tx, rx) = channel();
+    let webview: &tauri::Webview = window.as_ref();
+    webview.clone().on_message(
+        request,
+        Box::new(move |_w, _cmd, response, _cb, _err| {
+            let _ = tx.send(response);
+        }),
+    );
+    match rx.recv_timeout(Duration::from_secs(60)).expect("the command answered") {
+        InvokeResponse::Ok(InvokeResponseBody::Json(text)) => Ok(Answer::Json(serde_json::from_str(&text).unwrap())),
+        InvokeResponse::Ok(InvokeResponseBody::Raw(bytes)) => Ok(Answer::Raw(bytes)),
+        InvokeResponse::Err(e) => Err(e.0),
+    }
+}
+
+/// The lines the opener stub (tools/coverage-shell-all.sh) was handed.
+fn opened() -> Vec<String> {
+    let home = std::env::var("HOME").unwrap();
+    std::fs::read_to_string(format!("{home}/opened.txt")).unwrap_or_default().lines().map(str::to_owned).collect()
+}
+
+/// No event on `rx` for a moment.
+fn quiet(rx: &Receiver<Value>) {
+    if let Ok(v) = rx.recv_timeout(Duration::from_millis(400)) {
+        panic!("an event came that should not have: {v}");
+    }
+}
+
+// -- the platform's services, faked ---------------------------------------------
+
+/// The keyring crate's credential store, in memory for the process: what
+/// Secret Service keeps, by service and user. `FAIL` makes every call fail
+/// as a locked store (1), a missing daemon (2) or a bad attribute (3) does.
+mod store {
+    use std::any::Any;
+    use std::collections::BTreeMap;
+    use std::sync::Mutex;
+    use std::sync::atomic::{AtomicU8, Ordering};
+
+    use keyring::credential::{Credential, CredentialApi, CredentialBuilderApi};
+
+    pub static FAIL: AtomicU8 = AtomicU8::new(0);
+    static KEPT: Mutex<BTreeMap<(String, String), Vec<u8>>> = Mutex::new(BTreeMap::new());
+
+    fn failure() -> keyring::Result<()> {
+        match FAIL.load(Ordering::SeqCst) {
+            1 => Err(keyring::Error::NoStorageAccess(Box::new(std::io::Error::other("the collection is locked")))),
+            2 => Err(keyring::Error::PlatformFailure(Box::new(std::io::Error::other("no Secret Service")))),
+            3 => Err(keyring::Error::Invalid("user".into(), "too long".into())),
+            _ => Ok(()),
+        }
+    }
+
+    struct Cred(String, String);
+
+    impl CredentialApi for Cred {
+        fn set_secret(&self, secret: &[u8]) -> keyring::Result<()> {
+            failure()?;
+            KEPT.lock().unwrap().insert((self.0.clone(), self.1.clone()), secret.to_vec());
+            Ok(())
+        }
+        fn get_secret(&self) -> keyring::Result<Vec<u8>> {
+            failure()?;
+            KEPT.lock().unwrap().get(&(self.0.clone(), self.1.clone())).cloned().ok_or(keyring::Error::NoEntry)
+        }
+        fn delete_credential(&self) -> keyring::Result<()> {
+            failure()?;
+            KEPT.lock().unwrap().remove(&(self.0.clone(), self.1.clone())).map(|_| ()).ok_or(keyring::Error::NoEntry)
+        }
+        fn as_any(&self) -> &dyn Any {
+            self
+        }
+    }
+
+    struct Builder;
+
+    impl CredentialBuilderApi for Builder {
+        fn build(&self, _target: Option<&str>, service: &str, user: &str) -> keyring::Result<Box<Credential>> {
+            Ok(Box::new(Cred(service.to_owned(), user.to_owned())))
+        }
+        fn as_any(&self) -> &dyn Any {
+            self
+        }
+    }
+
+    pub fn install() {
+        keyring::set_default_credential_builder(Box::new(Builder));
+    }
+
+    pub fn kept(service: &str, user: &str) -> Option<Vec<u8>> {
+        KEPT.lock().unwrap().get(&(service.to_owned(), user.to_owned())).cloned()
+    }
+}
+
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
+use zbus::zvariant::{OwnedValue, Value as ZValue};
+
+/// A connection of the test's own on the session bus, owning `name` and
+/// serving `obj` at `path`.
+fn serve<I: zbus::object_server::Interface>(name: &str, path: &str, obj: I) -> zbus::blocking::Connection {
+    zbus::blocking::connection::Builder::session()
+        .unwrap()
+        .name(name.to_owned())
+        .unwrap()
+        .serve_at(path.to_owned(), obj)
+        .unwrap()
+        .build()
+        .unwrap()
+}
+
+fn owned(v: ZValue<'_>) -> OwnedValue {
+    OwnedValue::try_from(v).unwrap()
+}
+
+/// One notice the fake notification server was asked to show.
+#[derive(Debug, Clone)]
+struct Shown {
+    replaces: u32,
+    id: u32,
+    summary: String,
+    body: String,
+    image: Option<String>,
+    urgency: u8,
+    quiet: bool,
+}
+
+/// org.freedesktop.Notifications, as a desktop's notification server.
+#[derive(Default, Clone)]
+struct Notices {
+    shown: Arc<Mutex<Vec<Shown>>>,
+    closed: Arc<Mutex<Vec<u32>>>,
+    next: Arc<AtomicU32>,
+    refuse: Arc<AtomicBool>,
+}
+
+#[zbus::interface(name = "org.freedesktop.Notifications")]
+impl Notices {
+    #[allow(clippy::too_many_arguments)]
+    fn notify(
+        &self,
+        _app: String,
+        replaces_id: u32,
+        _icon: String,
+        summary: String,
+        body: String,
+        _actions: Vec<String>,
+        hints: HashMap<String, OwnedValue>,
+        _timeout: i32,
+    ) -> zbus::fdo::Result<u32> {
+        if self.refuse.load(Ordering::SeqCst) {
+            return Err(zbus::fdo::Error::Failed("the server is going away".into()));
+        }
+        let image = hints.get("image-path").and_then(|v| String::try_from(v.clone()).ok());
+        let urgency = hints.get("urgency").and_then(|v| u8::try_from(v.clone()).ok()).unwrap_or(9);
+        let quiet = hints.get("suppress-sound").and_then(|v| bool::try_from(v.clone()).ok()).unwrap_or(false);
+        let id = if replaces_id != 0 { replaces_id } else { self.next.fetch_add(1, Ordering::SeqCst) + 1 };
+        self.shown.lock().unwrap().push(Shown { replaces: replaces_id, id, summary, body, image, urgency, quiet });
+        Ok(id)
+    }
+
+    fn close_notification(&self, id: u32) {
+        self.closed.lock().unwrap().push(id);
+    }
+}
+
+/// A UnifiedPush distributor (org.unifiedpush.Distributor2).
+#[derive(Default, Clone)]
+struct Distributor {
+    registered: Arc<Mutex<Vec<HashMap<String, String>>>>,
+    unregistered: Arc<Mutex<Vec<String>>>,
+    refuse: Arc<AtomicBool>,
+}
+
+fn strings(args: HashMap<String, OwnedValue>) -> HashMap<String, String> {
+    args.into_iter().filter_map(|(k, v)| String::try_from(v).ok().map(|v| (k, v))).collect()
+}
+
+#[zbus::interface(name = "org.unifiedpush.Distributor2")]
+impl Distributor {
+    fn register(&self, args: HashMap<String, OwnedValue>) -> HashMap<String, OwnedValue> {
+        self.registered.lock().unwrap().push(strings(args));
+        let mut out = HashMap::new();
+        if self.refuse.load(Ordering::SeqCst) {
+            out.insert("success".to_owned(), owned(ZValue::from("REGISTRATION_FAILED")));
+            out.insert("reason".to_owned(), owned(ZValue::from("INTERNAL_ERROR")));
+        } else {
+            out.insert("success".to_owned(), owned(ZValue::from("REGISTRATION_SUCCEEDED")));
+        }
+        out
+    }
+
+    fn unregister(&self, args: HashMap<String, OwnedValue>) {
+        let token = strings(args).remove("token").unwrap_or_default();
+        self.unregistered.lock().unwrap().push(token);
+    }
+}
+
+/// A StatusNotifierWatcher, as a panel with tray icons runs one: the items
+/// that registered, by their sender and the path they gave.
+#[derive(Default, Clone)]
+struct Watcher {
+    items: Arc<Mutex<Vec<(String, String)>>>,
+}
+
+#[zbus::interface(name = "org.kde.StatusNotifierWatcher")]
+impl Watcher {
+    fn register_status_notifier_item(&self, service: String, #[zbus(header)] header: zbus::message::Header<'_>) {
+        let sender = header.sender().map(|s| s.to_string()).unwrap_or_default();
+        self.items.lock().unwrap().push((sender, service));
+    }
+
+    fn register_status_notifier_host(&self, _service: String) {}
+
+    #[zbus(property)]
+    fn is_status_notifier_host_registered(&self) -> bool {
+        true
+    }
+
+    #[zbus(property)]
+    fn protocol_version(&self) -> i32 {
+        0
+    }
+
+    #[zbus(property)]
+    fn registered_status_notifier_items(&self) -> Vec<String> {
+        self.items.lock().unwrap().iter().map(|(s, p)| format!("{s}{p}")).collect()
+    }
+}
+
+/// The XDG Settings portal: `ReadOne` answers the button layout; the
+/// double-click is only answered by the older `Read`, a variant in a variant.
+struct Portal;
+
+#[zbus::interface(name = "org.freedesktop.portal.Settings")]
+impl Portal {
+    fn read_one(&self, _namespace: String, key: String) -> zbus::fdo::Result<OwnedValue> {
+        match key.as_str() {
+            "button-layout" => Ok(owned(ZValue::from("close,minimize:appmenu"))),
+            _ => Err(zbus::fdo::Error::UnknownMethod("no ReadOne for this key".into())),
+        }
+    }
+
+    fn read(&self, _namespace: String, key: String) -> zbus::fdo::Result<OwnedValue> {
+        match key.as_str() {
+            "action-double-click-titlebar" => Ok(owned(ZValue::Value(Box::new(ZValue::from("minimize"))))),
+            _ => Err(zbus::fdo::Error::Failed("no such key".into())),
+        }
+    }
+}
+
+/// The menu a tray item exports (com.canonical.dbusmenu), as a panel reads
+/// it: each item's id and label.
+fn menu_items(conn: &zbus::blocking::Connection, dest: &str, path: &str) -> Vec<(i32, String)> {
+    fn walk(v: &ZValue<'_>, out: &mut Vec<(i32, String)>) {
+        match v {
+            ZValue::Value(inner) => walk(inner, out),
+            ZValue::Structure(s) => {
+                let f = s.fields();
+                if let (Some(ZValue::I32(id)), Some(ZValue::Dict(props))) = (f.first(), f.get(1)) {
+                    let label = props.get::<&str, ZValue<'_>>(&"label").ok().flatten().and_then(|l| match l {
+                        ZValue::Str(s) => Some(s.to_string()),
+                        ZValue::Value(b) => match *b {
+                            ZValue::Str(s) => Some(s.to_string()),
+                            _ => None,
+                        },
+                        _ => None,
+                    });
+                    out.push((*id, label.unwrap_or_default()));
+                }
+                if let Some(ZValue::Array(children)) = f.get(2) {
+                    for c in children.iter() {
+                        walk(c, out);
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+    let reply = conn
+        .call_method(Some(dest), path, Some("com.canonical.dbusmenu"), "GetLayout", &(0i32, -1i32, Vec::<String>::new()))
+        .expect("the menu's layout");
+    let (_rev, (_root, _props, children)): (u32, (i32, HashMap<String, OwnedValue>, Vec<OwnedValue>)) = reply.body().deserialize().unwrap();
+    let mut out = Vec::new();
+    for c in &children {
+        walk(c, &mut out);
+    }
+    out
+}
+
+/// Click a tray menu item as a panel does.
+fn click(conn: &zbus::blocking::Connection, dest: &str, path: &str, id: i32) {
+    conn.call_method(Some(dest), path, Some("com.canonical.dbusmenu"), "Event", &(id, "clicked", ZValue::from(0i32), 0u32))
+        .expect("the click was taken");
+}
+
+/// The item whose label, mnemonics aside, is `label`.
+fn item(items: &[(i32, String)], label: &str) -> i32 {
+    items.iter().find(|(_, l)| l.replace('_', "") == label).unwrap_or_else(|| panic!("no menu item {label:?} in {items:?}")).0
+}
+
+/// The settings files the app finds at start, written before it starts: the
+/// push keys (an envelope key the test vectors were sealed to) and the old
+/// background setting the tray's "Stay connected when closed" grew out of.
+fn seed_config() -> crate::push_crypto::Keys {
+    use base64::Engine as _;
+    let dir = std::path::PathBuf::from(std::env::var("XDG_CONFIG_HOME").unwrap()).join(crate::launcher::APP_ID);
+    std::fs::create_dir_all(&dir).unwrap();
+    let mut keys = crate::push_crypto::Keys::fresh();
+    let x: Vec<u8> = (1..=32).collect();
+    keys.x25519_secret = base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(x);
+    keys.token = "anotherim-test".into();
+    std::fs::write(dir.join("unifiedpush.json"), serde_json::to_vec(&keys).unwrap()).unwrap();
+    std::fs::write(dir.join("background.json"), br#"{"hide_on_close":true}"#).unwrap();
+    keys
+}
+
+/// A push as apushd sends one, RFC 8291-sealed to `keys`: mod_apush's
+/// envelope of a message from Pavel (push_crypto.rs's test vector).
+fn push_for(keys: &crate::push_crypto::Keys, tag: &str) -> Vec<u8> {
+    const MESSAGE: &str = "AXmmMe7eG/nJjxIDLN6t0OegeTmPx4a4jMhG7ImvhaUaAAECAwQFBgcICQoLMX8yI590gzTARBxQVA9FWSrKPlP9k3wjYbpB1goYtW5dUHni7uaWy0CGGouySZLKlpgMDUJsKvX4K6kGP2Jh/Cyoq7uauZ1Q5Q2SXmh60ttG30IxjlSLH2+ksum0XF9fW+Tu5daZZGSWRxDmbSwY0uYamZb2KG+l+HvXqn3gT04=";
+    let body = json!({ "v": 2, "kind": "message", "t": tag, "enc": MESSAGE }).to_string().into_bytes();
+    web_push_native::encrypt(body, &keys.p256().unwrap().public_key(), web_push_native::Auth::from_slice(&keys.auth().unwrap())).unwrap()
+}
+
 // -- the scenarios --------------------------------------------------------------
+
+/// What the scenarios share: the app, the push keys it was started with,
+/// and the services faked on the bus (kept alive with their connections).
+struct Ctx {
+    app: AppHandle,
+    keys: crate::push_crypto::Keys,
+    notices: Notices,
+    bus: zbus::blocking::Connection,
+    held: Mutex<Vec<zbus::blocking::Connection>>,
+}
+
+impl Ctx {
+    fn main(&self) -> WebviewWindow {
+        main_window(&self.app)
+    }
+    fn keep(&self, c: zbus::blocking::Connection) {
+        self.held.lock().unwrap().push(c);
+    }
+}
 
 /// The backend is made in setup with the app's arguments, and the page's
 /// frames go to it and its replies come back to the page's window.
-fn backend_and_frames(app: &AppHandle) {
-    let main = main_window(app);
+fn backend_and_frames(cx: &Ctx) {
+    let app = &cx.app;
+    let main = cx.main();
     until("the backend", || ok(&main, "tacky_ready", json!({})) == json!(true));
     let created = fake_tacky::log("");
     let Some(Event::Created(args)) = created.first() else { panic!("no backend made: {created:?}") };
@@ -160,12 +536,14 @@ fn backend_and_frames(app: &AppHandle) {
     let frames = hear(app, "tacky://frames");
     // A reply to the main window's request (token 7: window 0) comes back to it.
     ok(&main, "tacky_send", json!({ "frame": r#"["roster","list",{},7]"# }));
-    let run = next(&frames);
-    assert_eq!(run, json!([["result", 7, { "module": "roster", "method": "list", "args": {} }]]));
+    assert_eq!(next(&frames), json!([["result", 7, { "module": "roster", "method": "list", "args": {} }]]));
     assert!(sent().contains(&r#"["roster","list",{},7]"#.to_owned()));
     // An event goes to every page window.
     ok(&main, "tacky_send", json!({ "frame": r#"["fake","emit",{"frames":["[\"event\",\"presence\",\"a@b\"]"]}]"# }));
     assert_eq!(next(&frames), json!([["event", "presence", "a@b"]]));
+    // A frame that is not JSON reaches the page as a JSON string in its run.
+    ok(&main, "tacky_send", json!({ "frame": r#"["fake","emit",{"frames":["not json"]}]"# }));
+    assert_eq!(next(&frames), json!(["not json"]));
 
     // The page may not use the shell's tokens, spelt plainly or escaped.
     assert_eq!(err(&main, "tacky_send", json!({ "frame": r#"["conn","x",{},"shell-1"]"# })), "tokens beginning \"shell-\" are the shell's own");
@@ -178,17 +556,20 @@ fn backend_and_frames(app: &AppHandle) {
     assert!(sent().contains(&r#"not json \ shell-"#.to_owned()));
     assert_eq!(err(&main, "tacky_send", json!({ "frame": "[\"a\u{0}\"]" })), "frame holds a NUL byte");
 
-    // The shell's own requests: answered, refused, and the unanswered kind.
+    // The shell's own requests: answered, refused, and the unanswered kind;
+    // their replies never reach the page.
     assert_eq!(crate::app::shell_request("roster", "get", "{}").unwrap(), json!({ "module": "roster", "method": "get", "args": {} }));
     assert_eq!(crate::app::shell_request("roster", "get", r#"{"fail":"no such account"}"#).unwrap_err(), "no such account");
     assert_eq!(crate::app::shell_request("roster", "get", r#"{"fail":{}}"#).unwrap_err(), "the backend refused");
     assert_eq!(crate::app::shell_request("conn", "set_online", r#"{"online":1}"#).unwrap(), Value::Null);
     assert!(sent().contains(&r#"["conn","set_online",{"online":1}]"#.to_owned()));
+    assert_eq!(crate::app::shell_request("roster", "get", "{\"a\":\"\u{0}\"}").unwrap_err(), "frame holds a NUL byte");
+    quiet(&frames);
 }
 
-/// `build_kind` and `deep_link_take`.
-fn small_commands(app: &AppHandle) {
-    let main = main_window(app);
+/// `build_kind`, `deep_link_take`, `tacky_ready`.
+fn small_commands(cx: &Ctx) {
+    let main = cx.main();
     assert_eq!(ok(&main, "build_kind", json!({})), json!("linux"));
     assert_eq!(ok(&main, "deep_link_take", json!({})), Value::Null);
     crate::deep_link::put("xmpp:ann@example.org?message".into());
@@ -196,11 +577,909 @@ fn small_commands(app: &AppHandle) {
     assert_eq!(ok(&main, "deep_link_take", json!({})), Value::Null);
 }
 
+/// The files between the page and the backend's disk.
+fn files(cx: &Ctx) {
+    use tauri::Emitter as _;
+    let app = &cx.app;
+    let main = cx.main();
+    let raw = |b: &[u8]| InvokeBody::Raw(b.to_vec());
+    let xfer = app.path().app_cache_dir().unwrap().join("xfer");
+
+    // file_put: the bytes where the backend can open them, never over another file.
+    let put = |name: &[u8], body: InvokeBody| invoke_raw(&main, "file_put", body, &[("x-name", hv(name))]);
+    let first = put(b"note one.txt", raw(b"hello")).unwrap().json();
+    let first = std::path::PathBuf::from(first.as_str().unwrap());
+    assert_eq!(first, xfer.join("note_one.txt"));
+    assert_eq!(std::fs::read(&first).unwrap(), b"hello");
+    let second = std::path::PathBuf::from(put(b"note one.txt", raw(b"again")).unwrap().json().as_str().unwrap());
+    assert_eq!(second, xfer.join("note_one-2.txt"));
+    // Android's body: a JSON array of numbers.
+    let android = put(b"a.bin", InvokeBody::Json(json!([104, 105]))).unwrap().json();
+    assert_eq!(std::fs::read(android.as_str().unwrap()).unwrap(), b"hi");
+    // An empty file is one the page said is empty.
+    let empty = invoke_raw(&main, "file_put", raw(b""), &[("x-name", hv(b"e.txt")), ("x-size", hv(b"0"))]).unwrap().json();
+    assert_eq!(std::fs::read(empty.as_str().unwrap()).unwrap(), b"");
+    assert!(put(b"e2.txt", raw(b"")).is_err(), "an empty body the page did not declare is refused");
+    for shape in [json!(null), json!(true), json!(1), json!("bytes"), json!({ "a": 1 })] {
+        assert!(put(b"x.txt", InvokeBody::Json(shape.clone())).is_err(), "{shape}");
+    }
+    assert_eq!(err_with(&main, "file_put", raw(b"x"), &[]), "x-name missing");
+    assert_eq!(err_with(&main, "file_put", raw(b"x"), &[("x-name", hv(b"caf\xe9"))]), "x-name is not text");
+    assert_eq!(err_with(&main, "file_put", raw(b"x"), &[("x-name", hv(b"a")), ("x-size", hv(b"\xff"))]), "x-size is not text");
+
+    // file_keep, the outbox, its usage and its trim.
+    let keep = |name: &[u8], b: &[u8]| invoke_raw(&main, "file_keep", raw(b), &[("x-name", hv(name))]).unwrap().json();
+    let outbox = app.path().app_data_dir().unwrap().join("outbox");
+    let k1 = keep(b"photo.jpg", b"12345");
+    let k2 = keep(b"older.jpg", b"1234567890");
+    assert_eq!(std::path::Path::new(k1.as_str().unwrap()).parent(), Some(outbox.as_path()));
+    assert_eq!(ok(&main, "outbox_usage", json!({})), json!(15));
+    let trimmed = ok(&main, "outbox_trim", json!({ "cap": 0, "keep": [k1.clone(), "/elsewhere/x.jpg"] }));
+    assert_eq!(trimmed, json!([1, 10, 5, 5]), "the copy not pending is removed, the pending one kept");
+    assert!(std::path::Path::new(k1.as_str().unwrap()).exists() && !std::path::Path::new(k2.as_str().unwrap()).exists());
+
+    // A download: a scratch path, the backend writes it, file_take collects and removes.
+    let scratch = ok(&main, "file_scratch", json!({ "name": "dl.bin" }));
+    let scratch = std::path::PathBuf::from(scratch.as_str().unwrap());
+    assert_eq!(scratch.parent(), Some(xfer.as_path()));
+    std::fs::write(&scratch, b"downloaded").unwrap();
+    assert_eq!(invoke(&main, "file_take", json!({ "path": scratch })).unwrap().raw(), b"downloaded");
+    assert!(!scratch.exists());
+    assert!(err(&main, "file_take", json!({ "path": scratch })).contains("dl"), "a file already taken");
+    assert_eq!(err(&main, "file_take", json!({ "path": "/etc/passwd" })), "not a transfer path");
+
+    // file_drop: what file_put left, removed; gone already is fine; nothing outside.
+    ok(&main, "file_drop", json!({ "path": first }));
+    assert!(!first.exists());
+    ok(&main, "file_drop", json!({ "path": first }));
+    std::fs::create_dir_all(xfer.join("sub")).unwrap();
+    assert!(err(&main, "file_drop", json!({ "path": xfer.join("sub") })).contains("sub"));
+    assert_eq!(err(&main, "file_drop", json!({ "path": "/tmp/x" })), "not a transfer path");
+
+    // file_save, quietly: into the downloads folder; then opened.
+    let saved = invoke_raw(&main, "file_save", raw(b"keep me"), &[("x-name", hv(b"report.pdf")), ("x-quiet", hv(b"1"))]).unwrap().json();
+    let saved = std::path::PathBuf::from(saved.as_str().unwrap());
+    assert_eq!(saved.file_name().unwrap(), "report.pdf");
+    assert_eq!(std::fs::read(&saved).unwrap(), b"keep me");
+    ok(&main, "file_open", json!({ "path": saved }));
+    until("the opener", || opened().contains(&saved.to_string_lossy().into_owned()));
+    assert!(err(&main, "file_open", json!({ "path": "/etc/passwd" })).len() > 0);
+
+    // file_save through the save dialog is not run here: the dialog is
+    // parented to the window through its X11 or Wayland handle, which a
+    // broadway window has not (gdk_x11_window_get_xid on it aborts).
+
+    // Files dropped on the window: the stages told to its page, the files
+    // read back once.
+    let drops = hear(app, crate::files::DROP_EVENT);
+    let dropped = std::path::PathBuf::from(std::env::var("HOME").unwrap()).join("dropped.txt");
+    std::fs::write(&dropped, b"dropped bytes").unwrap();
+    let window = main.as_ref().window();
+    let at = tauri::PhysicalPosition::new(10.0, 10.0);
+    crate::files::on_drag_drop(&window, &tauri::DragDropEvent::Enter { paths: vec![dropped.clone()], position: at });
+    assert_eq!(next(&drops), json!({ "stage": "enter" }));
+    crate::files::on_drag_drop(&window, &tauri::DragDropEvent::Over { position: at });
+    crate::files::on_drag_drop(&window, &tauri::DragDropEvent::Drop { paths: vec![dropped.clone(), "/nonexistent/x".into()], position: at });
+    assert_eq!(next(&drops), json!({ "stage": "drop", "paths": [dropped] }));
+    assert_eq!(invoke(&main, "file_dropped", json!({ "path": dropped })).unwrap().raw(), b"dropped bytes");
+    assert!(invoke(&main, "file_dropped", json!({ "path": dropped })).is_err(), "read back once");
+    crate::files::on_drag_drop(&window, &tauri::DragDropEvent::Leave);
+    assert_eq!(next(&drops), json!({ "stage": "leave" }));
+    quiet(&drops);
+    let _ = app.emit("unused", ());
+}
+
+/// The state sign-in's loopback, and the system browser for links.
+fn sso_and_links(cx: &Ctx) {
+    use std::io::{Read as _, Write as _};
+    let main = cx.main();
+    assert_eq!(err(&main, "sso_wait", json!({})), "no sign-in is waiting");
+    assert_eq!(err(&main, "sso_expect", json!({ "state": "s" })), "no sign-in is listening");
+
+    // Listened for with no state, named after (an OAuth sign-in), then the
+    // browser's redirect comes back.
+    let uri = ok(&main, "sso_listen", json!({ "state": "" }));
+    let uri = uri.as_str().unwrap().to_owned();
+    assert!(uri.starts_with("http://127.0.0.1:") && uri.ends_with("/callback"), "{uri}");
+    ok(&main, "sso_expect", json!({ "state": "s1" }));
+    let port: u16 = uri.trim_start_matches("http://127.0.0.1:").trim_end_matches("/callback").parse().unwrap();
+    let browser = std::thread::spawn(move || {
+        let mut s = std::net::TcpStream::connect(("127.0.0.1", port)).unwrap();
+        s.write_all(b"GET /callback?state=s1&code=abc HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n").unwrap();
+        let mut page = String::new();
+        let _ = s.read_to_string(&mut page);
+        page
+    });
+    assert_eq!(ok(&main, "sso_wait", json!({})), json!(format!("{uri}?state=s1&code=abc")));
+    assert!(browser.join().unwrap().contains("Signed in."));
+
+    // A second listen gives up the first; a cancel ends the wait.
+    ok(&main, "sso_listen", json!({ "state": "s2" }));
+    ok(&main, "sso_listen", json!({ "state": "s3" }));
+    let w = main.clone();
+    let canceller = std::thread::spawn(move || {
+        std::thread::sleep(Duration::from_millis(300));
+        ok(&w, "sso_cancel", json!({}));
+    });
+    assert_eq!(err(&main, "sso_wait", json!({})), "The sign-in took too long, or was cancelled. Start it again.");
+    canceller.join().unwrap();
+
+    // The system browser: http and https only for a sign-in; a link's check.
+    assert_eq!(err(&main, "sso_open", json!({ "url": "ftp://example.org/" })), "only http and https");
+    ok(&main, "sso_open", json!({ "url": "https://sso.example.org/authorize?x=1" }));
+    ok(&main, "link_open", json!({ "url": "mailto:ann@example.org" }));
+    assert!(!err(&main, "link_open", json!({ "url": "javascript:alert(1)" })).is_empty());
+    until("the opener", || {
+        let o = opened();
+        o.contains(&"https://sso.example.org/authorize?x=1".to_owned()) && o.contains(&"mailto:ann@example.org".to_owned())
+    });
+}
+
+/// The store's device key and presence key, in the credential store.
+fn keys(cx: &Ctx) {
+    use base64::Engine as _;
+    let main = cx.main();
+    let b64 = |v: &Value| base64::engine::general_purpose::STANDARD.decode(v.as_str().unwrap()).unwrap();
+
+    assert_eq!(ok(&main, "device_key_probe", json!({})), json!(true));
+    assert_eq!(ok(&main, "device_key_read", json!({})), Value::Null);
+    let made = ok(&main, "device_key_create", json!({}));
+    assert_eq!(b64(&made).len(), crate::device_key::KEY_LEN);
+    assert_eq!(store::kept("im.another.desktop", "message-store-device-key"), Some(b64(&made)));
+    assert_eq!(ok(&main, "device_key_read", json!({})), made);
+    ok(&main, "device_key_delete", json!({}));
+    assert_eq!(ok(&main, "device_key_read", json!({})), Value::Null);
+    ok(&main, "device_key_delete", json!({}));
+    // A locked store: no key to be had, and said so.
+    store::FAIL.store(1, Ordering::SeqCst);
+    assert_eq!(ok(&main, "device_key_probe", json!({})), json!(false));
+    assert!(err(&main, "device_key_read", json!({})).contains("locked"));
+    assert!(err(&main, "device_key_delete", json!({})).contains("locked"));
+    store::FAIL.store(2, Ordering::SeqCst);
+    assert!(err(&main, "device_key_create", json!({})).contains("Secret Service"));
+    store::FAIL.store(3, Ordering::SeqCst);
+    assert!(!err(&main, "device_key_read", json!({})).is_empty());
+    store::FAIL.store(0, Ordering::SeqCst);
+
+    assert_eq!(ok(&main, "presence_key_probe", json!({})), json!({ "available": true, "hardware": false, "kind": "secret-service" }));
+    assert_eq!(ok(&main, "presence_key_read", json!({ "reason": "unlock" })), Value::Null);
+    let k2 = ok(&main, "presence_key_create", json!({ "reason": "unlock" }));
+    assert_eq!(k2["prompted"], json!(false), "nobody was asked: the page must not take it as the person's");
+    assert_eq!(b64(&k2["key"]).len(), 32);
+    assert_eq!(store::kept("im.another.desktop", "message-store-presence-key"), Some(b64(&k2["key"])));
+    assert_eq!(ok(&main, "presence_key_read", json!({ "reason": "unlock" })), k2);
+    ok(&main, "presence_key_delete", json!({}));
+    assert_eq!(ok(&main, "presence_key_read", json!({ "reason": "unlock" })), Value::Null);
+    store::FAIL.store(1, Ordering::SeqCst);
+    assert_eq!(ok(&main, "presence_key_probe", json!({})), json!({ "available": false, "hardware": false, "kind": "none" }));
+    assert!(err(&main, "presence_key_read", json!({ "reason": "r" })).contains("locked"));
+    store::FAIL.store(3, Ordering::SeqCst);
+    assert!(!err(&main, "presence_key_create", json!({ "reason": "r" })).is_empty());
+    store::FAIL.store(0, Ordering::SeqCst);
+}
+
+/// The delivery sheet's two settings: hide on close (the tray's "Stay
+/// connected", carried over from background.json at start) and autostart.
+fn background(cx: &Ctx) {
+    let main = cx.main();
+    let entry = std::path::PathBuf::from(std::env::var("XDG_CONFIG_HOME").unwrap()).join("autostart").join("im.another.messenger.desktop");
+    let s = ok(&main, "background_status", json!({}));
+    assert_eq!(s["hide_on_close"], json!(true), "the old setting carried over into the tray's: {s}");
+    assert_eq!(s["autostart"], json!(false));
+    assert_eq!(s["autostart_available"], json!(true));
+    let s = ok(&main, "background_set", json!({ "autostart": true }));
+    assert_eq!(s["autostart"], json!(true));
+    let text = std::fs::read_to_string(&entry).unwrap();
+    let exe = std::env::current_exe().unwrap();
+    assert!(text.contains(&format!("Exec={} --background", exe.display())), "{text}");
+    let s = ok(&main, "background_set", json!({ "autostart": false }));
+    assert_eq!(s["autostart"], json!(false));
+    assert!(!entry.exists());
+    // Removing what is not there is fine.
+    ok(&main, "background_set", json!({ "autostart": false }));
+    let s = ok(&main, "background_set", json!({ "hideOnClose": false }));
+    assert_eq!(s["hide_on_close"], json!(false));
+    assert_eq!(ok(&main, "tray_status", json!({}))["stay_connected"], json!(false));
+    let s = ok(&main, "background_set", json!({ "hideOnClose": true }));
+    assert_eq!(s["hide_on_close"], json!(true));
+    let kept: Value = serde_json::from_slice(&std::fs::read(cx.app.path().app_config_dir().unwrap().join("background.json")).unwrap()).unwrap();
+    assert_eq!(kept["autostart"], json!(false));
+}
+
+/// Desktop notices over org.freedesktop.Notifications, and their clicks.
+fn notices(cx: &Ctx) {
+    let app = &cx.app;
+    let main = cx.main();
+    // A picture: the smallest PNG there is.
+    const PNG: &str = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
+    let key = "Ann@Example.org\u{1f}Bob@Example.org/Phone";
+    let norm = "ann@example.org\u{1f}bob@example.org/Phone";
+    let shown = |n: usize| {
+        until("the notice", || cx.notices.shown.lock().unwrap().len() >= n);
+        cx.notices.shown.lock().unwrap()[n - 1].clone()
+    };
+    ok(&main, "notify_show", json!({ "key": key, "title": "Bob", "body": "<b>tea</b> & cake", "icon": format!("data:image/png;base64,{PNG}"), "silent": true }));
+    let first = shown(1);
+    assert_eq!((first.replaces, first.summary.as_str(), first.body.as_str()), (0, "Bob", "&lt;b&gt;tea&lt;/b&gt; &amp; cake"));
+    assert_eq!((first.urgency, first.quiet), (0, true));
+    let image = first.image.clone().expect("the chat's picture beside it");
+    assert!(std::path::Path::new(&image).starts_with(app.path().app_cache_dir().unwrap().join("notify-icons")));
+    // The same chat again, its notice replaced, with the same picture and
+    // then with none (a URL that is not a picture).
+    ok(&main, "notify_show", json!({ "key": norm, "title": "Bob", "body": "two", "icon": format!("data:image/png;base64,{PNG}") }));
+    let second = shown(2);
+    assert_eq!((second.replaces, second.urgency, second.quiet, second.image.as_deref()), (first.id, 1, false, Some(image.as_str())));
+    ok(&main, "notify_show", json!({ "key": norm, "title": "Bob", "body": "three", "icon": "data:text/plain,hi" }));
+    assert_eq!(shown(3).image, None);
+    ok(&main, "notify_withdraw", json!({ "key": key }));
+    assert_eq!(*cx.notices.closed.lock().unwrap(), vec![first.id]);
+    ok(&main, "notify_withdraw", json!({ "key": key }));
+    assert_eq!(cx.notices.closed.lock().unwrap().len(), 1, "nothing up, nothing withdrawn");
+
+    // A click on a notice: the main window up and the page told the chat.
+    let clicks = hear(app, "notification://activated");
+    ok(&main, "notify_show", json!({ "key": key, "title": "Bob", "body": "four" }));
+    let up = shown(4);
+    main.hide().unwrap();
+    until("hidden", || !main.is_visible().unwrap());
+    cx.bus.emit_signal(None::<&str>, "/org/freedesktop/Notifications", "org.freedesktop.Notifications", "ActionInvoked", &(999u32, "default")).unwrap();
+    cx.bus.emit_signal(None::<&str>, "/org/freedesktop/Notifications", "org.freedesktop.Notifications", "ActionInvoked", &(up.id, "default")).unwrap();
+    assert_eq!(next(&clicks), json!({ "key": norm }));
+    until("shown", || main.is_visible().unwrap());
+    // Dismissed by the person: forgotten, so a withdraw has nothing to close.
+    cx.bus.emit_signal(None::<&str>, "/org/freedesktop/Notifications", "org.freedesktop.Notifications", "NotificationClosed", &(up.id, 2u32)).unwrap();
+    cx.bus.emit_signal(None::<&str>, "/org/freedesktop/Notifications", "org.freedesktop.Notifications", "Other", &(1u32,)).unwrap();
+    std::thread::sleep(Duration::from_millis(300));
+    ok(&main, "notify_withdraw", json!({ "key": key }));
+    assert_eq!(cx.notices.closed.lock().unwrap().len(), 1);
+    quiet(&clicks);
+
+    // A server that refuses.
+    cx.notices.refuse.store(true, Ordering::SeqCst);
+    assert!(err(&main, "notify_show", json!({ "key": key, "title": "Bob", "body": "five" })).starts_with("Notify failed"));
+    cx.notices.refuse.store(false, Ordering::SeqCst);
+}
+
+/// The UnifiedPush connector: registering with a distributor, its
+/// endpoint, and a push opened, worded and shown as a notice.
+fn pushes(cx: &Ctx) {
+    use base64::Engine as _;
+    let app = &cx.app;
+    let main = cx.main();
+    let s = ok(&main, "unifiedpush_status", json!({}));
+    assert_eq!((s["available"].clone(), s["distributor"].clone(), s["endpoint"].clone()), (json!(false), json!(""), json!("")));
+    let public = cx.keys.public().unwrap();
+    assert_eq!(s["envelope_key"], json!(public.envelope_key));
+    assert_eq!(s["p256dh"], json!(public.p256dh));
+    assert_eq!(err(&main, "unifiedpush_register", json!({ "vapid": "BKEY" })), "no UnifiedPush distributor is running");
+
+    let dist = Distributor::default();
+    cx.keep(serve("org.unifiedpush.Distributor.fake", "/org/unifiedpush/Distributor", dist.clone()));
+    let s = ok(&main, "unifiedpush_status", json!({}));
+    assert_eq!((s["available"].clone(), s["distributor"].clone()), (json!(true), json!("org.unifiedpush.Distributor.fake")));
+    let endpoints = hear(app, "unifiedpush://endpoint");
+    ok(&main, "unifiedpush_register", json!({ "vapid": "BKEY" }));
+    let reg = dist.registered.lock().unwrap()[0].clone();
+    assert_eq!(reg.get("service").map(String::as_str), Some("im.another.messenger"));
+    assert_eq!(reg.get("token").map(String::as_str), Some("anotherim-test"));
+    assert_eq!(reg.get("vapid").map(String::as_str), Some("BKEY"));
+    quiet(&endpoints);
+
+    // The connector, as the distributor calls it.
+    let connector = |method: &str, args: HashMap<&str, ZValue<'_>>| -> HashMap<String, OwnedValue> {
+        cx.bus
+            .call_method(Some("im.another.messenger"), "/org/unifiedpush/Connector", Some("org.unifiedpush.Connector2"), method, &(args,))
+            .unwrap()
+            .body()
+            .deserialize()
+            .unwrap()
+    };
+    let with = |pairs: &[(&'static str, &'static str)]| pairs.iter().map(|(k, v)| (*k, ZValue::from(*v))).collect::<HashMap<_, _>>();
+    connector("NewEndpoint", with(&[("token", "someone-else"), ("endpoint", "https://push.example/bad")]));
+    connector("NewEndpoint", with(&[("token", "anotherim-test"), ("endpoint", "https://push.example/ep")]));
+    let e = next(&endpoints);
+    assert_eq!(e["endpoint"], json!("https://push.example/ep"), "{e}");
+    assert_eq!(e["envelope_key"], json!(public.envelope_key));
+    // Registered again with the endpoint known: told at once.
+    ok(&main, "unifiedpush_register", json!({ "vapid": "" }));
+    assert_eq!(next(&endpoints)["endpoint"], json!("https://push.example/ep"));
+    assert!(!dist.registered.lock().unwrap()[1].contains_key("vapid"));
+    dist.refuse.store(true, Ordering::SeqCst);
+    assert_eq!(err(&main, "unifiedpush_register", json!({ "vapid": "BKEY" })), "the distributor refused: INTERNAL_ERROR");
+    dist.refuse.store(false, Ordering::SeqCst);
+    connector("Unregistered", with(&[("token", "someone-else")]));
+    connector("Unregistered", with(&[("token", "anotherim-test")]));
+    assert_eq!(next(&endpoints), json!({ "endpoint": "" }));
+    connector("NewEndpoint", with(&[("token", "anotherim-test"), ("endpoint", "https://push.example/ep2")]));
+    assert_eq!(next(&endpoints)["endpoint"], json!("https://push.example/ep2"));
+
+    // A push: the tag's account, Pavel's message, a notice -- with no page
+    // window in front.
+    ok(&main, "unifiedpush_map", json!({ "tag": "T1", "acc": "ann@another.im" }));
+    ok(&main, "unifiedpush_map", json!({ "tag": "T0", "acc": "gone@another.im" }));
+    ok(&main, "unifiedpush_map", json!({ "tag": "T0", "acc": "" }));
+    main.hide().unwrap();
+    until("hidden", || !main.is_visible().unwrap());
+    let before = cx.notices.shown.lock().unwrap().len();
+    let message = |token: &'static str, bytes: Vec<u8>| {
+        let mut args: HashMap<&str, ZValue<'_>> = HashMap::new();
+        args.insert("token", ZValue::from(token));
+        args.insert("message", ZValue::from(bytes));
+        args.insert("id", ZValue::from("m1"));
+        connector("Message", args)
+    };
+    let answered = message("anotherim-test", push_for(&cx.keys, "T1"));
+    assert_eq!(answered.get("id").map(|v| String::try_from(v.clone()).unwrap()), Some("m1".into()));
+    until("the push's notice", || cx.notices.shown.lock().unwrap().len() == before + 1);
+    let n = cx.notices.shown.lock().unwrap()[before].clone();
+    assert!(n.summary.contains("Pavel") || n.body.contains("Pavel"), "{n:?}");
+    assert!(!n.body.contains("Hello"), "never what was said: {n:?}");
+    assert_eq!((n.urgency, n.quiet), (1, false));
+    // The same push again at once: the notice replaced, without a sound.
+    message("anotherim-test", push_for(&cx.keys, "T1"));
+    until("the repeat", || cx.notices.shown.lock().unwrap().len() == before + 2);
+    let again = cx.notices.shown.lock().unwrap()[before + 1].clone();
+    assert_eq!((again.replaces, again.quiet), (n.id, true));
+    // Not ours, or not a push: nothing.
+    message("someone-else", push_for(&cx.keys, "T1"));
+    message("anotherim-test", b"not sealed".to_vec());
+    let other = crate::push_crypto::Keys::fresh();
+    message("anotherim-test", push_for(&other, "T1"));
+    std::thread::sleep(Duration::from_millis(300));
+    assert_eq!(cx.notices.shown.lock().unwrap().len(), before + 2);
+
+    // Muted outright: its notice withdrawn, its pushes dropped; muted but
+    // for mentions: shown silent.
+    let closed = cx.notices.closed.lock().unwrap().len();
+    assert!(err(&main, "push_mutes", json!({ "acc": "ann@another.im", "json": "{" })).starts_with("the mute list does not read"));
+    ok(&main, "push_mutes", json!({ "acc": "ann@another.im", "json": r#"[{"jid":"pavel@another.im"}]"# }));
+    assert_eq!(cx.notices.closed.lock().unwrap().len(), closed + 1, "the muted chat's notice is withdrawn");
+    message("anotherim-test", push_for(&cx.keys, "T1"));
+    std::thread::sleep(Duration::from_millis(300));
+    assert_eq!(cx.notices.shown.lock().unwrap().len(), before + 2);
+    ok(&main, "push_mutes", json!({ "acc": "ann@another.im", "json": r#"[{"jid":"pavel@another.im","mentions":true,"until":""}]"# }));
+    std::thread::sleep(Duration::from_millis(1100));
+    message("anotherim-test", push_for(&cx.keys, "T1"));
+    until("the silent notice", || cx.notices.shown.lock().unwrap().len() == before + 3);
+    assert!(cx.notices.shown.lock().unwrap()[before + 2].quiet);
+    ok(&main, "push_mutes", json!({ "acc": "ann@another.im", "json": "[]" }));
+    let mutes = std::fs::read_to_string(app.path().app_data_dir().unwrap().join("push-mutes.tsv")).unwrap_or_default();
+    assert!(!mutes.contains("pavel"), "{mutes}");
+
+    ok(&main, "unifiedpush_unregister", json!({}));
+    assert_eq!(*dist.unregistered.lock().unwrap(), vec!["anotherim-test".to_owned()]);
+    let kept: crate::push_crypto::Keys = serde_json::from_slice(&std::fs::read(app.path().app_config_dir().unwrap().join("unifiedpush.json")).unwrap()).unwrap();
+    assert_eq!((kept.endpoint.as_str(), kept.tags.get("T1").map(String::as_str)), ("", Some("ann@another.im")));
+    let _ = base64::engine::general_purpose::STANDARD.encode([0u8]);
+    main.show().unwrap();
+}
+
+/// The launcher's unread count, as com.canonical.Unity.LauncherEntry
+/// broadcasts, again whenever a dock takes the bus name.
+fn badge(cx: &Ctx) {
+    let main = cx.main();
+    let listen = zbus::blocking::Connection::session().unwrap();
+    listen
+        .call_method(Some("org.freedesktop.DBus"), "/org/freedesktop/DBus", Some("org.freedesktop.DBus"), "AddMatch", &("type='signal',interface='com.canonical.Unity.LauncherEntry'",))
+        .unwrap();
+    let (tx, rx) = channel::<(String, i64, bool)>();
+    let it = zbus::blocking::MessageIterator::from(&listen);
+    std::thread::spawn(move || {
+        for m in it {
+            let Ok(m) = m else { continue };
+            if m.header().member().map(|n| n.as_str()) != Some("Update") {
+                continue;
+            }
+            if let Ok((uri, props)) = m.body().deserialize::<(String, HashMap<String, OwnedValue>)>() {
+                let count = props.get("count").and_then(|v| i64::try_from(v.clone()).ok()).unwrap_or(-1);
+                let visible = props.get("count-visible").and_then(|v| bool::try_from(v.clone()).ok()).unwrap_or(false);
+                if tx.send((uri, count, visible)).is_err() {
+                    return;
+                }
+            }
+        }
+    });
+    let got = || rx.recv_timeout(WAIT).expect("the launcher entry's update");
+    ok(&main, "unread_badge", json!({ "count": 5 }));
+    let (uri, count, visible) = got();
+    assert_eq!((uri.as_str(), count, visible), (crate::launcher::app_uri("im.another.messenger.desktop").as_str(), 5, true));
+    while rx.recv_timeout(Duration::from_millis(300)).is_ok() {}
+    // A dock taking the name has the count sent again.
+    let dock = zbus::blocking::connection::Builder::session().unwrap().name("com.canonical.Unity").unwrap().build().unwrap();
+    assert_eq!(got().1, 5);
+    drop(dock);
+    while rx.recv_timeout(Duration::from_millis(300)).is_ok() {}
+    ok(&main, "unread_badge", json!({ "count": 0 }));
+    assert_eq!(got().2, false);
+}
+
+/// The tray: its host followed on the bus, its menu as a panel reads and
+/// clicks it (com.canonical.dbusmenu), the badge, the settings.
+fn tray(cx: &Ctx) {
+    let app = &cx.app;
+    let main = cx.main();
+    assert_eq!(ok(&main, "tray_status", json!({})), json!({ "supported": false, "available": false, "show_icon": true, "stay_connected": true }));
+    let hosts = hear(app, "tray://host");
+    let watcher = Watcher::default();
+    let watching = serve("org.kde.StatusNotifierWatcher", "/StatusNotifierWatcher", watcher.clone());
+    assert_eq!(next(&hosts), json!({ "supported": true }));
+    assert_eq!(ok(&main, "tray_status", json!({})), json!({ "supported": true, "available": true, "show_icon": true, "stay_connected": true }));
+
+    // The item, its menu, as the panel finds them.
+    until("the tray item", || !watcher.items.lock().unwrap().is_empty());
+    let (sender, service) = watcher.items.lock().unwrap()[0].clone();
+    let item_path = if service.starts_with('/') { service } else { "/StatusNotifierItem".to_owned() };
+    let menu: OwnedValue = cx
+        .bus
+        .call_method(Some(sender.as_str()), item_path.as_str(), Some("org.freedesktop.DBus.Properties"), "Get", &("org.kde.StatusNotifierItem", "Menu"))
+        .unwrap()
+        .body()
+        .deserialize()
+        .unwrap();
+    let menu = zbus::zvariant::OwnedObjectPath::try_from(menu).unwrap().to_string();
+    let items = || menu_items(&cx.bus, &sender, &menu);
+    let labels = |want: &[&str]| {
+        let end = Instant::now() + WAIT;
+        loop {
+            let have = items();
+            if want.iter().all(|w| have.iter().any(|(_, l)| l.replace('_', "") == *w)) {
+                break;
+            }
+            assert!(Instant::now() < end, "the menu has {have:?}, not {want:?}");
+            std::thread::sleep(Duration::from_millis(50));
+        }
+    };
+    labels(&["Hide window", "Status", "Online", "Away", "Do not disturb", "Offline", "Quit"]);
+
+    // The page's words.
+    ok(&main, "tray_labels", json!({ "labels": { "show": "Näytä", "hide": "Piilota", "status": "Tila", "online": "Paikalla", "away": "Poissa", "dnd": "Älä häiritse", "offline": "Ei yhteyttä", "quit": "Lopeta & sulje" } }));
+    labels(&["Piilota", "Tila", "Paikalla", "Poissa", "Älä häiritse", "Ei yhteyttä", "Lopeta & sulje"]);
+    ok(&main, "tray_labels", json!({ "labels": { "show": "  " } }));
+    labels(&["Piilota"]);
+
+    // A status picked: the page told.
+    let statuses = hear(app, "tray://status");
+    click(&cx.bus, &sender, &menu, item(&items(), "Poissa"));
+    assert_eq!(next(&statuses), json!({ "show": "away" }));
+    // Hide, then Show: the one item, its word following the window with no
+    // focus change to read it again (broadway tells none).
+    let toggle = item(&items(), "Piilota");
+    click(&cx.bus, &sender, &menu, toggle);
+    until("hidden from the tray", || !main.is_visible().unwrap());
+    labels(&["Näytä"]);
+    click(&cx.bus, &sender, &menu, toggle);
+    until("shown from the tray", || main.is_visible().unwrap());
+    labels(&["Piilota"]);
+
+    // The unread dot: drawn when it changes, not again for the same.
+    ok(&main, "tray_unread", json!({ "count": 2 }));
+    ok(&main, "tray_unread", json!({ "count": 3 }));
+    ok(&main, "tray_unread", json!({ "count": 0 }));
+
+    // The icon off: nothing left to bring a hidden window back, so it is shown.
+    main.hide().unwrap();
+    until("hidden", || !main.is_visible().unwrap());
+    let s = ok(&main, "tray_set", json!({ "showIcon": false }));
+    assert_eq!(s, json!({ "supported": true, "available": false, "show_icon": false, "stay_connected": true }));
+    until("shown again with no icon", || main.is_visible().unwrap());
+    assert_eq!(ok(&main, "tray_set", json!({ "showIcon": true }))["available"], json!(true));
+    assert_eq!(ok(&main, "tray_set", json!({ "stayConnected": false }))["stay_connected"], json!(false));
+    assert_eq!(ok(&main, "tray_set", json!({ "stayConnected": true }))["stay_connected"], json!(true));
+    let kept: Value = serde_json::from_slice(&std::fs::read(app.path().app_config_dir().unwrap().join("tray.json")).unwrap()).unwrap();
+    assert_eq!(kept, json!({ "show_icon": true, "stay_connected": true }));
+
+    // The host gone and back.
+    drop(watching);
+    assert_eq!(next(&hosts), json!({ "supported": false }));
+    assert_eq!(ok(&main, "tray_status", json!({}))["available"], json!(false));
+    cx.keep(serve("org.kde.StatusNotifierWatcher", "/StatusNotifierWatcher", watcher));
+    assert_eq!(next(&hosts), json!({ "supported": true }));
+}
+
+/// A GDK event of `kind` for `window`, its fields set by `fill`.
+fn gdk_event(kind: gtk::gdk::EventType, window: &gtk::gdk::Window, fill: impl FnOnce(*mut gtk::gdk::ffi::GdkEvent)) -> gtk::gdk::Event {
+    use gtk::glib::translate::ToGlibPtr;
+    let ev = gtk::gdk::Event::new(kind);
+    let raw = ev.as_ptr();
+    // SAFETY: a fresh event of this kind; the window's reference is the
+    // event's from here, released with it.
+    unsafe {
+        (*raw).any.window = window.to_glib_full();
+    }
+    fill(raw);
+    ev
+}
+
+/// The main window's frame: the setting, the portal's desktop settings,
+/// and GTK's side -- touch resizing and moving, the empty paste, the pinch.
+fn frame(cx: &Ctx) {
+    use gtk::prelude::*;
+    let app = &cx.app;
+    let main = cx.main();
+    let s = ok(&main, "window_frame", json!({}));
+    assert_eq!((s["available"].clone(), s["platform"].clone(), s["overlay"].clone()), (json!(true), json!("linux"), json!(false)));
+    assert_eq!((s["system_title_bar"].clone(), s["caption"].clone(), s["traffic_lights_inset"].clone()), (json!(false), json!(false), Value::Null));
+    assert_eq!(s["csd"], json!(true), "{s}");
+    assert_eq!(main.is_decorated().unwrap(), false, "the page draws the title bar");
+
+    let on = ok(&main, "window_frame_set", json!({ "systemTitleBar": true }));
+    assert_eq!((on["system_title_bar"].clone(), on["csd"].clone(), on["next_start"].clone()), (json!(true), json!(false), json!(false)));
+    until("the system's frame", || main.is_decorated().unwrap());
+    let path = app.path().app_config_dir().unwrap().join("window.json");
+    assert_eq!(std::fs::read_to_string(&path).unwrap(), crate::frame_logic::settings_text(true));
+    let off = ok(&main, "window_frame_set", json!({ "systemTitleBar": false }));
+    assert_eq!(off["csd"], json!(true));
+    until("the page's frame again", || !main.is_decorated().unwrap());
+
+    assert_eq!(ok(&main, "window_caption", json!({ "caption": "#101010", "text": "#ffffff", "border": "#202020", "background": "#000000", "dark": true })), Value::Null);
+
+    // The desktop's title-bar settings: the defaults with no portal, then
+    // the portal's (ReadOne, else the older Read).
+    let d = ok(&main, "window_frame_desktop", json!({}));
+    assert_eq!(d, json!({ "button_layout": crate::frame_logic::button_layout(None), "double_click": crate::frame_logic::double_click(None) }));
+    cx.keep(serve("org.freedesktop.portal.Desktop", "/org/freedesktop/portal/desktop", Portal));
+    let d = ok(&main, "window_frame_desktop", json!({}));
+    assert_eq!(
+        d,
+        json!({ "button_layout": crate::frame_logic::button_layout(Some("close,minimize:appmenu")), "double_click": crate::frame_logic::double_click(Some("minimize")) })
+    );
+
+    // Maximised and back, resized: the frame follows (the window's state
+    // and size signals).
+    main.maximize().unwrap();
+    until("maximised", || main.is_maximized().unwrap());
+    main.unmaximize().unwrap();
+    until("unmaximised", || !main.is_maximized().unwrap());
+    main.set_size(tauri::LogicalSize::new(1000.0, 700.0)).unwrap();
+
+    // Touch: a finger down on the window's edge starts one resize and the
+    // rest of that touch is held back; one in the middle goes to the page
+    // and is kept for a move the page asks for.
+    // A move asked with no finger down does nothing. (A move with one down
+    // is not run here: broadway's move-resize emulation takes one drag until
+    // the pointer is released, which nothing here can do, and the resize
+    // below is that one.)
+    ok(&main, "window_touch_move", json!({}));
+    let st = ok(&main, "window_frame", json!({}));
+    let framed = crate::frame_logic::draws_frame(true, st["transparent"] == json!(true), false, false, false);
+    let w = main.clone();
+    let (edge, held, ended, middle) = on_main(app, move || {
+        let gtk_window = w.gtk_window().unwrap();
+        let gdk_window = gtk_window.window().unwrap();
+        let device = gdk_window.display().default_seat().and_then(|s| s.pointer()).expect("a pointer");
+        let (left, top) = gdk_window.position();
+        let touch = |kind, seq: usize, x: f64, y: f64| {
+            gdk_event(kind, &gdk_window, |raw| unsafe {
+                use gtk::glib::translate::ToGlibPtr;
+                let t = raw as *mut gtk::gdk::ffi::GdkEventTouch;
+                (*t).x = x;
+                (*t).y = y;
+                (*t).x_root = left as f64 + x;
+                (*t).y_root = top as f64 + y;
+                (*t).time = 42;
+                (*t).sequence = seq as *mut gtk::gdk::ffi::GdkEventSequence;
+                gtk::gdk::ffi::gdk_event_set_device(raw, device.to_glib_none().0);
+            })
+        };
+        let send = |ev: gtk::gdk::Event| gtk_window.emit_by_name::<bool>("touch-event", &[&ev]);
+        // A point the frame's logic calls an edge (inside the shadow's
+        // margin when the page draws one).
+        let at = (0..200)
+            .map(f64::from)
+            .find(|&d| crate::frame_logic::resize_edge(gdk_window.width(), gdk_window.height(), d, d, framed).is_some())
+            .expect("an edge");
+        let edge = send(touch(gtk::gdk::EventType::TouchBegin, 1, at, at));
+        let held = send(touch(gtk::gdk::EventType::TouchUpdate, 1, at + 2.0, at + 2.0));
+        let ended = send(touch(gtk::gdk::EventType::TouchEnd, 1, at + 2.0, at + 2.0));
+        let (w2, h2) = (gdk_window.width() as f64 / 2.0, gdk_window.height() as f64 / 2.0);
+        let middle = send(touch(gtk::gdk::EventType::TouchBegin, 2, w2, h2));
+        send(touch(gtk::gdk::EventType::TouchUpdate, 2, w2 + 5.0, h2 + 5.0));
+        send(touch(gtk::gdk::EventType::TouchUpdate, 3, w2, h2));
+        (edge, held, ended, middle)
+    });
+    assert!(edge && held && ended, "a touch on the edge is the resize's: {edge} {held} {ended}");
+    assert!(!middle, "a touch in the middle goes on to the page");
+    let w = main.clone();
+    on_main(app, move || {
+        let gtk_window = w.gtk_window().unwrap();
+        let gdk_window = gtk_window.window().unwrap();
+        let end = gdk_event(gtk::gdk::EventType::TouchEnd, &gdk_window, |raw| unsafe {
+            (*(raw as *mut gtk::gdk::ffi::GdkEventTouch)).sequence = 2 as *mut gtk::gdk::ffi::GdkEventSequence;
+        });
+        gtk_window.emit_by_name::<bool>("touch-event", &[&end]);
+    });
+
+    // Ctrl+V and Shift+Insert with nothing on the clipboard never reach
+    // WebKit (it crashed on them); with something there, they do.
+    let key = |keyval: u32, state: gtk::gdk::ModifierType| {
+        let w = main.clone();
+        let (tx, rx) = channel();
+        w.with_webview(move |wv| {
+            let view = wv.inner();
+            let reached = std::rc::Rc::new(std::cell::Cell::new(false));
+            let r = reached.clone();
+            let id = view.connect_key_press_event(move |_, _| {
+                r.set(true);
+                gtk::glib::Propagation::Stop
+            });
+            let gdk_window = view.window().unwrap();
+            let ev = gdk_event(gtk::gdk::EventType::KeyPress, &gdk_window, |raw| unsafe {
+                let k = raw as *mut gtk::gdk::ffi::GdkEventKey;
+                (*k).keyval = keyval;
+                (*k).state = state.bits();
+                (*k).hardware_keycode = 55;
+            });
+            view.emit_by_name::<bool>("key-press-event", &[&ev]);
+            view.disconnect(id);
+            let _ = tx.send(reached.get());
+        })
+        .unwrap();
+        rx.recv_timeout(WAIT).unwrap()
+    };
+    use gtk::gdk::ModifierType as M;
+    use gtk::gdk::keys::constants as k;
+    on_main(app, || gtk::Clipboard::get(&gtk::gdk::SELECTION_CLIPBOARD).clear());
+    std::thread::sleep(Duration::from_millis(300));
+    assert!(!key(*k::v, M::CONTROL_MASK), "Ctrl+V on an empty clipboard is stopped");
+    assert!(!key(*k::Insert, M::SHIFT_MASK), "Shift+Insert on an empty clipboard is stopped");
+    // Ctrl and a key whose keysym is not V (Cyrillic em): looked up by its
+    // Latin level in the keymap, which broadway's may not have.
+    let _ = key(0x6cd, M::CONTROL_MASK);
+    assert!(key(*k::a, M::CONTROL_MASK), "another key goes on");
+    // Something copied: GTK says the clipboard changed hands (owner-change,
+    // which X11 and Wayland send and broadway does not, so said here).
+    let w = main.clone();
+    on_main(app, move || {
+        let clipboard = gtk::Clipboard::get(&gtk::gdk::SELECTION_CLIPBOARD);
+        clipboard.set_text("pasted");
+        let gdk_window = w.gtk_window().unwrap().window().unwrap();
+        let change = gdk_event(gtk::gdk::EventType::OwnerChange, &gdk_window, |_| {});
+        clipboard.emit_by_name::<()>("owner-change", &[&change]);
+    });
+    until("the clipboard's owner", || key(*k::v, M::CONTROL_MASK));
+    assert!(key(*k::KP_Insert, M::SHIFT_MASK));
+
+    // A touchpad pinch never reaches WebKit's zoom.
+    let event = |kind: gtk::gdk::EventType| {
+        let w = main.clone();
+        let (tx, rx) = channel();
+        w.with_webview(move |wv| {
+            let view = wv.inner();
+            let gdk_window = view.window().unwrap();
+            let ev = gdk_event(kind, &gdk_window, |_| {});
+            let _ = tx.send(view.emit_by_name::<bool>("event", &[&ev]));
+        })
+        .unwrap();
+        rx.recv_timeout(WAIT).unwrap()
+    };
+    assert!(event(gtk::gdk::EventType::TouchpadPinch), "the pinch is stopped");
+    let _ = event(gtk::gdk::EventType::EnterNotify);
+}
+
+/// The picture on the clipboard for a paste the webview handed over empty.
+fn clipboard(cx: &Ctx) {
+    let app = &cx.app;
+    let main = cx.main();
+    on_main(app, || {
+        let pixbuf = gtk::gdk_pixbuf::Pixbuf::new(gtk::gdk_pixbuf::Colorspace::Rgb, true, 8, 3, 2).unwrap();
+        pixbuf.fill(0x3366ccff);
+        gtk::Clipboard::get(&gtk::gdk::SELECTION_CLIPBOARD).set_image(&pixbuf);
+    });
+    let png = invoke(&main, "clipboard_image", json!({})).unwrap().raw();
+    assert!(png.starts_with(b"\x89PNG\r\n\x1a\n"), "{} bytes", png.len());
+    // IHDR's width and height.
+    assert_eq!((&png[16..20], &png[20..24]), (&[0, 0, 0, 3][..], &[0, 0, 0, 2][..]));
+    on_main(app, || gtk::Clipboard::get(&gtk::gdk::SELECTION_CLIPBOARD).set_text("words only"));
+    assert_eq!(invoke(&main, "clipboard_image", json!({})).unwrap().raw(), b"");
+    assert_eq!(err_with(&main, "clipboard_put_image", InvokeBody::Raw(b"\x89PNG".to_vec()), &[("x-mime", hv(b"image/png"))]), "unsupported");
+}
+
+/// The XML console's windows: made or brought up, attached to their
+/// account's console (its events down their channel, not to the main
+/// window), let go, closed.
+fn consoles(cx: &Ctx) {
+    use crate::console_window::{xml_console_attach, xml_console_detach};
+    let app = &cx.app;
+    let main = cx.main();
+    let acc = "ann@example.org";
+    let label = crate::console_windows::label_for(acc);
+    assert_eq!(err(&main, "xml_console_window", json!({ "acc": "  ", "title": "x", "width": null, "height": null })), "no account");
+    ok(&main, "xml_console_window", json!({ "acc": acc, "title": " ", "width": 10.0, "height": 1e9 }));
+    until("the console window", || app.get_webview_window(&label).is_some());
+    let console = app.get_webview_window(&label).unwrap();
+    assert_eq!(console.title().unwrap(), format!("XML console — {acc}"));
+    assert!(!console.is_decorated().unwrap(), "its own bar is the title bar, as the main window's");
+    // Asked again: the same window, brought up.
+    ok(&main, "xml_console_window", json!({ "acc": acc, "title": "Konsoli", "width": 900.0, "height": 600.0 }));
+    assert_eq!(console.title().unwrap(), format!("XML console — {acc}"));
+    // Its own, smaller capability: no backend for it.
+    assert!(invoke(&console, "tacky_send", json!({ "frame": "[]" })).is_err());
+    let f = ok(&console, "window_frame", json!({}));
+    assert_eq!((f["csd"].clone(), f["transparent"].clone(), f["tiled"].clone()), (json!(true), json!(false), json!(false)));
+
+    // Attached: the console turned on, its backlog handed over, its events
+    // down the channel from now on.
+    let (tx, rx) = channel::<String>();
+    let tx = Mutex::new(tx);
+    let events = tauri::ipc::Channel::new(move |body| {
+        if let InvokeResponseBody::Json(text) = body {
+            let _ = tx.lock().unwrap().send(text);
+        }
+        Ok(())
+    });
+    let none = tauri::ipc::Channel::new(|_| Ok(()));
+    assert_eq!(tauri::async_runtime::block_on(xml_console_attach(main.clone(), none)).unwrap_err(), "not an XML console window");
+    let answer = tauri::async_runtime::block_on(xml_console_attach(console.clone(), events)).unwrap();
+    assert_eq!(answer, json!({ "acc": acc, "enabled": 1, "backlog": ["<presence/>"] }));
+    assert!(sent().iter().any(|f| f.contains(r#""xml_console",{"acc":"ann@example.org","enabled":1}"#)));
+    let frames = hear(app, "tacky://frames");
+    let event = r#"["event","account","XmlConsole",{"acc":"ann@example.org","dir":"in","xml":"<iq/>"}]"#;
+    ok(&main, "tacky_send", json!({ "frame": json!(["fake", "emit", { "frames": [event] }]).to_string() }));
+    let got = rx.recv_timeout(WAIT).unwrap();
+    assert_eq!(serde_json::from_str::<String>(&got).unwrap(), event);
+    quiet(&frames);
+    // Let go: the console turned off.
+    let offs = || sent().iter().filter(|f| f.contains(r#""xml_console",{"acc":"ann@example.org","enabled":0}"#)).count();
+    tauri::async_runtime::block_on(xml_console_detach(console.clone())).unwrap();
+    until("the console off", || offs() == 1);
+    tauri::async_runtime::block_on(xml_console_detach(main.clone())).unwrap();
+    // Attached again, then the window closed: off again, and forgotten.
+    tauri::async_runtime::block_on(xml_console_attach(console.clone(), tauri::ipc::Channel::new(|_| Ok(())))).unwrap();
+    console.close().unwrap();
+    until("the console closed", || app.get_webview_window(&label).is_none());
+    until("the console off again", || offs() == 2);
+    // Made anew, then every console closed as the app locks.
+    ok(&main, "xml_console_window", json!({ "acc": acc, "title": "Konsoli", "width": null, "height": null }));
+    until("the console window again", || app.get_webview_window(&label).is_some());
+    assert_eq!(app.get_webview_window(&label).unwrap().title().unwrap(), "Konsoli");
+    ok(&main, "xml_console_close_all", json!({}));
+    until("every console closed", || app.get_webview_window(&label).is_none());
+}
+
+/// The page windows beside the main one: made on an account, their
+/// replies their own, the focus told, the close rules, screen protection.
+fn page_windows(cx: &Ctx) {
+    let app = &cx.app;
+    let main = cx.main();
+    ok(&main, "screen_protect", json!({ "on": true }));
+    let label = ok(&main, "window_open", json!({ "acc": " ann@example.org " }));
+    let label = label.as_str().unwrap().to_owned();
+    assert_eq!(label, "main-2", "page windows are numbered from 2");
+    until("the page window", || app.get_webview_window(&label).is_some());
+    let w1 = app.get_webview_window(&label).unwrap();
+    assert_eq!(w1.title().unwrap(), "another.im");
+    assert!(w1.url().unwrap().as_str().contains("ann%40example.org") || w1.url().unwrap().as_str().contains("ann@example.org"), "{}", w1.url().unwrap());
+    ok(&main, "screen_protect", json!({ "on": false }));
+    let f = ok(&w1, "window_frame", json!({}));
+    assert_eq!((f["csd"].clone(), f["overlay"].clone(), f["transparent"].clone()), (json!(false), json!(false), json!(false)));
+
+    // A reply goes to the window whose token it carries, an event to all.
+    let (t0, t1) = (channel::<String>(), channel::<String>());
+    let (tx0, tx1) = (Mutex::new(t0.0), Mutex::new(t1.0));
+    main.listen("tacky://frames", move |e| {
+        let _ = tx0.lock().unwrap().send(e.payload().to_owned());
+    });
+    w1.listen("tacky://frames", move |e| {
+        let _ = tx1.lock().unwrap().send(e.payload().to_owned());
+    });
+    let token = crate::page_windows::first_token(crate::page_windows::number_of(&label).unwrap()) + 5;
+    ok(&w1, "tacky_send", json!({ "frame": format!(r#"["roster","list",{{}},{token}]"#) }));
+    let reply: Value = serde_json::from_str(&t1.1.recv_timeout(WAIT).unwrap()).unwrap();
+    assert_eq!(reply[0][1], json!(token));
+    assert!(t0.1.recv_timeout(Duration::from_millis(400)).is_err(), "the main window never sees another window's reply");
+    ok(&main, "tacky_send", json!({ "frame": r#"["fake","emit",{"frames":["[\"event\",\"all\"]"]}]"# }));
+    assert!(t0.1.recv_timeout(WAIT).unwrap().contains("all"));
+    assert!(t1.1.recv_timeout(WAIT).unwrap().contains("all"));
+
+    // The focus, told to the main window's page; the window used last is
+    // the one a second launch brings up.
+    let focus = hear(app, "page-window://focus");
+    crate::page_window::on_focus(&w1.as_ref().window(), true);
+    assert_eq!(next(&focus), json!({ "label": label, "focused": true }));
+    assert_eq!(crate::page_window::latest(app).unwrap().label(), label);
+    crate::page_window::on_focus(&main.as_ref().window(), true);
+    assert_eq!(crate::page_window::latest(app).unwrap().label(), "main");
+
+    // The main window closed with another shown: only hidden.
+    main.close().unwrap();
+    until("the main window hidden", || !main.is_visible().unwrap());
+    assert!(app.get_webview_window("main").is_some());
+    assert_eq!(crate::page_window::latest(app).unwrap().label(), label);
+    // The last one shown, beside a hidden main window: closed, the app
+    // staying in the tray.
+    w1.close().unwrap();
+    until("the page window gone", || app.get_webview_window(&label).is_none());
+    assert!(!main.is_visible().unwrap());
+    assert_eq!(crate::page_window::latest(app).unwrap().label(), "main");
+    // The main window, the last one shown: hidden to the tray.
+    main.show().unwrap();
+    until("shown", || main.is_visible().unwrap());
+    main.close().unwrap();
+    until("hidden to the tray", || !main.is_visible().unwrap());
+    main.show().unwrap();
+    until("shown again", || main.is_visible().unwrap());
+    // A window beside a shown main one: simply closed.
+    let l2 = ok(&main, "window_open", json!({ "acc": "" }));
+    let l2 = l2.as_str().unwrap().to_owned();
+    assert_eq!(l2, "main-3", "never a number twice");
+    until("main-3", || app.get_webview_window(&l2).is_some());
+    app.get_webview_window(&l2).unwrap().close().unwrap();
+    until("main-3 gone", || app.get_webview_window(&l2).is_none());
+    assert!(main.is_visible().unwrap());
+}
+
+/// A second launch, as the single-instance plugin hands it over the bus:
+/// an `xmpp:` link kept for the page, the window used last brought up.
+fn second_launch(cx: &Ctx) {
+    let app = &cx.app;
+    let main = cx.main();
+    let links = hear(app, crate::deep_link::DEEP_LINK_EVENT);
+    main.hide().unwrap();
+    until("hidden", || !main.is_visible().unwrap());
+    let launch = |argv: Vec<&str>| {
+        cx.bus
+            .call_method(Some("im.another.messenger.SingleInstance"), "/im/another/messenger/SingleInstance", Some("org.SingleInstance.DBus"), "ExecuteCallback", &(argv, "/"))
+            .unwrap();
+    };
+    launch(vec!["anotherim", "xmpp:bob@example.org?message"]);
+    next(&links);
+    assert_eq!(ok(&main, "deep_link_take", json!({})), json!("xmpp:bob@example.org?message"));
+    until("brought up", || main.is_visible().unwrap());
+    launch(vec!["anotherim"]);
+    quiet(&links);
+}
+
+/// What only the page itself can do: fetch the native video stream's
+/// scheme, ask for the microphone, and be refused another site.
+fn the_page(cx: &Ctx) {
+    let main = cx.main();
+    main.eval(
+        r#"(async () => {
+            const out = [];
+            try { const r = await fetch('tackyvideo://localhost/nostream'); out.push(r.status, r.headers.get('X-Frame-Seq')); } catch (e) { out.push('fetch: ' + e); }
+            try { await navigator.mediaDevices.getUserMedia({ audio: true }); out.push('media'); } catch (e) { out.push(e.name); }
+            window.__TAURI_INTERNALS__.invoke('tacky_send', { frame: JSON.stringify(['probe', 'page', out]) });
+        })()"#,
+    )
+    .unwrap();
+    until("the page's probe", || sent().iter().any(|f| f.starts_with(r#"["probe","page""#)));
+    let probe: Value = serde_json::from_str(sent().iter().find(|f| f.starts_with(r#"["probe","page""#)).unwrap()).unwrap();
+    assert_eq!(probe[2][0], json!(404), "{probe}");
+    assert_ne!(probe[2][2], json!("NotAllowedError"), "the app's own page may ask for the microphone: {probe}");
+
+    let before = main.url().unwrap();
+    main.navigate("https://example.org/".parse().unwrap()).unwrap();
+    std::thread::sleep(Duration::from_millis(500));
+    assert_eq!(main.url().unwrap().scheme(), before.scheme(), "another site is never loaded in the app's window");
+}
+
+/// A request of the shell's own the backend never answers: given up on.
+fn unanswered(_cx: &Ctx) {
+    assert_eq!(crate::app::shell_request("fake", "quiet", "{}").unwrap_err(), "the backend did not answer fake quiet");
+}
+
 /// Quit as the page's Ctrl+Q does: the app leaves its event loop and the
 /// backend is stopped, waited for.
-fn quit(app: &AppHandle) {
-    let main = main_window(app);
-    let _ = invoke(&main, "app_quit", json!({}));
+fn quit(cx: &Ctx) {
+    let _ = invoke(&cx.main(), "app_quit", json!({}));
+}
+
+/// Started by the distributor for a push (`--unifiedpush --background`),
+/// under a profile: no window, and gone again when no notice is clicked.
+fn push_start(cx: &Ctx) {
+    let app = &cx.app;
+    until("the backend", || fake_tacky::log("").iter().any(|e| matches!(e, Event::Created(_))));
+    let main = cx.main();
+    assert!(!main.is_visible().unwrap(), "no window for a push");
+    assert_eq!(main.title().unwrap(), "another.im \u{2014} work");
+    let Some(Event::Created(args)) = fake_tacky::log("").into_iter().next() else { unreachable!() };
+    let at = |flag: &str| args.iter().position(|a| a == flag).map(|i| args[i + 1].clone());
+    assert_eq!(at("--debug-level").as_deref(), Some("verbose"));
+    assert!(at("-config-dir").is_some_and(|d| d.ends_with("profiles/work")), "{args:?}");
+    assert!(!args.iter().any(|a| a == "--unifiedpush" || a == "--background"), "the shell's flags are not the backend's: {args:?}");
+    let exe_dir = std::env::current_exe().unwrap().parent().unwrap().to_path_buf();
+    assert_eq!(at("-webrtc-lib"), Some(exe_dir.join("libtackymedia_webrtc.so").to_string_lossy().into_owned()));
+    let _ = app;
 }
 
 // -- the test --------------------------------------------------------------------
@@ -215,21 +1494,48 @@ fn the_app_on_a_real_display() {
         eprintln!("the_app_on_a_real_display: skipped, no display (make coverage-shell-all gives it one)");
         return;
     }
+    store::install();
+    let seeded = seed_config();
+    let push = crate::app::started_for_a_push();
+    let server = Notices::default();
+    let notifying = serve("org.freedesktop.Notifications", "/org/freedesktop/Notifications", server.clone());
     let app = crate::app::builder().any_thread().build(crate::app::context()).expect("the app built");
-    let handle = app.handle().clone();
+    let cx = Arc::new(Ctx { app: app.handle().clone(), keys: seeded, notices: server, bus: notifying, held: Mutex::new(Vec::new()) });
     let failed: Arc<Mutex<Option<Box<dyn std::any::Any + Send>>>> = Arc::default();
-    let failure = failed.clone();
+    let (failure, scx) = (failed.clone(), cx.clone());
     let scenarios = std::thread::spawn(move || {
-        let steps: &[(&str, fn(&AppHandle))] = &[("backend_and_frames", backend_and_frames), ("small_commands", small_commands)];
+        let steps: &[(&str, fn(&Ctx))] = if push {
+            &[("push_start", push_start)]
+        } else {
+            &[
+                ("backend_and_frames", backend_and_frames),
+                ("small_commands", small_commands),
+                ("files", files),
+                ("sso_and_links", sso_and_links),
+                ("keys", keys),
+                ("background", background),
+                ("notices", notices),
+                ("pushes", pushes),
+                ("badge", badge),
+                ("tray", tray),
+                ("frame", frame),
+                ("clipboard", clipboard),
+                ("consoles", consoles),
+                ("page_windows", page_windows),
+                ("second_launch", second_launch),
+                ("the_page", the_page),
+                ("unanswered", unanswered),
+                ("quit", quit),
+            ]
+        };
         for (name, step) in steps {
             eprintln!("app_tests: {name}");
-            if let Err(e) = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| step(&handle))) {
+            if let Err(e) = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| step(&scx))) {
                 *failure.lock().unwrap() = Some(e);
-                handle.exit(1);
+                scx.app.exit(1);
                 return;
             }
         }
-        quit(&handle);
     });
     let code = app.run_return(|app, event| crate::app::on_run_event(app, event));
     scenarios.join().unwrap();
@@ -238,4 +1544,6 @@ fn the_app_on_a_real_display() {
     }
     assert_eq!(code, 0);
     assert_eq!(fake_tacky::log("").last(), Some(&Event::DestroyedWaiting(10_000)), "the backend was stopped on the way out, waited for");
+    // With the backend gone, the shell's requests are refused at once.
+    assert_eq!(crate::app::shell_request("roster", "get", "{}").unwrap_err(), "backend is not running");
 }
