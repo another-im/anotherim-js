@@ -103,6 +103,8 @@ export type AdhocStageMedia = {
 export type AlbumFile = {
     /** A note's length in milliseconds. */
     duration?: number;
+    /** Since 1.1.5. The file's SHA-256 (XEP-0300), base64, for a file given by its url: the album's announcement carries a hash for every file (anotherim-desktop shows no album otherwise), and a file with a path is hashed by tacky. When a url file has none and tacky cannot read its bytes, the album goes as separate files (send_file each) with the caption attached to the last. */
+    hash?: string;
     /** The original's height in pixels (XEP-0446). */
     height?: number;
     /** `voice` or `video_note` for a recorded note. */
@@ -162,12 +164,13 @@ export type Attachment = {
     /** The XEP-0447 <file-sharing/> id: what a later <sources/> for the file names ('' for a share that had none). */
     sfs_id?: string;
     size: number;
-    /** A `data:` URI for the XEP-0264 thumbnail the message carried, or `''`. */
+    /** A `data:` URI for the XEP-0264 thumbnail the message carried, or `''`: a XEP-0231 `cid:` one resolved, or (since 1.1.5) an inline `data:image/png|jpeg|webp;base64` one of at most 16 KiB, as anotherim-desktop sends. */
     thumb: string;
     thumb_height: number;
     /** The thumbnail's size, as XEP-0264 defines those attributes. */
     thumb_width: number;
     type: string;
+    /** Where the file can be had. '' on a share announced before its source (XEP-0447 with no <sources/>: anotherim-desktop's album announcement, our own while it uploads): draw it as a waiting tile from name, size, mime and thumb; the url arrives later as `message <Edited>` of the row (a <sources/> attached to it), and autofetch then fetches it as any other. */
     url: string;
     /** Whether the file's bytes on disk were checked: true when a hash its sender gave, in a function Tacky computes, matched them (a share's XEP-0300 hash for an HTTP or SFS download, a direct offer's or <checksum/>'s for a Jingle file), when an OMEMO (aesgcm) or JET file's GCM tag held, or for our own file; false when the file is not on disk, or was kept with nothing to check it by (an HTTP or SFS share with no hash, or only hashes in functions Tacky lacks; a direct file whose sender gave no hash in a function Tacky computes). A file that fails a check is never kept. On the attachments `message media` returns (the `file describe` fact), and on a direct file's row once it is received; absent elsewhere. */
     verified?: boolean;
@@ -803,9 +806,9 @@ export type Invoice = {
     target: Jid;
 };
 
-/** A XEP-0012 Last Activity answer (roster last_activity). Reserved at 0.9.9-alpha6; nothing returns it yet. */
+/** A XEP-0012 Last Activity answer (roster last_activity, since 1.1.5). */
 export type LastActivity = {
-    /** How many seconds ago the contact was last online (0 when one of its resources is online now). */
+    /** How many seconds ago the entity was last online (a bare JID), has been idle (a full JID) or up (a server); 0 when one of a contact's resources is online now. */
     seconds: number;
     /** The status text of its last unavailable presence, empty when none. */
     status: string;
@@ -915,6 +918,8 @@ export const MentionKindValues = ['user', 'everyone', 'role'] as const;
 
 /** One row of a chat's history (messagestore.tcl); fields the table leaves untyped arrive as strings. Other fields may arrive, as strings. */
 export type Message = {
+    /** Since 1.1.5. On a media row that has a caption attached (XEP-0367 <attach-to/> with the XEP-0428 whole-body fallback for urn:xmpp:sfs:0, anotherim-desktop's and tacky's caption form): the stamp of the caption's own row, which is hidden from history, the chat list and unread counts and whose current text is this row's `content.caption` (and `body`). `message edit` or `message retract` of that stamp, or `message set_caption` of this row, changes or removes the caption; reactions to the caption's id are folded into this row's. Absent when no caption is attached. */
+    caption_ts?: TimestampUs;
     /** Absent on a retracted row, which is a tombstone with no payload. */
     content?: MessageContent;
     edited: boolean;
@@ -927,12 +932,12 @@ export type Message = {
     expires_at?: TimestampUs;
     /** On a `failed` row, why: `encrypt` (it could not be encrypted), `delivery` (the server or the peer's side bounced it, or it predates the archive's floor), `blocked` (we block the addressee), since 1.0.0-beta8 `upload` (its upload failed, or a restart cut it off; `retry_upload` runs it again and clears it), since 1.0.0-rc5 `too-large` (over the stanza size the server takes in one element, XEP-0478's max-bytes or 256 KiB; nothing was written and no retry sends it: shorten it and send again), since 1.1.0 `otr` (a secret chat's message its session could not carry: not encrypted, or secret chats turned off) and `otr_fingerprint_changed` (the secret chat's peer fingerprint changed and the user has not seen it yet, otr <State> `fingerprint_changed`), since 1.1.3 `mtproto` (a Telegram secret chat's message that could not go: the chat not ready, or the gateway refused it; a retry sends the same message again), and a direct transfer's own reasons (`cancelled`, `expired`, ...); '' otherwise. */
     fail_reason?: string;
-    /** A XEP-0297 forward, as `messagestore` flattens its header: who wrote the original, and when -- in seconds, unlike every other stamp here. */
+    /** A XEP-0297 forward, as `messagestore` flattens its header: who wrote the original (the name the sender gave, else its JID; since 1.1.5 a name alone, from a XEP-0172 <nick/> on an inner message with no from: a hidden Telegram author or a channel's signature), and when -- in seconds, unlike every other stamp here. */
     forward_author?: string;
     /** On a forward of ours, the chat the original is kept in on this device, for a view to go back to it; absent on a forward received. */
     forward_chat?: Jid;
     forward_date?: number;
-    /** The original author's bare JID on its own. */
+    /** The original author's bare JID on its own; '' when the forward named only a name. */
     forward_from?: Jid;
     /** On a forward of ours, the original's stamp in `forward_chat`. */
     forward_timestamp?: TimestampUs;
@@ -970,17 +975,25 @@ export type Message = {
     reply_body?: string;
     /** What `message goto_reply` needs to find the target again. */
     reply_id?: string;
-    /** Set when the XEP-0461 target is a file, which `reply_body` then never quotes by its URL: `sticker`, or the first attachment's `voice`, `video_note`, `image`, `video`, `audio` or `file`; `reply_body` is its caption, else a `file`'s or an `audio`'s name, else absent. Absent for a target of words, a retracted one, or one not stored here. Documented since 1.1.0-rc3. */
+    /** Set when the XEP-0461 target is a file, which `reply_body` then never quotes by its URL: `sticker`, since 1.1.5 `album` (two attachments or more that are all pictures or clips), or the first attachment's `voice`, `video_note`, `image`, `video`, `audio` or `file`; `reply_body` is its caption, else a `file`'s or an `audio`'s name, else absent. Absent for a target of words, a retracted one, or one not stored here. Documented since 1.1.0-rc3. */
     reply_kind?: string;
     reply_to?: Jid;
     reply_to_ts: TimestampUs;
     retracted: boolean;
+    /** Since 1.1.4, on a row of `schedule list` only: the scheduler's id for it, "" while it has not been taken. */
+    schedule_id?: string;
+    /** Since 1.1.4, on a row of `schedule list` only: when the scheduler is to send it, in microseconds since the epoch. */
+    scheduled_at?: TimestampUs;
     /** On an `omemo` row received (or one our other device sent), the fingerprint of the sending device's identity key, lowercase hex, as trust_list's `fingerprint` names it; empty on our own sends from this device, on a placeholder and on a row of no OMEMO. On an `otr` row (since 1.1.0) the peer's OTR fingerprint, 40 upper-case hex: the one it came from, or on our own the one it was encrypted to; `untrusted_sender` does not read it. Documented since 1.0.0-beta4 (it was always sent). Join it with trust_list for the device's id and trust; `untrusted_sender` is that join made for the host. */
     sender_fp?: string;
     /** The XEP-0359 ids as stored: what a reply, or a thread (THREADS.md §2), names a row by. */
     server_id?: string;
-    /** Not in the typed table, so a string: `sent`, `delivered`, ... */
+    /** Not in the typed table, so a string: `sent`, `delivered`, ... On a row of `schedule list` (since 1.1.4): `uploading` (its files going up), `pending` (on its way to the scheduler), `scheduled`, or `failed` with its `error`. */
     server_status?: string;
+    /** Since 1.1.4. 1 on a message sent or received quietly (urn:tacky:silent:0, or XEP-0334's proposed <no-notify/>; docs/protocol/silent-0.md): draw a small bell-off mark by its time; its alert was quiet. Absent when it was not. */
+    silent?: boolean;
+    /** Since 1.1.5. urn:tacky:spans:0 (docs/protocol/spans-0.md): hidden links and spoilers over the shown text, offsets in code points of `body` as stored (the fallback ` (url)` after a link already gone from it); absent when there are none. */
+    spans?: Span[];
     /** Since 1.0.6. The row is a XEP-0449 sticker: a <sticker xmlns='urn:xmpp:stickers:0'/> came (or went, stickers send) beside the XEP-0447 share that is its attachment. Draw the attachment inline as the sticker, not as a file to download; the body (content caption) is its text, an emoji most often, for a reader without the image. 0 on every other row and on a tombstone. */
     sticker: boolean;
     /** Since 1.0.6. On a sticker row only: the pack id its <sticker/> named (an item of the sender's urn:xmpp:stickers:0 node, xmpp:<sender>?pubsub;action=retrieve;node=urn:xmpp:stickers:0;item=<id> to import it), '' when it named none. Absent on every other row. */
@@ -1010,9 +1023,15 @@ export type MessageContent = {
     accuracy?: number;
     /** `call_invite`: whether we are in that call right now. */
     active?: boolean;
+    /** `service` only (since 1.1.5): who did it, as its sender named it; '' when it did not say. */
+    actor?: Jid;
+    /** `location` only (since 1.1.5): the place's address, its XEP-0080 street, locality, postal code and country joined, else its text; '' for none. */
+    address?: string;
     /** `media` only. */
     attachments?: Attachment[];
-    /** `text`, which since 1.0.0-rc5 may be '' (a message sent with an empty <body/>, or edited to one, is kept: hosts render it as an empty message); since 1.0.0-beta8 `location` (its geo: URI); on `unreadable` an English line saying how many messages cannot be read; since 1.0.0-beta4 on `omemo_session` an English line saying which device the OMEMO 0.3 session is with; and on `invite` and `call_invite` the text that reads as the invitation for anything not drawing it (the sender's body, or one tacky wrote for a bodyless invite). */
+    /** `service` only (since 1.1.5): the kind's own attributes as sent: `period` (seconds, `ttl`), `emoji` (`theme`), `text` (`custom`, `gift`). */
+    attrs?: Dict;
+    /** `text`, which since 1.0.0-rc5 may be '' (a message sent with an empty <body/>, or edited to one, is kept: hosts render it as an empty message); since 1.0.0-beta8 `location` (its geo: URI); on `unreadable` an English line saying how many messages cannot be read; since 1.0.0-beta4 on `omemo_session` an English line saying which device the OMEMO 0.3 session is with; and on `invite` and `call_invite` the text that reads as the invitation for anything not drawing it (the sender's body, or one tacky wrote for a bodyless invite). Since 1.1.5 also `contact`, `dice` and `poll` (the fallback text a client without them shows) and `service` (an English line tacky words from kind and attrs, else the sender's body). */
     body?: string;
     /** `media` only. */
     caption?: string;
@@ -1026,29 +1045,39 @@ export type MessageContent = {
     direction?: string;
     /** `call` only: milliseconds connected, 0 unless `state` is `ended`. */
     duration_ms?: number;
+    /** `dice` only (since 1.1.5, urn:tacky:dice:0): the die, one of 🎲 🎯 🏀 ⚽ 🎳 🎰. */
+    emoji?: string;
     /** Since 1.0.0-beta2. `unreadable` only: the stamp of the oldest message counted; the newest is `last_ts`, which is also the row's own timestamp (the run moves there as newer ones join it, told as `message <Removed>` and `<New>`). */
     first_ts?: TimestampUs;
+    /** `location` only (since 1.1.5): a live location's heading in degrees from north, 0..359, absent when not told. */
+    heading?: number;
     /** `call_invite`: the XEP-0482 invite id the answers to it name. */
     id?: string;
     /** `invite` and `call_invite`: who invites, as a bare JID; `""` when unknown (a relayed invite that does not say, a room occupant whose real JID the room hides). For a relayed (XEP-0045) invite it is only the room's word. */
     inviter?: Jid;
-    /** `contact` only (reserved): the shared contact's bare JID. Since 1.0.0-beta4 `omemo_session`: the bare JID the device belongs to (the peer, or in a room the member). */
+    /** `contact` only (since 1.1.5): the shared contact's bare JID, '' when the card names only phones. Since 1.0.0-beta4 `omemo_session`: the bare JID the device belongs to (the peer, or in a room the member). */
     jid?: Jid;
+    /** `service` only (since 1.1.5, urn:tacky:service:0, docs/protocol/service-0.md): what happened: `pin` (the row's reply_to_ts is the pinned message), `ttl`, `screenshot`, `joined`, `theme`, `gift`, `photo-suggested`, `custom`, or another a newer gateway sends, which a host shows as `body`. */
+    kind?: string;
     /** Since 1.0.0-beta2. `unreadable` only: the stamp of the newest message counted. */
     last_ts?: TimestampUs;
     /** `location` only (XEP-0080, since 1.0.0-beta8): latitude in decimal degrees, WGS84. */
     lat?: number;
     /** `call_invite`: whether anyone is in the call, as its room last said (a hosted call's room is gone once empty). Only the chat's newest call invite is asked about, older ones read `false`; absent while the room has not answered, and the row comes again as `message <Edited>` once it has. */
     live?: boolean;
+    /** `location` only (since 1.1.5): a live location that its sender stopped (or that ran out); absent while it runs and on a still one. */
+    live_stopped?: boolean;
+    /** `location` only (since 1.1.5): on a live location (urn:tacky:live-location:0, docs/protocol/live-location-0.md), when it ends; its moves arrive as `message <Edited>` of the row, whose `edited_ts` says when it was last updated, without adding to its history. Absent on a still one. */
+    live_until?: TimestampUs;
     /** `location` only (XEP-0080, since 1.0.0-beta8): longitude in decimal degrees, WGS84. */
     lon?: number;
     /** Only on a search hit. */
     matches?: TextRange[];
-    /** `contact` only (reserved): the name the sender gave the contact, '' for none. */
+    /** `contact` only: the name the sender gave the contact, '' for none. Since 1.1.5 `location` too: the place's name (XEP-0080 <description/>, a venue's title), '' for none. */
     name?: string;
     /** Since 1.0.0-beta2. `unreadable` only: how many of `count` were not encrypted for this device. */
     not_for_us?: number;
-    /** `poll` only (reserved): the poll as it stands, votes folded in. */
+    /** `poll` only (since 1.1.5): the poll as it stands, votes and the author's results folded in. */
     poll?: Poll;
     /** Since 1.0.0-beta4. `omemo_session` only: the OMEMO version of the session, `legacy` (OMEMO 0.3, the only one told today). */
     profile?: string;
@@ -1060,12 +1089,18 @@ export type MessageContent = {
     sid?: string;
     /** `call`: how it ended. `invite`: `pending`, `joined` (the room is bookmarked with autojoin, through this invite or not) or `declined`. `call_invite`: `pending`, `joined` (we went into the call, here or by this invite), `declined` (we turned it down, here or on another device of ours), `missed` (the inviter took it back before anyone answered), `elsewhere` (another device of ours answered it) or `ended` (the call was over when we tried to join). A change arrives as `message <Edited>` with the whole row. */
     state?: string;
+    /** `contact` only (since 1.1.5): the card's phone numbers as given, at most 8, possibly none. */
+    tel?: string[];
     /** `location` only (XEP-0080, since 1.0.0-beta8): a description of the place, '' for none. */
     text?: string;
-    /** `text`; `media`; `call` for a one-to-one call that ended (see {@link messageCall}); `invite` for an invitation to a group chat (XEP-0045 mediated or XEP-0249 direct; `room`, `inviter`, `reason`, `state`, `body`), answered with `muc accept_invite` / `muc decline_invite`; `call_invite` for an invitation to a group call (XEP-0482 with XEP-0272 Muji; `room`, `id`, `inviter`, `video`, `state`, `active`, `live`, `body`), answered with `groupcall join` / `groupcall decline`. A `call_invite` is never a `call`: `call` stays the record of a finished one-to-one call. Since 1.0.0-beta8, `location` for a shared place (XEP-0080 in the message, or a body that is only a geo: URI; lat, lon, accuracy, text, and the geo: URI as `body`), sent by `send_location`. Reserved at 0.9.9-alpha6, sent and stored by nothing yet: `poll` (urn:tacky:poll:0; poll) and `contact` (urn:tacky:contact:0; jid, name). Since 1.0.0-beta2, `unreadable` for a chat's run row of one day (Message.unreadable `run`; `count`, `not_for_us`, `crypto`, `unknown_sender`, `first_ts`, `last_ts`, and a `body` in English for a host that draws no notice of its own). Since 1.0.0-beta4, `omemo_session`, a notice tacky writes into the chat (Message `from_jid` empty, never unread, notified, the chat's preview or backed up; `jid`, `device`, `profile`, `direction`, `body`): a device of the chat's recipients wrote a message to us in an OMEMO 0.3 session started where there was none (by its key exchange, or by our send from its 0.3 bundle), while the chat's mode is `auto` -- a device writing OMEMO 0.3 where OMEMO 2 was possible (one that could speak OMEMO 2 now writing 0.3, or a new 0.3-only device), worth showing so a downgrade is noticed. Once per session start, not per message, and since 1.1.1 once per chat and sender per connection: only a sender's first such device to write a message in the chat after a connect is told, at its first message in the session (which may come on a later connection than the one the session started on) (before 1.1.1 every device a send reached in 0.3 was told at the send, direction `out`); never for a key transport or a call's seal, and a room's private message is told in its room/nick chat; never under the modes `legacy` and `modern`, for an OMEMO 2 session, or for our own devices. Since 1.1.3, in a Telegram secret chat: `mtproto_ttl` (`seconds`, the self-destruct timer set, 0 for off, as a string; `by`, who set it: `me` or `peer`) and `mtproto_screenshot` (`by`: the peer's app took a screenshot of the chat), notices tacky writes into the chat. A host shows an unknown type as its fallback body. */
+    /** `text`; `media`; `call` for a one-to-one call that ended (see {@link messageCall}); `invite` for an invitation to a group chat (XEP-0045 mediated or XEP-0249 direct; `room`, `inviter`, `reason`, `state`, `body`), answered with `muc accept_invite` / `muc decline_invite`; `call_invite` for an invitation to a group call (XEP-0482 with XEP-0272 Muji; `room`, `id`, `inviter`, `video`, `state`, `active`, `live`, `body`), answered with `groupcall join` / `groupcall decline`. A `call_invite` is never a `call`: `call` stays the record of a finished one-to-one call. Since 1.0.0-beta8, `location` for a shared place (XEP-0080 in the message, or a body that is only a geo: URI; lat, lon, accuracy, text, and the geo: URI as `body`), sent by `send_location`. Since 1.1.5: `poll` (urn:tacky:poll:0; poll, body), `contact` (urn:tacky:contact:0; jid, name, tel, body), `dice` (urn:tacky:dice:0; emoji, value, body) and `service` (urn:tacky:service:0, a gateway's service message such as a pin; kind, actor, attrs, body: never unread or notified, kept in history); and `location` gains name, address, uri and the live fields. Since 1.0.0-beta2, `unreadable` for a chat's run row of one day (Message.unreadable `run`; `count`, `not_for_us`, `crypto`, `unknown_sender`, `first_ts`, `last_ts`, and a `body` in English for a host that draws no notice of its own). Since 1.0.0-beta4, `omemo_session`, a notice tacky writes into the chat (Message `from_jid` empty, never unread, notified, the chat's preview or backed up; `jid`, `device`, `profile`, `direction`, `body`): a device of the chat's recipients wrote a message to us in an OMEMO 0.3 session started where there was none (by its key exchange, or by our send from its 0.3 bundle), while the chat's mode is `auto` -- a device writing OMEMO 0.3 where OMEMO 2 was possible (one that could speak OMEMO 2 now writing 0.3, or a new 0.3-only device), worth showing so a downgrade is noticed. Once per session start, not per message, and since 1.1.1 once per chat and sender per connection: only a sender's first such device to write a message in the chat after a connect is told, at its first message in the session (which may come on a later connection than the one the session started on) (before 1.1.1 every device a send reached in 0.3 was told at the send, direction `out`); never for a key transport or a call's seal, and a room's private message is told in its room/nick chat; never under the modes `legacy` and `modern`, for an OMEMO 2 session, or for our own devices. Since 1.1.3, in a Telegram secret chat: `mtproto_ttl` (`seconds`, the self-destruct timer set, 0 for off, as a string; `by`, who set it: `me` or `peer`) and `mtproto_screenshot` (`by`: the peer's app took a screenshot of the chat), notices tacky writes into the chat. A host shows an unknown type as its fallback body. */
     type: string;
     /** Since 1.0.0-alpha12. `unreadable` only: how many of `count` came from senders the room did not name (a group chat's or a room private message's, read with no session since the room did not say who wrote it). A run stored by an older tacky reads 0. */
     unknown_sender?: number;
+    /** `location` only (since 1.1.5): a page about the place (XEP-0080 <uri/>, http or https only), '' for none. */
+    uri?: string;
+    /** `dice` only (since 1.1.5): the roll, 1..6 for 🎲 🎯 🎳, 1..5 for 🏀 ⚽, 1..64 for 🎰. */
+    value?: number;
     /** `call`; and `call_invite`: whether the inviter started it as a video call. */
     video?: boolean;
 };
@@ -1668,18 +1703,36 @@ export type PinnedMessage = {
     timestamp: TimestampUs;
 };
 
-/** A poll in a chat (reserved at 0.9.9-alpha6; module `polls`). No XEP covers polls: Tacky will carry them in its own namespace, urn:tacky:poll:0, with a plain-text fallback body. Other fields may arrive, as strings. */
+/** A poll in a chat (module `polls`, urn:tacky:poll:0, docs/protocol/poll-0.md; since 1.1.5): MessageContent.poll of a row of type `poll`. Other fields may arrive, as strings. */
 export type Poll = {
+    /** Whether the author asked for the voters not to be shown; honoured by a gateway (Telegram), while a vote sent here is seen by the chat. */
+    anonymous: boolean;
+    /** When its author said it closes, absent when not told. */
+    close_date?: TimestampUs;
     /** Whether its author closed it; a closed poll takes no votes. */
     closed: boolean;
-    /** The poll message's id, which votes and the close name. */
+    /** A quiz's right option, once its author revealed it; absent otherwise. */
+    correct?: number[];
+    /** How many chose each option, in option order: the author's <results/> when it sent some, else the votes folded here. */
+    counts: number[];
+    /** The id votes name the poll by: the poll message's own id in a 1:1 chat, its room's stanza-id in a room; what `polls vote` and `polls close` take. */
     id: string;
     /** Whether a vote may choose more than one option. */
     multiple: boolean;
+    /** Our own current choices, empty when we have not voted (or withdrew). */
+    my_choices: number[];
     /** The answers offered, in order; a vote names them by index from 0. */
     options: string[];
     question: string;
-    /** Each voter's current choices (option indexes), keyed by the voter's bare JID in a 1:1 chat and occupant id in a room; a voter who withdrew is absent. */
+    /** Whether it is a quiz with one right answer (Telegram's); tacky creates none. */
+    quiz: boolean;
+    /** Whether `counts` and `total` are the author's word (its <results/>, a gateway's tally) rather than tacky's count of the votes. */
+    results: boolean;
+    /** A quiz's explanation, once revealed; absent otherwise. */
+    solution?: string;
+    /** How many voted: the author's total, else the voters folded here. */
+    total: number;
+    /** Each voter's current choices (option indexes), keyed by the voter's bare JID in a 1:1 chat and occupant id in a room; a voter who withdrew is absent. Empty on a poll whose counts are its author's (`results`). */
     votes: Record<string, number[]>;
 };
 
@@ -1764,6 +1817,16 @@ export type RosterItem = {
     last_seen?: TimestampS;
     name?: string;
     subscription?: string;
+};
+
+/** Whether a chat's messages can be scheduled (schedule supported). */
+export type ScheduleSupport = {
+    /** The latest time the scheduler takes, microseconds since the epoch; 0 when not supported. */
+    max_at: TimestampUs;
+    /** "" when supported; else `secret`, `pm`, `not_subscribed`, `unsupported` or `offline`. */
+    reason: string;
+    /** Whether `at` may be given for the chat. */
+    supported: boolean;
 };
 
 /** One page of `message search`. Other fields may arrive, as strings. */
@@ -1918,6 +1981,18 @@ export type Space = {
     name: string;
     /** The bare JIDs of the rooms in it, in the space's order. */
     rooms: Jid[];
+};
+
+/** A hidden link or a spoiler over a message's text (urn:tacky:spans:0, since 1.1.5). Other fields may arrive, as strings. */
+export type Span = {
+    /** Where it starts in the body, in code points from 0. */
+    begin: number;
+    /** Where it ends, in code points, exclusive. */
+    end: number;
+    /** `link` only: the http(s), mailto, tel, geo or xmpp URI the text stands for; draw the text as a link and show this URI before opening it. */
+    href?: string;
+    /** `link` (the text is a link to `href`) or `spoiler` (draw it hidden until tapped); a host draws an unknown kind as plain text. */
+    kind: string;
 };
 
 /** One sticker of a XEP-0449 pack: an image file named by its XEP-0300 hash, with the XEP-0447 source it is fetched from. Returned since 1.0.6 (reserved at 0.9.9-alpha6). Other fields may arrive, as strings. */
@@ -2137,7 +2212,7 @@ export type UploadSlot = {
     put_url: string;
 };
 
-/** The common fields of a vCard (XEP-0054); every field is empty when the card lacks it. Other fields may arrive, as strings. */
+/** The common fields of a vCard (XEP-0054); every field is empty when the card lacks it. A gateway's contact (tackygram since 0.3.5) fills desc (the bio), tel, bday, nickname (@username) and url. Other fields may arrive, as strings. */
 export type VcardCard = {
     /** BDAY, as the card has it (XEP-0054 asks for ISO 8601). */
     bday?: string;
@@ -4166,6 +4241,8 @@ export type MessageSearchArgs = {
 export type MessageSendArgs = {
     /** The account's bare JID. */
     acc: Jid;
+    /** Since 1.1.4. Schedule it (urn:tacky:schedule:0, docs/protocol/schedule-0.md): microseconds since the epoch when it is to go. It is built as a send is (encrypted, its files uploaded first, never sent directly) and handed to the chat's scheduler (the chat's domain when it schedules, a gateway; else the account's server) instead of the stream; its row is in `schedule list`, not the history, until the scheduler releases it, when it moves into the history as a sent message (`message <New>`). Refused now, nothing kept: {SCHEDULE UNSUPPORTED} (no scheduler known to serve the chat, or a secret chat or a room's private message), {SCHEDULE NOT_SUBSCRIBED} (a room we are not a MUC/Sub subscriber of), {SCHEDULE TOO_FAR} (past the scheduler's max-horizon, 365 days when it does not say), {SCHEDULE TOO_MANY} (the chat or the account at the scheduler's limit), {SCHEDULE NOT_READY} (the chat's OMEMO keys are still being fetched: try again), {SCHEDULE BAD_AT}. What the scheduler refuses later makes the row `failed` with its `error` (schedule <Changed>). Answers the scheduled row's timestamp, its key for schedule edit, cancel and send_now. An `at` less than 10 seconds ahead goes at once. */
+    at?: TimestampUs;
     /** The message text. */
     body: string;
     /** The chat's JID. */
@@ -4174,6 +4251,8 @@ export type MessageSendArgs = {
     mentions?: Mention[];
     /** The stamp of the message this one answers (XEP-0461). */
     reply_to_ts?: TimestampUs;
+    /** Since 1.1.4. Send it quietly (urn:tacky:silent:0, docs/protocol/silent-0.md): the message carries <silent xmlns='urn:tacky:silent:0'/> outside any encryption, and the recipient's client and push announce it with no sound, vibration or banner; the row keeps `silent` and a retry sends it again. A Telegram secret chat sends it as that protocol's silent flag, an OTR secret chat beside its body. */
+    silent?: boolean | 0 | 1;
     /** The XEP-0201 thread; empty for the timeline. */
     thread?: string;
     /** The thread this one branched from. */
@@ -4183,12 +4262,18 @@ export type MessageSendArgs = {
 export type MessageSendAlbumArgs = {
     /** The account's bare JID. */
     acc: Jid;
-    /** The words sent with the files; may be empty. */
+    /** Since 1.1.4. Schedule it (urn:tacky:schedule:0, docs/protocol/schedule-0.md): microseconds since the epoch when it is to go. It is built as a send is (encrypted, its files uploaded first, never sent directly) and handed to the chat's scheduler (the chat's domain when it schedules, a gateway; else the account's server) instead of the stream; its row is in `schedule list`, not the history, until the scheduler releases it, when it moves into the history as a sent message (`message <New>`). Refused now, nothing kept: {SCHEDULE UNSUPPORTED} (no scheduler known to serve the chat, or a secret chat or a room's private message), {SCHEDULE NOT_SUBSCRIBED} (a room we are not a MUC/Sub subscriber of), {SCHEDULE TOO_FAR} (past the scheduler's max-horizon, 365 days when it does not say), {SCHEDULE TOO_MANY} (the chat or the account at the scheduler's limit), {SCHEDULE NOT_READY} (the chat's OMEMO keys are still being fetched: try again), {SCHEDULE BAD_AT}. What the scheduler refuses later makes the row `failed` with its `error` (schedule <Changed>). Answers the scheduled row's timestamp, its key for schedule edit, cancel and send_now. An `at` less than 10 seconds ahead goes at once. Into an OMEMO chat, where an album goes as its files one by one and the caption after them, each is scheduled so (the caption a second later); the answer is then the last file's key. Since 1.1.5 a scheduled album in the clear keeps the one-message form of before (the caption and the urls as its body), which is still read. */
+    at?: TimestampUs;
+    /** The words sent with the files, as the caption message (see send_file's caption); may be empty. */
     caption?: string;
     /** The chat's JID. */
     chat: Jid;
-    /** Two files or more, in the order shown. */
+    /** Two files or more, in the order shown; each url file should carry its `hash`. */
     files: AlbumFile[];
+    /** Since 1.1.5. The stamp of the message this one answers (XEP-0461): carried by the caption message when there is a caption, else by the file's own message (an album's announcement; its first file when the files go one by one). */
+    reply_to_ts?: TimestampUs;
+    /** Since 1.1.4. Send it quietly (urn:tacky:silent:0, docs/protocol/silent-0.md): the message carries <silent xmlns='urn:tacky:silent:0'/> outside any encryption, and the recipient's client and push announce it with no sound, vibration or banner; the row keeps `silent` and a retry sends it again. A Telegram secret chat sends it as that protocol's silent flag, an OTR secret chat beside its body. */
+    silent?: boolean | 0 | 1;
     /** The XEP-0201 thread. */
     thread?: string;
     /** The thread this one branched from. */
@@ -4198,23 +4283,44 @@ export type MessageSendAlbumArgs = {
 export type MessageSendContactArgs = {
     /** The account's bare JID. */
     acc: Jid;
-    /** The bare JID of the contact shared. */
-    contact_jid: Jid;
+    /** The bare JID of the contact shared; one of contact_jid or tel is needed. */
+    contact_jid?: Jid;
     /** The chat's bare JID (a contact or a room). */
     jid: Jid;
-    /** The name to show for it. */
+    /** The name to show for it, at most 256 characters. */
     name?: string;
+    /** Since 1.1.4. Send it quietly (urn:tacky:silent:0, docs/protocol/silent-0.md): the message carries <silent xmlns='urn:tacky:silent:0'/> outside any encryption, and the recipient's client and push announce it with no sound, vibration or banner; the row keeps `silent` and a retry sends it again. A Telegram secret chat sends it as that protocol's silent flag, an OTR secret chat beside its body. */
+    silent?: boolean | 0 | 1;
+    /** Phone numbers, at most 8. */
+    tel?: string[];
+};
+
+export type MessageSendDiceArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+    /** The die: 🎲, 🎯, 🏀, ⚽, 🎳 or 🎰; anything else is an error. */
+    emoji: string;
+    /** The chat's bare JID (a contact or a room). */
+    jid: Jid;
+    /** Since 1.1.4. Send it quietly (urn:tacky:silent:0, docs/protocol/silent-0.md): the message carries <silent xmlns='urn:tacky:silent:0'/> outside any encryption, and the recipient's client and push announce it with no sound, vibration or banner; the row keeps `silent` and a retry sends it again. A Telegram secret chat sends it as that protocol's silent flag, an OTR secret chat beside its body. */
+    silent?: boolean | 0 | 1;
 };
 
 export type MessageSendFileArgs = {
     /** The account's bare JID. */
     acc: Jid;
+    /** Since 1.1.4. Schedule it (urn:tacky:schedule:0, docs/protocol/schedule-0.md): microseconds since the epoch when it is to go. It is built as a send is (encrypted, its files uploaded first, never sent directly) and handed to the chat's scheduler (the chat's domain when it schedules, a gateway; else the account's server) instead of the stream; its row is in `schedule list`, not the history, until the scheduler releases it, when it moves into the history as a sent message (`message <New>`). Refused now, nothing kept: {SCHEDULE UNSUPPORTED} (no scheduler known to serve the chat, or a secret chat or a room's private message), {SCHEDULE NOT_SUBSCRIBED} (a room we are not a MUC/Sub subscriber of), {SCHEDULE TOO_FAR} (past the scheduler's max-horizon, 365 days when it does not say), {SCHEDULE TOO_MANY} (the chat or the account at the scheduler's limit), {SCHEDULE NOT_READY} (the chat's OMEMO keys are still being fetched: try again), {SCHEDULE BAD_AT}. What the scheduler refuses later makes the row `failed` with its `error` (schedule <Changed>). Answers the scheduled row's timestamp, its key for schedule edit, cancel and send_now. An `at` less than 10 seconds ahead goes at once. */
+    at?: TimestampUs;
+    /** Since 1.1.5. Words shown under the file: sent after the file's message as a message of their own with <attach-to/> naming it (XEP-0367) and the XEP-0428 whole-body fallback for urn:xmpp:sfs:0, as anotherim-desktop sends a caption; in a room after the file's reflection, naming its stanza-id. The caption's row is folded into the file's (Message.caption_ts) and a client without XEP-0367 shows a file and a text. Empty: no caption. */
+    caption?: string;
     /** The chat's JID. */
     chat: Jid;
     /** A description of the file (XEP-0446 <desc/>), sent with its metadata; not the caption. */
     desc?: string;
     /** A note's length in milliseconds. */
     duration?: number;
+    /** Since 1.1.5. The file's SHA-256 (XEP-0300), base64, for a file given by its url: sent in its XEP-0446 metadata (anotherim-desktop takes a share only with a hash); a path is hashed by tacky. */
+    hash?: string;
     /** The original's height in pixels (XEP-0446 <height/>). */
     height?: number;
     /** `voice` or `video_note` for a recorded note. */
@@ -4225,6 +4331,10 @@ export type MessageSendFileArgs = {
     name?: string;
     /** The file on the host running Tacky. */
     path?: string;
+    /** Since 1.1.5. The stamp of the message this one answers (XEP-0461): carried by the caption message when there is a caption, else by the file's own message (an album's announcement; its first file when the files go one by one). */
+    reply_to_ts?: TimestampUs;
+    /** Since 1.1.4. Send it quietly (urn:tacky:silent:0, docs/protocol/silent-0.md): the message carries <silent xmlns='urn:tacky:silent:0'/> outside any encryption, and the recipient's client and push announce it with no sound, vibration or banner; the row keeps `silent` and a retry sends it again. A Telegram secret chat sends it as that protocol's silent flag, an OTR secret chat beside its body. */
+    silent?: boolean | 0 | 1;
     /** The size in bytes; empty when unknown. */
     size?: number | string;
     /** The XEP-0201 thread. */
@@ -4248,14 +4358,31 @@ export type MessageSendLocationArgs = {
     acc: Jid;
     /** Horizontal accuracy in metres. */
     accuracy?: number;
+    /** Since 1.1.5. The place's address, as one line (XEP-0080 <text/>). */
+    address?: string;
     /** The chat's bare JID (a contact or a room). */
     jid: Jid;
     /** Latitude in decimal degrees, WGS84. */
     lat: number;
     /** Longitude in decimal degrees, WGS84. */
     lon: number;
+    /** Since 1.1.5. The place's name (XEP-0080 <description/>), sent beside the geo: URI; the body then reads "Name, Address" and the URI on the next line. */
+    name?: string;
+    /** Since 1.1.4. Send it quietly (urn:tacky:silent:0, docs/protocol/silent-0.md): the message carries <silent xmlns='urn:tacky:silent:0'/> outside any encryption, and the recipient's client and push announce it with no sound, vibration or banner; the row keeps `silent` and a retry sends it again. A Telegram secret chat sends it as that protocol's silent flag, an OTR secret chat beside its body. */
+    silent?: boolean | 0 | 1;
     /** A description of the place. */
     text?: string;
+};
+
+export type MessageSetCaptionArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+    /** The new words; empty removes the caption. */
+    caption: string;
+    /** The chat's JID: a contact's bare JID, a room's, or a room occupant's for a private message. */
+    chat: Jid;
+    /** The media row's stamp. */
+    timestamp: TimestampUs;
 };
 
 export type MessageThreadIdArgs = {
@@ -5361,14 +5488,18 @@ export type PollsCloseArgs = {
 export type PollsSendArgs = {
     /** The account's bare JID. */
     acc: Jid;
+    /** Ask for the voters not to be shown: honoured by a gateway (Telegram); a vote sent by tacky is seen by the chat whatever this says. */
+    anonymous?: boolean | 0 | 1;
     /** The chat's bare JID (a contact or a room). */
     jid: Jid;
     /** Whether a vote may choose more than one option. */
-    multiple: boolean | 0 | 1;
+    multiple?: boolean | 0 | 1;
     /** The answers offered, at least two, in order. */
     options: string[];
     /** The question asked. */
     question: string;
+    /** Since 1.1.4. Send it quietly (urn:tacky:silent:0, docs/protocol/silent-0.md): the message carries <silent xmlns='urn:tacky:silent:0'/> outside any encryption, and the recipient's client and push announce it with no sound, vibration or banner; the row keeps `silent` and a retry sends it again. A Telegram secret chat sends it as that protocol's silent flag, an OTR secret chat beside its body. */
+    silent?: boolean | 0 | 1;
 };
 
 export type PollsVoteArgs = {
@@ -5680,6 +5811,51 @@ export type RosterUnsubscribeArgs = {
     jid: Jid;
 };
 
+export type ScheduleCancelArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+    /** The chat, as message send names it: a bare JID, or room@service?join for a room. */
+    chat: Jid;
+    /** The scheduled message's key: its `timestamp` in schedule list (what the send answered). */
+    timestamp: TimestampUs;
+};
+
+export type ScheduleEditArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+    /** The new time, microseconds since the epoch. */
+    at?: TimestampUs;
+    /** The new text. */
+    body?: string;
+    /** The chat, as message send names it: a bare JID, or room@service?join for a room. */
+    chat: Jid;
+    /** The scheduled message's key: its `timestamp` in schedule list (what the send answered). */
+    timestamp: TimestampUs;
+};
+
+export type ScheduleListArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+    /** One chat's only. */
+    chat?: Jid;
+};
+
+export type ScheduleSendNowArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+    /** The chat, as message send names it: a bare JID, or room@service?join for a room. */
+    chat: Jid;
+    /** The scheduled message's key: its `timestamp` in schedule list (what the send answered). */
+    timestamp: TimestampUs;
+};
+
+export type ScheduleSupportedArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+    /** The chat, as message send names it: a bare JID, or room@service?join for a room. */
+    chat: Jid;
+};
+
 export type SearchFormArgs = {
     /** The account's bare JID. */
     acc: Jid;
@@ -5875,10 +6051,14 @@ export type StickersRemovePackArgs = {
 export type StickersSendArgs = {
     /** The account's bare JID. */
     acc: Jid;
+    /** Since 1.1.4. Schedule it (urn:tacky:schedule:0, docs/protocol/schedule-0.md): microseconds since the epoch when it is to go. It is built as a send is (encrypted, its files uploaded first, never sent directly) and handed to the chat's scheduler (the chat's domain when it schedules, a gateway; else the account's server) instead of the stream; its row is in `schedule list`, not the history, until the scheduler releases it, when it moves into the history as a sent message (`message <New>`). Refused now, nothing kept: {SCHEDULE UNSUPPORTED} (no scheduler known to serve the chat, or a secret chat or a room's private message), {SCHEDULE NOT_SUBSCRIBED} (a room we are not a MUC/Sub subscriber of), {SCHEDULE TOO_FAR} (past the scheduler's max-horizon, 365 days when it does not say), {SCHEDULE TOO_MANY} (the chat or the account at the scheduler's limit), {SCHEDULE NOT_READY} (the chat's OMEMO keys are still being fetched: try again), {SCHEDULE BAD_AT}. What the scheduler refuses later makes the row `failed` with its `error` (schedule <Changed>). Answers the scheduled row's timestamp, its key for schedule edit, cancel and send_now. An `at` less than 10 seconds ahead goes at once. */
+    at?: TimestampUs;
     /** The chat, as `message send` names it: a bare JID, or room@service?join for a room. */
     jid: Jid;
     /** The pack's id (StickerPack.id). */
     pack_id: string;
+    /** Since 1.1.4. Send it quietly (urn:tacky:silent:0, docs/protocol/silent-0.md): the message carries <silent xmlns='urn:tacky:silent:0'/> outside any encryption, and the recipient's client and push announce it with no sound, vibration or banner; the row keeps `silent` and a retry sends it again. A Telegram secret chat sends it as that protocol's silent flag, an OTR secret chat beside its body. */
+    silent?: boolean | 0 | 1;
     /** The sticker's id within the pack (Sticker.id). */
     sticker_id: string;
 };
@@ -7570,6 +7750,8 @@ export type NotifyNotifyEvent = {
     jid?: Jid;
     mention?: boolean;
     nick?: string;
+    /** Since 1.1.4. The message asked to be announced quietly (docs/protocol/silent-0.md): post it with no sound, no vibration and no heads-up or banner where the platform separates those (Android's low-importance channel, iOS's passive level, the desktop's silent notification); it still lands in the tray. */
+    silent?: boolean;
     timestamp?: number;
     unread?: number;
 };
@@ -7586,6 +7768,8 @@ export type NotifySealedEvent = {
     kind: string;
     /** The occupant's nick for `pm` and `groupchat`, "" for `chat`. */
     nick?: string;
+    /** Since 1.1.4. The message carried the silent marker (urn:tacky:silent:0, or <no-notify xmlns='urn:xmpp:hints'/>) beside its payload: tell of it quietly. */
+    silent: boolean;
     /** When it arrived, in microseconds since the epoch. */
     timestamp: TimestampUs;
 };
@@ -7847,7 +8031,7 @@ export type PaymentReceiptEvent = {
     settled?: TimestampS;
 };
 
-/** A poll changed: a vote, a withdrawal or its close. No Tacky module emits it today. */
+/** A poll changed: a vote, a withdrawal, its author's results or its close. */
 export type PollsUpdatedEvent = {
     /** The account the event is about. */
     acc: Jid;
@@ -7855,6 +8039,8 @@ export type PollsUpdatedEvent = {
     jid?: Jid;
     /** The whole poll as it now stands. */
     poll?: Poll;
+    /** Since 1.1.5. The poll row's stamp. */
+    timestamp?: TimestampUs;
 };
 
 /** A contact's presence changed. */
@@ -7901,6 +8087,16 @@ export type RosterSubscribeEvent = {
     preauth?: boolean;
     status?: string;
     type?: string;
+};
+
+/** A chat's scheduled messages changed (one added, changed, failed, cancelled, sent; here or on another device, or by the scheduler): read schedule list for it again. */
+export type ScheduleChangedEvent = {
+    /** The account the event is about. */
+    acc: Jid;
+    /** The chat whose list changed. */
+    chat: Jid;
+    /** How many scheduled messages the chat has now (its chip's number). */
+    count: number;
 };
 
 /** The domain's services were found. */
@@ -8234,6 +8430,7 @@ export interface TackyEvents {
     'presence.Own': PresenceOwnEvent;
     'roster.Changed': RosterChangedEvent;
     'roster.Subscribe': RosterSubscribeEvent;
+    'schedule.Changed': ScheduleChangedEvent;
     'search.Services': SearchServicesEvent;
     'setting.CertificateUntrusted': SettingCertificateUntrustedEvent;
     'setting.Changed': SettingChangedEvent;
@@ -9621,7 +9818,7 @@ export class MessageWire {
         return this.#backend.request<T>('message', 'p2p_target', args);
     }
 
-    /** Every row of ours whose file is still only on this device -- `uploading`, or `failed` and waiting for retry_upload -- with the local path it is sent from, oldest first. For a host that keeps a copy of each file it sends and bounds those copies by a size: these are the ones it must keep, since without the file there is nothing to retry from. A row whose attachment names no path (a url the host uploaded itself, a direct transfer's) is left out. */
+    /** Every row of ours whose file is still only on this device -- `uploading`, or `failed` and waiting for retry_upload -- with the local path it is sent from, oldest first. For a host that keeps a copy of each file it sends and bounds those copies by a size: these are the ones it must keep, since without the file there is nothing to retry from. A row whose attachment names no path (a url the host uploaded itself, a direct transfer's) is left out. Since 1.1.4 a scheduled message's files too (schedule list's rows, keyed the same way), while they upload (`uploading`) and after their upload failed (`failed`, uploaded again by schedule send_now or edit), until they are up. */
     pending_uploads<T = PendingUpload[]>(args: MessagePendingUploadsArgs): Promise<T> {
         return this.#backend.request<T>('message', 'pending_uploads', args);
     }
@@ -9676,24 +9873,34 @@ export class MessageWire {
         return this.#backend.request<T>('message', 'send', args);
     }
 
-    /** Send several files as one message (an album, as anotherim-desktop sends them): one row holding every attachment and one stanza with a XEP-0447 file-sharing per file, the caption as its body. Files with a path are uploaded here one after another under the row's id; files with a url are already up. Into an encrypted chat each file goes as a send_file of its own and the caption as a message after them. A failed upload fails the row, and `retry_upload` goes on from the first file still without a url. */
-    send_album<T = string>(args: MessageSendAlbumArgs): Promise<T> {
+    /** Send several files as one album. Since 1.1.5, in the clear, anotherim-desktop's form (XEP-0447 with XEP-0367): every file is uploaded first (progress under the row's id), then one announcement carries a <file-sharing/> per file with its metadata and a SHA-256 and no source, then one message per file attaches its source (body url and OOB, so a client without XEP-0447 shows N files; recorded as aliases of the row, so retracting the album retracts them too), then the caption as its own message attached to the announcement (Message.caption_ts); in a room the sources and caption wait for the announcement's reflection and name its stanza-id. One row holds every attachment. A room that does not advertise urn:xmpp:sid:0 and urn:xmpp:mam:2, or a url file with no hash, sends the files one by one instead. Into an encrypted chat each file goes as a send_file of its own and the caption as one encrypted message attached to the last. A failed upload fails the row, and `retry_upload` goes on from the first file still without a url. The one-message form sent before 1.1.5 (the caption and urls as the body) is still read. */
+    send_album<T = TimestampUs>(args: MessageSendAlbumArgs): Promise<T> {
         return this.#backend.request<T>('message', 'send_album', args);
     }
 
-    /** Share a contact card in a chat: the contact's JID and a name, stored with content type `contact`. No XEP covers it; Tacky will use urn:tacky:contact:0, with the contact's xmpp: URI as the body a client without it shows. Reserved at 0.9.9-alpha6: until it is implemented every call fails with the error "not implemented: message send_contact (urn:tacky:contact:0; reserved in the API at 0.9.9-alpha6)", sends nothing and changes nothing. It will answer the new row's id. */
-    send_contact<T = string>(args: MessageSendContactArgs): Promise<T> {
+    /** Share a contact card in a chat (urn:tacky:contact:0, docs/protocol/contact-0.md, since 1.1.5): a <contact/> with the contact's JID, name and phones, inside the OMEMO envelope in an encrypted chat, and a body for a client without it ("👤 Name", the phones, the xmpp: URI) marked as its fallback. Stored with content type `contact`. Answers the stored row's timestamp, as `send` does. */
+    send_contact<T = TimestampUs>(args: MessageSendContactArgs): Promise<T> {
         return this.#backend.request<T>('message', 'send_contact', args);
     }
 
-    /** Send a file: upload it, then send the message that carries it. Answers the stored row's timestamp, the key its <New> carries (it used to answer ""). */
+    /** Since 1.1.5. Roll a die into a chat (urn:tacky:dice:0, docs/protocol/dice-0.md): tacky rolls with the secure RNG in the die's range and sends <dice/> with "🎲 4" as the fallback body; stored with content type `dice`. In a gateway's chat the network may roll again and correct the message with its own value, which the row then shows. Answers the stored row's timestamp. */
+    send_dice<T = TimestampUs>(args: MessageSendDiceArgs): Promise<T> {
+        return this.#backend.request<T>('message', 'send_dice', args);
+    }
+
+    /** Send a file: upload it, then send the message that carries it, and since 1.1.5 the caption after it. Answers the stored row's timestamp, the key its <New> carries (it used to answer ""). */
     send_file<T = TimestampUs>(args: MessageSendFileArgs): Promise<T> {
         return this.#backend.request<T>('message', 'send_file', args);
     }
 
-    /** Share a location in a chat (XEP-0080 User Location): a <geoloc/> in the message (inside the OMEMO envelope in an encrypted chat) with a geo: URI (RFC 5870, `u=` the accuracy) as the body other clients show, stored with content type `location`. Answers the stored row's timestamp, as `send` does. A received message with a <geoloc/>, or whose body is only a geo: URI, is stored as `location` too. */
+    /** Share a location in a chat (XEP-0080 User Location): a <geoloc/> in the message (inside the OMEMO envelope in an encrypted chat) with a geo: URI (RFC 5870, `u=` the accuracy) as the body other clients show, stored with content type `location`. Answers the stored row's timestamp, as `send` does. A received message with a <geoloc/>, or whose body is only a geo: URI, is stored as `location` too. Since 1.1.5 it carries the XEP-0428 fallback for the geoloc namespace over the whole body, reads a venue's name, address and page, and a live location (urn:tacky:live-location:0) whose moves are corrections of it; sending a live location is not offered. */
     send_location<T = TimestampUs>(args: MessageSendLocationArgs): Promise<T> {
         return this.#backend.request<T>('message', 'send_location', args);
+    }
+
+    /** Since 1.1.5. Set, change or remove the caption of one of our own media rows (a file or an album): with no caption attached it sends a new caption message attached to the row (XEP-0367), with one it corrects that message (XEP-0308), and an empty caption retracts it (XEP-0424; kept as history under preserve_history). The row comes again as `message <Edited>`. Answers the caption row's stamp, "" once removed. */
+    set_caption<T = string>(args: MessageSetCaptionArgs): Promise<T> {
+        return this.#backend.request<T>('message', 'set_caption', args);
     }
 
     /** The thread a client opens from a message: the id that names it and the thread the message is itself in. */
@@ -10432,7 +10639,7 @@ export class PaymentWire {
     }
 }
 
-/** Polls in a chat, reserved at 0.9.9-alpha6 and not implemented: every method fails with "not implemented: ... (urn:tacky:poll:0; reserved in the API at 0.9.9-alpha6)", sends nothing and advertises no disco feature. No XEP covers polls; Tacky will carry them in its own namespace, urn:tacky:poll:0, a plain-text body being the fallback. A poll is a message with content type `poll` (MessageContent.poll); votes and the close are messages naming its id, folded into it like reactions, and each change is announced as <Updated>. */
+/** Polls in a chat (urn:tacky:poll:0, docs/protocol/poll-0.md; implemented since 1.1.5, reserved at 0.9.9-alpha6). A poll is a message with content type `poll` (MessageContent.poll) and a fallback body listing its options; votes are bodyless messages naming it, folded into it like reactions (the last per voter wins, an empty one withdraws; a room's by occupant id, refused without one), never rows, unread or notified; its author's corrections close it or bring its <results/> (a gateway's tally). Each change is announced as <Updated> and the row's `message <Edited>`. The disco feature urn:tacky:poll:0 is advertised. */
 export class PollsWire {
     readonly #backend: WireBackend;
 
@@ -10440,17 +10647,17 @@ export class PollsWire {
         this.#backend = backend;
     }
 
-    /** Close a poll of ours: it takes no more votes. Reserved at 0.9.9-alpha6: until it is implemented every call fails with the error "not implemented: polls close (urn:tacky:poll:0; reserved in the API at 0.9.9-alpha6)", sends nothing and changes nothing. */
+    /** Close a poll of ours: a correction of it (XEP-0308) with closed='1'; it takes no more votes. */
     close<T = string>(args: PollsCloseArgs): Promise<T> {
         return this.#backend.request<T>('polls', 'close', args);
     }
 
-    /** Send a poll. Reserved at 0.9.9-alpha6: until it is implemented every call fails with the error "not implemented: polls send (urn:tacky:poll:0; reserved in the API at 0.9.9-alpha6)", sends nothing and changes nothing. It will answer the poll message's id (Poll.id). */
-    send<T = string>(args: PollsSendArgs): Promise<T> {
+    /** Send a poll: 2 to 12 options of at most 100 characters, a question of at most 300. Answers the stored row's timestamp; the poll's id (Poll.id) is in its content once known (in a room, after its reflection). */
+    send<T = TimestampUs>(args: PollsSendArgs): Promise<T> {
         return this.#backend.request<T>('polls', 'send', args);
     }
 
-    /** Vote in a poll, replacing our earlier vote. Reserved at 0.9.9-alpha6: until it is implemented every call fails with the error "not implemented: polls vote (urn:tacky:poll:0; reserved in the API at 0.9.9-alpha6)", sends nothing and changes nothing. */
+    /** Vote in a poll, replacing our earlier vote: a bodyless message naming the poll, inside the OMEMO envelope in an encrypted chat. Refused for a closed poll, choices out of range or more than one where the poll is not multiple. */
     vote<T = string>(args: PollsVoteArgs): Promise<T> {
         return this.#backend.request<T>('polls', 'vote', args);
     }
@@ -10631,7 +10838,7 @@ export class RosterWire {
         this.#backend.notify('roster', 'item', args);
     }
 
-    /** Ask a contact how long ago it was last online (XEP-0012 Last Activity, jabber:iq:last to its bare JID); RosterItem.last_seen is filled from the answer. Reserved in the API at 0.9.9-alpha6 and not implemented: every call answers the error "not implemented: roster last_activity (XEP-0012; reserved in the API at 0.9.9-alpha6)" and sends nothing. */
+    /** Ask a JID how long ago it was last online (XEP-0012 jabber:iq:last), implemented since 1.1.5: a contact's bare JID (its server answers, or a gateway for its users), a full JID (that client's idle time) or a server. Errors with the entity's refusal in words. */
     last_activity<T = LastActivity>(args: RosterLastActivityArgs): Promise<T> {
         return this.#backend.request<T>('roster', 'last_activity', args);
     }
@@ -10669,6 +10876,40 @@ export class RosterWire {
     /** Stop receiving a contact's presence, or withdraw our own request for it while it is unanswered (RFC 6121 3.3). */
     unsubscribe(args: RosterUnsubscribeArgs): void {
         this.#backend.notify('roster', 'unsubscribe', args);
+    }
+}
+
+/** Scheduled messages (urn:tacky:schedule:0, docs/protocol/schedule-0.md): a message written now and sent later by a scheduler, the chat's own domain when its disco#info lists the feature (a gateway to a network with scheduling of its own, which holds the message there) or else the account's server. message send, send_file, send_album and stickers send take `at` to schedule; this module lists, changes, cancels and sends them early. Every device of the account sees the same list: a device lists every scheduler it knows on each <Ready>, and again for a chat on each <changed/> headline its scheduler sends (taken only from that chat's scheduler). At the release the scheduler sends the message as the user (the server from the user's bare JID, into the archive and every resource's carbons); the copy is matched to the row by its origin-id before anything is decrypted, and the row, with the plaintext this device holds, moves into the history (message <New>). A row the scheduler no longer lists whose time is past waits, hidden, up to 30 days for that copy. Rooms: only while we are a MUC/Sub subscriber (the server's release comes from our bare JID). */
+export class ScheduleWire {
+    readonly #backend: WireBackend;
+
+    constructor(backend: WireBackend) {
+        this.#backend = backend;
+    }
+
+    /** Cancel a scheduled message: the scheduler deletes it (one it no longer has counts as deleted) and it goes from the list; it is never sent. The scheduler's refusal is the error. */
+    cancel<T = string>(args: ScheduleCancelArgs): Promise<T> {
+        return this.#backend.request<T>('schedule', 'cancel', args);
+    }
+
+    /** Change a scheduled message's text, its time, or both. A new text is for a message with no file, location or sticker (else the error): encrypted afresh as a send is, its mentions dropped, its reply kept. The scheduler's refusal is the error ({SCHEDULE TOO_FAR} past its horizon). A failed one goes back to scheduled; one never taken by the scheduler is submitted again. */
+    edit<T = string>(args: ScheduleEditArgs): Promise<T> {
+        return this.#backend.request<T>('schedule', 'edit', args);
+    }
+
+    /** The scheduled messages kept here, by their time: Messages with `scheduled_at`, `schedule_id` and `server_status` (`uploading`, `pending`, `scheduled` or `failed` with `error`), `is_outgoing` 1. Without `chat`, every chat's. Answers what is stored; the module lists from the schedulers on every <Ready> and on each <changed/> headline, and says <Changed> when a chat's list changed. */
+    list<T = Message[]>(args: ScheduleListArgs): Promise<T> {
+        return this.#backend.request<T>('schedule', 'list', args);
+    }
+
+    /** Send a scheduled message now: the scheduler releases it (a failed one is the retry; one never taken is submitted to go at once). It leaves the list and reaches the history when its copy comes back, as at its time. */
+    send_now<T = string>(args: ScheduleSendNowArgs): Promise<T> {
+        return this.#backend.request<T>('schedule', 'send_now', args);
+    }
+
+    /** Whether messages to the chat can be scheduled, asking the chat's domain and the account's server (XEP-0030) what this session has not asked yet. `reason` when not: `secret` (an OTR or Telegram secret chat), `pm` (a room's private message), `not_subscribed` (a room we are not a MUC/Sub subscriber of: offer it greyed, saying so), `unsupported` (no scheduler), `offline` (signed out, and the chat's scheduler not known yet: ask again once online). `max_at` is the latest time the scheduler takes (now plus its max-horizon); a time picker stops there. */
+    supported<T = ScheduleSupport>(args: ScheduleSupportedArgs): Promise<T> {
+        return this.#backend.request<T>('schedule', 'supported', args);
     }
 }
 
@@ -12349,12 +12590,20 @@ export class MessageTell {
         this.#backend.notify('message', 'send_contact', args);
     }
 
+    send_dice(args: MessageSendDiceArgs): void {
+        this.#backend.notify('message', 'send_dice', args);
+    }
+
     send_file(args: MessageSendFileArgs): void {
         this.#backend.notify('message', 'send_file', args);
     }
 
     send_location(args: MessageSendLocationArgs): void {
         this.#backend.notify('message', 'send_location', args);
+    }
+
+    set_caption(args: MessageSetCaptionArgs): void {
+        this.#backend.notify('message', 'set_caption', args);
     }
 
     thread_id(args: MessageThreadIdArgs): void {
@@ -13165,6 +13414,35 @@ export class RosterTell {
     }
 }
 
+/** `schedule` with every method sent as a notify (no token, no reply). */
+export class ScheduleTell {
+    readonly #backend: WireBackend;
+
+    constructor(backend: WireBackend) {
+        this.#backend = backend;
+    }
+
+    cancel(args: ScheduleCancelArgs): void {
+        this.#backend.notify('schedule', 'cancel', args);
+    }
+
+    edit(args: ScheduleEditArgs): void {
+        this.#backend.notify('schedule', 'edit', args);
+    }
+
+    list(args: ScheduleListArgs): void {
+        this.#backend.notify('schedule', 'list', args);
+    }
+
+    send_now(args: ScheduleSendNowArgs): void {
+        this.#backend.notify('schedule', 'send_now', args);
+    }
+
+    supported(args: ScheduleSupportedArgs): void {
+        this.#backend.notify('schedule', 'supported', args);
+    }
+}
+
 /** `search` with every method sent as a notify (no token, no reply). */
 export class SearchTell {
     readonly #backend: WireBackend;
@@ -13616,6 +13894,7 @@ export class TackyTell {
     readonly push: PushTell;
     readonly register: RegisterTell;
     readonly roster: RosterTell;
+    readonly schedule: ScheduleTell;
     readonly search: SearchTell;
     readonly setting: SettingTell;
     readonly spaces: SpacesTell;
@@ -13675,6 +13954,7 @@ export class TackyTell {
         this.push = new PushTell(backend);
         this.register = new RegisterTell(backend);
         this.roster = new RosterTell(backend);
+        this.schedule = new ScheduleTell(backend);
         this.search = new SearchTell(backend);
         this.setting = new SettingTell(backend);
         this.spaces = new SpacesTell(backend);
@@ -13738,6 +14018,7 @@ export class TackyWire {
     readonly push: PushWire;
     readonly register: RegisterWire;
     readonly roster: RosterWire;
+    readonly schedule: ScheduleWire;
     readonly search: SearchWire;
     readonly setting: SettingWire;
     readonly spaces: SpacesWire;
@@ -13798,6 +14079,7 @@ export class TackyWire {
         this.push = new PushWire(backend);
         this.register = new RegisterWire(backend);
         this.roster = new RosterWire(backend);
+        this.schedule = new ScheduleWire(backend);
         this.search = new SearchWire(backend);
         this.setting = new SettingWire(backend);
         this.spaces = new SpacesWire(backend);
@@ -14044,8 +14326,10 @@ export const METHOD_KINDS: Readonly<Record<string, 'notify' | 'request'>> = {
     'message.send': 'request',
     'message.send_album': 'request',
     'message.send_contact': 'request',
+    'message.send_dice': 'request',
     'message.send_file': 'request',
     'message.send_location': 'request',
+    'message.set_caption': 'request',
     'message.thread_id': 'request',
     'message.threads': 'request',
     'message.upload_slot': 'request',
@@ -14214,6 +14498,11 @@ export const METHOD_KINDS: Readonly<Record<string, 'notify' | 'request'>> = {
     'roster.subscribe': 'notify',
     'roster.subscription': 'request',
     'roster.unsubscribe': 'notify',
+    'schedule.cancel': 'request',
+    'schedule.edit': 'request',
+    'schedule.list': 'request',
+    'schedule.send_now': 'request',
+    'schedule.supported': 'request',
     'search.form': 'request',
     'search.listing': 'request',
     'search.services': 'request',
