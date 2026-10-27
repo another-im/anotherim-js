@@ -12,10 +12,13 @@
 //! The entry is the store's own since the audit of 2026-10-26 (finding 1):
 //! `message-store-device-key.store.TAG`, TAG naming the data directory
 //! (profile.rs, `store_scoped`), so the Flatpak beside the AppImage, a
-//! profile, a directory given by hand each keep their own. The name from
-//! before (`message-store-device-key`, or `.profile.NAME` under `--profile`)
-//! is read when the store's own entry keeps nothing, so a store encrypted
-//! before still opens; it is never written or removed here again. And
+//! profile, a directory given by hand each keep their own. Since the audit
+//! of 2026-10-27 (S1) TAG is over the directory normalised, with a config
+//! directory given by hand folded in. The names from before -- the one
+//! 0.7.5-rc1 gave the store (its directory as spelled), then
+//! `message-store-device-key`, or `.profile.NAME` under `--profile` -- are
+//! read in that order when the store's own entry keeps nothing, so a store
+//! encrypted before still opens; they are never written or removed here. And
 //! `device_key_create` hands back a key the entry keeps already rather than
 //! writing a new one over it (device_key.rs, `create_kept`).
 
@@ -36,10 +39,15 @@ fn keyring() -> Result<Keyring, VaultError> {
     keyring::Entry::new(SERVICE, &crate::profile::store_scoped(ENTRY)).map(Keyring).map_err(map_error)
 }
 
-/// The entry under the name from before the scoping by store: read only.
+/// The entries under the names from before, read only, in the order they
+/// are tried: the one 0.7.5-rc1 gave the store (profile.rs, `rc1_scoped`),
+/// then the one from before the scoping by store.
 #[cfg(not(target_os = "android"))]
-fn legacy() -> Result<Keyring, VaultError> {
-    keyring::Entry::new(SERVICE, &crate::profile::legacy_scoped(ENTRY)).map(Keyring).map_err(map_error)
+fn older() -> Vec<Keyring> {
+    [crate::profile::rc1_scoped(ENTRY), crate::profile::legacy_scoped(ENTRY)]
+        .iter()
+        .filter_map(|name| keyring::Entry::new(SERVICE, name).map(Keyring).ok())
+        .collect()
 }
 
 #[cfg(not(target_os = "android"))]
@@ -93,8 +101,8 @@ fn keyring() -> Result<NoVault, VaultError> {
 }
 
 #[cfg(target_os = "android")]
-fn legacy() -> Result<NoVault, VaultError> {
-    keyring()
+fn older() -> Vec<NoVault> {
+    Vec::new()
 }
 
 /// Off the runtime's threads: Secret Service is D-Bus round trips, and an unlock prompt may wait.
@@ -128,19 +136,22 @@ pub async fn device_key_create() -> Result<String, String> {
 }
 
 /// The key kept, in base64, or null: this store's own entry, else the one
-/// under the name from before the scoping by store.
+/// under the name 0.7.5-rc1 gave it, else the one from before the scoping
+/// by store.
 #[tauri::command]
 pub async fn device_key_read() -> Result<Option<String>, String> {
     blocking(|| {
         let own = keyring().map_err(|e| e.to_string())?;
-        let old = legacy().ok();
-        Ok(device_key::read_scoped(&own, old.as_ref().map(|o| o as &dyn Vault))?.map(|k| b64(&k)))
+        let old = older();
+        let old: Vec<&dyn Vault> = old.iter().map(|o| o as &dyn Vault).collect();
+        Ok(device_key::read_scoped(&own, &old)?.map(|k| b64(&k)))
     })
     .await
 }
 
-/// Forget this store's own key; the entry under the name from before is
-/// left, as it may be another install's.
+/// Forget this store's own key; the entries under the names from before are
+/// left, as they may be another install's (rc1's name included: another
+/// spelling of a directory is no proof it is this store's).
 #[tauri::command]
 pub async fn device_key_delete() -> Result<(), String> {
     blocking(|| keyring().map_err(|e| e.to_string())?.delete().map_err(|e| e.to_string())).await

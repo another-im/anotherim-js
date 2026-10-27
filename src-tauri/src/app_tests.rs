@@ -780,6 +780,13 @@ fn keys(cx: &Ctx) {
     let k2_own = crate::profile::store_scoped("message-store-presence-key");
     assert!(k1_own.starts_with("message-store-device-key.store."), "{k1_own}");
     let (k1_old, k2_old) = ("message-store-device-key", "message-store-presence-key");
+    // The names 0.7.5-rc1 gave the store (the audit of 2026-10-27, S1): the
+    // data directory as spelled. tools/coverage-shell-all.sh reaches the
+    // home's data directory through a link, so the store's own name, over
+    // the directory resolved, is another.
+    let k1_rc1 = crate::profile::rc1_scoped("message-store-device-key");
+    let k2_rc1 = crate::profile::rc1_scoped("message-store-presence-key");
+    assert_ne!(k1_rc1, k1_own, "XDG_DATA_HOME is not reached through a link here");
 
     assert_eq!(ok(&main, "device_key_probe", json!({})), json!(true));
     assert_eq!(ok(&main, "device_key_read", json!({})), Value::Null);
@@ -797,6 +804,20 @@ fn keys(cx: &Ctx) {
     // A store keyed under the old name still opens with it.
     let old = ok(&main, "device_key_read", json!({}));
     assert_eq!(b64(&old), vec![0x1e; 32]);
+    // A store keyed by rc1: its name before the oldest, and left by a delete.
+    store::put(SVC, &k1_rc1, Some(&[0xc1; 32]));
+    assert_eq!(b64(&ok(&main, "device_key_read", json!({}))), vec![0xc1; 32]);
+    ok(&main, "device_key_delete", json!({}));
+    assert_eq!(store::kept(SVC, &k1_rc1), Some(vec![0xc1; 32]), "rc1's entry is never removed");
+    assert_eq!(store::kept(SVC, k1_old), Some(vec![0x1e; 32]));
+    // Asked for a key, the one kept under rc1's name is no reason to make none:
+    // the store's own entry gets one, rc1's stays.
+    let mine = ok(&main, "device_key_create", json!({}));
+    assert_eq!(store::kept(SVC, &k1_own), Some(b64(&mine)));
+    assert_eq!(store::kept(SVC, &k1_rc1), Some(vec![0xc1; 32]));
+    ok(&main, "device_key_delete", json!({}));
+    assert_eq!(store::kept(SVC, &k1_own), None);
+    store::put(SVC, &k1_rc1, None);
     store::put(SVC, k1_old, None);
     assert_eq!(ok(&main, "device_key_read", json!({})), Value::Null);
     ok(&main, "device_key_delete", json!({}));
@@ -830,6 +851,13 @@ fn keys(cx: &Ctx) {
     assert_eq!(store::kept(SVC, &k2_own), Some(b64(&k2["key"])));
     ok(&main, "presence_key_delete", json!({}));
     assert_eq!(store::kept(SVC, k2_old), Some(vec![0x2e; 32]), "the old entry is never removed");
+    // A store split by rc1: its K2 before the oldest, and left by a delete.
+    store::put(SVC, &k2_rc1, Some(&[0xc2; 32]));
+    assert_eq!(b64(&ok(&main, "presence_key_read", json!({ "reason": "unlock" }))["key"]), vec![0xc2; 32]);
+    ok(&main, "presence_key_delete", json!({}));
+    assert_eq!(store::kept(SVC, &k2_rc1), Some(vec![0xc2; 32]), "rc1's entry is never removed");
+    assert_eq!(store::kept(SVC, k2_old), Some(vec![0x2e; 32]));
+    store::put(SVC, &k2_rc1, None);
     store::put(SVC, k2_old, None);
     assert_eq!(ok(&main, "presence_key_read", json!({ "reason": "unlock" })), Value::Null);
     store::FAIL.store(1, Ordering::SeqCst);
