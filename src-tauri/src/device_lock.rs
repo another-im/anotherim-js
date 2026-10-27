@@ -5,25 +5,25 @@
 //!
 //! The store's main tier -- every account's messages -- opens with K2, which
 //! the platform releases only to the person: Touch ID or the password on a
-//! Mac, Windows Hello on Windows (presence_keyring.rs). When Windows'
-//! session locks, or the Mac goes to sleep, the shell asks libtacky to
-//! close that tier again (`storage close_main`): its stores shut, K2 dropped, the accounts kept connected in
+//! Mac, Windows Hello on Windows (presence_keyring.rs). When the computer
+//! goes to sleep, the shell asks libtacky to close that tier again
+//! (`storage close_main`): its stores shut, K2 dropped, the accounts kept connected in
 //! the call tier so calls still ring, and what arrives meanwhile kept sealed
 //! for the main tier. The page reloads on libtacky's `storage <Locked>
 //! -reason main` and its storage gate asks for K2 at the next show
 //! (ui/src/state/device-lock.ts); the `device-locked` event arms that prompt
-//! again where the tier was closed already. When the session unlocks (on
-//! the Mac: the screen unlocked after the wake), a close libtacky was
-//! still holding back (a call or a transfer under way) is called off: the
-//! person is back.
+//! again where the tier was closed already. When the person is back after
+//! the wake (the screen unlocked), a close libtacky was still holding back
+//! (a call or a transfer under way) is called off.
 //!
-//! On the Mac only the system's sleep closes the tier, not the screen's
-//! lock (the user, 2026-10-27: "macos build locking too by timeout.. it
-//! should ask only after first launch and after suspend resume"): the lock
-//! screen, the screen saver, the display's sleep and the idle timeout that
-//! brings them only hold the gate's prompt while they last
-//! (`device-screen-off`, [MacLock]). Touch ID is asked at the app's start
-//! and after a sleep, nowhere else.
+//! Only the system's sleep closes the tier, not the screen's or the
+//! session's lock (the user, 2026-10-27: "macos build locking too by
+//! timeout.. it should ask only after first launch and after suspend
+//! resume", then "windows hello follows same rules as mac"): the lock
+//! screen, Win+L, the screen saver, the display's sleep and the idle
+//! timeout that brings them only hold the gate's prompt while they last
+//! (`device-screen-off`, [SleepLock]). Touch ID and Windows Hello are asked
+//! at the app's start and after a sleep, nowhere else.
 //!
 //! The page hears the unlock too (`device-unlocked`), and can ask whether
 //! the screen is locked right now (`device_screen_locked`, the shell's
@@ -44,11 +44,21 @@
 //! What the platforms say, and what the shell sends for it, as plain `std`
 //! (`make test-shell`); the hooks themselves are device_lock_watch.rs.
 
-/// What the platform said.
+/// A close of the main tier, or its cancel ([request]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Change {
     Locked,
     Unlocked,
+}
+
+/// What the platform said: the screen's (the session's) lock and unlock,
+/// the system's sleep and wake.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Event {
+    ScreenLocked,
+    ScreenUnlocked,
+    WillSleep,
+    DidWake,
 }
 
 /// `WM_WTSSESSION_CHANGE`: Windows' word on the session, to a window that
@@ -59,15 +69,25 @@ pub const WM_WTSSESSION_CHANGE: u32 = 0x02B1;
 pub const WTS_SESSION_LOCK: usize = 0x7;
 /// Its `wParam` when the session is unlocked again.
 pub const WTS_SESSION_UNLOCK: usize = 0x8;
+/// `WM_POWERBROADCAST`: the system's sleep and wake, to every top-level
+/// window and to one registered with `RegisterSuspendResumeNotification`.
+pub const WM_POWERBROADCAST: u32 = 0x0218;
+/// Its `wParam` as the system suspends (sleep, hibernation; on a Modern
+/// Standby machine, possibly late, once the standby goes deep).
+pub const PBT_APMSUSPEND: usize = 0x4;
+/// As it resumes for the person (a key, the lid), after the automatic one.
+pub const PBT_APMRESUMESUSPEND: usize = 0x7;
+/// As it resumes at all: always sent, before PBT_APMRESUMESUSPEND.
+pub const PBT_APMRESUMEAUTOMATIC: usize = 0x12;
 
-/// A window message, as a change: only the session's lock and unlock.
-pub fn from_wts(msg: u32, wparam: usize) -> Option<Change> {
-    if msg != WM_WTSSESSION_CHANGE {
-        return None;
-    }
-    match wparam {
-        WTS_SESSION_LOCK => Some(Change::Locked),
-        WTS_SESSION_UNLOCK => Some(Change::Unlocked),
+/// A window message, as what Windows said: the session's lock and unlock,
+/// the system's suspend and resume.
+pub fn from_win(msg: u32, wparam: usize) -> Option<Event> {
+    match (msg, wparam) {
+        (WM_WTSSESSION_CHANGE, WTS_SESSION_LOCK) => Some(Event::ScreenLocked),
+        (WM_WTSSESSION_CHANGE, WTS_SESSION_UNLOCK) => Some(Event::ScreenUnlocked),
+        (WM_POWERBROADCAST, PBT_APMSUSPEND) => Some(Event::WillSleep),
+        (WM_POWERBROADCAST, PBT_APMRESUMEAUTOMATIC | PBT_APMRESUMESUSPEND) => Some(Event::DidWake),
         _ => None,
     }
 }
@@ -86,28 +106,14 @@ pub const MAC_WILL_SLEEP: &str = "NSWorkspaceWillSleepNotification";
 /// And as it wakes (`NSWorkspaceDidWakeNotification`).
 pub const MAC_DID_WAKE: &str = "NSWorkspaceDidWakeNotification";
 
-/// What the Mac said. Only its sleep closes the messages (the user,
-/// 2026-10-27: "macos build locking too by timeout.. it should ask only
-/// after first launch and after suspend resume"): the screen's lock -- the
-/// lock screen, the screen saver, the display's sleep, an idle timeout --
-/// only holds the gate's prompt, which would fail behind it, until the
-/// screen is unlocked.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum MacEvent {
-    ScreenLocked,
-    ScreenUnlocked,
-    WillSleep,
-    DidWake,
-}
-
 /// A notification's name, as what the Mac said: the distributed centre's
 /// screen lock and unlock, the workspace centre's sleep and wake.
-pub fn from_mac(name: &str) -> Option<MacEvent> {
+pub fn from_mac(name: &str) -> Option<Event> {
     match name {
-        MAC_LOCKED => Some(MacEvent::ScreenLocked),
-        MAC_UNLOCKED => Some(MacEvent::ScreenUnlocked),
-        MAC_WILL_SLEEP => Some(MacEvent::WillSleep),
-        MAC_DID_WAKE => Some(MacEvent::DidWake),
+        MAC_LOCKED => Some(Event::ScreenLocked),
+        MAC_UNLOCKED => Some(Event::ScreenUnlocked),
+        MAC_WILL_SLEEP => Some(Event::WillSleep),
+        MAC_DID_WAKE => Some(Event::DidWake),
         _ => None,
     }
 }
@@ -115,77 +121,90 @@ pub fn from_mac(name: &str) -> Option<MacEvent> {
 /// How long after the wake the shell waits for the screen's lock to be
 /// said before it takes the person to be back at an unlocked screen. A
 /// password asked "after 5 minutes" locks the screen at the wake, and its
-/// notification may come a moment after `NSWorkspaceDidWakeNotification`;
-/// a prompt put up before it would fail behind the lock screen.
+/// word may come a moment after the wake's; a prompt put up before it
+/// would fail behind the lock screen.
 pub const WAKE_SETTLE_MS: u64 = 2000;
 
-/// What the shell does for what the Mac said, in order.
+/// What the shell does for what the platform said, in order.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Step {
     /// Tell every page window this event.
     Page(&'static str),
     /// Send libtacky this `(module, method, args)`.
     Ask(&'static str, &'static str, &'static str),
-    /// Call [MacLock::settled] with this number after [WAKE_SETTLE_MS].
+    /// Call [SleepLock::settled] with this number after [WAKE_SETTLE_MS].
     Settle(u64),
 }
 
-/// The Mac's lock as the shell keeps it. The sleep closes the main tier
-/// (`storage close_main`, held back by libtacky while a call or a transfer
-/// is under way) and tells the pages `device-locked`, which arms the
-/// gate's prompt and holds it; the wake, once the screen is unlocked (or
-/// [WAKE_SETTLE_MS] after it where no lock was said), tells them
-/// `device-unlocked`, at which the prompt comes, and calls off a close
-/// libtacky was still holding back. The screen's lock alone tells them
+/// The device's lock as the shell keeps it, the Mac's and Windows' alike.
+/// The sleep closes the main tier (`storage close_main`, held back by
+/// libtacky while a call or a transfer is under way) and tells the pages
+/// `device-locked`, which arms the gate's prompt and holds it; the wake,
+/// once the screen is unlocked (or [WAKE_SETTLE_MS] after it where no lock
+/// was said), tells them `device-unlocked`, at which the prompt comes, and
+/// calls off a close libtacky was still holding back. A wake with no sleep
+/// heard before it (a Modern Standby machine that said its suspend late or
+/// never) counts as both. The screen's lock alone tells them
 /// `device-screen-off` (the prompt held, nothing closed) and its unlock
 /// `device-unlocked`.
 #[derive(Debug)]
-pub struct MacLock {
+pub struct SleepLock {
     /// The screen is locked, as last said.
     screen: bool,
     /// Asleep, or woken and not yet settled.
     asleep: bool,
-    /// A sleep's close was asked and not yet called off.
+    /// A sleep's close was asked and the person is not back yet.
     closed: bool,
     /// The sleeps heard: a settle from before the last sleep is stale.
     sleeps: u64,
 }
 
-impl Default for MacLock {
+impl Default for SleepLock {
     fn default() -> Self {
         Self::new()
     }
 }
 
-impl MacLock {
+impl SleepLock {
     /// Awake, the screen unlocked (the app is started by someone at it).
     pub const fn new() -> Self {
         Self { screen: false, asleep: false, closed: false, sleeps: 0 }
     }
 
-    /// What to do for what the Mac said.
-    pub fn heard(&mut self, event: MacEvent) -> Vec<Step> {
+    /// What to do for what the platform said.
+    pub fn heard(&mut self, event: Event) -> Vec<Step> {
         match event {
-            MacEvent::ScreenLocked => {
+            Event::ScreenLocked => {
                 self.screen = true;
                 vec![Step::Page(PAGE_SCREEN_OFF_EVENT)]
             }
-            MacEvent::ScreenUnlocked => {
+            Event::ScreenUnlocked => {
                 self.screen = false;
                 // Woken and not settled: the settle tells the pages.
                 if self.asleep { Vec::new() } else { self.back() }
             }
-            MacEvent::WillSleep => {
-                self.asleep = true;
-                self.closed = true;
-                self.sleeps += 1;
-                let (module, method, args) = request(Change::Locked);
-                vec![Step::Page(PAGE_EVENT), Step::Ask(module, method, args)]
-            }
-            MacEvent::DidWake => {
-                if self.asleep { vec![Step::Settle(self.sleeps)] } else { Vec::new() }
+            Event::WillSleep => self.sleep(),
+            Event::DidWake => {
+                // Windows says its resume twice (automatic, then the
+                // person's): a wake while the last one waits is the same.
+                if self.asleep || self.closed {
+                    self.asleep = true;
+                    return vec![Step::Settle(self.sleeps)];
+                }
+                // Woken with no sleep heard: it slept all the same.
+                let mut steps = self.sleep();
+                steps.push(Step::Settle(self.sleeps));
+                steps
             }
         }
+    }
+
+    fn sleep(&mut self) -> Vec<Step> {
+        self.asleep = true;
+        self.closed = true;
+        self.sleeps += 1;
+        let (module, method, args) = request(Change::Locked);
+        vec![Step::Page(PAGE_EVENT), Step::Ask(module, method, args)]
     }
 
     /// The wake's wait is over ([Step::Settle] with `sleeps`): the person
@@ -209,8 +228,8 @@ impl MacLock {
         steps
     }
 
-    /// Whether a page's prompt is to wait: the screen locked, or the Mac
-    /// asleep or just woken.
+    /// Whether a page's prompt is to wait: the screen locked, or the
+    /// computer asleep or just woken.
     pub fn held(&self) -> bool {
         self.screen || self.asleep
     }
@@ -230,28 +249,15 @@ pub fn request(change: Change) -> (&'static str, &'static str, &'static str) {
 pub const PAGE_EVENT: &str = "device-locked";
 /// And when it is unlocked again: the storage gate's prompt comes then.
 pub const PAGE_UNLOCK_EVENT: &str = "device-unlocked";
-/// The Mac's screen locked with nothing closed: the gate's prompt, if it
-/// is up, waits for `device-unlocked`.
+/// The screen locked with nothing closed: the gate's prompt, if it is
+/// up, waits for `device-unlocked`.
 pub const PAGE_SCREEN_OFF_EVENT: &str = "device-screen-off";
-
-/// The page event for a change.
-pub fn page_event(change: Change) -> &'static str {
-    match change {
-        Change::Locked => PAGE_EVENT,
-        Change::Unlocked => PAGE_UNLOCK_EVENT,
-    }
-}
 
 /// The last word heard: whether the screen is locked now. False until a
 /// lock is heard (the app is started by someone at an unlocked screen).
 static SCREEN_LOCKED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
-/// Remember a change, for [screen_locked].
-pub fn note(change: Change) {
-    note_held(change == Change::Locked);
-}
-
-/// Remember whether a page's prompt is to wait (the Mac's [MacLock::held]).
+/// Remember whether a page's prompt is to wait ([SleepLock::held]).
 pub fn note_held(held: bool) {
     SCREEN_LOCKED.store(held, std::sync::atomic::Ordering::SeqCst);
 }
@@ -268,23 +274,30 @@ mod tests {
     use super::*;
 
     #[test]
-    fn windows_session_lock_and_unlock_are_the_only_changes() {
-        assert_eq!(from_wts(WM_WTSSESSION_CHANGE, WTS_SESSION_LOCK), Some(Change::Locked));
-        assert_eq!(from_wts(WM_WTSSESSION_CHANGE, WTS_SESSION_UNLOCK), Some(Change::Unlocked));
+    fn windows_session_lock_and_power_messages_are_the_events() {
+        assert_eq!(from_win(WM_WTSSESSION_CHANGE, WTS_SESSION_LOCK), Some(Event::ScreenLocked));
+        assert_eq!(from_win(WM_WTSSESSION_CHANGE, WTS_SESSION_UNLOCK), Some(Event::ScreenUnlocked));
         // Console connect/disconnect, remote sessions, logon: not a lock.
         for other in [0x1usize, 0x2, 0x3, 0x4, 0x5, 0x6, 0x9] {
-            assert_eq!(from_wts(WM_WTSSESSION_CHANGE, other), None);
+            assert_eq!(from_win(WM_WTSSESSION_CHANGE, other), None);
+        }
+        assert_eq!(from_win(0x0218, 0x4), Some(Event::WillSleep));
+        assert_eq!(from_win(0x0218, 0x12), Some(Event::DidWake));
+        assert_eq!(from_win(0x0218, 0x7), Some(Event::DidWake));
+        // The battery's and the power source's words are nothing.
+        for other in [0x8usize, 0x9, 0xA, 0x8013] {
+            assert_eq!(from_win(WM_POWERBROADCAST, other), None);
         }
         // Another message with the same wParam is nothing.
-        assert_eq!(from_wts(0x0010, WTS_SESSION_LOCK), None);
+        assert_eq!(from_win(0x0010, WTS_SESSION_LOCK), None);
     }
 
     #[test]
     fn the_mac_notifications_are_its_screen_and_its_sleep() {
-        assert_eq!(from_mac("com.apple.screenIsLocked"), Some(MacEvent::ScreenLocked));
-        assert_eq!(from_mac("com.apple.screenIsUnlocked"), Some(MacEvent::ScreenUnlocked));
-        assert_eq!(from_mac("NSWorkspaceWillSleepNotification"), Some(MacEvent::WillSleep));
-        assert_eq!(from_mac("NSWorkspaceDidWakeNotification"), Some(MacEvent::DidWake));
+        assert_eq!(from_mac("com.apple.screenIsLocked"), Some(Event::ScreenLocked));
+        assert_eq!(from_mac("com.apple.screenIsUnlocked"), Some(Event::ScreenUnlocked));
+        assert_eq!(from_mac("NSWorkspaceWillSleepNotification"), Some(Event::WillSleep));
+        assert_eq!(from_mac("NSWorkspaceDidWakeNotification"), Some(Event::DidWake));
         // The display's sleep and the screen saver are not the Mac's.
         assert_eq!(from_mac("NSWorkspaceScreensDidSleepNotification"), None);
         assert_eq!(from_mac("com.apple.screensaver.didstart"), None);
@@ -295,74 +308,99 @@ mod tests {
     const CANCEL: Step = Step::Ask("storage", "close_main", "{\"cancel\":true}");
 
     #[test]
-    fn the_mac_screen_lock_closes_nothing_and_only_holds_the_prompt() {
-        // The user, 2026-10-27: "macos build locking too by timeout".
-        let mut mac = MacLock::default();
-        assert_eq!(mac.heard(MacEvent::ScreenLocked), vec![Step::Page("device-screen-off")]);
-        assert!(mac.held(), "a prompt behind the lock screen would fail");
-        assert_eq!(mac.heard(MacEvent::ScreenUnlocked), vec![Step::Page("device-unlocked")], "no close to call off");
-        assert!(!mac.held());
+    fn the_screen_lock_closes_nothing_and_only_holds_the_prompt() {
+        // The user, 2026-10-27: "macos build locking too by timeout"; Win+L alike.
+        let mut lock = SleepLock::default();
+        assert_eq!(lock.heard(Event::ScreenLocked), vec![Step::Page("device-screen-off")]);
+        assert!(lock.held(), "a prompt behind the lock screen would fail");
+        assert_eq!(lock.heard(Event::ScreenUnlocked), vec![Step::Page("device-unlocked")], "no close to call off");
+        assert!(!lock.held());
     }
 
     #[test]
-    fn the_mac_sleep_closes_the_tier_and_the_unlock_after_the_wake_brings_the_prompt() {
-        let mut mac = MacLock::default();
-        // The lid closed with a password asked: the screen locks, then the Mac sleeps.
-        mac.heard(MacEvent::ScreenLocked);
-        assert_eq!(mac.heard(MacEvent::WillSleep), vec![Step::Page("device-locked"), CLOSE]);
-        assert!(mac.held());
-        assert_eq!(mac.heard(MacEvent::DidWake), vec![Step::Settle(1)]);
+    fn the_sleep_closes_the_tier_and_the_unlock_after_the_wake_brings_the_prompt() {
+        let mut lock = SleepLock::default();
+        // The lid closed with a password asked: the screen locks, then the computer sleeps.
+        lock.heard(Event::ScreenLocked);
+        assert_eq!(lock.heard(Event::WillSleep), vec![Step::Page("device-locked"), CLOSE]);
+        assert!(lock.held());
+        assert_eq!(lock.heard(Event::DidWake), vec![Step::Settle(1)]);
         // The wait ends with the screen still locked: still held.
-        assert_eq!(mac.settled(1), vec![]);
-        assert!(mac.held());
+        assert_eq!(lock.settled(1), vec![]);
+        assert!(lock.held());
         // The password typed: the prompt comes, a close held back for a call is called off.
-        assert_eq!(mac.heard(MacEvent::ScreenUnlocked), vec![Step::Page("device-unlocked"), CANCEL]);
-        assert!(!mac.held());
+        assert_eq!(lock.heard(Event::ScreenUnlocked), vec![Step::Page("device-unlocked"), CANCEL]);
+        assert!(!lock.held());
         // Later screen locks call nothing off.
-        mac.heard(MacEvent::ScreenLocked);
-        assert_eq!(mac.heard(MacEvent::ScreenUnlocked), vec![Step::Page("device-unlocked")]);
+        lock.heard(Event::ScreenLocked);
+        assert_eq!(lock.heard(Event::ScreenUnlocked), vec![Step::Page("device-unlocked")]);
     }
 
     #[test]
     fn a_wake_with_no_password_brings_the_prompt_once_its_wait_is_over() {
-        let mut mac = MacLock::default();
-        mac.heard(MacEvent::WillSleep);
-        assert_eq!(mac.heard(MacEvent::DidWake), vec![Step::Settle(1)]);
-        assert!(mac.held(), "the screen's lock may still be said");
-        assert_eq!(mac.settled(1), vec![Step::Page("device-unlocked"), CANCEL]);
-        assert!(!mac.held());
-        assert_eq!(mac.settled(1), vec![], "once");
+        let mut lock = SleepLock::default();
+        lock.heard(Event::WillSleep);
+        assert_eq!(lock.heard(Event::DidWake), vec![Step::Settle(1)]);
+        assert!(lock.held(), "the screen's lock may still be said");
+        assert_eq!(lock.settled(1), vec![Step::Page("device-unlocked"), CANCEL]);
+        assert!(!lock.held());
+        assert_eq!(lock.settled(1), vec![], "once");
     }
 
     #[test]
     fn a_lock_said_just_after_the_wake_holds_the_prompt_to_the_unlock() {
-        let mut mac = MacLock::default();
-        mac.heard(MacEvent::WillSleep);
-        mac.heard(MacEvent::DidWake);
-        mac.heard(MacEvent::ScreenLocked);
-        assert_eq!(mac.settled(1), vec![]);
-        assert_eq!(mac.heard(MacEvent::ScreenUnlocked), vec![Step::Page("device-unlocked"), CANCEL]);
+        let mut lock = SleepLock::default();
+        lock.heard(Event::WillSleep);
+        lock.heard(Event::DidWake);
+        lock.heard(Event::ScreenLocked);
+        assert_eq!(lock.settled(1), vec![]);
+        assert_eq!(lock.heard(Event::ScreenUnlocked), vec![Step::Page("device-unlocked"), CANCEL]);
         // An unlock inside the wait leaves the telling to the settle.
-        mac.heard(MacEvent::WillSleep);
-        mac.heard(MacEvent::DidWake);
-        mac.heard(MacEvent::ScreenLocked);
-        assert_eq!(mac.heard(MacEvent::ScreenUnlocked), vec![]);
-        assert_eq!(mac.settled(2), vec![Step::Page("device-unlocked"), CANCEL]);
+        lock.heard(Event::WillSleep);
+        lock.heard(Event::DidWake);
+        lock.heard(Event::ScreenLocked);
+        assert_eq!(lock.heard(Event::ScreenUnlocked), vec![]);
+        assert_eq!(lock.settled(2), vec![Step::Page("device-unlocked"), CANCEL]);
     }
 
     #[test]
     fn a_settle_from_before_the_next_sleep_is_stale() {
-        let mut mac = MacLock::default();
-        mac.heard(MacEvent::WillSleep);
-        mac.heard(MacEvent::DidWake);
+        let mut lock = SleepLock::default();
+        lock.heard(Event::WillSleep);
+        lock.heard(Event::DidWake);
         // Back to sleep inside the wait.
-        mac.heard(MacEvent::WillSleep);
-        assert_eq!(mac.settled(1), vec![]);
-        assert!(mac.held());
-        assert_eq!(mac.heard(MacEvent::DidWake), vec![Step::Settle(2)]);
-        assert_eq!(mac.settled(2), vec![Step::Page("device-unlocked"), CANCEL]);
-        // A wake with no sleep heard is nothing.
-        assert_eq!(mac.heard(MacEvent::DidWake), vec![]);
+        lock.heard(Event::WillSleep);
+        assert_eq!(lock.settled(1), vec![]);
+        assert!(lock.held());
+        assert_eq!(lock.heard(Event::DidWake), vec![Step::Settle(2)]);
+        assert_eq!(lock.settled(2), vec![Step::Page("device-unlocked"), CANCEL]);
+    }
+
+    #[test]
+    fn windows_two_resumes_are_one_wake() {
+        // PBT_APMRESUMEAUTOMATIC, then PBT_APMRESUMESUSPEND at the person's key.
+        let mut lock = SleepLock::default();
+        lock.heard(Event::ScreenLocked);
+        lock.heard(Event::WillSleep);
+        assert_eq!(lock.heard(Event::DidWake), vec![Step::Settle(1)]);
+        assert_eq!(lock.heard(Event::DidWake), vec![Step::Settle(1)], "inside the wait");
+        assert_eq!(lock.settled(1), vec![]);
+        assert_eq!(lock.settled(1), vec![]);
+        // After the wait, the person not back yet: still the same wake, no second close.
+        assert_eq!(lock.heard(Event::DidWake), vec![Step::Settle(1)]);
+        assert_eq!(lock.settled(1), vec![]);
+        assert_eq!(lock.heard(Event::ScreenUnlocked), vec![Step::Page("device-unlocked"), CANCEL]);
+    }
+
+    #[test]
+    fn a_wake_with_no_sleep_heard_slept_all_the_same() {
+        // A Modern Standby machine that said its suspend late, or never.
+        let mut lock = SleepLock::default();
+        assert_eq!(lock.heard(Event::DidWake), vec![Step::Page("device-locked"), CLOSE, Step::Settle(1)]);
+        assert!(lock.held());
+        assert_eq!(lock.settled(1), vec![Step::Page("device-unlocked"), CANCEL]);
+        // The suspend said after the person came back is a sleep of its own.
+        assert_eq!(lock.heard(Event::WillSleep), vec![Step::Page("device-locked"), CLOSE]);
     }
 
     #[test]
@@ -374,15 +412,11 @@ mod tests {
     }
 
     #[test]
-    fn the_page_hears_both_and_the_shell_remembers_the_last() {
-        assert_eq!(page_event(Change::Locked), "device-locked");
-        assert_eq!(page_event(Change::Unlocked), "device-unlocked");
+    fn the_shell_remembers_whether_a_prompt_is_to_wait() {
         assert!(!screen_locked(), "unlocked until a lock is heard");
-        note(Change::Locked);
+        note_held(true);
         assert!(screen_locked());
-        note(Change::Locked);
-        assert!(screen_locked());
-        note(Change::Unlocked);
+        note_held(false);
         assert!(!screen_locked());
     }
 }

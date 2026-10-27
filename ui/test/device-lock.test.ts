@@ -332,7 +332,7 @@ describe('the privacy page’s line', () => {
             'Your messages close when the phone locks and reopen when you unlock it. Once the app is closed in recent apps, or the phone restarts, they open again with your fingerprint, face or screen lock.',
         );
         expect(lockLine(split, { os: 'macos', presence: { available: true, hardware: true, kind: 'secure-enclave' } })).toContain('when the Mac sleeps');
-        expect(lockLine(split, { os: 'windows', presence: { available: true, hardware: true, kind: 'windows-hello' } })).toContain('Windows Hello');
+        expect(lockLine(split, { os: 'windows', presence: { available: true, hardware: true, kind: 'windows-hello' } })).toBe('Your messages lock when the PC sleeps and open again with Windows Hello.');
     });
 
     it('says nothing on Linux, without Hello, on a phone with no secure lock, or on a store not split', () => {

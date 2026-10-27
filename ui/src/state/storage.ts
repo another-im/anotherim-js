@@ -51,9 +51,13 @@ export function cancelled(error: string): boolean {
 /**
  * Why the presence key did not open the messages, as a word the gate words
  * (`mainFailureText`): `failed` (refused, broken), `gone` (no key kept
- * here any more), or '' (it did, or the person cancelled).
+ * here any more), `unavailable` (the platform could not ask now: Windows
+ * Hello over a remote session or while its PIN is reset, the TPM locked
+ * out after too many tries, Touch ID locked out -- the gate says try again
+ * and never offers to start over for it), or '' (it did, or the person
+ * cancelled).
  */
-export type MainFailure = '' | 'failed' | 'gone';
+export type MainFailure = '' | 'failed' | 'gone' | 'unavailable';
 
 /**
  * The gate's hold over the store: '' none; `migrate` an unsplit store this
@@ -439,6 +443,7 @@ export class StorageControl extends Observable {
     mainFailureText(failure: MainFailure): string {
         if (!failure) return '';
         if (!this.mainHasPassphrase) {
+            if (failure === 'unavailable') return t('This device cannot open your messages right now. Try again in a moment.');
             return failure === 'gone'
                 ? t('This device no longer has the key that opens your messages.')
                 : t('This device could not open your messages. Try again.');

@@ -39,6 +39,7 @@ function shellCommands(answers: Record<string, unknown>) {
 
 const ENCLAVE = { available: true, hardware: true, kind: 'secure-enclave' };
 const KEYRING = { available: true, hardware: false, kind: 'secret-service' };
+const HELLO = { available: true, hardware: true, kind: 'windows-hello' };
 
 async function callStore(answers: Record<string, unknown>) {
     const backend = new Backend(new MockTransport({ autoScript: false, accounts: [], storageStatus: 'call' }), { timeoutMs: 2000 });
@@ -595,6 +596,40 @@ describe('the storage gate after the review', () => {
         expect(why).toContain('no longer has the key that opens your messages');
         expect(why).not.toContain('passphrase');
         expect(g.shadowRoot!.querySelector('.start-over')!.textContent).toContain('Start over');
+        await backend.stop();
+    });
+
+    it('a presence key the platform cannot give now (Hello down, a lockout) says try again and offers no Start over', async () => {
+        const { backend, store } = await callStore({ presence_key_probe: HELLO, presence_key_read: new Error('no presence key here: the security device is locked') });
+        vi.spyOn(store.api, 'storageInfo').mockResolvedValue({ slots: ['passphrase', 'device'], split: true, mainSlots: ['device'] } as never);
+        await storageControl(store).readSlots();
+        const g = await gate(store, 'call');
+        expect(g.shadowRoot!.querySelector('.why')!.textContent).toContain('cannot open your messages right now');
+        expect(g.shadowRoot!.querySelector('.start-over')).toBeNull();
+        expect(g.shadowRoot!.querySelector('.lost')).toBeNull();
+        // The Unlock stays, to try again.
+        expect(g.shadowRoot!.querySelector('.presence')).not.toBeNull();
+        await backend.stop();
+    });
+
+    it('on Windows the gate’s own prompt waits for the window’s focus (Hello’s dialog opens behind an unfocused window)', async () => {
+        const backend = new Backend(new MockTransport({ autoScript: false, accounts: [], storageStatus: 'call' }), { timeoutMs: 2000 });
+        await backend.start();
+        const store = new Store(backend);
+        const shell = shellCommands({ presence_key_probe: HELLO, presence_key_read: new Error('cancelled') });
+        desktopKey(store, shell.load, 'windows');
+        await store.begin();
+        const focus = vi.spyOn(document, 'hasFocus').mockReturnValue(false);
+        try {
+            await gate(store, 'call');
+            expect(shell.asked).not.toContain('presence_key_read');
+            focus.mockReturnValue(true);
+            window.dispatchEvent(new Event('focus'));
+            await wait(20);
+            expect(shell.asked).toContain('presence_key_read');
+        } finally {
+            focus.mockRestore();
+        }
         await backend.stop();
     });
 

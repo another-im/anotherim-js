@@ -179,18 +179,23 @@ export class DeviceLock extends Observable {
 
     /**
      * The desktop shell's word on its screen (`device_screen_locked`, the
-     * last lock or unlock it heard), where the page thinks it locked: an
-     * unlock whose event went out while the page reloaded is not missed. A
+     * last lock or unlock it heard), where the page thinks it locked, and
+     * at the load: an unlock whose event went out while the page reloaded
+     * is not missed, nor a lock the page never heard. A
      * shell that cannot say counts as unlocked at a focus (the window has
      * the person), never at the load.
      */
     #askShell(atLoad = false): void {
-        if (!this.screenLocked) return;
+        // At the load the shell's word holds the prompt too, where the
+        // page had not heard the lock (a reload under Win+L, or the lock's
+        // event gone out as it reloaded).
+        if (!this.screenLocked && !atLoad) return;
         void import('@tauri-apps/api/core')
             .then((m) => m.invoke<boolean>('device_screen_locked'))
             .then(
                 (locked) => {
                     if (locked === false) this.screenUnlocked();
+                    else if (locked === true && atLoad) this.screenOff();
                 },
                 () => {
                     if (!atLoad) this.screenUnlocked();

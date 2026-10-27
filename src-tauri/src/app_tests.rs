@@ -1834,37 +1834,15 @@ fn portal_drop(cx: &Ctx) {
     assert!(invoke(&main, "file_dropped", json!({ "path": host })).is_err(), "the host's path is not the page's to read");
 }
 
-/// The session's lock and unlock as macOS and Windows tell them: the page
-/// windows told of each, the main window able to ask which is so now, and
-/// libtacky asked for each.
+/// The sleep, the wake and the screen's lock as macOS and Windows say them
+/// (device_lock.rs SleepLock; the user, 2026-10-27: "it should ask only
+/// after first launch and after suspend resume", "windows hello follows
+/// same rules as mac"): the screen's lock only holds the prompt; the
+/// sleep closes the tier; the unlock after the wake brings the prompt and
+/// calls a held close off.
 fn device_lock(cx: &Ctx) {
-    use crate::device_lock::{Change, PAGE_EVENT, PAGE_UNLOCK_EVENT, request};
-    let main = cx.main();
-    let locked = hear(&cx.app, PAGE_EVENT);
-    let unlocked = hear(&cx.app, PAGE_UNLOCK_EVENT);
-    assert_eq!(ok(&main, "device_screen_locked", json!({})), json!(false));
-    crate::device_lock_watch::changed(&cx.app, Change::Locked);
-    assert_eq!(next(&locked), Value::Null);
-    assert_eq!(ok(&main, "device_screen_locked", json!({})), json!(true), "the reloaded gate holds its prompt");
-    let (module, method, args) = request(Change::Locked);
-    until("the lock asked of libtacky", || sent().iter().any(|f| f.starts_with(&format!("[\"{module}\",\"{method}\",{args},"))));
-    crate::device_lock_watch::changed(&cx.app, Change::Unlocked);
-    assert_eq!(next(&unlocked), Value::Null, "the gate's prompt comes at the unlock");
-    assert_eq!(ok(&main, "device_screen_locked", json!({})), json!(false));
-    let (module, method, args) = request(Change::Unlocked);
-    until("the unlock asked of libtacky", || sent().iter().any(|f| f.starts_with(&format!("[\"{module}\",\"{method}\",{args},"))));
-    quiet(&locked);
-    quiet(&unlocked);
-}
-
-/// The Mac's sleep, wake and screen lock as its notifications say them
-/// (device_lock.rs MacLock; the user, 2026-10-27: "it should ask only
-/// after first launch and after suspend resume"): the screen's lock only
-/// holds the prompt; the sleep closes the tier; the unlock after the wake
-/// brings the prompt and calls a held close off.
-fn mac_lock(cx: &Ctx) {
-    use crate::device_lock::{MacEvent, PAGE_EVENT, PAGE_SCREEN_OFF_EVENT, PAGE_UNLOCK_EVENT};
-    use crate::device_lock_watch::mac_heard;
+    use crate::device_lock::{Event as MacEvent, PAGE_EVENT, PAGE_SCREEN_OFF_EVENT, PAGE_UNLOCK_EVENT};
+    use crate::device_lock_watch::heard as mac_heard;
     let main = cx.main();
     let locked = hear(&cx.app, PAGE_EVENT);
     let off = hear(&cx.app, PAGE_SCREEN_OFF_EVENT);
@@ -1876,6 +1854,9 @@ fn mac_lock(cx: &Ctx) {
     mac_heard(&cx.app, MacEvent::ScreenLocked);
     assert_eq!(next(&off), Value::Null);
     assert_eq!(ok(&main, "device_screen_locked", json!({})), json!(true));
+    // The gate's own prompt is refused behind the lock (Win+L as it drew); a tap is not.
+    assert_eq!(err(&main, "presence_key_read", json!({ "reason": "r", "auto": true })), "screen-locked");
+    assert_ne!(invoke(&main, "presence_key_read", json!({ "reason": "r" })).err(), Some(json!("screen-locked")));
     mac_heard(&cx.app, MacEvent::ScreenUnlocked);
     assert_eq!(next(&unlocked), Value::Null);
     assert_eq!(ok(&main, "device_screen_locked", json!({})), json!(false));
@@ -2134,7 +2115,6 @@ fn the_app_on_a_real_display() {
                 ("consoles", consoles),
                 ("consoles_gone", consoles_gone),
                 ("device_lock", device_lock),
-                ("mac_lock", mac_lock),
                 ("missing_arguments", missing_arguments),
                 ("odd_ends", odd_ends),
                 ("page_windows", page_windows),

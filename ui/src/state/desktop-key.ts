@@ -92,6 +92,9 @@ export function inDesktopApp(): boolean {
     return '__TAURI_INTERNALS__' in globalThis && !androidShell();
 }
 
+/** The shell's answer to the gate's own prompt while the screen is locked (presence_keyring.rs SCREEN_LOCKED). */
+export const SCREEN_LOCKED_ANSWER = 'screen-locked';
+
 export class DesktopKey extends Observable {
     #store: Store;
     #load: (() => Promise<Invoke>) | null;
@@ -103,6 +106,7 @@ export class DesktopKey extends Observable {
     #presence: PresenceProbe | null = null;
     #mainTrying = false;
     #mainFailure: MainFailure = '';
+    #mainHeld = false;
     #migrating = false;
     #os: DesktopOs;
 
@@ -145,9 +149,14 @@ export class DesktopKey extends Observable {
         return storageControl(this.#store).mainFailureText(this.#mainFailure);
     }
 
-    /** The same as a word: `failed`, `gone`, or '' (storage.ts words it). */
+    /** The same as a word: `failed`, `gone`, `unavailable`, or '' (storage.ts words it). */
     get mainFailure(): MainFailure {
         return this.#mainFailure;
+    }
+
+    /** The gate's own prompt was refused by the shell because the screen is locked: it waits for the unlock. */
+    get mainHeld(): boolean {
+        return this.#mainHeld;
     }
 
     /** The split of a store from before it is running (a staged re-encryption of every account's store). */
@@ -313,10 +322,11 @@ export class DesktopKey extends Observable {
      * the gate asks for the passphrase where the messages have one, or
      * offers to start over where they do not.
      */
-    async unlockMainOnce(reason: string): Promise<boolean> {
+    async unlockMainOnce(reason: string, auto = false): Promise<boolean> {
         if (!this.#load || this.#mainTrying) return false;
         this.#mainTrying = true;
         this.#mainFailure = '';
+        this.#mainHeld = false;
         this.changed();
         const fail = (failure: MainFailure, why: unknown) => {
             console.warn('anotherim: the presence key did not open the messages', errorText(why));
@@ -327,14 +337,19 @@ export class DesktopKey extends Observable {
         };
         let main: PresenceKey | null;
         try {
-            main = presenceKey(await this.#call<unknown>('presence_key_read', { reason }));
+            main = presenceKey(await this.#call<unknown>('presence_key_read', auto ? { reason, auto } : { reason }));
         } catch (err) {
-            if (cancelled(errorText(err))) {
+            const why = errorText(err);
+            if (cancelled(why) || why === SCREEN_LOCKED_ANSWER) {
+                // Refused behind the lock screen: held to the unlock (`mainHeld`).
+                this.#mainHeld = why === SCREEN_LOCKED_ANSWER;
                 this.#mainTrying = false;
                 this.changed();
                 return false;
             }
-            return fail('failed', err);
+            // The platform could not ask (Hello down for now, a lockout):
+            // try again, never start over; a key that is gone reads as null.
+            return fail('unavailable', err);
         }
         if (!main) return fail('gone', 'none kept');
         try {

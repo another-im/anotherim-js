@@ -111,6 +111,20 @@ describe('the device’s lock in the desktop app', () => {
         await until(() => !lock.screenLocked, 'the unlock found');
     });
 
+    it('a page loaded while the shell says the screen is locked holds the prompt though it never heard the lock (a reload under Win+L)', async () => {
+        const { store } = await seededStore({ [ACC]: [] });
+        shellLocked = true;
+        const lock = new DeviceLock(store, () => undefined);
+        await until(() => lock.screenLocked, 'held from the shell’s word');
+        // A focus with the shell still locked keeps it; the unlock lets it go.
+        window.dispatchEvent(new Event('focus'));
+        await settle();
+        expect(lock.screenLocked).toBe(true);
+        shellLocked = false;
+        await emit('device-unlocked', null);
+        await until(() => lock.unlocks === 1, 'the unlock counted');
+    });
+
     it('a shell that cannot say keeps the flag at the load, and lets it go at a focus', async () => {
         const { store } = await seededStore({ [ACC]: [] });
         sessionStorage.setItem(SCREEN_LOCKED, '1');
