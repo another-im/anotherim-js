@@ -14,6 +14,19 @@ talks to the server.
   paperclip. Polls that arrive are still shown, and you can vote in
   them and close your own. A die sent earlier shows as its emoji and
   number.
+- **Telegram's login form has a new name.** The Telegram gateway now
+  marks its login steps as `urn:tacky:gateway-login:1`; the app knows
+  both that and the older `urn:tackygram:login:1`, so linking works with
+  old and new gateways alike.
+- **One fingerprint after unlocking the phone, not two.** On Android
+  your messages now stay open for a minute after the screen goes off.
+  Unlock the phone within that minute and the app is just as you left
+  it, with no second prompt. After a minute they lock as before, and
+  notifications on the lock screen still hide what the messages say
+  from the moment the screen goes off.
+- **A plain loading screen.** While your messages open, the app shows
+  a spinner and "Loading…" in the middle of the screen instead of the
+  "Opening your message store…" card.
 
 ## 0.7.5-rc1 — 2026-10-27
 

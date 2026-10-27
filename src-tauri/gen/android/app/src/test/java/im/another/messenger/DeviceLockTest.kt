@@ -10,10 +10,59 @@ import org.junit.Test
 class DeviceLockTest {
   private val screenOff = "android.intent.action.SCREEN_OFF"
   private val userPresent = "android.intent.action.USER_PRESENT"
+  private val screenOn = "android.intent.action.SCREEN_ON"
 
-  @Test fun theScreenGoingOffOverASecureKeyguardClosesTheMessages() {
+  @Test fun theScreenGoingOffOverASecureKeyguardClosesTheMessagesAfterTheGraceNotAtOnce() {
     assertTrue(DeviceLock.closesOnScreenOff(secure = true, inCall = false))
-    assertEquals("{}", DeviceLock.requestFor(screenOff, secure = true, inCall = false))
+    assertNull(DeviceLock.requestFor(screenOff, secure = true, inCall = false))
+    assertEquals(DeviceLock.Step.ARM, DeviceLock.decide(screenOff, secure = true, inCall = false, keyguardLocked = false, since = null, now = 5))
+    // Off again before the grace is over: still armed (the first time is kept by the caller).
+    assertEquals(DeviceLock.Step.ARM, DeviceLock.decide(screenOff, secure = true, inCall = false, keyguardLocked = true, since = 5, now = 9))
+  }
+
+  // -- the grace (the user, 2026-10-27: one fingerprint, not two) ----------------------
+
+  private val grace = DeviceLock.GRACE_MS
+  private val over = DeviceLock.GRACE_OVER
+
+  @Test fun theGraceIsAMinute() {
+    assertEquals(60_000L, grace)
+  }
+
+  @Test fun theTimerClosesALockedPhoneOnceTheGraceIsOver() {
+    assertEquals(DeviceLock.Step.CLOSE, DeviceLock.decide(over, true, false, keyguardLocked = true, since = 0, now = grace))
+    // in a call too: libtacky holds the close until it ends
+    assertEquals(DeviceLock.Step.CLOSE, DeviceLock.decide(over, true, true, keyguardLocked = true, since = 0, now = grace + 1))
+    // a timer of an earlier arming, before the present one's grace is over: nothing
+    assertEquals(DeviceLock.Step.NONE, DeviceLock.decide(over, true, false, keyguardLocked = true, since = 100, now = grace))
+    // nothing waiting: nothing
+    assertEquals(DeviceLock.Step.NONE, DeviceLock.decide(over, true, false, keyguardLocked = true, since = null, now = grace))
+  }
+
+  @Test fun theTimerFindingThePhoneOnAndUnlockedOrNoLongerSecureDropsTheClose() {
+    assertEquals(DeviceLock.Step.DISARM, DeviceLock.decide(over, true, false, keyguardLocked = false, since = 0, now = grace, interactive = true))
+    assertEquals(DeviceLock.Step.DISARM, DeviceLock.decide(over, false, false, keyguardLocked = true, since = 0, now = grace))
+  }
+
+  @Test fun theTimerClosesAScreenStillDarkOverAKeyguardThatLocksLaterAsTheScreenOffAlwaysDid() {
+    assertEquals(DeviceLock.Step.CLOSE, DeviceLock.decide(over, true, false, keyguardLocked = false, since = 0, now = grace, interactive = false))
+  }
+
+  @Test fun theScreenOnAgainBeforeTheKeyguardLockedDropsTheClose() {
+    assertEquals(DeviceLock.Step.DISARM, DeviceLock.decide(screenOn, true, false, keyguardLocked = false, since = 0, now = 10))
+    // over a locked keyguard within the grace: the unlock decides
+    assertEquals(DeviceLock.Step.NONE, DeviceLock.decide(screenOn, true, false, keyguardLocked = true, since = 0, now = 10))
+  }
+
+  @Test fun theScreenOnOverALockedKeyguardPastTheGraceClosesAtOnceWhenTheTimerSlept() {
+    assertEquals(DeviceLock.Step.CLOSE, DeviceLock.decide(screenOn, true, false, keyguardLocked = true, since = 0, now = grace))
+    assertEquals(DeviceLock.Step.NONE, DeviceLock.decide(screenOn, false, false, keyguardLocked = true, since = 0, now = grace))
+  }
+
+  @Test fun theUnlockWithinTheGraceCancelsAndTheScreenOffWithoutASecureLockDropsAWaitingClose() {
+    assertEquals(DeviceLock.Step.CANCEL, DeviceLock.decide(userPresent, true, false, keyguardLocked = false, since = 0, now = 10))
+    assertEquals(DeviceLock.Step.DISARM, DeviceLock.decide(screenOff, false, false, keyguardLocked = false, since = 0, now = 10))
+    assertEquals(DeviceLock.Step.NONE, DeviceLock.decide("other", true, false, keyguardLocked = true, since = 0, now = grace))
   }
 
   @Test fun aPhoneWithNoSecureLockHasNothingToCloseWith() {
@@ -38,8 +87,6 @@ class DeviceLockTest {
   }
 
   // -- calls (the audit of 2026-10-26, finding 4) -------------------------------------
-
-  private val screenOn = "android.intent.action.SCREEN_ON"
 
   @Test fun duringACallTheKeyguardIsTheWordAProximityScreenOffNeverLocksIt() {
     // the ear: the screen off and on, the keyguard never locked

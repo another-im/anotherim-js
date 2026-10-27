@@ -363,7 +363,7 @@ describe('the desktop’s kept device key at start', () => {
         await backend.stop();
     });
 
-    it('the gate shows "Opening your message store…" while it tries, and the store opens without a passphrase', async () => {
+    it('the gate shows its plain "Loading…" while it tries, and the store opens without a passphrase', async () => {
         const { backend, store } = await lockedStore(KEY);
         desktopKey(store, async () => (async (cmd: string) => (cmd === 'device_key_read' ? KEY : null)) as never);
         await import('../src/views/storage-gate.js');
@@ -372,7 +372,8 @@ describe('the desktop’s kept device key at start', () => {
         gate.status = 'locked';
         document.body.replaceChildren(gate);
         await gate.updateComplete;
-        expect(gate.shadowRoot!.querySelector('.plain')?.textContent).toContain('Opening your message store');
+        expect(gate.shadowRoot!.querySelector('.loading[role=status]')?.textContent).toContain('Loading…');
+        expect(gate.shadowRoot!.querySelector('.loading .spinner')).not.toBeNull();
         expect(gate.shadowRoot!.querySelector('#pass')).toBeNull();
         await vi.waitFor(() => expect(store.state.storageStatus).toBe('unlocked'), WAIT);
         // The store-open hooks finish before the backend goes.

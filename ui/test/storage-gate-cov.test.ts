@@ -111,3 +111,65 @@ describe('a phone with no secure screen lock', () => {
         await backend.stop();
     });
 });
+
+/*
+ * The waits that ask nothing (the user, 2026-10-27: "the "Decrypting
+ * database..." loading screen is cringe, we should just use minimalistic
+ * loading screen"): the theme's background, a spinner and "Loading…" in the
+ * middle, and no card, title or lock.
+ */
+describe('the plain loading screen', () => {
+    const loading = (root: ShadowRoot) => root.querySelector('.loading[role=status]');
+
+    it('is what the gate draws before the store has answered', async () => {
+        const backend = new Backend(new MockTransport({ autoScript: false, accounts: [] }), { timeoutMs: 2000 });
+        const store = new Store(backend);
+        desktopKey(store, null);
+        const el = document.createElement('aim-storage-gate') as AimStorageGate;
+        el.store = store;
+        el.status = '';
+        document.body.replaceChildren(el);
+        await el.updateComplete;
+        const root = el.shadowRoot!;
+        expect(loading(root)!.textContent!.trim()).toBe('Loading…');
+        expect(root.querySelector('.loading .spinner')).not.toBeNull();
+        expect(root.querySelector('.card, h2, form')).toBeNull();
+        expect(root.textContent).not.toContain('Opening your message store');
+    });
+
+    it("stands while the phone's prompt for the messages is out, and the locked card comes back after a cancel", async () => {
+        let answer: ((err: string) => void) | undefined;
+        const shell = {
+            deviceUnlockSaved: () => true,
+            deviceUnlock: (action: string) => {
+                if (action === 'open-main') answer = (err) => androidCallbacks().__anotherDeviceUnlock?.(err);
+            },
+            deviceUnlockSplit: () => undefined,
+            deviceUnlockPrompt: () => undefined,
+            deviceUnlockHardware: () => true,
+            deviceLocked: () => false,
+        };
+        const backend = new Backend(new MockTransport({ autoScript: false, accounts: [], storageStatus: 'call' }), { timeoutMs: 2000 });
+        await backend.start();
+        const store = new Store(backend);
+        desktopKey(store, null);
+        store.feature('storage', (st) => new StorageControl(st, shell));
+        await store.begin();
+        const el = document.createElement('aim-storage-gate') as AimStorageGate;
+        el.store = store;
+        el.status = 'call';
+        document.body.replaceChildren(el);
+        const root = el.shadowRoot!;
+        await until(() => !!answer);
+        await el.updateComplete;
+        expect(loading(root)!.textContent).toContain('Loading…');
+        expect(root.querySelector('h2')).toBeNull();
+        expect(root.textContent).not.toContain('Your messages are locked');
+        // The person backed out: the card that asks is back, as it was.
+        answer!('cancelled');
+        await until(() => !!root.querySelector('button.presence'));
+        expect(loading(root)).toBeNull();
+        expect(root.querySelector('h2')!.textContent).toBe('Your messages are locked');
+        await backend.stop();
+    });
+});

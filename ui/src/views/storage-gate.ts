@@ -67,12 +67,24 @@ export class AimStorageGate extends LitElement {
     static override styles = [
         sharedStyles,
         css`
+            /* The shell's whole column (it is a flex column), the card or
+               the wait in its middle: auto margins, so a card taller than
+               the window scrolls from its top instead of being cut off. */
             :host {
-                display: grid;
-                place-items: center;
+                display: flex;
+                flex-direction: column;
+                align-items: center;
+                flex: 1;
+                min-height: 0;
+                overflow-y: auto;
                 width: 100%;
                 padding: var(--gutter);
                 background: var(--background);
+            }
+
+            .card,
+            .loading {
+                margin-block: auto;
             }
 
             .card {
@@ -171,14 +183,45 @@ export class AimStorageGate extends LitElement {
                 margin-top: 4px;
             }
 
-            .plain {
+            .buttons .start-over {
+                margin-right: auto;
+                color: var(--negative);
+            }
+
+            /* The waits that ask nothing (the user, 2026-10-27: the theme's
+               background, a spinner and "Loading…" in the middle). */
+            .loading {
+                display: grid;
+                justify-items: center;
+                gap: 14px;
+                width: min(240px, 100%);
                 color: var(--text-dim);
                 text-align: center;
             }
 
-            .buttons .start-over {
-                margin-right: auto;
-                color: var(--negative);
+            .loading .spinner {
+                width: 28px;
+                height: 28px;
+                border-radius: 50%;
+                border: 3px solid var(--hairline);
+                border-top-color: var(--accent);
+                animation: spin 0.9s linear infinite;
+            }
+
+            .loading .bar {
+                width: 100%;
+            }
+
+            @keyframes spin {
+                to {
+                    transform: rotate(360deg);
+                }
+            }
+
+            @media (prefers-reduced-motion: reduce) {
+                .loading .spinner {
+                    animation-duration: 2.7s;
+                }
             }
         `,
     ];
@@ -427,7 +470,7 @@ export class AimStorageGate extends LitElement {
         const encrypting = s === 'pending-encrypt';
         const decrypting = s === 'pending-decrypt';
         if (!c || (!unlocking && !encrypting && !decrypting) || (unlocking && (c.deviceTrying || this.#key?.trying || !c.slotsKnown))) {
-            return html`<p class="plain">${t('Opening your message store…')}</p>`;
+            return this.#loading();
         }
         // This device's key is the store's only one and it did not open it.
         if (unlocking && c.slots.includes('device') && !c.hasPassphrase) return this.#lostCard(c);
@@ -514,14 +557,7 @@ export class AimStorageGate extends LitElement {
      */
     #lockedCard(c: StorageControl, call: boolean) {
         const migrating = !!this.#key?.migrating || (c.busy && !call);
-        if (migrating || this.#presenceTrying()) {
-            return html`<div class="card" role="dialog" aria-modal="true" aria-label=${t('Your messages are locked')}>
-                <div class="title">${icon('lock', 22)}<h2>${t('Your messages are locked')}</h2></div>
-                ${call ? html`<p class="blurb calls">${t('Calls still reach you while your messages are locked.')}</p>` : nothing}
-                <p class="plain">${t('Opening your message store…')}</p>
-                ${migrating ? this.#bar(c) : nothing}
-            </div>`;
-        }
+        if (migrating || this.#presenceTrying()) return this.#loading(migrating ? c : null);
         // A passphrase just refused is said first: the presence key's
         // reason stands while it is the passphrase that was tried.
         const why = (call ? c.error : '') || this.#presenceError();
@@ -576,15 +612,30 @@ export class AimStorageGate extends LitElement {
         </form>`;
     }
 
-    /** The store is being encrypted with this device's key, or started over: the migration's progress. */
+    /**
+     * The store is being encrypted with this device's key, or started over:
+     * the wait, with the migration's progress and, while it encrypts, the
+     * one line that says what loses the key (audit 2026-10-26, finding 5,
+     * the user's "Warn and explain": where the encryption is made).
+     */
     #encryptingCard(c: StorageControl) {
-        if (!c.busy && !c.startingOver) return html`<p class="plain">${t('Opening your message store…')}</p>`;
-        const title = c.startingOver && !c.busy ? t('Starting over…') : t('Encrypting your data…');
-        return html`<div class="card encrypting" role="dialog" aria-modal="true" aria-label=${title}>
-            <div class="title">${icon('lock', 22)}<h2>${title}</h2></div>
-            <p class="blurb">${t('Everything stored on this device is being rewritten, encrypted. It can take a while.')}</p>
-            ${c.startingOver ? nothing : html`<p class="blurb key-loss">${keyLossText(this.#keyLossWhere(c))}</p>`}
-            ${this.#bar(c)}
+        if (!c.busy) return this.#loading();
+        return this.#loading(c, c.startingOver ? '' : keyLossText(this.#keyLossWhere(c)));
+    }
+
+    /**
+     * Every wait that asks nothing (the user, 2026-10-27, of "Decrypting
+     * database…": "just use minimalistic loading screen"): a spinner and
+     * "Loading…" in the middle of the theme's background, and under them
+     * the migration's bar when `c` is given (an encryption or a split),
+     * and a `note` in small print.
+     */
+    #loading(c: StorageControl | null = null, note = '') {
+        return html`<div class="loading" role="status" aria-live="polite">
+            <span class="spinner" aria-hidden="true"></span>
+            <p>${t('Loading…')}</p>
+            ${c ? this.#bar(c) : nothing}
+            ${note ? html`<p class="blurb key-loss">${note}</p>` : nothing}
         </div>`;
     }
 

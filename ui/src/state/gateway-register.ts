@@ -32,16 +32,24 @@ export interface RegistrationState {
 export const AUTO_ROUND_MS = 1500;
 
 /**
+ * The FORM_TYPE of a gateway's login stages over its `register` ad-hoc
+ * command (tackygram's docs/linking.md): `urn:tacky:gateway-login:1`, and
+ * the `urn:tackygram:login:1` tackygram sent before 0.3.5, still on servers.
+ */
+export const GATEWAY_LOGIN_FORMS: readonly string[] = ['urn:tacky:gateway-login:1', 'urn:tackygram:login:1'];
+
+/**
  * The form is a stage the user only waits on: tackygram's `qr` and `wait`
  * steps (its docs/linking.md, the hidden `step` of a jabber:iq:register
- * form), which the gateway holds until the login moves. Sent again by
- * itself, as the command sheet's held `next` is, so the QR code stays
- * current and the scan is noticed with no button.
+ * form, or of a login stage's form), which the gateway holds until the
+ * login moves. Sent again by itself, as the command sheet's held `next` is,
+ * so the QR code stays current and the scan is noticed with no button.
  */
 export function waitingStage(form: WireForm | null): boolean {
     if (!form) return false;
     const value = (v: string) => form.fields.find((f) => f.var === v)?.value?.[0] ?? '';
-    return value('FORM_TYPE') === REGISTER_NS && (value('step') === 'qr' || value('step') === 'wait');
+    const type = value('FORM_TYPE');
+    return (type === REGISTER_NS || GATEWAY_LOGIN_FORMS.includes(type)) && (value('step') === 'qr' || value('step') === 'wait');
 }
 
 /**

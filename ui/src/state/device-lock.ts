@@ -20,7 +20,8 @@ import { SCREEN_PROTECT, applyScreenProtect, screenProtectKind, screenProtected 
  * asks for at every start (views/storage-gate.ts).
  *
  * Where the platform says the device locked -- the phone's screen going
- * off over a secure keyguard (DeviceLock.kt), the Mac's screen lock and
+ * off over a secure keyguard (DeviceLock.kt; a minute later, so an unlock
+ * within it asks nothing more, the user, 2026-10-27), the Mac's screen lock and
  * Windows' session lock (src-tauri/src/device_lock.rs) -- the shell itself
  * asks libtacky to close the main tier (`storage close_main`): the stores
  * of the messages are shut and K2 dropped, the accounts stay connected in

@@ -325,7 +325,7 @@ describe('the Telegram gateway', () => {
         const first = await rig.call<Stage>('adhoc', 'execute', { acc, jid: TG, node: 'register' });
         expect(first).toMatchObject({ status: 'executing', actions: ['next'] });
         const form = first.form as { fields: Array<{ var: string; value: string[] }> };
-        expect(form.fields[0]).toMatchObject({ var: 'FORM_TYPE', value: ['urn:tackygram:login:1'] });
+        expect(form.fields[0]).toMatchObject({ var: 'FORM_TYPE', value: ['urn:tacky:gateway-login:1'] });
 
         const qr = await rig.call<Stage>('adhoc', 'execute', { acc, jid: TG, node: 'register', sessionid: first.sessionid, action: 'next', form: first.form, values: {} });
         expect(qr.notes).toEqual([{ type: 'error', body: 'Open Telegram on your phone and scan the code.' }]);

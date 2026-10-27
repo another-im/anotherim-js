@@ -72,7 +72,7 @@ describe('boot', () => {
         document.body.replaceChildren(shell);
         await shell.updateComplete;
         const gate = await child(shell, 'aim-storage-gate');
-        expect(gate.textContent).toContain('Opening your message store');
+        expect(gate.textContent).toContain('Loading…');
         expect(shell.shadowRoot!.querySelector('aim-chat-list')).toBeFalsy();
         await backend.stop();
     });
@@ -394,7 +394,7 @@ describe('the storage gate', () => {
             await store.begin();
             await shell.updateComplete;
             const gate = await child(shell, 'aim-storage-gate');
-            expect(gate.textContent).toContain('Opening your message store');
+            expect(gate.textContent).toContain('Loading…');
             expect(gate.querySelector('#pass')).toBeNull();
             await vi.waitFor(async () => {
                 await shell.updateComplete;

@@ -9,6 +9,7 @@ import android.content.Intent
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.os.Looper
+import java.time.Duration
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -22,6 +23,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowNetwork
+import org.robolectric.shadows.ShadowSystemClock
 import org.robolectric.shadows.ShadowNetworkCapabilities
 
 /*
@@ -128,21 +130,82 @@ class WatchesTest {
   private fun keyguardSecure(yes: Boolean) =
     shadowOf(app.getSystemService(KeyguardManager::class.java)).setIsDeviceSecure(yes)
 
-  @Test fun theScreenGoingOffOverASecureKeyguardClosesTheMessages() {
+  @Test fun theScreenGoingOffOverASecureKeyguardClosesTheMessagesOnceTheGraceIsOver() {
     val s = Shell()
     keyguardSecure(true)
+    keyguardLocked(true)
     app.sendBroadcast(Intent(Intent.ACTION_SCREEN_OFF))
     shadowOf(Looper.getMainLooper()).idle()
-    // The close goes out on DeviceLock's worker thread: waited for by name,
-    // since another request (the shell's own) may be in the list before it.
-    Shell.waitFor("the close") { NativeFake.requests.any { it.startsWith("storage") } }
-    assertEquals(listOf("""storage close_main {}"""), NativeFake.requests.filter { it.startsWith("storage") })
+    Thread.sleep(50)
+    // Not at once: an unlock within the grace finds them open.
+    assertTrue(NativeFake.requests.none { it.startsWith("storage close_main") })
+    assertEquals(0, s.page.calls("__anotherDeviceLocked").size)
+    shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(DeviceLock.GRACE_MS))
+    Shell.waitFor("the close") { NativeFake.requests.contains("storage close_main {}") }
     assertEquals(1, s.page.calls("__anotherDeviceLocked").size)
     // Unlocked first: the held close is called off.
     NativeFake.reply = { _, _, _ -> """{"error":"nothing held"}""" }
     app.sendBroadcast(Intent(Intent.ACTION_USER_PRESENT))
     shadowOf(Looper.getMainLooper()).idle()
     Shell.waitFor("the cancel") { NativeFake.requests.contains("""storage close_main {"cancel":true}""") }
+  }
+
+  @Test fun anUnlockWithinTheGraceAsksForNothingAndClosesNothing() {
+    val s = Shell()
+    keyguardSecure(true)
+    keyguardLocked(true)
+    app.sendBroadcast(Intent(Intent.ACTION_SCREEN_OFF))
+    shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(20))
+    keyguardLocked(false)
+    app.sendBroadcast(Intent(Intent.ACTION_USER_PRESENT))
+    shadowOf(Looper.getMainLooper()).idle()
+    Shell.waitFor("the cancel") { NativeFake.requests.contains("""storage close_main {"cancel":true}""") }
+    // The grace's timer is gone with it: a minute on, still nothing closed.
+    keyguardLocked(true)
+    shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(DeviceLock.GRACE_MS * 2))
+    Thread.sleep(50)
+    assertTrue(NativeFake.requests.none { it == "storage close_main {}" })
+    assertEquals(0, s.page.calls("__anotherDeviceLocked").size)
+  }
+
+  @Test fun theScreenBackOnBeforeTheKeyguardLockedDropsTheClose() {
+    Shell()
+    keyguardSecure(true)
+    keyguardLocked(false)
+    app.sendBroadcast(Intent(Intent.ACTION_SCREEN_OFF))
+    shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(5))
+    app.sendBroadcast(Intent(Intent.ACTION_SCREEN_ON))
+    shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(DeviceLock.GRACE_MS * 2))
+    Thread.sleep(50)
+    assertTrue(NativeFake.requests.none { it.startsWith("storage close_main") })
+  }
+
+  @Test fun aScreenStillDarkOverAKeyguardSetToLockLaterIsClosedOnceTheGraceIsOver() {
+    val s = Shell()
+    keyguardSecure(true)
+    keyguardLocked(false)
+    shadowOf(app.getSystemService(android.os.PowerManager::class.java)).setIsInteractive(false)
+    app.sendBroadcast(Intent(Intent.ACTION_SCREEN_OFF))
+    shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(DeviceLock.GRACE_MS))
+    Shell.waitFor("the close") { NativeFake.requests.contains("storage close_main {}") }
+    assertEquals(1, s.page.calls("__anotherDeviceLocked").size)
+  }
+
+  @Test fun aTimerThatSleptWithTheCpuClosesAsTheScreenComesOnOverTheLock() {
+    val s = Shell()
+    keyguardSecure(true)
+    keyguardLocked(true)
+    app.sendBroadcast(Intent(Intent.ACTION_SCREEN_OFF))
+    shadowOf(Looper.getMainLooper()).idle()
+    // The CPU asleep: the timer never ran, while elapsedRealtime went on past the grace.
+    val timer = Robo.getStatic(DeviceLock::class.java, "timer") as Pair<*, *>
+    (timer.first as android.os.Handler).removeCallbacks(timer.second as Runnable)
+    ShadowSystemClock.advanceBy(Duration.ofMillis(DeviceLock.GRACE_MS + 1))
+    assertTrue(NativeFake.requests.none { it.startsWith("storage close_main") })
+    app.sendBroadcast(Intent(Intent.ACTION_SCREEN_ON))
+    shadowOf(Looper.getMainLooper()).idle()
+    Shell.waitFor("the close") { NativeFake.requests.contains("storage close_main {}") }
+    assertEquals(1, s.page.calls("__anotherDeviceLocked").size)
   }
 
   @Test fun noSecureKeyguardOrACallUpAndNothingCloses() {
