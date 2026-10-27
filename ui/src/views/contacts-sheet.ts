@@ -758,7 +758,7 @@ export class AimContactsSheet extends LitElement {
                 </span>
                 <span class="who">
                     <span class="name">${name}</span>
-                    <span class="sub">${r.jid}</span>
+                    <span class="sub" title=${r.jid}>${chat?.status || r.jid}</span>
                 </span>
                 ${hint ? html`<span class="state">${hint}</span>` : nothing}
             </button>

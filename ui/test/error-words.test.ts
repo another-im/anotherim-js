@@ -139,8 +139,6 @@ describe("a sheet's error line", () => {
         await el.updateComplete;
         el.shadowRoot!.querySelector('form')!.dispatchEvent(new Event('submit', { cancelable: true }));
         await flush();
-        transport.answer('mood', 'get', { jid: ACC, mood: '', text: '', received: 0 });
-        await flush();
         transport.fail('presence', 'set', 'not connected');
         await flush();
         await el.updateComplete;

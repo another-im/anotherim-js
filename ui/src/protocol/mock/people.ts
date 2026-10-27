@@ -151,19 +151,22 @@ mockHandler('presence.resources', (args, ctx): JsonValue => {
         };
     }
     // One of the mock's people offers commands from their client, and is
-    // online on three devices, one of them away with a status line.
+    // online on three devices, one of them away with a status line, idle
+    // for twelve minutes.
     if (jid === `pavel@${DOMAIN}`) {
         return {
             'another.im.xac1wFQW-x': {
                 show: 'away',
                 status: 'On the bus',
                 priority: 0,
-                idle_since: 0,
+                // Last touched twelve minutes ago (XEP-0319): the popover's
+                // "active 12 minutes ago".
+                idle_since: (Date.now() - 12 * 60_000) * 1000,
                 client_form: 'phone',
                 client: { name: 'another.im', version: '0.6', features: ['urn:xmpp:jingle:1'] },
             },
             'another.im (Js).vIRzbUtBlU': {
-                show: '',
+                show: 'available',
                 status: '',
                 priority: 1,
                 idle_since: 0,
@@ -171,7 +174,7 @@ mockHandler('presence.resources', (args, ctx): JsonValue => {
                 client: { name: 'another.im (Js)', version: '0.6', features: [] },
             },
             desk: {
-                show: '',
+                show: 'available',
                 status: '',
                 priority: 5,
                 idle_since: 0,

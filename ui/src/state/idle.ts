@@ -1,5 +1,5 @@
 import type { Store } from './store.js';
-import { t } from '../i18n/index.js';
+import { t, tn } from '../i18n/index.js';
 import { showText } from './peer-presence.js';
 import { presenceTone } from './chat-actions.js';
 import { seenAgo, sinceDate } from '../views/format.js';
@@ -89,12 +89,15 @@ export function seenText(
 }
 
 /**
- * One device of a contact, its dot and its words: the colour by its own
- * show and idle time (`seenShow`), the words its status text, else its
- * last seen (`seenText`) -- "Online" only while it is available and in use.
- * The chat header's devices popover and the contact card's "Online on"
- * draw each row from this (the user, 2026-10-21: the card said a green
- * "Online" for devices the popover had last seen an hour ago).
+ * One device of a contact, its dot and its words (the user, 2026-10-27:
+ * "in popup ... the presence (online/away/xa) - then presence status -
+ * then last interaction - then just Online/Away ... each client's last
+ * interaction time"): the colour by its own show and idle time
+ * (`seenShow`); the words its presence state, then its own <status/> if
+ * it has one, then its last interaction (XEP-0319) as "active 3 minutes
+ * ago" -- "Away · On the bus · active 3 minutes ago" -- and with neither
+ * just the state. The chat header's devices popover and the contact
+ * card's "Online on" draw each row from this.
  */
 export function deviceSeen(
     show: string | undefined,
@@ -102,7 +105,20 @@ export function deviceSeen(
     idleSinceUs: number | undefined,
     now = Date.now(),
 ): { tone: string; text: string } {
-    return { tone: presenceTone(seenShow(show, idleSinceUs, now)) || 'off', text: seenText(show, status, idleSinceUs, now) };
+    const s = show || 'available';
+    const parts = [showText(s)];
+    if (status.trim()) parts.push(status.trim());
+    const idle = idleFor(idleSinceUs, now);
+    if (idle !== null) parts.push(activeAgo(idle, now));
+    return { tone: presenceTone(seenShow(show, idleSinceUs, now)) || 'off', text: parts.join(' · ') };
+}
+
+/** A device's last interaction, `ms` ago: "active 3 minutes ago", "active 2 hours ago", "active 3 Oct, 14:20" past a day. */
+export function activeAgo(ms: number, now = Date.now()): string {
+    const minutes = Math.max(1, Math.floor(ms / 60_000));
+    if (minutes < 60) return tn('active {n} minute ago', 'active {n} minutes ago', minutes);
+    if (ms < AWAY_MS) return tn('active {n} hour ago', 'active {n} hours ago', Math.floor(minutes / 60));
+    return t('active {date}', { date: sinceDate(now - ms) });
 }
 
 /** Our own idle time, sent with our presence (`presence set_idle`). */

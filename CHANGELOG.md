@@ -25,6 +25,15 @@ talks to the server.
   any contact's: your name, your picture and your address. Saved messages
   left the account menu and the pencil's menu. Every contact's page has
   Open chat too.
+- **One status.** Your status is one for all your devices: an emoji, a
+  few words, or both, set from Set status… and taken back with Clear
+  status. Gajim, Conversations, Monal, Movim and converse.js show it too,
+  whichever of your devices they look at. A contact's one status is under
+  their name, and in the Contacts window; with none, Online or Last seen
+  as before. Their devices, in the header's popup and on their page, each
+  say Online, Away and so on, then that device's own status, then when it
+  was last used ("Away · On the bus · active 12 minutes ago") (libtacky
+  develop afadec1d).
 
 **Changed**
 - The Flatpak is built on Flathub's current GNOME 50 runtime (same

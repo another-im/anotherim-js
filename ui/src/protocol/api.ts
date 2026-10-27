@@ -26,6 +26,7 @@ import type {
     PinnedMessage,
     ScheduleSupport,
     ServerInfo,
+    Status,
     StorageExportArgs,
     StorageInfoReply,
     VcardCard,
@@ -1127,6 +1128,31 @@ export class TackyApi {
     /** Take our mood back: an empty <mood/>, and a status following it empties too. */
     moodClear(acc: string): Promise<unknown> {
         return this.wire.mood.clear({ acc });
+    }
+
+    // -- the one status (libtacky's status module, since 1.1.7) ---------
+
+    /**
+     * A JID's one status, ours included: their mood's text, else the
+     * presence <status/> of the device they used last that has one; all ''
+     * for none. A leading emoji comes apart as `emoji`.
+     */
+    statusGet(acc: string, jid: string): Promise<Status> {
+        return this.wire.status.get<Status>({ acc, jid });
+    }
+
+    /**
+     * Set our one status: published as our mood (<undefined/> with the line
+     * "EMOJI TEXT"), which every device of ours mirrors into its presence
+     * <status/>, so a client that reads only presence sees it too.
+     */
+    statusSet(acc: string, emoji: string, text: string): Promise<unknown> {
+        return this.wire.status.set({ acc, ...(emoji ? { emoji } : {}), ...(text ? { text } : {}) });
+    }
+
+    /** Take our status back: an empty <mood/>, and every device's presence status empties. */
+    statusClear(acc: string): Promise<unknown> {
+        return this.wire.status.clear({ acc });
     }
 
     // -- MUC -----------------------------------------------------------

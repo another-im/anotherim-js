@@ -610,7 +610,8 @@ export class AimContactInfo extends LitElement {
                 height: 204px;
             }
 
-            /* "Online on": a device per line -- its glyph, its name, its show. */
+            /* "Online on": a device per entry -- its glyph and name, and
+               under the name its state · status · last interaction. */
             ul.devices {
                 list-style: none;
                 margin: 2px 0 0;
@@ -621,8 +622,9 @@ export class AimContactInfo extends LitElement {
 
             .device {
                 display: flex;
+                flex-wrap: wrap;
                 align-items: center;
-                gap: 8px;
+                column-gap: 8px;
                 min-width: 0;
             }
 
@@ -650,15 +652,12 @@ export class AimContactInfo extends LitElement {
             }
 
             .device-show {
-                flex: 0 1 auto;
-                max-width: 60%;
+                flex: 1 0 100%;
                 min-width: 0;
-                text-align: right;
+                padding-left: 24px;
                 color: var(--text-dim);
                 font-size: var(--font-size-small);
-                overflow: hidden;
-                text-overflow: ellipsis;
-                white-space: nowrap;
+                overflow-wrap: anywhere;
             }
 
             .device-show .dot,
@@ -1237,7 +1236,9 @@ export class AimContactInfo extends LitElement {
         const best = this.devices[0];
         const show = tracked ? p.show : best ? best.show || 'available' : (entry?.presence ?? 'offline');
         const idle = tracked ? (p.resources.length ? p.idleSince : 0) || (entry?.idle_since ?? 0) : best ? (best.idleSince ?? 0) : (entry?.idle_since ?? 0);
-        const status = tracked ? p.status : (best?.status ?? '');
+        // The one status (libtacky's status module): the header's reading,
+        // else the chat row's, else the device used last's own text.
+        const status = tracked ? p.status : entry?.status || (best?.status ?? '');
         const now = Date.now();
         const gone = gatewaySeen(this.store, this.acc, this.jid, show, status, idle, now);
         return { text: gone?.text || seenText(show, status, idle, now), tone: presenceTone(gone?.show || seenShow(show, idle, now)) };
@@ -1576,8 +1577,9 @@ export class AimContactInfo extends LitElement {
     /**
      * One line of "Online on": the device glyph, its name, and its dot and
      * words as the chat header's devices popover has them (state/idle.ts
-     * deviceSeen): its status text, else its last seen; on My profile, for
-     * this device, "this device" (our show is the head's line).
+     * deviceSeen): its presence state, its own status text, its last
+     * interaction; on My profile, for this device, "this device" (our
+     * show is the head's line).
      */
     #deviceLine(d: OnlineDevice, here = false) {
         const name = deviceName(d);

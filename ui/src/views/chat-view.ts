@@ -621,11 +621,15 @@ export class AimChatView extends LitElement {
                 white-space: nowrap;
             }
 
+            /* Two lines a device: the dot, glyph and name, and under the
+               name its state · status · last interaction (idle.ts
+               deviceSeen), which may wrap. */
             .res {
                 display: grid;
-                grid-template-columns: 10px 16px minmax(0, 1fr) auto;
+                grid-template-columns: 10px 16px minmax(0, 1fr);
                 align-items: center;
-                gap: 6px;
+                column-gap: 6px;
+                row-gap: 1px;
             }
 
             .res--none {
@@ -646,7 +650,9 @@ export class AimChatView extends LitElement {
             }
 
             .res-show {
+                grid-column: 3;
                 color: var(--text-dim);
+                overflow-wrap: anywhere;
             }
 
             .res .dot {
@@ -2084,8 +2090,9 @@ export class AimChatView extends LitElement {
      * one row per resource -- a dot in the show's colour, the device glyph
      * its caps name (pc, phone, tablet, web), the client's name or the
      * resource -- with the resource's own part after a name, so that two
-     * devices of one client differ -- and its status or show. Nothing here
-     * is a control.
+     * devices of one client differ -- and its presence state, its own
+     * status text and its last interaction (state/idle.ts deviceSeen).
+     * Nothing here is a control.
      */
     #presencePop(chat: ChatEntry) {
         const p = this.peer && this.peer.jid === chat.jid.toLowerCase() ? this.peer : null;

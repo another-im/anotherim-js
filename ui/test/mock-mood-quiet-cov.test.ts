@@ -19,6 +19,23 @@ afterEach(async () => {
     await rig.stop();
 });
 
+describe('the one status (libtacky 1.1.7 status module)', () => {
+    it('sets ours as the mood, said as status <Changed> with the emoji apart, and clears it', async () => {
+        await rig.call('status', 'set', { acc, emoji: '🌴', text: 'On vacation' });
+        expect(rig.seen('status', 'Changed').at(-1)).toEqual({ acc, jid: acc, emoji: '🌴', text: 'On vacation', source: 'pep', expires: 0 });
+        await expect(rig.call('presence', 'own', { acc })).resolves.toMatchObject({ status: '🌴 On vacation', follow_mood: true });
+        await expect(rig.call('status', 'get', { acc, jid: acc })).resolves.toMatchObject({ emoji: '🌴', text: 'On vacation', source: 'pep' });
+        await rig.call('status', 'clear', { acc });
+        expect(rig.seen('status', 'Changed').at(-1)).toMatchObject({ emoji: '', text: '', source: '' });
+        await expect(rig.call('status', 'set', { acc })).rejects.toBeTruthy();
+    });
+
+    it("reads a contact's device status where they have no mood", async () => {
+        await expect(rig.call('status', 'get', { acc, jid: PAVEL })).resolves.toMatchObject({ emoji: '', text: 'On the bus', source: 'presence' });
+        await expect(rig.call('status', 'get', { acc, jid: 'mira@example.org' })).resolves.toMatchObject({ text: '', source: '' });
+    });
+});
+
 describe('our mood', () => {
     it('is published once, our presence\'s status following it, and taken back', async () => {
         await expect(rig.call('mood', 'get', { acc, jid: acc })).resolves.toEqual({ jid: acc, mood: '', text: '', received: 0 });

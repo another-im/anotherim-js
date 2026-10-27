@@ -2,6 +2,7 @@ import type { JsonValue } from '../protocol/frames.js';
 import type { Store } from './store.js';
 import { t } from '../i18n/index.js';
 import { COMMANDS_NS } from './gateways.js';
+import { joinStatus } from './one-status.js';
 
 /**
  * A peer's presence for the chat header, as the Qt client's `PeerPresence`
@@ -10,13 +11,17 @@ import { COMMANDS_NS } from './gateways.js';
  * popover that lists their devices), kept fresh from `presence <Changed>`
  * and reset to offline when a session's presence is cleared.
  *
- * The status text the header shows is their mood's text first (XEP-0107
- * over PEP, tacky's `mood get` and `mood <Changed>`): one per account,
- * what every device of theirs says, which is where our own sheet puts it
- * (own-presence.ts); only without one does the device used last speak
- * (the user, 2026-10-13: "if contact uses 4 clients then statuses
- * randomly disappear as clients override each other"). The devices'
- * popover still lists each device's own <status/>.
+ * The status text the header shows is their one status (libtacky's
+ * `status get` and `status <Changed>`, 1.1.7): their mood's text first
+ * (XEP-0107 over PEP), one per account, what every device of theirs says,
+ * which is where our own sheet puts it (own-presence.ts); only without
+ * one the presence <status/> of the device they used last that has one,
+ * which is all Gajim, Conversations, Monal, Movim and converse.js set (the
+ * user, 2026-10-13: "if contact uses 4 clients then statuses randomly
+ * disappear as clients override each other"; 2026-10-27: "there is only
+ * one status"). With none the header says Online or Last seen
+ * (state/idle.ts). The devices' popover still lists each device's own
+ * <status/>.
  *
  * One tracked peer at a time -- the header's -- which is what keeps this
  * cheap: three questions on open, one on each change for that JID.
@@ -66,17 +71,17 @@ export interface PeerPresenceState {
     acc: string;
     jid: string;
     show: Show;
-    /** What the header shows: `moodText`, else `deviceStatus`. */
+    /** What the header shows: `oneStatus`, else `deviceStatus`. */
     status: string;
     /** The <status/> of the device used last, '' for none. */
     deviceStatus: string;
-    /** Their mood's text (XEP-0107), one per account; '' for none. */
-    moodText: string;
+    /** Their one status as a line, emoji and text (libtacky's `status get`); '' for none. */
+    oneStatus: string;
     idleSince: number;
     resources: PeerResource[];
 }
 
-const OFFLINE: PeerPresenceState = { acc: '', jid: '', show: 'offline', status: '', deviceStatus: '', moodText: '', idleSince: 0, resources: [] };
+const OFFLINE: PeerPresenceState = { acc: '', jid: '', show: 'offline', status: '', deviceStatus: '', oneStatus: '', idleSince: 0, resources: [] };
 
 type Listener = (s: PeerPresenceState) => void;
 
@@ -146,7 +151,8 @@ export class PeerPresence {
             if (!acc || String(args.acc ?? '') !== acc) return;
             if (String(args.action ?? '') === 'clear') {
                 // The session's presence is gone, not their mood: that is
-                // kept in tacky's store and stands until they change it.
+                // kept in tacky's store and stands until they change it
+                // (a status read from presence goes by status <Changed>).
                 this.#set({ ...this.#state, show: 'offline', deviceStatus: '', idleSince: 0, resources: [] });
                 return;
             }
@@ -156,10 +162,10 @@ export class PeerPresence {
             this.#set({ ...this.#state, show: asShow(args.show), deviceStatus: String(args.status ?? '') });
             void this.#readResources(acc, jid, this.#gen);
         });
-        store.backend.on('mood', 'Changed', (args) => {
+        store.backend.on('status', 'Changed', (args) => {
             const { acc, jid } = this.#state;
             if (!acc || String(args.acc ?? '') !== acc || String(args.jid ?? '').toLowerCase() !== jid) return;
-            this.#set({ ...this.#state, moodText: String(args.text ?? '') });
+            this.#set({ ...this.#state, oneStatus: joinStatus(String(args.emoji ?? ''), String(args.text ?? '')) });
         });
     }
 
@@ -181,18 +187,18 @@ export class PeerPresence {
         if (!acc || !jid) return;
         void this.#readBest(acc, jid, gen);
         void this.#readResources(acc, jid, gen);
-        void this.#readMood(acc, jid, gen);
+        void this.#readStatus(acc, jid, gen);
     }
 
-    async #readMood(acc: string, jid: string, gen: number): Promise<void> {
-        let mood: Record<string, JsonValue> | null = null;
+    async #readStatus(acc: string, jid: string, gen: number): Promise<void> {
+        let one: Record<string, JsonValue> | null = null;
         try {
-            mood = await this.#store.backend.request<Record<string, JsonValue>>('mood', 'get', { acc, jid });
+            one = await this.#store.backend.request<Record<string, JsonValue>>('status', 'get', { acc, jid });
         } catch {
             return; // a backend without the module: the device's status stands
         }
-        if (gen !== this.#gen || !mood) return;
-        this.#set({ ...this.#state, moodText: String(mood.text ?? '') });
+        if (gen !== this.#gen || !one) return;
+        this.#set({ ...this.#state, oneStatus: joinStatus(String(one.emoji ?? ''), String(one.text ?? '')) });
     }
 
     async #readBest(acc: string, jid: string, gen: number): Promise<void> {
@@ -250,7 +256,7 @@ export class PeerPresence {
     }
 
     #set(next: PeerPresenceState): void {
-        next = { ...next, status: next.moodText || next.deviceStatus };
+        next = { ...next, status: next.oneStatus || next.deviceStatus };
         this.#state = next;
         for (const fn of this.#listeners) fn(next);
     }

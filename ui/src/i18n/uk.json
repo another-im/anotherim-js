@@ -2384,5 +2384,23 @@
   "Work": "Робота",
   "Your contacts can see your profile.": "Ваш профіль бачать ваші контакти.",
   "e.g. she/her": "наприклад, вона/її",
-  "{time} there": "{time} у них"
+  "{time} there": "{time} у них",
+  "Clear status": "Прибрати статус",
+  "No emoji": "Без емодзі",
+  "One status for all your devices. Every XMPP app shows it.": "Один статус на всіх ваших пристроях. Його видно в будь-якому XMPP-застосунку.",
+  "Remove the emoji": "Прибрати емодзі",
+  "Status emoji": "Емодзі статусу",
+  "active {date}": "активність {date}",
+  "active {n} hour ago": {
+    "one": "активність {n} годину тому",
+    "few": "активність {n} години тому",
+    "many": "активність {n} годин тому",
+    "other": "активність {n} години тому"
+  },
+  "active {n} minute ago": {
+    "one": "активність {n} хвилину тому",
+    "few": "активність {n} хвилини тому",
+    "many": "активність {n} хвилин тому",
+    "other": "активність {n} хвилини тому"
+  }
 }

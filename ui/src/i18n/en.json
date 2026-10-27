@@ -256,6 +256,7 @@
   "Clear sent-file copies ({size})…": "",
   "Clear sent-file copies?": "",
   "Clear sent-file copies…": "",
+  "Clear status": "",
   "Clear the history?": "",
   "Click": "",
   "Client state indication": "",
@@ -856,6 +857,7 @@
   "No contacts yet.": "",
   "No conversations yet.": "",
   "No earlier versions of this message were kept.": "",
+  "No emoji": "",
   "No end-to-end encryption": "",
   "No files here yet.": "",
   "No group": "",
@@ -978,6 +980,7 @@
   "On. Exempt from battery optimisation.": "",
   "On: your muted chats and the rooms that alert only on mentions are sent to your own server, which then holds back their push notifications. Off: they stay on this device, which keeps those notifications quiet itself.": "",
   "One picture per run of messages from the same person.": "",
+  "One status for all your devices. Every XMPP app shows it.": "",
   "Online": "",
   "Online on": "",
   "Only an https: link can be added.": "",
@@ -1159,6 +1162,7 @@
     "one": "Remove the bookmark for {n} room?",
     "other": "Remove the bookmarks for {n} rooms?"
   },
+  "Remove the emoji": "",
   "Remove the picture": "",
   "Remove this device?": "",
   "Remove unused devices?": "",
@@ -1412,6 +1416,7 @@
   "Starts the \"connected\" notice and opens the system's battery dialog.": "",
   "State": "",
   "Status": "",
+  "Status emoji": "",
   "Stay connected in the background": "",
   "Stay connected when closed": "",
   "Stays on this device with its messages, but does not connect.": "",
@@ -1896,6 +1901,15 @@
   "a key you refused": "",
   "a required field": "",
   "access to it was refused": "",
+  "active {date}": "",
+  "active {n} hour ago": {
+    "one": "active {n} hour ago",
+    "other": "active {n} hours ago"
+  },
+  "active {n} minute ago": {
+    "one": "active {n} minute ago",
+    "other": "active {n} minutes ago"
+  },
   "another.im could not verify the certificate of {host}.": "",
   "another.im failed to start: {error}": "",
   "another.im is already open in another tab. Use that tab, or close it and reload this one.": "",

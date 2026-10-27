@@ -533,6 +533,9 @@ export const CHATS: ChatEntry[] = [
         groups: ['Duck pond'],
         pinned: 0,
         callable: true,
+        // Their one status (libtacky's status module): no mood, so the
+        // phone's own <status/> (people.ts presence.resources).
+        status: 'On the bus',
     },
     {
         jid: 'tacky@conference.another.im',

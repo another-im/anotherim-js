@@ -2313,5 +2313,21 @@
     "Work": "Trabajo",
     "Your contacts can see your profile.": "Tus contactos pueden ver tu perfil.",
     "e.g. she/her": "p. ej., ella",
-    "{time} there": "{time} allí"
+    "{time} there": "{time} allí",
+    "Clear status": "Quitar estado",
+    "No emoji": "Sin emoji",
+    "One status for all your devices. Every XMPP app shows it.": "Un solo estado en todos tus dispositivos. Cualquier aplicación XMPP lo muestra.",
+    "Remove the emoji": "Quitar el emoji",
+    "Status emoji": "Emoji del estado",
+    "active {date}": "actividad: {date}",
+    "active {n} hour ago": {
+        "one": "actividad hace {n} hora",
+        "many": "actividad hace {n} horas",
+        "other": "actividad hace {n} horas"
+    },
+    "active {n} minute ago": {
+        "one": "actividad hace {n} minuto",
+        "many": "actividad hace {n} minutos",
+        "other": "actividad hace {n} minutos"
+    }
 }

@@ -265,12 +265,15 @@ RING = "anotherim.backend.notify('mock', 'incomingCall', { from: 'pavel@another.
 ANSWER = f"{CALLVIEW}.querySelector('[data-action=accept]').click()"
 CONNECT = f"anotherim.backend.notify('mock', 'callActive', {{ sid: {SID} }})"
 MINIMIZE = f"{CALLSHEET}.shadowRoot.querySelector('header button.x').click()"
-# Contact info's "Online on": three devices of the mock's Pavel, each a
-# line of its own (one line high, under the one before), the away phone last
-# with the popover's amber dot, every device's words whole.
+# Contact info's "Online on": three devices of the mock's Pavel, each an
+# entry of its own (the name, and under it the state, the device's own
+# status and its last interaction: three lines at most, the words
+# wrapping at a phone's width, under the one before), the away phone last with the popover's amber dot and its own
+# status after the state, every device's words whole.
 ONLINE_ON_LINES = (f"(() => {{ const d = [...{sheet('aim-contact-info')}.querySelectorAll('ul.devices > li.device')]; "
                    "const r = d.map((x) => x.getBoundingClientRect()); "
-                   "return d.length === 3 && r.every((b, i) => b.height < 30 && (i === 0 || b.top >= r[i - 1].bottom - 1)) "
+                   "return d.length === 3 && r.every((b, i) => b.height < 70 && (i === 0 || b.top >= r[i - 1].bottom - 1)) "
+                   "&& d.at(-1).querySelector('.device-show').textContent.includes(' · On the bus · ') "
                    "&& d.at(-1).querySelector('.device-show .dot').classList.contains('dot--busy') "
                    "&& d.every((x) => { const s = x.querySelector('.device-show'); return s.scrollWidth <= s.clientWidth + 1; }); })()")
 # Telegram secret chats: the mock's ready chat with Mari Kask and the one she offers (mock/mtproto.ts).
@@ -1218,7 +1221,7 @@ SCREENS = [
         ('the nickname he publishes over PEP, read only', f"{CI}.querySelector('.fact.pep-nick .caption').textContent === 'Nickname' && {CI}.querySelector('.fact.pep-nick .value').textContent === 'Pasha' && !{CI}.querySelector('.fact.pep-nick input')"),
         ('the name is centred under the picture', f"(() => {{ const n = {CI}.querySelector('.head .name-text').getBoundingClientRect(); const p = {CI}.querySelector('.head .picture').getBoundingClientRect(); return Math.abs((n.left + n.right) / 2 - (p.left + p.right) / 2) <= 2; }})()"),
         ('its pencil hidden until hover, faint where nothing hovers', f"getComputedStyle({CI}.querySelector('.head .pencil-mark')).opacity === (matchMedia('(hover: none)').matches ? '0.6' : '0')"),
-        ('Online on: one line per device, the away one last', ONLINE_ON_LINES),
+        ('Online on: one entry per device, the away one last with its own status', ONLINE_ON_LINES),
         ('both ways shared: both switches on', f"{CI}.querySelector('.see-theirs').getAttribute('aria-checked') === 'true' && {CI}.querySelector('.share').getAttribute('aria-checked') === 'true'"),
         ('a media row per kind there is, with its glyph', f"(() => {{ const r = {CI}.querySelector('aim-media-rows'); const rows = [...r.shadowRoot.querySelectorAll('.media-row')]; return rows.length > 0 && rows.every((x) => !!x.querySelector('.glyph svg')); }})()"),
         ('Remove contact, then Block in red, last', f"(() => {{ const l = {CI}.querySelector('.card.last'); return !!l.querySelector('.remove-contact') && l.querySelector('.block-contact').classList.contains('danger'); }})()"),
@@ -1237,7 +1240,7 @@ SCREENS = [
     ('phone contact info', 360, 720, [
         "anotherim.store.ui.open('contact-info', { acc: 'ann@another.im', jid: 'pavel@another.im' })",
         ('the full-window sheet, with its title bar', f"(() => {{ const sh = {CI}.querySelector('aim-sheet'); return !sh.hasAttribute('bare') && sh.shadowRoot.querySelector('.card').getBoundingClientRect().width === innerWidth; }})()"),
-        ('Online on: one line per device at phone width', ONLINE_ON_LINES),
+        ('Online on: one entry per device at phone width', ONLINE_ON_LINES),
         ('the sheet does not scroll sideways', f"(() => {{ const b = {CI}.querySelector('aim-sheet').shadowRoot.querySelector('.body'); return b.scrollWidth <= b.clientWidth + 1; }})()"),
         ('the four tiles fit the width', f"(() => {{ const t = {CI}.querySelector('.tiles').getBoundingClientRect(); return t.right <= innerWidth && {CI}.querySelectorAll('.tiles .tile').length === 4; }})()"),
         ('every tile word whole in its tile', TILE_WORDS_WHOLE),
@@ -3085,6 +3088,69 @@ def contact_info_screens(theme):
         ], '', None, theme),
     ]
 SCREENS += contact_info_screens('night') + contact_info_screens('day')
+
+# One status per person (the user, 2026-10-27: "there is only one status
+# ... the pubsub announced one; maybe with some emoji"; libtacky 1.1.7's
+# status module): the Set status sheet with its emoji row, the line it sets
+# under our name in the list, the contact's one status under theirs, and
+# the devices popover's rows -- the state, the device's own status, its
+# last interaction. Desktop and phone, Night and Day.
+STATUS_SHEET = sheet('aim-presence-sheet')
+OPEN_STATUS = "anotherim.store.ui.open('presence', { acc: 'ann@another.im' })"
+PICK_PALM = f"{STATUS_SHEET}.querySelector('.emoji[data-emoji=\"🌴\"]').click()"
+TYPE_VACATION = (f"(() => {{ const i = {STATUS_SHEET}.querySelector('#presence-status'); i.value = 'On vacation'; "
+                 "i.dispatchEvent(new Event('input')); })()")
+SET_STATUS = f"{STATUS_SHEET}.querySelector('form').dispatchEvent(new Event('submit', {{ cancelable: true }}))"
+POP = f"{CHAT}.querySelector('header .presence-pop')"
+SHOW_POP = f"{POP}.style.display = 'grid'"
+
+
+def status_screens(theme):
+    sfx = '' if theme == 'night' else ' day'
+    sheet_checks = [
+        ('the emoji row, the picked one pressed and shown beside the field', f"{STATUS_SHEET}.querySelectorAll('.emoji').length >= 18 && {STATUS_SHEET}.querySelector('.emoji[aria-pressed=\"true\"]').dataset.emoji === '🌴' && {STATUS_SHEET}.querySelector('.picked').textContent.trim() === '🌴'"),
+        ('the emoji cells inside the sheet, nothing sideways', f"(() => {{ const f = {STATUS_SHEET}.querySelector('form').getBoundingClientRect(); return [...{STATUS_SHEET}.querySelectorAll('.emoji')].every((e) => {{ const r = e.getBoundingClientRect(); return r.width >= 30 && r.left >= f.left - 1 && r.right <= f.right + 1; }}); }})()"),
+        ('the field beside the emoji on one row', f"(() => {{ const a = {STATUS_SHEET}.querySelector('.picked').getBoundingClientRect(); const b = {STATUS_SHEET}.querySelector('#presence-status').getBoundingClientRect(); return Math.abs(a.top - b.top) < 4 && b.left > a.right; }})()"),
+    ]
+    out = []
+    for name, w in (('', 1100), ('phone ', 360)):
+        out.append((f'{name}status sheet{sfx}', w, 720, [
+            OPEN_STATUS,
+            ('the sheet is open', f"!!{OVERLAYS}.querySelector('aim-presence-sheet')"),
+            PICK_PALM,
+            TYPE_VACATION,
+            *sheet_checks,
+        ], '', None, theme))
+        out.append((f'{name}status set{sfx}', w, 720, [
+            OPEN_STATUS,
+            ('the sheet is open', f"!!{OVERLAYS}.querySelector('aim-presence-sheet')"),
+            PICK_PALM,
+            TYPE_VACATION,
+            SET_STATUS,
+            ('the sheet closed', f"!{OVERLAYS}.querySelector('aim-presence-sheet')"),
+            ('our line under our name is the status, emoji first', f"{LIST}.querySelector('.heading .presence').textContent.trim() === '🌴 On vacation'"),
+            OPEN_STATUS,
+            ('opened again, it comes apart into the emoji and the text, with Clear status', f"{STATUS_SHEET}.querySelector('.emoji[aria-pressed=\"true\"]').dataset.emoji === '🌴' && {STATUS_SHEET}.querySelector('#presence-status').value === 'On vacation' && !!{STATUS_SHEET}.querySelector('.clear-status')"),
+        ], '', None, theme))
+    out.append((f'status devices popover{sfx}', 1100, 720, [
+        OPEN_PAVEL,
+        ("Pavel's one status under his name: his phone's, he publishes no mood", f"{CHAT}.querySelector('header .subject.presence').textContent.trim() === 'On the bus'"),
+        SHOW_POP,
+        ('a row a device, the name and under it its words', f"(() => {{ const r = [...{POP}.querySelectorAll('.res')]; return r.length === 3 && r.every((x) => {{ const n = x.querySelector('.res-name').getBoundingClientRect(); const w = x.querySelector('.res-show').getBoundingClientRect(); return w.top >= n.bottom - 1 && Math.abs(w.left - n.left) < 2; }}); }})()"),
+        ("the phone's row: its state, its own status, its last interaction", f"[...{POP}.querySelectorAll('.res-show')].some((x) => / · On the bus · \\S/.test(x.textContent))"),
+        ('the popover inside the window', f"(() => {{ const b = {POP}.getBoundingClientRect(); return b.right <= innerWidth && b.bottom <= innerHeight; }})()"),
+    ], '', None, theme))
+    for name, w in (('', 1100), ('phone ', 360)):
+        out.append((f'{name}status online on{sfx}', w, 720, [
+            "anotherim.store.ui.open('contact-info', { acc: 'ann@another.im', jid: 'pavel@another.im' })",
+            ("his one status under his name", f"{CI}.querySelector('.head .status-line').textContent.trim() === 'On the bus'"),
+            f"{CI}.querySelector('.fact.devices').scrollIntoView({{ block: 'center' }})",
+            ('Online on: one entry per device, the away one last with its own status', ONLINE_ON_LINES),
+        ], '', None, theme))
+    return out
+
+
+SCREENS += status_screens('night') + status_screens('day')
 SCREENS += [
     ('phone contact info self', 360, 720, [
         "anotherim.store.ui.open('contact-info', { acc: 'ann@another.im', jid: 'ann@another.im' })",

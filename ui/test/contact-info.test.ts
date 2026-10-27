@@ -338,13 +338,13 @@ describe('<aim-contact-info> about a contact', () => {
         });
         expect(rows.map(line)).toEqual([
             // The words the header's popover gives each (state/idle.ts
-            // deviceSeen): the status text, else the last seen; free to
-            // chat with no idle time is not known to be in use.
-            { name: 'another.im (Js) web.vIRz', show: 'Last seen recently' },
-            { name: 'laptop', show: 'Writing tests' },
-            { name: 'another.im xac1wFQW-x', show: 'On the bus' },
+            // deviceSeen; the user, 2026-10-27): the presence state, then
+            // the device's own status, then its last interaction.
+            { name: 'another.im (Js) web.vIRz', show: 'Free to chat' },
+            { name: 'laptop', show: 'Online · Writing tests' },
+            { name: 'another.im xac1wFQW-x', show: 'Away · On the bus' },
             { name: 'Desktop.fbf0e0e2', show: 'Do not disturb' },
-            { name: 'zz', show: expect.stringMatching(/^Last seen /) },
+            { name: 'zz', show: expect.stringMatching(/^Away · active /) },
         ]);
         expect(rows.every((r) => r.querySelector('svg'))).toBe(true);
         expect(deviceGlyph('phone')).toBe('smartphone');
@@ -392,7 +392,7 @@ describe('<aim-contact-info> about a contact', () => {
                 show: 'away',
                 status: '',
                 deviceStatus: '',
-                moodText: '',
+                oneStatus: '',
                 idleSince: us(9 * 60_000),
                 resources: Object.entries(raw)
                     .map(([resource, r]) => ({
@@ -415,9 +415,9 @@ describe('<aim-contact-info> about a contact', () => {
             view.remove();
 
             expect(pop.map((r) => [r.dot, r.text])).toEqual([
-                ['dot--busy', 'Last seen 9 minutes ago'],
-                ['dot--busy', 'Last seen 1 hour ago'],
-                ['dot--bad', expect.stringMatching(/^Last seen .*18/)],
+                ['dot--busy', 'Away · active 9 minutes ago'],
+                ['dot--busy', 'Online · active 1 hour ago'],
+                ['dot--bad', expect.stringMatching(/^Extended away · active .*18/)],
             ]);
             expect(card.map((r) => r.name)).toEqual(['Monal-iOS.e6235b77', 'web.vIRz', 'Monal-macOS.4e1f94d9']);
             expect(card.map((r) => [r.dot, r.text])).toEqual(pop.map((r) => [r.dot, r.text]));

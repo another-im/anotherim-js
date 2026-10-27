@@ -1126,6 +1126,13 @@ export interface ChatEntry {
     presence?: 'available' | 'chat' | 'away' | 'xa' | 'dnd' | '' | (string & {});
     /** XEP-0319: the contact's idle time across their devices, µs; 0 or absent for none (`state/idle.ts`). */
     idle_since?: number;
+    /**
+     * A 1:1 contact's one status (libtacky's status module, 1.1.7): their
+     * mood's text, else the presence <status/> of the device they used
+     * last that has one, the emoji and the text as one line; '' or absent
+     * for none and for a room. Tacky re-emits the row when it moves.
+     */
+    status?: string;
     notify?: 'all' | 'mentions' | 'none' | (string & {});
     /**
      * The account the row is of. The list shows every account's chats at

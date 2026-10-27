@@ -1,7 +1,7 @@
 import type { JsonValue } from '../protocol/frames.js';
 import type { Store } from './store.js';
-import type { MoodValue } from '../protocol/generated/api.js';
 import { showText, type Show } from './peer-presence.js';
+import { joinStatus } from './one-status.js';
 
 /**
  * Who we are on an account, for the chat list's header (ChatListHeader.qml's
@@ -92,27 +92,32 @@ export class OwnPresence {
     }
 
     /**
-     * Set our presence (PresencePopover.qml's Set): shown at once, and the
-     * backend's `<Own>` confirms or corrects it. The status text goes out
-     * as the account's mood (XEP-0107 over PEP, tacky's mood module), not
-     * as this device's own <status/>: a mood is one per account and reaches
-     * a contact's client whichever of our devices set it, while a presence
-     * status is per device, and a contact looking at four of our devices
-     * saw whichever status arrived last (the user, 2026-10-13: "if contact
-     * uses 4 clients then statuses randomly disappear as clients override
-     * each other"). Tacky mirrors the mood into every device's <status/>
-     * for the clients that read no mood, and `<Own>` says so. A mood value
-     * picked elsewhere ("happy") is kept under the new text; an empty text
-     * takes the mood back. A server that will not take the mood (no PEP)
-     * gets the text the old way, as this device's explicit status.
-     * A refusal puts the previous presence back, so the header does not
-     * claim what the sheet's error says was not set (review 2026-09-28,
-     * M3) -- unless an `<Own>` moved it meanwhile, which is the backend's
-     * word and stands.
+     * Set our presence and our one status (the Set status sheet): shown at
+     * once, and the backend's `<Own>` confirms or corrects it. The status
+     * -- an emoji, a text, or both -- goes out as the account's one status
+     * (libtacky's `status set`: our XEP-0107 mood, <undefined/> with the
+     * line "EMOJI TEXT"), not as this device's own <status/>: a mood is one
+     * per account and reaches a contact's client whichever of our devices
+     * set it, while a presence status is per device, and a contact looking
+     * at four of our devices saw whichever status arrived last (the user,
+     * 2026-10-13: "if contact uses 4 clients then statuses randomly
+     * disappear as clients override each other"). Tacky mirrors it into
+     * every device's <status/> for the clients that read only presence
+     * (Gajim, Conversations, Monal, Movim, converse.js), and our other
+     * devices learn it from the PEP notification; `<Own>` says so. Neither
+     * emoji nor text takes a status standing back. A server that will not take
+     * the mood (no PEP) gets the line the old way, as this device's
+     * explicit status. A refusal puts the previous presence back, so the
+     * header does not claim what the sheet's error says was not set
+     * (review 2026-09-28, M3) -- unless an `<Own>` moved it meanwhile,
+     * which is the backend's word and stands.
      */
-    async set(acc: string, show: Show, status: string): Promise<void> {
-        const text = status.trim();
-        await this.#shown(acc, { show, status: text }, () => this.#publish(acc, show, text));
+    async set(acc: string, show: Show, text: string, emoji = ''): Promise<void> {
+        const e = emoji.trim();
+        const tx = text.trim();
+        // Nothing to take back when no status stands: no empty <mood/> goes out.
+        const had = this.of(acc).status !== '';
+        await this.#shown(acc, { show, status: joinStatus(e, tx) }, () => this.#publish(acc, show, e, tx, had));
     }
 
     /** The show alone (the tray's Status menu): the status text stays as it is, on this device and the others. */
@@ -136,28 +141,16 @@ export class OwnPresence {
         }
     }
 
-    /** The mood first (its text is the status), then the show with the status following it. */
-    async #publish(acc: string, show: Show, text: string): Promise<void> {
+    /** The one status first (our mood), then the show with the status following it. */
+    async #publish(acc: string, show: Show, emoji: string, text: string, had: boolean): Promise<void> {
         const api = this.#store.api;
-        // What our mood is now, from tacky's store: its value stays under
-        // the new text, and there is nothing to take back without one.
-        let mood: MoodValue | '' = '';
-        let stands = true;
         try {
-            const own = await api.moodGet(acc, acc);
-            mood = (String(own?.mood ?? '') as MoodValue | '') || '';
-            stands = mood !== '' || String(own?.text ?? '') !== '';
+            if (emoji || text) await api.statusSet(acc, emoji, text);
+            else if (had) await api.statusClear(acc);
         } catch {
-            // No mood module, or none kept yet: published without a value.
-        }
-        if (mood === 'undefined') mood = '';
-        try {
-            if (text) await api.moodSet(acc, mood, text);
-            else if (stands) await api.moodClear(acc);
-        } catch {
-            // The server took no mood (no PEP, or it refused): the text is
+            // The server took no mood (no PEP, or it refused): the line is
             // this device's own status, as it was before 0.5.2.
-            await api.presenceSet(acc, show, text);
+            await api.presenceSet(acc, show, joinStatus(emoji, text));
             return;
         }
         await api.presenceSet(acc, show);

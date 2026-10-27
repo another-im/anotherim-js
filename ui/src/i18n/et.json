@@ -2242,5 +2242,19 @@
     "Work": "Töö",
     "Your contacts can see your profile.": "Sinu profiili näevad sinu kontaktid.",
     "e.g. she/her": "nt tema",
-    "{time} there": "seal {time}"
+    "{time} there": "seal {time}",
+    "Clear status": "Eemalda olek",
+    "No emoji": "Emojita",
+    "One status for all your devices. Every XMPP app shows it.": "Üks olek kõigil sinu seadmetel. Seda näitab iga XMPP-rakendus.",
+    "Remove the emoji": "Eemalda emoji",
+    "Status emoji": "Oleku emoji",
+    "active {date}": "aktiivne {date}",
+    "active {n} hour ago": {
+        "one": "aktiivne {n} tund tagasi",
+        "other": "aktiivne {n} tundi tagasi"
+    },
+    "active {n} minute ago": {
+        "one": "aktiivne {n} minut tagasi",
+        "other": "aktiivne {n} minutit tagasi"
+    }
 }
