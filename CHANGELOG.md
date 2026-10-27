@@ -7,6 +7,9 @@ talks to the server.
 ## Unreleased
 
 **Changed**
+- Animated stickers (video and Telegram's moving ones) are shown still:
+  their preview picture when they carry one, else their emoji, large.
+  Nothing plays or is downloaded for them.
 - A few colours are a shade darker so their words read at WCAG AA
   4.5:1: Night's buttons and unread badge, Day's chat-side blue, Day's
   green "Online", and Day's grey words on a picked chat; Night's links

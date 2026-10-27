@@ -42,8 +42,6 @@ const REPLY_PULL_MAX_PX = REPLY_COMMIT_PX + 28;
 
 /** Movement beyond this is a gesture, not a press that wobbled. */
 const SLOP_PX = 8;
-/** Telegram's animated stickers (Lottie, gzipped): no player here, the emoji stands in. */
-const TGS = 'application/x-tgsticker';
 
 /**
  * A tap on a picture or a clip whose bytes are not here yet: the fetch is
@@ -328,11 +326,12 @@ export class AimMessageRow extends LitElement {
                 font-weight: 600;
             }
 
-            /* An animated sticker with no player here: its emoji, large. */
-            .tgs-sticker {
+            /* A moving sticker with no thumbnail: its emoji, large. */
+            .emoji-sticker {
                 display: block;
                 font-size: 96px;
                 line-height: 1.1;
+                cursor: pointer;
             }
 
             .meta .omemo {
@@ -1885,7 +1884,8 @@ export class AimMessageRow extends LitElement {
             </div>`;
         }
         if (a.kind === 'video_note') return this.#videoNote(a, tr);
-        if (sticker && (isVideo(a) || a.mime === TGS)) return this.#movingSticker(a, tr, sticker);
+        // Any other sticker (a video or Telegram's Lottie one) is still: never fetched nor played.
+        if (sticker) return this.#stillSticker(a, sticker);
         if (a.kind === 'animation' && isVideo(a)) return this.#animation(a, tr);
         if (isVideo(a)) return this.#video(a, tr, at);
         // A file here to open: a click on its name asks Open or Save…
@@ -2119,26 +2119,43 @@ export class AimMessageRow extends LitElement {
             title=${name}
             style=${k ? `width: ${Math.round(w * k)}px; aspect-ratio: ${w} / ${h}` : nothing}
             decoding="async"
-            @click=${() =>
-                this.#fire('open-sticker', {
-                    uri: this.message?.sticker_pack_uri ?? '',
-                    url: a.url,
-                    mime: a.mime ?? '',
-                    name,
-                    from: this.message?.from_jid || this.message?.jid || '',
-                })}
+            @click=${() => this.#openSticker(a, name)}
         />`;
     }
 
     /**
-     * A sticker that moves (a Telegram secret chat's): a video one plays
-     * muted and looping at a sticker's size once fetched; an animated one
-     * (Telegram's Lottie `.tgs`) has no player here and shows its emoji.
+     * A sticker that moves (a video one, Telegram's Lottie `.tgs`): in the
+     * 0.7 line only ever still (the user, 2026-10-27), its thumbnail
+     * (XEP-0264) when it carried one, else its emoji, large. Nothing is
+     * fetched, decoded or played; a tap opens its pack as any sticker's.
      */
-    #movingSticker(a: Attachment, tr: Transfer | undefined, name: string) {
-        if (a.mime === TGS) return html`<span class="tgs-sticker" title=${name}>${name}</span>`;
-        if (tr?.state !== 'done') return this.#animation(a, tr, name);
-        return html`<video class="shot shot--sticker" src=${tr.src} autoplay muted loop playsinline title=${name}></video>`;
+    #stillSticker(a: Attachment, name: string) {
+        const thumb = inlineThumb(a.thumb);
+        if (!thumb) {
+            return html`<span class="emoji-sticker" title=${name} @click=${() => this.#openSticker(a, name)}>${name}</span>`;
+        }
+        const [w, h] = [a.thumb_width || a.width || 0, a.thumb_height || a.height || 0];
+        const k = w && h ? Math.min(1, 192 / Math.max(w, h)) : 0;
+        return html`<img
+            class="shot shot--sticker"
+            src=${thumb}
+            alt=${name}
+            title=${name}
+            style=${k ? `width: ${Math.round(w * k)}px; aspect-ratio: ${w} / ${h}` : nothing}
+            decoding="async"
+            @click=${() => this.#openSticker(a, name)}
+        />`;
+    }
+
+    /** A tap on a sticker: its pack (`open-sticker`, the sticker pack sheet). */
+    #openSticker(a: Attachment, name: string) {
+        this.#fire('open-sticker', {
+            uri: this.message?.sticker_pack_uri ?? '',
+            url: a.url,
+            mime: a.mime ?? '',
+            name,
+            from: this.message?.from_jid || this.message?.jid || '',
+        });
     }
 
     /**
@@ -2146,11 +2163,11 @@ export class AimMessageRow extends LitElement {
      * muted and looping, without controls, once fetched; before, its
      * thumbnail with "GIF" on it, a tap fetching it.
      */
-    #animation(a: Attachment, tr: Transfer | undefined, name = '') {
+    #animation(a: Attachment, tr: Transfer | undefined) {
         const ratio = clipBox(a.thumb_width || a.width || tr?.width || 0, a.thumb_height || a.height || tr?.height || 0);
         if (tr?.state === 'done') {
             return html`<div class="player">
-                <video class="clip animation" src=${tr.src} style=${ratio} autoplay muted loop playsinline title=${name || a.name || t('GIF')}></video>
+                <video class="clip animation" src=${tr.src} style=${ratio} autoplay muted loop playsinline title=${a.name || t('GIF')}></video>
             </div>`;
         }
         return html`<button
@@ -2158,7 +2175,7 @@ export class AimMessageRow extends LitElement {
             style=${ratio}
             @click=${() => this.#load(a)}
             ?disabled=${tr?.state === 'active'}
-            title=${tr?.state === 'failed' ? tr.error || t('Could not fetch it') : name || a.name || t('GIF')}
+            title=${tr?.state === 'failed' ? tr.error || t('Could not fetch it') : a.name || t('GIF')}
         >
             ${inlineThumb(a.thumb) ? html`<img class="under" src=${inlineThumb(a.thumb)} alt="" decoding="async" />` : nothing}
             <span class="gif-badge">${t('GIF')}</span>

@@ -343,18 +343,38 @@ describe('stickers and GIFs in the bubble', () => {
         expect(v.hasAttribute('controls')).toBe(false);
     });
 
-    it('draws a video sticker playing at sticker size, an animated one as its emoji, a picture one as ever', async () => {
+    it('draws a moving sticker still: its thumbnail, else its emoji, never a player; a picture one as ever', async () => {
         const url = 'mtproto:777';
-        const webm = msg({ sticker: true, content: media('😺', [attachment({ url, type: 'file', mime: 'video/webm', name: 'sticker.webm' })]) });
-        const v = (await draw(webm, { [url]: done('blob:st') })).querySelector('video.shot--sticker')!;
-        expect(v.getAttribute('title')).toBe('😺');
-        expect(v.hasAttribute('loop') && v.hasAttribute('muted')).toBe(true);
+        const thumb = 'data:image/webp;base64,UklGRg==';
+        const webm = msg({ sticker: true, content: media('😺', [attachment({ url, type: 'file', mime: 'video/webm', name: 'sticker.webm', thumb, thumb_width: 128, thumb_height: 128 })]) });
+        const still = await draw(webm, { [url]: done('blob:st') });
+        expect(still.querySelector('video')).toBeNull();
+        const img = still.querySelector('img.shot--sticker')!;
+        expect(img.getAttribute('src')).toBe(thumb);
+        expect(img.getAttribute('alt')).toBe('😺');
+        document.body.innerHTML = '';
+        const bare = await draw(msg({ sticker: true, content: media('🐶', [attachment({ url, type: 'file', mime: 'video/webm', name: 'sticker.webm' })]) }), { [url]: done('blob:st') });
+        expect(bare.querySelector('video')).toBeNull();
+        expect(bare.querySelector('.emoji-sticker')!.textContent).toBe('🐶');
         document.body.innerHTML = '';
         const tgs = msg({ sticker: true, content: media('🐳', [attachment({ url, type: 'file', mime: 'application/x-tgsticker', name: 'sticker.tgs' })]) });
-        expect((await draw(tgs)).querySelector('.tgs-sticker')!.textContent).toBe('🐳');
+        expect((await draw(tgs)).querySelector('.emoji-sticker')!.textContent).toBe('🐳');
+        document.body.innerHTML = '';
+        const tgsThumb = await draw(msg({ sticker: true, content: media('🐳', [attachment({ url, type: 'file', mime: 'application/x-tgsticker', name: 'sticker.tgs', thumb })]) }));
+        expect(tgsThumb.querySelector('img.shot--sticker')!.getAttribute('src')).toBe(thumb);
         document.body.innerHTML = '';
         const webp = msg({ sticker: true, content: media('🦉', [attachment({ url, type: 'image', mime: 'image/webp', name: 'sticker.webp' })]) });
         expect((await draw(webp, { [url]: done('blob:p') })).querySelector('img.shot--sticker')).not.toBeNull();
+    });
+
+    it('opens the pack on a tap on a still sticker', async () => {
+        const root = await draw(msg({ sticker: true, sticker_pack_uri: 'xmpp:p', content: media('🐳', [attachment({ url: 'mtproto:9', type: 'file', mime: 'application/x-tgsticker', name: 'sticker.tgs' })]) }));
+        const host = (root as ShadowRoot).host;
+        const got: CustomEvent[] = [];
+        host.addEventListener('open-sticker', (e) => got.push(e as CustomEvent));
+        root.querySelector<HTMLElement>('.emoji-sticker')!.click();
+        expect(got.length).toBe(1);
+        expect(got[0].detail.name).toBe('🐳');
     });
 
     it("shows a message's timer, and once read what is left of it", async () => {
