@@ -72,12 +72,12 @@ talks to the server.
   every device on both sides that long after they are sent; while a timer
   runs the header shows it beside the name, each message shows its time
   left, and a change is a line in the chat (XEP-0466, libtacky 1.1.9).
-- **Report spam, as Conversations does it.** Blocking someone who is not
-  your contact, or declining their contact request, has a "Report this
+- **Report spam, as Conversations does it.** Blocking anyone, a contact
+  or not, and declining a stranger's contact request have a "Report this
   XMPP address for spamming" box, off to start with. Ticked, they are
   blocked and reported to your server as spam, with their latest messages
   when their chat is open (up to 10); a gateway user's report goes to
-  the gateway too.
+  the gateway too. Rooms and Telegram secret chats have no box.
   Shown where your server takes reports (XEP-0377).
 - **Keep history on the server.** A switch in Privacy and security: off,
   your servers stop keeping your new messages, so your other devices and

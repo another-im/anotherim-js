@@ -105,8 +105,8 @@ function blockEntry(acc: string, jid: string, store: Store, name: string): MenuI
 
 /**
  * Someone not in the roster: a stranger whose chat this is, or who asks to
- * be a contact. Only they get Block…'s and Decline's spam box; a contact or
- * a room never does.
+ * be a contact. Decline's spam box is theirs; a contact or a room never
+ * gets it.
  */
 export function isStranger(store: Store, acc: string, jid: string): boolean {
     const bare = jid.split('/')[0]!;
@@ -120,12 +120,32 @@ export function isStranger(store: Store, acc: string, jid: string): boolean {
 }
 
 /**
- * The server ids (XEP-0359) of the stranger's own messages in their open
- * chat, the most recent REPORT_IDS, for the server's admins to find: what
+ * A person Block…'s spam box may report, as Conversations offers it on any
+ * block (BlockContactDialog.java): a contact or a stranger alike, a room
+ * occupant's private chat, a gateway user. Never ourselves, a server or a
+ * room: a room has no Block… today (its menus leave it out; it is left or
+ * muted), and blocking a room's address would only drop its stanzas, not
+ * report a person. Nor a Telegram secret chat, whose messages have no
+ * stanza ids to report.
+ */
+export function isReportable(store: Store, acc: string, jid: string): boolean {
+    const bare = jid.split('/')[0]!;
+    if (!bare.includes('@') || bare === acc) return false;
+    // The chat itself first: a private chat's full JID, before its room's.
+    const chats = store.state.chats;
+    const entry = chats.find((c) => sameChat(c, acc, jid)) ?? chats.find((c) => sameChat(c, acc, bare));
+    if (!entry) return true;
+    if (isPm(entry)) return true;
+    return !entry.groupchat && !isMtproto(entry);
+}
+
+/**
+ * The server ids (XEP-0359) of the reported person's own messages in their
+ * open chat, the most recent REPORT_IDS, for the server's admins to find: what
  * they sent us, never a call row or a notice of ours. None when the chat is
  * not open.
  */
-export function strangerIds(store: Store, acc: string, jid: string): string[] {
+export function reportIds(store: Store, acc: string, jid: string): string[] {
     const s = store.state;
     if (s.activeAccount !== acc || s.openChat !== jid) return [];
     return s.messages
@@ -134,19 +154,19 @@ export function strangerIds(store: Store, acc: string, jid: string): string[] {
         .map((m) => m.server_id!);
 }
 
-/** The box Block… and Decline offer a stranger, in Conversations' words (dialog_block_contact.xml). */
+/** The box Block… (anyone) and Decline (a stranger) offer, in Conversations' words (dialog_block_contact.xml). */
 function spamOption(sub?: string) {
     return { label: t('Report this XMPP address for spamming'), ...(sub ? { sub } : {}) };
 }
 
 /**
- * Report a stranger as spam: libtacky's `blocking report`, reason spam,
+ * Report someone as spam: libtacky's `blocking report`, reason spam,
  * with their latest messages' ids, which blocks them too. A toast says
  * what happened; false when the server refused.
  */
-export async function reportStranger(store: Store, acc: string, jid: string): Promise<boolean> {
+export async function reportSpammer(store: Store, acc: string, jid: string): Promise<boolean> {
     try {
-        await blocking(store).reportSpam(acc, jid, strangerIds(store, acc, jid));
+        await blocking(store).reportSpam(acc, jid, reportIds(store, acc, jid));
     } catch (err) {
         store.ui.toast(t('Could not send the report: {reason}', { reason: reason(err) }), 5000);
         return false;
@@ -156,19 +176,21 @@ export async function reportStranger(store: Store, acc: string, jid: string): Pr
 }
 
 /**
- * Block…'s question. For a stranger on a server that takes spam reports
- * (XEP-0377) it carries Conversations' box, off: ticked, the block goes as
- * a spam report with their messages (`reportStranger`); unticked, or for
- * anyone else, a plain `blocking block`.
+ * Block…'s question. On a server that takes spam reports (XEP-0377) it
+ * carries Conversations' box, off, for anyone not yet blocked whom
+ * `isReportable` allows, contact or not (the user, 2026-10-27, as
+ * Conversations has it): ticked, the block goes as a spam report with their
+ * messages (`reportSpammer`); unticked, or without the box, a plain
+ * `blocking block`.
  */
 export async function confirmBlock(store: Store, acc: string, jid: string, name: string): Promise<void> {
     const b = blocking(store);
     const title = t('Block {name}?', { name });
     const text = t('They will not be able to message or call you, and will not be told. You can unblock them any time.');
-    if (isStranger(store, acc, jid) && (await b.canReport(acc))) {
+    if (!b.isBlocked(acc, jid) && isReportable(store, acc, jid) && (await b.canReport(acc))) {
         const answer = await store.ui.confirmOption({ title, text, option: spamOption(), confirm: t('Block'), danger: true });
         if (!answer) return;
-        if (answer.checked) await reportStranger(store, acc, jid);
+        if (answer.checked) await reportSpammer(store, acc, jid);
         else b.block(acc, jid);
         return;
     }
@@ -190,7 +212,7 @@ export async function confirmDecline(store: Store, acc: string, jid: string, nam
         confirm: t('Decline'),
     });
     if (!answer) return false;
-    if (answer.checked) await reportStranger(store, acc, jid);
+    if (answer.checked) await reportSpammer(store, acc, jid);
     return true;
 }
 

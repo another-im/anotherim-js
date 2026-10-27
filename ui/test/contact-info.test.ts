@@ -540,8 +540,13 @@ describe('<aim-contact-info> about a contact', () => {
         await flush();
         expect(transport.calls('roster', 'remove')[0]![0]).toMatchObject({ acc: ACC, jid: 'reed@example.net' });
         block.click();
+        await flush();
+        // Block… asks whether the server takes spam reports (XEP-0377); this one does not: no box.
+        transport.answer('caps', 'server_features', ['urn:xmpp:blocking']);
+        await flush();
         d = store.ui.state.dialog;
         expect(d?.type === 'confirm' && d.confirm).toBe('Block');
+        expect(d?.type === 'confirm' && d.option).toBeUndefined();
         if (d?.type === 'confirm') d.resolve(true);
         await redraw();
         expect(transport.calls('blocking', 'block')).toHaveLength(1);

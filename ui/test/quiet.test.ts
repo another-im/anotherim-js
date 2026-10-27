@@ -539,6 +539,9 @@ describe('blocking (NOTIFY.md §4)', () => {
         const reed = store.state.chats.find((c) => c.jid === REED)!;
         menuItems('chat-row', { acc: ACC, chat: reed }, store).find((i) => i.label === 'Block…')!.run();
         await flush();
+        // Block… asks whether the server takes spam reports (XEP-0377); this one does not, so a plain confirm.
+        transport.answer('caps', 'server_features', ['urn:xmpp:blocking']);
+        await flush();
         expect(transport.calls('blocking', 'block')[0]![0]).toEqual({ acc: ACC, jid: [REED] });
     });
 

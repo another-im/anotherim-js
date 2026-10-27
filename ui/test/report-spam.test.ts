@@ -5,7 +5,7 @@ import { blocking } from '../src/state/blocking.js';
 import { subscriptionRequests } from '../src/state/requests.js';
 import { Store } from '../src/state/store.js';
 import { menuItems } from '../src/views/menus.js';
-import { confirmBlock, isStranger, strangerIds } from '../src/views/quiet-actions.js';
+import { confirmBlock, isReportable, isStranger, reportIds } from '../src/views/quiet-actions.js';
 import '../src/views/features.js';
 import '../src/views/request-bar.js';
 import { fakeBackend, flush, type FakeTransport } from './fake-transport.js';
@@ -14,10 +14,12 @@ import { fakeBackend, flush, type FakeTransport } from './fake-transport.js';
  * Spam reports the XMPP way (XEP-0377, app 0.7.9; the user, 2026-10-27:
  * "keep only the XMPP-native, Conversations-style form"): no "Report
  * spam…" entry anywhere, but Block… and a contact request's Decline carry
- * Conversations' "Report this XMPP address for spamming" box, off, for a
- * stranger on a server that announces urn:xmpp:reporting:1. Ticked, it is
- * `blocking report` with reason spam and the stranger's latest messages'
- * ids, nothing else; unticked, a plain `blocking block`.
+ * Conversations' "Report this XMPP address for spamming" box, off, on a
+ * server that announces urn:xmpp:reporting:1: Block… for anyone not yet
+ * blocked, contact or not, as Conversations has it (the user, 2026-10-27),
+ * never a room or a Telegram secret chat; Decline for a stranger. Ticked,
+ * it is `blocking report` with reason spam and their latest messages' ids,
+ * nothing else; unticked, a plain `blocking block`.
  */
 
 const ACC = 'ann@another.im';
@@ -143,9 +145,9 @@ describe('who is a stranger', () => {
             msg(23, { retracted: true }),
         ];
         world(store, { chats: [chat({ jid: SPAMMER })], open: SPAMMER, messages });
-        expect(strangerIds(store, ACC, SPAMMER)).toEqual(Array.from({ length: 10 }, (_, i) => `stanza-${i + 3}`));
+        expect(reportIds(store, ACC, SPAMMER)).toEqual(Array.from({ length: 10 }, (_, i) => `stanza-${i + 3}`));
         // Not open: none.
-        expect(strangerIds(store, ACC, 'other@spam.example')).toEqual([]);
+        expect(reportIds(store, ACC, 'other@spam.example')).toEqual([]);
     });
 });
 
@@ -217,17 +219,56 @@ describe('Block…', () => {
         expect(store.ui.state.toast).toMatch(/^Could not send the report/);
     });
 
-    it('no box for a contact, nor where the server announces no XEP-0377', async () => {
+    it('a contact gets the box too, as Conversations has it; ticked, a report', async () => {
+        const { store, transport } = await seeded();
+        world(store, { chats: [chat({ jid: FRIEND, source: 'roster' })], roster: [FRIEND], open: FRIEND, messages: [msg(5, { from_jid: FRIEND })] });
+        void confirmBlock(store, ACC, FRIEND, 'Mira');
+        await flush();
+        const d = dialog(store);
+        expect(d.option).toMatchObject({ label: 'Report this XMPP address for spamming', on: false });
+        d.option!.on = true;
+        d.resolve(true);
+        await flush();
+        expect(transport.calls('blocking', 'report')[0]![0]).toEqual({ acc: ACC, jid: FRIEND, reason: 'spam', ids: ['stanza-5'] });
+    });
+
+    it('who the box may report: anyone but ourselves, a room or a Telegram secret chat', async () => {
         const { store } = await seeded();
+        const PM = `${ROOM}/troll`;
+        world(store, {
+            chats: [
+                chat({ jid: SPAMMER }),
+                chat({ jid: FRIEND, source: 'roster' }),
+                chat({ jid: ROOM, groupchat: true, source: 'bookmarks' }),
+                chat({ jid: PM, pm: true }),
+                chat({ jid: 'tg-123@telegram.another.im', source: 'roster' }),
+                chat({ jid: 'secret@telegram.another.im', kind: 'mtproto' }),
+            ],
+            roster: [FRIEND, 'tg-123@telegram.another.im'],
+        });
+        expect(isReportable(store, ACC, SPAMMER)).toBe(true);
+        expect(isReportable(store, ACC, FRIEND)).toBe(true);
+        expect(isReportable(store, ACC, 'new@example.net')).toBe(true);
+        expect(isReportable(store, ACC, PM)).toBe(true);
+        expect(isReportable(store, ACC, 'tg-123@telegram.another.im')).toBe(true);
+        expect(isReportable(store, ACC, ROOM)).toBe(false);
+        expect(isReportable(store, ACC, 'secret@telegram.another.im')).toBe(false);
+        expect(isReportable(store, ACC, ACC)).toBe(false);
+        expect(isReportable(store, ACC, 'another.im')).toBe(false);
+    });
+
+    it('no box for someone already blocked, nor where the server announces no XEP-0377', async () => {
+        const { store, b } = await seeded();
         world(store, { chats: [chat({ jid: FRIEND, source: 'roster' })], roster: [FRIEND] });
+        b.block(ACC, FRIEND);
         void confirmBlock(store, ACC, FRIEND, 'Mira');
         await flush();
         expect(dialog(store).option).toBeUndefined();
         store.ui.state.dialog && dialog(store).resolve(false);
 
         const bare = await seeded(false);
-        world(bare.store, { chats: [chat({ jid: SPAMMER })] });
-        void confirmBlock(bare.store, ACC, SPAMMER, 'Win Big');
+        world(bare.store, { chats: [chat({ jid: FRIEND, source: 'roster' })], roster: [FRIEND] });
+        void confirmBlock(bare.store, ACC, FRIEND, 'Mira');
         await flush();
         // Asked again (a no is not kept), and still no.
         bare.transport.answer('caps', 'server_features', ['urn:xmpp:blocking']);
