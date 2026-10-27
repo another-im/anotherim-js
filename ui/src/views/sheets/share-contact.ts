@@ -7,7 +7,7 @@ import { isMtproto } from '../../state/mtproto.js';
 import { t } from '../../i18n/index.js';
 import { sharedStyles } from '../shared-styles.js';
 import { formStyles } from '../form-styles.js';
-import { registerSheet } from './registry.js';
+import { registerDialog } from './registry.js';
 import '../sheet.js';
 import '../avatar.js';
 import { errorText } from '../../state/observable.js';
@@ -156,7 +156,7 @@ export class AimShareContact extends LitElement {
     }
 }
 
-registerSheet('share-contact', (props, { store }) => {
+registerDialog('share-contact', { surfaces: ['modal'], width: '440px' }, (props, { store }) => {
     const acc = String(props.acc ?? store.state.activeAccount);
     return html`<aim-share-contact
         .store=${store}

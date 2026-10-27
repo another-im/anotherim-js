@@ -5,7 +5,7 @@ import type { MtprotoKey } from '../protocol/generated/api.js';
 import type { Store } from '../state/store.js';
 import { IDENTICON_COLORS, fromB64, identiconCells, mtproto } from '../state/mtproto.js';
 import { reason } from '../state/reason.js';
-import { registerSheet } from './sheets/registry.js';
+import { registerDialog } from './sheets/registry.js';
 import { sharedStyles } from './shared-styles.js';
 import './sheet.js';
 
@@ -132,7 +132,7 @@ export function identicon(hash: Uint8Array) {
     </svg>`;
 }
 
-registerSheet('mtproto-key', (props, { store }) => {
+registerDialog('mtproto-key', { surfaces: ['modal'], width: '380px' }, (props, { store }) => {
     const acc = String(props.acc ?? store.state.activeAccount);
     const chat = String(props.chat ?? '');
     const row = store.state.chats.find((c) => c.jid === chat);

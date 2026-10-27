@@ -5,7 +5,7 @@ import type { Store } from '../state/store.js';
 import { AdhocCommand, FINAL, actionLabel, type AdhocState } from '../state/adhoc.js';
 import { displayFormCache, formComplete, readOnlyForm } from '../state/forms.js';
 import type { AimDataForm } from './data-form.js';
-import { registerSheet } from './sheets/registry.js';
+import { registerDialog } from './sheets/registry.js';
 import { sharedStyles } from './shared-styles.js';
 import { formStyles } from './form-styles.js';
 import './data-form.js';
@@ -215,7 +215,7 @@ export class AimCommandSheet extends LitElement {
     }
 }
 
-registerSheet('adhoc', (props, { store }) => {
+registerDialog('adhoc', { surfaces: ['modal'], width: '420px' }, (props, { store }) => {
     const acc = String(props.acc ?? store.state.activeAccount);
     return html`<aim-command-sheet
         .store=${store}

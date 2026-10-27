@@ -56,7 +56,7 @@ import { trayOf } from '../state/tray.js';
 import { closeThisWindow } from '../state/windows.js';
 import { windowFrameRows } from './window-controls.js';
 import { installPrompt } from '../state/install.js';
-import { registerSheet } from './sheets/registry.js';
+import { registerDialog } from './sheets/registry.js';
 import { modules } from '../edition.js';
 import { CONTACTS_FIRST, contactsFirst } from '../state/presence-gate.js';
 import { SEND_CHAT_STATES } from '../state/typing.js';
@@ -2022,9 +2022,15 @@ export function sectionId(id: string): string {
     return SECTION_ALIASES[id] ?? id;
 }
 
-/** `section` opens the sheet on one category's page (a feature's shortcut to its setting). */
-registerSheet(
+/**
+ * `section` opens the sheet on one category's page (a feature's shortcut to
+ * its setting). No size in the meta: the sheet is 640 wide as a list and
+ * 1180 by min(860px, 100%) as the desktop dialog, a switch its own styles
+ * make on its <aim-sheet>.
+ */
+registerDialog(
     'preferences',
+    { surfaces: ['modal'] },
     (props, { store, id }) => html`<aim-preferences .store=${store} .sheetId=${id} .section=${String(props.section ?? '')}></aim-preferences>`,
 );
 

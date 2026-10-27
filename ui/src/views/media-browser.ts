@@ -21,7 +21,7 @@ import { duration, longDate } from './format.js';
 import { icon, type IconName } from './icon.js';
 import { chevron, settingsStyles } from './settings-rows.js';
 import { link, linkRanges } from './linkify.js';
-import { registerSheet } from './sheets/registry.js';
+import { registerDialog } from './sheets/registry.js';
 import { sharedStyles } from './shared-styles.js';
 import { sizeText } from './format.js';
 import { saveAttachment } from './file-actions.js';
@@ -645,7 +645,7 @@ export class AimMediaRows extends LitElement {
     }
 }
 
-registerSheet('media-browser', (props, { store }) => {
+registerDialog('media-browser', { surfaces: ['modal'], width: '680px' }, (props, { store }) => {
     const acc = String(props.acc ?? store.state.activeAccount);
     return html`<aim-media-browser
         .store=${store}

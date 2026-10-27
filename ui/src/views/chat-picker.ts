@@ -10,7 +10,8 @@ import { isPm } from '../state/muc-pm.js';
 import { seenShow } from '../state/idle.js';
 import { typing } from '../state/typing.js';
 import { isSelfChat, selfEntry, selfName } from '../state/self-chat.js';
-import { registerSheet } from './sheets/registry.js';
+import { registerDialog } from './sheets/registry.js';
+import type { DialogMeta } from '../state/dialogs.js';
 import { showStatusDots } from '../state/preferences.js';
 import { shareIn } from '../state/share-in.js';
 import { confirmPlainForward, forwardWithComment, plainTargets, type ForwardPreview } from '../state/forward.js';
@@ -1273,8 +1274,16 @@ export class AimChatPicker extends LitElement {
     };
 }
 
-registerSheet(
+/**
+ * The four kinds of this one element are one card: 560 by 80% on a desktop,
+ * the whole window on a phone. The template keeps its own inline size too,
+ * which test/chat-picker.test.ts reads off the <aim-sheet>.
+ */
+const PICKER_DIALOG: DialogMeta = { surfaces: ['modal'], width: '560px', height: '80%' };
+
+registerDialog(
     'forward',
+    PICKER_DIALOG,
     (props, { store }) => html`<aim-chat-picker
         mode="forward"
         .store=${store}
@@ -1287,8 +1296,9 @@ registerSheet(
     ></aim-chat-picker>`,
 );
 
-registerSheet(
+registerDialog(
     'muc-invite',
+    PICKER_DIALOG,
     (props, { store }) => html`<aim-chat-picker
         mode="invite"
         .store=${store}
@@ -1298,12 +1308,13 @@ registerSheet(
     ></aim-chat-picker>`,
 );
 
-registerSheet(
+registerDialog(
     'share-to',
+    PICKER_DIALOG,
     (props, { store }) => html`<aim-chat-picker mode="share" .store=${store} .share=${String(props.id ?? '')}></aim-chat-picker>`,
 );
 
-registerSheet('new-chat', (props, { store }) => {
+registerDialog('new-chat', PICKER_DIALOG, (props, { store }) => {
     // The account in front's, whatever it was opened about (the user, 2026-10-22).
     const acc = store.state.activeAccount || String(props.acc ?? '');
     // `gateway`: opened for that gateway, which the address field names (nothing passes it today).

@@ -4,7 +4,7 @@ import type { MessageRevision } from '../../protocol/generated/api.js';
 import type { Store } from '../../state/store.js';
 import { clock, dayLabel } from '../format.js';
 import { sharedStyles } from '../shared-styles.js';
-import { registerSheet } from './registry.js';
+import { registerDialog } from './registry.js';
 import { t } from '../../i18n/index.js';
 import '../sheet.js';
 
@@ -114,8 +114,9 @@ export class AimMessageHistory extends LitElement {
     }
 }
 
-registerSheet(
+registerDialog(
     'message-history',
+    { surfaces: ['modal'] },
     (props, { store }) => html`<aim-message-history
         .store=${store}
         .acc=${String(props.acc ?? '')}

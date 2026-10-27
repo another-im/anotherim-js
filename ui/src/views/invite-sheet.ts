@@ -3,7 +3,7 @@ import { customElement, property, state } from 'lit/decorators.js';
 import { t } from '../i18n/index.js';
 import type { Store } from '../state/store.js';
 import { InviteCode, type InviteState } from '../state/invite.js';
-import { registerSheet } from './sheets/registry.js';
+import { registerDialog } from './sheets/registry.js';
 import { sharedStyles } from './shared-styles.js';
 import { formStyles } from './form-styles.js';
 import './qr-code.js';
@@ -130,7 +130,7 @@ export class AimInviteSheet extends LitElement {
     };
 }
 
-registerSheet('invite', (props, { store }) => {
+registerDialog('invite', { surfaces: ['modal'], width: '380px' }, (props, { store }) => {
     const acc = String(props.acc ?? store.state.activeAccount);
     return html`<aim-invite-sheet .store=${store} .acc=${acc} .uri=${String(props.uri ?? '')}></aim-invite-sheet>`;
 });

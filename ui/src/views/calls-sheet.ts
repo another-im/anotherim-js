@@ -5,7 +5,7 @@ import type { Store } from '../state/store.js';
 import type { Call } from '../state/calls.js';
 import { isPm, pmNick, pmRoomName } from '../state/muc-pm.js';
 import { t } from '../i18n/index.js';
-import { registerSheet } from './sheets/registry.js';
+import { registerDialog } from './sheets/registry.js';
 import { callSpan, clock, dayLabel, shortJid } from './format.js';
 import { callTitle, callTone } from './call-log-row.js';
 import { chatRowStyles } from './chat-row-styles.js';
@@ -355,7 +355,7 @@ function key(m: CallRow): string {
     return `${callChat(m)}/${m.timestamp}`;
 }
 
-registerSheet('calls', (props, { store }) => html`<aim-calls-sheet .store=${store} .acc=${String(props.acc ?? store.state.activeAccount)}></aim-calls-sheet>`);
+registerDialog('calls', { surfaces: ['modal'], width: '480px', height: '80%' }, (props, { store }) => html`<aim-calls-sheet .store=${store} .acc=${String(props.acc ?? store.state.activeAccount)}></aim-calls-sheet>`);
 
 declare global {
     interface HTMLElementTagNameMap {

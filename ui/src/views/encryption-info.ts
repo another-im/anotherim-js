@@ -12,7 +12,7 @@ import { roomOf } from '../state/chat-actions.js';
 import { shortJid } from './format.js';
 import { icon } from './icon.js';
 import { omemoVersionLabel } from './omemo-version.js';
-import { registerSheet } from './sheets/registry.js';
+import { registerDialog } from './sheets/registry.js';
 import { sharedStyles } from './shared-styles.js';
 import { formStyles } from './form-styles.js';
 import './sheet.js';
@@ -618,7 +618,7 @@ export class AimEncryptionInfo extends LitElement {
     }
 }
 
-registerSheet('encryption-info', (props, { store }) => {
+registerDialog('encryption-info', { surfaces: ['modal'] }, (props, { store }) => {
     const acc = String(props.acc ?? store.state.activeAccount);
     return html`<aim-encryption-info
         .store=${store}

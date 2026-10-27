@@ -6,7 +6,7 @@ import { gateways, networkName } from '../../state/gateways.js';
 import { GatewayRegistration, waitingStage, type RegistrationState } from '../../state/gateway-register.js';
 import { displayFormCache, formComplete } from '../../state/forms.js';
 import type { AimDataForm } from '../data-form.js';
-import { registerSheet } from './registry.js';
+import { registerDialog } from './registry.js';
 import { sharedStyles } from '../shared-styles.js';
 import { formStyles } from '../form-styles.js';
 import '../data-form.js';
@@ -170,7 +170,7 @@ export class AimGatewayRegister extends LitElement {
     };
 }
 
-registerSheet('gateway-register', (props, { store, id }) => {
+registerDialog('gateway-register', { surfaces: ['modal'], width: '420px' }, (props, { store, id }) => {
     const jid = String(props.jid ?? '');
     const acc = String(props.acc ?? store.state.activeAccount);
     const g = gateways(store).find(acc, jid);

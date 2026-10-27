@@ -3,7 +3,7 @@ import { customElement, property, query, state } from 'lit/decorators.js';
 import type { Store } from '../state/store.js';
 import { connectivity } from '../state/connectivity.js';
 import { deviceLoginFromUri, foreignLoginHost, jidDomain } from '../protocol/xmpp-uri.js';
-import { registerSheet } from './sheets/registry.js';
+import { registerDialog } from './sheets/registry.js';
 import { sharedStyles } from './shared-styles.js';
 import { formStyles } from './form-styles.js';
 import { QrScanner } from './qr-scanner.js';
@@ -217,8 +217,9 @@ export class AimRelinkSheet extends LitElement {
     }
 }
 
-registerSheet(
+registerDialog(
     'relink-device',
+    { surfaces: ['modal'], width: '420px' },
     (props, { store, close }) =>
         html`<aim-relink-sheet .store=${store} .acc=${String(props.acc ?? '')} .code=${String(props.code ?? '')} .done=${close}></aim-relink-sheet>`,
 );

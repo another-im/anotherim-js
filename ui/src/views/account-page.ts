@@ -7,7 +7,7 @@ import { ownPresence } from '../state/own-presence.js';
 import { shortJid } from './format.js';
 import { sharedStyles } from './shared-styles.js';
 import { settingsStyles } from './settings-rows.js';
-import { registerSheet } from './sheets/registry.js';
+import { registerDialog } from './sheets/registry.js';
 import './sheet.js';
 import './account-fields.js';
 import './notifications-sheet.js';
@@ -136,7 +136,7 @@ export class AimAccountPage extends LitElement {
 }
 
 /** `acc` the account (the one in front by default), `card` a card to scroll to. */
-registerSheet('account', (props, { store, close }) => {
+registerDialog('account', { surfaces: ['modal'], width: '640px' }, (props, { store, close }) => {
     const acc = String(props.acc ?? store.state.activeAccount ?? '');
     return html`<aim-account-page .store=${store} .acc=${acc} .card=${String(props.card ?? '')} .close=${close}></aim-account-page>`;
 });

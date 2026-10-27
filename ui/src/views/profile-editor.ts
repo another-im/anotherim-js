@@ -2,7 +2,7 @@ import { LitElement, css, html, nothing } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
 import type { Store } from '../state/store.js';
 import { EMPTY_PROFILE, fieldsOf, localTime, vcardProfiles, type ProfileAccess, type ProfileFields } from '../state/vcard-profiles.js';
-import { registerSheet } from './sheets/registry.js';
+import { registerDialog } from './sheets/registry.js';
 import { sharedStyles } from './shared-styles.js';
 import { card, choiceRow, fieldRow, noteRow, settingsStyles } from './settings-rows.js';
 import { icon } from './icon.js';
@@ -364,7 +364,7 @@ export class AimProfileEditor extends LitElement {
     }
 }
 
-registerSheet('profile-edit', (props, { store, close }) => {
+registerDialog('profile-edit', { surfaces: ['modal'], width: '520px' }, (props, { store, close }) => {
     const acc = String(props.acc ?? store.state.activeAccount);
     return html`<aim-profile-editor .store=${store} .acc=${acc} .done=${close}></aim-profile-editor>`;
 });

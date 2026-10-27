@@ -11,7 +11,7 @@ import type { Store } from '../state/store.js';
 import { saveAttachment, shareAttachment } from './file-actions.js';
 import { clock, duration, longDate, shortJid, sizeText } from './format.js';
 import { icon } from './icon.js';
-import { registerSheet } from './sheets/registry.js';
+import { registerDialog } from './sheets/registry.js';
 import { sharedStyles } from './shared-styles.js';
 import { deepActiveElement } from './sheet.js';
 
@@ -1252,7 +1252,7 @@ function spread(pts: Array<{ x: number; y: number }>): number {
     return Math.hypot(pts[0]!.x - pts[1]!.x, pts[0]!.y - pts[1]!.y);
 }
 
-registerSheet('media-viewer', (props, { store }) => {
+registerDialog('media-viewer', { surfaces: ['modal'] }, (props, { store }) => {
     const items = Array.isArray(props.items) ? (props.items as ViewerItem[]) : [];
     return html`<aim-media-viewer .store=${store} .items=${items} .index=${Number(props.index ?? 0)}></aim-media-viewer>`;
 });

@@ -5,7 +5,7 @@ import type { Store } from '../state/store.js';
 import type { RosterItem } from '../protocol/model.js';
 import { startResolved, gatewayIcon } from '../state/gateways.js';
 import { ContactAdder, reachWords, type AddContactState, type Candidate } from '../state/add-contact.js';
-import { registerSheet } from './sheets/registry.js';
+import { registerDialog } from './sheets/registry.js';
 import { sharedStyles } from './shared-styles.js';
 import { formStyles } from './form-styles.js';
 import { icon } from './icon.js';
@@ -221,7 +221,7 @@ function domainOf(acc: string): string {
     return at < 0 ? acc : acc.slice(at + 1);
 }
 
-registerSheet('add-contact', (props, { store }) => {
+registerDialog('add-contact', { surfaces: ['modal'], width: '440px' }, (props, { store }) => {
     const acc = String(props.acc ?? store.state.activeAccount);
     return html`<aim-add-contact-sheet .store=${store} .acc=${acc} .text=${String(props.text ?? '')}></aim-add-contact-sheet>`;
 });

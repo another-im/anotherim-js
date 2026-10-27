@@ -4,7 +4,7 @@ import { t } from '../i18n/index.js';
 import type { Store } from '../state/store.js';
 import { chatActions } from '../state/chat-actions.js';
 import { RoomDiscovery, probeRoom, type DiscoveryState, type ListedRoom } from '../state/room-discovery.js';
-import { registerSheet } from './sheets/registry.js';
+import { registerDialog } from './sheets/registry.js';
 import { sharedStyles } from './shared-styles.js';
 import { formStyles } from './form-styles.js';
 import { icon } from './icon.js';
@@ -249,7 +249,7 @@ export class AimJoinRoomSheet extends LitElement {
     };
 }
 
-registerSheet('join-room', (props, { store }) => {
+registerDialog('join-room', { surfaces: ['modal'], width: '440px' }, (props, { store }) => {
     const acc = String(props.acc ?? store.state.activeAccount);
     return html`<aim-join-room-sheet .store=${store} .acc=${acc}></aim-join-room-sheet>`;
 });

@@ -11,7 +11,7 @@ import type { MenuItem } from '../state/ui.js';
 import { registerComposerGate } from './composer-gates.js';
 import { icon } from './icon.js';
 import { contribute } from './menus.js';
-import { registerSheet } from './sheets/registry.js';
+import { registerDialog } from './sheets/registry.js';
 import { sharedStyles } from './shared-styles.js';
 import { choiceRow, settingsStyles } from './settings-rows.js';
 import './sheet.js';
@@ -270,7 +270,7 @@ export function roomOffersMentions(mode: RoomNotifyMode | ''): boolean {
     return mode === 'every';
 }
 
-registerSheet('mute-chat', (props, { store }) => {
+registerDialog('mute-chat', { surfaces: ['modal'], width: '420px' }, (props, { store }) => {
     const acc = String(props.acc ?? store.state.activeAccount);
     return html`<aim-mute-sheet
         .store=${store}
@@ -359,7 +359,7 @@ export class AimBlockedSheet extends LitElement {
     }
 }
 
-registerSheet('blocked-contacts', (props, { store }) => {
+registerDialog('blocked-contacts', { surfaces: ['modal'], width: '480px' }, (props, { store }) => {
     const acc = String(props.acc ?? store.state.activeAccount);
     return html`<aim-blocked-sheet .store=${store} .acc=${acc}></aim-blocked-sheet>`;
 });

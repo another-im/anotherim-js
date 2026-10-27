@@ -6,7 +6,7 @@ import type { Message } from '../protocol/model.js';
 import { messageAttachments, messageBody, stickerWord } from '../protocol/model.js';
 import { schedule } from '../state/schedule.js';
 import { drafts } from '../state/drafts.js';
-import { registerSheet } from './sheets/registry.js';
+import { registerDialog } from './sheets/registry.js';
 import { sharedStyles } from './shared-styles.js';
 import { bubbleStyles } from './bubble-styles.js';
 import { icon, KIND_ICON } from './icon.js';
@@ -286,8 +286,9 @@ function what(m: Message): string {
     return messageBody(m);
 }
 
-registerSheet(
+registerDialog(
     'scheduled-messages',
+    { surfaces: ['modal'], width: '520px' },
     (props, { store }) =>
         html`<aim-scheduled-view .store=${store} .acc=${String(props.acc ?? store.state.activeAccount)} .jid=${String(props.jid ?? '')}></aim-scheduled-view>`,
 );

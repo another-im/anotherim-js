@@ -5,7 +5,7 @@ import type { Store } from '../state/store.js';
 import { presenceTone } from '../state/chat-actions.js';
 import { ownPresence } from '../state/own-presence.js';
 import { showText, type Show } from '../state/peer-presence.js';
-import { registerSheet } from './sheets/registry.js';
+import { registerDialog } from './sheets/registry.js';
 import { sharedStyles } from './shared-styles.js';
 import { formStyles } from './form-styles.js';
 import { presenceTones } from './chat-row-styles.js';
@@ -312,7 +312,7 @@ export class AimPresenceSheet extends LitElement {
     };
 }
 
-registerSheet('presence', (props, { store }) => {
+registerDialog('presence', { surfaces: ['modal'], width: '340px' }, (props, { store }) => {
     const acc = String(props.acc ?? store.state.activeAccount);
     return html`<aim-presence-sheet .store=${store} .acc=${acc}></aim-presence-sheet>`;
 });

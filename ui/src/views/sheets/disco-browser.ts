@@ -13,7 +13,7 @@ import { modules } from '../../edition.js';
 import { sharedStyles } from '../shared-styles.js';
 import { actionRow, card, chevron, noteRow, settingsStyles } from '../settings-rows.js';
 import { icon } from '../icon.js';
-import { registerSheet } from './registry.js';
+import { registerDialog } from './registry.js';
 import { t } from '../../i18n/index.js';
 import '../command-sheet.js';
 import './gateway-register.js';
@@ -766,8 +766,9 @@ export class AimDiscoBrowser extends LitElement {
     }
 }
 
-registerSheet(
+registerDialog(
     'disco',
+    { surfaces: ['modal'], width: '640px' },
     (props, { store, id }) =>
         html`<aim-disco-browser
             .store=${store}

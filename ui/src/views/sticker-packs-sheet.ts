@@ -6,7 +6,7 @@ import type { Store } from '../state/store.js';
 import { PACK_MAX_FILES, stickers } from '../state/stickers.js';
 import { errorText } from '../state/observable.js';
 import { BackendError } from '../protocol/backend.js';
-import { registerSheet } from './sheets/registry.js';
+import { registerDialog } from './sheets/registry.js';
 import { sharedStyles } from './shared-styles.js';
 import { formStyles } from './form-styles.js';
 import { icon } from './icon.js';
@@ -501,7 +501,7 @@ export class AimStickerPacksSheet extends LitElement {
     }
 }
 
-registerSheet('sticker-packs', (props, { store }) => {
+registerDialog('sticker-packs', { surfaces: ['modal'], width: '520px', height: '80%' }, (props, { store }) => {
     const tab: PacksTab = props.tab === 'mine' ? 'mine' : 'all';
     return html`<aim-sticker-packs-sheet .store=${store} .acc=${String(props.acc ?? store.state.activeAccount)} .tab=${tab}></aim-sticker-packs-sheet>`;
 });
