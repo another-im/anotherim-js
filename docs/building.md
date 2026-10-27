@@ -41,7 +41,8 @@ Everyday targets:
 | `make`, `make web` | the browser client in `dist/web` |
 | `make backend` | `libtacky.a`, the media backend and the wasm backend, under `build/backend` |
 | `make test` | `test-ui`, `test-shell`, `test-worker`, and `test-embed` when `libtacky.a` is built |
-| `make check` | `tsc`, then `make i18n-check` |
+| `make check` | `tsc`, `make i18n-check` and `make audit` |
+| `make audit` | `src-tauri/Cargo.lock` against the RustSec advisory database, fetched into `build/advisory-db` (`AUDIT_OFFLINE=1`: the cached copy). A vulnerability fails; unmaintained, unsound and yanked warn. `audit.toml` is the allow-list; each entry needs a reason and a date |
 | `make coverage` | `coverage-ui` and `coverage-shell`, reports in `build/coverage/` |
 | `make webkit-smoke` | every screen drawn in WebKitGTK (`SMOKE_LANG=uk` for a language pack) |
 | `make screenshots` | the README's pictures, from the mock's invented showcase world, into `docs/screenshots/` |

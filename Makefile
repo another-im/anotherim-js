@@ -244,7 +244,7 @@ UI_MODULES := $(UI)/node_modules/.installed
 
 .PHONY: help all deps tacky-checkout check-pins backend libtacky webrtc backend-wasm \
         appimage docker-build docker-shell docker-image docker-android \
-        libtacky-android webrtc-android apk apk-gms ui-install dev build build-mock check i18n-extract i18n-check \
+        libtacky-android webrtc-android apk apk-gms ui-install dev build build-mock check audit i18n-extract i18n-check \
         test test-ui test-shell test-embed test-embed-if-built test-worker coverage-worker \
         worker-host web web-serve serve web-image web-up web-down systemd-unit web-smoke bench-store webkit-smoke screenshots media-smoke scale-smoke web-clean web-tar \
         app app-release bundle bundle-appimage bundle-flatpak bundle-android bundle-android-gms bundle-windows bundle-macos icon-macos clean distclean \
@@ -397,8 +397,18 @@ build-mock: $(UI_MODULES)
 	cd $(UI) && $(UIENV) VITE_MOCK=1 $(NPM) run build -- --outDir $(abspath $(MOCKDIST)) --emptyOutDir
 
 ## check: tsc --noEmit over the UI, then the language catalogues (i18n-check)
-check: i18n-check $(UI_MODULES)
+##   and the RustSec audit (audit)
+check: i18n-check audit $(UI_MODULES)
 	cd $(UI) && $(NPM) run check
+
+## audit: src-tauri/Cargo.lock against the RustSec advisory database, fetched
+##   afresh into build/advisory-db (tools/cargo-audit.sh; cargo-audit pinned in
+##   the web image). A vulnerability fails, unmaintained, unsound and yanked
+##   warn; audit.toml is the allow-list, each entry with a reason and a date. A
+##   database that cannot be fetched fails; AUDIT_OFFLINE=1 uses the cached one.
+##   The nested libtacky's crates are its own gate's (its make audit)
+audit:
+	tools/cargo-audit.sh $(TAURI)/Cargo.lock
 
 # The language packs (ui/src/i18n, docs/i18n.md). The extractor reads every
 # t('...') and tn('...', '...', n) in ui/src and rewrites en.json from them;

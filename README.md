@@ -70,6 +70,8 @@ make test-ui check test-shell # the tests that need no backend
 make dev                      # the UI on http://localhost:5173 (DEV_BACKEND=mock: no backend)
 ```
 
+`make check` includes `make audit`, the RustSec audit of `src-tauri/Cargo.lock` ([docs/building.md](docs/building.md)).
+
 | build | target |
 |---|---|
 | Browser | `make web-tar` |

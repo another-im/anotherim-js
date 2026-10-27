@@ -318,3 +318,20 @@ RUN apt-get update \
     && for e in transcodebin h264parse h265parse vp9parse webvttenc glsinkbin opusenc oggmux webmmux; do \
         gst-inspect-1.0 $e >/dev/null || { echo "no $e" >&2; exit 1; }; \
     done
+
+# cargo-audit for `make audit` (tools/cargo-audit.sh, the user's 2026-10-27
+# ruling): src-tauri/Cargo.lock against the RustSec advisory database, which
+# the audit fetches at run time. The project's static musl release, pinned by
+# version and checksum like the tools above. Last, so the layers above stay
+# cached.
+ARG CARGO_AUDIT_VERSION=0.22.2
+ARG CARGO_AUDIT_SHA256=7fb9497f8594b389e5fce5ef9b92db08432996895b2e0c5a0167a69ed445c428
+RUN cd /tmp \
+    && name=cargo-audit-x86_64-unknown-linux-musl-v${CARGO_AUDIT_VERSION} \
+    && curl -fsSL -o $name.tgz \
+        https://github.com/rustsec/rustsec/releases/download/cargo-audit%2Fv${CARGO_AUDIT_VERSION}/$name.tgz \
+    && printf '%s  %s\n' "${CARGO_AUDIT_SHA256}" $name.tgz | sha256sum -c - \
+    && tar xzf $name.tgz \
+    && install -m755 $name/cargo-audit /usr/local/bin/cargo-audit \
+    && rm -rf /tmp/$name /tmp/$name.tgz \
+    && cargo-audit --version
