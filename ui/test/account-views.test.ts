@@ -74,7 +74,7 @@ async function sheet<T extends HTMLElement>(overlays: AimOverlays, tag: string):
 }
 
 describe('the account menu', () => {
-    it('lists every account with its status, then Add an account, Set status, My profile, Saved messages, Contacts, Calls, Settings and More', async () => {
+    it('lists every account with its status, then Add an account, Set status, My profile, Saved messages, Stickers, Contacts, Calls, Settings and More', async () => {
         const { backend, store } = await opened();
         // The account's state read (enabled, connected): the row's status.
         await vi.waitFor(() => expect(accountsState(store).known(ACCOUNT)).toBe(true), WAIT);
@@ -87,6 +87,7 @@ describe('the account menu', () => {
             'Set status…',
             'My profile',
             'Saved messages',
+            'Stickers…',
             'Contacts',
             'Calls',
             'Settings',
@@ -101,18 +102,22 @@ describe('the account menu', () => {
         expect(added).toBe(1);
         // My profile wears one person, Contacts two.
         expect(items[3]).toMatchObject({ icon: 'person' });
-        expect(items[5]).toMatchObject({ icon: 'group' });
+        expect(items[6]).toMatchObject({ icon: 'group' });
         items[3]!.run();
         expect(store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'contact-info', props: { acc: ACCOUNT, jid: ACCOUNT } });
+        // Stickers…, right before Contacts (2026-10-27, out of Settings): the account's sticker packs.
+        expect(items[5]).toMatchObject({ icon: 'sticker' });
         items[5]!.run();
+        expect(store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'sticker-packs', props: { acc: ACCOUNT, tab: 'all' } });
+        items[6]!.run();
         // Contacts & Bookmarks (2026-10-22), not the new-chat picker; Find people moved into it.
         expect(store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'contacts', props: { acc: ACCOUNT } });
         expect(items.map((i) => i.label)).not.toContain('Find people');
         // Calls, right after Contacts (2026-10-22): the account's call log.
-        expect(items[6]).toMatchObject({ icon: 'call' });
-        items[6]!.run();
-        expect(store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'calls', props: { acc: ACCOUNT } });
+        expect(items[7]).toMatchObject({ icon: 'call' });
         items[7]!.run();
+        expect(store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'calls', props: { acc: ACCOUNT } });
+        items[8]!.run();
         expect(store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'preferences' });
         // No Account details, My OMEMO keys, Connection info, XML console or Remove here any more.
         for (const gone of ['Account details…', 'My OMEMO keys', 'Connection info', 'XML console', 'Remove…', 'Notifications…', 'Preferences…'])

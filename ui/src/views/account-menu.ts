@@ -86,6 +86,13 @@ import './sheets/disco-browser.js';
  * menu -- that way it will have "Add contact", move "Find people" here (if
  * server supports), add "Manage roster" - and XMPP bookmarks go here").
  *
+ * Stickers… came in right before Contacts on 2026-10-27 (Calls stays right
+ * after Contacts), out of Settings'
+ * Appearance (the user: "Stickers management should go from the Settings to
+ * the account menu"): the sticker packs of the account in front, which live
+ * on its server (sticker-packs-sheet.ts). How a sticker is drawn (Show
+ * stickers) stays in Settings, and Settings' search still finds the packs.
+ *
  * Then whatever the app adds at the end (`contribute('settings', …)`:
  * Install app, while a browser offers it).
  */
@@ -161,6 +168,7 @@ export function accountMenuItems(store: Store, acc: string, addAccount: () => vo
         { label: t('Set status…'), icon: 'edit', separator: true, disabled: !has, run: () => store.ui.open('presence', { acc }) },
         { label: t('My profile'), icon: 'person', disabled: !has, run: () => store.ui.open('contact-info', { acc, jid: acc }) },
         { label: t('Saved messages'), icon: 'bookmark', disabled: !has, run: () => void openSavedMessages(store) },
+        { label: t('Stickers…'), icon: 'sticker', disabled: !has, run: () => store.ui.open('sticker-packs', { acc, tab: 'all' }) },
         { label: t('Contacts'), icon: 'group', disabled: !has, run: () => store.ui.open('contacts', { acc }) },
         ...(modules.calls ? ([{ label: t('Calls'), icon: 'call', disabled: !has, run: () => store.ui.open('calls', { acc }) }] satisfies MenuItem[]) : []),
         { label: t('Settings'), icon: 'tune', run: () => store.ui.open('preferences') },
