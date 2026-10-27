@@ -310,6 +310,27 @@ class KeystoreSealersTest {
     assertTrue(EnrolmentProbe.changed(app))
   }
 
+  @Test fun aSensorBusyAtTheUnlockIsNoChange() {
+    // The relock race of 2026-10-27: a busy sensor once read as "none
+    // enrolled", the next look as a change, the copy dropped.
+    val keys = EnrolmentProbe.KeystoreKeys
+    keys.hasBiometric = { true }
+    assertFalse(EnrolmentProbe.changed(app))
+    keys.sensorBusy = { true }
+    // the probe intact: no change, and it stays
+    assertFalse(EnrolmentProbe.changed(app))
+    assertEquals(EnrolmentProbe.MADE, EnrolmentProbe.state(app))
+    // first look ever with the sensor busy: nothing remembered, nothing made
+    EnrolmentProbe.forget(app)
+    assertFalse(EnrolmentProbe.changed(app))
+    assertNull(EnrolmentProbe.state(app))
+    // the sensor back: the next look makes the probe, still no change
+    keys.sensorBusy = { false }
+    assertFalse(EnrolmentProbe.changed(app))
+    assertEquals(EnrolmentProbe.MADE, EnrolmentProbe.state(app))
+    assertFalse(EnrolmentProbe.changed(app))
+  }
+
   @Test fun withAProbeMadeAKeystoreThatDoesNotAnswerCountsAsAChange() {
     // The audit of 2026-10-27, finding 8: fail closed, one fingerprint, not a silent reopen.
     EnrolmentProbe.KeystoreKeys.hasBiometric = { true }

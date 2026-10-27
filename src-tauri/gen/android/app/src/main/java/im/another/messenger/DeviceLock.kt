@@ -430,11 +430,34 @@ object DeviceLock {
    * fingerprint as after any close. On the worker.
    */
   private fun reopen(app: Context) {
-    val k2 = Relock.take(app)
+    // The page's gate keeps waiting from the copy's take to the answer (Relock.reopening).
+    Relock.reopening = true
+    try {
+      reopenWithCopy(app)
+    } finally {
+      Relock.reopening = false
+    }
+  }
+
+  /** How many more times [reopen] looks at a copy the Keystore refused under a keyguard that still read locked. */
+  const val REOPEN_TRIES = 5
+
+  private fun reopenWithCopy(app: Context) {
+    var k2 = Relock.take(app)
+    // The keyguard still read locked as the unlock was told (the Keystore
+    // refused, the copy kept): looked at again a few times, rather than
+    // leaving the page to give up and ask for the fingerprint.
+    var tries = 0
+    while (k2 == null && Relock.held() && tries++ < REOPEN_TRIES) {
+      Thread.sleep(Relock.retryMs)
+      if (!reopens(Relock.closedForLock, Relock.held(), secure(app), keyguardLocked(app))) break
+      k2 = Relock.take(app)
+    }
     if (k2 == null) {
-      // Still locked under a reopen asked too soon: the copy waits.
+      // Still locked: the copy waits for the next unlock.
       if (Relock.held()) return
       Relock.closedForLock = false
+      Relock.reopening = false
       MainActivity.page?.page("window.__anotherRelock && window.__anotherRelock(false)")
       return
     }
@@ -460,6 +483,8 @@ object DeviceLock {
       Relock.closedForLock = false
     }
     Log.i(TAG, if (opened) "the phone unlocked: the messages open again" else "the phone unlocked: the messages wait for the fingerprint")
+    // Before the page looks again: opened, reopenedAt keeps it waiting; not, it asks.
+    Relock.reopening = false
     MainActivity.page?.page("window.__anotherRelock && window.__anotherRelock($opened)")
     // The phone locked again while the tier was opening (the audit of
     // 2026-10-27, finding 1): closed again now, with the copy just made

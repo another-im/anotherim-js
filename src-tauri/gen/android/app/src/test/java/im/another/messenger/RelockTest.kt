@@ -224,6 +224,28 @@ class RelockTest {
     assertEquals(k2b64, unlocks()[1].getString("mainKey"))
   }
 
+  @Test fun theGateKeepsWaitingWhileTheReopenRuns() {
+    // The copy is taken before libtacky opens the tier: pending must not
+    // read false in between, or the gate prompts over a reopen that then
+    // opens the messages under it (the user, 2026-10-27).
+    keyguard.setIsDeviceSecure(true)
+    val s = Shell()
+    Relock.keep(app, k2)
+    s.controller.pause().stop()
+    lock()
+    Shell.waitFor("the close") { closes() == 1 }
+    val during = mutableListOf<Boolean>()
+    unlockGate = {
+      during += Relock.held()
+      during += s.bridge.deviceRelockPending()
+    }
+    unlock()
+    Shell.waitFor("the reopen") { s.page.calls("__anotherRelock").isNotEmpty() }
+    // the copy was gone, the gate still told to wait
+    assertEquals(listOf(false, true), during)
+    assertFalse(Relock.reopening)
+  }
+
   @Test fun theScreenBackOnWithinTheLockDelayOpensThemAgainToo() {
     keyguard.setIsDeviceSecure(true)
     val s = Shell()

@@ -399,12 +399,14 @@ export class AimStorageGate extends LitElement {
         // The phone locked and the shell opens the messages again by itself
         // at the unlock (DeviceLock.kt): no prompt meanwhile; it asks the
         // gate to look again (`__anotherRelock`) once it tried.
-        const relock = !!this.#control?.relockPending;
         // The screen is locked (state/device-lock.ts `screenLocked`): a
         // page reloaded under the Mac's lock screen is still "in sight" to
         // WebKit, and a prompt there fails and uses up the one (the user,
         // 2026-10-27, "Mac: after screen lock"). It comes at the unlock.
         const screenLocked = deviceLock(this.store).screenLocked;
+        // The wait for the silent reopen starts at the unlock, not at the lock.
+        this.#control?.holdRelockWait(screenLocked || overLock);
+        const relock = !!this.#control?.relockPending;
         if (inSight && !overLock && !screenLocked && this.status === 'call' && !this.#autoCall && !this.#lockedNow && !relock && this.#presenceReady()) {
             this.#autoCall = true;
             void this.#unlockMain();

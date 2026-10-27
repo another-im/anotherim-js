@@ -76,6 +76,7 @@ object Robo {
     Relock.retryMs = 0L
     Relock.clock = { android.os.SystemClock.elapsedRealtime() }
     EnrolmentProbe.KeystoreKeys.hasBiometric = EnrolmentProbe.KeystoreKeys.SYSTEM_BIOMETRIC
+    EnrolmentProbe.KeystoreKeys.sensorBusy = { false }
     setStatic(NetworkWatch::class.java, "watching", false)
     setStatic(NetworkWatch::class.java, "retrying", false)
     setStatic(MediaLibrary::class.java, "loaded", false)

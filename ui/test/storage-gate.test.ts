@@ -454,6 +454,67 @@ describe('the storage gate after the review', () => {
         await backend.stop();
     });
 
+    it('the wait for the silent reopen starts at the unlock, not at the lock: a long lock puts up no prompt over the reopen (the user, 2026-10-27)', async () => {
+        const s = relocking(false);
+        const { backend, store } = await androidStore('call', s);
+        // The page reloaded behind the lock screen, the reopen pending.
+        sessionStorage.setItem(SCREEN_LOCKED, '1');
+        const g = await gate(store, 'call');
+        seen('visible');
+        await wait(20);
+        expect(s.actions).toEqual([]);
+        // Three minutes behind the lock, then the unlock: still the wait, no prompt.
+        const now = Date.now();
+        const clock = vi.spyOn(Date, 'now').mockReturnValue(now + 180_000);
+        try {
+            seen('visible');
+            await wait(20);
+            androidCallbacks().__anotherScreenUnlocked!();
+            await wait(20);
+            await g.updateComplete;
+            expect(g.shadowRoot!.querySelector('.loading')).not.toBeNull();
+            expect(s.actions).toEqual([]);
+            // A reopen that never comes is still given up RELOCK_WAIT_MS after the unlock.
+            clock.mockReturnValue(now + 180_000 + RELOCK_WAIT_MS + 1);
+            seen('visible');
+            await wait(20);
+            await g.updateComplete;
+            expect(s.actions).toEqual(['open-main']);
+        } finally {
+            clock.mockRestore();
+        }
+        await backend.stop();
+    });
+
+    it('draws behind the lock do not start the wait either: the unlock after them puts up no prompt over the reopen (the audit of 2026-10-27)', async () => {
+        const s = relocking(false);
+        const { backend, store } = await androidStore('call', s);
+        sessionStorage.setItem(SCREEN_LOCKED, '1');
+        const now = Date.now();
+        const clock = vi.spyOn(Date, 'now').mockReturnValue(now);
+        try {
+            const g = await gate(store, 'call');
+            // drawn again behind the lock, 10 s apart
+            clock.mockReturnValue(now + 10_000);
+            seen('visible');
+            await wait(20);
+            await g.updateComplete;
+            // unlocked 10 s later, drawn again 6 s after that with the reopen still under way
+            clock.mockReturnValue(now + 20_000);
+            androidCallbacks().__anotherScreenUnlocked!();
+            await wait(20);
+            clock.mockReturnValue(now + 26_000);
+            seen('visible');
+            await wait(20);
+            await g.updateComplete;
+            expect(g.shadowRoot!.querySelector('.loading')).not.toBeNull();
+            expect(s.actions).toEqual([]);
+        } finally {
+            clock.mockRestore();
+        }
+        await backend.stop();
+    });
+
     it('after a lock that closed the messages for the fingerprint, the card says why, until they open (the audit of 2026-10-27, finding 3)', async () => {
         const s = phone();
         const { backend, store } = await androidStore('call', s);

@@ -199,6 +199,7 @@ export class StorageControl extends Observable {
             this.#relockSince = 0;
             return false;
         }
+        if (this.#relockHold) return true;
         // A reopen that never comes (the shell's worker stuck, a keyguard
         // that never reads unlocked) is waited for RELOCK_WAIT_MS, then the
         // gate offers the fingerprint (the audit of 2026-10-27, finding 10).
@@ -212,6 +213,22 @@ export class StorageControl extends Observable {
 
     /** When `relockPending` first read true in this wait; 0 for none. */
     #relockSince = 0;
+
+    /**
+     * Whether the screen is still locked: the wait for the silent reopen
+     * has not begun. The reopen can only come at the unlock, so
+     * RELOCK_WAIT_MS counts from there, not from the lock (the user,
+     * 2026-10-27: locked three minutes, the unlock put the fingerprint
+     * prompt up while the reopen opened the messages under it, and a
+     * cancel showed the chats). A state, not a reset: every read while it
+     * holds would start the clock again.
+     */
+    #relockHold = false;
+
+    holdRelockWait(hold: boolean): void {
+        this.#relockHold = hold;
+        if (hold) this.#relockSince = 0;
+    }
 
     get busy(): boolean {
         return this.#busy;

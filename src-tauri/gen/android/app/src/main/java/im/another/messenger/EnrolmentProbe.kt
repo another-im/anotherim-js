@@ -113,10 +113,21 @@ object EnrolmentProbe {
     false
   }
 
+  /**
+   * The sensor cannot answer now (BIOMETRIC_ERROR_HW_UNAVAILABLE: busy with
+   * the keyguard at the unlock): no probe made and nothing remembered, so
+   * the next look is not a change from "none" (the audit of 2026-10-27, the
+   * relock race: such a look dropped the copy and asked for the fingerprint).
+   */
+  class Unavailable : Exception("the biometric sensor is not available now")
+
   /** The probe made afresh and remembered; true when one exists now. */
   private fun remake(context: Context): Boolean {
     val made = try {
       keys.make(context)
+    } catch (e: Unavailable) {
+      Log.i(TAG, "no enrolment probe made now: ${e.message}; looked at again later")
+      return false
     } catch (e: Exception) {
       Log.w(TAG, "no enrolment probe could be made: $e")
       false
@@ -159,7 +170,15 @@ object EnrolmentProbe {
       }
     }
 
+    /** BiometricManager's word that the sensor is only busy for now; src/test may swap it. */
+    @Volatile var sensorBusy: (Context) -> Boolean = { context ->
+      context.getSystemService(BiometricManager::class.java)?.canAuthenticate(BIOMETRIC_STRONG) ==
+        BiometricManager.BIOMETRIC_ERROR_HW_UNAVAILABLE
+    }
+
     override fun make(context: Context): Boolean {
+      // Before the old probe goes: a busy sensor changes nothing.
+      if (sensorBusy(context)) throw Unavailable()
       drop()
       if (!hasBiometric(context)) return false
       val spec = spec()

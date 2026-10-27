@@ -112,6 +112,15 @@ object Relock {
 
   const val REOPEN_GRACE_MS = 5_000L
 
+  /**
+   * A silent reopen is under way (DeviceLock.reopen): [take] has dropped
+   * the copy but the tier is not open yet, and [pending] must not read
+   * false in between, or the page's gate puts the fingerprint prompt up
+   * over a reopen that then opens the messages under it (the user,
+   * 2026-10-27: a cancel of that prompt showed the chats).
+   */
+  @Volatile var reopening = false
+
   /** The clock [pending] reads; src/test may swap it. */
   @Volatile var clock: () -> Long = { SystemClock.elapsedRealtime() }
 
@@ -121,7 +130,8 @@ object Relock {
    * the reopen (the page's gate only waits then).
    */
   fun pending(): Boolean {
-    if (closedForLock && held()) return true
+    // Not `held()`: the reopen takes the copy before the tier is open.
+    if (closedForLock || reopening) return true
     val at = reopenedAt
     return at != 0L && clock() - at in 0 until REOPEN_GRACE_MS
   }
