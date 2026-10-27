@@ -172,7 +172,6 @@ export class AimMuteSheet extends LitElement {
             }
 
             aim-sheet {
-                --sheet-width: 420px;
                 --sheet-body: var(--background);
             }
         `,
@@ -293,7 +292,6 @@ export class AimBlockedSheet extends LitElement {
             }
 
             aim-sheet {
-                --sheet-width: 480px;
                 --sheet-body: var(--background);
             }
 

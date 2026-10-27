@@ -36,10 +36,6 @@ export class AimRelinkSheet extends LitElement {
                 display: contents;
             }
 
-            aim-sheet {
-                --sheet-width: 420px;
-            }
-
             .preview {
                 width: 100%;
                 aspect-ratio: 1;

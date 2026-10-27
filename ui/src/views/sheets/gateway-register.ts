@@ -31,7 +31,6 @@ export class AimGatewayRegister extends LitElement {
         css`
             :host {
                 display: contents;
-                --sheet-width: 420px;
             }
 
             .instructions {

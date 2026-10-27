@@ -108,7 +108,7 @@ export class AimThreadsSheet extends LitElement {
 
     override render() {
         const list = threads(this.store).list;
-        return html`<aim-sheet heading=${t('Threads')} style="--sheet-width: 380px">
+        return html`<aim-sheet heading=${t('Threads')}>
             ${list.length
                 ? html`<ul>
                       ${list.map(

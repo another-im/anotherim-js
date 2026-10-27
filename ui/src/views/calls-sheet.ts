@@ -261,7 +261,7 @@ export class AimCallsSheet extends LitElement {
     }
 
     override render() {
-        return html`<aim-sheet heading=${t('Calls')} style="--sheet-width: 480px; --sheet-height: 80%; --pad: 0">${this.#body()}</aim-sheet>`;
+        return html`<aim-sheet heading=${t('Calls')} style="--pad: 0">${this.#body()}</aim-sheet>`;
     }
 
     #body() {

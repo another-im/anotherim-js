@@ -30,10 +30,6 @@ export class AimProfileSetup extends LitElement {
                 display: contents;
             }
 
-            aim-sheet {
-                --sheet-width: 400px;
-            }
-
             .photo {
                 display: grid;
                 place-items: center;

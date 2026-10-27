@@ -33,10 +33,6 @@ export class AimProfileEditor extends LitElement {
                 display: contents;
             }
 
-            aim-sheet {
-                --sheet-width: 520px;
-            }
-
             .settings {
                 max-width: none;
             }

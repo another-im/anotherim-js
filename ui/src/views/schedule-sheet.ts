@@ -34,10 +34,6 @@ export class AimScheduleSheet extends LitElement {
                 display: contents;
             }
 
-            aim-sheet {
-                --sheet-width: 400px;
-            }
-
             .presets {
                 display: grid;
                 gap: 6px;

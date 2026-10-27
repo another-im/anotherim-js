@@ -176,7 +176,6 @@ export class AimDiscoBrowser extends LitElement {
             }
 
             aim-sheet {
-                --sheet-width: 640px;
                 --sheet-body: var(--background);
             }
 

@@ -25,7 +25,6 @@ export class AimE2eKeySheet extends LitElement {
         css`
             :host {
                 display: contents;
-                --sheet-width: 380px;
             }
 
             .key {

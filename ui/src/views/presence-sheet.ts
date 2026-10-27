@@ -33,7 +33,6 @@ export class AimPresenceSheet extends LitElement {
         css`
             :host {
                 display: contents;
-                --sheet-width: 340px;
             }
 
             .shows {

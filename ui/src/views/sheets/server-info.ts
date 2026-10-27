@@ -159,7 +159,6 @@ export class AimServerInfo extends LitElement {
             }
 
             aim-sheet {
-                --sheet-width: 720px;
                 --sheet-body: var(--background);
             }
 

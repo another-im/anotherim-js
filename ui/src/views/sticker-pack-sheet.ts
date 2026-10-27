@@ -372,7 +372,7 @@ export class AimStickerPackSheet extends LitElement {
 
     override render() {
         const p = this.#current();
-        return html`<aim-sheet heading=${p?.name || t('Sticker')} style="--sheet-width: 440px">
+        return html`<aim-sheet heading=${p?.name || t('Sticker')}>
             ${this.#menuItems().length
                 ? html`<button slot="header" class="tool more" title=${t('More')} @click=${(e: Event) => this.#menu(e.currentTarget as Element)}>
                       ${icon('moreHoriz', 18)}<span class="sr-only">${t('More')}</span>

@@ -34,7 +34,6 @@ export class AimAddContactSheet extends LitElement {
         css`
             :host {
                 display: contents;
-                --sheet-width: 440px;
             }
 
             .reach {

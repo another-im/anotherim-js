@@ -574,7 +574,7 @@ export class AimContactsSheet extends LitElement {
             heading=${top ? top.heading() : t('Contacts')}
             data-page=${top ? top.kind : 'contacts'}
             ?close-first=${!top}
-            style="--sheet-width: 560px; --sheet-height: 80%; --pad: 12px; --sheet-body: var(--background)"
+            style="--pad: 12px; --sheet-body: var(--background)"
         >
             ${top
                 ? html`<button slot="lead" type="button" class="tool back" title=${t('Back')} @click=${() => this.back()}>

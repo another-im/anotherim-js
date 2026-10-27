@@ -38,7 +38,6 @@ export class AimScheduledView extends LitElement {
             }
 
             aim-sheet {
-                --sheet-width: 520px;
                 --sheet-body: var(--chat-background);
             }
 

@@ -291,7 +291,7 @@ export class AimStickerPacksSheet extends LitElement {
 
     override render() {
         const s = stickers(this.store);
-        return html`<aim-sheet heading=${t('Stickers')} style="--sheet-width: 520px; --sheet-height: 80%">
+        return html`<aim-sheet heading=${t('Stickers')}>
             <div slot="header" class="tools">
                 ${this.tab === 'all'
                     ? html`<button class="tool refresh" title=${t('Refresh')} ?disabled=${s.catalogueLoading(this.acc)} @click=${() => s.refreshCatalogue(this.acc)}>

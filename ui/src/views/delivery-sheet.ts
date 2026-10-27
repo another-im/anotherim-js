@@ -76,7 +76,6 @@ export class AimDeliverySheet extends LitElement {
             }
 
             aim-sheet {
-                --sheet-width: 560px;
                 --sheet-body: var(--background);
             }
 

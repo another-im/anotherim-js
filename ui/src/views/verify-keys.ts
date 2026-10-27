@@ -83,10 +83,6 @@ export class AimVerifyKeys extends LitElement {
                 display: contents;
             }
 
-            aim-sheet {
-                --sheet-width: 440px;
-            }
-
             .card {
                 justify-items: center;
                 text-align: center;
