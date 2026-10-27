@@ -33,15 +33,18 @@ Built on libtacky 1.1.10; pairs with tackygram 0.3.10. 0.7.7, 0.7.8 and
 - Lock: on Android your messages close when the phone locks and reopen
   when you unlock it while the app is in Recents, like a banking app;
   after a swipe or a restart the fingerprint is asked; Lock now in
-  Privacy. Messages keep arriving meanwhile, stored sealed.
+  Privacy. Messages keep arriving meanwhile, stored sealed. After the
+  screen's lock, Touch ID, Windows Hello or the fingerprint is asked by
+  itself as you unlock, on the Mac, Windows and Android.
 - New: disappearing messages per chat, 5 minutes to 4 weeks (XEP-0466);
   when their time is up they read "Message disappeared" and keep their
   history while Preserve complete history is on. Profiles (vCards) for
   contacts and for you, one status for all your devices, Sessions in My
   profile, and a Keep history on the server switch.
 - Menus: each account's settings (password and server, push, blocked
-  contacts, certificates, Link a device) moved from Settings to the
-  account menu. Saved messages is gone: the chat with yourself is an ordinary
+  contacts, certificates, Link a device) are in the account menu, and
+  Settings' Accounts lists your accounts to open one or add another.
+  About and the log are one page, Advanced. Saved messages is gone: the chat with yourself is an ordinary
   chat under your own name, opened from My profile.
 - Gone or changed: custom emoji pictures are gone, nothing fetches them
   any more; animated stickers are shown still (their preview, else their
