@@ -2,7 +2,7 @@ import { LitElement, css, html, nothing } from 'lit';
 import { customElement, property, query, state } from 'lit/decorators.js';
 import type { Store } from '../state/store.js';
 import { connectivity } from '../state/connectivity.js';
-import { deviceLoginFromUri } from '../protocol/xmpp-uri.js';
+import { deviceLoginFromUri, foreignLoginHost, jidDomain } from '../protocol/xmpp-uri.js';
 import { registerSheet } from './sheets/registry.js';
 import { sharedStyles } from './shared-styles.js';
 import { formStyles } from './form-styles.js';
@@ -83,7 +83,7 @@ export class AimRelinkSheet extends LitElement {
     #refused = '';
     #scanner = new QrScanner(
         (text) => {
-            if (!this.busy && text !== this.#refused) void this.use(text);
+            if (!this.busy && text !== this.#refused) void this.use(text, true);
         },
         () => this.video,
     );
@@ -157,13 +157,34 @@ export class AimRelinkSheet extends LitElement {
         if (text) void this.use(text);
     };
 
-    /** A scanned or pasted text: the account linked again with it, or an error line. */
-    async use(text: string): Promise<boolean> {
+    /**
+     * A scanned or pasted text: the account linked again with it, or an
+     * error line. A pasted one (or a deep link's, which lands in the field)
+     * whose endpoint is not the account's server's is asked about first,
+     * naming that server (the audit of 2026-10-27, U2); a code scanned off
+     * the user's own device is the user's act.
+     */
+    async use(text: string, scanned = false): Promise<boolean> {
         if (this.busy) return false;
         const login = deviceLoginFromUri(text);
         if (!login) {
             this.error = t('That is not a sign-in code.');
             return false;
+        }
+        const host = scanned ? '' : foreignLoginHost(login);
+        if (host && login.jid.split('/')[0]!.toLowerCase() === this.acc.toLowerCase()) {
+            this.busy = true;
+            const yes = await this.store.ui.confirm({
+                title: t('Link this device again through {host}?', { host }),
+                text: t(
+                    "The link connects {account} through the server {host}, which is not {domain}'s. Everything that account receives and sends would then go through {host}. Continue only if you expect that.",
+                    { account: this.acc, host, domain: jidDomain(this.acc) },
+                ),
+                confirm: t('Continue'),
+                safeFocus: true,
+            });
+            this.busy = false;
+            if (!yes) return false;
         }
         this.busy = true;
         this.error = '';

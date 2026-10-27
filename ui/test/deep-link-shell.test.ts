@@ -191,6 +191,29 @@ describe('a deep link that would act for the user', () => {
         }
     });
 
+    it('names the server a sign-in link would connect through when it is not the account\u2019s, Cancel first (the audit of 2026-10-27, U2)', async () => {
+        const uri = 'xmpp:ann%40another.im?login;token=QQ;ua=u1;mech=HT-SHA-256-NONE;ws=wss%3A%2F%2Fxmpp.evil.example%2Fws';
+        const { backend, store, asked } = await boot(`#${uri}`, { accounts: [] });
+        const signIns = () => asked.filter((f) => f[0] === 'account' && f[1] === 'add_from_uri');
+        const dialog = await question(store);
+        expect(dialog.title).toBe('Sign in as ann@another.im?');
+        expect(dialog.type === 'confirm' && dialog.text).toContain("through the server xmpp.evil.example, which is not another.im's");
+        expect(dialog.type === 'confirm' && dialog.safeFocus).toBe(true);
+        if (dialog.type === 'confirm') dialog.resolve(false);
+        await wait(50);
+        expect(signIns()).toEqual([]);
+        await backend.stop();
+        document.body.replaceChildren();
+
+        // The account's own server, or one under it: the short question.
+        const own = 'xmpp:ann%40another.im?login;token=QQ;ua=u1;mech=HT-SHA-256-NONE;ws=wss%3A%2F%2Fxmpp.another.im%2Fws';
+        const again = await boot(`#${own}`, { accounts: [] });
+        const plain = await question(again.store);
+        expect(plain.type === 'confirm' && plain.text).toContain('Continue only if this is your own account.');
+        expect(plain.type === 'confirm' && plain.safeFocus).toBeFalsy();
+        await again.backend.stop();
+    });
+
     it('opens a chat with the body a link suggests in the field, sending nothing', async () => {
         const { backend, store, sent } = await boot('#xmpp:romeo@montague.net?message;body=Hello%20Romeo');
         const { drafts } = await import('../src/state/drafts.js');

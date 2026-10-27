@@ -28,6 +28,7 @@
   "A link asks this app to add {jid} to your contacts. Adding sends them a contact request with your address and lets them see when you are online, once they accept. Continue only if you know who this is.": "",
   "A link asks this app to invite {who} into the room {room}. They get your invitation with your address.": "",
   "A link asks this app to join the room {jid}. Joining tells the room and everyone in it your address, and shows you what they say. Join only if you know who runs it.": "",
+  "A link asks this app to sign in as {jid} through the server {host}, which is not {domain}'s. Everything that account receives and sends would then go through {host}. Continue only if you expect that.": "",
   "A link asks this app to sign in as {jid}. Everything that account receives would then come to this device, and what you send would go out as it. Continue only if this is your own account.": "",
   "A link carries an invitation from {jid}. Accepting sends them a contact request with your address and lets them see when you are online. Continue only if you know who this is.": "",
   "A message further up": "",
@@ -710,6 +711,7 @@
   "Link an account on another network to chat with its people from here.": "",
   "Link copied": "",
   "Link this device again": "",
+  "Link this device again through {host}?": "",
   "Link {network}": "",
   "Linked": "",
   "Links": "",
@@ -1507,6 +1509,7 @@
     "one": "The link carries {n} OMEMO key of {jid}. A key of theirs that matches it is marked verified; nothing else changes. Use it only if it came from them over a channel you trust.",
     "other": "The link carries {n} OMEMO keys of {jid}. Their keys that match are marked verified; nothing else changes. Use it only if it came from them over a channel you trust."
   },
+  "The link connects {account} through the server {host}, which is not {domain}'s. Everything that account receives and sends would then go through {host}. Continue only if you expect that.": "",
   "The link is not one this app can open: {uri}": "",
   "The log holds who you talk to, and can hold what you said. Only send it to someone you trust.": "",
   "The log is empty.": "",

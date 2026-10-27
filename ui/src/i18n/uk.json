@@ -2506,5 +2506,8 @@
         "few": "{n} заплановані повідомлення",
         "many": "{n} запланованих повідомлень",
         "other": "{n} запланованого повідомлення"
-    }
+    },
+    "A link asks this app to sign in as {jid} through the server {host}, which is not {domain}'s. Everything that account receives and sends would then go through {host}. Continue only if you expect that.": "Посилання просить застосунок увійти як {jid} через сервер {host}, який не є сервером {domain}. Усе, що цей обліковий запис отримує й надсилає, тоді йтиме через {host}. Продовжуйте, лише якщо ви цього очікуєте.",
+    "Link this device again through {host}?": "Прив’язати цей пристрій знову через {host}?",
+    "The link connects {account} through the server {host}, which is not {domain}'s. Everything that account receives and sends would then go through {host}. Continue only if you expect that.": "Посилання під’єднує {account} через сервер {host}, який не є сервером {domain}. Усе, що цей обліковий запис отримує й надсилає, тоді йтиме через {host}. Продовжуйте, лише якщо ви цього очікуєте."
 }
