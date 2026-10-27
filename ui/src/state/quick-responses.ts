@@ -1,0 +1,52 @@
+import { t } from '../i18n/index.js';
+import type { Message, QuickAction, QuickResponse } from '../protocol/model.js';
+import { messageBody } from '../protocol/model.js';
+import { errorText } from './observable.js';
+import type { Store } from './store.js';
+
+/**
+ * XEP-0439 Quick Responses (libtacky 1.1.7), what tackygram 0.3.8 turns a
+ * Telegram bot's keyboards into. A message's `actions` (an inline
+ * keyboard) are buttons under its bubble, on any message, old or new:
+ * pressing one is `message select_action`, a body-less stanza to the bot,
+ * and the bot answers with a message or by correcting the one with the
+ * buttons. A message's `responses` (a reply keyboard) are canned replies
+ * offered as chips over the composer, only for the chat's most recent
+ * received message with something in it (the XEP's rule); choosing one
+ * sends its value as an ordinary message, and nothing stops the reader
+ * typing something else. The labels come from the wire, so nothing here
+ * needs words of its own but the refusal.
+ */
+
+/** Press the action `id` of the row at `ts` in `chat`. */
+export async function selectAction(store: Store, acc: string, chat: string, ts: number, id: string): Promise<void> {
+    try {
+        await store.api.wire.message.select_action({ acc, chat, timestamp: ts, id });
+    } catch (err) {
+        store.ui.toast(t('Could not send: {why}', { why: errorText(err) }), 4000);
+    }
+}
+
+/**
+ * The responses to offer over the composer of a chat whose loaded rows are
+ * `messages` (oldest first): those of the newest message from the other
+ * side that has words, buttons or replies in it, none when that message
+ * offers none (a later message without the keyboard took it away), and
+ * none for a room.
+ */
+export function offeredResponses(messages: readonly Message[], room = false): QuickResponse[] {
+    if (room) return [];
+    for (let i = messages.length - 1; i >= 0; i--) {
+        const m = messages[i]!;
+        if (m.is_outgoing || m.retracted) continue;
+        if (!m.responses?.length && !m.actions?.length && !messageBody(m)) continue;
+        return m.responses ?? [];
+    }
+    return [];
+}
+
+/** The actions a row draws as buttons: none on our own or a retracted one. */
+export function rowActions(m: Message): QuickAction[] {
+    if (m.is_outgoing || m.retracted) return [];
+    return m.actions ?? [];
+}

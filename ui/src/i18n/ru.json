@@ -346,6 +346,7 @@
     "Could not sign in with the code: {reason}": "Не удалось войти по коду: {reason}",
     "Could not start a Telegram secret chat: {reason}": "Не удалось начать секретный чат Telegram: {reason}",
     "Could not unlink {network}: {reason}": "Не удалось отвязать {network}: {reason}",
+    "Could not send: {why}": "Не удалось отправить: {why}",
     "Could not vote: {why}": "Не удалось проголосовать: {why}",
     "Couldn't join": "Не удалось войти",
     "Couldn't list rooms.": "Не удалось получить список комнат.",

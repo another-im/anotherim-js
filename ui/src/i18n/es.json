@@ -344,6 +344,7 @@
     "Could not sign in with the code: {reason}": "No se pudo iniciar sesión con el código: {reason}",
     "Could not start a Telegram secret chat: {reason}": "No se pudo iniciar un chat secreto de Telegram: {reason}",
     "Could not unlink {network}: {reason}": "No se pudo desvincular {network}: {reason}",
+    "Could not send: {why}": "No se pudo enviar: {why}",
     "Could not vote: {why}": "No se pudo votar: {why}",
     "Couldn't join": "No se pudo entrar",
     "Couldn't list rooms.": "No se pudieron listar las salas.",

@@ -1,4 +1,5 @@
 import { cardAction, type CardAction } from '../state/content.js';
+import { selectAction } from '../state/quick-responses.js';
 import { LitElement, css, html, nothing, type PropertyValues } from 'lit';
 import { customElement, property, query, state } from 'lit/decorators.js';
 import { live } from 'lit/directives/live.js';
@@ -266,6 +267,8 @@ export class AimThreadPane extends LitElement {
                 }}
                 @react=${(e: CustomEvent<{ ts: number; emoji: string }>) =>
                     react(store, pane.acc, pane.jid, e.detail.ts, e.detail.emoji)}
+                @quick-action=${(e: CustomEvent<{ ts: number; id: string }>) =>
+                    void selectAction(store, pane.acc, pane.jid, e.detail.ts, e.detail.id)}
                 @open-encryption=${() =>
                     store.ui.open(
                         'encryption-info',

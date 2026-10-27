@@ -17,6 +17,7 @@ import './rows/contact-card.js';
 import './rows/poll-card.js';
 import { shownPreviews } from './rows/link-card.js';
 import { mentionTarget } from '../state/mentions.js';
+import { rowActions } from '../state/quick-responses.js';
 import { linkStyles } from './linkify.js';
 import { sharedStyles } from './shared-styles.js';
 import { bubbleStyles } from './bubble-styles.js';
@@ -530,6 +531,38 @@ export class AimMessageRow extends LitElement {
                 font-weight: 700;
                 white-space: nowrap;
                 cursor: pointer;
+            }
+
+            /* XEP-0439 actions (a bot's inline keyboard): small buttons
+               under the words, wrapping, each as wide as its share of the
+               line, as Telegram lays a keyboard out. */
+            .quick-actions {
+                display: flex;
+                flex-wrap: wrap;
+                gap: 4px;
+                margin-top: 6px;
+            }
+
+            .quick-action {
+                flex: 1 1 auto;
+                min-width: 0;
+                max-width: 100%;
+                padding: 4px 10px;
+                border-radius: var(--radius-control);
+                border: var(--hairline-width) solid var(--hairline);
+                background: color-mix(in srgb, currentColor 8%, transparent);
+                color: inherit;
+                font: inherit;
+                font-size: var(--font-size-small);
+                font-weight: 600;
+                white-space: nowrap;
+                overflow: hidden;
+                text-overflow: ellipsis;
+                cursor: pointer;
+            }
+
+            .quick-action:hover {
+                background: color-mix(in srgb, currentColor 16%, transparent);
             }
 
             .reactions {
@@ -1328,6 +1361,7 @@ export class AimMessageRow extends LitElement {
                 ${(m.reply_body || m.reply_kind) && !m.retracted ? this.#quote(m) : nothing}
                 ${m.retracted ? html`<div class="body retracted">${t('Message retracted')}</div>` : this.#content(m, sticker)}
                 ${m.retracted || sticker ? nothing : this.#linkCards(m)}
+                ${this.#quickActions(m)}
                 ${this.#reactions()}
                 ${modules.threads && this.threadFooter && this.threadFooter.count > 0 && !m.retracted ? this.#threadFooter(this.threadFooter) : nothing}
                 ${danger ? html`<div class="danger-line" role="note">${icon(danger === 'refused' ? 'shieldCross' : 'lockOpen', 14)}<span>${danger === 'refused' ? t('Sent from a key you refused') : t('Not encrypted')}</span></div>` : nothing}
@@ -2336,6 +2370,30 @@ export class AimMessageRow extends LitElement {
         this.dispatchEvent(
             new CustomEvent('cancel-upload', { detail: { id: u.id }, bubbles: true, composed: true }),
         );
+    }
+
+    /** XEP-0439 actions, one button each; a press asks the chat view to send it (`quick-action`). */
+    #quickActions(m: Message) {
+        const actions = rowActions(m);
+        if (!actions.length) return nothing;
+        return html`<div class="quick-actions">
+            ${actions.map(
+                (a) => html`<button
+                    type="button"
+                    class="quick-action"
+                    title=${a.label}
+                    @click=${(e: Event) => this.#quickAction(e, a.id)}
+                >
+                    ${a.label}
+                </button>`,
+            )}
+        </div>`;
+    }
+
+    #quickAction(e: Event, id: string) {
+        if (this.selecting || !this.message) return;
+        e.stopPropagation();
+        this.#fire('quick-action', { ts: this.message.timestamp, id });
     }
 
     #reactions() {

@@ -76,6 +76,7 @@ import { cardAction, type CardAction } from '../state/content.js';
 import { openAttachMenu } from './attach-menu.js';
 import { gatewaySeen, lastActivity } from '../state/last-activity.js';
 import { botCommands } from '../state/bot-commands.js';
+import { offeredResponses, selectAction } from '../state/quick-responses.js';
 import './call-notice.js';
 import './request-bar.js';
 import './key-review-bar.js';
@@ -216,6 +217,36 @@ export class AimChatView extends LitElement {
             }
 
             .scheduled-chip:hover {
+                background: var(--menu-hover);
+            }
+
+            /* XEP-0439 responses over the composer: a row of chips that
+               wraps, as a bot's reply keyboard is laid out. */
+            .quick-responses {
+                display: flex;
+                flex-wrap: wrap;
+                justify-content: center;
+                gap: 6px;
+                margin: 4px 12px 2px;
+            }
+
+            .quick-response {
+                max-width: 100%;
+                padding: 4px 12px;
+                border: var(--hairline-width) solid var(--hairline);
+                border-radius: 999px;
+                background: var(--surface);
+                color: var(--text-primary);
+                font: inherit;
+                font-size: var(--font-size-small);
+                box-shadow: var(--shadow-raised);
+                white-space: nowrap;
+                overflow: hidden;
+                text-overflow: ellipsis;
+                cursor: pointer;
+            }
+
+            .quick-response:hover {
                 background: var(--menu-hover);
             }
 
@@ -1918,6 +1949,9 @@ export class AimChatView extends LitElement {
                     @shield-menu=${this.#onShieldMenu}
                     @swipe-reply=${this.#onSwipeReply}
                     @react=${this.#onReact}
+                    @quick-action=${(e: CustomEvent<{ ts: number; id: string }>) => {
+                        if (this.store && this.chat) void selectAction(this.store, this.acc, this.chat.jid, e.detail.ts, e.detail.id);
+                    }}
                     @retry-upload=${(e: CustomEvent<{ id: string }>) => this.store?.retryUpload(e.detail.id)}
                     @retry-message=${(e: CustomEvent<{ ts: number }>) => {
                         const m = this.#find(e.detail.ts);
@@ -2918,7 +2952,7 @@ export class AimChatView extends LitElement {
         const out = roomGate(chat, store.state.connState[this.acc] === 'connected');
         // Against what the field holds now, not what was last drawn: typing
         // no longer redraws this pane, so the two part ways as one types.
-        return html`${this.#scheduledChip(store, chat.jid)}${out
+        return html`${this.#scheduledChip(store, chat.jid)}${out ? nothing : this.#quickResponses(store, chat)}${out
                 ? html`<aim-room-gate .store=${store} .acc=${this.acc} .jid=${chat.jid} .gate=${out} .nick=${chat.nick ?? ''}></aim-room-gate>`
                 : nothing}<aim-composer
             .placeholder=${t('Write a message…')}
@@ -2986,6 +3020,23 @@ export class AimChatView extends LitElement {
                       @dismiss=${() => this.#closeStickers()}
                   ></aim-sticker-picker>`
                 : nothing}</aim-composer>`;
+    }
+
+    /**
+     * XEP-0439 responses (a bot's reply keyboard, state/quick-responses.ts):
+     * chips over the composer for the chat's newest received message, each
+     * sending its value as it stands; typing anything else stays open.
+     */
+    #quickResponses(store: Store, chat: ChatEntry) {
+        const offered = offeredResponses(this.messages, !!chat.groupchat);
+        if (!offered.length) return nothing;
+        return html`<div class="quick-responses">
+            ${offered.map(
+                (r) => html`<button type="button" class="quick-response" title=${r.value} @click=${() => store.send(r.value)}>
+                    ${r.label}
+                </button>`,
+            )}
+        </div>`;
     }
 
     /**

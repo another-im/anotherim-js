@@ -29,6 +29,13 @@ talks to the server.
   two lines at most, however long the status.
 
 **New**
+- **Bot buttons.** A bot's buttons under its message (XEP-0439 Quick
+  Responses, how the Telegram gateway brings a bot's keyboard) are
+  buttons you can press, on old messages too; a bot's suggested replies
+  are chips above the message field for its newest message, and a tap
+  sends that reply (you can still type anything else). The lines the
+  buttons stood in as text are gone from the message (libtacky
+  feat/quick-responses d29f21cc).
 - **Profiles (vCards).** A contact's page shows everything they put in
   their profile: full name, pronouns, About, phones (tap to call, with a
   copy button), emails and websites (asked before they open, like links

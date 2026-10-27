@@ -1,0 +1,207 @@
+// @vitest-environment happy-dom
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { Backend } from '../src/protocol/backend.js';
+import type { Args } from '../src/protocol/frames.js';
+import { MockTransport } from '../src/protocol/mock/mock-transport.js';
+import type { Message } from '../src/protocol/model.js';
+import { offeredResponses, rowActions, selectAction } from '../src/state/quick-responses.js';
+import { Store } from '../src/state/store.js';
+import '../src/views/features.js';
+import '../src/views/chat-view.js';
+import '../src/views/composer.js';
+import '../src/views/message-row.js';
+import type { AimChatView } from '../src/views/chat-view.js';
+import type { AimMessageRow } from '../src/views/message-row.js';
+import { waitUntil } from './timing.js';
+
+/*
+ * XEP-0439 Quick Responses (libtacky 1.1.7, tackygram 0.3.8's bot
+ * keyboards): actions as buttons under any received message, pressed with
+ * `message select_action`; responses as chips over the composer for the
+ * chat's newest received message only, each sent as a plain message.
+ */
+
+afterEach(() => {
+    document.body.innerHTML = '';
+    vi.restoreAllMocks();
+});
+
+const ACC = 'ann@another.im';
+const PAVEL = 'pavel@another.im';
+
+function msg(over: Partial<Message>): Message {
+    return {
+        timestamp: 1000,
+        from_jid: PAVEL,
+        is_outgoing: false,
+        edited: false,
+        edited_ts: 0,
+        retracted: false,
+        reply_to_ts: 0,
+        reactions: {},
+        content: { type: 'text', body: 'hi' },
+        ...over,
+    };
+}
+
+const KEYBOARD = [
+    { id: '55:WWVz', label: 'Yes' },
+    { id: '55:Tm8', label: 'No' },
+];
+const SIZES = [
+    { value: 'Small', label: 'Small' },
+    { value: 'Large', label: 'Large one' },
+];
+
+describe('which buttons and chips are offered', () => {
+    it('draws a received message\'s actions, none on our own or a retracted one', () => {
+        expect(rowActions(msg({ actions: KEYBOARD }))).toEqual(KEYBOARD);
+        expect(rowActions(msg({ actions: KEYBOARD, is_outgoing: true }))).toEqual([]);
+        expect(rowActions(msg({ actions: KEYBOARD, retracted: true }))).toEqual([]);
+        expect(rowActions(msg({}))).toEqual([]);
+    });
+
+    it('offers the responses of the newest received message with something in it', () => {
+        const older = msg({ timestamp: 1, responses: [{ value: 'Old', label: 'Old' }] });
+        const newest = msg({ timestamp: 2, responses: SIZES });
+        const ours = msg({ timestamp: 3, is_outgoing: true, content: { type: 'text', body: 'Small' } });
+        expect(offeredResponses([older, newest, ours])).toEqual(SIZES);
+        // A later message without the keyboard takes it away.
+        expect(offeredResponses([newest, msg({ timestamp: 4, content: { type: 'text', body: 'Done' } })])).toEqual([]);
+        // A message with nothing to show is passed over.
+        expect(offeredResponses([newest, msg({ timestamp: 5, content: { type: 'text', body: '' } })])).toEqual(SIZES);
+        expect(offeredResponses([newest], true)).toEqual([]);
+        expect(offeredResponses([])).toEqual([]);
+    });
+});
+
+describe('the row', () => {
+    async function draw(m: Message): Promise<AimMessageRow> {
+        const el = document.createElement('aim-message-row') as AimMessageRow;
+        el.message = m;
+        el.avatarAcc = ACC;
+        document.body.appendChild(el);
+        await el.updateComplete;
+        return el;
+    }
+
+    it('draws one button per action, labelled from the wire, and asks for the press', async () => {
+        const el = await draw(msg({ timestamp: 77, actions: KEYBOARD }));
+        const buttons = [...el.shadowRoot!.querySelectorAll<HTMLButtonElement>('.quick-action')];
+        expect(buttons.map((b) => b.textContent!.trim())).toEqual(['Yes', 'No']);
+        const asked: unknown[] = [];
+        el.addEventListener('quick-action', (e) => asked.push((e as CustomEvent).detail));
+        buttons[1]!.click();
+        expect(asked).toEqual([{ ts: 77, id: '55:Tm8' }]);
+    });
+
+    it('asks for no press while selecting rows', async () => {
+        const el = await draw(msg({ actions: KEYBOARD }));
+        el.selecting = true;
+        await el.updateComplete;
+        const asked: unknown[] = [];
+        el.addEventListener('quick-action', (e) => asked.push((e as CustomEvent).detail));
+        el.shadowRoot!.querySelector<HTMLButtonElement>('.quick-action')?.click();
+        expect(asked).toEqual([]);
+    });
+
+    it('draws nothing for a message without actions', async () => {
+        const el = await draw(msg({}));
+        expect(el.shadowRoot!.querySelector('.quick-actions')).toBeNull();
+    });
+});
+
+describe('pressing an action', () => {
+    it('sends message select_action, and a refusal is a toast', async () => {
+        const calls: unknown[] = [];
+        let refuse = false;
+        const toasts: string[] = [];
+        const store = {
+            api: {
+                wire: {
+                    message: {
+                        select_action: async (a: unknown) => {
+                            calls.push(a);
+                            if (refuse) throw new Error('select_action: no such message');
+                            return '';
+                        },
+                    },
+                },
+            },
+            ui: { toast: (text: string) => toasts.push(text) },
+        } as unknown as Store;
+        await selectAction(store, ACC, PAVEL, 77, '55:WWVz');
+        expect(calls).toEqual([{ acc: ACC, chat: PAVEL, timestamp: 77, id: '55:WWVz' }]);
+        expect(toasts).toEqual([]);
+        refuse = true;
+        await selectAction(store, ACC, PAVEL, 77, '55:WWVz');
+        expect(toasts).toHaveLength(1);
+        expect(toasts[0]).toMatch(/^Could not send: /);
+    });
+});
+
+describe('the chat page', () => {
+    async function page(messages: Message[]) {
+        const backend = new Backend(new MockTransport({ autoScript: false }), { timeoutMs: 2000 });
+        await backend.start();
+        const store = new Store(backend);
+        await store.begin();
+        await store.openChat(PAVEL);
+        const sent: Array<[string, string, Args]> = [];
+        const notify = backend.notify.bind(backend);
+        const request = backend.request.bind(backend);
+        vi.spyOn(backend, 'notify').mockImplementation((m, n, a) => {
+            sent.push([m, n, a ?? {}]);
+            // The chat's own follow-ups (omemo prepare_chat on a timer) may
+            // come after the test stopped the backend.
+            try {
+                notify(m, n, a);
+            } catch {
+                /* stopped */
+            }
+        });
+        vi.spyOn(backend, 'request').mockImplementation(((m: string, n: string, a?: Args) => {
+            sent.push([m, n, a ?? {}]);
+            return request(m, n, a).catch(() => '');
+        }) as typeof backend.request);
+        const view = document.createElement('aim-chat-view') as AimChatView;
+        const s = store.state;
+        view.store = store;
+        view.acc = s.activeAccount;
+        view.chat = s.chats.find((c) => c.jid === s.openChat) ?? null;
+        view.messages = messages;
+        document.body.appendChild(view);
+        await view.updateComplete;
+        const frames = (m: string, n: string) => sent.filter((f) => f[0] === m && f[1] === n).map((f) => f[2]);
+        return { backend, store, view, frames };
+    }
+
+    it('shows the newest message\'s responses over the composer and sends the one chosen', async () => {
+        const { backend, view, frames } = await page([msg({ timestamp: 10, responses: SIZES })]);
+        const chips = [...view.shadowRoot!.querySelectorAll<HTMLButtonElement>('.quick-response')];
+        expect(chips.map((c) => c.textContent!.trim())).toEqual(['Small', 'Large one']);
+        chips[1]!.click();
+        await waitUntil(() => frames('message', 'send').length > 0);
+        expect(frames('message', 'send')[0]).toMatchObject({ acc: ACC, chat: PAVEL, body: 'Large' });
+        await backend.stop();
+    });
+
+    it('shows no chips when the newest received message offers none', async () => {
+        const { backend, view } = await page([
+            msg({ timestamp: 10, responses: SIZES }),
+            msg({ timestamp: 11, content: { type: 'text', body: 'Thanks!' } }),
+        ]);
+        expect(view.shadowRoot!.querySelector('.quick-responses')).toBeNull();
+        await backend.stop();
+    });
+
+    it('presses a row\'s action through message select_action', async () => {
+        const { backend, view, frames } = await page([msg({ timestamp: 10, actions: KEYBOARD })]);
+        const row = view.shadowRoot!.querySelector('aim-message-row') as AimMessageRow;
+        await row.updateComplete;
+        row.shadowRoot!.querySelector<HTMLButtonElement>('.quick-action')!.click();
+        await waitUntil(() => frames('message', 'select_action').length > 0);
+        expect(frames('message', 'select_action')[0]).toEqual({ acc: ACC, chat: PAVEL, timestamp: 10, id: '55:WWVz' });
+        await backend.stop();
+    });
+});

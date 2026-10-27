@@ -431,16 +431,36 @@ export type Client = {
     first_seen?: string;
     /** The id `clients revoke` takes. */
     id: string;
+    /** Since 1.1.8. The address the client's last session came from, for a client not connected (urn:tacky:client-access:0 <last-address/>, sent only by a server that keeps addresses); "" when absent. */
+    last_ip?: string;
     /** ISO 8601 as the server sent it; "" when absent. */
     last_seen?: string;
     /** `unrestricted|normal|restricted`; "" when the server sent none (Prosody sends none). */
     permission?: string;
+    /** Since 1.1.8. The JIDs of the push services the client registered with (urn:tacky:client-access:0 <push/>, one per registration); [] when absent. */
+    push?: string[];
+    /** Since 1.1.8. Its live and hibernated sessions (urn:tacky:client-access:0 <session/>); [] when absent or not sent (a server other than anotherim-server's mod_client_access). This device's is the one whose resource is the bound JID's (`conn bound_jid`). */
+    sessions?: ClientSession[];
     /** The user agent's software name; "" when absent. */
     software?: string;
     /** `session` (signed in) or `access` (holds a grant only). */
     type: string;
     /** The user agent's software URI; "" when absent. */
     uri?: string;
+};
+
+/** Since 1.1.8. One live or hibernated session of a client (`Client.sessions`, urn:tacky:client-access:0 <session/>). Other fields may arrive, as strings. */
+export type ClientSession = {
+    /** The server's connection type (ejabberd: `c2s`, `c2s_tls`, `websocket`, ...); "" when not known. */
+    conn?: string;
+    /** The address it connected from (an IPv4-mapped IPv6 one as IPv4); "" when absent. */
+    ip?: string;
+    /** Its bound resource. */
+    resource?: string;
+    /** ISO 8601: when its stream started, kept across XEP-0198 resumption; "" when absent. */
+    since?: string;
+    /** `online`, or `hibernated` (the connection lost, waiting for XEP-0198 resumption). */
+    state?: string;
 };
 
 /** A reply or event object; fields not listed arrive as strings. Other fields may arrive, as strings. */
@@ -1026,6 +1046,8 @@ export const MentionKindValues = ['user', 'everyone', 'role'] as const;
 
 /** One row of a chat's history (messagestore.tcl); fields the table leaves untyped arrive as strings. Other fields may arrive, as strings. */
 export type Message = {
+    /** Since 1.1.7 (XEP-0439 Quick Responses): the actions the message offers, in the order sent (a bot keyboard's rows one after another), for buttons under it; any message's, not only the newest one's, may be pressed (`message select_action`). The fallback lines naming them (XEP-0428 for urn:xmpp:tmp:quick-response) are not in the body. A correction from the sender replaces them, one with none takes them away; one changing only these keeps no revision and leaves the row unmarked as edited. Absent when none, on a tombstone, and in a room's chat. */
+    actions?: QuickAction[];
     /** Since 1.1.5. On a media row that has a caption attached (XEP-0367 <attach-to/> with the XEP-0428 whole-body fallback for urn:xmpp:sfs:0, anotherim-desktop's and tacky's caption form): the stamp of the caption's own row, which is hidden from history, the chat list and unread counts and whose current text is this row's `content.caption` (and `body`). `message edit` or `message retract` of that stamp, or `message set_caption` of this row, changes or removes the caption; reactions to the caption's id are folded into this row's. Absent when no caption is attached. */
     caption_ts?: TimestampUs;
     /** Absent on a retracted row, which is a tombstone with no payload. */
@@ -1089,6 +1111,8 @@ export type Message = {
     reply_kind?: string;
     reply_to?: Jid;
     reply_to_ts: TimestampUs;
+    /** Since 1.1.7 (XEP-0439 Quick Responses): the replies the message suggests, in the order sent. XEP-0439 has a client offer them for the chat's most recent received message with text only, which is the host's to pick; choosing one sends its value with `message send`. The fallback lines naming them are not in the body. Replaced by the sender's corrections as `actions` are. Absent when none, on a tombstone, and in a room's chat. */
+    responses?: QuickResponse[];
     retracted: boolean;
     /** Since 1.1.4, on a row of `schedule list` only: the scheduler's id for it, "" while it has not been taken. */
     schedule_id?: string;
@@ -1939,6 +1963,22 @@ export type PushEnvelope = {
     nick?: string;
     /** The summary's version, 2. */
     v: number;
+};
+
+/** One XEP-0439 action a message offers (Message.actions, since 1.1.7): a button that answers the sender, such as a bot's inline keyboard over a gateway; pressed with `message select_action`. Other fields may arrive, as strings. */
+export type QuickAction = {
+    /** The action's id as the sender gave it, what select_action names. */
+    id: string;
+    /** What the button shows: the sender's label, cleaned of control characters and cut to 64 characters, else the id. */
+    label: string;
+};
+
+/** One XEP-0439 response a message offers (Message.responses, since 1.1.7): a canned reply, such as a bot's reply keyboard over a gateway. Choosing one is an ordinary `message send` of its value; it limits nothing the user may type. Other fields may arrive, as strings. */
+export type QuickResponse = {
+    /** What the choice shows: the sender's label, cleaned of control characters and cut to 64 characters, else the value. */
+    label: string;
+    /** The text to send as the reply's body, exactly as given. */
+    value: string;
 };
 
 /** Who reacted with one emoji, and whether we did. Other fields may arrive, as strings. */
@@ -3479,6 +3519,11 @@ export type ClientsRevokeArgs = {
     id: string;
 };
 
+export type ClientsSupportedArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+};
+
 export type ColorBatchArgs = {
     /** JIDs, normalised first. */
     jids?: Jid[];
@@ -4556,6 +4601,17 @@ export type MessageSearchArgs = {
     source?: string;
     /** A tag `message cancel` can stop the query by. */
     tag?: string;
+};
+
+export type MessageSelectActionArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+    /** The chat's JID: a contact's bare JID, or a room occupant's for a private message. */
+    chat: Jid;
+    /** The action's id, one of the message's QuickAction.id. */
+    id: string;
+    /** The message's stamp in microseconds, its key within the chat. */
+    timestamp: TimestampUs;
 };
 
 export type MessageSendArgs = {
@@ -9967,7 +10023,7 @@ export class ChatsWire {
     }
 }
 
-/** XEP-0494 Client Access Management: the clients that signed in to the account or hold a grant to it, and revoking one. Asked in urn:xmpp:cam:0, and again in Prosody's xmpp:prosody.im/protocol/manage-clients when the server has no such service; neither advertises a disco feature. */
+/** XEP-0494 Client Access Management: the clients that signed in to the account or hold a grant to it, and revoking one. Asked in urn:xmpp:cam:0, and again in Prosody's xmpp:prosody.im/protocol/manage-clients when the server has no such service. Prosody's mod_client_management advertises no disco feature; anotherim-server's mod_client_access lists urn:xmpp:cam:0 in the account's disco#info and adds urn:tacky:client-access:0 children (sessions, push, last address, docs/protocol/client-access-0.md). */
 export class ClientsWire {
     readonly #backend: WireBackend;
 
@@ -9983,6 +10039,11 @@ export class ClientsWire {
     /** Revoke a client's access: end its sessions and drop its grant and FAST tokens. "" on success. A client that signed in with the password cannot be revoked (<password-reset-required/>): the error says so, and that only a password change (`account change_password`) removes it. */
     revoke<T = string>(args: ClientsRevokeArgs): Promise<T> {
         return this.#backend.request<T>('clients', 'revoke', args);
+    }
+
+    /** Whether the server manages clients: urn:xmpp:cam:0 in the account's or its server's disco#info, else a `list` request (urn:xmpp:cam:0, then Prosody's namespace) answered with a list. Never an error: a failed probe, signed out included, is false. */
+    supported<T = boolean>(args: ClientsSupportedArgs): Promise<T> {
+        return this.#backend.request<T>('clients', 'supported', args);
     }
 }
 
@@ -10760,6 +10821,11 @@ export class MessageWire {
     /** Search messages, locally or in the archive, a page at a time. A remote search the archive refuses, or cannot run (no full-text field), is an error reply saying so (it used to be a page with error, and unsupported, set); `both` answers from the store instead. */
     search<T = SearchPage>(args: MessageSearchArgs): Promise<T> {
         return this.#backend.request<T>('message', 'search', args);
+    }
+
+    /** Press one of the XEP-0439 actions a received message offers (Message.actions): a chat message to the chat's JID carrying <action-selected id/> and no body, sent in the clear and stored nowhere (it is not a message of the chat); the sender answers with a message, or by correcting the one with the buttons. Errors, sending nothing, for a room's chat, a message not stored, our own, a tombstone, or an id the message does not offer. */
+    select_action<T = string>(args: MessageSelectActionArgs): Promise<T> {
+        return this.#backend.request<T>('message', 'select_action', args);
     }
 
     /** Send a message: stored first, then sent, confirmed on the echo or ack. Answers the stored row's timestamp, the key its <New> carries, so a host can match the bubble it drew while waiting (it was a notify, answering nothing). Since 1.1.0-beta1 a secret chat's jid (ChatEntry kind `secret`) sends through its OTR session (module `otr`): refused with errorcode {OTR NOT_ENCRYPTED} and the row stored failed (fail_reason `otr`) unless it is encrypted; `edit` and `retract` go the same way, and what OTR cannot carry is refused with {OTR REFUSED secret}. Since 1.1.3 a Telegram secret chat's jid (ChatEntry kind `mtproto`) sends through the module `mtproto`: the row is stored first and failed (fail_reason `mtproto`, errorcode {MTPROTO NOT_READY}) unless the chat is ready and this device's; an edit and what Telegram's secret chats do not carry are refused {MTPROTO REFUSED <what>}. */
@@ -13050,6 +13116,10 @@ export class ClientsTell {
     revoke(args: ClientsRevokeArgs): void {
         this.#backend.notify('clients', 'revoke', args);
     }
+
+    supported(args: ClientsSupportedArgs): void {
+        this.#backend.notify('clients', 'supported', args);
+    }
 }
 
 /** `color` with every method sent as a notify (no token, no reply). */
@@ -13703,6 +13773,10 @@ export class MessageTell {
 
     search(args: MessageSearchArgs): void {
         this.#backend.notify('message', 'search', args);
+    }
+
+    select_action(args: MessageSelectActionArgs): void {
+        this.#backend.notify('message', 'select_action', args);
     }
 
     send(args: MessageSendArgs): void {
@@ -15502,6 +15576,7 @@ export const METHOD_KINDS: Readonly<Record<string, 'notify' | 'request'>> = {
     'chats.view': 'request',
     'clients.list': 'request',
     'clients.revoke': 'request',
+    'clients.supported': 'request',
     'color.batch': 'request',
     'color.of': 'request',
     'conn.bound_jid': 'request',
@@ -15625,6 +15700,7 @@ export const METHOD_KINDS: Readonly<Record<string, 'notify' | 'request'>> = {
     'message.retry_upload': 'request',
     'message.revisions': 'request',
     'message.search': 'request',
+    'message.select_action': 'request',
     'message.send': 'request',
     'message.send_album': 'request',
     'message.send_contact': 'request',

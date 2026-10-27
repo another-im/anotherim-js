@@ -342,6 +342,7 @@
     "Could not sign in with the code: {reason}": "Koodiga ei õnnestunud sisse logida: {reason}",
     "Could not start a Telegram secret chat: {reason}": "Telegrami salavestlust ei õnnestunud alustada: {reason}",
     "Could not unlink {network}: {reason}": "Võrgu {network} lahtisidumine ebaõnnestus: {reason}",
+    "Could not send: {why}": "Saatmine ebaõnnestus: {why}",
     "Could not vote: {why}": "Hääletamine ebaõnnestus: {why}",
     "Couldn't join": "Liitumine ebaõnnestus",
     "Couldn't list rooms.": "Ruumide loendit ei õnnestunud saada.",

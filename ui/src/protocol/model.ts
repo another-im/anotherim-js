@@ -10,7 +10,7 @@
 import { t, tn } from '../i18n/index.js';
 // The enums the schema defines (schema/tacky.schema.json), re-exported under
 // the names the views have always imported from here.
-import type { BackupFormat, ConnState, LinkMetadata, MediaEngine, Mention, Poll, Span, StorageStatus } from './generated/api.js';
+import type { BackupFormat, ConnState, LinkMetadata, MediaEngine, Mention, Poll, QuickAction, QuickResponse, Span, StorageStatus } from './generated/api.js';
 
 /** `message` -- one row of the chat history. */
 export interface Message {
@@ -212,10 +212,23 @@ export interface Message {
      * (views/rows/link-card.ts).
      */
     link_metadata?: LinkMetadata[];
+    /**
+     * libtacky 1.1.7 (XEP-0439): the actions the message offers (a bot's
+     * inline keyboard behind tackygram), buttons under the bubble that
+     * `message select_action` presses; the button lines of the body are
+     * gone already (state/quick-responses.ts).
+     */
+    actions?: QuickAction[];
+    /**
+     * libtacky 1.1.7 (XEP-0439): canned replies the message suggests (a
+     * bot's reply keyboard), chips over the composer for the chat's newest
+     * received message only.
+     */
+    responses?: QuickResponse[];
 }
 
 /** A hidden link (`link`, with `href`) or a spoiler over a body, code points from `begin` to `end` (exclusive). */
-export type { Span, Poll, LinkMetadata };
+export type { Span, Poll, LinkMetadata, QuickAction, QuickResponse };
 
 /**
  * One XEP-0201 thread of a chat, as `message threads` lists them: newest

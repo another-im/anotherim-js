@@ -347,6 +347,7 @@
   "Could not save": "",
   "Could not save the file.": "",
   "Could not schedule the message: {error}": "",
+  "Could not send: {why}": "",
   "Could not set the timer: {reason}": "",
   "Could not share the file.": "",
   "Could not sign in with the code: {reason}": "",
