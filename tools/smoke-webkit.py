@@ -1493,30 +1493,33 @@ SCREENS = [
     # down its left side; at phone width the list (the next screen).
     ('preferences', 1100, 720, [
         "anotherim.store.ui.open('preferences', { section: 'appearance' })",
-        ('the theme is two switches, Night mode on and open while the system is not followed', f"{PREFS}.querySelector('.follow-system').getAttribute('aria-checked') === 'false' && {PREFS}.querySelector('.night-mode').getAttribute('aria-checked') === 'true' && !{PREFS}.querySelector('.night-mode').disabled && !{PICKER}.querySelector('.theme')"),
+        ('the theme is one choice, System, Day and Night, Night picked (the user, 2026-10-27)', f"[...{PREFS}.querySelectorAll('.seg[data-group=\"theme\"] [data-value]')].map((o) => o.dataset.value).join() === 'system,day,night' && {PREFS}.querySelector('.seg[data-group=\"theme\"] [aria-checked=\"true\"]').dataset.value === 'night' && !{PREFS}.querySelector('.follow-system, .night-mode') && !{PICKER}.querySelector('.theme')"),
+        ('Appearance has no heading repeating the page title, and no picture rows on the pattern', f"!{PREFS}.querySelector('.appearance > header h3') && !{PREFS}.querySelector('.wallpaper-picture, .wallpaper-forget')"),
         ('ten accent swatches, Auto first, Custom… last, round 32px, one pressed', f"(() => {{ const a = {PICKER}.querySelectorAll('.accent'); const r = a[0].getBoundingClientRect(); return a.length === 10 && a[9].dataset.accent === 'custom' && a[0].dataset.accent === 'auto' && Math.round(r.width) === 32 && Math.round(r.height) === 32 && {PICKER}.querySelectorAll('.accent[aria-pressed=\"true\"]').length === 1; }})()"),
         ('no theme preview (the user, 2026-10-27)', f"!{PICKER}.querySelector('.preview-frame, .preview')"),
         ('the cards sit in one column no wider than 760px', f"[...{PREFS}.querySelectorAll('.card')].every((c) => c.getBoundingClientRect().width <= 760)"),
-        f"{PREFS}.querySelector('.follow-system').click()",
-        ('following the system greys Night mode', f"{PREFS}.querySelector('.night-mode').disabled && {PREFS}.querySelector('.night-mode').closest('.row').classList.contains('disabled')"),
-        f"{PREFS}.querySelector('.follow-system').click()",
+        f"{PREFS}.querySelector('.seg[data-group=\"theme\"] [data-value=\"system\"]').click()",
+        ('System picked follows the system', "localStorage.getItem('anotherim.theme') === 'system'"),
+        f"{PREFS}.querySelector('.seg[data-group=\"theme\"] [data-value=\"night\"]').click()",
         "anotherim.store.ui.closeAll(); anotherim.store.ui.open('preferences', { section: 'storage' })",
         ('Auto-download from contacts is one switch, on; no host list, no other-servers row', f"{PREFS}.querySelector('.media .autofetch').getAttribute('aria-checked') === 'true' && !{PREFS}.querySelector('.autofetch-hosts, .autofetch-foreign, .seg[data-group=\"autofetch\"]')"),
         ('the rows are one height', f"(() => {{ const h = [...{PREFS}.querySelectorAll('.row.toggle')].map((r) => r.getBoundingClientRect().height); return h.length > 1 && h.every((x) => x >= 52); }})()"),
         "anotherim.store.ui.closeAll(); anotherim.store.ui.open('preferences', { section: 'advanced' })",
         ('the log level select shows the stored level', f"{PREFS}.querySelector('select[data-group=\"log-level\"]').value === 'warning'"),
-        ('no log file in a browser', f"{PREFS}.querySelector('.log-to-file') === null"),
+        ('no log file in a browser, and no certificates card', f"{PREFS}.querySelector('.log-to-file') === null && {PREFS}.querySelector('.app-certificates') === null"),
         "anotherim.store.ui.closeAll(); anotherim.store.ui.open('preferences')",
         ('the dialog names nine categories down its left, each with its glyph, Accounts first and in front', f"{PREFS}.querySelectorAll('.side .nav-item').length === 9 && {PREFS}.querySelectorAll('.side .nav-item .glyph svg').length === 9 && {PREFS}.querySelector('.nav-item[aria-current=\"page\"]').dataset.section === 'accounts'"),
         ('the dialog is a card inside the window with room around it', f"(() => {{ const c = {PREFS}.querySelector('aim-sheet').shadowRoot.querySelector('.card').getBoundingClientRect(); return c.left >= 20 && c.top >= 20 && c.right <= innerWidth - 20 && c.bottom <= innerHeight - 20 && c.width > 900; }})()"),
         ('the categories column is 280px and the page beside it', f"(() => {{ const s = {PREFS}.querySelector('.side').getBoundingClientRect(); const p = {PREFS}.querySelector('.pane').getBoundingClientRect(); return Math.round(s.width) === 280 && p.left >= s.right - 1; }})()"),
         ('the close button floats in the top-right corner, clear of the title', f"(() => {{ const c = {PREFS}.querySelector('aim-sheet').shadowRoot.querySelector('.card').getBoundingClientRect(); const x = {PREFS}.querySelector('aim-sheet').shadowRoot.querySelector('header .x').getBoundingClientRect(); const h = {PREFS}.querySelector('.page-title').getBoundingClientRect(); return c.right - x.right <= 24 && x.top - c.top <= 24 && h.right <= x.left; }})()"),
         ('the page title is in the accent', f"getComputedStyle({PREFS}.querySelector('.page-title')).color === getComputedStyle({PREFS}.querySelector('.nav-item[aria-current=\"page\"]')).color"),
-        ('a section heading is small upper-case', f"getComputedStyle({PREFS}.querySelector('.paned .card > header h3')).textTransform === 'uppercase'"),
+        ('the Accounts card has no heading repeating the page title', f"!{PREFS}.querySelector('.card.accounts > header')"),
         f"{PREFS}.querySelector('.nav-item[data-section=\"privacy\"]').click()",
+        ('the Privacy card has a heading', f"!!{PREFS}.querySelector('.card.privacy > header h3')"),
+        ('a section heading is small upper-case', f"getComputedStyle({PREFS}.querySelector('.paned .card > header h3')).textTransform === 'uppercase'"),
         ('a category opens its page beside the list, titled, with no Back', f"{PREFS}.querySelector('.page-title').textContent.trim() === 'Privacy and security' && !{PREFS}.querySelector('.back') && !{PREFS}.querySelector('.lock.storage') && !!{PREFS}.querySelector('.privacy .contacts-first') && {PREFS}.querySelector('.nav-item[aria-current=\"page\"]').dataset.section === 'privacy'"),
         f"{PREFS}.querySelector('.nav-item[data-section=\"calls\"]').click()",
-        ('Calls has the devices and a check of the microphone and the camera', f"!!{PREFS}.querySelector('.call-devices select[data-group=\"call-microphone\"]') && {PREFS}.querySelectorAll('aim-device-test').length === 2"),
+        ('Calls is one card: the devices and a check of the microphone and the camera', f"!!{PREFS}.querySelector('.call-devices select[data-group=\"call-microphone\"]') && {PREFS}.querySelectorAll('.call-devices aim-device-test').length === 2 && {PREFS}.querySelectorAll('.pane .card').length === 1"),
         ("the device selects are one width, their left edges in line", f"(() => {{ const r = [...{PREFS}.querySelectorAll('.call-devices select')].map((x) => x.getBoundingClientRect()); return r.length >= 2 && r.every((b) => Math.abs(b.left - r[0].left) < 1 && Math.abs(b.width - r[0].width) < 1); }})()"),
         f"{PREFS}.querySelector('aim-device-test[kind=\"camera\"]').shadowRoot.querySelector('.start').click()",
         "",
@@ -1685,6 +1688,30 @@ SCREENS += settings_shots(['accounts', 'appearance', 'chats', 'calls', 'notifica
 # the page's own tree, so the search finds them.
 NOTICES = f"{PREFS}.querySelector('aim-notification-settings')"
 STAY = f"{PREFS}.querySelector('.notices .stay-connected')"
+
+# Every Settings page after the review of 2026-10-27 (items 1-18), on the
+# desktop dialog and at 360px, in Night and Day: drawn, no card heading
+# that repeats the page's title, nothing wider than the window; and an
+# account's page with its Blocked contacts and no Certificates card while
+# none is accepted.
+SAFE_PAGES = ['accounts', 'appearance', 'chats', 'calls', 'notifications', 'privacy', 'storage', 'advanced', 'about']
+NO_REPEAT = f"(() => {{ const head = {PREFS}.querySelector('aim-sheet').getAttribute('heading'); return [...{PREFS}.querySelectorAll('.card > header h3')].every((h) => h.textContent.trim() !== head); }})()"
+for _theme in ('night', 'day'):
+    for _w in (1440, 360):
+        _phone = ' phone' if _w < 500 else ''
+        for _page in SAFE_PAGES:
+            SCREENS.append((f'settings safe {_page}{_phone} {_theme}', _w, 960 if _w > 500 else 800, [
+                f"anotherim.store.ui.open('preferences', {{ section: '{_page}' }})",
+                ('the page is drawn', f"{PREFS}.querySelectorAll('.card').length > 0 && ({_w > 500 and 'true' or 'false'} ? !!{PREFS}.querySelector('.nav-item[aria-current=\"page\"]') : !!{PREFS}.querySelector('.back'))"),
+                ('no card heading repeats the page title', NO_REPEAT),
+                ('no card wider than the window', f"[...{PREFS}.querySelectorAll('.card')].every((c) => c.getBoundingClientRect().right <= innerWidth + 1)"),
+            ], '&tray', None, _theme))
+        SCREENS.append((f'settings safe account page{_phone} {_theme}', _w, 960 if _w > 500 else 800, [
+            "anotherim.store.ui.open('preferences', { section: 'accounts' })",
+            f"{PREFS}.querySelector('.account-row').click()",
+            ('the account page: Blocked contacts on it, no Certificates card with none accepted, the WebSocket disclosure', f"(() => {{ const r = {PREFS}.querySelector('aim-account-fields').shadowRoot; return !!r.querySelector('.card.blocked .blocked-contacts') && !r.querySelector('.card.certificates') && r.querySelector('#advanced').textContent.includes('WebSocket'); }})()"),
+        ], '&tray', None, _theme))
+
 SCREENS += [
     (f'settings notifications{suffix}', 1440, 960, [
         "anotherim.store.ui.open('preferences', { section: 'notifications' })",

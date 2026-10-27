@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Store } from '../src/state/store.js';
 import { certificates, certificatesByBrowser } from '../src/state/certificates.js';
 import { AimCertificatePrompt, leadText, reasonText } from '../src/views/certificate-prompt.js';
@@ -291,12 +291,13 @@ describe('a sign-up’s and the app’s certificates', () => {
 describe('the app-wide certificates card in preferences', () => {
     const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
-    async function prefs(tauri: boolean) {
+    async function prefs(tauri: boolean, held: Array<{ host: string; sha256: string }> = []) {
         if (tauri) (globalThis as { __TAURI_INTERNALS__?: unknown }).__TAURI_INTERNALS__ = {};
         const backend = new Backend(new MockTransport({ autoScript: false }), { timeoutMs: 2000 });
         await backend.start();
         const store = new Store(backend);
         await store.begin();
+        if (held.length) vi.spyOn(certificates(store), 'listApp').mockResolvedValue(held as never);
         const overlays = document.createElement('aim-overlays') as AimOverlays;
         overlays.store = store;
         document.body.replaceChildren(overlays);
@@ -310,17 +311,20 @@ describe('the app-wide certificates card in preferences', () => {
         return { backend, root: el.shadowRoot! };
     }
 
-    it('says in a browser tab that the browser decides', async () => {
+    // Only while there are any (the review of 2026-10-27): the certificate
+    // prompt explains acceptance when it happens.
+    it('has no card in a browser tab, where the browser decides', async () => {
         const { backend, root } = await prefs(false);
-        expect(root.querySelector('.app-certificates .certs-browser')?.textContent).toContain('the browser checks the server’s certificate');
-        expect(root.querySelector('.app-certificates .cert')).toBeNull();
+        expect(root.querySelector('.app-certificates')).toBeNull();
         await backend.stop();
     });
 
-    it('in a Tauri shell lists what the app holds, none at first', async () => {
-        const { backend, root } = await prefs(true);
-        expect(root.querySelector('.app-certificates .certs-browser')).toBeNull();
-        expect(root.querySelector('.app-certificates .certs-none')).not.toBeNull();
+    it('in a Tauri shell has no card while the app holds none, and lists what it holds', async () => {
+        const none = await prefs(true);
+        expect(none.root.querySelector('.app-certificates')).toBeNull();
+        await none.backend.stop();
+        const { backend, root } = await prefs(true, [{ host: 'sso.example.org', sha256: SHA }]);
+        expect([...root.querySelectorAll('.app-certificates .cert')].map((r) => r.querySelector('.title')?.textContent)).toEqual(['sso.example.org']);
         await backend.stop();
     });
 });
@@ -350,17 +354,15 @@ describe('the certificates card in account settings', () => {
         return { backend, root: el.shadowRoot! };
     }
 
-    it('says in a browser tab that the browser decides, and offers nothing to trust', async () => {
+    it('has no card in a browser tab, where the browser decides', async () => {
         const { backend, root } = await card(false);
-        expect(root.querySelector('.certificates .certs-browser')?.textContent).toContain('the browser checks the server’s certificate');
-        expect(root.querySelector('.certificates .cert')).toBeNull();
+        expect(root.querySelector('.certificates')).toBeNull();
         await backend.stop();
     });
 
-    it('in a Tauri shell lists what the account holds, none at first', async () => {
+    it('in a Tauri shell has no card while the account holds none', async () => {
         const { backend, root } = await card(true);
-        expect(root.querySelector('.certificates .certs-browser')).toBeNull();
-        expect(root.querySelector('.certificates .certs-none')).not.toBeNull();
+        expect(root.querySelector('.certificates')).toBeNull();
         await backend.stop();
     });
 });

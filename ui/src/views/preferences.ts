@@ -14,7 +14,6 @@ import {
     MESSAGES_FROM_STRANGERS,
     CHAT_AVATARS,
     DETAILS_PANE,
-    ROOM_MEMBERS,
     LOG_LEVEL,
     LOG_NATIVE,
     LOG_TO_FILE,
@@ -31,7 +30,7 @@ import { keyLossText, storageControl, type StorageControl } from '../state/stora
 import { desktopKey, type DesktopKey, type DesktopOs, type PresenceProbe } from '../state/desktop-key.js';
 import { shortJid, sizeText } from './format.js';
 import { outbox, type Outbox } from '../state/outbox.js';
-import { chooseTheme, currentTheme, followSystem, followsSystem, onThemeChange } from '../state/theme.js';
+import { chooseTheme, currentTheme, followSystem, followsSystem, onThemeChange, type Theme } from '../state/theme.js';
 import { SCALES, chooseScale, currentScale, onScaleChange } from '../state/scale.js';
 import {
     WallpaperError,
@@ -136,6 +135,21 @@ const STICKER_OPTIONS = [
     { label: t('Contacts'), value: 'contacts' },
     { label: t('Never'), value: 'never' },
 ];
+
+// The theme (`state/theme.ts`): the system's light or dark, or one by hand.
+const THEME_OPTIONS: ReadonlyArray<{ label: string; value: 'system' | Theme }> = [
+    { label: t('System'), value: 'system' },
+    { label: t('Day'), value: 'day' },
+    { label: t('Night'), value: 'night' },
+];
+
+/**
+ * A page in a browser tab rather than in the desktop or Android app: where
+ * what the page keeps is the browser's, and says so.
+ */
+function browserTab(): boolean {
+    return !TauriTransport.available() && !androidShell();
+}
 
 // The interface scale's four steps (`state/scale.ts`), labelled in per cent; a number is no one's word to translate.
 const SCALE_OPTIONS = SCALES.map((value) => ({ label: `${value}%`, value }));
@@ -700,7 +714,7 @@ export class AimPreferences extends LitElement {
                 title: t('Calls'),
                 subtitle: this.#speakerPickable() ? t('Microphone, speaker, camera, test') : t('Microphone, camera, test'),
                 icon: 'call',
-                cards: () => [this.#callDevices(), this.#callTests()],
+                cards: () => [this.#callDevices()],
             },
             {
                 id: 'notifications',
@@ -959,39 +973,27 @@ export class AimPreferences extends LitElement {
     }
 
     /*
-     * Two switches over one state (`state/theme.ts`; the user, 2026-10-12):
-     * "Follow the system", on by default, and "Night mode", greyed while
-     * the system decides and showing what it decided; once following is
-     * off, Night mode picks Night (on) or Day (off). Turning following off
-     * keeps the theme in force, so nothing changes until Night mode is
-     * flipped. The accent is the picker's own row.
+     * One choice over one state (`state/theme.ts`; the user, 2026-10-27,
+     * replacing the two switches of 2026-10-12): System, the default, Day or
+     * Night. System follows the system's light or dark; Day or Night is a
+     * pick by hand. The accent is the picker's own row. The card has no
+     * heading of its own: the page's title says it.
      */
     #appearance() {
-        const follow = followsSystem();
-        const night = currentTheme() === 'night';
         return card(
             {
                 title: t('Appearance'),
                 cls: 'appearance',
-                desc: t('Kept in this browser.'),
+                bare: true,
+                desc: browserTab() ? t('Kept in this browser.') : t('Kept on this device.'),
             },
             [
-                toggleRow({
-                    title: t('Follow the system'),
-                    subtitle: follow
-                        ? t('Day or Night, as the system asks for light or dark.')
-                        : t('Night mode below decides.'),
-                    checked: follow,
-                    cls: 'follow-system',
-                    onChange: (on) => (on ? followSystem() : chooseTheme(currentTheme())),
-                }),
-                toggleRow({
-                    title: t('Night mode'),
-                    subtitle: follow ? t('Set by the system while it is followed.') : t('Dark colours when on, light ones when off.'),
-                    checked: night,
-                    disabled: follow,
-                    cls: 'night-mode',
-                    onChange: (on) => chooseTheme(on ? 'night' : 'day'),
+                choiceRow({
+                    title: t('Theme'),
+                    name: 'theme',
+                    options: THEME_OPTIONS,
+                    value: followsSystem() ? 'system' : currentTheme(),
+                    onPick: (v) => (v === 'system' ? followSystem() : chooseTheme(v)),
                 }),
                 blockRow(html`<aim-theme-picker></aim-theme-picker>`, 'theme'),
                 choiceRow({
@@ -1030,25 +1032,34 @@ export class AimPreferences extends LitElement {
      */
     #wallpaper() {
         const picture = wallpaperImage();
+        const browser = browserTab();
+        // Choose and Forget only while Picture is the wallpaper, or a
+        // picture just refused says why (Picture with none chosen opens the
+        // chooser by itself).
+        const pictureRows = wallpaperKind() === 'image' || !!this.wallpaperError;
         return [
             choiceRow({
                 title: t('Chat wallpaper'),
-                subtitle: t(
-                    "Behind every conversation in this browser: a pattern in the accent colour, the theme on its own, or a picture of yours.",
-                ),
+                subtitle: browser
+                    ? t('Behind every conversation in this browser: a pattern in the accent colour, the theme on its own, or a picture of yours.')
+                    : t('Behind every conversation on this device: a pattern in the accent colour, the theme on its own, or a picture of yours.'),
                 name: 'wallpaper',
                 options: WALLPAPER_OPTIONS,
                 value: wallpaperKind(),
                 onPick: (v) => (v === 'image' && !picture ? this.#chooseWallpaper() : setWallpaperKind(v)),
             }),
-            actionRow({
-                title: picture ? t('Change the picture…') : t('Choose a picture…'),
-                subtitle: this.wallpaperError || t('Scaled down and kept in this browser. Cropped to the window.'),
-                cls: `wallpaper-picture ${this.wallpaperError ? 'refused' : ''}`,
-                trailing: { button: t('Choose') },
-                onClick: () => this.#chooseWallpaper(),
-            }),
-            picture
+            pictureRows
+                ? actionRow({
+                      title: picture ? t('Change the picture…') : t('Choose a picture…'),
+                      subtitle:
+                          this.wallpaperError ||
+                          (browser ? t('Scaled down and kept in this browser. Cropped to the window.') : t('Scaled down and kept on this device. Cropped to the window.')),
+                      cls: `wallpaper-picture ${this.wallpaperError ? 'refused' : ''}`,
+                      trailing: { button: t('Choose') },
+                      onClick: () => this.#chooseWallpaper(),
+                  })
+                : nothing,
+            pictureRows && picture
                 ? actionRow({
                       title: t('Forget the picture'),
                       cls: 'wallpaper-forget',
@@ -1087,7 +1098,9 @@ export class AimPreferences extends LitElement {
         } catch (err) {
             this.wallpaperError =
                 err instanceof WallpaperError && err.reason === 'too-large'
-                    ? t('That picture is too large to keep in this browser.')
+                    ? browserTab()
+                        ? t('That picture is too large to keep in this browser.')
+                        : t('That picture is too large to keep on this device.')
                     : t('That picture could not be read.');
         }
     }
@@ -1106,7 +1119,7 @@ export class AimPreferences extends LitElement {
 
     /** How a conversation looks and behaves: the pictures in it, its marks, its details. */
     #chats(p: Preferences) {
-        return card({ title: t('Chats'), cls: 'chats' }, [
+        return card({ title: t('Chats'), cls: 'chats', bare: true }, [
             toggleRow({
                 title: t('Show avatars in chats'),
                 subtitle: t('One picture per run of messages from the same person.'),
@@ -1129,10 +1142,8 @@ export class AimPreferences extends LitElement {
                 onChange: (on) => p.set(NETWORK_BADGES, on ? '1' : '0'),
             }),
             toggleRow({
-                title: t('Render message styling'),
-                subtitle: t(
-                    'Bold, italic, code and quotes as the sender marked them (XEP-0393); the marks stay, dimmed. Off shows the text as written.',
-                ),
+                title: t('Format text (bold, italic, code)'),
+                subtitle: t('Bold, italic, code and quotes as the sender marked them; the marks stay, dimmed. Off shows the text as written.'),
                 checked: p.get(MESSAGE_STYLING) !== '0',
                 cls: 'message-styling',
                 onChange: (on) => p.set(MESSAGE_STYLING, on ? '1' : '0'),
@@ -1171,25 +1182,19 @@ export class AimPreferences extends LitElement {
                 : nothing,
             // Where the contact's or room's page opens (state/details.ts):
             // on, beside the chat; off, over it. A phone-width window has no
-            // room beside the chat and takes the sheet whatever this says.
-            toggleRow({
-                title: t('Conversation details beside the chat'),
-                subtitle: t('Off opens them over the chat. A narrow window always shows them over the chat.'),
-                checked: p.get(DETAILS_PANE) === 'sidebar',
-                cls: 'details-pane',
-                onChange: (on) => p.set(DETAILS_PANE, on ? 'sidebar' : 'modal'),
-            }),
-            // A room's members beside the chat (state/details.ts): what the
-            // pane's own close and the People button last said, shown here.
-            toggleRow({
-                title: t('Room members beside the chat'),
-                subtitle: t(
-                    'A room opens with its members in a side panel on a wide window. Closing the panel turns this off; the People button turns it back on.',
-                ),
-                checked: p.get(ROOM_MEMBERS) !== '0',
-                cls: 'room-members',
-                onChange: (on) => p.set(ROOM_MEMBERS, on ? '1' : '0'),
-            }),
+            // room beside the chat and takes the sheet whatever this says,
+            // so the Android app has no such row. A room's members beside
+            // the chat are the panel's own close and People button's to say
+            // (ROOM_MEMBERS), no row here since 2026-10-27.
+            androidShell()
+                ? nothing
+                : toggleRow({
+                      title: t('Conversation details beside the chat'),
+                      subtitle: t('Off opens them over the chat. A narrow window always shows them over the chat.'),
+                      checked: p.get(DETAILS_PANE) === 'sidebar',
+                      cls: 'details-pane',
+                      onChange: (on) => p.set(DETAILS_PANE, on ? 'sidebar' : 'modal'),
+                  }),
             // What Enter does in the composer (ENTER_MODE), anotherim-tui's
             // `enter_mode`: '2', the default, never sends (Ctrl+Enter or the
             // Send button does); '1' sends on a second Enter, '0' at once.
@@ -1250,21 +1255,19 @@ export class AimPreferences extends LitElement {
                 android ? nothing : pickRow('capture', t('Microphone'), 'call-microphone'),
                 this.#speakerPickable() ? pickRow('playback', t('Speaker'), 'call-speaker') : nothing,
                 camera ? pickRow('camera', t('Camera'), 'call-camera') : nothing,
-                android
-                    ? noteRow(t('During a call, the speaker button switches between the earpiece and the loudspeaker.'), {
-                          cls: 'call-route-note',
-                      })
-                    : nothing,
+                ...this.#callTests(),
             ],
         );
     }
 
-    /** A check of the microphone and the camera picked above, on this device only (`device-test.ts`). */
+    /**
+     * A check of the microphone and the camera picked above, on this device
+     * only (`device-test.ts`), in the devices' own card since 2026-10-27.
+     */
     #callTests() {
-        const d = this.devices;
-        if (!modules.calls || !d) return nothing;
+        const d = this.devices!;
         const name = (kind: 'capture' | 'camera') => d[kind].devices.find((x) => x.id === d[kind].id)?.name ?? '';
-        return card({ title: t('Test your devices'), cls: 'call-tests' }, [
+        return [
             blockRow(
                 html`<aim-device-test
                     kind="microphone"
@@ -1278,7 +1281,7 @@ export class AimPreferences extends LitElement {
                 html`<aim-device-test kind="camera" .engine=${d.engine} .deviceId=${d.camera.id} .deviceName=${name('camera')}></aim-device-test>`,
                 'camera-test',
             ),
-        ]);
+        ];
     }
 
     /**
@@ -1330,7 +1333,7 @@ export class AimPreferences extends LitElement {
             ];
         }
         return [
-            card({ title: t('Accounts'), cls: 'accounts' }, [
+            card({ title: t('Accounts'), cls: 'accounts', bare: true }, [
                 ...accounts.map((x) => {
                     const line = accountLine(this.store, x);
                     const name = ownPresence(this.store).name(x) || shortJid(x);
@@ -1421,22 +1424,18 @@ export class AimPreferences extends LitElement {
         return both(t('unavailable: {reason}', { reason }), `unavailable: ${reason}`);
     }
 
+    /** No media backend opened: a build without its binding, said on About. */
+    #engineUnavailable(): boolean {
+        const st = this.mediaStatus;
+        return this.store.state.mediaEngine !== 'remote' && st !== null && st !== 'error' && !st.backend;
+    }
+
     /**
      * MEDIA.md §5.4: Tacky drops a 1:1 message from someone outside the
      * roster unless this is on, and says so with `message <Blocked>`. A
      * contact request still arrives, so the requests card is how a stranger
      * gets through.
      */
-    /** NOTIFY.md §4: the XEP-0191 list, unblock per row. */
-    #blocked() {
-        return actionRow({
-            title: t('Blocked contacts…'),
-            subtitle: t('They cannot message or call you.'),
-            cls: 'blocked-contacts',
-            onClick: () => this.store.ui.open('blocked-contacts'),
-        });
-    }
-
     #strangers(p: Preferences) {
         return toggleRow({
             title: t('Messages from strangers'),
@@ -1551,7 +1550,6 @@ export class AimPreferences extends LitElement {
             this.#serverMutesRow(),
             this.#preserveHistory(),
             this.#screenRow(),
-            this.#blocked(),
         ]);
     }
 
@@ -1645,36 +1643,30 @@ export class AimPreferences extends LitElement {
 
     /**
      * The certificates accepted app-wide although they do not verify, each a
-     * row whose button forgets it (asked first). In a browser tab the page's
-     * requests are the browser's, which decides alone, so the card says where
-     * to accept a certificate instead.
+     * row whose button forgets it (asked first); only while there are any
+     * (the review of 2026-10-27: the certificate prompt explains acceptance
+     * when it happens). A browser tab's requests are the browser's, which
+     * decides alone, so it has none to list.
      */
     #certificatesCard() {
-        const desc = t('Server certificates you chose to accept for sign-in and directory lookups although they could not be verified. Each account keeps its own in its settings.');
-        if (certificatesByBrowser()) {
-            return card({ title: t('Certificates'), cls: 'app-certificates', desc }, [
-                noteRow(
-                    t(
-                        'In a browser tab the browser checks the server’s certificate, and another.im cannot accept one for you: open the server’s address in a tab and accept its certificate there, or use the desktop or Android app.',
-                    ),
-                    { cls: 'certs-browser' },
-                ),
-            ]);
-        }
         const list = this.appCerts ?? [];
-        return card({ title: t('Certificates'), cls: 'app-certificates', desc }, [
-            ...(list.length
-                ? list.map((c) =>
-                      actionRow({
-                          title: c.host,
-                          subtitle: certificateSummary(c),
-                          cls: 'cert',
-                          trailing: { button: t('Remove') },
-                          onClick: () => void this.#untrust(c.host),
-                      }),
-                  )
-                : [noteRow(t('None.'), { cls: 'certs-none' })]),
-        ]);
+        if (certificatesByBrowser() || !list.length) return nothing;
+        return card(
+            {
+                title: t('Certificates'),
+                cls: 'app-certificates',
+                desc: t('Server certificates you chose to accept for sign-in and directory lookups although they could not be verified. Each account keeps its own in its settings.'),
+            },
+            list.map((c) =>
+                actionRow({
+                    title: c.host,
+                    subtitle: certificateSummary(c),
+                    cls: 'cert',
+                    trailing: { button: t('Remove') },
+                    onClick: () => void this.#untrust(c.host),
+                }),
+            ),
+        );
     }
 
     async #untrust(host: string) {
@@ -1835,9 +1827,7 @@ export class AimPreferences extends LitElement {
             {
                 title: t('Sent files'),
                 cls: 'sent-files',
-                desc: t(
-                    'A copy of every file you send is kept on this device, so a failed upload can be retried and what you sent can be seen again. The oldest copies are removed when they take more than the space below; a file still being sent, or waiting for Retry, is always kept.',
-                ),
+                desc: t('A copy of each file you send, so a failed upload can be retried. The oldest go first.'),
             },
             [
                 choiceRow({
@@ -1848,12 +1838,10 @@ export class AimPreferences extends LitElement {
                     control: 'select',
                     onPick: (v) => o.setCap(Number(v)),
                 }),
-                infoRow({
-                    label: t('Copies on this device'),
-                    value: html`<span class="sent-files-usage">${usage === null ? t('Checking…') : sizeText(usage)}</span>`,
-                }),
+                // What they take now, in the row that clears them (the
+                // review of 2026-10-27: one row, not a figure and a button).
                 actionRow({
-                    title: t('Clear sent-file copies now…'),
+                    title: usage === null ? t('Clear sent-file copies…') : t('Clear sent-file copies ({size})…', { size: sizeText(usage) }),
                     subtitle: t('Files already sent stay on the server and in your chats; only the local copies go.'),
                     cls: 'clear-sent-files',
                     onClick: () => void this.#clearSentFiles(),
@@ -1923,8 +1911,12 @@ export class AimPreferences extends LitElement {
 
     #diagnostics(p: Preferences) {
         // A log file is only somewhere to open in the desktop shell; in a
-        // browser the backend's filesystem is the page's own memory.
+        // browser the backend's filesystem is the page's own memory. Where
+        // there is a file, its level, the WebRTC loggers, View log and the
+        // path show only while it is written (the review of 2026-10-27); a
+        // browser tab, whose log is the console, keeps the level alone.
         const fileLog = TauriTransport.available();
+        const writing = !fileLog || p.get(LOG_TO_FILE) !== '0';
         return card(
             {
                 title: t('Diagnostics'),
@@ -1941,20 +1933,22 @@ export class AimPreferences extends LitElement {
                           onChange: (on) => p.set(LOG_TO_FILE, on ? '1' : '0'),
                       })
                     : nothing,
-                choiceRow({
-                    title: t('Log level'),
-                    subtitle: fileLog
-                        ? t('Debug and Verbose add every stanza the connection carries, message text included.')
-                        : t(
-                              "Debug and Verbose add every stanza the connection carries, message text included, written to the browser's console.",
-                          ),
-                    name: 'log-level',
-                    options: LEVEL_OPTIONS,
-                    value: p.get(LOG_LEVEL),
-                    control: 'select',
-                    onPick: (v) => p.set(LOG_LEVEL, v),
-                }),
-                p.nativeLogs
+                writing
+                    ? choiceRow({
+                          title: t('Log level'),
+                          subtitle: fileLog
+                              ? t('Debug and Verbose add every stanza the connection carries, message text included.')
+                              : t(
+                                    "Debug and Verbose add every stanza the connection carries, message text included, written to the browser's console.",
+                                ),
+                          name: 'log-level',
+                          options: LEVEL_OPTIONS,
+                          value: p.get(LOG_LEVEL),
+                          control: 'select',
+                          onPick: (v) => p.set(LOG_LEVEL, v),
+                      })
+                    : nothing,
+                writing && p.nativeLogs
                     ? toggleRow({
                           title: t('Log WebRTC internals'),
                           subtitle: t('For calls that will not connect. Very noisy, and it ignores the level above.'),
@@ -1965,7 +1959,7 @@ export class AimPreferences extends LitElement {
                     : nothing,
                 // Android keeps the file in the app's private storage, so
                 // reading it here is the only way to it there.
-                fileLog
+                fileLog && writing
                     ? actionRow({
                           title: t('View log…'),
                           subtitle: t('The newest lines of the log file, to read, copy or save.'),
@@ -1973,7 +1967,7 @@ export class AimPreferences extends LitElement {
                           onClick: () => this.store.ui.open('log-view'),
                       })
                     : nothing,
-                p.logPath
+                writing && p.logPath
                     ? infoRow({
                           label: t('Log file'),
                           subtitle: t('Tap to copy the path.'),
@@ -1989,22 +1983,18 @@ export class AimPreferences extends LitElement {
     }
 
     /**
-     * Where the page runs, in words, with the build where the app says it:
-     * the Android app's free or gms build, the desktop's package.
+     * Where the page runs, with the build where the app says it: the
+     * Android app's free or gms build, the desktop's package. In English,
+     * for Copy all alone (a developer's line, not drawn since 2026-10-27).
      */
-    #runsIn(): { value: string; plain: string } {
+    #runsIn(): string {
         const kind = this.buildKind;
-        if (androidShell()) {
-            if (kind === 'free') return { value: t('The Android app ({build})', { build: t('free build') }), plain: 'Android app (free)' };
-            if (kind === 'gms') return { value: t('The Android app ({build})', { build: t('with Google Play services') }), plain: 'Android app (gms)' };
-            return { value: t('The Android app'), plain: 'Android app' };
-        }
+        if (androidShell()) return kind === 'free' || kind === 'gms' ? `Android app (${kind})` : 'Android app';
         if (TauriTransport.available()) {
             const build = DESKTOP_BUILDS[kind];
-            if (build) return { value: t('The desktop app ({build})', { build }), plain: `desktop app (${build})` };
-            return { value: t('The desktop app'), plain: 'desktop app' };
+            return build ? `desktop app (${build})` : 'desktop app';
         }
-        return { value: t('This browser'), plain: 'browser' };
+        return 'browser';
     }
 
     /** About's lines as label and value, in the order drawn; the media engine only where calls are built in. */
@@ -2015,17 +2005,20 @@ export class AimPreferences extends LitElement {
             { key: 'tacky', label: 'libtacky', value: describeLabel(__TACKY_VERSION__) },
             { key: 'built', label: t('Built'), value: __BUILD_DATE__ },
             ...(modules.calls ? [{ key: 'engine' as const, label: t('Media engine'), ...this.#engineLine() }] : []),
-            { key: 'runs-in', label: t('Runs in'), ...this.#runsIn() },
+            { key: 'runs-in', label: t('Runs in'), value: this.#runsIn() },
         ];
     }
 
     /*
      * What this build is, each line copied with a tap, and all of them at
      * once as plain text for a bug report (the user, 2026-10-10: "put
-     * version in the About, client version etc.").
+     * version in the About, client version etc."). Drawn: the version and
+     * libtacky, and the media engine only when it is unavailable (the
+     * review of 2026-10-27); the commit, the build date, where it runs and a
+     * working engine are a developer's, in Copy all alone.
      */
     #about() {
-        const lines = this.#aboutLines();
+        const lines = this.#aboutLines().filter((l) => l.key === 'version' || l.key === 'tacky' || (l.key === 'engine' && this.#engineUnavailable()));
         const cls: Record<AboutLine['key'], string> = {
             version: 'version',
             commit: 'commit',
@@ -2034,7 +2027,7 @@ export class AimPreferences extends LitElement {
             engine: 'media-fixed',
             'runs-in': 'runs-in',
         };
-        return card({ title: t('About'), cls: 'about' }, [
+        return card({ title: t('About'), cls: 'about', bare: true }, [
             ...lines.map((l) =>
                 infoRow({
                     label: l.label,
@@ -2047,7 +2040,7 @@ export class AimPreferences extends LitElement {
             ),
             actionRow({
                 title: t('Copy all'),
-                subtitle: t('These lines as plain text, for a bug report.'),
+                subtitle: t('The version, commit, build date and where it runs, as plain text for a bug report.'),
                 cls: 'copy-about',
                 trailing: { button: t('Copy') },
                 onClick: () => void this.store.ui.copy(aboutText(this.#aboutLines()), t('Copied')),

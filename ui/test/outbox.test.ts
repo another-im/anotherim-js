@@ -330,13 +330,15 @@ describe('the Sent files card in Preferences', () => {
         return { backend, store, el, root: el.shadowRoot!, stop: () => backend.stop() };
     }
 
-    it('shows the cap, the folder\'s size and Clear where the shell keeps copies', async () => {
+    it('shows the cap, and Clear with the folder\'s size where the shell keeps copies', async () => {
         const transport = new MockTransport({ autoScript: false, hostUploads: true });
         const page = await boot(transport);
         await send(page, file('one.pdf', 2048), '');
         await page.stop();
         const p = await prefs(transport);
-        await until(() => p.root.querySelector('.sent-files-usage')?.textContent?.trim() === '2 KB');
+        // What they take, in the row that clears them (the review of 2026-10-27).
+        const clear = () => p.root.querySelector('.clear-sent-files .title')?.textContent?.trim();
+        await until(() => clear() === 'Clear sent-file copies (2 KB)…');
         const select = p.root.querySelector<HTMLSelectElement>('select[data-group="sent-files-cap"]')!;
         expect(select.querySelector('option[selected]')?.getAttribute('value')).toBe(String(512 * 1024 * 1024));
         // A smaller cap chosen: stored, and applied at once.
@@ -348,7 +350,7 @@ describe('the Sent files card in Preferences', () => {
         p.store.ui.confirm = async () => true;
         p.root.querySelector<HTMLButtonElement>('.clear-sent-files')!.click();
         await until(() => transport.outboxPaths.length === 0);
-        await until(() => p.root.querySelector('.sent-files-usage')?.textContent?.trim() === '0 B');
+        await until(() => clear() === 'Clear sent-file copies (0 B)…');
         await p.stop();
     });
 

@@ -74,7 +74,8 @@ describe('the Certificates card in the app', () => {
         transport.answer('account', 'certificates', 'nothing' as never);
         await redraw();
         expect(certRows(root)).toEqual([]);
-        expect(root.querySelector('.certificates .certs-none')!.textContent).toContain('None.');
+        // None left: no card at all (the review of 2026-10-27).
+        expect(root.querySelector('.certificates')).toBeNull();
     });
 
     it('says why a certificate could not be removed, and shows none where the list cannot be read', async () => {
@@ -91,12 +92,12 @@ describe('the Certificates card in the app', () => {
         expect(store.ui.state.toast).toBe('the store is locked');
         transport.fail('account', 'certificates', 'the store is locked');
         await redraw();
-        expect(root.querySelector('.certificates .certs-none')).not.toBeNull();
+        expect(root.querySelector('.certificates')).toBeNull();
     });
 
-    it('in a browser tab, says the browser checks the certificate and reads no list', async () => {
+    it('in a browser tab, where the browser checks the certificate, has no card and reads no list', async () => {
         const { transport, root } = await page({ app: false });
-        expect(root.querySelector('.certificates .certs-browser')).not.toBeNull();
+        expect(root.querySelector('.certificates')).toBeNull();
         expect(transport.calls('account', 'certificates')).toEqual([]);
     });
 });

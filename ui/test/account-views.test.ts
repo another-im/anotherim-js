@@ -469,7 +469,7 @@ describe('My profile and the account page', () => {
         await backend.stop();
     });
 
-    it("carries the picture in My profile's head, and the account cards on its page: account, certificates, link a device, the danger zone", async () => {
+    it("carries the picture in My profile's head, and the account cards on its page: account, link a device, blocked contacts, the danger zone", async () => {
         const { backend, store, overlays } = await opened();
         const accounts = accountsState(store);
         store.ui.open('contact-info', { acc: ACCOUNT, jid: ACCOUNT });
@@ -479,12 +479,21 @@ describe('My profile and the account page', () => {
         expect(ci.querySelector('aim-account-fields')).toBeNull();
         store.ui.closeAll();
         const { el, fields: root } = await own(store, overlays);
+        // No Certificates card with none accepted (the review of 2026-10-27).
         expect([...root.querySelectorAll('.card')].map((c) => c.getAttribute('aria-label'))).toEqual([
             'Account',
-            'Certificates',
             'Link a device',
+            'Blocked contacts',
             'Danger zone',
         ]);
+        // Blocked contacts is this account's list, opened for it, its card
+        // with no heading of its own.
+        expect(root.querySelector('.card.blocked > header')).toBeNull();
+        const open = vi.spyOn(store.ui, 'open');
+        root.querySelector<HTMLButtonElement>('.blocked-contacts')!.click();
+        expect(open).toHaveBeenLastCalledWith('blocked-contacts', { acc: ACCOUNT });
+        open.mockRestore();
+        store.ui.closeKind('blocked-contacts');
 
         // Disable from the danger zone, then Enable is offered.
         const toggle = () => root.querySelector<HTMLButtonElement>('.toggle-enabled')!;

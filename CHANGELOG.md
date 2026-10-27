@@ -48,6 +48,23 @@ talks to the server.
   chats and in sticker packs alike. Such a sticker is fetched over https
   only, never from an address on your own network, at most 512 KB, and
   only shown when it is a picture that matches what its pack says.
+- **Settings say less and show only what applies.** Appearance has one
+  Theme choice, System, Day or Night, instead of two switches. Choose a
+  picture and Forget the picture show only while Picture is the
+  wallpaper, and the apps say "on this device" where a browser says "in
+  this browser". Render message styling is now Format text (bold,
+  italic, code). Room members beside the chat is gone (the panel's own
+  close and People button remember it), and Conversation details beside
+  the chat is not offered in the Android app, where it does nothing.
+  Blocked contacts… moved to each account's page, so it is clear whose
+  list it is. The log's level, View log and its path show only while
+  Write a log file is on. Certificates cards show only when you have
+  accepted one. Calls has one card with the devices and their tests.
+  Sent files is one row, Clear sent-file copies (312 MB)…. About shows
+  the version and libtacky; the commit, build date and where it runs
+  are in Copy all, and the media engine shows only when it is
+  unavailable. The account page's Advanced is now WebSocket, and the
+  cards no longer repeat the page's title.
 - **A short shield menu on your own messages.** When a message went
   to more than three devices nobody has decided about, its shield menu
   now counts them, theirs and yours apart, instead of listing each one,

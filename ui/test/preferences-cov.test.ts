@@ -224,10 +224,11 @@ describe('the wallpaper picture', () => {
         Object.defineProperty(input, 'files', { configurable: true, value: [] });
         input.dispatchEvent(new Event('change'));
         await el.updateComplete;
-        expect(picture().classList.contains('refused')).toBe(false);
+        // Nothing picked: no refusal, and no picture row on the pattern.
+        expect(picture()).toBeNull();
         Object.defineProperty(input, 'files', { configurable: true, value: [new File(['not a picture'], 'a.png', { type: 'image/png' })] });
         input.dispatchEvent(new Event('change'));
-        await until(() => picture().classList.contains('refused'));
+        await until(() => !!picture()?.classList.contains('refused'));
         expect(picture().querySelector('.sub')!.textContent).toBe('That picture could not be read.');
         await r.stop();
     });

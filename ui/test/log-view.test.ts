@@ -32,13 +32,15 @@ function logRead(reply: () => { text: string; truncated: boolean; path: string }
     return calls;
 }
 
-async function opened({ tauri = true } = {}) {
+async function opened({ tauri = true, writing = true } = {}) {
     if (tauri) g.__TAURI_INTERNALS__ = {};
     const transport = new MockTransport({ autoScript: false });
     const backend = new Backend(transport, { timeoutMs: 2000 });
     await backend.start();
     const store = new Store(backend);
     await store.begin();
+    // View log is offered only while the file is written (the review of 2026-10-27).
+    if (writing) store.settings.set('log_to_file', '1');
     const overlays = document.createElement('aim-overlays') as AimOverlays;
     overlays.store = store;
     document.body.replaceChildren(overlays);
@@ -73,6 +75,23 @@ describe('viewing the log', () => {
     it('is not offered in a browser, where there is no log file', async () => {
         const { backend, prefs } = await opened({ tauri: false });
         expect(prefs.querySelector('.view-log')).toBeNull();
+        // The browser keeps the level, its log being the console.
+        expect(prefs.querySelector('[data-group="log-level"]')).not.toBeNull();
+        await backend.stop();
+    });
+
+    it('is offered, with the level, only while the log file is written', async () => {
+        const { backend, store, prefs } = await opened({ writing: false });
+        const el = (prefs.host as Shadowed);
+        expect(prefs.querySelector('.switch.log-to-file')?.getAttribute('aria-checked')).toBe('false');
+        expect(prefs.querySelector('.view-log, [data-group="log-level"], .log-native, .path')).toBeNull();
+        prefs.querySelector<HTMLButtonElement>('.switch.log-to-file')!.click();
+        await vi.waitFor(async () => {
+            await el.updateComplete;
+            expect(prefs.querySelector('.view-log')).not.toBeNull();
+            expect(prefs.querySelector('[data-group="log-level"]')).not.toBeNull();
+        });
+        expect(store.settings.get('log_to_file')).toBe('1');
         await backend.stop();
     });
 

@@ -293,7 +293,7 @@ export class AimAccountFields extends LitElement {
         const s = this.#settings;
         if (!s) return nothing;
         return html`<div class="settings ${this.paned ? 'paned' : ''}">
-            ${this.#accountCard(s)} ${this.#certificatesCard()} ${this.#linkDeviceCard()} ${this.#dangerCard()}
+            ${this.#accountCard(s)} ${this.#certificatesCard()} ${this.#linkDeviceCard()} ${this.#blockedCard()} ${this.#dangerCard()}
         </div>`;
     }
 
@@ -402,7 +402,7 @@ export class AimAccountFields extends LitElement {
             }),
             actionRow({
                 id: 'advanced',
-                title: t('Advanced'),
+                title: t('WebSocket'),
                 subtitle: t('A WebSocket endpoint, used instead of the host above.'),
                 expanded: advanced,
                 controls: 'advanced-fields',
@@ -479,31 +479,27 @@ export class AimAccountFields extends LitElement {
      * the next connect then judges the server's certificate as any other).
      */
     #certificatesCard() {
-        const desc = t('Server certificates you chose to accept although they could not be verified.');
-        if (certificatesByBrowser()) {
-            return card({ title: t('Certificates'), cls: 'certificates', desc }, [
-                noteRow(
-                    t(
-                        'In a browser tab the browser checks the server’s certificate, and another.im cannot accept one for you: open the server’s address in a tab and accept its certificate there, or use the desktop or Android app.',
-                    ),
-                    { cls: 'certs-browser' },
-                ),
-            ]);
-        }
+        // Only while there are any (the review of 2026-10-27): the
+        // certificate prompt explains acceptance when it happens. A browser
+        // tab, whose requests the browser checks alone, has none to list.
         const list = this.certs ?? [];
-        return card({ title: t('Certificates'), cls: 'certificates', desc }, [
-            ...(list.length
-                ? list.map((c) =>
-                      actionRow({
-                          title: c.host,
-                          subtitle: certificateSummary(c),
-                          cls: 'cert',
-                          trailing: { button: t('Remove') },
-                          onClick: () => void this.#untrust(c.host),
-                      }),
-                  )
-                : [noteRow(t('None.'), { cls: 'certs-none' })]),
-        ]);
+        if (certificatesByBrowser() || !list.length) return nothing;
+        return card(
+            {
+                title: t('Certificates'),
+                cls: 'certificates',
+                desc: t('Server certificates you chose to accept although they could not be verified.'),
+            },
+            list.map((c) =>
+                actionRow({
+                    title: c.host,
+                    subtitle: certificateSummary(c),
+                    cls: 'cert',
+                    trailing: { button: t('Remove') },
+                    onClick: () => void this.#untrust(c.host),
+                }),
+            ),
+        );
     }
 
     async #untrust(host: string) {
@@ -575,6 +571,23 @@ export class AimAccountFields extends LitElement {
                 error ? noteRow(error, { cls: 'link-error', error: true }) : nothing,
             ],
         );
+    }
+
+    /**
+     * NOTIFY.md §4: this account's XEP-0191 list, unblock per row. On the
+     * account's page since 2026-10-27, where it says whose list it is
+     * (it was on Privacy and security, an app-wide page, acting on the
+     * account in front).
+     */
+    #blockedCard() {
+        return card({ title: t('Blocked contacts'), cls: 'blocked', bare: true }, [
+            actionRow({
+                title: t('Blocked contacts…'),
+                subtitle: t('They cannot message or call you.'),
+                cls: 'blocked-contacts',
+                onClick: () => this.store.ui.open('blocked-contacts', { acc: this.acc }),
+            }),
+        ]);
     }
 
     /*

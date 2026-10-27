@@ -193,7 +193,7 @@ describe('the preferences sheet', () => {
         await backend.stop();
     });
 
-    it('offers the conversation details beside the chat as a switch, off (over the chat) by default, before the room members', async () => {
+    it('offers the conversation details beside the chat as a switch, off (over the chat) by default, and no room members row', async () => {
         const { store, overlays } = await opened();
         await quiet(store);
         appMenuItems(store, store.state.activeAccount, () => {}).find((i) => i.label === 'Settings')!.run();
@@ -204,8 +204,8 @@ describe('the preferences sheet', () => {
         expect(sw().getAttribute('aria-label')).toBe('Conversation details beside the chat');
         expect(sw().getAttribute('aria-checked')).toBe('false');
         expect(root.querySelector('[data-group="details-pane"]')).toBeNull();
-        // Right before "Room members beside the chat".
-        expect(sw().closest('.row')!.nextElementSibling!.querySelector('.switch.room-members')).not.toBeNull();
+        // The members' panel is its own button's to remember (the review of 2026-10-27).
+        expect(root.querySelector('.switch.room-members')).toBeNull();
         sw().click();
         await vi.waitFor(async () => {
             await el.updateComplete;
@@ -262,10 +262,11 @@ describe('the preferences sheet', () => {
         expect(root.querySelector('.log-native')).toBeFalsy();
         // happy-dom has no RTCPeerConnection, so the mock says `native`.
         expect(store.state.mediaEngine).toBe('native');
-        // Not a choice, so information on About (it was a Calls page of one
-        // row): the shell is built for libwebrtc (ROBOTS.md §10.80).
+        // Not a choice, so information on About, and drawn there only when
+        // it is unavailable (the review of 2026-10-27): a working libwebrtc
+        // is in Copy all alone.
         await go(el, 'about');
-        expect(root.querySelector('.about .media-fixed')?.textContent).toContain('libwebrtc');
+        expect(root.querySelector('.about .media-fixed')).toBeNull();
         expect(root.querySelector('.media-running')).toBeFalsy();
         expect(root.querySelectorAll('.about .seg, .about select').length).toBe(0);
         // The categories, in the list's order (most wanted first), each page
@@ -299,13 +300,14 @@ describe('the preferences sheet', () => {
         await go(el, 'chats');
         expect(labels()).toEqual(['Chats']);
         await go(el, 'calls');
-        expect(labels()).toEqual(['Devices', 'Test your devices']);
+        expect(labels()).toEqual(['Devices']);
         await go(el, 'privacy');
         expect(labels()).toEqual(['Privacy']);
         await go(el, 'storage');
         expect(labels()).toEqual(['Media', 'Backup']);
+        // No certificates card in a browser tab, whose requests the browser checks alone.
         await go(el, 'advanced');
-        expect(labels()).toEqual(['Diagnostics', 'Certificates']);
+        expect(labels()).toEqual(['Diagnostics']);
         await go(el, 'about');
         expect(labels()).toEqual(['About', 'Database encryption']);
         expect(root.querySelector('.about .version .value')?.textContent?.trim()).toMatch(/^\d+\.\d+/);
@@ -557,8 +559,9 @@ describe('the preferences sheet', () => {
             mic.dispatchEvent(new Event('change'));
             expect(pick).toHaveBeenCalledWith('capture', options[1]!.getAttribute('value'));
         }
-        // The two checks, each closed until Start.
-        const tests = [...root.querySelectorAll('aim-device-test')] as Array<HTMLElement & { kind: string; updateComplete: Promise<unknown> }>;
+        // The two checks, in the devices' own card, each closed until Start.
+        expect(root.querySelectorAll('.card').length).toBe(1);
+        const tests = [...card.querySelectorAll('aim-device-test')] as Array<HTMLElement & { kind: string; updateComplete: Promise<unknown> }>;
         expect(tests.map((x) => x.kind)).toEqual(['microphone', 'camera']);
         await tests[0]!.updateComplete;
         expect(tests[0]!.shadowRoot!.querySelector('.start')?.textContent?.trim()).toBe('Start');
@@ -567,55 +570,48 @@ describe('the preferences sheet', () => {
         await backend.stop();
     });
 
-    it('sets the theme with two switches: Follow the system on at first and Night mode greyed under it; off, Night mode picks Night or Day', async () => {
+    it('sets the theme with one choice, System, Day or Night: System at first, a pick by hand kept, System again following', async () => {
         const { backend, store, overlays } = await opened();
         store.ui.open('preferences');
         const el = await sheet<HTMLElement & { updateComplete: Promise<unknown> }>(overlays, 'aim-preferences');
         const root = el.shadowRoot!;
         await go(el, 'appearance');
-        const follow = () => root.querySelector<HTMLButtonElement>('.follow-system')!;
-        const night = () => root.querySelector<HTMLButtonElement>('.night-mode')!;
-        // No theme cards and no preview any more (the user, 2026-10-27:
-        // "remove theme preview"): the picker is the accents.
-        const picker = root.querySelector<AimThemePicker>('aim-theme-picker')!;
-        await picker.updateComplete;
-        expect(picker.shadowRoot!.querySelector('.theme')).toBeNull();
-        expect(picker.shadowRoot!.querySelector('.preview-frame, .preview, .bubble')).toBeNull();
-        // Nothing picked: the system is followed, and Night mode shows what it says, greyed.
-        expect(followsSystem()).toBe(true);
-        expect(follow().getAttribute('aria-checked')).toBe('true');
-        expect(night().disabled).toBe(true);
-        expect(night().closest('.row')?.classList.contains('disabled')).toBe(true);
-        expect(night().getAttribute('aria-checked')).toBe(systemTheme() === 'night' ? 'true' : 'false');
-
-        // Following off keeps the theme in force, by hand, and Night mode can be flipped.
-        follow().click();
-        await el.updateComplete;
-        expect(followsSystem()).toBe(false);
-        expect(currentTheme()).toBe(systemTheme());
-        expect(night().disabled).toBe(false);
-        expect(follow().closest('.row')?.textContent).toContain('Night mode below decides.');
-        if (currentTheme() === 'night') {
-            night().click();
+        // One choice (the user, 2026-10-27), no switches.
+        expect(root.querySelector('.follow-system, .night-mode')).toBeNull();
+        const seg = () => root.querySelector('.appearance .seg[data-group="theme"]')!;
+        const checked = () => seg().querySelector('[aria-checked="true"]')?.getAttribute('data-value');
+        const pick = async (v: string) => {
+            seg().querySelector<HTMLButtonElement>(`[data-value="${v}"]`)!.click();
             await el.updateComplete;
-        }
-        expect(currentTheme()).toBe('day');
-        night().click();
-        await el.updateComplete;
+        };
+        expect([...seg().querySelectorAll('[data-value]')].map((o) => [o.getAttribute('data-value'), o.textContent!.trim()])).toEqual([
+            ['system', 'System'],
+            ['day', 'Day'],
+            ['night', 'Night'],
+        ]);
+        // The first row of Appearance, whose card has no heading of its own.
+        expect(root.querySelector('.appearance > .rows > .row')?.querySelector('[data-group="theme"]')).not.toBeNull();
+        expect(root.querySelector('.appearance > header h3')).toBeNull();
+        // Nothing picked: the system is followed.
+        expect(followsSystem()).toBe(true);
+        expect(checked()).toBe('system');
+
+        await pick('night');
+        expect(followsSystem()).toBe(false);
         expect(document.documentElement.dataset.theme).toBe('night');
         expect(localStorage.getItem('anotherim.theme')).toBe('night');
-        expect(night().getAttribute('aria-checked')).toBe('true');
-        night().click();
-        await el.updateComplete;
+        expect(checked()).toBe('night');
+        await pick('day');
         expect(currentTheme()).toBe('day');
         expect(localStorage.getItem('anotherim.theme')).toBe('day');
+        expect(checked()).toBe('day');
 
-        // And following on again: the system's theme, Night mode greyed.
-        follow().click();
-        await el.updateComplete;
+        // System again: the system's theme, following its changes.
+        await pick('system');
         expect(followsSystem()).toBe(true);
+        expect(currentTheme()).toBe(systemTheme());
         expect(localStorage.getItem('anotherim.theme')).toBe('system');
-        expect(night().disabled).toBe(true);
+        expect(checked()).toBe('system');
         await backend.stop();
     });
 
@@ -771,7 +767,7 @@ describe('the preferences sheet', () => {
         }
     });
 
-    it('offers the chat wallpaper: three kinds, the picture through the file chooser, and a way to forget it', async () => {
+    it('offers the chat wallpaper: three kinds, the picture through the file chooser, Choose and Forget only on Picture', async () => {
         const { backend, store, overlays } = await opened();
         store.ui.open('preferences');
         type Prefs = HTMLElement & { updateComplete: Promise<unknown>; takeWallpaper(file: Blob, encode?: (f: Blob) => Promise<string>): Promise<void> };
@@ -786,7 +782,8 @@ describe('the preferences sheet', () => {
         try {
             expect(['pattern', 'plain', 'image'].map((v) => seg(v).textContent?.trim())).toEqual(['Pattern', 'Plain', 'Picture']);
             expect(checked()).toBe('pattern');
-            expect(picture().querySelector('.title')?.textContent).toBe('Choose a picture…');
+            // No picture rows while the pattern is the wallpaper (the review of 2026-10-27).
+            expect(picture()).toBeNull();
             expect(forget()).toBeNull();
 
             seg('plain').click();
@@ -799,13 +796,15 @@ describe('the preferences sheet', () => {
             await el.updateComplete;
             expect(clicks).toHaveBeenCalledTimes(1);
             expect(wallpaperKind()).toBe('plain');
-            picture().click();
-            expect(clicks).toHaveBeenCalledTimes(2);
+            expect(picture()).toBeNull();
 
-            // A picture the chooser handed over, refused first, then taken.
+            // A picture the chooser handed over, refused first (the row is
+            // there to say why), then taken.
             await el.takeWallpaper(new Blob(['x']), async () => 'nope');
             await el.updateComplete;
             expect(picture().classList.contains('refused')).toBe(true);
+            picture().click();
+            expect(clicks).toHaveBeenCalledTimes(2);
             expect(picture().querySelector('.sub')?.textContent).toBe('That picture could not be read.');
             expect(wallpaperKind()).toBe('plain');
 
@@ -819,10 +818,13 @@ describe('the preferences sheet', () => {
             expect(picture().querySelector('.title')?.textContent).toBe('Change the picture…');
             expect(forget()).not.toBeNull();
 
-            // Now "Picture" is a switch like the others, and forgetting drops to the pattern.
+            // Now "Picture" is a switch like the others, its rows gone off it,
+            // and forgetting drops to the pattern.
             seg('pattern').click();
             await el.updateComplete;
             expect(checked()).toBe('pattern');
+            expect(picture()).toBeNull();
+            expect(forget()).toBeNull();
             seg('image').click();
             await el.updateComplete;
             expect(checked()).toBe('image');
@@ -865,7 +867,8 @@ describe('the preferences sheet', () => {
         await go(el, 'privacy');
         expect(root.querySelector('.lock.storage, .storage-status, .key-loss')).toBeNull();
         expect(root.querySelector('.messages-from-strangers')!.closest('.card')!.getAttribute('aria-label')).toBe('Privacy');
-        expect(root.querySelector('.blocked-contacts')!.closest('.card')!.getAttribute('aria-label')).toBe('Privacy');
+        // Blocked contacts is each account's, on its page (the review of 2026-10-27).
+        expect(root.querySelector('.blocked-contacts')).toBeNull();
         await go(el, 'storage');
         expect(root.querySelector('.backup')!.closest('.card')!.getAttribute('aria-label')).toBe('Backup');
         await backend.stop();
@@ -1064,14 +1067,14 @@ describe('the settings categories', () => {
         const all = await pages(el);
         expect(all.map((p) => p.id)).toEqual(['accounts', 'appearance', 'chats', 'calls', 'notifications', 'privacy', 'storage', 'advanced', 'about']);
         // Notifications may be one row in a browser that cannot show any: the push state is the accounts' now.
-        for (const p of all) expect(p.rows.length, p.id).toBeGreaterThanOrEqual(p.id === 'notifications' ? 1 : 2);
+        // Advanced in a browser tab is the log level alone: no log file, and no certificates to list.
+        for (const p of all) expect(p.rows.length, p.id).toBeGreaterThanOrEqual(p.id === 'notifications' || p.id === 'advanced' ? 1 : 2);
         // Each old row by its class (or its control's group), and the page it lives on now.
         const where: Record<string, string> = {
-            'follow-system': 'appearance',
+            '[data-group="theme"]': 'appearance',
             theme: 'appearance',
             '[data-group="scale"]': 'appearance',
             '[data-group="wallpaper"]': 'appearance',
-            'wallpaper-picture': 'appearance',
             '[data-group="language"]': 'appearance',
             'message-styling': 'chats',
             'show-stickers': 'chats',
@@ -1097,14 +1100,12 @@ describe('the settings categories', () => {
             'messages-from-strangers': 'privacy',
             'send-chat-states': 'privacy',
             'send-idle': 'privacy',
-            'blocked-contacts': 'privacy',
             'storage-action': 'about',
             'notify-throttle': 'notifications',
             '[data-group="log-level"]': 'advanced',
-            'certs-browser': 'advanced',
             version: 'about',
-            'runs-in': 'about',
-            'media-fixed': 'about',
+            'tacky-version': 'about',
+            'copy-about': 'about',
         };
         // Each page drawn once, every row looked for on it: one page turn per
         // page, where one per row and page (some 300 renders) outran the
@@ -1156,11 +1157,11 @@ describe('the settings categories', () => {
             ['security', 'Privacy and security', '.contacts-first'],
             ['calls', 'Calls', '.call-devices'],
             ['chats', 'Chats', '.chat-avatars'],
-            ['appearance', 'Appearance', '.follow-system'],
+            ['appearance', 'Appearance', '[data-group="theme"]'],
             ['storage', 'Data and storage', '.backup'],
-            ['advanced', 'Advanced', '.app-certificates'],
+            ['advanced', 'Advanced', '[data-group="log-level"]'],
             ['about', 'About', '.version'],
-            ['privacy', 'Privacy and security', '.blocked-contacts'],
+            ['privacy', 'Privacy and security', '.messages-from-strangers'],
             ['notifications', 'Notifications', 'aim-notification-settings'],
         ];
         for (const [id, title, marker] of cases) {
@@ -1200,32 +1201,31 @@ describe('the settings categories', () => {
         const root = el.shadowRoot!;
         const value = (cls: string) => root.querySelector(`.about .${cls} .value`)?.textContent?.trim();
         const rows = [...root.querySelectorAll('.about .row.info')];
-        expect(rows.map((r) => r.querySelector('.title')?.textContent?.trim())).toEqual(['Version', 'Commit', 'libtacky', 'Built', 'Media engine', 'Runs in']);
+        // The version and libtacky drawn; the commit, the build date, where it
+        // runs and a working media engine in Copy all alone (the review of
+        // 2026-10-27).
+        expect(rows.map((r) => r.querySelector('.title')?.textContent?.trim())).toEqual(['Version', 'libtacky']);
         expect(rows.every((r) => r.querySelector('.value.mono'))).toBe(true);
+        expect(root.querySelector('.about .commit, .about .build-date, .about .runs-in, .about .media-fixed')).toBeNull();
         expect(value('version')).toMatch(/^\d+\.\d+/);
         // A long git describe as describeLabel shows it -- the tag, the
         // commits since and the hash, or a bare hash -- or "unknown" where the
         // build could not say. Every form names the commit, a build on a tag too.
-        expect(value('commit')).toMatch(/^((\S+)( \+\d+)? · )?[0-9a-f]{7,}(-dirty)?$|^unknown$/);
-        expect(value('tacky-version')).toMatch(/^((\S+)( \+\d+)? · )?[0-9a-f]{7,}(-dirty)?$|^unknown$/);
-        expect(value('build-date')).toMatch(/^\d{4}-\d\d-\d\d \d\d:\d\dZ$/);
-        // The mock answers `media status` as the desktop shell does.
-        expect(value('media-fixed')).toBe('webrtc (libwebrtc)');
-        expect(value('runs-in')).toBe('This browser');
+        const described = /^((\S+)( \+\d+)? · )?[0-9a-f]{7,}(-dirty)?$|^unknown$/;
+        expect(value('tacky-version')).toMatch(described);
 
         const copy = vi.spyOn(store.ui, 'copy').mockResolvedValue(undefined);
-        root.querySelector<HTMLButtonElement>('.about .commit')!.click();
-        expect(copy).toHaveBeenLastCalledWith(value('commit'));
+        root.querySelector<HTMLButtonElement>('.about .tacky-version')!.click();
+        expect(copy).toHaveBeenLastCalledWith(value('tacky-version'));
         root.querySelector<HTMLButtonElement>('.copy-about')!.click();
-        const text = copy.mock.lastCall![0];
-        expect(text.split('\n')).toEqual([
-            `another.im ${value('version')}`,
-            `Commit: ${value('commit')}`,
-            `libtacky: ${value('tacky-version')}`,
-            `Built: ${value('build-date')}`,
-            'Media engine: webrtc (libwebrtc)',
-            'Runs in: browser',
-        ]);
+        const lines = copy.mock.lastCall![0].split('\n');
+        expect(lines.map((l: string) => l.split(':')[0])).toEqual([`another.im ${value('version')}`, 'Commit', 'libtacky', 'Built', 'Media engine', 'Runs in']);
+        expect(lines[1]!.slice('Commit: '.length)).toMatch(described);
+        expect(lines[2]).toBe(`libtacky: ${value('tacky-version')}`);
+        expect(lines[3]).toMatch(/^Built: \d{4}-\d\d-\d\d \d\d:\d\dZ$/);
+        // The mock answers `media status` as the desktop shell does.
+        expect(lines[4]).toBe('Media engine: webrtc (libwebrtc)');
+        expect(lines[5]).toBe('Runs in: browser');
         await backend.stop();
     });
 
@@ -1233,23 +1233,24 @@ describe('the settings categories', () => {
         const g = globalThis as { AndroidShell?: unknown };
         await expect(buildKindOf()).resolves.toBe('');
         try {
-            for (const [kind, shown, plain] of [
-                ['gms', 'The Android app (with Google Play services)', 'Android app (gms)'],
-                ['free', 'The Android app (free build)', 'Android app (free)'],
-                ['', 'The Android app', 'Android app'],
+            for (const [kind, plain] of [
+                ['gms', 'Android app (gms)'],
+                ['free', 'Android app (free)'],
+                ['', 'Android app'],
             ]) {
                 const { backend, store, overlays } = await opened();
                 g.AndroidShell = fakeAndroidShell({ buildKind: () => kind });
                 await expect(buildKindOf()).resolves.toBe(kind);
                 store.ui.open('preferences', { section: 'about' });
                 const el = await sheet<Prefs>(overlays, 'aim-preferences');
+                // Where it runs is in Copy all, no longer a row of its own.
+                const copy = vi.spyOn(store.ui, 'copy').mockResolvedValue(undefined);
                 await vi.waitFor(async () => {
                     await el.updateComplete;
-                    expect(el.shadowRoot!.querySelector('.about .runs-in .value')?.textContent?.trim()).toBe(shown);
+                    el.shadowRoot!.querySelector<HTMLButtonElement>('.copy-about')!.click();
+                    expect(copy.mock.lastCall![0].split('\n').at(-1)).toBe(`Runs in: ${plain}`);
                 }, WAIT);
-                const copy = vi.spyOn(store.ui, 'copy').mockResolvedValue(undefined);
-                el.shadowRoot!.querySelector<HTMLButtonElement>('.copy-about')!.click();
-                expect(copy.mock.lastCall![0].split('\n').at(-1)).toBe(`Runs in: ${plain}`);
+                expect(el.shadowRoot!.querySelector('.about .runs-in')).toBeNull();
                 delete g.AndroidShell;
                 await backend.stop();
             }
