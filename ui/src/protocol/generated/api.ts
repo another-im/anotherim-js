@@ -527,22 +527,32 @@ export const ConnStateValues = ['disconnected', 'connecting', 'authenticating', 
 export type ContentCategory = 'camera' | 'screen';
 export const ContentCategoryValues = ['camera', 'screen'] as const;
 
-/** A custom emoji in a message body (XEP-0514 Emoji Markup: a XEP-0394 span holding an <emoji/> that names its picture by hash among the message's XEP-0447 files). Reserved since 1.1.6; no row carries one and `message send` refuses one. Other fields may arrive, as strings. */
+/** A custom emoji in a message body (XEP-0514 Emoji Markup, since 1.1.9; reserved at 1.1.6): a XEP-0394 span holding an <emoji/> that names its picture by hash among the message's XEP-0447 files, the text it covers (a :shortcode:, a Unicode emoji) being what a reader without the XEP shows. On a Message every field is set; on `message send` an entry names either a sticker of a held pack (pack_id, sticker_id) or the picture itself (algo, hash, url). A host fetches the picture as a sticker: `http download -auto 1 -sticker 1 -acc A -from <the message's from_jid> -url <url>` (attachment_autofetch_stickers, https, public addresses only, 512 KiB at most, a body that does not hash to `hash` refused); one it does not fetch, or with no url, it shows as the covered text. Other fields may arrive, as strings. */
 export type CustomEmoji = {
-    /** The XEP-0300 hash function naming the picture (sha-256, sha3-256, ...). */
-    algo: string;
-    /** Where the span starts, a character offset into the body. */
+    /** The XEP-0300 hash function naming the picture (sha-256 when the share states one, else its first). On a send: with hash and url, the picture itself, when no pack_id/sticker_id is given. */
+    algo?: string;
+    /** Where the span starts: a character (code point) offset into the body (Message.content.body, the text as kept). */
     begin: number;
     /** Where it ends (exclusive); equal to begin, the emoji is inserted there rather than replacing text. */
     end: number;
     /** The picture's hash under algo, base64. */
-    hash: string;
-    /** The picture's media type, '' when unknown. */
+    hash?: string;
+    /** Since 1.1.9. Its height in pixels as its share states it, 0 when unknown. */
+    height?: number;
+    /** The picture's media type (image/webp, image/png, ...), '' when unknown. */
     media_type?: string;
-    /** Its shortcode (the sticker's name, Sticker.name), '' when none. */
+    /** Its shortcode or name (a sticker's Sticker.name), '' when none. On a send by pack_id/sticker_id it overrides the sticker's name. */
     name?: string;
-    /** Where the picture is (the file's url-data source), '' when unknown. */
+    /** Since 1.1.9, `message send` only: the held sticker pack (StickerPack.id) the emoji is a sticker of; with sticker_id libtacky fills algo, hash, url, name and the metadata from it. */
+    pack_id?: string;
+    /** Since 1.1.9. Its size in bytes as its share states it, 0 when unknown. */
+    size?: number;
+    /** Since 1.1.9, `message send` only: the sticker (Sticker.id) within pack_id. */
+    sticker_id?: string;
+    /** The https URL of the picture (its share's url-data source), '' when the message gave none we fetch (shown as the covered text). Required on a send that names the picture itself. */
     url?: string;
+    /** Since 1.1.9. Its width in pixels as its share states it, 0 when unknown. */
+    width?: number;
 };
 
 /** A XEP-0004 data form as form.tcl encodes it. Other fields may arrive, as strings. */
@@ -964,7 +974,7 @@ export type LogTail = {
     truncated: boolean;
 };
 
-/** Which messages the account's archive keeps when neither of its lists names the JID (XEP-0441 MAM Preferences; reserved since 1.1.6): `always`, `never`, or `roster` (only those with a roster contact). */
+/** Which messages the account's archive keeps when neither of its lists names the JID (XEP-0441 MAM Preferences, since 1.1.9): `always`, `never`, or `roster` (only those with a roster contact). */
 export type MamDefault = 'always' | 'never' | 'roster';
 export const MamDefaultValues = ['always', 'never', 'roster'] as const;
 
@@ -974,7 +984,7 @@ export type MamMetadataReply = {
     start_timestamp?: number;
 };
 
-/** The account's archiving preferences, as its archive answers them (XEP-0441 <prefs xmlns='urn:xmpp:mam:2'/>). Reserved since 1.1.6; nothing returns it yet. */
+/** The account's archiving preferences, as its archive answers them (XEP-0441 <prefs xmlns='urn:xmpp:mam:2'/>; `mam prefs`, `mam set_prefs`, since 1.1.9). */
 export type MamPrefs = {
     /** Bare JIDs whose messages are always archived. */
     always: Jid[];
@@ -1052,7 +1062,7 @@ export type Message = {
     caption_ts?: TimestampUs;
     /** Absent on a retracted row, which is a tombstone with no payload. */
     content?: MessageContent;
-    /** Reserved since 1.1.6 (XEP-0514 Emoji Markup): the custom emoji of the body, in body order; unset today. */
+    /** Since 1.1.9 (XEP-0514 Emoji Markup; reserved at 1.1.6): the custom emoji of the body, in body order, offsets into content.body; absent when none and on a tombstone. Kept with a correction's markup (a correction without any drops them), cleared with the body where the body is replaced (a sticker's or a file's stand-in). Their pictures are not attachments. */
     custom_emoji?: CustomEmoji[];
     edited: boolean;
     edited_ts: TimestampUs;
@@ -1060,7 +1070,7 @@ export type Message = {
     encryption?: string;
     /** What tacky said about a failed send, in words: the upload's reason ("file exceeds server limit (N > M)", an HTTP status), the server's error text, the encryption's; on a failed row only, absent when nothing said. Kept on the row since 1.1 (before, never set). */
     error?: string;
-    /** Since 1.1.3, on a row of a Telegram secret chat (encryption `mtproto`) whose self-destruct timer (`ttl`) runs: when it ends. It starts when the message is read (ours by the peer, the peer's when we display it); at its end the row is retracted (`message <Retracted>`), what it said kept as its history (`has_history`, `message revisions`), and the peer's app deletes its copy. Otherwise reserved (XEP-0466 ephemeral messages, module `ephemeral`) and unset. */
+    /** When the row's time ends and it is deleted. Since 1.1.3, on a row of a Telegram secret chat (encryption `mtproto`) whose self-destruct timer (`ttl`) runs: it starts when the message is read (ours by the peer, the peer's when we display it); at its end the row is retracted (`message <Retracted>`), what it said kept as its history (`has_history`, `message revisions`), and the peer's app deletes its copy. Since 1.1.9, on a row sent or received under a XEP-0466 timer (module `ephemeral`): ours from when it was sent, a received one from when it was displayed (absent until then; the row comes again as `<Edited>` when its countdown starts); at its end the row is deleted (`message <Expired>`). Absent otherwise. */
     expires_at?: TimestampUs;
     /** On a `failed` row, why: `encrypt` (it could not be encrypted), `delivery` (the server or the peer's side bounced it, or it predates the archive's floor), `blocked` (we block the addressee), since 1.0.0-beta8 `upload` (its upload failed, or a restart cut it off; `retry_upload` runs it again and clears it), since 1.0.0-rc5 `too-large` (over the stanza size the server takes in one element, XEP-0478's max-bytes or 256 KiB; nothing was written and no retry sends it: shorten it and send again), since 1.1.0 `otr` (a secret chat's message its session could not carry: not encrypted, or secret chats turned off) and `otr_fingerprint_changed` (the secret chat's peer fingerprint changed and the user has not seen it yet, otr <State> `fingerprint_changed`), since 1.1.3 `mtproto` (a Telegram secret chat's message that could not go: the chat not ready, or the gateway refused it; a retry sends the same message again), and a direct transfer's own reasons (`cancelled`, `expired`, ...); '' otherwise. */
     fail_reason?: string;
@@ -1143,7 +1153,7 @@ export type Message = {
     thread_root_ts?: TimestampUs;
     /** Microseconds, and also the row's key within a chat. */
     timestamp: TimestampUs;
-    /** Since 1.1.3, on a row of a Telegram secret chat: the message's self-destruct timer in seconds, absent when it has none; `expires_at` says when it ends once it runs. */
+    /** Since 1.1.3, on a row of a Telegram secret chat: the message's self-destruct timer in seconds, absent when it has none; `expires_at` says when it ends once it runs. Since 1.1.9 also on a row sent or received under a XEP-0466 timer (module `ephemeral`): the timer in seconds it came or went with. */
     ttl?: number;
     /** Since 1.0.0-beta2. OMEMO messages this device cannot read. `not_for_us` (the sender's device did not encrypt for this one: sent before this device was added, or by a client that does not trust it yet) or `crypto` (keyed for this device but it would not decrypt; tacky repairs the session on its own) on a placeholder row, and since 1.0.0-alpha12 `unknown_sender` (a group chat's or a room private message's whose sender the room did not name, so there was no session to read it with): one such message that arrived live, while online, shown as itself, its body tacky's notice. `run` on the chat's run row for one day (content type `unreadable`): every other such message of that day -- what a catch-up, a backfilled page, a room's history or the offline queue brought, and a live one that follows a placeholder or the run from the same sender -- counted there rather than stored. Neither kind is ever a chat list entry's `last_message`, counted as unread or notified; absent on every other row. */
     unreadable?: string;
@@ -1209,6 +1219,8 @@ export type MessageContent = {
     name?: string;
     /** Since 1.0.0-beta2. `unreadable` only: how many of `count` were not encrypted for this device. */
     not_for_us?: number;
+    /** `ephemeral_timer` only (since 1.1.9): true when the timer was changed by us, from this device or another of ours. */
+    own?: boolean;
     /** `poll` only (since 1.1.5): the poll as it stands, votes and the author's results folded in. */
     poll?: Poll;
     /** Since 1.0.0-beta4. `omemo_session` only: the OMEMO version of the session, `legacy` (OMEMO 0.3, the only one told today). */
@@ -1225,7 +1237,7 @@ export type MessageContent = {
     tel?: string[];
     /** `location` only (XEP-0080, since 1.0.0-beta8): a description of the place, '' for none. */
     text?: string;
-    /** `text`; `media`; `call` for a one-to-one call that ended (see {@link messageCall}); `invite` for an invitation to a group chat (XEP-0045 mediated or XEP-0249 direct; `room`, `inviter`, `reason`, `state`, `body`), answered with `muc accept_invite` / `muc decline_invite`; `call_invite` for an invitation to a group call (XEP-0482 with XEP-0272 Muji; `room`, `id`, `inviter`, `video`, `state`, `active`, `live`, `body`), answered with `groupcall join` / `groupcall decline`. A `call_invite` is never a `call`: `call` stays the record of a finished one-to-one call. Since 1.0.0-beta8, `location` for a shared place (XEP-0080 in the message, or a body that is only a geo: URI; lat, lon, accuracy, text, and the geo: URI as `body`), sent by `send_location`. Since 1.1.5: `poll` (urn:tacky:poll:0; poll, body), `contact` (urn:tacky:contact:0; jid, name, tel, body) and `service` (urn:tacky:service:0, a gateway's service message such as a pin; kind, actor, attrs, body: never unread or notified, kept in history); and `location` gains name, address, uri and the live fields. Since 1.0.0-beta2, `unreadable` for a chat's run row of one day (Message.unreadable `run`; `count`, `not_for_us`, `crypto`, `unknown_sender`, `first_ts`, `last_ts`, and a `body` in English for a host that draws no notice of its own). Since 1.0.0-beta4, `omemo_session`, a notice tacky writes into the chat (Message `from_jid` empty, never unread, notified, the chat's preview or backed up; `jid`, `device`, `profile`, `direction`, `body`): a device of the chat's recipients wrote a message to us in an OMEMO 0.3 session started where there was none (by its key exchange, or by our send from its 0.3 bundle), while the chat's mode is `auto` -- a device writing OMEMO 0.3 where OMEMO 2 was possible (one that could speak OMEMO 2 now writing 0.3, or a new 0.3-only device), worth showing so a downgrade is noticed. Once per session start, not per message, and since 1.1.1 once per chat and sender per connection: only a sender's first such device to write a message in the chat after a connect is told, at its first message in the session (which may come on a later connection than the one the session started on) (before 1.1.1 every device a send reached in 0.3 was told at the send, direction `out`); never for a key transport or a call's seal, and a room's private message is told in its room/nick chat; never under the modes `legacy` and `modern`, for an OMEMO 2 session, or for our own devices. Since 1.1.3, in a Telegram secret chat: `mtproto_ttl` (`seconds`, the self-destruct timer set, 0 for off, as a string; `by`, who set it: `me` or `peer`) and `mtproto_screenshot` (`by`: the peer's app took a screenshot of the chat), notices tacky writes into the chat. A host shows an unknown type as its fallback body. */
+    /** `text`; `media`; `call` for a one-to-one call that ended (see {@link messageCall}); `invite` for an invitation to a group chat (XEP-0045 mediated or XEP-0249 direct; `room`, `inviter`, `reason`, `state`, `body`), answered with `muc accept_invite` / `muc decline_invite`; `call_invite` for an invitation to a group call (XEP-0482 with XEP-0272 Muji; `room`, `id`, `inviter`, `video`, `state`, `active`, `live`, `body`), answered with `groupcall join` / `groupcall decline`. A `call_invite` is never a `call`: `call` stays the record of a finished one-to-one call. Since 1.0.0-beta8, `location` for a shared place (XEP-0080 in the message, or a body that is only a geo: URI; lat, lon, accuracy, text, and the geo: URI as `body`), sent by `send_location`. Since 1.1.5: `poll` (urn:tacky:poll:0; poll, body), `contact` (urn:tacky:contact:0; jid, name, tel, body) and `service` (urn:tacky:service:0, a gateway's service message such as a pin; kind, actor, attrs, body: never unread or notified, kept in history); and `location` gains name, address, uri and the live fields. Since 1.0.0-beta2, `unreadable` for a chat's run row of one day (Message.unreadable `run`; `count`, `not_for_us`, `crypto`, `unknown_sender`, `first_ts`, `last_ts`, and a `body` in English for a host that draws no notice of its own). Since 1.0.0-beta4, `omemo_session`, a notice tacky writes into the chat (Message `from_jid` empty, never unread, notified, the chat's preview or backed up; `jid`, `device`, `profile`, `direction`, `body`): a device of the chat's recipients wrote a message to us in an OMEMO 0.3 session started where there was none (by its key exchange, or by our send from its 0.3 bundle), while the chat's mode is `auto` -- a device writing OMEMO 0.3 where OMEMO 2 was possible (one that could speak OMEMO 2 now writing 0.3, or a new 0.3-only device), worth showing so a downgrade is noticed. Once per session start, not per message, and since 1.1.1 once per chat and sender per connection: only a sender's first such device to write a message in the chat after a connect is told, at its first message in the session (which may come on a later connection than the one the session started on) (before 1.1.1 every device a send reached in 0.3 was told at the send, direction `out`); never for a key transport or a call's seal, and a room's private message is told in its room/nick chat; never under the modes `legacy` and `modern`, for an OMEMO 2 session, or for our own devices. Since 1.1.3, in a Telegram secret chat: `mtproto_ttl` (`seconds`, the self-destruct timer set, 0 for off, as a string; `by`, who set it: `me` or `peer`) and `mtproto_screenshot` (`by`: the peer's app took a screenshot of the chat), notices tacky writes into the chat. Since 1.1.9, `ephemeral_timer` (module `ephemeral`): a chat's XEP-0466 timer set or turned off, a notice tacky writes into the chat at the stamp of the message that changed it (`seconds`, as a string, "0" for off; `by`, as `ephemeral <TimerChanged>` names who; `own` true when we did; and an English `body`). A host shows an unknown type as its fallback body. */
     type: string;
     /** Since 1.0.0-alpha12. `unreadable` only: how many of `count` came from senders the room did not name (a group chat's or a room private message's, read with no session since the room did not say who wrote it). A run stored by an older tacky reads 0. */
     unknown_sender?: number;
@@ -2213,7 +2225,7 @@ export type Sticker = {
     id: string;
     /** The file's media type (`image/webp`, `image/png`, ...), '' when the pack states none. */
     mime: string;
-    /** Its text, the pack item's <desc/> (often an emoji): the sticker row's body, and the <desc/> of the share and of the OOB a sticker goes out with (since 1.1.3 a client without stickers is shown the picture: stickers send) (and the XEP-0514 custom emoji shortcode, when that comes). */
+    /** Its text, the pack item's <desc/> (often an emoji): the sticker row's body, and the <desc/> of the share and of the OOB a sticker goes out with (since 1.1.3 a client without stickers is shown the picture: stickers send) and, since 1.1.9, a XEP-0514 custom emoji's name when one is sent from the pack (message send -custom_emoji pack_id/sticker_id). */
     name?: string;
     /** Since 1.0.6. The file's size in bytes as the pack states it, 0 when it does not. */
     size?: number;
@@ -3007,15 +3019,15 @@ export type BlockingListArgs = {
 export type BlockingReportArgs = {
     /** The account's bare JID. */
     acc: Jid;
-    /** The reported messages' stanza ids (XEP-0359), for the admins to find. */
+    /** The reported messages' stanza ids (XEP-0359; Message.server_id), for the admins to find: one <stanza-id by=…/> each, `by` the reported JID's bare JID (the XEP's example; in a room the room). At most 64 are sent. */
     ids?: string[];
-    /** The JID reported, a contact's or a stranger's. */
+    /** The JID reported and blocked, a contact's or a stranger's (as `block` takes it: a full JID blocks that resource only, a room occupant's room/nick included). */
     jid: Jid;
     /** `spam` or `abuse`. */
     reason: ReportReason;
     /** Since 1.1.6 (XEP-0377 0.4): the user lets the server forward the report to the reported JID's server (<report-origin/>). Default 0. */
     report_origin?: boolean | 0 | 1;
-    /** The user's words to the server's admins. */
+    /** The user's words to the server's admins (<text/>), cut to 2000 characters. Default none. */
     text?: string;
     /** Since 1.1.6 (XEP-0377 0.4): the user lets the server forward the report to third parties such as block-list services (<third-party/>). Default 0. */
     third_party?: boolean | 0 | 1;
@@ -3627,16 +3639,16 @@ export type DiscoItemsArgs = {
 export type EphemeralGetTimerArgs = {
     /** The account's bare JID. */
     acc: Jid;
-    /** The chat's bare JID (a contact or a room). */
+    /** The chat: a contact's bare JID, or a room's as room@service?join (the chat ids `message` uses); a room's bare JID is taken as a contact's. */
     jid: Jid;
 };
 
 export type EphemeralSetTimerArgs = {
     /** The account's bare JID. */
     acc: Jid;
-    /** The chat's bare JID (a contact or a room). */
+    /** The chat: a contact's bare JID, or a room's as room@service?join (the chat ids `message` uses); a room's bare JID is taken as a contact's. */
     jid: Jid;
-    /** How long a message lives, in seconds; 0 turns the timer off. */
+    /** How long a message lives, in seconds, 0 to 4294967295 (xs:unsignedInt); 0 turns the timer off. */
     seconds: number;
 };
 
@@ -4623,7 +4635,7 @@ export type MessageSendArgs = {
     body: string;
     /** The chat's JID. */
     chat: Jid;
-    /** Reserved since 1.1.6 (XEP-0514 Emoji Markup): custom emoji in the body, offsets into body as given. Not implemented: a send naming any fails with "not implemented: message send -custom_emoji (XEP-0514; reserved in the API at 1.1.6)" before anything is stored or sent; empty or absent, the send is as before. */
+    /** Since 1.1.9 (XEP-0514 Emoji Markup; reserved at 1.1.6): custom emoji in the body, offsets into body as given (0 <= begin <= end <= its length), at most 64; each a sticker of a held pack (pack_id, sticker_id, optionally name) or the picture itself (algo, hash, https url, optionally name, media_type, size, width, height). The stanza carries a XEP-0394 <markup/> with an <emoji/> per entry and a XEP-0447 <file-sharing/> per picture, content inside an OMEMO 2 envelope (none under the legacy profile, whose reader gets the text); the row keeps them (Message.custom_emoji) for a retry or a scheduled send. A bad entry (offsets, no such sticker, no https url, no hash) fails the send before anything is stored or sent. A secret chat (OTR, Telegram) sends the text alone. Empty or absent, the send is as before. */
     custom_emoji?: CustomEmoji[];
     /** Since 1.1.6 (XEP-0511, module `linkmeta`). Default true: with the setting `link_previews` `always`, a preview of the body's first https link is attached (from `linkmeta preview`'s cache, else fetched now; the row is stored and drawn at once, and the stanza goes once the preview is there or after 5 s without it; a scheduled send or a reply takes only a cached one). False: no preview, as when the composer's preview was removed. Ignored under any other setting. */
     link_preview?: boolean | 0 | 1;
@@ -7270,6 +7282,20 @@ export type BlockingChangedEvent = {
     list?: string[];
 };
 
+/** Since 1.1.9: a gateway refused the copy of a block, unblock or report sent to it (see blocking block). The account's server's answer is unaffected; the refusal is logged too. */
+export type BlockingGatewayErrorEvent = {
+    /** The account the event is about. */
+    acc: Jid;
+    /** The gateway's text, or the condition. */
+    error: string;
+    /** The gateway's domain. */
+    gateway: Jid;
+    /** The JIDs the refused request named. */
+    jids: string[];
+    /** `block`, `unblock` or `report`. */
+    op: string;
+};
+
 /** A bookmark was added, updated or removed. */
 export type BookmarksChangedEvent = {
     /** The account the event is about. */
@@ -7639,13 +7665,13 @@ export type DiscoTruncatedEvent = {
     received: number;
 };
 
-/** A chat's disappearing-messages timer changed, set by us, the peer or the room. No Tacky module emits it today. */
+/** A chat's disappearing-messages timer changed (since 1.1.9 emitted): set by us here (set_timer), by our other device, by the peer, or in a room by an occupant, as the newest message naming a timer said. */
 export type EphemeralTimerChangedEvent = {
     /** The account the event is about. */
     acc: Jid;
-    /** Who changed it: a bare JID (ours when we did), or room/nick in a room. */
+    /** Who changed it: our own bare JID when we did (from any of our devices), the contact's bare JID, or room/nick in a room. */
     by?: string;
-    /** The chat's bare JID. */
+    /** The chat, as get_timer takes it. */
     jid?: Jid;
     /** The new timer in seconds; 0 when turned off. */
     seconds?: number;
@@ -8027,14 +8053,16 @@ export type MessageEditedEvent = {
     message?: Message;
 };
 
-/** A message's XEP-0466 expiry passed (Message.expires_at): the row is deleted, here and in the archive Tacky keeps. No Tacky module emits it today. */
+/** A message's XEP-0466 time is up (Message.expires_at; module `ephemeral`, since 1.1.9): its row is deleted from the store with its edits, reactions, votes and downloaded files, whatever `preserve_history` says. Handle it as `<Removed>` of `timestamp`: no row is left to draw. */
 export type MessageExpiredEvent = {
     /** The account the event is about. */
     acc: Jid;
-    /** The expired message's id, as Message.server_id or own_id names it. */
+    /** The expired message's id: its server_id, else its origin_id, else our own_id. */
     id?: string;
     /** The chat's bare JID. */
     jid?: Jid;
+    /** The expired row's stamp, its key within the chat (since 1.1.9). */
+    timestamp?: TimestampUs;
 };
 
 /** Someone mentioned us in a room (XEP-0513 explicit mention, or a XEP-0452 notification the room sent while we were not joined): the message to jump to. No Tacky module emits it today. */
@@ -9173,6 +9201,7 @@ export interface TackyEvents {
     'avatar.Progress': AvatarProgressEvent;
     'avatar.Update': AvatarUpdateEvent;
     'blocking.Changed': BlockingChangedEvent;
+    'blocking.GatewayError': BlockingGatewayErrorEvent;
     'bookmarks.Changed': BookmarksChangedEvent;
     'bookmarks.RoomState': BookmarksRoomStateEvent;
     'calls.Active': CallsActiveEvent;
@@ -9643,7 +9672,7 @@ export class BlockingWire {
         this.#backend = backend;
     }
 
-    /** Block a JID at the server. */
+    /** Block a JID at the server. Since 1.1.9 the same request also goes to the domain of each JID named when that domain's disco#info has an identity of category gateway and lists urn:xmpp:blocking (a gateway is never told of a block by the account's server): taken from `search services` when the search module found it on the account's domain, else from this session's answer, else asked once (the iq's own timeout), the copy following the answer. Not for the account's own domain or a bare domain. The answer is the account's server's alone; a gateway's refusal is logged and said as blocking <GatewayError>. */
     block<T = string>(args: BlockingBlockArgs): Promise<T> {
         return this.#backend.request<T>('blocking', 'block', args);
     }
@@ -9653,7 +9682,7 @@ export class BlockingWire {
         return this.#backend.request<T>('blocking', 'list', args);
     }
 
-    /** Report a JID to the server as spam or abuse, and block it (XEP-0377 Spam Reporting: a <report/> in the XEP-0191 block item, urn:xmpp:reporting:1). Reserved at 0.9.9-alpha6: until it is implemented every call fails with the error "not implemented: blocking report (XEP-0377; reserved in the API at 0.9.9-alpha6)", sends nothing and changes nothing. Without XEP-0377 at the server it will block without the report. */
+    /** Report a JID to the server as spam or abuse, and block it (XEP-0377 Spam Reporting 0.4.1: a <report xmlns='urn:xmpp:reporting:1'/> in the XEP-0191 block item). Implemented since 1.1.9 (reserved at 1.0.0-beta2). Answers `reported` when the <report/> went with the block (the server's disco#info names urn:xmpp:reporting:1, XEP-0377 §2), `blocked` when the server does not read reports and the JID was blocked alone; both once the server took the block (blocking <Changed> follows with the list). A refused block is the error (-onerror), as for `block`. Nothing is advertised: XEP-0377 is a server feature. Since 1.1.9 the same <block/>, its <report/> in the item, ids passed through as given, also goes to the domain of each JID named when that domain's disco#info has an identity of category gateway and lists urn:xmpp:reporting:1 (a gateway is never told of a block by the account's server): taken from `search services` when the search module found it on the account's domain, else from this session's answer, else asked once (the iq's own timeout), the copy following the answer. Not for the account's own domain or a bare domain. The answer is the account's server's alone; a gateway's refusal is logged and said as blocking <GatewayError>. */
     report<T = string>(args: BlockingReportArgs): Promise<T> {
         return this.#backend.request<T>('blocking', 'report', args);
     }
@@ -9663,7 +9692,7 @@ export class BlockingWire {
         return this.#backend.request<T>('blocking', 'supported', args);
     }
 
-    /** Unblock a JID; an empty -jid unblocks everyone. */
+    /** Unblock a JID; an empty -jid unblocks everyone. Since 1.1.9 the same request also goes to the domain of each JID named when that domain's disco#info has an identity of category gateway and lists urn:xmpp:blocking (a gateway is never told of a block by the account's server): taken from `search services` when the search module found it on the account's domain, else from this session's answer, else asked once (the iq's own timeout), the copy following the answer. Not for the account's own domain or a bare domain. The answer is the account's server's alone; a gateway's refusal is logged and said as blocking <GatewayError>. unblock_all sends no copy. */
     unblock<T = string>(args: BlockingUnblockArgs): Promise<T> {
         return this.#backend.request<T>('blocking', 'unblock', args);
     }
@@ -10153,7 +10182,7 @@ export class DiscoWire {
     }
 }
 
-/** XEP-0466 Ephemeral Messages, reserved at 0.9.9-alpha6 and not implemented: every method fails with "not implemented: ... (XEP-0466; reserved in the API at 0.9.9-alpha6)", sends nothing and advertises no disco feature. It will keep a disappearing-messages timer per chat, agreed with the peer or set by the room; a message sent while it runs carries its expiry (Message.expires_at), and an expired row is deleted and announced as `message <Expired>`. */
+/** XEP-0466 Ephemeral Messages (since 1.1.9; reserved at 0.9.9-alpha6): a disappearing-messages timer per chat, a contact's or a room's. While it runs every message we send there carries <ephemeral xmlns='urn:xmpp:ephemeral:0' timer='N'/> in the clear (beside any OMEMO), and every message stored under a timer is deleted from this device once its time is up: ours N seconds after it was sent, a received one N seconds after it was displayed (our read point passing it, `message mark_own_read` here or a read on another device of ours; from its own stamp when it came already read, and from its stamp for a gateway's contact, XEP-0100, whose network deletes from the send as Telegram's auto-delete does). The deletion takes the row, its edits, reactions, votes and downloaded files, whatever `preserve_history` says (ephemeral wins), and is told as `message <Expired>`; each of our devices does the same, nothing is sent. The timer is the value of the newest message of the chat that named one (the bodiless negotiation `set_timer` sends, a message whose body is only the change's XEP-0428 fallback for urn:xmpp:ephemeral:0, which is not stored, or any message carrying the element; one without it changes nothing; a bounce of our negotiation puts the timer back), so it follows the peer, the room and our other devices through carbons and the archive. A change is a notice row (content type `ephemeral_timer`) and `<TimerChanged>`. We advertise urn:xmpp:ephemeral:0. */
 export class EphemeralWire {
     readonly #backend: WireBackend;
 
@@ -10161,12 +10190,12 @@ export class EphemeralWire {
         this.#backend = backend;
     }
 
-    /** The chat's disappearing-messages timer, in seconds; 0 when off. Reserved at 0.9.9-alpha6: until it is implemented every call fails with the error "not implemented: ephemeral get_timer (XEP-0466; reserved in the API at 0.9.9-alpha6)", sends nothing and changes nothing. */
+    /** The chat's disappearing-messages timer, in seconds; 0 when off. Implemented since 1.1.9. */
     get_timer<T = number>(args: EphemeralGetTimerArgs): Promise<T> {
         return this.#backend.request<T>('ephemeral', 'get_timer', args);
     }
 
-    /** Set the chat's disappearing-messages timer, for both sides. Reserved at 0.9.9-alpha6: until it is implemented every call fails with the error "not implemented: ephemeral set_timer (XEP-0466; reserved in the API at 0.9.9-alpha6)", sends nothing and changes nothing. */
+    /** Set the chat's disappearing-messages timer, for both sides (implemented since 1.1.9): sends the XEP-0466 implicit negotiation (a message with <ephemeral timer='N'/>, an origin-id, XEP-0334 <store/> and no body; timer='0' for off) to the contact (type chat) or the room (groupchat), sets the timer here at once, and when it changed writes the notice and emits `<TimerChanged>`. Messages sent from then on carry the timer. Answers the negotiation message's id. */
     set_timer<T = string>(args: EphemeralSetTimerArgs): Promise<T> {
         return this.#backend.request<T>('ephemeral', 'set_timer', args);
     }
@@ -10586,7 +10615,7 @@ export class MamWire {
         return this.#backend.request<T>('mam', 'metadata', args);
     }
 
-    /** The account's archiving preferences, asked of its archive (XEP-0441: an IQ get of <prefs xmlns='urn:xmpp:mam:2'/>); a server that does not let them be configured answers feature-not-implemented. Reserved since 1.1.6, not implemented: every call answers the error "not implemented: mam prefs (XEP-0441; reserved in the API at 1.1.6)", sends nothing and changes nothing. */
+    /** The account's archiving preferences, asked of its archive (XEP-0441: an IQ get of <prefs xmlns='urn:xmpp:mam:2'/>); a server that does not let them be configured answers feature-not-implemented. Implemented since 1.1.9. */
     prefs<T = MamPrefs>(args: MamPrefsArgs): Promise<T> {
         return this.#backend.request<T>('mam', 'prefs', args);
     }
@@ -10596,7 +10625,7 @@ export class MamWire {
         return this.#backend.request<T>('mam', 'query', args);
     }
 
-    /** Set the account's archiving preferences (XEP-0441: an IQ set of <prefs/>, the lists replaced whole); answers what the archive then holds. Wanted for the archive-off privacy switch (default never). Reserved since 1.1.6, not implemented: every call answers the error "not implemented: mam set_prefs (XEP-0441; reserved in the API at 1.1.6)", sends nothing and changes nothing. */
+    /** Set the account's archiving preferences (XEP-0441: an IQ set of <prefs/>, the lists replaced whole; implemented since 1.1.9); answers what the archive then holds (its echo, else what was set when its result is empty), or the server's error text. A JID in both lists, or a full JID, is refused before anything is sent. For an archive-off privacy switch: default `never`, the lists passed back as `prefs` answered them; with `never` the server archives nothing new, so other devices and a new sign-in no longer catch up on what they missed. */
     set_prefs<T = MamPrefs>(args: MamSetPrefsArgs): Promise<T> {
         return this.#backend.request<T>('mam', 'set_prefs', args);
     }
