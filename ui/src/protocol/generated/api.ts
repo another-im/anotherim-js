@@ -1031,7 +1031,7 @@ export type MessageContent = {
     attachments?: Attachment[];
     /** `service` only (since 1.1.5): the kind's own attributes as sent: `period` (seconds, `ttl`), `emoji` (`theme`), `text` (`custom`, `gift`). */
     attrs?: Dict;
-    /** `text`, which since 1.0.0-rc5 may be '' (a message sent with an empty <body/>, or edited to one, is kept: hosts render it as an empty message); since 1.0.0-beta8 `location` (its geo: URI); on `unreadable` an English line saying how many messages cannot be read; since 1.0.0-beta4 on `omemo_session` an English line saying which device the OMEMO 0.3 session is with; and on `invite` and `call_invite` the text that reads as the invitation for anything not drawing it (the sender's body, or one tacky wrote for a bodyless invite). Since 1.1.5 also `contact`, `dice` and `poll` (the fallback text a client without them shows) and `service` (an English line tacky words from kind and attrs, else the sender's body). */
+    /** `text`, which since 1.0.0-rc5 may be '' (a message sent with an empty <body/>, or edited to one, is kept: hosts render it as an empty message); since 1.0.0-beta8 `location` (its geo: URI); on `unreadable` an English line saying how many messages cannot be read; since 1.0.0-beta4 on `omemo_session` an English line saying which device the OMEMO 0.3 session is with; and on `invite` and `call_invite` the text that reads as the invitation for anything not drawing it (the sender's body, or one tacky wrote for a bodyless invite). Since 1.1.5 also `contact` and `poll` (the fallback text a client without them shows) and `service` (an English line tacky words from kind and attrs, else the sender's body). */
     body?: string;
     /** `media` only. */
     caption?: string;
@@ -1045,8 +1045,6 @@ export type MessageContent = {
     direction?: string;
     /** `call` only: milliseconds connected, 0 unless `state` is `ended`. */
     duration_ms?: number;
-    /** `dice` only (since 1.1.5, urn:tacky:dice:0): the die, one of 🎲 🎯 🏀 ⚽ 🎳 🎰. */
-    emoji?: string;
     /** Since 1.0.0-beta2. `unreadable` only: the stamp of the oldest message counted; the newest is `last_ts`, which is also the row's own timestamp (the run moves there as newer ones join it, told as `message <Removed>` and `<New>`). */
     first_ts?: TimestampUs;
     /** `location` only (since 1.1.5): a live location's heading in degrees from north, 0..359, absent when not told. */
@@ -1093,14 +1091,12 @@ export type MessageContent = {
     tel?: string[];
     /** `location` only (XEP-0080, since 1.0.0-beta8): a description of the place, '' for none. */
     text?: string;
-    /** `text`; `media`; `call` for a one-to-one call that ended (see {@link messageCall}); `invite` for an invitation to a group chat (XEP-0045 mediated or XEP-0249 direct; `room`, `inviter`, `reason`, `state`, `body`), answered with `muc accept_invite` / `muc decline_invite`; `call_invite` for an invitation to a group call (XEP-0482 with XEP-0272 Muji; `room`, `id`, `inviter`, `video`, `state`, `active`, `live`, `body`), answered with `groupcall join` / `groupcall decline`. A `call_invite` is never a `call`: `call` stays the record of a finished one-to-one call. Since 1.0.0-beta8, `location` for a shared place (XEP-0080 in the message, or a body that is only a geo: URI; lat, lon, accuracy, text, and the geo: URI as `body`), sent by `send_location`. Since 1.1.5: `poll` (urn:tacky:poll:0; poll, body), `contact` (urn:tacky:contact:0; jid, name, tel, body), `dice` (urn:tacky:dice:0; emoji, value, body) and `service` (urn:tacky:service:0, a gateway's service message such as a pin; kind, actor, attrs, body: never unread or notified, kept in history); and `location` gains name, address, uri and the live fields. Since 1.0.0-beta2, `unreadable` for a chat's run row of one day (Message.unreadable `run`; `count`, `not_for_us`, `crypto`, `unknown_sender`, `first_ts`, `last_ts`, and a `body` in English for a host that draws no notice of its own). Since 1.0.0-beta4, `omemo_session`, a notice tacky writes into the chat (Message `from_jid` empty, never unread, notified, the chat's preview or backed up; `jid`, `device`, `profile`, `direction`, `body`): a device of the chat's recipients wrote a message to us in an OMEMO 0.3 session started where there was none (by its key exchange, or by our send from its 0.3 bundle), while the chat's mode is `auto` -- a device writing OMEMO 0.3 where OMEMO 2 was possible (one that could speak OMEMO 2 now writing 0.3, or a new 0.3-only device), worth showing so a downgrade is noticed. Once per session start, not per message, and since 1.1.1 once per chat and sender per connection: only a sender's first such device to write a message in the chat after a connect is told, at its first message in the session (which may come on a later connection than the one the session started on) (before 1.1.1 every device a send reached in 0.3 was told at the send, direction `out`); never for a key transport or a call's seal, and a room's private message is told in its room/nick chat; never under the modes `legacy` and `modern`, for an OMEMO 2 session, or for our own devices. Since 1.1.3, in a Telegram secret chat: `mtproto_ttl` (`seconds`, the self-destruct timer set, 0 for off, as a string; `by`, who set it: `me` or `peer`) and `mtproto_screenshot` (`by`: the peer's app took a screenshot of the chat), notices tacky writes into the chat. A host shows an unknown type as its fallback body. */
+    /** `text`; `media`; `call` for a one-to-one call that ended (see {@link messageCall}); `invite` for an invitation to a group chat (XEP-0045 mediated or XEP-0249 direct; `room`, `inviter`, `reason`, `state`, `body`), answered with `muc accept_invite` / `muc decline_invite`; `call_invite` for an invitation to a group call (XEP-0482 with XEP-0272 Muji; `room`, `id`, `inviter`, `video`, `state`, `active`, `live`, `body`), answered with `groupcall join` / `groupcall decline`. A `call_invite` is never a `call`: `call` stays the record of a finished one-to-one call. Since 1.0.0-beta8, `location` for a shared place (XEP-0080 in the message, or a body that is only a geo: URI; lat, lon, accuracy, text, and the geo: URI as `body`), sent by `send_location`. Since 1.1.5: `poll` (urn:tacky:poll:0; poll, body), `contact` (urn:tacky:contact:0; jid, name, tel, body) and `service` (urn:tacky:service:0, a gateway's service message such as a pin; kind, actor, attrs, body: never unread or notified, kept in history); and `location` gains name, address, uri and the live fields. Since 1.0.0-beta2, `unreadable` for a chat's run row of one day (Message.unreadable `run`; `count`, `not_for_us`, `crypto`, `unknown_sender`, `first_ts`, `last_ts`, and a `body` in English for a host that draws no notice of its own). Since 1.0.0-beta4, `omemo_session`, a notice tacky writes into the chat (Message `from_jid` empty, never unread, notified, the chat's preview or backed up; `jid`, `device`, `profile`, `direction`, `body`): a device of the chat's recipients wrote a message to us in an OMEMO 0.3 session started where there was none (by its key exchange, or by our send from its 0.3 bundle), while the chat's mode is `auto` -- a device writing OMEMO 0.3 where OMEMO 2 was possible (one that could speak OMEMO 2 now writing 0.3, or a new 0.3-only device), worth showing so a downgrade is noticed. Once per session start, not per message, and since 1.1.1 once per chat and sender per connection: only a sender's first such device to write a message in the chat after a connect is told, at its first message in the session (which may come on a later connection than the one the session started on) (before 1.1.1 every device a send reached in 0.3 was told at the send, direction `out`); never for a key transport or a call's seal, and a room's private message is told in its room/nick chat; never under the modes `legacy` and `modern`, for an OMEMO 2 session, or for our own devices. Since 1.1.3, in a Telegram secret chat: `mtproto_ttl` (`seconds`, the self-destruct timer set, 0 for off, as a string; `by`, who set it: `me` or `peer`) and `mtproto_screenshot` (`by`: the peer's app took a screenshot of the chat), notices tacky writes into the chat. A host shows an unknown type as its fallback body. */
     type: string;
     /** Since 1.0.0-alpha12. `unreadable` only: how many of `count` came from senders the room did not name (a group chat's or a room private message's, read with no session since the room did not say who wrote it). A run stored by an older tacky reads 0. */
     unknown_sender?: number;
     /** `location` only (since 1.1.5): a page about the place (XEP-0080 <uri/>, http or https only), '' for none. */
     uri?: string;
-    /** `dice` only (since 1.1.5): the roll, 1..6 for 🎲 🎯 🎳, 1..5 for 🏀 ⚽, 1..64 for 🎰. */
-    value?: number;
     /** `call`; and `call_invite`: whether the inviter started it as a video call. */
     video?: boolean;
 };
@@ -4295,17 +4291,6 @@ export type MessageSendContactArgs = {
     silent?: boolean | 0 | 1;
     /** Phone numbers, at most 8. */
     tel?: string[];
-};
-
-export type MessageSendDiceArgs = {
-    /** The account's bare JID. */
-    acc: Jid;
-    /** The die: 🎲, 🎯, 🏀, ⚽, 🎳 or 🎰; anything else is an error. */
-    emoji: string;
-    /** The chat's bare JID (a contact or a room). */
-    jid: Jid;
-    /** Since 1.1.4. Send it quietly (urn:tacky:silent:0, docs/protocol/silent-0.md): the message carries <silent xmlns='urn:tacky:silent:0'/> outside any encryption, and the recipient's client and push announce it with no sound, vibration or banner; the row keeps `silent` and a retry sends it again. A Telegram secret chat sends it as that protocol's silent flag, an OTR secret chat beside its body. */
-    silent?: boolean | 0 | 1;
 };
 
 export type MessageSendFileArgs = {
@@ -9889,11 +9874,6 @@ export class MessageWire {
         return this.#backend.request<T>('message', 'send_contact', args);
     }
 
-    /** Since 1.1.5. Roll a die into a chat (urn:tacky:dice:0, docs/protocol/dice-0.md): tacky rolls with the secure RNG in the die's range and sends <dice/> with "🎲 4" as the fallback body; stored with content type `dice`. In a gateway's chat the network may roll again and correct the message with its own value, which the row then shows. Answers the stored row's timestamp. */
-    send_dice<T = TimestampUs>(args: MessageSendDiceArgs): Promise<T> {
-        return this.#backend.request<T>('message', 'send_dice', args);
-    }
-
     /** Send a file: upload it, then send the message that carries it, and since 1.1.5 the caption after it. Answers the stored row's timestamp, the key its <New> carries (it used to answer ""). */
     send_file<T = TimestampUs>(args: MessageSendFileArgs): Promise<T> {
         return this.#backend.request<T>('message', 'send_file', args);
@@ -12596,10 +12576,6 @@ export class MessageTell {
         this.#backend.notify('message', 'send_contact', args);
     }
 
-    send_dice(args: MessageSendDiceArgs): void {
-        this.#backend.notify('message', 'send_dice', args);
-    }
-
     send_file(args: MessageSendFileArgs): void {
         this.#backend.notify('message', 'send_file', args);
     }
@@ -14332,7 +14308,6 @@ export const METHOD_KINDS: Readonly<Record<string, 'notify' | 'request'>> = {
     'message.send': 'request',
     'message.send_album': 'request',
     'message.send_contact': 'request',
-    'message.send_dice': 'request',
     'message.send_file': 'request',
     'message.send_location': 'request',
     'message.set_caption': 'request',
