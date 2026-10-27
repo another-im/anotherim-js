@@ -1634,14 +1634,30 @@ export class AimComposer extends LitElement {
      * border out), and the same rule holds for an empty box, so the box
      * does not move when the first character lands in it. The field becomes
      * a scroller (`.scrolls`) only once max-height holds the words back.
+     *
+     * The composer's own box is held at its height while the field is
+     * released and measured (the user, 2026-10-27: "when i press a key - the
+     * scroll is going slightly up"): released, a field of several lines
+     * drops to one for a moment, the chat's list grows into the room, the
+     * engine clamps the list's scrollTop down, and the scroll event that
+     * follows, after the field's height is back, reads as the reader moving
+     * up and lets go of the bottom.
      */
     #fit() {
         const el = this.area;
         if (!el) return;
-        el.style.height = 'auto';
-        const border = el.offsetHeight - el.clientHeight;
-        el.style.height = `${el.scrollHeight + border}px`;
-        el.classList.toggle('scrolls', el.scrollHeight > el.clientHeight);
+        const hold = { height: this.style.height, boxSizing: this.style.boxSizing };
+        this.style.boxSizing = 'border-box';
+        this.style.height = `${this.offsetHeight}px`;
+        try {
+            el.style.height = 'auto';
+            const border = el.offsetHeight - el.clientHeight;
+            el.style.height = `${el.scrollHeight + border}px`;
+            el.classList.toggle('scrolls', el.scrollHeight > el.clientHeight);
+        } finally {
+            this.style.height = hold.height;
+            this.style.boxSizing = hold.boxSizing;
+        }
     }
 
     #fire(name: string, detail: unknown) {

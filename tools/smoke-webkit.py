@@ -659,6 +659,27 @@ SCREENS = [
         f"{COMPOSER}.querySelector('.send').click()",
         ('Send sends it', f"window.__smokeArea.value === '' && {ROWS}.some((r) => r.message && r.message.is_outgoing && r.message.content.body === 'on the phone')"),
     ]),
+    # Typing in a field of several lines keeps the chat at its newest row
+    # (the user, 2026-10-27: "if we scroll down chat to the bottom. then typing
+    # a long message, which is longer than 1 line. when i press a key - the
+    # scroll is going slightly up"): the field's measuring never lets the list
+    # see it collapse to one line.
+    ('composer keeps the bottom', 1100, 720, [
+        OPEN_PAVEL,
+        "",
+        f"{CHAT}.querySelector('.scroll').scrollTop = 1e9",
+        "",
+        f"(() => {{ const a = {COMPOSER}.querySelector('textarea'); a.focus(); a.value = 'line one\\nline two\\nline three'; a.dispatchEvent(new Event('input')); window.__smokeArea = a; }})()",
+        "",
+        f"{CHAT}.querySelector('.scroll').scrollTop = 1e9",
+        "",
+        ('at the bottom with three lines in the field', f"(() => {{ const s = {CHAT}.querySelector('.scroll'); return window.__smokeArea.clientHeight > 50 && s.scrollHeight - s.scrollTop - s.clientHeight < 2; }})()"),
+        "window.__smokeArea.value += 'x'; window.__smokeArea.dispatchEvent(new Event('input'))",
+        "",
+        "window.__smokeArea.value += 'y'; window.__smokeArea.dispatchEvent(new Event('input'))",
+        "",
+        ('two keys later still at the bottom', f"(() => {{ const s = {CHAT}.querySelector('.scroll'); return s.scrollHeight - s.scrollTop - s.clientHeight < 2; }})()"),
+    ]),
     # Silent and scheduled send (the user, 2026-10-26: "tell my friend at
     # night ... so I'll send silently", "set to send after 8 hours"): Send
     # held opens its menu; Schedule message… opens the sheet; the chip over
