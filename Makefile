@@ -242,7 +242,7 @@ WORKER_MAKE = $(MAKE) -C $(WORKER) TACKY=$(TACKY_ABS) \
 # run npm at all. `ui-install` is the same thing by name.
 UI_MODULES := $(UI)/node_modules/.installed
 
-.PHONY: help all deps tacky-checkout backend libtacky webrtc backend-wasm \
+.PHONY: help all deps tacky-checkout check-pins backend libtacky webrtc backend-wasm \
         appimage docker-build docker-shell docker-image docker-android \
         libtacky-android webrtc-android apk apk-gms ui-install dev build build-mock check i18n-extract i18n-check \
         test test-ui test-shell test-embed test-embed-if-built test-worker coverage-worker \
@@ -286,6 +286,36 @@ tacky-checkout:
 	        echo "$(TACKY) is not a backend checkout (no Makefile there)."; exit 1; \
 	    fi; \
 	fi
+
+# Every release target first checks that the nested backend is the one this
+# tree pins (the audit of 2026-10-27, S4): tools/check-pins.sh fails, naming
+# both commits, when libtacky/ is at another commit than the gitlink
+# (`git rev-parse HEAD:libtacky`) or a tracked file of it changed -- a
+# release built so ships another backend than its notes and its About page
+# say, as 0.3.7's apk did. In the container docker/run.sh hands in what git
+# says on the host (ANOTHER_IM_TACKY_HEAD/_PIN/_DIRTY).
+#
+# Skipped for a backend from outside this checkout, the caller's to pin:
+# where make builds itself (the container, HOST=1) a TACKY that resolved to
+# another tree (TACKY_ROOT, TACKY, a sibling ../libtacky); on the host, which
+# hands the build to an image that sees this checkout alone, TACKY_ROOT, and
+# for the Windows targets the sibling they mount (WIN_TACKY_HOST). And for
+# TACKY_UNPINNED=1, a build that is no release; the override reaches the
+# makes the bundle-* targets start in an image as ANOTHER_IM_TACKY_UNPINNED.
+ifeq ($(TACKY_UNPINNED),1)
+export ANOTHER_IM_TACKY_UNPINNED := 1
+endif
+PIN_OUTSIDE = $(if $(ANOTHERIM_IN_CONTAINER)$(HOST),$(filter-out libtacky,$(TACKY)),$(TACKY_ROOT))
+PIN_SKIP = $(if $(filter 1,$(TACKY_UNPINNED) $(ANOTHER_IM_TACKY_UNPINNED)),TACKY_UNPINNED=1,$(if $(PIN_OUTSIDE),the backend is $(PIN_OUTSIDE)))
+
+## check-pins: fail unless libtacky/ is the commit this tree pins, unchanged
+##   (every release target runs it; TACKY_UNPINNED=1 skips it)
+check-pins:
+	@if [ -n "$(PIN_SKIP)" ]; then echo "check-pins: skipped, $(PIN_SKIP)"; exit 0; fi; \
+	if [ ! -f libtacky/Makefile ]; then \
+	    echo "==> fetching the nested backend (libtacky)"; git submodule update --init libtacky || exit 1; \
+	fi; \
+	tools/check-pins.sh
 
 # ---------------------------------------------------------------------------
 # The backend, from the nested checkout (or whichever TACKY resolved).
@@ -631,11 +661,11 @@ app: build
 	TACKY_ROOT=$(LINK_ROOT) $(CARGO) run --manifest-path $(TAURI)/Cargo.toml --features $(TAURI_FEATURES)
 
 ## app-release: the same, optimised
-app-release: build
+app-release: check-pins build
 	TACKY_ROOT=$(LINK_ROOT) $(CARGO) run --manifest-path $(TAURI)/Cargo.toml --features $(TAURI_FEATURES) --release
 
 ## bundle: a .deb and an AppImage on this machine (needs the tauri CLI)
-bundle: build
+bundle: check-pins build
 	cd $(TAURI) && TACKY_ROOT=$(LINK_ROOT) $(CARGO) tauri build --features $(TAURI_FEATURES)
 
 # ---------------------------------------------------------------------------
@@ -656,7 +686,7 @@ bundle: build
 ## docker-build: in this clone's images -- the backend, dist/web and the web
 ##   tarball (docker/in-image.sh, the web image), then the Tauri AppImage
 ##   (bundle-appimage, the appimage image)
-docker-build:
+docker-build: check-pins
 	docker/run.sh docker/in-image.sh
 	$(MAKE) --no-print-directory bundle-appimage
 
@@ -672,7 +702,7 @@ docker-image:
 
 ## appimage: the Tauri shell as dist/another-im-tauri-<version>-x86_64.AppImage
 ##   over this clone's backend (in an image: docker/appimage.sh)
-appimage: libtacky webrtc
+appimage: check-pins libtacky webrtc
 	TACKY_ROOT=$(BACKEND_ROOT) docker/appimage.sh
 
 # The release AppImage: `make appimage` in docker/appimage.Dockerfile (Rocky
@@ -691,7 +721,7 @@ APPIMAGE_WEBRTC_RELEASE = $(shell sed -n 's/^WEBRTC_RELEASE *?= *//p' webrtc.mk)
 ## bundle-appimage: the same, from outside: `make appimage` in this clone's
 ##   appimage image (docker/appimage.Dockerfile, Rocky Linux 9: a bundle that
 ##   runs on glibc 2.35 and later, and on EL9's 2.34)
-bundle-appimage:
+bundle-appimage: check-pins
 	WEBRTC_PREBUILT=/src/build/backend/webrtc/$(APPIMAGE_WEBRTC_RELEASE) \
 	ANOTHER_IM_APPIMAGE_TARGET_DIR=/src/src-tauri/target-appimage \
 	    docker/run.sh appimage make appimage BACKEND=build/backend-appimage
@@ -712,7 +742,7 @@ bundle-appimage:
 ## bundle-flatpak: the Tauri shell as dist/another-im-tauri-<version>-x86_64.flatpak
 ##   (flatpak/build.sh in this clone's flatpak image, docker/flatpak.sh; the
 ##   webrtc backend and ui/node_modules from the web image first)
-bundle-flatpak:
+bundle-flatpak: check-pins
 	docker/run.sh sh -c 'make webrtc && cd ui && npm ci --no-audit --no-fund'
 	ANOTHER_IM_RUN_ARGS="$${ANOTHER_IM_RUN_ARGS-} --privileged" docker/run.sh flatpak docker/flatpak.sh
 
@@ -824,29 +854,29 @@ webrtc-android: tacky-checkout
 ##   when ANOTHER_QT_ANDROID_KEYSTORE / _KEY_ALIAS / _KEYSTORE_PASS are set
 ##   (anotherim-desktop's release.env has them), unsigned otherwise;
 ##   ANOTHER_IM_ANDROID_DEBUG=1 is gradle's debug apk (its debug key) instead
-apk: libtacky-android webrtc-android
+apk: check-pins libtacky-android webrtc-android
 	ANOTHER_IM_ANDROID_PUSH=free TACKY_ROOT=$(BACKEND_ROOT) docker/apk.sh
 
 ## apk-gms: the same as dist/another-im-tauri-<version>-gms[-unsigned].apk,
 ##   the gms build: FCM where no UnifiedPush distributor is installed; needs
 ##   ANOTHER_IM_GOOGLE_SERVICES, the Firebase project's google-services.json
-apk-gms: libtacky-android webrtc-android
+apk-gms: check-pins libtacky-android webrtc-android
 	ANOTHER_IM_ANDROID_PUSH=gms TACKY_ROOT=$(BACKEND_ROOT) docker/apk.sh
 
 # ANDROID_RUN, the android image with the keystore: "Where make runs" above.
 
 ## docker-android: in this clone's android image -- the backend for bionic,
 ##   its webrtc media backend and the apk (docker/in-image-android.sh)
-docker-android:
+docker-android: check-pins
 	@$(ANDROID_RUN) docker/in-image-android.sh
 
 ## bundle-android: the same, from outside: `make apk` in the android image
-bundle-android:
+bundle-android: check-pins
 	@$(ANDROID_RUN) make apk
 
 ## bundle-android-gms: `make apk-gms` in the android image, with the file
 ##   ANOTHER_IM_GOOGLE_SERVICES names mounted there
-bundle-android-gms:
+bundle-android-gms: check-pins
 	@$(ANDROID_RUN) make apk-gms
 
 # ---------------------------------------------------------------------------
@@ -924,7 +954,7 @@ webrtc-win: tacky-checkout
 ##   and the same files as the portable (no-install) zip beside it, over this
 ##   clone's backend, or a sibling libtacky's (in the windows image:
 ##   docker/tauri-windows.sh, docker/windows-portable.sh)
-windows-setup: $(WIN_LIBTACKY) $(WIN_WEBRTC_DLL)
+windows-setup: check-pins $(WIN_LIBTACKY) $(WIN_WEBRTC_DLL)
 	TACKY_ROOT=$(LINK_ROOT) docker/tauri-windows.sh
 
 ## windows-smoke: under wine, headless (in the windows image:
@@ -951,16 +981,18 @@ endif
 # superproject the container builds the nested backend, as docker-build does.)
 WIN_TACKY_HOST := $(if $(TACKY_ROOT),$(abspath $(TACKY_ROOT)),$(if $(wildcard ../libtacky/Makefile),$(abspath ../libtacky)))
 WIN_RUN = $(if $(WIN_TACKY_HOST),ANOTHER_IM_TACKY=$(WIN_TACKY_HOST) )docker/run.sh windows
+# The sibling they mount is the caller's to pin (check-pins, above).
+docker-windows bundle-windows: PIN_OUTSIDE = $(WIN_TACKY_HOST)
 
 ## docker-windows: in the windows image -- the backend for Windows (unless a
 ##   sibling libtacky built it), the installer, and the smoke run under wine
 ##   (docker/in-image-windows.sh; ANOTHER_IM_WIN_SMOKE=0 skips the smoke)
-docker-windows:
+docker-windows: check-pins
 	$(WIN_RUN) docker/in-image-windows.sh
 
 ## bundle-windows: the same without the smoke run: `make windows-setup` in the
 ##   windows image, dist/another-im-tauri-<version>-x86_64-setup.exe
-bundle-windows:
+bundle-windows: check-pins
 	$(WIN_RUN) make windows-setup JOBS=$${JOBS:-$$(nproc)}
 
 # macOS, which has to be built on a Mac: Xcode's SDK and codesign are not
@@ -1000,7 +1032,7 @@ MACOS_WEBRTC ?= $(LINK_ROOT)/dist/libtackymedia_webrtc.dylib
 
 ifeq ($(UNAME_S),Darwin)
 ## bundle-macos: the desktop app as .app and .dmg, with the webrtc dylib (on macOS)
-bundle-macos: build $(LIBTACKY) $(MACOS_WEBRTC)
+bundle-macos: check-pins build $(LIBTACKY) $(MACOS_WEBRTC)
 	cd $(TAURI) && CI=true $(CARGO) tauri build --features $(TAURI_FEATURES) --target $(MACOS_TARGET) --bundles app,dmg \
 	    --config '{"bundle":{"resources":{"$(MACOS_WEBRTC)":"libtackymedia_webrtc.dylib"}}}'
 
