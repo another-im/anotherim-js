@@ -5,6 +5,7 @@ import { MockTransport } from '../src/protocol/mock/mock-transport.js';
 import { Store } from '../src/state/store.js';
 import { DeviceLock, OLD_LOCK_KEYS, dropOldLockSettings } from '../src/state/device-lock.js';
 import { keepNoticeContext, noticeContext } from '../src/state/notice-context.js';
+import { drafts } from '../src/state/drafts.js';
 import { AndroidNotifier, Notifications, type Alert, type Notifier } from '../src/state/notifications.js';
 import type { AndroidShell } from '../src/state/android-shell.js';
 import { androidCallbacks } from '../src/state/android-shell.js';
@@ -58,6 +59,15 @@ describe('the main tier closed with the device', () => {
         await flush();
         expect(reloads).toBe(1);
         expect(noticeContext()[`${ANN}\u001f${MIRA}`]).toEqual({ name: 'Mira', room: false, quiet: 0 });
+    });
+
+    it('publishes the words being typed as the chat’s draft when the device locks, before the reload (the audit of 2026-10-27, U12)', async () => {
+        const { transport, store } = await seededStore({ [ANN]: [chatRow({ jid: MIRA, name: 'Mira' })] });
+        const lock = new DeviceLock(store, () => undefined);
+        drafts(store).setText(ANN, MIRA, 'half a thought');
+        expect(transport.calls('chats', 'draft')).toHaveLength(0);
+        lock.locked();
+        expect(transport.calls('chats', 'draft').map(([a]) => a)).toEqual([{ acc: ANN, jid: MIRA, text: 'half a thought' }]);
     });
 
     it('counts the device’s locks the shell tells, for the gate to ask again', async () => {

@@ -1,6 +1,8 @@
 import type { Store } from './store.js';
 import { onStoreOpen } from './store.js';
 import { Observable } from './observable.js';
+import { drafts } from './drafts.js';
+import { attachDraftSync } from './draft-sync.js';
 import { androidCallbacks } from './android-shell.js';
 import { inDesktopApp } from './desktop-key.js';
 import { keepNoticeContext } from './notice-context.js';
@@ -49,9 +51,11 @@ import { SCREEN_PROTECT, applyScreenProtect, screenProtectKind, screenProtected 
 export class DeviceLock extends Observable {
     #locks = 0;
     #reload: () => void;
+    #store: Store;
 
     constructor(store: Store, reload: () => void = () => location.reload()) {
         super();
+        this.#store = store;
         this.#reload = reload;
         for (const name of ['Locked', '<Locked>']) {
             store.backend.on('storage', name, (args) => {
@@ -72,8 +76,18 @@ export class DeviceLock extends Observable {
         return this.#locks;
     }
 
-    /** The shell said the device locked. */
+    /**
+     * The shell said the device locked. The words being typed are
+     * published as each chat's draft first: the reload that follows the
+     * tier's close keeps nothing of the page (the audit of 2026-10-27,
+     * U12). Files in a composer's tray cannot outlive the reload.
+     */
     locked(): void {
+        try {
+            attachDraftSync(this.#store, drafts(this.#store)).flushAll();
+        } catch {
+            // A store already stopped has nowhere to publish them.
+        }
         this.#locks++;
         this.changed();
     }
