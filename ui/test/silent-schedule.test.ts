@@ -4,7 +4,7 @@ import { Backend } from '../src/protocol/backend.js';
 import type { Args } from '../src/protocol/frames.js';
 import { MockTransport } from '../src/protocol/mock/mock-transport.js';
 import { sendOptions } from '../src/protocol/api.js';
-import { drafts } from '../src/state/drafts.js';
+import { REPLY_KEEP_MS, drafts } from '../src/state/drafts.js';
 import {
     fromLocalInput,
     localInput,
@@ -314,6 +314,30 @@ describe('scheduled messages against the mock', () => {
             await backend.stop();
         }
         expect(httpPut).toHaveBeenCalled();
+    });
+
+    it('forgets an accepted scheduled reply\u2019s banner once no refusal can come (the audit of 2026-10-27, U5)', async () => {
+        const { backend, store } = await onMock(PAVEL);
+        const d = drafts(store);
+        const answered = store.state.messages.at(-1)!;
+        d.replyTo(ACC, PAVEL, answered);
+        const banner = d.get(ACC, PAVEL).reply!;
+        d.setText(ACC, PAVEL, 'later');
+        d.send(ACC, PAVEL, [], { at: Date.now() * 1000 + HOUR_US });
+        await settle();
+        const now = Date.now();
+        const clock = vi.spyOn(Date, 'now').mockReturnValue(now + REPLY_KEEP_MS + 1);
+        try {
+            // The next send sweeps it: a refusal that came now would get no banner of its own.
+            d.setText(ACC, PAVEL, 'another');
+            d.send(ACC, PAVEL, [], { at: (now + REPLY_KEEP_MS) * 1000 + HOUR_US });
+            await settle();
+            d.restore({ acc: ACC, chat: PAVEL, body: 'later', replyTo: banner.ts, files: [] });
+            expect(d.get(ACC, PAVEL).reply).toEqual({ ts: banner.ts, body: '', outgoing: false, author: '' });
+        } finally {
+            clock.mockRestore();
+        }
+        await backend.stop();
     });
 
     it('reads a chat again on schedule <Changed>, and empties it at a count of 0', async () => {
