@@ -1737,21 +1737,24 @@ export class AimPreferences extends LitElement {
         } else if (status === 'pending-decrypt') {
             detail = t('Turns off at the next start.');
         }
+        const lock = status === 'unlocked' ? lockLine(c, desktop ? dk : null) : '';
         const action: Record<string, string> = {
             plaintext: keyStore ? t('Encrypt now') : t('Encrypt with a passphrase…'),
             'pending-encrypt': t('Cancel pending encryption'),
             'pending-decrypt': t('Cancel pending removal'),
         };
-        // No way back to plaintext where this device keeps the key.
-        if (!keyStore) action.unlocked = t('Remove encryption…');
+        // No action on an encrypted store (the review of 2026-10-27: one
+        // status row, and its action only when Not encrypted); a pending
+        // change keeps its Cancel.
         return [
+            // One status row: the state, where the key is, and when the
+            // messages lock, in its line.
             infoRow({
                 label: t('Status'),
                 value: html`<span class="storage-status">${value}</span>`,
-                subtitle: detail,
+                subtitle: lock ? html`${detail ?? ''} <span class="device-lock">${lock}</span>` : detail,
             }),
             c.error ? noteRow(c.error, { cls: 'storage-error', error: true }) : nothing,
-            status === 'unlocked' && lockLine(c, desktop ? dk : null) ? noteRow(lockLine(c, desktop ? dk : null), { cls: 'device-lock' }) : nothing,
             // The only key to the messages is this device's: say what loses
             // it, plainly (the audit of 2026-10-26, finding 5: "Warn and explain").
             status === 'unlocked' && deviceKeyed && (desktop || c.deviceEncrypt) && !(c.split ? c.mainHasPassphrase : c.hasPassphrase)
@@ -1762,9 +1765,8 @@ export class AimPreferences extends LitElement {
                 ? actionRow({
                       title: action[status]!,
                       cls: `storage-action${status === 'plaintext' && keyStore ? ' encrypt-now' : ''}`,
-                      danger: status === 'unlocked',
                       disabled: c.busy,
-                      onClick: () => void this.#storageAction(status, pending, keyStore),
+                      onClick: () => void this.#storageAction(pending, keyStore),
                   })
                 : nothing,
             // A way to open the store without typing the passphrase, after
@@ -1881,32 +1883,28 @@ export class AimPreferences extends LitElement {
         ]);
     }
 
-    async #storageAction(status: string, pending: boolean, keyStore: boolean) {
+    async #storageAction(pending: boolean, keyStore: boolean) {
         const c = this.#storage!;
         if (pending) {
             await c.cancelPending();
             return;
         }
-        const encrypt = status === 'plaintext';
-        // This device keeps the key: nothing to ask, nothing to remember.
-        if (encrypt && keyStore) {
+        // The one action left is Encrypt (the review of 2026-10-27: none on
+        // an encrypted store). This device keeps the key: nothing to ask,
+        // nothing to remember.
+        if (keyStore) {
             if (!(await c.encryptWithDevice()) && c.error) this.store.ui.toast(c.error, 5000);
             return;
         }
-        // Both are worth asking about twice: one costs the data if the
-        // passphrase is lost, the other gives up the protection.
+        // Asked twice: it costs the data if the passphrase is lost.
         const ok = await this.store.ui.confirm({
-            title: encrypt ? t('Encrypt local storage') : t('Remove encryption'),
-            text: encrypt
-                ? t(
-                      'You will be asked to set a passphrase the next time another.im starts. There is no way to recover your data if you forget it. Continue?',
-                  )
-                : t('Local storage will be written back out as plaintext the next time another.im starts. Continue?'),
+            title: t('Encrypt local storage'),
+            text: t(
+                'You will be asked to set a passphrase the next time another.im starts. There is no way to recover your data if you forget it. Continue?',
+            ),
             confirm: t('Continue'),
-            danger: !encrypt,
         });
-        if (!ok) return;
-        await (encrypt ? c.requestEncrypt() : c.requestDecrypt());
+        if (ok) await c.requestEncrypt();
     }
 
     #diagnostics(p: Preferences) {

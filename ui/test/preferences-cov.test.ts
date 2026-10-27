@@ -171,28 +171,23 @@ describe("the app's own certificates", () => {
     });
 });
 
-describe('encryption removed', () => {
-    it('asks before writing the store out as plaintext, then says it turns off at the next start', async () => {
+describe('an encrypted store', () => {
+    // One status row, and its action only when Not encrypted (the review of 2026-10-27).
+    it('offers no action, and a removal still pending keeps its Cancel', async () => {
         const r = await rig({ storageStatus: 'unlocked' });
-        const { root, settle } = await prefs(r, { section: 'about' });
-        const action = () => root.querySelector<HTMLButtonElement>('.storage-action')!;
+        const { root } = await prefs(r, { section: 'about' });
         expect(root.querySelector('.storage-status')!.textContent).toBe('Encrypted');
-        expect(action().textContent).toContain('Remove encryption…');
-        action().click();
-        await until(() => !!r.store.ui.state.dialog);
-        expect(r.store.ui.state.dialog).toMatchObject({
-            title: 'Remove encryption',
-            text: 'Local storage will be written back out as plaintext the next time another.im starts. Continue?',
-            danger: true,
-        });
-        reply(r.store, true);
-        await until(() => r.store.state.storageStatus === 'pending-decrypt');
-        await settle();
-        expect(root.querySelector('.storage-status')!.closest('.row')!.textContent).toContain('Turns off at the next start.');
-        expect(action().textContent).toContain('Cancel pending removal');
+        expect(root.querySelector('.storage-action')).toBeNull();
+        expect(root.textContent).not.toContain('Remove encryption');
         await r.stop();
+        const p = await rig({ storageStatus: 'pending-decrypt' });
+        const { root: pr } = await prefs(p, { section: 'about' });
+        expect(pr.querySelector('.storage-status')!.closest('.row')!.textContent).toContain('Turns off at the next start.');
+        expect(pr.querySelector('.storage-action')!.textContent).toContain('Cancel pending removal');
+        await p.stop();
     });
 });
+
 
 describe('Data and storage, refused', () => {
     it('a failed clear of the sent files says why', async () => {

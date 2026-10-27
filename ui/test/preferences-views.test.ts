@@ -1427,7 +1427,9 @@ describe('unlock with this device', () => {
         expect(sw.getAttribute('role')).toBe('switch');
         expect(sw.getAttribute('aria-checked')).toBe('false');
         const rows = [...root.querySelectorAll('.lock.storage .row')];
-        expect(rows.indexOf(sw.closest('.row')!)).toBeGreaterThan(rows.indexOf(root.querySelector('.storage-action')!.closest('.row')!));
+        // After the status row; no action on an encrypted store (the review of 2026-10-27).
+        expect(root.querySelector('.storage-action')).toBeNull();
+        expect(rows.indexOf(sw.closest('.row')!)).toBeGreaterThan(rows.indexOf(root.querySelector('.storage-status')!.closest('.row')!));
         sw.click();
         expect(s.actions).toEqual(['on']);
         await el.updateComplete;
@@ -1545,7 +1547,7 @@ describe('unlock with this device', () => {
 
         delete g.AndroidShell;
         const desktop = await page('unlocked');
-        expect(desktop.root.querySelector('.storage-action')).not.toBeNull();
+        expect(desktop.root.querySelector('.storage-status')).not.toBeNull();
         expect(desktop.root.querySelector('.device-unlock')).toBeNull();
         await desktop.backend.stop();
     });
