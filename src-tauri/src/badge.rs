@@ -15,8 +15,14 @@
 //!   counts across a restart, and GNOME restarts them with every unlock of
 //!   the screen (extensions are off on the lock screen).
 //! - **macOS**: the Dock's label, through Tauri.
-//! - **Windows, Android**: nothing. Windows has an overlay icon and no count;
-//!   the Android launcher counts the app's notices itself.
+//! - **Windows**: the taskbar button's overlay icon (#52), a red disc with
+//!   the count drawn in (`overlay_badge.rs`, "99+" past 99), through
+//!   `ITaskbarList3::SetOverlayIcon` on the window that asked, cleared at
+//!   0. Tauri's `set_badge_count` does nothing there. The taskbar forgets
+//!   an overlay when it makes the button again (the window shown after
+//!   hiding to the tray, Explorer restarted), so the window is subclassed
+//!   once and its last count put back on `TaskbarButtonCreated`.
+//! - **Android**: nothing; the launcher counts the app's notices itself.
 
 #[tauri::command]
 pub fn unread_badge(window: tauri::WebviewWindow, count: i64) {
@@ -29,9 +35,108 @@ pub fn unread_badge(window: tauri::WebviewWindow, count: i64) {
     {
         let _ = window.set_badge_count((count > 0).then_some(count));
     }
-    #[cfg(any(windows, target_os = "android"))]
+    #[cfg(windows)]
+    {
+        let target = window.clone();
+        let _ = window.run_on_main_thread(move || win::set(&target, count));
+    }
+    #[cfg(target_os = "android")]
     {
         let _ = (window, count);
+    }
+}
+
+#[cfg(windows)]
+mod win {
+    use std::collections::HashMap;
+    use std::ffi::c_void;
+    use std::sync::{Mutex, OnceLock};
+
+    use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, WPARAM};
+    use windows::Win32::System::Com::{CLSCTX_INPROC_SERVER, CoCreateInstance};
+    use windows::Win32::UI::Shell::{DefSubclassProc, ITaskbarList3, RemoveWindowSubclass, SetWindowSubclass, TaskbarList};
+    use windows::Win32::UI::WindowsAndMessaging::{CreateIcon, DestroyIcon, GetSystemMetrics, HICON, RegisterWindowMessageW, SM_CXSMICON, WM_NCDESTROY};
+    use windows::core::{HSTRING, w};
+
+    use crate::overlay_badge;
+
+    /// This module's id among a window's subclasses.
+    const SUBCLASS_ID: usize = 0x0BAD_6E52;
+
+    /// The last count per window (its HWND as an integer): what goes back
+    /// on when the taskbar makes the window's button again. A window in
+    /// here is subclassed.
+    fn counts() -> &'static Mutex<HashMap<isize, i64>> {
+        static COUNTS: OnceLock<Mutex<HashMap<isize, i64>>> = OnceLock::new();
+        COUNTS.get_or_init(|| Mutex::new(HashMap::new()))
+    }
+
+    /// The message Explorer sends a window whose taskbar button it made.
+    fn button_created() -> u32 {
+        static MSG: OnceLock<u32> = OnceLock::new();
+        // SAFETY: a constant, NUL-terminated string.
+        *MSG.get_or_init(|| unsafe { RegisterWindowMessageW(w!("TaskbarButtonCreated")) })
+    }
+
+    /// On the window's own (the main) thread.
+    pub fn set(window: &tauri::WebviewWindow, count: i64) {
+        let Ok(handle) = window.hwnd() else { return };
+        let hwnd = HWND(handle.0 as *mut c_void);
+        let key = hwnd.0 as isize;
+        let fresh = match counts().lock() {
+            Ok(mut map) => map.insert(key, count).is_none(),
+            Err(_) => return,
+        };
+        if fresh {
+            let _ = button_created();
+            // SAFETY: the window's own handle, on its thread; the procedure
+            // is 'static and only reads its arguments.
+            if !unsafe { SetWindowSubclass(hwnd, Some(proc_), SUBCLASS_ID, 0) }.as_bool() {
+                eprintln!("anotherim: the window could not be subclassed; its taskbar badge may go when the button is made again");
+            }
+        }
+        if let Err(err) = apply(hwnd, count) {
+            eprintln!("anotherim: the taskbar badge: {err}");
+        }
+    }
+
+    /// Put `count` on the window's taskbar button, or clear it at 0.
+    fn apply(hwnd: HWND, count: i64) -> windows::core::Result<()> {
+        // SAFETY: COM is up on the main thread (the webview's); the list is
+        // released when it drops, the icon destroyed once the taskbar has
+        // taken its copy, the pixel buffers alive across CreateIcon.
+        unsafe {
+            let list: ITaskbarList3 = CoCreateInstance(&TaskbarList, None, CLSCTX_INPROC_SERVER)?;
+            list.HrInit()?;
+            let Some(text) = overlay_badge::label(count) else {
+                return list.SetOverlayIcon(hwnd, HICON::default(), w!(""));
+            };
+            let size = GetSystemMetrics(SM_CXSMICON).clamp(16, 64) as u32;
+            let colour = overlay_badge::render(&text, size);
+            let mask = overlay_badge::and_mask(size);
+            let icon = CreateIcon(None, size as i32, size as i32, 1, 32, mask.as_ptr(), colour.as_ptr())?;
+            let done = list.SetOverlayIcon(hwnd, icon, &HSTRING::from(text.as_str()));
+            let _ = DestroyIcon(icon);
+            done
+        }
+    }
+
+    unsafe extern "system" fn proc_(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM, id: usize, _data: usize) -> LRESULT {
+        let key = hwnd.0 as isize;
+        if msg == button_created() {
+            let count = counts().lock().ok().and_then(|map| map.get(&key).copied());
+            if let Some(count) = count.filter(|n| *n > 0) {
+                let _ = apply(hwnd, count);
+            }
+        } else if msg == WM_NCDESTROY {
+            if let Ok(mut map) = counts().lock() {
+                map.remove(&key);
+            }
+            // SAFETY: our own subclass of this window, going with it.
+            let _ = unsafe { RemoveWindowSubclass(hwnd, Some(proc_), id) };
+        }
+        // SAFETY: the next procedure in the chain, with what came.
+        unsafe { DefSubclassProc(hwnd, msg, wparam, lparam) }
     }
 }
 

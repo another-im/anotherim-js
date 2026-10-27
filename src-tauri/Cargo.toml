@@ -127,7 +127,10 @@ security-framework = { version = "3", optional = true, features = ["OSX_10_15"] 
 # notifications to the main window, its procedure subclassed through UI.Shell.
 # The title bar and border in the page's colours (src/window_frame.rs,
 # window_caption): Graphics.Dwm's window attributes.
-windows = { version = "0.61", optional = true, features = ["Foundation", "Security_Credentials", "Storage_Streams", "Win32_Foundation", "Win32_Graphics_Dwm", "Win32_System_Registry", "Win32_System_RemoteDesktop", "Win32_UI_Shell"] }
+# The unread count on the taskbar button (src/badge.rs, #52): UI.Shell's
+# ITaskbarList3 made through System.Com, its overlay icon drawn with
+# UI.WindowsAndMessaging's CreateIcon.
+windows = { version = "0.61", optional = true, features = ["Foundation", "Security_Credentials", "Storage_Streams", "Win32_Foundation", "Win32_Graphics_Dwm", "Win32_System_Com", "Win32_System_Registry", "Win32_System_RemoteDesktop", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging"] }
 # IAsyncOperation and its blocking `get`, out of `windows` since 0.61.
 windows-future = { version = "0.2", optional = true }
 

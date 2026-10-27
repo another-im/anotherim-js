@@ -49,6 +49,8 @@ talks to the server.
 - A picture or file you sent directly to the contact's device opens on
   your side as soon as it is sent, not a minute or two later
   (libtacky develop cd823309). Fixes #47.
+- Windows: the taskbar button shows the unread count as a small red
+  badge ("99+" past 99), gone when everything is read. Fixes #52.
 
 ## 0.7.6 — 2026-10-27
 

@@ -67,6 +67,9 @@ pub mod console_windows;
 // that says which desktop IDs it goes to (`make test-shell`).
 #[cfg(feature = "desktop")]
 mod badge;
+// The Windows taskbar overlay's words and pixels (`badge.rs`, #52): plain
+// std (`make test-shell`).
+pub mod overlay_badge;
 #[cfg(all(feature = "desktop", unix, not(target_os = "macos"), not(target_os = "android")))]
 mod launcher;
 // The old app ID's directories moved to the new one's at start: plain std

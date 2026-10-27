@@ -406,8 +406,13 @@ one `<Item>` per contact that changed, each delivered in its own task.
 
   Outside a Flatpak every candidate is sent; a dock ignores the IDs it has
   no launcher for. macOS puts N on the Dock icon (Tauri's badge label).
-  Windows shows no count (the taskbar has only an overlay icon); Android's
-  launcher counts the app's notices by itself.
+  On Windows the count is the taskbar button's overlay icon
+  (`ITaskbarList3::SetOverlayIcon`): a red disc with N drawn in white
+  (`src-tauri/src/overlay_badge.rs`, "99+" past 99), cleared at 0, put back
+  when the taskbar makes the button again (`TaskbarButtonCreated`: the
+  window shown from the tray, Explorer restarted); Tauri's
+  `setBadgeCount` does nothing there. Android's launcher counts the app's
+  notices by itself.
 
 ## The installable app
 
