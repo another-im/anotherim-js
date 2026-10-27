@@ -18,7 +18,7 @@ import { shortJid } from './format.js';
 import { t } from '../i18n/index.js';
 import { icon } from './icon.js';
 import { sharedStyles } from './shared-styles.js';
-import { ENTER_MODE, SHOW_STICKERS, doubleEnter, newlineEnter } from '../state/preferences.js';
+import { ENTER_MODE, LINK_PREVIEWS, SHOW_STICKERS, doubleEnter, linkPreviewMode, newlineEnter } from '../state/preferences.js';
 import './composer.js';
 import './message-row.js';
 
@@ -200,11 +200,12 @@ export class AimThreadPane extends LitElement {
             th.subscribe(() => this.rev++),
             authors(store).subscribe(() => this.rev++),
             store.settings.subscribe((key) => {
-                if (key === 'message_styling' || key === SHOW_STICKERS || key === ENTER_MODE) this.rev++;
+                if (key === 'message_styling' || key === SHOW_STICKERS || key === LINK_PREVIEWS || key === ENTER_MODE) this.rev++;
             }),
         ];
         void store.settings.read('message_styling').catch(() => '');
         void store.settings.read(SHOW_STICKERS).catch(() => '');
+        void store.settings.read(LINK_PREVIEWS).catch(() => '');
         void store.settings.read(ENTER_MODE).catch(() => '');
     }
 
@@ -319,6 +320,7 @@ export class AimThreadPane extends LitElement {
         const rootTs = pane.root?.timestamp ?? 0;
         const plain = this.store ? this.store.settings.get('message_styling', '1') === '0' : false;
         const noStickers = this.store ? this.store.settings.get(SHOW_STICKERS, '1') === '0' : false;
+        const noLinkPreviews = linkPreviewMode(this.store?.settings) === 'never';
         return list.map((m, i) => {
             const from = m.from_jid ?? '';
             const next = list[i + 1];
@@ -336,6 +338,7 @@ export class AimThreadPane extends LitElement {
                 ?showAvatar=${runEnd}
                 ?plain=${plain}
                 ?noStickers=${noStickers}
+                ?noLinkPreviews=${noLinkPreviews}
                 ?highlighted=${(this.hist?.highlight ?? 0) === m.timestamp}
             ></aim-message-row>`;
         });

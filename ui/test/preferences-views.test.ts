@@ -1139,7 +1139,7 @@ describe('the settings categories', () => {
         expect(sub('notifications')).toBe('Sound, combining, muted chats');
         // The mock's engine is native, which picks its own speaker.
         expect(sub('calls')).toBe('Microphone, speaker, camera, test');
-        expect(sub('privacy')).toBe('Strangers, contact requests, typing, last active, history');
+        expect(sub('privacy')).toBe('Strangers, contact requests, typing, last active, link previews, history');
         expect(sub('storage')).toBe('Auto-download, media on disk, backup');
         // No certificates to list in a browser tab.
         expect(sub('advanced')).toBe('Log');

@@ -53,6 +53,25 @@ export const PRESERVE_HISTORY = 'preserve_history';
  */
 export const OFFLINE = 'offline';
 
+/**
+ * Link previews (XEP-0511, #41; the user, 2026-10-27: "fix the #41 while
+ * making it optional"): libtacky's installation setting `link_previews`.
+ * `never`: none is attached to what we send and none is shown; `sender`
+ * (the default): the previews other people's clients attached are shown,
+ * and ours carry none; `always`: a link we send gets one too, which means
+ * this device fetches the page once as it is sent, so the site sees our
+ * address. A received preview is only ever what its sender attached:
+ * nothing is fetched to show one.
+ */
+export const LINK_PREVIEWS = 'link_previews';
+export type LinkPreviewMode = 'never' | 'sender' | 'always';
+
+/** The link-preview mode the settings read so far say (LINK_PREVIEWS); anything unknown is the default. */
+export function linkPreviewMode(settings: { get(key: string, dflt?: string): string } | undefined | null): LinkPreviewMode {
+    const v = settings ? settings.get(LINK_PREVIEWS, 'sender') : 'sender';
+    return v === 'never' || v === 'always' ? v : 'sender';
+}
+
 /** Whether the installation is in offline mode, as far as the settings read so far say. */
 export function offlineHeld(settings: { get(key: string, dflt?: string): string }): boolean {
     return settings.get(OFFLINE, '0') === '1';
@@ -184,6 +203,7 @@ export const DEFAULTS: Readonly<Record<string, string>> = {
     [MESSAGES_FROM_STRANGERS]: '0',
     [KEEP_DECRYPTED]: '0',
     [PRESERVE_HISTORY]: '1',
+    [LINK_PREVIEWS]: 'sender',
     [FILE_TRANSFER_P2P]: '0',
     [CHAT_AVATARS]: '1',
     [SHOW_STICKERS]: '1',

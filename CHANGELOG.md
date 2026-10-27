@@ -17,6 +17,15 @@ talks to the server.
   to every one of them. A forward cannot be scheduled.
 - **Spanish.** The whole app is now in Spanish too: pick Español in
   Settings, Appearance, or let it follow a Spanish system.
+- **Link previews** (Fixes #41). A link in a message can come with a
+  card under the words: the site, the page's title, two lines of its
+  description and a small picture; tapping it asks before opening the
+  link. Only what the sender's app attached is shown: nothing is
+  fetched to show a preview, so no site learns you read it. Settings,
+  Privacy and security, Link previews: Never, Show received (the
+  default) or Send and show, where a link you send gets a preview too
+  and the site sees your address when you send it (libtacky 1.1.6,
+  XEP-0511).
 
 **Changed**
 - **Offline mode.** One switch, Offline mode in the "…" menu and the

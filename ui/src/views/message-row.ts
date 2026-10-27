@@ -15,6 +15,7 @@ import { styled, styledSpans, styledStyles, type StyledMention } from './styled.
 import './rows/location-card.js';
 import './rows/contact-card.js';
 import './rows/poll-card.js';
+import { shownPreviews } from './rows/link-card.js';
 import { mentionTarget } from '../state/mentions.js';
 import { linkStyles } from './linkify.js';
 import { sharedStyles } from './shared-styles.js';
@@ -1079,6 +1080,9 @@ export class AimMessageRow extends LitElement {
     /** "Show stickers", off: a sticker is drawn as the file share it also is. */
     @property({ type: Boolean }) noStickers = false;
 
+    /** Link previews `never` (state/preferences.ts LINK_PREVIEWS): the previews a row carries are not drawn. */
+    @property({ type: Boolean }) noLinkPreviews = false;
+
     /** The message this one answers is a sticker in view: the quote says so rather than its name. */
     @property({ type: Boolean }) replySticker = false;
     /** The row the reply answers, where the page has it: the quote reads a file from it rather than from its URL. */
@@ -1323,6 +1327,7 @@ export class AimMessageRow extends LitElement {
                 ${(m.forward_author || m.forward_from) && !m.retracted ? this.#forwarded(m) : nothing}
                 ${(m.reply_body || m.reply_kind) && !m.retracted ? this.#quote(m) : nothing}
                 ${m.retracted ? html`<div class="body retracted">${t('Message retracted')}</div>` : this.#content(m, sticker)}
+                ${m.retracted || sticker ? nothing : this.#linkCards(m)}
                 ${this.#reactions()}
                 ${modules.threads && this.threadFooter && this.threadFooter.count > 0 && !m.retracted ? this.#threadFooter(this.threadFooter) : nothing}
                 ${danger ? html`<div class="danger-line" role="note">${icon(danger === 'refused' ? 'shieldCross' : 'lockOpen', 14)}<span>${danger === 'refused' ? t('Sent from a key you refused') : t('Not encrypted')}</span></div>` : nothing}
@@ -1366,6 +1371,17 @@ export class AimMessageRow extends LitElement {
         return html`${grid.length
                 ? html`<div class="album" data-n=${Math.min(grid.length, 4)}>${grid.map(([a, i]) => this.#attachment(a, i))}</div>`
                 : nothing}${list.map(([a, i]) => this.#attachment(a, i))}${this.#body(m, true)}`;
+    }
+
+    /**
+     * The previews of the links in the words (XEP-0511, views/rows/link-card.ts),
+     * as the sender attached them: none on a card row, or while the reader
+     * keeps previews off (`noLinkPreviews`).
+     */
+    #linkCards(m: Message) {
+        if (this.noLinkPreviews || !m.link_metadata?.length || isCard(m)) return nothing;
+        const shown = shownPreviews(messageBody(m), m.link_metadata);
+        return shown.map((p) => html`<aim-link-card .preview=${p}></aim-link-card>`);
     }
 
     /** A card row's card, or null for a row drawn otherwise (its words). */

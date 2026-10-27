@@ -2551,5 +2551,10 @@
     "Needs the tray icon: turn on “Show icon in the tray” in Settings, Notifications. Until then, closing the window quits.": "Нужен значок в трее: включите «Показывать значок в трее» в разделе «Настройки», «Уведомления». До тех пор закрытие окна завершает работу программы.",
     "Sound, combining, muted chats": "Звук, объединение, заглушённые чаты",
     "Sound, combining, muted chats, tray": "Звук, объединение, заглушённые чаты, трей",
-    "Strangers, contact requests, typing, last active, history": "Незнакомцы, запросы контакта, набор текста, активность, история"
+    "Strangers, contact requests, typing, last active, link previews, history": "Незнакомцы, запросы контакта, набор текста, активность, превью ссылок, история",
+    "Link previews": "Превью ссылок",
+    "Show received": "Показывать полученные",
+    "Send and show": "Отправлять и показывать",
+    "Send and show: the site sees your address when you send a link. Received previews are never fetched.": "Отправлять и показывать: сайт видит ваш адрес, когда вы отправляете ссылку. Полученные превью никогда не загружаются.",
+    "Link preview: {title}": "Превью ссылки: {title}"
 }

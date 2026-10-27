@@ -9,6 +9,8 @@ import {
     FILE_TRANSFER_P2P,
     AUTOFETCH_MAX,
     KEEP_DECRYPTED,
+    LINK_PREVIEWS,
+    linkPreviewMode,
     PRESERVE_HISTORY,
     preservesHistory,
     MESSAGES_FROM_STRANGERS,
@@ -726,7 +728,7 @@ export class AimPreferences extends LitElement {
             {
                 id: 'privacy',
                 title: t('Privacy and security'),
-                subtitle: t('Strangers, contact requests, typing, last active, history'),
+                subtitle: t('Strangers, contact requests, typing, last active, link previews, history'),
                 icon: 'shield',
                 cards: () => [this.#privacy(p)],
             },
@@ -1462,6 +1464,31 @@ export class AimPreferences extends LitElement {
         });
     }
 
+    /**
+     * Link previews (XEP-0511, #41; the user, 2026-10-27: "fix the #41 while
+     * making it optional"), libtacky's `link_previews`: Never, Show received
+     * (the default) or Send and show. Here among the privacy rows, since the
+     * one thing it gives away is ours: sending a preview fetches the page from
+     * this device. Showing one fetches nothing (views/rows/link-card.ts).
+     */
+    #linkPreviewsRow() {
+        return choiceRow({
+            title: t('Link previews'),
+            subtitle: t('Send and show: the site sees your address when you send a link. Received previews are never fetched.'),
+            name: 'link-previews',
+            options: [
+                { value: 'never', label: t('Never') },
+                { value: 'sender', label: t('Show received') },
+                { value: 'always', label: t('Send and show') },
+            ],
+            value: linkPreviewMode(this.store.settings),
+            // A list, not the segments: "Show received" and "Send and show"
+            // do not fit three abreast at 360 px.
+            control: 'select',
+            onPick: (v) => this.store.settings.set(LINK_PREVIEWS, v),
+        });
+    }
+
     /** XEP-0319: whether contacts see how long ago we last used the app (`state/idle.ts`). */
     #idleRow() {
         return toggleRow({
@@ -1509,6 +1536,7 @@ export class AimPreferences extends LitElement {
             this.#contactsFirst(),
             this.#typingRow(),
             this.#idleRow(),
+            this.#linkPreviewsRow(),
             this.#preserveHistory(),
             this.#screenRow(),
         ]);

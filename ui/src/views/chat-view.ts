@@ -99,7 +99,7 @@ import { details } from '../state/details.js';
 import { roomHeadcount, roomSubtitle } from '../state/room-headcount.js';
 import { hasTextSelection } from './text-selection.js';
 import { deepActiveElement, dialogLayout } from './sheet.js';
-import { ENTER_MODE, SHOW_STICKERS, doubleEnter, newlineEnter } from '../state/preferences.js';
+import { ENTER_MODE, LINK_PREVIEWS, SHOW_STICKERS, doubleEnter, linkPreviewMode, newlineEnter } from '../state/preferences.js';
 import './sticker-picker.js';
 import { strangerAddress } from '../state/stranger-name.js';
 import { addressStyles, addressTag } from './address-tag.js';
@@ -1232,12 +1232,13 @@ export class AimChatView extends LitElement {
             this.#onConnState(store, bump),
             store.settings.subscribe((key) => {
                 // `contacts_first` moves the composer gate (`composer-gates.ts`).
-                if (key === 'chat_avatars' || key === 'contacts_first' || key === 'message_styling' || key === SHOW_STICKERS || key === ENTER_MODE) bump();
+                if (key === 'chat_avatars' || key === 'contacts_first' || key === 'message_styling' || key === SHOW_STICKERS || key === LINK_PREVIEWS || key === ENTER_MODE) bump();
             }),
         ];
         void store.settings.read('chat_avatars').catch(() => '');
         void store.settings.read('message_styling').catch(() => '');
         void store.settings.read(SHOW_STICKERS).catch(() => '');
+        void store.settings.read(LINK_PREVIEWS).catch(() => '');
         void store.settings.read(ENTER_MODE).catch(() => '');
     }
 
@@ -2195,6 +2196,8 @@ export class AimChatView extends LitElement {
         // "Show stickers", on unless the reader turned it off; and the
         // stickers in view, for a reply to one to say so.
         const noStickers = store ? store.settings.get(SHOW_STICKERS, '1') === '0' : false;
+        // Link previews `never`: the ones rows carry are not drawn either.
+        const noLinkPreviews = linkPreviewMode(store?.settings) === 'never';
         const stickerRows = new Set(this.messages.filter((m) => m.sticker).map((m) => m.timestamp));
         // What a reply answers, where this page holds it: its quote reads a file from the row.
         const byTs = new Map(this.messages.map((m) => [m.timestamp, m]));
@@ -2364,6 +2367,7 @@ export class AimChatView extends LitElement {
                     ?selecting=${selecting}
                     ?plain=${plain}
                     ?noStickers=${noStickers}
+                    ?noLinkPreviews=${noLinkPreviews}
                     ?replySticker=${!!m.reply_to_ts && stickerRows.has(m.reply_to_ts)}
                     .replyTarget=${(m.reply_to_ts && byTs.get(m.reply_to_ts)) || null}
                     .senderTrust=${this.#senderTrust(chat, m)}

@@ -3,6 +3,7 @@ import type { ChatEntry, Message, MessageContent, RosterItem } from '../model.js
 import { CHATS, HISTORY, ROSTER, TELEGRAM_PEER, attachment, nowUs } from './fixtures.js';
 import { findMockHandler, mockHandler, mockStartup, mockWorld } from './handlers.js';
 import { MOCK_ROOMS } from './rooms.js';
+import { BOOK_URL, MOCK_LINK_PREVIEWS, TRAIL_URL } from './link-previews.js';
 
 /*
  * The README's world (`?backend=mock&showcase`, tools/screenshots.py): the
@@ -85,8 +86,9 @@ function world(now: number) {
     const lena = omemo([
         from(LENA, 'Lena Ots', now - 70 * MINUTE, 'Are we still on for Saturday? The forecast says sun until three.'),
         mine(now - 66 * MINUTE, "Yes! I'll bring the thermos and the map."),
-        from(LENA, 'Lena Ots', now - 60 * MINUTE, 'Perfect. The lake loop is 14 km, we could stop for lunch at the old mill.', {
+        from(LENA, 'Lena Ots', now - 60 * MINUTE, `Perfect. The lake loop is 14 km, we could stop for lunch at the old mill: ${TRAIL_URL}`, {
             reactions: reacted('\u{1f44d}', ['ann@another.im'], true),
+            link_metadata: [MOCK_LINK_PREVIEWS[TRAIL_URL]!],
         }),
         from(LENA, 'Lena Ots', meet, 'Meet at the station at 8:15?', { own_id: 'sc-meet' }),
         mine(now - 45 * MINUTE, "8:15 works. I'll buy the tickets tonight.", {
@@ -128,7 +130,9 @@ function world(now: number) {
     ]);
 
     const books = omemo([
-        said(BOOKS, 'Jonas', now - 5 * HOUR, 'Next month: "The Left Hand of Darkness". Any objections?'),
+        said(BOOKS, 'Jonas', now - 5 * HOUR, `Next month: "The Left Hand of Darkness". Any objections? ${BOOK_URL}`, {
+            link_metadata: [MOCK_LINK_PREVIEWS[BOOK_URL]!],
+        }),
         said(BOOKS, 'Tomás', now - 4 * HOUR, 'None, I have been meaning to reread it.'),
         said(BOOKS, 'Jonas', now - 2 * HOUR, 'Thursday at seven, same café as last time.'),
     ]);

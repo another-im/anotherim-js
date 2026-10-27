@@ -1,4 +1,6 @@
 import type { Args, InboundFrame, JsonValue, OutboundFrame } from '../frames.js';
+import { MOCK_LINK_PREVIEWS, mockPreviewsFor } from './link-previews.js';
+import type { LinkMetadata } from '../generated/api.js';
 import type { Attachment, ChatEntry, DeviceLink, Message, MessageContent, RosterItem, StorageStatus } from '../model.js';
 import type { Transport, TransportFiles } from '../transport.js';
 import { deviceLoginUri, parseXmppUri } from '../xmpp-uri.js';
@@ -772,7 +774,14 @@ export class MockTransport implements Transport {
                 const root = thread
                     ? (this.#history[jid] ?? []).find((m) => m.own_id === thread || m.origin_id === thread || m.server_id === thread)
                     : undefined;
-                this.#outgoing(jid, { type: 'text', body: String(args.body ?? '') }, {
+                const body = String(args.body ?? '');
+                // XEP-0511 as libtacky attaches it: what the composer handed
+                // over (none when its preview was removed), else, under
+                // `link_previews` `always`, the page's (mock/link-previews.ts).
+                const given = Array.isArray(args.link_metadata) ? (args.link_metadata as unknown as LinkMetadata[]) : null;
+                const previews = given ?? (this.#settings.get('link_previews') === 'always' ? mockPreviewsFor(body) : []);
+                this.#outgoing(jid, { type: 'text', body }, {
+                    ...(previews.length ? { link_metadata: previews } : {}),
                     ...(args.thread ? { thread: String(args.thread) } : {}),
                     ...(root ? { thread_root_ts: root.timestamp } : {}),
                     ...(args.thread && args.thread_parent ? { thread_parent: String(args.thread_parent) } : {}),
@@ -793,6 +802,15 @@ export class MockTransport implements Transport {
              * reason; against anything else an attach here fails where a real
              * one would, which is at the network.
              */
+            // libtacky's `linkmeta preview` (XEP-0511): a page the mock knows,
+            // else what libtacky answers for one it could not read. Never a fetch.
+            case 'linkmeta.preview': {
+                if (this.#settings.get('link_previews') !== 'always') throw new Error('link previews are off');
+                const meta = MOCK_LINK_PREVIEWS[String(args.url ?? '')];
+                if (!meta) throw new Error('no preview');
+                return meta as unknown as JsonValue;
+            }
+
             case 'message.upload_slot': {
                 const name = String(args.name ?? 'file');
                 return {

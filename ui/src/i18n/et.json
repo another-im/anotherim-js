@@ -2403,5 +2403,10 @@
     "Needs the tray icon: turn on “Show icon in the tray” in Settings, Notifications. Until then, closing the window quits.": "Vajab salve ikooni: lülitage sisse „Näita ikooni salves” jaotises Seaded, Teavitused. Seni lõpetab akna sulgemine rakenduse.",
     "Sound, combining, muted chats": "Heli, ühendamine, vaigistatud vestlused",
     "Sound, combining, muted chats, tray": "Heli, ühendamine, vaigistatud vestlused, salv",
-    "Strangers, contact requests, typing, last active, history": "Võõrad, kontaktisoovid, tippimine, viimati aktiivne, ajalugu"
+    "Strangers, contact requests, typing, last active, link previews, history": "Võõrad, kontaktisoovid, tippimine, viimati aktiivne, lingi eelvaated, ajalugu",
+    "Link previews": "Lingi eelvaated",
+    "Show received": "Näita saadud",
+    "Send and show": "Saada ja näita",
+    "Send and show: the site sees your address when you send a link. Received previews are never fetched.": "Saada ja näita: lingi saatmisel näeb sait sinu aadressi. Saadud eelvaateid ei laadita kunagi alla.",
+    "Link preview: {title}": "Lingi eelvaade: {title}"
 }

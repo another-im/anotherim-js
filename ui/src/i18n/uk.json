@@ -2551,5 +2551,10 @@
     "Needs the tray icon: turn on “Show icon in the tray” in Settings, Notifications. Until then, closing the window quits.": "Потрібен значок у треї: увімкніть «Показувати значок у треї» в розділі «Налаштування», «Сповіщення». Доти закриття вікна завершує роботу програми.",
     "Sound, combining, muted chats": "Звук, об'єднання, заглушені чати",
     "Sound, combining, muted chats, tray": "Звук, об'єднання, заглушені чати, трей",
-    "Strangers, contact requests, typing, last active, history": "Незнайомці, запити контакту, набір тексту, активність, історія"
+    "Strangers, contact requests, typing, last active, link previews, history": "Незнайомці, запити контакту, набір тексту, активність, попередній перегляд посилань, історія",
+    "Link previews": "Попередній перегляд посилань",
+    "Show received": "Показувати отримані",
+    "Send and show": "Надсилати й показувати",
+    "Send and show: the site sees your address when you send a link. Received previews are never fetched.": "Надсилати й показувати: сайт бачить вашу адресу, коли ви надсилаєте посилання. Отримані перегляди ніколи не завантажуються.",
+    "Link preview: {title}": "Попередній перегляд посилання: {title}"
 }

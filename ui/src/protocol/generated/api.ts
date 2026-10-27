@@ -447,6 +447,56 @@ export type ColorOfReply = {
     rgb?: number[];
 };
 
+/** A device of a user on a mixed call (RFC 4575 <endpoint/>). Reserved since 1.1.6. Other fields may arrive, as strings. */
+export type ConferenceEndpoint = {
+    /** Its name, '' when none. */
+    display?: string;
+    /** The device's URI. */
+    entity: string;
+    /** What it sends. */
+    media?: ConferenceMedia[];
+    /** connected, disconnected, on-hold, muted-via-focus, pending, alerting, dialing-in, dialing-out or disconnecting (RFC 4575 §5.6.3). */
+    status?: string;
+};
+
+/** A call's conference as its mixer describes it (XEP-0298 Coin over RFC 4575 conference-info). Reserved since 1.1.6; nothing returns it yet. Other fields may arrive, as strings. */
+export type ConferenceInfo = {
+    /** The conference's URI as the mixer names it. */
+    entity?: string;
+    /** Whether the peer said it mixes the call (<conference-info xmlns='urn:xmpp:coin:1' isfocus='true'/>). */
+    focus: boolean;
+    /** The conference's subject, '' when none. */
+    subject?: string;
+    /** How many users the mixer says are on the call, which may be more than it lists. */
+    user_count?: number;
+    /** The users listed. */
+    users: ConferenceUser[];
+    /** The version of the last document merged. */
+    version?: number;
+};
+
+/** A stream an endpoint sends on a mixed call (RFC 4575 <media/>). Reserved since 1.1.6. Other fields may arrive, as strings. */
+export type ConferenceMedia = {
+    /** Its label for people, '' when none. */
+    display?: string;
+    /** The media's id within its endpoint. */
+    id: string;
+    /** sendrecv, sendonly, recvonly or inactive, '' when not said. */
+    status?: string;
+    /** audio, video, text or message. */
+    type?: string;
+};
+
+/** A user on a mixed call (RFC 4575 <user/>). Reserved since 1.1.6. Other fields may arrive, as strings. */
+export type ConferenceUser = {
+    /** The name the mixer gives, '' when none. */
+    display?: string;
+    /** The user's devices on the call. */
+    endpoints: ConferenceEndpoint[];
+    /** The user's URI as the mixer wrote it (xmpp:, sip:, ...); not verified. */
+    entity: string;
+};
+
 /** A session's state, as `conn <State>` reports it (connection.tcl). */
 export type ConnState = 'disconnected' | 'connecting' | 'authenticating' | 'binding' | 'connected' | 'waiting' | 'suspended' | 'offline';
 export const ConnStateValues = ['disconnected', 'connecting', 'authenticating', 'binding', 'connected', 'waiting', 'suspended', 'offline'] as const;
@@ -454,6 +504,24 @@ export const ConnStateValues = ['disconnected', 'connecting', 'authenticating', 
 /** What a call's video shows (XEP-0507 Jingle Content Category): `camera` or `screen`. Reserved at 0.9.9-alpha6; nothing sets it yet. */
 export type ContentCategory = 'camera' | 'screen';
 export const ContentCategoryValues = ['camera', 'screen'] as const;
+
+/** A custom emoji in a message body (XEP-0514 Emoji Markup: a XEP-0394 span holding an <emoji/> that names its picture by hash among the message's XEP-0447 files). Reserved since 1.1.6; no row carries one and `message send` refuses one. Other fields may arrive, as strings. */
+export type CustomEmoji = {
+    /** The XEP-0300 hash function naming the picture (sha-256, sha3-256, ...). */
+    algo: string;
+    /** Where the span starts, a character offset into the body. */
+    begin: number;
+    /** Where it ends (exclusive); equal to begin, the emoji is inserted there rather than replacing text. */
+    end: number;
+    /** The picture's hash under algo, base64. */
+    hash: string;
+    /** The picture's media type, '' when unknown. */
+    media_type?: string;
+    /** Its shortcode (the sticker's name, Sticker.name), '' when none. */
+    name?: string;
+    /** Where the picture is (the file's url-data source), '' when unknown. */
+    url?: string;
+};
 
 /** A XEP-0004 data form as form.tcl encodes it. Other fields may arrive, as strings. */
 export type DataForm = {
@@ -735,6 +803,18 @@ export type GroupcallStatus = {
     mode: string;
 };
 
+/** A XEP-0317 hat: a named role beyond MUC's own (a meeting's host, a class's teacher) that a room puts on occupants, shown as a badge. Since 1.1.6, reserved: nothing returns it yet. */
+export type Hat = {
+    /** Its colour as a XEP-0392 hue angle, 0 to 360; absent when the room gives none. */
+    hue?: number;
+    /** Who wears it, in muc assigned_hats only. */
+    jid?: Jid;
+    /** What it is called. */
+    title: string;
+    /** What names the hat in its room. */
+    uri: string;
+};
+
 /** The answer to `http download`. Other fields may arrive, as strings. */
 export type HttpDownloadReply = {
     /** The body, when no `path` was named and the status is 2xx; else empty. */
@@ -814,11 +894,11 @@ export type LastActivity = {
     status: string;
 };
 
-/** A preview of one link in a message body, as XEP-0511 Link Metadata carries it (reserved at 0.9.9-alpha6; no row carries one yet). Whether previews are sent or shown is the setting `link_previews`. Other fields may arrive, as strings. */
+/** A preview of one link in a message body, as XEP-0511 Link Metadata carries it (reserved at 0.9.9-alpha6, carried since 1.1.6): Message.link_metadata and the answer of `linkmeta preview`. Whether previews are sent or shown is the setting `link_previews`. A received one is what its sender attached, nothing fetched: its url is a link in the body, its texts cut (title 300, description 1000, site 100 characters) and cleared of control and bidi-override characters, its image only a `data:` URI of a PNG, JPEG, GIF or WebP its bytes confirm, 64 KiB at most decoded; one with nothing but its url is not kept. Other fields may arrive, as strings. */
 export type LinkMetadata = {
     /** The page's summary (og:description), '' when it has none. */
     description?: string;
-    /** The preview image: a `data:` URI of the thumbnail the sender attached, or '' for none. Tacky never fetches a URL the sender named. */
+    /** The preview image: a `data:` URI (`data:image/...;base64,...`) of the thumbnail the sender attached, or '' for none. Tacky never fetches a URL the sender named. One of ours is the page's og:image when it is at most 32 KiB (Tacky draws no thumbnails), else ''. */
     image?: string;
     /** The site's name (og:site_name), '' when it has none. */
     site?: string;
@@ -862,10 +942,24 @@ export type LogTail = {
     truncated: boolean;
 };
 
+/** Which messages the account's archive keeps when neither of its lists names the JID (XEP-0441 MAM Preferences; reserved since 1.1.6): `always`, `never`, or `roster` (only those with a roster contact). */
+export type MamDefault = 'always' | 'never' | 'roster';
+export const MamDefaultValues = ['always', 'never', 'roster'] as const;
+
 /** A reply or event object; fields not listed arrive as strings. Other fields may arrive, as strings. */
 export type MamMetadataReply = {
     end_timestamp?: number;
     start_timestamp?: number;
+};
+
+/** The account's archiving preferences, as its archive answers them (XEP-0441 <prefs xmlns='urn:xmpp:mam:2'/>). Reserved since 1.1.6; nothing returns it yet. */
+export type MamPrefs = {
+    /** Bare JIDs whose messages are always archived. */
+    always: Jid[];
+    /** What is archived for a JID neither list names. */
+    default: MamDefault;
+    /** Bare JIDs whose messages are never archived. */
+    never: Jid[];
 };
 
 /** A reply or event object; fields not listed arrive as strings. Other fields may arrive, as strings. */
@@ -888,6 +982,18 @@ export type MediaStatus = {
     reason: string;
     /** The backend -media-backend named: webrtc, datachannel, host, remote or auto (whichever of webrtc and datachannel this build carries; `backend` says which opened). The old names (its first name, another-rtc and rtc) are reported as datachannel, which they are read as. */
     requested: string;
+};
+
+/** An HTTP online meeting (XEP-0483): its service type and the URLs to join and to create it. Reserved since 1.1.6; nothing returns it yet. Other fields may arrive, as strings. */
+export type Meeting = {
+    /** Its description, '' when none. */
+    desc?: string;
+    /** What the requester opens first to create and configure it (<initiate><url/>), '' when the server created it already. */
+    initiate_url?: string;
+    /** The meeting service's type (jitsi, galene, ...). */
+    type: string;
+    /** What invitees open to join (the invitation's <external uri/>). */
+    url: string;
 };
 
 /** A mention in a message's body: who is named, and where. A XEP-0372 reference gives begin, end and uri; since 1.0.5 a XEP-0513 explicit mention (urn:xmpp:mentions:0) is read and sent as well, and sets kind with jid, occupant_id or role. A reference and an explicit mention of the same person over the same span are one Mention. `message send` sends a person (kind `user` or unset) as a reference and, where it knows who that is, a <mention/> by occupant id or bare JID beside it; a group (`everyone`, `role`) as a <mention/> alone. Other fields may arrive, as strings. */
@@ -922,6 +1028,8 @@ export type Message = {
     caption_ts?: TimestampUs;
     /** Absent on a retracted row, which is a tombstone with no payload. */
     content?: MessageContent;
+    /** Reserved since 1.1.6 (XEP-0514 Emoji Markup): the custom emoji of the body, in body order; unset today. */
+    custom_emoji?: CustomEmoji[];
     edited: boolean;
     edited_ts: TimestampUs;
     /** How the row is protected: `omemo` (OMEMO, either version: `omemo_profiles` says which), `otr` (since 1.1.0: a row of an OTR v3 secret chat, ChatEntry kind `secret`, kept on this device only: never archived, synced, backed up, searched or previewed in a notification), `mtproto` (since 1.1.3: a row of a Telegram secret chat, ChatEntry kind `mtproto`, kept the same way; its origin_id is Telegram's random_id), empty for cleartext, or `unreadable:<namespace>` for a message encrypted with a method tacky cannot read (XEP-0380; e.g. `unreadable:urn:xmpp:openpgp:0`), whose body is then tacky's notice naming the method, not the sender's fallback text. */
@@ -947,7 +1055,7 @@ export type Message = {
     has_history?: boolean;
     is_outgoing: boolean;
     jid?: Jid;
-    /** Reserved (XEP-0511 link metadata): previews of the links in the body, as the sender attached them, shown or not by the setting `link_previews`; unset today. Not to be confused with `links`. */
+    /** Since 1.1.6 (XEP-0511 Link Metadata): previews of the links in the body as the sender attached them, at most 4, in the order sent; on our own row the one we attached. Absent when none, on a tombstone and while the setting `link_previews` is `never`. Kept as the message first came: a correction leaves them. Not to be confused with `links`. */
     link_metadata?: LinkMetadata[];
     links?: string[];
     /** Since 1.0.0-beta2. XEP-0245: true when the shown text (a text row's body, a media row's caption) begins with `/me ` -- the space included, so `/me` alone or `/me` and a newline is plain text -- in a 1:1 chat, a room PM or a groupchat; a correction is judged by its new body. The row is a third-person action: the host draws the sender's name (the nick in a room) in the place of `/me`, then the text after `/me `, which is what `styled` is parsed from on such a row; the body keeps the command as sent. Absent otherwise. `message send` sends a body beginning `/me ` as it is. */
@@ -1165,6 +1273,36 @@ export type MicroblogPost = {
     xhtml?: string;
 };
 
+/** A XEP-0369 MIX channel: its information node and, for one the account is in, our place in it. Reserved at 1.1.6; nothing returns it yet. Other fields may arrive, as strings. */
+export type MixChannel = {
+    /** The JIDs its information node names as contacts. */
+    contact?: Jid[];
+    /** Its description, '' when none. */
+    description?: string;
+    /** The channel's bare JID. */
+    jid: Jid;
+    /** Its name, '' when none. */
+    name?: string;
+    /** Our nick in it, '' when none. */
+    nick?: string;
+    /** The nodes we are subscribed to (urn:xmpp:mix:nodes:*). */
+    nodes?: string[];
+    /** Our stable participant id in it (the roster's annotation, the join's answer), '' for a channel we are not in. */
+    participant_id?: string;
+};
+
+/** One participant of a XEP-0369 MIX channel (an item of its participants node). Reserved at 1.1.6; nothing returns it yet. Other fields may arrive, as strings. */
+export type MixParticipant = {
+    /** Whether a client of theirs is online in the channel (XEP-0403), where the channel shares presence. */
+    available?: boolean;
+    /** The stable participant id (the item's id). */
+    id: string;
+    /** Their real bare JID, absent in a channel that hides it (XEP-0404). */
+    jid?: Jid;
+    /** Their nick, '' when none. */
+    nick?: string;
+};
+
 /** The last XEP-0107 mood a JID published, ours included (mood get, list, <Changed>); a mood past its expiry is none. */
 export type Mood = {
     /** Since 1.1.0-beta1: when the mood ends by itself (urn:tacky:pep-expiry:0, libtacky's own extension), 0 for no end. A mood past it reads as none. */
@@ -1255,6 +1393,20 @@ export type MucHistory = {
     seconds?: number;
     /** Only the messages since this XEP-0082 date and time, e.g. 2026-09-30T12:00:00Z. */
     since?: string;
+};
+
+/** One XEP-0488 token invite to a room (muc invite_links). Since 1.1.6, reserved: nothing returns it yet. */
+export type MucInviteLink = {
+    /** Who made it, as the room says; absent when it does not. */
+    creator?: string;
+    /** Seconds it is still accepted for (its `delay`); absent when it has no time limit. */
+    expires_in?: number;
+    /** The token, what revoke_invite_link takes. */
+    token: string;
+    /** The xmpp: URI carrying it (xmpp:room@service?join;password=TOKEN). */
+    uri: string;
+    /** How many more people it admits (its `counter`); absent when it has no count. */
+    uses_left?: number;
 };
 
 /** A room we are now in. */
@@ -1425,6 +1577,8 @@ export type OAuthBegin = {
 export type Occupant = {
     affiliation?: string;
     caps: OccupantCaps;
+    /** The XEP-0317 hats the occupant wears, as their presence says. Since 1.1.6, reserved: never set yet. */
+    hats?: Hat[];
     jid?: Jid;
     nick: string;
     /** Their XEP-0421 occupant id, stable across nick changes; "" unless the room vouches for occupant ids (MucRoomInfo.occupant_id). */
@@ -2745,8 +2899,12 @@ export type BlockingReportArgs = {
     jid: Jid;
     /** `spam` or `abuse`. */
     reason: ReportReason;
+    /** Since 1.1.6 (XEP-0377 0.4): the user lets the server forward the report to the reported JID's server (<report-origin/>). Default 0. */
+    report_origin?: boolean | 0 | 1;
     /** The user's words to the server's admins. */
     text?: string;
+    /** Since 1.1.6 (XEP-0377 0.4): the user lets the server forward the report to third parties such as block-list services (<third-party/>). Default 0. */
+    third_party?: boolean | 0 | 1;
 };
 
 export type BlockingSupportedArgs = {
@@ -2891,6 +3049,13 @@ export type CallsAcceptArgs = {
     /** The account's bare JID. */
     acc: Jid;
     /** The session id (a call, a transfer or a Jingle session). */
+    sid: string;
+};
+
+export type CallsConferenceInfoArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+    /** The call. */
     sid: string;
 };
 
@@ -3828,6 +3993,13 @@ export type JinglefileTransportsArgs = {
     acc: Jid;
 };
 
+export type LinkmetaPreviewArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+    /** The link, an http(s) URL as it appears in the body. */
+    url: string;
+};
+
 export type LogGetFileArgs = Record<string, never>;
 
 export type LogGetLevelArgs = {
@@ -3910,6 +4082,11 @@ export type MamMetadataArgs = {
     to?: Jid;
 };
 
+export type MamPrefsArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+};
+
 export type MamQueryArgs = {
     /** The account's bare JID. */
     acc: Jid;
@@ -3933,6 +4110,17 @@ export type MamQueryArgs = {
     with?: string;
 };
 
+export type MamSetPrefsArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+    /** Bare JIDs always archived; absent is none. */
+    always?: Jid[];
+    /** What is archived for a JID neither list names. */
+    default: MamDefault;
+    /** Bare JIDs never archived; absent is none. */
+    never?: Jid[];
+};
+
 export type MediaBackendArgs = Record<string, never>;
 
 export type MediaBackendsArgs = Record<string, never>;
@@ -3949,6 +4137,71 @@ export type MediaHostEventArgs = {
 export type MediaListArgs = Record<string, never>;
 
 export type MediaStatusArgs = Record<string, never>;
+
+export type MeetingsAcceptArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+    /** The invitation's message id (<Invited>'s id, or what invite answered). */
+    id: string;
+    /** The other side of the invitation: who it went to (retract) or who sent it. */
+    jid: Jid;
+};
+
+export type MeetingsCreateArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+    /** A description for people. */
+    desc?: string;
+    /** The meeting's name to ask for; the server picks one when left out (and refuses one in use). */
+    id?: string;
+    /** One of services' types. */
+    type: string;
+};
+
+export type MeetingsInviteArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+    /** Its description. */
+    desc?: string;
+    /** Who to invite: a bare JID, or a room. */
+    jid: Jid;
+    /** The meeting's type (Meeting.type). */
+    type: string;
+    /** The meeting's URL (Meeting.url). */
+    url: string;
+};
+
+export type MeetingsLeaveArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+    /** The invitation's message id (<Invited>'s id, or what invite answered). */
+    id: string;
+    /** The other side of the invitation: who it went to (retract) or who sent it. */
+    jid: Jid;
+};
+
+export type MeetingsRejectArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+    /** The invitation's message id (<Invited>'s id, or what invite answered). */
+    id: string;
+    /** The other side of the invitation: who it went to (retract) or who sent it. */
+    jid: Jid;
+};
+
+export type MeetingsRetractArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+    /** The invitation's message id (<Invited>'s id, or what invite answered). */
+    id: string;
+    /** The other side of the invitation: who it went to (retract) or who sent it. */
+    jid: Jid;
+};
+
+export type MeetingsServicesArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+};
 
 export type MessageCancelArgs = {
     /** The account's bare JID. */
@@ -4235,6 +4488,10 @@ export type MessageSendArgs = {
     body: string;
     /** The chat's JID. */
     chat: Jid;
+    /** Reserved since 1.1.6 (XEP-0514 Emoji Markup): custom emoji in the body, offsets into body as given. Not implemented: a send naming any fails with "not implemented: message send -custom_emoji (XEP-0514; reserved in the API at 1.1.6)" before anything is stored or sent; empty or absent, the send is as before. */
+    custom_emoji?: CustomEmoji[];
+    /** Since 1.1.6 (XEP-0511, module `linkmeta`). Default true: with the setting `link_previews` `always`, a preview of the body's first https link is attached (from `linkmeta preview`'s cache, else fetched now; the row is stored and drawn at once, and the stanza goes once the preview is there or after 5 s without it; a scheduled send or a reply takes only a cached one). False: no preview, as when the composer's preview was removed. Ignored under any other setting. */
+    link_preview?: boolean | 0 | 1;
     /** Mentions in body, offsets into body as given; one out of the body or naming no xmpp: JID is an error and nothing is sent. A person (kind unset or `user`) needs begin, end and uri, and goes out as a XEP-0372 reference and, since 1.0.5, a XEP-0513 <mention/>: by the occupant_id or bare jid given, else by the occupant id (room vouching for ids) or real JID (a non-anonymous room alone) of whoever is in the room under the uri's nick; since 1.1.5 a room that neither vouches for ids nor says it is non-anonymous (or has not answered its disco#info) is never sent a real JID a moderator sees there, and a jid given beside a room/nick uri is dropped, else by the uri's bare JID when it names no room occupant; an occupant known by neither gets the reference alone. Since 1.0.5 kind `everyone` and kind `role` (role moderator, participant or visitor) mention the room or a role in it (#channel, #moderators, ...) with no reference; their begin, end and uri are optional, and outside a room they are an error. The row keeps what was sent, and a retry sends it again; noping and active are not sent. */
     mentions?: Mention[];
     /** The stamp of the message this one answers (XEP-0461). */
@@ -4473,6 +4730,17 @@ export type MicroblogRetractArgs = {
     id: string;
 };
 
+export type MicroblogRetractCommentArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+    /** The comment's item id (MicroblogPost.id of the comment). */
+    comment: string;
+    /** The post's item id. */
+    id: string;
+    /** The post's author (MicroblogPost.jid of the post). */
+    jid: Jid;
+};
+
 export type MicroblogSubscribeArgs = {
     /** The account's bare JID. */
     acc: Jid;
@@ -4485,6 +4753,144 @@ export type MicroblogUnsubscribeArgs = {
     acc: Jid;
     /** Whose microblog. */
     jid: Jid;
+};
+
+export type MixAccessArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+    /** The channel's bare JID (local@mix-service). */
+    channel: Jid;
+    /** `allowed` or `banned`. */
+    list: string;
+};
+
+export type MixConfigArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+    /** The channel's bare JID (local@mix-service). */
+    channel: Jid;
+};
+
+export type MixCreateArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+    /** The channel's local name; the service picks one when left out. */
+    channel?: string;
+    /** The MIX service's JID (a disco#info identity conference/mix). */
+    service: Jid;
+};
+
+export type MixDestroyArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+    /** The channel's bare JID (local@mix-service). */
+    channel: Jid;
+};
+
+export type MixInfoArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+    /** The channel's bare JID (local@mix-service). */
+    channel: Jid;
+};
+
+export type MixInviteArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+    /** The channel's bare JID (local@mix-service). */
+    channel: Jid;
+    /** The invitee's bare JID. */
+    invitee: Jid;
+};
+
+export type MixJoinArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+    /** The channel's bare JID (local@mix-service). */
+    channel: Jid;
+    /** The nick to take in it; the channel's own choice or none when left out. */
+    nick?: string;
+    /** Whether to share our presence with the channel and follow its participants' (XEP-0403); 1 when left out. */
+    presence?: boolean | 0 | 1;
+};
+
+export type MixLeaveArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+    /** The channel's bare JID (local@mix-service). */
+    channel: Jid;
+};
+
+export type MixListArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+};
+
+export type MixMessagesArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+    /** Page backwards from this archive id (the oldest the previous page answered); the newest page when left out. */
+    before?: string;
+    /** The channel's bare JID (local@mix-service). */
+    channel: Jid;
+    /** At most this many; 50 when left out. */
+    max?: number;
+};
+
+export type MixParticipantsArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+    /** The channel's bare JID (local@mix-service). */
+    channel: Jid;
+};
+
+export type MixRegisterNickArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+    /** The nick. */
+    nick: string;
+    /** The MIX service's JID. */
+    service: Jid;
+};
+
+export type MixRetractArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+    /** The channel's bare JID (local@mix-service). */
+    channel: Jid;
+    /** The message's id in the channel (its stanza id). */
+    id: string;
+};
+
+export type MixSetAccessArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+    /** 1 (the default) to add it, 0 to remove it. */
+    add?: boolean | 0 | 1;
+    /** The channel's bare JID (local@mix-service). */
+    channel: Jid;
+    /** A bare JID or a domain. */
+    jid: string;
+    /** `allowed` or `banned`. */
+    list: string;
+};
+
+export type MixSetConfigArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+    /** The channel's bare JID (local@mix-service). */
+    channel: Jid;
+    /** A data form, as the form helpers encode it (config's answer, filled). */
+    form: Dict;
+};
+
+export type MixSetNickArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+    /** The channel's bare JID (local@mix-service). */
+    channel: Jid;
+    /** The nick, "" for the channel's choice. */
+    nick: string;
 };
 
 export type MoodClearArgs = {
@@ -4635,11 +5041,42 @@ export type MucAnswerVoiceRequestArgs = {
     requester?: Jid;
 };
 
+export type MucAssignHatArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+    /** The room's bare JID. */
+    jid: Jid;
+    /** The hat's URI, what names it in the room. */
+    uri: string;
+    /** The bare JID of the person who wears it. */
+    user: Jid;
+};
+
+export type MucAssignedHatsArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+    /** The room's bare JID. */
+    jid: Jid;
+};
+
 export type MucCancelConfigArgs = {
     /** The account's bare JID. */
     acc: Jid;
     /** The room's bare JID. */
     jid: Jid;
+};
+
+export type MucCreateHatArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+    /** Its colour as a XEP-0392 hue angle, 0 to 360; the room's choice when left out. */
+    hue?: number;
+    /** The room's bare JID. */
+    jid: Jid;
+    /** What the hat is called, shown beside its wearers. */
+    title: string;
+    /** The hat's URI, what names it in the room. */
+    uri: string;
 };
 
 export type MucCreateInstantArgs = {
@@ -4680,6 +5117,15 @@ export type MucDeclineInviteArgs = {
     reason?: string;
     /** The invite message's timestamp. */
     timestamp: TimestampUs;
+};
+
+export type MucDestroyHatArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+    /** The room's bare JID. */
+    jid: Jid;
+    /** The hat's URI, what names it in the room. */
+    uri: string;
 };
 
 export type MucDestroyRoomArgs = {
@@ -4756,6 +5202,13 @@ export type MucHasVoiceArgs = {
     jid: Jid;
 };
 
+export type MucHatsArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+    /** The room's bare JID. */
+    jid: Jid;
+};
+
 export type MucInviteArgs = {
     /** The account's bare JID. */
     acc: Jid;
@@ -4765,6 +5218,13 @@ export type MucInviteArgs = {
     reason?: string;
     /** Who to invite. */
     to: Jid;
+};
+
+export type MucInviteLinksArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+    /** The room's bare JID. */
+    jid: Jid;
 };
 
 export type MucIsJoinedArgs = {
@@ -5009,6 +5469,17 @@ export type MucSubjectArgs = {
     jid: Jid;
 };
 
+export type MucUnassignHatArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+    /** The room's bare JID. */
+    jid: Jid;
+    /** The hat's URI, what names it in the room. */
+    uri: string;
+    /** The bare JID of the person who wears it. */
+    user: Jid;
+};
+
 export type MucsubSubscribeArgs = {
     /** The account's bare JID. */
     acc: Jid;
@@ -5137,6 +5608,13 @@ export type OmemoAcceptIdentityArgs = {
 export type OmemoAccountJidArgs = {
     /** The account's bare JID. */
     acc: Jid;
+};
+
+export type OmemoApplyTrustUriArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+    /** The xmpp:JID?trust-message;... URI. */
+    uri: string;
 };
 
 export type OmemoAutoTrustArgs = {
@@ -5302,6 +5780,13 @@ export type OmemoTrustListArgs = {
     acc: Jid;
     /** The JID the call is about (a contact, a room or a service, as the method says). */
     jid: Jid;
+};
+
+export type OmemoTrustUriArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+    /** Whose keys; the account's own when left out. */
+    jid?: Jid;
 };
 
 export type OmemoWipeOwnDeviceArgs = {
@@ -5633,6 +6118,15 @@ export type RegisterConnectArgs = {
     url?: string;
 };
 
+export type RegisterCreateAccountArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+    /** Whether the invitee and the inviter are added to each other's roster once the account is made (the form's roster-subscription); the server's default when left out. */
+    roster?: boolean | 0 | 1;
+    /** The user name of the account set aside; the server picks one when left out, or lets the invitee choose. */
+    username?: string;
+};
+
 export type RegisterFormArgs = {
     /** The session's token; the only session when left out. */
     token?: string;
@@ -5928,11 +6422,31 @@ export type SettingUntrustCertificateArgs = {
     host: string;
 };
 
+export type SpacesAddRoomArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+    /** The space's JID. */
+    jid: Jid;
+    /** The room's name in the space; the room's own when left out. */
+    name?: string;
+    /** The room's bare JID. */
+    room: Jid;
+};
+
 export type SpacesCreateArgs = {
     /** The account's bare JID. */
     acc: Jid;
     /** The space's name. */
     name: string;
+    /** Since 1.1.6: a private space (pubsub access model authorize: its owner lets each member in) rather than a public one anyone may join (open), the default. */
+    private?: boolean | 0 | 1;
+};
+
+export type SpacesDeleteArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+    /** The space's JID. */
+    jid: Jid;
 };
 
 export type SpacesJoinArgs = {
@@ -5952,6 +6466,15 @@ export type SpacesLeaveArgs = {
 export type SpacesListArgs = {
     /** The account's bare JID. */
     acc: Jid;
+};
+
+export type SpacesRemoveRoomArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+    /** The space's JID. */
+    jid: Jid;
+    /** The room's bare JID. */
+    room: Jid;
 };
 
 export type StickersAddArgs = {
@@ -6349,6 +6872,17 @@ export type WebxdcSendAppArgs = {
     path: string;
 };
 
+export type WebxdcSendRealtimeArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+    /** The instance. */
+    app_id: string;
+    /** The bytes the app sends. */
+    data: Base64;
+    /** The chat's bare JID (a contact or a room). */
+    jid: Jid;
+};
+
 export type WebxdcSendUpdateArgs = {
     /** The account's bare JID. */
     acc: Jid;
@@ -6549,6 +7083,16 @@ export type CallsActiveEvent = {
     sid?: string;
     /** When the call first connected, in microseconds since the epoch: the same across an ICE restart, so a call timer runs from the start. Since 1.0.0-rc5. */
     since?: TimestampUs;
+};
+
+/** The peer of a call announced itself a mixer, or sent new conference information (XEP-0298); the whole merged state. No Tacky module emits it today. */
+export type CallsConferenceInfoEvent = {
+    /** The account the event is about. */
+    acc: Jid;
+    /** The conference as it now stands. */
+    info: ConferenceInfo;
+    /** The call. */
+    sid: string;
 };
 
 /** A call's encryption was established. */
@@ -7166,6 +7710,40 @@ export type MediaHostCommandEvent = {
     volume?: number;
 };
 
+/** An invitee answered an invitation the account sent: accepted, rejected or left the meeting. No Tacky module emits it today. */
+export type MeetingsAnsweredEvent = {
+    /** The account the event is about. */
+    acc: Jid;
+    /** accept, reject or left. */
+    answer: string;
+    /** The invitation's message id. */
+    id: string;
+    /** Who answered. */
+    jid: Jid;
+};
+
+/** Someone invited the account to an online meeting. No Tacky module emits it today. */
+export type MeetingsInvitedEvent = {
+    /** The account the event is about. */
+    acc: Jid;
+    /** The invitation's message id, what accept, reject and leave take. */
+    id: string;
+    /** Who invited (a bare JID, or the room it came through). */
+    jid: Jid;
+    /** The meeting. */
+    meeting: Meeting;
+};
+
+/** An invitation to the account was withdrawn by its sender. No Tacky module emits it today. */
+export type MeetingsRetractedEvent = {
+    /** The account the event is about. */
+    acc: Jid;
+    /** The invitation's message id. */
+    id: string;
+    /** Who withdrew it. */
+    jid: Jid;
+};
+
 /** A message from a blocked sender was dropped. */
 export type MessageBlockedEvent = {
     /** The account the event is about. */
@@ -7362,6 +7940,56 @@ export type MicroblogRetractedEvent = {
     id: string;
     /** Whose post it was. */
     jid: Jid;
+};
+
+/** The account's channels changed (joined, left, or one's information); mix list has the new state. No Tacky module emits it today. */
+export type MixChangedEvent = {
+    /** The account the event is about. */
+    acc: Jid;
+};
+
+/** A contact sent the account an invitation to a channel (XEP-0407 <invitation/>). No Tacky module emits it today. */
+export type MixInvitedEvent = {
+    /** The account the event is about. */
+    acc: Jid;
+    /** The channel's bare JID. */
+    channel: Jid;
+    /** Who invited us, as the invitation names them. */
+    inviter: Jid;
+    /** The message's body, '' when none. */
+    text?: string;
+    /** The invitation's token, which a join presents. */
+    token: string;
+};
+
+/** A channel's participants node changed; mix participants has the new list. No Tacky module emits it today. */
+export type MixParticipantsChangedEvent = {
+    /** The account the event is about. */
+    acc: Jid;
+    /** The channel's bare JID. */
+    channel: Jid;
+};
+
+/** A participant's presence in a channel changed (XEP-0403). No Tacky module emits it today. */
+export type MixPresenceChangedEvent = {
+    /** The account the event is about. */
+    acc: Jid;
+    /** Whether that client is online. */
+    available: boolean;
+    /** The channel's bare JID. */
+    channel: Jid;
+    /** The participant's real full JID, '' in a channel that hides it. */
+    jid?: string;
+    /** The participant's nick, '' when none. */
+    nick?: string;
+    /** The participant's stable id. */
+    participant: string;
+    /** The client's resource behind the participant's proxy JID. */
+    resource?: string;
+    /** Its <show/>, '' for plain available. */
+    show?: string;
+    /** Its <status/> text, '' when none. */
+    status?: string;
 };
 
 /** A JID's mood changed: a contact's, ours from this device or from another of our devices, or one reached its expiry (mood ""). Said once per change (our publish and the server's echo of it are one). */
@@ -8203,6 +8831,16 @@ export type StoriesPublishedEvent = {
     story: Story;
 };
 
+/** A story was retracted by its publisher or expired; a host drops it. No Tacky module emits it today. */
+export type StoriesRetractedEvent = {
+    /** The account the event is about. */
+    acc: Jid;
+    /** The story's id (Story.id). */
+    id: string;
+    /** Whose story it was. */
+    jid: Jid;
+};
+
 /** The tags or the active one changed, here or on another device: the whole list and the active id, so a host redraws its tabs from the event alone. */
 export type TagsChangedEvent = {
     /** The active tag's id. */
@@ -8248,6 +8886,20 @@ export type VideoPreferredCameraEvent = {
     id?: string;
 };
 
+/** Realtime data of an app instance arrived from a peer online now; it is not stored. No Tacky module emits it today. */
+export type WebxdcRealtimeEvent = {
+    /** The account the event is about. */
+    acc: Jid;
+    /** The instance. */
+    app_id: string;
+    /** The bytes. */
+    data: Base64;
+    /** Who sent it: a contact's bare JID, or a room occupant's occupant id (XEP-0421). */
+    from: string;
+    /** The chat's bare JID. */
+    jid: Jid;
+};
+
 /** A state update of an app instance arrived (or ours was stored); fetch it with `webxdc updates`. No Tacky module emits it today. */
 export type WebxdcUpdateEvent = {
     /** The account the event is about. */
@@ -8279,6 +8931,7 @@ export interface TackyEvents {
     'bookmarks.Changed': BookmarksChangedEvent;
     'bookmarks.RoomState': BookmarksRoomStateEvent;
     'calls.Active': CallsActiveEvent;
+    'calls.ConferenceInfo': CallsConferenceInfoEvent;
     'calls.Encryption': CallsEncryptionEvent;
     'calls.Ended': CallsEndedEvent;
     'calls.Failed': CallsFailedEvent;
@@ -8333,6 +8986,9 @@ export interface TackyEvents {
     'http.Progress': HttpProgressEvent;
     'mam.QueryEnd': MamQueryEndEvent;
     'media.HostCommand': MediaHostCommandEvent;
+    'meetings.Answered': MeetingsAnsweredEvent;
+    'meetings.Invited': MeetingsInvitedEvent;
+    'meetings.Retracted': MeetingsRetractedEvent;
     'message.Blocked': MessageBlockedEvent;
     'message.CatchupDone': MessageCatchupDoneEvent;
     'message.CatchupStarted': MessageCatchupStartedEvent;
@@ -8353,6 +9009,10 @@ export interface TackyEvents {
     'microblog.Comment': MicroblogCommentEvent;
     'microblog.Post': MicroblogPostEvent;
     'microblog.Retracted': MicroblogRetractedEvent;
+    'mix.Changed': MixChangedEvent;
+    'mix.Invited': MixInvitedEvent;
+    'mix.ParticipantsChanged': MixParticipantsChangedEvent;
+    'mix.PresenceChanged': MixPresenceChangedEvent;
     'mood.Changed': MoodChangedEvent;
     'mtproto.Error': MtprotoErrorEvent;
     'mtproto.Nudge': MtprotoNudgeEvent;
@@ -8432,10 +9092,12 @@ export interface TackyEvents {
     'storage.Split': StorageSplitEvent;
     'storage.Unlocked': StorageUnlockedEvent;
     'stories.Published': StoriesPublishedEvent;
+    'stories.Retracted': StoriesRetractedEvent;
     'tags.Changed': TagsChangedEvent;
     'tune.Changed': TuneChangedEvent;
     'vcard.Update': VcardUpdateEvent;
     'video.PreferredCamera': VideoPreferredCameraEvent;
+    'webxdc.Realtime': WebxdcRealtimeEvent;
     'webxdc.Update': WebxdcUpdateEvent;
 }
 
@@ -8859,6 +9521,11 @@ export class CallsWire {
     /** Answer an incoming call. */
     accept<T = string>(args: CallsAcceptArgs): Promise<T> {
         return this.#backend.request<T>('calls', 'accept', args);
+    }
+
+    /** The conference information a call's mixer last sent (XEP-0298 Coin, RFC 4575): who is on the call through the peer and what each sends. Empty `users` when the peer does not mix the call. Reserved since 1.1.6 and not implemented: every call answers the error "not implemented: calls conference_info (XEP-0298; reserved in the API at 1.1.6)" and sends nothing. */
+    conference_info<T = ConferenceInfo>(args: CallsConferenceInfoArgs): Promise<T> {
+        return this.#backend.request<T>('calls', 'conference_info', args);
     }
 
     /** The page's data channel drained below its low-water mark (the remote media backend). */
@@ -9565,6 +10232,20 @@ export class JinglefileWire {
     }
 }
 
+/** XEP-0511 Link Metadata (0.1.1), since 1.1.6: link previews as the sender attaches them (an <rdf:Description/> of OpenGraph properties beside the body; under OMEMO 2 inside the envelope, and never beside a ciphertext: the legacy OMEMO profile carries none), under the setting `link_previews`, shown as Message.link_metadata. Ours are made by this device and no other: with `link_previews` `always`, `message send` fetches the body's first https link (or takes what `preview` fetched in the last 10 minutes) over the public-only path (https, public addresses only, a redirect's too; never through or around a proxy: an account with a proxy, Tor or I2P makes none; none while `offline`), its HTML up to 1 MiB within 4 s and its og:image up to 32 KiB within 2 s, and waits 5 s at most before the message goes without it. A receiver never fetches anything for a preview. The XEP defines no disco feature, and none is advertised. */
+export class LinkmetaWire {
+    readonly #backend: WireBackend;
+
+    constructor(backend: WireBackend) {
+        this.#backend = backend;
+    }
+
+    /** The preview Tacky attaches to a link we send (its title, description, site and a data: thumbnail), for a composer to show before the message goes; a `message send` of a body whose first https link it is, within 10 minutes, attaches this one without fetching again. Fetching the page reveals interest in it as opening it would (XEP-0511 7), so the host asks only while `link_previews` is `always`. Errors: "linkmeta preview: link_previews is not always", "... a preview is made of an https link only", "... offline", "... the account goes through a proxy", and, once fetched, "linkmeta preview: <why>" for a page that failed or has nothing to show (no title, description or small image), which is remembered as the preview is. */
+    preview<T = LinkMetadata>(args: LinkmetaPreviewArgs): Promise<T> {
+        return this.#backend.request<T>('linkmeta', 'preview', args);
+    }
+}
+
 /** The log file and levels, so a host writes into the same log as the backend. */
 export class LogWire {
     readonly #backend: WireBackend;
@@ -9619,7 +10300,7 @@ export class LogWire {
     }
 }
 
-/** XEP-0313 message archive queries and the archive's capabilities. */
+/** XEP-0313 message archive queries and the archive's capabilities; XEP-0441 archiving preferences (`prefs`, `set_prefs`) are reserved since 1.1.6 and not implemented. */
 export class MamWire {
     readonly #backend: WireBackend;
 
@@ -9647,9 +10328,19 @@ export class MamWire {
         return this.#backend.request<T>('mam', 'metadata', args);
     }
 
+    /** The account's archiving preferences, asked of its archive (XEP-0441: an IQ get of <prefs xmlns='urn:xmpp:mam:2'/>); a server that does not let them be configured answers feature-not-implemented. Reserved since 1.1.6, not implemented: every call answers the error "not implemented: mam prefs (XEP-0441; reserved in the API at 1.1.6)", sends nothing and changes nothing. */
+    prefs<T = MamPrefs>(args: MamPrefsArgs): Promise<T> {
+        return this.#backend.request<T>('mam', 'prefs', args);
+    }
+
     /** Query the archive directly. */
     query<T = MamQueryReply>(args: MamQueryArgs): Promise<T> {
         return this.#backend.request<T>('mam', 'query', args);
+    }
+
+    /** Set the account's archiving preferences (XEP-0441: an IQ set of <prefs/>, the lists replaced whole); answers what the archive then holds. Wanted for the archive-off privacy switch (default never). Reserved since 1.1.6, not implemented: every call answers the error "not implemented: mam set_prefs (XEP-0441; reserved in the API at 1.1.6)", sends nothing and changes nothing. */
+    set_prefs<T = MamPrefs>(args: MamSetPrefsArgs): Promise<T> {
+        return this.#backend.request<T>('mam', 'set_prefs', args);
     }
 }
 
@@ -9689,6 +10380,50 @@ export class MediaWire {
     /** The media backend open, the one asked for (auto, when the build picked it) and why it would not open; fallback is always 0. A backend that would not open at startup does not stop the client: backend is "", reason says why, and calls are unavailable. */
     status<T = MediaStatus>(args: MediaStatusArgs = {}): Promise<T> {
         return this.#backend.request<T>('media', 'status', args);
+    }
+}
+
+/** XEP-0483 HTTP Online Meetings: a meeting on a web service (Jitsi, Galene, ...) requested from the account's server, and XEP-0482 invitations to it. Reserved since 1.1.6, not implemented: every method answers "not implemented: meetings <method> (XEP-0483; reserved in the API at 1.1.6)", nothing is sent and no disco feature is advertised. Joining a meeting is the host's: it opens the URL. */
+export class MeetingsWire {
+    readonly #backend: WireBackend;
+
+    constructor(backend: WireBackend) {
+        this.#backend = backend;
+    }
+
+    /** Accept an invitation; the host then opens the meeting's URL. Reserved since 1.1.6 and not implemented: every call answers the error "not implemented: meetings accept (XEP-0483; reserved in the API at 1.1.6)" and sends nothing. */
+    accept<T = string>(args: MeetingsAcceptArgs): Promise<T> {
+        return this.#backend.request<T>('meetings', 'accept', args);
+    }
+
+    /** Ask the server to set up an online meeting of a type it offers. Answers the Meeting; open its initiate_url first when it has one. Reserved since 1.1.6 and not implemented: every call answers the error "not implemented: meetings create (XEP-0483; reserved in the API at 1.1.6)" and sends nothing. */
+    create<T = Meeting>(args: MeetingsCreateArgs): Promise<T> {
+        return this.#backend.request<T>('meetings', 'create', args);
+    }
+
+    /** Invite a contact or a room to a meeting: an XEP-0482 invitation with the meeting's URL, and a body and OOB link for clients without it. Answers the invitation's message id. Reserved since 1.1.6 and not implemented: every call answers the error "not implemented: meetings invite (XEP-0483; reserved in the API at 1.1.6)" and sends nothing. */
+    invite<T = string>(args: MeetingsInviteArgs): Promise<T> {
+        return this.#backend.request<T>('meetings', 'invite', args);
+    }
+
+    /** Tell the inviter the account left the meeting. Reserved since 1.1.6 and not implemented: every call answers the error "not implemented: meetings leave (XEP-0483; reserved in the API at 1.1.6)" and sends nothing. */
+    leave<T = string>(args: MeetingsLeaveArgs): Promise<T> {
+        return this.#backend.request<T>('meetings', 'leave', args);
+    }
+
+    /** Decline an invitation. Reserved since 1.1.6 and not implemented: every call answers the error "not implemented: meetings reject (XEP-0483; reserved in the API at 1.1.6)" and sends nothing. */
+    reject<T = string>(args: MeetingsRejectArgs): Promise<T> {
+        return this.#backend.request<T>('meetings', 'reject', args);
+    }
+
+    /** Withdraw an invitation the account sent. Reserved since 1.1.6 and not implemented: every call answers the error "not implemented: meetings retract (XEP-0483; reserved in the API at 1.1.6)" and sends nothing. */
+    retract<T = string>(args: MeetingsRetractArgs): Promise<T> {
+        return this.#backend.request<T>('meetings', 'retract', args);
+    }
+
+    /** The meeting service types the account's server offers to create meetings with (its disco#info: urn:xmpp:http:online-meetings:initiate:0 and one urn:xmpp:http:online-meetings#<type> each); empty when it offers none. Reserved since 1.1.6 and not implemented: every call answers the error "not implemented: meetings services (XEP-0483; reserved in the API at 1.1.6)" and sends nothing. */
+    services<T = string[]>(args: MeetingsServicesArgs): Promise<T> {
+        return this.#backend.request<T>('meetings', 'services', args);
     }
 }
 
@@ -9914,6 +10649,11 @@ export class MicroblogWire {
         return this.#backend.request<T>('microblog', 'retract', args);
     }
 
+    /** Retract one of the account's own comments from a post's comments node. Reserved since 1.1.6 and not implemented: every call answers the error "not implemented: microblog retract_comment (XEP-0277; reserved in the API at 1.1.6)" and sends nothing. */
+    retract_comment<T = string>(args: MicroblogRetractCommentArgs): Promise<T> {
+        return this.#backend.request<T>('microblog', 'retract_comment', args);
+    }
+
     /** Follow the microblog of an entity that is not a contact (a contact's arrives already, through urn:xmpp:microblog:0+notify): an explicit XEP-0060 subscription to its node, kept on the server. Reserved in the API at 0.9.9-alpha6 and not implemented: every call answers the error "not implemented: microblog subscribe (XEP-0277; reserved in the API at 0.9.9-alpha6)" and sends nothing. */
     subscribe<T = string>(args: MicroblogSubscribeArgs): Promise<T> {
         return this.#backend.request<T>('microblog', 'subscribe', args);
@@ -9922,6 +10662,95 @@ export class MicroblogWire {
     /** Stop following a microblog subscribe followed. Reserved in the API at 0.9.9-alpha6 and not implemented: every call answers the error "not implemented: microblog unsubscribe (XEP-0277; reserved in the API at 0.9.9-alpha6)" and sends nothing. */
     unsubscribe<T = string>(args: MicroblogUnsubscribeArgs): Promise<T> {
         return this.#backend.request<T>('microblog', 'unsubscribe', args);
+    }
+}
+
+/** The MIX family of channels (XEP-0369 MIX-CORE, XEP-0403 MIX-PRESENCE, XEP-0405 MIX-PAM, XEP-0406 MIX-ADMIN, XEP-0407 MIX-MISC, with XEP-0404 MIX-ANON and XEP-0408 MIX-MUC interop): group chats as channels of pubsub nodes, joined through the account's own server and kept in its roster. A skeleton since 1.1.6, not implemented: every method answers "not implemented: mix <method> (XEP-NNNN; reserved in the API at 1.1.6)", nothing is sent and no disco feature (no urn:xmpp:mix:core:1 or urn:xmpp:mix:pam:2) is advertised. */
+export class MixWire {
+    readonly #backend: WireBackend;
+
+    constructor(backend: WireBackend) {
+        this.#backend = backend;
+    }
+
+    /** The JIDs (users or whole domains) on a channel's allowed or banned node. Reserved in the API at 1.1.6 and not implemented: every call answers the error "not implemented: mix access (XEP-0406; reserved in the API at 1.1.6)" and sends nothing. */
+    access<T = string[]>(args: MixAccessArgs): Promise<T> {
+        return this.#backend.request<T>('mix', 'access', args);
+    }
+
+    /** A channel's configuration form (XEP-0406 config node), for its owners and administrators. Reserved in the API at 1.1.6 and not implemented: every call answers the error "not implemented: mix config (XEP-0406; reserved in the API at 1.1.6)" and sends nothing. */
+    config<T = DataForm>(args: MixConfigArgs): Promise<T> {
+        return this.#backend.request<T>('mix', 'config', args);
+    }
+
+    /** Create a channel on a MIX service, the account its owner (XEP-0369 <create/>). Answers the new channel's bare JID; without -channel the service names an ad-hoc one. Reserved in the API at 1.1.6 and not implemented: every call answers the error "not implemented: mix create (XEP-0369; reserved in the API at 1.1.6)" and sends nothing. */
+    create<T = Jid>(args: MixCreateArgs): Promise<T> {
+        return this.#backend.request<T>('mix', 'create', args);
+    }
+
+    /** Destroy a channel the account owns (XEP-0369 <destroy/> to its service). Reserved in the API at 1.1.6 and not implemented: every call answers the error "not implemented: mix destroy (XEP-0369; reserved in the API at 1.1.6)" and sends nothing. */
+    destroy<T = string>(args: MixDestroyArgs): Promise<T> {
+        return this.#backend.request<T>('mix', 'destroy', args);
+    }
+
+    /** A channel's information node (name, description, contacts) and, for a channel of ours, our nick and participant id. Reserved in the API at 1.1.6 and not implemented: every call answers the error "not implemented: mix info (XEP-0369; reserved in the API at 1.1.6)" and sends nothing. */
+    info<T = MixChannel>(args: MixInfoArgs): Promise<T> {
+        return this.#backend.request<T>('mix', 'info', args);
+    }
+
+    /** Invite a user to a channel: the channel is asked for an invitation (XEP-0407 <invite/>) and it is sent to the invitee in a message. Reserved in the API at 1.1.6 and not implemented: every call answers the error "not implemented: mix invite (XEP-0407; reserved in the API at 1.1.6)" and sends nothing. */
+    invite<T = string>(args: MixInviteArgs): Promise<T> {
+        return this.#backend.request<T>('mix', 'invite', args);
+    }
+
+    /** Join a channel through the account's own server (XEP-0405 <client-join/>), subscribing to its messages, participants and information nodes and, with -presence, its presence node (XEP-0403); the server adds it to the roster. Answers the channel as joined, with our participant id. Reserved in the API at 1.1.6 and not implemented: every call answers the error "not implemented: mix join (XEP-0405; reserved in the API at 1.1.6)" and sends nothing. */
+    join<T = MixChannel>(args: MixJoinArgs): Promise<T> {
+        return this.#backend.request<T>('mix', 'join', args);
+    }
+
+    /** Leave a channel through the account's own server (XEP-0405 <client-leave/>), which takes it off the roster. Reserved in the API at 1.1.6 and not implemented: every call answers the error "not implemented: mix leave (XEP-0405; reserved in the API at 1.1.6)" and sends nothing. */
+    leave<T = string>(args: MixLeaveArgs): Promise<T> {
+        return this.#backend.request<T>('mix', 'leave', args);
+    }
+
+    /** The MIX channels the account is a participant of, as its server's roster marks them (XEP-0405 roster annotation, each with our participant id). Reserved in the API at 1.1.6 and not implemented: every call answers the error "not implemented: mix list (XEP-0405; reserved in the API at 1.1.6)" and sends nothing. */
+    list<T = MixChannel[]>(args: MixListArgs): Promise<T> {
+        return this.#backend.request<T>('mix', 'list', args);
+    }
+
+    /** A channel's history from its MAM archive, newest page first. Reserved in the API at 1.1.6 and not implemented: every call answers the error "not implemented: mix messages (XEP-0369; reserved in the API at 1.1.6)" and sends nothing. */
+    messages<T = Message[]>(args: MixMessagesArgs): Promise<T> {
+        return this.#backend.request<T>('mix', 'messages', args);
+    }
+
+    /** A channel's participants node: each participant's stable id, nick and real JID (absent in a channel that hides JIDs, XEP-0404), with presence where the channel shares it (XEP-0403). Reserved in the API at 1.1.6 and not implemented: every call answers the error "not implemented: mix participants (XEP-0369; reserved in the API at 1.1.6)" and sends nothing. */
+    participants<T = MixParticipant[]>(args: MixParticipantsArgs): Promise<T> {
+        return this.#backend.request<T>('mix', 'participants', args);
+    }
+
+    /** Register a nick with a MIX service for every channel on it (XEP-0407 <register/>, where the service advertises urn:xmpp:mix:misc:0#nick-register); a nick taken is refused. Reserved in the API at 1.1.6 and not implemented: every call answers the error "not implemented: mix register_nick (XEP-0407; reserved in the API at 1.1.6)" and sends nothing. */
+    register_nick<T = string>(args: MixRegisterNickArgs): Promise<T> {
+        return this.#backend.request<T>('mix', 'register_nick', args);
+    }
+
+    /** Retract one of our messages in a channel (XEP-0407 <retract/>). Reserved in the API at 1.1.6 and not implemented: every call answers the error "not implemented: mix retract (XEP-0407; reserved in the API at 1.1.6)" and sends nothing. */
+    retract<T = string>(args: MixRetractArgs): Promise<T> {
+        return this.#backend.request<T>('mix', 'retract', args);
+    }
+
+    /** Put a JID on, or take it off, a channel's allowed or banned node. Reserved in the API at 1.1.6 and not implemented: every call answers the error "not implemented: mix set_access (XEP-0406; reserved in the API at 1.1.6)" and sends nothing. */
+    set_access<T = string>(args: MixSetAccessArgs): Promise<T> {
+        return this.#backend.request<T>('mix', 'set_access', args);
+    }
+
+    /** Submit a channel's configuration form (published to its config node). Reserved in the API at 1.1.6 and not implemented: every call answers the error "not implemented: mix set_config (XEP-0406; reserved in the API at 1.1.6)" and sends nothing. */
+    set_config<T = string>(args: MixSetConfigArgs): Promise<T> {
+        return this.#backend.request<T>('mix', 'set_config', args);
+    }
+
+    /** Set our nick in a channel (XEP-0369 <setnick/>); "" asks the channel to assign one. Answers the nick the channel took. Reserved in the API at 1.1.6 and not implemented: every call answers the error "not implemented: mix set_nick (XEP-0369; reserved in the API at 1.1.6)" and sends nothing. */
+    set_nick<T = string>(args: MixSetNickArgs): Promise<T> {
+        return this.#backend.request<T>('mix', 'set_nick', args);
     }
 }
 
@@ -10041,9 +10870,24 @@ export class MucWire {
         this.#backend.notify('muc', 'answer_voice_request', args);
     }
 
+    /** Put a XEP-0317 hat on someone in a room (its `assign` command), one hat at a time. Reserved in the API at 1.1.6 and not implemented: every call answers the error "not implemented: muc assign_hat (XEP-0317; reserved in the API at 0.9.9-alpha6)", the one error of every reserved method, and sends nothing. */
+    assign_hat<T = string>(args: MucAssignHatArgs): Promise<T> {
+        return this.#backend.request<T>('muc', 'assign_hat', args);
+    }
+
+    /** Who wears which XEP-0317 hat in a room (its `list-assigned` command): one Hat per JID and hat, `jid` set. Reserved in the API at 1.1.6 and not implemented: every call answers the error "not implemented: muc assigned_hats (XEP-0317; reserved in the API at 0.9.9-alpha6)", the one error of every reserved method, and sends nothing. */
+    assigned_hats<T = Hat[]>(args: MucAssignedHatsArgs): Promise<T> {
+        return this.#backend.request<T>('muc', 'assigned_hats', args);
+    }
+
     /** Cancel a room configuration in progress. Answers "" once the room has taken it (it used to answer the room's result stanza); a refusal is an error reply with the reason. */
     cancel_config<T = string>(args: MucCancelConfigArgs): Promise<T> {
         return this.#backend.request<T>('muc', 'cancel_config', args);
+    }
+
+    /** Make a XEP-0317 hat in a room, or change the title or hue of the one with that URI (its `create` command); the room's admins and owners may. Reserved in the API at 1.1.6 and not implemented: every call answers the error "not implemented: muc create_hat (XEP-0317; reserved in the API at 0.9.9-alpha6)", the one error of every reserved method, and sends nothing. */
+    create_hat<T = string>(args: MucCreateHatArgs): Promise<T> {
+        return this.#backend.request<T>('muc', 'create_hat', args);
     }
 
     /** Create an instant room with the default configuration. Answers "" once the room has taken it (it used to answer the room's result stanza); a refusal is an error reply with the reason. */
@@ -10051,7 +10895,7 @@ export class MucWire {
         return this.#backend.request<T>('muc', 'create_instant', args);
     }
 
-    /** Make a XEP-0488 token invite to a room: the room hands out a token that admits whoever presents it, and the answer is the xmpp: URI carrying it (xmpp:room@service?join;token=...). Reserved in the API at 0.9.9-alpha6 and not implemented: every call answers the error "not implemented: muc create_invite_link (XEP-0488; reserved in the API at 0.9.9-alpha6)" and sends nothing. */
+    /** Make a XEP-0488 token invite to a room: the room (urn:xmpp:muc-token-invite:0) hands out a token that admits whoever presents it as the join's password, making them a member, and the answer is the xmpp: URI carrying it (xmpp:room@service?join;password=TOKEN), which any client can join by. Reserved in the API at 0.9.9-alpha6 and not implemented: every call answers the error "not implemented: muc create_invite_link (XEP-0488; reserved in the API at 0.9.9-alpha6)" and sends nothing. */
     create_invite_link<T = string>(args: MucCreateInviteLinkArgs): Promise<T> {
         return this.#backend.request<T>('muc', 'create_invite_link', args);
     }
@@ -10064,6 +10908,11 @@ export class MucWire {
     /** Turn down the group chat invite stored as a message, named by its chat and timestamp. A relayed (XEP-0045) invite sends its inviter a decline through the room; a direct (XEP-0249) one has no decline to send and is only marked. The row reads `declined` (`message <Edited>`), unless that leaves a room's `room?join` chat holding nothing but declined invites -- a room never joined -- which is dropped whole (`chatlist <Remove>`). Does nothing for a row that is not an invite. */
     decline_invite<T = string>(args: MucDeclineInviteArgs): Promise<T> {
         return this.#backend.request<T>('muc', 'decline_invite', args);
+    }
+
+    /** Remove a XEP-0317 hat from a room, and so from everyone who wore it (its `destroy` command). Reserved in the API at 1.1.6 and not implemented: every call answers the error "not implemented: muc destroy_hat (XEP-0317; reserved in the API at 0.9.9-alpha6)", the one error of every reserved method, and sends nothing. */
+    destroy_hat<T = string>(args: MucDestroyHatArgs): Promise<T> {
+        return this.#backend.request<T>('muc', 'destroy_hat', args);
     }
 
     /** Destroy a room we own. Answers "" once the room has taken it (it used to answer the room's result stanza); a refusal is an error reply with the reason. */
@@ -10106,9 +10955,19 @@ export class MucWire {
         return this.#backend.request<T>('muc', 'has_voice', args);
     }
 
+    /** The XEP-0317 hats a room has (its `list` command): the named roles beyond MUC's own it can put on an occupant. Reserved in the API at 1.1.6 and not implemented: every call answers the error "not implemented: muc hats (XEP-0317; reserved in the API at 0.9.9-alpha6)", the one error of every reserved method, and sends nothing. */
+    hats<T = Hat[]>(args: MucHatsArgs): Promise<T> {
+        return this.#backend.request<T>('muc', 'hats', args);
+    }
+
     /** Invite a contact to a room (XEP-0045 7.8.2, mediated: a message to the room, which relays it). A refusal is <InviteFailed> (since 1.1.3). Into a members-only room the room itself adds the invitee as a member when an owner or admin invites (ejabberd, Prosody); a host that wants the grant regardless sets `affiliation` member first. */
     invite(args: MucInviteArgs): void {
         this.#backend.notify('muc', 'invite', args);
+    }
+
+    /** The XEP-0488 token invites to a room that the account may revoke (its own; a moderator's may be everyone's), each with what is left of its limits. Reserved in the API at 1.1.6 and not implemented: every call answers the error "not implemented: muc invite_links (XEP-0488; reserved in the API at 0.9.9-alpha6)", the one error of every reserved method, and sends nothing. */
+    invite_links<T = MucInviteLink[]>(args: MucInviteLinksArgs): Promise<T> {
+        return this.#backend.request<T>('muc', 'invite_links', args);
     }
 
     /** Whether we are joined to the room. */
@@ -10121,7 +10980,7 @@ export class MucWire {
         return this.#backend.request<T>('muc', 'join', args);
     }
 
-    /** Join the room a XEP-0488 token invite URI names, presenting its token. Answers the room's bare JID once the room has taken us in, as join does. Reserved in the API at 0.9.9-alpha6 and not implemented: every call answers the error "not implemented: muc join_by_link (XEP-0488; reserved in the API at 0.9.9-alpha6)" and sends nothing. */
+    /** Join the room a XEP-0488 token invite URI names (xmpp:room@service?join;password=TOKEN), presenting its token as the join's password. Answers the room's bare JID once the room has taken us in, as join does. Reserved in the API at 0.9.9-alpha6 and not implemented: every call answers the error "not implemented: muc join_by_link (XEP-0488; reserved in the API at 0.9.9-alpha6)" and sends nothing. */
     join_by_link<T = string>(args: MucJoinByLinkArgs): Promise<T> {
         return this.#backend.request<T>('muc', 'join_by_link', args);
     }
@@ -10250,6 +11109,11 @@ export class MucWire {
     subject(args: MucSubjectArgs): void {
         this.#backend.notify('muc', 'subject', args);
     }
+
+    /** Take a XEP-0317 hat off someone in a room (its `unassign` command). Reserved in the API at 1.1.6 and not implemented: every call answers the error "not implemented: muc unassign_hat (XEP-0317; reserved in the API at 0.9.9-alpha6)", the one error of every reserved method, and sends nothing. */
+    unassign_hat<T = string>(args: MucUnassignHatArgs): Promise<T> {
+        return this.#backend.request<T>('muc', 'unassign_hat', args);
+    }
 }
 
 /** ejabberd's MUC/Sub (urn:xmpp:mucsub:0, https://docs.ejabberd.im/developer/xmpp-clients-bots/extensions/muc-sub/): a user subscribes to a room and is sent its messages without joining it (no presence), so the room's messages reach the user's own archive and push, which is what always-on groups need on ejabberd. The subscriptions are kept in the account's store and reconciled with the server's list after each connect's domain walk; a room's events are believed only from a room in that list, and its messages are filed as the room's as if joined. */
@@ -10367,6 +11231,11 @@ export class OmemoWire {
         return this.#backend.request<T>('omemo', 'account_jid', args);
     }
 
+    /** Apply a scanned XEP-0434 Trust Message URI, once the user confirmed it (XEP-0434 §8.1.1: a trust decision from a URI is the user's): each key it trusts becomes verified, each it distrusts untrusted, for the JID it names; with auto_trust on, the decisions then go out as XEP-0450 trust messages. Answers the device ids whose trust changed. Reserved in the API at 1.1.6 and not implemented: every call answers the error "not implemented: omemo apply_trust_uri (XEP-0434; reserved in the API at 1.1.6)" and sends nothing. */
+    apply_trust_uri<T = number[]>(args: OmemoApplyTrustUriArgs): Promise<T> {
+        return this.#backend.request<T>('omemo', 'apply_trust_uri', args);
+    }
+
     /** Whether automatic trust management is on for the account: XEP-0450 Automatic Trust Management over XEP-0434 Trust Messages, where a device the user authenticates by hand has the decision sent (OMEMO-encrypted, urn:xmpp:tm:1 with urn:xmpp:atm:1) to the user's other devices and to the device's owner, and trust messages from authenticated senders are applied to the trust store. Reserved in the API at 0.9.9-alpha6 and not implemented: every call answers the error "not implemented: omemo auto_trust (XEP-0450; reserved in the API at 0.9.9-alpha6)" and sends nothing; no disco feature is advertised and manual trust is unchanged. Until 2026-10-07 the module `autotrust`'s `enabled`. */
     auto_trust<T = boolean>(args: OmemoAutoTrustArgs): Promise<T> {
         return this.#backend.request<T>('omemo', 'auto_trust', args);
@@ -10480,6 +11349,11 @@ export class OmemoWire {
     /** Every device of a peer with its trust and fingerprints. For a room's bare JID, every device of every member (OmemoRoomStatus.members; our own devices are our account's list), each row's `jid` naming its member; trust is set per device with `trust` and the member's JID, as in a 1:1 chat. */
     trust_list<T = OmemoTrust[]>(args: OmemoTrustListArgs): Promise<T> {
         return this.#backend.request<T>('omemo', 'trust_list', args);
+    }
+
+    /** A XEP-0434 Trust Message URI (xmpp:JID?trust-message;encryption=urn:xmpp:omemo:2;trust=HEX;...;distrust=HEX;...) naming the OMEMO 2 keys of jid the account trusts and distrusts, for the host to show as a QR code: XEP-0450's initial authentication, scanned by the user's other device or by the contact. Reserved in the API at 1.1.6 and not implemented: every call answers the error "not implemented: omemo trust_uri (XEP-0434; reserved in the API at 1.1.6)" and sends nothing. */
+    trust_uri<T = string>(args: OmemoTrustUriArgs): Promise<T> {
+        return this.#backend.request<T>('omemo', 'trust_uri', args);
     }
 
     /** Wipe one of our published identities: take the device off our device list and delete its bundle, under one OMEMO version or both. Nothing is wiped on its own; this is the user's call (own_devices shows what there is). Read from the server first, so the reply comes once it has answered; refused, with nothing changed, while another wipe runs, before the identity exists, or for a device none of our lists names and with no bundle under the versions given. Wiping this device (under either version, both of which it speaks) is a reinstall: its identity is replaced by a fresh one under a new device id, published at once on both lists, the old id taken off both (`renewed`, <IdentityReady>). Another client still running under a wiped id puts itself back when it next connects. */
@@ -10721,12 +11595,17 @@ export class RegisterWire {
         this.#backend.notify('register', 'connect', args);
     }
 
+    /** Ask the account's server to set an account aside for someone (XEP-0401, its urn:xmpp:invite#create-account ad-hoc command) and answer the xmpp: URI it hands back (xmpp:user@server?register;preauth=...), with which they register exactly that account. Reserved in the API at 1.1.6 and not implemented: every call answers the error "not implemented: register create_account (XEP-0401; reserved in the API at 1.1.6)" and sends nothing. */
+    create_account<T = string>(args: RegisterCreateAccountArgs): Promise<T> {
+        return this.#backend.request<T>('register', 'create_account', args);
+    }
+
     /** The server's registration form for a session, with the fields of the XEP-0158 challenge not answered left out (a proof of work's field is always hidden: libtacky solves it). */
     form<T = DataForm>(args: RegisterFormArgs = {}): Promise<T> {
         return this.#backend.request<T>('register', 'form', args);
     }
 
-    /** Ask the account's server for an account invitation (XEP-0401, its urn:xmpp:invite#invite ad-hoc command) and answer the xmpp: URI it hands back (xmpp:server?register;preauth=...), with which someone registers an account on that server and is added to the inviter's roster. Reserved in the API at 0.9.9-alpha6 and not implemented: every call answers the error "not implemented: register invite (XEP-0401; reserved in the API at 0.9.9-alpha6)" and sends nothing. */
+    /** Ask the account's server for an account invitation (XEP-0401, its urn:xmpp:invite#invite ad-hoc command) and answer the xmpp: URI it hands back (a XEP-0445 xmpp:inviter@server?roster;preauth=...;ibr=y), with which someone registers an account on that server and is added to the inviter's roster. Reserved in the API at 0.9.9-alpha6 and not implemented: every call answers the error "not implemented: register invite (XEP-0401; reserved in the API at 0.9.9-alpha6)" and sends nothing. A skeleton since 1.1.6 (tacky/xmpp/invite.tcl): the command, its request and the reading of the answer exist, unused. */
     invite<T = string>(args: RegisterInviteArgs): Promise<T> {
         return this.#backend.request<T>('register', 'invite', args);
     }
@@ -10904,7 +11783,7 @@ export class SearchWire {
     }
 }
 
-/** Installation-wide settings, a key/value store the host reads and writes, and the installation's answers about certificates that do not verify for the requests of no account (CERTPIN). Keys are free-form. `preserve_history` (`0` or `1`, unset is `1`, since 1.0.0-rc1; on by default since 1.1.3): the master switch of kept history. On, no message is ever deleted: every account keeps the earlier forms of a message a correction or retraction replaces (`message revisions`), a retracted message's downloaded files stay, and `message clear_history` archives rows instead of deleting them. `0`: a correction overwrites and keeps nothing, a retraction leaves only its tombstone and deletes the message's downloaded files, `clear_history` deletes; turning it off PURGES at once, with no undo, everything kept so far: every message's kept revisions (what corrections and retractions replaced), every archived row and the downloaded files only those named, from every account's store (an account not loaded as its client starts), so a host should ask the user to confirm before it writes `0`; set to `1` again, keeping starts from then and nothing purged comes back. A build before 1.1.3 reads an unset key as off and purges the same way when it starts. `xml_console_backlog` (a count; unset or 0 is none, at most 100000): each account's session keeps the last that many elements of its stream in memory, rendered and redacted as the XML console's and 2 MiB of text at most, whether the console is on or not, for `account xml_console` to answer as its `backlog`; applied to every account at once when set, never stored beyond the setting itself and never logged; 0 drops what was kept. `otr_enabled` (`0` or `1`, unset is `1`, since 1.1.0): OTR v3 secret chats (module `otr`); at 0 nothing of them is offered and an OTR message is the foreign-encryption notice. `mtproto_enabled` (`0` or `1`, unset is `1`, since 1.1.3): Telegram secret chats over a gateway (module `mtproto`); at 0 the feature is not advertised, nothing is started or accepted and the gateway's relaying is refused. `messages_from_strangers` (`0` or `1`, unset is `0`): at 0 a one-to-one stanza (message, sealed or not, call propose, file offer, captcha, mediated invite) from a stranger is dropped unread and told as message `<Blocked>` with reason `stranger`. Not a stranger, as ejabberd's mod_block_strangers allows: a roster item at subscription to, from or both; a user of a transport (XEP-0100), that is a sender whose domain part is a bare domain JID in the roster at subscription to or both (the account registered with and subscribed to that gateway; a gateway at from or none vouches for nobody), whether or not the user is a roster item; a server or component (a JID with no localpart); a room joined or subscribed to; the account's own copies. The archive catch-up applies the same rule. Reserved at 0.9.9-alpha6 and read by nothing yet: `link_previews` (`never`, `sender` or `always`; unset is `never`) -- whether XEP-0511 link previews are attached to links we send (`sender`, `always`) and shown on rows received (`always`), Message.link_metadata. */
+/** Installation-wide settings, a key/value store the host reads and writes, and the installation's answers about certificates that do not verify for the requests of no account (CERTPIN). Keys are free-form. `preserve_history` (`0` or `1`, unset is `1`, since 1.0.0-rc1; on by default since 1.1.3): the master switch of kept history. On, no message is ever deleted: every account keeps the earlier forms of a message a correction or retraction replaces (`message revisions`), a retracted message's downloaded files stay, and `message clear_history` archives rows instead of deleting them. `0`: a correction overwrites and keeps nothing, a retraction leaves only its tombstone and deletes the message's downloaded files, `clear_history` deletes; turning it off PURGES at once, with no undo, everything kept so far: every message's kept revisions (what corrections and retractions replaced), every archived row and the downloaded files only those named, from every account's store (an account not loaded as its client starts), so a host should ask the user to confirm before it writes `0`; set to `1` again, keeping starts from then and nothing purged comes back. A build before 1.1.3 reads an unset key as off and purges the same way when it starts. `xml_console_backlog` (a count; unset or 0 is none, at most 100000): each account's session keeps the last that many elements of its stream in memory, rendered and redacted as the XML console's and 2 MiB of text at most, whether the console is on or not, for `account xml_console` to answer as its `backlog`; applied to every account at once when set, never stored beyond the setting itself and never logged; 0 drops what was kept. `otr_enabled` (`0` or `1`, unset is `1`, since 1.1.0): OTR v3 secret chats (module `otr`); at 0 nothing of them is offered and an OTR message is the foreign-encryption notice. `mtproto_enabled` (`0` or `1`, unset is `1`, since 1.1.3): Telegram secret chats over a gateway (module `mtproto`); at 0 the feature is not advertised, nothing is started or accepted and the gateway's relaying is refused. `messages_from_strangers` (`0` or `1`, unset is `0`): at 0 a one-to-one stanza (message, sealed or not, call propose, file offer, captcha, mediated invite) from a stranger is dropped unread and told as message `<Blocked>` with reason `stranger`. Not a stranger, as ejabberd's mod_block_strangers allows: a roster item at subscription to, from or both; a user of a transport (XEP-0100), that is a sender whose domain part is a bare domain JID in the roster at subscription to or both (the account registered with and subscribed to that gateway; a gateway at from or none vouches for nobody), whether or not the user is a roster item; a server or component (a JID with no localpart); a room joined or subscribed to; the account's own copies. The archive catch-up applies the same rule. `offline` (`0` or `1`, unset is `0`, since 1.1.5): the installation touches no network. Written `1`, every account with a stream up first disables its declared push targets on the server (`push set_target`'s, XEP-0357 `disable`, waiting at most 2 s for the answers; the targets stay declared and the device's token is untouched, and the first fresh session after going back online enables them again, an account's that was down at the time included), then ends what it has going (calls hang up, transfers fail, requests still out are answered `offline`) and closes its stream, its row left enabled and its outbox kept for the next connect; while it stays `1` no account dials (an account enabled meanwhile, `conn resume`, `network_changed`, `set_online`, the connect at unlock included), `register connect` and `account link_device` fail `offline` and every HTTP exchange of the backend (`http`, `file` downloads and uploads, an avatar or a sticker by url) fails `offline` before it starts. Written `0`, every enabled account whose stream is down dials. Kept in the store, so a process started later holds it from its first connect. `link_previews` (`never`, `sender` or `always`; unset, or any other word, is `sender`; since 1.1.6, module `linkmeta`): XEP-0511 link previews. `never`: none is attached to what we send and none shown (Message.link_metadata absent, a received one not even kept); `sender`: the previews others attached are shown, none is made of ours; `always`: as `sender`, and `message send` attaches a preview of the body's first https link, which this device fetches (the site sees our address, as opening the link would), and `linkmeta preview` answers. A receiver never fetches anything for a preview. */
 export class SettingWire {
     readonly #backend: WireBackend;
 
@@ -10961,9 +11840,19 @@ export class SpacesWire {
         this.#backend = backend;
     }
 
+    /** Put a room in a space the account may publish to (a XEP-0402 conference item on the space's node). Reserved in the API at 1.1.6 and not implemented: every call answers the error "not implemented: spaces add_room (XEP-0503; reserved in the API at 0.9.9-alpha6)", the one error of every reserved method, and sends nothing. */
+    add_room<T = string>(args: SpacesAddRoomArgs): Promise<T> {
+        return this.#backend.request<T>('spaces', 'add_room', args);
+    }
+
     /** Create a space on the account's server, the account its owner. Answers the space's JID. Reserved in the API at 0.9.9-alpha6 and not implemented: every call answers the error "not implemented: spaces create (XEP-0503; reserved in the API at 0.9.9-alpha6)" and sends nothing. */
     create<T = string>(args: SpacesCreateArgs): Promise<T> {
         return this.#backend.request<T>('spaces', 'create', args);
+    }
+
+    /** Delete a space the account owns: its node goes, its rooms are left as they are. Reserved in the API at 1.1.6 and not implemented: every call answers the error "not implemented: spaces delete (XEP-0503; reserved in the API at 0.9.9-alpha6)", the one error of every reserved method, and sends nothing. */
+    delete<T = string>(args: SpacesDeleteArgs): Promise<T> {
+        return this.#backend.request<T>('spaces', 'delete', args);
     }
 
     /** Join a space. Reserved in the API at 0.9.9-alpha6 and not implemented: every call answers the error "not implemented: spaces join (XEP-0503; reserved in the API at 0.9.9-alpha6)" and sends nothing. */
@@ -10979,6 +11868,11 @@ export class SpacesWire {
     /** The spaces the account belongs to. Reserved in the API at 0.9.9-alpha6 and not implemented: every call answers the error "not implemented: spaces list (XEP-0503; reserved in the API at 0.9.9-alpha6)" and sends nothing. */
     list<T = Space[]>(args: SpacesListArgs): Promise<T> {
         return this.#backend.request<T>('spaces', 'list', args);
+    }
+
+    /** Take a room out of a space (its item retracted); the room itself is untouched. Reserved in the API at 1.1.6 and not implemented: every call answers the error "not implemented: spaces remove_room (XEP-0503; reserved in the API at 0.9.9-alpha6)", the one error of every reserved method, and sends nothing. */
+    remove_room<T = string>(args: SpacesRemoveRoomArgs): Promise<T> {
+        return this.#backend.request<T>('spaces', 'remove_room', args);
     }
 }
 
@@ -11333,9 +12227,14 @@ export class WebxdcWire {
         this.#backend = backend;
     }
 
-    /** Send a WebXDC app (.xdc) to a chat, starting an instance. Reserved at 0.9.9-alpha6: until it is implemented every call fails with the error "not implemented: webxdc send_app (XEP-0491; reserved in the API at 0.9.9-alpha6)", sends nothing and changes nothing. It will answer the app message's id, the instance's app_id. */
+    /** Send a WebXDC app (.xdc) to a chat, starting an instance. Reserved at 0.9.9-alpha6: until it is implemented every call fails with the error "not implemented: webxdc send_app (XEP-0491; reserved in the API at 0.9.9-alpha6)", sends nothing and changes nothing. It will answer the instance's app_id: the widget message's <thread/> (XEP-0491 names an instance by its thread). */
     send_app<T = string>(args: WebxdcSendAppArgs): Promise<T> {
         return this.#backend.request<T>('webxdc', 'send_app', args);
+    }
+
+    /** Send ephemeral realtime data of an app instance to the peers online now (a WebXDC realtime channel, XEP-0491 §5): a headline message with no-store, never archived or stored. Reserved since 1.1.6 and not implemented: every call answers the error "not implemented: webxdc send_realtime (XEP-0491; reserved in the API at 1.1.6)" and sends nothing. */
+    send_realtime<T = string>(args: WebxdcSendRealtimeArgs): Promise<T> {
+        return this.#backend.request<T>('webxdc', 'send_realtime', args);
     }
 
     /** Send a state update of an app instance to the chat. Reserved at 0.9.9-alpha6: until it is implemented every call fails with the error "not implemented: webxdc send_update (XEP-0491; reserved in the API at 0.9.9-alpha6)", sends nothing and changes nothing. */
@@ -11699,6 +12598,10 @@ export class CallsTell {
 
     accept(args: CallsAcceptArgs): void {
         this.#backend.notify('calls', 'accept', args);
+    }
+
+    conference_info(args: CallsConferenceInfoArgs): void {
+        this.#backend.notify('calls', 'conference_info', args);
     }
 
     data_low(args: CallsDataLowArgs): void {
@@ -12295,6 +13198,19 @@ export class JinglefileTell {
     }
 }
 
+/** `linkmeta` with every method sent as a notify (no token, no reply). */
+export class LinkmetaTell {
+    readonly #backend: WireBackend;
+
+    constructor(backend: WireBackend) {
+        this.#backend = backend;
+    }
+
+    preview(args: LinkmetaPreviewArgs): void {
+        this.#backend.notify('linkmeta', 'preview', args);
+    }
+}
+
 /** `log` with every method sent as a notify (no token, no reply). */
 export class LogTell {
     readonly #backend: WireBackend;
@@ -12364,8 +13280,16 @@ export class MamTell {
         this.#backend.notify('mam', 'metadata', args);
     }
 
+    prefs(args: MamPrefsArgs): void {
+        this.#backend.notify('mam', 'prefs', args);
+    }
+
     query(args: MamQueryArgs): void {
         this.#backend.notify('mam', 'query', args);
+    }
+
+    set_prefs(args: MamSetPrefsArgs): void {
+        this.#backend.notify('mam', 'set_prefs', args);
     }
 }
 
@@ -12399,6 +13323,43 @@ export class MediaTell {
 
     status(args: MediaStatusArgs = {}): void {
         this.#backend.notify('media', 'status', args);
+    }
+}
+
+/** `meetings` with every method sent as a notify (no token, no reply). */
+export class MeetingsTell {
+    readonly #backend: WireBackend;
+
+    constructor(backend: WireBackend) {
+        this.#backend = backend;
+    }
+
+    accept(args: MeetingsAcceptArgs): void {
+        this.#backend.notify('meetings', 'accept', args);
+    }
+
+    create(args: MeetingsCreateArgs): void {
+        this.#backend.notify('meetings', 'create', args);
+    }
+
+    invite(args: MeetingsInviteArgs): void {
+        this.#backend.notify('meetings', 'invite', args);
+    }
+
+    leave(args: MeetingsLeaveArgs): void {
+        this.#backend.notify('meetings', 'leave', args);
+    }
+
+    reject(args: MeetingsRejectArgs): void {
+        this.#backend.notify('meetings', 'reject', args);
+    }
+
+    retract(args: MeetingsRetractArgs): void {
+        this.#backend.notify('meetings', 'retract', args);
+    }
+
+    services(args: MeetingsServicesArgs): void {
+        this.#backend.notify('meetings', 'services', args);
     }
 }
 
@@ -12583,12 +13544,89 @@ export class MicroblogTell {
         this.#backend.notify('microblog', 'retract', args);
     }
 
+    retract_comment(args: MicroblogRetractCommentArgs): void {
+        this.#backend.notify('microblog', 'retract_comment', args);
+    }
+
     subscribe(args: MicroblogSubscribeArgs): void {
         this.#backend.notify('microblog', 'subscribe', args);
     }
 
     unsubscribe(args: MicroblogUnsubscribeArgs): void {
         this.#backend.notify('microblog', 'unsubscribe', args);
+    }
+}
+
+/** `mix` with every method sent as a notify (no token, no reply). */
+export class MixTell {
+    readonly #backend: WireBackend;
+
+    constructor(backend: WireBackend) {
+        this.#backend = backend;
+    }
+
+    access(args: MixAccessArgs): void {
+        this.#backend.notify('mix', 'access', args);
+    }
+
+    config(args: MixConfigArgs): void {
+        this.#backend.notify('mix', 'config', args);
+    }
+
+    create(args: MixCreateArgs): void {
+        this.#backend.notify('mix', 'create', args);
+    }
+
+    destroy(args: MixDestroyArgs): void {
+        this.#backend.notify('mix', 'destroy', args);
+    }
+
+    info(args: MixInfoArgs): void {
+        this.#backend.notify('mix', 'info', args);
+    }
+
+    invite(args: MixInviteArgs): void {
+        this.#backend.notify('mix', 'invite', args);
+    }
+
+    join(args: MixJoinArgs): void {
+        this.#backend.notify('mix', 'join', args);
+    }
+
+    leave(args: MixLeaveArgs): void {
+        this.#backend.notify('mix', 'leave', args);
+    }
+
+    list(args: MixListArgs): void {
+        this.#backend.notify('mix', 'list', args);
+    }
+
+    messages(args: MixMessagesArgs): void {
+        this.#backend.notify('mix', 'messages', args);
+    }
+
+    participants(args: MixParticipantsArgs): void {
+        this.#backend.notify('mix', 'participants', args);
+    }
+
+    register_nick(args: MixRegisterNickArgs): void {
+        this.#backend.notify('mix', 'register_nick', args);
+    }
+
+    retract(args: MixRetractArgs): void {
+        this.#backend.notify('mix', 'retract', args);
+    }
+
+    set_access(args: MixSetAccessArgs): void {
+        this.#backend.notify('mix', 'set_access', args);
+    }
+
+    set_config(args: MixSetConfigArgs): void {
+        this.#backend.notify('mix', 'set_config', args);
+    }
+
+    set_nick(args: MixSetNickArgs): void {
+        this.#backend.notify('mix', 'set_nick', args);
     }
 }
 
@@ -12690,8 +13728,20 @@ export class MucTell {
         this.#backend.notify('muc', 'answer_voice_request', args);
     }
 
+    assign_hat(args: MucAssignHatArgs): void {
+        this.#backend.notify('muc', 'assign_hat', args);
+    }
+
+    assigned_hats(args: MucAssignedHatsArgs): void {
+        this.#backend.notify('muc', 'assigned_hats', args);
+    }
+
     cancel_config(args: MucCancelConfigArgs): void {
         this.#backend.notify('muc', 'cancel_config', args);
+    }
+
+    create_hat(args: MucCreateHatArgs): void {
+        this.#backend.notify('muc', 'create_hat', args);
     }
 
     create_instant(args: MucCreateInstantArgs): void {
@@ -12708,6 +13758,10 @@ export class MucTell {
 
     decline_invite(args: MucDeclineInviteArgs): void {
         this.#backend.notify('muc', 'decline_invite', args);
+    }
+
+    destroy_hat(args: MucDestroyHatArgs): void {
+        this.#backend.notify('muc', 'destroy_hat', args);
     }
 
     destroy_room(args: MucDestroyRoomArgs): void {
@@ -12742,8 +13796,16 @@ export class MucTell {
         this.#backend.notify('muc', 'has_voice', args);
     }
 
+    hats(args: MucHatsArgs): void {
+        this.#backend.notify('muc', 'hats', args);
+    }
+
     invite(args: MucInviteArgs): void {
         this.#backend.notify('muc', 'invite', args);
+    }
+
+    invite_links(args: MucInviteLinksArgs): void {
+        this.#backend.notify('muc', 'invite_links', args);
     }
 
     is_joined(args: MucIsJoinedArgs): void {
@@ -12857,6 +13919,10 @@ export class MucTell {
     subject(args: MucSubjectArgs): void {
         this.#backend.notify('muc', 'subject', args);
     }
+
+    unassign_hat(args: MucUnassignHatArgs): void {
+        this.#backend.notify('muc', 'unassign_hat', args);
+    }
 }
 
 /** `mucsub` with every method sent as a notify (no token, no reply). */
@@ -12958,6 +14024,10 @@ export class OmemoTell {
         this.#backend.notify('omemo', 'account_jid', args);
     }
 
+    apply_trust_uri(args: OmemoApplyTrustUriArgs): void {
+        this.#backend.notify('omemo', 'apply_trust_uri', args);
+    }
+
     auto_trust(args: OmemoAutoTrustArgs): void {
         this.#backend.notify('omemo', 'auto_trust', args);
     }
@@ -13048,6 +14118,10 @@ export class OmemoTell {
 
     trust_list(args: OmemoTrustListArgs): void {
         this.#backend.notify('omemo', 'trust_list', args);
+    }
+
+    trust_uri(args: OmemoTrustUriArgs): void {
+        this.#backend.notify('omemo', 'trust_uri', args);
     }
 
     wipe_own_device(args: OmemoWipeOwnDeviceArgs): void {
@@ -13252,6 +14326,10 @@ export class RegisterTell {
         this.#backend.notify('register', 'connect', args);
     }
 
+    create_account(args: RegisterCreateAccountArgs): void {
+        this.#backend.notify('register', 'create_account', args);
+    }
+
     form(args: RegisterFormArgs = {}): void {
         this.#backend.notify('register', 'form', args);
     }
@@ -13453,8 +14531,16 @@ export class SpacesTell {
         this.#backend = backend;
     }
 
+    add_room(args: SpacesAddRoomArgs): void {
+        this.#backend.notify('spaces', 'add_room', args);
+    }
+
     create(args: SpacesCreateArgs): void {
         this.#backend.notify('spaces', 'create', args);
+    }
+
+    delete(args: SpacesDeleteArgs): void {
+        this.#backend.notify('spaces', 'delete', args);
     }
 
     join(args: SpacesJoinArgs): void {
@@ -13467,6 +14553,10 @@ export class SpacesTell {
 
     list(args: SpacesListArgs): void {
         this.#backend.notify('spaces', 'list', args);
+    }
+
+    remove_room(args: SpacesRemoveRoomArgs): void {
+        this.#backend.notify('spaces', 'remove_room', args);
     }
 }
 
@@ -13769,6 +14859,10 @@ export class WebxdcTell {
         this.#backend.notify('webxdc', 'send_app', args);
     }
 
+    send_realtime(args: WebxdcSendRealtimeArgs): void {
+        this.#backend.notify('webxdc', 'send_realtime', args);
+    }
+
     send_update(args: WebxdcSendUpdateArgs): void {
         this.#backend.notify('webxdc', 'send_update', args);
     }
@@ -13806,11 +14900,14 @@ export class TackyTell {
     readonly groupcall: GroupcallTell;
     readonly http: HttpTell;
     readonly jinglefile: JinglefileTell;
+    readonly linkmeta: LinkmetaTell;
     readonly log: LogTell;
     readonly mam: MamTell;
     readonly media: MediaTell;
+    readonly meetings: MeetingsTell;
     readonly message: MessageTell;
     readonly microblog: MicroblogTell;
+    readonly mix: MixTell;
     readonly mood: MoodTell;
     readonly mtproto: MtprotoTell;
     readonly muc: MucTell;
@@ -13865,11 +14962,14 @@ export class TackyTell {
         this.groupcall = new GroupcallTell(backend);
         this.http = new HttpTell(backend);
         this.jinglefile = new JinglefileTell(backend);
+        this.linkmeta = new LinkmetaTell(backend);
         this.log = new LogTell(backend);
         this.mam = new MamTell(backend);
         this.media = new MediaTell(backend);
+        this.meetings = new MeetingsTell(backend);
         this.message = new MessageTell(backend);
         this.microblog = new MicroblogTell(backend);
+        this.mix = new MixTell(backend);
         this.mood = new MoodTell(backend);
         this.mtproto = new MtprotoTell(backend);
         this.muc = new MucTell(backend);
@@ -13928,11 +15028,14 @@ export class TackyWire {
     readonly groupcall: GroupcallWire;
     readonly http: HttpWire;
     readonly jinglefile: JinglefileWire;
+    readonly linkmeta: LinkmetaWire;
     readonly log: LogWire;
     readonly mam: MamWire;
     readonly media: MediaWire;
+    readonly meetings: MeetingsWire;
     readonly message: MessageWire;
     readonly microblog: MicroblogWire;
+    readonly mix: MixWire;
     readonly mood: MoodWire;
     readonly mtproto: MtprotoWire;
     readonly muc: MucWire;
@@ -13988,11 +15091,14 @@ export class TackyWire {
         this.groupcall = new GroupcallWire(backend);
         this.http = new HttpWire(backend);
         this.jinglefile = new JinglefileWire(backend);
+        this.linkmeta = new LinkmetaWire(backend);
         this.log = new LogWire(backend);
         this.mam = new MamWire(backend);
         this.media = new MediaWire(backend);
+        this.meetings = new MeetingsWire(backend);
         this.message = new MessageWire(backend);
         this.microblog = new MicroblogWire(backend);
+        this.mix = new MixWire(backend);
         this.mood = new MoodWire(backend);
         this.mtproto = new MtprotoWire(backend);
         this.muc = new MucWire(backend);
@@ -14092,6 +15198,7 @@ export const METHOD_KINDS: Readonly<Record<string, 'notify' | 'request'>> = {
     'bookmarks.set_notification': 'request',
     'bookmarks.storage': 'request',
     'calls.accept': 'request',
+    'calls.conference_info': 'request',
     'calls.data_low': 'request',
     'calls.data_message': 'request',
     'calls.data_state': 'request',
@@ -14202,6 +15309,7 @@ export const METHOD_KINDS: Readonly<Record<string, 'notify' | 'request'>> = {
     'jinglefile.set_proxy': 'request',
     'jinglefile.set_transports': 'request',
     'jinglefile.transports': 'request',
+    'linkmeta.preview': 'request',
     'log.get_file': 'request',
     'log.get_level': 'request',
     'log.get_native_level': 'request',
@@ -14215,13 +15323,22 @@ export const METHOD_KINDS: Readonly<Record<string, 'notify' | 'request'>> = {
     'mam.form_fields': 'request',
     'mam.fulltext_supported': 'request',
     'mam.metadata': 'request',
+    'mam.prefs': 'request',
     'mam.query': 'request',
+    'mam.set_prefs': 'request',
     'media.backend': 'request',
     'media.backends': 'request',
     'media.capabilities': 'request',
     'media.host_event': 'request',
     'media.list': 'request',
     'media.status': 'request',
+    'meetings.accept': 'request',
+    'meetings.create': 'request',
+    'meetings.invite': 'request',
+    'meetings.leave': 'request',
+    'meetings.reject': 'request',
+    'meetings.retract': 'request',
+    'meetings.services': 'request',
     'message.cancel': 'notify',
     'message.chat_state': 'request',
     'message.clear_history': 'request',
@@ -14263,8 +15380,25 @@ export const METHOD_KINDS: Readonly<Record<string, 'notify' | 'request'>> = {
     'microblog.posts': 'request',
     'microblog.publish': 'request',
     'microblog.retract': 'request',
+    'microblog.retract_comment': 'request',
     'microblog.subscribe': 'request',
     'microblog.unsubscribe': 'request',
+    'mix.access': 'request',
+    'mix.config': 'request',
+    'mix.create': 'request',
+    'mix.destroy': 'request',
+    'mix.info': 'request',
+    'mix.invite': 'request',
+    'mix.join': 'request',
+    'mix.leave': 'request',
+    'mix.list': 'request',
+    'mix.messages': 'request',
+    'mix.participants': 'request',
+    'mix.register_nick': 'request',
+    'mix.retract': 'request',
+    'mix.set_access': 'request',
+    'mix.set_config': 'request',
+    'mix.set_nick': 'request',
     'mood.clear': 'request',
     'mood.get': 'request',
     'mood.list': 'request',
@@ -14283,11 +15417,15 @@ export const METHOD_KINDS: Readonly<Record<string, 'notify' | 'request'>> = {
     'muc.accept_invite': 'request',
     'muc.affiliation': 'request',
     'muc.answer_voice_request': 'notify',
+    'muc.assign_hat': 'request',
+    'muc.assigned_hats': 'request',
     'muc.cancel_config': 'request',
+    'muc.create_hat': 'request',
     'muc.create_instant': 'request',
     'muc.create_invite_link': 'request',
     'muc.decline': 'notify',
     'muc.decline_invite': 'request',
+    'muc.destroy_hat': 'request',
     'muc.destroy_room': 'request',
     'muc.direct_invite': 'notify',
     'muc.discover_rooms': 'request',
@@ -14296,7 +15434,9 @@ export const METHOD_KINDS: Readonly<Record<string, 'notify' | 'request'>> = {
     'muc.get_registration': 'request',
     'muc.get_subject': 'request',
     'muc.has_voice': 'request',
+    'muc.hats': 'request',
     'muc.invite': 'notify',
+    'muc.invite_links': 'request',
     'muc.is_joined': 'request',
     'muc.join': 'request',
     'muc.join_by_link': 'request',
@@ -14325,6 +15465,7 @@ export const METHOD_KINDS: Readonly<Record<string, 'notify' | 'request'>> = {
     'muc.set_registration': 'request',
     'muc.status': 'notify',
     'muc.subject': 'notify',
+    'muc.unassign_hat': 'request',
     'mucsub.subscribe': 'request',
     'mucsub.subscribe_user': 'request',
     'mucsub.subscribed': 'request',
@@ -14341,6 +15482,7 @@ export const METHOD_KINDS: Readonly<Record<string, 'notify' | 'request'>> = {
     'notify.set': 'request',
     'omemo.accept_identity': 'request',
     'omemo.account_jid': 'request',
+    'omemo.apply_trust_uri': 'request',
     'omemo.auto_trust': 'request',
     'omemo.blind_trust': 'request',
     'omemo.chat_state': 'request',
@@ -14364,6 +15506,7 @@ export const METHOD_KINDS: Readonly<Record<string, 'notify' | 'request'>> = {
     'omemo.set_mode': 'request',
     'omemo.trust': 'request',
     'omemo.trust_list': 'request',
+    'omemo.trust_uri': 'request',
     'omemo.wipe_own_device': 'request',
     'omemo.wipe_own_devices': 'request',
     'otr.accept': 'request',
@@ -14401,6 +15544,7 @@ export const METHOD_KINDS: Readonly<Record<string, 'notify' | 'request'>> = {
     'push.supported': 'request',
     'register.cancel': 'notify',
     'register.connect': 'notify',
+    'register.create_account': 'request',
     'register.form': 'request',
     'register.invite': 'request',
     'register.media': 'request',
@@ -14440,10 +15584,13 @@ export const METHOD_KINDS: Readonly<Record<string, 'notify' | 'request'>> = {
     'setting.set': 'notify',
     'setting.trust_certificate': 'request',
     'setting.untrust_certificate': 'request',
+    'spaces.add_room': 'request',
     'spaces.create': 'request',
+    'spaces.delete': 'request',
     'spaces.join': 'request',
     'spaces.leave': 'request',
     'spaces.list': 'request',
+    'spaces.remove_room': 'request',
     'stickers.add': 'request',
     'stickers.add_files': 'request',
     'stickers.catalogue': 'request',
@@ -14501,6 +15648,7 @@ export const METHOD_KINDS: Readonly<Record<string, 'notify' | 'request'>> = {
     'video.get_preferred_camera': 'request',
     'video.set_preferred_camera': 'request',
     'webxdc.send_app': 'request',
+    'webxdc.send_realtime': 'request',
     'webxdc.send_update': 'request',
     'webxdc.updates': 'request',
 };
