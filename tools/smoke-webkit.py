@@ -801,7 +801,18 @@ SCREENS = [
         f"{LIST}.querySelector('ul.contacts .row').click()",
         "void 0",
         ('a tap opens his chat', "anotherim.store.state.openChat === 'reed@example.net'"),
+        f"(() => {{ const i = {LIST}.querySelector('#chat-filter'); i.value = '@alice_example'; i.dispatchEvent(new Event('input')); }})()",
+        "",
+        # #61: the Telegram gateway is asked whose @username it is; Mari Kask's chat is found by it.
+        ('a Telegram @username finds the contact\'s chat', f"[...{LIST}.querySelectorAll('li[data-jid]')].some((li) => li.dataset.jid === '100200300@telegram.another.im')"),
     ]),
+    ('search finds a telegram username phone', 360, 720, [
+        f"(() => {{ const i = {LIST}.querySelector('#chat-filter'); i.value = '@alice_example'; i.dispatchEvent(new Event('input')); }})()",
+        "",
+        # #61: the Telegram gateway is asked whose @username it is; Mari Kask's chat is found by it.
+        ('a Telegram @username finds the contact\'s chat', f"[...{LIST}.querySelectorAll('li[data-jid]')].some((li) => li.dataset.jid === '100200300@telegram.another.im')"),
+        ('nothing sideways', "document.documentElement.scrollWidth <= window.innerWidth"),
+    ], '', None, 'day'),
     ('room details', 1100, 720, [
         "anotherim.store.ui.open('muc-details', { acc: 'ann@another.im', jid: 'tacky@conference.another.im' })",
         ('the room, you and its encryption, and no list of people (the user, 2026-10-13: separate the members)', f"!!{sheet('aim-muc-details')}.querySelector('.room-card') && !!{sheet('aim-muc-details')}.querySelector('.you-card') && {sheet('aim-muc-details')}.querySelectorAll('.occupant').length === 0"),

@@ -887,6 +887,8 @@ export class AimContactInfo extends LitElement {
         if (!this.acc || !this.jid) return;
         try {
             this.vcard = await this.store.api.vcardFetch(this.acc, this.jid);
+            // A gateway contact's @username (tackygram's NICKNAME): the chat list's search finds them by it (#61).
+            if (this.vcard?.nickname?.startsWith('@')) chatActions(this.store).rememberUsername(this.jid, this.vcard.nickname);
         } catch {
             // Offline, or a server without vcard-temp: the roster's name alone.
         }

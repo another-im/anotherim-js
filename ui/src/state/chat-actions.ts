@@ -7,6 +7,8 @@ import type { MenuItem } from './ui.js';
 import { t } from '../i18n/index.js';
 import { isSelfChat } from './self-chat.js';
 import { roomMirror } from './room-mirror.js';
+import { gateways } from './gateways.js';
+import { linkedTelegram } from './add-contact.js';
 
 /** Where the views have long imported it from. */
 export { roomOf } from '../protocol/model.js';
@@ -29,10 +31,26 @@ export type ChatSort = 'activity' | 'name';
  * state/preferences.ts) since 2026-10-12, read from the settings each time
  * so a write from elsewhere moves the list too.
  */
+/** A Telegram @username as typed into the search box (tackygram's jabber:iq:gateway takes it without the @). */
+const TELEGRAM_NAME = /^@[A-Za-z][A-Za-z0-9_]{2,31}$/;
+
+/** The pause before the Telegram gateway is asked who an @username in the search box is. */
+export const USERNAME_ASK_MS = 400;
+
 export class ChatActions {
     #store: Store;
     #filter = '';
     #listeners = new Set<() => void>();
+    /**
+     * Usernames the list's search finds a contact by (#61), bare JID (lower
+     * case) to `@name` (lower case): a gateway contact's Telegram @username,
+     * from their vCard's NICKNAME (contact-info) or from the gateway's own
+     * answer to an @username typed into the search box.
+     */
+    #usernames = new Map<string, string>();
+    #askTimer: ReturnType<typeof setTimeout> | undefined;
+    /** Waiting for the gateways to say Telegram is linked, for the @username typed. */
+    #offWait: (() => void) | undefined;
 
     constructor(store: Store) {
         this.#store = store;
@@ -75,7 +93,73 @@ export class ChatActions {
     setFilter(text: string): void {
         if (text === this.#filter) return;
         this.#filter = text;
+        this.#askUsername(text.trim());
         for (const fn of [...this.#listeners]) fn();
+    }
+
+    /**
+     * Remember that `jid` goes by `username` on its network (an `@name`), so
+     * the search box finds them by it (#61). Anything not shaped like one is
+     * ignored.
+     */
+    rememberUsername(jid: string, username: string): void {
+        const name = username.trim().toLowerCase();
+        if (!jid || !TELEGRAM_NAME.test(name)) return;
+        const key = jid.toLowerCase();
+        if (this.#usernames.get(key) === name) return;
+        this.#usernames.set(key, name);
+        if (this.#filter.trim()) for (const fn of [...this.#listeners]) fn();
+    }
+
+    /** The @username `jid` is known by, '' when none. */
+    usernameOf(jid: string): string {
+        return this.#usernames.get(jid.toLowerCase()) ?? '';
+    }
+
+    /**
+     * An @username typed into the search box: once the typing pauses, the
+     * linked Telegram gateway is asked whose it is (jabber:iq:gateway, as
+     * Add contact does), and the answer is remembered, so a contact or chat
+     * at that address is found by it. Nothing is asked for anything else,
+     * or with no Telegram linked.
+     */
+    #askUsername(q: string): void {
+        clearTimeout(this.#askTimer);
+        this.#askTimer = undefined;
+        this.#offWait?.();
+        this.#offWait = undefined;
+        const acc = this.#store.state.activeAccount;
+        if (!acc || !TELEGRAM_NAME.test(q) || [...this.#usernames.values()].includes(q.toLowerCase())) return;
+        // The domain's gateways, listed once if nothing has listed them yet.
+        const list = gateways(this.#store);
+        list.ensure(acc);
+        const ask = (): boolean => {
+            const g = linkedTelegram(list.list(acc));
+            if (!g) return false;
+            this.#store.backend.request<unknown>('gateway', 'translate', { acc, jid: g.jid, address: q.slice(1) }).then(
+                (v) => {
+                    const jid = typeof v === 'string' ? v : '';
+                    if (jid) this.rememberUsername(jid, q);
+                },
+                () => {
+                    // No such user, or the gateway is away: nothing more is found.
+                },
+            );
+            return true;
+        };
+        this.#askTimer = setTimeout(() => {
+            this.#askTimer = undefined;
+            if (ask()) return;
+            // Telegram not known to be linked yet (its registration or presence
+            // still being read): asked once it is, while the same words stand.
+            const off = list.subscribe(() => {
+                if (ask()) {
+                    off();
+                    if (this.#offWait === off) this.#offWait = undefined;
+                }
+            });
+            this.#offWait = off;
+        }, USERNAME_ASK_MS);
     }
 
     subscribe(fn: () => void): () => void {
@@ -272,7 +356,7 @@ export class ChatActions {
         const q = this.#filter.trim().toLowerCase();
         const shown = this.shown;
         const mine = this.active(rows, acc).filter((c) => chatAcc(c, acc) === acc && shownBy(c, shown, chatAcc(c, acc)));
-        return q ? mine.filter((c) => matchesFilter(c, q, acc)) : mine;
+        return q ? mine.filter((c) => matchesFilter(c, q, acc, this.usernameOf(c.jid))) : mine;
     }
 
     /**
@@ -289,7 +373,7 @@ export class ChatActions {
         const q = this.#filter.trim().toLowerCase();
         if (!q) return [];
         const mine = rows.filter((c) => chatAcc(c, acc) === acc);
-        const out = mine.filter((c) => !isListed(c) && (!c.groupchat || isClosed(c)) && matchesFilter(c, q, acc));
+        const out = mine.filter((c) => !isListed(c) && (!c.groupchat || isClosed(c)) && matchesFilter(c, q, acc, this.usernameOf(c.jid)));
         const known = new Set(mine.map((c) => c.jid));
         for (const r of this.#store.state.roster) {
             if (known.has(r.jid)) continue;
@@ -308,7 +392,7 @@ export class ChatActions {
                 ...(r.subscription ? { subscription: r.subscription } : {}),
                 acc,
             };
-            if (matchesFilter(c, q, acc)) out.push(c);
+            if (matchesFilter(c, q, acc, this.usernameOf(c.jid))) out.push(c);
         }
         return out.sort(byName);
     }
@@ -433,11 +517,13 @@ export function selfFirst(acc: string): (a: ChatEntry, b: ChatEntry) => number {
 
 /**
  * Whether the search box's `q` (trimmed, lower case) finds `c`: in its name
- * or its JID, and for Saved messages also in the name the row shows. `acc`
- * stands in for a row with no account of its own.
+ * or its JID, in the @username it is known by (`username`, a gateway
+ * contact's, #61), and for Saved messages also in the name the row shows.
+ * `acc` stands in for a row with no account of its own.
  */
-export function matchesFilter(c: ChatEntry, q: string, acc: string): boolean {
+export function matchesFilter(c: ChatEntry, q: string, acc: string, username = ''): boolean {
     if ((c.name ?? '').toLowerCase().includes(q) || c.jid.toLowerCase().includes(q)) return true;
+    if (username && username.toLowerCase().includes(q)) return true;
     return isSelfChat(c, chatAcc(c, acc)) && t('Saved messages').toLowerCase().includes(q);
 }
 

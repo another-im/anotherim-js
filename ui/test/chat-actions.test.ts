@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { STATUS_DOTS, showStatusDots } from '../src/state/preferences.js';
 import type { Attachment, ChatEntry, Message, RosterItem, Transfer } from '../src/protocol/model.js';
 import { CHATS, HISTORY, attachment } from '../src/protocol/mock/fixtures.js';
-import { byName, chatActions, isActive, presenceTone, roomStatusLine } from '../src/state/chat-actions.js';
+import { USERNAME_ASK_MS, byName, chatActions, isActive, presenceTone, roomStatusLine } from '../src/state/chat-actions.js';
 import { previewParts, rowStamp, tickStatus } from '../src/views/chat-list.js';
 import { Store } from '../src/state/store.js';
 import { menuItems } from '../src/views/menus.js';
@@ -1255,3 +1255,82 @@ describe('the sort and show menu', () => {
         el.remove();
     });
 });
+
+// -- #61: a Telegram contact is found by its @username ---------------------
+
+describe('the search finds a Telegram contact by its @username (#61)', () => {
+    const TG = {
+        jid: 'tg.x',
+        name: 'Telegram',
+        category: 'gateway',
+        type: 'telegram',
+        features: ['jabber:iq:gateway'],
+        identities: [{ category: 'gateway', type: 'telegram', name: 'Telegram' }],
+    };
+    const rows = () => [
+        chat({ jid: '100200300@tg.x', name: 'Lapacho Tea', last_activity: 300 }),
+        chat({ jid: 'mira@x', name: 'Mira', last_activity: 200 }),
+    ];
+    const roster: RosterItem[] = [{ jid: '500600700@tg.x', name: 'Riho', approved: true, groups: [], subscription: 'both' }];
+
+    afterEach(() => vi.useRealTimers());
+
+    it('asks the linked gateway whose @username it is and finds the chat and the roster contact by it', async () => {
+        const { transport, store } = await seeded(rows(), roster);
+        const a = chatActions(store);
+        const moved = vi.fn();
+        a.subscribe(moved);
+        vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+        a.setFilter('@lapacho');
+        expect(a.chats(store.state.chats)).toEqual([]);
+        // Nothing listed the gateways yet: the domain is asked, and the
+        // gateway once it is known to be linked.
+        await vi.advanceTimersByTimeAsync(USERNAME_ASK_MS);
+        expect(transport.calls('gateway', 'translate')).toEqual([]);
+        transport.answer('search', 'services', [TG] as never);
+        await vi.advanceTimersByTimeAsync(0);
+        for (const asked of transport.calls('presence', 'get').filter(([x]) => x.jid === 'tg.x')) {
+            transport.deliver(['result', asked[1]!, { show: '', status: 'linked', priority: 0, idle_since: 0, client: {} }]);
+        }
+        await vi.advanceTimersByTimeAsync(0);
+        expect(transport.calls('gateway', 'translate').map(([x]) => x)).toEqual([{ acc: ACC, jid: 'tg.x', address: 'lapacho' }]);
+        transport.answer('gateway', 'translate', '100200300@tg.x');
+        await vi.advanceTimersByTimeAsync(0);
+        expect(a.chats(store.state.chats).map((c) => c.jid)).toEqual(['100200300@tg.x']);
+        expect(moved).toHaveBeenCalled();
+        // Known now: found without asking again, also without the @.
+        a.setFilter('');
+        a.setFilter('@Lapacho');
+        await vi.advanceTimersByTimeAsync(USERNAME_ASK_MS);
+        expect(transport.calls('gateway', 'translate')).toHaveLength(1);
+        a.setFilter('lapacho');
+        expect(a.chats(store.state.chats).map((c) => c.jid)).toEqual(['100200300@tg.x']);
+        // A roster contact with no chat, by the @username its vCard gave (contact-info).
+        a.rememberUsername('500600700@tg.x', '@riho_m');
+        a.setFilter('@riho_m');
+        expect(a.contacts(store.state.chats).map((c) => c.jid)).toEqual(['500600700@tg.x']);
+        // An unknown @username the gateway does not know finds nothing; ordinary words ask nobody.
+        a.setFilter('@nobody_here');
+        await vi.advanceTimersByTimeAsync(USERNAME_ASK_MS);
+        transport.fail('gateway', 'translate', 'item-not-found');
+        await vi.advanceTimersByTimeAsync(0);
+        expect(a.visible(store.state.chats)).toEqual([]);
+        a.setFilter('mira');
+        await vi.advanceTimersByTimeAsync(USERNAME_ASK_MS);
+        expect(transport.calls('gateway', 'translate')).toHaveLength(2);
+    });
+
+    it('asks nobody with no Telegram linked, and takes only @username-shaped names', async () => {
+        const { transport, store } = await seeded(rows(), roster);
+        const a = chatActions(store);
+        vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+        a.setFilter('@lapacho');
+        await vi.advanceTimersByTimeAsync(USERNAME_ASK_MS);
+        expect(transport.calls('gateway', 'translate')).toEqual([]);
+        a.rememberUsername('mira@x', 'Mira Nick');
+        expect(a.usernameOf('mira@x')).toBe('');
+        a.rememberUsername('Mira@X', '@MiraM');
+        expect(a.usernameOf('mira@x')).toBe('@miram');
+    });
+});
+

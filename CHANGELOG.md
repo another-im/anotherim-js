@@ -135,6 +135,11 @@ talks to the server.
   by their name, "In your contacts", with Message instead of Add, and
   Message (or Enter) opens the chat without adding them again.
   Fixes #59.
+- **Search finds Telegram contacts by @username.** Typing an @username
+  above the chat list asks the linked Telegram gateway whose it is and
+  finds that contact's chat (or the contact, if you never chatted), and
+  a contact whose page you opened is found by their @username from then
+  on. Fixes #61.
 
 ## 0.7.5-rc1 — 2026-10-27
 
