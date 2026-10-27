@@ -31,6 +31,8 @@ talks to the server.
 **Changed**
 - **Ukrainian, rewritten.** The Ukrainian translation was redone from the
   English throughout, in plainer words and with one term per thing.
+- **Russian, rewritten.** The Russian translation is written anew from
+  the English, in plainer messenger words used the same way throughout.
 - **Offline mode.** One switch, Offline mode in the "…" menu and the
   right-click account menu, stops all networking: every account
   disconnects and stays so (they stay enabled), no file, sticker,

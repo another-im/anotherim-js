@@ -119,8 +119,8 @@ describe('mute (NOTIFY.md §2)', () => {
                 seen[lang] = [muteEntry(ACC, muted, store).label, t('Unmute')];
                 expect(seen[lang][0]).not.toBe('Unmute');
             }
-            // Russian's call Unmute turns the sound on; the chat's turns notifications back on.
-            expect(seen.ru).toEqual(['Включить уведомления', 'Включить звук']);
+            // Russian's call Unmute turns the microphone on; the chat's turns notifications back on.
+            expect(seen.ru).toEqual(['Включить уведомления', 'Включить микрофон']);
         } finally {
             await setLanguage('en');
         }
