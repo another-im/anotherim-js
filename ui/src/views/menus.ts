@@ -28,7 +28,7 @@ export interface MenuContexts {
     message: { acc: string; chat: ChatEntry; message: Message };
     /**
      * The composer's paperclip (attach-menu.ts): File, and what a chat can
-     * carry besides (a place, a poll, a contact, a die); `pickFiles` opens
+     * carry besides (a place, a contact); `pickFiles` opens
      * the file picker.
      */
     attach: { acc: string; chat: ChatEntry; pickFiles: () => void };

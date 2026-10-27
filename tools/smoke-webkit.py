@@ -3652,10 +3652,9 @@ def content_screens(theme, width=1100):
             ('the contact card: its picture, name, address, phone, Message and Add contact', f"(() => {{ const c = {INNER('aim-contact-card')}; return !!c.querySelector('aim-avatar') && c.querySelector('.title').textContent === 'Jaan Tamm' && !!c.querySelector('.tel') && !!c.querySelector('button.message') && !!c.querySelector('button.add'); }})()"),
             ('the contact card is inside its bubble', INSIDE_BUBBLE('aim-contact-card')),
         ], '', None, theme),
-        (f'content dice and poll {theme}{phone}', width, 720, CONTENT_OPEN + [
+        (f'content poll {theme}{phone}', width, 720, CONTENT_OPEN + [
             SHOW('aim-poll-card'),
             "",
-            ('the die large, its roll beside it', f"(() => {{ const c = {INNER('aim-dice-card')}; return c.querySelector('.value').textContent === '4' && parseFloat(getComputedStyle(c.querySelector('.emoji')).fontSize) >= 40; }})()"),
             ('the poll asks: its question, three options to tick, Vote off until one is', f"(() => {{ const c = {INNER('aim-poll-card')}; return c.querySelector('.question').textContent === 'Lunch?' && c.querySelectorAll('button.option').length === 3 && c.querySelector('button.vote').disabled; }})()"),
             ('the poll is inside its bubble', INSIDE_BUBBLE('aim-poll-card')),
             f"{INNER('aim-poll-card')}.querySelectorAll('button.option')[1].click()",
@@ -3676,18 +3675,10 @@ def content_screens(theme, width=1100):
             ('a tap shows the spoiler', f"{ROW_WITH('.spoiler')}.shadowRoot.querySelector('.spoiler').classList.contains('revealed')"),
         ], '', None, theme),
         (f'attach menu {theme}{phone}', width, 720, CONTENT_OPEN + [
-            f"{CMP}.querySelector('button.attach').click()",
+            f"{CMP}.querySelector('button.attach').dispatchEvent(new MouseEvent('contextmenu', {{ bubbles: true, cancelable: true, composed: true }}))",
             "",
-            ('the paperclip opens File, Poll, Contact, Dice', f"(() => {{ const t = [...{OVERLAYS}.querySelectorAll('.menu button.item')].map((b) => b.textContent.trim()); return ['File', 'Poll', 'Contact', 'Dice'].every((w) => t.some((x) => x.startsWith(w))); }})()"),
+            ('a right click on the paperclip opens File and Contact, no Poll, no Dice', f"(() => {{ const t = [...{OVERLAYS}.querySelectorAll('.menu button.item')].map((b) => b.textContent.trim()); return ['File', 'Contact'].every((w) => t.some((x) => x.startsWith(w))) && !t.some((x) => x.startsWith('Poll') || x.startsWith('Dice')); }})()"),
             ('the menu is inside the window', f"(() => {{ const m = {OVERLAYS}.querySelector('.menu').getBoundingClientRect(); return m.left >= 0 && m.top >= 0 && m.right <= innerWidth + 0.5 && m.bottom <= innerHeight + 0.5; }})()"),
-        ], '', None, theme),
-        (f'poll create {theme}{phone}', width, 720, CONTENT_OPEN + [
-            f"anotherim.store.ui.open('poll-create', {{ acc: 'ann@another.im', jid: '{TG_PEER}', gateway: 1 }})",
-            "",
-            f"(() => {{ const r = {sheet('aim-poll-create')}; const q = r.querySelector('input.question'); q.value = 'Where shall we meet?'; q.dispatchEvent(new Event('input')); const o = r.querySelectorAll('input.option-text'); o[0].value = 'The fountain'; o[0].dispatchEvent(new Event('input')); o[1].value = 'The café by the station'; o[1].dispatchEvent(new Event('input')); r.querySelector('button.add-option').click(); }})()",
-            "",
-            ('a question, three options, Several answers and Anonymous, Send on', f"(() => {{ const r = {sheet('aim-poll-create')}; return r.querySelectorAll('input.option-text').length === 3 && !!r.querySelector('input.multiple') && !!r.querySelector('input.anonymous') && !r.querySelector('button.send').disabled; }})()"),
-            ('the sheet fits its width', f"(() => {{ const b = {sheet('aim-poll-create')}.querySelector('aim-sheet').shadowRoot.querySelector('.body'); return b.scrollWidth <= b.clientWidth + 1; }})()"),
         ], '', None, theme),
         (f'bot profile {theme}{phone}', width, 720, CONTENT_OPEN + [
             f"anotherim.store.ui.open('contact-info', {{ acc: 'ann@another.im', jid: '{TG_PEER}' }})",

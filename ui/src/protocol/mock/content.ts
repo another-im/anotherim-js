@@ -1,15 +1,14 @@
 import type { JsonValue } from '../frames.js';
 import type { Message, MessageContent, Poll } from '../model.js';
-import { DICE } from '../model.js';
 import { attachment, nowUs, TELEGRAM_PEER } from './fixtures.js';
 import { mockHandler, type MockContext } from './handlers.js';
 
 /*
  * libtacky 1.1.5's richer content in the mock: the sends (send_contact,
- * send_dice, send_location with a venue, polls send/vote/close,
+ * send_location with a venue, polls send/vote/close,
  * set_caption), `roster last_activity` for a gateway's contact, and
  * `mock content`, which puts one of every new row into a chat -- a venue, a
- * live location, a contact card, a die, two polls, a gateway's service
+ * live location, a contact card, two polls, a gateway's service
  * lines, hidden links and a spoiler, an album announced before its sources
  * -- for the tests and the WebKit smoke's screens.
  */
@@ -58,15 +57,6 @@ mockHandler('message.send_contact', (args, ctx) => {
     const name = String(args.name ?? '').slice(0, 256);
     const body = [`\u{1F464} ${name || contactJid}`, ...tel, ...(contactJid ? [`xmpp:${contactJid}`] : [])].join('\n');
     return sendRow(ctx, jid, { type: 'contact', jid: contactJid, name, tel, body });
-});
-
-mockHandler('message.send_dice', (args, ctx) => {
-    const jid = chatOf(args);
-    const emoji = String(args.emoji ?? '');
-    const max = DICE[emoji];
-    if (!max) throw new Error(`send_dice: not a die: ${emoji}`);
-    const value = 1 + Math.floor(Math.random() * max);
-    return sendRow(ctx, jid, { type: 'dice', emoji, value, body: `${emoji} ${value}` });
 });
 
 mockHandler('message.send_location', (args, ctx) => {
@@ -210,7 +200,6 @@ export function contentRows(from: string, start: number): Message[] {
             content: { type: 'location', lat: 59.4401, lon: 24.7525, accuracy: 15, name: '', address: '', text: '', uri: '', live_until: Date.now() * 1000 + 3 * 3600 * 1_000_000, heading: 90, body: 'geo:59.4401,24.7525;u=15' },
         }),
         base({ ...them, timestamp: at(4), content: { type: 'contact', jid: '100200301@telegram.another.im', name: 'Jaan Tamm', tel: ['+372 5555 1234'], body: '\u{1F464} Jaan Tamm\n+372 5555 1234\nxmpp:100200301@telegram.another.im' } }),
-        base({ ...them, timestamp: at(5), content: { type: 'dice', emoji: '\u{1F3B2}', value: 4, body: '\u{1F3B2} 4' } }),
         base({
             ...them,
             timestamp: at(6),

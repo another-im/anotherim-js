@@ -1,7 +1,7 @@
 import { LitElement, css, html, nothing, svg } from 'lit';
 import { customElement, property } from 'lit/decorators.js';
 import type { Attachment, Message, Span, TextRange, Transfer } from '../protocol/model.js';
-import { diceValid, isAudio, isCard, isNotice, isReply, isVideo, messageAttachments, messageBody, quoteParts, withoutQuoteBlocks } from '../protocol/model.js';
+import { isAudio, isCard, isNotice, isReply, isVideo, messageAttachments, messageBody, quoteParts, withoutQuoteBlocks } from '../protocol/model.js';
 import { fitWithin, inlineThumb, THUMB_MAX, WIRE_MAX } from '../protocol/thumbs.js';
 import './voice-note.js';
 import './video-note.js';
@@ -14,7 +14,6 @@ import { markup, markupStyles, type MentionSpan } from './markup.js';
 import { styled, styledSpans, styledStyles, type StyledMention } from './styled.js';
 import './rows/location-card.js';
 import './rows/contact-card.js';
-import './rows/dice-card.js';
 import './rows/poll-card.js';
 import { mentionTarget } from '../state/mentions.js';
 import { linkStyles } from './linkify.js';
@@ -1339,7 +1338,7 @@ export class AimMessageRow extends LitElement {
 
     /**
      * What the bubble holds under its headers: a card (a place, a contact,
-     * a die, a poll); the media, a grid for an album and a list for the
+     * a poll); the media, a grid for an album and a list for the
      * rest, with the caption under them, as the desktop and Telegram draw a
      * caption (XEP-0367, libtacky 1.1.5); a sticker's picture alone; else
      * the words.
@@ -1355,7 +1354,7 @@ export class AimMessageRow extends LitElement {
                 : nothing}${list.map(([a, i]) => this.#attachment(a, i))}${this.#body(m, true)}`;
     }
 
-    /** A card row's card, or null for a row drawn otherwise (a die out of its range is its words). */
+    /** A card row's card, or null for a row drawn otherwise (its words). */
     #card(m: Message) {
         if (!isCard(m)) return null;
         switch (m.content?.type) {
@@ -1363,8 +1362,6 @@ export class AimMessageRow extends LitElement {
                 return html`<aim-location-card .message=${m}></aim-location-card>`;
             case 'contact':
                 return html`<aim-contact-card .message=${m} .acc=${this.avatarAcc} ?known=${this.contactKnown}></aim-contact-card>`;
-            case 'dice':
-                return diceValid(m.content.emoji ?? '', Number(m.content.value)) ? html`<aim-dice-card .message=${m}></aim-dice-card>` : null;
             case 'poll':
                 return m.content.poll ? html`<aim-poll-card .message=${m}></aim-poll-card>` : null;
             default:

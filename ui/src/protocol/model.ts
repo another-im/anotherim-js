@@ -313,13 +313,12 @@ export interface MessageContent {
         | 'omemo_session'
         | 'location'
         | 'contact'
-        | 'dice'
         | 'poll'
         | 'service'
         | 'mtproto_ttl'
         | 'mtproto_screenshot';
     /**
-     * `text`; on `location` its geo: URI, on `contact`, `dice`, `poll` the
+     * `text`; on `location` its geo: URI, on `contact` and `poll` the
      * fallback words a client without them shows, on `service` an English
      * line (libtacky 1.1.5).
      */
@@ -344,9 +343,6 @@ export interface MessageContent {
     heading?: number;
     /** `contact`: the card's phone numbers. */
     tel?: string[];
-    /** `dice`: the die (🎲 🎯 🏀 ⚽ 🎳 🎰) and the roll. */
-    emoji?: string;
-    value?: number;
     /** `poll`: the poll as it stands, votes folded in. */
     poll?: Poll;
     /** `service`: what happened (`pin`, `ttl`, `screenshot`, `joined`, `theme`, `gift`, `photo-suggested`, `custom`, ...). */
@@ -458,11 +454,12 @@ function isServiceType(type: string | undefined): boolean {
 
 /**
  * The rows drawn as a card of their own inside the bubble rather than as
- * words (libtacky 1.1.5): a place, a shared contact, a die, a poll.
+ * words (libtacky 1.1.5): a place, a shared contact, a poll. A `dice` row
+ * that libtacky 1.1.5-rc1 stored is no card: its body is its words.
  */
 export function isCard(m: Message): boolean {
     const type = m.content?.type;
-    return !m.retracted && (type === 'location' || type === 'contact' || type === 'dice' || type === 'poll');
+    return !m.retracted && (type === 'location' || type === 'contact' || type === 'poll');
 }
 
 /** The session an `omemo_session` notice tells of, or null for every other row. */
@@ -615,8 +612,8 @@ export function messagePreview(m: Message, groupchat: boolean, limit = 60): stri
 
 /**
  * What a card row reads as in a line of words (libtacky 1.1.5): "Location:
- * the name", "Contact: the name", the die and its roll, "Poll: the
- * question"; '' for every other row.
+ * the name", "Contact: the name", "Poll: the question"; '' for every
+ * other row.
  */
 export function cardPreview(m: Message): string {
     const c = m.content;
@@ -631,8 +628,6 @@ export function cardPreview(m: Message): string {
             const name = (c.name || c.jid || c.tel?.[0] || '').trim();
             return name ? t('Contact: {name}', { name }) : t('Contact');
         }
-        case 'dice':
-            return diceValid(c.emoji ?? '', Number(c.value)) ? `${c.emoji} ${Number(c.value)}` : (c.body ?? '');
         case 'poll': {
             const question = (c.poll?.question ?? '').trim();
             return question ? t('Poll: {question}', { question }) : t('Poll');
@@ -640,22 +635,6 @@ export function cardPreview(m: Message): string {
         default:
             return '';
     }
-}
-
-/** The dice Telegram rolls and their ranges (urn:tacky:dice:0): a value out of range is shown as words. */
-export const DICE: Readonly<Record<string, number>> = {
-    '\u{1F3B2}': 6, // 🎲
-    '\u{1F3AF}': 6, // 🎯
-    '\u{1F3B3}': 6, // 🎳
-    '\u{1F3C0}': 5, // 🏀
-    '⚽': 5, // ⚽
-    '\u{1F3B0}': 64, // 🎰
-};
-
-/** Whether `value` is a roll `emoji` can show. */
-export function diceValid(emoji: string, value: number): boolean {
-    const max = DICE[emoji.replace(/️/g, '')];
-    return !!max && Number.isInteger(value) && value >= 1 && value <= max;
 }
 
 /** One emoji, a skin tone or a ZWJ sequence included: a sticker named by it is said by it. */

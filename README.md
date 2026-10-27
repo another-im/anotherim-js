@@ -37,7 +37,7 @@ Chats
 - Search in a chat or across an account
 - Albums with captions
 - Silent and scheduled messages (long press on Send)
-- Polls, places, contact cards, dice
+- Polls, places, contact cards
 - Stickers and sticker packs
 - Message styling (bold, italic, code, quotes)
 

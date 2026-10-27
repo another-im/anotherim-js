@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import '../src/views/composer.js';
+import { LONG_PRESS_MS } from '../src/views/composer.js';
 import type { AimComposer } from '../src/views/composer.js';
 import type { MentionSource } from '../src/state/mentions.js';
 import { pointer, stubAudioLevel, stubMedia } from './views1-cov-helpers.js';
@@ -258,20 +258,77 @@ describe('the @-picker, from the keyboard', () => {
 });
 
 describe('the paperclip, the clipboard and a drag', () => {
-    it('asks the owner for its menu where it offers one, under the button', async () => {
+    it('opens the file picker on a click, menu or not', async () => {
+        for (const attachMenu of [false, true]) {
+            const el = await composer({ attachMenu });
+            const asked = vi.fn();
+            el.addEventListener('attach-menu', asked);
+            const click = vi.spyOn(q<HTMLInputElement>(el, 'input[type=file]')!, 'click');
+            expect(q(el, '.attach')!.getAttribute('aria-haspopup')).toBe(attachMenu ? 'menu' : null);
+            q<HTMLButtonElement>(el, '.attach')!.click();
+            expect(click).toHaveBeenCalledOnce();
+            expect(asked).not.toHaveBeenCalled();
+            el.remove();
+        }
+    });
+
+    it('asks the owner for its menu on a right click, under the button; without a menu a right click does nothing', async () => {
         const el = await composer({ attachMenu: true });
         const asked = vi.fn();
         el.addEventListener('attach-menu', asked);
         const picker = q<HTMLInputElement>(el, 'input[type=file]')!;
         const click = vi.spyOn(picker, 'click');
-        expect(q(el, '.attach')!.getAttribute('aria-haspopup')).toBe('menu');
-        q<HTMLButtonElement>(el, '.attach')!.click();
+        const ctx = new MouseEvent('contextmenu', { bubbles: true, cancelable: true, composed: true });
+        q<HTMLButtonElement>(el, '.attach')!.dispatchEvent(ctx);
+        expect(ctx.defaultPrevented).toBe(true);
         expect(asked).toHaveBeenCalledOnce();
         expect(Object.keys((asked.mock.calls[0]![0] as CustomEvent).detail)).toEqual(['x', 'y', 'bottom']);
         expect(click).not.toHaveBeenCalled();
-
         // The menu's File opens the file picker.
         el.pickFiles();
+        expect(click).toHaveBeenCalledOnce();
+
+        const plain = await composer();
+        const none = vi.fn();
+        plain.addEventListener('attach-menu', none);
+        q<HTMLButtonElement>(plain, '.attach')!.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
+        expect(none).not.toHaveBeenCalled();
+    });
+
+    it('asks for its menu on a held press, and the release after it picks no file; a short press is a click', async () => {
+        const el = await composer({ attachMenu: true });
+        const asked = vi.fn();
+        el.addEventListener('attach-menu', asked);
+        const click = vi.spyOn(q<HTMLInputElement>(el, 'input[type=file]')!, 'click');
+        const button = q<HTMLButtonElement>(el, '.attach')!;
+        const down = () => button.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, cancelable: true, button: 0 }));
+        const up = () => button.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, button: 0 }));
+
+        down();
+        await vi.advanceTimersByTimeAsync(LONG_PRESS_MS + 10);
+        expect(asked).toHaveBeenCalledOnce();
+        // The engine's own long-press menu event after it opens nothing twice.
+        button.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
+        up();
+        button.click();
+        expect(asked).toHaveBeenCalledOnce();
+        expect(click).not.toHaveBeenCalled();
+
+        // The engine's menu event first: the menu once, and the release's click picks nothing.
+        down();
+        button.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
+        await vi.advanceTimersByTimeAsync(LONG_PRESS_MS + 10);
+        up();
+        button.click();
+        expect(asked).toHaveBeenCalledTimes(2);
+        expect(click).not.toHaveBeenCalled();
+
+        down();
+        await vi.advanceTimersByTimeAsync(100);
+        up();
+        await vi.advanceTimersByTimeAsync(LONG_PRESS_MS);
+        button.click();
+        expect(asked).toHaveBeenCalledTimes(2);
         expect(click).toHaveBeenCalledOnce();
     });
 

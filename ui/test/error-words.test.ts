@@ -13,20 +13,18 @@ import type { PushRecord } from '../src/push/keystore.js';
 import { Store } from '../src/state/store.js';
 import { threads } from '../src/state/threads.js';
 import { BridgeSource, PopupHost, type Port } from '../src/state/xml-console-window.js';
-import { openAttachMenu } from '../src/views/attach-menu.js';
 import { menuItems } from '../src/views/menus.js';
 import '../src/views/presence-sheet.js';
 import '../src/views/preferences.js';
-import '../src/views/sheets/poll-create.js';
 import '../src/views/sheets/send-location.js';
 import '../src/views/sheets/share-contact.js';
 import { fakeBackend, flush } from './fake-transport.js';
-import { overlaysFor, reply, rig, sheetEl, shadow, tick, type, until, type Rig } from './views2-cov-helpers.js';
+import { overlaysFor, reply, rig, sheetEl, shadow, tick, until, type Rig } from './views2-cov-helpers.js';
 
 /*
  * A refusal says the backend's words and nothing else. A failed request
  * rejects with a BackendError whose message starts with the request's name
- * ("message.send_dice: ...") for the console; every place that shows the
+ * ("message.send_contact: ...") for the console; every place that shows the
  * failure to the reader -- a toast, a sheet's error line, a row, a status --
  * shows only what came after it (errorText). Each test here refuses one
  * request the way the backend does and reads what the page shows.
@@ -53,19 +51,6 @@ function refuse(r: Rig, m: string, n: string, words: string): void {
 }
 
 describe('toasts', () => {
-    it('a die the backend will not roll', async () => {
-        const r = await rig();
-        await r.store.openChat(PAVEL);
-        refuse(r, 'message', 'send_dice', 'not in this room');
-        const chat = r.store.state.chats.find((c) => c.jid === PAVEL)!;
-        openAttachMenu(r.store, r.acc, chat, { x: 0, y: 0 }, () => undefined);
-        r.store.ui.state.menu!.items.find((i) => i.label === 'Dice')!.run();
-        r.store.ui.state.menu!.items[0]!.run();
-        await until(() => r.store.ui.state.toast !== '');
-        expect(r.store.ui.state.toast).toBe('not in this room');
-        await r.stop();
-    });
-
     it('a caption the backend will not change', async () => {
         const r = await rig({ hostUploads: true });
         await r.store.openChat(PAVEL);
@@ -172,24 +157,6 @@ describe("a sheet's error line", () => {
         await flush();
         await el.updateComplete;
         expect(el.shadowRoot!.querySelector('.error')!.textContent!.trim()).toBe('not connected');
-    });
-
-    it('a poll the backend will not send', async () => {
-        const r = await rig();
-        const overlays = await overlaysFor(r.store);
-        r.store.ui.open('poll-create', { jid: PAVEL });
-        const el = await sheetEl<HTMLElement & { updateComplete: Promise<unknown> }>(overlays, 'aim-poll-create');
-        const root = await shadow(el);
-        refuse(r, 'polls', 'send', 'no polls here');
-        type(root.querySelector('input.question'), 'Q');
-        const options = [...root.querySelectorAll<HTMLInputElement>('input.option-text')];
-        type(options[0], 'a');
-        type(options[1], 'b');
-        await el.updateComplete;
-        root.querySelector('form')!.dispatchEvent(new Event('submit', { cancelable: true }));
-        await until(() => !!root.querySelector('[role=alert]'));
-        expect(root.querySelector('[role=alert]')!.textContent).toBe('no polls here');
-        await r.stop();
     });
 
     async function shareSheet(r: Rig, props: Record<string, unknown>) {

@@ -4,6 +4,17 @@ What changed in another.im, newest first, in plain words. Each version
 names the libtacky it is built on: that is the library underneath that
 talks to the server.
 
+## Unreleased
+
+**Changed**
+- **The paperclip picks a file again.** A click or tap opens the file
+  picker straight away; a right click or a long press opens the menu
+  with File, Location and Contact.
+- **No more dice.** Dice are gone, and so is starting a poll from the
+  paperclip. Polls that arrive are still shown, and you can vote in
+  them and close your own. A die sent earlier shows as its emoji and
+  number.
+
 ## 0.7.5-rc1 — 2026-10-27
 
 Built on libtacky 1.1.5-rc1. A release candidate for 0.7.5; this entry

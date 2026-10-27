@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it } from 'vitest';
 import type { Attachment, Message } from '../src/protocol/model.js';
-import { cardPreview, diceValid, isCard, isNotice, isService, messageBody, quoteParts } from '../src/protocol/model.js';
+import { cardPreview, isCard, isNotice, isService, messageBody, quoteParts } from '../src/protocol/model.js';
 import { attachment } from '../src/protocol/mock/fixtures.js';
 import { contentRows } from '../src/protocol/mock/content.js';
 import { coordinates, mapsUrl } from '../src/state/content.js';
@@ -14,12 +14,11 @@ import { serviceText } from '../src/views/rows/service-row.js';
 import '../src/views/rows/service-row.js';
 import { liveLine } from '../src/views/rows/location-card.js';
 import { pollKind } from '../src/views/rows/poll-card.js';
-import { pollReady } from '../src/views/sheets/poll-create.js';
 import { shareable } from '../src/views/sheets/share-contact.js';
 
 /*
  * libtacky 1.1.5's richer content as the app draws it: a place, a shared
- * contact, a die, a poll, a network's service line, hidden links and
+ * contact, a poll, a network's service line, hidden links and
  * spoilers, files announced before their source, and captions under the
  * media (albums-captions-spec.md §5.4, content-spec.md §1-5, §7.5).
  */
@@ -55,7 +54,7 @@ async function draw(m: Message, set: (el: AimMessageRow) => void = () => {}): Pr
     document.body.appendChild(el);
     await el.updateComplete;
     // The card inside, drawn on its own update.
-    for (const c of el.shadowRoot!.querySelectorAll('aim-location-card, aim-contact-card, aim-dice-card, aim-poll-card')) {
+    for (const c of el.shadowRoot!.querySelectorAll('aim-location-card, aim-contact-card, aim-poll-card')) {
         await (c as unknown as { updateComplete: Promise<unknown> }).updateComplete;
     }
     return el;
@@ -74,7 +73,6 @@ describe('the model', () => {
     it('reads the new rows as cards and notices', () => {
         expect(isCard(kind('location'))).toBe(true);
         expect(isCard(kind('contact'))).toBe(true);
-        expect(isCard(kind('dice'))).toBe(true);
         expect(isCard(kind('poll'))).toBe(true);
         expect(isCard({ ...kind('poll'), retracted: true })).toBe(false);
         expect(isService(kind('pin'))).toBe(true);
@@ -89,21 +87,17 @@ describe('the model', () => {
         expect(cardPreview(rows[2]!)).toBe('Location: Town Hall Square');
         expect(cardPreview(rows[3]!)).toBe('Live location');
         expect(cardPreview(kind('contact'))).toBe('Contact: Jaan Tamm');
-        expect(cardPreview(kind('dice'))).toBe('\u{1F3B2} 4');
         expect(cardPreview(kind('poll'))).toBe('Poll: Lunch?');
         expect(quoteParts('x', kind('contact')).words).toBe('Contact: Jaan Tamm');
         expect(quoteParts('', null, 'album')).toEqual({ kind: 'image', words: 'Album' });
         expect(quoteParts('Our trip', null, 'album')).toEqual({ kind: 'image', words: 'Our trip' });
     });
 
-    it('takes a die only in its range', () => {
-        expect(diceValid('\u{1F3B2}', 6)).toBe(true);
-        expect(diceValid('\u{1F3B2}', 7)).toBe(false);
-        expect(diceValid('\u{1F3C0}', 5)).toBe(true);
-        expect(diceValid('⚽️', 5)).toBe(true);
-        expect(diceValid('\u{1F3B0}', 64)).toBe(true);
-        expect(diceValid('\u{1F3B0}', 0)).toBe(false);
-        expect(diceValid('\u{1F600}', 1)).toBe(false);
+    it('reads a die libtacky 1.1.5-rc1 stored as no card, its body its words', () => {
+        const die = msg({ content: { type: 'dice', emoji: '\u{1F3B2}', value: 4, body: '\u{1F3B2} 4' } as unknown as Message['content'] });
+        expect(isCard(die)).toBe(false);
+        expect(cardPreview(die)).toBe('');
+        expect(messageBody(die)).toBe('\u{1F3B2} 4');
     });
 });
 
@@ -178,18 +172,11 @@ describe('a shared contact', () => {
     });
 });
 
-describe('a die', () => {
-    it('is its emoji and its roll', async () => {
-        const el = await draw(kind('dice'));
-        const c = card(el, 'aim-dice-card');
-        expect(c.querySelector('.emoji')!.textContent).toBe('\u{1F3B2}');
-        expect(c.querySelector('.value')!.textContent).toBe('4');
-    });
-
-    it('out of its range is the words', async () => {
-        const el = await draw(msg({ content: { type: 'dice', emoji: '\u{1F3B2}', value: 9, body: '\u{1F3B2} 9' } }));
+describe('a die stored before dice went (libtacky 1.1.5-rc1)', () => {
+    it('is drawn as its words, no card', async () => {
+        const el = await draw(msg({ content: { type: 'dice', emoji: '\u{1F3B2}', value: 4, body: '\u{1F3B2} 4' } as unknown as Message['content'] }));
         expect(el.shadowRoot!.querySelector('aim-dice-card')).toBeNull();
-        expect(el.shadowRoot!.querySelector('.body')!.textContent).toBe('\u{1F3B2} 9');
+        expect(el.shadowRoot!.querySelector('.body')!.textContent).toBe('\u{1F3B2} 4');
     });
 });
 
@@ -245,7 +232,7 @@ describe('a poll', () => {
     });
 
     it('a closed quiz: final results, the right answer and why, no retracting', async () => {
-        const q = kind('poll') === rows[6] ? rows[7]! : rows[6]!;
+        const q = rows.filter((r) => r.content?.type === 'poll')[1]!;
         const el = await draw(q);
         const c = card(el, 'aim-poll-card');
         expect(c.querySelector('.kind')!.textContent).toBe('Final results');
@@ -265,13 +252,6 @@ describe('a poll', () => {
         expect(pollKind({ ...base, multiple: false, anonymous: false, quiz: true, closed: false })).toBe('Quiz');
     });
 
-    it('may be sent with a question and two options or more within their lengths', () => {
-        expect(pollReady('Lunch?', ['Pizza', 'Ramen'])).toBe(true);
-        expect(pollReady('Lunch?', ['Pizza', ' '])).toBe(false);
-        expect(pollReady(' ', ['a', 'b'])).toBe(false);
-        expect(pollReady('q', ['a', 'b'.repeat(101)])).toBe(false);
-        expect(pollReady('q', Array.from({ length: 13 }, (_, i) => `o${i}`))).toBe(false);
-    });
 });
 
 describe('a service line', () => {

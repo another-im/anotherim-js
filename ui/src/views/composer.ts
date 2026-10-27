@@ -651,9 +651,11 @@ export class AimComposer extends LitElement {
     @property({ type: Boolean }) emptySends = false;
 
     /**
-     * The paperclip opens the attach menu (File, Location, Poll, Contact,
-     * Dice; views/attach-menu.ts) through `attach-menu` rather than the file
-     * picker at once; the owner opens the picker with `pickFiles`.
+     * A click or a tap on the paperclip opens the file picker, as it always
+     * did; a right click (the menu key too) or a press held on it asks for
+     * the attach menu (File, Location, Contact; views/attach-menu.ts)
+     * through `attach-menu`, where the owner opens the picker with
+     * `pickFiles`. Without it the paperclip is the picker alone.
      */
     @property({ type: Boolean }) attachMenu = false;
 
@@ -950,13 +952,17 @@ export class AimComposer extends LitElement {
                 class="attach"
                 type="button"
                 ?disabled=${this.disabled}
-                title=${this.attachMenu ? t('Attach') : t('Attach a file')}
+                title=${t('Attach a file')}
                 aria-haspopup=${this.attachMenu ? 'menu' : nothing}
-                @pointerdown=${this.#keepCaret}
+                @pointerdown=${this.#onAttachDown}
+                @pointerup=${this.#onAttachUp}
+                @pointerleave=${this.#onAttachUp}
+                @pointercancel=${this.#onAttachUp}
                 @mousedown=${this.#keepCaret}
                 @click=${this.#onAttach}
+                @contextmenu=${this.#onAttachContext}
             >
-                ${icon('paperclip', 22)}<span class="sr-only">${this.attachMenu ? t('Attach') : t('Attach a file')}</span>
+                ${icon('paperclip', 22)}<span class="sr-only">${t('Attach a file')}</span>
             </button>
             ${this.rec ? this.#recordingBar(this.rec) : nothing}
             <textarea
@@ -1872,12 +1878,59 @@ export class AimComposer extends LitElement {
         this.picker?.click();
     }
 
-    /** The paperclip: the attach menu where the owner offers one, else the file picker. */
-    #onAttach = (e: MouseEvent) => {
-        if (!this.attachMenu) return this.#pick();
-        const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
-        this.#fire('attach-menu', { x: r.left, y: r.top, bottom: r.bottom });
+    // -- the paperclip ----------------------------------------------------
+
+    #attachHold: ReturnType<typeof setTimeout> | undefined;
+    /** When a held press opened the attach menu (ms), so its release picks no file; 0 when none. */
+    #attachHeldAt = 0;
+
+    #onAttachDown = (e: PointerEvent) => {
+        this.#keepCaret(e);
+        this.#attachHeldAt = 0;
+        clearTimeout(this.#attachHold);
+        // A mouse's right button is the context menu's, not a hold.
+        if (e.button !== 0 || !this.attachMenu) return;
+        const button = e.currentTarget as HTMLElement;
+        this.#attachHold = setTimeout(() => {
+            this.#attachHold = undefined;
+            this.#attachHeldAt = Date.now();
+            this.#openAttachMenu(button);
+        }, LONG_PRESS_MS);
     };
+
+    #onAttachUp = () => {
+        clearTimeout(this.#attachHold);
+        this.#attachHold = undefined;
+    };
+
+    #attachHeld(): boolean {
+        return !!this.#attachHeldAt && Date.now() - this.#attachHeldAt < 3000;
+    }
+
+    /** The paperclip clicked or tapped: the file picker, unless the press was held into the menu. */
+    #onAttach = (e: MouseEvent) => {
+        const held = this.#attachHeld();
+        this.#attachHeldAt = 0;
+        if (held) return e.preventDefault();
+        this.#pick();
+    };
+
+    /** A right click, the menu key or the engine's own long-press event: the attach menu. */
+    #onAttachContext = (e: MouseEvent) => {
+        e.preventDefault();
+        clearTimeout(this.#attachHold);
+        this.#attachHold = undefined;
+        // A touch's long press brings the context menu too: once is enough.
+        if (!this.attachMenu || this.#attachHeld()) return;
+        // Should the engine's menu event beat the hold, the release's click still picks nothing.
+        this.#attachHeldAt = Date.now();
+        this.#openAttachMenu(e.currentTarget as HTMLElement);
+    };
+
+    #openAttachMenu(button: HTMLElement) {
+        const r = button.getBoundingClientRect();
+        this.#fire('attach-menu', { x: r.left, y: r.top, bottom: r.bottom });
+    }
 
     /** Open the file picker: the attach menu's File. */
     pickFiles(): void {

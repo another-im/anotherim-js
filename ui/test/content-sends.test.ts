@@ -156,29 +156,27 @@ describe('cards and the attach menu', () => {
         await r.stop();
     });
 
-    it('a contact card, a die and a place go out through their sends', async () => {
+    it('a contact card and a place go out through their sends', async () => {
         const r = await rig();
         await r.store.openChat(PAVEL);
         const api = r.store.api.wire.message;
         const c = await api.send_contact({ acc: r.acc, jid: PAVEL, contact_jid: 'lena@example.org', name: 'Lena' });
-        const d = await api.send_dice({ acc: r.acc, jid: PAVEL, emoji: '\u{1F3B2}' });
         const l = await api.send_location({ acc: r.acc, jid: PAVEL, lat: 59.43, lon: 24.75, name: 'Office' });
-        await until(() => [c, d, l].every((ts) => r.store.state.messages.some((m) => m.timestamp === ts)));
+        await until(() => [c, l].every((ts) => r.store.state.messages.some((m) => m.timestamp === ts)));
         const by = (ts: number) => r.store.state.messages.find((m) => m.timestamp === ts)!.content!;
         expect(by(c)).toMatchObject({ type: 'contact', jid: 'lena@example.org', name: 'Lena' });
-        expect(by(d).type).toBe('dice');
-        expect(Number(by(d).value)).toBeGreaterThanOrEqual(1);
         expect(by(l)).toMatchObject({ type: 'location', name: 'Office' });
-        await expect(api.send_dice({ acc: r.acc, jid: PAVEL, emoji: 'x' })).rejects.toThrow();
         await r.stop();
     });
 
-    it('offers File, Poll, Contact and Dice; a Telegram secret chat files alone', async () => {
+    it('offers File and Contact, no Poll and no Dice; a Telegram secret chat files alone', async () => {
         const r = await rig();
         const chat = r.store.state.chats.find((c) => c.jid === PAVEL)!;
         let picked = 0;
         const labels = menuItems('attach', { acc: r.acc, chat, pickFiles: () => picked++ }, r.store).map((i) => i.label);
-        expect(labels).toEqual(expect.arrayContaining(['File', 'Poll', 'Contact', 'Dice']));
+        expect(labels).toEqual(expect.arrayContaining(['File', 'Contact']));
+        expect(labels).not.toContain('Poll');
+        expect(labels).not.toContain('Dice');
         menuItems('attach', { acc: r.acc, chat, pickFiles: () => picked++ }, r.store)[0]!.run();
         expect(picked).toBe(1);
         const secret = { ...chat, kind: 'mtproto' as const };
@@ -189,7 +187,7 @@ describe('cards and the attach menu', () => {
     it('no Edit on a card, which may still be deleted', async () => {
         const r = await rig();
         await r.store.openChat(PAVEL);
-        const ts = await r.store.api.wire.message.send_dice({ acc: r.acc, jid: PAVEL, emoji: '\u{1F3AF}' });
+        const ts = await r.store.api.wire.message.send_contact({ acc: r.acc, jid: PAVEL, contact_jid: 'lena@example.org', name: 'Lena' });
         await until(() => r.store.state.messages.some((m) => m.timestamp === ts));
         const row = r.store.state.messages.find((m) => m.timestamp === ts) as Message;
         const chat = r.store.state.chats.find((c) => c.jid === PAVEL)!;
