@@ -41,8 +41,8 @@ Built on libtacky 1.1.10; pairs with tackygram 0.3.10. 0.7.7, 0.7.8 and
   profile, and a Keep history on the server switch.
 - Menus: each account's settings (password and server, push, blocked
   contacts, certificates, Link a device) moved from Settings to the
-  account menu. Saved messages is now the chat with yourself, from My
-  profile.
+  account menu. Saved messages is gone: the chat with yourself is an ordinary
+  chat under your own name, opened from My profile.
 - Gone or changed: custom emoji pictures are gone, nothing fetches them
   any more; animated stickers are shown still (their preview, else their
   emoji); report spam is a "Report spam" checkbox in Block… and when
