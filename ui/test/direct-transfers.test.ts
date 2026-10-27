@@ -520,6 +520,27 @@ describe('<aim-message-row> with a direct transfer (JINGLE-FT.md §5)', () => {
         ]);
     });
 
+    it('marks a name nothing authenticates as unconfirmed, offered or done, and no other (the audit of 2026-10-27, U14)', async () => {
+        const file = { url: '', path: '', type: 'file', name: 'report.pdf', size: 123456, mime: 'application/pdf', thumb: '', thumb_width: 0, thumb_height: 0, p2p: true };
+        const unconfirmed = (over: Partial<Attachment>) => fileRow({ content: { type: 'media', attachments: [{ ...file, ...over }] } } as Partial<Message>);
+        const el = (await mount(document.createElement('aim-message-row'))) as AimMessageRow;
+        el.message = unconfirmed({ name: 'invoice.pdf', name_unauthenticated: true });
+        el.direct = { id: 4242, message: 4242, acc: ACC, direction: 'download', state: 'offered', loaded: 0, total: 123456, transport: 'p2p', peer: 'pavel@another.im/phone', url: '', error: '' };
+        await el.updateComplete;
+        const mark = () => el.shadowRoot!.querySelector<HTMLElement>('.unconfirmed');
+        expect(text(el)).toContain('invoice.pdf (name unconfirmed)');
+        expect(mark()!.title).toBe("Nothing confirms this name: it is the sender's word.");
+        // Done, as a file to open: still marked (a Tcl 1 is the flag too).
+        el.direct = null;
+        el.message = unconfirmed({ url: 'p2p:4242', name: 'invoice.pdf', name_unauthenticated: 1 });
+        el.transfers = { 'p2p:4242': { state: 'done', loaded: 1, total: 1, src: 'blob:x', width: 0, height: 0, error: '' } };
+        await el.updateComplete;
+        expect(mark()).not.toBeNull();
+        el.message = unconfirmed({ url: 'p2p:4242', name: 'invoice.pdf' });
+        await el.updateComplete;
+        expect(mark()).toBeNull();
+    });
+
     it('shows the progress with the transport named, and a cancel', async () => {
         const el = (await mount(document.createElement('aim-message-row'))) as AimMessageRow;
         el.message = fileRow();

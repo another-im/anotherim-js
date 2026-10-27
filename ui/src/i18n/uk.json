@@ -2514,5 +2514,7 @@
     "This opens {url} in your mail app.": "Буде відкрито адресу {url} у вашому поштовому застосунку.",
     "The chat ends and its messages are deleted on {name}'s side and on this device too.": "Чат завершується, а його повідомлення видаляються в {name} і на цьому пристрої теж.",
     "The messages are deleted on the other side and on this device too.": "Повідомлення видаляються у співрозмовника і на цьому пристрої теж.",
-    "The picture is too large to show.": "Зображення завелике, щоб його показати."
+    "The picture is too large to show.": "Зображення завелике, щоб його показати.",
+    "(name unconfirmed)": "(назву не підтверджено)",
+    "Nothing confirms this name: it is the sender's word.": "Ніщо не підтверджує цю назву: це слово відправника."
 }

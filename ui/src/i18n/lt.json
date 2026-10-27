@@ -2514,5 +2514,7 @@
     "This opens {url} in your mail app.": "Bus atvertas adresas {url} jūsų el. pašto programoje.",
     "The chat ends and its messages are deleted on {name}'s side and on this device too.": "Pokalbis baigiamas, o jo žinutės ištrinamos {name} įrenginyje ir šiame įrenginyje taip pat.",
     "The messages are deleted on the other side and on this device too.": "Žinutės ištrinamos kitoje pusėje ir šiame įrenginyje taip pat.",
-    "The picture is too large to show.": "Paveikslėlis per didelis, kad būtų parodytas."
+    "The picture is too large to show.": "Paveikslėlis per didelis, kad būtų parodytas.",
+    "(name unconfirmed)": "(pavadinimas nepatvirtintas)",
+    "Nothing confirms this name: it is the sender's word.": "Niekas nepatvirtina šio pavadinimo: tai siuntėjo žodis."
 }

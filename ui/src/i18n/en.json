@@ -1,5 +1,6 @@
 {
   "(inactive)": "",
+  "(name unconfirmed)": "",
   "(you)": "",
   "({n} could not be decrypted)": {
     "one": "({n} could not be decrypted)",
@@ -930,6 +931,7 @@
   "Not told": "",
   "Not trusted": "",
   "Notes to yourself": "",
+  "Nothing confirms this name: it is the sender's word.": "",
   "Nothing else opens your messages on this device. Try again, or start over: sign in again, or restore a backup.": "",
   "Nothing has answered yet.": "",
   "Nothing is known about this room until you are in it.": "",
