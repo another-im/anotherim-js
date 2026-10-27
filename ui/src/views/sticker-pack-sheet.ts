@@ -5,7 +5,7 @@ import type { Sticker, StickerPack } from '../protocol/generated/api.js';
 import type { Store } from '../state/store.js';
 import { PACK_MAX_FILES, StickerAddError, stickers } from '../state/stickers.js';
 import { errorText } from '../state/observable.js';
-import { registerSheet } from './sheets/registry.js';
+import { registerDialog } from './sheets/registry.js';
 import { sharedStyles } from './shared-styles.js';
 import { icon } from './icon.js';
 import { below } from './menus.js';
@@ -372,7 +372,7 @@ export class AimStickerPackSheet extends LitElement {
 
     override render() {
         const p = this.#current();
-        return html`<aim-sheet heading=${p?.name || t('Sticker')} style="--sheet-width: 440px">
+        return html`<aim-sheet heading=${p?.name || t('Sticker')}>
             ${this.#menuItems().length
                 ? html`<button slot="header" class="tool more" title=${t('More')} @click=${(e: Event) => this.#menu(e.currentTarget as Element)}>
                       ${icon('moreHoriz', 18)}<span class="sr-only">${t('More')}</span>
@@ -586,7 +586,7 @@ export class AimStickerPackSheet extends LitElement {
     }
 }
 
-registerSheet('sticker-pack', (props, { store }) => {
+registerDialog('sticker-pack', { surfaces: ['modal'], width: '440px' }, (props, { store }) => {
     return html`<aim-sticker-pack-sheet
         .store=${store}
         .acc=${String(props.acc ?? store.state.activeAccount)}

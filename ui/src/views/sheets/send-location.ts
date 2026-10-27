@@ -7,7 +7,7 @@ import { androidShell, type AndroidShell } from '../../state/android-shell.js';
 import { sharedStyles } from '../shared-styles.js';
 import { formStyles } from '../form-styles.js';
 import { icon } from '../icon.js';
-import { registerSheet } from './registry.js';
+import { registerDialog } from './registry.js';
 import '../sheet.js';
 import { errorText } from '../../state/observable.js';
 
@@ -88,7 +88,6 @@ export class AimSendLocation extends LitElement {
         css`
             :host {
                 display: contents;
-                --sheet-width: 420px;
             }
 
             .fix {
@@ -198,7 +197,7 @@ export class AimSendLocation extends LitElement {
     };
 }
 
-registerSheet('send-location', (props, { store }) => {
+registerDialog('send-location', { surfaces: ['modal'], width: '420px' }, (props, { store }) => {
     const acc = String(props.acc ?? store.state.activeAccount);
     const given = props.fix && typeof props.fix === 'object' ? (props.fix as Fix) : null;
     return html`<aim-send-location .store=${store} .acc=${acc} .jid=${String(props.jid ?? '')} .given=${given}></aim-send-location>`;

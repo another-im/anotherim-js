@@ -12,7 +12,7 @@ import { bookmarks, openRoom, type RoomBookmark } from '../state/bookmarks.js';
 import { directories, directoryNote } from '../state/people.js';
 import { details } from '../state/details.js';
 import { quotedStatus } from '../state/one-status.js';
-import { registerSheet } from './sheets/registry.js';
+import { registerDialog } from './sheets/registry.js';
 import { AimChatPicker } from './chat-picker.js';
 import { formStyles } from './form-styles.js';
 import { icon } from './icon.js';
@@ -575,7 +575,7 @@ export class AimContactsSheet extends LitElement {
             heading=${top ? top.heading() : t('Contacts')}
             data-page=${top ? top.kind : 'contacts'}
             ?close-first=${!top}
-            style="--sheet-width: 560px; --sheet-height: 80%; --pad: 12px; --sheet-body: var(--background)"
+            style="--pad: 12px; --sheet-body: var(--background)"
         >
             ${top
                 ? html`<button slot="lead" type="button" class="tool back" title=${t('Back')} @click=${() => this.back()}>
@@ -1137,7 +1137,7 @@ function navOf(sheet: AimContactsSheet): ContactsNav {
 // The roster manager, Manage bookmarks and the bookmark editor were sheet
 // kinds of their own (roster, bookmarks, bookmark), then pages of this sheet;
 // the roster and the bookmarks are its list now, and the editor its one page.
-registerSheet('contacts', (props, { store, id }) => {
+registerDialog('contacts', { surfaces: ['modal'], width: '560px', height: '80%' }, (props, { store, id }) => {
     const acc = String(props.acc ?? store.state.activeAccount);
     return html`<aim-contacts-sheet .store=${store} .acc=${acc} .sheetId=${id}></aim-contacts-sheet>`;
 });

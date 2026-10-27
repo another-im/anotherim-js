@@ -2,7 +2,7 @@ import { LitElement, css, html } from 'lit';
 import { customElement, property } from 'lit/decorators.js';
 import type { Store } from '../../state/store.js';
 import { sharedStyles } from '../shared-styles.js';
-import { registerSheet } from './registry.js';
+import { registerDialog } from './registry.js';
 import { t } from '../../i18n/index.js';
 import '../sheet.js';
 
@@ -177,7 +177,7 @@ export class AimMessageText extends LitElement {
     }
 }
 
-registerSheet('message-text', (props, { store }) => html`<aim-message-text .store=${store} .text=${String(props.text ?? '')}></aim-message-text>`);
+registerDialog('message-text', { surfaces: ['modal'] }, (props, { store }) => html`<aim-message-text .store=${store} .text=${String(props.text ?? '')}></aim-message-text>`);
 
 declare global {
     interface HTMLElementTagNameMap {

@@ -4,7 +4,7 @@ import { t, tn } from '../i18n/index.js';
 import type { Store } from '../state/store.js';
 import { omemoDevices, settable, type OmemoDevices } from '../state/omemo.js';
 import { icon } from './icon.js';
-import { registerSheet } from './sheets/registry.js';
+import { registerDialog } from './sheets/registry.js';
 import { sharedStyles } from './shared-styles.js';
 import { formStyles } from './form-styles.js';
 import { QrScanner } from './qr-scanner.js';
@@ -81,10 +81,6 @@ export class AimVerifyKeys extends LitElement {
         css`
             :host {
                 display: contents;
-            }
-
-            aim-sheet {
-                --sheet-width: 440px;
             }
 
             .card {
@@ -266,7 +262,7 @@ export class AimVerifyKeys extends LitElement {
     }
 }
 
-registerSheet('verify-keys', (props, { store }) => {
+registerDialog('verify-keys', { surfaces: ['modal'], width: '440px' }, (props, { store }) => {
     const acc = String(props.acc ?? store.state.activeAccount);
     return html`<aim-verify-keys
         .store=${store}

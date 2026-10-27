@@ -7,7 +7,7 @@ import { toMs } from '../../state/xml-console.js';
 import { sharedStyles } from '../shared-styles.js';
 import { card, infoRow, noteRow, blockRow, actionRow, settingsStyles } from '../settings-rows.js';
 import { sizeText } from '../format.js';
-import { registerSheet } from './registry.js';
+import { registerDialog } from './registry.js';
 import { t } from '../../i18n/index.js';
 import '../sheet.js';
 
@@ -159,7 +159,6 @@ export class AimServerInfo extends LitElement {
             }
 
             aim-sheet {
-                --sheet-width: 720px;
                 --sheet-body: var(--background);
             }
 
@@ -397,8 +396,9 @@ export class AimServerInfo extends LitElement {
     }
 }
 
-registerSheet(
+registerDialog(
     'server-info',
+    { surfaces: ['modal'], width: '720px' },
     (props, { store }) =>
         html`<aim-server-info .store=${store} .acc=${String(props.acc ?? '')}></aim-server-info>`,
 );

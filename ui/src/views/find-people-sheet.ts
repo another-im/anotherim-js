@@ -5,7 +5,7 @@ import type { GatewayResolution } from '../protocol/model.js';
 import type { Store } from '../state/store.js';
 import { startResolved } from '../state/gateways.js';
 import { PeopleFinder, type PeopleState, type PersonHit } from '../state/people.js';
-import { registerSheet } from './sheets/registry.js';
+import { registerDialog } from './sheets/registry.js';
 import { sharedStyles } from './shared-styles.js';
 import { formStyles } from './form-styles.js';
 import './avatar.js';
@@ -42,7 +42,6 @@ export class AimFindPeopleSheet extends LitElement {
             /* The box is the fixed <aim-sheet> inside, not this element. */
             :host {
                 display: contents;
-                --sheet-width: 440px;
             }
 
             .intro {
@@ -204,7 +203,7 @@ function domainOf(acc: string): string {
     return at < 0 ? acc : acc.slice(at + 1);
 }
 
-registerSheet('find-people', (props, { store }) => {
+registerDialog('find-people', { surfaces: ['modal'], width: '440px' }, (props, { store }) => {
     const acc = String(props.acc ?? store.state.activeAccount);
     return html`<aim-find-people-sheet .store=${store} .acc=${acc}></aim-find-people-sheet>`;
 });

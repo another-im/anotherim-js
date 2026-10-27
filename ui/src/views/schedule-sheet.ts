@@ -1,7 +1,7 @@
 import { LitElement, css, html, nothing } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
 import { t } from '../i18n/index.js';
-import { registerSheet } from './sheets/registry.js';
+import { registerDialog } from './sheets/registry.js';
 import { sharedStyles } from './shared-styles.js';
 import { formStyles } from './form-styles.js';
 import { settingsStyles, toggleRow } from './settings-rows.js';
@@ -32,10 +32,6 @@ export class AimScheduleSheet extends LitElement {
         css`
             :host {
                 display: contents;
-            }
-
-            aim-sheet {
-                --sheet-width: 400px;
             }
 
             .presets {
@@ -211,8 +207,9 @@ export class AimScheduleSheet extends LitElement {
     }
 }
 
-registerSheet(
+registerDialog(
     'schedule-message',
+    { surfaces: ['modal'], width: '400px' },
     (props) =>
         html`<aim-schedule-sheet
             .maxAt=${Number(props.maxAt) || 0}

@@ -5,7 +5,7 @@ import type { Store } from '../state/store.js';
 import type { Sticker, StickerPack } from '../protocol/generated/api.js';
 import { matchesSticker, stickers, type PackSticker } from '../state/stickers.js';
 import { errorText } from '../state/observable.js';
-import { registerSheet } from './sheets/registry.js';
+import { registerDialog } from './sheets/registry.js';
 import { sharedStyles } from './shared-styles.js';
 import { icon } from './icon.js';
 import { loadStickers, stickerPicture } from './sticker-pack-sheet.js';
@@ -376,9 +376,9 @@ export class AimStickerPicker extends LitElement {
     };
 }
 
-registerSheet('stickers', (props, { store, close }) => {
+registerDialog('stickers', { surfaces: ['modal'], height: '70%' }, (props, { store, close }) => {
     const acc = String(props.acc ?? store.state.activeAccount);
-    return html`<aim-sheet heading=${t('Stickers')} style="--sheet-height: 70%; --pad: 0">
+    return html`<aim-sheet heading=${t('Stickers')} style="--pad: 0">
         <aim-sticker-picker .store=${store} .acc=${acc} .jid=${String(props.jid ?? '')} @dismiss=${close}></aim-sticker-picker>
     </aim-sheet>`;
 });

@@ -2,7 +2,7 @@ import { LitElement, css, html, nothing } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
 import type { Store } from '../../state/store.js';
 import { sharedStyles } from '../shared-styles.js';
-import { registerSheet } from './registry.js';
+import { registerDialog } from './registry.js';
 import { t } from '../../i18n/index.js';
 import '../sheet.js';
 
@@ -132,8 +132,9 @@ export class AimMessageXml extends LitElement {
     }
 }
 
-registerSheet(
+registerDialog(
     'message-xml',
+    { surfaces: ['modal'] },
     (props, { store }) => html`<aim-message-xml
         .store=${store}
         .acc=${String(props.acc ?? '')}

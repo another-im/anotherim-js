@@ -12,7 +12,7 @@ import type { MenuItem } from '../state/ui.js';
 import { registerComposerGate } from './composer-gates.js';
 import { icon } from './icon.js';
 import { contribute } from './menus.js';
-import { registerSheet } from './sheets/registry.js';
+import { registerDialog } from './sheets/registry.js';
 import { sharedStyles } from './shared-styles.js';
 import { choiceRow, settingsStyles } from './settings-rows.js';
 import './sheet.js';
@@ -277,7 +277,6 @@ export class AimMuteSheet extends LitElement {
             }
 
             aim-sheet {
-                --sheet-width: 420px;
                 --sheet-body: var(--background);
             }
         `,
@@ -375,7 +374,7 @@ export function roomOffersMentions(mode: RoomNotifyMode | ''): boolean {
     return mode === 'every';
 }
 
-registerSheet('mute-chat', (props, { store }) => {
+registerDialog('mute-chat', { surfaces: ['modal'], width: '420px' }, (props, { store }) => {
     const acc = String(props.acc ?? store.state.activeAccount);
     return html`<aim-mute-sheet
         .store=${store}
@@ -392,8 +391,12 @@ export class AimBlockedSheet extends LitElement {
         sharedStyles,
         settingsStyles,
         css`
+            /* The box is the fixed <aim-sheet> inside, not this element (as every other sheet's). */
+            :host {
+                display: contents;
+            }
+
             aim-sheet {
-                --sheet-width: 480px;
                 --sheet-body: var(--background);
             }
 
@@ -464,7 +467,7 @@ export class AimBlockedSheet extends LitElement {
     }
 }
 
-registerSheet('blocked-contacts', (props, { store }) => {
+registerDialog('blocked-contacts', { surfaces: ['modal'], width: '480px' }, (props, { store }) => {
     const acc = String(props.acc ?? store.state.activeAccount);
     return html`<aim-blocked-sheet .store=${store} .acc=${acc}></aim-blocked-sheet>`;
 });

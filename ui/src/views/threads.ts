@@ -8,7 +8,7 @@ import { stamp } from './format.js';
 import { t, tn } from '../i18n/index.js';
 import { contribute } from './menus.js';
 import { sharedStyles } from './shared-styles.js';
-import { registerSheet } from './sheets/registry.js';
+import { registerDialog } from './sheets/registry.js';
 import './sheet.js';
 import './thread-pane.js';
 
@@ -108,7 +108,7 @@ export class AimThreadsSheet extends LitElement {
 
     override render() {
         const list = threads(this.store).list;
-        return html`<aim-sheet heading=${t('Threads')} style="--sheet-width: 380px">
+        return html`<aim-sheet heading=${t('Threads')}>
             ${list.length
                 ? html`<ul>
                       ${list.map(
@@ -139,8 +139,9 @@ export function replies(n: number): string {
     return tn('{n} reply in thread', '{n} replies in thread', n);
 }
 
-registerSheet(
+registerDialog(
     'threads',
+    { surfaces: ['modal'], width: '380px' },
     (_props, { store, close }) => html`<aim-threads-sheet .store=${store} .close=${close}></aim-threads-sheet>`,
 );
 

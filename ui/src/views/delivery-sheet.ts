@@ -2,7 +2,7 @@ import { LitElement, css, html, nothing, type TemplateResult } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
 import type { Store } from '../state/store.js';
 import { DISTRIBUTORS_URL, deliveryOf, type Assessment, type Delivery } from '../state/delivery.js';
-import { registerSheet } from './sheets/registry.js';
+import { registerDialog } from './sheets/registry.js';
 import { sharedStyles } from './shared-styles.js';
 import { actionRow, card, noteRow, settingsStyles, toggleRow } from './settings-rows.js';
 import { t } from '../i18n/index.js';
@@ -76,7 +76,6 @@ export class AimDeliverySheet extends LitElement {
             }
 
             aim-sheet {
-                --sheet-width: 560px;
                 --sheet-body: var(--background);
             }
 
@@ -414,7 +413,7 @@ export class AimDeliverySheet extends LitElement {
     }
 }
 
-registerSheet('delivery', (props, { store }) => html`<aim-delivery-sheet .store=${store} ?firstRun=${props.firstRun === true}></aim-delivery-sheet>`);
+registerDialog('delivery', { surfaces: ['modal'], width: '560px' }, (props, { store }) => html`<aim-delivery-sheet .store=${store} ?firstRun=${props.firstRun === true}></aim-delivery-sheet>`);
 
 declare global {
     interface HTMLElementTagNameMap {
