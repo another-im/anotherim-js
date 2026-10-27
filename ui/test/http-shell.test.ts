@@ -215,6 +215,23 @@ describe('http through the backend (the Tauri shell)', () => {
             return call.args;
         }
 
+        it('fetches under the account in front when it was asked for, and a cancel before the request stops it (the audit of 2026-10-27, U11)', async () => {
+            const attachments = new Attachments({} as TackyApi, () => {});
+            let front = 'me@example.com';
+            attachments.useAccount(() => front);
+            attachments.want('https://files.other.example/a.txt', { mime: 'text/plain' });
+            front = 'two@example.com';
+            await waitUntil(() => calls.some((c) => c.verb === 'download'));
+            expect(calls.find((c) => c.verb === 'download')!.args.acc).toBe('me@example.com');
+            await waitUntil(() => attachments.get('https://files.other.example/a.txt')?.state === 'done');
+
+            calls = [];
+            attachments.want('https://files.other.example/b.txt', { mime: 'text/plain' });
+            attachments.cancel('https://files.other.example/b.txt');
+            await waitUntil(() => attachments.get('https://files.other.example/b.txt')?.state === 'idle');
+            expect(calls.filter((c) => c.verb === 'download')).toEqual([]);
+        });
+
         it("passes a contact's bare JID as from", async () => {
             const args = await downloadFor({ auto: true, from: 'friend@other.example' });
             expect(args).toMatchObject({ acc: 'me@example.com', auto: true, from: 'friend@other.example' });
