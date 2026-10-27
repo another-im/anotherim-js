@@ -36,7 +36,12 @@
 #      the library crate as a cdylib with the NDK's clang (NDK_HOME), linking
 #      libtacky-android.a (src-tauri/build.rs, TACKY_ROOT), and gradle packages
 #      it; gradle's wrapper and the AndroidX dependencies come from the
-#      network, into build/.gradle;
+#      network, into build/.gradle, each checked by sha256 (the wrapper's
+#      distributionSha256Sum, gen/android/gradle/verification-metadata.xml;
+#      after a dependency bump, regenerate it in this image with
+#      `./gradlew --write-verification-metadata sha256 -x rustBuildUniversalRelease
+#      -x rustBuildUniversalDebug :app:assembleUniversal{Free,Gms}{Release,Debug}
+#      :app:createUniversal{Free,Gms}DebugUnitTestCoverageReport` and read the diff);
 #   5. zipalign and apksigner when a key was named.
 set -euo pipefail
 
