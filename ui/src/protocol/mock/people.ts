@@ -503,7 +503,7 @@ mockHandler('adhoc.execute', (args, ctx) => {
 
 // -- XEP-0077 registration with the Telegram gateway (tackygram's register.tcl) --
 
-const TG_LOGIN_FORM = 'urn:tackygram:login:1';
+const TG_LOGIN_FORM = 'urn:tacky:gateway-login:1';
 
 interface TgForm {
     type: string;

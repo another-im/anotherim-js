@@ -14,6 +14,10 @@ talks to the server.
   paperclip. Polls that arrive are still shown, and you can vote in
   them and close your own. A die sent earlier shows as its emoji and
   number.
+- **Telegram's login form has a new name.** The Telegram gateway now
+  marks its login steps as `urn:tacky:gateway-login:1`; the app knows
+  both that and the older `urn:tackygram:login:1`, so linking works with
+  old and new gateways alike.
 
 ## 0.7.5-rc1 — 2026-10-27
 
