@@ -97,7 +97,7 @@ describe('a build without some modules', () => {
         const { el, root } = await prefs(r);
         const sub = (id: string) => root.querySelector(`.category[data-section="${id}"] .sub`)?.textContent?.trim();
         expect(sub('storage')).toBe('Auto-download, media on disk, sent files');
-        expect(sub('about')).toBe('Version, libtacky, build');
+        expect(sub('about')).toBe('Version, libtacky, build, database encryption');
         root.querySelector<HTMLButtonElement>('.category[data-section="chats"]')!.click();
         await el.updateComplete;
         expect(root.querySelector('.show-stickers')).not.toBeNull();
@@ -174,7 +174,7 @@ describe("the app's own certificates", () => {
 describe('encryption removed', () => {
     it('asks before writing the store out as plaintext, then says it turns off at the next start', async () => {
         const r = await rig({ storageStatus: 'unlocked' });
-        const { root, settle } = await prefs(r, { section: 'privacy' });
+        const { root, settle } = await prefs(r, { section: 'about' });
         const action = () => root.querySelector<HTMLButtonElement>('.storage-action')!;
         expect(root.querySelector('.storage-status')!.textContent).toBe('Encrypted');
         expect(action().textContent).toContain('Remove encryption…');
@@ -195,28 +195,17 @@ describe('encryption removed', () => {
 });
 
 describe('Data and storage, refused', () => {
-    it('a failed clear of the sent files and a host that cannot be forgotten say why', async () => {
+    it('a failed clear of the sent files says why', async () => {
         const r = await rig({ hostUploads: true });
         r.transport.files.outboxTrim = async () => {
             throw new Error('the folder is busy');
         };
-        await r.store.setAutofetchHost('files.example.org', true);
         const { root } = await prefs(r, { section: 'storage' });
         root.querySelector<HTMLButtonElement>('.clear-sent-files')!.click();
         await until(() => !!r.store.ui.state.dialog);
         reply(r.store, true);
         await until(() => r.store.ui.state.toast !== '');
         expect(r.store.ui.state.toast).toBe('the folder is busy');
-
-        r.answer('autofetch', 'remove', () => {
-            throw new Error('not allowed');
-        });
-        r.store.ui.toast('', 1);
-        await until(() => r.store.ui.state.toast === '');
-        root.querySelector<HTMLButtonElement>('.autofetch-host')!.click();
-        await until(() => r.store.ui.state.toast !== '');
-        expect(r.store.ui.state.toast).toBe('not allowed');
-        expect(r.store.state.autofetchHosts).toEqual(['files.example.org']);
         await r.stop();
     });
 });

@@ -439,14 +439,17 @@ export interface CardOptions {
     onSubmit?: (e: Event) => void;
     /** Drawn after the rows, outside them (a hidden submit button). */
     tail?: TemplateResult;
+    /** No heading drawn (the page's own title says it); `title` still names the card to a screen reader. */
+    bare?: boolean;
 }
 
 /** A card: title, description, rows. `rows` may hold `nothing` for rows left out. */
 export function card(o: CardOptions, rows: unknown[]): TemplateResult {
-    const body = html`<header>
-            <h3>${o.title}</h3>
-            ${o.desc ? html`<p class="desc">${o.desc}</p>` : nothing}
-        </header>
+    const body = html`${o.bare && !o.desc
+            ? nothing
+            : html`<header>
+                  ${o.bare ? nothing : html`<h3>${o.title}</h3>`} ${o.desc ? html`<p class="desc">${o.desc}</p>` : nothing}
+              </header>`}
         <div class="rows">${rows}</div>
         ${o.tail ?? nothing}`;
     const cls = `card ${o.cls ?? ''}`;

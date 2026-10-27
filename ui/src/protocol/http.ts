@@ -70,6 +70,16 @@ export interface HttpOptions {
      */
     from?: string;
     /**
+     * An automatic sticker fetch (with `auto`): through the backend it is
+     * judged by `attachment_autofetch_stickers` rather than the media
+     * policy, capped at 512 KiB, https only and dialled to the public
+     * internet only (no address of this device or the user's own network,
+     * a redirect's neither), and a body that does not hash to what the
+     * sender's share advertised is refused (`hash mismatch`). A browser
+     * ignores it; the page's own checks (`state/attachments.ts`) came first.
+     */
+    sticker?: boolean;
+    /**
      * Told what answered a GET that succeeded, before its bytes are handed
      * back: for a caller whose next step can fail on bytes that are not
      * what it expected (a decryption), and has to say in the log what came.
@@ -156,7 +166,7 @@ async function viaBackend(
     method: 'GET' | 'PUT',
     url: string,
     body: XMLHttpRequestBodyInit | null,
-    { headers = {}, onProgress, signal, timeoutMs, maxBytes = 0, acc, auto, from, onResponse }: HttpOptions,
+    { headers = {}, onProgress, signal, timeoutMs, maxBytes = 0, acc, auto, from, sticker, onResponse }: HttpOptions,
 ): Promise<ArrayBuffer | null> {
     if (signal?.aborted) throw abortError();
     const id = `h${Date.now().toString(36)}-${++transferSeq}`;
@@ -196,7 +206,7 @@ async function viaBackend(
             ...common,
             path,
             ...(maxBytes > 0 ? { max_bytes: Math.floor(maxBytes) } : {}),
-            ...(auto && acc ? { auto: true, ...(from ? { from } : {}) } : {}),
+            ...(auto && acc ? { auto: true, ...(from ? { from } : {}), ...(sticker ? { sticker: true } : {}) } : {}),
         });
         if (r.status < 200 || r.status >= 300) throw new HttpError(r.status, `the server answered ${r.status}`);
         const got = await files.take(r.path);

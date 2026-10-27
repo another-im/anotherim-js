@@ -43,11 +43,19 @@ export const ACCENT_PRESETS = {
 
 export type AccentPreset = keyof typeof ACCENT_PRESETS;
 
-/** What can be picked: the theme's own, Auto, or a preset. */
-export type AccentPick = 'theme' | 'auto' | AccentPreset;
+/** What can be picked: the theme's own, Auto, a preset, or a colour of the reader's own. */
+export type AccentPick = 'theme' | 'auto' | 'custom' | AccentPreset;
 
 export const ACCENT_KEY = 'anotherim.accent';
 export const ACCENT_AUTO_KEY = 'anotherim.accent.auto';
+/**
+ * The reader's own colour (the user, 2026-10-27: "add custom accent
+ * colour"), `#rrggbb`, kept beside the pick, so the custom swatch keeps
+ * its colour while another accent is in force. Made readable per theme as
+ * every accent is (`readableAccent`: the words on it white or near-black,
+ * whichever stands off it).
+ */
+export const ACCENT_CUSTOM_KEY = 'anotherim.accent.custom';
 
 // --- colour arithmetic ---------------------------------------------------
 
@@ -321,10 +329,18 @@ function write(key: string, value: string | null): void {
 }
 
 function isPick(v: string | null): v is AccentPick {
-    return v === 'theme' || v === 'auto' || (v !== null && Object.prototype.hasOwnProperty.call(ACCENT_PRESETS, v));
+    return v === 'theme' || v === 'auto' || v === 'custom' || (v !== null && Object.prototype.hasOwnProperty.call(ACCENT_PRESETS, v));
+}
+
+/** A colour as `<input type=color>` gives it: `#rrggbb`, lower case; null for anything else. */
+export function customColour(v: string | null | undefined): string | null {
+    const c = (v ?? '').trim().toLowerCase();
+    return /^#[0-9a-f]{6}$/.test(c) ? c : null;
 }
 
 let chosen: AccentPick | null = null;
+/** The reader's own colour, `#rrggbb`, or null for none chosen yet. */
+let custom: string | null = null;
 let loaded = false;
 /** The colour Auto took, and from which picture. */
 let auto: { print: string; hex: string | null } | null = null;
@@ -335,7 +351,8 @@ function load(): void {
     if (loaded) return;
     loaded = true;
     const v = read(ACCENT_KEY);
-    chosen = isPick(v) ? v : null;
+    custom = customColour(read(ACCENT_CUSTOM_KEY));
+    chosen = isPick(v) && (v !== 'custom' || custom) ? v : null;
     const kept = read(ACCENT_AUTO_KEY);
     const [print, hex] = (kept ?? '').split(' ');
     auto = print ? { print, hex: hex && /^#[0-9a-f]{6}$/.test(hex) ? hex : null } : null;
@@ -364,11 +381,18 @@ export function autoHasPicture(): boolean {
     return wallpaperKind() === 'image' && !!wallpaperImage();
 }
 
+/** The reader's own colour, `#rrggbb`, kept whether or not it is in force; null before one was chosen. */
+export function customAccent(): string | null {
+    load();
+    return custom;
+}
+
 /** The colour asked for, before it is made readable; null is the theme's own. */
 export function accentColour(): string | null {
     const p = accentPick();
     if (p === 'theme') return null;
     if (p === 'auto') return autoAccent();
+    if (p === 'custom') return custom;
     return ACCENT_PRESETS[p];
 }
 
@@ -411,11 +435,23 @@ export async function readPicture(): Promise<void> {
     if (accentPick() === 'auto') applyAccent();
 }
 
-/** Pick an accent; the theme's own forgets the pick. */
+/** Pick an accent; the theme's own forgets the pick. Custom only once a colour of the reader's is kept. */
 export function chooseAccent(p: AccentPick): void {
     load();
-    if (!isPick(p)) return;
+    if (!isPick(p) || (p === 'custom' && !custom)) return;
     chosen = p === 'theme' ? null : p;
+    write(ACCENT_KEY, chosen);
+    applyAccent();
+}
+
+/** Take `hex` as the reader's own colour and put it in force; anything that is no `#rrggbb` is ignored. */
+export function chooseCustomAccent(hex: string): void {
+    load();
+    const c = customColour(hex);
+    if (!c) return;
+    custom = c;
+    write(ACCENT_CUSTOM_KEY, c);
+    chosen = 'custom';
     write(ACCENT_KEY, chosen);
     applyAccent();
 }

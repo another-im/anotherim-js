@@ -5,6 +5,7 @@ import { onStoreOpen } from '../state/store.js';
 import {
     AUTOFETCH,
     AUTOFETCH_FOREIGN,
+    AUTOFETCH_STICKERS,
     FILE_TRANSFER_P2P,
     AUTOFETCH_MAX,
     KEEP_DECRYPTED,
@@ -43,8 +44,6 @@ import {
     type Wallpaper,
 } from '../state/wallpaper.js';
 import { LANGUAGE_NAMES, SUPPORTED, chooseLanguage, storedLanguage, systemLanguage, t, type Language } from '../i18n/index.js';
-import { deliveryLine, stayConnectedRow } from './delivery-sheet.js';
-import { deliveryOf } from '../state/delivery.js';
 import { accountsState } from '../state/accounts.js';
 import { ownPresence } from '../state/own-presence.js';
 import { accountLine } from './account-menu.js';
@@ -64,7 +63,7 @@ import { SEND_CHAT_STATES } from '../state/typing.js';
 import { SEND_IDLE } from '../state/idle.js';
 import { SERVER_MUTE_LISTS, serverMuteLists } from '../state/push.js';
 import { SCREEN_PROTECT, screenProtectKind, screenProtected, setScreenProtected } from '../state/screen-protect.js';
-import { pushOf } from './notifications-sheet.js';
+import { notificationStyles, pushOf } from './notifications-sheet.js';
 import './avatar.js';
 import { certificates, certificatesByBrowser } from '../state/certificates.js';
 import type { CertificateTrust, MediaStatus } from '../protocol/generated/api.js';
@@ -131,7 +130,8 @@ contribute('settings', 900, () => {
 
 // Built at import time, which is fine: main.ts has the catalogue in force
 // before any view module is evaluated, and a new pick reloads the page.
-const AUTOFETCH_OPTIONS = [
+// Stickers' own auto-download (the user, 2026-10-27), Everyone by default.
+const STICKER_OPTIONS = [
     { label: t('Everyone'), value: 'everyone' },
     { label: t('Contacts'), value: 'contacts' },
     { label: t('Never'), value: 'never' },
@@ -222,6 +222,7 @@ export class AimPreferences extends LitElement {
     static override styles = [
         sharedStyles,
         settingsStyles,
+        notificationStyles,
         css`
             :host {
                 display: contents;
@@ -567,7 +568,6 @@ export class AimPreferences extends LitElement {
                 (key) => (key === CONTACTS_FIRST || key === SEND_CHAT_STATES || key === SEND_IDLE || key === SERVER_MUTE_LISTS || key === SCREEN_PROTECT) && bump(),
             ),
             trayOf(this.store)?.subscribe(bump) ?? (() => undefined),
-            deliveryOf(this.store).subscribe(bump),
             accountsState(this.store).subscribe(bump),
             ownPresence(this.store).subscribe(bump),
             onThemeChange(bump),
@@ -651,7 +651,7 @@ export class AimPreferences extends LitElement {
      */
     #drawnState(): string {
         const st = this.store.state;
-        return `${st.mediaEngine}\n${st.storageStatus}\n${st.autofetchHosts.join(' ')}\n${st.accounts.join(' ')}`;
+        return `${st.mediaEngine}\n${st.storageStatus}\n${st.accounts.join(' ')}`;
     }
 
     override disconnectedCallback() {
@@ -662,17 +662,17 @@ export class AimPreferences extends LitElement {
     /**
      * The pages, in the order the list shows them: most often wanted first,
      * About last (the user, 2026-10-05: "Settings categories, like in
-     * Telegram"; 2026-10-10: "it should be logical and intuitive"; 2026-10-12:
-     * Chats and Appearance one page and the first, then Calls with its
-     * devices, then Notifications). Each subtitle names what that page
-     * holds on this host. A page whose cards all come out empty here is
-     * left out of the list.
+     * Telegram"; 2026-10-10: "it should be logical and intuitive"; 2026-10-27:
+     * "Move out 'Chats' from 'Appearance' to root of Settings", and the
+     * database encryption's information from Privacy and security to
+     * About). Each subtitle names what that page holds on this host. A page
+     * whose cards all come out empty here is left out of the list.
      */
     #sections(p: Preferences): Section[] {
-        const tray = !!trayOf(this.store)?.available;
         const sent = this.#outbox!.available;
         const backup = modules.backup;
         const install = !!installPrompt()?.available;
+        const desktopShell = TauriTransport.available() && !androidShell();
         return [
             {
                 id: 'accounts',
@@ -682,11 +682,18 @@ export class AimPreferences extends LitElement {
                 cards: () => this.#accounts(),
             },
             {
-                id: 'chats',
+                id: 'appearance',
                 title: t('Appearance'),
-                subtitle: t('Theme, scale, wallpaper, language, avatars, message styling, details'),
+                subtitle: t('Theme, accent colour, scale, wallpaper, language'),
                 icon: 'palette',
-                cards: () => [this.#appearance(), this.#chats(p)],
+                cards: () => [this.#appearance()],
+            },
+            {
+                id: 'chats',
+                title: t('Chats'),
+                subtitle: t('Avatars, stickers, message styling, details, Enter key'),
+                icon: 'chatBubble',
+                cards: () => [this.#chats(p)],
             },
             {
                 id: 'calls',
@@ -698,16 +705,16 @@ export class AimPreferences extends LitElement {
             {
                 id: 'notifications',
                 title: t('Notifications'),
-                subtitle: tray ? t('Alerts, delivery, close to tray') : t('Alerts, delivery'),
+                subtitle: desktopShell ? t('Sound, combining, staying connected') : t('Sound, combining'),
                 icon: 'notifications',
-                cards: () => [this.#notifications(), this.#delivery(), this.#closeToTray()],
+                cards: () => [this.#notifications()],
             },
             {
                 id: 'privacy',
                 title: t('Privacy and security'),
-                subtitle: t('Strangers, contact requests, typing, last active, blocked, encryption'),
+                subtitle: t('Strangers, contact requests, typing, last active, blocked'),
                 icon: 'shield',
-                cards: () => [this.#privacy(p), this.#encryption()],
+                cards: () => [this.#privacy(p)],
             },
             {
                 id: 'storage',
@@ -721,7 +728,7 @@ export class AimPreferences extends LitElement {
                             ? t('Auto-download, media on disk, backup')
                             : t('Auto-download, media on disk'),
                 icon: 'hardDrive',
-                cards: () => [this.#media(p), this.#autofetchHosts(), this.#sentFiles(), this.#backup()],
+                cards: () => [this.#media(p), this.#sentFiles(), this.#backup()],
             },
             {
                 id: 'advanced',
@@ -734,12 +741,10 @@ export class AimPreferences extends LitElement {
                 id: 'about',
                 title: t('About'),
                 subtitle: install
-                    ? t('Version, libtacky, build, install')
-                    : modules.calls
-                      ? t('Version, libtacky, build, media engine')
-                      : t('Version, libtacky, build'),
+                    ? t('Version, libtacky, build, database encryption, install')
+                    : t('Version, libtacky, build, database encryption'),
                 icon: 'info',
-                cards: () => [this.#about()],
+                cards: () => [this.#about(), this.#encryption()],
             },
         ];
     }
@@ -862,6 +867,10 @@ export class AimPreferences extends LitElement {
 
     override updated() {
         this.#filter();
+        // The Notifications page's rows are drawn by an element of their
+        // own into this tree, a render later: thinned once they are there.
+        const late = [...this.renderRoot.querySelectorAll<LitElement>('.results aim-notification-settings')];
+        if (late.length) void Promise.all(late.map((e) => e.updateComplete)).then(() => this.#filter());
     }
 
     /** Hide what the search does not match: rows, then the cards and the pages left with none. */
@@ -1135,6 +1144,17 @@ export class AimPreferences extends LitElement {
                 cls: 'show-stickers',
                 onChange: (on) => p.set(SHOW_STICKERS, on ? '1' : '0'),
             }),
+            // Stickers' own auto-download (the user, 2026-10-27), Everyone by
+            // default: libtacky fetches them https only, 512 KiB at most,
+            // never from the user's own network, and checks their hash.
+            choiceRow({
+                title: t('Auto-download stickers'),
+                subtitle: t('Whose stickers show by themselves. The rest wait for a tap.'),
+                name: 'autofetch-stickers',
+                options: STICKER_OPTIONS,
+                value: p.get(AUTOFETCH_STICKERS),
+                onPick: (v) => p.set(AUTOFETCH_STICKERS, v),
+            }),
             // XEP-0201 threads drawn apart (state/threads.ts), off by default
             // (the user, 2026-10-12: "there should be a setting in the
             // Appearance - Use threads yes/no, by default its no").
@@ -1262,40 +1282,17 @@ export class AimPreferences extends LitElement {
     }
 
     /**
-     * Settings, Notifications: the notices themselves on this device (may it
-     * show them, calls over the lock screen) -- not the push state, which is
-     * each account's, on its page under Accounts (the user, 2026-10-12: "we
-     * may configure here notification settings itself, not the push state -
-     * pushes go into accounts and connection info").
+     * Settings, Notifications: one card of what is worth choosing (the user,
+     * 2026-10-27: "useful is less than half"): Sound (a picker with Off),
+     * Combine notifications, and where the desktop app can stay in the tray
+     * "Stay connected when closed", its one delivery control; on Android a
+     * Delivery row only while something needs fixing. Drawn in this page's
+     * own tree (`aim-notification-settings` renders no shadow root), so the
+     * search finds its rows. Not the push state, which is each account's,
+     * on its page under Accounts (the user, 2026-10-12).
      */
     #notifications() {
-        return html`<aim-notification-settings class="notification-settings" .store=${this.store} ?paned=${this.wide}></aim-notification-settings>`;
-    }
-
-    /**
-     * Whether messages reach this device while the app is closed, with the
-     * Fix (the delivery sheet). Connection info's Notifications tab until
-     * 2026-10-19 (the user: "These Notifications stuff from Connection info
-     * should go to the Settings").
-     */
-    #delivery() {
-        const a = deliveryOf(this.store).assessment;
-        return card({ title: t('Delivery'), cls: 'delivery-card' }, [
-            actionRow({
-                title: t('Delivery'),
-                subtitle: deliveryLine(a),
-                cls: `delivery ${a.warn ? 'delivery--warn' : ''}`,
-                trailing: { button: t('Fix…') },
-                onClick: () => this.store.ui.open('delivery'),
-            }),
-        ]);
-    }
-
-    /** "Stay connected when closed", where the desktop has a tray to stay in. */
-    #closeToTray() {
-        const row = this.#trayRow();
-        if (row === nothing) return nothing;
-        return card({ title: t('While the window is closed'), cls: 'alerts' }, [row]);
+        return html`<aim-notification-settings class="notification-settings" .store=${this.store}></aim-notification-settings>`;
     }
 
     /**
@@ -1368,13 +1365,22 @@ export class AimPreferences extends LitElement {
      */
     #media(p: Preferences) {
         return card({ title: t('Media'), cls: 'media' }, [
-            choiceRow({
-                title: t('Fetch images from'),
-                subtitle: t('What may be fetched without asking. Shared by every account.'),
-                name: 'autofetch',
-                options: AUTOFETCH_OPTIONS,
-                value: p.get(AUTOFETCH),
-                onPick: (v) => p.set(AUTOFETCH, v),
+            // One switch (the user, 2026-10-27: "Auto-download from contacts
+            // yes/no", and with it the files of a contact on any server):
+            // on, `attachment_autofetch` contacts and
+            // `attachment_autofetch_foreign` 1; off, never and 0. Strangers'
+            // files never come by themselves, not even from our own server
+            // (libtacky's gate since 1.1.5; a stored `everyone` became
+            // `contacts`, attachments.ts).
+            toggleRow({
+                title: t('Auto-download from contacts'),
+                subtitle: t('Pictures your contacts send come by themselves, from any server, up to the size below. Off: nothing downloads without a tap.'),
+                checked: p.get(AUTOFETCH) !== 'never',
+                cls: 'autofetch',
+                onChange: (on) => {
+                    p.set(AUTOFETCH, on ? 'contacts' : 'never');
+                    p.set(AUTOFETCH_FOREIGN, on ? '1' : '0');
+                },
             }),
             choiceRow({
                 title: t('Largest image fetched'),
@@ -1383,14 +1389,6 @@ export class AimPreferences extends LitElement {
                 options: MAX_OPTIONS,
                 value: p.get(AUTOFETCH_MAX),
                 onPick: (v) => p.set(AUTOFETCH_MAX, v),
-            }),
-            // Unset reads as on, the browser's default; `0` is the one value that means off.
-            toggleRow({
-                title: t('Auto-download from other servers'),
-                subtitle: t('Off: files are fetched automatically only from your own server.'),
-                checked: p.get(AUTOFETCH_FOREIGN) === '1',
-                cls: 'autofetch-foreign',
-                onChange: (on) => p.set(AUTOFETCH_FOREIGN, on ? '1' : '0'),
             }),
             this.#keepDecrypted(p),
             // Off by default: a file goes through the server (the user, 2026-10-23).
@@ -1404,39 +1402,6 @@ export class AimPreferences extends LitElement {
                 onChange: (on) => p.set(FILE_TRANSFER_P2P, on ? '1' : '0'),
             }),
         ]);
-    }
-
-    /**
-     * The auto-download hosts (`autofetch`), listed from a file's menu
-     * ("Auto-download from {host}") and taken off here; one list for every
-     * account and every device, where the size limit above is this
-     * device's alone.
-     */
-    #autofetchHosts() {
-        const hosts = this.store.state.autofetchHosts;
-        return card(
-            {
-                title: t('Auto-download from these servers'),
-                cls: 'autofetch-hosts',
-                desc: t(
-                    "Files on these servers are fetched without asking, whoever sent them, up to the size limit above. Add a server from a file's menu. Shared by your devices.",
-                ),
-            },
-            hosts.length
-                ? hosts.map((host) =>
-                      actionRow({
-                          title: host,
-                          cls: 'autofetch-host',
-                          trailing: { button: t('Remove') },
-                          onClick: () => {
-                              this.store.setAutofetchHost(host, false).catch((err: unknown) => {
-                                  this.store.ui.toast(errorText(err));
-                              });
-                          },
-                      }),
-                  )
-                : [noteRow(t('None.'), { cls: 'autofetch-hosts-none' })],
-        );
     }
 
     /*
@@ -1560,19 +1525,6 @@ export class AimPreferences extends LitElement {
     }
 
     /*
-     * "Stay connected when closed" (`state/tray.ts`): with it on, closing the
-     * window hides it in the tray and the app goes on connected; off, or
-     * with no icon to bring the window back, closing quits the app. It can
-     * be turned on only while the tray icon is shown, and says why not
-     * otherwise. Desktop shell only.
-     */
-    #trayRow() {
-        const tray = trayOf(this.store);
-        if (!tray?.known) return nothing;
-        return stayConnectedRow(tray.available, tray.supported, tray.staysConnected, (on) => void tray.setStayConnected(on).catch(() => this.rev++));
-    }
-
-    /*
      * The contacts-first switch, `AppSettingsPage.qml`'s `contactsFirstBox`:
      * what `presence-gate.ts` reads; unset, the deployment's default. Beside
      * the strangers rule since 2026-10-12 (the user: "Ask to be a contact"
@@ -1598,6 +1550,7 @@ export class AimPreferences extends LitElement {
             this.#idleRow(),
             this.#serverMutesRow(),
             this.#preserveHistory(),
+            this.#screenRow(),
             this.#blocked(),
         ]);
     }
@@ -1652,22 +1605,25 @@ export class AimPreferences extends LitElement {
     }
 
     /*
-     * Encryption, and screenshot protection beside it where the system has
-     * it. There is no app lock (the user, 2026-10-25): the messages lock with
-     * the device and open with its own prompt (state/device-lock.ts), which
-     * the status lines say. The card keeps both old classes, `lock` and
-     * `storage`, for the selectors that know them.
+     * How this device's store is encrypted, on the About page since
+     * 2026-10-27 (the user: "Move the database encryption information to
+     * the About from the Privacy and security"): its state, where the key
+     * is, what would lose it, and what can still be done about it. There is
+     * no app lock (the user, 2026-10-25): the messages lock with the device
+     * and open with its own prompt (state/device-lock.ts), which the status
+     * lines say. The card keeps both old classes, `lock` and `storage`, for
+     * the selectors that know them.
      */
     #encryption() {
         return card(
             {
-                title: t('Encryption'),
+                title: t('Database encryption'),
                 cls: 'lock storage',
                 // No help line (the user, 2026-10-25: "remove verbose
                 // description in App lock / Encryption"): each row says its
                 // one thing in a line.
             },
-            [this.#screenRow(), ...this.#encryptionRows()],
+            this.#encryptionRows(),
         );
     }
 
@@ -1798,7 +1754,7 @@ export class AimPreferences extends LitElement {
         if (!keyStore) action.unlocked = t('Remove encryption…');
         return [
             infoRow({
-                label: t('Database encryption'),
+                label: t('Status'),
                 value: html`<span class="storage-status">${value}</span>`,
                 subtitle: detail,
             }),
@@ -2185,7 +2141,7 @@ export function aboutText(lines: readonly AboutLine[]): string {
  * shortcut written for the old pages still lands. `calls` is a page again
  * (its devices) since 2026-10-12; the media engine stays on About.
  */
-export const SECTION_ALIASES: Readonly<Record<string, string>> = { security: 'privacy', appearance: 'chats' };
+export const SECTION_ALIASES: Readonly<Record<string, string>> = { security: 'privacy' };
 
 // The dialog-or-list rule is the sheet's (sheet.ts), shared with contact info.
 export { dialogLayout };

@@ -53,6 +53,8 @@ async function search(el: Prefs, text: string) {
     field.value = text;
     field.dispatchEvent(new Event('input'));
     await el.updateComplete;
+    // The Notifications page's rows come a render later and are thinned then.
+    await wait(5);
 }
 
 /** The titles of the rows a search left showing, and the pages they are on. */
@@ -76,7 +78,7 @@ describe('the settings search', () => {
         await search(el, 'enter');
         expect(root.querySelector('.categories')).toBeNull();
         expect(shown(root).rows).toContain('Enter key');
-        expect(shown(root).pages).toEqual(['Appearance']);
+        expect(shown(root).pages).toEqual(['Chats']);
         // A choice's own label finds its row; case and extra spaces do not matter.
         await search(el, '  NEW   line ');
         expect(shown(root).rows).toContain('Enter key');
@@ -103,11 +105,12 @@ describe('the settings search', () => {
     it('still finds the sticker packs, which moved to the account menu, and opens them for the account in front', async () => {
         for (const narrow of [true, false]) {
             const { backend, store, root, el } = await prefsOf(narrow);
-            // Not on Appearance any more; Show stickers (how a sticker is drawn) stays there.
+            // Not in Settings any more; Show stickers (how a sticker is drawn)
+            // and Auto-download stickers stay, on Chats.
             expect(root.querySelector('.sticker-packs')).toBeNull();
             await search(el, 'stickers');
-            expect(shown(root).pages).toEqual(['Appearance', 'Stickers']);
-            expect(shown(root).rows).toEqual(['Show stickers', 'Stickers…']);
+            expect(shown(root).pages).toEqual(['Chats', 'Stickers']);
+            expect(shown(root).rows).toEqual(['Show stickers', 'Auto-download stickers', 'Stickers…']);
             root.querySelector<HTMLButtonElement>('.sticker-results .sticker-packs')!.click();
             expect(store.ui.state.sheets.map((s) => s.kind)).toEqual(['preferences', 'sticker-packs']);
             expect(store.ui.state.sheets.at(-1)!.props).toMatchObject({ acc: store.state.activeAccount, tab: 'all' });
@@ -119,6 +122,27 @@ describe('the settings search', () => {
             // A search for something else leaves the group out.
             await search(el, 'enter key');
             expect(shown(root).pages).not.toContain('Stickers');
+            await backend.stop();
+            document.body.replaceChildren();
+            vi.unstubAllGlobals();
+        }
+    });
+
+    it('finds what moved on 2026-10-27 under its new place: database encryption on About, Combine notifications on Notifications, the auto-downloads, the accent', async () => {
+        for (const narrow of [true, false]) {
+            const { backend, root, el } = await prefsOf(narrow);
+            await search(el, 'database encryption');
+            expect(shown(root).pages).toEqual(['About']);
+            await search(el, 'combine');
+            expect(shown(root).pages).toEqual(['Notifications']);
+            expect(shown(root).rows).toEqual(['Combine notifications']);
+            await search(el, 'auto-download');
+            expect(shown(root).pages).toEqual(['Chats', 'Data and storage']);
+            expect(shown(root).rows).toEqual(['Auto-download stickers', 'Auto-download from contacts']);
+            await search(el, 'other servers');
+            expect(shown(root).rows).toEqual([]);
+            await search(el, 'accent');
+            expect(shown(root).pages).toEqual(['Appearance']);
             await backend.stop();
             document.body.replaceChildren();
             vi.unstubAllGlobals();

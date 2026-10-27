@@ -15,6 +15,13 @@ export const AUTOFETCH_MAX = 'attachment_autofetch_max';
  */
 export const AUTOFETCH_FOREIGN = 'attachment_autofetch_foreign';
 /**
+ * Stickers' own auto-download (the user, 2026-10-27): `everyone` (the
+ * default), `contacts` or `never`. libtacky's `http download -sticker`
+ * judges it, and keeps such a fetch https only, under 512 KiB and off the
+ * user's own network; read by `attachments.ts` too.
+ */
+export const AUTOFETCH_STICKERS = 'attachment_autofetch_stickers';
+/**
  * MEDIA.md §5.4: `1` delivers a 1:1 message from anyone, `0` (the default)
  * only from a contact; Tacky enforces it and announces what it dropped as
  * `message <Blocked>`.
@@ -159,6 +166,7 @@ export const DEFAULTS: Readonly<Record<string, string>> = {
     [AUTOFETCH]: 'contacts',
     [AUTOFETCH_MAX]: '5242880',
     [AUTOFETCH_FOREIGN]: '0',
+    [AUTOFETCH_STICKERS]: 'everyone',
     [MESSAGES_FROM_STRANGERS]: '0',
     [KEEP_DECRYPTED]: '0',
     [PRESERVE_HISTORY]: '1',

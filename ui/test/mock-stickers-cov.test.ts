@@ -40,7 +40,7 @@ describe('packs and the catalogue', () => {
         expect(mira).toMatchObject({ name: 'Pond friends', uri: MIRA_URI, held: false });
         expect(mira.stickers.map((s) => s.name)).toEqual(['\u{1f438}', '\u{1f41f}', '\u{1f422}', '\u{1f99f}']);
         // No canvas to draw on here: a sticker is its URL alone.
-        expect(mira.stickers[0]!.url).toBe('https://stickers.mock.another.im/MiraPondFriends000000cc-0.png');
+        expect(mira.stickers[0]!.url).toBe('https://stickers.example.org/MiraPondFriends000000cc-0.png');
         await expect(rig.refused('stickers', 'fetch_pack', { acc, uri: 'xmpp:x?pubsub;item=nope' })).resolves.toBe('item-not-found');
         await expect(rig.refused('stickers', 'fetch_pack', { acc, uri: 'not a uri' })).resolves.toBe('item-not-found');
     });

@@ -161,7 +161,7 @@ export class AimStickerPacksSheet extends LitElement {
                 background: var(--field);
             }
 
-            /* A picture the autofetch policy declined: a tap loads it. */
+            /* A picture the auto-download choice declined: a tap loads it. */
             button.blank.load {
                 display: grid;
                 place-items: center;
@@ -278,7 +278,7 @@ export class AimStickerPacksSheet extends LitElement {
 
     override updated() {
         // The account's own packs are the reader's; the catalogue's are
-        // their publishers' files, under the autofetch policy (the audit
+        // their publishers' files, under stickers' own auto-download choice (the audit
         // of 2026-10-26, finding 7), but for the URLs the account's own
         // packs name: a held id alone is the publisher's word (the audit
         // of 2026-10-27, U1).

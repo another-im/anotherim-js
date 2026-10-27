@@ -620,18 +620,45 @@ describe('the delivery step', () => {
         expect(textOf(sheet.shadowRoot!.querySelector('.verdict')!)).toBe('Messages arrive only while another.im is open.');
     });
 
-    it("is reachable from Settings' Notifications page as a Delivery row with the same Fix", async () => {
-        const { store, overlays } = await opened({ platform: 'browser', pushSupported: () => false, seen: memorySeen() });
+    it("is on Settings' Notifications page in the Android app as a Delivery row with the same Fix, only while something needs fixing", async () => {
+        const android = (exempt: boolean, service: boolean) => ({
+            platform: 'android' as const,
+            pushSupported: () => false,
+            android: {
+                status: () => ({ exempt, service }),
+                requestExemption: () => undefined,
+                setService: () => undefined,
+                notificationsAllowed: () => true,
+                requestNotifications: async () => true,
+            },
+            seen: memorySeen(),
+        });
+        const rowIn = async (overlays: AimOverlays) => {
+            const info = await sheetOf<HTMLElement & { updateComplete: Promise<unknown> }>(overlays, 'aim-preferences');
+            await info.updateComplete;
+            await flush();
+            return info.shadowRoot!.querySelector<HTMLButtonElement>('.notices .row.delivery');
+        };
+        const { store, overlays } = await opened(android(false, false));
         store.ui.open('preferences', { section: 'notifications' });
-        const info = await sheetOf<HTMLElement & { updateComplete: Promise<unknown> }>(overlays, 'aim-preferences');
-        await info.updateComplete;
-        const row = info.shadowRoot!.querySelector<HTMLButtonElement>('.row.delivery')!;
+        const row = (await rowIn(overlays))!;
         expect(row.classList.contains('delivery--warn')).toBe(true);
-        expect(textOf(row)).toContain('Messages arrive only while another.im is open.');
         expect(textOf(row)).toContain('Fix…');
         row.click();
         await overlays.updateComplete;
         expect(store.ui.state.sheets.map((s) => s.kind)).toEqual(['preferences', 'delivery']);
+        document.body.replaceChildren();
+
+        // Exempt and kept running: nothing to fix, no row.
+        const fine = await opened(android(true, true));
+        fine.store.ui.open('preferences', { section: 'notifications' });
+        expect(await rowIn(fine.overlays)).toBeNull();
+        document.body.replaceChildren();
+
+        // A browser has its own switch there, and no Delivery row.
+        const browser = await opened({ platform: 'browser', pushSupported: () => false, seen: memorySeen() });
+        browser.store.ui.open('preferences', { section: 'notifications' });
+        expect(await rowIn(browser.overlays)).toBeNull();
     });
 
     it('words each answer', () => {

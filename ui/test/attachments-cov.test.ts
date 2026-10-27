@@ -5,7 +5,7 @@ import type { InboundFrame, OutboundFrame } from '../src/protocol/frames.js';
 import { aesgcmUrl, encryptMedia } from '../src/protocol/media.js';
 import type { Transfer } from '../src/protocol/model.js';
 import type { Transport } from '../src/protocol/transport.js';
-import { Attachments, CACHE, UndecryptableAttachment } from '../src/state/attachments.js';
+import { Attachments, CACHE, localHost, UndecryptableAttachment } from '../src/state/attachments.js';
 import { FakeXhr, installXhr, restoreXhr } from './state-cov-helpers-a.js';
 
 /*
@@ -30,7 +30,7 @@ class StubTransport implements Transport {
         const token = frame[3] as number | undefined;
         if (token === undefined) return;
         const key = `${frame[0]}.${frame[1]}`;
-        const result = key === 'autofetch.hosts' ? [] : key === 'setting.get' ? '' : null;
+        const result = key === 'setting.get' ? '' : null;
         queueMicrotask(() => this.#onFrame?.(['result', token, result as never]));
     }
 }
@@ -192,9 +192,8 @@ describe('our own upload', () => {
 });
 
 describe('hosts', () => {
-    it('offers no host to list for a URL whose host cannot be read', async () => {
-        const { a } = await make();
-        expect(a.listableHost('https://bad host/x.png')).toBe('');
-        expect(a.listableHost('https://media.example.org/x.png')).toBe('media.example.org');
+    it('takes a URL whose host cannot be read for a local one, which no sticker comes from by itself', () => {
+        expect(localHost('https://bad host/x.png')).toBe(true);
+        expect(localHost('https://media.example.org/x.png')).toBe(false);
     });
 });

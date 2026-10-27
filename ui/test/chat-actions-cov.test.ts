@@ -101,17 +101,13 @@ describe('the message menu, around it', () => {
         expect(err).toHaveBeenCalledWith('anotherim: could not open the attachment', expect.any(Error));
     });
 
-    it('says when the auto-download list could not be changed', async () => {
-        const { transport, store } = await seededStore({ [ACC]: [chat] });
+    it('offers no auto-download host any more (the list is gone, 2026-10-27)', async () => {
+        const { store } = await seededStore({ [ACC]: [chat] });
         const m = failed({
             server_status: 'delivered',
             is_outgoing: false,
             content: { type: 'media', caption: '', attachments: [attachment({ type: 'image', name: 'a.png', mime: 'image/png', url: 'https://files.example.org/a.png' })] },
         });
-        const toast = vi.spyOn(store.ui, 'toast');
-        item(store, m, 'Allow media from files.example.org')!.run();
-        transport.fail('autofetch', 'add', 'storage is locked');
-        await flush();
-        expect(toast).toHaveBeenCalledWith(expect.stringMatching(/^Could not change the auto-download list: .*storage is locked/), 5000);
+        expect(items(store, m).some((i) => /^Allow media from /.test(String(i.label)))).toBe(false);
     });
 });

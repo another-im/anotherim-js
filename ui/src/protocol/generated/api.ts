@@ -2643,18 +2643,6 @@ export type AuthorGetArgs = {
     chat: Jid;
 };
 
-export type AutofetchAddArgs = {
-    /** The host name as a URL carries it (`files.example.org`, `192.0.2.7`), any case, a trailing dot dropped. */
-    host: string;
-};
-
-export type AutofetchHostsArgs = Record<string, never>;
-
-export type AutofetchRemoveArgs = {
-    /** The host name as a URL carries it (`files.example.org`, `192.0.2.7`), any case, a trailing dot dropped. */
-    host: string;
-};
-
 export type AvatarCancelArgs = {
     /** The account's bare JID. */
     acc: Jid;
@@ -3751,9 +3739,9 @@ export type HttpCancelArgs = {
 export type HttpDownloadArgs = {
     /** The account the exchange is made for: its certificate answers apply and a refused certificate is its `account <CertificateUntrusted>`. Without it, the installation's (`setting <CertificateUntrusted>`). */
     acc?: Jid;
-    /** An automatic fetch (needs `acc`), gated as `file download -auto` is: `attachment_autofetch` never refuses it; a URL on the account's domain or below is fetched whoever sent it; any other host needs the `attachment_autofetch_foreign` setting and a sender (`from`) the `attachment_autofetch` policy admits (under `contacts`, a contact of the account). Every redirect must stay within the account's domain unless `attachment_autofetch_foreign` allows any host. */
+    /** An automatic fetch (needs `acc`), gated as `file download -auto` is: `attachment_autofetch` never refuses it; otherwise the sender (`from`) must be one the `attachment_autofetch` policy admits (under `contacts`, the default, a contact of the account or the account itself), wherever the URL is (since 1.1.5: before, a URL on the account's domain or below was fetched whoever sent it), and a host other than the account's domain or below needs the `attachment_autofetch_foreign` setting. Every redirect must stay within the account's domain unless `attachment_autofetch_foreign` allows any host. */
     auto?: boolean | 0 | 1;
-    /** Who sent the URL, for an automatic fetch (`auto`): the sender the `attachment_autofetch` policy judges. */
+    /** Who sent the URL, for an automatic fetch (`auto`): the sender the `attachment_autofetch` policy (`attachment_autofetch_stickers` for a sticker) judges, and whose share's XEP-0300 hash a sticker is checked against. */
     from?: Jid;
     /** Request headers, as a key/value object. They go to the URL's origin only, never to a redirect's other host. */
     headers?: Record<string, string>;
@@ -3763,6 +3751,8 @@ export type HttpDownloadArgs = {
     max_bytes?: number;
     /** Where to write the body, on the host running Tacky. Absent, the bytes come back as `data`. */
     path?: string;
+    /** Since 1.1.5. With `auto`: an automatic sticker fetch, judged by the installation setting `attachment_autofetch_stickers` (`everyone`, the default when unset; `contacts`: a sender who is a contact of the account, or a URL on the account's domain or below; `never`) in place of `attachment_autofetch` and `attachment_autofetch_foreign`. It is https only, at most 512 KiB whatever `max_bytes` says, and made to the public internet only: no proxy (an account with one has it refused), no address of this device or of a private, shared, link-local, unique-local, multicast or reserved range, a redirect's neither (`cannot connect to HOST:PORT: HOST has no public address`). A body that does not hash to what `from`'s share advertised (XEP-0300) is the error `hash mismatch` and nothing is kept. Refused without `auto`. */
+    sticker?: boolean | 0 | 1;
     /** The whole transfer's deadline in milliseconds; absent or 0, it runs while bytes move and ends after 60 s without progress. */
     timeout_ms?: number;
     /** An https URL (plain http only to this machine). */
@@ -6512,12 +6502,6 @@ export type AuthorChangedEvent = {
     name?: string;
 };
 
-/** The list changed, here or on another device: the whole list, so a host needs nothing else. */
-export type AutofetchChangedEvent = {
-    /** Every listed host, as `autofetch hosts` answers. */
-    hosts: string[];
-};
-
 /** Progress of our own avatar publish. */
 export type AvatarProgressEvent = {
     acc?: Jid;
@@ -8289,7 +8273,6 @@ export interface TackyEvents {
     'audio.PreferredDevice': AudioPreferredDeviceEvent;
     'audio.Volume': AudioVolumeEvent;
     'author.Changed': AuthorChangedEvent;
-    'autofetch.Changed': AutofetchChangedEvent;
     'avatar.Progress': AvatarProgressEvent;
     'avatar.Update': AvatarUpdateEvent;
     'blocking.Changed': BlockingChangedEvent;
@@ -8685,30 +8668,6 @@ export class AuthorWire {
     /** Every author of a chat as from_jid to display name. */
     get<T = Dict>(args: AuthorGetArgs): Promise<T> {
         return this.#backend.request<T>('author', 'get', args);
-    }
-}
-
-/** The hosts whose files a host fetches without asking: the user's whitelist, one list for every account at once. A file whose URL names a listed host, exactly, is fetched without asking, as long as it is no larger than the host's own size limit, which stays on each device and is no part of the list; a subdomain is a host of its own. libtacky's own automatic fetches (`file download -auto`, `http download -auto`) take a listed host whatever attachment_autofetch, attachment_autofetch_foreign or the sender would say, and follow a redirect to one. The list belongs to the installation and is synced to the user's other devices through every account's private PEP node urn:tacky:autofetch:0, sealed to the account's own devices and signed as drafts are (pte_seal), so the server can neither read it nor plant a host in it; a newer list from any account wins. Without an OMEMO identity the list stays on this device. */
-export class AutofetchWire {
-    readonly #backend: WireBackend;
-
-    constructor(backend: WireBackend) {
-        this.#backend = backend;
-    }
-
-    /** Add a host to the list (nothing changes when it is there already); `<Changed>` says so when it was not. Refused for what is no host name: letters, digits, hyphens and dots, no empty label, at most 253 characters. */
-    add<T = string[]>(args: AutofetchAddArgs): Promise<T> {
-        return this.#backend.request<T>('autofetch', 'add', args);
-    }
-
-    /** The listed hosts, lowercase, in the order added. */
-    hosts<T = string[]>(args: AutofetchHostsArgs = {}): Promise<T> {
-        return this.#backend.request<T>('autofetch', 'hosts', args);
-    }
-
-    /** Take a host off the list (nothing changes when it is not there); `<Changed>` says so when it was. */
-    remove<T = string[]>(args: AutofetchRemoveArgs): Promise<T> {
-        return this.#backend.request<T>('autofetch', 'remove', args);
     }
 }
 
@@ -9556,7 +9515,7 @@ export class HttpWire {
         this.#backend.notify('http', 'cancel', args);
     }
 
-    /** Fetch a URL to a file or into the answer, with progress (`http <Progress>`), a size cap and cancel, and answer {status size url path data}. A status outside 2xx keeps nothing: the answer says the status and `size` is 0. Anything that did not complete is an error frame with the reason (`too large`, `cancelled`, `stalled`, `timeout`, `redirect refused: URL`, `autofetch refused: ...`, a TLS or network error), and nothing is left at `path`. */
+    /** Fetch a URL to a file or into the answer, with progress (`http <Progress>`), a size cap and cancel, and answer {status size url path data}. A status outside 2xx keeps nothing: the answer says the status and `size` is 0. Anything that did not complete is an error frame with the reason (`too large`, `cancelled`, `stalled`, `timeout`, `redirect refused: URL`, `autofetch refused: ...`, `hash mismatch`, a TLS or network error), and nothing is left at `path`. */
     download<T = HttpDownloadReply>(args: HttpDownloadArgs): Promise<T> {
         return this.#backend.request<T>('http', 'download', args);
     }
@@ -11580,27 +11539,6 @@ export class AuthorTell {
 
     get(args: AuthorGetArgs): void {
         this.#backend.notify('author', 'get', args);
-    }
-}
-
-/** `autofetch` with every method sent as a notify (no token, no reply). */
-export class AutofetchTell {
-    readonly #backend: WireBackend;
-
-    constructor(backend: WireBackend) {
-        this.#backend = backend;
-    }
-
-    add(args: AutofetchAddArgs): void {
-        this.#backend.notify('autofetch', 'add', args);
-    }
-
-    hosts(args: AutofetchHostsArgs = {}): void {
-        this.#backend.notify('autofetch', 'hosts', args);
-    }
-
-    remove(args: AutofetchRemoveArgs): void {
-        this.#backend.notify('autofetch', 'remove', args);
     }
 }
 
@@ -13847,7 +13785,6 @@ export class TackyTell {
     readonly adhoc: AdhocTell;
     readonly audio: AudioTell;
     readonly author: AuthorTell;
-    readonly autofetch: AutofetchTell;
     readonly avatar: AvatarTell;
     readonly blocking: BlockingTell;
     readonly bookmarks: BookmarksTell;
@@ -13907,7 +13844,6 @@ export class TackyTell {
         this.adhoc = new AdhocTell(backend);
         this.audio = new AudioTell(backend);
         this.author = new AuthorTell(backend);
-        this.autofetch = new AutofetchTell(backend);
         this.avatar = new AvatarTell(backend);
         this.blocking = new BlockingTell(backend);
         this.bookmarks = new BookmarksTell(backend);
@@ -13971,7 +13907,6 @@ export class TackyWire {
     readonly adhoc: AdhocWire;
     readonly audio: AudioWire;
     readonly author: AuthorWire;
-    readonly autofetch: AutofetchWire;
     readonly avatar: AvatarWire;
     readonly blocking: BlockingWire;
     readonly bookmarks: BookmarksWire;
@@ -14032,7 +13967,6 @@ export class TackyWire {
         this.adhoc = new AdhocWire(backend);
         this.audio = new AudioWire(backend);
         this.author = new AuthorWire(backend);
-        this.autofetch = new AutofetchWire(backend);
         this.avatar = new AvatarWire(backend);
         this.blocking = new BlockingWire(backend);
         this.bookmarks = new BookmarksWire(backend);
@@ -14127,9 +14061,6 @@ export const METHOD_KINDS: Readonly<Record<string, 'notify' | 'request'>> = {
     'audio.set_preferred_device': 'request',
     'audio.set_volume': 'request',
     'author.get': 'request',
-    'autofetch.add': 'request',
-    'autofetch.hosts': 'request',
-    'autofetch.remove': 'request',
     'avatar.cancel': 'notify',
     'avatar.data': 'request',
     'avatar.disable': 'request',

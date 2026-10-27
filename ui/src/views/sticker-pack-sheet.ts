@@ -17,7 +17,7 @@ const LONG_PRESS_MS = 500;
 
 /**
  * A sticker's picture, the attachment way, else a dim square the size of
- * the cell; one the autofetch policy declined (`idle`) is a square to tap,
+ * the cell; one stickers' auto-download choice declined (`idle`) is a square to tap,
  * which loads it as the reader's own ask.
  */
 export function stickerPicture(store: Store, s: Pick<Sticker, 'url' | 'name'> & { mime?: string }) {
@@ -44,7 +44,7 @@ export function stickerPicture(store: Store, s: Pick<Sticker, 'url' | 'name'> & 
 export const STICKER_FETCHES = 4;
 
 /** Per store: the previews waiting for a slot, and the ones fetching. */
-const queues = new WeakMap<Store, { waiting: Map<string, { from: string; mime: string; size?: number }>; running: Set<string> }>();
+const queues = new WeakMap<Store, { waiting: Map<string, { from: string; mime: string; size?: number; hash?: string }>; running: Set<string> }>();
 
 function pump(store: Store): void {
     const q = queues.get(store);
@@ -56,7 +56,7 @@ function pump(store: Store): void {
         if (q.running.size >= STICKER_FETCHES) break;
         q.waiting.delete(url);
         if (stateOf(url)) continue;
-        store.autoloadAttachment(url, s.from, s.mime, s.size);
+        store.autoloadSticker(url, s.from, s.mime, s.size, s.hash);
         if (stateOf(url) === 'active') q.running.add(url);
     }
 }
@@ -65,11 +65,13 @@ function pump(store: Store): void {
  * Ask for the pictures not asked for yet. `from` empty: the reader's own
  * stickers (the picker, a held pack), loaded as the reader's ask. Else the
  * JID whose files they are (a pack's publisher, the catalogue's service):
- * fetched as the client's own decision, under the autofetch policy and its
- * size cap, a few at a time (the audit of 2026-10-26, finding 7: a pack
- * opened once fetched every URL it named, uncapped, from anybody's host).
+ * fetched as the client's own decision, under stickers' own auto-download
+ * choice (Everyone, Contacts or Never), https only, 512 KiB each, checked
+ * against the hash the pack names, a few at a time (the audit of
+ * 2026-10-26, finding 7: a pack opened once fetched every URL it named,
+ * uncapped, from anybody's host).
  */
-export function loadStickers(store: Store, list: ReadonlyArray<Pick<Sticker, 'url' | 'mime' | 'size'>>, from = ''): void {
+export function loadStickers(store: Store, list: ReadonlyArray<Pick<Sticker, 'url' | 'mime' | 'size'> & { hash?: string }>, from = ''): void {
     if (!from) {
         for (const s of list) if (s.url && !store.state.transfers[s.url]) store.loadAttachment(s.url, s.mime);
         return;
@@ -80,22 +82,32 @@ export function loadStickers(store: Store, list: ReadonlyArray<Pick<Sticker, 'ur
         queues.set(store, q);
         store.subscribe(() => pump(store));
     }
-    for (const s of list) if (s.url && !store.state.transfers[s.url] && !q.waiting.has(s.url)) q.waiting.set(s.url, { from, mime: s.mime, size: s.size || undefined });
+    for (const s of list) {
+        if (s.url && !store.state.transfers[s.url] && !q.waiting.has(s.url)) {
+            q.waiting.set(s.url, { from, mime: s.mime, size: s.size || undefined, hash: s.hash || undefined });
+        }
+    }
     pump(store);
 }
 
 /**
  * A pack's pictures, each judged by its URL: one the account's own packs
  * name is the reader's (loaded as the reader's ask), any other `from`'s
- * files under the autofetch policy. A pack that looks held (`held`: by its
+ * files under stickers' own auto-download choice. A pack that looks held (`held`: by its
  * id, the publisher's word) waits until the account's own list is read, so
  * that no URL of a copy declaring a held pack's id passes for the reader's
  * (the audit of 2026-10-27, U1).
  */
-export function loadPackStickers(store: Store, acc: string, list: ReadonlyArray<Pick<Sticker, 'url' | 'mime' | 'size'>>, from: string, held: boolean): void {
+export function loadPackStickers(
+    store: Store,
+    acc: string,
+    list: ReadonlyArray<Pick<Sticker, 'url' | 'mime' | 'size'> & { hash?: string }>,
+    from: string,
+    held: boolean,
+): void {
     const s = stickers(store);
     const mine: Array<Pick<Sticker, 'url' | 'mime' | 'size'>> = [];
-    const theirs: Array<Pick<Sticker, 'url' | 'mime' | 'size'>> = [];
+    const theirs: Array<Pick<Sticker, 'url' | 'mime' | 'size'> & { hash?: string }> = [];
     for (const x of list) {
         if (!x.url) continue;
         const own = s.ownsUrl(acc, x.url);
@@ -170,7 +182,7 @@ export class AimStickerPackSheet extends LitElement {
                 background: var(--field);
             }
 
-            /* A picture the autofetch policy declined: a tap loads it. */
+            /* A picture the auto-download choice declined: a tap loads it. */
             button.blank.load {
                 display: grid;
                 place-items: center;
@@ -328,7 +340,7 @@ export class AimStickerPackSheet extends LitElement {
         // The pictures drawn: a held pack's as the account's own copy has
         // them, never the fetched copy's (the audit of 2026-10-27, U1).
         // Each URL the account's own packs name is the reader's own; any
-        // other is the publisher's files, under the autofetch policy
+        // other is the publisher's files, under stickers' own auto-download choice
         // (the audit of 2026-10-26, finding 7).
         // The tapped sticker's own URL is its sender's choice, judged as
         // the sender's (the audit of 2026-10-27, U4); the pack's URI names

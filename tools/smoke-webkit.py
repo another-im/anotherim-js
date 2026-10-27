@@ -1204,10 +1204,29 @@ SCREENS = [
         ('fingerprints sit in 8-character groups', f"[...{TRUST}.querySelector('aim-fingerprint').shadowRoot.querySelectorAll('.groups span')].every((g) => g.textContent.length === 8)"),
         ('the trust picker segments line up', f"(() => {{ const b = [...{TRUST}.querySelector('.device aim-trust-picker').shadowRoot.querySelectorAll('button')].map((x) => x.getBoundingClientRect()); return b.length === 3 && Math.abs(b[0].top - b[2].top) < 1 && b[0].right <= b[1].left + 1; }})()"),
     ]),
-    ('phone own keys', 360, 720, [
+] + [
+    # At a phone's 360 px nothing is cut at the right edge (the user,
+    # 2026-10-27: the Rename button, the fingerprint's columns and the trust
+    # controls were): every part of our own rows inside the window, the
+    # fingerprints' groups wrapped to the width there is.
+    (f'phone own keys{suffix}', 360, 720, [
         "anotherim.store.ui.open('encryption-info', { acc: 'ann@another.im', jid: 'ann@another.im' })",
+        "",
         ('the sheet does not scroll sideways', f"(() => {{ const b = {sheet('aim-encryption-info')}.querySelector('aim-sheet').shadowRoot.querySelector('.body'); return b.scrollWidth <= b.clientWidth + 1; }})()"),
-    ]),
+        ('Rename, the name field and the id inside the window', f"[...{TRUST}.querySelectorAll('form.own-name > *')].every((e) => {{ const r = e.getBoundingClientRect(); return r.width > 0 && r.left >= 0 && r.right <= innerWidth; }}) && !!{TRUST}.querySelector('form.own-name .rename')"),
+        ('every fingerprint group inside the window', f"[...{TRUST}.querySelectorAll('aim-fingerprint')].every((f) => [...f.shadowRoot.querySelectorAll('.groups span')].every((g) => g.getBoundingClientRect().right <= innerWidth))"),
+        ('every trust picker and bin inside the window', f"[...{TRUST}.querySelectorAll('.device .controls, .device aim-trust-picker')].every((c) => c.getBoundingClientRect().right <= innerWidth)"),
+    ], '', None, theme)
+    for theme, suffix in (('night', ''), ('day', ' day'))
+] + [
+    (f'phone encryption info edges{suffix}', 360, 720, [
+        "anotherim.store.ui.open('encryption-info', { acc: 'ann@another.im', jid: 'pavel@another.im' })",
+        "",
+        ('the window does not scroll sideways', f"(() => {{ const b = {sheet('aim-encryption-info')}.querySelector('aim-sheet').shadowRoot.querySelector('.body'); return b.scrollWidth <= b.clientWidth + 1; }})()"),
+        ('every fingerprint group and picker inside the window', f"(() => {{ const r = {sheet('aim-encryption-info')}.querySelector('aim-trust-list.theirs').shadowRoot; return [...r.querySelectorAll('aim-fingerprint')].every((f) => [...f.shadowRoot.querySelectorAll('.groups span')].every((g) => g.getBoundingClientRect().right <= innerWidth)) && [...r.querySelectorAll('.device .controls')].every((c) => c.getBoundingClientRect().right <= innerWidth); }})()"),
+    ], '', None, theme)
+    for theme, suffix in (('night', ''), ('day', ' day'))
+] + [
     # The padlock's menu, a left click since 0.4.4 (a right click or a long
     # press opens Encryption information itself): OMEMO and Encryption
     # information, the versions gone to that window (the user, 2026-10-25:
@@ -1330,9 +1349,10 @@ SCREENS = [
     ('notifications', 1100, 720, [
         "anotherim.store.ui.open('preferences', { section: 'notifications' })",
         ('the page draws the notification settings', f"!!{PREFS}.querySelector('aim-notification-settings')"),
-        ('it offers to turn them on, or says why it cannot', f"(() => {{ const r = {PREFS}.querySelector('aim-notification-settings').shadowRoot; return !!r.querySelector('button.row, button.btn') || /cannot/.test(r.textContent); }})()"),
-        # No account's push here (that is the account's page); the delivery check moved here from Connection info (2026-10-19).
-        ('no account rows; the Delivery check with its Fix…', f"(() => {{ const r = {PREFS}.querySelector('aim-notification-settings').shadowRoot; const d = {PREFS}.querySelector('.delivery-card .row.delivery'); return !r.querySelector('.row.account') && !!d && d.textContent.includes('Fix…') && d.textContent.includes('Messages arrive'); }})()"),
+        ('in a browser, one switch to let it notify, or why it cannot', f"(() => {{ const r = {PREFS}.querySelector('aim-notification-settings'); return !!r.querySelector('.notify-push') || /cannot|blocked/.test(r.textContent); }})()"),
+        # One card, no heading, no text-only cards, no Delivery card in a
+        # browser, no account's push (the user, 2026-10-27).
+        ('one card, no heading, no account rows, no Delivery card', f"(() => {{ const r = {PREFS}.querySelector('aim-notification-settings'); const c = r.querySelectorAll('.card'); return c.length === 1 && !c[0].querySelector('header') && !r.querySelector('.row.account') && !{PREFS}.querySelector('.delivery-card, .row.delivery, .card.desktop, .card.closed, .card.alerts'); }})()"),
     ]),
     # Telegram secret chats (the user, 2026-10-25: "Let's implement telegram
     # secret chats"; the design's §5): the mock's ready chat with Mari Kask,
@@ -1472,29 +1492,29 @@ SCREENS = [
     # desktop window since 2026-10-12 the pages are a dialog, the categories
     # down its left side; at phone width the list (the next screen).
     ('preferences', 1100, 720, [
-        "anotherim.store.ui.open('preferences', { section: 'chats' })",
+        "anotherim.store.ui.open('preferences', { section: 'appearance' })",
         ('the theme is two switches, Night mode on and open while the system is not followed', f"{PREFS}.querySelector('.follow-system').getAttribute('aria-checked') === 'false' && {PREFS}.querySelector('.night-mode').getAttribute('aria-checked') === 'true' && !{PREFS}.querySelector('.night-mode').disabled && !{PICKER}.querySelector('.theme')"),
-        ('nine accent swatches, Auto first, round 32px, one pressed', f"(() => {{ const a = {PICKER}.querySelectorAll('.accent'); const r = a[0].getBoundingClientRect(); return a.length === 9 && a[0].dataset.accent === 'auto' && Math.round(r.width) === 32 && Math.round(r.height) === 32 && {PICKER}.querySelectorAll('.accent[aria-pressed=\"true\"]').length === 1; }})()"),
-        ('the preview is drawn in the theme in force', f"{PICKER}.querySelector('.preview-frame').dataset.theme === document.documentElement.dataset.theme"),
+        ('ten accent swatches, Auto first, Custom… last, round 32px, one pressed', f"(() => {{ const a = {PICKER}.querySelectorAll('.accent'); const r = a[0].getBoundingClientRect(); return a.length === 10 && a[9].dataset.accent === 'custom' && a[0].dataset.accent === 'auto' && Math.round(r.width) === 32 && Math.round(r.height) === 32 && {PICKER}.querySelectorAll('.accent[aria-pressed=\"true\"]').length === 1; }})()"),
+        ('no theme preview (the user, 2026-10-27)', f"!{PICKER}.querySelector('.preview-frame, .preview')"),
         ('the cards sit in one column no wider than 760px', f"[...{PREFS}.querySelectorAll('.card')].every((c) => c.getBoundingClientRect().width <= 760)"),
         f"{PREFS}.querySelector('.follow-system').click()",
         ('following the system greys Night mode', f"{PREFS}.querySelector('.night-mode').disabled && {PREFS}.querySelector('.night-mode').closest('.row').classList.contains('disabled')"),
         f"{PREFS}.querySelector('.follow-system').click()",
         "anotherim.store.ui.closeAll(); anotherim.store.ui.open('preferences', { section: 'storage' })",
-        ('the chosen segment is pressed', f"{PREFS}.querySelector('.seg[data-group=\"autofetch\"] [aria-checked=\"true\"]').dataset.value === 'contacts'"),
+        ('Auto-download from contacts is one switch, on; no host list, no other-servers row', f"{PREFS}.querySelector('.media .autofetch').getAttribute('aria-checked') === 'true' && !{PREFS}.querySelector('.autofetch-hosts, .autofetch-foreign, .seg[data-group=\"autofetch\"]')"),
         ('the rows are one height', f"(() => {{ const h = [...{PREFS}.querySelectorAll('.row.toggle')].map((r) => r.getBoundingClientRect().height); return h.length > 1 && h.every((x) => x >= 52); }})()"),
         "anotherim.store.ui.closeAll(); anotherim.store.ui.open('preferences', { section: 'advanced' })",
         ('the log level select shows the stored level', f"{PREFS}.querySelector('select[data-group=\"log-level\"]').value === 'warning'"),
         ('no log file in a browser', f"{PREFS}.querySelector('.log-to-file') === null"),
         "anotherim.store.ui.closeAll(); anotherim.store.ui.open('preferences')",
-        ('the dialog names eight categories down its left, each with its glyph, Accounts first and in front', f"{PREFS}.querySelectorAll('.side .nav-item').length === 8 && {PREFS}.querySelectorAll('.side .nav-item .glyph svg').length === 8 && {PREFS}.querySelector('.nav-item[aria-current=\"page\"]').dataset.section === 'accounts'"),
+        ('the dialog names nine categories down its left, each with its glyph, Accounts first and in front', f"{PREFS}.querySelectorAll('.side .nav-item').length === 9 && {PREFS}.querySelectorAll('.side .nav-item .glyph svg').length === 9 && {PREFS}.querySelector('.nav-item[aria-current=\"page\"]').dataset.section === 'accounts'"),
         ('the dialog is a card inside the window with room around it', f"(() => {{ const c = {PREFS}.querySelector('aim-sheet').shadowRoot.querySelector('.card').getBoundingClientRect(); return c.left >= 20 && c.top >= 20 && c.right <= innerWidth - 20 && c.bottom <= innerHeight - 20 && c.width > 900; }})()"),
         ('the categories column is 280px and the page beside it', f"(() => {{ const s = {PREFS}.querySelector('.side').getBoundingClientRect(); const p = {PREFS}.querySelector('.pane').getBoundingClientRect(); return Math.round(s.width) === 280 && p.left >= s.right - 1; }})()"),
         ('the close button floats in the top-right corner, clear of the title', f"(() => {{ const c = {PREFS}.querySelector('aim-sheet').shadowRoot.querySelector('.card').getBoundingClientRect(); const x = {PREFS}.querySelector('aim-sheet').shadowRoot.querySelector('header .x').getBoundingClientRect(); const h = {PREFS}.querySelector('.page-title').getBoundingClientRect(); return c.right - x.right <= 24 && x.top - c.top <= 24 && h.right <= x.left; }})()"),
         ('the page title is in the accent', f"getComputedStyle({PREFS}.querySelector('.page-title')).color === getComputedStyle({PREFS}.querySelector('.nav-item[aria-current=\"page\"]')).color"),
         ('a section heading is small upper-case', f"getComputedStyle({PREFS}.querySelector('.paned .card > header h3')).textTransform === 'uppercase'"),
         f"{PREFS}.querySelector('.nav-item[data-section=\"privacy\"]').click()",
-        ('a category opens its page beside the list, titled, with no Back', f"{PREFS}.querySelector('.page-title').textContent.trim() === 'Privacy and security' && !{PREFS}.querySelector('.back') && !!{PREFS}.querySelector('.lock.storage') && !!{PREFS}.querySelector('.privacy .contacts-first') && {PREFS}.querySelector('.nav-item[aria-current=\"page\"]').dataset.section === 'privacy'"),
+        ('a category opens its page beside the list, titled, with no Back', f"{PREFS}.querySelector('.page-title').textContent.trim() === 'Privacy and security' && !{PREFS}.querySelector('.back') && !{PREFS}.querySelector('.lock.storage') && !!{PREFS}.querySelector('.privacy .contacts-first') && {PREFS}.querySelector('.nav-item[aria-current=\"page\"]').dataset.section === 'privacy'"),
         f"{PREFS}.querySelector('.nav-item[data-section=\"calls\"]').click()",
         ('Calls has the devices and a check of the microphone and the camera', f"!!{PREFS}.querySelector('.call-devices select[data-group=\"call-microphone\"]') && {PREFS}.querySelectorAll('aim-device-test').length === 2"),
         ("the device selects are one width, their left edges in line", f"(() => {{ const r = [...{PREFS}.querySelectorAll('.call-devices select')].map((x) => x.getBoundingClientRect()); return r.length >= 2 && r.every((b) => Math.abs(b.left - r[0].left) < 1 && Math.abs(b.width - r[0].width) < 1); }})()"),
@@ -1504,15 +1524,15 @@ SCREENS = [
     ]),
     ('preferences phone', 380, 720, [
         "anotherim.store.ui.open('preferences')",
-        ('the list names eight categories, each with its glyph, Accounts first', f"{PREFS}.querySelectorAll('.category').length === 8 && [...{PREFS}.querySelectorAll('.category .glyph svg')].length === 8 && {PREFS}.querySelector('.category').dataset.section === 'accounts' && !{PREFS}.querySelector('.side')"),
+        ('the list names nine categories, each with its glyph, Accounts first', f"{PREFS}.querySelectorAll('.category').length === 9 && [...{PREFS}.querySelectorAll('.category .glyph svg')].length === 9 && {PREFS}.querySelector('.category').dataset.section === 'accounts' && !{PREFS}.querySelector('.side')"),
         f"{PREFS}.querySelector('.category[data-section=\"privacy\"]').click()",
-        ('a category opens its page, headed by its name, with Back ahead of it', f"{PREFS}.querySelector('aim-sheet').getAttribute('heading') === 'Privacy and security' && !!{PREFS}.querySelector('.back') && !!{PREFS}.querySelector('.lock.storage') && !!{PREFS}.querySelector('.privacy .contacts-first')"),
+        ('a category opens its page, headed by its name, with Back ahead of it', f"{PREFS}.querySelector('aim-sheet').getAttribute('heading') === 'Privacy and security' && !!{PREFS}.querySelector('.back') && !{PREFS}.querySelector('.lock.storage') && !!{PREFS}.querySelector('.privacy .contacts-first')"),
         f"{PREFS}.querySelector('.back').click()",
-        ('Back is the list again', f"{PREFS}.querySelectorAll('.category').length === 8 && {PREFS}.querySelector('aim-sheet').getAttribute('heading') === 'Preferences'"),
-        "anotherim.store.ui.closeAll(); anotherim.store.ui.open('preferences', { section: 'chats' })",
+        ('Back is the list again', f"{PREFS}.querySelectorAll('.category').length === 9 && {PREFS}.querySelector('aim-sheet').getAttribute('heading') === 'Preferences'"),
+        "anotherim.store.ui.closeAll(); anotherim.store.ui.open('preferences', { section: 'appearance' })",
         ('the sheet takes the whole window', f"(() => {{ const c = {OVERLAYS}.querySelector('aim-preferences').shadowRoot.querySelector('aim-sheet').shadowRoot.querySelector('.card').getBoundingClientRect(); return c.width >= innerWidth - 1; }})()"),
         ('the cards keep a 16px gutter', f"(() => {{ const c = {PREFS}.querySelector('.card').getBoundingClientRect(); return Math.round(c.left) === 16 && Math.round(innerWidth - c.right) === 16; }})()"),
-        ('the nine accents sit in one row', f"(() => {{ const a = [...{PICKER}.querySelectorAll('.accent')]; return a.length === 9 && new Set(a.map((x) => Math.round(x.getBoundingClientRect().top))).size === 1 && a.every((x) => {{ const r = x.getBoundingClientRect(); return Math.round(r.width) === Math.round(r.height) && r.width >= 24; }}); }})()"),
+        ('the ten accents sit in one row', f"(() => {{ const a = [...{PICKER}.querySelectorAll('.accent')]; return a.length === 10 && new Set(a.map((x) => Math.round(x.getBoundingClientRect().top))).size === 1 && a.every((x) => {{ const r = x.getBoundingClientRect(); return Math.round(r.width) === Math.round(r.height) && r.width >= 24; }}); }})()"),
         ('the accents wrap without overflowing (the theme cards are gone, 1406eeaa)', f"(() => {{ return ['.accents'].every((s) => {{ const p = {PICKER}.querySelector(s); return p.scrollWidth <= p.clientWidth + 1; }}); }})()"),
     ]),
     ('storage gate', 1100, 720, [
@@ -1554,19 +1574,20 @@ SCREENS = [
     ], '&storage=locked&keyring=linux&keyonly', None, theme)
     for theme in ('night', 'day')
 ] + [
-    # Settings › Privacy over the stand-in keyring: encrypted at start, the
-    # status line per platform, no way back to plaintext; with no keyring,
-    # said so, with the passphrase offered.
-    (f'settings privacy {kind}{" day" if theme == "day" else ""}', 1440, 960, [
+    # Settings › About's Database encryption (on Privacy and security until
+    # 2026-10-27) over the stand-in keyring: encrypted at start, the status
+    # line per platform, no way back to plaintext; with no keyring, said so,
+    # with the passphrase offered.
+    (f'settings about encryption {kind}{" day" if theme == "day" else ""}', 1440, 960, [
         # No keyring: the first start warned that the data stays plain (the
         # user, 2026-10-25), a dialog with OK; the other kinds show none.
         ('with no keyring, the first start warns that the data stays plain; otherwise no dialog',
          f"(() => {{ const d = {OVERLAYS}.querySelector('.dialog'); return {json.dumps(kind == 'no keyring')} ? !!d && d.querySelector('h2').textContent === 'Your data is not encrypted' && /plain files on this device/.test(d.textContent) && anotherim.store.settings.get('plain_warned') === '1' : !d; }})()"),
         "anotherim.store.ui.cancelDialog()",
-        "anotherim.store.ui.open('preferences', { section: 'privacy' })",
+        "anotherim.store.ui.open('preferences', { section: 'about' })",
         f"{PREFS}.querySelector('.lock.storage').scrollIntoView()",
         "",
-        ('the status line says where the key is kept, under Database encryption, and the card has no help text', f"{PREFS}.querySelector('.storage-status').closest('.row').textContent.includes({json.dumps(words)}) && {PREFS}.querySelector('.storage-status').closest('.row').textContent.includes('Database encryption') && !{PREFS}.querySelector('.lock.storage header .desc')"),
+        ('the status line says where the key is kept, in the Database encryption card under About, which has no help text', f"{PREFS}.querySelector('.storage-status').closest('.row').textContent.includes({json.dumps(words)}) && {PREFS}.querySelector('.lock.storage').getAttribute('aria-label') === 'Database encryption' && !!{PREFS}.querySelector('.card.about') && !{PREFS}.querySelector('.lock.storage header .desc')"),
         ('no switch back to plaintext' if kind != 'no keyring' else 'the passphrase offered instead',
          f"!{PREFS}.querySelector('.storage-action')" if kind != 'no keyring' else f"{PREFS}.querySelector('.storage-action').textContent.includes('Encrypt with a passphrase')"),
         # Nothing offers a recovery key; the warning under the status says
@@ -1631,10 +1652,10 @@ def settings_shots(pages):
                 ('the page is drawn', f"{PREFS}.querySelector('.nav-item[aria-current=\"page\"]').dataset.section === '{page}'"),
                 ('in the theme picked', f"document.documentElement.dataset.theme === '{theme}'"),
             ], '&tray', None, theme))
-        # Chats and appearance with another accent: the pastel purple, made
-        # readable for the theme (state/accent.ts).
-        out.append((f'settings chats purple{suffix}', 1440, 960, [
-            "anotherim.store.ui.open('preferences', { section: 'chats' })",
+        # Appearance with another accent: the pastel purple, made readable
+        # for the theme (state/accent.ts).
+        out.append((f'settings appearance purple{suffix}', 1440, 960, [
+            "anotherim.store.ui.open('preferences', { section: 'appearance' })",
             f"{PREFS}.querySelector('aim-theme-picker').shadowRoot.querySelector('.accent[data-accent=\"purple\"]').click()",
             ('the purple is picked', f"{PREFS}.querySelector('aim-theme-picker').shadowRoot.querySelector('.accent[data-accent=\"purple\"]').getAttribute('aria-pressed') === 'true'"),
             ('and in force', "document.documentElement.style.getPropertyValue('--accent').trim() !== ''"),
@@ -1644,47 +1665,65 @@ def settings_shots(pages):
             "anotherim.store.ui.open('preferences')",
             ('the list is drawn', f"{PREFS}.querySelectorAll('.category').length > 3 && !!{PREFS}.querySelector('.categories')"),
         ], '', None, theme))
-        out.append((f'settings phone chats{suffix}', 400, 860, [
-            "anotherim.store.ui.open('preferences', { section: 'chats' })",
-            ('the page is drawn', f"!!{PREFS}.querySelector('.back')"),
-        ], '', None, theme))
+        # Every page at a phone's 360 px: drawn, and nothing wider than the window.
+        for page in pages:
+            out.append((f'settings phone {page}{suffix}', 360, 760, [
+                f"anotherim.store.ui.open('preferences', {{ section: '{page}' }})",
+                ('the page is drawn', f"!!{PREFS}.querySelector('.back')"),
+                ('nothing on it runs past the window or scrolls sideways', f"(() => {{ const body = {PREFS}.querySelector('aim-sheet').shadowRoot.querySelector('.body'); const cards = [...{PREFS}.querySelectorAll('.card')]; return body.scrollWidth <= body.clientWidth + 1 && cards.every((c) => c.getBoundingClientRect().right <= innerWidth + 0.5); }})()"),
+            ], '&tray', None, theme))
     return out
 
 
-SCREENS += settings_shots(['accounts', 'chats', 'calls', 'notifications', 'privacy', 'about'])
+SCREENS += settings_shots(['accounts', 'appearance', 'chats', 'calls', 'notifications', 'privacy', 'storage', 'advanced', 'about'])
 
-# Settings, Notifications' Alerts (state/notifications.ts; the user,
-# 2026-10-12: "Notifications - they should contain also Sound ... also
-# Notification throttling ... By default throttling is off."), over the
-# mock's desktop stand-in (`?tray`), which plays the app's sound as the
-# desktop app does: Sound on, the throttle Off with its five choices, and a
-# pick kept. The sound itself and the notices it goes with are the desktop's.
-NOTICES = f"{PREFS}.querySelector('aim-notification-settings').shadowRoot"
+# Settings, Notifications (the user, 2026-10-12: Sound and throttling;
+# #40: the built-in sounds with a preview; 2026-10-27: one card, Sound a
+# picker with Off, "Combine notifications", "Stay connected when closed" the
+# desktop's one delivery control), over the mock's desktop stand-in (`?tray`),
+# which plays the app's sound as the desktop app does. The rows are drawn into
+# the page's own tree, so the search finds them.
+NOTICES = f"{PREFS}.querySelector('aim-notification-settings')"
+STAY = f"{PREFS}.querySelector('.notices .stay-connected')"
 SCREENS += [
-    (f'settings notifications alerts{suffix}', 1440, 960, [
+    (f'settings notifications{suffix}', 1440, 960, [
         "anotherim.store.ui.open('preferences', { section: 'notifications' })",
-        ('the Alerts card: Sound, on', f"{NOTICES}.querySelector('.card.notices .notify-sound').getAttribute('aria-checked') === 'true'"),
-        ('Notification throttling, Off, with Off, 10 s, 30 s, 1 min and 5 min', f"(() => {{ const s = {NOTICES}.querySelector('.card.notices select[data-group=notify-throttle]'); return s.value === '0' && [...s.options].map((o) => o.textContent.trim()).join('|') === 'Off|10 seconds|30 seconds|1 minute|5 minutes'; }})()"),
+        ('one card, no heading', f"(() => {{ const c = {NOTICES}.querySelectorAll('.card'); return c.length === 1 && !c[0].querySelector('header'); }})()"),
+        # (The mock is a browser tab, whose one line about notifying comes first.)
+        ('Sound, Combine notifications and Stay connected when closed, in that order, and nothing else', f"(() => {{ const rows = [...{NOTICES}.querySelectorAll('.card.notices .rows > .row')].map((r) => r.querySelector('.title')?.textContent.trim()).filter(Boolean); return rows.join('|') === 'Sound|Combine notifications|Stay connected when closed'; }})()"),
+        ('Sound says the rising pair', f"{NOTICES}.querySelector('.notify-sound').textContent.includes('Rising pair')"),
+        ('Combine notifications, Off, with Off, 10 s, 30 s, 1 min and 5 min, one line under it', f"(() => {{ const s = {NOTICES}.querySelector('select[data-group=notify-throttle]'); return s.value === '0' && [...s.options].map((o) => o.textContent.trim()).join('|') === 'Off|10 seconds|30 seconds|1 minute|5 minutes' && s.closest('.row').textContent.includes('Messages within this time of a notification come as one.'); }})()"),
+        ('no This device, no While the window is closed, no Delivery, no distributor card', f"!{PREFS}.querySelector('.card.desktop, .card.closed, .card.alerts, .delivery-card, .row.delivery') && !{NOTICES}.textContent.includes('New messages are announced')"),
+        ('off, with no distributor, Stay connected says the UnifiedPush hint in one line', f"{STAY}.closest('.row').textContent.includes('UnifiedPush distributor such as ntfy')"),
         f"(() => {{ const s = {NOTICES}.querySelector('select[data-group=notify-throttle]'); s.value = '30'; s.dispatchEvent(new Event('change')); }})()",
         ('a pick is kept', "anotherim.store.settings.get('notify_throttle') === '30'"),
         ('the select sits on the row, inside the card', f"(() => {{ const s = {NOTICES}.querySelector('select[data-group=notify-throttle]').getBoundingClientRect(); const c = {NOTICES}.querySelector('.card.notices').getBoundingClientRect(); return s.width > 0 && s.right <= c.right && s.left >= c.left; }})()"),
     ], '&tray', None, theme)
     for theme, suffix in (('night', ''), ('day', ' day'))
-]
-# Notification sound (#40, bmt: "a list of built-in sounds to choose from,
-# with a preview button"): the row under Sound, the rising pair by default;
-# open, the six sounds, each with its play button inside the card; a pick
-# kept and shown on the row; greyed while Sound is off.
-SCREENS += [
+] + [
     (f'settings notification sound{suffix}', 1440, 960, [
         "anotherim.store.ui.open('preferences', { section: 'notifications' })",
-        ('Notification sound under Sound, the rising pair', f"(() => {{ const r = {NOTICES}.querySelector('.card.notices .notify-sound-name'); return !!r && !r.disabled && r.textContent.includes('Rising pair'); }})()"),
-        f"{NOTICES}.querySelector('.notify-sound-name').click()",
-        ('six sounds, each with its play button, inside the card', f"(() => {{ const c = {NOTICES}.querySelector('.card.notices').getBoundingClientRect(); const rows = [...{NOTICES}.querySelectorAll('.sound-choice')]; return rows.map((r) => r.dataset.sound).join('|') === 'rising-pair|soft-pop|chime|bell|click|drop' && rows.every((r) => {{ const b = r.querySelector('.play').getBoundingClientRect(); return b.width > 0 && b.right <= c.right && !!r.querySelector('.play svg'); }}); }})()"),
-        f"{NOTICES}.querySelector('.sound-choice[data-sound=chime] .pick').click()",
-        ('a pick is kept and shown on the row', f"anotherim.store.settings.get('notify_sound_name') === 'chime' && {NOTICES}.querySelector('.notify-sound-name').textContent.includes('Chime')"),
         f"{NOTICES}.querySelector('.notify-sound').click()",
-        ('greyed while Sound is off', f"{NOTICES}.querySelector('.notify-sound-name').disabled && !{NOTICES}.querySelector('.sound-choice')"),
+        ('Off and the six sounds, each sound with its play button, inside the card', f"(() => {{ const c = {NOTICES}.querySelector('.card.notices').getBoundingClientRect(); const rows = [...{NOTICES}.querySelectorAll('.sound-choice')]; return rows.map((r) => r.dataset.sound).join('|') === 'off|rising-pair|soft-pop|chime|bell|click|drop' && rows.slice(1).every((r) => {{ const b = r.querySelector('.play').getBoundingClientRect(); return b.width > 0 && b.right <= c.right && !!r.querySelector('.play svg'); }}) && !rows[0].querySelector('.play'); }})()"),
+        f"{NOTICES}.querySelector('.sound-choice[data-sound=chime] .pick').click()",
+        ('a pick is kept and shown on the row', f"anotherim.store.settings.get('notify_sound_name') === 'chime' && {NOTICES}.querySelector('.notify-sound').textContent.includes('Chime')"),
+        f"{NOTICES}.querySelector('.sound-choice[data-sound=off] .pick').click()",
+        ('Off is the sound switched off, said on the row', f"anotherim.store.settings.get('notify_sound') === '0' && {NOTICES}.querySelector('.notify-sound .sub').textContent.trim() === 'Off'"),
+    ], '&tray', None, theme)
+    for theme, suffix in (('night', ''), ('day', ' day'))
+] + [
+    (f'settings notifications phone{suffix}', 360, 760, [
+        "anotherim.store.ui.open('preferences', { section: 'notifications' })",
+        f"{NOTICES}.querySelector('.notify-sound').click()",
+        ('the card and its sound list fit the phone', f"(() => {{ const c = {NOTICES}.querySelector('.card.notices').getBoundingClientRect(); return c.right <= innerWidth + 0.5 && [...{NOTICES}.querySelectorAll('.sound-choice .play')].every((b) => b.getBoundingClientRect().right <= c.right + 0.5); }})()"),
+    ], '&tray', None, theme)
+    for theme, suffix in (('night', ''), ('day', ' day'))
+] + [
+    (f'settings search notifications{suffix}', 1440, 960, [
+        "anotherim.store.ui.open('preferences')",
+        f"(() => {{ const i = {PREFS}.querySelector('input.search'); i.value = 'combine'; i.dispatchEvent(new Event('input')); }})()",
+        "",
+        ('the search finds Combine notifications on Notifications', f"(() => {{ const g = [...{PREFS}.querySelectorAll('.result-group')].filter((x) => !x.classList.contains('search-miss')); return g.length === 1 && g[0].dataset.section === 'notifications' && !!g[0].querySelector('select[data-group=notify-throttle]'); }})()"),
     ], '&tray', None, theme)
     for theme, suffix in (('night', ''), ('day', ' day'))
 ]
@@ -1704,31 +1743,30 @@ for _theme in ('night', 'day'):
 # system can show one, on by default and gone where it cannot; "Stay
 # connected when closed" on the Notifications page, free while the icon is
 # shown and greyed with its reason otherwise.
-STAY = f"{PREFS}.querySelector('.alerts .stay-connected')"
 SCREENS += [
     ('settings tray', 1440, 960, [
-        "anotherim.store.ui.open('preferences', { section: 'chats' })",
+        "anotherim.store.ui.open('preferences', { section: 'appearance' })",
         ('"Show icon in the tray" is offered, on', f"{PREFS}.querySelector('.tray-icon')?.getAttribute('aria-checked') === 'true'"),
         "anotherim.store.ui.closeAll(); anotherim.store.ui.open('preferences', { section: 'notifications' })",
         ('"Stay connected when closed" can be turned on', f"!!{STAY} && !{STAY}.disabled && {STAY}.getAttribute('aria-checked') === 'false'"),
         f"{STAY}.click()",
         ('and is', f"{STAY}.getAttribute('aria-checked') === 'true'"),
-        "anotherim.store.ui.closeAll(); anotherim.store.ui.open('preferences', { section: 'chats' })",
+        "anotherim.store.ui.closeAll(); anotherim.store.ui.open('preferences', { section: 'appearance' })",
         f"{PREFS}.querySelector('.tray-icon').click()",
         ('the icon off', f"{PREFS}.querySelector('.tray-icon').getAttribute('aria-checked') === 'false'"),
         "anotherim.store.ui.closeAll(); anotherim.store.ui.open('preferences', { section: 'notifications' })",
-        ('greys "Stay connected when closed", saying where the icon is turned on', f"{STAY}.disabled && {STAY}.getAttribute('aria-checked') === 'false' && {PREFS}.querySelector('.alerts').textContent.includes('Show icon in the tray')"),
+        ('greys "Stay connected when closed", saying where the icon is turned on', f"{STAY}.disabled && {STAY}.getAttribute('aria-checked') === 'false' && {PREFS}.querySelector('.notices').textContent.includes('Show icon in the tray')"),
     ], '&tray', None, 'day'),
     ('settings tray icon', 1440, 960, [
-        "anotherim.store.ui.open('preferences', { section: 'chats' })",
+        "anotherim.store.ui.open('preferences', { section: 'appearance' })",
         f"{PREFS}.querySelector('.tray-icon').scrollIntoView({{ block: 'center' }})",
         ('beside the title bar\'s switch place, on', f"{PREFS}.querySelector('.tray-icon').getAttribute('aria-checked') === 'true'"),
     ], '&tray', None, 'night'),
     ('settings no tray', 1440, 960, [
-        "anotherim.store.ui.closeAll(); anotherim.store.ui.open('preferences', { section: 'chats' })",
-        ('no "Show icon in the tray" where the system has no tray', f"{PREFS}.querySelector('.nav-item[aria-current=\"page\"]').dataset.section === 'chats' && !{PREFS}.querySelector('.tray-icon')"),
+        "anotherim.store.ui.closeAll(); anotherim.store.ui.open('preferences', { section: 'appearance' })",
+        ('no "Show icon in the tray" where the system has no tray', f"{PREFS}.querySelector('.nav-item[aria-current=\"page\"]').dataset.section === 'appearance' && !{PREFS}.querySelector('.tray-icon')"),
         "anotherim.store.ui.closeAll(); anotherim.store.ui.open('preferences', { section: 'notifications' })",
-        ('"Stay connected when closed" greyed, and why', f"{STAY}.disabled && {PREFS}.querySelector('.alerts').textContent.includes('this desktop cannot show')"),
+        ('"Stay connected when closed" greyed, and why', f"{STAY}.disabled && {PREFS}.querySelector('.notices').textContent.includes('this desktop cannot show')"),
     ], '&tray=none', None, 'day'),
 ]
 
@@ -3687,6 +3725,55 @@ def sticker_screens(theme):
 
 SCREENS += sticker_screens('night') + sticker_screens('day')
 
+# Stickers' own auto-download (the user, 2026-10-27: stickers did not
+# auto-load at all, not even a contact's on another server): Settings, Chats
+# has "Auto-download stickers", Everyone by default, right after Show
+# stickers; Mira (a contact at example.org) sends one of her pack, whose
+# pictures are on her own server (stickers.example.org), and it is drawn by
+# itself, with no tap; her pack's pictures too.
+SCREENS += [
+    (f'settings chats stickers{suffix}', 1440, 960, [
+        "anotherim.store.ui.open('preferences', { section: 'chats' })",
+        ('Auto-download stickers right after Show stickers, Everyone pressed, with Contacts and Never', f"(() => {{ const seg = {PREFS}.querySelector('.card.chats .seg[data-group=\"autofetch-stickers\"]'); if (!seg) return false; const row = seg.closest('.row'); const prev = row.previousElementSibling; return !!prev && !!prev.querySelector('.show-stickers') && [...seg.querySelectorAll('[data-value]')].map((b) => b.dataset.value).join() === 'everyone,contacts,never' && seg.querySelector('[aria-checked=\"true\"]').dataset.value === 'everyone'; }})()"),
+        f"{PREFS}.querySelector('.seg[data-group=\"autofetch-stickers\"]').scrollIntoView({{ block: 'center' }})",
+    ], '&tray', None, theme)
+    for theme, suffix in (('night', ''), ('day', ' day'))
+] + [
+    (f'sticker from a contact on another server{suffix}', 1100, 720, [
+        "anotherim.store.openChat('mira@example.org')",
+        "anotherim.backend.notify('mock', 'sticker', {})",
+        "",
+        "",
+        ('Mira is a contact on another server, her sticker on hers', f"(() => {{ const a = {STK_MIRA}.message.content.attachments[0]; return anotherim.store.state.roster.some((r) => r.jid === 'mira@example.org' && r.subscription === 'both') && a.url.startsWith('https://stickers.example.org/'); }})()"),
+        ('drawn by itself, with no tap', f"(() => {{ const r = {STK_MIRA}; const a = r.message.content.attachments[0]; const i = r.shadowRoot.querySelector('img.shot--sticker'); return anotherim.store.state.transfers[a.url]?.state === 'done' && !!i && i.naturalWidth > 0; }})()"),
+        f"{STK_MIRA}.scrollIntoView({{ block: 'center' }})",
+    ], '', None, theme)
+    for theme, suffix in (('night', ''), ('day', ' day'))
+] + [
+    # A custom accent (the user, 2026-10-27): Custom… after the presets; a
+    # colour from the system's chooser (here put into its input, as the
+    # chooser does) in force at once, its words white or near-black by
+    # contrast, in Day and Night.
+    (f'settings appearance custom accent{suffix}', 1440, 960, [
+        "anotherim.store.ui.open('preferences', { section: 'appearance' })",
+        ('Custom… last among the accents, a ring of hues before a colour is chosen', f"(() => {{ const a = [...{PICKER}.querySelectorAll('.accent')]; const c = a.at(-1); return c.dataset.accent === 'custom' && c.getAttribute('aria-label') === 'Custom…' && !c.classList.contains('has-colour'); }})()"),
+        f"(() => {{ const i = {PICKER}.querySelector('input.accent-input'); i.value = '#e0115f'; i.dispatchEvent(new Event('input')); }})()",
+        "",
+        ('the colour picked is in force and Custom pressed', f"{PICKER}.querySelector('.accent[data-accent=\"custom\"]').getAttribute('aria-pressed') === 'true' && document.documentElement.style.getPropertyValue('--accent').trim() !== '' && localStorage.getItem('anotherim.accent.custom') === '#e0115f'"),
+        ('its words white or near-black', "['#ffffff', '#111111'].includes(document.documentElement.style.getPropertyValue('--text-on-accent').trim())"),
+        ('no preview', f"!{PICKER}.querySelector('.preview-frame, .preview')"),
+    ], '&tray', None, theme)
+    for theme, suffix in (('night', ''), ('day', ' day'))
+] + [
+    (f'settings appearance custom accent phone{suffix}', 360, 760, [
+        "anotherim.store.ui.open('preferences', { section: 'appearance' })",
+        f"(() => {{ const i = {PICKER}.querySelector('input.accent-input'); i.value = '#2e7d32'; i.dispatchEvent(new Event('input')); }})()",
+        "",
+        ('the ten accents in one row, inside the window', f"(() => {{ const a = [...{PICKER}.querySelectorAll('.accent')]; return a.length === 10 && new Set(a.map((x) => Math.round(x.getBoundingClientRect().top))).size === 1 && a.every((x) => x.getBoundingClientRect().right <= innerWidth - 16); }})()"),
+    ], '', None, theme)
+    for theme, suffix in (('night', ''), ('day', ' day'))
+]
+
 # The input bar as Telegram Desktop's (the user, 2026-10-25: "first of all
 # remove rounding; second - put attachments button inside inputbar, as the
 # stickers button; same for send message/voice button"): one flat strip in
@@ -4006,7 +4093,7 @@ def run_screen(name, width, height, steps, query='', scale=None, theme=None):
     # The accent is the theme's own at every start; a screen that shows
     # another picks it in a step, so it never carries into the next screen.
     view.get_user_content_manager().add_script(WebKit2.UserScript(
-        f"try {{ localStorage.setItem('anotherim.theme', '{theme or 'night'}'); localStorage.removeItem('anotherim.accent') }} catch (e) {{}}",
+        f"try {{ localStorage.setItem('anotherim.theme', '{theme or 'night'}'); localStorage.removeItem('anotherim.accent'); localStorage.removeItem('anotherim.accent.custom') }} catch (e) {{}}",
         WebKit2.UserContentInjectedFrames.TOP_FRAME, WebKit2.UserScriptInjectionTime.START, None, None))
     win.add(view)
     win.show_all()

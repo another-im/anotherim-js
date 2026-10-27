@@ -201,9 +201,8 @@ describe('http through the backend (the Tauri shell)', () => {
      * automatic fetch and names none.
      */
     describe('an attachment fetched through the backend', () => {
-        async function downloadFor(opts: { auto?: boolean; from?: string }, hosts: string[] = []): Promise<Record<string, unknown>> {
+        async function downloadFor(opts: { auto?: boolean; from?: string }): Promise<Record<string, unknown>> {
             const attachments = new Attachments({} as TackyApi, () => {});
-            attachments.applyHosts(hosts);
             attachments.useOwnDomain(() => 'example.com');
             attachments.useAccount(() => 'me@example.com');
             attachments.useContactTest((jid) => jid === 'friend@other.example' || jid === 'room@muc.other.example/friend');
@@ -248,30 +247,57 @@ describe('http through the backend (the Tauri shell)', () => {
             expect(args).not.toHaveProperty('from');
         });
 
-        /*
-         * The backend's gate (file.tcl's and http.tcl's AutofetchRefusal,
-         * libtacky beta4) knows the auto-download hosts, so a listed host's
-         * file goes as the automatic fetch it is: with auto, its sender and
-         * the page's size cap, and a redirect from it to an unlisted
-         * foreign host is the backend's to refuse.
-         */
-        it('passes auto, from and the cap for a listed host', async () => {
-            const args = await downloadFor({ auto: true, from: 'stranger@other.example' }, ['files.other.example']);
-            expect(args).toMatchObject({ auto: true, from: 'stranger@other.example', max_bytes: 5_242_880 });
+        it("passes auto, from and the cap for a contact's file on another server", async () => {
+            const args = await downloadFor({ auto: true, from: 'friend@other.example' });
+            expect(args).toMatchObject({ auto: true, from: 'friend@other.example', max_bytes: 5_242_880 });
+            expect(args).not.toHaveProperty('sticker');
         });
 
-        it("ends a listed host's file the backend refuses to follow elsewhere as an untouched one, a tap away", async () => {
+        it("ends a contact's file the backend refuses to follow elsewhere as an untouched one, a tap away", async () => {
             download = async () => {
                 throw new BackendError('http', 'download', 'redirect refused: https://elsewhere.example/a.png');
             };
             const states: string[] = [];
             const attachments = new Attachments({} as TackyApi, (_url, t) => states.push(t.state));
-            attachments.applyHosts(['files.other.example']);
             attachments.useOwnDomain(() => 'example.com');
             attachments.useAccount(() => 'me@example.com');
-            attachments.want('https://files.other.example/a.png', { auto: true, from: 'stranger@other.example', mime: 'image/png' });
+            attachments.useContactTest((jid) => jid === 'friend@other.example');
+            attachments.applySetting('attachment_autofetch_foreign', '1');
+            attachments.want('https://files.other.example/a.png', { auto: true, from: 'friend@other.example', mime: 'image/png' });
             await waitUntil(() => states.at(-1) === 'idle' || states.at(-1) === 'failed');
             expect(calls.find((c) => c.verb === 'download')?.args).toMatchObject({ auto: true });
+            expect(states.at(-1)).toBe('idle');
+        });
+
+        /*
+         * A sticker that comes by itself (the user, 2026-10-27: stickers'
+         * own auto-download, Everyone by default) goes as `sticker`: the
+         * backend judges it by attachment_autofetch_stickers, keeps it to
+         * the public internet and 512 KiB, and checks its hash.
+         */
+        it("passes sticker and the sticker cap for a stranger's sticker on another server", async () => {
+            const attachments = new Attachments({} as TackyApi, () => {});
+            attachments.useOwnDomain(() => 'example.com');
+            attachments.useAccount(() => 'me@example.com');
+            attachments.want('https://stickers.other.example/a.webp', { auto: true, sticker: true, from: 'stranger@other.example', mime: 'image/webp' });
+            await waitUntil(() => calls.some((c) => c.verb === 'download'));
+            expect(calls.find((c) => c.verb === 'download')!.args).toMatchObject({
+                auto: true,
+                sticker: true,
+                from: 'stranger@other.example',
+                max_bytes: 524_288,
+            });
+        });
+
+        it("a sticker the backend dials no public address for waits for a tap", async () => {
+            download = async () => {
+                throw new BackendError('http', 'download', 'cannot connect to stickers.lan:443: stickers.lan has no public address');
+            };
+            const states: string[] = [];
+            const attachments = new Attachments({} as TackyApi, (_url, t) => states.push(t.state));
+            attachments.useAccount(() => 'me@example.com');
+            attachments.want('https://stickers.lan/a.webp', { auto: true, sticker: true, from: 'friend@other.example', mime: 'image/webp' });
+            await waitUntil(() => states.at(-1) === 'idle' || states.at(-1) === 'failed');
             expect(states.at(-1)).toBe('idle');
         });
     });

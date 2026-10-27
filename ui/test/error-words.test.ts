@@ -99,18 +99,6 @@ describe('Settings', () => {
         return el.shadowRoot!;
     }
 
-    it('an auto-download host that cannot be forgotten', async () => {
-        const r = await rig({ hostUploads: true });
-        await r.store.setAutofetchHost('files.example.org', true);
-        refuse(r, 'autofetch', 'remove', 'the list is locked');
-        const root = await prefs(r, 'storage');
-        root.querySelector<HTMLButtonElement>('.autofetch-host')!.click();
-        await until(() => r.store.ui.state.toast !== '');
-        expect(r.store.ui.state.toast).toBe('the list is locked');
-        expect(r.store.state.autofetchHosts).toEqual(['files.example.org']);
-        await r.stop();
-    });
-
     it("one of the app's certificates that cannot be forgotten", async () => {
         g.__TAURI_INTERNALS__ = {};
         const r = await rig();

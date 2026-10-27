@@ -435,32 +435,6 @@ contribute('message', 400, ({ message: m }, store) => {
     });
 });
 
-/*
- * The auto-download hosts (the user: "using right click -- we can check
- * smth like 'auto download from server.name.tld' -- and then all inbound
- * pictures from this server will be auto downloaded"): one checkable item
- * per distinct host the message's files are on, checked while it is
- * listed. Our own server's files come anyway and a direct transfer has no
- * host, so neither is offered (`autofetchHostOf`).
- */
-contribute('message', 450, ({ message: m }, store) => {
-    const hosts = [...new Set(messageAttachments(m).map((a) => (a.url ? store.autofetchHostOf(a.url) : '')))].filter(Boolean);
-    return hosts.map((host, i) => {
-        const on = store.state.autofetchHosts.includes(host);
-        return {
-            label: t('Allow media from {host}', { host }),
-            icon: 'image',
-            checked: on,
-            separator: i === 0,
-            run: () => {
-                store.setAutofetchHost(host, !on).catch((err: unknown) => {
-                    store.ui.toast(t('Could not change the auto-download list: {reason}', { reason: reason(err) }), 5000);
-                });
-            },
-        };
-    });
-});
-
 // Ungated: a message with nothing recorded is itself an answer the viewer gives.
 contribute('message', 900, ({ acc, chat, message: m }, store) => [
     // A logged call was never on the wire: there is no XML to show.

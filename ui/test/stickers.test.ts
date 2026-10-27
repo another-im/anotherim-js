@@ -286,7 +286,7 @@ async function packSheet(set: (el: AimStickerPackSheet) => void) {
     const load = vi.spyOn(store, 'loadAttachment').mockImplementation(() => undefined);
     // A fetch the policy let through is under way until the test says otherwise.
     const auto = vi
-        .spyOn(store, 'autoloadAttachment')
+        .spyOn(store, 'autoloadSticker')
         .mockImplementation((url) => void ((store.state.transfers as Record<string, Transfer>)[url] = { state: 'active', loaded: 0, total: 0, src: '', width: 0, height: 0, error: '' }));
     const el = document.createElement('aim-sticker-pack-sheet') as AimStickerPackSheet;
     el.store = store;
@@ -534,7 +534,7 @@ async function packsPage(tab: 'all' | 'mine' = 'all') {
     const { transport, backend } = await fakeBackend();
     const store = new Store(backend);
     const load = vi.spyOn(store, 'loadAttachment').mockImplementation(() => undefined);
-    const auto = vi.spyOn(store, 'autoloadAttachment').mockImplementation(() => undefined);
+    const auto = vi.spyOn(store, 'autoloadSticker').mockImplementation(() => undefined);
     const el = document.createElement('aim-sticker-packs-sheet') as AimStickerPacksSheet;
     el.store = store;
     el.acc = ACC;
@@ -732,7 +732,7 @@ describe('the Stickers page', () => {
     });
 });
 
-describe('others\u2019 sticker pictures under the autofetch policy (the audit of 2026-10-26, finding 7)', () => {
+describe('others\u2019 sticker pictures under stickers\u2019 own auto-download (the audit of 2026-10-26, finding 7; the user, 2026-10-27)', () => {
     it('a pack not held is fetched as the client\u2019s own decision, from its publisher, a few at a time', async () => {
         const many = { ...PACKS[1]!, held: false, stickers: Array.from({ length: 9 }, (_, i) => ({ id: `s${i}`, hash: `sha-256:s${i}`, mime: 'image/png', name: `s${i}`, url: `https://tracker.example/${i}.webp`, size: 500_000_000 })) };
         const { transport, store, el, root, load, auto } = await packSheet((e) => {
@@ -750,7 +750,7 @@ describe('others\u2019 sticker pictures under the autofetch policy (the audit of
         // are the publisher's its URI names.
         expect(auto).toHaveBeenCalledTimes(4);
         expect(auto.mock.calls.map((c) => c[1])).toEqual(['stranger@evil.example', ...Array(3).fill('pavel@another.im')]);
-        expect(auto.mock.calls[1]).toEqual(['https://tracker.example/0.webp', 'pavel@another.im', 'image/png', 500_000_000]);
+        expect(auto.mock.calls[1]).toEqual(['https://tracker.example/0.webp', 'pavel@another.im', 'image/png', 500_000_000, 'sha-256:s0']);
         // Two finish (one refused by the policy): two more start.
         transfers[URL_] = { state: 'done', loaded: 1, total: 1, src: 'blob:x', width: 1, height: 1, error: '' };
         transfers['https://tracker.example/0.webp'] = { state: 'idle', loaded: 0, total: 0, src: '', width: 0, height: 0, error: '' };
@@ -776,7 +776,7 @@ describe('others\u2019 sticker pictures under the autofetch policy (the audit of
         const alone = await packSheet((e) => (e.from = 'mira@example.org'));
         await alone.el.updateComplete;
         expect(alone.load).not.toHaveBeenCalled();
-        expect(alone.auto).toHaveBeenCalledWith(URL_, 'mira@example.org', 'image/webp', undefined);
+        expect(alone.auto).toHaveBeenCalledWith(URL_, 'mira@example.org', 'image/webp', undefined, undefined);
     });
 
     it('the catalogue\u2019s packs not held are fetched under the policy, the held ones as the reader\u2019s', async () => {
@@ -840,13 +840,21 @@ describe('others\u2019 sticker pictures under the autofetch policy (the audit of
         expect(auto.mock.calls.map((c) => [c[0], c[1]])).toEqual([['https://tracker.example/c.png', 'pubsub.another.im']]);
     });
 
-    it('the policy itself: a stranger\u2019s sticker on a foreign host is left idle, with no request', async () => {
+    it('the policy itself: Never, Contacts for a stranger, and a local address leave a sticker idle, with no request', async () => {
         const { backend } = await fakeBackend();
         const store = new Store(backend);
         const fetched = vi.spyOn(globalThis, 'fetch');
-        store.autoloadAttachment('https://tracker.example/1.webp', 'stranger@evil.example', 'image/webp', 500_000_000);
+        store.settings.set('attachment_autofetch_stickers', 'never');
+        store.autoloadSticker('https://tracker.example/1.webp', 'friend@evil.example', 'image/webp', 1000);
+        store.settings.set('attachment_autofetch_stickers', 'contacts');
+        store.autoloadSticker('https://tracker.example/2.webp', 'stranger@evil.example', 'image/webp', 1000);
+        store.settings.set('attachment_autofetch_stickers', 'everyone');
+        store.autoloadSticker('https://192.168.1.7/3.webp', 'stranger@evil.example', 'image/webp', 1000);
+        store.autoloadSticker('http://tracker.example/4.webp', 'stranger@evil.example', 'image/webp', 1000);
         await flush();
-        expect(store.state.transfers['https://tracker.example/1.webp']?.state).toBe('idle');
+        for (const n of [1, 2]) expect(store.state.transfers[`https://tracker.example/${n}.webp`]?.state).toBe('idle');
+        expect(store.state.transfers['https://192.168.1.7/3.webp']?.state).toBe('idle');
+        expect(store.state.transfers['http://tracker.example/4.webp']?.state).toBe('idle');
         expect(fetched).not.toHaveBeenCalled();
         fetched.mockRestore();
     });

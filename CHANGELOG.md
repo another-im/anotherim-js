@@ -15,6 +15,29 @@ talks to the server.
   left of the search glass has the same items without the accounts.
   Night mode left the menu (the theme is in Settings, Appearance), and
   Ctrl+N (Cmd+N on a Mac) opens a new window in the desktop app.
+- **Settings, tidied.** Chats is a page of its own now, beside
+  Appearance. Appearance has no theme preview, and offers Custom… after
+  the accent colours: pick any colour and it is used in Day and Night,
+  with white or dark words on it, whichever reads better. How your
+  stored messages are encrypted moved from Privacy and security to
+  About. On a phone, the Encryption information page no longer cuts off
+  Rename, the key or the trust buttons.
+- **Notifications on one card.** Sound is one row with the sounds and
+  Off; Notification throttling is now Combine notifications. On the
+  desktop, Stay connected when closed is the one delivery switch; on
+  Android a Delivery row appears only when something needs fixing. The
+  cards that were only text are gone.
+- **Auto-download from contacts.** Data and storage has one switch: on,
+  pictures from your contacts come by themselves from any server, up to
+  the size limit; off, nothing comes without a tap. Files from people
+  who are not your contacts never download by themselves, not even from
+  your own server. The list of servers to auto-download from is gone
+  (libtacky develop 42afa22f).
+- **Stickers download by themselves.** Settings, Chats has Auto-download
+  stickers: Everyone (the default), Contacts or Never, for stickers in
+  chats and in sticker packs alike. Such a sticker is fetched over https
+  only, never from an address on your own network, at most 512 KB, and
+  only shown when it is a picture that matches what its pack says.
 - **A short shield menu on your own messages.** When a message went
   to more than three devices nobody has decided about, its shield menu
   now counts them, theirs and yours apart, instead of listing each one,
