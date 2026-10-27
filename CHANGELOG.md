@@ -37,6 +37,9 @@ talks to the server.
   nothing now, our own menus open where there are any, and text fields
   keep Cut, Copy, Paste and spelling. The XML console window too. The
   browser version keeps the browser's menu.
+- A picture or file you sent directly to the contact's device opens on
+  your side as soon as it is sent, not a minute or two later
+  (libtacky develop cd823309). Fixes #47.
 
 ## 0.7.6 — 2026-10-27
 

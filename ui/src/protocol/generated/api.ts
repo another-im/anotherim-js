@@ -411,6 +411,8 @@ export type ChatEntry = {
     source?: string;
     /** The JID of the XEP-0503 space the room belongs to (spaces list), absent for a room in none and for a 1:1 chat. Reserved at 0.9.9-alpha6: never set yet. */
     space?: Jid;
+    /** Since 1.1.7. A 1:1 contact's one status (module `status`: their XEP-0107 mood's text, else the presence <status/> of the device they used last that has one), the emoji and the text as one line; "" for none and always for a room. tacky re-emits the row when it moves (status <Changed>). */
+    status?: string;
     /** The roster item's, carried whole: `none`, `to`, `from`, `both`. */
     subscription?: string;
     unread: number;
@@ -2147,6 +2149,20 @@ export type Span = {
     kind: string;
 };
 
+/** The one status to show for a JID (status get, <Changed>): their mood or activity (PEP), else a device's presence status, else none. */
+export type Status = {
+    /** A leading emoji token of the status, '' for none. */
+    emoji: string;
+    /** When a PEP status ends by itself (urn:tacky:pep-expiry:0), 0 for no end and for a presence status. */
+    expires: TimestampUs;
+    /** Whose status (a bare JID). */
+    jid: Jid;
+    /** `pep` (their XEP-0107 mood, else their XEP-0108 activity: one per account, the same on every device), `presence` (a device's <status/>: for a contact the first of their online devices that has one, in the order of last use; for us this device's explicit status), or '' for no status. */
+    source: string;
+    /** The status text past the emoji, '' for none. */
+    text: string;
+};
+
 /** One sticker of a XEP-0449 pack: an image file named by its XEP-0300 hash, with the XEP-0447 source it is fetched from. Returned since 1.0.6 (reserved at 0.9.9-alpha6). Other fields may arrive, as strings. */
 export type Sticker = {
     /** The file's XEP-0300 hash as `algo:base64` (`sha-256:...`): the sha-256 where the pack states one, else its first. */
@@ -3485,6 +3501,11 @@ export type ColorOfArgs = {
     text: string;
 };
 
+export type ConnBoundJidArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+};
+
 export type ConnNetworkChangedArgs = {
     /** One account; every enabled account when left out. */
     acc?: Jid;
@@ -3493,7 +3514,7 @@ export type ConnNetworkChangedArgs = {
 export type ConnPullArgs = {
     /** The account's bare JID. */
     acc: Jid;
-    /** The event to re-emit, as `<State>`. */
+    /** The event to re-emit: `<State>`, `<ConnError>` (when there was one) or, since 1.1.7, `<Bound>`. */
     event: string;
 };
 
@@ -6535,6 +6556,29 @@ export type SpacesRemoveRoomArgs = {
     room: Jid;
 };
 
+export type StatusClearArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+};
+
+export type StatusGetArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+    /** A bare JID. */
+    jid: Jid;
+};
+
+export type StatusSetArgs = {
+    /** The account's bare JID. */
+    acc: Jid;
+    /** One emoji (no letters, digits or spaces, at most 16 characters), put before the text. */
+    emoji?: string;
+    /** When the status ends by itself, as mood set's (urn:tacky:pep-expiry:0, which other clients ignore); 0 or absent for no end. */
+    expires?: TimestampUs;
+    /** The status text. */
+    text?: string;
+};
+
 export type StickersAddArgs = {
     /** The account's bare JID. */
     acc: Jid;
@@ -7463,6 +7507,14 @@ export type ConnAuthErrorEvent = {
     message?: string;
     /** 1 when the account's only credential, its FAST token (a device linked by QR code, no password and no OAuth token), was refused as dead: the device has to be linked again (`account add_from_uri` with a new link replaces the token). The token is kept, so a refusal that was the server's mistake does not lock the device out. 0 for every other refusal. */
     relink?: boolean;
+};
+
+/** The full JID of the account's current session (`bound_jid`) changed: on every ready, a fresh bind, a Bind 2 bind or a resume (which keeps the JID bound before), with the JID the server bound; and with "" once when the stream goes (waiting, offline, suspended, disconnected). */
+export type ConnBoundEvent = {
+    /** The account the event is about. */
+    acc: Jid;
+    /** The bound full JID, "" when there is no stream. */
+    jid: string;
 };
 
 /** A connection failure the session retries by itself. */
@@ -8878,6 +8930,22 @@ export type SpacesChangedEvent = {
     acc: Jid;
 };
 
+/** The one status of a JID moved: their mood, activity or a device's presence status, ours included. Said once per change; all '' when they have none now. */
+export type StatusChangedEvent = {
+    /** The account the event is about. */
+    acc: Jid;
+    /** The leading emoji, '' for none. */
+    emoji?: string;
+    /** When a PEP status ends by itself, 0 for no end. */
+    expires?: TimestampUs;
+    /** Whose status. */
+    jid?: Jid;
+    /** `pep`, `presence` or '' (none). */
+    source?: string;
+    /** The text past the emoji, '' for none. */
+    text?: string;
+};
+
 /** How far a create_pack has got, so a host can show "Uploading n of m": once when its files have been read and checked (done 0), then after each file is uploaded (done 1 to total); the answer follows the last. A failed upload is create_pack's error and no further event comes. */
 export type StickersCreateProgressEvent = {
     /** The account the event is about. */
@@ -9079,6 +9147,7 @@ export interface TackyEvents {
     'chats.PinnedMessages': ChatsPinnedMessagesEvent;
     'chats.Updated': ChatsUpdatedEvent;
     'conn.AuthError': ConnAuthErrorEvent;
+    'conn.Bound': ConnBoundEvent;
     'conn.ConnError': ConnConnErrorEvent;
     'conn.Disconnected': ConnDisconnectedEvent;
     'conn.Features': ConnFeaturesEvent;
@@ -9203,6 +9272,7 @@ export interface TackyEvents {
     'sm.Ack': SmAckEvent;
     'sm.Refused': SmRefusedEvent;
     'spaces.Changed': SpacesChangedEvent;
+    'status.Changed': StatusChangedEvent;
     'stickers.CreateProgress': StickersCreateProgressEvent;
     'stickers.PacksChanged': StickersPacksChangedEvent;
     'storage.Destroyed': StorageDestroyedEvent;
@@ -9941,6 +10011,11 @@ export class ConnWire {
 
     constructor(backend: WireBackend) {
         this.#backend = backend;
+    }
+
+    /** The full JID the server bound this device's current session to (RFC 6120 bind, XEP-0386 Bind 2, which may choose another resource than the one asked for, or kept by a XEP-0198 resume), for telling this device apart in a session list (`clients list`, presence). "" while there is no stream: before the first ready and from the moment the stream goes (waiting, offline, suspended, disconnected) until the next ready. `conn <Bound>` says every change of it; `pull -event <Bound>` re-sends the current one. */
+    bound_jid<T = string>(args: ConnBoundJidArgs): Promise<T> {
+        return this.#backend.request<T>('conn', 'bound_jid', args);
     }
 
     /** The host's network changed: a waiting session dials now, a connected one is probed. Without -acc the backend fans it out over the enabled accounts and replies nothing (a count no -command hears); with -acc it reaches that account's session. */
@@ -11998,6 +12073,30 @@ export class SpacesWire {
     }
 }
 
+/** One status per person, readable by every XMPP client: set as our XEP-0107 mood (<undefined/> with the text) that every device of ours mirrors into its presence <status/> (Gajim, Conversations, Monal, Movim and converse.js read only that), and read as a contact's mood, else activity, else the presence status of the device they used last that has one. */
+export class StatusWire {
+    readonly #backend: WireBackend;
+
+    constructor(backend: WireBackend) {
+        this.#backend = backend;
+    }
+
+    /** Take our status back: an empty <mood/> (mood clear), and every device's presence status empties with it. This device's presence status follows the mood again. Answers "" once the server has it. */
+    clear<T = string>(args: StatusClearArgs): Promise<T> {
+        return this.#backend.request<T>('status', 'clear', args);
+    }
+
+    /** The one status to show for a JID, ours included: their mood's text (else its value in words), else their activity's, else (a contact) the presence <status/> of the first of their online devices that has one by last use (not idle first, then the most recently used, then chat, available, away, xa, dnd), else (us) this device's explicit presence status; all '' for none. */
+    get<T = Status>(args: StatusGetArgs): Promise<T> {
+        return this.#backend.request<T>('status', 'get', args);
+    }
+
+    /** Set our one status: published as our XEP-0107 mood <undefined/> with <text>EMOJI TEXT</text>, which every device of ours mirrors into its presence <status/>; this device's presence status follows the mood again if an explicit one had stopped it. Answers "" once the server has it; a refusal is an error with the server's text. One of emoji and text is needed; to take the status back use `clear`. */
+    set<T = string>(args: StatusSetArgs): Promise<T> {
+        return this.#backend.request<T>('status', 'set', args);
+    }
+}
+
 /** XEP-0449 Stickers (0.2.0) over XEP-0447 Stateless File Sharing: the account's sticker packs, kept in its store and on its own PEP node urn:xmpp:stickers:0 so its other devices have them (read at every sign-in and followed by its events), imported from another's node or an https document, made from images at https URLs or files on the host (add, create_pack), and sent as a message whose XEP-0447 share has a <sticker/> beside it. Disco: urn:xmpp:stickers:0 and its +notify. A received sticker is a Message with `sticker` 1 and, since 1.0.8, `sticker_pack_uri`, which fetch_pack previews and import_pack takes. Public packs (since 1.0.8) are a catalogue: the items of node urn:xmpp:stickers:0 on the server's pubsub service (pubsub.<domain>, access_model open), which catalogue lists; an admin publishes one with `tackyd stickers publish -acc JID -password PASSWORD -dir DIR -name NAME [-summary TEXT] [-jid pubsub.<domain>]`, which uploads DIR's images through that account's upload service, makes the node when it is not there and prints the pack's URI. Reserved at 0.9.9-alpha6; implemented since 1.0.6. */
 export class StickersWire {
     readonly #backend: WireBackend;
@@ -12976,6 +13075,10 @@ export class ConnTell {
 
     constructor(backend: WireBackend) {
         this.#backend = backend;
+    }
+
+    bound_jid(args: ConnBoundJidArgs): void {
+        this.#backend.notify('conn', 'bound_jid', args);
     }
 
     network_changed(args: ConnNetworkChangedArgs = {}): void {
@@ -14687,6 +14790,27 @@ export class SpacesTell {
     }
 }
 
+/** `status` with every method sent as a notify (no token, no reply). */
+export class StatusTell {
+    readonly #backend: WireBackend;
+
+    constructor(backend: WireBackend) {
+        this.#backend = backend;
+    }
+
+    clear(args: StatusClearArgs): void {
+        this.#backend.notify('status', 'clear', args);
+    }
+
+    get(args: StatusGetArgs): void {
+        this.#backend.notify('status', 'get', args);
+    }
+
+    set(args: StatusSetArgs): void {
+        this.#backend.notify('status', 'set', args);
+    }
+}
+
 /** `stickers` with every method sent as a notify (no token, no reply). */
 export class StickersTell {
     readonly #backend: WireBackend;
@@ -15057,6 +15181,7 @@ export class TackyTell {
     readonly search: SearchTell;
     readonly setting: SettingTell;
     readonly spaces: SpacesTell;
+    readonly status: StatusTell;
     readonly stickers: StickersTell;
     readonly storage: StorageTell;
     readonly stories: StoriesTell;
@@ -15119,6 +15244,7 @@ export class TackyTell {
         this.search = new SearchTell(backend);
         this.setting = new SettingTell(backend);
         this.spaces = new SpacesTell(backend);
+        this.status = new StatusTell(backend);
         this.stickers = new StickersTell(backend);
         this.storage = new StorageTell(backend);
         this.stories = new StoriesTell(backend);
@@ -15185,6 +15311,7 @@ export class TackyWire {
     readonly search: SearchWire;
     readonly setting: SettingWire;
     readonly spaces: SpacesWire;
+    readonly status: StatusWire;
     readonly stickers: StickersWire;
     readonly storage: StorageWire;
     readonly stories: StoriesWire;
@@ -15248,6 +15375,7 @@ export class TackyWire {
         this.search = new SearchWire(backend);
         this.setting = new SettingWire(backend);
         this.spaces = new SpacesWire(backend);
+        this.status = new StatusWire(backend);
         this.stickers = new StickersWire(backend);
         this.storage = new StorageWire(backend);
         this.stories = new StoriesWire(backend);
@@ -15376,6 +15504,7 @@ export const METHOD_KINDS: Readonly<Record<string, 'notify' | 'request'>> = {
     'clients.revoke': 'request',
     'color.batch': 'request',
     'color.of': 'request',
+    'conn.bound_jid': 'request',
     'conn.network_changed': 'notify',
     'conn.pull': 'notify',
     'conn.resume': 'notify',
@@ -15722,6 +15851,9 @@ export const METHOD_KINDS: Readonly<Record<string, 'notify' | 'request'>> = {
     'spaces.leave': 'request',
     'spaces.list': 'request',
     'spaces.remove_room': 'request',
+    'status.clear': 'request',
+    'status.get': 'request',
+    'status.set': 'request',
     'stickers.add': 'request',
     'stickers.add_files': 'request',
     'stickers.catalogue': 'request',
