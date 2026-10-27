@@ -77,7 +77,7 @@ libtacky; its `docs/features.md` lists every specification with its status.
 ## App
 
 - Night and Day themes, accent colour, wallpaper
-- Four languages: English, Estonian, Ukrainian, Russian
+- Five languages: English, Estonian, Ukrainian, Russian, Spanish
 - Tray icon, own title bar on Linux and macOS
 - Backup and restore (XEP-0227)
 - Connection info and an XML console

@@ -1318,7 +1318,7 @@ describe('the settings categories', () => {
 describe('the language row', () => {
     afterEach(() => localStorage.removeItem(LANGUAGE_KEY));
 
-    it('offers System default and the four languages named in themselves; a pick is kept in this browser and reloads the page', async () => {
+    it('offers System default and the five languages named in themselves; a pick is kept in this browser and reloads the page', async () => {
         const { backend, store, overlays } = await opened();
         store.ui.open('preferences');
         const el = await sheet<HTMLElement & { updateComplete: Promise<unknown> }>(overlays, 'aim-preferences');
@@ -1331,6 +1331,7 @@ describe('the language row', () => {
             'Eesti',
             'Українська',
             'Русский',
+            'Español',
         ]);
         expect(select.querySelector('option[selected]')?.getAttribute('value')).toBe('');
         expect(root.querySelector('.appearance label.choice .sub')?.textContent).toContain('System default is English');

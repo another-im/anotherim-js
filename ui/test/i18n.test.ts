@@ -48,6 +48,13 @@ vi.mock('../src/i18n/et.json', () => ({
         'chat notifications\u0004Mute {name}': 'Vaigista: {name}',
     },
 }));
+vi.mock('../src/i18n/es.json', () => ({
+    default: {
+        Chats: 'Chats',
+        Yesterday: 'Ayer',
+        '{n} message': { one: '{n} mensaje', many: '{n} de mensajes', other: '{n} mensajes' },
+    },
+}));
 vi.mock('../src/i18n/uk.json', () => {
     throw new Error('the uk pack is not here');
 });
@@ -64,9 +71,9 @@ function languages(list: string[]): () => void {
 }
 
 describe('i18n: the languages', () => {
-    it('names four, each in itself', () => {
-        expect(SUPPORTED).toEqual(['en', 'et', 'uk', 'ru']);
-        expect(SUPPORTED.map((l) => LANGUAGE_NAMES[l])).toEqual(['English', 'Eesti', 'Українська', 'Русский']);
+    it('names five, each in itself', () => {
+        expect(SUPPORTED).toEqual(['en', 'et', 'uk', 'ru', 'es']);
+        expect(SUPPORTED.map((l) => LANGUAGE_NAMES[l])).toEqual(['English', 'Eesti', 'Українська', 'Русский', 'Español']);
     });
 
     it('detects the first of the browser\u2019s languages it speaks, by primary subtag', () => {
@@ -82,6 +89,8 @@ describe('i18n: the languages', () => {
         // Finnish, Latvian and Lithuanian were dropped in 0.7.6: the next language on the list, else English.
         expect(detectLanguage(['fi-FI', 'lv', 'lt_LT.UTF-8'])).toBe('en');
         expect(detectLanguage(['fi-FI', 'ru'])).toBe('ru');
+        expect(detectLanguage(['es-MX', 'en'])).toBe('es');
+        expect(detectLanguage(['es_ES.UTF-8'])).toBe('es');
     });
 });
 
@@ -234,6 +243,16 @@ describe('i18n: tn() and the plural rules', () => {
         expect(tn('{n} message', '{n} messages', 11)).toBe('11 сообщений');
         expect(tn('{n} message', '{n} messages', 21)).toBe('21 сообщение');
         expect(tn('{n} message', '{n} messages', 22)).toBe('22 сообщения');
+    });
+
+    it('Spanish: one / many / other, many for the round millions', async () => {
+        await setLanguage('es');
+        expect(tn('{n} message', '{n} messages', 1)).toBe('1 mensaje');
+        expect(tn('{n} message', '{n} messages', 0)).toBe('0 mensajes');
+        expect(tn('{n} message', '{n} messages', 2)).toBe('2 mensajes');
+        expect(tn('{n} message', '{n} messages', 21)).toBe('21 mensajes');
+        const million = new Intl.PluralRules('es').select(1_000_000);
+        expect(tn('{n} message', '{n} messages', 1_000_000)).toBe(million === 'many' ? '1000000 de mensajes' : '1000000 mensajes');
     });
 
     it('falls back within the entry to `other`, and to English when the entry is empty or missing', async () => {

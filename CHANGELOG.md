@@ -15,6 +15,8 @@ talks to the server.
   that chat until it is sent or dropped, also while you look at other
   chats. Pick several chats and a comment field over the Send button goes
   to every one of them. A forward cannot be scheduled.
+- **Spanish.** The whole app is now in Spanish too: pick Español in
+  Settings, Appearance, or let it follow a Spanish system.
 
 **Changed**
 - **Offline mode.** One switch, Offline mode in the "…" menu and the
@@ -118,9 +120,9 @@ talks to the server.
   a spinner and "Loading…" in the middle of the screen instead of the
   "Opening your message store…" card.
 - **Finnish, Latvian and Lithuanian removed.** The app now speaks
-  English, Estonian, Ukrainian and Russian. If you had picked one of the
-  removed languages, the app follows your system language again, or
-  English if the system's is not one of these.
+  English, Estonian, Ukrainian, Russian and Spanish. If you had picked
+  one of the removed languages, the app follows your system language
+  again, or English if the system's is not one of these.
 
 **Fixed**
 - **The Telegram QR code is big enough to scan.** Linking Telegram by

@@ -20,7 +20,7 @@
  * translator fills a catalogue.
  */
 
-export const SUPPORTED = ['en', 'et', 'uk', 'ru'] as const;
+export const SUPPORTED = ['en', 'et', 'uk', 'ru', 'es'] as const;
 
 export type Language = (typeof SUPPORTED)[number];
 
@@ -30,6 +30,7 @@ export const LANGUAGE_NAMES: Readonly<Record<Language, string>> = {
     et: 'Eesti',
     uk: 'Українська',
     ru: 'Русский',
+    es: 'Español',
 };
 
 /** The localStorage key of the override; "" or missing means "follow the system". */
@@ -45,7 +46,7 @@ export type Catalogue = Readonly<Record<string, string | PluralEntry>>;
 /*
  * One `import()` per language, so vite emits one chunk each and a page loads
  * only the pack it shows. English loads nothing: the source is the catalogue.
- * A `switch` rather than a computed path, so the bundler sees four static
+ * A `switch` rather than a computed path, so the bundler sees five static
  * specifiers and nothing depends on its dynamic-import heuristics.
  */
 async function load(lang: Language): Promise<Catalogue> {
@@ -56,6 +57,8 @@ async function load(lang: Language): Promise<Catalogue> {
             return (await import('./uk.json')).default as Catalogue;
         case 'ru':
             return (await import('./ru.json')).default as Catalogue;
+        case 'es':
+            return (await import('./es.json')).default as Catalogue;
         default:
             return {};
     }

@@ -1,0 +1,16 @@
+<resources>
+    <string name="call_incoming">Llamada entrante</string>
+    <string name="call_incoming_video">Videollamada entrante</string>
+    <string name="call_answer">Responder</string>
+    <string name="call_decline">Rechazar</string>
+    <string name="call_connecting">Conectando…</string>
+    <string name="call_ongoing">Llamada en curso</string>
+    <string name="call_ongoing_video">Videollamada en curso</string>
+    <string name="call_missed">Llamada perdida</string>
+    <string name="call_unknown">Llamante desconocido</string>
+    <string name="channel_calls">Llamadas entrantes</string>
+    <string name="channel_calls_description">Una llamada sonando: el tono y la vibración</string>
+    <string name="channel_call">Llamada en curso</string>
+    <string name="channel_call_description">La llamada que está en curso</string>
+    <string name="channel_missed">Llamadas perdidas</string>
+</resources>

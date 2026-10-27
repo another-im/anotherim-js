@@ -114,7 +114,7 @@ describe('mute (NOTIFY.md §2)', () => {
             await setLanguage('en');
             expect(muteEntry(ACC, muted, store).label).toBe('Unmute');
             const seen: Record<string, [string, string]> = {};
-            for (const lang of ['et', 'ru', 'uk'] as const) {
+            for (const lang of ['es', 'et', 'ru', 'uk'] as const) {
                 await setLanguage(lang);
                 seen[lang] = [muteEntry(ACC, muted, store).label, t('Unmute')];
                 expect(seen[lang][0]).not.toBe('Unmute');
