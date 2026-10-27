@@ -27,7 +27,7 @@ import { mockScheduleSubmit } from './schedule.js';
  * - replies are delivered on a later task, never synchronously inside `send`,
  *   so a view that depends on synchronous return breaks here rather than in a
  *   browser against the real worker;
- * - `unknownMethodsError` defaults on, which is the §4.5 rule: a method we do
+ * - `unknownMethodsError` defaults on, which is the every-token-gets-a-reply rule (libtacky's docs/using.md): a method we do
  *   not implement must still answer its token.
  */
 export class MockTransport implements Transport {
@@ -310,7 +310,7 @@ export class MockTransport implements Transport {
                 if (handler) result = handler(args, this.#context(module, args)) ?? null;
             }
             if (result === UNIMPLEMENTED) {
-                // §4.5: never go quiet. A notify has no token to answer, so
+                // Every token gets a reply (libtacky's docs/using.md): never go quiet. A notify has no token to answer, so
                 // the only honest thing left is to say so in the console.
                 if (token === undefined) {
                     console.warn(`mock backend: no such notify ${module}.${method}`);

@@ -58,7 +58,7 @@ fn answers_a_request_with_a_result_frame() {
 
 #[test]
 fn answers_every_token_even_for_a_method_it_does_not_have() {
-    // README.md §4.5: an unanswered token hangs the host forever with nothing
+    // libtacky's docs/using.md, "Requests, replies, events": an unanswered token hangs the host forever with nothing
     // logged. This is the test that the rule holds from the Rust side.
     let (tacky, rx) = boot();
     assert!(tacky.send(r#"["account","list",{},1]"#));

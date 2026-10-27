@@ -125,7 +125,7 @@ check(
 
 /*
  * Every token must be answered, including one the backend cannot serve
- * (README.md §4.5). A browser tab is not a Qt process: an unanswered token is
+ * (libtacky's docs/using.md, "Requests, replies, events"). A browser tab is not a Qt process: an unanswered token is
  * a promise that never settles, and the UI's Backend times out and calls it a
  * backend bug. So an error has to come back as a frame.
  */

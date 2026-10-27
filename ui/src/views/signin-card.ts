@@ -60,7 +60,7 @@ export function jidOf(username: string, server: string): string {
 export { validJid, validServer } from '../state/signin-methods.js';
 
 /**
- * The one sign-in flow (README.md "Build-time knobs", reworked 2026-10-12,
+ * The one sign-in flow (docs/building.md, the build knobs, reworked 2026-10-12,
  * and again the same day: "Login screen -- login by qr code or by sso or by
  * login/pass. depends on server"): the menu leads with the provider and
  * *Change*, then the address and *Continue on <provider>* (OAuth,

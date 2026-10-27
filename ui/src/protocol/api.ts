@@ -76,11 +76,11 @@ export type XmlConsoleReply = Omit<XmlConsoleState, 'backlog'> & { backlog?: Xml
  * the backend names it.
  *
  * The method list is anotherim-desktop's -- the C++ side is the complete surface,
- * because QML reaches the backend only through the models (README.md §4.5).
+ * because QML reaches the backend only through the models (libtacky's docs/using.md, "Requests, replies, events").
  * Anything the Qt client calls, this client may call; anything it does not is
  * not guaranteed to have a schema on the far side.
  *
- * Two rules from §4.5 are encoded here rather than left to callers:
+ * Two rules of that protocol are encoded here rather than left to callers:
  *
  * - the account key is **`acc`**, never `jid`;
  * - `account.add`, `account.enable` and `account.disable` are **notifies**,

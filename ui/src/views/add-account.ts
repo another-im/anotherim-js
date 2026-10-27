@@ -9,7 +9,7 @@ import './signin-card.js';
 
 /**
  * Adding an account after the first: the same sign-in flow the welcome
- * screen has (`<aim-signin-card>`, README.md "Build-time knobs"), as a sheet over the
+ * screen has (`<aim-signin-card>`, docs/building.md, the build knobs under "In containers"), as a sheet over the
  * shell. The card's menu gets a Back arrow that closes the sheet; every
  * process screen's Back returns to the menu, and so do Esc and the Android
  * back gesture, which close it from the menu (`back`, `state/shell.ts`

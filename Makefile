@@ -252,7 +252,7 @@ UI_MODULES := $(UI)/node_modules/.installed
         coverage coverage-ui coverage-shell coverage-shell-all coverage-android
 
 
-# `make` alone is the browser client (README.md, "From this clone"); `make
+# `make` alone is the browser client (docs/building.md, "In containers"); `make
 # help` lists the rest.
 .DEFAULT_GOAL := all
 
@@ -1081,7 +1081,7 @@ endif
 # missing rather than failing later with something less obvious.
 ifneq ($(filter libtacky,$(TACKY)),libtacky)
 $(LIBTACKY):
-	@echo "$@ is missing. Build the backend (its README.md, \"From this clone\"):"; \
+	@echo "$@ is missing. Build the backend (its docs/building.md, \"Building\"):"; \
 	 echo "    make -C $(TACKY)        # dist/libtacky.a"; \
 	 echo "A checkout elsewhere is named with \$$TACKY_ROOT (or TACKY=); this one resolved $(TACKY)."; \
 	 exit 1

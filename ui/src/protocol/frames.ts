@@ -1,5 +1,5 @@
 /**
- * The JSON protocol every another.im backend speaks, as README.md §4.5 and
+ * The JSON protocol every another.im backend speaks, as libtacky's docs/using.md ("Requests, replies, events") and
  * `another-tacky/lib/tackywire/tackywire.tcl` define it. Three hosts speak
  * it today: anotherim-desktop over `tacky_send`, anotherim-gtk over a `tackyd-json`
  * pipe, and this client over `postMessage`.

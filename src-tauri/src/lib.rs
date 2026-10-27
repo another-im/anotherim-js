@@ -5,7 +5,8 @@
 //! anotherim-desktop (links `libtacky.a` in process), anotherim-gtk (spawns
 //! `tackyd-json`) and the browser worker (Tacky under Emscripten, planned).
 //! None of them reimplements Tacky's ~230 methods of business logic; they
-//! exchange the frames of README.md §4.5 and nothing else.
+//! exchange the frames of libtacky's docs/using.md ("Requests, replies,
+//! events") and nothing else.
 //!
 //! # The threading contract, and what this type does about it
 //!
