@@ -130,6 +130,11 @@ talks to the server.
   of closing the window, and choosing the phone number then starts a
   new login at the gateway. Fixes #55 (with the Telegram gateway's own
   fix, which drops an abandoned QR login at once).
+- **Add contact knows your contacts.** Typing the address or the
+  Telegram @username of someone already in your contact list shows them
+  by their name, "In your contacts", with Message instead of Add, and
+  Message (or Enter) opens the chat without adding them again.
+  Fixes #59.
 
 ## 0.7.5-rc1 — 2026-10-27
 

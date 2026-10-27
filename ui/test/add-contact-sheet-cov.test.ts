@@ -117,3 +117,68 @@ describe('Enter in the field', () => {
         expect(open).toHaveBeenCalledWith('riho@another.im', ACC);
     });
 });
+
+describe('someone who is a contact already (#59)', () => {
+    const TELEGRAM = {
+        jid: 'tg.x',
+        name: 'Telegram',
+        category: 'gateway',
+        type: 'telegram',
+        features: ['jabber:iq:gateway'],
+        identities: [{ category: 'gateway', type: 'telegram', name: 'Telegram' }],
+    };
+    const ROSTER = [
+        { jid: 'pavel@another.im', subscription: 'both', approved: true, groups: [] },
+        { jid: '100200300@tg.x', name: 'Lapacho', subscription: 'both', approved: true, groups: [] },
+    ];
+
+    it('offers Message, not Add, for an address in the roster, and opens the chat without adding', async () => {
+        const { transport, store, el, root, type, redraw } = await sheet([]);
+        transport.answer('roster', 'get', ROSTER as never);
+        await redraw();
+        await type('Pavel@Another.im');
+        const hit = root.querySelector<HTMLElement>('.hit')!;
+        expect(hit.classList.contains('known')).toBe(true);
+        expect(hit.querySelector('.add')).toBeNull();
+        expect(hit.querySelector('.message')!.textContent).toBe('Message');
+        expect(hit.querySelector('.l2')!.textContent).toContain('In your contacts');
+        const open = vi.spyOn(store, 'openChat').mockResolvedValue(undefined as never);
+        const closed = vi.fn();
+        el.addEventListener('close', closed);
+        transport.sent = [];
+        hit.querySelector<HTMLButtonElement>('.message')!.click();
+        await redraw();
+        expect(transport.calls('roster', 'add')).toEqual([]);
+        expect(open).toHaveBeenCalledWith('pavel@another.im', ACC);
+        expect(closed).toHaveBeenCalledOnce();
+        // Someone else still gets Add.
+        await type('mira@another.im');
+        expect(root.querySelector('.hit .add')).not.toBeNull();
+        expect(root.querySelector('.hit .message')).toBeNull();
+    });
+
+    it('offers Message for a Telegram @username the gateway answers with a contact\'s address; Enter opens it', async () => {
+        const { transport, store, el, root, type, redraw } = await sheet([TELEGRAM]);
+        transport.answer('roster', 'get', ROSTER as never);
+        for (const asked of transport.calls('presence', 'get').filter(([a]) => a.jid === 'tg.x')) {
+            transport.deliver(['result', asked[1]!, { show: '', status: 'linked', priority: 0, idle_since: 0, client: {} }]);
+        }
+        await redraw();
+        vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+        await type('@lapacho');
+        await vi.advanceTimersByTimeAsync(1000);
+        transport.answer('gateway', 'translate', '100200300@tg.x');
+        await vi.advanceTimersByTimeAsync(0);
+        await el.updateComplete;
+        const hit = root.querySelector<HTMLElement>('.hit[data-kind=telegram]')!;
+        expect(hit.querySelector('.message')).not.toBeNull();
+        // By the name the contact list gives them.
+        expect(hit.querySelector('.l1')!.textContent).toBe('Lapacho');
+        expect(hit.querySelector('.l2')!.textContent).toBe('In your contacts');
+        const open = vi.spyOn(store, 'openChat').mockResolvedValue(undefined as never);
+        root.querySelector('form')!.dispatchEvent(new Event('submit', { cancelable: true }));
+        await vi.advanceTimersByTimeAsync(0);
+        expect(transport.calls('roster', 'add')).toEqual([]);
+        expect(open).toHaveBeenCalledWith('100200300@tg.x', ACC);
+    });
+});
