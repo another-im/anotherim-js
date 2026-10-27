@@ -10,24 +10,17 @@ import type { Store } from './store.js';
 
 type Listener = () => void;
 
-/** What a spam report says besides whom (XEP-0377; `Blocking.report`). */
-export interface ReportOptions {
-    reason: 'spam' | 'abuse';
-    /** The user's words to the server's admins. */
-    text?: string;
-    /** The reported messages' stanza ids (XEP-0359). */
-    ids?: string[];
-    /** The server may pass the report on to the reported JID's server. */
-    reportOrigin?: boolean;
-    /** The server may share it with third parties such as block lists. */
-    thirdParty?: boolean;
-    /** Keep them blocked after the report (the report itself blocks). */
-    block: boolean;
-}
+/** XEP-0377 Spam Reporting, as the server announces it in disco#info. */
+export const REPORTING = 'urn:xmpp:reporting:1';
+
+/** At most this many of a stranger's messages go with a report, the most recent. */
+export const REPORT_IDS = 10;
 
 export class Blocking {
     #store: Store;
     #supported = new Map<string, boolean>();
+    /** Whether the account's server announced XEP-0377; only a yes is kept, a no is asked again. */
+    #reporting = new Map<string, boolean>();
     #lists = new Map<string, string[]>();
     #loading = new Set<string>();
     #loadedAt = new Map<string, number>();
@@ -68,6 +61,7 @@ export class Blocking {
             const supported = await this.#store.api.blockingSupported(acc);
             this.#supported.set(acc, supported);
             if (supported) this.#lists.set(acc, jids(await this.#store.api.blockingList(acc)));
+            if (supported) void this.canReport(acc);
         } catch {
             if (!this.#supported.has(acc)) this.#supported.set(acc, false);
         } finally {
@@ -109,13 +103,34 @@ export class Blocking {
     }
 
     /**
-     * Report a JID to the server as spam or abuse (XEP-0377: the report
-     * rides in the XEP-0191 block item, so a report blocks), with the
-     * messages it is about and the user's opt-ins to pass it on; `block`
-     * false unblocks again once the server has the report. The row reads
-     * blocked at once; a refusal puts it back and throws.
+     * Whether the server takes spam reports (XEP-0377: urn:xmpp:reporting:1
+     * among its disco#info features, `caps server_features`), for Block…'s
+     * box. libtacky would block without the report on a server that does
+     * not, so the box is not offered there. A yes is kept; a no or no answer
+     * is asked again next time (the features come after sign-in).
      */
-    async report(acc: string, jid: string, o: ReportOptions): Promise<void> {
+    async canReport(acc: string): Promise<boolean> {
+        if (!this.supported(acc)) return false;
+        if (this.#reporting.get(acc)) return true;
+        try {
+            const f = await this.#store.backend.request<unknown>('caps', 'server_features', { acc });
+            const yes = Array.isArray(f) ? f.includes(REPORTING) : typeof f === 'string' && f.split(/\s+/).includes(REPORTING);
+            if (yes) this.#reporting.set(acc, true);
+            return yes;
+        } catch {
+            return false;
+        }
+    }
+
+    /**
+     * Block a JID and report it to the server as spam (XEP-0377: the report
+     * rides in the XEP-0191 block item; libtacky's `blocking report` with
+     * reason spam, and a copy to a gateway's domain for a gateway user),
+     * with the server ids of the messages it is about, nothing else: no
+     * words and no permission to pass it on. The row reads blocked at once;
+     * a refusal puts it back and throws.
+     */
+    async reportSpam(acc: string, jid: string, ids: string[] = []): Promise<void> {
         const bare = jid.split('/')[0]!;
         const was = this.isBlocked(acc, bare);
         if (!was) {
@@ -123,15 +138,7 @@ export class Blocking {
             this.#emit();
         }
         try {
-            await this.#store.backend.request('blocking', 'report', {
-                acc,
-                jid: bare,
-                reason: o.reason,
-                ...(o.text?.trim() ? { text: o.text.trim() } : {}),
-                ...(o.ids?.length ? { ids: o.ids } : {}),
-                ...(o.reportOrigin ? { report_origin: true } : {}),
-                ...(o.thirdParty ? { third_party: true } : {}),
-            });
+            await this.#store.backend.request('blocking', 'report', { acc, jid: bare, reason: 'spam', ...(ids.length ? { ids } : {}) });
         } catch (err) {
             if (!was) {
                 this.#lists.set(
@@ -142,7 +149,6 @@ export class Blocking {
             }
             throw err;
         }
-        if (!o.block && !was) this.unblock(acc, bare);
     }
 
     #emit(): void {

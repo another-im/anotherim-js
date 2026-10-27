@@ -105,6 +105,12 @@ export type DialogSpec =
            * The dialog flips `on` as the user ticks.
            */
           checks?: { label: string; sub?: string; on: boolean }[];
+          /**
+           * One box to tick under the text (`Ui.confirmOption`), off to
+           * start with and never holding the confirm button back; the
+           * dialog flips `on` as the user ticks.
+           */
+          option?: { label: string; sub?: string; on: boolean };
           /** A second way forward beside the confirm button (`Ui.choose`), and what it does. */
           alternate?: string;
           onAlternate?: () => void;
@@ -292,6 +298,40 @@ export class Ui {
                     resolve: (ok) => {
                         this.#patch({ dialog: null });
                         resolve(ok ? checks.flatMap((c, i) => (c.on ? [i] : [])) : null);
+                    },
+                },
+            });
+        });
+    }
+
+    /**
+     * Ask a yes/no question with one box to tick beside it, off to start
+     * with (Block…'s "Report this XMPP address for spamming", as
+     * Conversations asks it): resolves with whether the box was ticked on
+     * yes, null on cancel or Esc.
+     */
+    confirmOption(opts: {
+        title: string;
+        text?: string;
+        option: { label: string; sub?: string };
+        confirm: string;
+        danger?: boolean;
+    }): Promise<{ checked: boolean } | null> {
+        return new Promise((resolve) => {
+            this.#cancelDialog();
+            const option = { ...opts.option, on: false };
+            this.#patch({
+                menu: null,
+                dialog: {
+                    type: 'confirm',
+                    title: opts.title,
+                    text: opts.text,
+                    option,
+                    confirm: opts.confirm,
+                    danger: opts.danger,
+                    resolve: (ok) => {
+                        this.#patch({ dialog: null });
+                        resolve(ok ? { checked: option.on } : null);
                     },
                 },
             });

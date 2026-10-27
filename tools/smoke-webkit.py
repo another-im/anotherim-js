@@ -4519,12 +4519,11 @@ def content_screens(theme, width=1100):
 SCREENS += content_screens('night') + content_screens('day') + content_screens('night', 380) + content_screens('day', 380)
 
 
-# App 0.7.9 (x9): disappearing messages (XEP-0466), Report spam (XEP-0377),
+# App 0.7.9 (x9): disappearing messages (XEP-0466), Block…'s spam box (XEP-0377),
 # Keep history on the server (XEP-0441) and custom emoji (XEP-0514), on the
 # mock's `mock ephemeral` and `mock emoji` rows in Mira's chat.
 MIRA = 'mira@example.org'
 HEAD = f"{CHAT}.querySelector('header')"
-REPORT = sheet('aim-report-sheet')
 IN_WINDOW = "(() => {{ const r = {}.getBoundingClientRect(); return r.left >= -0.5 && r.top >= -0.5 && r.right <= innerWidth + 0.5 && r.bottom <= innerHeight + 0.5; }})()"
 
 
@@ -4553,28 +4552,34 @@ def x9_screens(theme, width=1100):
             ('the timers: Off and six lengths, 1 day ticked', f"(() => {{ const b = [...{OVERLAYS}.querySelectorAll('.menu button.item')]; return b.length === 7 && b[0].textContent.trim().startsWith('Off') && b.filter((x) => x.querySelector('.checked')).map((x) => x.textContent.trim()).join() === '1 day'; }})()"),
             ('the menu is inside the window', IN_WINDOW.format(f"{OVERLAYS}.querySelector('.menu')")),
         ], '', None, theme),
-        (f'x9 report sheet {theme}{phone}', width, 720, [
-            f"anotherim.store.openChat('{MIRA}')",
-            "",
-            f"{HEAD}.querySelector('.tool[title=\"Conversation details\"]').click()",
-            "",
-            ('Report spam… follows Block… in the chat menu', f"(() => {{ const t = [...{OVERLAYS}.querySelectorAll('.menu button.item')].map((b) => b.textContent.trim()); return t.indexOf('Report spam…') === t.indexOf('Block…') + 1; }})()"),
-            f"[...{OVERLAYS}.querySelectorAll('.menu button.item')].find((b) => b.textContent.trim() === 'Report spam…').click()",
-            "",
-            ('the sheet: why, words, Block on, both opt-ins off', f"(() => {{ const r = {REPORT}; return !!r.querySelector('[data-group=\"report-reason\"] [data-value=\"spam\"][aria-checked=\"true\"]') && !!r.querySelector('#report-text') && r.querySelector('.switch.report-block').getAttribute('aria-checked') === 'true' && r.querySelector('.switch.report-origin').getAttribute('aria-checked') === 'false' && r.querySelector('.switch.report-third-party').getAttribute('aria-checked') === 'false'; }})()"),
-            ('Report and Cancel at the foot', f"!!{REPORT}.querySelector('button.send-report') && !!{REPORT}.querySelector('button.cancel')"),
-            ('every card inside the window', f"[...{REPORT}.querySelectorAll('.card')].every((c) => {{ const r = c.getBoundingClientRect(); return r.left >= -0.5 && r.right <= innerWidth + 0.5; }})"),
-        ], '', None, theme),
-        (f'x9 request report {theme}{phone}', width, 720, [
+        (f'x9 block report {theme}{phone}', width, 720, [
             "void 0",
             "",
             "anotherim.store.openChat('lena@example.org')",
             "",
-            ('the request bar has Report, Decline and Accept', f"(() => {{ const r = {CHAT}.querySelector('aim-request-bar').shadowRoot; return ['button.report', 'button.decline', 'button.accept'].every((q) => !!r.querySelector(q)); }})()"),
-            ('its buttons are inside the window', f"[...{CHAT}.querySelector('aim-request-bar').shadowRoot.querySelectorAll('.buttons .btn')].every((b) => {{ const r = b.getBoundingClientRect(); return r.right <= innerWidth + 0.5 && r.left >= 0; }})"),
-            f"{CHAT}.querySelector('aim-request-bar').shadowRoot.querySelector('button.report').click()",
+            f"{HEAD}.querySelector('.tool[title=\"Conversation details\"]').click()",
             "",
-            ('Report opens the sheet for the asker', f"!!{OVERLAYS}.querySelector('aim-report-sheet') && {REPORT}.textContent.toLowerCase().includes('lena')"),
+            ('a stranger\'s chat menu has Block…, no Report spam…', f"(() => {{ const t = [...{OVERLAYS}.querySelectorAll('.menu button.item')].map((b) => b.textContent.trim()); return t.includes('Block…') && !t.some((x) => /report/i.test(x)); }})()"),
+            f"[...{OVERLAYS}.querySelectorAll('.menu button.item')].find((b) => b.textContent.trim() === 'Block…').click()",
+            "",
+            ('Block… asks with Conversations\' box, off', f"(() => {{ const d = {OVERLAYS}.querySelector('.dialog'); const c = d?.querySelector('.option input[type=checkbox]'); return !!c && !c.checked && d.querySelector('.option .check-label').textContent.trim() === 'Report this XMPP address for spamming' && d.querySelector('button[type=submit]').textContent.trim() === 'Block'; }})()"),
+            ('the dialog is inside the window', IN_WINDOW.format(f"{OVERLAYS}.querySelector('.dialog')")),
+            ('everything in the dialog is inside its box', f"(() => {{ const d = {OVERLAYS}.querySelector('.dialog'); const r = d.getBoundingClientRect(); return [...d.querySelectorAll('h2, p, label, button')].every((e) => {{ const b = e.getBoundingClientRect(); return b.left >= r.left - 0.5 && b.right <= r.right + 0.5; }}); }})()"),
+            f"{OVERLAYS}.querySelector('.dialog .option input').click()",
+            "",
+            ('a click ticks it', f"{OVERLAYS}.querySelector('.dialog .option input').checked === true"),
+        ], '', None, theme),
+        (f'x9 request decline {theme}{phone}', width, 720, [
+            "void 0",
+            "",
+            "anotherim.store.openChat('lena@example.org')",
+            "",
+            ('the request bar has Decline and Accept, no Report', f"(() => {{ const r = {CHAT}.querySelector('aim-request-bar').shadowRoot; return !r.querySelector('button.report') && ['button.decline', 'button.accept'].every((q) => !!r.querySelector(q)); }})()"),
+            ('its buttons are inside the window', f"[...{CHAT}.querySelector('aim-request-bar').shadowRoot.querySelectorAll('.buttons .btn')].every((b) => {{ const r = b.getBoundingClientRect(); return r.right <= innerWidth + 0.5 && r.left >= 0; }})"),
+            f"{CHAT}.querySelector('aim-request-bar').shadowRoot.querySelector('button.decline').click()",
+            "",
+            ('Decline asks with the box, off', f"(() => {{ const d = {OVERLAYS}.querySelector('.dialog'); const c = d?.querySelector('.option input[type=checkbox]'); return !!c && !c.checked && d.querySelector('button[type=submit]').textContent.trim() === 'Decline' && d.querySelector('h2').textContent.toLowerCase().includes('lena'); }})()"),
+            ('the dialog is inside the window', IN_WINDOW.format(f"{OVERLAYS}.querySelector('.dialog')")),
         ], '', None, theme),
         (f'x9 server history {theme}{phone}', width, 720, [
             "anotherim.store.ui.open('preferences', { section: 'privacy' })",

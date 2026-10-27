@@ -1,8 +1,9 @@
 import { LitElement, css, html, nothing } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
 import { t, tc } from '../i18n/index.js';
-import type { ChatEntry } from '../protocol/model.js';
-import { blocking } from '../state/blocking.js';
+import { isNotice, sameChat, type ChatEntry } from '../protocol/model.js';
+import { REPORT_IDS, blocking } from '../state/blocking.js';
+import { reason } from '../state/reason.js';
 import { isPm } from '../state/muc-pm.js';
 import { MUTE_CHOICES, isMutedByUser, muteEnd, mutes, roomNotifyMode, type RoomNotifyMode } from '../state/mute.js';
 import { stamp } from './format.js';
@@ -20,7 +21,8 @@ import { isMtproto } from '../state/mtproto.js';
 /*
  * Muting and blocking, from the menus (NOTIFY.md §2, §4): "Mute…" opens a
  * small sheet with the four durations, "Unmute" flips it back; "Block…"
- * asks first, "Unblock" does not; a blocked contact's composer gives way to
+ * asks first (a stranger with Conversations' "Report this XMPP address for
+ * spamming" box, XEP-0377), "Unblock" does not; a blocked contact's composer gives way to
  * an Unblock button, and the Privacy card's "Blocked contacts…" lists them.
  */
 
@@ -101,14 +103,95 @@ function blockEntry(acc: string, jid: string, store: Store, name: string): MenuI
     };
 }
 
+/**
+ * Someone not in the roster: a stranger whose chat this is, or who asks to
+ * be a contact. Only they get Block…'s and Decline's spam box; a contact or
+ * a room never does.
+ */
+export function isStranger(store: Store, acc: string, jid: string): boolean {
+    const bare = jid.split('/')[0]!;
+    if (!bare.includes('@') || bare === acc) return false;
+    const s = store.state;
+    const entry = s.chats.find((c) => sameChat(c, acc, bare));
+    if (entry && (entry.groupchat || isPm(entry) || isMtproto(entry))) return false;
+    if (entry) return entry.source !== 'roster';
+    // The roster held is the active account's; another's is not known here.
+    return s.activeAccount === acc && !s.roster.some((r) => r.jid === bare);
+}
+
+/**
+ * The server ids (XEP-0359) of the stranger's own messages in their open
+ * chat, the most recent REPORT_IDS, for the server's admins to find: what
+ * they sent us, never a call row or a notice of ours. None when the chat is
+ * not open.
+ */
+export function strangerIds(store: Store, acc: string, jid: string): string[] {
+    const s = store.state;
+    if (s.activeAccount !== acc || s.openChat !== jid) return [];
+    return s.messages
+        .filter((m) => !m.is_outgoing && !m.retracted && !!m.server_id && m.content?.type !== 'call' && !isNotice(m))
+        .slice(-REPORT_IDS)
+        .map((m) => m.server_id!);
+}
+
+/** The box Block… and Decline offer a stranger, in Conversations' words (dialog_block_contact.xml). */
+function spamOption(sub?: string) {
+    return { label: t('Report this XMPP address for spamming'), ...(sub ? { sub } : {}) };
+}
+
+/**
+ * Report a stranger as spam: libtacky's `blocking report`, reason spam,
+ * with their latest messages' ids, which blocks them too. A toast says
+ * what happened; false when the server refused.
+ */
+export async function reportStranger(store: Store, acc: string, jid: string): Promise<boolean> {
+    try {
+        await blocking(store).reportSpam(acc, jid, strangerIds(store, acc, jid));
+    } catch (err) {
+        store.ui.toast(t('Could not send the report: {reason}', { reason: reason(err) }), 5000);
+        return false;
+    }
+    store.ui.toast(t('Reported and blocked'), 3500);
+    return true;
+}
+
+/**
+ * Block…'s question. For a stranger on a server that takes spam reports
+ * (XEP-0377) it carries Conversations' box, off: ticked, the block goes as
+ * a spam report with their messages (`reportStranger`); unticked, or for
+ * anyone else, a plain `blocking block`.
+ */
 export async function confirmBlock(store: Store, acc: string, jid: string, name: string): Promise<void> {
-    const ok = await store.ui.confirm({
-        title: t('Block {name}?', { name }),
-        text: t('They will not be able to message or call you, and will not be told. You can unblock them any time.'),
-        confirm: t('Block'),
-        danger: true,
+    const b = blocking(store);
+    const title = t('Block {name}?', { name });
+    const text = t('They will not be able to message or call you, and will not be told. You can unblock them any time.');
+    if (isStranger(store, acc, jid) && (await b.canReport(acc))) {
+        const answer = await store.ui.confirmOption({ title, text, option: spamOption(), confirm: t('Block'), danger: true });
+        if (!answer) return;
+        if (answer.checked) await reportStranger(store, acc, jid);
+        else b.block(acc, jid);
+        return;
+    }
+    const ok = await store.ui.confirm({ title, text, confirm: t('Block'), danger: true });
+    if (ok) b.block(acc, jid);
+}
+
+/**
+ * Decline's question for a stranger's contact request on a server that
+ * takes spam reports: the same box, off. Resolves whether to decline (false
+ * on cancel); ticked, they are reported and blocked first. Anyone else's
+ * request is declined at once, as before.
+ */
+export async function confirmDecline(store: Store, acc: string, jid: string, name: string): Promise<boolean> {
+    if (!isStranger(store, acc, jid) || !(await blocking(store).canReport(acc))) return true;
+    const answer = await store.ui.confirmOption({
+        title: t('Decline {name}?', { name }),
+        option: spamOption(t('They are blocked too.')),
+        confirm: t('Decline'),
     });
-    if (ok) blocking(store).block(acc, jid);
+    if (!answer) return false;
+    if (answer.checked) await reportStranger(store, acc, jid);
+    return true;
 }
 
 // A contact's only: not a room, nor one of its occupants in a private message.

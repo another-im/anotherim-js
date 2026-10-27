@@ -68,11 +68,13 @@ talks to the server.
   every device on both sides that long after they are sent; while a timer
   runs the header shows it beside the name, each message shows its time
   left, and a change is a line in the chat (XEP-0466, libtacky 1.1.9).
-- **Report spam.** "Report spam…" in a contact's menus, on their page,
-  on their messages and as Report on a contact request: spam or abuse,
-  words for your server's admins, and the messages it is about. It blocks
-  them unless you say otherwise, and goes no further than your server
-  unless you let it (XEP-0377).
+- **Report spam, as Conversations does it.** Blocking someone who is not
+  your contact, or declining their contact request, has a "Report this
+  XMPP address for spamming" box, off to start with. Ticked, they are
+  blocked and reported to your server as spam, with their latest messages
+  when their chat is open (up to 10); a gateway user's report goes to
+  the gateway too.
+  Shown where your server takes reports (XEP-0377).
 - **Keep history on the server.** A switch in Privacy and security: off,
   your servers stop keeping your new messages, so your other devices and
   a new sign-in cannot fetch them (XEP-0441).
@@ -169,10 +171,6 @@ talks to the server.
   where white was 2.9:1.
 - The presence dot in the chat list names the state in your language
   when you point at it ("Online", "Away"), not the raw "available".
-
-### Fixed
-
-- **Report spam… only on what the contact sent:** no longer offered on a call row or one of our own notices, which never came over the wire.
 
 
 ## 0.7.6 — 2026-10-27

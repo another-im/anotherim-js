@@ -66,6 +66,8 @@ function jidsOf(v: unknown): string[] {
 }
 
 mockHandler('blocking.supported', () => 1);
+// Our server's disco#info features: blocking with spam reports (XEP-0191, XEP-0377).
+mockHandler('caps.server_features', () => ['urn:xmpp:blocking', 'urn:xmpp:reporting:1']);
 mockHandler('blocking.list', (_args, ctx) => [...blocked(ctx)]);
 mockHandler('blocking.block', (args, ctx) => {
     const s = blocked(ctx);

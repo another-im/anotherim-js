@@ -661,6 +661,21 @@ export class AimOverlays extends LitElement {
     /** What was typed into a confirm's phrase field, per dialog. */
     #typed = new WeakMap<DialogSpec, string>();
 
+    /** A box to tick in a confirm (`checks`, `option`): the dialog flips its `on`. */
+    #checkRow(c: { label: string; sub?: string; on: boolean }) {
+        return html`<label class="check-row">
+            <input
+                type="checkbox"
+                .checked=${c.on}
+                @change=${(e: Event) => {
+                    c.on = (e.target as HTMLInputElement).checked;
+                    this.requestUpdate();
+                }}
+            />
+            <span class="check-text"><span class="check-label">${c.label}</span>${c.sub ? html`<span class="check-sub">${c.sub}</span>` : nothing}</span>
+        </label>`;
+    }
+
     #dialog(d: DialogSpec) {
         const cancel = () => (d.type === 'confirm' ? d.resolve(false) : d.resolve(null));
         const phrase = d.type === 'confirm' ? d.typePhrase : undefined;
@@ -698,21 +713,10 @@ export class AimOverlays extends LitElement {
                 ${d.type === 'confirm' && d.list?.length ? html`<ul>${d.list.map((i) => html`<li>${i}</li>`)}</ul>` : nothing}
                 ${checks?.length
                     ? html`<div class="checks">
-                          ${checks.map(
-                              (c) => html`<label class="check-row">
-                                  <input
-                                      type="checkbox"
-                                      .checked=${c.on}
-                                      @change=${(e: Event) => {
-                                          c.on = (e.target as HTMLInputElement).checked;
-                                          this.requestUpdate();
-                                      }}
-                                  />
-                                  <span class="check-text"><span class="check-label">${c.label}</span>${c.sub ? html`<span class="check-sub">${c.sub}</span>` : nothing}</span>
-                              </label>`,
-                          )}
+                          ${checks.map((c) => this.#checkRow(c))}
                       </div>`
                     : nothing}
+                ${d.type === 'confirm' && d.option ? html`<div class="option">${this.#checkRow(d.option)}</div>` : nothing}
                 ${d.type === 'confirm' && d.note ? html`<p>${d.note}</p>` : nothing}
                 ${phrase !== undefined
                     ? html`<label class="phrase-label" for="dlg-phrase">${t('To confirm, type “{phrase}”:', { phrase })}</label>
