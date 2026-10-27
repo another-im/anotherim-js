@@ -64,6 +64,18 @@ object NativeCalls {
   fun onCallEvent(name: String, json: String) {
     Handler(Looper.getMainLooper()).post {
       val shell = CallsShell.current() ?: return@post
+      // The call tier's word of a sealed message (native_calls.rs): the
+      // page tells it while it is in front, the shell otherwise.
+      if (name == SEALED) {
+        if (!MainActivity.inFront) {
+          try {
+            SealedNotices.show(shell.app, JSONObject(json))
+          } catch (e: org.json.JSONException) {
+            Log.w(TAG, "notify <Sealed> not understood")
+          }
+        }
+        return@post
+      }
       val event = CallEvent.parse(name, json)
       if (event == null) {
         Log.w(TAG, "call event $name not understood")
@@ -74,4 +86,7 @@ object NativeCalls {
   }
 
   const val TAG = "anotherim-calls"
+
+  /** The name a `notify <Sealed>` comes by (call_events.rs SEALED). */
+  const val SEALED = "notify.Sealed"
 }

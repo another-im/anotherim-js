@@ -76,6 +76,11 @@ class PushServiceImpl : PushService() {
       // The live session announces its own messages while the page is in
       // front, as the desktop connector defers to a focused window.
       if (MainActivity.inFront) return
+      // The app's own backend is in this process, out of sight: the push
+      // says its session is gone or held (a frozen process, Doze), so it is
+      // woken to take what waits (PushWakeWorker), the messages locked or
+      // not; the notice below goes up meanwhile, as before.
+      if (PushWake.wanted(MainActivity.inFront, HeadlessBackend.appUp())) PushWakeWorker.enqueue(context)
       val out = JSONObject(PushCrypto.open(PushCrypto.keysPath(context), content))
       if (out.has("error")) {
         Log.w(TAG, "push: " + out.optString("error"))

@@ -121,6 +121,27 @@ class PushServiceRoboTest {
     assertTrue(Robo.notices().isEmpty())
   }
 
+  private fun wakes() = WorkManager.getInstance(app).getWorkInfosForUniqueWork(PushWakeWorker.WORK).get()
+
+  @Test fun withTheAppsBackendUpOutOfSightAPushWakesItAndInFrontNot() {
+    // the user, 2026-10-27: "Or when push received"
+    NativeFake.appUp = true
+    open("""{"acc":"ann@x","jid":"bob@x","count":1}""")
+    MainActivity.inFront = true
+    PushServiceImpl.deliver(app, byteArrayOf(1))
+    assertTrue(wakes().isEmpty())
+    MainActivity.inFront = false
+    PushServiceImpl.deliver(app, byteArrayOf(1))
+    assertEquals(1, wakes().size)
+    // No backend of the app's: the headless run's, not a wake.
+    NativeFake.appUp = false
+    WorkManager.getInstance(app).cancelAllWork()
+    WorkManager.getInstance(app).pruneWork()
+    PushServiceImpl.deliver(app, byteArrayOf(1))
+    assertTrue(wakes().isEmpty())
+    assertTrue(queued().isNotEmpty())
+  }
+
   @Test fun withTheAppsBackendUpTheSummaryShowsAndARepeatIsQuiet() {
     NativeFake.appUp = true
     open("""{"acc":"ann@x","jid":"bob@x","count":1,"silent":true}""")

@@ -190,17 +190,6 @@ class PushConnectWorkerTest {
 
   // -- runs that break -------------------------------------------------------------------
 
-  @Test fun aSplitStoreBreaksTheRunAtOnceAndTheSummariesShow() {
-    pushFor("bob@x", count = 2)
-    val b = Backend()
-    b.info = JSONObject().put("split", true)
-    b.install()
-    run()
-    assertEquals(listOf("storage info", "conn set_active"), b.asked)
-    assertEquals(PushNotices.newMessages(2), chat("ann@x", "bob@x")!!.extras.getCharSequence(Notification.EXTRA_TEXT).toString())
-    assertEquals(1, NativeFake.stopped)
-  }
-
   @Test fun anOlderBackendWithoutStorageInfoIsAskedItsStatus() {
     pushFor("bob@x")
     val b = Backend()
@@ -221,16 +210,20 @@ class PushConnectWorkerTest {
     run()
     assertFalse(b.asked.contains("storage unlock"))
     assertNotNull(chat("ann@x", "bob@x"))
-    // A key: unlocked, asked again, opened for calls only: broken.
+    // A key: unlocked, asked again, opened for calls only (an older
+    // backend's `storage info` said nothing of a split): the run goes on
+    // in the call tier, the summary shown.
     Robo.nm.cancelAll()
     pushFor("bob@x")
     PushConnect.unlock = { JSONObject().put("key", "K1") }
     b = Backend()
+    b.info = JSONObject().put("status", "locked")
     b.status = "locked"
     b.afterUnlock = "call"
+    b.events.addAll(listOf(connected(), catchup(false), catchup(true)))
     b.install()
     run()
-    assertEquals(listOf("storage info", "conn set_active", "storage status", "storage unlock", "storage status"), b.asked)
+    assertEquals(listOf("storage info", "conn set_active", "storage status", "storage unlock", "storage status", "account list", "chatlist get"), b.asked)
     assertEquals("K1", JSONArray(NativeFake.sent.first { it.contains("unlock") }).getJSONObject(2).getString("key"))
     assertNotNull(chat("ann@x", "bob@x"))
     // Opened for everything: the accounts.
@@ -243,13 +236,16 @@ class PushConnectWorkerTest {
     assertTrue(b.asked.contains("account list"))
   }
 
-  @Test fun aStoreInTheCallTierAlreadyOrRefusingItsStatusBreaksTheRun() {
+  @Test fun aStoreInTheCallTierAlreadyRunsThereAndOneRefusingItsStatusBreaksTheRun() {
     pushFor("bob@x")
     var b = Backend()
     b.status = "call"
+    b.events.addAll(listOf(connected(), catchup(true)))
     b.install()
     run()
-    assertFalse(b.asked.contains("account list"))
+    assertTrue(b.asked.contains("account list"))
+    assertFalse(b.asked.contains("storage unlock"))
+    assertNotNull(chat("ann@x", "bob@x"))
     pushFor("bob@x")
     b = Backend()
     b.statusError = "busy"
@@ -269,6 +265,58 @@ class PushConnectWorkerTest {
     b.install()
     run()
     assertNotNull(chat("ann@x", "bob@x"))
+  }
+
+  @Test fun aSplitStoreRunsInTheCallTierAndShowsTheSummariesAtOnce() {
+    // the user, 2026-10-27: "these call worker, can't it sync messages in
+    // background?" "Or when push received". A split store opens with K1 to
+    // the call tier, whose clients connect and walk the archive, sealing
+    // what they fetch for the unlock; the summaries are the notices, shown
+    // before the walk, not after it.
+    pushFor("bob@x", count = 2)
+    PushConnect.unlock = { JSONObject().put("key", "K1") }
+    val b = Backend()
+    b.info = JSONObject().put("status", "locked").put("split", true)
+    b.status = "locked"
+    b.afterUnlock = "call"
+    b.events.addAll(listOf(connected(), catchup(false), catchup(true)))
+    var shownBeforeAccounts = false
+    b.install()
+    val install = NativeFake.onSend
+    NativeFake.onSend = { text ->
+      if (JSONArray(text).getString(1) == "list") shownBeforeAccounts = chat("ann@x", "bob@x") != null
+      install(text)
+    }
+    run()
+    assertEquals(listOf("storage info", "conn set_active", "storage status", "storage unlock", "storage status", "account list", "chatlist get"), b.asked)
+    // K1 only: the messages' key is never asked for here.
+    val unlock = JSONArray(NativeFake.sent.first { it.contains("unlock") }).getJSONObject(2)
+    assertEquals("K1", unlock.getString("key"))
+    assertFalse(unlock.has("mainKey"))
+    assertTrue(shownBeforeAccounts)
+    assertEquals(PushNotices.newMessages(2), chat("ann@x", "bob@x")!!.extras.getCharSequence(Notification.EXTRA_TEXT).toString())
+    assertTrue(PushConnect.pending(app).isEmpty())
+    assertEquals(1, NativeFake.stopped)
+  }
+
+  @Test fun aPushDuringACallTierRunShowsItsSummaryThere() {
+    pushFor("bob@x")
+    val b = Backend()
+    b.status = "call"
+    b.events.addAll(listOf(connected(), catchup(false)))
+    b.install()
+    var pushed = false
+    NativeFake.onPoll = {
+      if (!pushed && b.asked.contains("chatlist get")) {
+        pushed = true
+        pushFor("cid@x")
+        NativeFake.frames.add(catchup(true))
+      }
+    }
+    run()
+    assertNotNull(chat("ann@x", "bob@x"))
+    assertNotNull(chat("ann@x", "cid@x"))
+    assertTrue(PushConnect.pending(app).isEmpty())
   }
 
   @Test fun aBackendThatCannotBeWrittenToBreaksTheRun() {

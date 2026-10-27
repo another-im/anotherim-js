@@ -180,6 +180,42 @@ describe('the locked time’s notices (`notify <Sealed>`)', () => {
     });
 });
 
+describe('the locked time’s notices where the shell tells them out of sight (Android)', () => {
+    class ShellRecorder extends Recorder {
+        readonly sealedOutOfSight = true;
+    }
+    const NOW = 1_800_000_000_000;
+    const clock = { now: () => NOW, setTimeout: () => 0, clearTimeout: () => undefined };
+
+    async function wired() {
+        const { transport, backend } = await fakeBackend();
+        const n = new ShellRecorder();
+        new Notifications(new Store(backend), n, () => false, { clock });
+        return { transport, n };
+    }
+
+    function hidden(yes: boolean) {
+        Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => (yes ? 'hidden' : 'visible') });
+    }
+    afterEach(() => hidden(false));
+
+    it('tells one heard in sight as it came, and none heard hidden or held back by the paused page', async () => {
+        const { transport, n } = await wired();
+        hidden(false);
+        transport.event('notify', 'Sealed', { acc: ANN, chat: MIRA, kind: 'chat', timestamp: (NOW - 1_000) * 1000 });
+        hidden(true);
+        transport.event('notify', 'Sealed', { acc: 'two@another.im', chat: MIRA, kind: 'chat', timestamp: NOW * 1000 });
+        hidden(false);
+        transport.event('notify', 'Sealed', { acc: 'three@another.im', chat: MIRA, kind: 'chat', timestamp: (NOW - 60_000) * 1000 });
+        expect(n.shown.map(([k]) => k)).toEqual([`${ANN}\u001f${MIRA}`]);
+    });
+
+    it('is what the Android notifier says of itself', () => {
+        const s = { notificationsAllowed: () => true, takeActivation: () => '' } as unknown as AndroidShell;
+        expect(new AndroidNotifier(s, () => undefined).sealedOutOfSight).toBe(true);
+    });
+});
+
 describe('the locked time’s notices on Android', () => {
     function shell(locked: boolean) {
         const calls: unknown[][] = [];

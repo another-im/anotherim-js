@@ -197,6 +197,9 @@ export const CHAT_SOUND_FRESH_MS = 60_000;
 /** The least time between two sounds for the chat on screen. */
 export const CHAT_SOUND_GAP_MS = 1_000;
 
+/** How old a `notify <Sealed>` may be and still be the page's to tell where the shell tells the rest (`sealedOutOfSight`). */
+export const SEALED_FRESH_MS = 5_000;
+
 export interface Alert {
     acc: string;
     jid: string;
@@ -239,6 +242,14 @@ export interface Notifier {
      * notice that is no chat's and that reading a chat never withdraws.
      */
     readonly grouped?: boolean;
+    /**
+     * Whether the shell tells `notify <Sealed>` itself while the page is out
+     * of sight, as Android's does from the backend's own frame
+     * (SealedNotices.kt; the page's WebView is paused in the background):
+     * the page then tells only what it hears in sight and fresh, never what
+     * waited for it in the paused WebView, which the shell told already.
+     */
+    readonly sealedOutOfSight?: boolean;
 }
 
 /**
@@ -388,6 +399,7 @@ export class Notifications {
             const acc = str(args.acc);
             const chat = str(args.chat ?? args.jid);
             if (!acc || !chat || !this.#notifier.ready()) return;
+            if (this.#notifier.sealedOutOfSight && !this.#sealedInSight(args)) return;
             const kind = str(args.kind) || 'chat';
             const nick = str(args.nick);
             const bare = kind === 'pm' ? roomOf(chat.split('/')[0] ?? chat) : chat;
@@ -447,6 +459,19 @@ export class Notifications {
         for (const name of ['Notify', '<Notify>']) store.backend.on('notify', name, onNotify);
         for (const name of ['Sealed', '<Sealed>']) store.backend.on('notify', name, onSealed);
         for (const name of ['OwnRead', '<OwnRead>']) store.backend.on('message', name, onRead);
+    }
+
+    /**
+     * A `notify <Sealed>` heard with the page in sight and as it came (its
+     * `timestamp`, microseconds, within SEALED_FRESH_MS): one the paused
+     * WebView held until the activity came back was the shell's to tell.
+     */
+    #sealedInSight(args: Record<string, unknown>): boolean {
+        const doc = globalThis.document;
+        if (doc && doc.visibilityState !== 'visible') return false;
+        const at = Number(args.timestamp);
+        if (!Number.isFinite(at) || at <= 0) return true;
+        return this.#clock.now() - at / 1000 < SEALED_FRESH_MS;
     }
 
     /** Whether a message of `jid` is for the open chat while a media viewer lies over it. */
@@ -691,6 +716,7 @@ export class TauriNotifier implements Notifier {
 export class AndroidNotifier implements Notifier {
     #shell: AndroidShell;
     readonly grouped = true;
+    readonly sealedOutOfSight = true;
 
     constructor(shell: AndroidShell, onClick: (acc: string, jid: string) => void) {
         this.#shell = shell;

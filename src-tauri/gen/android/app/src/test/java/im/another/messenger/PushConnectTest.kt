@@ -250,36 +250,36 @@ class PushConnectTest {
     assertEquals("no enabled account", none.over(t0 + 10, false))
   }
 
-  @Test fun aRunWhoseStoreOpenedForCallsOnlyIsBrokenAndShowsTheSummaries() {
-    // the status asked again after `unlock {key}`: a split store says `call`
-    assertEquals(PushConnect.CALL_ONLY, PushConnect.afterUnlock("call"))
-    assertEquals("the store opened for calls only", PushConnect.CALL_ONLY)
+  @Test fun aRunWhoseStoreOpenedForCallsOnlyGoesOnAndShowsTheSummaries() {
+    // the status asked again after `unlock {key}`: a split store says
+    // `call`, where the run goes on sealing (the user, 2026-10-27)
+    assertNull(PushConnect.afterUnlock("call"))
     assertNull(PushConnect.afterUnlock("unlocked"))
     assertNull(PushConnect.afterUnlock("plaintext"))
     assertEquals("the store is locked (locked)", PushConnect.afterUnlock("locked"))
 
     val run = PushConnect.Run(t0)
-    run.broke(PushConnect.afterUnlock("call")!!)
-    assertEquals(PushConnect.CALL_ONLY, run.over(t0 + 10, false))
+    run.callOnly = true
+    run.expect(listOf("ann@example.org"))
+    run.state("ann@example.org", "connected", t0 + 10)
+    run.catchup("ann@example.org", true, t0 + 20)
+    assertEquals("done", run.over(t0 + 20 + PushConnect.QUIET_MS, false))
+    // Settled, but nothing read: the summaries are the notices.
+    assertFalse(run.succeeded("ann@example.org", t0 + 20 + PushConnect.QUIET_MS))
     val left = run.fallback(listOf(pending("ann@example.org", "bob@example.org"), pending("ann@example.org", "carol@example.org")), t0 + 10)
     assertEquals(listOf("bob@example.org", "carol@example.org"), left.map { it.jid })
   }
 
-  @Test fun aSplitStoreBreaksTheRunBeforeAnyUnlock() {
-    // `storage info` asked first (the review of 2026-10-20): split means
-    // the call tier at most, so nothing is unlocked and nothing connects
-    assertEquals(PushConnect.CALL_ONLY, PushConnect.beforeUnlock(JSONObject().put("status", "locked").put("split", true)))
-    assertEquals(PushConnect.CALL_ONLY, PushConnect.beforeUnlock(JSONObject().put("split", 1)))
-    assertNull(PushConnect.beforeUnlock(JSONObject().put("status", "locked").put("split", false)))
-    // an older backend's answer without `split`, or none at all: on to the status
-    assertNull(PushConnect.beforeUnlock(JSONObject().put("status", "locked")))
-    assertNull(PushConnect.beforeUnlock(null))
-    assertNull(PushConnect.beforeUnlock("locked"))
-
-    val run = PushConnect.Run(t0)
-    run.broke(PushConnect.beforeUnlock(JSONObject().put("split", true))!!)
-    assertEquals(PushConnect.CALL_ONLY, run.over(t0 + 1, false))
-    assertEquals(1, run.fallback(listOf(pending("ann@example.org", "bob@example.org")), t0 + 1).size)
+  @Test fun aSplitStoreIsACallTierRun() {
+    // `storage info` asked first: split means the call tier, where the
+    // run seals; nothing more is opened
+    assertTrue(PushConnect.callOnly(JSONObject().put("status", "locked").put("split", true)))
+    assertTrue(PushConnect.callOnly(JSONObject().put("split", 1)))
+    assertFalse(PushConnect.callOnly(JSONObject().put("status", "locked").put("split", false)))
+    // an older backend's answer without `split`, or none at all: the status after the unlock says
+    assertFalse(PushConnect.callOnly(JSONObject().put("status", "locked")))
+    assertFalse(PushConnect.callOnly(null))
+    assertFalse(PushConnect.callOnly("locked"))
   }
 
   @Test fun aStoreBehindThePassphraseAloneHasNoUnlockArguments() {

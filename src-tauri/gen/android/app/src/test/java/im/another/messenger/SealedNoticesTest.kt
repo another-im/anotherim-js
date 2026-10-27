@@ -1,0 +1,123 @@
+package im.another.messenger
+
+import android.app.Notification
+import android.content.Context
+import android.os.Looper
+import org.json.JSONArray
+import org.json.JSONObject
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
+
+/*
+ * libtacky's `notify <Sealed>` told by the shell (SealedNotices; the user,
+ * 2026-10-27): while the messages are locked the call tier's session is up
+ * and the page paused, so the backend's frame, forwarded by native_calls.rs
+ * as `notify.Sealed`, becomes the chat's sealed notice: who and how many,
+ * never what; a room's never; a muted chat's not, or quietly.
+ */
+@RunWith(RobolectricTestRunner::class)
+class SealedNoticesTest {
+  private val app get() = Robo.app
+
+  @Before fun setUp() {
+    Robo.reset()
+    Robo.grantNotifications()
+    app.getSharedPreferences("push_mutes", Context.MODE_PRIVATE).edit().clear().commit()
+  }
+
+  private fun sealed(chat: String, kind: String = "chat", nick: String = "", silent: Boolean = false, acc: String = "ann@x") =
+    JSONObject().put("acc", acc).put("chat", chat).put("nick", nick).put("kind", kind).put("encrypted", false).put("timestamp", 1).put("silent", silent)
+
+  private fun chat(acc: String, jid: String): Notification? = Robo.notices()[ChatNotices.key("$acc\u001f$jid").hashCode()]
+
+  private fun text(n: Notification) = n.extras.getCharSequence(Notification.EXTRA_TEXT).toString()
+
+  private fun title(n: Notification) = n.extras.getCharSequence(Notification.EXTRA_TITLE).toString()
+
+  @Test fun theFrameReadsAsTheBackendWritesIt() {
+    val s = SealedNotices.parse(sealed("Bob@X", nick = "", silent = true))!!
+    assertEquals("ann@x\u001fbob@x", s.key)
+    assertEquals(true, s.silent)
+    assertEquals("chat", SealedNotices.parse(JSONObject().put("acc", "a@x").put("jid", "b@x"))!!.kind)
+    assertNull(SealedNotices.parse(JSONObject().put("acc", "a@x")))
+    assertNull(SealedNotices.parse(JSONObject().put("chat", "b@x")))
+  }
+
+  @Test fun aRoomNeverAndAMutedChatNotOrQuietly() {
+    val now = 1_000L
+    val none = emptyMap<String, PushMutes.Rule>()
+    assertEquals(PushMutes.Decision.DROP, SealedNotices.decide(SealedNotices.parse(sealed("room@muc.x", "groupchat", "mira"))!!, none, now))
+    assertEquals(PushMutes.Decision.SHOW, SealedNotices.decide(SealedNotices.parse(sealed("room@muc.x", "pm", "mira"))!!, none, now))
+    val rules = mapOf("bob@x" to PushMutes.Rule("", false), "cid@x" to PushMutes.Rule("", true))
+    assertEquals(PushMutes.Decision.DROP, SealedNotices.decide(SealedNotices.parse(sealed("bob@x"))!!, rules, now))
+    assertEquals(PushMutes.Decision.SILENT, SealedNotices.decide(SealedNotices.parse(sealed("cid@x"))!!, rules, now))
+  }
+
+  @Test fun theTitleIsTheNameShowingElseTheAddress() {
+    val bob = SealedNotices.parse(sealed("bob@x"))!!
+    assertEquals("bob", SealedNotices.title(bob, null))
+    assertEquals("Bob Smith", SealedNotices.title(bob, "Bob Smith"))
+    assertEquals("mira · room", SealedNotices.title(SealedNotices.parse(sealed("room@muc.x", "pm", "mira"))!!, ""))
+  }
+
+  @Test fun eachOneCountsAndOnlyTheFirstInTheWindowRings() {
+    SealedNotices.show(app, sealed("bob@x"))
+    var n = chat("ann@x", "bob@x")!!
+    assertEquals(PushNotices.newMessages(1), text(n))
+    assertEquals("bob", title(n))
+    SealedNotices.show(app, sealed("bob@x"))
+    n = chat("ann@x", "bob@x")!!
+    assertEquals(PushNotices.newMessages(2), text(n))
+    // Never the words: there are none to show.
+    assertNull(NotificationCompatLines.of(n))
+    // Read (withdrawn): counted from one again.
+    ShellNotifications.withdraw(app, "ann@x\u001fbob@x")
+    SealedNotices.show(app, sealed("bob@x"))
+    assertEquals(PushNotices.newMessages(1), text(chat("ann@x", "bob@x")!!))
+  }
+
+  @Test fun aPushSummaryShowingKeepsItsNameAndItsCount() {
+    // The push's summary of the same message came first: the notice keeps
+    // its count (the larger), and the name it showed.
+    ShellNotifications.showSealed(app, "ann@x\u001fbob@x", "Bob", PushNotices.newMessages(3), "ann@x", "bob@x", 3)
+    SealedNotices.show(app, sealed("bob@x"))
+    val n = chat("ann@x", "bob@x")!!
+    assertEquals("Bob", title(n))
+    assertEquals(PushNotices.newMessages(3), text(n))
+  }
+
+  @Test fun aRoomsMessageAndAMutedChatShowNothing() {
+    PushMutes.save(app, "ann@x", JSONArray().put(JSONObject().put("jid", "bob@x")).toString())
+    SealedNotices.show(app, sealed("room@muc.x", "groupchat", "mira"))
+    SealedNotices.show(app, sealed("bob@x"))
+    assertNull(chat("ann@x", "room@muc.x"))
+    assertNull(chat("ann@x", "bob@x"))
+  }
+
+  @Test fun theBackendsFrameIsShownOutOfSightOnly() {
+    CallsShell.get(app)
+    MainActivity.inFront = true
+    NativeCalls.onCallEvent(NativeCalls.SEALED, sealed("bob@x").toString())
+    shadowOf(Looper.getMainLooper()).idle()
+    assertNull(chat("ann@x", "bob@x"))
+    MainActivity.inFront = false
+    NativeCalls.onCallEvent(NativeCalls.SEALED, sealed("bob@x").toString())
+    shadowOf(Looper.getMainLooper()).idle()
+    assertNotNull(chat("ann@x", "bob@x"))
+    // Junk is dropped quietly.
+    NativeCalls.onCallEvent(NativeCalls.SEALED, "not json")
+    shadowOf(Looper.getMainLooper()).idle()
+  }
+}
+
+/** A notice's MessagingStyle lines, or null for a notice with none. */
+private object NotificationCompatLines {
+  fun of(n: Notification): List<String>? =
+    androidx.core.app.NotificationCompat.MessagingStyle.extractMessagingStyleFromNotification(n)?.messages?.map { it.text.toString() }?.ifEmpty { null }
+}

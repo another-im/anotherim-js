@@ -122,8 +122,8 @@ class PushConnectWorker(context: Context, params: WorkerParameters) : Worker(con
     }
 
     private fun loop() {
-      // `storage info` first: a split store breaks the run before any
-      // unlock (PushConnect.beforeUnlock), then `storage status` as before.
+      // `storage info` first: a split store runs in the call tier
+      // (PushConnect.callOnly), then `storage status` as before.
       send(PushConnect.request("storage", "info", JSONObject(), INFO))
       // Nobody is looking (XEP-0352): the server may hold presence and chat
       // states back. Never answered, so no token.
@@ -135,6 +135,9 @@ class PushConnectWorker(context: Context, params: WorkerParameters) : Worker(con
           break
         }
         if (HeadlessBackend.adopted()) break
+        // In the call tier the summaries are the notices: a push that came
+        // during the run shows now, not after it.
+        if (run.callOnly) showSummaries()
         val text = HeadlessBackend.poll(POLL_MS)
         if (text != null) PushConnect.parse(text)?.let { take(it) }
         why = run.over(now(), ringing.get())
@@ -171,14 +174,18 @@ class PushConnectWorker(context: Context, params: WorkerParameters) : Worker(con
     private fun answered(token: String, data: Any?) {
       when (token) {
         INFO -> {
-          val why = PushConnect.beforeUnlock(data)
-          if (why != null) run.broke(why) else status()
+          if (PushConnect.callOnly(data)) sealing()
+          status()
         }
         STATUS -> {
           val status = data as? String ?: ""
           if (!PushConnect.gated(status)) return accounts()
-          // Already in the call tier: nothing this job may open further.
-          if (status == "call") return run.broke(PushConnect.CALL_ONLY)
+          // Already in the call tier: nothing this job may open further,
+          // and nothing more is needed to seal.
+          if (status == "call") {
+            sealing()
+            return accounts()
+          }
           // A locked store opens with this device's key, where it keeps one;
           // a migration waits for the app's own start.
           val unlock = if (status == "locked") PushConnect.unlock(ctx) else null
@@ -191,8 +198,11 @@ class PushConnectWorker(context: Context, params: WorkerParameters) : Worker(con
         // is asked again to tell `unlocked` from `call`.
         UNLOCK -> send(PushConnect.request("storage", "status", JSONObject(), RESTATUS))
         RESTATUS -> {
-          val why = PushConnect.afterUnlock(data as? String ?: "")
-          if (why != null) run.broke(why) else accounts()
+          val status = data as? String ?: ""
+          val why = PushConnect.afterUnlock(status)
+          if (why != null) return run.broke(why)
+          if (status == "call") sealing()
+          accounts()
         }
         ACCOUNTS -> {
           val list = (data as? JSONArray)?.let { a -> (0 until a.length()).map { a.optString(it) }.filter { it.isNotEmpty() } } ?: emptyList()
@@ -227,6 +237,20 @@ class PushConnectWorker(context: Context, params: WorkerParameters) : Worker(con
 
     private fun status() {
       send(PushConnect.request("storage", "status", JSONObject(), STATUS))
+    }
+
+    /** The store opens to the call tier only (PushConnect.callOnly): the summaries shown now. */
+    private fun sealing() {
+      if (run.callOnly) return
+      run.callOnly = true
+      Log.i(PushConnect.TAG, "the call tier only: sealing, the summaries now")
+      showSummaries()
+    }
+
+    private fun showSummaries() {
+      val now = now()
+      if (PushConnect.pending(ctx).none { it.at < now }) return
+      fallback(ctx, PushConnect.take(ctx, now))
     }
 
     private fun accounts() {

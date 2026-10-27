@@ -47,8 +47,8 @@ object PushConnect {
    * DeviceUnlock keeps, or null when it keeps none (strict passphrase mode)
    * or the Keystore will not open it. With null, the store stays shut and
    * the run ends in the fallback. On a split store (the split-vault design,
-   * 2026-10-20) this key opens the call tier only, so the run ends in the
-   * fallback too ([CALL_ONLY]); the messages' key is never passed here.
+   * 2026-10-20) this key opens the call tier only, where the run goes on
+   * sealing ([callOnly]); the messages' key is never passed here.
    */
   @Volatile
   var unlock: (Context) -> JSONObject? = { DeviceUnlock.args(it) }
@@ -168,35 +168,32 @@ object PushConnect {
     status == "locked" || status == "call" || status == "pending-encrypt" || status == "pending-decrypt"
 
   /**
-   * Why a run is broken when its store opened for calls only: a split
-   * store opens with this device's key (K1) to the call tier and no further,
-   * because the messages' key (K2, PresenceUnlock) needs the person, who is
-   * not there for a push. The run can then read no archive, so it ends at
-   * once and the push's summaries show (the fallback). Calls are not
-   * affected: their push rings from the summary and the backend comes up
-   * when the person answers (docs/android-calls.md).
+   * A split store (the split-vault design, 2026-10-20) opens with this
+   * device's key (K1) to the call tier and no further: the messages' key
+   * (K2, PresenceUnlock) needs the person, who is not there for a push.
+   * Until 2026-10-27 that broke the run before any unlock, and what the
+   * server held waited for the person's fingerprint, to be fetched only
+   * then (the user: "it asks for fprint - and only then starts syncing (it
+   * missed 2 hours)"; "these call worker, can't it sync messages in
+   * background?" "Or when push received"). The run now goes on in the call
+   * tier: its clients connect, take what waits for them live and walk the
+   * archive from where the account last was, all of it kept sealed for the
+   * main tier (libtacky's call inbox), so the unlock files it at once.
+   * Nothing is read, so no notice has words: the push's own summaries show
+   * at once ([Run.callOnly]), and a message that comes live meanwhile is
+   * told from its `notify <Sealed>` (SealedNotices). Whether `storage
+   * info` says the store is split (an older backend says nothing: then the
+   * status after the unlock says `call`).
    */
-  const val CALL_ONLY = "the store opened for calls only"
-
-  /**
-   * Before any unlock, `storage info`'s answer: [CALL_ONLY] for a split
-   * store (DeviceUnlock.isSplit), null for an unsplit one, or for an
-   * answer that is not an object (an older backend), where the run goes on
-   * to `storage status` and [afterUnlock] still catches a `call`. The review
-   * of 2026-10-20 found the run opening the call tier on every message push
-   * to a split store only to break at the status after the unlock -- K1
-   * used and the call-tier clients signing in for nothing; asked first,
-   * nothing is unlocked and nothing connects.
-   */
-  fun beforeUnlock(info: Any?): String? = if (DeviceUnlock.isSplit(info)) CALL_ONLY else null
+  fun callOnly(info: Any?): Boolean = DeviceUnlock.isSplit(info)
 
   /**
    * After the run's `storage unlock`, the status the backend answers
-   * again: null when the run can go on (`unlocked`, or a store that was
-   * never gated), [CALL_ONLY] for `call`, else why the store stays shut.
+   * again: null when the run can go on (`unlocked`, `call`, or a store
+   * that was never gated), else why the store stays shut.
    */
   fun afterUnlock(status: String): String? = when {
-    status == "call" -> CALL_ONLY
+    status == "call" -> null
     gated(status) -> "the store is locked ($status)"
     else -> null
   }
@@ -288,6 +285,13 @@ object PushConnect {
     var broken: String? = null
       private set
 
+    /**
+     * The store opened to the call tier only ([PushConnect.callOnly]): the
+     * run seals and reads nothing, so it settles no push's summary; they
+     * are shown, at once rather than at the end.
+     */
+    var callOnly = false
+
     private val connectedAt = HashMap<String, Long>()
     private val catchingUp = HashSet<String>()
     private val caughtUp = HashSet<String>()
@@ -365,7 +369,7 @@ object PushConnect {
 
     /** Whether this run did the job for `acc`'s pushes: connected and settled, tacky then said what alerts. */
     fun succeeded(acc: String, now: Long): Boolean =
-      broken == null && expected?.contains(k(acc)) == true && k(acc) !in failed && settled(acc, now)
+      broken == null && !callOnly && expected?.contains(k(acc)) == true && k(acc) !in failed && settled(acc, now)
 
     /** The summaries to show at the end: those whose account the run did not settle, unless a real notice went up for the chat. */
     fun fallback(pending: List<Pending>, now: Long): List<Pending> =

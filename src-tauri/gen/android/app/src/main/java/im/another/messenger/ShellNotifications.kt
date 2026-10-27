@@ -174,6 +174,11 @@ object ShellNotifications {
     sealing = false
   }
 
+  /** The title of the chat's notice showing now, or null (SealedNotices: the name the page gave it). */
+  @Synchronized
+  fun titleOf(context: Context, rawKey: String): String? =
+    shade(context, System.currentTimeMillis())[ChatNotices.key(rawKey)]?.title?.ifEmpty { null }
+
   /** The channel a chat's notice showing is on, or null. */
   private fun channelOf(context: Context, key: String): String? {
     val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
@@ -295,6 +300,7 @@ object ShellNotifications {
   fun withdraw(context: Context, rawKey: String) {
     val key = ChatNotices.key(rawKey)
     PushNotices.forgetAlert(key)
+    SealedNotices.forget(key)
     NotificationManagerCompat.from(context).cancel(id(key))
     val shade = shade(context, System.currentTimeMillis())
     posted.remove(key)

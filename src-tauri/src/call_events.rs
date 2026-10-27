@@ -20,9 +20,15 @@ pub const WANTED: [&str; 5] = ["Incoming", "Outgoing", "Active", "Ended", "Faile
 /// backend writes none. A name is a plain identifier, so one with an escape
 /// in it is not a name.
 pub fn call_event(frame: &str) -> Option<(&str, &str)> {
+    module_event(frame, "calls")
+}
+
+/// `["event","<module>","<Name>",{...}]` as (name, the argument object's
+/// JSON) for that module, None for every other frame.
+fn module_event<'a>(frame: &'a str, module: &str) -> Option<(&'a str, &'a str)> {
     let rest = frame.trim_start().strip_prefix('[')?.trim_start();
     let rest = rest.strip_prefix("\"event\"")?.trim_start().strip_prefix(',')?.trim_start();
-    let rest = rest.strip_prefix("\"calls\"")?.trim_start().strip_prefix(',')?.trim_start();
+    let rest = rest.strip_prefix('"')?.strip_prefix(module)?.strip_prefix('"')?.trim_start().strip_prefix(',')?.trim_start();
     let rest = rest.strip_prefix('"')?;
     let end = rest.find('"')?;
     let name = &rest[..end];
@@ -40,6 +46,18 @@ pub fn call_event(frame: &str) -> Option<(&str, &str)> {
 /// The frames `call_event` reads that Kotlin is told about.
 pub fn wanted_call_event(frame: &str) -> Option<(&str, &str)> {
     call_event(frame).filter(|(name, _)| WANTED.contains(name))
+}
+
+/// The name Kotlin hears a `notify <Sealed>` by (`NativeCalls.onCallEvent`).
+pub const SEALED: &str = "notify.Sealed";
+
+/// libtacky's `notify <Sealed>`, the argument object's JSON: a message the
+/// call tier kept sealed while the messages were locked with the phone,
+/// who and never what. The page tells it when it runs; in the background
+/// it is paused, and the call tier's session is up, so the server pushes
+/// nothing either: the shell tells it (`SealedNotices.kt`).
+pub fn sealed_event(frame: &str) -> Option<&str> {
+    module_event(frame, "notify").filter(|(name, _)| *name == "Sealed").map(|(_, object)| object)
 }
 
 #[cfg(test)]
@@ -66,6 +84,19 @@ mod tests {
         assert_eq!(call_event(r#"["event","calls","Incoming","not an object"]"#), None);
         assert_eq!(call_event(r#"["event","calls","Incoming",{}"#), None);
         assert_eq!(call_event("not a frame"), None);
+    }
+
+    #[test]
+    fn a_sealed_notice_is_its_object_and_nothing_else_is() {
+        assert_eq!(
+            sealed_event(r#"["event","notify","Sealed",{"acc":"a@x","chat":"b@x","kind":"chat"}]"#),
+            Some(r#"{"acc":"a@x","chat":"b@x","kind":"chat"}"#)
+        );
+        assert_eq!(sealed_event(r#"["event","notify","Notify",{"acc":"a@x"}]"#), None);
+        assert_eq!(sealed_event(r#"["event","calls","Sealed",{}]"#), None);
+        assert_eq!(sealed_event(r#"["event","notifyx","Sealed",{}]"#), None);
+        assert_eq!(sealed_event(r#"["result","t",{}]"#), None);
+        assert_eq!(call_event(r#"["event","notify","Incoming",{}]"#), None);
     }
 
     #[test]
