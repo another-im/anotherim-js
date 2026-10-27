@@ -64,7 +64,8 @@ talks to the server.
   the version and libtacky; the commit, build date and where it runs
   are in Copy all, and the media engine shows only when it is
   unavailable. The account page's Advanced is now WebSocket, and the
-  cards no longer repeat the page's title.
+  cards no longer repeat the page's title. An account's page no longer
+  shows a push card that only said to turn notifications on.
 - **A short shield menu on your own messages.** When a message went
   to more than three devices nobody has decided about, its shield menu
   now counts them, theirs and yours apart, instead of listing each one,

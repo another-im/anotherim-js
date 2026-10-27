@@ -231,10 +231,10 @@ describe("an account's push, on its page under Settings, Accounts", () => {
         expect(b.root.querySelector('.retry')).not.toBeNull();
     });
 
-    it('with notifications off on this device, says where they are turned on', async () => {
-        const { root, text } = await pushCard(ANN, { permission: () => 'default' });
+    it('with notifications off on this device, draws no card at all', async () => {
+        const { root } = await pushCard(ANN, { permission: () => 'default' });
         expect(root.querySelector('.row.account')).toBeNull();
-        expect(text('.push-off .note')).toBe('Turn on notifications in Settings, Notifications, to be told while it is closed.');
+        expect(root.querySelector('.card')).toBeNull();
     });
 });
 

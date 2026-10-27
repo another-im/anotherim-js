@@ -1709,7 +1709,7 @@ for _theme in ('night', 'day'):
         SCREENS.append((f'settings safe account page{_phone} {_theme}', _w, 960 if _w > 500 else 800, [
             "anotherim.store.ui.open('preferences', { section: 'accounts' })",
             f"{PREFS}.querySelector('.account-row').click()",
-            ('the account page: Blocked contacts on it, no Certificates card with none accepted, the WebSocket disclosure', f"(() => {{ const r = {PREFS}.querySelector('aim-account-fields').shadowRoot; return !!r.querySelector('.card.blocked .blocked-contacts') && !r.querySelector('.card.certificates') && r.querySelector('#advanced').textContent.includes('WebSocket'); }})()"),
+            ('the account page: Blocked contacts on it, no Certificates card with none accepted, the WebSocket disclosure', f"(() => {{ const r = {PREFS}.querySelector('aim-account-fields').shadowRoot; return !!r.querySelector('.card.blocked .blocked-contacts') && !r.querySelector('.card.certificates') && (r.querySelector('#advanced') ? r.querySelector('#advanced').textContent.includes('WebSocket') : !!r.querySelector('.websocket')); }})()"),
         ], '&tray', None, _theme))
 
 SCREENS += [

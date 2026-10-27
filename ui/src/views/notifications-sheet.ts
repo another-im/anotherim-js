@@ -402,7 +402,16 @@ export class AimNotificationSettings extends LitElement {
  */
 @customElement('aim-account-push')
 export class AimAccountPush extends LitElement {
-    static override styles = [sharedStyles, settingsStyles, accountPushStyles];
+    static override styles = [
+        sharedStyles,
+        settingsStyles,
+        accountPushStyles,
+        css`
+            :host([hidden]) {
+                display: none;
+            }
+        `,
+    ];
 
     @property({ attribute: false }) store!: Store;
 
@@ -430,11 +439,12 @@ export class AimAccountPush extends LitElement {
         const p = this.push;
         const acc = this.acc;
         const title = TauriTransport.available() ? t('While another.im is closed') : t('While this page is closed');
-        if (!p.enabled || p.permission !== 'granted') {
-            return html`<div class="settings ${this.paned ? 'paned' : ''}">
-                ${card({ title, cls: 'closed push-off' }, [noteRow(t('Turn on notifications in Settings, Notifications, to be told while it is closed.'))])}
-            </div>`;
-        }
+        // Nothing to show while notifications are off (the review of
+        // 2026-10-27): the card was only a line pointing at Settings. The
+        // element itself is hidden then, so it takes no place on the page.
+        const off = !p.enabled || p.permission !== 'granted';
+        this.hidden = off;
+        if (off) return nothing;
         const a = p.accounts[acc] ?? { status: 'off' as const, detail: '', service: '' };
         const through = a.service ? t('Push through {service}', { service: a.service }) : '';
         const retry = a.status === 'error' || a.status === 'no-service' || a.status === 'off';
