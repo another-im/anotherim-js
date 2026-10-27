@@ -194,7 +194,7 @@ describe('a press on empty space', () => {
     });
 });
 
-describe('a right-click nothing claims', () => {
+describe('a right-click nothing claims, in the Android shell', () => {
     it('shows no native menu in the shell', () => {
         off = installEmptySpace(document, { shell: true });
         const { q } = scene();
@@ -256,6 +256,81 @@ describe('a right-click nothing claims', () => {
     });
 });
 
+describe('a right-click in the desktop shell', () => {
+    /*
+     * The user, 2026-10-27: "pressing right mouse button in the chat
+     * sometimes still opens browser context menu with reload". Outside a
+     * text field no native menu at all, decided in the capture phase.
+     */
+    const desktop = { shell: true, desktop: true };
+
+    it('is cancelled on every spot that is not a field: the background, a header, a button, a link, words', () => {
+        off = installEmptySpace(document, desktop);
+        const { q } = scene();
+        for (const s of ['.pane', '.gap', 'header', '.btn', '.link', '.words', '.check']) {
+            expect(rightClick(q(s)).defaultPrevented, s).toBe(true);
+        }
+    });
+
+    it('is cancelled over a picture and while words are selected (the old ways through)', () => {
+        off = installEmptySpace(document, desktop);
+        const { q } = scene();
+        const picture = q('.pane').appendChild(document.createElement('img'));
+        expect(rightClick(picture).defaultPrevented).toBe(true);
+        const range = document.createRange();
+        range.selectNodeContents(q('.words'));
+        document.getSelection()!.removeAllRanges();
+        document.getSelection()!.addRange(range);
+        expect(rightClick(q('.words')).defaultPrevented).toBe(true);
+        expect(rightClick(q('.pane')).defaultPrevented).toBe(true);
+        document.getSelection()!.removeAllRanges();
+    });
+
+    it('is cancelled even when a handler further down stops the event', () => {
+        off = installEmptySpace(document, desktop);
+        const { q } = scene();
+        q('.claimed').addEventListener('contextmenu', (e) => e.stopPropagation());
+        expect(rightClick(q('.claimed')).defaultPrevented).toBe(true);
+    });
+
+    it('leaves inputs, textareas and editable elements alone, inside a shadow tree too', () => {
+        off = installEmptySpace(document, desktop);
+        const { q, field } = scene();
+        expect(rightClick(field).defaultPrevented).toBe(false);
+        const input = q('.pane').appendChild(document.createElement('input'));
+        expect(rightClick(input).defaultPrevented).toBe(false);
+        const host = q('.pane').appendChild(document.createElement('div'));
+        const root = host.attachShadow({ mode: 'open' });
+        const editable = root.appendChild(document.createElement('div'));
+        editable.contentEditable = 'true';
+        const inner = editable.appendChild(document.createElement('span'));
+        expect(rightClick(inner).defaultPrevented).toBe(false);
+    });
+
+    it('still reaches a menu of the app’s, which opens', () => {
+        off = installEmptySpace(document, desktop);
+        const { q } = scene();
+        let opened = 0;
+        q('.claimed').addEventListener('contextmenu', () => opened++);
+        expect(rightClick(q('.claimed')).defaultPrevented).toBe(true);
+        expect(opened).toBe(1);
+    });
+
+    it('is left to the browser in a tab, and Shift keeps it in a dev build', () => {
+        off = installEmptySpace(document, { shell: false });
+        const { q } = scene();
+        expect(rightClick(q('.pane')).defaultPrevented).toBe(false);
+        expect(rightClick(q('.btn')).defaultPrevented).toBe(false);
+        off();
+        off = installEmptySpace(document, { ...desktop, dev: true });
+        expect(rightClick(q('.pane'), { shiftKey: true }).defaultPrevented).toBe(false);
+        expect(rightClick(q('.pane')).defaultPrevented).toBe(true);
+        off();
+        off = installEmptySpace(document, desktop);
+        expect(rightClick(q('.pane'), { shiftKey: true }).defaultPrevented).toBe(true);
+    });
+});
+
 describe('on the chat page', () => {
     it('a press on the feed’s background or the header keeps the caret in the composer; a bubble’s does not', async () => {
         off = installEmptySpace(document, { shell: true });
@@ -298,6 +373,48 @@ describe('on the chat page', () => {
         expect(press(bubble).defaultPrevented).toBe(false);
         // The bubble's own menu claims its right-click.
         expect(rightClick(bubble).defaultPrevented).toBe(true);
+        await backend.stop();
+        view.remove();
+    });
+
+    it('in the desktop shell, no spot of the chat shows the webview’s menu but the composer’s field, and the bubble’s own menu opens', async () => {
+        off = installEmptySpace(document, { shell: true, desktop: true });
+        const backend = new Backend(new MockTransport({ autoScript: false }), { timeoutMs: 2000 });
+        await backend.start();
+        const store = new Store(backend);
+        await store.begin();
+        await store.openChat('pavel@another.im');
+        const view = document.createElement('aim-chat-view') as AimChatView;
+        const draw = () => {
+            const s = store.state;
+            view.acc = s.activeAccount;
+            view.chat = s.chats.find((c) => c.jid === s.openChat) ?? null;
+            view.messages = s.messages;
+            view.transfers = s.transfers;
+            view.uploads = s.uploads;
+        };
+        view.store = store;
+        draw();
+        store.subscribe(draw);
+        document.body.appendChild(view);
+        await view.updateComplete;
+        await new Promise((r) => setTimeout(r, 20));
+        const c = view.shadowRoot!.querySelector('aim-composer') as AimComposer;
+        await c.updateComplete;
+        const area = c.shadowRoot!.querySelector('textarea')!;
+        const sr = view.shadowRoot!;
+        expect(rightClick(sr.querySelector('.scroll')!).defaultPrevented).toBe(true);
+        expect(rightClick(sr.querySelector('header')!).defaultPrevented).toBe(true);
+        const day = sr.querySelector('.daybreak span');
+        if (day) expect(rightClick(day).defaultPrevented).toBe(true);
+        expect(rightClick(area).defaultPrevented).toBe(false);
+        const row = sr.querySelector('aim-message-row')!;
+        await (row as unknown as { updateComplete: Promise<unknown> }).updateComplete;
+        expect(rightClick(row).defaultPrevented).toBe(true);
+        const bubble = row.shadowRoot!.querySelector('.bubble')!;
+        expect(rightClick(bubble).defaultPrevented).toBe(true);
+        await new Promise((r) => setTimeout(r, 0));
+        expect(store.ui.state.menu, 'the bubble’s own menu').toBeTruthy();
         await backend.stop();
         view.remove();
     });

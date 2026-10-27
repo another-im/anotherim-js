@@ -30,6 +30,14 @@ talks to the server.
 - The Flatpak is built on Flathub's current GNOME 50 runtime (same
   branch, newer build): Flathub no longer serves the one it was pinned to.
 
+**Fixed**
+- A right-click in the desktop app no longer opens the webview's own
+  menu (Back, Forward, Reload) anywhere: the gaps between messages, day
+  separators, headers, pictures and spots after a text selection show
+  nothing now, our own menus open where there are any, and text fields
+  keep Cut, Copy, Paste and spelling. The XML console window too. The
+  browser version keeps the browser's menu.
+
 ## 0.7.6 — 2026-10-27
 
 Built on libtacky 1.1.6. The release of the 0.7 line after 0.7.5-rc1

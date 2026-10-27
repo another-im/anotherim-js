@@ -289,6 +289,7 @@ pub(crate) fn page_window_made(window: &tauri::WebviewWindow) {
     {
         allow_own_capture(window);
         no_pinch_zoom(window);
+        no_native_menu(window);
         no_empty_paste(window);
         if crate::files::NATIVE_DROPS && in_flatpak() {
             portal_drops(window);
@@ -333,6 +334,26 @@ fn allow_own_capture(window: &tauri::WebviewWindow) {
     });
     if let Err(err) = done {
         eprintln!("anotherim: the microphone and camera stay refused, the webview was not reached: {err}");
+    }
+}
+
+/// No WebKitGTK context menu outside a text field (src/context_menu.rs):
+/// its page menu is Back, Forward and Reload, nothing of this app's. The
+/// page cancels such a right-click itself (ui/src/views/empty-space.ts),
+/// and WebKit emits `context-menu` only for one the page did not cancel;
+/// this answers the rest, by WebKit's own hit test, so a field keeps Cut,
+/// Copy, Paste and spelling and anything else shows nothing.
+#[cfg(all(unix, not(target_os = "macos"), not(target_os = "android")))]
+pub(crate) fn no_native_menu(window: &tauri::WebviewWindow) {
+    let done = window.with_webview(|wv| {
+        use webkit2gtk::{HitTestResultExt, WebViewExt};
+        wv.inner().connect_context_menu(|_view, _menu, event, hit| {
+            let shift = event.state().is_some_and(|s| s.contains(gtk::gdk::ModifierType::SHIFT_MASK));
+            !crate::context_menu::native_menu_shown(hit.context_is_editable(), shift, cfg!(debug_assertions))
+        });
+    });
+    if let Err(err) = done {
+        eprintln!("anotherim: the webview's own context menu stays, the webview was not reached: {err}");
     }
 }
 

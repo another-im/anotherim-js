@@ -389,6 +389,19 @@ SCREENS = [
         f"{COMPOSER}.querySelector('.send').click()",
         ('Send sent it and the caret stayed in the same field', f"window.__smokeArea.value === '' && {ROWS}.some((r) => r.message && r.message.is_outgoing && r.message.content.body === 'by the button') && {DEEP_ACTIVE} === window.__smokeArea && {COMPOSER}.querySelector('textarea') === window.__smokeArea"),
     ]),
+    # A right-click in a browser tab (views/empty-space.ts): the browser's
+    # menu is left alone on the feed's background, the header and the
+    # composer's field, and only a message's own menu cancels it and opens.
+    # The desktop shell's rule (nothing outside a field) is the ui test's;
+    # this page is the browser build.
+    ('right-click in a tab', 1100, 720, [
+        OPEN_PAVEL,
+        "window.__rc = (el) => el.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, composed: true, cancelable: true, button: 2, clientX: 700, clientY: 300 }))",
+        ('the feed\'s background and the header keep the browser\'s menu', f"window.__rc({CHAT}.querySelector('.scroll')) && window.__rc({CHAT}.querySelector('header'))"),
+        ('so does the composer\'s field', f"window.__rc({COMPOSER}.querySelector('textarea'))"),
+        ('a message\'s bubble opens its own menu instead', f"!window.__rc({ROWS}.filter((r) => r.message && !r.message.retracted).at(-1).shadowRoot.querySelector('.bubble'))"),
+        ('which is on screen', f"!!{OVERLAYS}.querySelector('.menu')"),
+    ]),
     # Ctrl+Up in the field replies to the newest message, again to the one
     # before it (Telegram's keys; the user, 2026-10-25); the target is lit
     # up and in view, the banner over the field names it. The shot is taken

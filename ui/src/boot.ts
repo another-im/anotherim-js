@@ -166,8 +166,9 @@ export async function main(): Promise<void> {
     useTints(store.colors);
     const inTauri = TauriTransport.available();
     // A press on empty space keeps the caret in the field, and in the shells
-    // a right-click nothing claims shows no webview menu (views/empty-space.ts).
-    installEmptySpace(document, { shell: inTauri, dev: import.meta.env.DEV });
+    // a right-click nothing claims shows no webview menu; the desktop's
+    // shows none outside a text field at all (views/empty-space.ts).
+    installEmptySpace(document, { shell: inTauri, desktop: inTauri && !androidShell(), dev: import.meta.env.DEV });
     // A pinch never zooms the page (views/no-zoom.ts).
     installNoZoom(window);
     const deliveryEnv = await platformDeliveryEnv(() => store.feature('push', (st) => new Push(st)));

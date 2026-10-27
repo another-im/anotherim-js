@@ -98,6 +98,9 @@ pub mod call_events;
 // Which pages may open the microphone and the camera (the voice and video
 // messages the page records): plain `std`, tested under `make test-shell`.
 pub mod media_permission;
+// When the webview's own context menu is shown (only in a text field):
+// plain `std`, tested under `make test-shell`.
+pub mod context_menu;
 // The shell's own requests to the backend (the Android call controls, whose
 // page may be asleep): plain `std`, tested under `make test-shell`.
 pub mod shell_frames;

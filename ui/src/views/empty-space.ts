@@ -31,13 +31,29 @@
  *
  * The native menu. In the Tauri shells a right-click nothing claims opened
  * the webview's own menu (WebKitGTK's Back, Forward, Reload), which is no
- * menu of this app's. A `contextmenu` that reaches the window with nobody
- * having cancelled it is cancelled there, except in a field (Cut, Copy,
- * Paste), while text is selected (Copy) and over a picture (Copy Image); a
- * message's bubble, a chat row, the media browser and the media viewer's
- * picture show menus of their own and cancel it first. In a
- * dev build Shift keeps the native menu, for Inspect Element. A browser tab
- * keeps the browser's menu: it is the browser's page as much as ours.
+ * menu of this app's.
+ *
+ * In the desktop shell (WebKitGTK, WebView2, WKWebView) it is never wanted
+ * outside a text field (the user, 2026-10-27: "pressing right mouse button
+ * in the chat sometimes still opens browser context menu with reload"). A
+ * listener that ran last, bubbling, and kept the menu while any text was
+ * selected anywhere or over any picture let it through "sometimes": a
+ * right-click on the gaps after a selection was left behind in a bubble, or
+ * on an avatar, still got the page's menu. So the window cancels every
+ * `contextmenu` in the capture phase, before anything else sees it, unless
+ * it is inside a field (an input, a textarea, the composer's editable
+ * element), where the engine's Cut, Copy, Paste and spelling stay. The
+ * app's own menus still get the event (it is cancelled, not stopped) and
+ * open as before; a spot with none shows nothing. Copy of picked words and
+ * Copy image are on the message's own menu. On Linux the shell refuses the
+ * menu too (WebKitGTK's `context-menu` signal, src-tauri/src/context_menu.rs),
+ * for anything that ever slips past this.
+ *
+ * The Android shell keeps the older, softer rule (bubbling, a field, a
+ * selection, a picture and a `data-text-select` block keep it): a long
+ * press there is the engine's selection and its handles. In a dev build
+ * Shift keeps the native menu, for Inspect Element. A browser tab keeps the
+ * browser's menu: it is the browser's page as much as ours.
  */
 import { hasTextSelection } from './text-selection.js';
 
@@ -140,6 +156,8 @@ function onScrollbar(e: MouseEvent, el: Element): boolean {
 export interface EmptySpaceOptions {
     /** Running in a Tauri shell (desktop or Android): the webview's own menu is never wanted. */
     shell: boolean;
+    /** The desktop shell: no native menu at all outside a text field, decided before anything else sees the event. */
+    desktop?: boolean;
     /** A dev build: Shift+right-click keeps the native menu, for Inspect Element. */
     dev?: boolean;
 }
@@ -167,11 +185,20 @@ export function installEmptySpace(doc: Document, opts: EmptySpaceOptions): () =>
         if (hasTextSelection(doc)) return;
         e.preventDefault();
     };
+    const desktopMenu = (e: MouseEvent) => {
+        if (opts.dev && e.shiftKey) return;
+        if (e.composedPath().some((n) => n instanceof Element && isTextField(n))) return;
+        e.preventDefault();
+    };
     win.addEventListener('mousedown', mousedown, true);
-    // Bubbling, so a menu of the app's has cancelled it by the time it gets here.
-    if (opts.shell) win.addEventListener('contextmenu', contextmenu);
+    // The desktop: in the capture phase, so no handler that stops the event
+    // and no exception further down can let the webview's menu through.
+    if (opts.desktop) win.addEventListener('contextmenu', desktopMenu, true);
+    // Android: bubbling, so a menu of the app's has cancelled it by the time it gets here.
+    else if (opts.shell) win.addEventListener('contextmenu', contextmenu);
     return () => {
         win.removeEventListener('mousedown', mousedown, true);
+        win.removeEventListener('contextmenu', desktopMenu, true);
         win.removeEventListener('contextmenu', contextmenu);
     };
 }
