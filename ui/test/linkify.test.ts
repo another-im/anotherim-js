@@ -472,6 +472,27 @@ describe('the link guard', () => {
         expect(confirm).toHaveBeenCalledWith({ title: 'Open link?', text: 'This opens xmpp:pond.example?register in this app.', confirm: 'Open' });
     });
 
+    it('links a mail address without its query, asks before it opens, and names it in the question (the audit of 2026-10-27, U9)', async () => {
+        expect(found('mailto:ann@example.com?cc=eve@evil.example&body=hi')).toEqual([]);
+        expect(found('mailto:ann@example.com&x=1')).toEqual([]);
+        const box = document.createElement('div');
+        document.body.appendChild(box);
+        render(linkify('write to mailto:ann@example.com now'), box);
+        const a = box.querySelector('a')!;
+        expect(a.getAttribute('href')).toBe('mailto:ann@example.com');
+        expect(a.hasAttribute('data-ask')).toBe(true);
+        const ask = vi.fn(async () => false);
+        const h = { shell: true, open: vi.fn(async () => true), onXmpp: vi.fn(), ask };
+        remove = installLinkGuard(window, h);
+        click(a);
+        await new Promise((r) => setTimeout(r, 0));
+        expect(ask).toHaveBeenCalledWith('mailto:ann@example.com');
+        expect(h.open).not.toHaveBeenCalled();
+        const confirm = vi.fn(async () => true);
+        expect(await askToOpen({ ui: { confirm } } as never, 'mailto:ann@example.com')).toBe(true);
+        expect(confirm).toHaveBeenCalledWith({ title: 'Open link?', text: 'This opens mailto:ann@example.com in your mail app.', confirm: 'Open' });
+    });
+
     it('marks a web address in a message as one to ask about, and an xmpp: one not', () => {
         const box = document.createElement('div');
         render(linkify('see https://example.com and xmpp:ann@example.com'), box);

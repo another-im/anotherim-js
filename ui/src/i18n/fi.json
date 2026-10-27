@@ -2380,5 +2380,6 @@
     "A link asks this app to sign in as {jid} through the server {host}, which is not {domain}'s. Everything that account receives and sends would then go through {host}. Continue only if you expect that.": "Linkki pyytää sovellusta kirjautumaan tilillä {jid} palvelimen {host} kautta, joka ei ole verkkotunnuksen {domain} palvelin. Kaikki, mitä tili vastaanottaa ja lähettää, kulkisi silloin palvelimen {host} kautta. Jatka vain, jos odotat tätä.",
     "Link this device again through {host}?": "Linkitetäänkö tämä laite uudelleen palvelimen {host} kautta?",
     "The link connects {account} through the server {host}, which is not {domain}'s. Everything that account receives and sends would then go through {host}. Continue only if you expect that.": "Linkki yhdistää tilin {account} palvelimen {host} kautta, joka ei ole verkkotunnuksen {domain} palvelin. Kaikki, mitä tili vastaanottaa ja lähettää, kulkisi silloin palvelimen {host} kautta. Jatka vain, jos odotat tätä.",
-    "This opens {uri} in this app.": "Tämä avaa osoitteen {uri} tässä sovelluksessa."
+    "This opens {uri} in this app.": "Tämä avaa osoitteen {uri} tässä sovelluksessa.",
+    "This opens {url} in your mail app.": "Tämä avaa osoitteen {url} sähköpostisovelluksessasi."
 }

@@ -207,6 +207,13 @@ export function askToOpen(store: Pick<Store, 'ui'>, url: string): Promise<boolea
             confirm: t('Open'),
         });
     }
+    if (/^mailto:/iu.test(url)) {
+        return store.ui.confirm({
+            title: t('Open link?'),
+            text: t('This opens {url} in your mail app.', { url }),
+            confirm: t('Open'),
+        });
+    }
     let host = '';
     try {
         host = new URL(url).host;

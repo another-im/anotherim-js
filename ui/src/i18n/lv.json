@@ -2445,5 +2445,6 @@
     "A link asks this app to sign in as {jid} through the server {host}, which is not {domain}'s. Everything that account receives and sends would then go through {host}. Continue only if you expect that.": "Saite lūdz šo lietotni pieteikties kā {jid} caur serveri {host}, kas nav {domain} serveris. Viss, ko šis konts saņem un sūta, tad ietu caur {host}. Turpiniet tikai tad, ja to gaidāt.",
     "Link this device again through {host}?": "Saistīt šo ierīci atkal caur {host}?",
     "The link connects {account} through the server {host}, which is not {domain}'s. Everything that account receives and sends would then go through {host}. Continue only if you expect that.": "Saite savieno {account} caur serveri {host}, kas nav {domain} serveris. Viss, ko šis konts saņem un sūta, tad ietu caur {host}. Turpiniet tikai tad, ja to gaidāt.",
-    "This opens {uri} in this app.": "Tiks atvērta adrese {uri} šajā lietotnē."
+    "This opens {uri} in this app.": "Tiks atvērta adrese {uri} šajā lietotnē.",
+    "This opens {url} in your mail app.": "Tiks atvērta adrese {url} jūsu e-pasta lietotnē."
 }
