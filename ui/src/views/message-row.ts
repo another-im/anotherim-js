@@ -525,7 +525,7 @@ export class AimMessageRow extends LitElement {
                 border: 0;
                 border-radius: var(--radius-control);
                 background: var(--negative);
-                color: var(--text-on-accent);
+                color: var(--text-on-negative);
                 font: inherit;
                 font-size: var(--font-size-tiny);
                 font-weight: 700;

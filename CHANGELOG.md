@@ -105,6 +105,15 @@ talks to the server.
   sticker picker, the sticker packs and Media; screen readers name the
   room's copy and member menu buttons, the profile picture buttons and
   a sticker without a name.
+- Day theme: times, "Message retracted", the line under a chat's name,
+  hints and the other grey words in a chat are dark enough to read
+  (4.5:1, they were 2-2.6:1), on our own bubbles too, and so is a code
+  block's language tag.
+- Night theme: the words on red (Delete buttons, the mention count in
+  the chat list, the red banner) are dark on the light red, readable
+  where white was 2.9:1.
+- The presence dot in the chat list names the state in your language
+  when you point at it ("Online", "Away"), not the raw "available".
 
 ## 0.7.6 — 2026-10-27
 

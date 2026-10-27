@@ -234,6 +234,7 @@ export const chatRowStyles = css`
 
     .badge--mention {
         background: var(--negative);
+        color: var(--text-on-negative);
     }
 
     /* A muted row (NOTIFY.md §2): the count is quiet too. */

@@ -48,6 +48,9 @@ for (const theme of THEMES) {
                         [`${where}: the accent on the background`, v('accent'), v('background'), AA_UI],
                         [`${where}: the accent on a surface`, v('accent'), v('surface'), AA_UI],
                     );
+                    // The meta line (time, ticks) on our own bubble, where bubbles are
+                    // drawn: Night's both sides, Day's chat side (0.7.9 T1).
+                    if (theme === 'night' || side) pairs.push([`${where}: the meta line on our own bubble`, v('bubble-out-dim'), v('bubble-out'), AA_UI]);
                 }
                 // The preferences dialog's marks sit on the window's surface.
                 pairs.push(

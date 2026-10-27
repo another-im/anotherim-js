@@ -777,11 +777,14 @@ describe('the row indicators', () => {
         expect(q(2, '.tick')!.classList.contains('tick--read')).toBe(false);
         expect(q(2, '.bell')).toBeNull();
         expect(q(2, '.face .dot')!.classList.contains('dot--recent')).toBe(true);
+        // The dot's tooltip is the show in words, not the raw XMPP word (0.7.9 T5).
+        expect(q(2, '.face .dot')!.getAttribute('title')).toBe('Online');
         // Cy: no ticks on her words, the crossed bell, the dimmed badge, busy.
         expect(q(3, '.tick')).toBeNull();
         expect(q(3, '.marks .muted svg')!.getAttribute('data-icon')).toBe('notificationsOff');
         expect(q(3, '.badge--muted')!.textContent!.trim()).toBe('2');
         expect(q(3, '.face .dot')!.classList.contains('dot--bad')).toBe(true);
+        expect(q(3, '.face .dot')!.getAttribute('title')).toBe('Do not disturb');
         el.remove();
     });
 });

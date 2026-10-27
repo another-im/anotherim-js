@@ -318,7 +318,7 @@ export class AimComposer extends LitElement {
             .mic--on,
             .mic--on:hover {
                 background: var(--negative);
-                color: var(--text-on-accent);
+                color: var(--text-on-negative);
             }
 
             /* Over the held button: slide up to here to lock. */

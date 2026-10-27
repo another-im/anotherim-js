@@ -116,7 +116,7 @@ export class AimAppShell extends LitElement {
                 right: 0;
                 padding: 6px var(--gutter);
                 background: var(--negative);
-                color: #fff;
+                color: var(--text-on-negative);
                 font-size: var(--font-size-small);
                 text-align: center;
                 z-index: 5;

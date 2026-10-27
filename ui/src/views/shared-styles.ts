@@ -163,7 +163,7 @@ export const sharedStyles = css`
     /* The destructive button, one definition for every dialog and sheet. */
     .btn--danger {
         background: var(--negative);
-        color: #fff;
+        color: var(--text-on-negative);
     }
 
     .btn--danger:hover {

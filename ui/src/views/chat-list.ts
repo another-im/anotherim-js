@@ -1075,7 +1075,7 @@ export class AimChatList extends LitElement {
                         .name=${pm ? pmNick(c) : name}
                         ?room=${c.groupchat}
                     ></aim-avatar>
-                    ${dot ? html`<span class="dot dot--${dot}" data-presence=${c.presence ?? ''} title=${c.presence ?? ''}></span>` : nothing}
+                    ${dot ? html`<span class="dot dot--${dot}" data-presence=${c.presence ?? ''} title=${showText(c.presence)}></span>` : nothing}
                 </span>
                 <span class="who">
                     <span class="line">
