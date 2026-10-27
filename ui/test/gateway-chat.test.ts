@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import type { ChatEntry } from '../src/protocol/model.js';
 import { Store } from '../src/state/store.js';
 import { gateways } from '../src/state/gateways.js';
-import { gatewayCardText, gatewayChats, gatewayExplanation, gatewayFor, gatewayLine, gatewayName, gatewayOf } from '../src/state/gateway-chat.js';
+import { encryptionGateway, gatewayCardText, gatewayChats, gatewayExplanation, gatewayFor, gatewayLine, gatewayName, gatewayOf } from '../src/state/gateway-chat.js';
 import { omemoChats } from '../src/state/omemo-chat.js';
 import type { AimContactInfo } from '../src/views/contact-info.js';
 import '../src/views/contact-info.js';
@@ -122,6 +122,62 @@ describe('OmemoChats for a gateway chat', () => {
         chats.setEnabled(ACC, TG, true);
         expect(transport.calls('omemo', 'set_enabled')).toHaveLength(1);
         expect(chats.get(ACC, TG).reason).toBe('gateway');
+    });
+});
+
+// The chat with the gateway itself (#60, bmt: "After unlinking Telegram, all messages in the chat with the Telegram
+// gateway are shown as red bubbles marked "Not encrypted""): known by its listing or its disco identity, not by a
+// registration, so it reads as no end-to-end chat linked or not.
+describe('the chat with the gateway itself (#60)', () => {
+    const GW = 'telegram.another.im';
+
+    it('is a gateway for what is said of encryption, by its listing, linked or not; nobody else is', async () => {
+        const { store } = await bare();
+        gateways(store).apply(ACC, LISTED);
+        const tg = { jid: GW, kind: 'telegram', name: 'Telegram' };
+        expect(encryptionGateway(store, ACC, GW)).toEqual(tg);
+        // Unlinked: its registration says no, and it is the same gateway.
+        gateways(store).setRegistered(ACC, GW, false);
+        expect(encryptionGateway(store, ACC, GW)).toEqual(tg);
+        // Its users as before; the rest of the app's "behind a gateway" is unchanged for the gateway itself.
+        expect(encryptionGateway(store, ACC, TG)).toEqual(tg);
+        expect(gatewayFor(store, ACC, GW)).toBeNull();
+        // Our server, a plain contact, ourselves and a room's occupant are none.
+        expect(encryptionGateway(store, ACC, 'another.im')).toBeNull();
+        expect(encryptionGateway(store, ACC, 'pavel@another.im')).toBeNull();
+        expect(encryptionGateway(store, ACC, ACC)).toBeNull();
+        expect(encryptionGateway(store, ACC, 'room@telegram.another.im/nick')).toBeNull();
+    });
+
+    it('reads as off whatever libtacky says once unlinked, switches libtacky off once, and never turns it on', async () => {
+        const { store, transport } = await bare();
+        gateways(store).apply(ACC, LISTED);
+        gateways(store).setRegistered(ACC, GW, false);
+        const chats = omemoChats(store);
+        expect(chats.get(ACC, GW)).toMatchObject({ known: true, enabled: false, reason: 'gateway', peerSupports: 'no' });
+        // libtacky's default, with no OMEMO list from the gateway on record: on.
+        transport.answer('omemo', 'chat_state', { enabled: true, explicit: false, peer_supports: 'unknown', reason: 'default' });
+        await flush();
+        expect(transport.calls('omemo', 'set_enabled').map(([a]) => a)).toEqual([{ acc: ACC, jid: GW, value: 0 }]);
+        expect(chats.get(ACC, GW).enabled).toBe(false);
+        chats.setEnabled(ACC, GW, true);
+        expect(transport.calls('omemo', 'set_enabled')).toHaveLength(1);
+    });
+
+    it('finds a gateway on another server by its own disco info, and a plain server stays plain', async () => {
+        const { store, transport } = await bare();
+        const chats = omemoChats(store);
+        expect(chats.get(ACC, 'tg.example.net').reason).toBe('');
+        expect(transport.calls('disco', 'info').map(([a]) => a)).toEqual([{ acc: ACC, jid: 'tg.example.net' }]);
+        transport.answer('disco', 'info', { identities: [{ category: 'gateway', type: 'telegram', name: 'Telegram' }], features: [] });
+        await flush();
+        expect(chats.get(ACC, 'tg.example.net')).toMatchObject({ enabled: false, reason: 'gateway' });
+        expect(gatewayName(encryptionGateway(store, ACC, 'tg.example.net')!)).toBe('Telegram');
+        chats.get(ACC, 'example.org');
+        transport.answer('disco', 'info', { identities: [{ category: 'server', type: 'im', name: 'ejabberd' }], features: [] });
+        await flush();
+        expect(encryptionGateway(store, ACC, 'example.org')).toBeNull();
+        expect(transport.calls('disco', 'info')).toHaveLength(2);
     });
 });
 

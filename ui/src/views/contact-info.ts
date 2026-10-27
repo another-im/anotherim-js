@@ -11,7 +11,7 @@ import type { AppState, Store } from '../state/store.js';
 import { chatActions } from '../state/chat-actions.js';
 import { presenceTone } from '../state/chat-actions.js';
 import { omemoChats } from '../state/omemo-chat.js';
-import { gatewayCardText, gatewayChats, gatewayFor, gatewayLine } from '../state/gateway-chat.js';
+import { encryptionGateway, gatewayCardText, gatewayChats, gatewayLine } from '../state/gateway-chat.js';
 import { strangerAddress } from '../state/stranger-name.js';
 import { addContactNamed } from '../state/contact-name.js';
 import { gateways, networkName } from '../state/gateways.js';
@@ -1004,7 +1004,7 @@ export class AimContactInfo extends LitElement {
         const st = omemoChats(this.store).get(this.acc, this.jid);
         const off = st.known && !st.enabled;
         // Through a gateway: "No end-to-end encryption", the hover naming the network, and the window says why there are no keys.
-        const through = gatewayFor(this.store, this.acc, this.jid);
+        const through = encryptionGateway(this.store, this.acc, this.jid);
         const tiles = [
             this.#tile('message', 'chatBubble', t('Open chat'), () => this.#message()),
             modules.calls &&

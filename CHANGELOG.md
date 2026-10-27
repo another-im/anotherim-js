@@ -51,6 +51,10 @@ talks to the server.
   (libtacky develop cd823309). Fixes #47.
 - Windows: the taskbar button shows the unread count as a small red
   badge ("99+" past 99), gone when everything is read. Fixes #52.
+- After unlinking Telegram, the chat with the Telegram gateway itself no
+  longer shows its messages red as "Not encrypted": like every chat
+  through a gateway, it says "No end-to-end encryption", linked or not.
+  Fixes #60.
 
 ## 0.7.6 — 2026-10-27
 

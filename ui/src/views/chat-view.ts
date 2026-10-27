@@ -15,7 +15,7 @@ import { drafts, type Draft } from '../state/drafts.js';
 import { onShellDrop, readDropped, shellDrops, type ShellDrop } from '../state/file-drop.js';
 import type { HistoryState } from '../state/history.js';
 import { omemoChats } from '../state/omemo-chat.js';
-import { gatewayCardText, gatewayChats, gatewayExplanation, gatewayFor, gatewayLine, gatewayName } from '../state/gateway-chat.js';
+import { gatewayCardText, gatewayChats, encryptionGateway, gatewayExplanation, gatewayLine, gatewayName } from '../state/gateway-chat.js';
 import { keyOwners, omemoDevices, type OmemoDevices } from '../state/omemo.js';
 import { chatTrust, outgoingTrust, senderDevice, shieldFill, shieldLabel, shieldStyles } from './shield.js';
 import type { OmemoDevice } from '../state/omemo.js';
@@ -3189,7 +3189,7 @@ export class AimChatView extends LitElement {
         const chat = this.chat;
         if (!store || !chat || chat.groupchat || isSelfChat(chat, this.acc) || isPm(chat) || isMtproto(chat)) return '';
         if (plainCardClosed(this.acc, chat.jid)) return '';
-        const via = gatewayFor(store, this.acc, chat.jid);
+        const via = encryptionGateway(store, this.acc, chat.jid);
         if (via) return gatewayCardText(via);
         const s = omemoChats(store).get(this.acc, chat.jid);
         return s.known && !s.enabled ? t('Messages in this chat are not end-to-end encrypted') : '';
@@ -3572,7 +3572,7 @@ export class AimChatView extends LitElement {
         const store = this.store;
         const chat = this.chat;
         if (!store || !chat || isPm(chat)) return null;
-        return chat.groupchat ? omemoRooms(store).gatewayOf(this.acc, chat.jid) : gatewayFor(store, this.acc, chat.jid);
+        return chat.groupchat ? omemoRooms(store).gatewayOf(this.acc, chat.jid) : encryptionGateway(store, this.acc, chat.jid);
     }
 
     #lockPress: ReturnType<typeof setTimeout> | undefined;

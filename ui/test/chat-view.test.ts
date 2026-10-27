@@ -1032,6 +1032,41 @@ describe('<aim-chat-view> with the store', () => {
         await done();
     });
 
+    // #60 (bmt: "After unlinking Telegram, all messages in the chat with the Telegram gateway are shown as red
+    // bubbles marked "Not encrypted""): the gateway's own chat is known by its disco identity, linked or not.
+    it('draws the chat with the gateway itself as no end-to-end chat, its lines never red, even with libtacky on', async () => {
+        const GW = 'telegram.another.im';
+        const saved = HISTORY[GW];
+        const peerChat = CHATS.find((c) => c.jid === TELEGRAM_PEER)!;
+        CHATS.push({ ...peerChat, jid: GW, name: 'Telegram', subscription: 'none', last_message: undefined } as (typeof CHATS)[number]);
+        HISTORY[GW] = [
+            { ...HISTORY[TELEGRAM_PEER]![0]!, timestamp: Date.now() * 1000 - 3_600_000_000, from_jid: GW, nick: '', content: { type: 'text', body: 'Telegram account unlinked.' } } as Message,
+        ];
+        try {
+            const { view, frames, event, done } = await page(GW);
+            // What libtacky says with no OMEMO list from the gateway on record: on by default.
+            event('omemo', 'ChatState', { acc: ACC, jid: GW, state: { jid: GW, enabled: true, explicit: false, peer_supports: 'unknown', reason: 'default', profiles: [], legacy_jids: [] } });
+            await settle();
+            await settle();
+            await view.updateComplete;
+            expect(frames('disco', 'info')).toContainEqual({ acc: ACC, jid: GW });
+            const lock = view.shadowRoot!.querySelector<HTMLButtonElement>('header .tools .lock')!;
+            expect(lock.classList.contains('lock--off')).toBe(true);
+            expect(lock.getAttribute('title')).toBe('No end-to-end encryption');
+            // libtacky switched off to match, never on.
+            expect(frames('omemo', 'set_enabled')).toContainEqual({ acc: ACC, jid: GW, value: 0 });
+            expect(frames('omemo', 'set_enabled').filter((a) => a.value)).toEqual([]);
+            const rows = [...view.shadowRoot!.querySelectorAll('aim-message-row')] as AimMessageRow[];
+            expect(rows.length).toBeGreaterThan(0);
+            expect(rows.some((r) => r.exposed)).toBe(false);
+            await done();
+        } finally {
+            if (saved) HISTORY[GW] = saved;
+            else delete HISTORY[GW];
+            CHATS.splice(CHATS.findIndex((c) => c.jid === GW), 1);
+        }
+    });
+
     it('opens Encryption information directly on a right-click or a long press of the padlock', async () => {
         const { store, view, done } = await page();
         await settle();

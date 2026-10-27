@@ -52,7 +52,8 @@ const UNKNOWN: OmemoChatState = {
 };
 
 /**
- * A chat through a gateway (state/gateway-chat.ts) as every view reads it:
+ * A chat through a gateway, or with the gateway itself (state/gateway-chat.ts
+ * `encryptionGateway`), as every view reads it:
  * not encrypted, and nothing to switch on -- the gateway is the far end,
  * and it reads what it passes on. `gateway` is its reason.
  */
@@ -177,7 +178,7 @@ export class OmemoChats {
     get(acc: string, jid: string): OmemoChatState {
         if (!acc || !jid) return UNKNOWN;
         const k = key(acc, jid);
-        if (!this.#rooms.has(k) && gatewayChats(this.#store).want(acc, jid)) {
+        if (!this.#rooms.has(k) && gatewayChats(this.#store).wantEncryption(acc, jid)) {
             this.#read(acc, jid);
             return THROUGH_GATEWAY;
         }
@@ -213,7 +214,7 @@ export class OmemoChats {
      */
     setEnabled(acc: string, jid: string, on: boolean): void {
         // A gateway chat is never turned on: there is no end to encrypt to.
-        if (on && !this.#rooms.has(key(acc, jid)) && gatewayChats(this.#store).gatewayFor(acc, jid)) return;
+        if (on && !this.#rooms.has(key(acc, jid)) && gatewayChats(this.#store).encryptionGateway(acc, jid)) return;
         const s = this.#read(acc, jid);
         if (s.known && s.enabled === on && s.explicit) return;
         this.#reading.delete(key(acc, jid));
@@ -294,7 +295,7 @@ export class OmemoChats {
         const k = key(acc, jid);
         const s = this.#state.get(k);
         if (!s?.known || !s.enabled || this.#rooms.has(k) || this.#gatewayOff.has(k)) return;
-        if (!gatewayChats(this.#store).gatewayFor(acc, jid)) return;
+        if (!gatewayChats(this.#store).encryptionGateway(acc, jid)) return;
         this.#gatewayOff.add(k);
         this.setEnabled(acc, jid, false);
     }

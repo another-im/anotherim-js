@@ -5,7 +5,7 @@ import { t } from '../i18n/index.js';
 import type { Store } from '../state/store.js';
 import { sameChat } from '../protocol/model.js';
 import { omemoChats, type OmemoChatState } from '../state/omemo-chat.js';
-import { gatewayExplanation, gatewayFor, gatewayLine, type GatewayChat } from '../state/gateway-chat.js';
+import { encryptionGateway, gatewayExplanation, gatewayLine, type GatewayChat } from '../state/gateway-chat.js';
 import { omemoRooms, unreachableReason, type OmemoRoomState } from '../state/omemo-room.js';
 import type { OmemoMemberKeys } from '../protocol/generated/api.js';
 import { roomOf } from '../state/chat-actions.js';
@@ -383,7 +383,7 @@ export class AimEncryptionInfo extends LitElement {
         // The keys behind the window: fetched ahead, so a contact whose lists
         // were never asked for gets a verdict rather than "being fetched".
         try {
-            if (this.acc && this.jid && this.jid !== this.acc && !gatewayFor(this.store, this.acc, this.jid)) this.store.api.omemoPrepareChat(this.acc, this.jid);
+            if (this.acc && this.jid && this.jid !== this.acc && !encryptionGateway(this.store, this.acc, this.jid)) this.store.api.omemoPrepareChat(this.acc, this.jid);
         } catch {
             // No backend to ask (it stopped under the open window): nothing to warm.
         }
@@ -409,7 +409,7 @@ export class AimEncryptionInfo extends LitElement {
         if (this.room) return this.#renderRoom();
         if (this.acc && this.jid === this.acc) return this.#renderOwn();
         const st = omemoChats(this.store).get(this.acc, this.jid);
-        const via = gatewayFor(this.store, this.acc, this.jid);
+        const via = encryptionGateway(this.store, this.acc, this.jid);
         if (via) return this.#renderGateway(via);
         const name = this.#name();
         return html`<aim-sheet heading=${t('Encryption information')}>

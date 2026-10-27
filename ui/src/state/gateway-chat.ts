@@ -23,6 +23,15 @@ import { gateways } from './gateways.js';
  * one. The one rule for the contact card, the chat header's padlock and
  * its menu, the Encryption information window, and OmemoChats, which reads
  * such a chat as not encrypted and never turns it on.
+ *
+ * The chat with the gateway itself (its bare domain JID: its own lines,
+ * its commands' answers) is no end-to-end chat either, the gateway being
+ * the other end: `gatewayItself` names it, by the same listing or `disco
+ * info` identity, and `encryptionGateway` is either, for what is said of
+ * encryption alone. Not by the registration: once the account unlinked,
+ * there is none, while libtacky, with no OMEMO list from the gateway on
+ * record, would take the chat as encrypted by default and draw the
+ * gateway's lines in it red as "Not encrypted" (#60).
  */
 export interface GatewayChat {
     /** The gateway's JID: the peer's domain. */
@@ -44,6 +53,14 @@ function peerDomain(acc: string, jid: string): string {
     // Our own server is no gateway, nor are we.
     if (!domain || bare === own || domain === own.slice(own.indexOf('@') + 1)) return '';
     return domain;
+}
+
+/** The gateway's own JID, for a bare domain JID that is not our server; '' for anything else. */
+function selfDomain(acc: string, jid: string): string {
+    if (!jid || /[@/?]/.test(jid)) return '';
+    const own = bareJid(acc);
+    if (jid.toLowerCase() === own.slice(own.indexOf('@') + 1).toLowerCase()) return '';
+    return jid;
 }
 
 /** The gateway identity among a `disco info` answer's, if any. */
@@ -82,7 +99,36 @@ export class GatewayChats {
     /** The gateway the chat goes through, as far as is known now; null for a plain chat or while unknown. */
     gatewayFor(acc: string, jid: string): GatewayChat | null {
         const domain = peerDomain(acc, jid);
-        if (!domain) return null;
+        return domain ? this.#lookup(acc, domain) : null;
+    }
+
+    /** The gateway this chat is with, for its own bare JID, as far as is known now; null for anything else. */
+    gatewayItself(acc: string, jid: string): GatewayChat | null {
+        const domain = selfDomain(acc, jid);
+        return domain ? this.#lookup(acc, domain) : null;
+    }
+
+    /** Why a chat cannot be end-to-end encrypted: the gateway it goes through, or the gateway it is with (#60). */
+    encryptionGateway(acc: string, jid: string): GatewayChat | null {
+        return this.gatewayFor(acc, jid) ?? this.gatewayItself(acc, jid);
+    }
+
+    /** `encryptionGateway`, with the domain asked about behind it when that is still to do. */
+    wantEncryption(acc: string, jid: string): GatewayChat | null {
+        const g = this.encryptionGateway(acc, jid);
+        if (!g) {
+            const domain = peerDomain(acc, jid) || selfDomain(acc, jid);
+            try {
+                if (domain) void this.#ask(acc, domain);
+            } catch {
+                // No backend to ask: a plain chat, as while unknown.
+            }
+        }
+        return g;
+    }
+
+    /** A gateway by its domain: the server's listing, else what its `disco info` said. */
+    #lookup(acc: string, domain: string): GatewayChat | null {
         const listed = gateways(this.#store).find(acc, domain);
         if (listed) return { jid: listed.jid.toLowerCase(), kind: listed.kind, name: listed.name };
         return this.#known.get(`${acc}|${domain}`) ?? null;
@@ -92,7 +138,12 @@ export class GatewayChats {
     gatewayOf(acc: string, jid: string): Promise<GatewayChat | null> {
         const domain = peerDomain(acc, jid);
         if (!domain) return Promise.resolve(null);
-        const now = this.gatewayFor(acc, jid);
+        return this.#ask(acc, domain);
+    }
+
+    /** The domain's gateway, its `disco info` asked once when the server does not list it. */
+    #ask(acc: string, domain: string): Promise<GatewayChat | null> {
+        const now = this.#lookup(acc, domain);
         const k = `${acc}|${domain}`;
         if (now || this.#known.has(k) || this.#failed.has(k)) return Promise.resolve(now);
         const asking = this.#asking.get(k);
@@ -141,6 +192,11 @@ export function gatewayChats(store: Store): GatewayChats {
 /** The gateway a chat goes through, as far as is known now (`GatewayChats.gatewayFor`). */
 export function gatewayFor(store: Store, acc: string, jid: string): GatewayChat | null {
     return gatewayChats(store).gatewayFor(acc, jid);
+}
+
+/** The gateway a chat goes through or is with, for what is said of its encryption (`GatewayChats.encryptionGateway`, #60). */
+export function encryptionGateway(store: Store, acc: string, jid: string): GatewayChat | null {
+    return gatewayChats(store).encryptionGateway(acc, jid);
 }
 
 /** The gateway a chat goes through, asked of its domain when the server does not list it (`GatewayChats.gatewayOf`). */
