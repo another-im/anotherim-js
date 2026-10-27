@@ -13,6 +13,18 @@
 import { t } from '../i18n/index.js';
 import { copyText } from './clipboard.js';
 import type { IconName } from '../views/icon.js';
+import {
+    ATTACHED_SLOTS,
+    dialogMeta,
+    dialogMode,
+    readEnv,
+    slotVisible,
+    slotsTaken,
+    type AttachedSlot,
+    type DialogEnv,
+    type DialogMode,
+    type DialogSubjectContext,
+} from './dialogs.js';
 
 export interface SheetSpec {
     kind: string;
@@ -21,6 +33,27 @@ export interface SheetSpec {
     /** Stable across re-renders, so a sheet keeps its own element and state. */
     id: number;
 }
+
+/**
+ * A dialog drawn as a column beside the chat rather than over the window
+ * (state/dialogs.ts): the details column, the docked XML console. At most
+ * one per slot.
+ */
+export interface AttachedSpec {
+    kind: string;
+    props: Record<string, unknown>;
+    /** Stable while the slot keeps the same kind and props, so the column keeps its element. */
+    id: number;
+    slot: AttachedSlot;
+    /** The column's width now, when it is not the meta's: the console's, as dragged (`setColumnWidth`). */
+    columnWidth?: number;
+}
+
+/** What `Ui.show` asks: the mode for a kind opened with these props. The test seam (`usePolicy`). */
+export type DialogPolicy = (kind: string, props: Record<string, unknown>) => DialogMode;
+
+/** What the policy is told of the page now: the environment and the open conversation (`useEnv`). */
+export type UiEnv = DialogEnv & DialogSubjectContext;
 
 export interface MenuItem {
     label: string;
@@ -136,6 +169,8 @@ export type DialogSpec =
 
 export interface UiState {
     sheets: SheetSpec[];
+    /** The dialogs drawn beside the chat, in slot order (details, then console). `closeAll` leaves them. */
+    attached: AttachedSpec[];
     menu: MenuSpec | null;
     dialog: DialogSpec | null;
     toast: string;
@@ -144,11 +179,15 @@ export interface UiState {
 type Listener = (s: UiState) => void;
 
 export class Ui {
-    #state: UiState = { sheets: [], menu: null, dialog: null, toast: '' };
+    #state: UiState = { sheets: [], attached: [], menu: null, dialog: null, toast: '' };
     #listeners = new Set<Listener>();
     #seq = 0;
     #backSteps = new Map<number, () => boolean>();
     #toastTimer: ReturnType<typeof setTimeout> | undefined;
+    /** Free px at the right edge, as the shell last measured (`setRoom`); Infinity until it has. */
+    #room = Infinity;
+    #policy: DialogPolicy | null = null;
+    #env: (() => UiEnv) | null = null;
 
     get state(): UiState {
         return this.#state;
@@ -211,6 +250,116 @@ export class Ui {
         if (this.#backSteps.get(target)?.()) return true;
         this.close(target);
         return true;
+    }
+
+    /**
+     * Open a dialog where it belongs now: beside the chat when its kind can
+     * be and the policy says so (state/dialogs.ts `dialogMode`), else as a
+     * sheet, as `open`. Says which it did. In 0.7 only the openers of what
+     * was beside the chat before (the details column, the console) come
+     * here; every other opener calls `open`, which stays a sheet always.
+     */
+    show(kind: string, props: Record<string, unknown> = {}): DialogMode {
+        const mode = this.#policy ? this.#policy(kind, props) : this.#defaultPolicy(kind, props);
+        if (mode === 'attached' && dialogMeta(kind).slot) {
+            this.attach(kind, props);
+            return 'attached';
+        }
+        // 'window' is never the policy's: a kind's own Pop out opens one.
+        this.open(kind, props);
+        return 'modal';
+    }
+
+    /** Ask `fn` instead of `dialogMode` which mode `show` takes (tests, 0.8's switch); null puts the default back. */
+    usePolicy(fn: DialogPolicy | null): void {
+        this.#policy = fn;
+    }
+
+    /**
+     * What the default policy is told of the page: the shell gives the
+     * store's view (its settings, the open chat); without it, the window as
+     * it is now, the preferences at their defaults and no chat open.
+     */
+    useEnv(fn: (() => UiEnv) | null): void {
+        this.#env = fn;
+    }
+
+    /** The environment `show` asks the default policy with (`useEnv`, else the window and this Ui's room). */
+    env(): UiEnv {
+        if (this.#env) return this.#env();
+        return { ...readEnv({ settings: { get: (_k: string, d = '') => d }, ui: this }), openChat: '', activeAccount: '' };
+    }
+
+    #defaultPolicy(kind: string, props: Record<string, unknown>): DialogMode {
+        const env = this.env();
+        return dialogMode(kind, dialogMeta(kind), props, env, env);
+    }
+
+    /**
+     * Put a dialog beside the chat in its kind's slot (or `slot`), replacing
+     * whatever was there: one column per slot. The same kind with the same
+     * props keeps its id, and so its element.
+     */
+    attach(kind: string, props: Record<string, unknown> = {}, slot?: AttachedSlot): AttachedSpec {
+        const where = slot ?? dialogMeta(kind).slot;
+        if (!where) throw new Error(`anotherim: "${kind}" has no attached slot`);
+        const was = this.#state.attached.find((a) => a.slot === where);
+        if (was && was.kind === kind && shallowEqual(was.props, props)) return was;
+        const spec: AttachedSpec = { kind, props, id: ++this.#seq, slot: where };
+        const attached = [...this.#state.attached.filter((a) => a.slot !== where), spec];
+        attached.sort((a, b) => ATTACHED_SLOTS.indexOf(a.slot) - ATTACHED_SLOTS.indexOf(b.slot));
+        this.#patch({ attached });
+        return spec;
+    }
+
+    /** Put a column away: the one in this slot, or the one with this id. */
+    detach(slotOrId: AttachedSlot | number): void {
+        const attached = this.#state.attached.filter((a) => (typeof slotOrId === 'number' ? a.id !== slotOrId : a.slot !== slotOrId));
+        if (attached.length !== this.#state.attached.length) this.#patch({ attached });
+    }
+
+    /** The column in a slot, if one is attached there (shown or waiting for room). */
+    attached(slot: AttachedSlot): AttachedSpec | undefined {
+        return this.#state.attached.find((a) => a.slot === slot);
+    }
+
+    /** A column's width now (the console's, as dragged), which the room arithmetic counts. */
+    setColumnWidth(slot: AttachedSlot, px: number): void {
+        const was = this.attached(slot);
+        if (!was || was.columnWidth === px) return;
+        this.#patch({ attached: this.#state.attached.map((a) => (a === was ? { ...a, columnWidth: px } : a)) });
+    }
+
+    /** The free px at the right edge with the chat kept at its narrowest, as the shell last measured it. */
+    get room(): number {
+        return this.#room;
+    }
+
+    /** The shell's measure (`room`); every column's visibility is asked again. */
+    setRoom(px: number): void {
+        if (px === this.#room) return;
+        this.#room = px;
+        this.#patch({});
+    }
+
+    /**
+     * Whether the column in a slot is on screen: attached, and room for it
+     * (state/dialogs.ts `slotVisible`). Up without room the details column
+     * waits out of sight and the console is drawn over the window.
+     */
+    visible(slot: AttachedSlot): boolean {
+        const env = this.env();
+        return slotVisible(this.#state.attached, this.#room, dialogMeta, env)[slot];
+    }
+
+    /** What the docked console takes of the room now, 0 when it is not docked (`DialogEnv.taken`). */
+    taken(): number {
+        return slotsTaken(this.#state.attached, this.#room, dialogMeta, this.env());
+    }
+
+    /** Whether a sheet of this kind is open (with these props, when given). */
+    isModal(kind: string, props?: Record<string, unknown>): boolean {
+        return this.#state.sheets.some((s) => s.kind === kind && (!props || shallowEqual(s.props, props)));
     }
 
     /** Close every sheet of one kind (a flow that finished, say). */

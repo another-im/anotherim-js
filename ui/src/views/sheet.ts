@@ -1,4 +1,4 @@
-import { LitElement, css, html, nothing } from 'lit';
+import { LitElement, css, html, nothing, type PropertyValues } from 'lit';
 import { customElement, property } from 'lit/decorators.js';
 import { sharedStyles } from './shared-styles.js';
 import { icon } from './icon.js';
@@ -307,6 +307,19 @@ export class AimSheet extends LitElement {
     /** A column in its container rather than a layer over the window (see above). */
     @property({ type: Boolean, reflect: true }) inline = false;
 
+    /**
+     * The dialog's mode as state/dialogs.ts names it: `attached` is
+     * `inline`, `modal` is not. One state with two names, so a renderer
+     * may say either (`ctx.mode`) and nothing that styles `[inline]` moves.
+     */
+    @property({ type: String, reflect: true, noAccessor: true })
+    get mode(): 'modal' | 'attached' {
+        return this.inline ? 'attached' : 'modal';
+    }
+    set mode(value: 'modal' | 'attached') {
+        this.inline = value === 'attached';
+    }
+
     #hasActions = false;
     /** Text was typed into a field of the sheet: the scrim leaves it open. */
     #typed = false;
@@ -333,6 +346,12 @@ export class AimSheet extends LitElement {
         // and not when something else has it (a sheet opened over this one).
         this.#release?.();
         this.#release = null;
+    }
+
+    override willUpdate(changed: PropertyValues<this>) {
+        // `inline` changed, so has `mode`: said in this update, so the
+        // attribute follows.
+        if (changed.has('inline')) this.requestUpdate('mode', changed.get('inline') ? 'attached' : 'modal');
     }
 
     override firstUpdated() {
