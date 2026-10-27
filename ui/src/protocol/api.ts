@@ -718,6 +718,7 @@ export class TackyApi {
             chat: jid,
             body,
             ...sendOptions(opts),
+            ...(opts.linkPreview === false ? { link_preview: 0 as const } : {}),
             ...(opts.reply_to_ts ? { reply_to_ts: opts.reply_to_ts } : {}),
             ...(opts.mentions?.length ? { mentions: opts.mentions } : {}),
             ...(opts.thread ? { thread: opts.thread } : {}),
@@ -1641,6 +1642,13 @@ export function keptImage(b: Uint8Array<ArrayBuffer>): Uint8Array<ArrayBuffer> {
 export interface SendOptions {
     silent?: boolean;
     at?: number;
+    /**
+     * `false`: the words go without a XEP-0511 preview, nothing fetched
+     * (the composer's chip removed, state/link-previews.ts); libtacky reads
+     * it only under `link_previews` `always`. A message's own; files and
+     * albums take no such option.
+     */
+    linkPreview?: boolean;
 }
 
 /** The send's `silent` and `at`, each only when set: a send without them is as before. */

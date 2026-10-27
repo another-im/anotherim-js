@@ -99,6 +99,7 @@ import { details } from '../state/details.js';
 import { roomHeadcount, roomSubtitle } from '../state/room-headcount.js';
 import { hasTextSelection } from './text-selection.js';
 import { deepActiveElement, dialogLayout } from './sheet.js';
+import { linkPreviews } from '../state/link-previews.js';
 import { ENTER_MODE, LINK_PREVIEWS, SHOW_STICKERS, doubleEnter, linkPreviewMode, newlineEnter } from '../state/preferences.js';
 import './sticker-picker.js';
 import { strangerAddress } from '../state/stranger-name.js';
@@ -1205,6 +1206,8 @@ export class AimChatView extends LitElement {
             store.onSent((acc, jid) => this.#sentFromHere(acc, jid)),
             store.ui.subscribe(() => this.#onUi()),
             drafts(store).subscribe(() => this.#onDrafts()),
+            // The composer's link preview came, or went (state/link-previews.ts).
+            linkPreviews(store).subscribe(bump),
             mentionAsks(store).subscribe(() => this.#onMentionAsk()),
             typing(store).subscribe(bump),
             selection(store).subscribe(bump),
@@ -2891,11 +2894,21 @@ export class AimChatView extends LitElement {
             @draft-input=${(e: CustomEvent<{ text: string }>) => {
                 drafts(store).setText(this.acc, chat.jid, e.detail.text);
                 typing(store).typed(this.acc, chat.jid, e.detail.text);
+                // Under Send and show, the preview the words will carry (an edit carries none).
+                linkPreviews(store).typed(this.acc, chat.jid, drafts(store).get(this.acc, chat.jid).editing ? '' : e.detail.text);
             }}
+            .linkPreview=${d.editing ? null : linkPreviews(store).chip(this.acc, chat.jid)}
+            @link-preview-dismiss=${() => linkPreviews(store).dismiss(this.acc, chat.jid)}
             .mentionSource=${mentionSource(store, this.acc, chat)}
             @compose=${(e: CustomEvent<MentionsDetail>) => {
                 typing(store).sent(this.acc, chat.jid);
-                const opts = { ...(e.detail?.silent ? { silent: true } : {}), ...(e.detail?.at ? { at: e.detail.at } : {}) };
+                // A preview removed from the chip goes as `-link_preview 0`.
+                const words = drafts(store).get(this.acc, chat.jid).text.trim();
+                const opts = {
+                    ...(e.detail?.silent ? { silent: true } : {}),
+                    ...(e.detail?.at ? { at: e.detail.at } : {}),
+                    ...linkPreviews(store).take(this.acc, chat.jid, words),
+                };
                 drafts(store).send(this.acc, chat.jid, e.detail?.mentions, opts);
             }}
             @edit-newest=${this.#onEditNewest}

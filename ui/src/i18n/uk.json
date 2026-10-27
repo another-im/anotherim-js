@@ -2556,5 +2556,6 @@
     "Show received": "Показувати отримані",
     "Send and show": "Надсилати й показувати",
     "Send and show: the site sees your address when you send a link. Received previews are never fetched.": "Надсилати й показувати: сайт бачить вашу адресу, коли ви надсилаєте посилання. Отримані перегляди ніколи не завантажуються.",
-    "Link preview: {title}": "Попередній перегляд посилання: {title}"
+    "Link preview: {title}": "Попередній перегляд посилання: {title}",
+    "Remove link preview": "Прибрати попередній перегляд посилання"
 }

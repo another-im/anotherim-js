@@ -14,6 +14,9 @@ import { sectionId } from '../src/views/preferences.js';
 import '../src/views/overlays.js';
 import type { AimOverlays } from '../src/views/overlays.js';
 import { WAIT } from './timing.js';
+import { firstHttpsLink, linkPreviews } from '../src/state/link-previews.js';
+import '../src/views/composer.js';
+import type { AimComposer } from '../src/views/composer.js';
 
 /*
  * Link previews (XEP-0511, #41): the card under a message's words, drawn only
@@ -220,19 +223,110 @@ describe('the mock', () => {
         }
     });
 
-    it('attaches a preview to a sent link under Send and show, none under Show received', async () => {
-        for (const [mode, n] of [
-            ['always', 1],
-            ['sender', 0],
+    it('attaches a preview to a sent link under Send and show, none under Show received or with -link_preview 0', async () => {
+        for (const [mode, opts, n] of [
+            ['always', {}, 1],
+            ['always', { linkPreview: false }, 0],
+            ['sender', {}, 0],
         ] as const) {
             const store = await mock({ link_previews: mode });
             const acc = store.state.activeAccount;
             const chat = store.state.chats.find((c) => !c.groupchat)!.jid;
             const rows: Message[] = [];
             store.backend.on('message', 'New', (e) => rows.push((e as unknown as { message: Message }).message));
-            await store.api.messageSend(acc, chat, `the book ${BOOK_URL}`);
+            await store.api.messageSend(acc, chat, `the book ${BOOK_URL}`, opts);
             await vi.waitFor(() => expect(rows.length).toBeGreaterThan(0), WAIT);
-            expect(rows.at(-1)!.link_metadata?.length ?? 0).toBe(n);
+            expect(rows.at(-1)!.link_metadata?.length ?? 0, `${mode} ${JSON.stringify(opts)}`).toBe(n);
         }
+    });
+
+    it('sends link_preview 0 on the wire only when the preview was removed', async () => {
+        const store = await mock();
+        const req = vi.spyOn(store.backend, 'request');
+        const acc = store.state.activeAccount;
+        await store.api.messageSend(acc, 'x@example.org', 'a', { linkPreview: false });
+        await store.api.messageSend(acc, 'x@example.org', 'b');
+        const sent = req.mock.calls.filter((c) => c[0] === 'message' && c[1] === 'send').map((c) => c[2] as Record<string, unknown>);
+        expect(sent[0]!.link_preview).toBe(0);
+        expect('link_preview' in sent[1]!).toBe(false);
+    });
+});
+
+describe('the composer chip', () => {
+    async function mock(settings: Record<string, string> = {}) {
+        const backend = new Backend(new MockTransport({ autoScript: false, settings }), { timeoutMs: 2000 });
+        await backend.start();
+        const store = new Store(backend);
+        await store.begin();
+        await store.settings.read(LINK_PREVIEWS).catch(() => '');
+        return store;
+    }
+
+    it('takes the first https address the words have, as typed', () => {
+        expect(firstHttpsLink(`see http://a.example/ and ${TRAIL_URL}.`)).toBe(TRAIL_URL);
+        expect(firstHttpsLink('www.example.org only')).toBe('');
+        expect(firstHttpsLink('`https://in.code/` no')).toBe('');
+        expect(firstHttpsLink('nothing')).toBe('');
+    });
+
+    it('under Send and show: the preview as the typing rests, removed with the cross, and the send told so', async () => {
+        const store = await mock({ link_previews: 'always' });
+        const lp = linkPreviews(store);
+        const acc = store.state.activeAccount;
+        lp.typed(acc, 'x@example.org', `look ${TRAIL_URL}`);
+        expect(lp.chip(acc, 'x@example.org')).toBeNull();
+        await vi.waitFor(() => expect(lp.chip(acc, 'x@example.org')?.title).toBe(MOCK_LINK_PREVIEWS[TRAIL_URL]!.title), WAIT);
+        // More words, the same address: the same preview.
+        lp.typed(acc, 'x@example.org', `look ${TRAIL_URL} now`);
+        expect(lp.chip(acc, 'x@example.org')).not.toBeNull();
+        lp.dismiss(acc, 'x@example.org');
+        expect(lp.chip(acc, 'x@example.org')).toBeNull();
+        expect(lp.take(acc, 'x@example.org', `look ${TRAIL_URL} now`)).toEqual({ linkPreview: false });
+        // Gone with the send; a send left alone says nothing.
+        expect(lp.take(acc, 'x@example.org', `look ${TRAIL_URL} now`)).toEqual({});
+    });
+
+    it('a page with no preview, or a link taken out, is no chip', async () => {
+        const store = await mock({ link_previews: 'always' });
+        const lp = linkPreviews(store);
+        const acc = store.state.activeAccount;
+        lp.typed(acc, 'x@example.org', 'https://unknown.example/');
+        await new Promise((r) => setTimeout(r, 1200));
+        expect(lp.chip(acc, 'x@example.org')).toBeNull();
+        lp.typed(acc, 'x@example.org', TRAIL_URL);
+        await vi.waitFor(() => expect(lp.chip(acc, 'x@example.org')).not.toBeNull(), WAIT);
+        lp.typed(acc, 'x@example.org', 'no link now');
+        expect(lp.chip(acc, 'x@example.org')).toBeNull();
+    });
+
+    it('under Show received: nothing asked, no chip', async () => {
+        const store = await mock();
+        const req = vi.spyOn(store.backend, 'request');
+        const lp = linkPreviews(store);
+        const acc = store.state.activeAccount;
+        lp.typed(acc, 'x@example.org', TRAIL_URL);
+        await new Promise((r) => setTimeout(r, 1000));
+        expect(lp.chip(acc, 'x@example.org')).toBeNull();
+        expect(req.mock.calls.some((c) => c[0] === 'linkmeta')).toBe(false);
+        expect(lp.take(acc, 'x@example.org', TRAIL_URL)).toEqual({});
+    });
+
+    it('is drawn over the field with the site, title and picture, its cross firing link-preview-dismiss', async () => {
+        const el = document.createElement('aim-composer') as AimComposer;
+        el.linkPreview = MOCK_LINK_PREVIEWS[TRAIL_URL]!;
+        document.body.append(el);
+        await el.updateComplete;
+        const chip = el.shadowRoot!.querySelector('.link-chip')!;
+        expect(chip.querySelector('strong')!.textContent).toBe('Trails');
+        expect(chip.textContent).toContain('Lake loop');
+        expect(chip.querySelector('img')!.getAttribute('src')!.startsWith('data:image/png;base64,')).toBe(true);
+        let fired = 0;
+        el.addEventListener('link-preview-dismiss', () => fired++);
+        chip.querySelector<HTMLButtonElement>('.x')!.click();
+        expect(fired).toBe(1);
+        el.linkPreview = { url: 'https://a.example/', title: 'A', image: 'https://tracker.example/p.png' };
+        await el.updateComplete;
+        expect(el.shadowRoot!.querySelector('.link-chip img')).toBeNull();
+        expect(el.shadowRoot!.querySelector('.link-chip strong')!.textContent).toBe('a.example');
     });
 });

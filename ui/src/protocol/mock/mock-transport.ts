@@ -1,6 +1,5 @@
 import type { Args, InboundFrame, JsonValue, OutboundFrame } from '../frames.js';
 import { MOCK_LINK_PREVIEWS, mockPreviewsFor } from './link-previews.js';
-import type { LinkMetadata } from '../generated/api.js';
 import type { Attachment, ChatEntry, DeviceLink, Message, MessageContent, RosterItem, StorageStatus } from '../model.js';
 import type { Transport, TransportFiles } from '../transport.js';
 import { deviceLoginUri, parseXmppUri } from '../xmpp-uri.js';
@@ -775,11 +774,11 @@ export class MockTransport implements Transport {
                     ? (this.#history[jid] ?? []).find((m) => m.own_id === thread || m.origin_id === thread || m.server_id === thread)
                     : undefined;
                 const body = String(args.body ?? '');
-                // XEP-0511 as libtacky attaches it: what the composer handed
-                // over (none when its preview was removed), else, under
-                // `link_previews` `always`, the page's (mock/link-previews.ts).
-                const given = Array.isArray(args.link_metadata) ? (args.link_metadata as unknown as LinkMetadata[]) : null;
-                const previews = given ?? (this.#settings.get('link_previews') === 'always' ? mockPreviewsFor(body) : []);
+                // XEP-0511 as libtacky attaches it: under `link_previews`
+                // `always` the page's (mock/link-previews.ts), unless the
+                // composer's preview was removed (`link_preview` false).
+                const off = args.link_preview === false || args.link_preview === 0;
+                const previews = !off && this.#settings.get('link_previews') === 'always' ? mockPreviewsFor(body) : [];
                 this.#outgoing(jid, { type: 'text', body }, {
                     ...(previews.length ? { link_metadata: previews } : {}),
                     ...(args.thread ? { thread: String(args.thread) } : {}),

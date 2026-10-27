@@ -302,7 +302,7 @@ export class Drafts {
         // options go with the files and their caption too (libtacky sends a
         // scheduled caption a second after its file); a plain send is
         // called as it always was.
-        const plain = !opts.silent && !opts.at;
+        const plain = !opts.silent && !opts.at && opts.linkPreview !== false;
         if (d.tray.length >= 2) {
             const files = d.tray.map((f) => f.file);
             if (plain) this.#store.sendAlbum(files, body, replyTo, mentions);

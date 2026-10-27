@@ -2,7 +2,8 @@ import { LitElement, css, html, nothing, type PropertyValues } from 'lit';
 import { customElement, property, query, state } from 'lit/decorators.js';
 import type { QueuedFile } from '../state/drafts.js';
 import { matchCommands, type SlashCommand } from '../state/bot-commands.js';
-import type { PreviewKind } from '../protocol/model.js';
+import type { LinkMetadata, PreviewKind } from '../protocol/model.js';
+import { safeImage } from './rows/link-card.js';
 import { sharedStyles } from './shared-styles.js';
 import { icon, KIND_ICON } from './icon.js';
 import { VIDEO_NOTE_MAX_MS, VoiceRecorder, type NoteDevices, type NoteKind } from '../state/voice-recorder.js';
@@ -505,6 +506,14 @@ export class AimComposer extends LitElement {
                 flex: 0 0 auto;
             }
 
+            .banner.link-chip .thumb {
+                width: 36px;
+                height: 36px;
+                border-radius: var(--radius-control);
+                object-fit: cover;
+                flex: 0 0 auto;
+            }
+
             .banner.forward strong {
                 color: var(--accent);
             }
@@ -704,6 +713,12 @@ export class AimComposer extends LitElement {
 
     /** Files waiting to go with the next send. */
     @property({ attribute: false }) tray: QueuedFile[] = [];
+
+    /**
+     * The preview the message will carry (Send and show, state/link-previews.ts):
+     * a chip over the field, its cross firing `link-preview-dismiss`.
+     */
+    @property({ attribute: false }) linkPreview: LinkMetadata | null = null;
 
     /**
      * Enter adds a line and arms the send; the next Enter sends (ENTER_MODE,
@@ -960,7 +975,7 @@ export class AimComposer extends LitElement {
             recorder: this.voice,
             disabled: this.disabled,
         }) === 'record';
-        return html`${this.#banner()} ${this.#tray()} ${this.rec ? this.#circle(this.rec) : nothing}
+        return html`${this.#banner()} ${this.#linkChip()} ${this.#tray()} ${this.rec ? this.#circle(this.rec) : nothing}
             ${this.voiceError ? html`<p class="voice-error" role="alert">${this.voiceError}</p>` : nothing}
             ${this.hint && !this.voiceError ? html`<p class="record-hint" role="status">${this.hint}</p>` : nothing}
             ${this.armed ? html`<p class="record-hint enter-hint" role="status">${t('Enter again to send')}</p>` : nothing}
@@ -1359,6 +1374,40 @@ export class AimComposer extends LitElement {
                 @click=${() => this.#fire('cancel-banner', {})}
             >
                 ${icon('close', 16)}<span class="sr-only">${b.cancel}</span>
+            </button>
+        </div>`;
+    }
+
+    /** The link preview going with the words: the picture, the site and the title, and a cross. */
+    #linkChip() {
+        const p = this.linkPreview;
+        if (!p) return nothing;
+        const image = safeImage(p.image);
+        let site = p.site ?? '';
+        if (!site) {
+            try {
+                site = new URL(p.url).hostname.replace(/^www\./, '');
+            } catch {
+                site = p.url;
+            }
+        }
+        const label = t('Remove link preview');
+        return html`<div class="banner link-chip" role="status">
+            <span class="bar"></span>
+            ${image ? html`<img class="thumb" src=${image} alt="" />` : nothing}
+            <span class="text">
+                <strong dir="auto">${site}</strong>
+                <span dir="auto">${p.title || p.description || p.url}</span>
+            </span>
+            <button
+                class="x"
+                type="button"
+                title=${label}
+                @pointerdown=${this.#keepCaret}
+                @mousedown=${this.#keepCaret}
+                @click=${() => this.#fire('link-preview-dismiss', {})}
+            >
+                ${icon('close', 16)}<span class="sr-only">${label}</span>
             </button>
         </div>`;
     }

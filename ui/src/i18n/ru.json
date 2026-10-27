@@ -2556,5 +2556,6 @@
     "Show received": "Показывать полученные",
     "Send and show": "Отправлять и показывать",
     "Send and show: the site sees your address when you send a link. Received previews are never fetched.": "Отправлять и показывать: сайт видит ваш адрес, когда вы отправляете ссылку. Полученные превью никогда не загружаются.",
-    "Link preview: {title}": "Превью ссылки: {title}"
+    "Link preview: {title}": "Превью ссылки: {title}",
+    "Remove link preview": "Убрать превью ссылки"
 }

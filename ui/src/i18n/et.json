@@ -2408,5 +2408,6 @@
     "Show received": "Näita saadud",
     "Send and show": "Saada ja näita",
     "Send and show: the site sees your address when you send a link. Received previews are never fetched.": "Saada ja näita: lingi saatmisel näeb sait sinu aadressi. Saadud eelvaateid ei laadita kunagi alla.",
-    "Link preview: {title}": "Lingi eelvaade: {title}"
+    "Link preview: {title}": "Lingi eelvaade: {title}",
+    "Remove link preview": "Eemalda lingi eelvaade"
 }

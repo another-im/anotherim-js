@@ -24,8 +24,9 @@ talks to the server.
   fetched to show a preview, so no site learns you read it. Settings,
   Privacy and security, Link previews: Never, Show received (the
   default) or Send and show, where a link you send gets a preview too
-  and the site sees your address when you send it (libtacky 1.1.6,
-  XEP-0511).
+  and the site sees your address when you send it. With Send and show,
+  the preview shows over the message field as you type the link; its
+  cross sends the message without one (libtacky 1.1.6, XEP-0511).
 
 **Changed**
 - **Offline mode.** One switch, Offline mode in the "…" menu and the
