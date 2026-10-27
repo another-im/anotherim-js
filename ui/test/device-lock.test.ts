@@ -331,7 +331,7 @@ describe('the privacy page’s line', () => {
         expect(lockLine(split, null)).toBe(
             'Your messages close when the phone locks and reopen when you unlock it. Once the app is closed in recent apps, or the phone restarts, they open again with your fingerprint, face or screen lock.',
         );
-        expect(lockLine(split, { os: 'macos', presence: { available: true, hardware: true, kind: 'secure-enclave' } })).toContain('when the Mac locks');
+        expect(lockLine(split, { os: 'macos', presence: { available: true, hardware: true, kind: 'secure-enclave' } })).toContain('when the Mac sleeps');
         expect(lockLine(split, { os: 'windows', presence: { available: true, hardware: true, kind: 'windows-hello' } })).toContain('Windows Hello');
     });
 

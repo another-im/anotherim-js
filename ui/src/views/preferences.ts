@@ -2194,7 +2194,7 @@ export function lockLine(c: Pick<StorageControl, 'split' | 'deviceTiers' | 'devi
     if (!c.split) return '';
     if (dk) {
         const p = dk.presence;
-        if (dk.os === 'macos' && p?.available) return t('Your messages lock when the Mac locks and open again with Touch ID or your password.');
+        if (dk.os === 'macos' && p?.available) return t('Your messages lock when the Mac sleeps and open again with Touch ID or your password.');
         if (dk.os === 'windows' && p?.kind === 'windows-hello') return t('Your messages lock when the PC locks and open again with Windows Hello.');
         return '';
     }

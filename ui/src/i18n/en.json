@@ -1955,7 +1955,7 @@
   "Your messages close when the file transfer ends. Until then they stay hidden.": "",
   "Your messages close when the phone locks and reopen when you unlock it. Once the app is closed in recent apps, or the phone restarts, they open again with your fingerprint, face or screen lock.": "",
   "Your messages closed when the phone locked, and this time they need your fingerprint, face or screen lock to open again.": "",
-  "Your messages lock when the Mac locks and open again with Touch ID or your password.": "",
+  "Your messages lock when the Mac sleeps and open again with Touch ID or your password.": "",
   "Your messages lock when the PC locks and open again with Windows Hello.": "",
   "Your messages open only with your fingerprint, face or screen lock.": "",
   "Your name": "",

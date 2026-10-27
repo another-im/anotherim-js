@@ -1857,6 +1857,55 @@ fn device_lock(cx: &Ctx) {
     quiet(&unlocked);
 }
 
+/// The Mac's sleep, wake and screen lock as its notifications say them
+/// (device_lock.rs MacLock; the user, 2026-10-27: "it should ask only
+/// after first launch and after suspend resume"): the screen's lock only
+/// holds the prompt; the sleep closes the tier; the unlock after the wake
+/// brings the prompt and calls a held close off.
+fn mac_lock(cx: &Ctx) {
+    use crate::device_lock::{MacEvent, PAGE_EVENT, PAGE_SCREEN_OFF_EVENT, PAGE_UNLOCK_EVENT};
+    use crate::device_lock_watch::mac_heard;
+    let main = cx.main();
+    let locked = hear(&cx.app, PAGE_EVENT);
+    let off = hear(&cx.app, PAGE_SCREEN_OFF_EVENT);
+    let unlocked = hear(&cx.app, PAGE_UNLOCK_EVENT);
+    let closes = || sent().iter().filter(|f| f.starts_with(r#"["storage","close_main",{},"#)).count();
+    let cancels = || sent().iter().filter(|f| f.starts_with(r#"["storage","close_main",{"cancel":true},"#)).count();
+    let (closed, cancelled) = (closes(), cancels());
+    // The screen saver's lock: held, nothing closed.
+    mac_heard(&cx.app, MacEvent::ScreenLocked);
+    assert_eq!(next(&off), Value::Null);
+    assert_eq!(ok(&main, "device_screen_locked", json!({})), json!(true));
+    mac_heard(&cx.app, MacEvent::ScreenUnlocked);
+    assert_eq!(next(&unlocked), Value::Null);
+    assert_eq!(ok(&main, "device_screen_locked", json!({})), json!(false));
+    quiet(&locked);
+    assert_eq!((closes(), cancels()), (closed, cancelled), "the screen's lock closes nothing");
+    // The sleep closes; the wake holds until the unlock.
+    mac_heard(&cx.app, MacEvent::ScreenLocked);
+    assert_eq!(next(&off), Value::Null);
+    mac_heard(&cx.app, MacEvent::WillSleep);
+    assert_eq!(next(&locked), Value::Null);
+    until("the sleep's close asked of libtacky", || closes() == closed + 1);
+    mac_heard(&cx.app, MacEvent::DidWake);
+    assert_eq!(ok(&main, "device_screen_locked", json!({})), json!(true), "held behind the lock screen after the wake");
+    // Unlocked inside the wake's wait: told once the wait is over.
+    mac_heard(&cx.app, MacEvent::ScreenUnlocked);
+    assert_eq!(next(&unlocked), Value::Null, "the prompt comes at the unlock");
+    assert_eq!(ok(&main, "device_screen_locked", json!({})), json!(false));
+    until("a held close called off", || cancels() == cancelled + 1);
+    // A wake with no lock said: the prompt once the wait is over, by itself.
+    mac_heard(&cx.app, MacEvent::WillSleep);
+    assert_eq!(next(&locked), Value::Null);
+    mac_heard(&cx.app, MacEvent::DidWake);
+    assert_eq!(ok(&main, "device_screen_locked", json!({})), json!(true));
+    assert_eq!(next(&unlocked), Value::Null, "told after the wake's wait");
+    assert_eq!(ok(&main, "device_screen_locked", json!({})), json!(false));
+    quiet(&locked);
+    quiet(&off);
+    quiet(&unlocked);
+}
+
 /// What GDK tells the frame that Tauri does not: the compositor come or
 /// gone, and the window tiled; and a touch on the edge of a window that
 /// draws no frame of its own, or cannot be resized, or is maximised.
@@ -2085,6 +2134,7 @@ fn the_app_on_a_real_display() {
                 ("consoles", consoles),
                 ("consoles_gone", consoles_gone),
                 ("device_lock", device_lock),
+                ("mac_lock", mac_lock),
                 ("missing_arguments", missing_arguments),
                 ("odd_ends", odd_ends),
                 ("page_windows", page_windows),

@@ -103,7 +103,7 @@ tauri = { version = "2", optional = true, features = ["tray-icon", "image-png"] 
 # already link.
 [target.'cfg(target_os = "macos")'.dependencies]
 objc2 = { version = "0.6", optional = true }
-objc2-app-kit = { version = "0.3", optional = true, default-features = false, features = ["std", "NSResponder", "NSView", "NSWindow", "NSControl", "NSButton", "NSToolbar", "NSPasteboard", "NSImageRep", "NSBitmapImageRep"] }
+objc2-app-kit = { version = "0.3", optional = true, default-features = false, features = ["std", "NSResponder", "NSView", "NSWindow", "NSWorkspace", "NSControl", "NSButton", "NSToolbar", "NSPasteboard", "NSImageRep", "NSBitmapImageRep"] }
 # The screen's lock and unlock (src/device_lock_watch.rs): the distributed
 # notification centre, a block per name.
 objc2-foundation = { version = "0.3", optional = true, default-features = false, features = ["std", "NSGeometry", "NSString", "NSData", "NSDictionary", "NSError", "NSDistributedNotificationCenter", "NSNotification", "NSOperation", "block2"] }

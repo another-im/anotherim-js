@@ -35,8 +35,11 @@ import { SCREEN_PROTECT, applyScreenProtect, screenProtectKind, screenProtected 
  * screen opens again (`LOCK_CHAT`); where no copy of the key could be kept
  * for that, they close all the same and the gate says why it asks
  * (`NO_RELOCK`). On the desktop
- * the Mac's screen lock and Windows' session lock close them
- * (src-tauri/src/device_lock.rs). Either way the shell itself
+ * the Mac's sleep and Windows' session lock close them
+ * (src-tauri/src/device_lock.rs); the Mac's screen lock (the lock screen,
+ * the screen saver, the display's sleep after an idle timeout) does not
+ * (the user, 2026-10-27: "macos build locking too by timeout.. it should
+ * ask only after first launch and after suspend resume"). Either way the shell itself
  * asks libtacky to close the main tier (`storage close_main`): the stores
  * of the messages are shut and K2 dropped, the accounts stay connected in
  * the call tier, so calls still ring, and what arrives meanwhile is kept
@@ -59,8 +62,9 @@ import { SCREEN_PROTECT, applyScreenProtect, screenProtectKind, screenProtected 
  * - The device locked (Android's `__anotherDeviceLocked`, the desktop's
  *   `device-locked` event): `locks` counts it, so the gate puts its prompt
  *   up again at the next show even when the tier was closed already.
- * - The screen is locked (the desktop's `device-locked`, Android's
- *   `__anotherScreenOff` and its locks that close the messages): until it
+ * - The screen is locked (the desktop's `device-locked` and the Mac's
+ *   `device-screen-off`, Android's `__anotherScreenOff` and its locks that
+ *   close the messages): until it
  *   is unlocked (`device-unlocked`, `__anotherScreenUnlocked`) the gate
  *   holds its prompt, which could only fail behind the lock screen, and at
  *   the unlock `unlocks` counts it and the prompt comes by itself (the
@@ -109,6 +113,10 @@ export class DeviceLock extends Observable {
                         this.screenOff();
                         this.locked();
                     });
+                    // The Mac's screen locked with the messages left open
+                    // (src-tauri/src/device_lock.rs MacLock): the prompt,
+                    // if the gate is up, waits for the unlock.
+                    void m.listen('device-screen-off', () => this.screenOff());
                     void m.listen('device-unlocked', () => this.screenUnlocked());
                 })
                 .catch(() => undefined);
