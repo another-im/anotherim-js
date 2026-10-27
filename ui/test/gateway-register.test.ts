@@ -181,6 +181,77 @@ describe('registering with a gateway (GatewayRegistration)', () => {
     });
 });
 
+describe('Back from the QR code to the choice of method (#55)', () => {
+    async function linkSheet() {
+        const { transport, backend } = await fakeBackend();
+        const store = new Store(backend);
+        gateways(store).apply(ACC, [TG]);
+        store.ui.open('gateway-register', { acc: ACC, jid: 'tg.x', name: 'Telegram' });
+        const id = store.ui.state.sheets.at(-1)!.id;
+        const el = document.createElement('aim-gateway-register') as AimGatewayRegister;
+        el.store = store;
+        el.acc = ACC;
+        el.jid = 'tg.x';
+        el.name = 'Telegram';
+        el.sheetId = id;
+        document.body.appendChild(el);
+        await el.updateComplete;
+        return { transport, store, el, id, root: el.shadowRoot! };
+    }
+
+    it('goes back from the QR code to the method, asks the gateway nothing, and drops the held round', async () => {
+        vi.useFakeTimers();
+        const { transport, store, el, id, root } = await linkSheet();
+        transport.answer('gateway', 'registration', { registered: false, instructions: 'Link your Telegram account.', form: PHONE as unknown as JsonValue });
+        await vi.advanceTimersByTimeAsync(0);
+        await el.updateComplete;
+        // The first stage has no Back: Esc closes the sheet as before.
+        expect(root.querySelector('.back')).toBeNull();
+        expect(el.registration!.canGoBack).toBe(false);
+        root.querySelector<HTMLButtonElement>('.next')!.click();
+        transport.answer('gateway', 'register', { registered: false, form: QR as unknown as JsonValue, media: { qr: { type: 'image/png', data: 'AAAA' } } });
+        await vi.advanceTimersByTimeAsync(0);
+        await el.updateComplete;
+        expect(el.registration!.state.form).toEqual(QR);
+        // The QR code goes again by itself; Back while that round is held.
+        await vi.advanceTimersByTimeAsync(AUTO_ROUND_MS);
+        expect(transport.calls('gateway', 'register')).toHaveLength(2);
+        const asked = transport.calls('gateway', 'registration').length;
+        root.querySelector<HTMLButtonElement>('.back')!.click();
+        await el.updateComplete;
+        expect(el.registration!.state).toMatchObject({ phase: 'form', form: PHONE, instructions: 'Link your Telegram account.', error: '' });
+        expect(root.querySelector('.back')).toBeNull();
+        expect(root.querySelector('.next')).not.toBeNull();
+        // The held round's answer is too late: the method stays.
+        transport.answer('gateway', 'register', { registered: false, form: QR as unknown as JsonValue });
+        await vi.advanceTimersByTimeAsync(AUTO_ROUND_MS * 2);
+        expect(el.registration!.state.form).toEqual(PHONE);
+        expect(transport.calls('gateway', 'register')).toHaveLength(2);
+        expect(transport.calls('gateway', 'registration')).toHaveLength(asked);
+        // The phone number this time: a new login, from the method stage.
+        el.registration!.submit({ phone: ['+3725551234'] });
+        expect(transport.calls('gateway', 'register')[2]![0]).toMatchObject({ form: PHONE, values: { phone: '+3725551234' } });
+        transport.answer('gateway', 'register', { registered: false, form: CODE as unknown as JsonValue });
+        await vi.advanceTimersByTimeAsync(0);
+        // Esc on the code stage goes back too, and closes the sheet only from the method.
+        expect(store.ui.back(id)).toBe(true);
+        expect(el.registration!.state.form).toEqual(PHONE);
+        expect(store.ui.state.sheets.some((s) => s.id === id)).toBe(true);
+        expect(store.ui.back(id)).toBe(true);
+        expect(store.ui.state.sheets.some((s) => s.id === id)).toBe(false);
+    });
+
+    it('has no Back when the gateway never offered the choice (the sheet opened on a login under way)', async () => {
+        const { transport, el, root } = await linkSheet();
+        transport.answer('gateway', 'registration', { registered: false, form: QR as unknown as JsonValue });
+        await flush();
+        await el.updateComplete;
+        expect(root.querySelector('.back')).toBeNull();
+        expect(el.registration!.back()).toBe(false);
+        el.registration!.dispose();
+    });
+});
+
 describe('the Link sheet and Unlink in Service discovery', () => {
     async function browser() {
         const { transport, backend } = await fakeBackend();

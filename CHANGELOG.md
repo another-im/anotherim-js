@@ -124,6 +124,12 @@ talks to the server.
   least 240 px, less only on a narrow phone), sharp and on white in Day
   and Night, and the gateway's instructions are said once, not twice
   and no longer in red. Fixes #56.
+- **Back from the Telegram QR code.** While linking Telegram, Back (the
+  button, Esc or the phone's back gesture) on the QR code or the login
+  code returns to the choice between QR code and phone number instead
+  of closing the window, and choosing the phone number then starts a
+  new login at the gateway. Fixes #55 (with the Telegram gateway's own
+  fix, which drops an abandoned QR login at once).
 
 ## 0.7.5-rc1 — 2026-10-27
 

@@ -1011,6 +1011,11 @@ SCREENS = [
         ('the QR code centred, at least 240 px (or the whole width on a narrow screen), square, on white', f"(() => {{ const d = {GREG}.querySelector('aim-data-form').shadowRoot; const i = d.querySelector('img.media.code').getBoundingClientRect(); const f = d.querySelector('form').getBoundingClientRect(); const bg = getComputedStyle(d.querySelector('img.media.code')).backgroundColor; return Math.abs((i.left - f.left) - (f.right - i.right)) <= 2 && (i.width >= 240 || i.width >= f.width - 1) && Math.abs(i.width - i.height) <= 1 && bg === 'rgb(255, 255, 255)'; }})()"),
         ('the instructions once, and no red line while the code waits to be scanned', f"(() => {{ const d = {GREG}.querySelector('aim-data-form').shadowRoot; const own = {GREG}.querySelector('.instructions'); const form = d.querySelector('.instructions'); return !(own && form && own.textContent.trim() === form.textContent.trim()) && !{GREG}.querySelector('.refused'); }})()"),
         ('nothing sideways', "document.documentElement.scrollWidth <= window.innerWidth"),
+        # #55: Back on the QR code returns to the choice of method, not out of the sheet.
+        ('Back beside the QR code', f"!!{GREG}.querySelector('.back')"),
+        f"{GREG}.querySelector('.back').click()",
+        "",
+        ('Back brings the choice of method again, the sheet still open, with Next', f"(() => {{ const d = {GREG}.querySelector('aim-data-form').shadowRoot; return !!d.querySelector('select') && !d.querySelector('img.media') && !!{GREG}.querySelector('.next') && !{GREG}.querySelector('.back'); }})()"),
     ], '', None, 'day'),
     # Contacts, the account menu's Contacts: one window (the user,
     # 2026-10-25: "make single window for contacts and bookmarks management.

@@ -67,12 +67,16 @@ export class AimGatewayRegister extends LitElement {
 
     @property({ type: String }) name = '';
 
+    /** The sheet's id, for Esc and the Android back gesture (`Ui.onBack`). */
+    @property({ type: Number }) sheetId = 0;
+
     @state() private reg!: RegistrationState;
 
     @state() private incomplete = false;
 
     #ctl: GatewayRegistration | undefined;
     #display = displayFormCache();
+    #offBack: (() => void) | undefined;
 
     override connectedCallback() {
         super.connectedCallback();
@@ -82,10 +86,14 @@ export class AimGatewayRegister extends LitElement {
         this.reg = this.#ctl.state;
         this.#ctl.subscribe((s) => (this.reg = s));
         this.#ctl.start();
+        // Esc and the Android back gesture go back to the choice of method
+        // from a later stage before they close the sheet (#55).
+        if (this.sheetId) this.#offBack = this.store.ui.onBack(this.sheetId, () => this.#back());
     }
 
     override disconnectedCallback() {
         super.disconnectedCallback();
+        this.#offBack?.();
         this.#ctl?.dispose();
     }
 
@@ -127,6 +135,9 @@ export class AimGatewayRegister extends LitElement {
 
             <button slot="actions" class="btn btn--quiet dismiss" @click=${this.#close}>${over ? t('Close') : t('Cancel')}</button>
             <span slot="actions" class="spacer"></span>
+            ${this.#ctl?.canGoBack
+                ? html`<button slot="actions" class="btn btn--quiet back" @click=${() => this.#back()}>${t('Back')}</button>`
+                : nothing}
             ${r.phase === 'failed'
                 ? html`<button slot="actions" class="btn btn--quiet again" @click=${() => this.#ctl?.start()}>${t('Start over')}</button>`
                 : nothing}
@@ -134,6 +145,12 @@ export class AimGatewayRegister extends LitElement {
                 ? html`<button slot="actions" class="btn next" ?disabled=${r.phase === 'sending'} @click=${() => this.#next()}>${t('Next')}</button>`
                 : nothing}
         </aim-sheet>`;
+    }
+
+    /** Back to the choice of method; false when there is none to go back to. */
+    #back(): boolean {
+        this.incomplete = false;
+        return this.#ctl?.back() ?? false;
     }
 
     #next() {
@@ -153,7 +170,7 @@ export class AimGatewayRegister extends LitElement {
     };
 }
 
-registerSheet('gateway-register', (props, { store }) => {
+registerSheet('gateway-register', (props, { store, id }) => {
     const jid = String(props.jid ?? '');
     const acc = String(props.acc ?? store.state.activeAccount);
     const g = gateways(store).find(acc, jid);
@@ -162,6 +179,7 @@ registerSheet('gateway-register', (props, { store }) => {
         .acc=${acc}
         .jid=${jid}
         .name=${String(props.name ?? '') || (g ? g.name || networkName(g.kind) : '')}
+        .sheetId=${id}
     ></aim-gateway-register>`;
 });
 

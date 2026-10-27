@@ -52,6 +52,14 @@ export function waitingStage(form: WireForm | null): boolean {
     return (type === REGISTER_NS || GATEWAY_LOGIN_FORMS.includes(type)) && (value('step') === 'qr' || value('step') === 'wait');
 }
 
+/** The hidden `step` a gateway's login stage carries (tackygram's docs/linking.md), '' for any other form. */
+export function stageStep(form: WireForm | null): string {
+    if (!form) return '';
+    const value = (v: string) => form.fields.find((f) => f.var === v)?.value?.[0] ?? '';
+    const type = value('FORM_TYPE');
+    return type === REGISTER_NS || GATEWAY_LOGIN_FORMS.includes(type) ? value('step') : '';
+}
+
 /**
  * Linking an account to a gateway the standard way (XEP-0100 4.1): XEP-0077
  * registration with it, through libtacky's `gateway registration` and
@@ -70,6 +78,12 @@ export class GatewayRegistration {
     #gen = 0;
     #timer: ReturnType<typeof setTimeout> | null = null;
     #onRegistered: () => void;
+    /**
+     * The gateway's first stage, the choice of login (tackygram's `method`:
+     * QR code or phone number), with its instructions: what Back goes to
+     * from a later stage.
+     */
+    #first: { form: WireForm; instructions: string } | null = null;
 
     constructor(backend: Backend, acc: string, jid: string, onRegistered: () => void = () => {}) {
         this.#backend = backend;
@@ -137,6 +151,29 @@ export class GatewayRegistration {
         );
     }
 
+    /**
+     * Back from a later stage of the login (a QR code to scan, a code to
+     * type) to the choice of method the gateway offered first (#55): drawn
+     * again from what it sent, nothing asked of it, and a held round
+     * (the QR code waiting to be scanned) no longer answered. Sending the
+     * choice again starts a new login at the gateway, which replaces the
+     * one under way. False when there is no earlier choice to go back to.
+     */
+    back(): boolean {
+        if (!this.canGoBack) return false;
+        this.#stopTimer();
+        this.#gen++;
+        const first = this.#first!;
+        this.#patch({ phase: 'form', form: first.form, media: {}, instructions: first.instructions, error: '', url: '' });
+        return true;
+    }
+
+    /** A later stage is up and the gateway's first one, the choice of method, is known. */
+    get canGoBack(): boolean {
+        const s = this.#state;
+        return !!this.#first && (s.phase === 'form' || s.phase === 'sending') && !!s.form && s.form !== this.#first.form;
+    }
+
     /** The sheet went away: nothing more is sent. */
     dispose(): void {
         this.#gen++;
@@ -163,6 +200,7 @@ export class GatewayRegistration {
         // An error that only repeats the instructions says nothing more; on a
         // stage only waited on (a QR code) the error's text is the gateway's
         // "scan the code" (XEP-0077 3.3's what-is-wanted), never a refusal.
+        if (stageStep(form) === 'method') this.#first = { form, instructions };
         const said = error && error !== instructions && !waitingStage(form) ? error : '';
         this.#patch({ phase: 'form', form, media, instructions, url, error: said });
         if (waitingStage(form)) {
