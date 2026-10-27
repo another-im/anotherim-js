@@ -84,6 +84,8 @@ export class GatewayRegistration {
      * from a later stage.
      */
     #first: { form: WireForm; instructions: string } | null = null;
+    /** The get under way is Back's (`back`). */
+    #backing = false;
 
     constructor(backend: Backend, acc: string, jid: string, onRegistered: () => void = () => {}) {
         this.#backend = backend;
@@ -101,23 +103,34 @@ export class GatewayRegistration {
         return () => this.#listeners.delete(fn);
     }
 
-    /** Ask the gateway for its form (again, to start over). */
-    start(): void {
+    /** Ask the gateway for its form (again, to start over); `meanwhile` is drawn while it is asked instead of "Asking…". */
+    start(meanwhile?: RegistrationState): void {
         this.#stopTimer();
         const gen = ++this.#gen;
-        this.#patch({ ...blank('asking') });
+        this.#backing = !!meanwhile;
+        this.#patch(meanwhile ?? { ...blank('asking') });
         this.#backend.request<Record<string, JsonValue>>('gateway', 'registration', { acc: this.#acc, jid: this.#jid }).then(
             (r) => {
                 if (gen !== this.#gen) return;
+                const backing = this.#backing;
+                this.#backing = false;
                 if (r?.registered === true) {
                     this.#patch({ phase: 'already', instructions: String(r.instructions ?? ''), form: null });
                     this.#onRegistered();
                     return;
                 }
+                // Back, and a gateway that still answers the login under way
+                // (before tackygram 0.3.6): the choice of method drawn stands.
+                const form = r?.form && typeof r.form === 'object' ? (r.form as unknown as WireForm) : null;
+                if (backing && this.#first && stageStep(form) !== 'method') return;
                 this.#take(r ?? {}, '');
             },
             (err: unknown) => {
-                if (gen === this.#gen) this.#patch({ phase: 'failed', error: reason(err) });
+                if (gen !== this.#gen) return;
+                const backing = this.#backing;
+                this.#backing = false;
+                // Back already drew the choice of method: a refused get leaves it.
+                if (!backing || !this.#first) this.#patch({ phase: 'failed', error: reason(err) });
             },
         );
     }
@@ -153,32 +166,45 @@ export class GatewayRegistration {
 
     /**
      * Back from a later stage of the login (a QR code to scan, a code to
-     * type) to the choice of method the gateway offered first (#55): drawn
-     * again from what it sent, nothing asked of it, and a held round
-     * (the QR code waiting to be scanned) no longer answered. Sending the
-     * choice again starts a new login at the gateway, which replaces the
-     * one under way. False when there is no earlier choice to go back to.
+     * type) to the choice of method (#55): the auto-round stopped, the held
+     * round's answer dropped, and the registration asked for afresh -- a
+     * fresh XEP-0077 get is what makes tackygram drop the pending login and
+     * answer its `method` stage (tackygram 0.3.6). The method the gateway
+     * offered first is drawn at once meanwhile, and stands if an older
+     * gateway answers the get with the login under way again. False when no
+     * later stage is up.
      */
     back(): boolean {
         if (!this.canGoBack) return false;
-        this.#stopTimer();
-        this.#gen++;
-        const first = this.#first!;
-        this.#patch({ phase: 'form', form: first.form, media: {}, instructions: first.instructions, error: '', url: '' });
+        const first = this.#first;
+        this.start(first ? { phase: 'form', form: first.form, media: {}, instructions: first.instructions, error: '', url: '' } : undefined);
         return true;
     }
 
-    /** A later stage is up and the gateway's first one, the choice of method, is known. */
+    /** A later stage of a gateway's login is up (not its first, the choice of method). */
     get canGoBack(): boolean {
         const s = this.#state;
-        return !!this.#first && (s.phase === 'form' || s.phase === 'sending') && !!s.form && s.form !== this.#first.form;
+        if ((s.phase !== 'form' && s.phase !== 'sending') || !s.form) return false;
+        const step = stageStep(s.form);
+        return step !== '' && step !== 'method';
     }
 
-    /** The sheet went away: nothing more is sent. */
+    /**
+     * The sheet went away: nothing more is drawn. A login left half way (a
+     * QR code, a code asked for) is dropped at the gateway by a fresh get,
+     * whose answer goes nowhere (#55: Link again offered the QR code alone
+     * until the gateway gave up on it ten minutes later).
+     */
     dispose(): void {
+        const abandoned = this.canGoBack;
         this.#gen++;
         this.#stopTimer();
         this.#listeners.clear();
+        if (abandoned) {
+            this.#backend.request<JsonValue>('gateway', 'registration', { acc: this.#acc, jid: this.#jid }).catch(() => {
+                // Gone already, or offline: the gateway's own timeout drops it.
+            });
+        }
     }
 
     /** A form answered (by the get, or in a refusal that carries the next one). */

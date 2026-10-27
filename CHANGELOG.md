@@ -128,8 +128,9 @@ talks to the server.
   button, Esc or the phone's back gesture) on the QR code or the login
   code returns to the choice between QR code and phone number instead
   of closing the window, and choosing the phone number then starts a
-  new login at the gateway. Fixes #55 (with the Telegram gateway's own
-  fix, which drops an abandoned QR login at once).
+  new login at the gateway. Going back, or closing the window half way,
+  also tells the gateway to drop the QR login, so Link offers both ways
+  again at once (with Telegram gateway 0.3.6). Fixes #55.
 - **Add contact knows your contacts.** Typing the address or the
   Telegram @username of someone already in your contact list shows them
   by their name, "In your contacts", with Message instead of Add, and
