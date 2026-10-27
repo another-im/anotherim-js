@@ -89,11 +89,15 @@ export function fitWithin(width: number, height: number, max: number): [number, 
 export async function isAnimated(blob: Blob): Promise<boolean> {
     if (blob.type === 'image/gif' || blob.type === 'image/apng') return true;
     if (blob.type !== 'image/webp') return false;
-    // RIFF....WEBPVP8X then chunks; an animated file carries an `ANIM` one,
-    // always within the first few dozen bytes.
+    // RIFF....WEBPVP8X then chunks; an animated file says so in the VP8X
+    // flags (bit 1 of byte 20) and carries an `ANIM` chunk, which an ICC
+    // profile (`ICCP`, before it) can push past the first few dozen bytes:
+    // read by the flag, the chunk only for a header too short to have one.
     const head = new Uint8Array(await blob.slice(0, 64).arrayBuffer());
     const text = String.fromCharCode(...head);
-    return text.startsWith('RIFF') && text.includes('WEBP') && text.includes('ANIM');
+    if (!text.startsWith('RIFF') || text.slice(8, 12) !== 'WEBP') return false;
+    if (text.slice(12, 16) === 'VP8X' && head.length > 20) return (head[20]! & 0x02) !== 0 || text.includes('ANIM');
+    return text.includes('ANIM');
 }
 
 /**

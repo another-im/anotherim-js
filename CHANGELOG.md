@@ -66,6 +66,8 @@ talks to the server.
   your contact list no longer means a thousand contact requests at once.
 
 **Changed**
+- An animated WebP sticker or picture with a colour profile in it now
+  plays: it was taken for a still and shown as its first frame.
 - The Flatpak is built on Flathub's current GNOME 50 runtime (same
   branch, newer build): Flathub no longer serves the one it was pinned to.
 

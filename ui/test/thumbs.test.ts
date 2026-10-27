@@ -42,6 +42,22 @@ describe('isAnimated', () => {
         await expect(isAnimated(webp('VP8 size'))).resolves.toBe(false);
     });
 
+    it('reads an animated webp by its VP8X flag when an ICC profile puts ANIM far in', async () => {
+        // RIFF size WEBP, VP8X (size 10: flags with ICC and animation, 3 reserved,
+        // two 24-bit sizes), then an ICCP chunk of 100 bytes, then ANIM.
+        const bytes = new Uint8Array([
+            ...new TextEncoder().encode('RIFF'), 0, 0, 0, 0, ...new TextEncoder().encode('WEBPVP8X'), 10, 0, 0, 0,
+            0x20 | 0x02, 0, 0, 0, 0xff, 0x01, 0, 0xff, 0x01, 0,
+            ...new TextEncoder().encode('ICCP'), 100, 0, 0, 0, ...new Uint8Array(100),
+            ...new TextEncoder().encode('ANIM'), 6, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        ]);
+        await expect(isAnimated(new Blob([bytes], { type: 'image/webp' }))).resolves.toBe(true);
+        // The same still, its animation flag clear.
+        const still = bytes.slice(0, 38);
+        still[20] = 0x20;
+        await expect(isAnimated(new Blob([still], { type: 'image/webp' }))).resolves.toBe(false);
+    });
+
     it('says no for a still image', async () => {
         await expect(isAnimated(new Blob([], { type: 'image/png' }))).resolves.toBe(false);
         await expect(isAnimated(new Blob([], { type: 'image/jpeg' }))).resolves.toBe(false);
