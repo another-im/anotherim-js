@@ -45,141 +45,55 @@
     <release version="0.7.6" date="2026-10-27" type="stable">
       <description>
         <p>
-          another.im 0.7.6, built on libtacky 1.1.6: the security fixes of
-          the 2026-10-27 review, tidier settings and two account menus,
-          offline mode, link previews, forward with a comment, Telegram
-          fixes (QR code, last seen, @username search, no flood of contact
-          requests), Spanish, and Russian, Ukrainian and Estonian
-          translated anew.
+          Built on libtacky 1.1.6: the security fixes of the 2026-10-27
+          review, tidier settings, two account menus, offline mode, link
+          previews, forward with a comment, Telegram fixes (QR code, last
+          seen, @username search) and Spanish.
         </p>
       </description>
     </release>
-    <release version="0.7.5~rc1" date="2026-10-27" type="development">
+    <release version="0.7.5" date="2026-10-27" type="stable">
       <description>
         <p>
-          A release candidate for 0.7.5, with everything since 0.7.0:
-          silent and scheduled messages, albums with captions, polls, dice,
-          contact and location cards, Telegram secret chats and profiles,
-          read sync with other XMPP apps, encryption by default, and the
-          security fixes of the 2026-10-25 and 2026-10-26 reviews, among
-          them scheduled messages that could expose encrypted messages, a
-          mention leak in group chats and two installs overwriting each
-          other's keys. Built on libtacky 1.1.5-rc1.
+          Built on libtacky 1.1.5: silent and scheduled messages, albums
+          and captions, Telegram secret chats, encryption by default with
+          no passphrase, nothing ever deleted, Enter for a new line, read
+          sync with other XMPP apps, the security fixes of the 2026-10-25
+          and 2026-10-26 reviews and the forge issues of 2026-10-24.
         </p>
       </description>
     </release>
-    <release version="0.7.5~beta1" date="2026-10-26" type="development">
+    <release version="0.7.4" date="2026-10-26" type="development">
       <description>
-        <p>
-          A beta on the way to 0.7.5: anything may happen. Silent and
-          scheduled messages, quiet notifications, albums with captions,
-          polls, dice, contact and location cards, service lines, spoilers
-          and hidden links, a Telegram contact's profile and bot commands,
-          a stranger's address beside the name they chose, voice notes in
-          Ogg Opus, and the review fixes of libtacky 1.1.3.
-        </p>
+        <p>Test builds, tagged retroactively; see 0.7.5.</p>
       </description>
     </release>
-    <release version="0.7.2~dev" date="2026-10-24" type="development">
+    <release version="0.7.3" date="2026-10-24" type="development">
       <description>
-        <p>
-          A test build on the way to 0.7.2: the fixes of the forge issues
-          filed against 0.7 (calls on Windows, a sender's own direct
-          pictures, sticker packs made from many pictures and grown or
-          shrunk afterwards, the people directory never shown as a DNS
-          error, the search finding every contact, the media viewer's keys,
-          zoom and close, a removed account gone at once, Add account's
-          password field) and two asked-for additions: the account menu
-          folds past three accounts, and the notification sound can be
-          chosen.
-        </p>
+        <p>Test builds, tagged retroactively; see 0.7.5.</p>
+      </description>
+    </release>
+    <release version="0.7.2" date="2026-10-24" type="development">
+      <description>
+        <p>Test builds, tagged retroactively; see 0.7.5.</p>
       </description>
     </release>
     <release version="0.7.1" date="2026-10-23" type="stable">
       <description>
         <p>
-          another.im 0.7.1, built on libtacky 1.1.1: a long press on a
-          phone selects a message and a second one opens its menu, Select
-          text in the message menu, addresses without https:// are links,
-          Pin chat on the contact page, calls drawn as the message bubbles
-          are, a pinned message that no longer stays after its history was
-          cleared, and one "older OMEMO 0.3" line per contact rather than
-          one per device.
+          Built on libtacky 1.1.1: a long press on a phone selects a
+          message, Select text, addresses without https:// are links, Pin
+          chat on the contact page, and small fixes.
         </p>
       </description>
     </release>
     <release version="0.7.0" date="2026-10-23" type="stable">
       <description>
         <p>
-          another.im 0.7, built on libtacky 1.1: a much faster catch-up,
-          Contacts and Bookmarks in one place with roster groups and a
-          Calls list, files through your server unless you choose to send
-          them directly, the reason shown under a message that could not
-          be sent, replies that show the picture or file they answer,
-          Telegram-style forwards, the new stickers and Find people.
-        </p>
-      </description>
-    </release>
-    <release version="0.7.0~rc3" date="2026-10-23" type="development">
-      <description>
-        <p>
-          Built on libtacky 1.1.0-rc3. Files go through your server unless
-          you turn on Send files directly; a file goes directly anyway when
-          the server takes no upload of it. A reply to a picture or a file
-          quotes it by its icon and caption instead of its link, forwards
-          are marked as in other messengers, and the typing line no longer
-          flickers.
-        </p>
-      </description>
-    </release>
-    <release version="0.7.0~rc2" date="2026-10-22" type="development">
-      <description>
-        <p>
-          Built on libtacky 1.1.0-rc2. Messages from Telegram and other
-          networks reached through a gateway are no longer dropped as
-          strangers', and such a chat shows its history from the gateway.
-          Show roster and Manage bookmarks are pages inside Contacts and
-          Bookmarks, with roster groups you can manage; contact info shows
-          a contact's own nickname.
-        </p>
-      </description>
-    </release>
-    <release version="0.7.0~rc1" date="2026-10-22" type="development">
-      <description>
-        <p>
-          Built on libtacky 1.1.0-rc1. Contacts and Bookmarks in one place,
-          with bookmarks you can manage; a Calls list; a simpler New chat;
-          Find people greyed out when the server has no directory; renaming
-          a contact by clicking their name; and separate Photos and Videos
-          in the media gallery.
-        </p>
-      </description>
-    </release>
-    <release version="0.7.0~beta1" date="2026-10-21" type="development">
-      <description>
-        <p>
-          Built on libtacky 1.1.0-beta3. Catching up after a sleep or a
-          reconnect is much faster, above all on Linux, and an open chat no
-          longer flickers while a sync brings messages in. The Enter key has
-          three choices, conversation details can sit beside the chat, room
-          messages always show their sender's name, files dragged in from
-          the file manager are attached in the Flatpak, a file sent
-          directly to a contact can travel through your server's relay, and
-          a file the app cannot show asks whether to open or save it.
-        </p>
-      </description>
-    </release>
-    <release version="0.7.0~alpha1" date="2026-10-21" type="development">
-      <description>
-        <p>
-          Built on libtacky 1.0.8. Find people searches your server's people
-          directory by name, phone number or personal code, and My profile can
-          list you there. Add contact takes an address, a Matrix ID, a
-          Telegram @username or a phone number, External networks sits under
-          More, and New chat has a tab for each linked network. Stickers get a
-          new page with your server's public packs, tapping a sticker opens its
-          pack, and you can make a pack from your own pictures. Windows
-          notifications carry the app's name and icon.
+          Built on libtacky 1.1: a much faster catch-up, Contacts and
+          Bookmarks in one place, files through your server, the reason
+          under a message that could not be sent, replies that show what
+          they answer, the new stickers and Find people.
         </p>
       </description>
     </release>
