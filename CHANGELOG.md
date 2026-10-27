@@ -4,351 +4,55 @@ What changed in another.im, newest first, in plain words. Each version
 names the libtacky it is built on: that is the library underneath that
 talks to the server.
 
-## Unreleased
+## 0.7.10 — 2026-10-27
 
-**Changed**
-- Animated stickers (video and Telegram's moving ones) are shown still:
-  their preview picture when they carry one, else their emoji, large.
-  Nothing plays or is downloaded for them.
-- A few colours are a shade darker so their words read at WCAG AA
-  4.5:1: Night's buttons and unread badge, Day's chat-side blue, Day's
-  green "Online", and Day's grey words on a picked chat; Night's links
-  in a received message are a shade lighter.
-- The **Disappearing messages** menu says that with **Preserve complete
-  history** on (the default) this device keeps the messages when their
-  time is up; off, it says they go from every device.
-- The read eye sits right before the encryption shield in your
-  bubble's time line, where the shield would be in a chat without one,
-  no longer at the bubble's left edge.
-- **On Android your messages close when the phone locks and reopen when
-  you unlock it**, with no fingerprint asked while the app is in recent
-  apps, like a banking app: unlocking the phone opens them again by
-  itself, the app reloading briefly into the chat you had open. While
-  the phone is locked, Android itself keeps them closed, even to the
-  app. Swipe the app away from recent apps (or let
-  the phone restart) and the next start asks for your fingerprint, face
-  or screen lock again; so does adding or removing a fingerprint or face
-  on the phone. Settings → Privacy has **Lock now** for when you want
-  them closed at once. On a phone without a secure screen lock they
-  close whenever you leave the app. The recent-apps preview is blank
-  only with Screenshot protection on. Messages keep arriving while the
-  app is closed: they are stored sealed and shown as "who and how many"
-  until you unlock.
-- **The call screen, redone for 0.7.9.** Every button has its words
-  under it (Camera, Mute, Speaker, Hang up), and a switch keeps its
-  word: a solid disc means it is on. The gear moved to the top corner,
-  with the call statistics inside it. The other side's picture is shown
-  whole over a blurred copy of itself instead of cut to fill the
-  screen (a double tap or a pinch still fills it); your own tile takes
-  your camera's shape, moves down when the buttons fade, and has a Flip
-  button when there is a second camera. You see when the other side
-  mutes (a badge by their name), turns their camera off (their picture
-  again, not a frozen frame) or puts you on hold, and they see your
-  mute too. Reconnecting dims the screen with a spinner and keeps the
-  clock; the ended screen says how long the call was, and a failed call
-  says why in plain words. The call and its strip name the contact
-  instead of their address, the strip's buttons are finger-sized on a
-  phone, and the settings panel no longer covers the name and clock.
-- **Account things moved from Settings to the account menu.** The
-  account menu has Account settings, the page of the account in front:
-  password and server, push, blocked contacts, certificates, Link a
-  device, disable and remove; a right click or a long press on any
-  account in the switcher opens its page, and My profile's More has it
-  too. Settings → Accounts is gone, Settings keeps what belongs to the
-  app, and its search still finds the moved items. Add an account is at
-  the top of Settings now; the list header's "…" menu is Settings, XML
-  console, New window and Offline mode.
-- The line under a person's name, in the chat header and on their page,
-  is one of three: their status after a dot in their presence colour,
-  in quotes, as their own words ("“On the bus”"); with none, when they
-  were last seen ("Last seen recently", "Last seen 5 minutes ago",
-  Telegram's "Last seen within a week"); with neither, just Online, Busy
-  or Not available. Their status is in quotes in the Contacts window,
-  the devices popup and a room's member list too, so words like "You
-  have blocked this contact" can never pass for the app's. In the
-  devices popup and "Online on", each device keeps its name and when it
-  was last used on the first line, with its state and status under it,
-  two lines at most, however long the status.
+Built on libtacky 1.1.10; pairs with tackygram 0.3.10. 0.7.7, 0.7.8 and
+0.7.9 were tagged without releases of their own and ship inside 0.7.10.
 
-**New**
-- **On the desktop a call opens in its own window**, as in Signal and
-  Telegram Desktop, and the main window stays free for your chats. The
-  window can be resized and remembers its size and place for the next
-  call; its buttons keep it on top of other windows and go full screen
-  (F11, or Cmd+Ctrl+F on a Mac; Esc leaves full screen). Minimised, the
-  call becomes a small floating tile in a corner of the screen with the
-  other person's picture (or their avatar), Mute and Hang up under the
-  pointer; drag it to another corner, click it to bring the window back.
-  A call ringing at you opens its window in front once. Closing the
-  window ends the call, and asks first while you are talking. While a
-  call runs, a **Return to call** chip at the top of the main window
-  brings its window back. In the browser and on phones the call stays
-  in the app's window as before.
-- **Sessions in My profile.** A Sessions card lists every device and app
-  signed in to your account: the ones online now, this device first and
-  marked, and below them the ones signed in but not connected (a phone
-  waiting to reconnect, an app that holds a sign-in token or a push
-  registration). Each says its app and device, its system, the address it
-  connects from where the server tells, and when it connected or was last
-  seen. The full list needs a server with XEP-0494 Client Access
-  Management (Prosody's mod_client_management, or anotherim-server's
-  mod_client_access on ejabberd); elsewhere the card shows the devices
-  online now. Ending a session from here comes in 0.8. This device is
-  now told by the address the server gave it (libtacky's bound JID), not
-  worked out by the app.
-- **Bot buttons.** A bot's buttons under its message (XEP-0439 Quick
-  Responses, how the Telegram gateway brings a bot's keyboard) are
-  buttons you can press, on old messages too; a bot's suggested replies
-  are chips above the message field for its newest message, and a tap
-  sends that reply (you can still type anything else). The lines the
-  buttons stood in as text are gone from the message (libtacky
-  feat/quick-responses d29f21cc).
-- **Disappearing messages.** A chat's menu has "Disappearing messages":
-  Off, 5 minutes, 1 hour, 8 hours, 1 day, 1 week or 4 weeks (a Telegram
-  contact: Off, 1 day, 1 week or 1 month). New messages then go from
-  every device on both sides that long after they are sent; while a timer
-  runs the header shows it beside the name, each message shows its time
-  left, and a change is a line in the chat (XEP-0466, libtacky 1.1.9).
-- **Report spam, as Conversations does it.** Blocking anyone, a contact
-  or not, and declining a stranger's contact request have a "Report this
-  XMPP address for spamming" box, off to start with. Ticked, they are
-  blocked and reported to your server as spam, with their latest messages
-  when their chat is open (up to 10); a gateway user's report goes to
-  the gateway too. Rooms and Telegram secret chats have no box.
-  Shown where your server takes reports (XEP-0377).
-- **Keep history on the server.** A switch in Privacy and security: off,
-  your servers stop keeping your new messages, so your other devices and
-  a new sign-in cannot fetch them (XEP-0441).
-- **Profiles (vCards).** A contact's page shows everything they put in
-  their profile: full name, pronouns, About, phones (tap to call, with a
-  copy button), emails and websites (asked before they open, like links
-  in messages), work, place, birthday in your words, and the time it is
-  where they are ("14:05 there"). Telegram contacts' profiles show too.
-  My profile has a Profile card and Edit profile, where you fill in the
-  same fields and choose who can see them: Contacts (the default) or
-  Everyone. Saving publishes both the newer vCard4 (XEP-0292) and the
-  older vcard-temp (XEP-0054), so Gajim, Conversations, Dino and Monal
-  show it; under Contacts the older copy carries only your name and
-  nickname, because servers let anyone read it. Your picture is not
-  touched (libtacky develop 00e41b89).
-- **You, as a contact.** My profile lists where you are online, as a
-  contact's page does, with this device marked, and its Open chat opens
-  the chat with yourself. That chat, once "Saved messages", now looks like
-  any contact's: your name, your picture and your address. Saved messages
-  left the account menu and the pencil's menu. Every contact's page has
-  Open chat too.
-- **One status.** Your status is one for all your devices: an emoji, a
-  few words, or both, set from Set status… and taken back with Clear
-  status. Gajim, Conversations, Monal, Movim and converse.js show it too,
-  whichever of your devices they look at. A contact's one status is under
-  their name, and in the Contacts window; with none, Online or Last seen
-  as before. Their devices, in the header's popup and on their page, each
-  say Online, Away and so on, then that device's own status, then when it
-  was last used ("Away · On the bus · active 12 minutes ago") (libtacky
-  develop afadec1d).
-- **Find any of your Telegram chats** (#53). With Telegram linked, New
-  chat and the search over the chat list find your Telegram chats by
-  name or @username, also the ones that are not in your contacts, under
-  "Telegram"; with the field empty New chat says how many there are.
-  Picking one opens the chat without adding anyone to your contacts:
-  the first message does that. Needs a Telegram gateway that lists the
-  chats (tackygram 0.3.7), so a server that keeps the gateway out of
-  your contact list no longer means a thousand contact requests at once.
-
-**Changed**
-- An animated WebP sticker or picture with a colour profile in it now
-  plays: it was taken for a still and shown as its first frame.
-- The Flatpak is built on Flathub's current GNOME 50 runtime (same
-  branch, newer build): Flathub no longer serves the one it was pinned to.
-
-**Security**
-- Android: pressing the power button while the messages were reopening
-  after an unlock no longer leaves them open behind the locked phone;
-  the lock closes them again (audit 2026-10-27 #1).
-- Android: messages opened without a copy of their key for the silent
-  reopen (the phone's key store refused one, the phone locked while the
-  fingerprint was opening them) now close when the phone locks too, and
-  the unlock asks for the fingerprint, saying why (audit 2026-10-27 #3).
-- Android: while a call or a file transfer holds back the close after
-  the app was swiped away (or Lock now), opening the app again asks for
-  the fingerprint instead of showing the messages; the call goes on
-  (audit 2026-10-27 #4).
-- Android: a key store that cannot say whether the phone's fingerprints
-  changed now counts as a change, so the messages close for the
-  fingerprint rather than reopen silently (audit 2026-10-27 #8).
-- A bot's buttons (XEP-0439 actions) are no longer drawn under messages
-  in a room, where any member could put them and they could not be
-  pressed anyway (audit 2026-10-27 #12).
-- A quick-reply chip whose label says something else than the words it
-  sends shows those words beside the label, so a "👍" never sends a
-  sentence you did not see (audit 2026-10-27 #13).
-- Block… no longer offers to report a room member's private chat: it
-  would have blocked and reported the whole room (audit 2026-10-27 #17).
-- A phone number on a profile card asks "Call …?" before handing the
-  number to the phone or calling app, as every other link does (audit
-  2026-10-27 #18); the desktop app hands a `TEL:` link on in lower case
-  (audit 2026-10-27 #21).
-- A Telegram contact added by the linked gateway no longer gets their
-  own display name as a name you gave them: they are added without one,
-  and their name is shown as theirs (audit 2026-10-27 #19).
-- Stickers are never fetched by themselves from a host of one label or
-  under a local-network suffix (`.local`, `.lan`, `.home.arpa`,
-  `.internal`, ...); in the browser version a name that resolves to a
-  private address is still not caught (audit 2026-10-27 #20).
-- A room's disappearing-messages timer can no longer be set or turned
-  off by any member: only the room or a moderator sets it, and only with
-  the timer change itself, not with an ordinary message. A moderator now
-  finds **Disappearing messages** in the room's menu, Off among the
-  choices, and the line in the chat names who set it rather than the
-  room. Someone else's timer shorter than a minute counts as a minute,
-  and a private message in a room keeps a timer of its own (audit
-  2026-10-27 H2; libtacky final M4, L7).
-- A group-call invitation shows the server its call room is on when it
-  is not the group itself, and Join asks before entering it; a call room
-  on a server the chat would never use is refused (audit 2026-10-27 M6;
-  libtacky final M7).
-- A bot's buttons under a message that came encrypted are no longer
-  drawn: pressing one would send its choice in the clear; answer it with
-  a message instead (audit 2026-10-27 #12; libtacky final L9).
-
-- **Lock now** during a call or a file transfer hides your chats at once
-  behind the unlock screen and says the messages close when the call (or
-  the transfer) ends; the call goes on. Before, nothing visible happened
-  until the call ended (delta audit 2026-10-27 #3).
-- Android: a silent reopen at the unlock that met a close carried out
-  just as the call ended opens the messages with the kept key instead of
-  asking for the fingerprint after a wait (delta audit 2026-10-27 #4);
-  the phone locking between the fingerprint's open and the copy of the
-  key kept for the next unlock no longer leaves that copy in memory
-  (delta audit 2026-10-27 #5).
-- Desktop: the call window reloads when the messages close (the Mac's
-  or Windows' screen lock, Lock now), so it no longer keeps the chats and
-  the contact list in memory for the call's whole length (delta audit
-  2026-10-27 #7).
-
-**Fixed**
-- On Android the app no longer fails to start with "conn.set_online:
-  backend not started" when the phone has no network for a moment as
-  it opens (after an unlock, a network switch, battery saving). A
-  failed start now has a **Retry** button and tries once more by itself
-  after a few seconds.
-- Desktop: a call's own window no longer stays on "Connecting…" when it
-  opened before its page was listening; it asks the main window for the
-  call until it hears it, and closing a window that never heard its call
-  asks "End the call?" rather than hanging up at once (delta audit
-  2026-10-27 M1).
-- Desktop: closing the main window during a call in its own window hides
-  the chats instead of quitting the app and dropping the call; what the
-  close would have done (quit, or stay in the tray) happens when the
-  call's window goes (delta M2).
-- Desktop: hanging up or declining in the call window while the main
-  window reloads (a screen lock, say) ends the call all the same: the
-  app ends it itself when the main window does not take it within two
-  seconds (delta Low 9).
-- Desktop: the call window's "End the call?" holds the keyboard like
-  every other dialog: the call behind it cannot be reached, Tab stays
-  in it, Esc is Cancel. Anything that appears beside an open dialog
-  (the call bar, a notice) is shut off behind it too, and a dialog
-  swapping its content no longer flicks the focus back to what opened
-  it for a moment (delta Low 10).
-- Android: the words being typed are saved as the chat's draft before
-  the messages close at a lock (audit 2026-10-27 #11); a late answer
-  from an earlier lock no longer lets the next one close before its
-  drafts are out (delta audit 2026-10-27 #6).
-- A room's **Disappearing messages** follows your role as it changes: a
-  member made a moderator gets the timers without a reload, and one no
-  longer a moderator loses them (delta audit 2026-10-27 #11).
-- Android: if the silent reopen after an unlock never comes, the lock
-  card offers the fingerprint after 15 seconds instead of "Loading…"
-  for ever (audit 2026-10-27 #10); the reopen's retry no longer holds
-  the key copy locked while it waits (#9), and the lock's notes say
-  plainly that the key passes through memory the app cannot wipe (#7).
-- With a second app window open, each window no longer hears the other's
-  share of the connection's events as well as its own.
-- On a phone with large text (interface scale 125 % or 150 %) the chat
-  header keeps the contact's name and status visible: Search moves into
-  the "…" menu and, at 150 %, the picture steps aside. Voice messages
-  and call entries stay inside their bubbles, and the message field is
-  about a third wider, its hint cut with "…" instead of mid-letter.
-- A stranger's chat header shows their presence beside a long address
-  again; the address is shortened in the middle first.
-- Android: the back gesture first closes what is open in the message
-  bar (a recording, the bot commands, the mention list, the reply or
-  edit, the attachments) before it leaves the chat.
-- Screen readers name a room member's picture by their nickname; the
-  tick on a picked message reads on a light custom accent.
-- Calls on Android: the screen turns off at the ear on the earpiece of a
-  voice call; a mobile call coming in puts ours on hold and gives it back
-  after; the call's settings let you pick a Bluetooth or wired headset as
-  well as the phone and the speaker; the call notification has Mute; with
-  the app's notifications off, a call still rings on its own screen and
-  keeps working in the background; the incoming call screen shows the
-  caller's picture.
-- A group call someone starts in a room shows as a "Group call" card in
-  the chat with Join and Decline (Leave while you are in it), instead of
-  its plain fallback text, and the call does not show up as a stray
-  one-to-one call. The grid of everyone in the call comes with groups.
-- A right-click in the desktop app no longer opens the webview's own
-  menu (Back, Forward, Reload) anywhere: the gaps between messages, day
-  separators, headers, pictures and spots after a text selection show
-  nothing now, our own menus open where there are any, and text fields
-  keep Cut, Copy, Paste and spelling. The XML console window too. The
-  browser version keeps the browser's menu.
-- A picture or file you sent directly to the contact's device opens on
-  your side as soon as it is sent, not a minute or two later
-  (libtacky develop cd823309). Fixes #47.
-- Windows: the taskbar button shows the unread count as a small red
-  badge ("99+" past 99), gone when everything is read. Fixes #52.
-- After unlinking Telegram, the chat with the Telegram gateway itself no
-  longer shows its messages red as "Not encrypted": like every chat
-  through a gateway, it says "No end-to-end encryption", linked or not.
-  Fixes #60.
-- Settings → Chats on a phone keeps its switches inside the card in
-  every language: the Enter key choice no longer widens the card, and a
-  long label in a row of choices wraps instead of being cut. The OMEMO
-  versions choice in Encryption information, a room's address with its
-  copy button and the Media tabs fit a phone too, and the sticker
-  packs list shows whole thumbnails, never half of one.
-- The arrow keys, Home and End move between the choices of Settings'
-  rows of choices, the OMEMO versions, Your status and the tabs of the
-  sticker picker, the sticker packs and Media; screen readers name the
-  room's copy and member menu buttons, the profile picture buttons and
-  a sticker without a name.
-- Day theme: times, "Message retracted", the line under a chat's name,
-  hints and the other grey words in a chat are dark enough to read
-  (4.5:1, they were 2-2.6:1), on our own bubbles too, and so is a code
-  block's language tag.
-- Night theme: the words on red (Delete buttons, the mention count in
-  the chat list, the red banner) are dark on the light red, readable
-  where white was 2.9:1.
-- The presence dot in the chat list names the state in your language
-  when you point at it ("Online", "Away"), not the raw "available".
-- From the keyboard, a sheet, a confirm dialog or a popup menu keeps
-  the focus: Tab goes round it instead of into the chat list and the
-  composer behind it, which can no longer be focused while it is up,
-  and when it closes the focus goes back to the button that opened it.
-  Popup menus also take Home and End, Right arrow on an entry that
-  opens another menu (More), the first letters of an entry to jump to
-  it, and Tab to close.
-
-**Security**
-- Link previews under "Send and show" no longer open a link's page while
-  you type or paste it: the page is read when you send the message, or
-  when you tap Show preview on the link's chip, and never for a secret
-  chat (OTR or Telegram), where no preview goes. The setting's line says
-  so (final audit 2026-10-27, M5).
-- A received link preview is headed by the link's own address, never the
-  name the sender put in it, and is shown only for a link that is exactly
-  one of the message's links, not part of a longer one (L14); its
-  picture is drawn only when its size is a sane one, and the forward bar
-  draws only an inline thumbnail, like the rest of the app (L15).
-- Custom emoji pictures are gone (the user, 2026-10-27): no message makes
-  the app fetch emoji pictures from other servers any more (L16).
-- Desktop: a call's own window is allowed only what it uses (the backend,
-  its title, the tile's drag, and its own call commands): no files, keys,
-  notices, tray, quitting or other windows, and it can no longer open,
-  raise or close any call's window; the ids it hands the app are capped
-  (delta audit 2026-10-27 Low 8).
+- Security (the final and delta reviews of 2026-10-27): on Android the
+  lock closes the messages again if the phone locks while they reopen,
+  asks for the fingerprint whenever a silent reopen can't be trusted, and
+  keeps no copy of the key in memory after a lock; Lock now during a call
+  hides your chats at once; the desktop call window drops the chats when
+  the messages close and may use only its own call commands; only a room's moderators set its timer; a group
+  call on a foreign server asks before you join; bot buttons are never
+  drawn in rooms or under encrypted messages; a phone number asks before
+  it calls; link previews never open a page while you type, nor in
+  secret chats.
+- Telegram: find any of your Telegram chats by name or @username without
+  adding contacts (#53); Telegram contacts' profiles; a bot's buttons and
+  suggested replies you can press. Use tackygram 0.3.10.
+- Calls: on the desktop a call opens in its own window (resizable, full
+  screen, a floating tile when minimised, Return to call; closing the
+  main window keeps the call going); the call
+  screen is redone with labelled buttons, the other side's whole picture,
+  their mute, camera and hold shown, and plain words when a call fails;
+  group calls in a room are a card with Join; on Android the earpiece
+  turns the screen off, a mobile call puts ours on hold, headsets can be
+  picked and the notification has Mute.
+- Lock: on Android your messages close when the phone locks and reopen
+  when you unlock it while the app is in Recents, like a banking app;
+  after a swipe or a restart the fingerprint is asked; Lock now in
+  Privacy. Messages keep arriving meanwhile, stored sealed.
+- New: disappearing messages per chat, 5 minutes to 4 weeks (XEP-0466);
+  when their time is up they read "Message disappeared" and keep their
+  history while Preserve complete history is on. Profiles (vCards) for
+  contacts and for you, one status for all your devices, Sessions in My
+  profile, and a Keep history on the server switch.
+- Menus: each account's settings (password and server, push, blocked
+  contacts, certificates, Link a device) moved from Settings to the
+  account menu. Saved messages is now the chat with yourself, from My
+  profile.
+- Gone or changed: custom emoji pictures are gone, nothing fetches them
+  any more; animated stickers are shown still (their preview, else their
+  emoji); report spam is a "Report spam" checkbox in Block… and when
+  declining a stranger's request, as in Conversations.
+- Fixes: readable greys and reds in Day and Night, large text on phones,
+  keyboard focus inside dialogs and menus, no webview menu on a right
+  click, an unread badge on the Windows taskbar (#52), files sent
+  directly open at once (#47), gateway chats say "No end-to-end
+  encryption" (#60); on Android a start without network no longer fails,
+  and a failed start has Retry.
 
 ## 0.7.6 — 2026-10-27
 

@@ -5,7 +5,7 @@ TypeScript with [lit](https://lit.dev), in a browser tab, a desktop app for
 Linux, Windows and macOS (a Tauri 2 shell), and an Android app (the same
 shell, plus Kotlin for push, calls and files).
 
-Version 0.7.6. Breaking changes are still possible. Licence MPL-2.0.
+Version 0.7.10. Breaking changes are still possible. Licence MPL-2.0.
 
 ![A 1:1 chat on the desktop in the Night theme: OMEMO, a reply, a sticker, reactions](docs/screenshots/desktop-chat.png)
 
