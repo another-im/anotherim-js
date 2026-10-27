@@ -147,6 +147,11 @@ talks to the server.
 - The presence dot in the chat list names the state in your language
   when you point at it ("Online", "Away"), not the raw "available".
 
+### Fixed
+
+- **Report spam… only on what the contact sent:** no longer offered on a call row or one of our own notices, which never came over the wire.
+
+
 ## 0.7.6 — 2026-10-27
 
 Built on libtacky 1.1.6. The last release of the 0.7 line.

@@ -115,6 +115,8 @@ describe('where Report spam… is offered', () => {
         const { store } = await seeded();
         const c = chat({ jid: SPAMMER });
         expect(labels(menuItems('message', { acc: ACC, chat: c, message: msg({ is_outgoing: true }) }, store))).not.toContain('Report spam…');
+        // A call row or a notice of ours never came over the wire: nothing to report.
+        expect(labels(menuItems('message', { acc: ACC, chat: c, message: msg({ content: { type: 'call' } } as never) }, store))).not.toContain('Report spam…');
         expect(labels(menuItems('chat-header', { acc: ACC, chat: chat({ jid: ROOM, groupchat: true }) }, store))).not.toContain('Report spam…');
         expect(labels(menuItems('contact-info', { acc: ACC, jid: ACC, chat: null, kind: 'self', address: ACC }, store))).not.toContain('Report spam…');
         const none = await seeded(false);

@@ -1,7 +1,7 @@
 import { LitElement, css, html, nothing } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
 import { t, tc, tn } from '../i18n/index.js';
-import type { ChatEntry, Message } from '../protocol/model.js';
+import { isNotice, type ChatEntry, type Message } from '../protocol/model.js';
 import { blocking } from '../state/blocking.js';
 import { isMtproto } from '../state/mtproto.js';
 import { isPm } from '../state/muc-pm.js';
@@ -69,7 +69,8 @@ function messageIds(m: Message): string[] {
 }
 
 contribute('message', 910, ({ acc, chat, message: m }, store) => [
-    reportable(chat) && !m.is_outgoing && !m.retracted && entry(acc, chat.jid, chat.name || chat.jid, store, messageIds(m)),
+    // Only something the contact sent us: a call row or a notice we wrote ourselves carries nothing to report.
+    reportable(chat) && !m.is_outgoing && !m.retracted && m.content?.type !== 'call' && !isNotice(m) && entry(acc, chat.jid, chat.name || chat.jid, store, messageIds(m)),
 ]);
 
 @customElement('aim-report-sheet')
