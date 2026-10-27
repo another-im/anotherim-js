@@ -658,11 +658,22 @@ export function messageAttachments(m: Message): Attachment[] {
  * client's `ChatListModel::previewOf`: the backend ships the message whole
  * (`chat_entry.last_message`) and the words are the frontend's.
  */
+/**
+ * The words a retracted row reads as. A disappearing message whose time ran
+ * out (XEP-0466 or a Telegram secret chat's self-destruct timer) is
+ * retracted too while `preserve_history` is on (libtacky 1.1.10), its `ttl`
+ * and `expires_at` left on it: it reads "Message disappeared", its history
+ * viewable as a retraction's. Off, libtacky deletes it (`<Expired>`).
+ */
+export function retractedWords(m: Pick<Message, 'ttl' | 'expires_at'>): string {
+    return m.ttl || m.expires_at ? t('Message disappeared') : t('Message retracted');
+}
+
 export function messagePreview(m: Message, groupchat: boolean, limit = 60): string {
     const call = messageCall(m);
     let text: string;
     const card = m.retracted ? '' : cardPreview(m);
-    if (m.retracted) text = t('Message retracted');
+    if (m.retracted) text = retractedWords(m);
     else if (call) text = callPreview(call);
     else if (m.sticker) text = stickerWord(m);
     else if (card) text = card;

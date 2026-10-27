@@ -19,15 +19,15 @@ import '../sheet.js';
  */
 
 /** What a kept form is called in the list. */
-export function revisionLabel(r: Pick<MessageRevision, 'kind'>, first: boolean): string {
-    if (r.kind === 'retract') return t('Retracted');
+export function revisionLabel(r: Pick<MessageRevision, 'kind'>, first: boolean, disappeared = false): string {
+    if (r.kind === 'retract') return disappeared ? t('Disappeared') : t('Retracted');
     if (r.kind === 'original' || first) return t('Original');
     return t('Edited');
 }
 
 /** The form's words: its text, else the names of its files; a retraction's line. */
-export function revisionText(r: Pick<MessageRevision, 'kind' | 'body' | 'attachments'>): string {
-    if (r.kind === 'retract') return t('Message retracted');
+export function revisionText(r: Pick<MessageRevision, 'kind' | 'body' | 'attachments'>, disappeared = false): string {
+    if (r.kind === 'retract') return disappeared ? t('Message disappeared') : t('Message retracted');
     if (r.body) return r.body;
     return (r.attachments ?? []).map((a) => String((a as { name?: unknown }).name ?? '')).filter(Boolean).join(', ');
 }
@@ -79,6 +79,8 @@ export class AimMessageHistory extends LitElement {
     @property({ type: String }) acc = '';
     @property({ type: String }) chat = '';
     @property({ type: Number }) timestamp = 0;
+    /** The row ended by its timer (XEP-0466, a secret chat's): its end reads as disappeared. */
+    @property({ type: Boolean }) disappeared = false;
 
     /** null while the read is out. */
     @state() private revisions: MessageRevision[] | null = null;
@@ -102,10 +104,10 @@ export class AimMessageHistory extends LitElement {
                             (r, i) =>
                                 html`<li class=${r.kind}>
                                     <div class="head">
-                                        <span>${revisionLabel(r, i === 0)}</span>
+                                        <span>${revisionLabel(r, i === 0, this.disappeared)}</span>
                                         <span>${dayLabel(r.timestamp)}, ${clock(r.timestamp)}</span>
                                     </div>
-                                    <div class="text">${revisionText(r)}</div>
+                                    <div class="text">${revisionText(r, this.disappeared)}</div>
                                 </li>`,
                         )}
                     </ol>`
@@ -122,6 +124,7 @@ registerDialog(
         .acc=${String(props.acc ?? '')}
         .chat=${String(props.chat ?? '')}
         .timestamp=${Number(props.timestamp ?? 0)}
+        .disappeared=${props.disappeared === true}
     ></aim-message-history>`,
 );
 

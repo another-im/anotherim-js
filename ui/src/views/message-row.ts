@@ -1,7 +1,7 @@
 import { LitElement, css, html, nothing, svg } from 'lit';
 import { customElement, property } from 'lit/decorators.js';
 import type { Attachment, Message, TextRange, Transfer } from '../protocol/model.js';
-import { isAudio, isCard, isNotice, isReply, isVideo, messageAttachments, messageBody, quoteParts, withoutQuoteBlocks } from '../protocol/model.js';
+import { isAudio, isCard, isNotice, isReply, isVideo, messageAttachments, messageBody, quoteParts, retractedWords, withoutQuoteBlocks } from '../protocol/model.js';
 import { fitWithin, inlineThumb, THUMB_MAX, WIRE_MAX } from '../protocol/thumbs.js';
 import './voice-note.js';
 import './video-note.js';
@@ -1369,7 +1369,7 @@ export class AimMessageRow extends LitElement {
                 ${this.showNick && !own && author ? this.#nickLine(m, author) : nothing}
                 ${(m.forward_author || m.forward_from) && !m.retracted ? this.#forwarded(m) : nothing}
                 ${(m.reply_body || m.reply_kind) && !m.retracted ? this.#quote(m) : nothing}
-                ${m.retracted ? html`<div class="body retracted">${t('Message retracted')}</div>` : this.#content(m, sticker)}
+                ${m.retracted ? html`<div class="body retracted">${retractedWords(m)}</div>` : this.#content(m, sticker)}
                 ${m.retracted || sticker ? nothing : this.#linkCards(m)}
                 ${this.#quickActions(m)}
                 ${this.#reactions()}
@@ -1380,7 +1380,7 @@ export class AimMessageRow extends LitElement {
                     ${m.encryption === 'omemo' ? this.#omemoMark(m) : nothing}
                     ${this.pinned ? html`<span class="pinned" title=${t('Pinned')}>${icon('pushPin', 12)}</span>` : nothing}
                     ${m.edited ? html`<span title=${t('Edited')}>${t('edited')}</span>` : nothing}
-                    ${m.ttl || (m.expires_at && !m.retracted) ? this.#ttlMark(m) : nothing}
+                    ${!m.retracted && (m.ttl || m.expires_at) ? this.#ttlMark(m) : nothing}
                     ${m.silent ? silentMark() : nothing}
                     <span>${clock(m.newtimestamp || m.timestamp)}</span>
                     ${own ? this.#status() : nothing}

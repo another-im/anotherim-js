@@ -2,7 +2,7 @@ import { LitElement, css, html, nothing } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
 import type { Store } from '../state/store.js';
 import type { Message } from '../protocol/model.js';
-import { messageBody } from '../protocol/model.js';
+import { messageBody, retractedWords } from '../protocol/model.js';
 import { pins } from '../state/pins.js';
 import { t } from '../i18n/index.js';
 import { contribute } from './menus.js';
@@ -113,7 +113,7 @@ export class AimPinnedBar extends LitElement {
         const pin = shown[at]!;
         const row = this.messages.find((m) => m.timestamp === pin.timestamp);
         // A tombstone has no body: the words its row shows, not "Attachment".
-        const words = !row ? t('A message further up') : row.retracted ? t('Message retracted') : messageBody(row) || t('Attachment');
+        const words = !row ? t('A message further up') : row.retracted ? retractedWords(row) : messageBody(row) || t('Attachment');
         const label = shown.length > 1 ? t('Pinned message {n} of {count}', { n: at + 1, count: shown.length }) : t('Pinned message');
         return html`<div class="bar" role="region" aria-label=${t('Pinned messages')}>
             <button type="button" class="go" title=${t('Go to the pinned message')} @click=${() => this.#go(pin.timestamp, shown.length)}>

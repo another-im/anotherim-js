@@ -449,7 +449,7 @@ contribute('message', 900, ({ acc, chat, message: m }, store) => [
         label: t('Edit history'),
         icon: 'history',
         separator: true,
-        run: () => store.ui.open('message-history', { acc, chat: chat.jid, timestamp: m.timestamp }),
+        run: () => store.ui.open('message-history', { acc, chat: chat.jid, timestamp: m.timestamp, disappeared: !!(m.ttl || m.expires_at) }),
     },
     m.content?.type !== 'call' && {
         label: t('View XML'),

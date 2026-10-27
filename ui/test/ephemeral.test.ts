@@ -3,12 +3,13 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { TackyApi } from '../src/protocol/api.js';
 import type { JsonValue } from '../src/protocol/frames.js';
 import type { ChatEntry, Message } from '../src/protocol/model.js';
-import { isService } from '../src/protocol/model.js';
+import { isService, messagePreview, retractedWords } from '../src/protocol/model.js';
 import { ephemeral, EPHEMERAL_CHOICES, TELEGRAM_CHOICES, TELEGRAM_MONTH, timerJid } from '../src/state/ephemeral.js';
 import { gateways } from '../src/state/gateways.js';
 import { ChatHistory } from '../src/state/history.js';
 import { Store } from '../src/state/store.js';
 import { menuItems } from '../src/views/menus.js';
+import { revisionLabel, revisionText } from '../src/views/sheets/message-history.js';
 import { ephemeralChat } from '../src/views/ephemeral-actions.js';
 import { serviceActor, serviceText } from '../src/views/rows/service-row.js';
 import '../src/views/ephemeral-actions.js';
@@ -306,6 +307,35 @@ describe('a disappearing row', () => {
         const mark = el.shadowRoot!.querySelector('.meta .ttl')!;
         expect(mark.getAttribute('title')).toBe('Disappearing message');
         expect(mark.textContent!.trim()).toMatch(/^[45]:\d\d$/);
+    });
+
+    it('reads “Message disappeared” when its end is a retraction (preserve_history on, libtacky 1.1.10), its history kept', async () => {
+        const { transport, backend } = await fakeBackend();
+        const history = new ChatHistory(backend, new TackyApi(backend));
+        const done = history.open(ACC, MIRA, false);
+        const at = (Date.now() + 1000) * 1000;
+        transport.answer('message', 'history', [row(100), row(200, { ttl: 300, expires_at: at })] as unknown as JsonValue);
+        await done;
+        transport.event('message', 'Retracted', { acc: ACC, jid: MIRA, timestamp: 200 });
+        transport.event('message', 'Retracted', { acc: ACC, jid: MIRA, timestamp: 100 });
+        await flush();
+        const [plain, gone] = history.state.messages;
+        expect(gone).toMatchObject({ retracted: true, has_history: true, ttl: 300, expires_at: at });
+        expect(retractedWords(gone!)).toBe('Message disappeared');
+        expect(retractedWords(plain!)).toBe('Message retracted');
+        expect(messagePreview(gone!, false)).toBe('Message disappeared');
+        // A Telegram secret chat's self-destructed row: its timer alone.
+        expect(retractedWords({ ttl: 30 })).toBe('Message disappeared');
+        const el = document.createElement('aim-message-row') as AimMessageRow;
+        el.message = gone!;
+        document.body.appendChild(el);
+        await el.updateComplete;
+        expect(el.shadowRoot!.querySelector('.body.retracted')!.textContent).toBe('Message disappeared');
+        expect(el.shadowRoot!.querySelector('.meta .ttl')).toBeNull();
+        // Its edit history names its end as disappeared.
+        expect(revisionText({ kind: 'retract', body: '', attachments: [] }, true)).toBe('Message disappeared');
+        expect(revisionLabel({ kind: 'retract' }, false, true)).toBe('Disappeared');
+        expect(revisionText({ kind: 'retract', body: '', attachments: [] })).toBe('Message retracted');
     });
 
     it('goes when libtacky says its time is up, named by its id', async () => {

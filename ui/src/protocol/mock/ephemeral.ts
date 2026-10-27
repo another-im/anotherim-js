@@ -1,5 +1,6 @@
 import type { JsonValue } from '../frames.js';
 import type { Message } from '../model.js';
+import { keepRevision } from './chat.js';
 import { nowUs } from './fixtures.js';
 import { mockHandler, type MockContext } from './handlers.js';
 
@@ -102,14 +103,27 @@ mockHandler('mock.ephemeral', (args, ctx) => {
     return null;
 });
 
-/** `mock expire`: the disappearing rows of a chat whose time is up, told as libtacky tells them. */
+/**
+ * `mock expire`: the disappearing rows of a chat whose time is up, told as
+ * libtacky 1.1.10 tells them: with `preserve_history` on (the default) the
+ * row is retracted, what it said kept as its history and its timer left on
+ * it (`<Retracted>`); off, it is deleted (`<Expired>`).
+ */
 mockHandler('mock.expire', (args, ctx) => {
     const jid = String(args.jid ?? 'mira@example.org');
     const list = ctx.history[jid] ?? [];
+    const off = ctx.state.get('history-off') === true;
     for (const m of [...list]) {
-        if (!m.expires_at) continue;
-        list.splice(list.indexOf(m), 1);
-        ctx.emit('message', 'Expired', { acc: ctx.acc, jid, id: m.server_id || m.own_id || '', timestamp: m.timestamp });
+        if (!m.expires_at || m.retracted) continue;
+        if (off) {
+            list.splice(list.indexOf(m), 1);
+            ctx.emit('message', 'Expired', { acc: ctx.acc, jid, id: m.server_id || m.own_id || '', timestamp: m.timestamp });
+            continue;
+        }
+        keepRevision(ctx.state, jid, m, 'retract', '');
+        m.retracted = true;
+        m.content = undefined;
+        ctx.emit('message', 'Retracted', { acc: ctx.acc, jid, timestamp: m.timestamp });
     }
     return null;
 });

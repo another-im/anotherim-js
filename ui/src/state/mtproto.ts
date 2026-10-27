@@ -352,7 +352,7 @@ export class Mtproto extends Observable {
             x: at.x,
             y: at.y,
             title: t('Self-destruct timer'),
-            subtitle: t('This long after a message is read, the other side deletes it and here it reads “Message retracted”.'),
+            subtitle: t('This long after a message is read, the other side deletes it and here it reads “Message disappeared”.'),
             items: TTL_CHOICES.map((s) => ({
                 label: ttlLabel(s),
                 icon: s ? 'timer' : 'close',

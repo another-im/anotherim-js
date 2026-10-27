@@ -12,8 +12,11 @@ import { onStoreOpen, type Store } from './store.js';
  * Disappearing messages (XEP-0466 Ephemeral Messages, libtacky's `ephemeral`
  * module; app 0.7.9): one timer per chat, synced across our own devices and
  * agreed with the peer. A message sent while it runs carries its expiry
- * (Message.expires_at) and goes from every device when it passes (`message
- * <Expired>`, state/history.ts); a change of the timer is a notice row in
+ * (Message.expires_at) and ends on every device when it passes: with
+ * `preserve_history` on (the default, libtacky 1.1.10) it is retracted and
+ * reads "Message disappeared", its history kept (`message <Retracted>`,
+ * model.ts retractedWords); off, it goes (`message <Expired>`,
+ * state/history.ts). A change of the timer is a notice row in
  * the chat (content `ephemeral_timer`, views/rows/service-row.ts).
  *
  * This holds each chat's timer for the menus and the header's mark: asked
