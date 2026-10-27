@@ -4,6 +4,121 @@ What changed in another.im, newest first, in plain words. Each version
 names the libtacky it is built on: that is the library underneath that
 talks to the server.
 
+## 0.7.5-rc1 — 2026-10-27
+
+Built on libtacky 1.1.5-rc1. A release candidate for 0.7.5; this entry
+sums up everything since 0.7.0. The entries below it (0.7.5-beta1,
+0.7.1-dev and 0.7.1) give most of these changes in more detail.
+
+**Security**
+- **Scheduled messages could expose your encrypted messages.** A foreign
+  server could pose as the scheduler of scheduled messages and get one
+  of your own devices' OMEMO keys replaced, which let it read what you
+  send. Now only your own server, or a gateway you are registered with,
+  can act as the scheduler, and a change to one of your own keys is
+  never accepted that way.
+- **Mentions in group chats leaked addresses.** A mention in a room that
+  hides members' addresses could reveal the real address of the person
+  mentioned. Now a mention carries a real address only in rooms that
+  show addresses openly.
+- **Two installs on one computer overwrote each other's keys.** Two
+  installs or profiles on the same computer saved their encryption keys
+  under the same name in the system keyring, so one could lock the other
+  out. Each store's keys now have a name of their own and are never
+  written over.
+- **Missed calls after a fresh sign-in.** On an account that had just
+  signed in, incoming calls could be silently lost for up to 3 seconds,
+  with no ring.
+- Also fixed: on Android, message text no longer shows on the lock
+  screen and the app no longer opens over the lock screen with your
+  messages showing; an interrupted encryption step no longer loses the
+  new key; Telegram secret chats keep their files encrypted on disk;
+  linking a network can never be pointed at your own server; a
+  stranger's name can't hide characters that change how it reads; and
+  the other medium findings of the 2026-10-25 and 2026-10-26 reviews.
+
+**New**
+- **Silent and scheduled messages.** Hold (or right-click) Send. *Send
+  without sound* arrives with no sound or vibration. *Schedule message…*
+  sends it later from your server, even when all your devices are off,
+  and works for files, captions and albums too. Scheduled messages are
+  listed in the chat ("2 scheduled"), where you can send them now, edit,
+  move or delete them. If the server refuses a scheduled message, it
+  comes back into the message field.
+- **Quiet notifications.** A message sent quietly is shown and counted
+  but makes no sound, on every platform and through push.
+- **Albums and captions**, compatible with anotherim-desktop: words
+  under a file, several files as one album, Edit caption, and @-mentions
+  in captions.
+- **Paperclip menu:** File, Location, Poll, Contact, Dice. Polls, dice,
+  contact cards and places are shown as cards. Telegram's service events
+  (pins, timers, joins…) appear as plain lines. Spoilers and hidden
+  links are supported.
+- **Telegram secret chats:** real end-to-end encryption with Telegram
+  contacts. The key is kept on this device only. Includes a
+  self-destruct timer and the same key picture and emoji that Telegram
+  shows.
+- **Telegram contacts** get a richer page (about, phone, birthday,
+  @username, website, last seen) and a bot's "/" commands.
+- **Strangers can't pose as your contacts:** someone who isn't in your
+  contacts shows their address beside the name they chose, and Add
+  contact asks what name to save.
+- **Nothing gets deleted:** a deleted message becomes "Message
+  retracted" and keeps its Edit history. To turn "Preserve complete
+  history" off, you have to type "Yes, I understand".
+- **Encrypted by default** with a key the system keeps (keyring, Secure
+  Enclave, Windows Hello, Android Keystore). There is no passphrase and
+  no app lock; your messages lock with the device. The app says plainly
+  what would lose that key, so you can keep a backup.
+- **Enter makes a new line.** Ctrl+Enter (Cmd+Enter) or Send sends.
+  Ctrl+Up replies to the newest message.
+- **Read state syncs with your other XMPP apps** (Conversations, Gajim,
+  Dino), private chats in rooms included.
+- Contacts in one window with batch Select. Service discovery holds the
+  gateways. The XML console docks in the main window. Preferences have a
+  search box. Screenshot protection on Android and macOS. `--profile
+  NAME` runs separate desktop profiles side by side.
+- Voice notes in Ogg Opus, the format Conversations and Telegram use.
+  Six notification sounds to choose from. Ticks for sent and delivered,
+  and a small eye for how far the other person has read.
+- Gateway chats say plainly "No end-to-end encryption". Network badges
+  on pictures.
+- The phone image viewer shows the file's details at the top and the
+  tools at the bottom.
+
+**Fixed**
+- Calls on Windows (#33). Android notifications when several chats
+  arrive at once. Inviting to rooms. Forwarding an encrypted file into a
+  plain chat.
+- The chat no longer jumps up while you type a message of several lines.
+- Sticker downloads follow your auto-download rules. Big sticker packs
+  upload, your own packs can be edited, and stickers stay out of Media
+  (#37–#39).
+- Clearing old outgoing copies never removes a file that is still being
+  sent.
+- No frame around the window under GNOME's blur. On Windows 11 the title
+  bar and border use the theme's colours.
+- Ctrl+Q in a second window closes only that window. The tray's menu
+  speaks the app's language on Linux.
+- The forge issues of 2026-10-24: the media viewer's keys and zoom, the
+  room faces, contact search, the account menu with many accounts, the
+  people directory only where the server has one, and more.
+
+**Under the hood**
+- Built on libtacky 1.1.5-rc1: silent and scheduled messages, albums and
+  captions, the new content kinds, read sync with other XMPP apps,
+  catch-up fixes, and every critical, high and medium finding of the
+  2026-10-25 and 2026-10-26 security reviews fixed.
+
+**For server admins**
+- Scheduled messages in rooms need the `mod_schedule` ejabberd module
+  from anotherim-server. In one-to-one chats with Telegram contacts the
+  gateway schedules them on Telegram.
+- tackygram 0.3.5-rc1 is the gateway to go with this release: silent and
+  scheduled messages, corrections and retractions, albums and the new
+  content on Telegram. Run at least tackygram 0.3.1, which fixes a
+  critical issue: a gateway user could reach ejabberd's admin API.
+
 ## 0.7.5-beta1 — 2026-10-26
 
 Built on libtacky develop e3cb5363 (no tag; 1.1.5 in the making).

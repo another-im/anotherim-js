@@ -16,7 +16,7 @@ TypeScript with [lit](https://lit.dev), and the three hosts it runs in:
 The UI does not speak XMPP itself. Protocol, storage, encryption, calls and
 file transfer all come from libtacky, through its JSON wire API.
 
-Version 0.7.5-beta1. Breaking changes are still possible. Licence MPL-2.0.
+Version 0.7.5-rc1. Breaking changes are still possible. Licence MPL-2.0.
 
 ## Features
 

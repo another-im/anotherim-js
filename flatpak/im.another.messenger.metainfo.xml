@@ -42,6 +42,20 @@
   </developer>
 
   <releases>
+    <release version="0.7.5~rc1" date="2026-10-27" type="development">
+      <description>
+        <p>
+          A release candidate for 0.7.5, with everything since 0.7.0:
+          silent and scheduled messages, albums with captions, polls, dice,
+          contact and location cards, Telegram secret chats and profiles,
+          read sync with other XMPP apps, encryption by default, and the
+          security fixes of the 2026-10-25 and 2026-10-26 reviews, among
+          them scheduled messages that could expose encrypted messages, a
+          mention leak in group chats and two installs overwriting each
+          other's keys. Built on libtacky 1.1.5-rc1.
+        </p>
+      </description>
+    </release>
     <release version="0.7.5~beta1" date="2026-10-26" type="development">
       <description>
         <p>
