@@ -372,6 +372,66 @@ class MainActivityTest {
     }
   }
 
+  @Test fun answeredOnAPlaintextStoreTheWindowStaysBehindTheKeyguard() {
+    // The audit of 2026-10-27, finding 1: a plaintext (or unsplit, opened)
+    // store is the whole app; only `call` and `locked` are closed.
+    shadowOf(app).grantPermissions(Manifest.permission.RECORD_AUDIO)
+    NativeFake.reply = { m, method, _ -> if (m == "storage" && method == "status") "{\"ok\":\"plaintext\"}" else "{\"ok\":null}" }
+    val s = Shell()
+    ring()
+    s.intent(answerIntent())
+    Shell.waitFor("the status asked") { NativeFake.requests.contains("storage status {}") }
+    Shell.waitFor("off the lock screen") {
+      shadowOf(Looper.getMainLooper()).idle()
+      !shadowOf(s.activity).showWhenLocked
+    }
+  }
+
+  @Test fun answeredBeforeTheStoreOpenedTheWindowLeavesTheKeyguardOnceTheGateOpensIt() {
+    // No backend yet at the Answer (an error), then the gate opens the
+    // unsplit store with K1: asked again while the call is up over the lock.
+    shadowOf(app).grantPermissions(Manifest.permission.RECORD_AUDIO)
+    var status = "{\"error\":\"no backend\"}"
+    NativeFake.reply = { m, method, _ -> if (m == "storage" && method == "status") status else "{\"ok\":null}" }
+    val s = Shell()
+    ring()
+    s.intent(answerIntent())
+    Shell.waitFor("the status asked") { NativeFake.requests.contains("storage status {}") }
+    shadowOf(Looper.getMainLooper()).idle()
+    assertTrue(shadowOf(s.activity).showWhenLocked)
+    status = "{\"ok\":\"unlocked\"}"
+    Shell.waitFor("off the lock screen") {
+      shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(3))
+      !shadowOf(s.activity).showWhenLocked
+    }
+    // left alone once off it: no more asking
+    NativeFake.requests.clear()
+    shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(10))
+    Thread.sleep(50)
+    assertTrue(NativeFake.requests.none { it == "storage status {}" })
+  }
+
+  @Test fun overTheKeyguardTheStatusIsAskedAgainOnlyWhileACallIsUp() {
+    shadowOf(app).grantPermissions(Manifest.permission.RECORD_AUDIO)
+    NativeFake.reply = { m, method, _ -> if (m == "storage" && method == "status") "{\"ok\":\"call\"}" else "{\"ok\":null}" }
+    val s = Shell()
+    ring()
+    s.intent(answerIntent())
+    Shell.waitFor("the status asked") { NativeFake.requests.contains("storage status {}") }
+    Shell.waitFor("asked again") {
+      shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(3))
+      NativeFake.requests.count { it == "storage status {}" } >= 2
+    }
+    assertTrue(shadowOf(s.activity).showWhenLocked)
+    CallsShell.get(app).coordinator.backendEvent("Ended", "ann@x", "s1", "", false)
+    assertFalse(shadowOf(s.activity).showWhenLocked)
+    Thread.sleep(50)
+    NativeFake.requests.clear()
+    shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(10))
+    Thread.sleep(50)
+    assertTrue(NativeFake.requests.none { it == "storage status {}" })
+  }
+
   @Test fun answerForACallNoLongerRingingOrWithoutAKeyDoesNothing() {
     val s = Shell()
     s.intent(answerIntent())
