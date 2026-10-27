@@ -1558,7 +1558,7 @@ export class AimContactInfo extends LitElement {
             </button>`;
             return this.#fact(
                 href
-                    ? html`<a class="link tel" href=${href} title=${t('Call {number}', { number: n })}>${n}</a>`
+                    ? html`<a class="link tel" href=${href} title=${t('Call {number}', { number: n })} data-ask="">${n}</a>`
                     : html`<button type="button" class="copyable tel" title=${t('Copy')} @click=${() => void this.store.ui.copy(n)}>${n}</button>`,
                 t('Phone'),
                 'vcard vcard-tel',

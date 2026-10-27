@@ -53,6 +53,9 @@ describe('the link guard', () => {
         a.setAttribute('href', 'tel:+37255550101');
         expect(decide(a, true)).toEqual({ what: 'open', url: 'tel:+37255550101' });
         expect(decide(a, false)).toEqual({ what: 'native', url: 'tel:+37255550101' });
+        // Marked to ask (a vCard's number), a tab asks first too instead of following it.
+        a.setAttribute('data-ask', '');
+        expect(decide(a, false)).toEqual({ what: 'open', url: 'tel:+37255550101' });
         a.setAttribute('href', 'tel:+372 5555');
         expect(decide(a, true).what).toBe('block');
         a.setAttribute('href', 'tel:*100%23');

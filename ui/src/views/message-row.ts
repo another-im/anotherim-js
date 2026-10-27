@@ -2395,7 +2395,7 @@ export class AimMessageRow extends LitElement {
 
     /** XEP-0439 actions, one button each; a press asks the chat view to send it (`quick-action`). */
     #quickActions(m: Message) {
-        const actions = rowActions(m);
+        const actions = rowActions(m, this.showNick);
         if (!actions.length) return nothing;
         return html`<div class="quick-actions">
             ${actions.map(

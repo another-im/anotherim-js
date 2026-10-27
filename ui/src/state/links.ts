@@ -106,7 +106,10 @@ export function decide(a: HTMLAnchorElement, shell: boolean): { what: 'native' |
     if (url.protocol === 'geo:') return { what: shell && isGeo(url.href) ? 'open' : 'block', url: url.href };
     // A phone number of a profile card (views/contact-info.ts, state/vcard-profiles.ts telHref):
     // the dialer, or whatever the system has for tel:; digits alone, a + in front at most.
-    if (url.protocol === 'tel:') return { what: !isTel(url.href) ? 'block' : shell ? 'open' : 'native', url: url.href };
+    // One marked `data-ask` (a vCard's number, a contact's word) asks first in a tab too.
+    if (url.protocol === 'tel:') {
+        return { what: !isTel(url.href) ? 'block' : shell || a.hasAttribute('data-ask') ? 'open' : 'native', url: url.href };
+    }
     if (!OUT.has(url.protocol)) return { what: 'block', url: url.href };
     if (shell) return { what: 'open', url: url.href };
     // A link that asks first is never the browser's to follow at once.
@@ -220,6 +223,15 @@ export function askToOpen(store: Pick<Store, 'ui'>, url: string): Promise<boolea
             title: t('Open link?'),
             text: t('This opens {url} in your mail app.', { url }),
             confirm: t('Open'),
+        });
+    }
+    if (/^tel:/iu.test(url)) {
+        // Some desktop handlers dial at once (the audit of 2026-10-27 final, #18).
+        const number = url.slice('tel:'.length);
+        return store.ui.confirm({
+            title: t('Call {number}?', { number }),
+            text: t('This opens {number} in your phone or calling app.', { number }),
+            confirm: t('Call'),
         });
     }
     let host = '';

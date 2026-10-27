@@ -206,6 +206,7 @@ describe("a contact's page", () => {
         expect(value('pronouns')).toBe('he/him');
         expect(value('desc')).toBe('Duck pond regular. Writes Tcl since 8.0.');
         expect(q<HTMLAnchorElement>('.vcard-tel a.tel')!.getAttribute('href')).toBe('tel:+37255550101');
+        expect(q<HTMLAnchorElement>('.vcard-tel a.tel')!.hasAttribute('data-ask')).toBe(true);
         expect(q<HTMLAnchorElement>('.vcard-email a')!.getAttribute('href')).toBe('mailto:pavel@example.org');
         expect(q<HTMLAnchorElement>('.vcard-email a')!.hasAttribute('data-ask')).toBe(true);
         expect(q<HTMLAnchorElement>('.vcard-url a')!.getAttribute('href')).toBe('https://pavel.example.org');

@@ -62,7 +62,8 @@ describe('SubscriptionRequests', () => {
         transport.event('roster', 'Subscribe', knock({ jid: '100200300@tg.x', nick: 'Mari' }));
         expect(requests.rows(ACC)).toEqual([]);
         expect(transport.calls('roster', 'approve').map(([a]) => a)).toEqual([{ acc: ACC, jid: '100200300@tg.x' }]);
-        expect(transport.calls('roster', 'add').map(([a]) => a)).toEqual([{ acc: ACC, jid: '100200300@tg.x', name: 'Mari' }]);
+        // No roster name of ours from their nick: "Mom" is theirs to claim, not ours to give.
+        expect(transport.calls('roster', 'add').map(([a]) => a)).toEqual([{ acc: ACC, jid: '100200300@tg.x' }]);
         gateways(store).setRegistered(ACC, 'tg.x', false);
         transport.event('roster', 'Subscribe', knock({ jid: '500600700@tg.x', nick: 'Riho' }));
         expect(requests.rows(ACC).map((r) => r.jid)).toEqual(['500600700@tg.x']);

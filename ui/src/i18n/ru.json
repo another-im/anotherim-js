@@ -2487,5 +2487,7 @@
     "Minimize to a floating tile": "Свернуть в плавающее окошко",
     "End the call?": "Завершить звонок?",
     "Closing this window ends the call with {name}.": "Если закрыть это окно, звонок с {name} завершится.",
-    "End call": "Завершить"
+    "End call": "Завершить",
+    "Call {number}?": "Позвонить на {number}?",
+    "This opens {number} in your phone or calling app.": "Это откроет {number} в приложении для звонков."
 }

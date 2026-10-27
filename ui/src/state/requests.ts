@@ -59,11 +59,12 @@ export class SubscriptionRequests {
                 const at = jid.indexOf('@');
                 const gw = at > 0 ? gateways(this.#store).find(acc, jid.slice(at + 1)) : undefined;
                 if (gw?.registered === true) {
-                    // A name only for someone not in the roster yet: never over one given.
-                    const known = acc === this.#store.state.activeAccount && this.#store.state.roster.some((r) => r.jid === jid);
-                    const nick = known ? '' : String(args.nick ?? '');
+                    // Added without a name: the subscribe's nick is their own
+                    // word, and a roster name is one we chose, so it is never
+                    // taken as ours (the audit of 2026-10-27 final, #19); the
+                    // name drawn is then theirs, from their vCard or nick.
                     this.#store.backend.notify('roster', 'approve', { acc, jid });
-                    this.#store.backend.notify('roster', 'add', nick ? { acc, jid, name: nick } : { acc, jid });
+                    this.#store.backend.notify('roster', 'add', { acc, jid });
                     return;
                 }
                 this.#add(acc, jid, String(args.nick ?? ''), String(args.status ?? ''));

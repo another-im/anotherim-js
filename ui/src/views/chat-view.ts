@@ -79,7 +79,7 @@ import { cardAction, type CardAction } from '../state/content.js';
 import { openAttachMenu } from './attach-menu.js';
 import { gatewaySeen, lastActivity } from '../state/last-activity.js';
 import { botCommands } from '../state/bot-commands.js';
-import { offeredResponses, selectAction } from '../state/quick-responses.js';
+import { offeredResponses, selectAction, shownValue } from '../state/quick-responses.js';
 import './call-notice.js';
 import './request-bar.js';
 import './key-review-bar.js';
@@ -251,6 +251,11 @@ export class AimChatView extends LitElement {
 
             .quick-response:hover {
                 background: var(--menu-hover);
+            }
+
+            /* What a chip sends, where its label says something else. */
+            .quick-value {
+                color: var(--text-dim);
             }
 
             .scheduled-chip.failed {
@@ -3109,17 +3114,19 @@ export class AimChatView extends LitElement {
     /**
      * XEP-0439 responses (a bot's reply keyboard, state/quick-responses.ts):
      * chips over the composer for the chat's newest received message, each
-     * sending its value as it stands; typing anything else stays open.
+     * sending its value as it stands, and showing it after the label when
+     * the two differ; typing anything else stays open.
      */
     #quickResponses(store: Store, chat: ChatEntry) {
         const offered = offeredResponses(this.messages, !!chat.groupchat);
         if (!offered.length) return nothing;
         return html`<div class="quick-responses">
-            ${offered.map(
-                (r) => html`<button type="button" class="quick-response" title=${r.value} @click=${() => store.send(r.value)}>
-                    ${r.label}
-                </button>`,
-            )}
+            ${offered.map((r) => {
+                const value = shownValue(r);
+                return html`<button type="button" class="quick-response" title=${r.value} @click=${() => store.send(r.value)}>
+                    ${r.label || r.value}${value ? html` <span class="quick-value">${value}</span>` : nothing}
+                </button>`;
+            })}
         </div>`;
     }
 

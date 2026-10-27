@@ -61,4 +61,15 @@ describe('askToOpen', () => {
         await expect(askToOpen(store, 'not a url')).resolves.toBe(false);
         expect(confirm).toHaveBeenCalledTimes(1);
     });
+
+    it('asks before a tel: link calls, the number in the question', async () => {
+        const confirm = vi.fn(async () => false);
+        const store = { ui: { confirm } } as unknown as Parameters<typeof askToOpen>[0];
+        await expect(askToOpen(store, 'tel:+37255550101')).resolves.toBe(false);
+        expect(confirm).toHaveBeenCalledWith({
+            title: 'Call +37255550101?',
+            text: 'This opens +37255550101 in your phone or calling app.',
+            confirm: 'Call',
+        });
+    });
 });

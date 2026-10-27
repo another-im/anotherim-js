@@ -79,12 +79,22 @@ export function stickerImage(bytes: Uint8Array): boolean {
     );
 }
 
+/** Suffixes that name a local network, never a public host (RFC 6761/6762/8375, ICANN's .internal, and common router defaults). */
+const LOCAL_SUFFIXES = ['.local', '.localdomain', '.home.arpa', '.internal', '.lan', '.home', '.intranet', '.corp', '.private'];
+
 /**
  * Whether a URL's host is one an automatic sticker fetch must not reach
- * by its name alone: `localhost`, or an address literal of this device or
- * of a private, shared, link-local or unique-local network. A name is
- * judged where it resolves, by the backend (`http download -sticker`); a
- * browser tab has nothing else to go by.
+ * by its name alone: `localhost`, a name of one label or under a
+ * local-network suffix (`printer`, `nas.lan`, `router.home.arpa`), or an
+ * address literal of this device or of a private, shared, link-local or
+ * unique-local network.
+ *
+ * A name is judged where it resolves, by the backend (`http download
+ * -sticker`), in the shells. The browser edition fetches from the tab and
+ * has only this check: a public-looking name whose DNS answers with a
+ * private address still reaches the user's network there (a GET of at most
+ * 512 KiB, an image only, no cookies of that host's): no cheap check
+ * closes that in a tab (the audit of 2026-10-27 final, #20).
  */
 export function localHost(url: string): boolean {
     let host: string;
@@ -94,6 +104,8 @@ export function localHost(url: string): boolean {
         return true;
     }
     if (host === 'localhost' || host.endsWith('.localhost')) return true;
+    if (!host.startsWith('[') && !host.includes('.')) return true;
+    if (LOCAL_SUFFIXES.some((s) => host.endsWith(s))) return true;
     const v4 = /^(\d+)\.(\d+)\.(\d+)\.(\d+)$/.exec(host);
     if (v4) {
         const [a, b] = [Number(v4[1]), Number(v4[2])];

@@ -2410,5 +2410,7 @@
     "Minimize to a floating tile": "Minimizar a una miniatura flotante",
     "End the call?": "¿Terminar la llamada?",
     "Closing this window ends the call with {name}.": "Cerrar esta ventana termina la llamada con {name}.",
-    "End call": "Terminar"
+    "End call": "Terminar",
+    "Call {number}?": "¿Llamar al {number}?",
+    "This opens {number} in your phone or calling app.": "Esto abre {number} en tu app de teléfono o de llamadas."
 }

@@ -170,6 +170,25 @@ talks to the server.
 - Android: a key store that cannot say whether the phone's fingerprints
   changed now counts as a change, so the messages close for the
   fingerprint rather than reopen silently (audit 2026-10-27 #8).
+- A bot's buttons (XEP-0439 actions) are no longer drawn under messages
+  in a room, where any member could put them and they could not be
+  pressed anyway (audit 2026-10-27 #12).
+- A quick-reply chip whose label says something else than the words it
+  sends shows those words beside the label, so a "👍" never sends a
+  sentence you did not see (audit 2026-10-27 #13).
+- Block… no longer offers to report a room member's private chat: it
+  would have blocked and reported the whole room (audit 2026-10-27 #17).
+- A phone number on a profile card asks "Call …?" before handing the
+  number to the phone or calling app, as every other link does (audit
+  2026-10-27 #18); the desktop app hands a `TEL:` link on in lower case
+  (audit 2026-10-27 #21).
+- A Telegram contact added by the linked gateway no longer gets their
+  own display name as a name you gave them: they are added without one,
+  and their name is shown as theirs (audit 2026-10-27 #19).
+- Stickers are never fetched by themselves from a host of one label or
+  under a local-network suffix (`.local`, `.lan`, `.home.arpa`,
+  `.internal`, ...); in the browser version a name that resolves to a
+  private address is still not caught (audit 2026-10-27 #20).
 
 **Fixed**
 - Android: the words being typed are saved as the chat's draft before
@@ -260,7 +279,6 @@ talks to the server.
   draws only an inline thumbnail, like the rest of the app (L15).
 - Custom emoji pictures are gone (the user, 2026-10-27): no message makes
   the app fetch emoji pictures from other servers any more (L16).
-
 
 ## 0.7.6 — 2026-10-27
 

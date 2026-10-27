@@ -667,6 +667,13 @@ describe('fetching an attachment', () => {
         expect(localHost('https://[::1]/a')).toBe(true);
         expect(localHost('https://172.32.0.1/a')).toBe(false);
         expect(localHost('https://cdn.example/a')).toBe(false);
+        // A name of one label or under a local-network suffix: the tab cannot resolve it to judge it (#20).
+        expect(localHost('https://printer/a')).toBe(true);
+        expect(localHost('https://nas.lan/a')).toBe(true);
+        expect(localHost('https://router.home.arpa/a')).toBe(true);
+        expect(localHost('https://box.local./a')).toBe(true);
+        expect(localHost('https://db.internal/a')).toBe(true);
+        expect(localHost('https://homepage.example/a')).toBe(false);
     });
 
     it('judges a host against the domain on a label boundary', () => {

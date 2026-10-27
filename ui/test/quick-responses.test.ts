@@ -4,7 +4,7 @@ import { Backend } from '../src/protocol/backend.js';
 import type { Args } from '../src/protocol/frames.js';
 import { MockTransport } from '../src/protocol/mock/mock-transport.js';
 import type { Message } from '../src/protocol/model.js';
-import { offeredResponses, rowActions, selectAction } from '../src/state/quick-responses.js';
+import { offeredResponses, rowActions, selectAction, shownValue } from '../src/state/quick-responses.js';
 import { Store } from '../src/state/store.js';
 import '../src/views/features.js';
 import '../src/views/chat-view.js';
@@ -53,12 +53,24 @@ const SIZES = [
     { value: 'Large', label: 'Large one' },
 ];
 
+describe('what a chip shows besides its label', () => {
+    it('the value it sends when it says something else, nothing when they match', () => {
+        expect(shownValue({ value: 'Small', label: 'Small' })).toBe('');
+        expect(shownValue({ value: 'yes ', label: 'Yes' })).toBe('');
+        expect(shownValue({ value: 'Large', label: 'Large one' })).toBe('Large');
+        expect(shownValue({ value: 'I agree to transfer 500 EUR', label: '👍' })).toBe('I agree to transfer 500 EUR');
+        expect(shownValue({ value: 'ok', label: '' })).toBe('');
+    });
+});
+
 describe('which buttons and chips are offered', () => {
     it('draws a received message\'s actions, none on our own or a retracted one', () => {
         expect(rowActions(msg({ actions: KEYBOARD }))).toEqual(KEYBOARD);
         expect(rowActions(msg({ actions: KEYBOARD, is_outgoing: true }))).toEqual([]);
         expect(rowActions(msg({ actions: KEYBOARD, retracted: true }))).toEqual([]);
         expect(rowActions(msg({}))).toEqual([]);
+        // In a room any occupant could draw buttons, and libtacky refuses the press there.
+        expect(rowActions(msg({ actions: KEYBOARD }), true)).toEqual([]);
     });
 
     it('offers the responses of the newest received message with something in it', () => {
@@ -179,7 +191,8 @@ describe('the chat page', () => {
     it('shows the newest message\'s responses over the composer and sends the one chosen', async () => {
         const { backend, view, frames } = await page([msg({ timestamp: 10, responses: SIZES })]);
         const chips = [...view.shadowRoot!.querySelectorAll<HTMLButtonElement>('.quick-response')];
-        expect(chips.map((c) => c.textContent!.trim())).toEqual(['Small', 'Large one']);
+        expect(chips.map((c) => c.textContent!.trim().replace(/\s+/g, ' '))).toEqual(['Small', 'Large one Large']);
+        expect(chips.map((c) => c.querySelector('.quick-value')?.textContent ?? '')).toEqual(['', 'Large']);
         chips[1]!.click();
         await waitUntil(() => frames('message', 'send').length > 0);
         expect(frames('message', 'send')[0]).toMatchObject({ acc: ACC, chat: PAVEL, body: 'Large' });

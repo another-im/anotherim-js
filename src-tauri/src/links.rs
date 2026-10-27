@@ -20,13 +20,16 @@
 //! through `AndroidShell.openLink` (MainActivity.kt), an ACTION_VIEW intent
 //! with the same check.
 
+use std::borrow::Cow;
 use std::process::Command;
 
 /// Longer than any address a person pastes; anything past it is not one.
 pub const MAX_URL: usize = 8192;
 
-/// `url` when it is one the shell opens, or why not.
-pub fn openable(url: &str) -> Result<&str, String> {
+/// `url` when it is one the shell opens, or why not. A `tel:` comes back with
+/// its scheme in lower case: some openers match schemes case-sensitively
+/// (the audit of 2026-10-27 final, #21).
+pub fn openable(url: &str) -> Result<Cow<'_, str>, String> {
     if url.is_empty() || url.len() > MAX_URL {
         return Err("not a link".into());
     }
@@ -42,7 +45,10 @@ pub fn openable(url: &str) -> Result<&str, String> {
         if number.is_empty() || number.len() > 32 || !number.bytes().all(|b| b.is_ascii_digit()) {
             return Err("a tel link is digits alone".into());
         }
-        return Ok(url);
+        if url.starts_with("tel:") {
+            return Ok(Cow::Borrowed(url));
+        }
+        return Ok(Cow::Owned(format!("tel:{}", &url["tel:".len()..])));
     }
     if !(web || mail) {
         return Err("only http, https, mailto and tel links are opened".into());
@@ -57,14 +63,14 @@ pub fn openable(url: &str) -> Result<&str, String> {
     } else if url.len() <= "mailto:".len() {
         return Err("a mailto link with no address".into());
     }
-    Ok(url)
+    Ok(Cow::Borrowed(url))
 }
 
 /// Hand `url` to the platform's opener; the child is reaped on a thread of
 /// its own, since `xdg-open` may wait for the browser it started.
 pub fn open_link(url: &str) -> Result<(), String> {
     let url = openable(url)?;
-    let mut child = opener(url).spawn().map_err(|e| format!("could not open the link: {e}"))?;
+    let mut child = opener(&url).spawn().map_err(|e| format!("could not open the link: {e}"))?;
     std::thread::spawn(move || {
         let _ = child.wait();
     });
@@ -109,10 +115,16 @@ mod tests {
             "mailto:ann@example.com?subject=hi",
             "tel:+37255550101",
             "tel:112",
-            "TEL:+15550100",
         ] {
-            assert_eq!(openable(url), Ok(url), "{url}");
+            assert_eq!(openable(url).as_deref(), Ok(url), "{url}");
         }
+    }
+
+    #[test]
+    fn a_tel_scheme_in_upper_case_is_handed_on_in_lower_case() {
+        assert_eq!(openable("TEL:+15550100").as_deref(), Ok("tel:+15550100"));
+        assert_eq!(openable("Tel:112").as_deref(), Ok("tel:112"));
+        assert!(openable("TEL:+1 555").is_err());
     }
 
     #[test]

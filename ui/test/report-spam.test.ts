@@ -232,7 +232,7 @@ describe('Block…', () => {
         expect(transport.calls('blocking', 'report')[0]![0]).toEqual({ acc: ACC, jid: FRIEND, reason: 'spam', ids: ['stanza-5'] });
     });
 
-    it('who the box may report: anyone but ourselves, a room or a Telegram secret chat', async () => {
+    it('who the box may report: anyone but ourselves, a room, a room occupant’s PM or a Telegram secret chat', async () => {
         const { store } = await seeded();
         const PM = `${ROOM}/troll`;
         world(store, {
@@ -249,7 +249,8 @@ describe('Block…', () => {
         expect(isReportable(store, ACC, SPAMMER)).toBe(true);
         expect(isReportable(store, ACC, FRIEND)).toBe(true);
         expect(isReportable(store, ACC, 'new@example.net')).toBe(true);
-        expect(isReportable(store, ACC, PM)).toBe(true);
+        // A PM would block and report the whole room (Blocking keeps bare JIDs).
+        expect(isReportable(store, ACC, PM)).toBe(false);
         expect(isReportable(store, ACC, 'tg-123@telegram.another.im')).toBe(true);
         expect(isReportable(store, ACC, ROOM)).toBe(false);
         expect(isReportable(store, ACC, 'secret@telegram.another.im')).toBe(false);

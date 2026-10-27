@@ -121,12 +121,13 @@ export function isStranger(store: Store, acc: string, jid: string): boolean {
 
 /**
  * A person Block…'s spam box may report, as Conversations offers it on any
- * block (BlockContactDialog.java): a contact or a stranger alike, a room
- * occupant's private chat, a gateway user. Never ourselves, a server or a
- * room: a room has no Block… today (its menus leave it out; it is left or
- * muted), and blocking a room's address would only drop its stanzas, not
- * report a person. Nor a Telegram secret chat, whose messages have no
- * stanza ids to report.
+ * block (BlockContactDialog.java): a contact or a stranger alike, a gateway
+ * user. Never ourselves, a server or a room: a room has no Block… today (its
+ * menus leave it out; it is left or muted), and blocking a room's address
+ * would only drop its stanzas, not report a person. Nor a room occupant's
+ * private chat: Blocking keeps bare JIDs, so blocking and reporting one would
+ * block and report the whole room (audit 2026-10-27 final #17). Nor a
+ * Telegram secret chat, whose messages have no stanza ids to report.
  */
 export function isReportable(store: Store, acc: string, jid: string): boolean {
     const bare = jid.split('/')[0]!;
@@ -135,8 +136,7 @@ export function isReportable(store: Store, acc: string, jid: string): boolean {
     const chats = store.state.chats;
     const entry = chats.find((c) => sameChat(c, acc, jid)) ?? chats.find((c) => sameChat(c, acc, bare));
     if (!entry) return true;
-    if (isPm(entry)) return true;
-    return !entry.groupchat && !isMtproto(entry);
+    return !entry.groupchat && !isPm(entry) && !isMtproto(entry);
 }
 
 /**
