@@ -212,6 +212,23 @@ describe('AccountsState', () => {
         ]);
     });
 
+    it('forgets what the page keeps of a removed account outside the store, and only of it (the audit of 2026-10-27, U13)', async () => {
+        const kept = fakeLocalStorage({
+            'anotherim.front': ACC,
+            'anotherim.room-level-ends': JSON.stringify({ [`${ACC}\u001fpond@muc.h`]: { at: 1, back: 'always' }, ['other@h\u001fpond@muc.h']: { at: 2, back: 'always' } }),
+            'anotherim.plainNotice.closed': JSON.stringify([`${ACC} mira@h`, 'other@h mira@h']),
+        });
+        try {
+            const { store } = await setup();
+            new AccountsState(store).remove(ACC);
+            expect(kept.get('anotherim.front')).toBeUndefined();
+            expect(Object.keys(JSON.parse(kept.get('anotherim.room-level-ends')!))).toEqual(['other@h\u001fpond@muc.h']);
+            expect(JSON.parse(kept.get('anotherim.plainNotice.closed')!)).toEqual(['other@h mira@h']);
+        } finally {
+            vi.unstubAllGlobals();
+        }
+    });
+
     it('has words for every state AccountRail.qml names', () => {
         expect(stateText('', true, true)).toBe('offline');
         expect(stateText('disconnected', true, true)).toBe('offline');
@@ -222,3 +239,14 @@ describe('AccountsState', () => {
         expect(stateText('connected', true, false)).toBe('checking…');
     });
 });
+
+/** A localStorage of the page's own (node has none). */
+function fakeLocalStorage(seed: Record<string, string>): Map<string, string> {
+    const m = new Map(Object.entries(seed));
+    vi.stubGlobal('localStorage', {
+        getItem: (k: string) => m.get(k) ?? null,
+        setItem: (k: string, v: string) => void m.set(k, String(v)),
+        removeItem: (k: string) => void m.delete(k),
+    });
+    return m;
+}

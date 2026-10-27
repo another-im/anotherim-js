@@ -1,4 +1,5 @@
 import type { Backend } from '../protocol/backend.js';
+import { FRONT_KEY } from './local-keys.js';
 import type { JsonValue } from '../protocol/frames.js';
 import type {
     Attachment,
@@ -1994,8 +1995,8 @@ function failedOnly(transfers: Record<string, Transfer>): Record<string, Transfe
     return out;
 }
 
-/** Where the account in front is kept between starts: this browser's, or this app's, storage. */
-const FRONT_KEY = 'anotherim.front';
+// Where the account in front is kept between starts (this browser's, or
+// this app's, storage) is FRONT_KEY, local-keys.ts.
 
 function readFront(): string {
     try {

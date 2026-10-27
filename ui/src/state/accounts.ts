@@ -1,5 +1,7 @@
 import type { Store } from './store.js';
 import type { Push } from './push.js';
+import type { RoomMirror } from './room-mirror.js';
+import { forgetLocal } from './local-keys.js';
 import { Observable } from './observable.js';
 import { t } from '../i18n/index.js';
 import { DIRECT, routeKind, routeOf, sameRoute, type Route, type RouteKind } from './route.js';
@@ -163,6 +165,9 @@ export class AccountsState extends Observable {
      * device no longer has.
      */
     remove(acc: string): void {
+        // What the page keeps of it outside the store goes too (U13).
+        this.#store.peekFeature<RoomMirror>('room-mirror')?.forget(acc);
+        forgetLocal(acc);
         const push = this.#store.peekFeature<Push>('push');
         if (!push) {
             this.#store.api.accountRemove(acc);

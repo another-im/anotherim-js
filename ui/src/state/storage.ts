@@ -4,6 +4,8 @@ import { desktopKey, inDesktopApp } from './desktop-key.js';
 import { androidCallbacks, androidShell, type AndroidShell, type DeviceUnlockAction } from './android-shell.js';
 import type { StorageInfoReply } from '../protocol/generated/api.js';
 import { t } from '../i18n/index.js';
+import type { RoomMirror } from './room-mirror.js';
+import { forgetLocal } from './local-keys.js';
 
 /**
  * The Android shell's half of "unlock with this device" (DeviceUnlock.kt,
@@ -546,6 +548,9 @@ export class StorageControl extends Observable {
         try {
             await this.#store.api.storageDestroy();
             await desktopKey(this.#store).forget();
+            // The page's own entries naming accounts and chats go too (U13).
+            this.#store.peekFeature<RoomMirror>('room-mirror')?.forget();
+            forgetLocal();
             this.#slots = null;
             this.#info = null;
             this.#mainFailure = '';

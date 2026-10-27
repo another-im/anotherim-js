@@ -1,4 +1,5 @@
 import { chatAcc, roomOf, type ChatEntry } from '../protocol/model.js';
+import { ENDS_KEY } from './local-keys.js';
 import type { Store } from './store.js';
 import { bookmarks, type RoomBookmark } from './bookmarks.js';
 import { roomNotifyMode, type RoomNotifyMode } from './mute.js';
@@ -53,7 +54,6 @@ export type Level = 'always' | 'on-mention' | 'never';
 /** How long a change read back waits for our own nodes to bring the same change. */
 export const SETTLE_MS = 2000;
 
-const ENDS_KEY = 'anotherim.room-level-ends';
 
 /** The XEP-0492 level a room's mode alerts on; null for none known. */
 export function levelOf(mode: RoomNotifyMode | null): Level | null {
@@ -170,6 +170,16 @@ export class RoomMirror {
         this.#ends.set(k, end);
         this.#saveEnds();
         this.#arm(k);
+    }
+
+    /** Forget the timed levels' ends of `acc`, or all of them (the audit of 2026-10-27, U13). */
+    forget(acc?: string): void {
+        for (const k of [...this.#ends.keys()]) {
+            if (acc !== undefined && !k.startsWith(`${acc}\u001f`)) continue;
+            clearTimeout(this.#timers.get(k));
+            this.#timers.delete(k);
+            this.#ends.delete(k);
+        }
     }
 
     #clearEnd(k: string): void {
