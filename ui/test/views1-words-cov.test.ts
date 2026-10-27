@@ -22,13 +22,13 @@ afterEach(() => {
 });
 
 describe('a mail address in a message', () => {
-    it('is a link that opens the mail app, without the question a web address asks', () => {
+    it('is a link that opens the mail app, asked about first like a web address (the audit of 2026-10-27, U9)', () => {
         const host = document.createElement('div');
         render(linkify('write to mailto:ann@example.org please'), host);
         const a = host.querySelector('a')!;
         expect(a.getAttribute('href')).toBe('mailto:ann@example.org');
         expect(a.getAttribute('target')).toBe('_blank');
-        expect(a.hasAttribute('data-ask')).toBe(false);
+        expect(a.hasAttribute('data-ask')).toBe(true);
         expect(a.textContent).toBe('mailto:ann@example.org');
     });
 });

@@ -220,6 +220,27 @@ describe('the storage control and the backend', () => {
         expect(warn).toHaveBeenCalledWith('anotherim: the store was not started over', 'storage is busy');
     });
 
+    it('Start over forgets the page\u2019s own entries naming accounts and chats (the audit of 2026-10-27, U13)', async () => {
+        const kept = fakeLocalStorage({
+            'anotherim.front': 'ann@another.im',
+            'anotherim.room-level-ends': '{"ann@another.im\\u001fpond@muc.another.im":{"at":1,"back":"always"}}',
+            'anotherim.plainNotice.closed': '["ann@another.im mira@example.org"]',
+            'anotherim.theme': 'dark',
+        });
+        try {
+            const { transport, store } = await begunStore('locked');
+            desktopKey(store, fakeShell({}).load);
+            const c = storageControl(store);
+            const done = c.startOver();
+            await until(() => transport.calls('storage', 'destroy').length > 0, 'storage destroy');
+            transport.answer('storage', 'destroy', null);
+            await done;
+            expect([...kept.keys()]).toEqual(['anotherim.theme']);
+        } finally {
+            vi.unstubAllGlobals();
+        }
+    });
+
     it('a status that cannot be read after an action is said', async () => {
         const { transport, backend } = await fakeBackend();
         const store = new Store(backend);
@@ -233,3 +254,14 @@ describe('the storage control and the backend', () => {
         undo();
     });
 });
+
+/** A localStorage of the page's own (node has none). */
+function fakeLocalStorage(seed: Record<string, string>): Map<string, string> {
+    const m = new Map(Object.entries(seed));
+    vi.stubGlobal('localStorage', {
+        getItem: (k: string) => m.get(k) ?? null,
+        setItem: (k: string, v: string) => void m.set(k, String(v)),
+        removeItem: (k: string) => void m.delete(k),
+    });
+    return m;
+}

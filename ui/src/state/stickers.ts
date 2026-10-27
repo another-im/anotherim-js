@@ -108,6 +108,22 @@ export class Stickers extends Observable {
         return !!pack.held;
     }
 
+    /**
+     * Whether `url` is a picture one of the account's own packs names: the
+     * reader's own, fetched as the reader's ask. null until that list is
+     * read (the read is started). Never decided by a pack's id, which is
+     * the publisher's word (the audit of 2026-10-27, U1: a pack declaring a
+     * held pack's id had its own URLs loaded as the reader's).
+     */
+    ownsUrl(acc: string, url: string): boolean | null {
+        const own = this.#packs.get(acc);
+        if (!own) {
+            if (acc) this.#read(acc);
+            return null;
+        }
+        return own.some((p) => p.stickers.some((s) => s.url === url));
+    }
+
     /** The server's public packs; null until the first read is answered. */
     catalogue(acc: string): readonly StickerPack[] | null {
         const got = this.#catalogue.get(acc);

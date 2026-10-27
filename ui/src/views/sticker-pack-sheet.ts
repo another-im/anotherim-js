@@ -84,6 +84,28 @@ export function loadStickers(store: Store, list: ReadonlyArray<Pick<Sticker, 'ur
     pump(store);
 }
 
+/**
+ * A pack's pictures, each judged by its URL: one the account's own packs
+ * name is the reader's (loaded as the reader's ask), any other `from`'s
+ * files under the autofetch policy. A pack that looks held (`held`: by its
+ * id, the publisher's word) waits until the account's own list is read, so
+ * that no URL of a copy declaring a held pack's id passes for the reader's
+ * (the audit of 2026-10-27, U1).
+ */
+export function loadPackStickers(store: Store, acc: string, list: ReadonlyArray<Pick<Sticker, 'url' | 'mime' | 'size'>>, from: string, held: boolean): void {
+    const s = stickers(store);
+    const mine: Array<Pick<Sticker, 'url' | 'mime' | 'size'>> = [];
+    const theirs: Array<Pick<Sticker, 'url' | 'mime' | 'size'>> = [];
+    for (const x of list) {
+        if (!x.url) continue;
+        const own = s.ownsUrl(acc, x.url);
+        if (own === null && held) return;
+        (own ? mine : theirs).push(x);
+    }
+    if (mine.length) loadStickers(store, mine);
+    if (theirs.length) loadStickers(store, theirs, from || '?');
+}
+
 /** The JID a pack's import URI names (`xmpp:JID?pubsub;...`): whose files its stickers are; '' when it names none. */
 export function packOwner(uri: string | undefined): string {
     const m = /^xmpp:([^?#]+)/i.exec(uri ?? '');
@@ -303,11 +325,18 @@ export class AimStickerPackSheet extends LitElement {
     }
 
     override updated() {
-        // A pack the account holds is the reader's own; any other is its
-        // publisher's files, under the autofetch policy (finding 7).
-        const from = this.shown && this.#held() ? '' : packOwner(this.shown?.uri || this.uri) || this.from || '?';
-        if (this.url && this.phase !== 'ready') loadStickers(this.store, [{ url: this.url, mime: this.mime }], from);
-        if (this.shown) loadStickers(this.store, this.shown.stickers, from);
+        // The pictures drawn: a held pack's as the account's own copy has
+        // them, never the fetched copy's (the audit of 2026-10-27, U1).
+        // Each URL the account's own packs name is the reader's own; any
+        // other is the publisher's files, under the autofetch policy
+        // (the audit of 2026-10-26, finding 7).
+        // The tapped sticker's own URL is its sender's choice, judged as
+        // the sender's (the audit of 2026-10-27, U4); the pack's URI names
+        // the JID whose node holds the pack's own pictures.
+        const from = packOwner(this.shown?.uri || this.uri) || this.from || '?';
+        if (this.url && this.phase !== 'ready') loadPackStickers(this.store, this.acc, [{ url: this.url, mime: this.mime }], this.from || '?', false);
+        const p = this.#current();
+        if (p) loadPackStickers(this.store, this.acc, p.stickers, from, this.#held());
     }
 
     #held(): boolean {

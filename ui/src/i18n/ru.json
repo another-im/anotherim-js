@@ -2493,5 +2493,15 @@
         "few": "{n} запланированных сообщения",
         "many": "{n} запланированных сообщений",
         "other": "{n} запланированного сообщения"
-    }
+    },
+    "A link asks this app to sign in as {jid} through the server {host}, which is not {domain}'s. Everything that account receives and sends would then go through {host}. Continue only if you expect that.": "Ссылка просит приложение войти как {jid} через сервер {host}, который не является сервером {domain}. Всё, что эта учётная запись получает и отправляет, будет тогда идти через {host}. Продолжайте, только если вы этого ожидаете.",
+    "Link this device again through {host}?": "Привязать это устройство снова через {host}?",
+    "The link connects {account} through the server {host}, which is not {domain}'s. Everything that account receives and sends would then go through {host}. Continue only if you expect that.": "Ссылка подключает {account} через сервер {host}, который не является сервером {domain}. Всё, что эта учётная запись получает и отправляет, будет тогда идти через {host}. Продолжайте, только если вы этого ожидаете.",
+    "This opens {uri} in this app.": "Будет открыт адрес {uri} в этом приложении.",
+    "This opens {url} in your mail app.": "Будет открыт адрес {url} в вашем почтовом приложении.",
+    "The chat ends and its messages are deleted on {name}'s side and on this device too.": "Чат завершается, и его сообщения удаляются у {name} и на этом устройстве тоже.",
+    "The messages are deleted on the other side and on this device too.": "Сообщения удаляются у собеседника и на этом устройстве тоже.",
+    "The picture is too large to show.": "Изображение слишком большое, чтобы его показать.",
+    "(name unconfirmed)": "(имя не подтверждено)",
+    "Nothing confirms this name: it is the sender's word.": "Ничто не подтверждает это имя: это слово отправителя."
 }

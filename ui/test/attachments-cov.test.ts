@@ -112,6 +112,27 @@ describe('a browser whose cache storage refuses', () => {
     });
 });
 
+describe('a picture declaring more pixels than any camera makes (the audit of 2026-10-27, U10)', () => {
+    it('is never decoded: the row fails with words that say so, and a small one is drawn', async () => {
+        const { a, seen } = await make();
+        const png = (w: number, h: number) => {
+            const b = new Uint8Array(33);
+            b.set([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13, 0x49, 0x48, 0x44, 0x52]);
+            new DataView(b.buffer).setUint32(16, w);
+            new DataView(b.buffer).setUint32(20, h);
+            return b.buffer as ArrayBuffer;
+        };
+        FakeXhr.answer = (x) => {
+            x.response = FakeXhr.calls.at(-1)!.url.includes('bomb') ? png(60_000, 60_000) : png(64, 64);
+            x.finish(200);
+        };
+        a.want('https://h/bomb.png', { mime: 'image/png' });
+        expect(await settled(seen, 'https://h/bomb.png')).toMatchObject({ state: 'failed', src: '', error: 'The picture is too large to show.' });
+        a.want('https://h/small.png', { mime: 'image/png' });
+        expect((await settled(seen, 'https://h/small.png')).state).toBe('done');
+    });
+});
+
 describe('a browser with a cache', () => {
     let caches: Map<string, FakeCache>;
     beforeEach(() => {

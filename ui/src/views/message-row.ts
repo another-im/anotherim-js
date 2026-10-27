@@ -108,6 +108,18 @@ export interface ThreadFooter {
  * (`goto-reply`), a chip asks to toggle that reaction (`react`); the chat view
  * owns what those mean.
  */
+/**
+ * A direct file's name that nothing authenticates (libtacky's
+ * `name_unauthenticated`: it crossed the server in clear in the Jingle
+ * offer, while the row is shown as encrypted): marked as the sender's
+ * unconfirmed word (the audit of 2026-10-27, U14).
+ */
+function unconfirmedName(a: Attachment) {
+    const flag = a.name_unauthenticated;
+    if (!(flag === true || Number(flag) === 1)) return nothing;
+    return html` <span class="dim small unconfirmed" title=${t("Nothing confirms this name: it is the sender's word.")}>${t('(name unconfirmed)')}</span>`;
+}
+
 @customElement('aim-message-row')
 export class AimMessageRow extends LitElement {
     static override styles = [
@@ -1824,9 +1836,9 @@ export class AimMessageRow extends LitElement {
                       title=${t('Open or save')}
                       @click=${() => this.#fire('choose-attachment', { url: a.url, name: a.name, mime: a.mime })}
                   >
-                      ${a.name || mtprotoFileName(a.url) || a.url}
+                      ${a.name || mtprotoFileName(a.url) || a.url}${unconfirmedName(a)}
                   </button>`
-                : html`<span class="grow">${a.name || mtprotoFileName(a.url) || a.url}</span>`}
+                : html`<span class="grow">${a.name || mtprotoFileName(a.url) || a.url}${unconfirmedName(a)}</span>`}
             <span class="dim">${size(a.size)}</span>
             ${here
                 ? html`<button
@@ -1912,7 +1924,7 @@ export class AimMessageRow extends LitElement {
         const ts = this.message?.timestamp ?? 0;
         const incoming = d.direction === 'download';
         const name = html`${icon('attachFile', 18)}
-            <span class="grow">${a.name || t('File')}</span>
+            <span class="grow">${a.name || t('File')}${unconfirmedName(a)}</span>
             <span class="dim">${size(a.size || d.total)}</span>`;
         switch (d.state) {
             case 'offered':

@@ -2493,5 +2493,15 @@
         "few": "{n} suplanuotos žinutės",
         "many": "{n} suplanuotos žinutės",
         "other": "{n} suplanuotų žinučių"
-    }
+    },
+    "A link asks this app to sign in as {jid} through the server {host}, which is not {domain}'s. Everything that account receives and sends would then go through {host}. Continue only if you expect that.": "Nuoroda prašo šios programos prisijungti kaip {jid} per serverį {host}, kuris nėra {domain} serveris. Viskas, ką ta paskyra gauna ir siunčia, tada eitų per {host}. Tęskite tik jei to tikitės.",
+    "Link this device again through {host}?": "Susieti šį įrenginį iš naujo per {host}?",
+    "The link connects {account} through the server {host}, which is not {domain}'s. Everything that account receives and sends would then go through {host}. Continue only if you expect that.": "Nuoroda jungia {account} per serverį {host}, kuris nėra {domain} serveris. Viskas, ką ta paskyra gauna ir siunčia, tada eitų per {host}. Tęskite tik jei to tikitės.",
+    "This opens {uri} in this app.": "Bus atvertas adresas {uri} šioje programoje.",
+    "This opens {url} in your mail app.": "Bus atvertas adresas {url} jūsų el. pašto programoje.",
+    "The chat ends and its messages are deleted on {name}'s side and on this device too.": "Pokalbis baigiamas, o jo žinutės ištrinamos {name} įrenginyje ir šiame įrenginyje taip pat.",
+    "The messages are deleted on the other side and on this device too.": "Žinutės ištrinamos kitoje pusėje ir šiame įrenginyje taip pat.",
+    "The picture is too large to show.": "Paveikslėlis per didelis, kad būtų parodytas.",
+    "(name unconfirmed)": "(pavadinimas nepatvirtintas)",
+    "Nothing confirms this name: it is the sender's word.": "Niekas nepatvirtina šio pavadinimo: tai siuntėjo žodis."
 }

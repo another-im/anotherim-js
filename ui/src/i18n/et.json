@@ -2363,5 +2363,15 @@
     "{n} scheduled message": {
         "one": "{n} ajastatud sõnum",
         "other": "{n} ajastatud sõnumit"
-    }
+    },
+    "A link asks this app to sign in as {jid} through the server {host}, which is not {domain}'s. Everything that account receives and sends would then go through {host}. Continue only if you expect that.": "Link palub rakendusel sisse logida kontoga {jid} serveri {host} kaudu, mis ei ole domeeni {domain} server. Kõik, mida see konto saab ja saadab, käiks siis läbi serveri {host}. Jätka ainult siis, kui seda ootad.",
+    "Link this device again through {host}?": "Kas siduda see seade uuesti serveri {host} kaudu?",
+    "The link connects {account} through the server {host}, which is not {domain}'s. Everything that account receives and sends would then go through {host}. Continue only if you expect that.": "Link ühendab konto {account} serveri {host} kaudu, mis ei ole domeeni {domain} server. Kõik, mida see konto saab ja saadab, käiks siis läbi serveri {host}. Jätka ainult siis, kui seda ootad.",
+    "This opens {uri} in this app.": "See avab aadressi {uri} selles rakenduses.",
+    "This opens {url} in your mail app.": "See avab aadressi {url} sinu e-posti rakenduses.",
+    "The chat ends and its messages are deleted on {name}'s side and on this device too.": "Vestlus lõpeb ja selle sõnumid kustutatakse kasutaja {name} seadmest ning ka sellest seadmest.",
+    "The messages are deleted on the other side and on this device too.": "Sõnumid kustutatakse teiselt poolelt ja ka sellest seadmest.",
+    "The picture is too large to show.": "Pilt on näitamiseks liiga suur.",
+    "(name unconfirmed)": "(nimi kinnitamata)",
+    "Nothing confirms this name: it is the sender's word.": "Miski ei kinnita seda nime: see on saatja sõna."
 }

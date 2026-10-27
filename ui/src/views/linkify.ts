@@ -298,8 +298,10 @@ function tally(text: string, start: number, end: number): Record<string, number>
 /** The href for one candidate, or null when it is not an address after all. */
 function build(raw: string, prefix: string): Omit<LinkRange, 'start' | 'end'> | null {
     if (prefix === 'mailto:') {
-        // A local part and a domain of two labels or more.
-        if (!/^mailto:[^@\s/]+@[^@\s.]+(?:\.[^@\s.]+)+$/iu.test(raw)) return null;
+        // A local part and a domain of two labels or more, and nothing
+        // after it: a query (?cc=, &body=) is never linked (the audit of
+        // 2026-10-27, U9).
+        if (!/^mailto:[^@\s/?&=]+@[^@\s.?&=/]+(?:\.[^@\s.?&=/]+)+$/iu.test(raw)) return null;
         return checked(raw, 'mailto');
     }
     if (prefix === 'xmpp:') {
@@ -339,8 +341,11 @@ export function link(text: string | TemplateResult, r: Pick<LinkRange, 'href' | 
     if (r.kind === 'mention') return mentionChip(text, r);
     // A spoiler (urn:tacky:spans:0): the words veiled until tapped (message-row.ts reveals it).
     if (r.kind === 'spoiler') return html`<span class="spoiler" role="button" tabindex="0" title=${t('Spoiler: tap to show')}>${text}</span>`;
-    // A hidden link always asks first, the address it goes to in the question.
-    if (r.hidden && r.kind !== 'xmpp')
+    // A hidden link always asks first, the address it goes to in the
+    // question; an xmpp: one too, in the app (the audit of 2026-10-27, U7:
+    // words standing for an ?register or ?message;body= link opened at once).
+    if (r.hidden && r.kind === 'xmpp') return html`<a class="link link--hidden" href=${r.href} title=${r.href} data-ask="">${text}</a>`;
+    if (r.hidden)
         return html`<a class="link link--hidden" href=${r.href} title=${r.href} target="_blank" rel="noopener noreferrer" data-ask="">${text}</a>`;
     // `target` for the browser edition, should a click ever get past the
     // guard (state/links.ts) that hands a web address to a tab of its own;
@@ -348,7 +353,8 @@ export function link(text: string | TemplateResult, r: Pick<LinkRange, 'href' | 
     // message is somebody else's word, so `data-ask` has the guard ask
     // before it leaves the app (the user, 2026-10-05).
     if (r.kind === 'xmpp') return html`<a class="link" href=${r.href} title=${r.href}>${text}</a>`;
-    if (r.kind === 'web')
+    // A mail address asks too: it starts a mail to somebody else's word (U9).
+    if (r.kind === 'web' || r.kind === 'mailto')
         return html`<a class="link" href=${r.href} title=${r.href} target="_blank" rel="noopener noreferrer" data-ask="">${text}</a>`;
     return html`<a class="link" href=${r.href} title=${r.href} target="_blank" rel="noopener noreferrer">${text}</a>`;
 }

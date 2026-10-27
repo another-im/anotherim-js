@@ -133,8 +133,15 @@ export function installLinkGuard(win: Window, host: LinkHost): () => void {
         const a = anchorOf(e);
         if (!a) return;
         const d = decide(a, host.shell);
-        if (d.what === 'xmpp') host.onXmpp(d.url);
-        else if (d.what === 'open' && host.ask && a.hasAttribute('data-ask')) {
+        if (d.what === 'xmpp') {
+            // Words standing for an xmpp: address (a hidden link) ask first,
+            // the address in the question (the audit of 2026-10-27, U7).
+            if (host.ask && a.hasAttribute('data-ask')) {
+                void host.ask(d.url).then((go) => {
+                    if (go) host.onXmpp(d.url);
+                });
+            } else host.onXmpp(d.url);
+        } else if (d.what === 'open' && host.ask && a.hasAttribute('data-ask')) {
             // The answer is the user's click on the dialog's button, so a
             // browser still counts the `window.open` behind it as theirs.
             void host.ask(d.url).then((go) => {
@@ -193,6 +200,20 @@ export function installLinkGuard(win: Window, host: LinkHost): () => void {
  * host is what a reader checks, so it is named apart.
  */
 export function askToOpen(store: Pick<Store, 'ui'>, url: string): Promise<boolean> {
+    if (/^xmpp:/iu.test(url)) {
+        return store.ui.confirm({
+            title: t('Open link?'),
+            text: t('This opens {uri} in this app.', { uri: url }),
+            confirm: t('Open'),
+        });
+    }
+    if (/^mailto:/iu.test(url)) {
+        return store.ui.confirm({
+            title: t('Open link?'),
+            text: t('This opens {url} in your mail app.', { url }),
+            confirm: t('Open'),
+        });
+    }
     let host = '';
     try {
         host = new URL(url).host;

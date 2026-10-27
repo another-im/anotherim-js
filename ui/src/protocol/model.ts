@@ -784,6 +784,11 @@ export interface Attachment {
     kind?: string;
     /** A note's length, in milliseconds. */
     duration?: number;
+    /**
+     * A direct file's name came in the Jingle offer, in clear and
+     * unauthenticated (libtacky 1.1.0-rc1): the row marks it unconfirmed.
+     */
+    name_unauthenticated?: boolean | number;
     /** The original's size in pixels (XEP-0446), where the sender gave it: a video note's square. */
     width?: number;
     height?: number;

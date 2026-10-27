@@ -2428,5 +2428,15 @@
         "zero": "{n} ieplānotu ziņu",
         "one": "{n} ieplānota ziņa",
         "other": "{n} ieplānotas ziņas"
-    }
+    },
+    "A link asks this app to sign in as {jid} through the server {host}, which is not {domain}'s. Everything that account receives and sends would then go through {host}. Continue only if you expect that.": "Saite lūdz šo lietotni pieteikties kā {jid} caur serveri {host}, kas nav {domain} serveris. Viss, ko šis konts saņem un sūta, tad ietu caur {host}. Turpiniet tikai tad, ja to gaidāt.",
+    "Link this device again through {host}?": "Saistīt šo ierīci atkal caur {host}?",
+    "The link connects {account} through the server {host}, which is not {domain}'s. Everything that account receives and sends would then go through {host}. Continue only if you expect that.": "Saite savieno {account} caur serveri {host}, kas nav {domain} serveris. Viss, ko šis konts saņem un sūta, tad ietu caur {host}. Turpiniet tikai tad, ja to gaidāt.",
+    "This opens {uri} in this app.": "Tiks atvērta adrese {uri} šajā lietotnē.",
+    "This opens {url} in your mail app.": "Tiks atvērta adrese {url} jūsu e-pasta lietotnē.",
+    "The chat ends and its messages are deleted on {name}'s side and on this device too.": "Tērzēšana beidzas, un tās ziņas tiek dzēstas lietotāja {name} ierīcē un arī šajā ierīcē.",
+    "The messages are deleted on the other side and on this device too.": "Ziņas tiek dzēstas otrā pusē un arī šajā ierīcē.",
+    "The picture is too large to show.": "Attēls ir pārāk liels, lai to parādītu.",
+    "(name unconfirmed)": "(nosaukums nav apstiprināts)",
+    "Nothing confirms this name: it is the sender's word.": "Nekas neapstiprina šo nosaukumu: tas ir sūtītāja vārds."
 }

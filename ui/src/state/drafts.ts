@@ -67,6 +67,8 @@ export interface Draft {
 }
 
 const EMPTY: Draft = { text: '', reply: null, editing: 0, tray: [], at: 0 };
+/** How long a scheduled send's reply banner is kept for a refusal: past any answer's timeout. */
+export const REPLY_KEEP_MS = 120_000;
 
 type Listener = () => void;
 
@@ -235,7 +237,11 @@ export class Drafts {
         const replyTo = d.reply?.ts ?? 0;
         // A scheduled one may be refused at once; its reply banner is
         // remembered so `restore` can put it back as it was.
-        if (opts.at && d.reply) this.#replies.set(`${key(acc, jid)}\n${d.reply.ts}`, d.reply);
+        // Kept a couple of minutes, past any answer's timeout: an accepted
+        // one is never asked for again (the audit of 2026-10-27, U5).
+        const now = Date.now();
+        for (const [k, r] of this.#replies) if (now - r.at > REPLY_KEEP_MS) this.#replies.delete(k);
+        if (opts.at && d.reply) this.#replies.set(`${key(acc, jid)}\n${d.reply.ts}`, { reply: d.reply, at: now });
         // Sent without sound or scheduled (the Send button's menu): the
         // options go with the files and their caption too (libtacky sends a
         // scheduled caption a second after its file); a plain send is
@@ -261,7 +267,7 @@ export class Drafts {
     }
 
     /** Reply banners of scheduled sends not answered yet, by chat and stamp. */
-    #replies = new Map<string, ReplyTarget>();
+    #replies = new Map<string, { reply: ReplyTarget; at: number }>();
 
     /**
      * A scheduled message the backend refused at once (store.ts,
@@ -274,7 +280,7 @@ export class Drafts {
     restore(sent: { acc: string; chat: string; body: string; replyTo: number; files: readonly File[] }): void {
         const { acc, chat } = sent;
         const k = key(acc, chat);
-        const reply = sent.replyTo ? this.#replies.get(`${k}\n${sent.replyTo}`) : undefined;
+        const reply = sent.replyTo ? this.#replies.get(`${k}\n${sent.replyTo}`)?.reply : undefined;
         if (sent.replyTo) this.#replies.delete(`${k}\n${sent.replyTo}`);
         const join = (old: string) => (sent.body && old.trim() ? `${sent.body}\n${old}` : sent.body || old);
         const d = this.get(acc, chat);

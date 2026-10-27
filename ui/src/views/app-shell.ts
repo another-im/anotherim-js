@@ -21,7 +21,7 @@ import { sameChat, type ChatEntry } from '../protocol/model.js';
 import { MIN_CHAT_BESIDE_COLUMN, details } from '../state/details.js';
 import { classify, takeDeepLink, type DeepLink } from '../state/deep-link.js';
 import { reason } from '../state/reason.js';
-import { deviceLoginUri, invitationFromUri, type DeviceLoginUri } from '../protocol/xmpp-uri.js';
+import { deviceLoginUri, foreignLoginHost, invitationFromUri, jidDomain, type DeviceLoginUri } from '../protocol/xmpp-uri.js';
 import type { SignInStage } from './signin-card.js';
 import { welcomePhase } from './welcome.js';
 import './add-account.js';
@@ -838,6 +838,20 @@ export class AimAppShell extends LitElement {
         }
         if (link.kind === 'login') {
             const jid = link.login.jid.split('/')[0]!;
+            // The link's own endpoint, when it is not the account's server's:
+            // named, Cancel first (the audit of 2026-10-27, U2).
+            const host = foreignLoginHost(link.login);
+            if (host) {
+                return this.store.ui.confirm({
+                    title: t('Sign in as {jid}?', { jid }),
+                    text: t(
+                        "A link asks this app to sign in as {jid} through the server {host}, which is not {domain}'s. Everything that account receives and sends would then go through {host}. Continue only if you expect that.",
+                        { jid, host, domain: jidDomain(jid) },
+                    ),
+                    confirm: t('Sign in'),
+                    safeFocus: true,
+                });
+            }
             return this.store.ui.confirm({
                 title: t('Sign in as {jid}?', { jid }),
                 text: t(

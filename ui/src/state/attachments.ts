@@ -11,7 +11,7 @@ import {
 } from '../protocol/media.js';
 import type { Transfer } from '../protocol/model.js';
 import { AUTOFETCH, AUTOFETCH_FOREIGN, AUTOFETCH_MAX, KEEP_DECRYPTED } from './preferences.js';
-import { type Thumb, thumbnail, videoPoster } from '../protocol/thumbs.js';
+import { type Thumb, thumbnail, tooManyPixels, videoPoster } from '../protocol/thumbs.js';
 import { report, trace } from '../trace.js';
 import { errorText } from './observable.js';
 
@@ -717,6 +717,8 @@ export class Attachments {
      * acting on a reader's request.
      */
     async #plain(url: string): Promise<ArrayBuffer> {
+        // The account read before the first await (U11).
+        const acc = this.#account();
         const local = this.#local.get(url);
         if (local) return local.arrayBuffer();
         const own = await this.#ownBytes(url);
@@ -731,7 +733,7 @@ export class Attachments {
             const kept = await this.#cachedPlain(httpUrl);
             if (kept) return kept;
         }
-        const options: HttpOptions = { acc: this.#account() || undefined };
+        const options: HttpOptions = { acc: acc || undefined };
         const cached = await this.#cached(httpUrl);
         const got = cached ? { bytes: cached, response: null, cached: true } : await this.#download(httpUrl, options);
         try {
@@ -889,6 +891,21 @@ export class Attachments {
     // -- the fetch -----------------------------------------------------
 
     async #fetch(url: string, auto: boolean, mime: string, from = '', draw = auto): Promise<void> {
+        // Whose fetch this is, read before the first await (the account in
+        // front may change meanwhile), and its cancel registered before
+        // it too, so a release or a cancel meanwhile stops it (the audit
+        // of 2026-10-27, U11).
+        const acc = this.#account();
+        const abort = new AbortController();
+        this.#aborts.set(url, abort);
+        try {
+            await this.#fetchAs(url, auto, mime, from, draw, acc, abort);
+        } finally {
+            if (this.#aborts.get(url) === abort) this.#aborts.delete(url);
+        }
+    }
+
+    async #fetchAs(url: string, auto: boolean, mime: string, from: string, draw: boolean, acc: string, abort: AbortController): Promise<void> {
         // A picture drawn in an earlier run has its thumbnail in the store:
         // the row is drawn from it, and the original waits for the viewer
         // -- our own too, before its original is read from its path.
@@ -909,14 +926,12 @@ export class Attachments {
         // An `aesgcm://` URL is fetched in its `https://` form, and cached
         // under that, so two messages quoting the same file share one copy.
         const httpUrl = secret?.url ?? url;
-        const abort = new AbortController();
-        this.#aborts.set(url, abort);
         const options: HttpOptions = {
             signal: abort.signal,
             // Whose fetch this is: the account's certificate answers,
             // and for an automatic one its domain rule on every
             // redirect too, where the backend makes the request.
-            acc: this.#account() || undefined,
+            acc: acc || undefined,
             /*
              * A listed host's file goes as the automatic fetch it is:
              * the backend's own gate (file.tcl's and http.tcl's
@@ -999,8 +1014,6 @@ export class Attachments {
                 height: 0,
                 error: aborted ? '' : err instanceof MediaDecryptError ? this.#decryptFailure(url, err) : message(err),
             });
-        } finally {
-            this.#aborts.delete(url);
         }
     }
 
@@ -1188,6 +1201,14 @@ export class Attachments {
      */
     async #finish(url: string, blob: Blob, mime: string): Promise<void> {
         const typed = blob.type === safeBlobType(mime) ? blob : new Blob([blob], { type: safeBlobType(mime) });
+        // A picture whose header declares more pixels than any camera makes
+        // is never handed to a decoder, here or in the row's <img> (the
+        // audit of 2026-10-27, U10).
+        if (mime.startsWith('image/') && (await tooManyPixels(typed))) {
+            trace('media', 'finish: too many pixels to decode', { url: loggable(url), bytes: typed.size });
+            this.#set(url, { state: 'failed', loaded: 0, total: 0, src: '', width: 0, height: 0, error: t('The picture is too large to show.') });
+            return;
+        }
         const thumb = mime.startsWith('image/') ? await thumbnail(typed) : null;
         const poster = mime.startsWith('video/') ? await videoPoster(typed) : null;
         if (thumb) this.#keepThumb(url, thumb, typed.size);

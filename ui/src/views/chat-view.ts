@@ -1,4 +1,5 @@
 import { LitElement, css, html, nothing, unsafeCSS, type PropertyValues } from 'lit';
+import { PLAIN_CLOSED_KEY } from '../state/local-keys.js';
 import { customElement, property, query, state } from 'lit/decorators.js';
 import { live } from 'lit/directives/live.js';
 import { repeat } from 'lit/directives/repeat.js';
@@ -128,8 +129,8 @@ import { addressStyles, addressTag } from './address-tag.js';
  * of older rows landing above, a newer page below, a jump to a reply --
  * keeps the row at the top of the viewport where it was, and counts nothing.
  */
-/** The chats whose "not encrypted" card was closed on this device, as `acc jid`; kept here only. */
-const PLAIN_CLOSED_KEY = 'anotherim.plainNotice.closed';
+// The chats whose "not encrypted" card was closed on this device, as
+// `acc jid`, are kept here only, under PLAIN_CLOSED_KEY (local-keys.ts).
 
 function plainClosed(): string[] {
     try {
