@@ -133,7 +133,10 @@ class WatchesTest {
     keyguardSecure(true)
     app.sendBroadcast(Intent(Intent.ACTION_SCREEN_OFF))
     shadowOf(Looper.getMainLooper()).idle()
-    assertEquals(listOf("""storage close_main {}"""), requests(1).filter { it.startsWith("storage") })
+    // The close goes out on DeviceLock's worker thread: waited for by name,
+    // since another request (the shell's own) may be in the list before it.
+    Shell.waitFor("the close") { NativeFake.requests.any { it.startsWith("storage") } }
+    assertEquals(listOf("""storage close_main {}"""), NativeFake.requests.filter { it.startsWith("storage") })
     assertEquals(1, s.page.calls("__anotherDeviceLocked").size)
     // Unlocked first: the held close is called off.
     NativeFake.reply = { _, _, _ -> """{"error":"nothing held"}""" }
