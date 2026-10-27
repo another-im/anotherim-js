@@ -742,7 +742,6 @@
     "Log WebRTC internals": "Logi WebRTC sisemus",
     "Log file": "Logifail",
     "Log level": "Logitase",
-    "Log, certificates": "Logi, sertifikaadid",
     "Look inside": "Vaata sisse",
     "Looking for a push service…": "Tõuketeavituste teenuse otsimine…",
     "Looking for the people directory…": "Inimeste kataloogi otsimine…",
@@ -1765,8 +1764,6 @@
     "Verify this device from another device of yours, so your own messages are encrypted for it.": "Verifitseeri see seade mõnest teisest oma seadmest, et sinu enda sõnumid krüpteeritaks ka selle jaoks.",
     "Version": "Versioon",
     "Version hash": "Versiooni räsi",
-    "Version, libtacky, build, database encryption": "Versioon, libtacky, järk, andmebaasi krüpteerimine",
-    "Version, libtacky, build, database encryption, install": "Versioon, libtacky, järk, andmebaasi krüpteerimine, paigaldus",
     "Version: {version}": "Versioon: {version}",
     "Video": "Video",
     "Video bitrate in / out": "Video bitikiirus sisse / välja",
@@ -2350,5 +2347,7 @@
     "New messages in this group disappear this long after they are sent. With “Preserve complete history” on, this device keeps them. Only moderators can change this.": "Selle grupi uued sõnumid kaovad nii kaua pärast saatmist. Kui „Säilita kogu ajalugu“ on sees, hoiab see seade need alles. Seda saavad muuta ainult moderaatorid.",
     "New messages in this chat disappear this long after they are sent. With “Preserve complete history” on, this device keeps them.": "Selle vestluse uued sõnumid kaovad nii kaua pärast saatmist. Kui „Säilita kogu ajalugu“ on sees, hoiab see seade need alles.",
     "Trying again in a few seconds…": "Proovin mõne sekundi pärast uuesti…",
-    "Add an account, or open one to edit it": "Lisa konto või ava see muutmiseks"
+    "Add an account, or open one to edit it": "Lisa konto või ava see muutmiseks",
+    "Version, build, encryption, log": "Versioon, järk, krüptimine, logi",
+    "Version, build, encryption, log, install": "Versioon, järk, krüptimine, logi, paigaldus"
 }

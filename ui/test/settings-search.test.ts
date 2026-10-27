@@ -172,11 +172,11 @@ describe('the settings search', () => {
         }
     });
 
-    it('finds what moved on 2026-10-27 under its new place: database encryption on About, Combine notifications on Notifications, the auto-downloads, the accent', async () => {
+    it('finds what moved on 2026-10-27 under its new place: database encryption on Advanced, Combine notifications on Notifications, the auto-downloads, the accent', async () => {
         for (const narrow of [true, false]) {
             const { backend, root, el } = await prefsOf(narrow);
             await search(el, 'database encryption');
-            expect(shown(root).pages).toEqual(['About']);
+            expect(shown(root).pages).toEqual(['Advanced']);
             await search(el, 'combine');
             expect(shown(root).pages).toEqual(['Notifications']);
             expect(shown(root).rows).toEqual(['Combine notifications']);

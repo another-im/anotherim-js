@@ -768,7 +768,6 @@
     "Log WebRTC internals": "Записывать внутренние данные WebRTC",
     "Log file": "Файл журнала",
     "Log level": "Уровень журнала",
-    "Log, certificates": "Журнал, сертификаты",
     "Look inside": "Заглянуть внутрь",
     "Looking for a push service…": "Ищем сервис push-уведомлений…",
     "Looking for the people directory…": "Ищем каталог людей…",
@@ -1817,8 +1816,6 @@
     "Verify this device from another device of yours, so your own messages are encrypted for it.": "Подтвердите это устройство с другого вашего устройства, чтобы ваши собственные сообщения шифровались и для него.",
     "Version": "Версия",
     "Version hash": "Хеш версии",
-    "Version, libtacky, build, database encryption": "Версия, libtacky, сборка, шифрование базы данных",
-    "Version, libtacky, build, database encryption, install": "Версия, libtacky, сборка, шифрование базы данных, установка",
     "Version: {version}": "Версия: {version}",
     "Video": "Видео",
     "Video bitrate in / out": "Битрейт видео: вход / выход",
@@ -2502,5 +2499,7 @@
     "New messages in this group disappear this long after they are sent. With “Preserve complete history” on, this device keeps them. Only moderators can change this.": "Новые сообщения в этой группе исчезают через это время после отправки. Пока включено «Сохранять полную историю», это устройство их сохраняет. Изменить это могут только модераторы.",
     "New messages in this chat disappear this long after they are sent. With “Preserve complete history” on, this device keeps them.": "Новые сообщения в этом чате исчезают через это время после отправки. Пока включено «Сохранять полную историю», это устройство их сохраняет.",
     "Trying again in a few seconds…": "Ещё одна попытка через несколько секунд…",
-    "Add an account, or open one to edit it": "Добавьте аккаунт или откройте его, чтобы изменить"
+    "Add an account, or open one to edit it": "Добавьте аккаунт или откройте его, чтобы изменить",
+    "Version, build, encryption, log": "Версия, сборка, шифрование, журнал",
+    "Version, build, encryption, log, install": "Версия, сборка, шифрование, журнал, установка"
 }

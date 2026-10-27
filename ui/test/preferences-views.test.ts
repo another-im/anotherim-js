@@ -265,7 +265,7 @@ describe('the preferences sheet', () => {
         // Not a choice, so information on About, and drawn there only when
         // it is unavailable (the review of 2026-10-27): a working libwebrtc
         // is in Copy all alone.
-        await go(el, 'about');
+        await go(el, 'advanced');
         expect(root.querySelector('.about .media-fixed')).toBeNull();
         expect(root.querySelector('.media-running')).toBeFalsy();
         expect(root.querySelectorAll('.about .seg, .about select').length).toBe(0);
@@ -283,7 +283,6 @@ describe('the preferences sheet', () => {
             'Privacy and security',
             'Data and storage',
             'Advanced',
-            'About',
         ]);
         const labels = () => [...root.querySelectorAll('.card')].map((c) => c.getAttribute('aria-label'));
         await go(el, 'notifications');
@@ -305,9 +304,7 @@ describe('the preferences sheet', () => {
         expect(labels()).toEqual(['Media', 'Backup']);
         // No certificates card in a browser tab, whose requests the browser checks alone.
         await go(el, 'advanced');
-        expect(labels()).toEqual(['Diagnostics']);
-        await go(el, 'about');
-        expect(labels()).toEqual(['About', 'Database encryption']);
+        expect(labels()).toEqual(['About', 'Database encryption', 'Diagnostics']);
         expect(root.querySelector('.about .version .value')?.textContent?.trim()).toMatch(/^\d+\.\d+/);
         await backend.stop();
     });
@@ -321,7 +318,7 @@ describe('the preferences sheet', () => {
         const heading = () => root.querySelector('aim-sheet')?.getAttribute('heading');
         expect(heading()).toBe('Preferences');
         const rows = [...root.querySelectorAll<HTMLButtonElement>('.category')];
-        expect(rows).toHaveLength(9);
+        expect(rows).toHaveLength(8);
         for (const r of rows) {
             expect(r.tagName).toBe('BUTTON');
             expect(r.querySelector('.glyph svg')).toBeTruthy();
@@ -337,11 +334,11 @@ describe('the preferences sheet', () => {
         root.querySelector<HTMLButtonElement>('.back')!.click();
         await el.updateComplete;
         expect(heading()).toBe('Preferences');
-        expect(root.querySelectorAll('.category')).toHaveLength(9);
+        expect(root.querySelectorAll('.category')).toHaveLength(8);
         store.ui.closeAll();
         store.ui.open('preferences', { section: 'about' });
         const again = await sheet<Prefs>(overlays, 'aim-preferences');
-        expect(again.shadowRoot!.querySelector('aim-sheet')?.getAttribute('heading')).toBe('About');
+        expect(again.shadowRoot!.querySelector('aim-sheet')?.getAttribute('heading')).toBe('Advanced');
         expect(again.shadowRoot!.querySelector('.card.about')).toBeTruthy();
         await backend.stop();
     });
@@ -364,7 +361,6 @@ describe('the preferences sheet', () => {
             'Privacy and security',
             'Data and storage',
             'Advanced',
-            'About',
         ]);
         for (const b of nav) expect(b.querySelector('.glyph svg')).toBeTruthy();
         // The first category is in front, marked, titled: Accounts (back in Settings, the user, 2026-10-27), its rows opening the account page.
@@ -849,7 +845,7 @@ describe('the preferences sheet', () => {
         await quiet(store);
         await el.updateComplete;
         const root = el.shadowRoot!;
-        await go(el, 'about');
+        await go(el, 'advanced');
         const passphrase = root.querySelector<HTMLElement>('.storage-action')!;
         expect(passphrase.textContent).toContain('Encrypt with a passphrase');
         const card = passphrase.closest('.card')!;
@@ -879,7 +875,7 @@ describe('the preferences sheet', () => {
         store.ui.open('preferences');
         const el = await sheet<HTMLElement & { updateComplete: Promise<unknown> }>(overlays, 'aim-preferences');
         const root = el.shadowRoot!;
-        await go(el, 'about');
+        await go(el, 'advanced');
         const action = () => root.querySelector<HTMLButtonElement>('.storage-action')!;
         expect(action().textContent).toContain('Encrypt with a passphrase');
         action().click();
@@ -936,7 +932,7 @@ describe('Encryption, encrypted by default', () => {
         await overlays.updateComplete;
         store.ui.open('preferences');
         const el = await sheet<Prefs>(overlays, 'aim-preferences');
-        await go(el, 'about');
+        await go(el, 'advanced');
         await quiet(store);
         await el.updateComplete;
         return { backend, store, el, root: el.shadowRoot! };
@@ -1065,10 +1061,10 @@ describe('the settings categories', () => {
         await quiet(store);
         await el.updateComplete;
         const all = await pages(el);
-        expect(all.map((p) => p.id)).toEqual(['accounts', 'appearance', 'chats', 'calls', 'notifications', 'privacy', 'storage', 'advanced', 'about']);
+        expect(all.map((p) => p.id)).toEqual(['accounts', 'appearance', 'chats', 'calls', 'notifications', 'privacy', 'storage', 'advanced']);
         // Notifications may be one row in a browser that cannot show any: the push state is the accounts' now.
-        // Advanced in a browser tab is the log level alone: no log file, and no certificates to list.
-        for (const p of all) expect(p.rows.length, p.id).toBeGreaterThanOrEqual(p.id === 'notifications' || p.id === 'advanced' ? 1 : 2);
+        // Advanced in a browser tab has the log level alone of the log: no log file, and no certificates to list.
+        for (const p of all) expect(p.rows.length, p.id).toBeGreaterThanOrEqual(p.id === 'notifications' ? 1 : 2);
         // Each old row by its class (or its control's group), and the page it lives on now.
         const where: Record<string, string> = {
             '[data-group="theme"]': 'appearance',
@@ -1098,12 +1094,12 @@ describe('the settings categories', () => {
             'messages-from-strangers': 'privacy',
             'send-chat-states': 'privacy',
             'send-idle': 'privacy',
-            'storage-action': 'about',
+            'storage-action': 'advanced',
             'notify-throttle': 'notifications',
             '[data-group="log-level"]': 'advanced',
-            version: 'about',
-            'tacky-version': 'about',
-            'copy-about': 'about',
+            version: 'advanced',
+            'tacky-version': 'advanced',
+            'copy-about': 'advanced',
         };
         // Each page drawn once, every row looked for on it: one page turn per
         // page, where one per row and page (some 300 renders) outran the
@@ -1137,17 +1133,16 @@ describe('the settings categories', () => {
         expect(sub('calls')).toBe('Microphone, speaker, camera, test');
         expect(sub('privacy')).toBe('Strangers, contact requests, typing, last active, link previews, history');
         expect(sub('storage')).toBe('Auto-download, media on disk, backup');
-        // No certificates to list in a browser tab.
-        expect(sub('advanced')).toBe('Log');
-        // happy-dom has no RTCPeerConnection, so the mock says `native`: the engine is on About.
-        expect(sub('about')).toBe('Version, libtacky, build, database encryption');
+        // happy-dom has no RTCPeerConnection, so the mock says `native`: the engine is on Advanced, About's page since 2026-10-27.
+        expect(sub('advanced')).toBe('Version, build, encryption, log');
         await backend.stop();
     });
 
     it('opens an old page id on the page that holds its rows now, and the back step still returns to the list', async () => {
-        expect(SECTION_ALIASES).toEqual({ security: 'privacy' });
+        expect(SECTION_ALIASES).toEqual({ security: 'privacy', about: 'advanced' });
         expect(sectionId('security')).toBe('privacy');
-        for (const id of ['appearance', 'chats', 'calls', 'notifications', 'privacy', 'storage', 'advanced', 'about']) expect(sectionId(id)).toBe(id);
+        for (const id of ['appearance', 'chats', 'calls', 'notifications', 'privacy', 'storage', 'advanced']) expect(sectionId(id)).toBe(id);
+        expect(sectionId('about')).toBe('advanced');
         narrowWindow();
         const { backend, store, overlays } = await opened();
         const heading = (el: Prefs) => el.shadowRoot!.querySelector('aim-sheet')?.getAttribute('heading');
@@ -1158,7 +1153,7 @@ describe('the settings categories', () => {
             ['appearance', 'Appearance', '[data-group="theme"]'],
             ['storage', 'Data and storage', '.backup'],
             ['advanced', 'Advanced', '[data-group="log-level"]'],
-            ['about', 'About', '.version'],
+            ['about', 'Advanced', '.version'],
             ['privacy', 'Privacy and security', '.messages-from-strangers'],
             ['notifications', 'Notifications', 'aim-notification-settings'],
         ];
@@ -1302,7 +1297,7 @@ describe('the settings categories', () => {
         store.ui.open('preferences');
         const el = await sheet<Prefs>(overlays, 'aim-preferences');
         const glyphs = [...el.shadowRoot!.querySelectorAll('.category .glyph svg')];
-        expect(glyphs.map((g) => g.getAttribute('data-icon'))).toEqual(['login', 'palette', 'chatBubble', 'call', 'notifications', 'shield', 'hardDrive', 'wrench', 'info']);
+        expect(glyphs.map((g) => g.getAttribute('data-icon'))).toEqual(['login', 'palette', 'chatBubble', 'call', 'notifications', 'shield', 'hardDrive', 'wrench']);
         for (const g of glyphs) {
             expect(g.getAttribute('fill')).toBe('none');
             expect(g.getAttribute('stroke')).toBe('currentColor');
@@ -1400,7 +1395,7 @@ describe('unlock with this device', () => {
         await overlays.updateComplete;
         store.ui.open('preferences');
         const el = await sheet<Prefs>(overlays, 'aim-preferences');
-        await go(el, 'about');
+        await go(el, 'advanced');
         await quiet(store);
         await el.updateComplete;
         return { backend, el, root: el.shadowRoot! };

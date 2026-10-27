@@ -755,7 +755,6 @@
     "Log WebRTC internals": "Registrar los detalles internos de WebRTC",
     "Log file": "Archivo de registro",
     "Log level": "Nivel de registro",
-    "Log, certificates": "Registro, certificados",
     "Look inside": "Ver por dentro",
     "Looking for a push service…": "Buscando un servicio push…",
     "Looking for the people directory…": "Buscando el directorio de personas…",
@@ -1791,8 +1790,6 @@
     "Verify this device from another device of yours, so your own messages are encrypted for it.": "Verifica este dispositivo desde otro dispositivo tuyo para que tus propios mensajes se cifren para él.",
     "Version": "Versión",
     "Version hash": "Hash de la versión",
-    "Version, libtacky, build, database encryption": "Versión, libtacky, compilación, cifrado de la base de datos",
-    "Version, libtacky, build, database encryption, install": "Versión, libtacky, compilación, cifrado de la base de datos, instalación",
     "Version: {version}": "Versión: {version}",
     "Video": "Vídeo",
     "Video bitrate in / out": "Tasa de bits de vídeo entrada / salida",
@@ -2425,5 +2422,7 @@
     "New messages in this group disappear this long after they are sent. With “Preserve complete history” on, this device keeps them. Only moderators can change this.": "Los mensajes nuevos de este grupo desaparecen este tiempo después de enviarse. Con «Conservar el historial completo» activado, este dispositivo los conserva. Solo los moderadores pueden cambiarlo.",
     "New messages in this chat disappear this long after they are sent. With “Preserve complete history” on, this device keeps them.": "Los mensajes nuevos de este chat desaparecen este tiempo después de enviarse. Con «Conservar el historial completo» activado, este dispositivo los conserva.",
     "Trying again in a few seconds…": "Reintentando en unos segundos…",
-    "Add an account, or open one to edit it": "Añade una cuenta o ábrela para editarla"
+    "Add an account, or open one to edit it": "Añade una cuenta o ábrela para editarla",
+    "Version, build, encryption, log": "Versión, compilación, cifrado, registro",
+    "Version, build, encryption, log, install": "Versión, compilación, cifrado, registro, instalación"
 }

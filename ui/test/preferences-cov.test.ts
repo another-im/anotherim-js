@@ -88,7 +88,7 @@ describe('a build without some modules', () => {
         const { el, root } = await prefs(r);
         const sub = (id: string) => root.querySelector(`.category[data-section="${id}"] .sub`)?.textContent?.trim();
         expect(sub('storage')).toBe('Auto-download, media on disk, sent files');
-        expect(sub('about')).toBe('Version, libtacky, build, database encryption');
+        expect(sub('advanced')).toBe('Version, build, encryption, log');
         root.querySelector<HTMLButtonElement>('.category[data-section="chats"]')!.click();
         await el.updateComplete;
         expect(root.querySelector('.show-stickers')).not.toBeNull();
@@ -166,13 +166,13 @@ describe('an encrypted store', () => {
     // One status row, and its action only when Not encrypted (the review of 2026-10-27).
     it('offers no action, and a removal still pending keeps its Cancel', async () => {
         const r = await rig({ storageStatus: 'unlocked' });
-        const { root } = await prefs(r, { section: 'about' });
+        const { root } = await prefs(r, { section: 'advanced' });
         expect(root.querySelector('.storage-status')!.textContent).toBe('Encrypted');
         expect(root.querySelector('.storage-action')).toBeNull();
         expect(root.textContent).not.toContain('Remove encryption');
         await r.stop();
         const p = await rig({ storageStatus: 'pending-decrypt' });
-        const { root: pr } = await prefs(p, { section: 'about' });
+        const { root: pr } = await prefs(p, { section: 'advanced' });
         expect(pr.querySelector('.storage-status')!.closest('.row')!.textContent).toContain('Turns off at the next start.');
         expect(pr.querySelector('.storage-action')!.textContent).toContain('Cancel pending removal');
         await p.stop();

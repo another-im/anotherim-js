@@ -722,20 +722,15 @@ export class AimPreferences extends LitElement {
                 cards: () => [this.#media(p), this.#sentFiles(), this.#backup()],
             },
             {
+                // About and Advanced are one page since 2026-10-27 (the user:
+                // "in settings Advanced we have literally just one - log file.
+                // maybe we can merge it with about", then "maybe we should name
+                // the category "Diagnostics" or "Advanced"").
                 id: 'advanced',
                 title: t('Advanced'),
-                subtitle: this.appCerts?.length && !certificatesByBrowser() ? t('Log, certificates') : t('Log'),
+                subtitle: install ? t('Version, build, encryption, log, install') : t('Version, build, encryption, log'),
                 icon: 'wrench',
-                cards: () => [this.#diagnostics(p), this.#certificatesCard()],
-            },
-            {
-                id: 'about',
-                title: t('About'),
-                subtitle: install
-                    ? t('Version, libtacky, build, database encryption, install')
-                    : t('Version, libtacky, build, database encryption'),
-                icon: 'info',
-                cards: () => [this.#about(), this.#encryption()],
+                cards: () => [this.#about(), this.#encryption(), this.#diagnostics(p), this.#certificatesCard()],
             },
         ];
     }
@@ -2111,11 +2106,12 @@ export function aboutText(lines: readonly AboutLine[]): string {
  * The page ids the sheet had before, to the page that holds their rows now:
  * Security's lock and encryption under Privacy and security (its app
  * certificates went to Advanced, 2026-10-10), Appearance's rows on Chats and
- * appearance (2026-10-12). A `section` from anywhere goes through this, so a
+ * appearance (2026-10-12), About's version, build and encryption on
+ * Advanced beside the log and certificates (2026-10-27). A `section` from anywhere goes through this, so a
  * shortcut written for the old pages still lands. `calls` is a page again
  * (its devices) since 2026-10-12; the media engine stays on About.
  */
-export const SECTION_ALIASES: Readonly<Record<string, string>> = { security: 'privacy' };
+export const SECTION_ALIASES: Readonly<Record<string, string>> = { security: 'privacy', about: 'advanced' };
 
 // The dialog-or-list rule is the sheet's (sheet.ts), shared with contact info.
 export { dialogLayout };

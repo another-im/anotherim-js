@@ -768,7 +768,6 @@
   "Log WebRTC internals": "Журналювати внутрішні дані WebRTC",
   "Log file": "Файл журналу",
   "Log level": "Рівень журналу",
-  "Log, certificates": "Журнал, сертифікати",
   "Look inside": "Переглянути вміст",
   "Looking for a push service…": "Шукаємо сервіс push-сповіщень…",
   "Looking for the people directory…": "Шукаємо каталог людей…",
@@ -1817,8 +1816,6 @@
   "Verify this device from another device of yours, so your own messages are encrypted for it.": "Перевірте цей пристрій з іншого свого пристрою, щоб ваші власні повідомлення шифрувалися і для нього.",
   "Version": "Версія",
   "Version hash": "Хеш версії",
-  "Version, libtacky, build, database encryption": "Версія, libtacky, збірка, шифрування бази даних",
-  "Version, libtacky, build, database encryption, install": "Версія, libtacky, збірка, шифрування бази даних, встановлення",
   "Version: {version}": "Версія: {version}",
   "Video": "Відео",
   "Video bitrate in / out": "Бітрейт відео: вхід / вихід",
@@ -2502,5 +2499,7 @@
   "New messages in this group disappear this long after they are sent. With “Preserve complete history” on, this device keeps them. Only moderators can change this.": "Нові повідомлення в цій групі зникають через цей час після надсилання. Поки ввімкнено «Зберігати повну історію», цей пристрій їх зберігає. Змінити це можуть лише модератори.",
   "New messages in this chat disappear this long after they are sent. With “Preserve complete history” on, this device keeps them.": "Нові повідомлення в цьому чаті зникають через цей час після надсилання. Поки ввімкнено «Зберігати повну історію», цей пристрій їх зберігає.",
   "Trying again in a few seconds…": "Ще одна спроба за кілька секунд…",
-  "Add an account, or open one to edit it": "Додайте обліковий запис або відкрийте його, щоб змінити"
+  "Add an account, or open one to edit it": "Додайте обліковий запис або відкрийте його, щоб змінити",
+  "Version, build, encryption, log": "Версія, збірка, шифрування, журнал",
+  "Version, build, encryption, log, install": "Версія, збірка, шифрування, журнал, встановлення"
 }
