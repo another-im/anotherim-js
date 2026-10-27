@@ -4,7 +4,46 @@ What changed in another.im, newest first, in plain words. Each version
 names the libtacky it is built on: that is the library underneath that
 talks to the server.
 
-## Unreleased
+## 0.7.6 — 2026-10-27
+
+Built on libtacky 1.1.6. The release of the 0.7 line after 0.7.5-rc1
+(0.7.5 is the same tree as 0.7.5-rc1; 0.7.2 to 0.7.4 were test builds).
+This summary covers everything since 0.7.5-rc1; the detailed entries
+follow it.
+
+**Security** (the review of 2026-10-27)
+- On Android, a call answered over the lock screen no longer leaves the
+  whole app open over it, a message read behind the lock screen is
+  always notified sealed, and "Saved to Downloads" no longer shows the
+  file's name on the lock screen.
+- Two stores on one computer can no longer share keys because their
+  folder was spelled differently, and their outbox and push keys stay
+  apart.
+- A sticker pack can no longer pose as a pack you hold, and a tapped
+  sticker is judged by its sender.
+- A sign-in link that would connect to another server's websocket says
+  so first; hidden xmpp: links and mail addresses ask before they open;
+  "Open" never hands on file types that can run code; a picture claiming
+  more than 50 megapixels is never decoded.
+- Release builds check every Android dependency by its checksum and
+  refuse a libtacky other than the pinned one.
+
+**In short**
+- Settings tidied: Chats on a page of its own, custom accent colour,
+  notifications on one card, Auto-download from contacts, and pages
+  that show only what applies.
+- Two account menus (a click opens the account, a right-click switches
+  accounts) and a "…" button beside search; Stickers… moved there.
+- Offline mode: one switch stops all networking and withdraws push.
+- Link previews: Never, Show received (the default) or Send and show
+  (#41).
+- Forward with a comment, as in Telegram.
+- Telegram: a scannable QR code with a working Back (#55, #56), last
+  seen in your words and time zone (#58), search and Add contact by
+  @username (#59, #61), no flood of contact requests after linking
+  (#54).
+- Spanish is new; Russian, Ukrainian and Estonian are translated anew
+  from English; Finnish, Latvian and Lithuanian are gone.
 
 **New**
 - **Forward with a comment.** As in Telegram, pick one chat in Forward to and
