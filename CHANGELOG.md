@@ -43,6 +43,18 @@ talks to the server.
   two lines at most, however long the status.
 
 **New**
+- **Sessions in My profile.** A Sessions card lists every device and app
+  signed in to your account: the ones online now, this device first and
+  marked, and below them the ones signed in but not connected (a phone
+  waiting to reconnect, an app that holds a sign-in token or a push
+  registration). Each says its app and device, its system, the address it
+  connects from where the server tells, and when it connected or was last
+  seen. The full list needs a server with XEP-0494 Client Access
+  Management (Prosody's mod_client_management, or anotherim-server's
+  mod_client_access on ejabberd); elsewhere the card shows the devices
+  online now. Ending a session from here comes in 0.8. This device is
+  now told by the address the server gave it (libtacky's bound JID), not
+  worked out by the app.
 - **Bot buttons.** A bot's buttons under its message (XEP-0439 Quick
   Responses, how the Telegram gateway brings a bot's keyboard) are
   buttons you can press, on old messages too; a bot's suggested replies

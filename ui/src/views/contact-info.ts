@@ -1,4 +1,3 @@
-import { isThisDevice, NO_DEVICE, readThisDevice, type ThisDevice } from '../state/this-device.js';
 import { LitElement, css, html, nothing } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
 import { gatewaySeen, lastActivity } from '../state/last-activity.js';
@@ -47,6 +46,7 @@ import './sheet.js';
 import './encryption-info.js';
 import './account-menu.js';
 import './profile-editor.js';
+import './own-sessions.js';
 import { mtproto } from '../state/mtproto.js';
 import { quotedStatus } from '../state/one-status.js';
 
@@ -192,7 +192,7 @@ export function occupantOf(jid: string, room: string, nick: string, chats: reado
  *   - the facts, each a value over a dim caption, all read only -- what the
  *     server and they themselves published: the address, copied on a tap,
  *     with its QR code; what their vCard says, where they are online (for
- *     oneself too, this device marked "this device": state/this-device.ts), the
+ *     oneself, a Sessions card of its own: own-sessions.ts), the
  *     network a gateway reaches; our own name with a pencil; a room member's
  *     status, role and occupant id;
  *   - what each of you sees of the other's status, as switches (RFC 6121);
@@ -656,11 +656,6 @@ export class AimContactInfo extends LitElement {
                 font-size: var(--font-size-small);
             }
 
-            /* This device of ours: said in place of its show, which the head says. */
-            .device-show.device-here {
-                color: var(--accent);
-            }
-
             /* Its last interaction, at the end of the name's line: a long
                status under it can never push the name out. */
             .device-time {
@@ -760,9 +755,6 @@ export class AimContactInfo extends LitElement {
     /** Their online resources, most available first (libtacky's `presence resources`). */
     @state() private devices: OnlineDevice[] = [];
 
-    /** On My profile: what tells this device's resource apart among ours. */
-    @state() private thisDevice: ThisDevice = NO_DEVICE;
-
     /** Their profile card (state/vcard-profiles.ts); null until answered. */
     private get vcard(): Profile | null {
         return this.acc && this.jid ? vcardProfiles(this.store).get(this.acc, this.jid) : null;
@@ -814,7 +806,6 @@ export class AimContactInfo extends LitElement {
             this.store.onConnected((acc) => {
                 if (acc !== this.acc) return;
                 void this.#readDevices();
-                if (this.kind === 'self') void this.#readThisDevice();
                 this.#readVCard(true);
                 void this.#readNick();
             }),
@@ -853,10 +844,8 @@ export class AimContactInfo extends LitElement {
             );
             directories(this.store).ensure(this.acc);
             s.refresh();
+            // Where we are signed in is aim-own-sessions' (own-sessions.ts), which reads it itself.
             this.#readVCard();
-            // Where we are online, as a contact's page has it, live.
-            void this.#readDevices();
-            void this.#readThisDevice();
             return;
         }
         gateways(this.store).ensure(this.acc);
@@ -963,11 +952,6 @@ export class AimContactInfo extends LitElement {
         } catch {
             // Offline, or no PEP nick on their side: nothing to show.
         }
-    }
-
-    async #readThisDevice() {
-        if (!this.acc) return;
-        this.thisDevice = await readThisDevice(this.store, this.acc);
     }
 
     /** Their online resources and each one's device form (`presence resources`); a service has none. */
@@ -1089,8 +1073,9 @@ export class AimContactInfo extends LitElement {
         return html`${this.#head(name, { text: line, tone })}
             ${this.#tiles(tiles)}
             <section class="card info" aria-label=${t('Info')}>
-                <div class="rows">${this.#addressFact(acc)} ${this.#ownNameFact()} ${this.#devicesFact()} ${this.#listingRows()}</div>
+                <div class="rows">${this.#addressFact(acc)} ${this.#ownNameFact()} ${this.#listingRows()}</div>
             </section>
+            <aim-own-sessions .store=${this.store} acc=${acc}></aim-own-sessions>
             ${this.#ownProfileCard(name)}
             ${this.#mediaCard(acc, name)}`;
     }
@@ -1600,34 +1585,27 @@ export class AimContactInfo extends LitElement {
 
     #devicesFact() {
         if (!this.devices.length) return nothing;
-        // On My profile this device leads, the rest as a contact's are.
-        const mine = this.kind === 'self' ? (d: OnlineDevice) => isThisDevice(d.resource, this.thisDevice) : () => false;
-        const devices = [...this.devices.filter(mine), ...this.devices.filter((d) => !mine(d))];
-        return this.#fact(html`<ul class="devices">${devices.map((d) => this.#deviceLine(d, mine(d)))}</ul>`, t('Online on'), 'devices');
+        return this.#fact(html`<ul class="devices">${this.devices.map((d) => this.#deviceLine(d))}</ul>`, t('Online on'), 'devices');
     }
 
     /**
      * One entry of "Online on", as the chat header's devices popover has
      * it (state/idle.ts deviceSeen): the device glyph, its name and its
      * last interaction at the end of that line; under it its dot, its
-     * presence state and its own status in quotes, two lines at most; on
-     * My profile, for this device, "this device" (our show is the head's
-     * line).
+     * presence state and its own status in quotes, two lines at most.
      */
-    #deviceLine(d: OnlineDevice, here = false) {
+    #deviceLine(d: OnlineDevice) {
         const name = deviceName(d);
         const gone = gatewaySeen(this.store, this.acc, this.jid, d.show || 'available', d.status, d.idleSince ?? 0);
         const seen = gone ? gatewayDeviceSeen(gone) : deviceSeen(d.show || 'available', d.status, d.idleSince);
         const words = [seen.state, seen.status].filter(Boolean).join(' · ');
-        return html`<li class="device ${here ? 'this-device' : ''}" title=${d.resource}>
+        return html`<li class="device" title=${d.resource}>
             ${icon(deviceGlyph(d.form), 16)}
             <span class="device-name"
                 >${name}${deviceTag(d.client, d.resource) ? html` <span class="device-resource">${deviceTag(d.client, d.resource)}</span>` : nothing}</span
             >
-            ${!here && seen.time ? html`<span class="device-time">${seen.time}</span>` : nothing}
-            ${here
-                ? html`<span class="device-show device-here"><span class="dot dot--${seen.tone}"></span>${t('this device')}</span>`
-                : html`<span class="device-show"><span class="dot dot--${seen.tone}"></span>${words}</span>`}
+            ${seen.time ? html`<span class="device-time">${seen.time}</span>` : nothing}
+            <span class="device-show"><span class="dot dot--${seen.tone}"></span>${words}</span>
         </li>`;
     }
 

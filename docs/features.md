@@ -10,6 +10,7 @@ libtacky; its `docs/features.md` lists every specification with its status.
 - Organisation sign-in through an SSO broker
 - Sign up in-band, with CAPTCHA or proof-of-work
 - Log in from another device by QR code
+- Sessions in My profile: every device signed in (XEP-0494), or those online
 
 ## Chats
 

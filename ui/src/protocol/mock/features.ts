@@ -24,5 +24,6 @@ import './server-info.js';
 import './schedule.js';
 import './ephemeral.js';
 import './custom-emoji.js';
+import './sessions.js';
 
 import 'virtual:optional-mocks';

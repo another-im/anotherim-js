@@ -2227,12 +2227,14 @@ SCREENS += account_screens('night') + account_screens('day')
 SELF_LI = f"{LIST}.querySelector('li[data-jid=\"ann@another.im\"]')"
 OPEN_SELF = f"{CI}.querySelector('.tile.message').click()"
 MY_PROFILE = "anotherim.store.ui.open('contact-info', { acc: 'ann@another.im', jid: 'ann@another.im' })"
+# My profile's Sessions card (own-sessions.ts).
+SESS = f"{CI}.querySelector('aim-own-sessions').shadowRoot"
 def self_contact_screens(theme):
     no_saved = ('no "Saved messages" in the list or the chat', f"!{LIST}.textContent.includes('Saved messages') && !{CHAT}.textContent.includes('Saved messages')")
     profile_checks = [
         ('My profile: Open chat, Encryption, More', f"[...{CI}.querySelectorAll('.tiles .tile')].map((x) => x.classList[1] + ':' + x.textContent.trim()).join() === 'message:Open chat,encryption:Encryption,more:More'"),
-        ('Online on lists our two devices, this one first and marked', f"(() => {{ const d = [...{CI}.querySelectorAll('.fact.devices li.device')]; return d.length === 2 && d[0].classList.contains('this-device') && d[0].querySelector('.device-here').textContent.trim() === 'this device' && !d[1].querySelector('.device-here'); }})()"),
-        ('every device line fits', f"[...{CI}.querySelectorAll('.fact.devices li.device')].every((l) => l.getBoundingClientRect().right <= innerWidth + 0.5)"),
+        ('Sessions lists our two online devices, this one first and marked', f"(() => {{ const d = [...{SESS}.querySelectorAll('.online li.session')]; return d.length === 2 && d[0].classList.contains('here') && d[0].querySelector('.here-chip').textContent.trim() === 'this device' && !d[1].querySelector('.here-chip'); }})()"),
+        ('every session line fits', f"[...{SESS}.querySelectorAll('li.session')].every((l) => l.getBoundingClientRect().right <= innerWidth + 0.5)"),
         ('the tiles fit the width', f"{CI}.querySelector('.tiles').getBoundingClientRect().right <= innerWidth + 0.5"),
     ]
     header_checks = [
@@ -2244,7 +2246,7 @@ def self_contact_screens(theme):
             "",
             "",
             *profile_checks,
-            f"{CI}.querySelector('.fact.devices').scrollIntoView({{ block: 'center' }})",
+            f"{CI}.querySelector('aim-own-sessions').scrollIntoView({{ block: 'center' }})",
             "",
         ], '', None, theme),
         (f'self contact chat {theme}', 1100, 720, [
@@ -2278,7 +2280,7 @@ def self_contact_screens(theme):
             "",
             "",
             *profile_checks,
-            f"{CI}.querySelector('.fact.devices').scrollIntoView({{ block: 'center' }})",
+            f"{CI}.querySelector('aim-own-sessions').scrollIntoView({{ block: 'center' }})",
             "",
         ], '', None, theme),
         (f'self contact chat phone {theme}', 360, 720, [
@@ -2303,6 +2305,43 @@ def self_contact_screens(theme):
         ], '', None, theme),
     ]
 SCREENS += self_contact_screens('night') + self_contact_screens('day')
+
+# Sessions in My profile (the user, 2026-10-27, for 0.7.8: "in App it should
+# go as a button in my profile (or like we're seeing devices of our contact -
+# but with more details and close button?)", then "For now just show active
+# sessions in My profile"): the mock server speaks XEP-0494
+# (mock/sessions.ts), so the card lists this tab and the phone online, the
+# tablet waiting to reconnect, Gajim and a push registration signed in but
+# not connected, read only; with the server's XEP-0494 off, the devices
+# online from our presence, and a line saying so. Desktop and phone, Night
+# and Day.
+SESS_SHOW = f"{CI}.querySelector('aim-own-sessions').scrollIntoView({{ block: 'start' }})"
+def sessions_screens(theme):
+    listed = [
+        ('this device first among the online ones, marked', f"(() => {{ const d = [...{SESS}.querySelectorAll('.online li.session')]; return d.length === 2 && d[0].classList.contains('here') && !d[1].classList.contains('here'); }})()"),
+        ('the tablet waiting to reconnect, Gajim and a push registration signed in apart', f"(() => {{ const d = [...{SESS}.querySelectorAll('.signed-in li.session')]; return d.length === 3 && d[0].classList.contains('hibernated'); }})()"),
+        ('the phone says its platform and address', f"{SESS}.querySelectorAll('.online li.session')[1].querySelector('.details').textContent.includes('203.0.113.7')"),
+        ('read only: no button in the card', f"!{SESS}.querySelector('button') && !{SESS}.querySelector('.unmanaged')"),
+        ('every session line fits', f"[...{SESS}.querySelectorAll('li.session')].every((l) => l.getBoundingClientRect().right <= innerWidth + 0.5)"),
+    ]
+    return [
+        (f'sessions {theme}', 1100, 720, [MY_PROFILE, "", "", *listed, SESS_SHOW, ""], '', None, theme),
+        (f'sessions phone {theme}', 360, 720, [MY_PROFILE, "", "", *listed, SESS_SHOW, ""], '', None, theme),
+        (f'sessions unmanaged {theme}', 1100, 720, [
+            "anotherim.backend.notify('mock', 'clientAccess', { on: 0 })", "",
+            MY_PROFILE, "", "",
+            ('our two online devices from our presence, this one marked', f"(() => {{ const d = [...{SESS}.querySelectorAll('.online li.session')]; return d.length === 2 && d[0].classList.contains('here') && !{SESS}.querySelector('.signed-in'); }})()"),
+            ('and a line saying the server lists no sessions', f"{SESS}.querySelector('.unmanaged').textContent.includes(\"doesn't list sessions\")"),
+            SESS_SHOW, "",
+        ], '', None, theme),
+        (f'sessions unmanaged phone {theme}', 360, 720, [
+            "anotherim.backend.notify('mock', 'clientAccess', { on: 0 })", "",
+            MY_PROFILE, "", "",
+            ('the line saying so', f"!!{SESS}.querySelector('.unmanaged')"),
+            SESS_SHOW, "",
+        ], '', None, theme),
+    ]
+SCREENS += sessions_screens('night') + sessions_screens('day')
 
 # The XML console docked in the main window (state/xml-console-dock.ts; the
 # user, 2026-10-25: "it should attach a window like MUC member list. in

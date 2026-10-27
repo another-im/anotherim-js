@@ -718,50 +718,15 @@ describe('<aim-contact-info> about ourselves', () => {
         el.remove();
     });
 
-    it('lists where we are online as a contact\'s page does, this device first and marked, and follows presence', async () => {
-        const { transport, q, qa, el, redraw } = await mounted(null, ACC);
-        expect(transport.calls('presence', 'resources')).toEqual([[{ acc: ACC, jid: ACC }, expect.any(Number)]]);
-        // What tells this device apart: the resource asked for, and the user-agent id ejabberd's Bind 2 names it by.
-        for (const [, token] of transport.calls('account', 'get')) transport.deliver(['result', token!, { acc: ACC, enabled: true, resource: 'another.im (Js)' }]);
-        transport.answer('account', 'user_agent_id', 'ua-1234');
-        transport.answer('presence', 'resources', {
-            'another.im.Rk2vX0aQ-p': { show: 'away', status: '', priority: 0, idle_since: 0, client_form: 'phone', client: { name: 'another.im', features: [] } },
-            // ejabberd's tail for ann@another.im and ua-1234 (xmpp_stream_in.erl process_bind2).
-            'another.im (Js).BFX9S-6ohC': { show: '', status: '', priority: 0, idle_since: 0, client_form: 'pc', client: { name: 'another.im (Js)', features: [] } },
-        });
+    it('has the Sessions card (own-sessions.ts) in place of a contact\'s "Online on"', async () => {
+        const { transport, q, el, redraw } = await mounted(null, ACC);
         await redraw();
-        await redraw();
-        expect(q('.fact.devices .caption')!.textContent!.trim()).toBe('Online on');
-        const rows = qa('ul.devices > li.device');
-        expect(rows.map((r) => r.title)).toEqual(['another.im (Js).BFX9S-6ohC', 'another.im.Rk2vX0aQ-p']);
-        expect(rows[0]!.classList.contains('this-device')).toBe(true);
-        expect(rows[0]!.querySelector('.device-here')!.textContent!.trim()).toBe('this device');
-        expect(rows[1]!.querySelector('.device-here')).toBeNull();
-        // A device of ours going offline redraws the list.
-        transport.event('presence', 'Changed', { acc: ACC, jid: ACC, show: 'away', status: '' });
-        await redraw();
-        transport.answer('presence', 'resources', {
-            'another.im (Js).BFX9S-6ohC': { show: '', status: '', priority: 0, idle_since: 0, client_form: 'pc', client: { name: 'another.im (Js)', features: [] } },
-        });
-        await redraw();
-        expect(qa('ul.devices > li.device').map((r) => r.title)).toEqual(['another.im (Js).BFX9S-6ohC']);
-        el.remove();
-    });
-
-    it('marks this device by the resource it asked for where the server binds that one', async () => {
-        const { transport, qa, el, redraw } = await mounted(null, ACC);
-        for (const [, token] of transport.calls('account', 'get')) transport.deliver(['result', token!, { acc: ACC, enabled: true, resource: 'web' }]);
-        transport.fail('account', 'user_agent_id', 'unknown method');
-        transport.answer('presence', 'resources', {
-            phone: { show: '', status: '', priority: 0, idle_since: 0, client_form: 'phone', client: {} },
-            web: { show: '', status: '', priority: 0, idle_since: 0, client_form: 'web', client: {} },
-        });
-        await redraw();
-        await redraw();
-        expect(qa('ul.devices > li.device').map((r) => [r.title, r.classList.contains('this-device')])).toEqual([
-            ['web', true],
-            ['phone', false],
-        ]);
+        const sessions = q('aim-own-sessions') as HTMLElement & { acc: string };
+        expect(sessions).not.toBeNull();
+        expect(sessions.acc).toBe(ACC);
+        // The card reads our resources itself; the page draws no "Online on" of ours.
+        expect(q('.fact.devices')).toBeNull();
+        expect(transport.calls('clients', 'list').length + transport.calls('conn', 'bound_jid').length).toBeGreaterThan(0);
         el.remove();
     });
 

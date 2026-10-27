@@ -1,28 +1,65 @@
 /**
- * Which of our resources is this device (state/this-device.ts): the
- * resource asked for at bind, or ejabberd's Bind 2 resource made from this
- * device's XEP-0388 user-agent id.
+ * Which of our sessions is this device (state/this-device.ts): the resource
+ * of the full JID libtacky says it bound (`conn bound_jid`, 1.1.7), and
+ * among XEP-0494 clients the one listed by our XEP-0388 user-agent id.
  */
 import { describe, expect, it } from 'vitest';
-import { bind2Tail, isThisDevice, NO_DEVICE } from '../src/state/this-device.js';
+import { Store } from '../src/state/store.js';
+import { isThisClient, isThisDevice, NO_DEVICE, readThisDevice, resourceOf } from '../src/state/this-device.js';
+import { fakeBackend, flush } from './fake-transport.js';
+
+const ACC = 'ann@another.im';
 
 describe('this device', () => {
-    it('works out ejabberd\'s Bind 2 tail: SHA-1 of salt, user, server and user-agent id, base64 with + and / as -, ten characters from the second', async () => {
-        // python3: base64.b64encode(sha1(b'saltannanother.imua-1234')) = JBFX9S+6ohCadz6xZta8pWpGQVg=
-        expect(await bind2Tail('ann@another.im', 'ua-1234')).toBe('BFX9S-6ohC');
-        expect(await bind2Tail('ann@another.im', '')).toBe('');
-        expect(await bind2Tail('another.im', 'ua-1234')).toBe('');
+    it('reads the resource of the bound JID and our user-agent id', async () => {
+        const { transport, backend } = await fakeBackend();
+        const store = new Store(backend);
+        const read = readThisDevice(store, ACC);
+        await flush();
+        expect(transport.calls('conn', 'bound_jid').map(([a]) => a)).toEqual([{ acc: ACC }]);
+        transport.answer('conn', 'bound_jid', `${ACC}/another.im.BFX9S-6ohC`);
+        transport.answer('account', 'user_agent_id', 'ua-1234');
+        expect(await read).toEqual({ resource: 'another.im.BFX9S-6ohC', uaId: 'ua-1234' });
     });
 
-    it('matches the resource asked for, or a <tag>.<tail> of this device, and nothing when neither is known', () => {
-        const d = { resource: 'another.im (Js)', tail: 'BFX9S-6ohC' };
-        expect(isThisDevice('another.im (Js)', d)).toBe(true);
-        expect(isThisDevice('another.im (Js).BFX9S-6ohC', d)).toBe(true);
-        expect(isThisDevice('BFX9S-6ohC', d)).toBe(true);
-        expect(isThisDevice('another.im.Rk2vX0aQ-p', d)).toBe(false);
-        expect(isThisDevice('another.im (Js) 2', d)).toBe(false);
-        expect(isThisDevice('xBFX9S-6ohC', d)).toBe(false);
+    it('knows no resource while there is no stream, nor when libtacky does not answer', async () => {
+        const { transport, backend } = await fakeBackend();
+        const store = new Store(backend);
+        let read = readThisDevice(store, ACC);
+        await flush();
+        transport.answer('conn', 'bound_jid', '');
+        transport.fail('account', 'user_agent_id', 'unknown method');
+        expect(await read).toEqual(NO_DEVICE);
+        read = readThisDevice(store, ACC);
+        await flush();
+        transport.fail('conn', 'bound_jid', 'unknown method');
+        transport.answer('account', 'user_agent_id', 'ua-1234');
+        expect(await read).toEqual({ resource: '', uaId: 'ua-1234' });
+    });
+
+    it('takes the resource of a full JID only', () => {
+        expect(resourceOf(`${ACC}/web`)).toBe('web');
+        expect(resourceOf(`${ACC}/a/b`)).toBe('a/b');
+        expect(resourceOf(ACC)).toBe('');
+        expect(resourceOf('')).toBe('');
+    });
+
+    it('matches the bound resource exactly, and nothing when it is not known', () => {
+        const d = { resource: 'another.im.BFX9S-6ohC', uaId: '' };
+        expect(isThisDevice('another.im.BFX9S-6ohC', d)).toBe(true);
+        expect(isThisDevice('another.im.BFX9S-6ohCx', d)).toBe(false);
+        expect(isThisDevice('BFX9S-6ohC', d)).toBe(false);
         expect(isThisDevice('', d)).toBe(false);
         expect(isThisDevice('web', NO_DEVICE)).toBe(false);
+    });
+
+    it('matches a client listed by our user-agent id, alone or as Prosody prefixes it', () => {
+        const d = { resource: '', uaId: 'ua-1234' };
+        expect(isThisClient('ua-1234', d)).toBe(true);
+        expect(isThisClient('client/ua-1234', d)).toBe(true);
+        expect(isThisClient('client/ua-12345', d)).toBe(false);
+        expect(isThisClient('grant/xyz', d)).toBe(false);
+        expect(isThisClient('', d)).toBe(false);
+        expect(isThisClient('client/ua-1234', NO_DEVICE)).toBe(false);
     });
 });
