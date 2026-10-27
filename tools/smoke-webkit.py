@@ -4495,6 +4495,82 @@ SCREENS += [
     ]),
 ]
 
+# -- unified dialogs (0.7.x): the attached kinds (W2)
+# The columns beside the chat as views/attached-columns.ts draws them from
+# Ui's slots (state/ui.ts `attached`): at 1100x720 the details column
+# (details_pane at sidebar) and the members column with its count, the
+# console docked at the edge -- taking its share first, so the members step
+# aside at this width -- and Esc putting the console away before the
+# details column; at 360x720 the same openers give the full-window sheets
+# and the console over the window, and nothing in the panes.
+ESC = "document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, composed: true, cancelable: true }))"
+FULL_WINDOW = "((card) => { const r = card.getBoundingClientRect(); return r.left <= 0.5 && r.top <= 0.5 && Math.abs(r.right - innerWidth) <= 1 && Math.abs(r.bottom - innerHeight) <= 1; })"
+NO_COLUMNS = f"!{SHELL}.querySelector('.panes > aside') && !{SHELL}.querySelector('.panes > aim-column-divider')"
+SCREENS += [
+    ('attached details column', 1100, 720, [
+        "anotherim.store.settings.set('details_pane', 'sidebar')",
+        OPEN_PAVEL,
+        f"{CHAT}.querySelector('header .who-button').click()",
+        '',
+        ('the contact page is the column at the right edge, 340 wide, no sheet', f"(() => {{ const a = {SHELL}.querySelector('.panes > aside.details'); const r = a.getBoundingClientRect(); return !!a.querySelector('aim-contact-info[inline]') && r.width === 340 && Math.abs(r.right - innerWidth) <= 1 && {OVERLAYS}.querySelectorAll('aim-sheet').length === 0; }})()"),
+        ('the chat keeps its 380 beside it', f"{SHELL}.querySelector('aim-chat-view').getBoundingClientRect().width >= 380"),
+        ('a column, not a dialog: no aria-modal', f"(() => {{ const c = {SHELL}.querySelector('aside.details aim-contact-info').shadowRoot.querySelector('aim-sheet').shadowRoot.querySelector('.card'); return c.getAttribute('role') === 'complementary' && !c.hasAttribute('aria-modal'); }})()"),
+        ESC,
+        '',
+        ('Esc puts the column away', f"!{SHELL}.querySelector('aside.details')"),
+    ]),
+    ('attached members column', 1100, 720, [
+        OPEN_ROOM,
+        '',
+        ('the members column, 264 wide, at the right edge', f"(() => {{ const a = {SHELL}.querySelector('.panes > aside.details.members'); const r = a.getBoundingClientRect(); return !!a.querySelector('aim-muc-details[people][inline]') && r.width === 264 && Math.abs(r.right - innerWidth) <= 1; }})()"),
+        ('the count beside its heading', f"(() => {{ const h = {SHELL}.querySelector('aside.details aim-muc-details').shadowRoot.querySelector('aim-sheet').shadowRoot.querySelector('h2'); return h.querySelector('.heading-text').textContent === 'Members' && h.querySelector('.heading-count').textContent === '6'; }})()"),
+        ('no sheet over it', f"{OVERLAYS}.querySelectorAll('aim-sheet').length === 0"),
+    ]),
+    ('attached console docked', 1100, 720, [
+        OPEN_ROOM,
+        *OPEN_XMLC,
+        '',
+        '',
+        ('the console docks at the right edge, its narrowest or more', f"(() => {{ const c = {SHELL}.querySelector('.panes > aside.console').getBoundingClientRect(); return !!{XMLC_DOCKED} && Math.abs(c.right - innerWidth) <= 1 && c.width >= 320 && !{XMLC_OVER}; }})()"),
+        ('taking its share first: the members step aside, the chat keeps its 380', f"!{SHELL}.querySelector('aside.details') && {SHELL}.querySelector('aim-chat-view').getBoundingClientRect().width >= 380"),
+        ('its edge to drag before it', f"(() => {{ const d = {SHELL}.querySelector('.panes > aim-column-divider'); return !!d && d.nextElementSibling === {SHELL}.querySelector('aside.console'); }})()"),
+        ESC,
+        '',
+        ('Esc puts the console away first, recording on, and the members come back', f"!{SHELL}.querySelector('aside.console') && !{SHELL}.querySelector('aim-xml-console') && !{XMLC_CHIP}.hidden && !!{SHELL}.querySelector('aside.details.members')"),
+        ESC,
+        '',
+        ('then the members column', f"!{SHELL}.querySelector('aside.details') && !{XMLC_CHIP}.hidden"),
+        f"{XMLC_CHIP}.shadowRoot.querySelector('.stop').click()",
+    ]),
+    ('attached details phone', 360, 720, [
+        "anotherim.store.settings.set('details_pane', 'sidebar')",
+        OPEN_PAVEL,
+        f"{CHAT}.querySelector('header .who-button').click()",
+        '',
+        ('the contact page is the full-window sheet, whatever the preference', f"({FULL_WINDOW})({OVERLAYS}.querySelector('aim-contact-info').shadowRoot.querySelector('aim-sheet').shadowRoot.querySelector('.card'))"),
+        ('nothing in the panes', NO_COLUMNS),
+    ]),
+    ('attached members phone', 360, 720, [
+        OPEN_ROOM,
+        '',
+        ('a room opens with no column at phone width', NO_COLUMNS),
+        f"{CHAT}.querySelector('header .tool.people').click()",
+        '',
+        ('the People button gives the full-window sheet, with its count', f"(() => {{ const s = {OVERLAYS}.querySelector('aim-muc-details[people]').shadowRoot.querySelector('aim-sheet'); return ({FULL_WINDOW})(s.shadowRoot.querySelector('.card')) && s.shadowRoot.querySelector('h2 .heading-count').textContent === '6'; }})()"),
+        ('nothing in the panes', NO_COLUMNS),
+    ]),
+    ('attached console phone', 360, 720, [
+        *OPEN_XMLC,
+        '',
+        ('the console over the whole window, not in the panes', f"!!{XMLC_OVER} && ({FULL_WINDOW})({XMLC_OVER}.shadowRoot.querySelector('aim-sheet').shadowRoot.querySelector('.card')) && {NO_COLUMNS}"),
+        ESC,
+        '',
+        ('Esc puts it away, recording on', f"!{XMLC_OVER} && !{XMLC_CHIP}.hidden"),
+        f"{XMLC_CHIP}.shadowRoot.querySelector('.stop').click()",
+    ]),
+]
+
+
 def check(name, ok, detail=''):
     global failures
     print(f"{' ok ' if ok else 'FAIL'}  {name}{f' -- {detail}' if detail else ''}")
