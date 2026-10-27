@@ -17,7 +17,7 @@ import { isMuted } from '../state/mute.js';
 import { notifyMark } from './quiet-actions.js';
 import { icon, KIND_ICON } from './icon.js';
 import { menuItems, openMenu } from './menus.js';
-import { accountMenuItems, accountSwitcherItems, appMenuItems } from './account-menu.js';
+import { accountMenuItems, accountSwitcherItems, headerMenuItems } from './account-menu.js';
 import { ownPresence } from '../state/own-presence.js';
 import { OFFLINE, STATUS_DOTS, offlineHeld, preferences, showStatusDots } from '../state/preferences.js';
 import './presence-sheet.js';
@@ -744,7 +744,8 @@ export class AimChatList extends LitElement {
      * words -- as one button that opens the account menu (the account's
      * own items) on a click, and on a right-click or a long press the aux
      * one (the accounts to switch to, Add an account and the app's own
-     * items); then the "…" with those app items alone (2026-10-27), the
+     * items); then the "…" with Settings, XML console, New window and the
+     * app's additions, no Add an account (2026-10-27), the
      * search glass and the pencil, whose menu
      * starts a chat or finds one (the user, 2026-10-10: "there should be two
      * icons, search and write"), the size of the chat header's tools.
@@ -861,12 +862,12 @@ export class AimChatList extends LitElement {
         this.#press = { timer, x, y };
     };
 
-    /** The list header's "…", left of the search glass: the aux menu's items without the accounts. */
+    /** The list header's "…", left of the search glass: Settings, then XML console, New window and what the app adds; no Add an account. */
     #appMenu = (e: MouseEvent) => {
         const store = this.store;
         if (!store) return;
         const r = (e.currentTarget as Element).getBoundingClientRect();
-        store.ui.menu({ x: r.left, y: r.bottom + 4, items: appMenuItems(store, this.acc, this.#addAccount) });
+        store.ui.menu({ x: r.left, y: r.bottom + 4, items: headerMenuItems(store, this.acc) });
     };
 
     #addAccount = () => this.dispatchEvent(new CustomEvent('add-account', { bubbles: true, composed: true }));

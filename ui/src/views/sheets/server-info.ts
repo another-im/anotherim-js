@@ -27,7 +27,7 @@ import '../sheet.js';
  * messages reach this device while the app is closed, with the Fix) went
  * to Settings, Notifications the same day ("These Notifications stuff from
  * Connection info should go to the Settings"); an account's own push is on
- * its page under Settings, Accounts. The XML console has its own entry
+ * its page from the account menu (account-page.ts). The XML console has its own entry
  * under the account menu's More ›.
  */
 

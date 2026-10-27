@@ -275,7 +275,6 @@ describe('the preferences sheet', () => {
         root.querySelector<HTMLButtonElement>('.back')!.click();
         await el.updateComplete;
         expect([...root.querySelectorAll('.category .title')].map((c) => c.textContent?.trim())).toEqual([
-            'Accounts',
             'Appearance',
             'Chats',
             'Calls',
@@ -286,8 +285,6 @@ describe('the preferences sheet', () => {
             'About',
         ]);
         const labels = () => [...root.querySelectorAll('.card')].map((c) => c.getAttribute('aria-label'));
-        await go(el, 'accounts');
-        expect(labels()).toEqual(['Accounts']);
         await go(el, 'notifications');
         // One card of the notices' own rows (<aim-notification-settings>,
         // drawn into this tree); no Delivery card, no push state here.
@@ -323,7 +320,7 @@ describe('the preferences sheet', () => {
         const heading = () => root.querySelector('aim-sheet')?.getAttribute('heading');
         expect(heading()).toBe('Preferences');
         const rows = [...root.querySelectorAll<HTMLButtonElement>('.category')];
-        expect(rows).toHaveLength(9);
+        expect(rows).toHaveLength(8);
         for (const r of rows) {
             expect(r.tagName).toBe('BUTTON');
             expect(r.querySelector('.glyph svg')).toBeTruthy();
@@ -339,7 +336,7 @@ describe('the preferences sheet', () => {
         root.querySelector<HTMLButtonElement>('.back')!.click();
         await el.updateComplete;
         expect(heading()).toBe('Preferences');
-        expect(root.querySelectorAll('.category')).toHaveLength(9);
+        expect(root.querySelectorAll('.category')).toHaveLength(8);
         store.ui.closeAll();
         store.ui.open('preferences', { section: 'about' });
         const again = await sheet<Prefs>(overlays, 'aim-preferences');
@@ -356,9 +353,8 @@ describe('the preferences sheet', () => {
         const frame = root.querySelector('aim-sheet')!;
         expect(frame.hasAttribute('bare')).toBe(true);
         expect(root.querySelector('.side-title')?.textContent?.trim()).toBe('Preferences');
-        const nav = [...root.querySelectorAll<HTMLButtonElement>('.side .nav-item')];
+        const nav = [...root.querySelectorAll<HTMLButtonElement>('.side .nav-item.category')];
         expect(nav.map((b) => b.querySelector('.label')?.textContent?.trim())).toEqual([
-            'Accounts',
             'Appearance',
             'Chats',
             'Calls',
@@ -369,17 +365,18 @@ describe('the preferences sheet', () => {
             'About',
         ]);
         for (const b of nav) expect(b.querySelector('.glyph svg')).toBeTruthy();
-        // The first category is in front, marked, titled: Accounts, each account with its picture.
+        // The first category is in front, marked, titled: Appearance (Accounts went to the account menu, 2026-10-27).
         const current = () => [...root.querySelectorAll('.nav-item[aria-current="page"]')].map((b) => (b as HTMLElement).dataset.section);
-        expect(current()).toEqual(['accounts']);
-        expect(root.querySelector('.page-title')?.textContent?.trim()).toBe('Accounts');
-        expect(root.querySelector('.settings.paned .card.accounts aim-avatar')).toBeTruthy();
-        nav.find((b) => b.dataset.section === 'appearance')!.click();
+        expect(current()).toEqual(['appearance']);
+        expect(root.querySelector('.page-title')?.textContent?.trim()).toBe('Appearance');
+        expect(root.querySelector('.settings.paned .card.appearance')).toBeTruthy();
+        expect(root.querySelector('.account-row, aim-account-fields')).toBeNull();
+        nav.find((b) => b.dataset.section === 'chats')!.click();
         await vi.waitFor(async () => {
             await el.updateComplete;
-            expect(root.querySelector('.page-title')?.textContent?.trim()).toBe('Appearance');
-            expect(root.querySelector('.settings.paned .card.appearance')).toBeTruthy();
-            expect(root.querySelector('.settings.paned .card.chats')).toBeNull();
+            expect(root.querySelector('.page-title')?.textContent?.trim()).toBe('Chats');
+            expect(root.querySelector('.settings.paned .card.chats')).toBeTruthy();
+            expect(root.querySelector('.settings.paned .card.appearance')).toBeNull();
             expect(root.querySelector('.back')).toBeNull();
             expect(root.querySelector('.categories')).toBeNull();
         }, WAIT);
@@ -1066,7 +1063,7 @@ describe('the settings categories', () => {
         await quiet(store);
         await el.updateComplete;
         const all = await pages(el);
-        expect(all.map((p) => p.id)).toEqual(['accounts', 'appearance', 'chats', 'calls', 'notifications', 'privacy', 'storage', 'advanced', 'about']);
+        expect(all.map((p) => p.id)).toEqual(['appearance', 'chats', 'calls', 'notifications', 'privacy', 'storage', 'advanced', 'about']);
         // Notifications may be one row in a browser that cannot show any: the push state is the accounts' now.
         // Advanced in a browser tab is the log level alone: no log file, and no certificates to list.
         for (const p of all) expect(p.rows.length, p.id).toBeGreaterThanOrEqual(p.id === 'notifications' || p.id === 'advanced' ? 1 : 2);
@@ -1092,8 +1089,6 @@ describe('the settings categories', () => {
             '[data-group="call-microphone"]': 'calls',
             'mic-test': 'calls',
             'camera-test': 'calls',
-            'account-row': 'accounts',
-            'add-account': 'accounts',
             autofetch: 'storage',
             '[data-group="autofetch-max"]': 'storage',
             'keep-attachments-decrypted': 'storage',
@@ -1135,7 +1130,6 @@ describe('the settings categories', () => {
         // A browser tab: no tray, no sent-file copies.
         expect(sub('appearance')).toBe('Theme, accent colour, scale, wallpaper, language');
         expect(sub('chats')).toBe('Enter key, avatars, stickers, text formatting');
-        expect(sub('accounts')).toBe('Add, edit or remove accounts; push, blocked contacts');
         expect(sub('notifications')).toBe('Sound, combining, muted chats');
         // The mock's engine is native, which picks its own speaker.
         expect(sub('calls')).toBe('Microphone, speaker, camera, test');
@@ -1151,7 +1145,7 @@ describe('the settings categories', () => {
     it('opens an old page id on the page that holds its rows now, and the back step still returns to the list', async () => {
         expect(SECTION_ALIASES).toEqual({ security: 'privacy' });
         expect(sectionId('security')).toBe('privacy');
-        for (const id of ['accounts', 'appearance', 'chats', 'calls', 'notifications', 'privacy', 'storage', 'advanced', 'about']) expect(sectionId(id)).toBe(id);
+        for (const id of ['appearance', 'chats', 'calls', 'notifications', 'privacy', 'storage', 'advanced', 'about']) expect(sectionId(id)).toBe(id);
         narrowWindow();
         const { backend, store, overlays } = await opened();
         const heading = (el: Prefs) => el.shadowRoot!.querySelector('aim-sheet')?.getAttribute('heading');
@@ -1306,7 +1300,7 @@ describe('the settings categories', () => {
         store.ui.open('preferences');
         const el = await sheet<Prefs>(overlays, 'aim-preferences');
         const glyphs = [...el.shadowRoot!.querySelectorAll('.category .glyph svg')];
-        expect(glyphs.map((g) => g.getAttribute('data-icon'))).toEqual(['login', 'palette', 'chatBubble', 'call', 'notifications', 'shield', 'hardDrive', 'wrench', 'info']);
+        expect(glyphs.map((g) => g.getAttribute('data-icon'))).toEqual(['palette', 'chatBubble', 'call', 'notifications', 'shield', 'hardDrive', 'wrench', 'info']);
         for (const g of glyphs) {
             expect(g.getAttribute('fill')).toBe('none');
             expect(g.getAttribute('stroke')).toBe('currentColor');

@@ -20,15 +20,15 @@ import { DIRECT, routeAddress, routeKind, routesByBrowser, sameRoute, webSocketO
 export { certificateSummary };
 
 /**
- * One account's settings, on its page under Settings, Accounts
- * (preferences.ts; the user, 2026-10-12: "In the Settings menu. There
- * should be new menu, first in list: Accounts. here we can add, edit or
- * remove accounts"). The picture, the name and the keys are the account's
+ * One account's settings, on its page opened from the account menu
+ * (account-page.ts; under Settings, Accounts from 2026-10-12 until
+ * 2026-10-27, when everything of an account left Settings for the account
+ * menu). What the page adds of its own (the account's push) is slotted in
+ * after the Account card. The picture, the name and the keys are the account's
  * profile (contact info about oneself); these are the cards only an
  * account has, in the settings rows (`settings-rows.ts`): Account
  * (password and the server, with Save under them), Certificates, Link a
- * device, and the danger zone (disable, remove). Find people (the other
- * networks too) and Service discovery are the account menu's More.
+ * device, Blocked contacts and the danger zone (disable, remove).
  * The stored credential and the endpoint are edited and then saved; the
  * danger zone's verbs act at once.
  *
@@ -128,7 +128,7 @@ export class AimAccountFields extends LitElement {
 
     @property({ type: String }) acc = '';
 
-    /** In the desktop preferences dialog: its pane's section look (`.settings.paned`). */
+    /** The pane's section look (`.settings.paned`), for a host that draws it so. */
     @property({ type: Boolean }) paned = false;
 
     /** What the reader typed; null for a field left alone, which follows the stored value. */
@@ -293,7 +293,7 @@ export class AimAccountFields extends LitElement {
         const s = this.#settings;
         if (!s) return nothing;
         return html`<div class="settings ${this.paned ? 'paned' : ''}">
-            ${this.#accountCard(s)} ${this.#certificatesCard()} ${this.#linkDeviceCard()} ${this.#blockedCard()} ${this.#dangerCard()}
+            ${this.#accountCard(s)}<slot></slot>${this.#blockedCard()} ${this.#certificatesCard()} ${this.#linkDeviceCard()} ${this.#dangerCard()}
         </div>`;
     }
 
@@ -577,7 +577,7 @@ export class AimAccountFields extends LitElement {
      * NOTIFY.md §4: this account's XEP-0191 list, unblock per row. On the
      * account's page since 2026-10-27, where it says whose list it is
      * (it was on Privacy and security, an app-wide page, acting on the
-     * account in front).
+     * account in front), right after the Account card and its push.
      */
     #blockedCard() {
         return card({ title: t('Blocked contacts'), cls: 'blocked', bare: true }, [

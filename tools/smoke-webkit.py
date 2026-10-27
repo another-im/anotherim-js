@@ -179,6 +179,8 @@ TILE_WORDS_WHOLE = f"[...{CI}.querySelectorAll('.tiles .tile .word')].every((w) 
 # Our own keys: the Encryption information window on our own account.
 TRUST = f"{OVERLAYS}.querySelector('aim-encryption-info').shadowRoot.querySelector('aim-trust-list.ours').shadowRoot"
 PREFS = f"{OVERLAYS}.querySelector('aim-preferences').shadowRoot"
+# An account's page (account-page.ts), opened from the account menu's Account settings.
+ACCT = f"{OVERLAYS}.querySelector('aim-account-page').shadowRoot"
 
 # Preferences' Privacy page, "Preserve complete history" switched off: the
 # typed-phrase dialog up (the history switch screens).
@@ -1688,12 +1690,14 @@ SCREENS = [
         ('the log level select shows the stored level', f"{PREFS}.querySelector('select[data-group=\"log-level\"]').value === 'warning'"),
         ('no log file in a browser, and no certificates card', f"{PREFS}.querySelector('.log-to-file') === null && {PREFS}.querySelector('.app-certificates') === null"),
         "anotherim.store.ui.closeAll(); anotherim.store.ui.open('preferences')",
-        ('the dialog names nine categories down its left, each with its glyph, Accounts first and in front', f"{PREFS}.querySelectorAll('.side .nav-item').length === 9 && {PREFS}.querySelectorAll('.side .nav-item .glyph svg').length === 9 && {PREFS}.querySelector('.nav-item[aria-current=\"page\"]').dataset.section === 'accounts'"),
+        # Accounts left for the account menu (2026-10-27): Appearance first.
+        ('the dialog names eight categories down its left, each with its glyph, Appearance first and in front, no Accounts', f"{PREFS}.querySelectorAll('.side .nav-item.category').length === 8 && {PREFS}.querySelectorAll('.side .nav-item.category .glyph svg').length === 8 && {PREFS}.querySelector('.nav-item[aria-current=\"page\"]').dataset.section === 'appearance' && !{PREFS}.querySelector('.nav-item[data-section=\"accounts\"]')"),
+        ('Add an account atop the categories, as one of their entries', f"(() => {{ const a = {PREFS}.querySelector('.side .nav-item'); return a.classList.contains('add-account') && a.textContent.includes('Add an account') && !!a.querySelector('.glyph svg'); }})()"),
         ('the dialog is a card inside the window with room around it', f"(() => {{ const c = {PREFS}.querySelector('aim-sheet').shadowRoot.querySelector('.card').getBoundingClientRect(); return c.left >= 20 && c.top >= 20 && c.right <= innerWidth - 20 && c.bottom <= innerHeight - 20 && c.width > 900; }})()"),
         ('the categories column is 280px and the page beside it', f"(() => {{ const s = {PREFS}.querySelector('.side').getBoundingClientRect(); const p = {PREFS}.querySelector('.pane').getBoundingClientRect(); return Math.round(s.width) === 280 && p.left >= s.right - 1; }})()"),
         ('the close button floats in the top-right corner, clear of the title', f"(() => {{ const c = {PREFS}.querySelector('aim-sheet').shadowRoot.querySelector('.card').getBoundingClientRect(); const x = {PREFS}.querySelector('aim-sheet').shadowRoot.querySelector('header .x').getBoundingClientRect(); const h = {PREFS}.querySelector('.page-title').getBoundingClientRect(); return c.right - x.right <= 24 && x.top - c.top <= 24 && h.right <= x.left; }})()"),
         ('the page title is in the accent', f"getComputedStyle({PREFS}.querySelector('.page-title')).color === getComputedStyle({PREFS}.querySelector('.nav-item[aria-current=\"page\"]')).color"),
-        ('the Accounts card has no heading repeating the page title', f"!{PREFS}.querySelector('.card.accounts > header')"),
+        ('the Appearance card has no heading repeating the page title', f"!{PREFS}.querySelector('.card.appearance > header h3')"),
         f"{PREFS}.querySelector('.nav-item[data-section=\"privacy\"]').click()",
         ('the Privacy card has a heading', f"!!{PREFS}.querySelector('.card.privacy > header h3')"),
         ('a section heading is small upper-case', f"getComputedStyle({PREFS}.querySelector('.paned .card > header h3')).textTransform === 'uppercase'"),
@@ -1707,11 +1711,12 @@ SCREENS = [
     ]),
     ('preferences phone', 380, 720, [
         "anotherim.store.ui.open('preferences')",
-        ('the list names nine categories, each with its glyph, Accounts first', f"{PREFS}.querySelectorAll('.category').length === 9 && [...{PREFS}.querySelectorAll('.category .glyph svg')].length === 9 && {PREFS}.querySelector('.category').dataset.section === 'accounts' && !{PREFS}.querySelector('.side')"),
+        ('the list names eight categories, each with its glyph, Appearance first', f"{PREFS}.querySelectorAll('.category').length === 8 && [...{PREFS}.querySelectorAll('.category .glyph svg')].length === 8 && {PREFS}.querySelector('.category').dataset.section === 'appearance' && !{PREFS}.querySelector('.side')"),
+        ('Add an account, a card of its own atop the list', f"(() => {{ const c = {PREFS}.querySelector('.settings > .card'); return c.classList.contains('accounts') && !!c.querySelector('.add-account .glyph svg') && c.textContent.includes('Add an account'); }})()"),
         f"{PREFS}.querySelector('.category[data-section=\"privacy\"]').click()",
         ('a category opens its page, headed by its name, with Back ahead of it', f"{PREFS}.querySelector('aim-sheet').getAttribute('heading') === 'Privacy and security' && !!{PREFS}.querySelector('.back') && !{PREFS}.querySelector('.lock.storage') && !!{PREFS}.querySelector('.privacy .contacts-first')"),
         f"{PREFS}.querySelector('.back').click()",
-        ('Back is the list again', f"{PREFS}.querySelectorAll('.category').length === 9 && {PREFS}.querySelector('aim-sheet').getAttribute('heading') === 'Preferences'"),
+        ('Back is the list again', f"{PREFS}.querySelectorAll('.category').length === 8 && {PREFS}.querySelector('aim-sheet').getAttribute('heading') === 'Preferences'"),
         "anotherim.store.ui.closeAll(); anotherim.store.ui.open('preferences', { section: 'appearance' })",
         ('the sheet takes the whole window', f"(() => {{ const c = {OVERLAYS}.querySelector('aim-preferences').shadowRoot.querySelector('aim-sheet').shadowRoot.querySelector('.card').getBoundingClientRect(); return c.width >= innerWidth - 1; }})()"),
         ('the cards keep a 16px gutter', f"(() => {{ const c = {PREFS}.querySelector('.card').getBoundingClientRect(); return Math.round(c.left) === 16 && Math.round(innerWidth - c.right) === 16; }})()"),
@@ -1858,7 +1863,7 @@ def settings_shots(pages):
     return out
 
 
-SCREENS += settings_shots(['accounts', 'appearance', 'chats', 'calls', 'notifications', 'privacy', 'storage', 'advanced', 'about'])
+SCREENS += settings_shots(['appearance', 'chats', 'calls', 'notifications', 'privacy', 'storage', 'advanced', 'about'])
 
 # Settings, Notifications (the user, 2026-10-12: Sound and throttling;
 # #40: the built-in sounds with a preview; 2026-10-27: one card, Sound a
@@ -1874,7 +1879,7 @@ STAY = f"{PREFS}.querySelector('.notices .stay-connected')"
 # that repeats the page's title, nothing wider than the window; and an
 # account's page with its Blocked contacts and no Certificates card while
 # none is accepted.
-SAFE_PAGES = ['accounts', 'appearance', 'chats', 'calls', 'notifications', 'privacy', 'storage', 'advanced', 'about']
+SAFE_PAGES = ['appearance', 'chats', 'calls', 'notifications', 'privacy', 'storage', 'advanced', 'about']
 NO_REPEAT = f"(() => {{ const head = {PREFS}.querySelector('aim-sheet').getAttribute('heading'); return [...{PREFS}.querySelectorAll('.card > header h3')].every((h) => h.textContent.trim() !== head); }})()"
 for _theme in ('night', 'day'):
     for _w in (1440, 360):
@@ -1887,9 +1892,9 @@ for _theme in ('night', 'day'):
                 ('no card wider than the window', f"[...{PREFS}.querySelectorAll('.card')].every((c) => c.getBoundingClientRect().right <= innerWidth + 1)"),
             ], '&tray', None, _theme))
         SCREENS.append((f'settings safe account page{_phone} {_theme}', _w, 960 if _w > 500 else 800, [
-            "anotherim.store.ui.open('preferences', { section: 'accounts' })",
-            f"{PREFS}.querySelector('.account-row').click()",
-            ('the account page: Blocked contacts on it, no Certificates card with none accepted, the WebSocket disclosure', f"(() => {{ const r = {PREFS}.querySelector('aim-account-fields').shadowRoot; return !!r.querySelector('.card.blocked .blocked-contacts') && !r.querySelector('.card.certificates') && (r.querySelector('#advanced') ? r.querySelector('#advanced').textContent.includes('WebSocket') : !!r.querySelector('.websocket')); }})()"),
+            "anotherim.store.ui.open('account', { acc: 'ann@another.im' })",
+            "",
+            ('the account page: Blocked contacts on it, no Certificates card with none accepted, the WebSocket disclosure', f"(() => {{ const r = {ACCT}.querySelector('aim-account-fields').shadowRoot; return !!r.querySelector('.card.blocked .blocked-contacts') && !r.querySelector('.card.certificates') && (r.querySelector('#advanced') ? r.querySelector('#advanced').textContent.includes('WebSocket') : !!r.querySelector('.websocket')); }})()"),
         ], '&tray', None, _theme))
 
 SCREENS += [
@@ -2085,8 +2090,8 @@ SCREENS += [
 # Contacts; Settings ... maybe we even need "More" burger dot menu"; Saved
 # messages left it for My profile's Open chat on 2026-10-27): every
 # account with its dot and its status, then the rest; More in its place.
-# Then Connection info's tabs, Settings' Accounts and an account's page, and
-# Service discovery, in Night and in Day.
+# Then Connection info's tabs, the account's page (Account settings, out of
+# Settings since 2026-10-27) and Service discovery, in Night and in Day.
 MENU = f"{OVERLAYS}.querySelector('.menu')"
 SI = f"{OVERLAYS}.querySelector('aim-server-info').shadowRoot"
 def account_screens(theme):
@@ -2094,12 +2099,13 @@ def account_screens(theme):
         # A click: Set status through Calls, then Service discovery (2026-10-27); no accounts, no More.
         (f'account menu {theme}', 1100, 720, [
             f"{LIST}.querySelector('.title .me').click()",
-            ('Set status, My profile, Stickers, Contacts, Calls, a line, Service discovery', f"(() => {{ const k = [...{MENU}.children].filter((c) => c.matches('button.item, .sep')).map((c) => c.matches('.sep') ? '-' : (c.querySelector('.label .line1') || c.querySelector('.label')).textContent.trim()); return k.join('|') === 'Set status…|My profile|Stickers…|Contacts|Calls|-|Service discovery'; }})()"),
+            ('Set status, My profile, Stickers, Contacts, Calls, a line, Service discovery, Account settings', f"(() => {{ const k = [...{MENU}.children].filter((c) => c.matches('button.item, .sep')).map((c) => c.matches('.sep') ? '-' : (c.querySelector('.label .line1') || c.querySelector('.label')).textContent.trim()); return k.join('|') === 'Set status…|My profile|Stickers…|Contacts|Calls|-|Service discovery|Account settings'; }})()"),
+            ('Account settings wears the cog', f"[...{MENU}.querySelectorAll('button.item')].find((x) => x.querySelector('.label').textContent.trim() === 'Account settings').querySelector('.icon-slot [data-icon]').dataset.icon === 'settings'"),
             ('no account, no More, no Night mode', f"!{MENU}.querySelector('.icon-slot aim-avatar') && !{MENU}.querySelector('.more-mark svg') && ![...{MENU}.querySelectorAll('button.item .label')].some((l) => l.textContent.trim() === 'Night mode')"),
             ('Stickers wears the sticker glyph', f"[...{MENU}.querySelectorAll('button.item')].find((x) => x.querySelector('.label').textContent.trim() === 'Stickers…').querySelector('.icon-slot [data-icon]').dataset.icon === 'sticker'"),
             ('My profile wears one person, Contacts two', f"(() => {{ const b = [...{MENU}.querySelectorAll('button.item')]; const of = (l) => b.find((x) => x.querySelector('.label').textContent.trim() === l).querySelector('.icon-slot [data-icon]').dataset.icon; return of('My profile') === 'person' && of('Contacts') === 'group'; }})()"),
             ('the menu stays on screen', f"(() => {{ const r = {MENU}.getBoundingClientRect(); return r.right <= innerWidth && r.bottom <= innerHeight && r.left >= 0; }})()"),
-            f"[...{MENU}.querySelectorAll('button.item')].at(-1).click()",
+            f"[...{MENU}.querySelectorAll('button.item')].find((b) => b.querySelector('.label').textContent.trim() === 'Service discovery').click()",
             "",
             ('Service discovery opens on the server', f"{DISCO}.querySelector('input.target').value === 'another.im'"),
         ], '', None, theme),
@@ -2110,10 +2116,10 @@ def account_screens(theme):
             ('then Add an account, a line, XML console and Settings', f"(() => {{ const k = [...{MENU}.children].filter((c) => c.matches('button.item, .sep')).map((c) => c.matches('.sep') ? '-' : (c.querySelector('.label .line1') || c.querySelector('.label')).textContent.trim()); const i = k.indexOf('Add an account…'); return i >= 1 && k.slice(i, i + 4).join('|') === 'Add an account…|-|XML console|Settings'; }})()"),
             ('the menu stays on screen', f"(() => {{ const r = {MENU}.getBoundingClientRect(); return r.right <= innerWidth && r.bottom <= innerHeight && r.left >= 0; }})()"),
         ], '', None, theme),
-        # The "…" left of the search glass: the aux menu without the accounts.
+        # The "…" left of the search glass (the user, 2026-10-27: "Settings; delimeter; xml console; new window; offline mode"), no Add an account.
         (f'app menu {theme}', 1100, 720, [
             f"{LIST}.querySelector('.title .app-menu').click()",
-            ('Add an account, a line, XML console, Settings; no account', f"(() => {{ const k = [...{MENU}.children].filter((c) => c.matches('button.item, .sep')).map((c) => c.matches('.sep') ? '-' : (c.querySelector('.label .line1') || c.querySelector('.label')).textContent.trim()); return k.slice(0, 4).join('|') === 'Add an account…|-|XML console|Settings' && !{MENU}.querySelector('.icon-slot aim-avatar'); }})()"),
+            ('Settings, a line, XML console, Offline mode; no account, no Add an account', f"(() => {{ const k = [...{MENU}.children].filter((c) => c.matches('button.item, .sep')).map((c) => c.matches('.sep') ? '-' : (c.querySelector('.label .line1') || c.querySelector('.label')).textContent.trim()); return k.slice(0, 4).join('|') === 'Settings|-|XML console|Offline mode' && !k.includes('Add an account…') && !{MENU}.querySelector('.icon-slot aim-avatar'); }})()"),
             ('the menu stays on screen', f"(() => {{ const r = {MENU}.getBoundingClientRect(); return r.right <= innerWidth && r.bottom <= innerHeight && r.left >= 0; }})()"),
             ('the "…" says it opens a menu', f"{LIST}.querySelector('.title .app-menu').getAttribute('aria-haspopup') === 'menu' && {LIST}.querySelector('.title .app-menu .sr-only').textContent.trim() === 'More'"),
         ], '', None, theme),
@@ -2129,7 +2135,7 @@ def account_screens(theme):
             ('Appearance keeps Show stickers, not the packs', f"!!{PREFS}.querySelector('.card.chats .show-stickers') && !{PREFS}.querySelector('.sticker-packs')"),
             f"(() => {{ const i = {PREFS}.querySelector('input.search'); i.value = 'stickers'; i.dispatchEvent(new Event('input')); }})()",
             "",
-            ("the search still finds the packs", f"(() => {{ const r = {PREFS}.querySelector('.sticker-results .sticker-packs'); return !!r && !r.closest('.search-miss'); }})()"),
+            ("the search still finds the packs, under Account settings", f"(() => {{ const r = {PREFS}.querySelector('.account-results .sticker-packs'); return !!r && !r.closest('.search-miss'); }})()"),
         ], '&tray', None, theme),
         (f'account menu stickers phone {theme}', 360, 760, [
             f"{LIST}.querySelector('.title .me').click()",
@@ -2156,11 +2162,31 @@ def account_screens(theme):
             "anotherim.store.ui.open('server-info', { acc: 'ann@another.im' })",
             ("the server's push, supported with its targets, and no delivery check here", f"(() => {{ const p = {SI}.querySelector('.card.push'); const t = p.textContent.replace(/\\s+/g, ' '); return t.includes('Supported Yes') && t.includes('Registered targets 1') && !{SI}.querySelector('.row.delivery'); }})()"),
         ], '', None, theme),
-        (f'settings accounts page {theme}', 1440, 960, [
-            "anotherim.store.ui.open('preferences', { section: 'accounts' })",
-            ('each account a row with its picture and dot, and Add an account', f"{PREFS}.querySelectorAll('.account-row .face .dot').length >= 1 && !!{PREFS}.querySelector('.add-account')"),
-            f"{PREFS}.querySelector('.account-row').click()",
-            ("the account's page: back, its settings cards in the pane's look, its push", f"!!{PREFS}.querySelector('.back-accounts') && !!{PREFS}.querySelector('aim-account-fields').shadowRoot.querySelector('.settings.paned .card.account') && !!{PREFS}.querySelector('aim-account-push')"),
+        (f'account page {theme}', 1440, 960, [
+            f"{LIST}.querySelector('.title .me').click()",
+            f"[...{MENU}.querySelectorAll('button.item')].find((b) => b.querySelector('.label').textContent.trim() === 'Account settings').click()",
+            "",
+            ("the account's page from the account menu: its address, Account first, then push, blocked contacts, the danger zone last", f"(() => {{ const p = {ACCT}; const f = p.querySelector('aim-account-fields').shadowRoot; const k = [...f.querySelectorAll('.settings > .card, .settings > slot')].map((c) => c.tagName === 'SLOT' ? 'slot' : c.classList[1]); return p.querySelector('.account-jid').textContent === 'ann@another.im' && k[0] === 'account' && k[1] === 'slot' && k[2] === 'blocked' && k.at(-1) === 'danger' && !!p.querySelector('aim-account-fields > aim-account-push'); }})()"),
+            ('a sheet no wider than its 640px, in the window', f"(() => {{ const c = {ACCT}.querySelector('aim-sheet').shadowRoot.querySelector('.card').getBoundingClientRect(); return c.width <= 641 && c.left >= 0 && c.right <= innerWidth; }})()"),
+        ], '&tray', None, theme),
+        # A right-click on an account in the switcher: Account settings first.
+        (f'account menu aux account {theme}', 1100, 720, [
+            f"{LIST}.querySelector('.title .me').dispatchEvent(new MouseEvent('contextmenu', {{ bubbles: true, cancelable: true, composed: true }}))",
+            f"{MENU}.querySelector('button.item').dispatchEvent(new MouseEvent('contextmenu', {{ bubbles: true, cancelable: true, composed: true }}))",
+            "",
+            ("the account's own menu has Account settings first", f"(() => {{ const l = [...{MENU}.querySelectorAll('button.item .label')].map((x) => x.textContent.trim()); return l[0] === 'Account settings'; }})()"),
+            f"{MENU}.querySelector('button.item').click()",
+            "",
+            ('and it opens that account\'s page', f"{ACCT}.querySelector('.account-jid').textContent === 'ann@another.im'"),
+        ], '', None, theme),
+        (f'settings search account {theme}', 1440, 960, [
+            "anotherim.store.ui.open('preferences')",
+            f"(() => {{ const i = {PREFS}.querySelector('input.search'); i.value = 'blocked'; i.dispatchEvent(new Event('input')); }})()",
+            "",
+            ("Settings' search still finds Blocked contacts, under Account settings, named with the account", f"(() => {{ const r = {PREFS}.querySelector('.account-results .account-link--blocked'); const g = {PREFS}.querySelector('.account-results'); return !!r && !r.closest('.search-miss') && g.querySelector('.group-title').textContent.trim() === 'Account settings'; }})()"),
+            f"{PREFS}.querySelector('.account-results .account-link--blocked').click()",
+            "",
+            ('and opens the account page over the search, at Blocked contacts', f"(() => {{ const p = {ACCT}; const c = p && p.querySelector('aim-account-fields').shadowRoot.querySelector('.card.blocked'); const r = c && c.getBoundingClientRect(); return !!r && r.top >= 0 && r.top < innerHeight && !!{OVERLAYS}.querySelector('aim-preferences'); }})()"),
         ], '&tray', None, theme),
         (f'service discovery {theme}', 1100, 800, [
             "anotherim.store.ui.open('disco', { acc: 'ann@another.im', jid: 'another.im' })",
@@ -2891,15 +2917,26 @@ SCREENS += [
         "anotherim.store.ui.open('server-info', { acc: 'ann@another.im' })",
         ('the page scrolls inside the sheet, nothing sideways', f"(() => {{ const b = {SI}.querySelector('aim-sheet').shadowRoot.querySelector('.body'); return b.scrollWidth <= b.clientWidth + 1; }})()"),
     ]),
-    ('settings accounts phone', 400, 860, [
-        "anotherim.store.ui.open('preferences', { section: 'accounts' })",
-        f"{PREFS}.querySelector('.account-row').click()",
-        ("the account's page, nothing sideways", f"(() => {{ const b = {PREFS}.querySelector('aim-sheet').shadowRoot.querySelector('.body'); return !!{PREFS}.querySelector('aim-account-fields') && b.scrollWidth <= b.clientWidth + 1; }})()"),
-        # One Back, the sheet's, back to the accounts (the user, 2026-10-12: "there is double exit").
-        ('one Back: the sheet\'s, headed with the account', f"!{PREFS}.querySelector('.back-accounts') && {PREFS}.querySelector('aim-sheet').getAttribute('heading') !== 'Accounts' && !!{PREFS}.querySelector('.account-jid')"),
-        f"{PREFS}.querySelector('aim-sheet > .back').click()",
-        ('Back is the list of accounts, not the categories', f"!!{PREFS}.querySelector('.account-row') && !{PREFS}.querySelector('aim-account-fields')"),
-    ]),
+    *[(f'account page phone {_t}', 360, 760, [
+        f"{LIST}.querySelector('.title .me').click()",
+        f"[...{MENU}.querySelectorAll('button.item')].find((b) => b.querySelector('.label').textContent.trim() === 'Account settings').click()",
+        "",
+        ("the account's page, headed with the account, nothing sideways", f"(() => {{ const b = {ACCT}.querySelector('aim-sheet').shadowRoot.querySelector('.body'); return !!{ACCT}.querySelector('aim-account-fields') && {ACCT}.querySelector('aim-sheet').getAttribute('heading') !== 'Accounts' && b.scrollWidth <= b.clientWidth + 1; }})()"),
+        ('the cards keep a 16px gutter', f"(() => {{ const c = {ACCT}.querySelector('aim-account-fields').shadowRoot.querySelector('.card.account').getBoundingClientRect(); return Math.round(c.left) === 16 && Math.round(innerWidth - c.right) === 16; }})()"),
+        # Android's back (the shell's onBack) closes the page and nothing else.
+        "anotherim.store.ui.back()",
+        "",
+        ('Back closes the page alone', f"!{OVERLAYS}.querySelector('aim-account-page') && anotherim.store.ui.state.sheets.length === 0"),
+        f"{LIST}.querySelector('.title .me').click()",
+        f"[...{MENU}.querySelectorAll('button.item')].find((b) => b.querySelector('.label').textContent.trim() === 'Account settings').click()",
+        "",
+    ], '', None, _t) for _t in ('night', 'day')],
+    *[(f'settings search account phone {_t}', 360, 760, [
+        "anotherim.store.ui.open('preferences')",
+        f"(() => {{ const i = {PREFS}.querySelector('input.search'); i.value = 'password'; i.dispatchEvent(new Event('input')); }})()",
+        "",
+        ("the search finds the account's password row, nothing sideways", f"(() => {{ const r = {PREFS}.querySelector('.account-results .account-link--account'); const b = {PREFS}.querySelector('aim-sheet').shadowRoot.querySelector('.body'); return !!r && !r.closest('.search-miss') && b.scrollWidth <= b.clientWidth + 1; }})()"),
+    ], '', None, _t) for _t in ('night', 'day')],
     ('service discovery phone', 380, 720, [
         "anotherim.store.ui.open('disco', { acc: 'ann@another.im', jid: 'another.im' })",
         "",

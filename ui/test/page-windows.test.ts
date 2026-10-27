@@ -130,7 +130,7 @@ describe('the account menu’s windows', () => {
         return { backend, store };
     }
 
-    it('has New window after Settings in the app items, never on the account menu, and Open in this window / Open in new window on each account', async () => {
+    it('has New window after Settings in the app items, never on the account menu, and Account settings, Open in this window / Open in new window on each account', async () => {
         const mock = mockPageWindows();
         usePageWindows(mock);
         const { backend, store } = await opened();
@@ -142,8 +142,8 @@ describe('the account menu’s windows', () => {
         app.find((i) => i.label === 'New window')!.run();
         expect(mock.opened).toEqual([ACCOUNT]);
         const row = accountSwitcherItems(store, ACCOUNT, () => {}, at)[0]!;
-        expect(row.context!.map((i) => i.label)).toEqual(['Open in this window', 'Open in new window']);
-        row.context![1]!.run();
+        expect(row.context!.map((i) => i.label)).toEqual(['Account settings', 'Open in this window', 'Open in new window']);
+        row.context![2]!.run();
         expect(mock.opened).toEqual([ACCOUNT, ACCOUNT]);
         await backend.stop();
     });
@@ -165,11 +165,11 @@ describe('the account menu’s windows', () => {
         await backend.stop();
     });
 
-    it('has neither where no window can be opened (Android, a browser)', async () => {
+    it('has neither where no window can be opened (Android, a browser): an account keeps Account settings alone', async () => {
         const { backend, store } = await opened();
         const at = { x: 0, y: 0 };
         expect(appMenuItems(store, ACCOUNT, () => {}).map((i) => i.label)).not.toContain('New window');
-        expect(accountSwitcherItems(store, ACCOUNT, () => {}, at)[0]!.context).toBeUndefined();
+        expect(accountSwitcherItems(store, ACCOUNT, () => {}, at)[0]!.context!.map((i) => i.label)).toEqual(['Account settings']);
         await backend.stop();
     });
 
@@ -189,7 +189,7 @@ describe('the account menu’s windows', () => {
         await wait(0);
         const menu = store.ui.state.menu!;
         expect(menu.title).toBe(accountSwitcherItems(store, ACCOUNT, () => {}, { x: 0, y: 0 })[0]!.label);
-        expect(menu.items.map((i) => i.label)).toEqual(['Open in this window', 'Open in new window']);
+        expect(menu.items.map((i) => i.label)).toEqual(['Account settings', 'Open in this window', 'Open in new window']);
         await backend.stop();
     });
 

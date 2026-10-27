@@ -6,6 +6,17 @@ talks to the server.
 
 ## Unreleased
 
+**Changed**
+- **Account things moved from Settings to the account menu.** The
+  account menu has Account settings, the page of the account in front:
+  password and server, push, blocked contacts, certificates, Link a
+  device, disable and remove; a right click or a long press on any
+  account in the switcher opens its page, and My profile's More has it
+  too. Settings → Accounts is gone, Settings keeps what belongs to the
+  app, and its search still finds the moved items. Add an account is at
+  the top of Settings now; the list header's "…" menu is Settings, XML
+  console, New window and Offline mode.
+
 **New**
 - **Profiles (vCards).** A contact's page shows everything they put in
   their profile: full name, pronouns, About, phones (tap to call, with a

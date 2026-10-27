@@ -13,6 +13,7 @@ import { contribute, menuItems } from './menus.js';
 import { shortcut } from './shortcuts.js';
 import { modules } from '../edition.js';
 import './contacts-sheet.js';
+import './account-page.js';
 import './sheets/server-info.js';
 import './sheets/disco-browser.js';
 
@@ -105,10 +106,28 @@ import './sheets/disco-browser.js';
  * items (`accountSwitcherItems`): Add an account, XML console, Settings, New
  * window, then whatever the app adds (`contribute('settings', …)`: Offline
  * mode, and Install app while a browser offers it). The list header's "…",
- * left of the search glass, holds those app items alone (`appMenuItems`).
+ * left of the search glass, held those app items alone; since the same
+ * day's later ruling it is Settings, a line, XML console, New window and the
+ * app's additions, Add an account having moved into Settings
+ * (`headerMenuItems`).
  * More went with it: Night mode left it (the theme is Settings' Appearance),
  * XML console and New window moved to the app items, and Service discovery,
  * the last one, onto the menu itself. New window has Ctrl+N (Cmd+N) too.
+ *
+ * Account settings came in last, after Service discovery, on 2026-10-27,
+ * when everything of one account left Settings (the user: "We should move
+ * *all* account (and online)-dependant things from Settings to the account
+ * menu in header"): the page of the account in front (account-page.ts) --
+ * password and server, push, blocked contacts, certificates, Link a device,
+ * disable and remove; Settings, Accounts is gone. A right-click or a long
+ * press on an account in the switcher has Account settings first, ahead of
+ * the window entries where there are any, so another account's page opens
+ * without bringing it to the front (a disabled account is listed there too,
+ * which is where it is enabled again). My profile's More has it as well.
+ * The rest of an account was the menu's already: My profile (picture, name,
+ * vCard, the people directory listing, its devices, Encryption for its
+ * OMEMO keys, Connection info), Stickers…, Contacts, Calls and Service
+ * discovery (the gateways).
  *
  * Saved messages left the menu on 2026-10-27 (the user: "Saved messages
  * button should be removed and moved to "Open chat" in My profile"): the
@@ -147,6 +166,7 @@ export function accountMenuItems(store: Store, acc: string): MenuItem[] {
         { label: t('Contacts'), icon: 'group', disabled: !has, run: () => store.ui.open('contacts', { acc }) },
         ...(modules.calls ? ([{ label: t('Calls'), icon: 'call', disabled: !has, run: () => store.ui.open('calls', { acc }) }] satisfies MenuItem[]) : []),
         { label: t('Service discovery'), icon: 'search', separator: true, disabled: !has, run: () => store.ui.open('disco', { acc, jid: domainOf(acc) }) },
+        { label: t('Account settings'), icon: 'settings', disabled: !has, run: () => store.ui.open('account', { acc }) },
     ];
 }
 
@@ -173,7 +193,10 @@ export function accountSwitcherItems(store: Store, acc: string, addAccount: () =
             checked: x === acc,
             badge: x === acc ? 0 : unread.of(x),
             run: () => store.selectAccount(x),
-            context: canOpenWindows() ? accountWindowItems(store, x) : undefined,
+            context: [
+                { label: t('Account settings'), icon: 'settings', run: () => store.ui.open('account', { acc: x }) },
+                ...(canOpenWindows() ? accountWindowItems(store, x) : []),
+            ],
         };
     };
     const all = accountsState(store).listed(store.state.accounts);
@@ -203,28 +226,49 @@ export function accountSwitcherItems(store: Store, acc: string, addAccount: () =
 }
 
 /**
- * The app's own items, the aux account menu's after the accounts and the
- * whole of the list header's "…" menu: Add an account, then XML console,
- * Settings, New window (the desktop app) and whatever the app contributes
- * (`contribute('settings', …)`: Offline mode, then Install app while a
- * browser offers it).
+ * The app's own items, the aux account menu's after the accounts: Add an
+ * account, then XML console, Settings, New window (the desktop app) and
+ * whatever the app contributes (`contribute('settings', …)`: Offline mode,
+ * then Install app while a browser offers it).
  */
 export function appMenuItems(store: Store, acc: string, addAccount: () => void): MenuItem[] {
-    const dock = xmlConsoleDock(store);
-    const items: Array<MenuItem | false> = [
+    const { console, settings, window } = appItems(store, acc);
+    return [
         { label: t('Add an account…'), icon: 'add', run: addAccount },
-        {
+        { ...console, separator: true },
+        settings,
+        ...(window ? [window] : []),
+        ...menuItems('settings', {}, store),
+    ];
+}
+
+/**
+ * The list header's "…" (the user, 2026-10-27: 'In the "..." menu - remove
+ * "Add account" button. Should be done through Settings. so "..." looks
+ * like: Settings; delimeter; xml console; new window; offline mode'):
+ * Settings, a line, XML console, New window (the desktop app) and what the
+ * app contributes. Add an account is Settings' own (preferences.ts), and
+ * stays in the aux account menu, which the user did not name.
+ */
+export function headerMenuItems(store: Store, acc: string): MenuItem[] {
+    const { console, settings, window } = appItems(store, acc);
+    return [settings, { ...console, separator: true }, ...(window ? [window] : []), ...menuItems('settings', {}, store)];
+}
+
+/** The app items both menus share: XML console, Settings, and New window where windows can be opened. */
+function appItems(store: Store, acc: string): { console: MenuItem; settings: MenuItem; window: MenuItem | null } {
+    const dock = xmlConsoleDock(store);
+    return {
+        console: {
             label: t('XML console'),
             icon: 'code',
-            separator: true,
             disabled: !acc,
             ...(dock.recording && dock.acc === acc ? { subtitle: t('Recording') } : {}),
             run: () => dock.toggle(acc),
         },
-        { label: t('Settings'), icon: 'tune', run: () => store.ui.open('preferences') },
-        canOpenWindows() && { label: t('New window'), icon: 'openInNew', disabled: !acc, run: () => openWindow(acc) },
-    ];
-    return [...items.filter((i): i is MenuItem => !!i), ...menuItems('settings', {}, store)];
+        settings: { label: t('Settings'), icon: 'tune', run: () => store.ui.open('preferences') },
+        window: canOpenWindows() ? { label: t('New window'), icon: 'openInNew', disabled: !acc, run: () => openWindow(acc) } : null,
+    };
 }
 
 /** An account's own menu in the account switcher (a right-click on it): which window to open it in. */
@@ -247,7 +291,7 @@ shortcut('Ctrl+N', (_e, store) => {
 });
 
 // Contact info's More, about oneself (My profile): one's presence, an
-// invitation for someone new, the connection.
+// invitation for someone new, the connection, the account's settings.
 contribute('contact-info', 50, ({ acc, kind }, store) =>
     kind !== 'self'
         ? []
@@ -255,6 +299,7 @@ contribute('contact-info', 50, ({ acc, kind }, store) =>
               { label: t('Set status…'), icon: 'edit', run: () => store.ui.open('presence', { acc }) },
               { label: t('Invite a contact\u2026'), icon: 'qrCode', run: () => store.ui.open('invite', { acc }) },
               { label: t('Connection info'), icon: 'globe', run: () => store.ui.open('server-info', { acc }) },
+              { label: t('Account settings'), icon: 'settings', run: () => store.ui.open('account', { acc }) },
           ],
 );
 

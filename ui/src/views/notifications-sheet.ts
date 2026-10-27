@@ -19,7 +19,7 @@ import { deliveryLine, stayConnectedRow } from './delivery-sheet.js';
  * Notifications, per device: whether this browser (or the desktop, or the
  * phone) may show notices, on Settings' Notifications page; and whether one
  * account's messages reach it while no tab is open, on that account's page
- * under Settings, Accounts (`aim-account-push`). The user, 2026-10-12: "in
+ * from the account menu (`aim-account-push`, account-page.ts). The user, 2026-10-12: "in
  * the Settings menu, as for Notifications, we may configure here
  * notification settings itself, not the push state - pushes go into
  * accounts and connection info".
@@ -438,7 +438,7 @@ export class AimNotificationSettings extends LitElement {
 }
 
 /**
- * One account's push, on its page under Settings, Accounts: whether its
+ * One account's push, on its page from the account menu: whether its
  * messages reach this device while no page is open -- through which
  * service, the state, and Retry when there is something to retry; or, with
  * notifications off on this device, where they are turned on.

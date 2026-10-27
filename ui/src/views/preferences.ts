@@ -47,9 +47,8 @@ import {
 import { LANGUAGE_NAMES, SUPPORTED, chooseLanguage, storedLanguage, systemLanguage, t, type Language } from '../i18n/index.js';
 import { accountsState } from '../state/accounts.js';
 import { ownPresence } from '../state/own-presence.js';
-import { accountLine } from './account-menu.js';
+import { accountCards } from './account-page.js';
 import './sticker-packs-sheet.js';
-import './account-fields.js';
 import { TauriTransport } from '../protocol/tauri-transport.js';
 import { contribute } from './menus.js';
 import { shortcut } from './shortcuts.js';
@@ -220,7 +219,18 @@ const LEVEL_OPTIONS = [
  * app the list of categories, each opening its page with Back, as before.
  * The split is the shell's own 720px (`app-shell.ts`), and the Android app
  * is always the list. The settings are the app's, not an account's, so the
- * dialog has no account in it.
+ * dialog has no account in it: since 2026-10-27 (the user: "We should move
+ * *all* account (and online)-dependant things from Settings to the account
+ * menu in header") the Accounts category is gone -- each account's page,
+ * with its password and server, push, blocked contacts, certificates, Link
+ * a device, disable and remove, opens from the account menu
+ * (account-page.ts), and adding an account is the account switcher's -- and
+ * the search here lists that page's cards to open it. What stays reads as
+ * the installation's although some of it reaches every account's server:
+ * the strangers and contacts-first rules, typing and last-active sharing,
+ * link previews and history (one choice for every account), filtering
+ * muted chats on the server (one switch over every account's push),
+ * auto-download, and the app's own certificates.
  * Certificates is the app's own list (CERTPIN, `setting certificates`): what
  * the user accepted for the requests that belong to no account -- the
  * sign-in broker, the directory lookup -- beside each account's own in its
@@ -267,11 +277,13 @@ export class AimPreferences extends LitElement {
             /* The category list: a row per page, its glyph in a small
                square ahead of the words, the chevron after -- the one shape
                Telegram's settings list has, in this page's own rows. */
-            .row.category {
+            .row.category,
+            .row.add-account {
                 gap: 12px;
             }
 
-            .category .glyph {
+            .category .glyph,
+            .row.add-account .glyph {
                 flex: 0 0 auto;
                 display: grid;
                 place-items: center;
@@ -287,78 +299,8 @@ export class AimPreferences extends LitElement {
                 margin-right: 4px;
             }
 
-            /* Settings, Accounts: each account with its picture and its dot. */
-            .account-row .face {
-                position: relative;
-                flex: 0 0 auto;
-                display: flex;
-                line-height: 0;
-            }
-
-            .account-row .dot {
-                position: absolute;
-                right: -1px;
-                bottom: -1px;
-                width: 11px;
-                height: 11px;
-                border-radius: 50%;
-                border: 2px solid var(--background);
-                background: var(--text-dim);
-            }
-
-            .account-row .dot--good {
-                background: var(--positive);
-            }
-
-            .account-row .dot--recent {
-                background: var(--presence-recent, var(--positive));
-            }
-
-            .account-row .dot--busy {
-                background: var(--warning);
-            }
-
-            .account-row .dot--bad {
-                background: var(--negative);
-            }
-
             .delivery--warn .sub {
                 color: var(--warning);
-            }
-
-            /* An account's page: back to the list, its name and address. */
-            .account-head {
-                display: flex;
-                align-items: center;
-                gap: 12px;
-                min-width: 0;
-            }
-
-            .back-accounts {
-                display: inline-flex;
-                align-items: center;
-                gap: 6px;
-            }
-
-            .account-title {
-                display: grid;
-                min-width: 0;
-                font-weight: 600;
-                overflow-wrap: anywhere;
-            }
-
-            /* The phone's account page: its address under the sheet's title. */
-            .account-jid {
-                margin: -4px 0 0;
-                color: var(--text-dim);
-                font-size: var(--font-size-small);
-                overflow-wrap: anywhere;
-            }
-
-            .account-title .dim {
-                font-weight: normal;
-                font-size: var(--font-size-small);
-                color: var(--text-dim);
             }
 
             /* The search atop the categories, as the chat list's. */
@@ -541,8 +483,6 @@ export class AimPreferences extends LitElement {
     @state() private wide = dialogLayout();
     /** The call devices as `state/call-devices.ts` has them, for the Calls page. */
     @state() private devices: DevicesState | null = null;
-    /** The account whose page the Accounts category shows; '' for the list of them. */
-    @state() private account = '';
     /** What the search field holds; while it is not blank the categories give way to the rows that match. */
     @state() private query = '';
 
@@ -601,11 +541,6 @@ export class AimPreferences extends LitElement {
                         this.query = '';
                         return true;
                     }
-                    // An account's page steps back to the list of accounts first.
-                    if (this.account && sectionId(this.section) === 'accounts') {
-                        this.account = '';
-                        return true;
-                    }
                     if (!this.section || this.wide) return false;
                     this.section = '';
                     return true;
@@ -662,12 +597,12 @@ export class AimPreferences extends LitElement {
 
     /**
      * The store fields the page reads (About's media engine,
-     * `#encryptionRows`, Accounts' list), as one key: the list re-read after
-     * `account <Removed>` has to redraw Accounts (#48).
+     * `#encryptionRows`, the search's account), as one key: the list re-read
+     * after `account <Removed>` has to redraw the search's account (#48).
      */
     #drawnState(): string {
         const st = this.store.state;
-        return `${st.mediaEngine}\n${st.storageStatus}\n${st.accounts.join(' ')}`;
+        return `${st.mediaEngine}\n${st.storageStatus}\n${st.activeAccount}\n${st.accounts.join(' ')}`;
     }
 
     override disconnectedCallback() {
@@ -690,13 +625,6 @@ export class AimPreferences extends LitElement {
         const install = !!installPrompt()?.available;
         const desktopShell = TauriTransport.available() && !androidShell();
         return [
-            {
-                id: 'accounts',
-                title: t('Accounts'),
-                subtitle: t('Add, edit or remove accounts; push, blocked contacts'),
-                icon: 'login',
-                cards: () => this.#accounts(),
-            },
             {
                 id: 'appearance',
                 title: t('Appearance'),
@@ -776,30 +704,37 @@ export class AimPreferences extends LitElement {
             return html`<aim-sheet heading=${t('Preferences')}>
                 <div class="settings">
                     ${this.#searchField()}
-                    ${this.query.trim() ? this.#results(sections) : this.#categories(sections)}
+                    ${this.query.trim() ? this.#results(sections) : html`${this.#addAccountCard()}${this.#categories(sections)}`}
                 </div>
             </aim-sheet>`;
         }
-        // An account's page: one Back, the sheet's, to the list of accounts (the
-        // user, 2026-10-12: "we should have only one 'return' button and it
-        // should ... exit to accounts menu not to the main settings menu").
-        const acc = open.id === 'accounts' && this.account && this.store.state.accounts.includes(this.account) ? this.account : '';
-        const heading = acc ? ownPresence(this.store).name(acc) || shortJid(acc) : open.title;
-        return html`<aim-sheet heading=${heading}>
-            <button
-                slot="lead"
-                type="button"
-                class="tool back"
-                title=${t('Back')}
-                @click=${() => {
-                    if (acc) this.account = '';
-                    else this.section = '';
-                }}
-            >
+        return html`<aim-sheet heading=${open.title}>
+            <button slot="lead" type="button" class="tool back" title=${t('Back')} @click=${() => (this.section = '')}>
                 ${icon('arrowBack', 18)}<span class="sr-only">${t('Back')}</span>
             </button>
             <div class="settings">${open.cards()}</div>
         </aim-sheet>`;
+    }
+
+    /**
+     * Add an account, the one thing of the accounts left in Settings (the
+     * user, 2026-10-27: 'In the "..." menu - remove "Add account" button.
+     * Should be done through Settings'): it opens the shell's sign-in sheet,
+     * and Settings goes. Atop the phone's list, a card of its own; atop the
+     * dialog's categories, an entry like theirs (`#dialog`).
+     */
+    #addAccount = () => {
+        this.dispatchEvent(new CustomEvent('add-account', { bubbles: true, composed: true }));
+        this.store.ui.closeKind('preferences');
+    };
+
+    #addAccountCard() {
+        return card({ title: t('Accounts'), cls: 'accounts', bare: true }, [
+            html`<button type="button" class="row action add-account" @click=${this.#addAccount}>
+                <span class="glyph">${icon('add', 20)}</span>
+                <span class="text"><span class="title">${t('Add an account…')}</span></span>
+            </button>`,
+        ]);
     }
 
     /** The phone's list of categories: a row per page, its subtitle naming what it holds. */
@@ -852,31 +787,48 @@ export class AimPreferences extends LitElement {
                     <div class="settings ${this.wide ? 'paned' : ''}">${s.cards()}</div>
                 </div>`,
             )}
-            ${this.#stickerResults()}
+            ${this.#accountResults()}
             <p class="no-results" hidden>${t('No settings match “{query}”.', { query: this.query.trim() })}</p>
         </div>`;
     }
 
     /**
-     * The sticker packs, in the account menu since 2026-10-27 (account-menu.ts),
-     * still found here: while a search runs, a row for the packs of the
-     * account in front, which opens them over this sheet so Back returns to
-     * the search.
+     * What is an account's is still found here, though it lives in the
+     * account menu since 2026-10-27 (account-menu.ts): while a search runs,
+     * a group headed Account settings with the account page's cards
+     * (`accountCards`), each a row opening that page scrolled to the card,
+     * and the sticker packs, each over this sheet so Back returns to the
+     * search. They are the account in front's, whose name heads the card;
+     * with none in front, the first account's. Add an account is found here
+     * too, in its own card.
      */
-    #stickerResults() {
-        const acc = this.store.state.activeAccount;
-        if (!acc) return nothing;
-        return html`<div class="result-group sticker-results" data-section="stickers">
-            <h2 class="group-title">${t('Stickers')}</h2>
+    #accountResults() {
+        const listed = accountsState(this.store).listed(this.store.state.accounts);
+        const active = this.store.state.activeAccount;
+        const acc = active && listed.includes(active) ? active : (listed[0] ?? '');
+        const name = acc ? ownPresence(this.store).name(acc) || shortJid(acc) : '';
+        return html`<div class="result-group account-results" data-section="account">
+            <h2 class="group-title">${t('Account settings')}</h2>
             <div class="settings ${this.wide ? 'paned' : ''}">
-                ${card({ title: ownPresence(this.store).name(acc) || shortJid(acc), cls: 'sticker-links' }, [
-                    actionRow({
-                        title: t('Stickers…'),
-                        subtitle: t('Public packs on your server, and your own.'),
-                        cls: 'sticker-packs',
-                        onClick: () => this.store.ui.open('sticker-packs', { acc, tab: 'all' }),
-                    }),
-                ])}
+                ${this.#addAccountCard()}
+                ${acc
+                    ? card({ title: name, cls: 'account-links' }, [
+                          ...accountCards().map((c) =>
+                              actionRow({
+                                  title: c.title,
+                                  subtitle: c.subtitle,
+                                  cls: `account-link account-link--${c.card}`,
+                                  onClick: () => this.store.ui.open('account', { acc, card: c.card }),
+                              }),
+                          ),
+                          actionRow({
+                              title: t('Stickers…'),
+                              subtitle: t('Public packs on your server, and your own.'),
+                              cls: 'account-link sticker-packs',
+                              onClick: () => this.store.ui.open('sticker-packs', { acc, tab: 'all' }),
+                          }),
+                      ])
+                    : nothing}
             </div>
         </div>`;
     }
@@ -931,6 +883,10 @@ export class AimPreferences extends LitElement {
                 <nav class="side" aria-label=${t('Categories')}>
                     <h2 class="side-title">${t('Preferences')}</h2>
                     ${this.#searchField()}
+                    <button type="button" class="nav-item add-account" @click=${this.#addAccount}>
+                        <span class="glyph">${icon('add', 20)}</span>
+                        <span class="label">${t('Add an account…')}</span>
+                    </button>
                     ${sections.map(
                         (s) => html`<button
                             type="button"
@@ -959,16 +915,10 @@ export class AimPreferences extends LitElement {
         if (this.query) {
             this.query = '';
             this.section = id;
-            this.account = '';
             return;
         }
-        if (sectionId(this.section) === id) {
-            // The category again: an account's page goes back to the list.
-            this.account = '';
-            return;
-        }
+        if (sectionId(this.section) === id) return;
         this.section = id;
-        this.account = '';
         await this.updateComplete;
         const pane = this.renderRoot.querySelector<HTMLElement>('.pane');
         if (pane) pane.scrollTop = 0;
@@ -1293,74 +1243,10 @@ export class AimPreferences extends LitElement {
      * Delivery row only while something needs fixing. Drawn in this page's
      * own tree (`aim-notification-settings` renders no shadow root), so the
      * search finds its rows. Not the push state, which is each account's,
-     * on its page under Accounts (the user, 2026-10-12).
+     * on its page opened from the account menu (the user, 2026-10-12).
      */
     #notifications() {
         return html`<aim-notification-settings class="notification-settings" .store=${this.store}></aim-notification-settings>`;
-    }
-
-    /**
-     * Settings, Accounts, first of the categories (the user, 2026-10-12: "In
-     * the Settings menu. There should be new menu, first in list: Accounts.
-     * here we can add, edit or remove accounts"): every account with its
-     * status, each opening its page -- the account's settings
-     * (account-fields.ts: password, server, certificates, link a device,
-     * disable, remove) and its push (`aim-account-push`) -- and Add an
-     * account, which opens the shell's sign-in sheet.
-     */
-    #accounts() {
-        // Without one just removed, which is not drawn "disabled" until the store's list catches up (#48).
-        const accounts = accountsState(this.store).listed(this.store.state.accounts);
-        const acc = this.account && accounts.includes(this.account) ? this.account : '';
-        if (acc) {
-            const name = ownPresence(this.store).name(acc) || shortJid(acc);
-            return [
-                // The phone's sheet has the one Back; the desktop dialog, none of its own.
-                this.wide
-                    ? html`<div class="account-head">
-                          <button type="button" class="btn btn--quiet back-accounts" @click=${() => (this.account = '')}>
-                              ${icon('arrowBack', 18)}${t('Accounts')}
-                          </button>
-                          <span class="account-title">${name}<span class="dim">${acc}</span></span>
-                      </div>`
-                    : html`<p class="account-jid dim">${acc}</p>`,
-                html`<aim-account-fields
-                    .store=${this.store}
-                    .acc=${acc}
-                    ?paned=${this.wide}
-                    @account-removed=${() => (this.account = '')}
-                ></aim-account-fields>`,
-                html`<aim-account-push .store=${this.store} .acc=${acc} ?paned=${this.wide}></aim-account-push>`,
-            ];
-        }
-        return [
-            card({ title: t('Accounts'), cls: 'accounts', bare: true }, [
-                ...accounts.map((x) => {
-                    const line = accountLine(this.store, x);
-                    const name = ownPresence(this.store).name(x) || shortJid(x);
-                    return html`<button type="button" class="row action account-row" data-acc=${x} @click=${() => (this.account = x)}>
-                        <span class="face"
-                            ><aim-avatar style="--size:36px" .acc=${x} .jid=${x} .name=${name}></aim-avatar
-                            ><span class="dot dot--${line.tone || 'idle'}"></span
-                        ></span>
-                        <span class="text">
-                            <span class="title">${name}</span>
-                            <span class="sub">${x} · ${line.text}</span>
-                        </span>
-                        <span class="trail">${chevron()}</span>
-                    </button>`;
-                }),
-                actionRow({
-                    title: t('Add an account…'),
-                    cls: 'add-account',
-                    trailing: 'none',
-                    onClick: () => {
-                        this.dispatchEvent(new CustomEvent('add-account', { bubbles: true, composed: true }));
-                        this.store.ui.closeKind('preferences');
-                    },
-                }),
-            ]),
-        ];
     }
 
     /*

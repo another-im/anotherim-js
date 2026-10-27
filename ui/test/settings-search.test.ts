@@ -109,9 +109,9 @@ describe('the settings search', () => {
             // and Auto-download stickers stay, on Chats.
             expect(root.querySelector('.sticker-packs')).toBeNull();
             await search(el, 'stickers');
-            expect(shown(root).pages).toEqual(['Chats', 'Stickers']);
+            expect(shown(root).pages).toEqual(['Chats', 'Account settings']);
             expect(shown(root).rows).toEqual(['Show stickers', 'Auto-download stickers', 'Stickers…']);
-            root.querySelector<HTMLButtonElement>('.sticker-results .sticker-packs')!.click();
+            root.querySelector<HTMLButtonElement>('.account-results .sticker-packs')!.click();
             expect(store.ui.state.sheets.map((s) => s.kind)).toEqual(['preferences', 'sticker-packs']);
             expect(store.ui.state.sheets.at(-1)!.props).toMatchObject({ acc: store.state.activeAccount, tab: 'all' });
             // Back returns to the search.
@@ -121,7 +121,52 @@ describe('the settings search', () => {
             expect(root.querySelector<HTMLInputElement>('input.search')!.value).toBe('stickers');
             // A search for something else leaves the group out.
             await search(el, 'enter key');
-            expect(shown(root).pages).not.toContain('Stickers');
+            expect(shown(root).pages).not.toContain('Account settings');
+            await backend.stop();
+            document.body.replaceChildren();
+            vi.unstubAllGlobals();
+        }
+    });
+
+    it('finds Add an account, and opens the sign-in sheet from it', async () => {
+        for (const narrow of [true, false]) {
+            const { backend, store, root, el } = await prefsOf(narrow);
+            await search(el, 'add account');
+            expect(shown(root).rows).toEqual(['Add an account…']);
+            let asked = 0;
+            el.addEventListener('add-account', () => asked++);
+            root.querySelector<HTMLButtonElement>('.results .add-account')!.click();
+            expect(asked).toBe(1);
+            expect(store.ui.state.sheets.map((s) => s.kind)).not.toContain('preferences');
+            await backend.stop();
+            document.body.replaceChildren();
+            vi.unstubAllGlobals();
+        }
+    });
+
+    it("finds what moved from Settings, Accounts to the account menu, and opens it on the account page of the one in front, at its card", async () => {
+        for (const narrow of [true, false]) {
+            const { backend, store, root, el } = await prefsOf(narrow);
+            expect(root.querySelector('[data-section=accounts], .account-row')).toBeNull();
+            for (const [words, row, card] of [
+                ['password', 'Account', 'account'],
+                ['push', 'Push', 'push'],
+                ['blocked', 'Blocked contacts…', 'blocked'],
+                ['link a device', 'Link a device', 'link-device'],
+                ['disable account', 'Disable account', 'danger'],
+                ['remove account', 'Remove account…', 'danger'],
+            ] as const) {
+                await search(el, words);
+                expect(shown(root).pages).toContain('Account settings');
+                expect(shown(root).rows).toContain(row);
+                const link = [...root.querySelectorAll<HTMLButtonElement>('.account-results .account-link')].find(
+                    (b) => !b.classList.contains('search-miss') && b.querySelector('.title')?.textContent?.trim() === row,
+                )!;
+                link.click();
+                expect(store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'account', props: { acc: store.state.activeAccount, card } });
+                expect(store.ui.back()).toBe(true);
+                expect(store.ui.state.sheets.map((s) => s.kind)).toEqual(['preferences']);
+            }
             await backend.stop();
             document.body.replaceChildren();
             vi.unstubAllGlobals();

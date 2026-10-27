@@ -190,7 +190,7 @@ export function occupantOf(jid: string, room: string, nick: string, chats: reado
  *   - Commands… where they offer some (XEP-0050), then Remove contact and
  *     Block, last. About oneself this is My profile,
  *     what "Account details" was; the account's settings are its page
- *     under Settings, Accounts (account-fields.ts).
+ *     from the account menu, Account settings (account-page.ts).
  *
  * On a desktop window it is a dialog in the preferences' bare card (the
  * close button floating in the corner); beside the chat, the details column

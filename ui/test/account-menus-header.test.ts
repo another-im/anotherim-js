@@ -44,11 +44,11 @@ const touch = (type: string) => new PointerEvent(type, { pointerType: 'touch', c
 afterEach(() => vi.useRealTimers());
 
 describe('the list header’s account menus', () => {
-    it('opens the account menu on a click: no accounts, Service discovery last', async () => {
+    it('opens the account menu on a click: no accounts, Service discovery then Account settings last', async () => {
         const { backend, store, q, labels } = await header();
         q('.me').click();
         expect(labels()[0]).toBe('Set status…');
-        expect(labels().at(-1)).toBe('Service discovery');
+        expect(labels().slice(-2)).toEqual(['Service discovery', 'Account settings']);
         expect(store.ui.state.menu!.items.some((i) => i.avatar)).toBe(false);
         await backend.stop();
     });
@@ -92,7 +92,7 @@ describe('the list header’s account menus', () => {
         await backend.stop();
     });
 
-    it('has the "…" left of the search glass, with the aux menu’s items but the accounts', async () => {
+    it('has the "…" left of the search glass: Settings, XML console and the app’s, no accounts and no Add an account', async () => {
         const { backend, store, el, q, labels } = await header();
         const tools = [...el.shadowRoot!.querySelectorAll('.title > button')].map((b) => b.classList[b.classList.length - 1]);
         expect(tools.indexOf('find')).toBe(tools.indexOf('app-menu') + 1);
@@ -101,11 +101,8 @@ describe('the list header’s account menus', () => {
         expect(q('.app-menu .sr-only').textContent).toBe('More');
         q('.app-menu').click();
         expect(store.ui.state.menu!.items.some((i) => i.avatar)).toBe(false);
-        expect(labels().slice(0, 3)).toEqual(['Add an account…', 'XML console', 'Settings']);
-        let added = 0;
-        el.addEventListener('add-account', () => added++);
-        store.ui.state.menu!.items[0]!.run();
-        expect(added).toBe(1);
+        expect(labels().slice(0, 2)).toEqual(['Settings', 'XML console']);
+        expect(labels()).not.toContain('Add an account…');
         await backend.stop();
     });
 });

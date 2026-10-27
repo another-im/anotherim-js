@@ -88,18 +88,18 @@ describe('the chat list header', () => {
         el.remove();
     });
 
-    it("opens the account menu from the row: Set status, My profile, Stickers, Contacts, Calls, Service discovery", async () => {
+    it("opens the account menu from the row: Set status, My profile, Stickers, Contacts, Calls, Service discovery, Account settings", async () => {
         const { store, el } = await mounted();
         el.shadowRoot!.querySelector<HTMLButtonElement>('.me')!.click();
         const labels = store.ui.state.menu!.items.map((i) => i.label);
         // The account's own items alone (2026-10-27): the accounts, Add an account and Settings are the aux menu's.
-        expect(labels).toEqual(['Set status…', 'My profile', 'Stickers…', 'Contacts', 'Calls', 'Service discovery']);
+        expect(labels).toEqual(['Set status…', 'My profile', 'Stickers…', 'Contacts', 'Calls', 'Service discovery', 'Account settings']);
         store.ui.state.menu!.items.find((i) => i.label === 'Set status…')!.run();
         expect(store.ui.state.sheets.map((s) => s.kind)).toEqual(['presence']);
         store.ui.closeAll();
         // Service discovery on the menu itself, a line above it; Connection info is My profile's More.
         el.shadowRoot!.querySelector<HTMLButtonElement>('.me')!.click();
-        const disco = store.ui.state.menu!.items.at(-1)!;
+        const disco = store.ui.state.menu!.items.at(-2)!;
         expect(disco).toMatchObject({ label: 'Service discovery', separator: true });
         expect(disco.more).toBeFalsy();
         disco.run();

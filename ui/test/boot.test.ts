@@ -39,10 +39,10 @@ async function child<K extends keyof HTMLElementTagNameMap>(
     return el.shadowRoot!;
 }
 
-/** The add-account sheet, as the list header opens it: the "…", then "Add an account…". */
+/** The add-account sheet, as the list header opens it: a right-click on the account row (the aux menu), then "Add an account…". */
 async function addAccountFromHeader(shell: AimAppShell): Promise<void> {
     const list = await child(shell, 'aim-chat-list');
-    list.querySelector<HTMLButtonElement>('.app-menu')!.click();
+    list.querySelector<HTMLButtonElement>('.me')!.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, composed: true }));
     shell.store.ui.state.menu!.items.find((i) => i.label === 'Add an account…')!.run();
     await shell.updateComplete;
 }

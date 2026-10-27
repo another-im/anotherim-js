@@ -7,7 +7,7 @@ import '../src/views/preferences.js';
 
 /*
  * The settings sheet's corners the other tests leave: an account's page
- * stepped back from, the subtitles of a build without backup or calls,
+ * opened from the search and stepped back from, the subtitles of a build without backup or calls,
  * the app's own certificates removed, encryption removed and pending, a
  * failure to clear the sent files or forget an auto-download host, the
  * wallpaper picked through its file input, and the log's native loggers
@@ -51,38 +51,29 @@ async function prefs(r: Rig, props: Record<string, unknown> = {}) {
     return { el, root, settle };
 }
 
-describe("an account's page", () => {
-    it('on a phone: the account under the list, and Back steps to the accounts before the list and the sheet', async () => {
+describe("an account's page from the search", () => {
+    it('on a phone: a moved row opens the account page over the search, and Back steps to the search, then the list, then out', async () => {
         narrowWindow();
         const r = await rig();
-        const { el, root, settle } = await prefs(r, { section: 'accounts' });
-        root.querySelector<HTMLButtonElement>(`.account-row[data-acc="${r.acc}"]`)!.click();
-        await el.updateComplete;
-        expect(root.querySelector('.account-jid')!.textContent).toBe(r.acc);
-        expect(root.querySelector('.back-accounts')).toBeNull();
-        expect(r.store.ui.back()).toBe(true);
-        await el.updateComplete;
-        expect(root.querySelector('.account-jid')).toBeNull();
-        expect(root.querySelector('.account-row')).not.toBeNull();
-        // Back again: to the categories, then the sheet closes.
+        const { el, root, settle } = await prefs(r);
+        const field = root.querySelector<HTMLInputElement>('input.search')!;
+        field.value = 'blocked';
+        field.dispatchEvent(new Event('input'));
+        await settle();
+        const row = root.querySelector<HTMLButtonElement>('.account-results .account-link--blocked')!;
+        expect(row.closest('.search-miss')).toBeNull();
+        row.click();
+        expect(r.store.ui.state.sheets.map((s) => s.kind)).toEqual(['preferences', 'account']);
+        expect(r.store.ui.state.sheets.at(-1)!.props).toMatchObject({ acc: r.acc, card: 'blocked' });
         expect(r.store.ui.back()).toBe(true);
         await settle();
+        expect(r.store.ui.state.sheets.map((s) => s.kind)).toEqual(['preferences']);
+        expect(root.querySelector<HTMLInputElement>('input.search')!.value).toBe('blocked');
+        expect(r.store.ui.back()).toBe(true);
+        await el.updateComplete;
         expect(root.querySelector('.category')).not.toBeNull();
         expect(r.store.ui.back()).toBe(true);
         expect(r.store.ui.state.sheets).toEqual([]);
-        await r.stop();
-    });
-
-    it('in the desktop dialog: Accounts in the list again goes back from an account to them all', async () => {
-        const r = await rig();
-        const { el, root } = await prefs(r, { section: 'accounts' });
-        root.querySelector<HTMLButtonElement>(`.account-row[data-acc="${r.acc}"]`)!.click();
-        await el.updateComplete;
-        expect(root.querySelector('.account-title')!.textContent).toContain(r.acc);
-        root.querySelector<HTMLButtonElement>('.category[data-section="accounts"]')!.click();
-        await el.updateComplete;
-        expect(root.querySelector('.account-title')).toBeNull();
-        expect(root.querySelector(`.account-row[data-acc="${r.acc}"]`)).not.toBeNull();
         await r.stop();
     });
 });
