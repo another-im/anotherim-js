@@ -200,6 +200,7 @@ object PresenceUnlock {
     val next = pending(context)
     if (!next.isFile) return
     if (next.renameTo(file(context))) {
+      Durable.syncDir(context.noBackupFilesDir)
       Log.i(TAG, "the presence key left by an unfinished change is the kept one now")
       hardwareKnown = null
     } else {
@@ -345,7 +346,7 @@ object PresenceUnlock {
       c.updateAAD(AAD)
       val iv = c.iv
       if (iv == null || iv.size != IV_BYTES) return "the presence key's seal has no iv"
-      next.writeBytes(byteArrayOf(VERSION) + iv + c.doFinal(key))
+      Durable.write(next, byteArrayOf(VERSION) + iv + c.doFinal(key))
       given = true
       val err = use(key)
       if (err.isNotEmpty()) {
@@ -354,7 +355,7 @@ object PresenceUnlock {
       }
       // The store has it: a failed rename leaves it under the new name,
       // which [settle] puts in place at the next look.
-      if (!next.renameTo(f)) Log.w(TAG, "the presence key stays under its new name")
+      if (next.renameTo(f)) Durable.syncDir(f.parentFile) else Log.w(TAG, "the presence key stays under its new name")
       hardwareKnown = null
       return ""
     } catch (e: Exception) {

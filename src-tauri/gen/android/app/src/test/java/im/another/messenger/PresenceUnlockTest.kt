@@ -373,4 +373,16 @@ class PresenceUnlockTest {
       f.deleteRecursively()
     }
   }
+
+  @Test fun theSealedKeyIsOnTheDiskBeforeTheStoreGetsItAndItsRenameIsSyncedAfter() {
+    // The audit of 2026-10-27, finding 4.
+    val order = ArrayList<String>()
+    Durable.seen = { order.add(it) }
+    try {
+      assertEquals("", PresenceUnlock.turnOnWith(ctx, prompt, "t", "s") { order.add("give"); "" })
+      assertEquals(listOf("file:${PresenceUnlock.FILE}.new", "give", "dir:${ctx.dir.name}"), order)
+    } finally {
+      Durable.seen = null
+    }
+  }
 }

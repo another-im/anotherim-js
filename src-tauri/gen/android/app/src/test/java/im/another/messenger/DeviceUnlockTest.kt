@@ -612,4 +612,17 @@ class DeviceUnlockTest {
       f.deleteRecursively()
     }
   }
+
+  @Test fun theSealedKeyIsOnTheDiskBeforeTheStoreGetsItAndItsRenameIsSyncedAfter() {
+    // The audit of 2026-10-27, finding 4.
+    val order = ArrayList<String>()
+    Durable.seen = { synchronized(order) { order.add(it) } }
+    try {
+      val on = Backend { m -> synchronized(order) { order.add("give:$m") }; """{"ok":null}""" }
+      assertEquals("", DeviceUnlock.turnOn(ctx, on.request))
+      assertEquals(listOf("file:store-key.sealed.new", "give:set_device_key", "dir:${ctx.dir.name}"), order)
+    } finally {
+      Durable.seen = null
+    }
+  }
 }
