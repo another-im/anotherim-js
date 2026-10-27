@@ -20,7 +20,7 @@
  * translator fills a catalogue.
  */
 
-export const SUPPORTED = ['en', 'et', 'lv', 'lt', 'uk', 'ru', 'fi'] as const;
+export const SUPPORTED = ['en', 'et', 'uk', 'ru'] as const;
 
 export type Language = (typeof SUPPORTED)[number];
 
@@ -28,11 +28,8 @@ export type Language = (typeof SUPPORTED)[number];
 export const LANGUAGE_NAMES: Readonly<Record<Language, string>> = {
     en: 'English',
     et: 'Eesti',
-    lv: 'Latviešu',
-    lt: 'Lietuvių',
     uk: 'Українська',
     ru: 'Русский',
-    fi: 'Suomi',
 };
 
 /** The localStorage key of the override; "" or missing means "follow the system". */
@@ -48,23 +45,17 @@ export type Catalogue = Readonly<Record<string, string | PluralEntry>>;
 /*
  * One `import()` per language, so vite emits one chunk each and a page loads
  * only the pack it shows. English loads nothing: the source is the catalogue.
- * A `switch` rather than a computed path, so the bundler sees seven static
+ * A `switch` rather than a computed path, so the bundler sees four static
  * specifiers and nothing depends on its dynamic-import heuristics.
  */
 async function load(lang: Language): Promise<Catalogue> {
     switch (lang) {
         case 'et':
             return (await import('./et.json')).default as Catalogue;
-        case 'lv':
-            return (await import('./lv.json')).default as Catalogue;
-        case 'lt':
-            return (await import('./lt.json')).default as Catalogue;
         case 'uk':
             return (await import('./uk.json')).default as Catalogue;
         case 'ru':
             return (await import('./ru.json')).default as Catalogue;
-        case 'fi':
-            return (await import('./fi.json')).default as Catalogue;
         default:
             return {};
     }
@@ -197,9 +188,9 @@ export const CONTEXT_SEPARATOR = '\u0004';
 
 /**
  * Translate an English source that means two things: the same word on two
- * buttons that each language may have to word apart. Lithuanian has no one
- * word for a chat's "Unmute" (its notifications back on) and a call's
- * "Unmute" (the microphone back on), so the chat's is
+ * buttons that each language may have to word apart. A language may have
+ * no one word for a chat's "Unmute" (its notifications back on) and a
+ * call's "Unmute" (the microphone back on), so the chat's is
  * `tc('chat notifications', 'Unmute')`. The catalogue's key is the context,
  * U+0004 and the source (`"chat notifications\u0004Unmute"` in the JSON);
  * English, and a language with no entry yet, shows the source. Both are

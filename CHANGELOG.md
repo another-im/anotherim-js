@@ -117,6 +117,10 @@ talks to the server.
 - **A plain loading screen.** While your messages open, the app shows
   a spinner and "Loading…" in the middle of the screen instead of the
   "Opening your message store…" card.
+- **Finnish, Latvian and Lithuanian removed.** The app now speaks
+  English, Estonian, Ukrainian and Russian. If you had picked one of the
+  removed languages, the app follows your system language again, or
+  English if the system's is not one of these.
 
 **Fixed**
 - **The Telegram QR code is big enough to scan.** Linking Telegram by

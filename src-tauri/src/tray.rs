@@ -28,7 +28,7 @@
 //!   console windows and exits; `RunEvent::Exit` stops the backend.
 //!
 //! The menu's words are the page's (`tray_labels`), so they are in the
-//! seven catalogues; English until the page has said them.
+//! catalogues; English until the page has said them.
 
 use std::path::PathBuf;
 use std::sync::Mutex;

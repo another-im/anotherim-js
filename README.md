@@ -28,7 +28,7 @@ backend.
 - HTTP upload and direct device-to-device transfer, voice and round video messages
 - 1:1 audio and video calls
 - Push while closed: Web Push, UnifiedPush, FCM
-- Night and Day themes, seven languages, backup and restore
+- Night and Day themes, four languages, backup and restore
 
 The whole list is in [docs/features.md](docs/features.md), with what has not
 been tried on a real device yet. Tests run against a mock backend, not real
@@ -130,7 +130,7 @@ Measured on 2026-10-27 at 9be1dbac, v0.7.5-rc1 (libtacky 2c5cf0ee, v1.1.5-rc1).
 | suite | command | files | cases | last run |
 |---|---|---:|---:|---|
 | UI (vitest, happy-dom) | `make test-ui` | 360 | 3,869 | 2026-10-27: 3,861 passed, 8 skipped |
-| Types and catalogues | `make check` | -- | -- | 2026-10-27: passed, 1,994 strings in all seven languages |
+| Types and catalogues | `make check` | -- | -- | 2026-10-27: passed, 1,994 strings in all four languages |
 | Shell, plain-std modules | `make test-shell` | 31 | 240 | 2026-10-27: all passed |
 | Shell, whole crate with `libtacky.a` | `make test-embed` | 41 | 263 | not run for this count |
 | Android JVM unit tests | gradle in the android image (`make coverage-android`) | 45 | 417 | 2026-10-27: all passed |

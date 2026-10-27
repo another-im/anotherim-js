@@ -187,6 +187,6 @@ subtitle, red-marked while `warn` (`delivery--warn`), and a **Fix…** button.
 
 ## Strings
 
-Everything the sheet, the banner and the row say is in the six catalogues
+Everything the sheet, the banner and the row say is in the catalogues
 (`make i18n-check STRICT=1` passes). The Android service's notice is
 English only, as the shell's other notices are (ShellNotifications.kt).

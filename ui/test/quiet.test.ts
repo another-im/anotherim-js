@@ -114,14 +114,13 @@ describe('mute (NOTIFY.md §2)', () => {
             await setLanguage('en');
             expect(muteEntry(ACC, muted, store).label).toBe('Unmute');
             const seen: Record<string, [string, string]> = {};
-            for (const lang of ['et', 'fi', 'lt', 'lv', 'ru', 'uk'] as const) {
+            for (const lang of ['et', 'ru', 'uk'] as const) {
                 await setLanguage(lang);
                 seen[lang] = [muteEntry(ACC, muted, store).label, t('Unmute')];
                 expect(seen[lang][0]).not.toBe('Unmute');
             }
-            // Lithuanian's call Unmute is "allow to speak"; the chat's turns notifications back on.
-            expect(seen.lt).toEqual(['Įjungti pranešimus', 'Leisti kalbėti']);
-            expect(seen.lt[0]).not.toBe(seen.lt[1]);
+            // Russian's call Unmute turns the sound on; the chat's turns notifications back on.
+            expect(seen.ru).toEqual(['Включить уведомления', 'Включить звук']);
         } finally {
             await setLanguage('en');
         }
