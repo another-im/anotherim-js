@@ -2424,5 +2424,6 @@
     "Your messages close when the file transfer ends. Until then they stay hidden.": "Tus mensajes se cierran cuando termine la transferencia del archivo. Hasta entonces quedan ocultos.",
     "New messages in this group disappear this long after they are sent. With “Preserve complete history” on, this device keeps them. Only moderators can change this.": "Los mensajes nuevos de este grupo desaparecen este tiempo después de enviarse. Con «Conservar el historial completo» activado, este dispositivo los conserva. Solo los moderadores pueden cambiarlo.",
     "New messages in this chat disappear this long after they are sent. With “Preserve complete history” on, this device keeps them.": "Los mensajes nuevos de este chat desaparecen este tiempo después de enviarse. Con «Conservar el historial completo» activado, este dispositivo los conserva.",
-    "Trying again in a few seconds…": "Reintentando en unos segundos…"
+    "Trying again in a few seconds…": "Reintentando en unos segundos…",
+    "Add an account, or open one to edit it": "Añade una cuenta o ábrela para editarla"
 }

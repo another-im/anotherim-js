@@ -48,6 +48,7 @@ import {
 import { LANGUAGE_NAMES, SUPPORTED, chooseLanguage, storedLanguage, systemLanguage, t, type Language } from '../i18n/index.js';
 import { accountsState } from '../state/accounts.js';
 import { ownPresence } from '../state/own-presence.js';
+import { accountLine } from './account-menu.js';
 import { accountCards } from './account-page.js';
 import './sticker-packs-sheet.js';
 import { TauriTransport } from '../protocol/tauri-transport.js';
@@ -299,6 +300,41 @@ export class AimPreferences extends LitElement {
             /* Back, at the head of a category's page, ahead of its title. */
             .back {
                 margin-right: 4px;
+            }
+
+            /* Settings, Accounts: each account with its picture and its dot. */
+            .account-row .face {
+                position: relative;
+                flex: 0 0 auto;
+                display: flex;
+                line-height: 0;
+            }
+
+            .account-row .dot {
+                position: absolute;
+                right: -1px;
+                bottom: -1px;
+                width: 11px;
+                height: 11px;
+                border-radius: 50%;
+                border: 2px solid var(--background);
+                background: var(--text-dim);
+            }
+
+            .account-row .dot--good {
+                background: var(--positive);
+            }
+
+            .account-row .dot--recent {
+                background: var(--presence-recent, var(--positive));
+            }
+
+            .account-row .dot--busy {
+                background: var(--warning);
+            }
+
+            .account-row .dot--bad {
+                background: var(--negative);
             }
 
             .delivery--warn .sub {
@@ -630,6 +666,13 @@ export class AimPreferences extends LitElement {
         const desktopShell = TauriTransport.available() && !androidShell();
         return [
             {
+                id: 'accounts',
+                title: t('Accounts'),
+                subtitle: t('Add an account, or open one to edit it'),
+                icon: 'login',
+                cards: () => [this.#accounts()],
+            },
+            {
                 id: 'appearance',
                 title: t('Appearance'),
                 subtitle: t('Theme, accent colour, scale, wallpaper, language'),
@@ -708,7 +751,7 @@ export class AimPreferences extends LitElement {
             return html`<aim-sheet heading=${t('Preferences')}>
                 <div class="settings">
                     ${this.#searchField()}
-                    ${this.query.trim() ? this.#results(sections) : html`${this.#addAccountCard()}${this.#categories(sections)}`}
+                    ${this.query.trim() ? this.#results(sections) : this.#categories(sections)}
                 </div>
             </aim-sheet>`;
         }
@@ -721,23 +764,41 @@ export class AimPreferences extends LitElement {
     }
 
     /**
-     * Add an account, the one thing of the accounts left in Settings (the
-     * user, 2026-10-27: 'In the "..." menu - remove "Add account" button.
-     * Should be done through Settings'): it opens the shell's sign-in sheet,
-     * and Settings goes. Atop the phone's list, a card of its own; atop the
-     * dialog's categories, an entry like theirs (`#dialog`).
+     * Settings, Accounts, first of the categories, as up to 0.7.6 (the user,
+     * 2026-10-12: "Accounts. here we can add, edit or remove accounts";
+     * again 2026-10-27, on 0.7.10's lone Add an account: "0.7.0-like
+     * behaviour: in the app settings there is "Accounts" where we have
+     * accounts list - and there we have possibility to edit account
+     * settings or add new one"): every account with its picture, its dot and
+     * its status, each opening its account page (account-page.ts, the
+     * account menu's Account settings) over this sheet, and Add an account,
+     * which opens the shell's sign-in sheet.
      */
     #addAccount = () => {
         this.dispatchEvent(new CustomEvent('add-account', { bubbles: true, composed: true }));
         this.store.ui.closeKind('preferences');
     };
 
-    #addAccountCard() {
+    #accounts() {
+        // Without one just removed, which is not drawn "disabled" until the store's list catches up (#48).
+        const accounts = accountsState(this.store).listed(this.store.state.accounts);
         return card({ title: t('Accounts'), cls: 'accounts', bare: true }, [
-            html`<button type="button" class="row action add-account" @click=${this.#addAccount}>
-                <span class="glyph">${icon('add', 20)}</span>
-                <span class="text"><span class="title">${t('Add an account…')}</span></span>
-            </button>`,
+            ...accounts.map((x) => {
+                const line = accountLine(this.store, x);
+                const name = ownPresence(this.store).name(x) || shortJid(x);
+                return html`<button type="button" class="row action account-row" data-acc=${x} @click=${() => this.store.ui.open('account', { acc: x })}>
+                    <span class="face"
+                        ><aim-avatar style="--size:36px" .acc=${x} .jid=${x} .name=${name}></aim-avatar
+                        ><span class="dot dot--${line.tone || 'idle'}"></span
+                    ></span>
+                    <span class="text">
+                        <span class="title">${name}</span>
+                        <span class="sub">${x} · ${line.text}</span>
+                    </span>
+                    <span class="trail">${chevron()}</span>
+                </button>`;
+            }),
+            actionRow({ title: t('Add an account…'), cls: 'add-account', trailing: 'none', onClick: this.#addAccount }),
         ]);
     }
 
@@ -803,8 +864,8 @@ export class AimPreferences extends LitElement {
      * (`accountCards`), each a row opening that page scrolled to the card,
      * and the sticker packs, each over this sheet so Back returns to the
      * search. They are the account in front's, whose name heads the card;
-     * with none in front, the first account's. Add an account is found here
-     * too, in its own card.
+     * with none in front, the first account's. Add an account is found under
+     * Accounts, the first category.
      */
     #accountResults() {
         const listed = accountsState(this.store).listed(this.store.state.accounts);
@@ -814,7 +875,6 @@ export class AimPreferences extends LitElement {
         return html`<div class="result-group account-results" data-section="account">
             <h2 class="group-title">${t('Account settings')}</h2>
             <div class="settings ${this.wide ? 'paned' : ''}">
-                ${this.#addAccountCard()}
                 ${acc
                     ? card({ title: name, cls: 'account-links' }, [
                           ...accountCards().map((c) =>
@@ -887,10 +947,6 @@ export class AimPreferences extends LitElement {
                 <nav class="side" aria-label=${t('Categories')}>
                     <h2 class="side-title">${t('Preferences')}</h2>
                     ${this.#searchField()}
-                    <button type="button" class="nav-item add-account" @click=${this.#addAccount}>
-                        <span class="glyph">${icon('add', 20)}</span>
-                        <span class="label">${t('Add an account…')}</span>
-                    </button>
                     ${sections.map(
                         (s) => html`<button
                             type="button"

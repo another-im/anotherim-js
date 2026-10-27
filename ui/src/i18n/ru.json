@@ -2501,5 +2501,6 @@
     "Your messages close when the file transfer ends. Until then they stay hidden.": "Ваши сообщения закроются, когда закончится передача файла. До тех пор они скрыты.",
     "New messages in this group disappear this long after they are sent. With “Preserve complete history” on, this device keeps them. Only moderators can change this.": "Новые сообщения в этой группе исчезают через это время после отправки. Пока включено «Сохранять полную историю», это устройство их сохраняет. Изменить это могут только модераторы.",
     "New messages in this chat disappear this long after they are sent. With “Preserve complete history” on, this device keeps them.": "Новые сообщения в этом чате исчезают через это время после отправки. Пока включено «Сохранять полную историю», это устройство их сохраняет.",
-    "Trying again in a few seconds…": "Ещё одна попытка через несколько секунд…"
+    "Trying again in a few seconds…": "Ещё одна попытка через несколько секунд…",
+    "Add an account, or open one to edit it": "Добавьте аккаунт или откройте его, чтобы изменить"
 }

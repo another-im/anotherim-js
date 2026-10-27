@@ -147,7 +147,6 @@ describe('the settings search', () => {
     it("finds what moved from Settings, Accounts to the account menu, and opens it on the account page of the one in front, at its card", async () => {
         for (const narrow of [true, false]) {
             const { backend, store, root, el } = await prefsOf(narrow);
-            expect(root.querySelector('[data-section=accounts], .account-row')).toBeNull();
             for (const [words, row, card] of [
                 ['password', 'Account', 'account'],
                 ['push', 'Push', 'push'],

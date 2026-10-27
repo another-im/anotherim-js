@@ -254,31 +254,52 @@ describe('the account menu', () => {
 });
 
 describe('the account page', () => {
-    it('is no category of Settings any more: no Accounts page, no account rows', async () => {
-        const { backend, store, overlays } = await opened();
-        await vi.waitFor(() => expect(accountsState(store).known(ACCOUNT)).toBe(true), WAIT);
-        store.ui.open('preferences');
-        const prefs = await sheet<Lit>(overlays, 'aim-preferences');
-        const root = prefs.shadowRoot!;
-        expect(root.querySelector('[data-section=accounts]')).toBeNull();
-        expect(root.querySelector('.nav-item.category, .row.category')!.getAttribute('data-section')).toBe('appearance');
-        // Add an account alone stays (the next test); no account rows, no account page.
-        expect(root.querySelector('.account-row, aim-account-fields, aim-account-push')).toBeNull();
-        await backend.stop();
-    });
-
-    it('has Add an account, the one accounts entry left in Settings: atop the dialog\'s categories and the phone\'s list, closing Settings for the sign-in sheet', async () => {
+    it('is the first category of Settings again: Accounts lists every account, each opening its account page over Settings', async () => {
         for (const narrow of [false, true]) {
             if (narrow) vi.stubGlobal('matchMedia', (q: string) => ({ matches: q.includes('max-width'), media: q, addEventListener() {}, removeEventListener() {} }));
             const { backend, store, overlays } = await opened();
+            await vi.waitFor(() => expect(accountsState(store).known(ACCOUNT)).toBe(true), WAIT);
             store.ui.open('preferences');
             const prefs = await sheet<Lit>(overlays, 'aim-preferences');
             const root = prefs.shadowRoot!;
-            const add = root.querySelector<HTMLButtonElement>(narrow ? '.card.accounts .add-account' : '.side .nav-item.add-account')!;
+            const first = root.querySelector<HTMLButtonElement>('.nav-item.category, .row.category')!;
+            expect(first.getAttribute('data-section')).toBe('accounts');
+            // No lone Add an account outside the Accounts page any more.
+            expect(root.querySelector('.side .add-account, .card.accounts:not(:has(.account-row)) .add-account')).toBeNull();
+            if (narrow) {
+                first.click();
+                await prefs.updateComplete;
+            }
+            const row = await vi.waitFor(() => {
+                const r = root.querySelector<HTMLButtonElement>(`.card.accounts .account-row[data-acc="${ACCOUNT}"]`);
+                expect(r).toBeTruthy();
+                return r!;
+            }, WAIT);
+            expect(row.querySelector('aim-avatar')).toBeTruthy();
+            expect(row.querySelector('.sub')!.textContent).toContain(ACCOUNT);
+            row.click();
+            expect(store.ui.state.sheets.at(-1)).toMatchObject({ kind: 'account', props: { acc: ACCOUNT } });
+            expect(store.ui.state.sheets.map((s) => s.kind)).toContain('preferences');
+            await backend.stop();
+            vi.unstubAllGlobals();
+        }
+    });
+
+    it('has Add an account inside Accounts, after the accounts, closing Settings for the sign-in sheet', async () => {
+        for (const narrow of [false, true]) {
+            if (narrow) vi.stubGlobal('matchMedia', (q: string) => ({ matches: q.includes('max-width'), media: q, addEventListener() {}, removeEventListener() {} }));
+            const { backend, store, overlays } = await opened();
+            store.ui.open('preferences', narrow ? { section: 'accounts' } : undefined);
+            const prefs = await sheet<Lit>(overlays, 'aim-preferences');
+            const root = prefs.shadowRoot!;
+            const add = await vi.waitFor(() => {
+                const a = root.querySelector<HTMLButtonElement>('.card.accounts .add-account');
+                expect(a).toBeTruthy();
+                return a!;
+            }, WAIT);
             expect(add.textContent).toContain('Add an account…');
-            // Ahead of the categories.
-            const first = root.querySelector(narrow ? '.card.accounts, .categories' : '.side .nav-item');
-            expect(first!.matches(narrow ? '.card.accounts' : '.add-account')).toBe(true);
+            const rows = [...root.querySelectorAll('.card.accounts .rows > *')];
+            expect(rows.at(-1)).toBe(add);
             let asked = 0;
             overlays.addEventListener('add-account', () => asked++);
             add.click();

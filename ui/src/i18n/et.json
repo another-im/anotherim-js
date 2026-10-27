@@ -2349,5 +2349,6 @@
     "Your messages close when the file transfer ends. Until then they stay hidden.": "Sinu sõnumid suletakse, kui failiülekanne lõpeb. Seni on need peidetud.",
     "New messages in this group disappear this long after they are sent. With “Preserve complete history” on, this device keeps them. Only moderators can change this.": "Selle grupi uued sõnumid kaovad nii kaua pärast saatmist. Kui „Säilita kogu ajalugu“ on sees, hoiab see seade need alles. Seda saavad muuta ainult moderaatorid.",
     "New messages in this chat disappear this long after they are sent. With “Preserve complete history” on, this device keeps them.": "Selle vestluse uued sõnumid kaovad nii kaua pärast saatmist. Kui „Säilita kogu ajalugu“ on sees, hoiab see seade need alles.",
-    "Trying again in a few seconds…": "Proovin mõne sekundi pärast uuesti…"
+    "Trying again in a few seconds…": "Proovin mõne sekundi pärast uuesti…",
+    "Add an account, or open one to edit it": "Lisa konto või ava see muutmiseks"
 }
