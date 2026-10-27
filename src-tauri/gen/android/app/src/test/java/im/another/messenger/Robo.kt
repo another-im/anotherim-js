@@ -56,6 +56,9 @@ object Robo {
     CallService.running = false
     ConnectedService.running = false
     setStatic(DeviceLock::class.java, "watching", false)
+    setStatic(DeviceLock::class.java, "pendingSince", null)
+    setStatic(DeviceLock::class.java, "timer", null)
+    DeviceLock.graceMs = DeviceLock.GRACE_MS
     setStatic(NetworkWatch::class.java, "watching", false)
     setStatic(NetworkWatch::class.java, "retrying", false)
     setStatic(MediaLibrary::class.java, "loaded", false)
