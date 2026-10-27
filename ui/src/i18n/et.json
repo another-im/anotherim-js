@@ -2383,5 +2383,6 @@
     "This opens {uri} in this app.": "See avab aadressi {uri} selles rakenduses.",
     "This opens {url} in your mail app.": "See avab aadressi {url} sinu e-posti rakenduses.",
     "The chat ends and its messages are deleted on {name}'s side and on this device too.": "Vestlus lõpeb ja selle sõnumid kustutatakse kasutaja {name} seadmest ning ka sellest seadmest.",
-    "The messages are deleted on the other side and on this device too.": "Sõnumid kustutatakse teiselt poolelt ja ka sellest seadmest."
+    "The messages are deleted on the other side and on this device too.": "Sõnumid kustutatakse teiselt poolelt ja ka sellest seadmest.",
+    "The picture is too large to show.": "Pilt on näitamiseks liiga suur."
 }

@@ -2513,5 +2513,6 @@
     "This opens {uri} in this app.": "Будет открыт адрес {uri} в этом приложении.",
     "This opens {url} in your mail app.": "Будет открыт адрес {url} в вашем почтовом приложении.",
     "The chat ends and its messages are deleted on {name}'s side and on this device too.": "Чат завершается, и его сообщения удаляются у {name} и на этом устройстве тоже.",
-    "The messages are deleted on the other side and on this device too.": "Сообщения удаляются у собеседника и на этом устройстве тоже."
+    "The messages are deleted on the other side and on this device too.": "Сообщения удаляются у собеседника и на этом устройстве тоже.",
+    "The picture is too large to show.": "Изображение слишком большое, чтобы его показать."
 }

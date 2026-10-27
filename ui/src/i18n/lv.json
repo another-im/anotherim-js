@@ -2448,5 +2448,6 @@
     "This opens {uri} in this app.": "Tiks atvērta adrese {uri} šajā lietotnē.",
     "This opens {url} in your mail app.": "Tiks atvērta adrese {url} jūsu e-pasta lietotnē.",
     "The chat ends and its messages are deleted on {name}'s side and on this device too.": "Tērzēšana beidzas, un tās ziņas tiek dzēstas lietotāja {name} ierīcē un arī šajā ierīcē.",
-    "The messages are deleted on the other side and on this device too.": "Ziņas tiek dzēstas otrā pusē un arī šajā ierīcē."
+    "The messages are deleted on the other side and on this device too.": "Ziņas tiek dzēstas otrā pusē un arī šajā ierīcē.",
+    "The picture is too large to show.": "Attēls ir pārāk liels, lai to parādītu."
 }

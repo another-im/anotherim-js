@@ -11,7 +11,7 @@ import {
 } from '../protocol/media.js';
 import type { Transfer } from '../protocol/model.js';
 import { AUTOFETCH, AUTOFETCH_FOREIGN, AUTOFETCH_MAX, KEEP_DECRYPTED } from './preferences.js';
-import { type Thumb, thumbnail, videoPoster } from '../protocol/thumbs.js';
+import { type Thumb, thumbnail, tooManyPixels, videoPoster } from '../protocol/thumbs.js';
 import { report, trace } from '../trace.js';
 import { errorText } from './observable.js';
 
@@ -1201,6 +1201,14 @@ export class Attachments {
      */
     async #finish(url: string, blob: Blob, mime: string): Promise<void> {
         const typed = blob.type === safeBlobType(mime) ? blob : new Blob([blob], { type: safeBlobType(mime) });
+        // A picture whose header declares more pixels than any camera makes
+        // is never handed to a decoder, here or in the row's <img> (the
+        // audit of 2026-10-27, U10).
+        if (mime.startsWith('image/') && (await tooManyPixels(typed))) {
+            trace('media', 'finish: too many pixels to decode', { url: loggable(url), bytes: typed.size });
+            this.#set(url, { state: 'failed', loaded: 0, total: 0, src: '', width: 0, height: 0, error: t('The picture is too large to show.') });
+            return;
+        }
         const thumb = mime.startsWith('image/') ? await thumbnail(typed) : null;
         const poster = mime.startsWith('video/') ? await videoPoster(typed) : null;
         if (thumb) this.#keepThumb(url, thumb, typed.size);
