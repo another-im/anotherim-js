@@ -3,14 +3,44 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 const invoke = vi.fn<(cmd: string, args?: unknown, options?: { headers?: Record<string, string> }) => Promise<unknown>>();
 vi.mock('@tauri-apps/api/core', () => ({ invoke }));
 const listeners = new Map<string, (ev: { payload: unknown }) => void>();
+const targets = new Map<string, unknown>();
 vi.mock('@tauri-apps/api/event', () => ({
-    listen: async (name: string, fn: (ev: { payload: unknown }) => void) => {
+    listen: async (name: string, fn: (ev: { payload: unknown }) => void, options?: { target?: unknown }) => {
         listeners.set(name, fn);
+        targets.set(name, options?.target);
         return () => listeners.delete(name);
     },
 }));
 
-const { TauriTransport, bodyHeaders } = await import('../src/protocol/tauri-transport.js');
+const { TauriTransport, bodyHeaders, ownLabel } = await import('../src/protocol/tauri-transport.js');
+
+/*
+ * Each window hears its own share of the frames: the shell emits each
+ * window's run to its label, and Tauri gives an event emitted to one label
+ * to every listener for any target in every window, so a window listening
+ * for any target heard the others' runs too (each event twice with a
+ * second window up, three times beside a call's window).
+ */
+describe('TauriTransport listens for its own window', () => {
+    it("names this webview's label as the target, and none where the shell gave none", async () => {
+        invoke.mockReset();
+        invoke.mockResolvedValue(true);
+        const g = globalThis as { __TAURI_INTERNALS__?: unknown };
+        const had = g.__TAURI_INTERNALS__;
+        g.__TAURI_INTERNALS__ = { metadata: { currentWebview: { label: 'call-7' } } };
+        try {
+            expect(ownLabel()).toBe('call-7');
+            await new TauriTransport().start(() => undefined);
+            expect(targets.get('tacky://frames')).toEqual({ kind: 'AnyLabel', label: 'call-7' });
+        } finally {
+            if (had === undefined) delete g.__TAURI_INTERNALS__;
+            else g.__TAURI_INTERNALS__ = had;
+        }
+        expect(ownLabel()).toBe('');
+        await new TauriTransport().start(() => undefined);
+        expect(targets.get('tacky://frames')).toBeUndefined();
+    });
+});
 
 /*
  * The shell hands the page a run of frames per event, a JSON array of them

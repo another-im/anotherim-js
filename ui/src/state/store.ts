@@ -305,7 +305,11 @@ export class Store {
         this.#attachments.useContactTest((from) => this.#isSubscribed(from));
         this.#attachments.useAccount(() => this.#state.activeAccount);
         this.#direct = new DirectTransfers(this.api, (direct) => this.#patch({ direct }));
-        this.#calls = new Calls(this.api, (calls) => this.#patch({ calls }));
+        // A call window's page (state/call-window.ts) shows the calls its
+        // owner tells it, never its own engine's.
+        this.#calls = new Calls(this.api, (calls) => {
+            if (!this.#mirror) this.#patch({ calls });
+        });
         // The autofetch policy follows Preferences as it is changed.
         this.settings.subscribe((key, value) => {
             this.#attachments.applySetting(key, value);
@@ -324,6 +328,42 @@ export class Store {
             preserving: () => preservesHistory(this.settings),
         });
     }
+
+    /**
+     * The call window's page (state/call-window.ts): its calls are the main
+     * window's, told to it, and its call buttons act there. Set once, before
+     * `begin`; null in every other page.
+     */
+    #mirror: { act: (key: string, action: string) => void } | null = null;
+
+    /**
+     * Make this page a call window's: the backend's `calls` events go
+     * unheard and nothing is seeded (the main window's `Calls` has the
+     * calls, and its own would start nothing anyway, but only one may hold
+     * them), `setMirroredCalls` puts the calls in, and `callAction` sends
+     * every button to `relay`.
+     */
+    mirrorCalls(relay: { act: (key: string, action: string) => void }): void {
+        this.#mirror = relay;
+    }
+
+    /** Whether this page shows another window's calls (`mirrorCalls`). */
+    get callsMirrored(): boolean {
+        return this.#mirror !== null;
+    }
+
+    /** The calls as the owning window has them, and its engine. */
+    setMirroredCalls(calls: Record<string, Call>, engine: MediaEngine | ''): void {
+        if (!this.#mirror) return;
+        this.#patch(engine && engine !== this.#state.mediaEngine ? { calls, mediaEngine: engine } : { calls });
+    }
+
+    /**
+     * "Show the call" where the call is drawn in a window of its own
+     * (state/call-window.ts): brings it up and answers true; null, or false
+     * for a call it does not draw, and the sheet opens as before.
+     */
+    expandCall: ((key: string) => boolean) | null = null;
 
     /** The call engine, for the call features that act on it directly (devices). */
     get callEngine(): Calls {
@@ -1312,6 +1352,10 @@ export class Store {
     callAction(sid: string, action: string): void {
         const call = this.#state.calls[sid];
         if (!call) return;
+        if (this.#mirror) {
+            this.#mirror.act(sid, action);
+            return;
+        }
         const remote = this.#state.mediaEngine === 'remote';
         switch (action) {
             case 'again':
@@ -1328,6 +1372,7 @@ export class Store {
                 detach(this.#calls.again(sid, remote, this.videoCalls), 'calls.start');
                 return;
             case 'expand':
+                if (this.expandCall?.(sid)) return;
                 this.ui.open('call', { sid });
                 return;
             case 'accept':
@@ -1733,7 +1778,9 @@ export class Store {
 
         // Every `calls <...>`: the state ones and, with a remote engine, the
         // four media ones. One handler, because the engine is one thing.
-        this.#backend.on('calls', null, (args, _module, name) => this.#calls.handle(name, args));
+        this.#backend.on('calls', null, (args, _module, name) => {
+            if (!this.#mirror) this.#calls.handle(name, args);
+        });
 
         this.#backend.on('account', 'Added', () => detach(this.#loadAccounts(), 'account.list'));
         this.#backend.on('account', 'Removed', () => detach(this.#loadAccounts(), 'account.list'));
@@ -1905,6 +1952,7 @@ export class Store {
         const roster = await this.api.rosterGet(acc).catch(() => [] as RosterItem[]);
         if (acc !== this.#state.activeAccount) return;
         this.#patch({ roster });
+        if (this.#mirror) return;
         this.#calls.seed(acc, await this.api.callsList(acc).catch(() => []));
     }
 

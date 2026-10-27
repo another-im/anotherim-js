@@ -42,8 +42,12 @@ host's choice, never the content's.
   `ui.state.attached`. A column takes no focus and is put away by Esc and
   the back gesture after every sheet. Without room the details column
   waits out of sight and the console is drawn over the window instead.
-- **Window**: the console's Pop out, on the desktop only. The policy never
-  picks it; the console's own button does.
+- **Window**: on the desktop only. The policy never picks it: the
+  console's Pop out does, and a call takes it as it appears (the `call`
+  kind's surfaces are `modal` and `window`; `state/call-window.ts` opens
+  the window, whose page draws the kind's renderer with `mode: 'window'`,
+  the call screen without a sheet). With the remote engine, in a browser
+  and on Android a call is the sheet.
 
 ## Who decides
 

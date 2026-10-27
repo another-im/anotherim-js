@@ -19,6 +19,7 @@ import { debugRows, debugText } from './call-debug.js';
 import './audio-level-row.js';
 import './avatar.js';
 import { strangerAddress } from '../state/stranger-name.js';
+import type { CallWindowMode } from '../state/call-window.js';
 
 /**
  * The call itself: one screen in the sheet frame every dialog has
@@ -676,6 +677,44 @@ export class AimCallView extends LitElement {
                 background: var(--call-disc-hover);
             }
 
+            /* The call's own window (call-window-view.ts): pin, full screen
+               and the tile, in the top corner the sheet's minimize had. */
+            .wintools {
+                position: absolute;
+                top: 16px;
+                right: 16px;
+                z-index: 4;
+                display: flex;
+                gap: 8px;
+                transition: opacity 0.3s ease;
+            }
+
+            .idle .wintools {
+                opacity: 0;
+                pointer-events: none;
+            }
+
+            .wintools button {
+                display: grid;
+                place-items: center;
+                width: 40px;
+                height: 40px;
+                border-radius: 50%;
+                color: var(--call-ink);
+                background: var(--call-disc);
+            }
+
+            .wintools button:hover,
+            .wintools button:focus-visible,
+            .wintools button[aria-pressed='true'] {
+                background: var(--call-disc-hover);
+            }
+
+            .wintools button[aria-pressed='true'] {
+                color: var(--call-ground);
+                background: var(--call-ink);
+            }
+
             /* The panels: the theme's own surface over whatever the stage shows. */
             .panel {
                 position: absolute;
@@ -915,6 +954,12 @@ export class AimCallView extends LitElement {
 
     @property({ attribute: false }) store!: Store;
     @property() sid = '';
+    /**
+     * In the call's own window (call-window-view.ts): its mode, for the
+     * pin, full screen and tile buttons, which say `window-tool` with the
+     * tool's name; null in the sheet.
+     */
+    @property({ attribute: false }) windowTools: CallWindowMode | null = null;
 
     @state() private call: Call | null = null;
     /** The peer's `callable` as the list has it now; "Call again" hangs on it. */
@@ -1283,6 +1328,7 @@ export class AimCallView extends LitElement {
                   >
                       ${icon('settings', 20)}
                   </button>`}
+            ${this.windowTools ? this.#windowTools(this.windowTools) : nothing}
             <div class="band">
                 ${ringingIn ? html`<span class="lead">${c.video ? t('Incoming video call from') : t('Incoming call from')}</span>` : nothing}
                 ${ringingOut ? html`<span class="lead">${c.video ? t('Outgoing video call') : t('Outgoing call')}</span>` : nothing}
@@ -1308,6 +1354,25 @@ export class AimCallView extends LitElement {
             ${this.panel === 'settings' && !terminal ? this.#settings(c) : nothing}
             ${this.panel === 'stats' && !terminal ? this.#statsPanel(c) : nothing}
             ${this.panel === 'keys' && !terminal ? this.#keysPanel(c) : nothing}
+        </div>`;
+    }
+
+    /** The call window's own buttons: on top, full screen, and the floating tile. */
+    #windowTools(mode: CallWindowMode) {
+        const tool = (name: string, glyph: IconName, label: string, pressed?: boolean) =>
+            html`<button
+                data-tool=${name}
+                title=${label}
+                aria-label=${label}
+                aria-pressed=${pressed === undefined ? nothing : pressed ? 'true' : 'false'}
+                @click=${() => this.dispatchEvent(new CustomEvent('window-tool', { detail: { tool: name }, bubbles: true, composed: true }))}
+            >
+                ${icon(glyph, 20)}
+            </button>`;
+        return html`<div class="wintools">
+            ${mode.fullscreen ? nothing : tool('pin', 'pushPin', t('Keep on top'), mode.pinned)}
+            ${tool('fullscreen', mode.fullscreen ? 'fullscreenExit' : 'fullscreen', mode.fullscreen ? t('Exit full screen') : t('Full screen'))}
+            ${tool('mini', 'windowMinimize', t('Minimize to a floating tile'))}
         </div>`;
     }
 

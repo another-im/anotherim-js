@@ -27,7 +27,7 @@ use crate::Tacky;
 use crate::frame_batch::{self, FrameQueue};
 use crate::page_windows;
 use crate::shell_frames::{Pending, TOKEN_PREFIX};
-use crate::{background, badge, clipboard, console_window, console_windows, device_keyring, files, presence_keyring, screen_protect, notify, page_window, sso, tray, unifiedpush, window_frame};
+use crate::{background, badge, call_window, call_windows, clipboard, console_window, console_windows, device_keyring, files, presence_keyring, screen_protect, notify, page_window, sso, tray, unifiedpush, window_frame};
 use tauri::{AppHandle, Emitter, Manager, State};
 
 /// The event the backend's frames arrive on in the webview, a run of them
@@ -48,10 +48,17 @@ static FRAMES: FrameQueue<(Option<u64>, String)> = FrameQueue::new();
 fn send_frames(app: AppHandle) {
     loop {
         let run = FRAMES.take(frame_batch::GATHER);
-        let windows: Vec<u64> = app.webview_windows().keys().filter_map(|l| page_windows::number_of(l)).collect();
+        // The page windows and the call windows (call_window.rs), each by
+        // its number, which says whose a reply is.
+        let labels: Vec<(u64, String)> = app
+            .webview_windows()
+            .keys()
+            .filter_map(|l| page_windows::number_of(l).or_else(|| call_windows::number_of(l)).map(|n| (n, l.clone())))
+            .collect();
+        let windows: Vec<u64> = labels.iter().map(|(n, _)| *n).collect();
         let is_json = |f: &str| serde_json::from_str::<serde::de::IgnoredAny>(f).is_ok();
         for (n, frames) in page_windows::share(&run, &windows) {
-            let label = page_windows::label_for(n);
+            let Some(label) = labels.iter().find(|(m, _)| *m == n).map(|(_, l)| l.clone()) else { continue };
             for event in frame_batch::events(frames, frame_batch::MAX_EVENT_BYTES, is_json) {
                 if let Err(err) = app.emit_str_to(label.as_str(), FRAMES_EVENT, event) {
                     eprintln!("anotherim: could not deliver the backend's frames to {label}: {err}");
@@ -945,7 +952,7 @@ pub(crate) fn builder() -> tauri::Builder<tauri::Wry> {
                 })
                 .build(),
         )
-        .invoke_handler(tauri::generate_handler![tacky_send, tacky_ready, files::file_put, files::file_keep, files::outbox_trim, files::outbox_usage, files::file_scratch, files::file_take, files::file_drop, files::file_save, files::file_open, files::file_dropped, clipboard::clipboard_image, clipboard::clipboard_put_image, notify::notify_show, notify::notify_withdraw, unifiedpush::unifiedpush_status, unifiedpush::unifiedpush_register, unifiedpush::unifiedpush_map, unifiedpush::unifiedpush_unregister, unifiedpush::push_mutes, background::background_status, background::background_set, sso::sso_listen, sso::sso_expect, sso::sso_wait, sso::sso_cancel, sso::sso_open, device_keyring::device_key_probe, device_keyring::device_key_create, device_keyring::device_key_read, device_keyring::device_key_delete, presence_keyring::presence_key_probe, presence_keyring::presence_key_create, presence_keyring::presence_key_read, presence_keyring::presence_key_delete, screen_protect::screen_protect, console_window::xml_console_window, console_window::xml_console_attach, console_window::xml_console_detach, console_window::xml_console_close_all, tray::tray_status, tray::tray_set, tray::tray_unread, tray::tray_labels, tray::app_quit, badge::unread_badge, sso::link_open, deep_link_take, build_kind, window_frame::window_frame, window_frame::window_frame_set, window_frame::window_frame_desktop, window_frame::window_caption, page_window::window_open, window_frame::window_touch_move])
+        .invoke_handler(tauri::generate_handler![tacky_send, tacky_ready, files::file_put, files::file_keep, files::outbox_trim, files::outbox_usage, files::file_scratch, files::file_take, files::file_drop, files::file_save, files::file_open, files::file_dropped, clipboard::clipboard_image, clipboard::clipboard_put_image, notify::notify_show, notify::notify_withdraw, unifiedpush::unifiedpush_status, unifiedpush::unifiedpush_register, unifiedpush::unifiedpush_map, unifiedpush::unifiedpush_unregister, unifiedpush::push_mutes, background::background_status, background::background_set, sso::sso_listen, sso::sso_expect, sso::sso_wait, sso::sso_cancel, sso::sso_open, device_keyring::device_key_probe, device_keyring::device_key_create, device_keyring::device_key_read, device_keyring::device_key_delete, presence_keyring::presence_key_probe, presence_keyring::presence_key_create, presence_keyring::presence_key_read, presence_keyring::presence_key_delete, screen_protect::screen_protect, console_window::xml_console_window, console_window::xml_console_attach, console_window::xml_console_detach, console_window::xml_console_close_all, call_window::call_window_open, call_window::call_window_raise, call_window::call_window_close, call_window::call_window_attach, call_window::call_window_done, call_window::call_window_mini, call_window::call_window_pin, call_window::call_window_fullscreen, call_window::call_window_snap, tray::tray_status, tray::tray_set, tray::tray_unread, tray::tray_labels, tray::app_quit, badge::unread_badge, sso::link_open, deep_link_take, build_kind, window_frame::window_frame, window_frame::window_frame_set, window_frame::window_frame_desktop, window_frame::window_caption, page_window::window_open, window_frame::window_touch_move])
         .setup(|app| {
             // Publish the handle before starting the backend: the emit callback
             // may fire during `tacky_create`, and a frame that arrives before
@@ -1073,6 +1080,15 @@ pub(crate) fn builder() -> tauri::Builder<tauri::Wry> {
             tauri::WindowEvent::Destroyed if console_windows::is_console_label(window.label()) => {
                 console_window::gone(window.label());
             }
+            // A call window (call_window.rs): its close goes to its page,
+            // which hangs up first; its place and size are kept.
+            tauri::WindowEvent::CloseRequested { api, .. } if call_windows::is_call_label(window.label()) => {
+                if call_window::on_close_requested(window) {
+                    api.prevent_close();
+                }
+            }
+            tauri::WindowEvent::Moved(_) | tauri::WindowEvent::Resized(_) if call_windows::is_call_label(window.label()) => call_window::on_geometry(window),
+            tauri::WindowEvent::Destroyed if call_windows::is_call_label(window.label()) => call_window::gone(window.app_handle(), window.label()),
             _ => {}
         })
 }

@@ -39,6 +39,13 @@ async function start(): Promise<void> {
         startConsoleWindow();
         return;
     }
+    // A call's own window on the desktop (state/call-window.ts): the call
+    // alone, over the main window's backend.
+    if (new URLSearchParams(location.search).get('view') === 'call' && '__TAURI_INTERNALS__' in globalThis) {
+        const { startCallWindow } = await import('./call-window.js');
+        await startCallWindow();
+        return;
+    }
     const { main } = await import('./boot.js');
     await main();
 }

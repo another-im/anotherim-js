@@ -29,8 +29,10 @@ pub(crate) static RECENT: Recent = Recent::new();
 /// the focus: `{label, focused}`.
 const FOCUS_EVENT: &str = "page-window://focus";
 
+/// Shared with the call windows (call_window.rs), whose pages take a
+/// block of request tokens from the same numbers.
 #[cfg(desktop)]
-static NUMBERS: page_windows::Numbers = page_windows::Numbers::new();
+pub(crate) static NUMBERS: page_windows::Numbers = page_windows::Numbers::new();
 
 /// Open another page window on `acc` (the account in front when empty).
 /// Answers the new window's label.

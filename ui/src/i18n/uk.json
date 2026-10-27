@@ -2479,5 +2479,13 @@
     "many": "{n} місяців",
     "one": "{n} місяць",
     "other": "{n} місяця"
-  }
+  },
+  "Call with {name}": "Дзвінок — {name}",
+  "Return to call": "Повернутися до дзвінка",
+  "Return to the call with {peer}": "Повернутися до дзвінка з {peer}",
+  "Keep on top": "Поверх інших вікон",
+  "Minimize to a floating tile": "Згорнути в плаваюче віконце",
+  "End the call?": "Завершити дзвінок?",
+  "Closing this window ends the call with {name}.": "Якщо закрити це вікно, дзвінок із {name} завершиться.",
+  "End call": "Завершити"
 }

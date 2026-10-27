@@ -2479,5 +2479,13 @@
         "few": "{n} месяца",
         "many": "{n} месяцев",
         "other": "{n} месяца"
-    }
+    },
+    "Call with {name}": "Звонок — {name}",
+    "Return to call": "Вернуться к звонку",
+    "Return to the call with {peer}": "Вернуться к звонку с {peer}",
+    "Keep on top": "Поверх других окон",
+    "Minimize to a floating tile": "Свернуть в плавающее окошко",
+    "End the call?": "Завершить звонок?",
+    "Closing this window ends the call with {name}.": "Если закрыть это окно, звонок с {name} завершится.",
+    "End call": "Завершить"
 }

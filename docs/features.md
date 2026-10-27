@@ -61,6 +61,8 @@ libtacky; its `docs/features.md` lists every specification with its status.
 ## Calls
 
 - 1:1 audio and video calls
+- On the desktop, the call in its own window: resizable, remembered,
+  full screen, kept on top; minimised to a floating tile
 - Device pickers with level meter and camera preview
 
 ## Gateways

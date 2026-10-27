@@ -36,6 +36,7 @@ import { installOsLinks, tauriOsLinks } from './state/os-links.js';
 import { installShareIn } from './state/share-in.js';
 import { installDropGuard, shellTakesDrops, tauriDrops, useShellDrops } from './state/file-drop.js';
 import { roomMirror } from './state/room-mirror.js';
+import { tauriCallHost, useCallWindows } from './state/call-window.js';
 
 /**
  * Boot, the second half: `main.ts` has put the palette and the language in
@@ -178,7 +179,12 @@ export async function main(): Promise<void> {
     const android = androidShell();
     // The desktop app's other windows (state/windows.ts): New window in the
     // account menu, and their focus for the notices below.
-    if (inTauri && !android) usePageWindows(tauriWindows, win);
+    if (inTauri && !android) {
+        usePageWindows(tauriWindows, win);
+        // A call in a window of its own (state/call-window.ts): the main
+        // window makes and owns them, a window beside it brings one up.
+        useCallWindows(store, tauriCallHost, !beside);
+    }
     else if (!(transport instanceof TauriTransport || transport instanceof WorkerTransport) && params.has('windows')) {
         // The mock with a stand-in (`?windows`): the menu's entries, no window.
         const mock = mockPageWindows();

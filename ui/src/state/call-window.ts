@@ -1,0 +1,544 @@
+import { t } from '../i18n/index.js';
+import { sameChat, type MediaEngine } from '../protocol/model.js';
+import type { Call, CallState } from './calls.js';
+import type { AppState, Store } from './store.js';
+
+/**
+ * The call in a window of its own on the desktop (src-tauri/src/call_window.rs,
+ * the shell's half). The user, 2026-10-27, "Pull it into 0.7.9", after the
+ * call UI audit: Signal Desktop and Telegram Desktop open a call in its own
+ * resizable window that can go full screen, and the main window stays
+ * usable; minimised, the call is a small floating tile with the peer's
+ * picture, not a text strip.
+ *
+ * **One owner.** The main window's page keeps the call: its `Calls` hears
+ * the backend, its buttons act, its notices ring, as before. The call
+ * window (`call-N`, `index.html?view=call&window=N&call=<key>`) is the same
+ * page drawing that one call over the same backend, with its own block of
+ * request tokens (state/windows.ts), so its own reads -- names, pictures,
+ * devices, the statistics -- are its own; but its calls are the owner's,
+ * mirrored to it (`call-window://sync`, the `Call` without the page's
+ * `MediaStream`s), and every call button in it acts in the owner
+ * (`call-window://action`). So nothing about the call can differ between
+ * the two windows, and nothing is started twice: the call window's `Calls`
+ * hears nothing at all (`Store.mirrorCalls`).
+ *
+ * **The media.** The desktop app's engine is `native`: libwebrtc runs in
+ * the backend, which plays the sound and opens the camera itself, and the
+ * page only draws the frames the shell serves it (protocol/video-frames.ts),
+ * which any window can ask for. So the call window draws them, and the main
+ * window stops asking while the call has a window. With the `remote` engine
+ * (a browser's WebRTC, whose `MediaStream` cannot leave its page) there is
+ * no call window: the card and the strip, as in the browser build.
+ *
+ * Where there is no shell -- the browser build, Android -- nothing here
+ * runs: the call is the sheet, minimised to the strip, as before.
+ */
+
+/** A call as the call window is told of it: the page's own streams stay in the owner. */
+export type CallSnapshot = Omit<Call, 'remoteStream' | 'localStream'>;
+
+export function snapshotOf(c: Call): CallSnapshot {
+    const { remoteStream: _remote, localStream: _local, ...rest } = c;
+    return rest;
+}
+
+export function callOf(s: CallSnapshot): Call {
+    return { ...s, remoteStream: null, localStream: null };
+}
+
+/** What the owner tells a call window: its call (null once it is gone), and the engine. */
+export interface CallSync {
+    key: string;
+    call: CallSnapshot | null;
+    engine: MediaEngine | '';
+}
+
+/** The window's mode, as the shell keeps it. */
+export interface CallWindowMode {
+    mini: boolean;
+    pinned: boolean;
+    fullscreen: boolean;
+}
+
+/** The main window's (and every page window's) side of the shell. */
+export interface CallWindowHostShell {
+    /** Make the call's window, or bring it up when `raise`. Resolves to its label. */
+    open(spec: { key: string; acc: string; sid: string; title: string; raise: boolean }): Promise<string>;
+    /** Bring the call's window up, out of the tile. Rejects when it has none. */
+    raise(key: string): Promise<void>;
+    /** The call is over: its window goes, hanging nothing up. */
+    close(key: string): Promise<void>;
+    /** Tell window `label` its call. */
+    sync(label: string, sync: CallSync): void;
+    /** A call window's button, to act on here. */
+    onAction(fn: (key: string, action: string) => void): void;
+    /** A call window's page came up and asks for its call. */
+    onHello(fn: (key: string) => void): void;
+}
+
+/**
+ * Whether a call that has just appeared brings its window up with the
+ * focus: one ringing at us, or one we have just placed. A call found
+ * running (the page reloaded under it) gets its window back where it is
+ * missing, but takes no focus; one already over gets none.
+ */
+export function raisesWindow(state: CallState): boolean {
+    return state === 'calling' || state === 'ringing' || state === 'connecting';
+}
+
+/**
+ * The calls' windows, from a page window. The main window owns them: it
+ * makes each call's window as the call appears, tells it the call as it
+ * changes, acts on its buttons, and closes it when the call is dismissed.
+ * A window beside the main one (`main-N`) only brings a call's window up
+ * from its "Return to call".
+ */
+export class CallWindows {
+    readonly store: Store;
+    readonly shell: CallWindowHostShell;
+    readonly owner: boolean;
+    /** The calls seen, by key. */
+    #seen = new Set<string>();
+    /** The owner's windows: the label once the shell answered, '' while it is being made. */
+    #labels = new Map<string, string>();
+    /** The call last told to each window, so a call that did not change is not told again. */
+    #told = new Map<string, Call | null>();
+    /** Calls whose window could not be made: the sheet has them. */
+    #failed = new Set<string>();
+    #listeners = new Set<() => void>();
+    #unsubscribe: (() => void) | null = null;
+
+    constructor(store: Store, shell: CallWindowHostShell, opts: { owner: boolean }) {
+        this.store = store;
+        this.shell = shell;
+        this.owner = opts.owner;
+        if (this.owner) {
+            shell.onAction((key, action) => {
+                if (!this.store.state.calls[key]) return;
+                this.store.callAction(key, action);
+            });
+            shell.onHello((key) => {
+                const label = this.#labels.get(key);
+                if (label) this.#tell(key, label, true);
+            });
+        }
+    }
+
+    /** Follow the store's calls; returns the stop. */
+    start(): () => void {
+        this.#unsubscribe?.();
+        this.#unsubscribe = this.store.subscribe((s) => this.#read(s));
+        this.#read(this.store.state);
+        // The main window's "show the call" (a notice, the chip) brings the window up.
+        this.store.expandCall = (key) => {
+            if (!this.covers(key)) return false;
+            this.raise(key);
+            return true;
+        };
+        return () => {
+            this.#unsubscribe?.();
+            this.#unsubscribe = null;
+            this.store.expandCall = null;
+        };
+    }
+
+    /** Whether calls are drawn in windows here at all: the desktop's native engine. */
+    get active(): boolean {
+        return this.store.state.mediaEngine === 'native';
+    }
+
+    /** Whether the call `key` is drawn in its own window rather than the sheet here. */
+    covers(key: string): boolean {
+        return this.active && !this.#failed.has(key) && !!this.store.state.calls[key];
+    }
+
+    /** Told when `covers` changes for a call without the store changing (a window that could not be made). */
+    subscribe(fn: () => void): () => void {
+        this.#listeners.add(fn);
+        return () => this.#listeners.delete(fn);
+    }
+
+    /** "Return to call": the call's window up, out of the tile; the sheet where it has none. */
+    raise(key: string): void {
+        this.shell.raise(key).catch(() => {
+            if (this.owner) {
+                // Its window went (closed by the system as it was being made):
+                // made again, and brought up.
+                this.#open(key, true);
+                return;
+            }
+            this.#fallBack(key);
+        });
+    }
+
+    #read(s: AppState): void {
+        if (!this.active) return;
+        for (const c of Object.values(s.calls)) {
+            if (!this.#seen.has(c.key)) {
+                this.#seen.add(c.key);
+                if (this.owner && c.state !== 'ended' && c.state !== 'failed') this.#open(c.key, raisesWindow(c.state));
+                continue;
+            }
+            const label = this.#labels.get(c.key);
+            if (label) this.#tell(c.key, label);
+        }
+        for (const key of [...this.#seen]) {
+            if (s.calls[key]) continue;
+            this.#seen.delete(key);
+            this.#failed.delete(key);
+            const had = this.#labels.has(key);
+            const label = this.#labels.get(key);
+            this.#labels.delete(key);
+            this.#told.delete(key);
+            if (this.owner && had) {
+                if (label) this.shell.sync(label, { key, call: null, engine: s.mediaEngine });
+                void this.shell.close(key).catch((err: unknown) => console.warn('anotherim: the call window did not close', err));
+            }
+        }
+    }
+
+    #open(key: string, raise: boolean): void {
+        const c = this.store.state.calls[key];
+        if (!c) return;
+        this.#labels.set(key, '');
+        const name = this.store.state.chats.find((x) => sameChat(x, c.acc, c.peer))?.name || c.peer;
+        this.shell
+            .open({ key, acc: c.acc, sid: c.sid, title: callWindowTitle(name), raise })
+            .then((label) => {
+                if (!this.#labels.has(key)) {
+                    // Dismissed while its window was being made.
+                    void this.shell.close(key).catch(() => undefined);
+                    return;
+                }
+                this.#labels.set(key, label);
+                this.#tell(key, label, true);
+            })
+            .catch((err: unknown) => {
+                console.warn('anotherim: the call window did not open; the call stays in this window', err);
+                this.#labels.delete(key);
+                this.#fallBack(key);
+            });
+    }
+
+    /** The call in this window's sheet after all. */
+    #fallBack(key: string): void {
+        this.#failed.add(key);
+        if (this.store.state.calls[key]) this.store.ui.open('call', { sid: key });
+        for (const fn of [...this.#listeners]) fn();
+    }
+
+    #tell(key: string, label: string, always = false): void {
+        const c = this.store.state.calls[key] ?? null;
+        if (!always && this.#told.get(key) === c) return;
+        this.#told.set(key, c);
+        this.shell.sync(label, { key, call: c ? snapshotOf(c) : null, engine: this.store.state.mediaEngine });
+    }
+}
+
+/** The window's title: "Call with Ann". */
+export function callWindowTitle(name: string): string {
+    return t('Call with {name}', { name });
+}
+
+/** The page windows' calls' windows, where the shell has them. */
+export function callWindowsOf(store: Store): CallWindows | null {
+    return store.peekFeature<CallWindows>('call-windows') ?? null;
+}
+
+/** Put the calls' windows in the store's page: the main window owns them. */
+export function useCallWindows(store: Store, shell: CallWindowHostShell, owner: boolean): CallWindows {
+    return store.feature('call-windows', (s) => {
+        const w = new CallWindows(s, shell, { owner });
+        w.start();
+        return w;
+    });
+}
+
+// -- the call window's own page ------------------------------------------
+
+/** The call window's side of the shell. */
+export interface CallWindowGuestShell {
+    /** The page is up: its call and its mode. */
+    attach(): Promise<{ key: string; acc: string; sid: string } & CallWindowMode>;
+    /** Ask the owner for the call (once the listeners are in place). */
+    hello(key: string): void;
+    /** A button, acted on in the owner. */
+    act(key: string, action: string): void;
+    onSync(fn: (sync: CallSync) => void): void;
+    onMode(fn: (mode: CallWindowMode) => void): void;
+    /** The system's close of the window (its title bar's, Alt+F4), held for the page to decide. */
+    onClose(fn: () => void): void;
+    /** The window moved (a drag of the tile). */
+    onMoved(fn: () => void): void;
+    /**
+     * Hung up: the window may go. `hangUp`: this page never heard its call
+     * from the main window, so could not end it there; the shell hangs it
+     * up as the window goes.
+     */
+    done(hangUp: boolean): Promise<void>;
+    mini(on: boolean): Promise<void>;
+    pin(on: boolean): Promise<void>;
+    fullscreen(on?: boolean): Promise<boolean>;
+    /** The tile to its nearest corner. */
+    snap(): Promise<void>;
+    /** The tile dragged by the pointer. */
+    drag(): Promise<void>;
+    setTitle(title: string): void;
+}
+
+/**
+ * What a close of the window does to the call, as Signal Desktop and
+ * Telegram Desktop have it: a call that is up (or connecting) asks first,
+ * since one stray click would end it; one still ringing at us is declined
+ * and one of ours still ringing out is called off, with no question; one
+ * over is put away.
+ */
+export type CloseStep = 'confirm' | 'reject' | 'hangup' | 'dismiss' | 'close';
+
+export function closeStep(c: Pick<Call, 'state' | 'direction'> | null): CloseStep {
+    if (!c) return 'close';
+    switch (c.state) {
+        case 'ended':
+        case 'failed':
+            return 'dismiss';
+        case 'ringing':
+            return c.direction === 'incoming' ? 'reject' : 'hangup';
+        case 'calling':
+            return 'hangup';
+        case 'connecting':
+        case 'active':
+            return 'confirm';
+    }
+}
+
+/** Whether a key press toggles full screen: F11, or Cmd+Ctrl+F as macOS has it. */
+export function fullscreenKey(e: Pick<KeyboardEvent, 'key' | 'metaKey' | 'ctrlKey' | 'altKey' | 'shiftKey'>): boolean {
+    if (e.key === 'F11' && !e.altKey && !e.metaKey && !e.ctrlKey) return true;
+    return (e.key === 'f' || e.key === 'F') && e.metaKey && e.ctrlKey && !e.altKey;
+}
+
+/**
+ * The call window's page: its one call, mirrored from the owner into its
+ * store, its buttons sent there, and the window's mode and close.
+ */
+export class CallWindowPage {
+    readonly store: Store;
+    readonly shell: CallWindowGuestShell;
+    key = '';
+    mode: CallWindowMode = { mini: false, pinned: false, fullscreen: false };
+    /** The close is asking "End the call?". */
+    confirming = false;
+    /** The owner has told us the call at least once. */
+    synced = false;
+    #listeners = new Set<() => void>();
+    #done = false;
+    /** Set when the tile was put in its corner, so the move that causes is not taken for a drag. */
+    #snappedAt = 0;
+    #snapTimer: ReturnType<typeof setTimeout> | undefined;
+
+    constructor(store: Store, shell: CallWindowGuestShell) {
+        this.store = store;
+        this.shell = shell;
+    }
+
+    /** Attach to the shell, mirror the call, and ask the owner for it. */
+    async start(): Promise<void> {
+        this.store.mirrorCalls({ act: (key, action) => this.shell.act(key, action) });
+        this.shell.onSync((s) => this.#sync(s));
+        this.shell.onMode((m) => {
+            this.mode = m;
+            this.#changed();
+        });
+        this.shell.onClose(() => this.close());
+        this.shell.onMoved(() => this.#moved());
+        const a = await this.shell.attach();
+        this.key = a.key;
+        this.mode = { mini: a.mini, pinned: a.pinned, fullscreen: a.fullscreen };
+        this.#changed();
+        this.shell.hello(a.key);
+    }
+
+    subscribe(fn: () => void): () => void {
+        this.#listeners.add(fn);
+        return () => this.#listeners.delete(fn);
+    }
+
+    get call(): Call | null {
+        return this.store.state.calls[this.key] ?? null;
+    }
+
+    #sync(s: CallSync): void {
+        if (s.key !== this.key) return;
+        this.synced = true;
+        this.store.setMirroredCalls(s.call ? { [s.key]: callOf(s.call) } : {}, s.engine);
+        // A question about a call that is no longer up has no answer to wait for.
+        if (this.confirming && closeStep(this.call) !== 'confirm') this.confirming = false;
+        this.#changed();
+    }
+
+    /** The window's close, asked by the system or the page: hang up as the call stands, or ask first. */
+    close(): void {
+        const step = closeStep(this.call);
+        if (step === 'confirm') {
+            this.confirming = true;
+            if (this.mode.mini) void this.shell.mini(false);
+            this.#changed();
+            return;
+        }
+        this.#end(step);
+    }
+
+    /** "End call" in the question. */
+    confirmEnd(): void {
+        this.confirming = false;
+        this.#end('hangup');
+    }
+
+    /** "Cancel" in the question: the call goes on. */
+    cancelClose(): void {
+        this.confirming = false;
+        this.#changed();
+    }
+
+    #end(step: Exclude<CloseStep, 'confirm'>): void {
+        if (this.#done) return;
+        this.#done = true;
+        if (step !== 'close' && this.call) this.shell.act(this.key, step);
+        void this.shell.done(!this.synced).catch((err: unknown) => {
+            this.#done = false;
+            console.warn('anotherim: the call window did not close', err);
+        });
+    }
+
+    act(action: string): void {
+        if (!this.key) return;
+        this.store.callAction(this.key, action);
+    }
+
+    setMini(on: boolean): void {
+        void this.shell.mini(on);
+    }
+
+    setPinned(on: boolean): void {
+        this.mode = { ...this.mode, pinned: on };
+        this.#changed();
+        void this.shell.pin(on);
+    }
+
+    toggleFullscreen(on?: boolean): void {
+        void this.shell.fullscreen(on).then((fullscreen) => {
+            this.mode = { ...this.mode, fullscreen, mini: false };
+            this.#changed();
+        });
+    }
+
+    /** A key in the window: F11 or Cmd+Ctrl+F toggles full screen, Esc leaves it. Answers whether it took the key. */
+    onKey(e: Pick<KeyboardEvent, 'key' | 'metaKey' | 'ctrlKey' | 'altKey' | 'shiftKey'>): boolean {
+        if (fullscreenKey(e)) {
+            this.toggleFullscreen();
+            return true;
+        }
+        if (e.key === 'Escape' && this.mode.fullscreen) {
+            this.toggleFullscreen(false);
+            return true;
+        }
+        return false;
+    }
+
+    /** The tile is being dragged by the pointer. */
+    drag(): void {
+        void this.shell.drag().catch(() => undefined);
+    }
+
+    /** The window moved: a tile let go goes to its nearest corner once it rests. */
+    #moved(): void {
+        if (!this.mode.mini) return;
+        if (Date.now() - this.#snappedAt < SNAP_SETTLE_MS) return;
+        clearTimeout(this.#snapTimer);
+        this.#snapTimer = setTimeout(() => {
+            if (!this.mode.mini) return;
+            this.#snappedAt = Date.now();
+            void this.shell.snap().catch(() => undefined);
+        }, SNAP_REST_MS);
+    }
+
+    #changed(): void {
+        for (const fn of [...this.#listeners]) fn();
+    }
+}
+
+/** How long the tile rests after a move before it goes to its corner. */
+export const SNAP_REST_MS = 400;
+/** How long after a snap the moves it causes are not taken for a drag. */
+export const SNAP_SETTLE_MS = 600;
+
+// -- the desktop shell ----------------------------------------------------
+
+const SYNC = 'call-window://sync';
+const ACTION = 'call-window://action';
+const HELLO = 'call-window://hello';
+const MODE = 'call-window://mode';
+const CLOSE = 'call-window://close';
+/** The window that owns the calls (page_windows.rs MAIN). */
+const OWNER = 'main';
+
+export const tauriCallHost: CallWindowHostShell = {
+    async open(spec) {
+        const { invoke } = await import('@tauri-apps/api/core');
+        return invoke<string>('call_window_open', spec);
+    },
+    async raise(key) {
+        const { invoke } = await import('@tauri-apps/api/core');
+        await invoke('call_window_raise', { key });
+    },
+    async close(key) {
+        const { invoke } = await import('@tauri-apps/api/core');
+        await invoke('call_window_close', { key });
+    },
+    sync(label, sync) {
+        void import('@tauri-apps/api/event').then(({ emitTo }) => emitTo(label, SYNC, sync)).catch((err: unknown) => console.warn('anotherim: the call window was not told', err));
+    },
+    onAction(fn) {
+        void import('@tauri-apps/api/event').then(({ listen }) => listen<{ key: string; action: string }>(ACTION, (e) => fn(e.payload.key, e.payload.action)));
+    },
+    onHello(fn) {
+        void import('@tauri-apps/api/event').then(({ listen }) => listen<{ key: string }>(HELLO, (e) => fn(e.payload.key)));
+    },
+};
+
+export function tauriCallGuest(): CallWindowGuestShell {
+    const invoke = async <T>(cmd: string, args?: Record<string, unknown>) => (await import('@tauri-apps/api/core')).invoke<T>(cmd, args);
+    const listenHere = <T>(event: string, fn: (payload: T) => void) => {
+        void import('@tauri-apps/api/webviewWindow').then(({ getCurrentWebviewWindow }) =>
+            // To this window alone: the owner emits to its label.
+            getCurrentWebviewWindow().listen<T>(event, (e) => fn(e.payload)),
+        );
+    };
+    const emitOwner = (event: string, payload: unknown) => {
+        void import('@tauri-apps/api/event').then(({ emitTo }) => emitTo(OWNER, event, payload)).catch((err: unknown) => console.warn('anotherim: the main window was not told', err));
+    };
+    return {
+        attach: () => invoke('call_window_attach'),
+        hello: (key) => emitOwner(HELLO, { key }),
+        act: (key, action) => emitOwner(ACTION, { key, action }),
+        onSync: (fn) => listenHere<CallSync>(SYNC, fn),
+        onMode: (fn) => listenHere<CallWindowMode>(MODE, fn),
+        onClose: (fn) => listenHere<null>(CLOSE, () => fn()),
+        onMoved(fn) {
+            void import('@tauri-apps/api/window').then(({ getCurrentWindow }) => getCurrentWindow().onMoved(() => fn()));
+        },
+        done: (hangUp) => invoke('call_window_done', { hangUp }),
+        mini: (on) => invoke('call_window_mini', { on }),
+        pin: (on) => invoke('call_window_pin', { on }),
+        fullscreen: (on) => invoke<boolean>('call_window_fullscreen', on === undefined ? {} : { on }),
+        snap: () => invoke('call_window_snap'),
+        async drag() {
+            const { getCurrentWindow } = await import('@tauri-apps/api/window');
+            await getCurrentWindow().startDragging();
+        },
+        setTitle(title) {
+            void import('@tauri-apps/api/window').then(({ getCurrentWindow }) => getCurrentWindow().setTitle(title)).catch(() => undefined);
+        },
+    };
+}

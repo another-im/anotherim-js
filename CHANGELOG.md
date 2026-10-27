@@ -65,6 +65,19 @@ talks to the server.
   two lines at most, however long the status.
 
 **New**
+- **On the desktop a call opens in its own window**, as in Signal and
+  Telegram Desktop, and the main window stays free for your chats. The
+  window can be resized and remembers its size and place for the next
+  call; its buttons keep it on top of other windows and go full screen
+  (F11, or Cmd+Ctrl+F on a Mac; Esc leaves full screen). Minimised, the
+  call becomes a small floating tile in a corner of the screen with the
+  other person's picture (or their avatar), Mute and Hang up under the
+  pointer; drag it to another corner, click it to bring the window back.
+  A call ringing at you opens its window in front once. Closing the
+  window ends the call, and asks first while you are talking. While a
+  call runs, a **Return to call** chip at the top of the main window
+  brings its window back. In the browser and on phones the call stays
+  in the app's window as before.
 - **Sessions in My profile.** A Sessions card lists every device and app
   signed in to your account: the ones online now, this device first and
   marked, and below them the ones signed in but not connected (a phone
@@ -166,6 +179,8 @@ talks to the server.
   for ever (audit 2026-10-27 #10); the reopen's retry no longer holds
   the key copy locked while it waits (#9), and the lock's notes say
   plainly that the key passes through memory the app cannot wipe (#7).
+- With a second app window open, each window no longer hears the other's
+  share of the connection's events as well as its own.
 - On a phone with large text (interface scale 125 % or 150 %) the chat
   header keeps the contact's name and status visible: Search moves into
   the "…" menu and, at 150 %, the picture steps aside. Voice messages

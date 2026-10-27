@@ -12,6 +12,7 @@ import { icon } from './icon.js';
 import type { IconName } from './icon.js';
 import { applyPlayback, feedNative, feedSinks, mediaHome, releaseSinks } from './call-media.js';
 import { sameChat } from '../protocol/model.js';
+import { callWindowsOf } from '../state/call-window.js';
 import './avatar.js';
 
 /**
@@ -79,6 +80,29 @@ export class AimCallDock extends LitElement {
                 background: var(--surface);
                 /* The tint: a wash of the state's colour over the surface. */
                 background: color-mix(in srgb, var(--positive) 16%, var(--surface));
+            }
+
+            /* The way back to a call in its own window: a slim chip. */
+            .strip--chip {
+                min-height: 34px;
+            }
+
+            .chip-word {
+                display: inline-flex;
+                align-items: center;
+                gap: 4px;
+                flex: 0 0 auto;
+                padding: 2px 10px 2px 8px;
+                border-radius: 999px;
+                color: #fff;
+                background: var(--positive);
+                font-size: var(--font-size-small);
+                font-weight: 600;
+                white-space: nowrap;
+            }
+
+            .strip--chip aim-avatar {
+                display: none;
             }
 
             .strip--over {
@@ -206,6 +230,7 @@ export class AimCallDock extends LitElement {
             this.store.subscribe((s) => this.#read(s)),
             this.store.ui.subscribe((u) => (this.sheets = u.sheets)),
             devices.subscribe(() => applyPlayback(devices.playback())),
+            callWindowsOf(this.store)?.subscribe(() => this.#read(this.store.state)) ?? (() => undefined),
         ];
         this.#read(this.store.state);
     }
@@ -233,12 +258,16 @@ export class AimCallDock extends LitElement {
     #read(s: AppState) {
         this.snapshot = s;
         const live = new Set(Object.keys(s.calls));
+        const windows = callWindowsOf(this.store);
         for (const c of Object.values(s.calls)) {
+            // A call in a window of its own (state/call-window.ts) is drawn
+            // there, frames and all: this window asks for none of them.
+            const windowed = windows?.covers(c.key) ?? false;
             feedSinks(c.key, c.remoteStream, c.localStream);
-            feedNative(c.key, c.remoteVideoName, c.cameraOff ? '' : c.selfVideoName);
+            feedNative(c.key, windowed ? '' : c.remoteVideoName, windowed || c.cameraOff ? '' : c.selfVideoName);
             if (!this.#opened.has(c.key)) {
                 this.#opened.add(c.key);
-                this.store.ui.open('call', { sid: c.key });
+                if (!windowed) this.store.ui.open('call', { sid: c.key });
             }
             const over = c.state === 'ended' || c.state === 'failed';
             if (over && !this.#dismiss.has(c.key)) {
@@ -288,13 +317,18 @@ export class AimCallDock extends LitElement {
         // The contact's name, as the chat list has it; the address's local part without one.
         const name = this.snapshot.chats.find((x) => sameChat(x, c.acc, c.peer))?.name || shortJid(c.peer);
         const word = stripStatus(c);
-        return html`<div class="strip ${over ? 'strip--over' : ''}" data-sid=${c.key}>
+        // In a window of its own on the desktop, the strip is the way back
+        // to it: "Return to call", which brings the window up (out of the
+        // floating tile too).
+        const windowed = callWindowsOf(this.store)?.covers(c.key) ?? false;
+        return html`<div class="strip ${over ? 'strip--over' : ''} ${windowed ? 'strip--chip' : ''}" data-sid=${c.key} data-windowed=${windowed ? 'true' : nothing}>
             <button
                 class="restore"
-                title=${t('Show the call')}
-                aria-label=${t('Show the call with {peer}', { peer: name })}
+                title=${windowed ? t('Return to call') : t('Show the call')}
+                aria-label=${windowed ? t('Return to the call with {peer}', { peer: name }) : t('Show the call with {peer}', { peer: name })}
                 @click=${() => this.store.callAction(c.key, 'expand')}
             >
+                ${windowed ? html`<span class="chip-word">${icon('call', 16)}${t('Return to call')}</span>` : nothing}
                 <aim-avatar style="--size:28px" .acc=${c.acc} .jid=${c.peer} .name=${name}></aim-avatar>
                 <span class="who">
                     <span class="name">${name}</span>

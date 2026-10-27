@@ -60,6 +60,10 @@ mod console_window;
 // events, over `page_windows` below.
 #[cfg(feature = "desktop")]
 mod page_window;
+// The call's own window (`call_window_open` and the rest) and its window
+// events, over `call_windows` below.
+#[cfg(feature = "desktop")]
+mod call_window;
 // Which window a console event goes to, and the console windows' labels and
 // pages: plain `std`, tested under `make test-shell`.
 pub mod console_windows;
@@ -185,6 +189,10 @@ pub mod frame_batch;
 // The page windows, and which of the backend's frames each one gets
 // (`app.rs`): plain `std` (`make test-shell`).
 pub mod page_windows;
+// The call windows: labels, registry, places on the screen and the tile's
+// corners, and what is kept between calls (`call_window.rs`): plain `std`
+// (`make test-shell`).
+pub mod call_windows;
 // `--profile NAME`: a store of its own and several instances, its flag,
 // directories and names (`app.rs`): plain `std` (`make test-shell`).
 pub mod profile;
